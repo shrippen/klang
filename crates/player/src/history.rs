@@ -34,13 +34,18 @@ pub fn path() -> PathBuf {
     base.join("klang").join("history.yaml")
 }
 
-pub(crate) fn read(path: &Path) -> Vec<Listen> {
+/// The log; none yet is empty. An unreadable log is an error naming the file, so the
+/// person learns why the history looks empty instead of being told to listen more.
+pub(crate) fn read(path: &Path) -> Result<Vec<Listen>, String> {
     let Ok(text) = std::fs::read_to_string(path) else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
-    serde_norway::from_str(&text).unwrap_or_else(|why| {
-        log::warn!("history: {why}");
-        Vec::new()
+    serde_norway::from_str(&text).map_err(|why| {
+        let at = why
+            .location()
+            .map(|at| format!(" at line {}", at.line()))
+            .unwrap_or_default();
+        format!("history {} not readable{at}", path.display())
     })
 }
 
@@ -176,7 +181,7 @@ mod tests {
                 seconds: 100.0,
             },
         );
-        assert_eq!(read(&file).len(), 2);
+        assert_eq!(read(&file).unwrap().len(), 2);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -210,13 +215,32 @@ mod tests {
     }
 
     #[test]
+    fn a_garbled_log_is_reported_not_read_as_empty() {
+        // An empty history would tell the person to listen more; the file is the problem.
+        let (dir, file) = temp_file("unreadable");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&file, "- year: 2026\n  album-id: a\n  seco").unwrap();
+
+        let read = read(&file);
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(read.is_err(), "read as {read:?}");
+
+        let (_, missing) = temp_file("missing");
+        assert_eq!(super::read(&missing), Ok(Vec::new()));
+    }
+
+    #[test]
     fn appends_keep_earlier_entries() {
         let (dir, file) = temp_file("keep");
         append(&file, listen("a"));
         append(&file, listen("b"));
         append(&file, listen("c"));
 
-        let ids: Vec<String> = read(&file).into_iter().map(|l| l.album_id).collect();
+        let ids: Vec<String> = read(&file)
+            .unwrap()
+            .into_iter()
+            .map(|l| l.album_id)
+            .collect();
         let _ = std::fs::remove_dir_all(dir);
         assert_eq!(ids, ["a", "b", "c"]);
     }

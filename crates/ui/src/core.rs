@@ -35,6 +35,8 @@ pub(crate) enum Update {
     History(String),
     Described(String),
     Busy(String),
+    /// The load that went wrong ("history", "album", …); empty when a new one starts.
+    Failed(String),
     Trouble(String),
     /// How each server answered: see `views::checks`.
     Connection(String),
@@ -75,6 +77,8 @@ pub(crate) struct Core {
     loads: (Sender<Loaded>, Receiver<Loaded>),
     /// Updates made outside `poll`, handed out by the next one.
     pending: Vec<Update>,
+    /// The load running now, named as in `Busy`.
+    loading: String,
     last_status: Instant,
 }
 
@@ -107,6 +111,7 @@ impl Core {
             sounds: Vec::new(),
             loads: channel(),
             pending,
+            loading: String::new(),
             last_status: Instant::now(),
         }
     }
@@ -248,7 +253,10 @@ impl Core {
             Loaded::Catalog(Err(why))
             | Loaded::Shelf(Err(why))
             | Loaded::History(Err(why))
-            | Loaded::Described(Err(why)) => Update::Trouble(why),
+            | Loaded::Described(Err(why)) => {
+                let failed = Update::Failed(self.loading.clone());
+                return vec![Update::Trouble(why), failed, Update::Busy(String::new())];
+            }
         };
         vec![update, Update::Busy(String::new())]
     }
@@ -264,6 +272,8 @@ impl Core {
         let Some(library) = self.library() else {
             return;
         };
+        self.loading = what.to_string();
+        self.pending.push(Update::Failed(String::new()));
         self.pending.push(Update::Busy(what.to_string()));
         let results = self.loads.0.clone();
         std::thread::spawn(move || {
@@ -291,7 +301,7 @@ impl Core {
     }
 
     pub(crate) fn load_history(&mut self) {
-        self.spawn("history", |library| Loaded::History(Ok(history(&library))));
+        self.spawn("history", |library| Loaded::History(history(&library)));
     }
 
     pub(crate) fn describe(&mut self, text: &str, count: usize) {
@@ -458,8 +468,8 @@ fn levels(player: &Player) -> Option<Update> {
 }
 
 /// The history with album names: one album request per album heard.
-fn history(library: &Library) -> Value {
-    let shares = library.history();
+fn history(library: &Library) -> Result<Value, String> {
+    let shares = library.history()?;
     let mut names: HashMap<String, (String, String)> = HashMap::new();
     let rows: Vec<Value> = shares
         .iter()
@@ -471,7 +481,7 @@ fn history(library: &Library) -> Value {
             json!({"year": share.year, "albumId": share.album_id, "album": album, "artist": artist, "hours": share.hours})
         })
         .collect();
-    Value::from(rows)
+    Ok(Value::from(rows))
 }
 
 fn origin() -> Origin {

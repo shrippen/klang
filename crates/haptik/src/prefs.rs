@@ -80,14 +80,11 @@ impl Prefs {
         self.device(key).follow.unwrap_or(self.follow)
     }
 
-    /// Keeps a device's settings, present or not; strengths are held to 0..=1.
-    pub fn set_device(&mut self, key: &str, prefs: DevicePrefs) {
+    /// Keeps a device's settings, present or not; strengths are held to 0..=1. Only tests
+    /// set devices; the app reads them from the settings file.
+    #[cfg(test)]
+    pub(crate) fn set_device(&mut self, key: &str, prefs: DevicePrefs) {
         self.devices.insert(key.to_string(), prefs.sanitized());
-    }
-
-    /// The keys with settings of their own.
-    pub fn device_keys(&self) -> impl Iterator<Item = &str> {
-        self.devices.keys().map(String::as_str)
     }
 
     /// The same with every strength held to 0..=1, as read back from a store.

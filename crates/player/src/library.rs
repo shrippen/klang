@@ -272,12 +272,12 @@ impl Library {
     }
 
     /// Hours heard per year and album, from klang's own log (and the demo's past).
-    pub fn history(&self) -> Vec<YearShare> {
+    pub fn history(&self) -> Result<Vec<YearShare>, String> {
         #[cfg(feature = "demo")]
         if let Source::Demo(demo) = &self.source {
-            return demo.history();
+            return Ok(demo.history());
         }
-        history::shares(&history::read(&self.history))
+        history::read(&self.history).map(|log| history::shares(&log))
     }
 
     pub(crate) fn history_file(&self) -> &Path {

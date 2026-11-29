@@ -146,6 +146,15 @@ ModePage {
     }
 
     function loaded(what) {
+        // A failed load says why at the top of the page; the mode then claims nothing.
+        if (app.failed === what) {
+            historyDone = what === "history" ? false : historyDone
+            if (what !== "history") {
+                pick = { layer: pick.layer, band: pick.band, found: null }
+            }
+            waitFor = ""
+            return
+        }
         if (what === "history") {
             var rows = app.history ? JSON.parse(app.history) : []
             layers = build(rows)
