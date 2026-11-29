@@ -1,0 +1,426 @@
+use std::collections::HashMap;
+use std::io::Cursor;
+use std::sync::{Arc, Mutex};
+
+use crate::auth;
+use crate::http::{Reply, Request, Transport};
+use crate::*;
+
+const PASSWORD: &str = "hunter2-secret";
+const USER: &str = "ada";
+const JSON: &str = "application/json";
+
+const PING: &str = include_str!("../tests/fixtures/ping.json");
+const SONG: &str = include_str!("../tests/fixtures/song.json");
+const SEARCH: &str = include_str!("../tests/fixtures/search3.json");
+const SEARCH_EMPTY: &str = include_str!("../tests/fixtures/search3-empty.json");
+const RANDOM: &str = include_str!("../tests/fixtures/random.json");
+const STARRED: &str = include_str!("../tests/fixtures/starred2.json");
+const ALBUMS: &str = include_str!("../tests/fixtures/albumlist2.json");
+const ALBUM: &str = include_str!("../tests/fixtures/album.json");
+const FAILED_AUTH: &str = include_str!("../tests/fixtures/failed-auth.json");
+const FAILED_NOT_FOUND: &str = include_str!("../tests/fixtures/failed-notfound.json");
+const FAILED_OTHER: &str = include_str!("../tests/fixtures/failed-other.json");
+
+/// Endpoint and query of a request.
+type Sent = (String, Vec<(String, String)>);
+
+/// What a fake server answers for an endpoint.
+#[derive(Clone)]
+struct Answer {
+    status: u16,
+    content_type: &'static str,
+    body: Vec<u8>,
+}
+
+#[derive(Clone, Default)]
+struct Fake {
+    routes: Arc<Mutex<HashMap<String, Answer>>>,
+    sent: Arc<Mutex<Vec<Sent>>>,
+    down: Option<Error>,
+}
+
+impl Fake {
+    fn route(self, endpoint: &str, status: u16, content_type: &'static str, body: &[u8]) -> Fake {
+        let answer = Answer {
+            status,
+            content_type,
+            body: body.to_vec(),
+        };
+        self.routes
+            .lock()
+            .unwrap()
+            .insert(endpoint.to_string(), answer);
+
+        self
+    }
+
+    fn json(self, endpoint: &str, body: &str) -> Fake {
+        self.route(endpoint, 200, JSON, body.as_bytes())
+    }
+
+    fn client(&self) -> Client {
+        let config = Config {
+            url: "http://navi.test:4533/".to_string(),
+            user: USER.to_string(),
+            password: PASSWORD.to_string(),
+        };
+
+        Client::with_transport(&config, Box::new(self.clone())).unwrap()
+    }
+
+    fn endpoints(&self) -> Vec<String> {
+        self.sent
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|sent| sent.0.clone())
+            .collect()
+    }
+
+    /// The value of a query parameter of the last request.
+    fn param(&self, key: &str) -> Option<String> {
+        let sent = self.sent.lock().unwrap();
+        let query = &sent.last()?.1;
+
+        query
+            .iter()
+            .find(|pair| pair.0 == key)
+            .map(|pair| pair.1.clone())
+    }
+}
+
+impl Transport for Fake {
+    fn get(&self, request: &Request) -> Result<Reply, Error> {
+        if let Some(error) = &self.down {
+            return Err(error.clone());
+        }
+
+        let endpoint = request.url.rsplit('/').next().unwrap().to_string();
+        let sent = (endpoint.clone(), request.query.clone());
+        self.sent.lock().unwrap().push(sent);
+        let routes = self.routes.lock().unwrap();
+        let Some(answer) = routes.get(&endpoint) else {
+            return Ok(Reply {
+                status: 404,
+                content_type: String::new(),
+                body: Box::new(Cursor::new(Vec::new())),
+            });
+        };
+
+        Ok(Reply {
+            status: answer.status,
+            content_type: answer.content_type.to_string(),
+            body: Box::new(Cursor::new(answer.body.clone())),
+        })
+    }
+}
+
+#[test]
+fn token_is_md5_of_password_and_salt() {
+    // The example of the Subsonic API documentation.
+    assert_eq!(
+        auth::token("sesame", "c19b2d"),
+        "26719a1196d2a940705a59634eb18eab"
+    );
+}
+
+#[test]
+fn salts_differ_per_call() {
+    assert_ne!(auth::salt(), auth::salt());
+}
+
+#[test]
+fn every_request_carries_the_auth_parameters() {
+    let fake = Fake::default().json("ping", PING);
+    fake.client().ping().unwrap();
+
+    let salt = fake.param("s").unwrap();
+    assert_eq!(fake.param("u").as_deref(), Some(USER));
+    assert_eq!(fake.param("t"), Some(auth::token(PASSWORD, &salt)));
+    assert_eq!(fake.param("v").as_deref(), Some("1.16.1"));
+    assert_eq!(fake.param("c").as_deref(), Some("klang"));
+    assert_eq!(fake.param("f").as_deref(), Some("json"));
+    assert_eq!(fake.param("p"), None);
+    assert!(!fake.param("t").unwrap().contains(PASSWORD));
+}
+
+#[test]
+fn only_http_addresses_are_taken() {
+    let config = |url: &str| Config {
+        url: url.to_string(),
+        user: USER.to_string(),
+        password: PASSWORD.to_string(),
+    };
+
+    assert_eq!(Client::new(&config("ftp://x")).err(), Some(Error::BadUrl));
+    assert_eq!(Client::new(&config("navi.lan")).err(), Some(Error::BadUrl));
+    assert!(Client::new(&config("https://navi.lan/")).is_ok());
+}
+
+#[test]
+fn song_reads_opensubsonic_fields_and_replay_gain() {
+    let fake = Fake::default().json("getSong", SONG);
+    let song = fake.client().song("s-1").unwrap();
+
+    assert_eq!(fake.param("id").as_deref(), Some("s-1"));
+    assert_eq!(song.id, "s-1");
+    assert_eq!(song.title, "Night Drive");
+    assert_eq!(song.artist, "Ada Quill");
+    assert_eq!(song.album, "Neon");
+    assert_eq!(song.album_id, "al-1");
+    assert_eq!(song.duration_s, 245);
+    assert_eq!(song.suffix, "flac");
+    assert_eq!(song.track, Some(3));
+    assert_eq!(song.year, Some(2019));
+    assert_eq!(song.genre.as_deref(), Some("Synthwave"));
+    assert_eq!(song.bpm, Some(118));
+    assert_eq!(song.play_count, 12);
+    assert_eq!(song.played.as_deref(), Some("2026-11-01T18:22:10Z"));
+    assert!(song.starred);
+
+    let gain = song.gain.unwrap();
+    assert_eq!(gain.track_db, Some(-7.3));
+    assert_eq!(gain.album_db, Some(-6.8));
+    assert_eq!(gain.track_peak, Some(0.98));
+    assert_eq!(gain.album_peak, Some(1.0));
+}
+
+#[test]
+fn missing_fields_become_defaults() {
+    let fake = Fake::default().json("search3", SEARCH);
+    let songs = fake.client().search("night", 20).unwrap();
+
+    assert_eq!(songs.len(), 2);
+    assert_eq!(songs[1].id, "s-2");
+    assert_eq!(songs[1].gain, None);
+    assert_eq!(songs[1].year, None);
+    assert_eq!(songs[1].bpm, None);
+    assert_eq!(songs[1].play_count, 0);
+    assert!(!songs[1].starred);
+}
+
+#[test]
+fn search_asks_for_songs_only() {
+    let fake = Fake::default().json("search3", SEARCH_EMPTY);
+    let songs = fake.client().search("zzz", 7).unwrap();
+
+    assert!(songs.is_empty());
+    assert_eq!(fake.param("query").as_deref(), Some("zzz"));
+    assert_eq!(fake.param("songCount").as_deref(), Some("7"));
+    assert_eq!(fake.param("albumCount").as_deref(), Some("0"));
+    assert_eq!(fake.param("artistCount").as_deref(), Some("0"));
+}
+
+#[test]
+fn random_and_starred_give_songs() {
+    let fake = Fake::default()
+        .json("getRandomSongs", RANDOM)
+        .json("getStarred2", STARRED);
+    let client = fake.client();
+
+    let random = client.random(5).unwrap();
+    assert_eq!(fake.param("size").as_deref(), Some("5"));
+    assert_eq!(random[0].id, "s-9");
+    assert_eq!(random[0].genre.as_deref(), Some("Ambient"));
+
+    let starred = client.starred().unwrap();
+    assert_eq!(starred.len(), 1);
+    assert!(starred[0].starred);
+}
+
+#[test]
+fn albums_pass_order_count_and_offset() {
+    let fake = Fake::default().json("getAlbumList2", ALBUMS);
+    let albums = fake
+        .client()
+        .albums(AlbumOrder::AlphabeticalByName, 2, 10)
+        .unwrap();
+
+    assert_eq!(fake.param("type").as_deref(), Some("alphabeticalByName"));
+    assert_eq!(fake.param("size").as_deref(), Some("2"));
+    assert_eq!(fake.param("offset").as_deref(), Some("10"));
+    assert_eq!(albums.len(), 2);
+    assert_eq!(albums[0].name, "Neon");
+    assert_eq!(albums[0].year, Some(2019));
+    assert_eq!(albums[0].song_count, 10);
+    assert_eq!(albums[0].duration_s, 2400);
+    assert_eq!(albums[0].play_count, 40);
+    assert!(albums[0].starred);
+    assert_eq!(albums[1].year, None);
+    assert!(!albums[1].starred);
+}
+
+#[test]
+fn album_order_names() {
+    let names = [
+        (AlbumOrder::Newest, "newest"),
+        (AlbumOrder::Recent, "recent"),
+        (AlbumOrder::Frequent, "frequent"),
+        (AlbumOrder::Random, "random"),
+        (AlbumOrder::Starred, "starred"),
+    ];
+    for (order, name) in names {
+        assert_eq!(order.wire(), name);
+    }
+}
+
+#[test]
+fn album_gives_its_songs() {
+    let fake = Fake::default().json("getAlbum", ALBUM);
+    let (album, songs) = fake.client().album("al-1").unwrap();
+
+    assert_eq!(album.id, "al-1");
+    assert_eq!(album.artist, "Ada Quill");
+    assert_eq!(
+        songs.iter().map(|song| song.track).collect::<Vec<_>>(),
+        [Some(3), Some(4)]
+    );
+}
+
+#[test]
+fn scrobble_tells_now_playing_from_played() {
+    let fake = Fake::default().json("scrobble", PING);
+    let client = fake.client();
+
+    client.scrobble("s-1", Scrobble::NowPlaying).unwrap();
+    assert_eq!(fake.param("submission").as_deref(), Some("false"));
+    client.scrobble("s-1", Scrobble::Played).unwrap();
+    assert_eq!(fake.param("submission").as_deref(), Some("true"));
+}
+
+#[test]
+fn star_and_unstar_use_their_endpoints() {
+    let fake = Fake::default().json("star", PING).json("unstar", PING);
+    let client = fake.client();
+
+    client.star("s-1", Star::On).unwrap();
+    client.star("s-1", Star::Off).unwrap();
+    assert_eq!(fake.endpoints(), ["star", "unstar"]);
+}
+
+#[test]
+fn subsonic_failures_map_to_errors() {
+    let ask = |body: &str| Fake::default().json("getSong", body).client().song("x");
+
+    assert_eq!(ask(FAILED_AUTH).err(), Some(Error::Auth));
+    assert_eq!(ask(FAILED_NOT_FOUND).err(), Some(Error::NotFound));
+    assert_eq!(
+        ask(FAILED_OTHER).err(),
+        Some(Error::Server {
+            code: 10,
+            message: "Required parameter is missing".to_string()
+        })
+    );
+}
+
+#[test]
+fn http_and_body_problems_map_to_errors() {
+    let ask = |status: u16, body: &str| {
+        let fake = Fake::default().route("ping", status, JSON, body.as_bytes());
+        fake.client().ping().err()
+    };
+
+    assert_eq!(ask(401, ""), Some(Error::Auth));
+    assert_eq!(ask(403, ""), Some(Error::Auth));
+    assert_eq!(ask(404, ""), Some(Error::NotFound));
+    assert_eq!(ask(502, ""), Some(Error::Status(502)));
+    assert_eq!(ask(200, "<html></html>"), Some(Error::Malformed));
+    assert_eq!(
+        ask(200, r#"{"subsonic-response":{"status":"failed"}}"#),
+        Some(Error::Malformed)
+    );
+    // A song call without a song is no answer.
+    let none = Fake::default().json("getSong", PING).client().song("x");
+    assert_eq!(none.err(), Some(Error::Malformed));
+}
+
+#[test]
+fn transport_failures_pass_through() {
+    for error in [Error::Unreachable, Error::TimedOut] {
+        let fake = Fake {
+            down: Some(error.clone()),
+            ..Fake::default()
+        };
+        assert_eq!(fake.client().ping().err(), Some(error));
+    }
+}
+
+#[test]
+fn no_error_text_carries_secrets() {
+    // A server that echoes the credentials in its message.
+    let echo = format!(
+        r#"{{"subsonic-response":{{"status":"failed","error":{{"code":10,"message":"bad {PASSWORD} for {USER}"}}}}}}"#
+    );
+    let fake = Fake::default().json("ping", &echo);
+    let salt_free = fake.client().ping().err().unwrap();
+    let token = |fake: &Fake| fake.param("t").unwrap();
+    let salt = |fake: &Fake| fake.param("s").unwrap();
+
+    let errors = [
+        salt_free,
+        Error::Unreachable,
+        Error::TimedOut,
+        Error::Auth,
+        Error::Status(500),
+        Error::Malformed,
+        Error::NotFound,
+        Error::BadUrl,
+    ];
+    for error in errors {
+        let text = format!("{error} {error:?}");
+        for secret in [
+            PASSWORD.to_string(),
+            token(&fake),
+            salt(&fake),
+            "navi.test".to_string(),
+        ] {
+            assert!(!text.contains(&secret), "{text}");
+        }
+    }
+}
+
+#[test]
+fn download_writes_the_file_atomically() {
+    let dir = tempfile::tempdir().unwrap();
+    let to = dir.path().join("night.flac");
+    let fake = Fake::default().route("download", 200, "audio/flac", b"fLaC-bytes");
+    fake.client().download("s-1", &to).unwrap();
+
+    assert_eq!(std::fs::read(&to).unwrap(), b"fLaC-bytes");
+    assert_eq!(fake.endpoints(), ["download"]);
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn download_falls_back_to_raw_stream() {
+    let dir = tempfile::tempdir().unwrap();
+    let to = dir.path().join("night.flac");
+    let fake = Fake::default().route("stream", 200, "audio/flac", b"raw");
+    fake.client().download("s-1", &to).unwrap();
+
+    assert_eq!(std::fs::read(&to).unwrap(), b"raw");
+    assert_eq!(fake.endpoints(), ["download", "stream"]);
+    assert_eq!(fake.param("format").as_deref(), Some("raw"));
+}
+
+#[test]
+fn failed_download_leaves_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let to = dir.path().join("night.flac");
+
+    let none = Fake::default();
+    assert_eq!(
+        none.client().download("s-1", &to).err(),
+        Some(Error::NotFound)
+    );
+
+    // An error document behind a 200 is an error, not a file.
+    let document = Fake::default().json("download", FAILED_AUTH);
+    assert_eq!(
+        document.client().download("s-1", &to).err(),
+        Some(Error::Auth)
+    );
+
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+}

@@ -1,0 +1,3 @@
+{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al-1","name":"Neon","artist":"Ada Quill","year":2019,"genre":"Synthwave","songCount":2,"duration":445,"playCount":40,"song":[
+{"id":"s-1","title":"Night Drive","album":"Neon","artist":"Ada Quill","albumId":"al-1","duration":245,"suffix":"flac","track":3},
+{"id":"s-2","title":"Night Walk","album":"Neon","artist":"Ada Quill","albumId":"al-1","duration":200,"suffix":"mp3","track":4}]}}}

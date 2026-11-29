@@ -1,0 +1,43 @@
+use std::fmt;
+
+/// Display texts never carry the address, password, token or salt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Error {
+    Unreachable,
+    TimedOut,
+    Auth,
+    Server { code: u32, message: String },
+    Status(u16),
+    Malformed,
+    NotFound,
+    BadUrl,
+    Io(String),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Unreachable => f.write_str("Navidrome did not answer"),
+            Error::TimedOut => f.write_str("Navidrome took too long to answer"),
+            Error::Auth => f.write_str("Navidrome did not accept the user name or password"),
+            Error::Server { code, message } => {
+                write!(f, "Navidrome reported an error ({code}): {message}")
+            }
+            Error::Status(status) => write!(f, "Navidrome answered with an error (HTTP {status})"),
+            Error::Malformed => f.write_str("Navidrome sent an answer that cannot be read"),
+            Error::NotFound => f.write_str("Navidrome does not have that item"),
+            Error::BadUrl => {
+                f.write_str("The Navidrome address must start with http:// or https://")
+            }
+            Error::Io(message) => write!(f, "Could not write the file: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<std::io::Error> for Error {
+    fn from(error: std::io::Error) -> Self {
+        Error::Io(error.to_string())
+    }
+}

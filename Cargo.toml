@@ -1,0 +1,42 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.95.0"
+license = "EUPL-1.2"
+publish = false
+
+[workspace.lints.clippy]
+print_stdout = "deny"
+print_stderr = "deny"
+
+[workspace.dependencies]
+klang-dsp = { path = "crates/dsp" }
+klang-engine = { path = "crates/engine" }
+klang-navidrome = { path = "crates/navidrome" }
+klang-audiomuse = { path = "crates/audiomuse" }
+klang-smartmix = { path = "crates/smartmix" }
+klang-haptik = { path = "crates/haptik" }
+klang-player = { path = "crates/player" }
+# Tempo, beats and pitch classes, shared with the kopuz smartmix plugin.
+kopuz-beat = { path = "../kopuz-smartmix/beat" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_norway = "0.9"
+ureq = { version = "3", features = ["json"] }
+log = "0.4"
+crossbeam-channel = "0.5"
+rtrb = "0.3"
+realfft = "3"
+rubato = "0.14"
+symphonia = { version = "0.6", features = ["all"] }
+cpal = "0.18.1"
+md-5 = "0.10"
+hex = "0.4"
+tempfile = "3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

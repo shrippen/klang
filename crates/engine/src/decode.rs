@@ -1,0 +1,262 @@
+//! A file as stereo `f32` frames at the output rate.
+//!
+//! ```text
+//!  file ─▶ symphonia (packets) ─▶ stereo (down- or up-mixed) ─▶ rubato (to output rate) ─▶ frames
+//! ```
+
+use std::path::Path;
+
+use rubato::{FftFixedIn, Resampler};
+use symphonia::core::audio::GenericAudioBufferRef;
+use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
+use symphonia::core::codecs::registry::RegisterableAudioDecoder;
+use symphonia::core::errors::Error as Failure;
+use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
+use symphonia::core::io::MediaSourceStream;
+use symphonia::core::meta::MetadataOptions;
+use symphonia::core::units::Time;
+
+/// Input frames per resampler call.
+const CHUNK: usize = 1024;
+/// rubato's FFT resampler splits a chunk into this many parts.
+const SUB_CHUNKS: usize = 2;
+/// Centre and surrounds go into each side at -3 dB when a file has more than two channels.
+const SIDE_SHARE: f32 = std::f32::consts::FRAC_1_SQRT_2;
+
+pub(crate) enum Step {
+    More,
+    End,
+}
+
+pub(crate) struct Decoder {
+    format: Box<dyn FormatReader>,
+    decoder: Box<dyn AudioDecoder>,
+    track_id: u32,
+    rate_in: u32,
+    time_base: Option<symphonia::core::units::TimeBase>,
+    resampler: Option<FftFixedIn<f32>>,
+    /// Stereo planes waiting for a full resampler chunk.
+    pending: [Vec<f32>; 2],
+    interleaved: Vec<f32>,
+    /// Seconds before which decoded frames are dropped (a coarse seek lands early).
+    skip_until: f64,
+    /// Seconds of the file, when the container says.
+    pub(crate) length_s: Option<f64>,
+}
+
+pub(crate) fn open_file(path: &Path) -> Result<Box<dyn FormatReader>, String> {
+    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut hint = Hint::new();
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        hint.with_extension(ext);
+    }
+
+    let stream = MediaSourceStream::new(Box::new(file), Default::default());
+    symphonia::default::get_probe()
+        .probe(
+            &hint,
+            stream,
+            FormatOptions::default(),
+            MetadataOptions::default(),
+        )
+        .map_err(|e| e.to_string())
+}
+
+/// symphonia's own decoder, else libopus for Opus.
+pub(crate) fn audio_decoder(
+    params: &symphonia::core::codecs::audio::AudioCodecParameters,
+) -> Result<Box<dyn AudioDecoder>, String> {
+    let options = AudioDecoderOptions::default();
+    if let Ok(decoder) = symphonia::default::get_codecs().make_audio_decoder(params, &options) {
+        return Ok(decoder);
+    }
+    symphonia_adapter_libopus::OpusDecoder::try_registry_new(params, &options)
+        .map_err(|e| e.to_string())
+}
+
+impl Decoder {
+    /// Opens `path` at `start_s` seconds, producing frames at `rate_out`.
+    pub(crate) fn open(path: &Path, rate_out: u32, start_s: f64) -> Result<Decoder, String> {
+        let mut format = open_file(path)?;
+        let track = format
+            .first_track(TrackType::Audio)
+            .ok_or("no audio track")?;
+        let track_id = track.id;
+        let time_base = track.time_base;
+        let params = track
+            .codec_params
+            .as_ref()
+            .and_then(|p| p.audio())
+            .cloned()
+            .ok_or("no audio parameters")?;
+
+        let rate_in = params.sample_rate.unwrap_or(rate_out);
+        let length_s = track
+            .num_frames
+            .map(|frames| frames as f64 / f64::from(rate_in));
+        let decoder = audio_decoder(&params)?;
+
+        let resampler = match rate_in == rate_out {
+            true => None,
+            false => Some(
+                FftFixedIn::new(rate_in as usize, rate_out as usize, CHUNK, SUB_CHUNKS, 2)
+                    .map_err(|e| e.to_string())?,
+            ),
+        };
+
+        if start_s > 0.0 {
+            let time = Time::try_from_secs_f64(start_s).unwrap_or_default();
+            // A failed seek plays from the start rather than not at all.
+            let _ = format.seek(
+                SeekMode::Coarse,
+                SeekTo::Time {
+                    time,
+                    track_id: Some(track_id),
+                },
+            );
+        }
+
+        Ok(Decoder {
+            format,
+            decoder,
+            track_id,
+            rate_in,
+            time_base,
+            resampler,
+            pending: [Vec::new(), Vec::new()],
+            interleaved: Vec::new(),
+            skip_until: start_s,
+            length_s,
+        })
+    }
+
+    /// Decodes the next packet and appends its frames (interleaved stereo) to `out`.
+    pub(crate) fn next(&mut self, out: &mut Vec<f32>) -> Result<Step, String> {
+        let packet = match self.format.next_packet() {
+            Ok(Some(packet)) => packet,
+            Ok(None) => return self.flush(out),
+            Err(Failure::IoError(_)) => return self.flush(out),
+            Err(e) => return Err(e.to_string()),
+        };
+        if packet.track_id != self.track_id {
+            return Ok(Step::More);
+        }
+
+        let start = self.seconds(packet.pts.get());
+        let decoded = match self.decoder.decode(&packet) {
+            Ok(decoded) => decoded,
+            Err(Failure::DecodeError(_)) => return Ok(Step::More),
+            Err(e) => return Err(e.to_string()),
+        };
+
+        let skip = ((self.skip_until - start).max(0.0) * f64::from(self.rate_in)) as usize;
+        stereo_planes(&decoded, &mut self.interleaved, skip, &mut self.pending);
+        self.resample(out, Tail::Keep)?;
+        Ok(Step::More)
+    }
+
+    fn seconds(&self, ticks: i64) -> f64 {
+        let Some(base) = self.time_base else {
+            return 0.0;
+        };
+        ticks as f64 * f64::from(base.numer.get()) / f64::from(base.denom.get())
+    }
+
+    fn flush(&mut self, out: &mut Vec<f32>) -> Result<Step, String> {
+        self.resample(out, Tail::Flush)?;
+        Ok(Step::End)
+    }
+
+    /// Moves pending frames to `out`, through the resampler when the rates differ.
+    fn resample(&mut self, out: &mut Vec<f32>, tail: Tail) -> Result<(), String> {
+        let Some(resampler) = self.resampler.as_mut() else {
+            interleave(&self.pending, out);
+            self.pending.iter_mut().for_each(Vec::clear);
+            return Ok(());
+        };
+
+        while self.pending[0].len() >= resampler.input_frames_next() {
+            let need = resampler.input_frames_next();
+            let input = [&self.pending[0][..need], &self.pending[1][..need]];
+            let output = resampler.process(&input, None).map_err(|e| e.to_string())?;
+            interleave(&output, out);
+            self.pending.iter_mut().for_each(|plane| {
+                plane.drain(..need);
+            });
+        }
+
+        if matches!(tail, Tail::Flush) && !self.pending[0].is_empty() {
+            let input = [&self.pending[0][..], &self.pending[1][..]];
+            let output = resampler
+                .process_partial(Some(&input), None)
+                .map_err(|e| e.to_string())?;
+            interleave(&output, out);
+            self.pending.iter_mut().for_each(Vec::clear);
+        }
+        Ok(())
+    }
+}
+
+enum Tail {
+    Keep,
+    Flush,
+}
+
+/// A decoded buffer as two planes, dropping its first `skip` frames.
+/// Mono goes to both sides; a third channel and beyond (centre, surrounds) are folded in.
+fn stereo_planes(
+    buf: &GenericAudioBufferRef,
+    scratch: &mut Vec<f32>,
+    skip: usize,
+    planes: &mut [Vec<f32>; 2],
+) {
+    let channels = buf.num_planes().max(1);
+    scratch.clear();
+    buf.copy_to_vec_interleaved(scratch);
+
+    for frame in scratch.chunks_exact(channels).skip(skip) {
+        let (left, right) = match channels {
+            1 => (frame[0], frame[0]),
+            2 => (frame[0], frame[1]),
+            _ => fold(frame),
+        };
+        planes[0].push(left);
+        planes[1].push(right);
+    }
+}
+
+/// More than two channels to stereo: odd extras go left, even ones right, the centre to both.
+fn fold(frame: &[f32]) -> (f32, f32) {
+    const CENTRE: usize = 2;
+    const LFE: usize = 3;
+    let mut left = frame[0];
+    let mut right = frame[1];
+
+    for (index, sample) in frame.iter().enumerate().skip(CENTRE) {
+        if index == LFE {
+            continue;
+        }
+        if index == CENTRE {
+            left += sample * SIDE_SHARE;
+            right += sample * SIDE_SHARE;
+            continue;
+        }
+        if index % 2 == 0 {
+            left += sample * SIDE_SHARE;
+        } else {
+            right += sample * SIDE_SHARE;
+        }
+    }
+    let norm = 1.0 / (1.0 + SIDE_SHARE * (frame.len() as f32 - 2.0) / 2.0);
+    (left * norm, right * norm)
+}
+
+fn interleave(planes: &[impl AsRef<[f32]>], out: &mut Vec<f32>) {
+    let (left, right) = (planes[0].as_ref(), planes[1].as_ref());
+    out.reserve(left.len() * 2);
+    for (l, r) in left.iter().zip(right) {
+        out.push(*l);
+        out.push(*r);
+    }
+}

@@ -1,0 +1,181 @@
+//! The sound card: a cpal stream whose callback only copies from a ring.
+
+use std::str::FromStr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use crossbeam_channel::Sender;
+use klang_dsp::Layout;
+use rtrb::{Consumer, Producer, RingBuffer};
+
+use crate::{Error, Event};
+
+/// Seconds of rendered audio the ring can hold; the render thread keeps it fuller than
+/// [`crate::render`]'s target only briefly.
+const RING_S: f32 = 0.5;
+
+/// An output a person can choose.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutputDevice {
+    /// cpal's `host:device` id, what [`crate::Config::device`] takes.
+    pub id: String,
+    pub name: String,
+    pub is_default: bool,
+    /// Most channels it offers.
+    pub channels: u16,
+}
+
+/// Every output of the default host.
+pub fn devices() -> Vec<OutputDevice> {
+    let host = cpal::default_host();
+    let default = host
+        .default_output_device()
+        .and_then(|device| device.id().ok())
+        .map(|id| id.to_string());
+    let Ok(devices) = host.output_devices() else {
+        return Vec::new();
+    };
+
+    devices
+        .filter_map(|device| {
+            let id = device.id().ok()?.to_string();
+            let name = device
+                .description()
+                .map(|d| d.name().to_string())
+                .unwrap_or_else(|_| id.clone());
+            let channels = device
+                .supported_output_configs()
+                .ok()?
+                .map(|c| c.channels())
+                .max()
+                .unwrap_or(2);
+            Some(OutputDevice {
+                is_default: default.as_deref() == Some(id.as_str()),
+                id,
+                name,
+                channels,
+            })
+        })
+        .collect()
+}
+
+/// An open output: the render thread writes into `ring`.
+pub(crate) struct Output {
+    /// Kept alive; dropping it stops the sound.
+    _stream: cpal::Stream,
+    pub(crate) ring: Producer<f32>,
+    pub(crate) rate: u32,
+    pub(crate) layout: Layout,
+    /// Microseconds from a callback to its samples reaching the speaker.
+    pub(crate) latency_us: Arc<AtomicU64>,
+}
+
+pub(crate) fn open(
+    device: Option<&str>,
+    wanted: Layout,
+    events: Sender<Event>,
+) -> Result<Output, Error> {
+    let device = find(device)?;
+    let config = pick_config(&device, wanted)?;
+    let layout = Layout::for_channels(config.channels as usize);
+    let channels = layout.channels();
+    let config = cpal::StreamConfig {
+        channels: channels as u16,
+        ..config
+    };
+
+    let (ring, consumer) =
+        RingBuffer::new((config.sample_rate as f32 * RING_S) as usize * channels);
+    let latency_us = Arc::new(AtomicU64::new(0));
+
+    let stream = build(&device, &config, consumer, latency_us.clone(), events)?;
+    stream.play().map_err(|e| Error::Device(e.to_string()))?;
+
+    log::info!("output: {} Hz, {:?}", config.sample_rate, layout);
+    Ok(Output {
+        _stream: stream,
+        ring,
+        rate: config.sample_rate,
+        layout,
+        latency_us,
+    })
+}
+
+fn find(id: Option<&str>) -> Result<cpal::Device, Error> {
+    let host = cpal::default_host();
+    let chosen = id
+        .and_then(|id| cpal::DeviceId::from_str(id).ok())
+        .and_then(|id| host.device_by_id(&id));
+    if id.is_some() && chosen.is_none() {
+        log::warn!("output device not found, using the default");
+    }
+    chosen
+        .or_else(|| host.default_output_device())
+        .ok_or(Error::NoDevice)
+}
+
+/// The device's own rate, with the wanted channel count if it offers it in f32, else its default.
+fn pick_config(device: &cpal::Device, wanted: Layout) -> Result<cpal::StreamConfig, Error> {
+    let default = device
+        .default_output_config()
+        .map_err(|e| Error::Device(e.to_string()))?;
+    let rate = default.sample_rate();
+    let want = wanted.channels() as u16;
+
+    let offered = device
+        .supported_output_configs()
+        .map_err(|e| Error::Device(e.to_string()))?
+        .any(|range| {
+            range.channels() == want
+                && range.sample_format() == cpal::SampleFormat::F32
+                && (range.min_sample_rate()..=range.max_sample_rate()).contains(&rate)
+        });
+    if !offered && want != default.channels() {
+        log::warn!(
+            "the device does not offer {want} channels; using {}",
+            default.channels()
+        );
+    }
+
+    let channels = if offered { want } else { default.channels() };
+    Ok(cpal::StreamConfig {
+        channels,
+        sample_rate: rate,
+        buffer_size: cpal::BufferSize::Default,
+    })
+}
+
+fn build(
+    device: &cpal::Device,
+    config: &cpal::StreamConfig,
+    mut ring: Consumer<f32>,
+    latency_us: Arc<AtomicU64>,
+    events: Sender<Event>,
+) -> Result<cpal::Stream, Error> {
+    let data = move |out: &mut [f32], info: &cpal::OutputCallbackInfo| {
+        let stamps = info.timestamp();
+        if let Some(ahead) = stamps.playback.checked_duration_since(stamps.callback) {
+            latency_us.store(ahead.as_micros() as u64, Ordering::Relaxed);
+        }
+
+        // An empty ring plays silence: paused, or the render thread fell behind.
+        for sample in out.iter_mut() {
+            *sample = ring.pop().unwrap_or(0.0);
+        }
+    };
+    // Only a vanished device ends the stream; an xrun is logged and played through.
+    let error = move |err: cpal::Error| {
+        if err.kind() != cpal::ErrorKind::DeviceNotAvailable {
+            log::warn!("output: {err}");
+            return;
+        }
+        let _ = events.send(Event::DeviceLost {
+            why: err.to_string(),
+        });
+    };
+
+    device
+        .build_output_stream(*config, data, error, None)
+        .map_err(|e| Error::Device(e.to_string()))
+}

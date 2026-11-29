@@ -1,0 +1,15 @@
+[package]
+name = "klang-dsp"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Pure signal processing: EQ, crossfeed, upmix, limiter, loudness, analysis, mix curves."
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+realfft.workspace = true

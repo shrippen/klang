@@ -1,0 +1,193 @@
+use std::path::{Path, PathBuf};
+
+use klang_engine::End as EngineEnd;
+use klang_smartmix::{Clip, EXCERPT_SECONDS, End};
+
+use super::*;
+
+const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
+/// 2026-11-29 as days since 1970-01-01.
+const TODAY: i64 = 20_786;
+const TEMPO_TOLERANCE: f32 = 4.0;
+
+fn demo() -> Demo {
+    Demo::load_on(Path::new(WORLD), TODAY).expect("demo world")
+}
+
+fn song(demo: &Demo, title: &str) -> Song {
+    let found = demo.search(title, usize::MAX);
+    found
+        .into_iter()
+        .find(|song| song.title == title)
+        .unwrap_or_else(|| panic!("no song {title}"))
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("klang-demo-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("scratch dir");
+    dir
+}
+
+#[test]
+fn the_world_loads() {
+    let demo = demo();
+    assert!((16..=20).contains(&demo.albums.len()));
+    assert!(demo.tracks.iter().all(|track| track.song.suffix == "wav"));
+    assert!(demo.tracks.iter().all(|track| track.song.gain.is_none()));
+
+    let (album, songs) = demo.album("harbour-lights").expect("Theo's score");
+    assert_eq!(album.artist, "Theo Lindqvist");
+    assert_eq!(songs.len(), 4);
+    assert_eq!(songs[1].title, "Nebelhorn");
+    assert_eq!(songs[1].duration_s, 236);
+    assert_eq!(album.played.as_deref(), Some("2026-11-29T12:00:00Z"));
+}
+
+#[test]
+fn search_ignores_case() {
+    let demo = demo();
+    let found = demo.search("NEBELHORN", 50);
+    assert!(found.len() >= 2, "{found:?}");
+    assert!(found.iter().all(|song| {
+        let text = format!("{} {} {}", song.title, song.artist, song.album).to_lowercase();
+        text.contains("nebelhorn")
+    }));
+    assert_eq!(demo.search("nebelhorn", 1).len(), 1);
+}
+
+#[test]
+fn albums_come_in_the_asked_order() {
+    let demo = demo();
+    let all = |order| demo.albums(order, usize::MAX, 0);
+
+    let plays: Vec<u32> = all(AlbumOrder::Frequent)
+        .iter()
+        .map(|a| a.play_count)
+        .collect();
+    assert!(plays.windows(2).all(|pair| pair[0] >= pair[1]));
+
+    let years: Vec<Option<u32>> = all(AlbumOrder::Newest).iter().map(|a| a.year).collect();
+    assert!(years.windows(2).all(|pair| pair[0] >= pair[1]));
+
+    let played: Vec<Option<String>> = all(AlbumOrder::Recent)
+        .iter()
+        .map(|a| a.played.clone())
+        .collect();
+    assert!(played.windows(2).all(|pair| pair[0] >= pair[1]));
+
+    let starred = all(AlbumOrder::Starred);
+    assert!(!starred.is_empty() && starred.iter().all(|album| album.starred));
+
+    let names: Vec<String> = all(AlbumOrder::AlphabeticalByName)
+        .iter()
+        .map(|a| a.name.to_lowercase())
+        .collect();
+    assert!(names.windows(2).all(|pair| pair[0] <= pair[1]));
+
+    let page = demo.albums(AlbumOrder::Frequent, 3, 2);
+    assert_eq!(page, all(AlbumOrder::Frequent)[2..5]);
+}
+
+#[test]
+fn similar_is_nearest_first_without_itself() {
+    let demo = demo();
+    let id = song(&demo, "Kran 14").id;
+    let near = demo.similar(&id, 5);
+    assert_eq!(near.len(), 5);
+    assert!(near.iter().all(|neighbour| neighbour.id != id));
+    assert!(
+        near.windows(2)
+            .all(|pair| pair[0].distance <= pair[1].distance)
+    );
+}
+
+#[test]
+fn describe_ranks_by_matching_words() {
+    let demo = demo();
+    let found = demo.describe("slow piano at night", 5);
+    assert_eq!(found.len(), 5);
+    assert_eq!(found[0].artist, "Ines Valtonen");
+
+    assert!(demo.describe("zzzz qqqq", 5).is_empty());
+    assert_eq!(demo.describe("night", 3).len(), 3);
+}
+
+#[test]
+fn a_path_ends_on_the_target() {
+    let demo = demo();
+    let from = song(&demo, "Late Kettle").id;
+    let to = song(&demo, "Stahl und Salz").id;
+    let path = demo.path(&from, &to, 4);
+    assert_eq!(path.len(), 5);
+    assert_eq!(path.last().map(|song| song.id.as_str()), Some(to.as_str()));
+    assert!(path.iter().all(|song| song.id != from));
+}
+
+#[test]
+fn scores_carry_the_worlds_numbers() {
+    let demo = demo();
+    let id = song(&demo, "Kran 14").id;
+    let scores = demo.scores(&[id.clone(), "nope".into()]);
+    assert_eq!(scores.len(), 1);
+    assert_eq!(scores[0].tempo, Some(132.0));
+    assert_eq!(scores[0].key.as_deref(), Some("A"));
+    assert_eq!(scores[0].scale.as_deref(), Some("minor"));
+    assert_eq!(scores[0].moods.len(), 6);
+    assert!(
+        scores[0]
+            .moods
+            .windows(2)
+            .all(|pair| pair[0].1 >= pair[1].1)
+    );
+}
+
+#[test]
+fn history_adds_up_to_the_plays() {
+    let demo = demo();
+    for album in &demo.albums {
+        let hours: f64 = demo
+            .history()
+            .iter()
+            .filter(|share| share.album_id == album.id)
+            .map(|share| share.hours)
+            .sum();
+        let plays = hours * 3600.0 / f64::from(album.duration_s);
+        assert!(
+            (plays - f64::from(album.play_count)).abs() <= 2.0,
+            "{}: {plays}",
+            album.name
+        );
+    }
+}
+
+/// The smart mix must trust the rendered grids, or the demo cannot show it.
+#[test]
+fn rendered_songs_are_beat_trackable() {
+    let demo = demo();
+    let dir = scratch("render");
+    let a = song(&demo, "Friday, Elbe");
+    let b = song(&demo, "Fähre um Zwei");
+    assert!((a.bpm.unwrap() as f32 - b.bpm.unwrap() as f32).abs() < TEMPO_TOLERANCE);
+
+    for (song, end) in [(&a, EngineEnd::Tail), (&b, EngineEnd::Head)] {
+        let path = dir.join(format!("{}.wav", song.id));
+        demo.render(song, &path).expect("render");
+        assert!(!path.with_extension("wav.part").exists());
+
+        let excerpt = klang_engine::excerpt(&path, end, EXCERPT_SECONDS).expect("excerpt");
+        let clip = Clip {
+            mono: excerpt.mono,
+            rate: excerpt.rate,
+            start: excerpt.start,
+        };
+        let mix_end = if end == EngineEnd::Tail {
+            End::Tail
+        } else {
+            End::Head
+        };
+        let tempo = song.bpm.map(|bpm| bpm as f32);
+        let beats = klang_smartmix::analyse(&clip, mix_end, tempo);
+        assert!(beats.is_ok(), "{}: {beats:?}", song.title);
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}

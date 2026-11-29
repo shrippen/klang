@@ -1,0 +1,137 @@
+import QtQuick
+import QtCore
+import QtQuick.Controls as QQC2
+import org.kde.kirigami as Kirigami
+import Kante
+import org.shrippen.klang
+import "lang.js" as Lang
+
+// klang's window: one mode fills it, the drawer switches modes and opens the settings every
+// mode shares. None of the modes is a list of songs.
+//
+// Screenshot mode, only in a build with the feature `demo` (klang.demoBuild):
+// --demo --shot out.png [--mode wetter] [--kind 0|1|2] [--width W --height H] [--wait ms]
+Kirigami.ApplicationWindow {
+    id: root
+    width: Number(arg("--width", "1100"))
+    height: Number(arg("--height", "760"))
+    minimumWidth: Kirigami.Units.gridUnit * 24
+    minimumHeight: Kirigami.Units.gridUnit * 22
+    visible: true
+    title: "klang"
+
+    readonly property var args: Qt.application.arguments
+    function arg(name, fallback) {
+        if (!klang.demoBuild) {
+            return fallback
+        }
+        var i = args.indexOf(name)
+        return i >= 0 && i + 1 < args.length ? args[i + 1] : fallback
+    }
+    function t(de, en) { return Lang.t(de, en) }
+
+    // The modes in the drawer's order. `file` is the page under modes/.
+    readonly property var modes: [
+        { id: "wetter", file: "Wetter", de: "Wetter", en: "Weather" },
+        { id: "garten", file: "Garten", de: "Garten", en: "Garden" },
+        { id: "fenster", file: "Fenster", de: "Offene Fenster", en: "Open windows" },
+        { id: "bohrkern", file: "Bohrkern", de: "Bohrkern", en: "Core sample" },
+        { id: "feuer", file: "Feuer", de: "Feuer", en: "Fire" },
+        { id: "satz", file: "Satz", de: "Ein Satz", en: "One sentence" },
+        { id: "puls", file: "Puls", de: "Puls", en: "Pulse" },
+        { id: "dieeine", file: "DieEine", de: "Die Eine", en: "The one" },
+        { id: "bruecke", file: "Bruecke", de: "Brücke", en: "Bridge" }
+    ]
+
+    Settings {
+        id: ui
+        category: "ui"
+        property string mode: "wetter"
+        property int style: KanteStyle.Kind.Kante
+    }
+    property alias uiStyle: ui.style
+    readonly property int styleKind: arg("--kind", "") !== "" ? Number(arg("--kind", "1")) : ui.style
+    Binding { target: KanteStyle; property: "kind"; value: root.styleKind }
+
+    KlangApp { id: klang }
+
+    // The player's levels arrive about 43 times a second; polling at 30 Hz keeps up.
+    Timer {
+        interval: 33
+        running: true
+        repeat: true
+        onTriggered: klang.poll()
+    }
+
+    function modeOf(id) {
+        for (var i = 0; i < modes.length; i++) {
+            if (modes[i].id === id) {
+                return modes[i]
+            }
+        }
+        return modes[0]
+    }
+
+    function openMode(id) {
+        var mode = modeOf(id)
+        ui.mode = mode.id
+        pageStack.clear()
+        pageStack.push(Qt.resolvedUrl("modes/" + mode.file + ".qml"), { app: klang, window: root })
+    }
+
+    function openSettings() {
+        pageStack.push(Qt.resolvedUrl("SettingsPage.qml"), { app: klang, window: root })
+    }
+
+    globalDrawer: Kirigami.GlobalDrawer {
+        title: "klang"
+        isMenu: false
+        modal: true
+        collapsible: false
+        actions: root.modes.map(function (mode) {
+            return drawerAction.createObject(root, { mode: mode })
+        }).concat([settingsAction])
+    }
+
+    Component {
+        id: drawerAction
+        Kirigami.Action {
+            property var mode
+            text: root.t(mode.de, mode.en)
+            checkable: true
+            checked: ui.mode === mode.id
+            onTriggered: root.openMode(mode.id)
+        }
+    }
+
+    Kirigami.Action {
+        id: settingsAction
+        text: root.t("Einstellungen", "Settings")
+        icon.name: "settings-configure"
+        onTriggered: root.openSettings()
+    }
+
+    Component.onCompleted: {
+        pageStack.columnView.columnResizeMode = Kirigami.ColumnView.SingleColumn
+        pageStack.interactive = false
+        klang.start()
+        openMode(arg("--mode", ui.mode))
+        // `--mode settings` shows the settings over the last mode (for screenshots).
+        if (arg("--mode", "") === "settings") {
+            openSettings()
+        }
+        if (arg("--shot", "") !== "") {
+            shotTimer.start()
+        }
+    }
+
+    // Takes the screenshot once the mode has loaded and moved for a while, then quits.
+    Timer {
+        id: shotTimer
+        interval: Number(root.arg("--wait", "4000"))
+        onTriggered: root.pageStack.grabToImage(function (result) {
+            result.saveToFile(root.arg("--shot", "shot.png"))
+            Qt.quit()
+        })
+    }
+}

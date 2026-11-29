@@ -1,0 +1,20 @@
+[package]
+name = "klang-smartmix"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Smart mix: beat-matched transition plans between two tracks."
+
+[lints]
+workspace = true
+
+[dependencies]
+klang-dsp.workspace = true
+kopuz-beat.workspace = true
+serde.workspace = true
+log.workspace = true
+
+[dev-dependencies]
+serde_norway.workspace = true

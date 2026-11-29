@@ -1,0 +1,376 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls as QQC2
+import org.kde.kirigami as Kirigami
+import Kante
+import "lang.js" as Lang
+
+// The settings every mode shares: library, output, sound, mixing, haptics, look.
+// Sound and mixing apply at once; library, device and layout after "Connect".
+Kirigami.ScrollablePage {
+    id: page
+    property var app
+    property var window
+
+    readonly property var settings: app ? JSON.parse(app.settings) : ({})
+    function t(de, en) { return Lang.t(de, en) }
+    function set(key, value) { app.setSetting(key, JSON.stringify(value)) }
+    function get(path, fallback) {
+        var node = settings
+        var parts = path.split(".")
+        for (var i = 0; i < parts.length; i++) {
+            if (node === undefined || node === null) {
+                return fallback
+            }
+            node = node[parts[i]]
+        }
+        return node === undefined || node === null ? fallback : node
+    }
+
+    readonly property var connection: app ? JSON.parse(app.connection) : ({})
+    readonly property var haptikLive: app ? (JSON.parse(app.status).haptik || null) : null
+    readonly property var devices: app ? (JSON.parse(app.status).devices || []) : []
+
+    /** One server's answer as a sentence: what is wrong and what to do. */
+    function said(check) {
+        if (!check || !check.state) {
+            return ""
+        }
+        switch (check.state) {
+        case "ok": return t("Verbunden.", "Connected.")
+        case "off": return t("Aus: keine Adresse eingetragen.", "Off: no address set.")
+        case "checking": return t("Wird geprüft …", "Checking …")
+        case "asked": return t("Verbindung wird aufgebaut …", "Connecting …")
+        }
+        switch (check.problem) {
+        case "missing": return t("Keine Adresse eingetragen.", "No address set.")
+        case "bad-address": return t("Die Adresse muss mit http:// oder https:// beginnen.", "The address must start with http:// or https://.")
+                + (check.detail ? " (" + check.detail + ")" : "")
+        case "unreachable": return t("Keine Antwort unter dieser Adresse. Läuft der Server, stimmt der Port?", "No answer at this address. Is the server running, is the port right?")
+        case "timed-out": return t("Der Server hat zu lange gebraucht.", "The server took too long.")
+        case "rejected": return t("Zugang abgelehnt: Benutzer, Passwort oder Token stimmen nicht.", "Access refused: user, password or token are wrong.")
+        }
+        return t("Fehler: ", "Error: ") + (check.detail || "")
+    }
+    function failed(check) { return check && check.state === "failed" }
+
+    /** Intiface's state, live from the haptics, or the problem of the last connect. */
+    function haptikSaid() {
+        var asked = connection.haptik
+        if (!app || !app.ready) {
+            return t("Erst die Bibliothek verbinden.", "Connect the library first.")
+        }
+        if (failed(asked)) {
+            return t("Ungültige Adresse: ", "Bad address: ") + asked.detail
+        }
+        if (!haptikLive) {
+            return t("Aus.", "Off.")
+        }
+        switch (haptikLive.state) {
+        case "connected": return t("Verbunden.", "Connected.")
+        case "connecting": return t("Verbindung wird aufgebaut …", "Connecting …")
+        }
+        return t("Nicht erreichbar: ", "Not reachable: ") + haptikLive.why
+            + t(" Neuer Versuch in ", " Next try in ") + haptikLive.retryIn + " s."
+    }
+
+    title: t("Einstellungen", "Settings")
+    background: Rectangle { color: KanteStyle.backgroundColor }
+    KanteScope { target: page }
+
+    readonly property var layouts: ["stereo", "stereo21", "quad", "surround51", "surround71"]
+    readonly property var crossfeeds: ["off", "light", "medium", "strong"]
+    readonly property var mixModes: ["gapless", "crossfade", "smart"]
+    readonly property var loudnesses: ["off", "track", "album"]
+
+    // Two columns once each can hold a setting with its title beside the control.
+    GridLayout {
+        columns: page.width > Kirigami.Units.gridUnit * 56 ? 2 : 1
+        columnSpacing: Kirigami.Units.gridUnit
+        rowSpacing: Kirigami.Units.gridUnit
+
+        KanteSettingGroup {
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignTop
+            Layout.preferredWidth: 1
+            title: page.t("Bibliothek", "Library")
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: "Navidrome"
+                hint: page.t("Adresse, z. B. http://musik.lan:4533", "Address, e.g. http://music.lan:4533")
+                KanteTextField {
+                    text: page.get("navidrome.url", "")
+                    onEditingFinished: page.set("navidrome.url", text)
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Benutzer", "User")
+                KanteTextField {
+                    text: page.get("navidrome.user", "")
+                    onEditingFinished: page.set("navidrome.user", text)
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Passwort", "Password")
+                hint: page.t("Steht nur in deiner Einstellungsdatei, nur für dich lesbar.", "Kept only in your settings file, readable by you alone.")
+                KanteTextField {
+                    echoMode: TextInput.Password
+                    text: page.get("navidrome.password", "")
+                    onEditingFinished: page.set("navidrome.password", text)
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Navidrome-Status", "Navidrome status")
+                hint: page.said(page.connection.navidrome)
+                QQC2.Label {
+                    text: page.failed(page.connection.navidrome) ? "✕" : (page.connection.navidrome && page.connection.navidrome.state === "ok" ? "✓" : "")
+                    color: page.failed(page.connection.navidrome) ? KanteStyle.negativeTextColor : KanteStyle.positiveTextColor
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: "AudioMuse-AI"
+                hint: page.t("Leer: kein Radio, keine Textsuche, keine Mix-Pläne vom Server.", "Empty: no radio, no text search, no mix plans from the server.")
+                KanteTextField {
+                    text: page.get("audiomuse.url", "")
+                    onEditingFinished: page.set("audiomuse.url", text)
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("AudioMuse-Token", "AudioMuse token")
+                hint: page.t("Das API-Token aus AudioMuse-AI; leer, wenn es keins verlangt.", "The API token from AudioMuse-AI; empty if it asks for none.")
+                KanteTextField {
+                    echoMode: TextInput.Password
+                    text: page.get("audiomuse.token", "")
+                    onEditingFinished: page.set("audiomuse.token", text)
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("AudioMuse-Status", "AudioMuse status")
+                hint: page.said(page.connection.audiomuse)
+                    + (page.failed(page.connection.audiomuse) && page.connection.navidrome && page.connection.navidrome.state === "ok"
+                       ? page.t(" klang läuft ohne AudioMuse-AI.", " klang runs without AudioMuse-AI.") : "")
+                QQC2.Label {
+                    text: page.failed(page.connection.audiomuse) ? "✕" : (page.connection.audiomuse && page.connection.audiomuse.state === "ok" ? "✓" : "")
+                    color: page.failed(page.connection.audiomuse) ? KanteStyle.negativeTextColor : KanteStyle.positiveTextColor
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Verbindung", "Connection")
+                hint: page.failed(page.connection.player)
+                    ? page.t("Wiedergabe konnte nicht starten: ", "Playback could not start: ") + page.connection.player.detail
+                    : (page.app && page.app.ready ? page.t("Bereit.", "Ready.") : page.t("Nicht verbunden.", "Not connected."))
+                KanteButton {
+                    text: page.t("Verbinden", "Connect")
+                    busy: page.connection.navidrome && page.connection.navidrome.state === "checking"
+                    onClicked: page.app.start()
+                }
+            }
+        }
+
+        KanteSettingGroup {
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignTop
+            Layout.preferredWidth: 1
+            title: page.t("Ausgabe", "Output")
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Lautstärke", "Volume")
+                QQC2.Slider {
+                    from: 0; to: 1
+                    value: page.get("output.volume", 0.8)
+                    onMoved: page.set("output.volume", value)
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Kanäle", "Channels")
+                hint: page.t("Mehr als zwei: Stereo wird hochgemischt. Gilt nach „Verbinden“.", "More than two: stereo is upmixed. Takes effect after “Connect”.")
+                KanteSegmented {
+                    model: ["2.0", "2.1", "4.0", "5.1", "7.1"]
+                    currentIndex: Math.max(0, page.layouts.indexOf(page.get("output.layout", "stereo")))
+                    onActivated: function (index) { page.set("output.layout", page.layouts[index]) }
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Lautheit angleichen", "Level loudness")
+                hint: "ReplayGain"
+                KanteSegmented {
+                    model: [page.t("Aus", "Off"), page.t("Stück", "Track"), page.t("Album", "Album")]
+                    currentIndex: Math.max(0, page.loudnesses.indexOf(page.get("loudness", "track")))
+                    onActivated: function (index) { page.set("loudness", page.loudnesses[index]) }
+                }
+            }
+        }
+
+        KanteSettingGroup {
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignTop
+            Layout.preferredWidth: 1
+            title: page.t("Klang", "Sound")
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Vorverstärkung", "Preamp")
+                hint: page.t("−12 bis +6 dB", "−12 to +6 dB")
+                QQC2.Slider {
+                    from: -12; to: 6; stepSize: 0.5
+                    value: page.get("dsp.preamp-db", 0)
+                    onMoved: page.set("dsp.preamp-db", value)
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Stereobreite", "Stereo width")
+                hint: page.t("0 mono, 1 unverändert, 2 doppelt so breit", "0 mono, 1 unchanged, 2 twice as wide")
+                QQC2.Slider {
+                    from: 0; to: 2; stepSize: 0.05
+                    value: page.get("dsp.width", 1)
+                    onMoved: page.set("dsp.width", value)
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Kopfhörer-Crossfeed", "Headphone crossfeed")
+                KanteSegmented {
+                    model: [page.t("Aus", "Off"), page.t("Leicht", "Light"), page.t("Mittel", "Medium"), page.t("Stark", "Strong")]
+                    currentIndex: Math.max(0, page.crossfeeds.indexOf(page.get("dsp.crossfeed", "off")))
+                    onActivated: function (index) { page.set("dsp.crossfeed", page.crossfeeds[index]) }
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Hochmischen", "Upmix")
+                hint: page.t("Spektral: was beide Seiten teilen, geht in die Mitte, der Raum nach hinten.", "Spectral: what both sides share goes to the centre, the room to the rear.")
+                KanteSegmented {
+                    model: [page.t("Matrix", "Matrix"), page.t("Spektral", "Spectral")]
+                    currentIndex: page.get("dsp.upmix.method", "spectral") === "matrix" ? 0 : 1
+                    onActivated: function (index) { page.set("dsp.upmix.method", index === 0 ? "matrix" : "spectral") }
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Mitte", "Centre")
+                hint: page.t("Wie viel vom Gemeinsamen in den Center geht", "How much of the shared sound goes to the centre")
+                QQC2.Slider {
+                    from: 0; to: 1
+                    value: page.get("dsp.upmix.center", 0.7)
+                    onMoved: page.set("dsp.upmix.center", value)
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Nachtmodus", "Night mode")
+                hint: page.t("Kompressor: leise Stellen lauter, laute leiser", "Compressor: quiet parts louder, loud ones softer")
+                KanteSwitch {
+                    checked: page.get("dsp.compressor.enabled", false)
+                    onToggled: page.set("dsp.compressor.enabled", checked)
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Begrenzer", "Limiter")
+                hint: page.t("Verhindert Übersteuern bei Anhebungen und Mixen", "Keeps boosts and mixes from clipping")
+                KanteSwitch {
+                    checked: page.get("dsp.limiter.enabled", true)
+                    onToggled: page.set("dsp.limiter.enabled", checked)
+                }
+            }
+        }
+
+        KanteSettingGroup {
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignTop
+            Layout.preferredWidth: 1
+            title: page.t("Übergänge", "Transitions")
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Art", "Kind")
+                hint: page.t("Smart: im Takt gemischt, wo es passt, sonst überblendet.", "Smart: mixed on the beat where it fits, else crossfaded.")
+                KanteSegmented {
+                    model: [page.t("Lückenlos", "Gapless"), page.t("Überblenden", "Crossfade"), "Smart"]
+                    currentIndex: Math.max(0, page.mixModes.indexOf(page.get("mix.mode", "smart")))
+                    onActivated: function (index) { page.set("mix.mode", page.mixModes[index]) }
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Überblenddauer", "Crossfade length")
+                hint: Math.round(page.get("mix.crossfade-s", 6)) + " s"
+                QQC2.Slider {
+                    from: 1; to: 15; stepSize: 1
+                    value: page.get("mix.crossfade-s", 6)
+                    onMoved: page.set("mix.crossfade-s", value)
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("AudioMuse-AI fragen", "Ask AudioMuse-AI")
+                hint: page.t("Den Mix-Plan zuerst vom Server holen", "Get the mix plan from the server first")
+                KanteSwitch {
+                    checked: page.get("mix.audiomuse", "ask") === "ask"
+                    onToggled: page.set("mix.audiomuse", checked ? "ask" : "never")
+                }
+            }
+        }
+
+        KanteSettingGroup {
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignTop
+            Layout.preferredWidth: 1
+            title: page.t("Haptik", "Haptics")
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: "Intiface Central"
+                hint: page.t("Leer: aus. Z. B. ws://127.0.0.1:12345", "Empty: off. E.g. ws://127.0.0.1:12345")
+                KanteTextField {
+                    text: page.get("haptik.url", "")
+                    onEditingFinished: page.set("haptik.url", text)
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Haptik-Verbindung", "Haptics connection")
+                hint: page.haptikSaid()
+                KanteButton {
+                    text: page.t("Verbinden", "Connect")
+                    enabled: page.app && page.app.ready
+                    onClicked: page.app.connectHaptik()
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Geräte", "Devices")
+                hint: page.devices.length === 0
+                    ? page.t("Keine. In Intiface Central nach Geräten suchen lassen.", "None. Let Intiface Central scan for devices.")
+                    : page.devices.map(function (d) { return d.name }).join(", ")
+                QQC2.Label {
+                    text: page.devices.length
+                    color: KanteStyle.mutedTextColor
+                }
+            }
+        }
+
+        KanteSettingGroup {
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignTop
+            Layout.preferredWidth: 1
+            title: page.t("Darstellung", "Look")
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Stil", "Style")
+                KanteSegmented {
+                    model: ["System", "Kante", page.t("Kante Hell", "Kante Light")]
+                    currentIndex: page.window ? page.window.uiStyle : 1
+                    onActivated: function (index) { page.window.uiStyle = index }
+                }
+            }
+        }
+    }
+}

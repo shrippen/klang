@@ -1,0 +1,21 @@
+//! Navidrome client: the Subsonic / OpenSubsonic API with token authentication.
+//!
+//! ```text
+//!  Client ──▶ wire (JSON ⇄ types) ──▶ http::Transport ──▶ ureq
+//!     └─▶ auth (token, salt)
+//! ```
+//! Blocking; the player calls it from background threads.
+
+mod auth;
+mod client;
+mod error;
+mod http;
+mod model;
+mod wire;
+
+#[cfg(test)]
+mod tests;
+
+pub use client::{Client, Config};
+pub use error::Error;
+pub use model::{Album, AlbumOrder, ReplayGain, Scrobble, Song, Star};

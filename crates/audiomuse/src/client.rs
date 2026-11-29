@@ -1,0 +1,256 @@
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::time::Duration;
+
+use klang_dsp::Plan;
+
+use crate::error::Error;
+use crate::http::{Method, Reply, Request, Transport, Ureq};
+use crate::wire::{self, Neighbour, Score};
+
+/// Quick lookups.
+const QUICK_TIMEOUT: Duration = Duration::from_secs(8);
+/// The first text search loads the model, which takes long.
+const SEARCH_TIMEOUT: Duration = Duration::from_secs(35);
+/// The smart-fade request answers fast.
+const FADE_TIMEOUT: Duration = Duration::from_secs(30);
+/// The server downloads and analyses both songs before it answers.
+const TRANSITION_TIMEOUT: Duration = Duration::from_secs(90);
+const HTTP_OK_FIRST: u16 = 200;
+const HTTP_OK_LAST: u16 = 299;
+const BAD_REQUEST: u16 = 400;
+const UNAUTHORIZED: u16 = 401;
+const FORBIDDEN: u16 = 403;
+const NOT_FOUND: u16 = 404;
+const UNAVAILABLE: u16 = 503;
+/// Songs around the target that tell how close a path is to it.
+const PATH_POOL: usize = 300;
+/// A song id no library has, asked only to see whether the token is taken.
+const TOKEN_PROBE_ID: &str = "klang-token-check";
+/// Neighbours looked at per step of a path.
+const PATH_NEIGHBOURS: usize = 25;
+
+struct Inner {
+    /// Address without trailing slash.
+    base: String,
+    token: String,
+    transport: Box<dyn Transport>,
+}
+
+#[derive(Clone)]
+pub struct Client {
+    inner: Arc<Inner>,
+}
+
+type Query = Vec<(String, String)>;
+
+fn pair(key: &str, value: &str) -> (String, String) {
+    (key.to_string(), value.to_string())
+}
+
+impl Client {
+    /// An empty token sends no bearer header.
+    pub fn new(url: &str, token: &str) -> Result<Client, Error> {
+        Client::with_transport(url, token, Box::new(Ureq::new()))
+    }
+
+    pub(crate) fn with_transport(
+        url: &str,
+        token: &str,
+        transport: Box<dyn Transport>,
+    ) -> Result<Client, Error> {
+        let url = url.trim();
+        if !(url.starts_with("http://") || url.starts_with("https://")) {
+            return Err(Error::BadUrl);
+        }
+
+        Ok(Client {
+            inner: Arc::new(Inner {
+                base: url.trim_end_matches('/').to_string(),
+                token: token.trim().to_string(),
+                transport,
+            }),
+        })
+    }
+
+    pub fn health(&self) -> Result<(), Error> {
+        self.get("/api/health", Vec::new(), QUICK_TIMEOUT)?;
+
+        // The health check may not ask for the token; a song lookup does. An unknown
+        // song is fine, a refused token is not (as kopuz-audiomuse checks it).
+        match self.scores(&[TOKEN_PROBE_ID.to_string()]) {
+            Err(Error::Rejected) => Err(Error::Rejected),
+            _ => Ok(()),
+        }
+    }
+
+    /// The `count` songs closest in sound to `id`, closest first; none for a
+    /// song it has not analysed.
+    pub fn similar(&self, id: &str, count: usize) -> Result<Vec<Neighbour>, Error> {
+        let query = vec![pair("item_id", id), pair("n", &count.to_string())];
+        let body = match self.get("/api/similar_tracks", query, QUICK_TIMEOUT) {
+            Err(Error::Status(NOT_FOUND)) => return Ok(Vec::new()),
+            answer => answer?,
+        };
+
+        wire::neighbours(&body)
+    }
+
+    /// Song ids whose sound matches a free-text description (CLAP).
+    pub fn search_text(&self, text: &str, count: usize) -> Result<Vec<String>, Error> {
+        let body = serde_json::json!({ "query": text, "limit": count }).to_string();
+        let answer = self.send(
+            Method::Post,
+            "/api/clap/search",
+            Vec::new(),
+            Some(body),
+            SEARCH_TIMEOUT,
+        );
+        let body = match answer {
+            // Switched off, or an instance older than the call.
+            Err(Error::Status(NOT_FOUND | BAD_REQUEST | UNAVAILABLE)) => {
+                return Err(Error::NotOffered);
+            }
+            answer => answer?,
+        };
+
+        wire::text_hits(&body)
+    }
+
+    /// Up to `steps` songs from `from` towards `to`; `to` is the last one and
+    /// `from` is not in it.
+    ///
+    /// AudioMuse-AI has no path endpoint, so the walk is greedy. The songs
+    /// around `to` give each song's distance to it:
+    /// ```text
+    ///  from ─▶ a ─▶ b ─▶ to      each hop: among the neighbours of the song
+    ///  d=.9   .6   .3    0       we are at, the one nearest to the waypoint
+    ///                            distance that is closer to `to` than we are
+    /// ```
+    /// It ends early, at `to`, when no neighbour is closer.
+    pub fn path(&self, from: &str, to: &str, steps: usize) -> Result<Vec<String>, Error> {
+        if steps == 0 {
+            return Ok(Vec::new());
+        }
+
+        let pool = self.similar(to, PATH_POOL)?;
+        let target: HashMap<&str, f32> = pool
+            .iter()
+            .map(|hit| (hit.id.as_str(), hit.distance))
+            .collect();
+        // A start outside the pool is at least as far as the pool's farthest song.
+        let farthest = pool.iter().map(|hit| hit.distance).fold(0., f32::max);
+        let start_distance = target.get(from).copied().unwrap_or(farthest);
+
+        let mut visited: HashSet<String> = HashSet::from([from.to_string(), to.to_string()]);
+        let mut path = Vec::new();
+        let mut here = from.to_string();
+        let mut here_distance = start_distance;
+
+        for hop in 1..steps {
+            let near = self.similar(&here, PATH_NEIGHBOURS)?;
+            if near.iter().any(|hit| hit.id == to) {
+                break;
+            }
+
+            let waypoint = start_distance * (steps - hop) as f32 / steps as f32;
+            let next = near
+                .iter()
+                .filter(|hit| !visited.contains(&hit.id))
+                .filter_map(|hit| Some((&hit.id, *target.get(hit.id.as_str())?)))
+                .filter(|(_, distance)| *distance < here_distance)
+                .min_by(|a, b| (a.1 - waypoint).abs().total_cmp(&(b.1 - waypoint).abs()));
+            let Some((id, distance)) = next else {
+                break;
+            };
+
+            visited.insert(id.clone());
+            path.push(id.clone());
+            here = id.clone();
+            here_distance = distance;
+        }
+        path.push(to.to_string());
+
+        Ok(path)
+    }
+
+    /// What it heard in each of `ids`, in that order; a song it has not
+    /// analysed is left out.
+    pub fn scores(&self, ids: &[String]) -> Result<Vec<Score>, Error> {
+        let mut found = Vec::new();
+        for id in ids {
+            let query = vec![pair("id", id)];
+            let body = match self.get("/external/get_score", query, QUICK_TIMEOUT) {
+                Err(Error::Status(NOT_FOUND)) => continue,
+                answer => answer?,
+            };
+
+            found.push(wire::score(id, &body)?);
+        }
+
+        Ok(found)
+    }
+
+    /// Fade points for the pair, then the transition between them. Blocks for
+    /// up to two minutes: the server analyses both songs.
+    pub fn transition(&self, from: &str, to: &str) -> Result<Plan, Error> {
+        let body = serde_json::json!({ "item_ids": [from, to], "keep_order": true }).to_string();
+        let fades = self.send(
+            Method::Post,
+            "/api/recording_search/smart_fade",
+            Vec::new(),
+            Some(body),
+            FADE_TIMEOUT,
+        )?;
+        let (out, enter) = wire::fade_points(&fades, from, to)?;
+
+        let query = vec![
+            pair("from_id", from),
+            pair("to_id", to),
+            pair("out", &out.to_string()),
+            pair("in", &enter.to_string()),
+        ];
+        let plan = match self.get(
+            "/api/recording_search/transition",
+            query,
+            TRANSITION_TIMEOUT,
+        ) {
+            Err(Error::Status(BAD_REQUEST)) => return Err(Error::NoRoom),
+            answer => answer?,
+        };
+
+        wire::plan(&plan)
+    }
+
+    fn get(&self, path: &str, query: Query, timeout: Duration) -> Result<Vec<u8>, Error> {
+        self.send(Method::Get, path, query, None, timeout)
+    }
+
+    /// Sends the request and returns the body of a successful answer.
+    fn send(
+        &self,
+        method: Method,
+        path: &str,
+        query: Query,
+        body: Option<String>,
+        timeout: Duration,
+    ) -> Result<Vec<u8>, Error> {
+        let request = Request {
+            method,
+            url: format!("{}{path}", self.inner.base),
+            query,
+            body,
+            bearer: self.inner.token.clone(),
+            timeout,
+        };
+        let Reply { status, body } = self.inner.transport.send(&request)?;
+
+        match status {
+            UNAUTHORIZED | FORBIDDEN => Err(Error::Rejected),
+            HTTP_OK_FIRST..=HTTP_OK_LAST => Ok(body),
+            // 404 and 503 on the transition endpoints: not offered.
+            NOT_FOUND | UNAVAILABLE if path.contains("recording_search") => Err(Error::NotOffered),
+            status => Err(Error::Status(status)),
+        }
+    }
+}

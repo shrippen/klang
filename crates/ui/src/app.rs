@@ -1,0 +1,360 @@
+//! klang as a QObject for QML. Views are JSON properties; QML polls about 30 times a
+//! second, which drains the player's levels and events. Everything slow (servers, the
+//! catalog) runs in the background and arrives through `poll`.
+//!
+//! ```text
+//!   QML ──invokables──▶ KlangApp ──▶ Core (Player, loaded songs) ──▶ klang-player
+//!   QML ◀──properties── KlangApp ◀── poll(): levels, events, finished loads
+//! ```
+
+#[cxx_qt::bridge]
+pub mod qobject {
+    unsafe extern "C++" {
+        include!("cxx-qt-lib/qstring.h");
+        type QString = cxx_qt_lib::QString;
+    }
+
+    extern "RustQt" {
+        #[qobject]
+        #[qml_element]
+        /// {song, next: {song, made}, position, length, paused, mixing, layout}; song is null when idle.
+        #[qproperty(QString, status)]
+        /// Loudness of the music now, 0 to about 1, as it reaches the ear.
+        #[qproperty(f64, level)]
+        #[qproperty(f64, low)]
+        #[qproperty(f64, mid)]
+        #[qproperty(f64, high)]
+        /// Counts up by one on every beat heard.
+        #[qproperty(i32, beats)]
+        /// 32 values 0..1 from 30 Hz to 16 kHz.
+        #[qproperty(QString, spectrum)]
+        /// [{id, title, artist, album, albumId, year, genre, duration, energy, valence, bpm}].
+        #[qproperty(QString, catalog)]
+        /// [{id, name, artist, year, genre, duration, plays, lastDays, starred, songs: [...]}].
+        #[qproperty(QString, shelf)]
+        /// [{year, albumId, album, artist, hours}].
+        #[qproperty(QString, history)]
+        /// Songs for the last description, same shape as the catalog's songs.
+        #[qproperty(QString, described)]
+        /// What is loading now ("catalog", "shelf", …), empty when nothing.
+        #[qproperty(QString, busy)]
+        /// The last thing that went wrong, for the person; empty when all is well.
+        #[qproperty(QString, trouble)]
+        /// The player is open (servers and sound device).
+        #[qproperty(bool, ready)]
+        /// AudioMuse-AI is there (text search, radio).
+        #[qproperty(bool, muse)]
+        /// A build with the demo; never a package.
+        #[qproperty(bool, demo_build, cxx_name = "demoBuild")]
+        /// How each server answered the last connect: {navidrome, audiomuse, player}, each
+        /// {state: checking|ok|off|failed, problem, detail}; haptik: {state: failed, problem}.
+        #[qproperty(QString, connection)]
+        /// The settings every mode shares, as the settings file holds them.
+        #[qproperty(QString, settings)]
+        type KlangApp = super::KlangAppRust;
+
+        /// Asks each server, then opens the player (or the demo library with --demo).
+        #[qinvokable]
+        fn start(self: Pin<&mut KlangApp>);
+
+        /// Connects the haptics to the Intiface address in the settings (empty: off).
+        #[qinvokable]
+        #[cxx_name = "connectHaptik"]
+        fn connect_haptik(self: Pin<&mut KlangApp>);
+
+        /// Drains levels, events and finished loads into the properties.
+        #[qinvokable]
+        fn poll(self: Pin<&mut KlangApp>);
+
+        #[qinvokable]
+        #[cxx_name = "loadCatalog"]
+        fn load_catalog(self: Pin<&mut KlangApp>, count: i32);
+
+        /// `order`: frequent, recent, newest, random, starred, name.
+        #[qinvokable]
+        #[cxx_name = "loadShelf"]
+        fn load_shelf(self: Pin<&mut KlangApp>, order: &QString, count: i32);
+
+        #[qinvokable]
+        #[cxx_name = "loadHistory"]
+        fn load_history(self: Pin<&mut KlangApp>);
+
+        /// Songs for a description, into `described`.
+        #[qinvokable]
+        fn describe(self: Pin<&mut KlangApp>, text: &QString, count: i32);
+
+    }
+
+    // Playback and choosing, apart from loading (one block per concern).
+    extern "RustQt" {
+        /// Plays a song now, cut.
+        #[qinvokable]
+        fn play(self: Pin<&mut KlangApp>, id: &QString);
+
+        /// Plays the songs of `ids` (a JSON array) in order, the first faded in over `fade`
+        /// seconds (0 cuts), then stops. An empty array stops.
+        #[qinvokable]
+        #[cxx_name = "playList"]
+        fn play_list(self: Pin<&mut KlangApp>, ids: &QString, fade: f64);
+
+        /// What follows the song playing now: the songs of `ids` (a JSON array) in order,
+        /// then nothing. The song playing now goes on undisturbed.
+        #[qinvokable]
+        #[cxx_name = "queueList"]
+        fn queue_list(self: Pin<&mut KlangApp>, ids: &QString);
+
+        /// Plays one song faded in over `fade` seconds; what follows sounds like it.
+        #[qinvokable]
+        #[cxx_name = "fadeTo"]
+        fn fade_to(self: Pin<&mut KlangApp>, id: &QString, fade: f64);
+
+        /// Two songs at once: ratio 0 only `a`, 1 only `b`.
+        #[qinvokable]
+        fn blend(self: Pin<&mut KlangApp>, a: &QString, b: &QString, ratio: f64);
+
+        #[qinvokable]
+        fn pause(self: Pin<&mut KlangApp>);
+        #[qinvokable]
+        fn resume(self: Pin<&mut KlangApp>);
+        #[qinvokable]
+        fn skip(self: Pin<&mut KlangApp>);
+        #[qinvokable]
+        fn stop(self: Pin<&mut KlangApp>);
+        #[qinvokable]
+        fn seek(self: Pin<&mut KlangApp>, seconds: f64);
+
+        /// The catalog song nearest to a point, not in `skip` (JSON array of ids); "" if none.
+        #[qinvokable]
+        fn nearest(self: Pin<&mut KlangApp>, valence: f64, energy: f64, skip: &QString) -> QString;
+
+        /// The catalog song nearest in tempo (half and double time count), not in `skip`.
+        #[qinvokable]
+        #[cxx_name = "byTempo"]
+        fn by_tempo(self: Pin<&mut KlangApp>, bpm: f64, skip: &QString) -> QString;
+
+        /// Stepping stones from one catalog song to another, as a JSON array of ids.
+        #[qinvokable]
+        #[cxx_name = "bridgePath"]
+        fn bridge_path(
+            self: Pin<&mut KlangApp>,
+            from: &QString,
+            to: &QString,
+            steps: i32,
+        ) -> QString;
+
+        /// Changes one setting (`key` like "output.volume", "mix.mode") and saves the file.
+        #[qinvokable]
+        #[cxx_name = "setSetting"]
+        fn set_setting(self: Pin<&mut KlangApp>, key: &QString, value: &QString);
+    }
+}
+
+use std::pin::Pin;
+
+use cxx_qt::CxxQtType;
+use cxx_qt_lib::QString;
+
+use crate::core::{Core, Update};
+
+pub struct KlangAppRust {
+    status: QString,
+    level: f64,
+    low: f64,
+    mid: f64,
+    high: f64,
+    beats: i32,
+    spectrum: QString,
+    catalog: QString,
+    shelf: QString,
+    history: QString,
+    described: QString,
+    busy: QString,
+    trouble: QString,
+    ready: bool,
+    muse: bool,
+    demo_build: bool,
+    settings: QString,
+    connection: QString,
+    core: Core,
+}
+
+impl Default for KlangAppRust {
+    fn default() -> Self {
+        let core = Core::new();
+        Self {
+            status: QString::from("{}"),
+            level: 0.0,
+            low: 0.0,
+            mid: 0.0,
+            high: 0.0,
+            beats: 0,
+            spectrum: QString::from("[]"),
+            catalog: QString::from("[]"),
+            shelf: QString::from("[]"),
+            history: QString::from("[]"),
+            described: QString::from("[]"),
+            busy: QString::default(),
+            trouble: QString::default(),
+            ready: false,
+            muse: false,
+            demo_build: cfg!(feature = "demo"),
+            settings: QString::from(&core.settings_json()),
+            connection: QString::from("{}"),
+            core,
+        }
+    }
+}
+
+fn s(text: &QString) -> String {
+    text.to_string()
+}
+
+impl qobject::KlangApp {
+    fn core(self: Pin<&mut Self>) -> &mut Core {
+        &mut self.rust_mut().get_mut().core
+    }
+
+    fn start(mut self: Pin<&mut Self>) {
+        self.as_mut().set_trouble(QString::default());
+        self.as_mut().core().connect();
+        self.poll();
+    }
+
+    fn connect_haptik(mut self: Pin<&mut Self>) {
+        let problem = self.as_mut().core().connect_haptik();
+        let mut connection: serde_json::Value =
+            serde_json::from_str(&self.connection().to_string()).unwrap_or_default();
+        connection["haptik"] = match problem {
+            Some(why) => {
+                serde_json::json!({"state": "failed", "problem": "bad-address", "detail": why})
+            }
+            None => serde_json::json!({"state": "asked"}),
+        };
+        self.as_mut()
+            .set_connection(QString::from(&connection.to_string()));
+    }
+
+    fn poll(mut self: Pin<&mut Self>) {
+        let updates = self.as_mut().core().poll();
+        for update in updates {
+            self.as_mut().apply(update);
+        }
+    }
+
+    fn apply(mut self: Pin<&mut Self>, update: Update) {
+        match update {
+            Update::Status(json) => self.as_mut().set_status(QString::from(&json)),
+            Update::Levels {
+                level,
+                low,
+                mid,
+                high,
+                beats,
+                spectrum,
+            } => {
+                self.as_mut().set_level(level);
+                self.as_mut().set_low(low);
+                self.as_mut().set_mid(mid);
+                self.as_mut().set_high(high);
+                let total = self.beats() + beats;
+                self.as_mut().set_beats(total);
+                self.as_mut().set_spectrum(QString::from(&spectrum));
+            }
+            Update::Catalog(json) => self.as_mut().set_catalog(QString::from(&json)),
+            Update::Shelf(json) => self.as_mut().set_shelf(QString::from(&json)),
+            Update::History(json) => self.as_mut().set_history(QString::from(&json)),
+            Update::Described(json) => self.as_mut().set_described(QString::from(&json)),
+            Update::Busy(what) => self.as_mut().set_busy(QString::from(&what)),
+            Update::Trouble(why) => self.as_mut().set_trouble(QString::from(&why)),
+            Update::Connection(json) => self.as_mut().set_connection(QString::from(&json)),
+            Update::Ready { ready, muse } => {
+                self.as_mut().set_ready(ready);
+                self.as_mut().set_muse(muse);
+            }
+        }
+    }
+
+    fn load_catalog(self: Pin<&mut Self>, count: i32) {
+        self.core().load_catalog(count.max(1) as usize);
+    }
+
+    fn load_shelf(self: Pin<&mut Self>, order: &QString, count: i32) {
+        self.core().load_shelf(&s(order), count.max(1) as usize);
+    }
+
+    fn load_history(self: Pin<&mut Self>) {
+        self.core().load_history();
+    }
+
+    fn describe(self: Pin<&mut Self>, text: &QString, count: i32) {
+        self.core().describe(&s(text), count.max(1) as usize);
+    }
+
+    fn play(self: Pin<&mut Self>, id: &QString) {
+        self.core().play_list(&[s(id)], 0.0);
+    }
+
+    fn play_list(self: Pin<&mut Self>, ids: &QString, fade: f64) {
+        let ids: Vec<String> = serde_json::from_str(&s(ids)).unwrap_or_default();
+        self.core().play_list(&ids, fade);
+    }
+
+    fn queue_list(self: Pin<&mut Self>, ids: &QString) {
+        let ids: Vec<String> = serde_json::from_str(&s(ids)).unwrap_or_default();
+        self.core().queue_list(&ids);
+    }
+
+    fn fade_to(self: Pin<&mut Self>, id: &QString, fade: f64) {
+        self.core().fade_to(&s(id), fade);
+    }
+
+    fn blend(self: Pin<&mut Self>, a: &QString, b: &QString, ratio: f64) {
+        self.core().blend(&s(a), &s(b), ratio as f32);
+    }
+
+    fn pause(self: Pin<&mut Self>) {
+        self.core().with_player(|player| player.pause());
+    }
+
+    fn resume(self: Pin<&mut Self>) {
+        self.core().with_player(|player| player.resume());
+    }
+
+    fn skip(self: Pin<&mut Self>) {
+        self.core().with_player(|player| player.skip());
+    }
+
+    fn stop(self: Pin<&mut Self>) {
+        self.core().with_player(|player| player.stop());
+    }
+
+    fn seek(self: Pin<&mut Self>, seconds: f64) {
+        self.core().with_player(|player| player.seek(seconds));
+    }
+
+    fn nearest(self: Pin<&mut Self>, valence: f64, energy: f64, skip: &QString) -> QString {
+        let skip: Vec<String> = serde_json::from_str(&s(skip)).unwrap_or_default();
+        QString::from(&self.core().nearest(valence as f32, energy as f32, &skip))
+    }
+
+    fn by_tempo(self: Pin<&mut Self>, bpm: f64, skip: &QString) -> QString {
+        let skip: Vec<String> = serde_json::from_str(&s(skip)).unwrap_or_default();
+        QString::from(&self.core().by_tempo(bpm as f32, &skip))
+    }
+
+    fn bridge_path(self: Pin<&mut Self>, from: &QString, to: &QString, steps: i32) -> QString {
+        QString::from(
+            &self
+                .core()
+                .bridge_path(&s(from), &s(to), steps.max(0) as usize),
+        )
+    }
+
+    fn set_setting(mut self: Pin<&mut Self>, key: &QString, value: &QString) {
+        let result = self.as_mut().core().set_setting(&s(key), &s(value));
+        let json = self.as_mut().core().settings_json();
+        self.as_mut().set_settings(QString::from(&json));
+        self.as_mut()
+            .set_trouble(QString::from(&result.err().unwrap_or_default()));
+    }
+}
