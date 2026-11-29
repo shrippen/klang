@@ -1,0 +1,17 @@
+[package]
+name = "klang-haptik"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "buttplug.io devices through Intiface Central, following the music."
+
+[lints]
+workspace = true
+
+[dependencies]
+klang-dsp.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true

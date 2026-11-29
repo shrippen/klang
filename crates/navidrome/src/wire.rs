@@ -1,0 +1,174 @@
+//! The JSON of the Subsonic API and its mapping to the public types.
+//! Every field may be missing: servers leave out what they do not know.
+
+use serde::Deserialize;
+use serde_json::Value;
+
+use crate::error::Error;
+use crate::model::{Album, ReplayGain, Song};
+
+const OK: &str = "ok";
+const CODE_AUTH: u32 = 40;
+const CODE_TOKEN_UNSUPPORTED: u32 = 41;
+const CODE_NOT_FOUND: u32 = 70;
+
+#[derive(Deserialize)]
+struct Envelope {
+    #[serde(rename = "subsonic-response")]
+    response: Value,
+}
+
+#[derive(Deserialize)]
+struct Failed {
+    code: u32,
+    #[serde(default)]
+    message: String,
+}
+
+#[derive(Deserialize)]
+struct Status {
+    status: String,
+    error: Option<Failed>,
+}
+
+/// The `subsonic-response` object of an answer, or the error it reports.
+pub(crate) fn response(body: &[u8]) -> Result<Value, Error> {
+    let envelope: Envelope = serde_json::from_slice(body).map_err(|_| Error::Malformed)?;
+    let status = Status::deserialize(&envelope.response).map_err(|_| Error::Malformed)?;
+    if status.status == OK {
+        return Ok(envelope.response);
+    }
+
+    let failed = status.error.ok_or(Error::Malformed)?;
+    Err(match failed.code {
+        CODE_AUTH | CODE_TOKEN_UNSUPPORTED => Error::Auth,
+        CODE_NOT_FOUND => Error::NotFound,
+        code => Error::Server {
+            code,
+            message: failed.message,
+        },
+    })
+}
+
+/// `value[key]` as `T`; `T::default()` when the key is missing, as with an empty result.
+pub(crate) fn field<T: serde::de::DeserializeOwned + Default>(
+    value: &Value,
+    key: &str,
+) -> Result<T, Error> {
+    let Some(inner) = value.get(key) else {
+        return Ok(T::default());
+    };
+
+    serde_json::from_value(inner.clone()).map_err(|_| Error::Malformed)
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+struct RawGain {
+    track_gain: Option<f32>,
+    album_gain: Option<f32>,
+    track_peak: Option<f32>,
+    album_peak: Option<f32>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct RawSong {
+    id: String,
+    title: String,
+    artist: String,
+    album: String,
+    album_id: String,
+    duration: u32,
+    suffix: String,
+    track: Option<u32>,
+    year: Option<u32>,
+    genre: Option<String>,
+    bpm: Option<u32>,
+    play_count: u32,
+    played: Option<String>,
+    /// The time it was starred.
+    starred: Option<String>,
+    replay_gain: Option<RawGain>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct RawAlbum {
+    id: String,
+    name: String,
+    artist: String,
+    year: Option<u32>,
+    genre: Option<String>,
+    song_count: u32,
+    duration: u32,
+    play_count: u32,
+    played: Option<String>,
+    starred: Option<String>,
+    song: Vec<RawSong>,
+}
+
+impl From<RawGain> for ReplayGain {
+    fn from(raw: RawGain) -> Self {
+        ReplayGain {
+            track_db: raw.track_gain,
+            album_db: raw.album_gain,
+            track_peak: raw.track_peak,
+            album_peak: raw.album_peak,
+        }
+    }
+}
+
+impl From<RawSong> for Song {
+    fn from(raw: RawSong) -> Self {
+        let gain = ReplayGain::from(raw.replay_gain.unwrap_or_default());
+
+        Song {
+            id: raw.id,
+            title: raw.title,
+            artist: raw.artist,
+            album: raw.album,
+            album_id: raw.album_id,
+            duration_s: raw.duration,
+            suffix: raw.suffix,
+            track: raw.track,
+            year: raw.year,
+            genre: raw.genre,
+            // Servers write 0 for an unknown tempo.
+            bpm: raw.bpm.filter(|bpm| *bpm > 0),
+            play_count: raw.play_count,
+            played: raw.played,
+            starred: raw.starred.is_some(),
+            gain: (gain != ReplayGain::default()).then_some(gain),
+        }
+    }
+}
+
+impl From<RawAlbum> for Album {
+    fn from(raw: RawAlbum) -> Self {
+        Album {
+            id: raw.id,
+            name: raw.name,
+            artist: raw.artist,
+            year: raw.year,
+            genre: raw.genre,
+            song_count: raw.song_count,
+            duration_s: raw.duration,
+            play_count: raw.play_count,
+            played: raw.played,
+            starred: raw.starred.is_some(),
+        }
+    }
+}
+
+impl RawAlbum {
+    pub fn into_parts(self) -> (Album, Vec<Song>) {
+        let songs = self.song.into_iter().map(Song::from).collect();
+        let songs_taken = RawAlbum {
+            song: Vec::new(),
+            ..self
+        };
+
+        (Album::from(songs_taken), songs)
+    }
+}

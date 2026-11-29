@@ -1,0 +1,176 @@
+//! How one song goes into the next: AudioMuse-AI's plan, a plan made here, or a crossfade.
+//!
+//! ```text
+//!  smart:  server plan? ──no──▶ beats of A's tail + B's head (cached) ──▶ smartmix::plan
+//!              │yes                                             │refused
+//!              ▼                                                ▼
+//!           Plan(server)                                  Crossfade(seconds)
+//! ```
+
+use std::path::{Path, PathBuf};
+
+use klang_engine::{End as EngineEnd, Transition};
+use klang_navidrome::Song;
+use klang_smartmix::{Clip, End, EndBeats};
+use serde::{Deserialize, Serialize};
+
+use crate::library::Library;
+use crate::settings::{AskServer, Mix, MixMode};
+
+/// Who made the plan of a transition, for modes that show it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Made {
+    Gapless,
+    Crossfade { why: String },
+    Server,
+    Here,
+}
+
+/// One end's analysis as cached: the beats, or why there are none worth mixing on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum Analysed {
+    Beats(EndBeats),
+    Untrusted(String),
+}
+
+pub(crate) struct Mixer {
+    library: Library,
+    beats_dir: PathBuf,
+}
+
+impl Mixer {
+    pub(crate) fn new(library: Library, cache: &Path) -> Mixer {
+        let beats_dir = cache.join("beats");
+        // Without the folder analyses are just not kept.
+        let _ = std::fs::create_dir_all(&beats_dir);
+        Mixer { library, beats_dir }
+    }
+
+    /// The transition from `a` into `b`; both files are local. Blocking, can take a minute
+    /// when the server plans.
+    pub(crate) fn transition(
+        &self,
+        a: (&Song, &Path),
+        b: (&Song, &Path),
+        mix: &Mix,
+    ) -> (Transition, Made) {
+        let fade = |why: String| {
+            (
+                Transition::Crossfade(mix.crossfade_s),
+                Made::Crossfade { why },
+            )
+        };
+        match mix.mode {
+            MixMode::Gapless => return (Transition::Gapless, Made::Gapless),
+            MixMode::Crossfade => return fade("chosen".into()),
+            MixMode::Smart => {}
+        }
+
+        if mix.audiomuse == AskServer::Ask && self.library.has_audiomuse() {
+            match self.library.server_plan(&a.0.id, &b.0.id) {
+                Ok(plan) if plan.is_whole() => return (Transition::Plan(plan), Made::Server),
+                Ok(_) => log::info!("server plan is not whole"),
+                Err(why) => log::info!("no server plan: {why}"),
+            }
+        }
+
+        let tail = match self.beats(a, End::Tail) {
+            Ok(beats) => beats,
+            Err(why) => return fade(format!("end of {}: {why}", a.0.title)),
+        };
+        let head = match self.beats(b, End::Head) {
+            Ok(beats) => beats,
+            Err(why) => return fade(format!("start of {}: {why}", b.0.title)),
+        };
+        match klang_smartmix::plan(&tail, &head, &mix.style) {
+            Ok(plan) => (Transition::Plan(plan), Made::Here),
+            Err(why) => fade(why.to_string()),
+        }
+    }
+
+    /// One end's beats, from the cache or analysed now and cached.
+    fn beats(&self, (song, path): (&Song, &Path), end: End) -> Result<EndBeats, String> {
+        let file = self
+            .beats_dir
+            .join(format!("{}-{}.yaml", song.id, end_name(end)));
+        let cached = std::fs::read_to_string(&file)
+            .ok()
+            .and_then(|text| serde_norway::from_str::<Analysed>(&text).ok());
+
+        let analysed = match cached {
+            Some(analysed) => analysed,
+            None => {
+                let analysed = analyse(song, path, end)?;
+                if let Ok(text) = serde_norway::to_string(&analysed) {
+                    let _ = std::fs::write(&file, text);
+                }
+                analysed
+            }
+        };
+        match analysed {
+            Analysed::Beats(beats) => Ok(beats),
+            Analysed::Untrusted(why) => Err(why),
+        }
+    }
+}
+
+/// A smart mix of two local files, analysed fresh, without server or cache.
+pub(crate) fn plan_files(a: &Path, b: &Path, mix: &Mix) -> (Transition, Made) {
+    let fade = |why: String| {
+        (
+            Transition::Crossfade(mix.crossfade_s),
+            Made::Crossfade { why },
+        )
+    };
+    let song = |path: &Path| Song {
+        id: path.display().to_string(),
+        title: path.display().to_string(),
+        ..Default::default()
+    };
+    let beats = |path: &Path, end| match analyse(&song(path), path, end)? {
+        Analysed::Beats(beats) => Ok(beats),
+        Analysed::Untrusted(why) => Err(why),
+    };
+
+    let tail = match beats(a, End::Tail) {
+        Ok(beats) => beats,
+        Err(why) => return fade(format!("end of A: {why}")),
+    };
+    let head = match beats(b, End::Head) {
+        Ok(beats) => beats,
+        Err(why) => return fade(format!("start of B: {why}")),
+    };
+    match klang_smartmix::plan(&tail, &head, &mix.style) {
+        Ok(plan) => (Transition::Plan(plan), Made::Here),
+        Err(why) => fade(why.to_string()),
+    }
+}
+
+fn end_name(end: End) -> &'static str {
+    match end {
+        End::Head => "head",
+        End::Tail => "tail",
+    }
+}
+
+/// Decodes the excerpt and analyses it. A decode failure is not cached: it may be passing.
+fn analyse(song: &Song, path: &Path, end: End) -> Result<Analysed, String> {
+    let engine_end = match end {
+        End::Head => EngineEnd::Head,
+        End::Tail => EngineEnd::Tail,
+    };
+    let excerpt = klang_engine::excerpt(path, engine_end, klang_smartmix::EXCERPT_SECONDS)
+        .map_err(|e| e.to_string())?;
+    let clip = Clip {
+        mono: excerpt.mono,
+        rate: excerpt.rate,
+        start: excerpt.start,
+    };
+    let tag = song.bpm.filter(|bpm| *bpm > 0).map(|bpm| bpm as f32);
+
+    Ok(match klang_smartmix::analyse(&clip, end, tag) {
+        Ok(beats) => Analysed::Beats(beats),
+        Err(why) => Analysed::Untrusted(why.to_string()),
+    })
+}

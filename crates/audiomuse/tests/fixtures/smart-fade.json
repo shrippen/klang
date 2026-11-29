@@ -1,0 +1,3 @@
+{"count":2,"results":[
+    {"item_id":"a","fade_in_seconds":1.5,"fade_out_seconds":200.25,"duration_seconds":215.0},
+    {"item_id":"b","fade_in_seconds":12.5,"fade_out_seconds":null,"duration_seconds":215.0}]}

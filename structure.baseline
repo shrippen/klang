@@ -1,0 +1,7 @@
+# What is over a structure limit today (tools/structure-check.py). An entry may shrink,
+# never grow; a raised or new entry needs its reason in the PR. Rewrite with --update.
+# Lines: exclude<TAB>glob | path<TAB>function or - for the file<TAB>metric=value ...
+# skizzen/: throwaway HTML sketches of the modes, not part of the player.
+exclude	skizzen/*
+# crates/ui/qml/Kante/: Kante, copied unchanged by tools/sync-kante.sh (GUI rule); its own repo checks it.
+exclude	crates/ui/qml/Kante/*

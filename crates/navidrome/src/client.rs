@@ -1,0 +1,281 @@
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::Value;
+
+use crate::auth;
+use crate::error::Error;
+use crate::http::{Reply, Request, Transport, Ureq};
+use crate::model::{Album, AlbumOrder, Scrobble, Song};
+use crate::wire::{self, RawAlbum, RawSong};
+
+const CALL_TIMEOUT: Duration = Duration::from_secs(15);
+const HTTP_OK_FIRST: u16 = 200;
+const HTTP_OK_LAST: u16 = 299;
+const HTTP_UNAUTHORIZED: u16 = 401;
+const HTTP_FORBIDDEN: u16 = 403;
+const HTTP_NOT_FOUND: u16 = 404;
+/// Largest answer of a call that is not a download.
+const MAX_ANSWER: u64 = 16 * 1024 * 1024;
+const REDACTED: &str = "***";
+
+pub struct Config {
+    pub url: String,
+    pub user: String,
+    pub password: String,
+}
+
+struct Inner {
+    /// Address without trailing slash.
+    base: String,
+    user: String,
+    password: String,
+    transport: Box<dyn Transport>,
+}
+
+#[derive(Clone)]
+pub struct Client {
+    inner: Arc<Inner>,
+}
+
+/// How a call ends: a JSON answer, or a file as the body.
+enum Kind {
+    Json,
+    File,
+}
+
+impl Client {
+    pub fn new(config: &Config) -> Result<Client, Error> {
+        Client::with_transport(config, Box::new(Ureq::new()))
+    }
+
+    pub(crate) fn with_transport(
+        config: &Config,
+        transport: Box<dyn Transport>,
+    ) -> Result<Client, Error> {
+        let url = config.url.trim();
+        if !(url.starts_with("http://") || url.starts_with("https://")) {
+            return Err(Error::BadUrl);
+        }
+
+        Ok(Client {
+            inner: Arc::new(Inner {
+                base: url.trim_end_matches('/').to_string(),
+                user: config.user.clone(),
+                password: config.password.clone(),
+                transport,
+            }),
+        })
+    }
+
+    pub fn ping(&self) -> Result<(), Error> {
+        self.call("ping", &[]).map(|_| ())
+    }
+
+    pub fn song(&self, id: &str) -> Result<Song, Error> {
+        let answer = self.call("getSong", &[("id", id.to_string())])?;
+        let raw: Option<RawSong> = wire::field(&answer, "song")?;
+
+        raw.map(Song::from).ok_or(Error::Malformed)
+    }
+
+    pub fn search(&self, query: &str, limit: usize) -> Result<Vec<Song>, Error> {
+        let params = [
+            ("query", query.to_string()),
+            ("songCount", limit.to_string()),
+            ("artistCount", "0".to_string()),
+            ("albumCount", "0".to_string()),
+        ];
+        let answer = self.call("search3", &params)?;
+
+        songs_in(&answer, "searchResult3")
+    }
+
+    pub fn random(&self, count: usize) -> Result<Vec<Song>, Error> {
+        let answer = self.call("getRandomSongs", &[("size", count.to_string())])?;
+
+        songs_in(&answer, "randomSongs")
+    }
+
+    pub fn albums(
+        &self,
+        order: AlbumOrder,
+        count: usize,
+        offset: usize,
+    ) -> Result<Vec<Album>, Error> {
+        let params = [
+            ("type", order.wire().to_string()),
+            ("size", count.to_string()),
+            ("offset", offset.to_string()),
+        ];
+        let answer = self.call("getAlbumList2", &params)?;
+        let list: Value = wire::field(&answer, "albumList2")?;
+        let raw: Vec<RawAlbum> = wire::field(&list, "album")?;
+
+        Ok(raw.into_iter().map(Album::from).collect())
+    }
+
+    pub fn album(&self, id: &str) -> Result<(Album, Vec<Song>), Error> {
+        let answer = self.call("getAlbum", &[("id", id.to_string())])?;
+        let raw: Option<RawAlbum> = wire::field(&answer, "album")?;
+
+        raw.map(RawAlbum::into_parts).ok_or(Error::Malformed)
+    }
+
+    pub fn starred(&self) -> Result<Vec<Song>, Error> {
+        let answer = self.call("getStarred2", &[])?;
+
+        songs_in(&answer, "starred2")
+    }
+
+    /// The original file, not a transcode. Written beside `to` first, so a
+    /// failed download never leaves a broken file at `to`.
+    pub fn download(&self, id: &str, to: &Path) -> Result<(), Error> {
+        let part = part_path(to)?;
+        let result = self.fetch(id).and_then(|mut body| save(&mut body, &part));
+        if let Err(error) = result {
+            let _ = fs::remove_file(&part);
+            return Err(error);
+        }
+
+        fs::rename(&part, to).map_err(|error| {
+            let _ = fs::remove_file(&part);
+            Error::from(error)
+        })
+    }
+
+    pub fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
+        let submission = match kind {
+            Scrobble::NowPlaying => "false",
+            Scrobble::Played => "true",
+        };
+        let params = [
+            ("id", id.to_string()),
+            ("submission", submission.to_string()),
+        ];
+
+        self.call("scrobble", &params).map(|_| ())
+    }
+
+    /// `download`, or `stream?format=raw` for a server without it.
+    fn fetch(&self, id: &str) -> Result<Box<dyn Read + Send>, Error> {
+        let params = [("id", id.to_string())];
+        let first = self.send("download", &params, Kind::File);
+        let fallback = [("id", id.to_string()), ("format", "raw".to_string())];
+
+        let reply = match first {
+            Err(Error::Status(_) | Error::NotFound | Error::Server { .. }) => {
+                self.send("stream", &fallback, Kind::File)
+            }
+            other => other,
+        };
+
+        reply.map(|reply| reply.body)
+    }
+
+    /// A call whose answer is JSON; the `subsonic-response` object.
+    fn call(&self, endpoint: &str, params: &[(&str, String)]) -> Result<Value, Error> {
+        let reply = self.send(endpoint, params, Kind::Json)?;
+        let mut body = Vec::new();
+        reply
+            .body
+            .take(MAX_ANSWER)
+            .read_to_end(&mut body)
+            .map_err(|_| Error::Unreachable)?;
+
+        wire::response(&body).map_err(|error| self.scrub(error))
+    }
+
+    /// Sends one request and checks its status. A file call that gets JSON or
+    /// text back got an error document: that is read as one.
+    fn send(&self, endpoint: &str, params: &[(&str, String)], kind: Kind) -> Result<Reply, Error> {
+        let inner = &self.inner;
+        let mut query = auth::params(&inner.user, &inner.password, &auth::salt());
+        query.extend(
+            params
+                .iter()
+                .map(|(key, value)| (key.to_string(), value.clone())),
+        );
+        let timeout = match kind {
+            Kind::Json => Some(CALL_TIMEOUT),
+            Kind::File => None,
+        };
+        let request = Request {
+            url: format!("{}/rest/{endpoint}", inner.base),
+            query,
+            timeout,
+        };
+        let reply = inner.transport.get(&request)?;
+
+        match reply.status {
+            HTTP_UNAUTHORIZED | HTTP_FORBIDDEN => return Err(Error::Auth),
+            HTTP_NOT_FOUND => return Err(Error::NotFound),
+            HTTP_OK_FIRST..=HTTP_OK_LAST => {}
+            status => return Err(Error::Status(status)),
+        }
+
+        match kind {
+            Kind::File if is_document(&reply.content_type) => {
+                let mut body = Vec::new();
+                reply.body.take(MAX_ANSWER).read_to_end(&mut body)?;
+                // An "ok" document instead of a file is no file either.
+                let error = wire::response(&body).err().map(|error| self.scrub(error));
+                Err(error.unwrap_or(Error::Malformed))
+            }
+            _ => Ok(reply),
+        }
+    }
+
+    /// Removes secrets a server may echo in a message.
+    fn scrub(&self, error: Error) -> Error {
+        let Error::Server { code, message } = error else {
+            return error;
+        };
+        let secrets = [&self.inner.password, &self.inner.user];
+        let message = secrets
+            .into_iter()
+            .filter(|secret| !secret.is_empty())
+            .fold(message, |text, secret| {
+                text.replace(secret.as_str(), REDACTED)
+            });
+
+        Error::Server { code, message }
+    }
+}
+
+/// Songs under `result[song]`, as search3, getRandomSongs and getStarred2 put them.
+fn songs_in(answer: &Value, key: &str) -> Result<Vec<Song>, Error> {
+    let result: Value = wire::field(answer, key)?;
+    let raw: Vec<RawSong> = wire::field(&result, "song")?;
+
+    Ok(raw.into_iter().map(Song::from).collect())
+}
+
+fn is_document(content_type: &str) -> bool {
+    ["json", "xml", "text"]
+        .iter()
+        .any(|kind| content_type.contains(kind))
+}
+
+/// `.name.part` beside `to`, on the same file system so the rename is atomic.
+fn part_path(to: &Path) -> Result<std::path::PathBuf, Error> {
+    let name = to
+        .file_name()
+        .ok_or_else(|| Error::Io("no file name".to_string()))?;
+    let mut part = std::ffi::OsString::from(".");
+    part.push(name);
+    part.push(".part");
+
+    Ok(to.with_file_name(part))
+}
+
+fn save(body: &mut dyn Read, part: &Path) -> Result<(), Error> {
+    let mut file = File::create(part)?;
+    std::io::copy(body, &mut file)?;
+    file.flush()?;
+
+    Ok(())
+}

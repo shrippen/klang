@@ -1,0 +1,219 @@
+//! The demo library: Studio Weber's music from the demo world (`demo/world.json`, synced
+//! from shrippen.github.io). Only for screenshots; never in a package (feature `demo`).
+//!
+//! It answers what Navidrome and AudioMuse-AI would, from the world's data, and renders an
+//! audio file per song from its tempo, key and energy, so every mode can be heard.
+
+mod synth;
+mod world;
+
+use std::path::Path;
+
+use klang_audiomuse::{Neighbour, Score};
+use klang_navidrome::{Album, AlbumOrder, Song};
+
+use crate::catalog::{self, Sound};
+use crate::history::YearShare;
+use world::{Loaded, Track};
+
+pub(crate) struct Demo {
+    albums: Vec<Album>,
+    /// In album order, then track order.
+    tracks: Vec<Track>,
+    history: Vec<YearShare>,
+}
+
+impl Demo {
+    pub(crate) fn load(world: &Path) -> Result<Demo, String> {
+        Demo::load_on(world, world::today())
+    }
+
+    /// Loads with `today` fixed, in days since 1970-01-01.
+    fn load_on(world: &Path, today: i64) -> Result<Demo, String> {
+        let Loaded {
+            albums,
+            tracks,
+            history,
+        } = world::load(world, today)?;
+        Ok(Demo {
+            albums,
+            tracks,
+            history,
+        })
+    }
+
+    pub(crate) fn song(&self, id: &str) -> Option<Song> {
+        self.track(id).map(|track| track.song.clone())
+    }
+
+    pub(crate) fn search(&self, query: &str, limit: usize) -> Vec<Song> {
+        let query = query.to_lowercase();
+        let hit = |text: &str| text.to_lowercase().contains(&query);
+        self.tracks
+            .iter()
+            .filter(|track| {
+                let song = &track.song;
+                hit(&song.title) || hit(&song.artist) || hit(&song.album)
+            })
+            .take(limit)
+            .map(|track| track.song.clone())
+            .collect()
+    }
+
+    /// A fixed shuffle: the same songs in the same order on every run.
+    pub(crate) fn random(&self, count: usize) -> Vec<Song> {
+        let mut tracks: Vec<&Track> = self.tracks.iter().collect();
+        tracks.sort_by_key(|track| fnv(&track.song.id));
+        tracks
+            .into_iter()
+            .take(count)
+            .map(|track| track.song.clone())
+            .collect()
+    }
+
+    pub(crate) fn albums(&self, order: AlbumOrder, count: usize, offset: usize) -> Vec<Album> {
+        let mut albums: Vec<Album> = self.albums.clone();
+        match order {
+            AlbumOrder::Newest => albums.sort_by_key(|album| std::cmp::Reverse(album.year)),
+            AlbumOrder::Recent => albums.sort_by(|a, b| b.played.cmp(&a.played)),
+            AlbumOrder::Frequent => albums.sort_by_key(|album| std::cmp::Reverse(album.play_count)),
+            AlbumOrder::Random => albums.sort_by_key(|album| fnv(&album.id)),
+            AlbumOrder::Starred => {
+                albums.retain(|album| album.starred);
+                albums.sort_by_key(|album| album.name.to_lowercase());
+            }
+            AlbumOrder::AlphabeticalByName => albums.sort_by_key(|album| album.name.to_lowercase()),
+        }
+        albums.into_iter().skip(offset).take(count).collect()
+    }
+
+    pub(crate) fn album(&self, id: &str) -> Option<(Album, Vec<Song>)> {
+        let album = self.albums.iter().find(|album| album.id == id)?;
+        let songs = self
+            .tracks
+            .iter()
+            .filter(|track| track.song.album_id == id)
+            .map(|track| track.song.clone())
+            .collect();
+        Some((album.clone(), songs))
+    }
+
+    /// The songs nearest in energy and valence, nearest first.
+    pub(crate) fn similar(&self, id: &str, count: usize) -> Vec<Neighbour> {
+        let Some(from) = self.track(id) else {
+            return Vec::new();
+        };
+        let mut near: Vec<Neighbour> = self
+            .tracks
+            .iter()
+            .filter(|track| track.song.id != id)
+            .map(|track| Neighbour {
+                id: track.song.id.clone(),
+                distance: (track.energy - from.energy).hypot(track.valence - from.valence),
+            })
+            .collect();
+        near.sort_by(|a, b| a.distance.total_cmp(&b.distance));
+        near.truncate(count);
+        near
+    }
+
+    /// Songs whose mood and sound words the text's words hit, most hits first.
+    pub(crate) fn describe(&self, text: &str, count: usize) -> Vec<Song> {
+        let text = text.to_lowercase();
+        let wanted: Vec<&str> = text
+            .split(|c: char| !c.is_alphanumeric() && c != '-')
+            .filter(|word| !word.is_empty())
+            .collect();
+
+        let mut hits: Vec<(usize, &Track)> = self
+            .tracks
+            .iter()
+            .map(|track| {
+                let hits = wanted
+                    .iter()
+                    .filter(|word| track.words.iter().any(|own| own == *word))
+                    .count();
+                (hits, track)
+            })
+            .filter(|(hits, _)| *hits > 0)
+            .collect();
+        hits.sort_by_key(|(hits, _)| std::cmp::Reverse(*hits));
+        hits.into_iter()
+            .take(count)
+            .map(|(_, track)| track.song.clone())
+            .collect()
+    }
+
+    /// The catalog's bridge on the demo's points; `from` is left out, `to` ends it.
+    pub(crate) fn path(&self, from: &str, to: &str, steps: usize) -> Vec<Song> {
+        let sounds: Vec<Sound> = self.tracks.iter().map(sound).collect();
+        let find = |id: &str| sounds.iter().find(|sound| sound.song.id == id);
+        let (Some(from), Some(to)) = (find(from), find(to)) else {
+            return Vec::new();
+        };
+        catalog::bridge(&sounds, from, to, steps)
+            .into_iter()
+            .skip(1)
+            .map(|sound| sound.song)
+            .collect()
+    }
+
+    pub(crate) fn scores(&self, ids: &[String]) -> Vec<Score> {
+        ids.iter()
+            .filter_map(|id| self.track(id))
+            .map(|track| Score {
+                id: track.song.id.clone(),
+                tempo: track.song.bpm.map(|bpm| bpm as f32),
+                energy: Some(track.energy),
+                key: Some(track.key.clone()),
+                scale: Some(track.scale.clone()),
+                moods: track.moods.clone(),
+                genres: vec![(track.genre.clone(), 1.0)],
+            })
+            .collect()
+    }
+
+    pub(crate) fn history(&self) -> Vec<YearShare> {
+        self.history.clone()
+    }
+
+    /// Writes a WAV for `song` to `to`.
+    pub(crate) fn render(&self, song: &Song, to: &Path) -> Result<(), String> {
+        let track = self
+            .track(&song.id)
+            .ok_or_else(|| format!("no such song: {}", song.id))?;
+        let spec = synth::Spec {
+            bpm: track.song.bpm.unwrap_or_default() as f32,
+            key: track.key.clone(),
+            scale: track.scale.clone(),
+            energy: track.energy,
+            seconds: track.song.duration_s,
+        };
+        synth::write(&spec, to)
+    }
+
+    fn track(&self, id: &str) -> Option<&Track> {
+        self.tracks.iter().find(|track| track.song.id == id)
+    }
+}
+
+fn sound(track: &Track) -> Sound {
+    Sound {
+        song: track.song.clone(),
+        energy: track.energy,
+        valence: track.valence,
+        bpm: track.song.bpm.unwrap_or_default() as f32,
+    }
+}
+
+/// A fixed, well-spread number for an id, to shuffle without a random source.
+fn fnv(text: &str) -> u64 {
+    const BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+    const PRIME: u64 = 0x0100_0000_01b3;
+    text.bytes().fold(BASIS, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(PRIME)
+    })
+}
+
+#[cfg(test)]
+mod tests;

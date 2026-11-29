@@ -11,3 +11,8 @@ klang is a set of experiments. Its GUI orients itself on Kante but may stand on 
 - The shell (window, drawer, settings) uses Kante as it is.
 - A mode may leave Kante (colours, type, shapes, motion) where Kante does not fit what it
   is about. The idea of the mode comes first.
+
+## Repository
+
+- No CI for now (owner, 30.11.2026): a PR merges after its review without a CI status.
+  Run clippy, the tests and `tools/structure-check.py` locally before asking for review.

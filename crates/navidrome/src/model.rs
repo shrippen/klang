@@ -1,0 +1,74 @@
+//! What the player sees of the library.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AlbumOrder {
+    Newest,
+    Recent,
+    Frequent,
+    Random,
+    Starred,
+    AlphabeticalByName,
+}
+
+impl AlbumOrder {
+    /// The `type` parameter of getAlbumList2.
+    pub(crate) fn wire(self) -> &'static str {
+        match self {
+            AlbumOrder::Newest => "newest",
+            AlbumOrder::Recent => "recent",
+            AlbumOrder::Frequent => "frequent",
+            AlbumOrder::Random => "random",
+            AlbumOrder::Starred => "starred",
+            AlbumOrder::AlphabeticalByName => "alphabeticalByName",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scrobble {
+    NowPlaying,
+    Played,
+}
+
+/// OpenSubsonic `replayGain`, gains in dB, peaks linear.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct ReplayGain {
+    pub track_db: Option<f32>,
+    pub album_db: Option<f32>,
+    pub track_peak: Option<f32>,
+    pub album_peak: Option<f32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Song {
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub album_id: String,
+    pub duration_s: u32,
+    pub suffix: String,
+    pub track: Option<u32>,
+    pub year: Option<u32>,
+    pub genre: Option<String>,
+    pub bpm: Option<u32>,
+    pub play_count: u32,
+    /// ISO time of the last play.
+    pub played: Option<String>,
+    pub starred: bool,
+    pub gain: Option<ReplayGain>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Album {
+    pub id: String,
+    pub name: String,
+    pub artist: String,
+    pub year: Option<u32>,
+    pub genre: Option<String>,
+    pub song_count: u32,
+    pub duration_s: u32,
+    pub play_count: u32,
+    pub played: Option<String>,
+    pub starred: bool,
+}

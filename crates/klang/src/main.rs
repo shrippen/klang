@@ -1,0 +1,206 @@
+//! klang on the command line: for trying the engine before a mode has a face.
+//!
+//! ```text
+//! klang devices                 outputs and their channels
+//! klang check                   do Navidrome and AudioMuse-AI answer?
+//! klang settings                write the settings file with defaults, if there is none
+//! klang play <search>           play the first hit, then songs that sound like it
+//! klang describe <text>         play what AudioMuse-AI finds for a description
+//! klang path <from> <to>        walk from one song to another in eight steps
+//! klang mix <file a> <file b>   smart mix of two local files, no server
+//! ```
+//! While playing: Enter shows the status, `p` pause, `r` resume, `n` next, `q` quit.
+
+// A command line tool talks on stdout.
+#![allow(clippy::print_stdout, clippy::print_stderr)]
+
+use std::path::Path;
+use std::process::ExitCode;
+
+use klang_player::{Event, Player, Radio, Settings, Shuffle};
+
+/// Seconds of B heard after a local mix.
+const MIX_AFTER_S: f64 = 20.0;
+const PATH_STEPS: usize = 8;
+const DESCRIBE_COUNT: usize = 20;
+/// How long the loop waits for an event before it looks at the keys.
+const EVENT_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
+
+fn main() -> ExitCode {
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let Some(command) = args.first() else {
+        println!("{}", USAGE);
+        return ExitCode::FAILURE;
+    };
+
+    let result = match (command.as_str(), &args[1..]) {
+        ("devices", []) => devices(),
+        ("settings", []) => write_settings(),
+        ("check", []) => check(),
+        ("play", words) if !words.is_empty() => play(&words.join(" ")),
+        ("describe", words) if !words.is_empty() => describe(&words.join(" ")),
+        ("path", [from, to]) => path(from, to),
+        ("mix", [a, b]) => mix(Path::new(a), Path::new(b)),
+        _ => Err(USAGE.into()),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("{why}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+const USAGE: &str = "usage: klang devices | check | settings | play <search> | describe <text> | path <from> <to> | mix <file a> <file b>";
+
+fn settings() -> Result<Settings, String> {
+    Settings::load(&klang_player::settings_path())
+}
+
+fn devices() -> Result<(), String> {
+    for device in klang_player::devices() {
+        let mark = if device.is_default { "*" } else { " " };
+        println!(
+            "{mark} {:<40} {} ch  {}",
+            device.name, device.channels, device.id
+        );
+    }
+    Ok(())
+}
+
+fn write_settings() -> Result<(), String> {
+    let path = klang_player::settings_path();
+    if path.exists() {
+        return Err(format!("{} exists; edit it there", path.display()));
+    }
+    Settings::default().save(&path)?;
+    println!("wrote {}", path.display());
+    Ok(())
+}
+
+fn open() -> Result<Player, String> {
+    Player::open(settings()?).map_err(|e| e.to_string())
+}
+
+fn check() -> Result<(), String> {
+    let player = open()?;
+    player.library().check().map_err(|e| e.to_string())?;
+    let muse = if player.library().has_audiomuse() {
+        "and AudioMuse-AI answer"
+    } else {
+        "answers (no AudioMuse-AI set)"
+    };
+    println!("Navidrome {muse}");
+    Ok(())
+}
+
+fn play(query: &str) -> Result<(), String> {
+    let player = open()?;
+    let first = player
+        .library()
+        .search(query, 1)
+        .map_err(|e| e.to_string())?
+        .pop();
+    let song = first.ok_or_else(|| format!("nothing found for \"{query}\""))?;
+
+    if player.library().has_audiomuse() {
+        player.choose(Radio);
+    } else {
+        player.choose(Shuffle);
+    }
+    player.play(song);
+    listen(&player)
+}
+
+fn describe(text: &str) -> Result<(), String> {
+    let player = open()?;
+    let mut songs = player
+        .library()
+        .describe(text, DESCRIBE_COUNT)
+        .map_err(|e| e.to_string())?;
+    if songs.is_empty() {
+        return Err(format!("nothing sounds like \"{text}\""));
+    }
+    let first = songs.remove(0);
+    player.choose(klang_player::List::new(songs));
+    player.play(first);
+    listen(&player)
+}
+
+fn path(from: &str, to: &str) -> Result<(), String> {
+    let player = open()?;
+    let find = |query: &str| -> Result<klang_player::Song, String> {
+        let hit = player
+            .library()
+            .search(query, 1)
+            .map_err(|e| e.to_string())?
+            .pop();
+        hit.ok_or_else(|| format!("nothing found for \"{query}\""))
+    };
+    let (start, goal) = (find(from)?, find(to)?);
+    player.choose(klang_player::Path::new(&goal, PATH_STEPS));
+    player.play(start);
+    listen(&player)
+}
+
+fn mix(a: &Path, b: &Path) -> Result<(), String> {
+    let made = klang_player::offline::mix_files(a, b, &settings()?, MIX_AFTER_S)?;
+    println!("mixed: {made:?}");
+    Ok(())
+}
+
+/// Prints what happens and takes one-letter commands from stdin until `q` or the end.
+fn listen(player: &Player) -> Result<(), String> {
+    let (keys_tx, keys) = std::sync::mpsc::channel::<String>();
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        while std::io::stdin().read_line(&mut line).is_ok_and(|n| n > 0) {
+            if keys_tx.send(line.trim().to_string()).is_err() {
+                return;
+            }
+            line.clear();
+        }
+    });
+
+    loop {
+        let event = player.events().recv_timeout(EVENT_WAIT);
+        if let Ok(event) = event
+            && show(&event) == Flow::Quit
+        {
+            return Ok(());
+        }
+        let Ok(key) = keys.try_recv() else {
+            continue;
+        };
+        match key.as_str() {
+            "p" => player.pause(),
+            "r" => player.resume(),
+            "n" => player.skip(),
+            "q" => return Ok(()),
+            _ => println!("{:?}", player.status()),
+        }
+    }
+}
+
+#[derive(PartialEq)]
+enum Flow {
+    Go,
+    Quit,
+}
+
+fn show(event: &Event) -> Flow {
+    match event {
+        Event::Playing(song) => println!("▶ {} · {}", song.title, song.artist),
+        Event::Next(song, made) => println!("  next: {} · {}  ({made:?})", song.title, song.artist),
+        Event::Mixing { from, to } => println!("  mixing {} → {}", from.title, to.title),
+        Event::Failed { song, why } => println!("  skipped {}: {why}", song.title),
+        Event::Trouble(why) => println!("  ! {why}"),
+        Event::Idle => {
+            println!("■ nothing more");
+            return Flow::Quit;
+        }
+    }
+    Flow::Go
+}
