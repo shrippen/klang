@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Puls</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;800&display=swap">
+<style>
+/* Aufbau: ein Kreis in der Mitte schlägt in deinem Tempo; ringsum die Temposkala mit allen Stücken. */
+:root{--skin:#f6cfc4;--blood:#9d0f2a;--ink:#3a0812;--hud-bg:#3a0812;--hud-fg:#f6cfc4;color-scheme:light}
+html,body{height:100%;margin:0}
+body{background:var(--skin);color:var(--ink);font-family:'Unbounded',system-ui,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer}
+#read{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);text-align:center;pointer-events:none;font-weight:300;font-size:.85rem;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+#read b{display:block;font-weight:800;font-size:clamp(1.1rem,4vw,1.7rem)}
+</style>
+</head>
+<body>
+<canvas id="heart" tabindex="0" aria-label="Tippe im eigenen Tempo; die Skala reicht von 50 bis 180 Schlägen pro Minute"></canvas>
+<div id="read"><b id="song">Tippe deinen Takt</b><span id="info">mit dem Finger, der Maus oder der Leertaste; vier Schläge genügen</span></div>
+
+<script src="shared.js"></script>
+<script>
+KLANG.hud('09', 'Puls',
+  'Musik hört man nicht nur mit den Ohren. Der Fuß wippt, bevor der Kopf entschieden hat, und beim Laufen passt sich der Schritt an. Hier fragt niemand nach einem Titel: du gibst deinen Takt vor, und die Sammlung fällt in deinen Schritt.',
+  'Tempo je Stück aus AudioMuse; auf einem Telefon später Schrittfrequenz oder Puls statt Tippen.');
+
+const BPM_MIN = 50;
+const BPM_MAX = 180;
+const ARC_FROM = Math.PI * .75;   // die Skala läuft wie ein Tacho von links unten nach rechts unten
+const ARC_SPAN = Math.PI * 1.5;
+const TAPS_KEPT = 5;
+const GAP_MIN_S = 60 / 220;
+const GAP_MAX_S = 60 / 40;
+
+const taps = [];
+let bpm = null;
+let lastTap = 0;
+let match = null;
+
+const angle = (v) => ARC_FROM + ((KLANG.clamp(v, BPM_MIN, BPM_MAX) - BPM_MIN) / (BPM_MAX - BPM_MIN)) * ARC_SPAN;
+
+function tap() {
+  KLANG.unlock();
+  const now = performance.now() / 1000;
+
+  // Eine lange Pause beginnt eine neue Messung.
+  if (taps.length && now - taps[taps.length - 1] > GAP_MAX_S) { taps.length = 0; }
+  taps.push(now);
+  if (taps.length > TAPS_KEPT) { taps.shift(); }
+  lastTap = now;
+
+  if (taps.length < 3) { return; }
+
+  const gap = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
+  if (gap < GAP_MIN_S) { return; }
+
+  bpm = Math.round(60 / gap);
+  follow();
+}
+
+// Das Stück, dessen Tempo deinem am nächsten liegt.
+function follow() {
+  const best = KLANG.tracks.reduce((a, b) => (Math.abs(b.bpm - bpm) < Math.abs(a.bpm - bpm) ? b : a));
+  if (best === match) { return; }
+
+  match = best;
+  KLANG.solo(match);
+  document.getElementById('song').textContent = match.title;
+  document.getElementById('info').textContent = `${match.artist} · ${match.bpm} Schläge pro Minute, du: ${bpm}`;
+}
+
+const heart = document.getElementById('heart');
+heart.addEventListener('pointerdown', tap);
+addEventListener('keydown', (e) => { if (e.code === 'Space' && !e.repeat) { e.preventDefault(); tap(); } });
+
+KLANG.canvas(heart, (c, w, h) => {
+  const now = performance.now() / 1000;
+  const cx = w / 2;
+  const cy = h * .46;
+  const R = Math.min(w * .42, h * .36);
+
+  c.fillStyle = '#f6cfc4';
+  c.fillRect(0, 0, w, h);
+
+  // Temposkala mit Beschriftung.
+  c.strokeStyle = '#3a0812';
+  c.fillStyle = '#3a0812';
+  c.lineWidth = 1;
+  c.beginPath(); c.arc(cx, cy, R, ARC_FROM, ARC_FROM + ARC_SPAN); c.stroke();
+
+  c.font = "300 11px 'Unbounded',sans-serif";
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  for (let v = 60; v <= BPM_MAX; v += 20) {
+    const a = angle(v);
+    c.beginPath();
+    c.moveTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+    c.lineTo(cx + Math.cos(a) * (R + 8), cy + Math.sin(a) * (R + 8));
+    c.stroke();
+    c.fillText(v, cx + Math.cos(a) * (R + 22), cy + Math.sin(a) * (R + 22));
+  }
+  c.fillText('SCHLÄGE PRO MINUTE', cx, cy + R * .92);
+
+  // Jedes Stück sitzt bei seinem Tempo auf dem Ring.
+  KLANG.tracks.forEach((tr, i) => {
+    const a = angle(tr.bpm);
+    const r = R - 10 - (i % 4) * 7;
+    c.fillStyle = tr === match ? '#9d0f2a' : `hsla(${tr.hue} 45% 40% / .55)`;
+    c.beginPath(); c.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, tr === match ? 6 : 3, 0, 7); c.fill();
+  });
+
+  // Das Herz: schlägt in deinem Tempo weiter, auch wenn du aufhörst zu tippen.
+  const beat = bpm ? 60 / bpm : 1;
+  const phase = bpm ? ((now - lastTap) / beat) % 1 : 1;
+  const kick = Math.exp(-phase * 5);
+  const fresh = Math.exp(-(now - lastTap) * 8);
+
+  c.fillStyle = '#9d0f2a';
+  c.beginPath(); c.arc(cx, cy, R * (.3 + (bpm ? kick : fresh) * .09), 0, 7); c.fill();
+
+  c.fillStyle = '#f6cfc4';
+  c.font = `800 ${Math.round(R * .2)}px 'Unbounded',sans-serif`;
+  c.fillText(bpm || '···', cx, cy);
+
+  if (!bpm) { return; }
+
+  // Dein Zeiger auf der Skala.
+  const a = angle(bpm);
+  c.strokeStyle = '#9d0f2a';
+  c.lineWidth = 3;
+  c.beginPath();
+  c.moveTo(cx + Math.cos(a) * R * .44, cy + Math.sin(a) * R * .44);
+  c.lineTo(cx + Math.cos(a) * (R + 6), cy + Math.sin(a) * (R + 6));
+  c.stroke();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tagesuhr</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;800&display=swap">
+<style>
+/* Aufbau: eine 24-Stunden-Uhr füllt den Schirm; jede Stunde ist ein Keil, dessen Länge sagt, wie lebhaft sie klingt. */
+:root{--night:#101827;--ink:#f4efe4;--hand:#ff4d6d;--hud-bg:#070c15;--hud-fg:#f4efe4;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--night);color:var(--ink);font-family:'Figtree',system-ui,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer}
+#foot{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);display:flex;justify-content:center;align-items:center;gap:1rem;flex-wrap:wrap;font-size:.8rem;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+#foot span{opacity:.75}
+button{font:inherit;font-weight:800;color:var(--night);background:var(--ink);border:0;padding:.4rem .9rem;border-radius:99px;cursor:pointer}
+button:focus-visible{outline:2px solid var(--hand);outline-offset:2px}
+</style>
+</head>
+<body>
+<canvas id="clock" aria-label="Uhr mit 24 Stunden; die Länge jedes Keils zeigt, wie lebhaft die Musik dieser Stunde ist"></canvas>
+<div id="foot"><span>Keil lang = lebhaft, kurz = still · ziehen formt den Tag · tippen hört hinein</span><button id="nowBtn">Zurück zu jetzt</button></div>
+
+<script src="shared.js"></script>
+<script>
+KLANG.hud('11', 'Tagesuhr',
+  'Im Alltag ist Musik selten das Ereignis. Sie ist beim Kochen dabei, beim Arbeiten, auf dem Weg. Statt hundertmal am Tag zu wählen, komponierst du einmal den Tag: wann es still sein soll, wann es trägt. Dann spielt die Uhr.',
+  'Energie und Stimmung aus AudioMuse; die Uhrzeit; später gelernt aus dem, was du zu welcher Stunde tatsächlich hörst.');
+
+const HOURS = 24;
+const INNER = .3;           // innerer Rand der Keile, Anteil am Radius
+const TURN = Math.PI * 2;
+
+// Ausgangsform eines Tages: nachts still, morgens ansteigend, abends noch einmal hoch.
+const energy = [.08, .05, .05, .05, .08, .15, .3, .5, .6, .5, .45, .5, .55, .4, .45, .55, .65, .8, .85, .7, .55, .4, .25, .15];
+
+// Stimmung folgt dem Tageslicht: mittags am hellsten.
+const valenceAt = (hr) => .3 + .5 * Math.sin(KLANG.clamp((hr - 5) / 15) * Math.PI);
+const angleOf = (hr) => (hr / HOURS) * TURN - Math.PI / 2;   // 0 Uhr steht oben
+
+let chosen = null;          // null = die Uhr spielt die jetzige Stunde
+let dragging = false;
+let geo = { cx: 0, cy: 0, R: 1 };
+let lastHour = -1;
+
+const clock = document.getElementById('clock');
+const hourNow = () => new Date().getHours();
+
+function locate(e) {
+  const dx = e.clientX - geo.cx;
+  const dy = e.clientY - geo.cy;
+  const turn = ((Math.atan2(dy, dx) + Math.PI / 2) / TURN + 1) % 1;
+  const reach = (Math.hypot(dx, dy) / geo.R - INNER) / (1 - INNER);
+  return { hr: Math.floor(turn * HOURS), reach: KLANG.clamp(reach, .03, 1) };
+}
+
+clock.addEventListener('pointerdown', (e) => {
+  KLANG.unlock();
+  dragging = true;
+  const p = locate(e);
+  chosen = p.hr;
+  energy[p.hr] = p.reach;
+  lastHour = -1;
+});
+clock.addEventListener('pointermove', (e) => {
+  if (!dragging) { return; }
+  const p = locate(e);
+  chosen = p.hr;
+  energy[p.hr] = p.reach;
+});
+addEventListener('pointerup', () => { dragging = false; lastHour = -1; });
+
+document.getElementById('nowBtn').addEventListener('click', () => { KLANG.unlock(); chosen = null; lastHour = -1; });
+
+let playing = null;
+
+function sound(hr) {
+  if (!KLANG.unlocked() || dragging || hr === lastHour) { return; }
+  lastHour = hr;
+  playing = KLANG.nearest({ energy: energy[hr], valence: valenceAt(hr) });
+  KLANG.solo(playing);
+}
+
+KLANG.canvas(clock, (c, w, h) => {
+  const cx = w / 2;
+  const cy = h * .47;
+  const R = Math.min(w * .44, h * .38);
+  geo = { cx, cy, R };
+
+  const hr = chosen === null ? hourNow() : chosen;
+  sound(hr);
+
+  c.fillStyle = '#101827';
+  c.fillRect(0, 0, w, h);
+
+  // Keile: Farbe vom Tageslicht, Länge von der Lebhaftigkeit.
+  for (let i = 0; i < HOURS; i++) {
+    const a0 = angleOf(i) + .012;
+    const a1 = angleOf(i + 1) - .012;
+    const day = valenceAt(i);
+    const outer = R * (INNER + (1 - INNER) * energy[i]);
+
+    c.fillStyle = `hsl(${250 - day * 250} ${45 + day * 40}% ${28 + day * 40}%)`;
+    c.globalAlpha = i === hr ? 1 : .7;
+    c.beginPath();
+    c.arc(cx, cy, outer, a0, a1);
+    c.arc(cx, cy, R * INNER, a1, a0, true);
+    c.fill();
+  }
+  c.globalAlpha = 1;
+
+  // Stundenskala außen.
+  c.strokeStyle = 'rgba(244,239,228,.25)';
+  c.beginPath(); c.arc(cx, cy, R, 0, TURN); c.stroke();
+
+  c.fillStyle = '#f4efe4';
+  c.font = "400 12px 'Figtree',sans-serif";
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  for (let i = 0; i < HOURS; i += 3) {
+    const a = angleOf(i);
+    c.fillText(`${i} Uhr`, cx + Math.cos(a) * (R + 22), cy + Math.sin(a) * (R + 16));
+  }
+
+  // Zeiger: die wirkliche Uhrzeit.
+  const d = new Date();
+  const a = angleOf(d.getHours() + d.getMinutes() / 60);
+  c.strokeStyle = '#ff4d6d';
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(cx + Math.cos(a) * R * INNER, cy + Math.sin(a) * R * INNER);
+  c.lineTo(cx + Math.cos(a) * (R + 6), cy + Math.sin(a) * (R + 6));
+  c.stroke();
+
+  // Mitte: welche Stunde klingt und womit.
+  const mood = energy[hr] < .25 ? 'still' : energy[hr] < .55 ? 'begleitend' : energy[hr] < .8 ? 'lebhaft' : 'laut';
+  c.fillStyle = '#f4efe4';
+  c.font = `800 ${Math.round(R * .15)}px 'Figtree',sans-serif`;
+  c.fillText(`${hr} Uhr`, cx, cy - R * .06);
+  c.font = "400 12px 'Figtree',sans-serif";
+  c.fillText(chosen === null ? `jetzt · ${mood}` : `hineingehört · ${mood}`, cx, cy + R * .07);
+  if (playing) { c.fillText(playing.title, cx, cy + R * .16, R * INNER * 1.8); }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fluss</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap">
+<style>
+/* Aufbau: Wasser von oben nach unten, ein Steg quer; rechts das Ufer mit dem, was du herausgefischt hast. */
+:root{--water:#0d3b44;--foam:#d9efe9;--bank:#e7dcc1;--ink:#0b2025;--hud-bg:#061a1e;--hud-fg:#d9efe9;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--water);color:var(--foam);font-family:'Newsreader',Georgia,serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;cursor:pointer}
+#bank{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 16px);
+  width:min(15rem,46vw);background:var(--bank);color:var(--ink);padding:.7rem .8rem;font-size:.85rem;line-height:1.35}
+#bank h2{margin:0 0 .3rem;font-size:.7rem;font-family:ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;font-weight:400}
+#bank ul{margin:0;padding:0;list-style:none;max-height:26vh;overflow:auto}
+#bank li+li{margin-top:.25rem}
+#springs{position:fixed;left:max(16px,env(safe-area-inset-left,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 16px);display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+#springs span{font:11px ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;opacity:.7}
+button{font:inherit;color:inherit;background:none;border:1px solid currentColor;padding:.3rem .7rem;cursor:pointer;border-radius:99px}
+button[aria-pressed=true]{background:var(--foam);color:var(--ink)}
+button:focus-visible{outline:2px solid var(--bank);outline-offset:2px}
+#start{position:fixed;inset:0;display:grid;place-items:center;background:rgba(6,26,30,.72);text-align:center;padding:0 16px}
+#start p{max-width:28rem;font-size:1.25rem;font-style:italic;line-height:1.4;margin:0 0 1.2rem}
+#start button{font-size:1.1rem;padding:.6rem 1.4rem}
+</style>
+</head>
+<body>
+<canvas id="river" aria-label="Fluss, auf dem Stücke von oben nach unten treiben"></canvas>
+
+<div id="springs"><span>Quellen</span>
+  <button data-src="still" aria-pressed="true">still</button>
+  <button data-src="mitte" aria-pressed="true">gemächlich</button>
+  <button data-src="wild" aria-pressed="true">reißend</button>
+</div>
+
+<aside id="bank"><h2>Am Ufer</h2><ul id="kept"><li><i>Noch nichts herausgefischt. Tippe ein treibendes Stück an.</i></li></ul></aside>
+
+<div id="start"><div><p>Der Fluss fließt, seit du das letzte Mal hier warst. Was vorbei ist, ist vorbei.</p><button id="go">Ans Wasser treten</button></div></div>
+
+<script src="shared.js"></script>
+<script>
+KLANG.hud('02', 'Fluss',
+  'Musik ist Zeit, und Zeit lässt sich nicht anhalten. Dieser Spieler hat kein Pause und kein Zurück. Der Fluss hängt an der Uhr und fließt auch ohne dich; du kannst nur zuhören, etwas herausfischen oder die Quellen ändern.',
+  'Eine Reihenfolge, die sich allein aus der Uhrzeit ergibt; Energie aus AudioMuse für die Quellen; Favoriten in Navidrome als Ufer.');
+
+const SLOT_S = 20;          // so lange braucht ein Stück am Steg vorbei (gekürzt für die Demo)
+const BANK_AT = .62;        // Höhe des Stegs
+const GAP = .2;             // Abstand zweier Stücke in Bildschirmhöhen
+
+const sources = { still: true, mitte: true, wild: true };
+const kept = [];
+let playing = -1;
+let started = false;
+
+const srcOf = (t) => (t.energy < .35 ? 'still' : t.energy < .65 ? 'mitte' : 'wild');
+const pool = () => KLANG.tracks.filter((t) => sources[srcOf(t)]);
+
+// Welches Stück in Zeitfenster k treibt, hängt nur von k ab: jeder sieht zur selben Zeit denselben Fluss.
+const trackAt = (k) => { const p = pool(); return p[KLANG.hash(k) % p.length]; };
+
+const river = document.getElementById('river');
+let hits = [];
+
+document.getElementById('go').addEventListener('click', () => {
+  KLANG.unlock();
+  started = true;
+  document.getElementById('start').hidden = true;
+});
+
+document.querySelectorAll('#springs button').forEach((b) => b.addEventListener('click', () => {
+  const name = b.dataset.src;
+  const others = Object.keys(sources).some((k) => k !== name && sources[k]);
+  if (sources[name] && !others) { return; } // eine Quelle muss fließen
+
+  sources[name] = !sources[name];
+  b.setAttribute('aria-pressed', sources[name]);
+  playing = -1;
+}));
+
+river.addEventListener('click', (e) => {
+  const hit = hits.find((h) => Math.hypot(h.x - e.clientX, h.y - e.clientY) < 46);
+  if (!hit || kept.includes(hit.track)) { return; }
+
+  kept.unshift(hit.track);
+  document.getElementById('kept').innerHTML = kept.map((t) => `<li>${t.title}<br><i>${t.artist}</i></li>`).join('');
+});
+
+KLANG.canvas(river, (c, w, h, t) => {
+  const now = Date.now() / 1000;
+  const k0 = Math.floor(now / SLOT_S);
+  const bankY = h * BANK_AT;
+
+  c.fillStyle = '#0d3b44';
+  c.fillRect(0, 0, w, h);
+
+  // Strömung: Wellenlinien, die nach unten wandern.
+  c.strokeStyle = 'rgba(217,239,233,.09)';
+  c.lineWidth = 1;
+  for (let i = 0; i < 26; i++) {
+    const y = ((i / 26 + now * .012) % 1) * h;
+    c.beginPath();
+    for (let x = 0; x <= w; x += 16) { c.lineTo(x, y + Math.sin(x * .02 + i * 2 + now * .6) * 5); }
+    c.stroke();
+  }
+
+  // Der Steg: was ihn kreuzt, hörst du.
+  c.strokeStyle = '#e7dcc1';
+  c.lineWidth = 2;
+  c.setLineDash([2, 6]);
+  c.beginPath(); c.moveTo(0, bankY); c.lineTo(w, bankY); c.stroke();
+  c.setLineDash([]);
+  c.fillStyle = '#e7dcc1';
+  c.font = '11px ui-monospace,monospace';
+  c.textAlign = 'left';
+  c.fillText('STEG · HIER HÖRST DU', 16, bankY - 8);
+
+  hits = [];
+  c.textAlign = 'center';
+
+  for (let k = k0 - 2; k <= k0 + 4; k++) {
+    const tr = trackAt(k);
+    const y = bankY - ((k * SLOT_S - now) / SLOT_S) * GAP * h;
+    const x = w * .5 + Math.sin(k * 1.7) * w * .16 + Math.sin(now * .5 + k) * 6;
+    const here = k === k0;
+    const past = k < k0;
+
+    c.globalAlpha = past ? Math.max(0, 1 - (y - bankY) / (h * .3)) * .5 : 1;
+    c.fillStyle = `hsl(${tr.hue} 55% ${here ? 68 : 48}%)`;
+    c.beginPath();
+    c.ellipse(x, y, here ? 30 : 20, here ? 13 : 9, Math.sin(now * .4 + k) * .3, 0, 7);
+    c.fill();
+
+    c.fillStyle = '#d9efe9';
+    c.font = `${here ? 'italic 22px' : '15px'} 'Newsreader',serif`;
+    c.fillText(tr.title, x, y + (here ? 40 : 28));
+    c.font = '12px ui-monospace,monospace';
+    c.fillText(tr.artist, x, y + (here ? 58 : 44));
+    c.globalAlpha = 1;
+
+    if (!past) { hits.push({ x, y, track: tr }); }
+  }
+
+  const left = Math.ceil(SLOT_S - (now % SLOT_S));
+  c.textAlign = 'right';
+  c.font = '11px ui-monospace,monospace';
+  c.fillText(`NÄCHSTES IN ${left} S`, w - 16, bankY - 8);
+
+  if (started && playing !== k0) {
+    playing = k0;
+    KLANG.solo(trackAt(k0));
+  }
+});
+</script>
+</body>
+</html>

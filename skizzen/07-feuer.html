@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Feuer</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,700;1,400&display=swap">
+<style>
+/* Aufbau: das Feuer in der Bildmitte, darunter der Holzstapel; mehr gibt es an diesem Abend nicht. */
+:root{--dark:#17100d;--ember:#ff8a3c;--ash:#8d8279;--ink:#f3e3cf;--wood:#5a3a26;--hud-bg:#0c0806;--hud-fg:#f3e3cf;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--dark);color:var(--ink);font-family:'Alegreya',Georgia,serif;display:flex;flex-direction:column;overflow:hidden}
+canvas{flex:1;min-height:0;width:100%;display:block}
+#say{position:fixed;top:calc(env(safe-area-inset-top,0px) + 3.6rem);left:0;right:0;text-align:center;pointer-events:none;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+#say b{display:block;font-size:clamp(1.5rem,5vw,2.4rem);font-style:italic;font-weight:400;line-height:1.15;text-wrap:balance}
+#say span{opacity:.7}
+#pile{padding-block:.8rem calc(env(safe-area-inset-bottom,0px) + .9rem);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  background:#0c0806}
+#pile h2{margin:0 0 .5rem;font-size:.9rem;font-weight:400;opacity:.7}
+#logs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+#logs button{flex:none;font:inherit;color:var(--ink);background:var(--wood);border:0;border-radius:3px 14px 14px 3px;padding:.5rem .9rem .5rem .7rem;cursor:pointer;text-align:left;line-height:1.15;
+  box-shadow:inset 6px 0 0 rgba(0,0,0,.25)}
+#logs button small{display:block;opacity:.7}
+#logs button:hover{filter:brightness(1.25)}
+#logs button:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
+#logs button[disabled]{background:none;color:var(--ash);box-shadow:none;border:1px dashed var(--ash);cursor:default;filter:none}
+</style>
+</head>
+<body>
+<div id="say"><b id="now">Das Feuer ist aus</b><span id="sub">Leg ein Album auf. Es brennt einmal, dann ist es Asche bis morgen.</span></div>
+<canvas id="fire" aria-label="Feuer; brennt so hell, wie noch Musik darin liegt"></canvas>
+<div id="pile"><h2 id="pileHead">Holzstapel für heute Abend</h2><div id="logs"></div></div>
+
+<script src="shared.js"></script>
+<script>
+KLANG.hud('07', 'Feuer',
+  'Musik hören war einmal ein Anlass: Man legte etwas auf und setzte sich dazu. Ein Feuer kennt keine Warteschlange von 800 Titeln. Es brennt, solange man nachlegt, und wer es ausgehen lässt, hat Stille. Was verbrannt ist, kommt heute nicht wieder.',
+  'Alben und ihre Spieldauer aus Navidrome; mehr nicht.');
+
+const BURN_S = 30;          // ein Scheit brennt so lange (gekürzt für die Demo)
+const MAX_LOGS = 3;         // mehr passt nicht ins Feuer
+const FULL_S = 60;          // ab so viel Brennzeit lodert es voll
+
+const burning = [];         // [{album, left}]
+const ashes = new Set();
+const sparks = [];
+let lastT = 0;
+
+function renderPile() {
+  const logs = document.getElementById('logs');
+  logs.innerHTML = '';
+
+  for (const a of KLANG.albums) {
+    const inFire = burning.some((b) => b.album === a);
+    const b = document.createElement('button');
+    b.disabled = ashes.has(a) || inFire;
+    b.innerHTML = `${a.title}<small>${ashes.has(a) ? 'Asche' : inFire ? 'brennt' : a.artist}</small>`;
+    b.addEventListener('click', () => feed(a));
+    logs.appendChild(b);
+  }
+
+  document.getElementById('pileHead').textContent = `Holzstapel für heute Abend · ${ashes.size} verbrannt`;
+}
+
+function feed(album) {
+  if (burning.length >= MAX_LOGS) {
+    document.getElementById('sub').textContent = 'Mehr passt nicht hinein. Warte, bis etwas heruntergebrannt ist.';
+    return;
+  }
+
+  KLANG.unlock();
+  burning.push({ album, left: BURN_S });
+  renderPile();
+}
+
+function tend(dt) {
+  const top = burning[0];
+
+  if (!top) {
+    KLANG.silence(3);
+    document.getElementById('now').textContent = ashes.size ? 'Nur noch Glut' : 'Das Feuer ist aus';
+    document.getElementById('sub').textContent = ashes.size ? 'Es wird still. Leg nach, oder lass den Abend enden.' : 'Leg ein Album auf. Es brennt einmal, dann ist es Asche bis morgen.';
+    return;
+  }
+
+  // Nur das unterste Scheit brennt; die anderen warten darauf.
+  top.left -= dt;
+  const nr = Math.min(3, Math.floor((1 - top.left / BURN_S) * 4));
+  KLANG.solo(top.album.tracks[Math.max(0, nr)]);
+
+  document.getElementById('now').textContent = top.album.tracks[Math.max(0, nr)].title;
+  document.getElementById('sub').textContent = `${top.album.artist} · ${top.album.title} · brennt noch ${Math.ceil(top.left)} s`;
+
+  if (top.left > 0) { return; }
+  ashes.add(top.album);
+  burning.shift();
+  renderPile();
+}
+
+KLANG.canvas(document.getElementById('fire'), (c, w, h, t) => {
+  const dt = Math.min(.1, t - lastT);
+  lastT = t;
+  tend(dt);
+
+  const fuel = burning.reduce((s, b) => s + b.left, 0);
+  const heat = KLANG.clamp(fuel / FULL_S);
+  const glow = burning.length ? heat : 0;
+  const cx = w / 2;
+  const floor = h * .86;
+
+  c.globalCompositeOperation = 'source-over';
+  c.fillStyle = '#17100d';
+  c.fillRect(0, 0, w, h);
+
+  // Lichtschein auf dem Boden.
+  const light = c.createRadialGradient(cx, floor, 0, cx, floor, Math.min(w, h) * (.25 + glow * .7));
+  light.addColorStop(0, `rgba(255,138,60,${.1 + glow * .35})`);
+  light.addColorStop(1, 'rgba(255,138,60,0)');
+  c.fillStyle = light;
+  c.fillRect(0, 0, w, h);
+
+  // Scheite im Feuer.
+  burning.forEach((b, i) => {
+    c.save();
+    c.translate(cx, floor - i * 10);
+    c.rotate((i - 1) * .35);
+    c.fillStyle = i === 0 ? '#3a1d10' : '#5a3a26';
+    c.fillRect(-70, -9, 140 * Math.max(.25, b.left / BURN_S), 18);
+    c.restore();
+  });
+
+  // Flammen: Funken steigen, werden kleiner und kühler. Farbe trägt das brennende Album.
+  const hue = burning[0] ? 18 + (burning[0].album.hue % 40) : 18;
+  const born = burning.length ? 2 + Math.round(heat * 9) : (ashes.size && Math.random() < .08 ? 1 : 0);
+  for (let i = 0; i < born; i++) {
+    sparks.push({ x: cx + (Math.random() - .5) * 110, y: floor - 6, vx: (Math.random() - .5) * 26, vy: -(50 + Math.random() * 140 * (.4 + heat)), life: 1, size: 8 + Math.random() * 20 });
+  }
+
+  c.globalCompositeOperation = 'lighter';
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const s = sparks[i];
+    s.life -= dt * 1.1;
+    if (s.life <= 0) { sparks.splice(i, 1); continue; }
+
+    s.x += (s.vx + Math.sin(t * 5 + s.y * .04) * 20) * dt;
+    s.y += s.vy * dt;
+    c.fillStyle = `hsla(${hue + s.life * 30} 100% ${35 + s.life * 30}% / ${s.life * .45})`;
+    c.beginPath(); c.arc(s.x, s.y, s.size * s.life, 0, 7); c.fill();
+  }
+  c.globalCompositeOperation = 'source-over';
+
+  // Asche: ein graues Häufchen je verbranntem Album.
+  c.fillStyle = '#8d8279';
+  let i = 0;
+  for (const a of ashes) {
+    c.beginPath(); c.ellipse(cx - 120 + (i % 8) * 34, floor + 16 + Math.floor(i / 8) * 9, 14, 4, 0, 0, 7); c.fill();
+    i++;
+  }
+});
+
+renderPile();
+</script>
+</body>
+</html>

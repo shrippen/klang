@@ -1,0 +1,67 @@
+<title>Zwölf Arten zu hören</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&display=swap">
+<style>
+/* Aufbau: eine Spalte. Oben die Frage, darunter zwölf Zeilen: links die Metapher, rechts ihre Behauptung über Musik. */
+:root{
+  /* Kante (Gruvbox Dark), Werte aus Kante/tokens/palette.json */
+  --bg-void:#141312;--bg-hard:#1d2021;--bg1:#3c3836;--bg2:#504945;
+  --fg0:#fbf1c7;--fg1:#ebdbb2;--fg3:#a89984;--accent:#e8dcc4;--yellow:#fabd2f;--aqua:#8ec07c;
+  --heading:'Rajdhani',system-ui,sans-serif;
+  --mono:'JetBrains Mono','Fira Code','Cascadia Code',Consolas,monospace;
+  color-scheme:dark;
+}
+body{background:var(--bg-hard);color:var(--fg1);font:16px/1.6 system-ui,sans-serif;
+  padding-block:3rem 4rem;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:58rem;margin:0 auto;display:flex;flex-direction:column;gap:2.5rem}
+.label{font-family:var(--mono);font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--fg3);margin:0}
+h1{font-family:var(--heading);font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:clamp(2.2rem,8vw,4.5rem);line-height:1;margin:.4rem 0 1rem;color:var(--fg0);text-wrap:balance}
+.lead{max-width:62ch;margin:0;font-size:1.1rem}
+.lead+.lead{margin-top:.8rem;color:var(--fg3);font-size:1rem}
+ol{list-style:none;margin:0;padding:0;border-top:1px solid var(--bg2)}
+li a{display:grid;grid-template-columns:3rem minmax(0,14rem) minmax(0,1fr);gap:.3rem 1.2rem;align-items:baseline;padding:1.1rem .6rem;border-bottom:1px solid var(--bg2);color:inherit;text-decoration:none}
+li a:hover{background:var(--bg-void)}
+li a:focus-visible{outline:2px solid var(--yellow);outline-offset:-2px}
+li a:hover h2{color:var(--yellow)}
+.nr{font-family:var(--mono);font-size:.8rem;color:var(--fg3)}
+h2{font-family:var(--heading);font-weight:600;text-transform:uppercase;letter-spacing:.08em;font-size:1.6rem;line-height:1.1;margin:0;color:var(--accent)}
+.claim{margin:0;color:var(--fg0)}
+.how{grid-column:3;margin:0;color:var(--fg3);font-size:.9rem}
+@media (max-width:640px){
+  li a{grid-template-columns:2.4rem minmax(0,1fr)}
+  .claim,.how{grid-column:2}
+}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:1.5rem}
+.notes h3{font-family:var(--mono);font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--aqua);margin:0 0 .4rem;font-weight:400}
+.notes p{margin:0;font-size:.92rem;color:var(--fg3)}
+</style>
+
+<main>
+  <header>
+    <p class="label">Navidrome + AudioMuse · Experimente</p>
+    <h1>Zwölf Arten zu hören</h1>
+    <p class="lead">Fast jeder Musikspieler ist eine hübsche Liste. Die Liste behauptet etwas: Musik sei ein Bestand, den man besitzt, sortiert und abruft. Jedes dieser Experimente behauptet etwas anderes und baut daraus eine Oberfläche.</p>
+    <p class="lead">Keines ist ein fertiger Spieler. Jedes ist eine Frage, die man anfassen kann.</p>
+  </header>
+
+  <ol>
+    <li><a href="01-wetter.html"><span class="nr">01</span><h2>Wetter</h2><p class="claim">Musik ist ein Klima, in dem man wohnt.</p><p class="how">Du stellst die Wetterlage ein, nicht das Lied. Was passt, zieht von selbst durch.</p></a></li>
+    <li><a href="02-fluss.html"><span class="nr">02</span><h2>Fluss</h2><p class="claim">Musik ist Zeit, und Zeit hält nicht an.</p><p class="how">Kein Pause, kein Zurück. Der Fluss hängt an der Uhr und fließt auch ohne dich.</p></a></li>
+    <li><a href="03-garten.html"><span class="nr">03</span><h2>Garten</h2><p class="claim">Eine Sammlung ist eine Beziehung, kein Lager.</p><p class="how">Was du hörst, wächst und blüht. Was du vergisst, verdorrt, bleibt aber stehen.</p></a></li>
+    <li><a href="04-fenster.html"><span class="nr">04</span><h2>Offene Fenster</h2><p class="claim">Die meiste Musik haben wir nie ausgesucht.</p><p class="how">Eine Straße bei Nacht. Du gehst vorbei und hörst, was aus den Fenstern dringt.</p></a></li>
+    <li><a href="05-bohrkern.html"><span class="nr">05</span><h2>Bohrkern</h2><p class="claim">Ein Lied ist auch der, der man war.</p><p class="how">Dein Hörverlauf als Erdschichten. Man blättert nicht, man bohrt.</p></a></li>
+    <li><a href="06-skala.html"><span class="nr">06</span><h2>Skala</h2><p class="claim">Musik sucht man mit den Ohren.</p><p class="how">Eine Senderskala ohne Namen. Wer es wissen will, muss erst zuhören.</p></a></li>
+    <li><a href="07-feuer.html"><span class="nr">07</span><h2>Feuer</h2><p class="claim">Hören ist ein Anlass, und er endet.</p><p class="how">Ein Album auflegen heißt nachlegen. Was verbrannt ist, kommt heute nicht wieder.</p></a></li>
+    <li><a href="08-satz.html"><span class="nr">08</span><h2>Ein Satz</h2><p class="claim">Die richtige Frage ist: Wie geht es dir?</p><p class="how">Du sagst, wie spät es ist und wonach dir ist. Die Sammlung antwortet.</p></a></li>
+    <li><a href="09-puls.html"><span class="nr">09</span><h2>Puls</h2><p class="claim">Man hört mit dem Körper.</p><p class="how">Du tippst deinen Takt, und die Musik fällt in deinen Schritt.</p></a></li>
+    <li><a href="10-die-eine.html"><span class="nr">10</span><h2>Die Eine</h2><p class="claim">Zuhören braucht Mangel.</p><p class="how">Eine Platte am Tag, vom Kalender bestimmt. Kein Überspringen, keine andere.</p></a></li>
+    <li><a href="11-tagesuhr.html"><span class="nr">11</span><h2>Tagesuhr</h2><p class="claim">Musik ist meistens dabei, nicht davor.</p><p class="how">Du komponierst einmal den Tag statt hundertmal das nächste Lied.</p></a></li>
+    <li><a href="12-bruecke.html"><span class="nr">12</span><h2>Brücke</h2><p class="claim">Es zählt der Weg, nicht das Stück.</p><p class="how">Hier bin ich, dort will ich hin. Dazwischen entsteht ein Pfad aus Trittsteinen.</p></a></li>
+  </ol>
+
+  <section class="notes">
+    <div><h3>Daten</h3><p>Die Sammlung ist erfunden: 16 Alben, 64 Stücke. Tempo, Energie und Stimmung stehen für das, was AudioMuse liefert; Zähler und Hördaten für Navidrome.</p></div>
+    <div><h3>Klang</h3><p>Es gibt keinen Server, darum wird jedes Stück aus seinen Werten erzeugt: Tempo, Tonart, Helligkeit. Ton beginnt erst nach dem ersten Tipp.</p></div>
+    <div><h3>Gestaltung</h3><p>Diese Übersicht folgt Kante. Die Experimente haben absichtlich je eine eigene Welt; ein gemeinsames System würde die Metaphern einebnen.</p></div>
+  </section>
+</main>

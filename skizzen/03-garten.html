@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Garten</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gloock&family=Karla:wght@400;600&display=swap">
+<style>
+/* Aufbau: ein Beet als Raster; jede Pflanze ist ein Album, darunter ihr Schild. */
+:root{--soil:#dfe6d3;--bed:#cdd8bd;--ink:#1f3324;--dry:#8a6a3c;--hud-bg:#1f3324;--hud-fg:#dfe6d3;color-scheme:light}
+html{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+body{margin:0;background:var(--soil);color:var(--ink);font-family:'Karla',system-ui,sans-serif;
+  padding-block:3.4rem 3rem;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{max-width:44rem;margin:0 auto 1.6rem}
+h1{font-family:'Gloock',Georgia,serif;font-weight:400;font-size:clamp(2.2rem,7vw,4rem);line-height:1;margin:0 0 .5rem;text-wrap:balance}
+header p{margin:0;font-size:1.05rem;max-width:60ch}
+#bed{max-width:64rem;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:2px;background:var(--ink)}
+.plant{background:var(--bed);border:0;padding:.4rem .5rem .7rem;font:inherit;color:inherit;text-align:left;cursor:pointer;display:flex;flex-direction:column;min-width:0}
+.plant:hover{background:#d8e2c9}
+.plant:focus-visible{outline:3px solid var(--ink);outline-offset:-3px}
+.plant svg{width:100%;height:150px;display:block}
+.plant b{font-weight:600;font-size:.9rem;line-height:1.2}
+.plant span{font-size:.78rem;opacity:.75}
+.plant em{font-style:normal;font-size:.72rem;margin-top:.3rem;letter-spacing:.04em}
+.plant em.dry{color:var(--dry)}
+.legend{max-width:64rem;margin:1rem auto 0;font-size:.8rem;opacity:.8}
+</style>
+</head>
+<body>
+<header>
+  <h1>Ende November im Garten</h1>
+  <p id="state"></p>
+</header>
+<div id="bed"></div>
+<p class="legend">Höhe: wie oft gehört. Blüte: in den letzten zwei Monaten gehört. Braun und geneigt: lange nicht gegossen. Tippen gießt und spielt.</p>
+
+<script src="shared.js"></script>
+<script>
+KLANG.hud('03', 'Garten',
+  'Eine Sammlung ist kein Lager, sie ist eine Beziehung. Was du hörst, wächst; was du vergisst, verdorrt, ohne zu verschwinden. Der Garten zeigt nicht, was du hast, er zeigt, worum du dich kümmerst.',
+  'Wiedergabezähler und letztes Hördatum je Album aus Navidrome.');
+
+const BLOOM_DAYS = 60;
+const BUD_DAYS = 200;
+const DRY_DAYS = 600;
+const FULL_PLAYS = 280;
+
+// Zeichnet eine Pflanze: Stiel neigt sich mit der Trockenheit, Blätter kommen mit dem Hören.
+function plant(a) {
+  const vigor = KLANG.clamp(a.plays / FULL_PLAYS);
+  const dry = KLANG.clamp(a.last / DRY_DAYS);
+  const height = 34 + vigor * 96;
+  const lean = dry * 34;
+  const green = `hsl(${112 - dry * 76} ${46 - dry * 16}% ${34 + dry * 8}%)`;
+
+  const at = (f) => ({ x: 60 + lean * f * f, y: 146 - height * f });
+  const top = at(1);
+  let out = `<path d="M60 146 Q60 ${146 - height * .6} ${top.x} ${top.y}" fill="none" stroke="${green}" stroke-width="3" stroke-linecap="round"/>`;
+
+  const leaves = 2 + Math.round(vigor * 5);
+  for (let i = 0; i < leaves; i++) {
+    const p = at((i + 1) / (leaves + 1.5));
+    const side = i % 2 ? 1 : -1;
+    const droop = 20 + dry * 40;
+    out += `<ellipse cx="${p.x + side * 13}" cy="${p.y}" rx="13" ry="5" fill="${green}" transform="rotate(${side * droop} ${p.x} ${p.y})"/>`;
+  }
+
+  if (a.last < BLOOM_DAYS) {
+    for (let i = 0; i < 6; i++) {
+      out += `<ellipse cx="${top.x}" cy="${top.y - 10}" rx="5" ry="10" fill="hsl(${a.hue} 70% 58%)" transform="rotate(${i * 60} ${top.x} ${top.y})"/>`;
+    }
+    out += `<circle cx="${top.x}" cy="${top.y}" r="5" fill="#f3d67a"/>`;
+  } else if (a.last < BUD_DAYS) {
+    out += `<ellipse cx="${top.x}" cy="${top.y - 5}" rx="4" ry="7" fill="hsl(${a.hue} 45% 50%)"/>`;
+  }
+
+  return `<svg viewBox="0 0 120 150" aria-hidden="true"><line x1="8" y1="146" x2="112" y2="146" stroke="#1f3324" stroke-width="1"/>${out}</svg>`;
+}
+
+function note(a) {
+  if (a.last === 0) { return ['eben gegossen', '']; }
+  if (a.last < BLOOM_DAYS) { return [`blüht · vor ${a.last} Tagen`, '']; }
+  if (a.last < BUD_DAYS) { return [`Knospe · vor ${a.last} Tagen`, '']; }
+  return [`trocken · seit ${a.last} Tagen`, 'dry'];
+}
+
+function render() {
+  const bed = document.getElementById('bed');
+  bed.innerHTML = '';
+
+  for (const a of KLANG.albums) {
+    const [text, cls] = note(a);
+    const b = document.createElement('button');
+    b.className = 'plant';
+    b.innerHTML = `${plant(a)}<b>${a.title}</b><span>${a.artist}</span><em class="${cls}">${text}</em>`;
+    b.addEventListener('click', () => water(a));
+    bed.appendChild(b);
+  }
+
+  const bloom = KLANG.albums.filter((a) => a.last < BLOOM_DAYS).length;
+  const dry = KLANG.albums.filter((a) => a.last >= BUD_DAYS).length;
+  document.getElementById('state').textContent = `${bloom} Alben blühen, ${dry} brauchen Wasser. Nichts hier geht verloren, aber nicht alles wird gepflegt.`;
+}
+
+function water(a) {
+  a.last = 0;
+  a.plays += 12;
+  KLANG.solo(a.tracks[Math.floor(Math.random() * a.tracks.length)]);
+  render();
+}
+
+render();
+</script>
+</body>
+</html>

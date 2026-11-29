@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Offene Fenster</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono&display=swap">
+<style>
+/* Aufbau: eine Straße bei Nacht, von der Seite; du gehst waagerecht, die Musik kommt aus den Fenstern. */
+:root{--night:#141a33;--wall:#232a4a;--lamp:#ffd27a;--ink:#f1e9d8;--hud-bg:#0b0f22;--hud-fg:#f1e9d8;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--night);color:var(--ink);font-family:'DM Mono',ui-monospace,monospace;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:ew-resize}
+#hear{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);text-align:center;pointer-events:none;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+#hear b{display:block;font-family:'DM Serif Display',Georgia,serif;font-style:italic;font-weight:400;font-size:clamp(1.4rem,5vw,2.2rem);line-height:1.1}
+#hear span{font-size:.8rem;opacity:.75}
+</style>
+</head>
+<body>
+<canvas id="street" tabindex="0" aria-label="Straße mit erleuchteten Fenstern; ziehen oder Pfeiltasten zum Gehen"></canvas>
+<div id="hear"><b id="what">Geh die Straße entlang</b><span id="who">ziehen, wischen oder Pfeiltasten</span></div>
+
+<script src="shared.js"></script>
+<script>
+KLANG.hud('04', 'Offene Fenster',
+  'Die meiste Musik unseres Lebens haben wir nicht ausgesucht. Sie kam aus einem Fenster, einem Auto, dem Nebenzimmer. Hier gehst du an Häusern vorbei und hörst, was herausdringt. Wer stehen bleibt, hat gewählt.',
+  'Eine Anordnung nach Ähnlichkeit aus AudioMuse (hier: nach Energie) und mehrere Streams gleichzeitig mit Lautstärke nach Abstand.');
+
+const HOUSE_W = 230;
+const EARSHOT = 210;        // weiter trägt ein Fenster nicht
+const STEP = 40;
+
+// Die Straße ist sortiert: links die stillen Häuser, rechts die lauten.
+const houses = [...KLANG.albums].sort((a, b) => a.energy - b.energy).map((a, i) => {
+  const r = KLANG.rng(a.id * 31 + 7);
+  return { album: a, x: i * HOUSE_W, floors: 3 + Math.floor(r() * 3), lit: Math.floor(r() * 6), voice: null };
+});
+
+const SIGNS = [[0, 'Stille Gasse'], [5, 'Mittelweg'], [11, 'Laute Meile']];
+const END = (houses.length - 1) * HOUSE_W;
+
+let pos = HOUSE_W * 2.5;
+let drag = null;
+
+const street = document.getElementById('street');
+const move = (dx) => { pos = KLANG.clamp(pos + dx, -80, END + 80); };
+
+street.addEventListener('pointerdown', (e) => { KLANG.unlock(); drag = e.clientX; street.setPointerCapture(e.pointerId); });
+street.addEventListener('pointermove', (e) => { if (drag === null) { return; } move(drag - e.clientX); drag = e.clientX; });
+street.addEventListener('pointerup', () => { drag = null; });
+street.addEventListener('wheel', (e) => { KLANG.unlock(); move(e.deltaY + e.deltaX); }, { passive: true });
+addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') { return; }
+  KLANG.unlock();
+  move(e.key === 'ArrowLeft' ? -STEP : STEP);
+});
+
+// Lautstärke eines Fensters nach Abstand: direkt davor voll, am Rand der Hörweite null.
+const loudness = (house) => Math.pow(Math.max(0, 1 - Math.abs(house.x - pos) / EARSHOT), 2);
+
+function mix() {
+  let best = null;
+
+  for (const hs of houses) {
+    const g = loudness(hs);
+
+    if (g > .01 && !hs.voice && KLANG.unlocked()) { hs.voice = KLANG.voice(hs.album.tracks[0], 0); }
+    if (hs.voice) { hs.voice.gain(g); }
+    if (g <= .01 && hs.voice) { hs.voice.stop(); hs.voice = null; }
+
+    if (g > .3 && (!best || g > loudness(best))) { best = hs; }
+  }
+
+  document.getElementById('what').textContent = best ? best.album.tracks[0].title : 'Zwischen zwei Häusern';
+  document.getElementById('who').textContent = best ? `${best.album.artist} · aus »${best.album.title}«` : 'von beiden Seiten ein wenig';
+}
+
+KLANG.canvas(street, (c, w, h, t) => {
+  const ground = h * .74;
+  const cx = w / 2;
+
+  c.fillStyle = '#141a33';
+  c.fillRect(0, 0, w, h);
+  c.fillStyle = '#0d1126';
+  c.fillRect(0, ground, w, h - ground);
+
+  for (const hs of houses) {
+    const x = cx + hs.x - pos - HOUSE_W / 2 + 8;
+    if (x > w || x + HOUSE_W < 0) { continue; }
+
+    const bw = HOUSE_W - 16;
+    const bh = hs.floors * 62 + 30;
+    const g = loudness(hs);
+    const a = hs.album;
+
+    c.fillStyle = '#232a4a';
+    c.fillRect(x, ground - bh, bw, bh);
+
+    // Fenster: genau eines ist erleuchtet und pulst im Tempo seines Albums.
+    for (let f = 0; f < hs.floors; f++) {
+      for (let col = 0; col < 3; col++) {
+        const wx = x + 22 + col * 62;
+        const wy = ground - bh + 22 + f * 62;
+        const lit = (f * 3 + col) % (hs.floors * 3) === hs.lit % (hs.floors * 3);
+
+        if (!lit) { c.fillStyle = '#1a2040'; c.fillRect(wx, wy, 34, 40); continue; }
+
+        const beat = .5 + .5 * Math.sin(t * a.bpm / 60 * Math.PI * 2);
+        c.fillStyle = `hsl(${a.hue} 80% ${52 + beat * 14 * (.3 + g)}%)`;
+        c.fillRect(wx, wy, 34, 40);
+
+        // Schallbögen zeigen, wie weit das Fenster trägt.
+        c.strokeStyle = `hsla(${a.hue} 80% 70% / ${.12 + g * .4})`;
+        c.lineWidth = 1;
+        for (let ring = 1; ring <= 3; ring++) {
+          c.beginPath();
+          c.arc(wx + 17, wy + 20, 26 + ring * 22 + beat * 4, 0, 7);
+          c.stroke();
+        }
+      }
+    }
+  }
+
+  // Straßenschilder benennen die Viertel.
+  c.font = "12px 'DM Mono',monospace";
+  c.textAlign = 'left';
+  for (const [i, name] of SIGNS) {
+    const x = cx + i * HOUSE_W - pos - HOUSE_W / 2;
+    c.fillStyle = '#f1e9d8';
+    c.fillRect(x, ground - 4, 2, 44);
+    c.fillText(name.toUpperCase(), x + 8, ground + 34);
+  }
+
+  // Du: eine kleine Figur unter einer Laterne in der Bildmitte.
+  c.fillStyle = 'rgba(255,210,122,.08)';
+  c.beginPath(); c.ellipse(cx, ground + 6, EARSHOT, 14, 0, 0, 7); c.fill();
+  c.fillStyle = '#ffd27a';
+  c.beginPath(); c.arc(cx, ground - 30, 6, 0, 7); c.fill();
+  c.fillRect(cx - 2, ground - 24, 4, 24);
+
+  mix();
+});
+</script>
+</body>
+</html>

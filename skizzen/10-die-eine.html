@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Die Eine</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400;62..125,900&display=swap">
+<style>
+/* Aufbau: Plakat. Links die Hülle, rechts das Datum und die beiden Seiten; darunter die vergangene Woche. */
+:root{--paper:#f2f2ee;--ink:#111;--tone:#d33;--hud-bg:#111;--hud-fg:#f2f2ee;color-scheme:light}
+html{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'Archivo',system-ui,sans-serif;
+  padding-block:3.6rem 3rem;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:62rem;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(1rem,4vw,3rem);align-items:start}
+@media (max-width:680px){main{grid-template-columns:1fr}}
+#cover{width:100%;aspect-ratio:1;display:block;max-width:100%}
+.date{font-stretch:62%;font-weight:900;font-size:clamp(4rem,15vw,9rem);line-height:.82;letter-spacing:-.03em;margin:0}
+h1{font-stretch:125%;font-weight:900;font-size:clamp(1.5rem,4vw,2.4rem);line-height:1;margin:1rem 0 .2rem;text-transform:uppercase;text-wrap:balance}
+.by{margin:0 0 1.2rem;font-size:1.05rem}
+ol{margin:0;padding:0;list-style:none;border-top:3px solid var(--ink)}
+li{display:flex;gap:.8rem;padding:.45rem 0;border-bottom:1px solid var(--ink);font-variant-numeric:tabular-nums}
+li span:nth-child(2){flex:1;min-width:0}
+li.on{background:var(--ink);color:var(--paper);padding-inline:.5rem}
+li.done{opacity:.4;text-decoration:line-through}
+#needle{margin-top:1.2rem;font:inherit;font-weight:900;font-stretch:125%;text-transform:uppercase;font-size:1rem;background:var(--tone);color:#fff;border:0;padding:.9rem 1.3rem;cursor:pointer}
+#needle:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.small{font-size:.82rem;margin:.8rem 0 0;max-width:46ch}
+#week{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;border-top:3px solid var(--ink);padding-top:.8rem}
+#week div{flex:1 1 90px;font-size:.72rem;line-height:1.25;min-width:0}
+#week i{display:block;height:34px;margin-bottom:.3rem}
+#week b{display:block;text-transform:uppercase}
+</style>
+</head>
+<body>
+<main>
+  <canvas id="cover" width="800" height="800" aria-hidden="true"></canvas>
+
+  <div>
+    <p class="date" id="date"></p>
+    <h1 id="title"></h1>
+    <p class="by" id="by"></p>
+    <ol id="sides"></ol>
+    <button id="needle">Nadel aufsetzen</button>
+    <p class="small">Heute gibt es diese eine Platte. Kein Überspringen, keine andere. Morgen kommt eine neue, und du erfährst nicht vorher, welche. (Demo: jedes Stück läuft 20 Sekunden.)</p>
+  </div>
+
+  <div id="week" aria-label="Die Platten der letzten sieben Tage; sie sind vorbei"></div>
+</main>
+
+<script src="shared.js"></script>
+<script>
+KLANG.hud('10', 'Die Eine',
+  'Sechzigtausend Titel in der Tasche, und man hört keinem mehr zu. Zuhören braucht Mangel. Eine Platte am Tag, vom Kalender bestimmt: Man kann sie mögen oder nicht, aber man lernt sie kennen. Auswahl ist kein Geschenk, wenn sie das Bleiben verhindert.',
+  'Albumliste aus Navidrome und das Datum. Sonst nichts.');
+
+const DAY_MS = 864e5;
+const TRACK_S = 20;
+const WEEK = 7;
+
+const today = Math.floor(Date.now() / DAY_MS);
+const albumOf = (day) => KLANG.albums[KLANG.hash(day) % KLANG.albums.length];
+const album = albumOf(today);
+
+let at = -1;                // laufendes Stück; -1 = Nadel oben
+let done = 0;               // so viele Stücke sind heute schon gelaufen
+let timer = null;
+
+const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const dayName = (back) => new Date((today - back) * DAY_MS).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
+
+// Hülle: aus Farbton und Nummer des Albums gezeichnet, jeden Tag gleich für dasselbe Album.
+function cover(c, a) {
+  const r = KLANG.rng(a.id * 101 + 5);
+  const S = 800;
+
+  c.fillStyle = `hsl(${a.hue} 60% 46%)`;
+  c.fillRect(0, 0, S, S);
+
+  for (let i = 0; i < 5; i++) {
+    c.fillStyle = i % 2 ? '#111' : `hsl(${(a.hue + 150 + i * 20) % 360} 70% ${55 + i * 5}%)`;
+    const x = r() * S;
+    const y = r() * S;
+    const size = 120 + r() * 320;
+    c.beginPath();
+    if (r() < .5) { c.arc(x, y, size / 2, 0, 7); } else { c.rect(x - size / 2, y - size / 8, size, size / 4); }
+    c.fill();
+  }
+
+  c.fillStyle = '#f2f2ee';
+  c.font = "900 64px 'Archivo',sans-serif";
+  c.fillText(a.title.toUpperCase(), 40, S - 90, S - 80);
+  c.font = "400 32px 'Archivo',sans-serif";
+  c.fillText(a.artist, 40, S - 44, S - 80);
+}
+
+function renderSides() {
+  document.getElementById('sides').innerHTML = album.tracks.map((t, i) => {
+    const cls = i === at ? 'on' : i < done ? 'done' : '';
+    return `<li class="${cls}"><span>${i < 2 ? 'A' : 'B'}${i % 2 + 1}</span><span>${t.title}</span><span>${mmss(t.dur)}</span></li>`;
+  }).join('');
+
+  const over = done >= album.tracks.length;
+  const btn = document.getElementById('needle');
+  btn.textContent = over ? 'Für heute zu Ende' : at >= 0 ? 'Nadel abheben' : done ? 'Nadel wieder aufsetzen' : 'Nadel aufsetzen';
+  btn.disabled = over;
+}
+
+function play() {
+  at = done;
+  KLANG.solo(album.tracks[at]);
+  renderSides();
+
+  timer = setTimeout(() => {
+    done++;
+    if (done < album.tracks.length) { play(); return; }
+    lift();
+  }, TRACK_S * 1000);
+}
+
+// Abheben hält an; aufsetzen geht dort weiter, nie woanders.
+function lift() {
+  clearTimeout(timer);
+  KLANG.silence();
+  at = -1;
+  renderSides();
+}
+
+document.getElementById('needle').addEventListener('click', () => { if (at >= 0) { lift(); } else { play(); } });
+
+document.getElementById('date').textContent = new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + '.';
+document.getElementById('title').textContent = album.title;
+document.getElementById('by').textContent = `${album.artist} · ${album.year} · ${album.genre}`;
+
+document.getElementById('week').innerHTML = Array.from({ length: WEEK }, (_, i) => {
+  const a = albumOf(today - i - 1);
+  return `<div><i style="background:hsl(${a.hue} 60% 46%)"></i><b>${dayName(i + 1)}</b>${a.title}<br>vorbei</div>`;
+}).join('');
+
+document.fonts.ready.then(() => cover(document.getElementById('cover').getContext('2d'), album));
+renderSides();
+</script>
+</body>
+</html>

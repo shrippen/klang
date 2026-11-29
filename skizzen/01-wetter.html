@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Wetter</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300;12..96,700&display=swap">
+<style>
+/* Aufbau: der ganze Bildschirm ist Himmel; unten links der Wetterbericht. */
+:root{--ink:#10202b;--paper:rgba(255,255,255,.82);--hud-bg:#10202b;--hud-fg:#eef4f7;color-scheme:light}
+html,body{height:100%;margin:0}
+body{background:#9db4c0;color:var(--ink);font-family:'Bricolage Grotesque',system-ui,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.axis{position:fixed;font-size:11px;letter-spacing:.14em;text-transform:uppercase;opacity:.6;pointer-events:none}
+.top{top:calc(env(safe-area-inset-top,0px) + 44px);left:50%;transform:translateX(-50%)}
+.bottom{bottom:calc(env(safe-area-inset-bottom,0px) + 10px);left:50%;transform:translateX(-50%)}
+.left{left:max(16px,env(safe-area-inset-left,0px));top:50%}
+.right{right:max(16px,env(safe-area-inset-right,0px));top:50%}
+#report{position:fixed;left:max(16px,env(safe-area-inset-left,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 36px);
+  max-width:min(30rem,calc(100vw - 32px));pointer-events:none}
+#report h1{margin:0;font-size:clamp(2rem,7vw,4.2rem);font-weight:700;line-height:.95;letter-spacing:-.03em;text-wrap:balance}
+#report p{margin:.6rem 0 0;font-size:1rem;font-weight:300;background:var(--paper);display:inline-block;padding:.35rem .6rem}
+</style>
+</head>
+<body>
+<canvas id="sky" aria-label="Himmel: waagerecht trüb bis heiter, senkrecht Windstille bis Sturm"></canvas>
+<div class="axis top">Sturm</div>
+<div class="axis bottom">Windstille</div>
+<div class="axis left">trüb</div>
+<div class="axis right">heiter</div>
+<div id="report"><h1 id="lage">Tippe in den Himmel</h1><p id="spielt">Du stellst das Wetter ein, nicht das Lied.</p></div>
+
+<script src="shared.js"></script>
+<script>
+KLANG.hud('01', 'Wetter',
+  'Oft hören wir keine Lieder, wir wohnen in einem Klima. Niemand wählt einen Regentropfen aus. Hier stellst du die Wetterlage ein, und was dazu passt, zieht von selbst durch.',
+  'Energie und Stimmung je Stück aus AudioMuse; Navidrome liefert nur den Stream.');
+
+const EARSHOT = .28;        // so weit reicht eine Wetterlage im Raum Stimmung × Energie
+const STAY_S = 22;          // danach zieht das nächste Stück auf
+const DRIFT = .00035;       // das Wetter wandert von selbst
+const STREAKS = 90;
+
+const point = { valence: .55, energy: .3 };
+const recent = [];
+let current = null;
+let since = 0;
+let dragging = false;
+
+const sky = document.getElementById('sky');
+const streaks = Array.from({ length: STREAKS }, () => ({ x: Math.random(), y: Math.random(), len: .02 + Math.random() * .05 }));
+
+function setPoint(e) {
+  point.valence = KLANG.clamp(e.clientX / sky.clientWidth);
+  point.energy = KLANG.clamp(1 - e.clientY / sky.clientHeight);
+}
+
+sky.addEventListener('pointerdown', (e) => { KLANG.unlock(); dragging = true; setPoint(e); });
+sky.addEventListener('pointermove', (e) => { if (dragging) { setPoint(e); } });
+addEventListener('pointerup', () => { dragging = false; });
+
+function words() {
+  const wind = point.energy < .25 ? 'Windstill' : point.energy < .5 ? 'Leichte Brise' : point.energy < .75 ? 'Frischer Wind' : 'Sturm';
+  const light = point.valence < .3 ? 'schwer verhangen' : point.valence < .55 ? 'bedeckt' : point.valence < .8 ? 'aufgelockert' : 'strahlend';
+  return `${wind}, ${light}`;
+}
+
+function pick(t) {
+  current = KLANG.nearest(point, recent);
+  since = t;
+
+  recent.push(current.id);
+  if (recent.length > 8) { recent.shift(); }
+
+  if (KLANG.unlocked()) { KLANG.solo(current); }
+  document.getElementById('spielt').textContent = `${current.title} · ${current.artist} · ${current.bpm} bpm`;
+}
+
+KLANG.canvas(sky, (c, w, h, t) => {
+  // Das Wetter wandert langsam weiter, solange niemand es festhält.
+  if (!dragging) {
+    point.valence = KLANG.clamp(point.valence + Math.sin(t * .13) * DRIFT);
+    point.energy = KLANG.clamp(point.energy + Math.cos(t * .09) * DRIFT);
+  }
+
+  const hue = 215 - point.valence * 175;
+  const light = 78 - point.energy * 48;
+  const grad = c.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, `hsl(${hue + 20} ${25 + point.valence * 45}% ${light - 12}%)`);
+  grad.addColorStop(1, `hsl(${hue} ${30 + point.valence * 50}% ${light + 8}%)`);
+  c.fillStyle = grad;
+  c.fillRect(0, 0, w, h);
+
+  // Wind: je mehr Energie, desto schneller und schräger die Striche.
+  c.strokeStyle = `rgba(255,255,255,${.12 + point.energy * .35})`;
+  c.lineWidth = 1;
+  for (const s of streaks) {
+    s.x = (s.x + (.0006 + point.energy * .012)) % 1;
+    s.y = (s.y + point.energy * .006) % 1;
+    c.beginPath();
+    c.moveTo(s.x * w, s.y * h);
+    c.lineTo((s.x - s.len * (.3 + point.energy)) * w, (s.y - s.len * point.energy * .6) * h);
+    c.stroke();
+  }
+
+  // Stücke als Wolken: sichtbar nur, was in der Nähe der Wetterlage liegt.
+  c.textAlign = 'center';
+  for (const tr of KLANG.tracks) {
+    const near = 1 - KLANG.dist(tr, point) / EARSHOT;
+    if (near <= 0) { continue; }
+
+    const x = tr.valence * w;
+    const y = (1 - tr.energy) * h;
+    const isCurrent = tr === current;
+
+    c.fillStyle = `rgba(255,255,255,${near * (isCurrent ? .75 : .32)})`;
+    c.beginPath();
+    c.arc(x, y, 14 + near * 26 + (isCurrent ? Math.sin(t * tr.bpm / 60 * Math.PI) * 4 : 0), 0, 7);
+    c.fill();
+
+    if (near > .35) {
+      c.fillStyle = `rgba(16,32,43,${near})`;
+      c.font = `${isCurrent ? 700 : 300} 12px 'Bricolage Grotesque',sans-serif`;
+      c.fillText(tr.title, x, y + 4);
+    }
+  }
+
+  // Das Hoch: der Punkt, an dem du gerade stehst.
+  c.strokeStyle = '#10202b';
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.arc(point.valence * w, (1 - point.energy) * h, EARSHOT * Math.min(w, h) * .5, 0, 7);
+  c.stroke();
+
+  document.getElementById('lage').textContent = KLANG.unlocked() ? words() : 'Tippe in den Himmel';
+  if (!KLANG.unlocked()) { return; }
+
+  const gone = !current || KLANG.dist(current, point) > EARSHOT * .8 || t - since > STAY_S;
+  if (gone) { pick(t); }
+});
+</script>
+</body>
+</html>

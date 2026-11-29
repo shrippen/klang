@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Brücke</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@300;700&display=swap">
+<style>
+/* Aufbau: eine Karte aller Stücke (Stimmung × Energie); zwei Punkte wählen, dazwischen entsteht ein Weg aus Trittsteinen. */
+:root{--ground:#e4ecf2;--ink:#17263a;--path:#e5502b;--hud-bg:#17263a;--hud-fg:#e4ecf2;color-scheme:light}
+html,body{height:100%;margin:0}
+body{background:var(--ground);color:var(--ink);font-family:'Sora',system-ui,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;cursor:pointer}
+#say{position:fixed;left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 16px);
+  pointer-events:none;font-weight:300;font-size:.85rem;line-height:1.45}
+#say b{display:block;font-weight:700;font-size:clamp(1.2rem,4.4vw,2rem);line-height:1.1;text-wrap:balance}
+</style>
+</head>
+<body>
+<canvas id="map" aria-label="Karte der Stücke: waagerecht dunkel bis hell, senkrecht still bis laut"></canvas>
+<div id="say"><b id="head">Wo bist du gerade?</b><span id="sub">Tippe auf das Stück, das zu deinem Zustand passt.</span></div>
+
+<script src="shared.js"></script>
+<script>
+KLANG.hud('12', 'Brücke',
+  'Wer aufgewühlt ist, wird von einem Schlaflied nicht ruhig; es prallt ab. Musik wirkt, wenn sie einen dort abholt, wo man ist, und von da aus weitergeht. Nicht das einzelne Stück zählt, sondern der Weg: Hier bin ich, dort will ich hin, bau mir die Brücke.',
+  'Den Pfad zwischen zwei Stücken im Klangraum; AudioMuse kann das schon (Song Path).');
+
+const STEPS = 5;            // Trittsteine zwischen Anfang und Ziel
+const STAY_S = 7;           // so lange bleibst du auf einem Stein
+const PAD = 54;
+const TOUCH = 22;
+
+let from = null;
+let to = null;
+let path = [];
+let stepAt = 0;
+let stepSince = 0;
+let hover = null;
+let dots = [];
+
+const map = document.getElementById('map');
+
+// Der Weg: gerade Linie durch den Klangraum, an jedem Schritt das nächstliegende noch nicht benutzte Stück.
+function bridge() {
+  const used = [from.id, to.id];
+  const mid = [];
+
+  for (let i = 1; i <= STEPS; i++) {
+    const f = i / (STEPS + 1);
+    const point = { valence: from.valence + (to.valence - from.valence) * f, energy: from.energy + (to.energy - from.energy) * f };
+    const tr = KLANG.nearest(point, used);
+    used.push(tr.id);
+    mid.push(tr);
+  }
+  return [from, ...mid, to];
+}
+
+function say(head, sub) {
+  document.getElementById('head').textContent = head;
+  document.getElementById('sub').textContent = sub;
+}
+
+const under = (e) => dots.find((d) => Math.hypot(d.x - e.clientX, d.y - e.clientY) < TOUCH);
+
+map.addEventListener('pointermove', (e) => { const d = under(e); hover = d ? d.track : null; });
+
+map.addEventListener('click', (e) => {
+  const hit = under(e);
+  if (!hit) { return; }
+  KLANG.unlock();
+
+  // Dritter Tipp beginnt von vorn.
+  if (!from || to) {
+    from = hit.track; to = null; path = [];
+    KLANG.solo(from);
+    say('Und wo willst du hin?', `Du stehst bei »${from.title}«. Tippe auf das Ziel.`);
+    return;
+  }
+  if (hit.track === from) { return; }
+
+  to = hit.track;
+  path = bridge();
+  stepAt = 0;
+  stepSince = performance.now() / 1000;
+  KLANG.solo(path[0]);
+});
+
+function walk(now) {
+  if (!path.length) { return; }
+
+  if (now - stepSince > STAY_S && stepAt < path.length - 1) {
+    stepAt++;
+    stepSince = now;
+    KLANG.solo(path[stepAt]);
+  }
+
+  const tr = path[stepAt];
+  const arrived = stepAt === path.length - 1;
+  say(tr.title, `${tr.artist} · Stein ${stepAt + 1} von ${path.length}${arrived ? ' · angekommen. Tippe für einen neuen Weg.' : ''}`);
+}
+
+KLANG.canvas(map, (c, w, h) => {
+  const now = performance.now() / 1000;
+  const X = (v) => PAD + v * (w - PAD * 2);
+  const Y = (e) => h - PAD - 70 - e * (h - PAD * 2 - 90);
+
+  walk(now);
+
+  c.fillStyle = '#e4ecf2';
+  c.fillRect(0, 0, w, h);
+
+  // Achsen mit Beschriftung.
+  c.strokeStyle = 'rgba(23,38,58,.35)';
+  c.lineWidth = 1;
+  c.beginPath(); c.moveTo(X(0), Y(0)); c.lineTo(X(1), Y(0)); c.moveTo(X(0), Y(0)); c.lineTo(X(0), Y(1)); c.stroke();
+
+  c.fillStyle = '#17263a';
+  c.font = "300 11px 'Sora',sans-serif";
+  c.textAlign = 'left'; c.fillText('DUNKEL', X(0), Y(0) + 16);
+  c.textAlign = 'right'; c.fillText('HELL', X(1), Y(0) + 16);
+  c.save(); c.translate(X(0) - 10, Y(0)); c.rotate(-Math.PI / 2);
+  c.textAlign = 'left'; c.fillText('STILL', 0, 0);
+  c.textAlign = 'right'; c.fillText('LAUT', Y(0) - Y(1), 0);
+  c.restore();
+
+  // Die Brücke.
+  if (path.length) {
+    c.strokeStyle = '#e5502b';
+    c.lineWidth = 3;
+    c.lineJoin = 'round';
+    c.beginPath();
+    path.forEach((tr) => c.lineTo(X(tr.valence), Y(tr.energy)));
+    c.stroke();
+  }
+
+  dots = [];
+  for (const tr of KLANG.tracks) {
+    const x = X(tr.valence);
+    const y = Y(tr.energy);
+    dots.push({ x, y, track: tr });
+
+    const step = path.indexOf(tr);
+    const here = step >= 0 && step === stepAt;
+    const r = here ? 11 + Math.sin(now * tr.bpm / 60 * Math.PI * 2) * 2 : step >= 0 || tr === from ? 8 : 5;
+
+    c.fillStyle = step >= 0 || tr === from ? '#e5502b' : `hsl(${tr.hue} 40% 48%)`;
+    c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+
+    if (step >= 0) {
+      c.fillStyle = '#17263a';
+      c.font = "700 11px 'Sora',sans-serif";
+      c.textAlign = 'center';
+      c.fillText(step === 0 ? 'HIER' : step === path.length - 1 ? 'DORT' : step, x, y - 14);
+    }
+  }
+
+  // Schild am Punkt unter dem Zeiger.
+  if (hover) {
+    const x = X(hover.valence);
+    const y = Y(hover.energy);
+    const text = `${hover.title} · ${hover.artist}`;
+    c.font = "300 12px 'Sora',sans-serif";
+    const tw = c.measureText(text).width + 16;
+    const bx = Math.min(w - tw - 8, Math.max(8, x - tw / 2));
+
+    c.fillStyle = '#17263a';
+    c.fillRect(bx, y + 14, tw, 24);
+    c.fillStyle = '#e4ecf2';
+    c.textAlign = 'left';
+    c.fillText(text, bx + 8, y + 30);
+  }
+});
+</script>
+</body>
+</html>

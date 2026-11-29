@@ -1,0 +1,13 @@
+# Working rules for this repository
+
+What is particular to klang. The rules for all projects come from the global `CLAUDE.md`.
+
+## GUI (owner, 29.11.2026)
+
+klang is a set of experiments. Its GUI orients itself on Kante but may stand on its own:
+
+- Only interface elements that could be reused elsewhere go into Kante (a bug fix, a
+  general control, a role that other apps need). Everything else stays in klang.
+- The shell (window, drawer, settings) uses Kante as it is.
+- A mode may leave Kante (colours, type, shapes, motion) where Kante does not fit what it
+  is about. The idea of the mode comes first.

@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Skala</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@300;500&display=swap">
+<style>
+/* Aufbau: eine einzige Skala quer über den Schirm, der Zeiger steht in der Mitte; Namen erscheinen erst nach dem Hören. */
+:root{--glass:#0f3a36;--deep:#092623;--ivory:#efe6cf;--needle:#ff6a3d;--hud-bg:#092623;--hud-fg:#efe6cf;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--deep);color:var(--ivory);font-family:'Oswald',system-ui,sans-serif;overflow:hidden}
+canvas{position:fixed;left:0;right:0;top:50%;transform:translateY(-50%);width:100%;height:min(46vh,340px);touch-action:none;cursor:ew-resize;background:var(--glass)}
+#name{position:fixed;left:0;right:0;top:calc(50% + min(23vh,170px) + 1.4rem);text-align:center;transition:opacity 2.5s;opacity:0;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+#name.on{opacity:1}
+#name b{display:block;font-weight:500;font-size:clamp(1.5rem,5vw,2.4rem);letter-spacing:.02em;text-transform:uppercase}
+#name span{font-weight:300;letter-spacing:.1em}
+#hint{position:fixed;left:0;right:0;bottom:calc(50% + min(23vh,170px) + 1rem);text-align:center;font-weight:300;letter-spacing:.14em;text-transform:uppercase;font-size:.85rem;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+</style>
+</head>
+<body>
+<p id="hint">Dreh an der Skala. Kein Sender hat einen Namen, bis du zugehört hast.</p>
+<canvas id="dial" tabindex="0" aria-label="Senderskala von 87 bis 108 Megahertz; ziehen oder Pfeiltasten"></canvas>
+<div id="name"><b id="title"></b><span id="artist"></span></div>
+
+<script src="shared.js"></script>
+<script>
+KLANG.hud('06', 'Skala',
+  'Wir suchen Musik mit den Augen: Titel, Cover, Listen. Dabei ist sie für die Ohren. Auf dieser Skala steht nichts außer Zahlen. Man findet durch Hinhören, und zwischen den Sendern rauscht es, wie es sich gehört.',
+  'Eine Reihenfolge der Stücke nach Klangähnlichkeit aus AudioMuse, auf eine Linie gelegt.');
+
+const LOW = 87.5;
+const HIGH = 108;
+const PX_PER_MHZ = 150;
+const CAPTURE = .22;        // so nah am Sender wird er hörbar (MHz)
+const TUNED = .8;           // ab dieser Empfangsstärke zählt die Zuhörzeit
+const LISTEN_S = 4;         // so lange zuhören, dann erscheint der Name
+
+// Sender: ein Stück je Album, nach Klang geordnet und über das Band verteilt.
+const stations = KLANG.albums
+  .map((a) => a.tracks[1])
+  .sort((a, b) => (a.energy - a.valence * .4) - (b.energy - b.valence * .4))
+  .map((track, i, all) => ({ track, mhz: LOW + 1 + i * (HIGH - LOW - 2) / (all.length - 1), voice: null }));
+
+let freq = 97.3;
+let drag = null;
+let hiss = null;
+let tunedSince = null;
+let tunedTo = null;
+
+const dial = document.getElementById('dial');
+const turn = (mhz) => { freq = KLANG.clamp(freq + mhz, LOW, HIGH); };
+
+function wake() {
+  KLANG.unlock();
+  if (!hiss) { hiss = KLANG.noise(0); }
+}
+
+dial.addEventListener('pointerdown', (e) => { wake(); drag = e.clientX; dial.setPointerCapture(e.pointerId); });
+dial.addEventListener('pointermove', (e) => { if (drag === null) { return; } turn((drag - e.clientX) / PX_PER_MHZ); drag = e.clientX; });
+dial.addEventListener('pointerup', () => { drag = null; });
+dial.addEventListener('wheel', (e) => { wake(); turn((e.deltaY + e.deltaX) / 600); }, { passive: true });
+addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') { return; }
+  wake();
+  turn(e.key === 'ArrowLeft' ? -.05 : .05);
+});
+
+const strength = (s) => Math.max(0, 1 - Math.abs(s.mhz - freq) / CAPTURE);
+
+function receive(t) {
+  let best = null;
+
+  for (const s of stations) {
+    const g = strength(s);
+
+    if (g > 0 && !s.voice && hiss) { s.voice = KLANG.voice(s.track, 0); }
+    if (s.voice) { s.voice.gain(g * g, .05); }
+    if (g === 0 && s.voice) { s.voice.stop(.2); s.voice = null; }
+
+    if (g > 0 && (!best || g > strength(best))) { best = s; }
+  }
+
+  const signal = best ? strength(best) : 0;
+  if (hiss) { hiss.gain((1 - signal) * .25); }
+
+  // Der Name kommt erst, wenn man eine Weile auf dem Sender geblieben ist.
+  const locked = best && signal > TUNED && hiss;
+  if (!locked || best !== tunedTo) { tunedSince = locked ? t : null; tunedTo = locked ? best : null; }
+
+  const reveal = tunedSince !== null && t - tunedSince > LISTEN_S;
+  document.getElementById('name').classList.toggle('on', reveal);
+  if (reveal) {
+    document.getElementById('title').textContent = best.track.title;
+    document.getElementById('artist').textContent = best.track.artist;
+  }
+
+  return signal;
+}
+
+KLANG.canvas(dial, (c, w, h, t) => {
+  const signal = receive(t);
+  const cx = w / 2;
+  const base = h * .62;
+
+  c.fillStyle = '#0f3a36';
+  c.fillRect(0, 0, w, h);
+
+  // Skala: kleine Striche alle 0,1 MHz, Zahlen jedes volle MHz.
+  c.strokeStyle = '#efe6cf';
+  c.fillStyle = '#efe6cf';
+  c.textAlign = 'center';
+  c.font = "300 20px 'Oswald',sans-serif";
+
+  for (let i = Math.round(LOW * 10); i <= HIGH * 10; i++) {
+    const x = cx + (i / 10 - freq) * PX_PER_MHZ;
+    if (x < -20 || x > w + 20) { continue; }
+
+    const full = i % 10 === 0;
+    c.lineWidth = full ? 2 : 1;
+    c.globalAlpha = full ? 1 : .5;
+    c.beginPath(); c.moveTo(x, base); c.lineTo(x, base - (full ? 34 : i % 5 === 0 ? 22 : 12)); c.stroke();
+
+    if (full) { c.globalAlpha = 1; c.fillText(i / 10, x, base + 30); }
+  }
+  c.globalAlpha = 1;
+
+  // Sender als namenlose Lichtpunkte über der Skala.
+  for (const s of stations) {
+    const x = cx + (s.mhz - freq) * PX_PER_MHZ;
+    if (x < -20 || x > w + 20) { continue; }
+
+    const g = strength(s);
+    c.fillStyle = `hsla(${s.track.hue} 70% ${55 + g * 25}% / ${.35 + g * .65})`;
+    c.beginPath(); c.arc(x, base - 62, 4 + g * 6, 0, 7); c.fill();
+  }
+
+  c.font = "300 12px 'Oswald',sans-serif";
+  c.fillStyle = '#efe6cf';
+  c.textAlign = 'left';
+  c.fillText('MHz', 16, base + 30);
+  c.fillText(`EMPFANG ${'▮'.repeat(Math.round(signal * 5)).padEnd(5, '▯')}`, 16, 24);
+
+  // Zeiger.
+  c.fillStyle = '#ff6a3d';
+  c.fillRect(cx - 1, 10, 2, h - 20);
+  c.textAlign = 'center';
+  c.font = "500 14px 'Oswald',sans-serif";
+  c.fillText(freq.toFixed(1), cx + 26, 24);
+});
+</script>
+</body>
+</html>

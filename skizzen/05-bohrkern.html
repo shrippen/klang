@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bohrkern</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@400;700&family=IBM+Plex+Mono&display=swap">
+<style>
+/* Aufbau: ein senkrechter Bohrkern in der Mitte, oben heute, unten früher; links die Jahresskala, rechts das Fundprotokoll. */
+:root{--rock:#2b2622;--paper:#e9e2d6;--ink:#2b2622;--line:#a59a88;--hud-bg:#2b2622;--hud-fg:#e9e2d6;color-scheme:light}
+html{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'Zilla Slab',Georgia,serif;
+  padding-block:3.4rem 3rem;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:58rem;margin:0 auto;display:grid;grid-template-columns:minmax(0,22rem) minmax(0,1fr);gap:2rem;align-items:start}
+@media (max-width:640px){main{grid-template-columns:1fr}}
+h1{font-size:clamp(2rem,6vw,3.2rem);line-height:1;margin:0 0 .6rem;font-weight:700}
+.mono{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase}
+#core{border-left:1px solid var(--ink);border-right:1px solid var(--ink)}
+.layer{display:grid;grid-template-columns:3.2rem minmax(0,1fr);margin-left:-3.2rem;padding-left:0}
+.layer .yr{align-self:start;font-family:'IBM Plex Mono',monospace;font-size:.72rem;padding-top:2px;border-top:1px solid var(--ink)}
+.strata{display:flex;height:100%;border-top:1px solid rgba(43,38,34,.35)}
+.strata button{border:0;padding:0;min-width:0;cursor:pointer;
+  background-image:repeating-linear-gradient(var(--tilt),rgba(0,0,0,.14) 0 1px,transparent 1px 5px)}
+.strata button:hover,.strata button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px;filter:brightness(1.15)}
+.wrap{padding-left:3.2rem}
+#find{position:sticky;top:calc(env(safe-area-inset-top,0px) + 3.4rem)}
+#find h2{font-size:1.6rem;margin:.3rem 0;line-height:1.1}
+#find p{margin:.4rem 0;font-size:1.05rem;max-width:44ch}
+.depth{display:flex;justify-content:space-between;margin:.4rem 0 .3rem 0}
+</style>
+</head>
+<body>
+<main>
+  <div class="wrap">
+    <div class="depth mono"><span>↑ heute</span><span>Breite = Anteil am Jahr</span></div>
+    <div id="core"></div>
+    <div class="depth mono"><span>↓ früher</span><span>Höhe = gehörte Stunden</span></div>
+  </div>
+
+  <aside id="find">
+    <span class="mono" id="when">Fundprotokoll</span>
+    <h1 id="head">Vierzehn Jahre, von oben nach unten</h1>
+    <p id="text">Jede Schicht ist ein Jahr deines Hörens. Tippe auf ein Band im Kern: du hörst, was dort liegt, und siehst, wie viel davon.</p>
+    <p class="mono" id="more"></p>
+  </aside>
+</main>
+
+<script src="shared.js"></script>
+<script>
+KLANG.hud('05', 'Bohrkern',
+  'Ein Lied ist nie nur ein Lied, es ist auch der, der man war, als man es hörte. Die Sammlung als Erdschichten: man blättert nicht, man bohrt. Was tief liegt, ist nicht alt, sondern lange her.',
+  'Hörverlauf mit Datum (Scrobbles) aus Navidrome, zusammengefasst je Jahr und Album.');
+
+const FIRST = 2012;
+const LAST = 2026;
+const SPAN = 1.6;           // wie viele Jahre eine Hörphase ausstrahlt
+const MIN_SHARE = .04;
+const PX_PER_HOUR = .32;
+
+// Stunden, die ein Album in einem Jahr gehört wurde: eine Glocke um sein stärkstes Jahr.
+const hours = (a, y) => a.plays * .7 * Math.exp(-Math.pow(y - a.peak, 2) / (2 * SPAN * SPAN));
+
+const core = document.getElementById('core');
+
+for (let y = LAST; y >= FIRST; y--) {
+  const parts = KLANG.albums.map((a) => ({ album: a, h: hours(a, y) }));
+  const total = parts.reduce((s, p) => s + p.h, 0);
+  const shown = parts.filter((p) => p.h / total >= MIN_SHARE).sort((a, b) => b.h - a.h);
+
+  const layer = document.createElement('div');
+  layer.className = 'layer';
+  layer.style.height = `${Math.round(26 + total * PX_PER_HOUR)}px`;
+  layer.innerHTML = `<span class="yr">${y}</span><div class="strata"></div>`;
+
+  for (const p of shown) {
+    const a = p.album;
+    const b = document.createElement('button');
+    b.style.flex = `${p.h} 0 0`;
+    b.style.backgroundColor = `hsl(${a.hue} 28% ${38 + (a.id % 4) * 6}%)`;
+    b.style.setProperty('--tilt', `${80 + (a.id % 5) * 8}deg`);
+    b.title = `${y}: ${a.title} (${a.artist}), ${Math.round(p.h)} Stunden`;
+    b.setAttribute('aria-label', b.title);
+    b.addEventListener('click', () => dig(y, p, total, shown));
+    layer.querySelector('.strata').appendChild(b);
+  }
+
+  core.appendChild(layer);
+}
+
+function dig(year, part, total, shown) {
+  const a = part.album;
+  const share = Math.round(part.h / total * 100);
+  const rank = shown.indexOf(part);
+  const weight = rank === 0 ? 'Das war dein Jahr mit diesem Album.' : share > 12 ? 'Es lief oft, aber nicht allein.' : 'Eine dünne Ader, aber sie ist da.';
+
+  KLANG.solo(a.tracks[year % a.tracks.length]);
+
+  document.getElementById('when').textContent = `Schicht ${year} · ${LAST - year} Jahre tief`;
+  document.getElementById('head').textContent = a.title;
+  document.getElementById('text').textContent = `${a.artist}. ${Math.round(part.h)} Stunden in diesem Jahr, ${share} Prozent von allem, was du ${year} gehört hast. ${weight}`;
+  document.getElementById('more').textContent = `Daneben: ${shown.filter((p) => p !== part).slice(0, 3).map((p) => p.album.title).join(' · ')}`;
+}
+</script>
+</body>
+</html>
