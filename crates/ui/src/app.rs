@@ -75,6 +75,11 @@ pub mod qobject {
         #[cxx_name = "loadShelf"]
         fn load_shelf(self: Pin<&mut KlangApp>, order: &QString, count: i32);
 
+        /// One album by its id, into `shelf` (which then holds only it).
+        #[qinvokable]
+        #[cxx_name = "loadAlbum"]
+        fn load_album(self: Pin<&mut KlangApp>, id: &QString);
+
         #[qinvokable]
         #[cxx_name = "loadHistory"]
         fn load_history(self: Pin<&mut KlangApp>);
@@ -280,6 +285,10 @@ impl qobject::KlangApp {
 
     fn load_shelf(self: Pin<&mut Self>, order: &QString, count: i32) {
         self.core().load_shelf(&s(order), count.max(1) as usize);
+    }
+
+    fn load_album(self: Pin<&mut Self>, id: &QString) {
+        self.core().load_album(&s(id));
     }
 
     fn load_history(self: Pin<&mut Self>) {

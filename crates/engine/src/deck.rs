@@ -8,7 +8,6 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
 use std::time::Duration;
 
 use rtrb::{Consumer, Producer, RingBuffer};
@@ -38,7 +37,6 @@ pub(crate) struct Deck {
     pub(crate) track: Track,
     ring: Consumer<f32>,
     shared: Arc<Shared>,
-    thread: Option<JoinHandle<()>>,
     rate: u32,
     start_s: f64,
     /// Frames taken from the ring so far.
@@ -59,16 +57,15 @@ impl Deck {
 
         let path = track.path.clone();
         let thread_shared = shared.clone();
-        let thread = std::thread::Builder::new()
+        // Detached: the thread ends itself once `stop` is set (see Drop).
+        let _ = std::thread::Builder::new()
             .name("klang-decode".into())
-            .spawn(move || decode_loop(&path, rate, start_s, producer, &thread_shared))
-            .ok();
+            .spawn(move || decode_loop(&path, rate, start_s, producer, &thread_shared));
 
         Deck {
             track,
             ring,
             shared,
-            thread,
             rate,
             start_s,
             taken: 0,
@@ -165,11 +162,10 @@ impl Deck {
 }
 
 impl Drop for Deck {
+    /// Tells the decoder to stop and lets it end on its own: the render thread drops decks
+    /// and must not wait for a decoder that is mid-packet or sleeping.
     fn drop(&mut self) {
         self.shared.stop.store(true, Ordering::Release);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
     }
 }
 
@@ -262,6 +258,56 @@ fn fail(shared: &Shared, why: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const RATE: u32 = 48_000;
+
+    /// A silent 16-bit stereo WAV of `seconds`.
+    fn silent_wav(path: &std::path::Path, seconds: u32) {
+        let data = RATE * seconds * 4;
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&(36 + data).to_le_bytes());
+        bytes.extend_from_slice(b"WAVEfmt ");
+        bytes.extend_from_slice(&16u32.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes());
+        bytes.extend_from_slice(&2u16.to_le_bytes());
+        bytes.extend_from_slice(&RATE.to_le_bytes());
+        bytes.extend_from_slice(&(RATE * 4).to_le_bytes());
+        bytes.extend_from_slice(&4u16.to_le_bytes());
+        bytes.extend_from_slice(&16u16.to_le_bytes());
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&data.to_le_bytes());
+        bytes.resize(bytes.len() + data as usize, 0);
+        std::fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    fn dropping_a_deck_never_waits_for_its_decoder() {
+        // The render thread drops decks; waiting there would starve the output.
+        let path = std::env::temp_dir().join(format!("klang-deck-{}.wav", std::process::id()));
+        silent_wav(&path, 10);
+        let track = Track {
+            id: "a".into(),
+            path: path.clone(),
+            gain_db: 0.0,
+            length_s: None,
+        };
+
+        let mut slowest = Duration::ZERO;
+        for _ in 0..20 {
+            let deck = Deck::open(track.clone(), RATE, 0.0);
+            // Let the decoder fill the ring and wait for room.
+            std::thread::sleep(Duration::from_millis(60));
+            let start = std::time::Instant::now();
+            drop(deck);
+            slowest = slowest.max(start.elapsed());
+        }
+        std::fs::remove_file(&path).unwrap();
+        assert!(
+            slowest < Duration::from_millis(1),
+            "a drop took {slowest:?}"
+        );
+    }
 
     #[test]
     fn cubic_at_zero_is_the_current_frame() {

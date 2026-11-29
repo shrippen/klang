@@ -150,6 +150,19 @@ fn xdg(var: &str, fallback: &str) -> PathBuf {
     base.join("klang")
 }
 
+/// Where a file is wrong, not what it says: the message of a type error quotes the value,
+/// and the value may be the password.
+fn reason(error: &serde_norway::Error) -> String {
+    match error.location() {
+        Some(at) => format!(
+            "not valid settings at line {}, column {}",
+            at.line(),
+            at.column()
+        ),
+        None => "not valid settings".into(),
+    }
+}
+
 impl Settings {
     /// The settings file, or the defaults when there is none.
     pub fn load(path: &Path) -> Result<Settings, String> {
@@ -158,26 +171,34 @@ impl Settings {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Settings::default()),
             Err(e) => return Err(format!("{}: {e}", path.display())),
         };
-        serde_norway::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
+        serde_norway::from_str(&text).map_err(|e| format!("{}: {}", path.display(), reason(&e)))
     }
 
     /// Writes the file readable by its owner only: it holds the Navidrome password.
+    /// Goes through a temp file next to it, so a crash leaves the old file whole and an
+    /// existing file with wider rights ends up 0600 too.
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        use std::os::unix::fs::OpenOptionsExt;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         const OWNER_ONLY: u32 = 0o600;
 
         let text = serde_norway::to_string(self).map_err(|e| e.to_string())?;
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
+
+        let temp = path.with_extension("yaml.tmp");
         let mut file = std::fs::OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(true)
             .mode(OWNER_ONLY)
-            .open(path)
+            .open(&temp)
             .map_err(|e| e.to_string())?;
-        std::io::Write::write_all(&mut file, text.as_bytes()).map_err(|e| e.to_string())
+        // A temp file left by a crash may have other rights.
+        file.set_permissions(std::fs::Permissions::from_mode(OWNER_ONLY))
+            .map_err(|e| e.to_string())?;
+        std::io::Write::write_all(&mut file, text.as_bytes()).map_err(|e| e.to_string())?;
+        std::fs::rename(&temp, path).map_err(|e| e.to_string())
     }
 }
 
@@ -198,5 +219,36 @@ mod tests {
         settings.mix.mode = MixMode::Crossfade;
         let text = serde_norway::to_string(&settings).unwrap();
         assert_eq!(serde_norway::from_str::<Settings>(&text).unwrap(), settings);
+    }
+
+    #[test]
+    fn save_leaves_an_existing_file_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!("klang-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("settings.yaml");
+        std::fs::write(&file, "{}").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+        Settings::default().save(&file).unwrap();
+
+        let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(mode, 0o600);
+    }
+
+    #[test]
+    fn a_load_error_does_not_quote_the_values() {
+        let dir = std::env::temp_dir().join(format!("klang-settings-bad-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("settings.yaml");
+        std::fs::write(&file, "output: {volume: hunter2}").unwrap();
+
+        let why = Settings::load(&file).unwrap_err();
+        let _ = std::fs::remove_dir_all(dir);
+
+        assert!(!why.contains("hunter2"), "{why}");
+        assert!(why.contains("line 1"), "{why}");
     }
 }

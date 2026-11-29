@@ -2,8 +2,7 @@ use super::*;
 
 use crate::prefs::DevicePrefs;
 use crate::testkit::{
-    DEVICE, Heard, STROKER, STROKER_NAME, Scripted, StdConnect, Tap, VIBRATOR, dead_port, kinds,
-    serve, serve_with,
+    DEVICE, Heard, STROKER, STROKER_NAME, StdConnect, VIBRATOR, dead_port, kinds, serve, serve_with,
 };
 use std::sync::mpsc::Receiver;
 
@@ -242,18 +241,13 @@ fn a_device_follows_its_own_source() {
 }
 
 #[test]
-fn a_device_switched_off_is_stopped_and_skipped() {
+fn a_device_switched_off_is_skipped() {
     let (port, rx) = serve_with(&[DEVICE, STROKER]);
     let mut engine = engine_for(port, Follow::Level, 1.0);
     listed(&mut engine, 2);
     heard(&rx);
 
     set_device(&mut engine, VIBRATOR, |device| device.on = false);
-    engine.stop_device(VIBRATOR);
-    let sent = heard(&rx);
-    assert_eq!(kinds(&sent), ["StopDeviceCmd"]);
-    assert_eq!(sent[0].1["DeviceIndex"], 0);
-
     assert!(!drives(&mut engine, &rx));
     set_device(&mut engine, VIBRATOR, |device| device.on = true);
     assert!(drives(&mut engine, &rx));
@@ -272,99 +266,6 @@ fn switching_active_off_drives_nothing_until_on_again() {
 
     engine.prefs.active = true;
     assert!(drives(&mut engine, &rx));
-}
-
-#[test]
-fn the_test_drives_one_device_and_stops_just_it() {
-    let (port, rx) = serve_with(&[DEVICE, STROKER]);
-    let mut engine = engine_for(port, Follow::Level, 0.5);
-    listed(&mut engine, 2);
-    heard(&rx);
-
-    set_device(&mut engine, VIBRATOR, |device| device.device_cap = 0.5);
-    engine.test(VIBRATOR).unwrap();
-    let sent = heard(&rx);
-    assert_eq!(kinds(&sent), ["ScalarCmd", "StopDeviceCmd"]);
-    assert_eq!(sent[0].1["DeviceIndex"], 0);
-    assert_eq!(sent[0].1["Scalars"][0]["Scalar"], 0.25);
-    assert_eq!(sent[1].1["DeviceIndex"], 0);
-}
-
-#[test]
-fn the_test_strokes_for_half_the_hold_each_way() {
-    let (port, rx) = serve_with(&[STROKER]);
-    let mut engine = engine_for(port, Follow::Level, 0.5);
-    listed(&mut engine, 1);
-    heard(&rx);
-
-    engine.test(STROKER_NAME).unwrap();
-    let sent = heard(&rx);
-    let half = TEST_HOLD.as_millis() as u64 / 2;
-    assert_eq!(kinds(&sent), ["LinearCmd", "LinearCmd", "StopDeviceCmd"]);
-    assert_eq!(sent[0].1["Vectors"][0]["Duration"], half);
-    assert_eq!(sent[1].1["Vectors"][0]["Duration"], half);
-}
-
-#[test]
-fn the_test_and_a_scan_need_a_reachable_server() {
-    let port = dead_port();
-    let mut engine = engine_for(port, Follow::Level, 0.5);
-    assert!(engine.test(VIBRATOR).is_err());
-    assert!(engine.scan(Scan::Start).is_err());
-}
-
-#[test]
-fn the_test_refuses_a_device_that_is_off() {
-    let port = dead_port();
-    let mut engine = engine_for(port, Follow::Level, 0.5);
-    set_device(&mut engine, VIBRATOR, |device| device.on = false);
-    assert_eq!(engine.test(VIBRATOR), Err(NOT_DRIVEN.to_string()));
-
-    set_device(&mut engine, VIBRATOR, |device| device.on = true);
-    engine.prefs.active = false;
-    assert_eq!(engine.test(VIBRATOR), Err(NOT_DRIVEN.to_string()));
-}
-
-#[test]
-fn a_failed_send_by_the_test_drops_the_connection() {
-    let tap = Tap::default();
-    let endpoint = Endpoint::parse("ws://127.0.0.1:1").unwrap();
-    let mut engine = Engine::new(Scripted { tap: tap.clone() }, endpoint);
-    for _ in 0..100 {
-        engine.audio(&[]);
-        if engine
-            .state()
-            .is_some_and(|state| !state.devices.is_empty())
-        {
-            break;
-        }
-    }
-    assert!(engine.state().is_some_and(|state| state.devices.len() == 1));
-
-    tap.break_writes();
-    assert!(engine.test(VIBRATOR).is_err());
-    assert!(engine.session.is_none(), "the broken connection is kept");
-    assert!(engine.wait > 0, "no backoff after the failure");
-}
-
-#[test]
-fn scanning_connects_and_asks_for_it() {
-    let (port, rx) = serve();
-    let mut engine = engine_for(port, Follow::Level, 0.5);
-
-    engine.scan(Scan::Start).unwrap();
-    engine.scan(Scan::Stop).unwrap();
-    let sent = heard(&rx);
-    assert_eq!(
-        kinds(&sent),
-        [
-            "RequestServerInfo",
-            "StartScanning",
-            "RequestDeviceList",
-            "StartScanning",
-            "StopScanning"
-        ]
-    );
 }
 
 #[test]
@@ -393,10 +294,6 @@ fn a_stroker_is_skipped_when_off_and_stopped_by_halt() {
     let (mut engine, rx) = stroker_engine(Follow::Beat, 1.0);
 
     set_device(&mut engine, STROKER_NAME, |device| device.on = false);
-    engine.stop_device(STROKER_NAME);
-    let sent = heard(&rx);
-    assert_eq!(kinds(&sent), ["StopDeviceCmd"]);
-    assert_eq!(sent[0].1["DeviceIndex"], 1);
     engine.audio(&beat());
     assert!(heard(&rx).is_empty());
 

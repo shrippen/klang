@@ -30,12 +30,6 @@ pub enum Scrobble {
     Played,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Star {
-    On,
-    Off,
-}
-
 /// OpenSubsonic `replayGain`, gains in dB, peaks linear.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct ReplayGain {

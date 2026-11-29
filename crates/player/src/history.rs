@@ -35,25 +35,51 @@ pub fn path() -> PathBuf {
 }
 
 pub(crate) fn read(path: &Path) -> Vec<Listen> {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|text| serde_norway::from_str(&text).ok())
-        .unwrap_or_default()
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    serde_norway::from_str(&text).unwrap_or_else(|why| {
+        log::warn!("history: {why}");
+        Vec::new()
+    })
 }
 
-/// Adds one entry. A log that cannot be written is only a lost entry, not a failure.
+/// Adds one entry at the end of the file, never rewriting what is there: a crash then
+/// costs at most this entry, and an unreadable log stays for the owner to repair.
+/// A log that cannot be written is only a lost entry, not a failure.
 pub(crate) fn append(path: &Path, listen: Listen) {
-    let mut log = read(path);
-    log.push(listen);
-    let Ok(text) = serde_norway::to_string(&log) else {
+    let Ok(item) = serde_norway::to_string(&[listen]) else {
         return;
     };
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    if let Err(why) = std::fs::write(path, text) {
+    if let Err(why) = append_item(path, &item) {
         log::warn!("history: {why}");
     }
+}
+
+/// `item` is a YAML list item ending in a newline. A file cut off mid-line gets a line
+/// break first, so the item does not glue onto the cut.
+fn append_item(path: &Path, item: &str) -> std::io::Result<()> {
+    use std::io::{Read, Seek, SeekFrom, Write};
+
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .append(true)
+        .create(true)
+        .open(path)?;
+    let mut text = String::new();
+    if file.metadata()?.len() > 0 {
+        let mut last = [0u8];
+        file.seek(SeekFrom::End(-1))?;
+        file.read_exact(&mut last)?;
+        if last[0] != b'\n' {
+            text.push('\n');
+        }
+    }
+    text.push_str(item);
+    file.write_all(text.as_bytes())
 }
 
 /// The log summed per year and album.
@@ -152,5 +178,46 @@ mod tests {
         );
         assert_eq!(read(&file).len(), 2);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn temp_file(name: &str) -> (PathBuf, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("klang-history-{name}-{}", std::process::id()));
+        let file = dir.join("history.yaml");
+        (dir, file)
+    }
+
+    fn listen(album: &str) -> Listen {
+        Listen {
+            year: 2026,
+            album_id: album.into(),
+            seconds: 100.0,
+        }
+    }
+
+    #[test]
+    fn a_garbled_log_is_not_wiped_by_an_append() {
+        let (dir, file) = temp_file("garbled");
+        std::fs::create_dir_all(&dir).unwrap();
+        let garbled = "- year: 2026\n  album-id: a\n  seco";
+        std::fs::write(&file, garbled).unwrap();
+
+        append(&file, listen("b"));
+
+        let text = std::fs::read_to_string(&file).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(text.starts_with(garbled), "history was rewritten: {text:?}");
+        assert!(text.contains("album-id: b"));
+    }
+
+    #[test]
+    fn appends_keep_earlier_entries() {
+        let (dir, file) = temp_file("keep");
+        append(&file, listen("a"));
+        append(&file, listen("b"));
+        append(&file, listen("c"));
+
+        let ids: Vec<String> = read(&file).into_iter().map(|l| l.album_id).collect();
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(ids, ["a", "b", "c"]);
     }
 }

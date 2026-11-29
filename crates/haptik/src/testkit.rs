@@ -3,7 +3,6 @@
 
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -123,19 +122,13 @@ impl Connect for StdConnect {
     }
 }
 
-/// What a test sees of a `Wire`: what the client wrote, and a switch that
-/// makes its writes fail.
+/// What a test sees of a `Wire`: what the client wrote.
 #[derive(Clone, Default)]
 pub struct Tap {
-    broken: Arc<AtomicBool>,
     written: Arc<Mutex<Vec<u8>>>,
 }
 
 impl Tap {
-    pub fn break_writes(&self) {
-        self.broken.store(true, Ordering::SeqCst);
-    }
-
     /// The messages written since the last call.
     pub fn heard(&self) -> Vec<Heard> {
         let mut written = self.written.lock().unwrap();
@@ -180,9 +173,6 @@ impl Read for Wire {
 
 impl Write for Wire {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        if self.tap.broken.load(Ordering::SeqCst) {
-            return Err(io::ErrorKind::BrokenPipe.into());
-        }
         self.tap.written.lock().unwrap().extend_from_slice(buf);
         Ok(buf.len())
     }
@@ -194,19 +184,6 @@ impl Write for Wire {
 
 impl Link for Wire {
     fn set_read_timeout(&mut self, _: Option<Duration>) {}
-}
-
-/// Connects to a `Wire` listing `DEVICE`, each time anew.
-pub struct Scripted {
-    pub tap: Tap,
-}
-
-impl Connect for Scripted {
-    type Link = Wire;
-
-    fn connect(&self, _: &Endpoint) -> io::Result<Wire> {
-        Ok(Wire::new(&[DEVICE], self.tap.clone()))
-    }
 }
 
 /// A session over a `Wire` listing `devices`, its handshake already heard.

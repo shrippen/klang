@@ -18,4 +18,4 @@ mod tests;
 
 pub use client::{Client, Config};
 pub use error::Error;
-pub use model::{Album, AlbumOrder, ReplayGain, Scrobble, Song, Star};
+pub use model::{Album, AlbumOrder, ReplayGain, Scrobble, Song};

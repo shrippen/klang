@@ -73,6 +73,28 @@ fn beats_become_a_vibrate_command_and_halt_stops() {
     feed_until_stop(&rx);
 }
 
+#[test]
+fn levels_fed_after_halt_do_not_restart_the_devices() {
+    // The player's last levels arrive after a pause: the device must stay still.
+    let (port, rx) = serve();
+    let haptik = Haptik::start(&url(port), following_beats()).unwrap();
+    feed_until(&haptik, &rx, "ScalarCmd");
+    haptik.halt();
+    feed_until_stop(&rx);
+
+    let deadline = Instant::now() + Duration::from_millis(500);
+    while Instant::now() < deadline {
+        haptik.feed(&[beating()]);
+        if let Ok((kind, body)) = rx.recv_timeout(WINDOW_GAP) {
+            let moving = kind == "ScalarCmd" && body["Scalars"][0]["Scalar"].as_f64() != Some(0.0);
+            assert!(!moving, "driven after halt: {body}");
+        }
+    }
+
+    haptik.go();
+    feed_until(&haptik, &rx, "ScalarCmd");
+}
+
 /// The server hears a StopAllDevices, whatever else came before.
 fn feed_until_stop(rx: &Receiver<Heard>) {
     while let Ok((kind, _)) = rx.recv_timeout(PATIENCE) {
@@ -130,46 +152,6 @@ fn devices_list_their_abilities_prefs_and_step() {
 
     feed_until(&haptik, &rx, "ScalarCmd");
     wait_for(&haptik, |devices| devices[0].now > 0.0);
-}
-
-#[test]
-fn a_device_setting_is_stored_by_name_and_comes_back() {
-    let (port, rx) = serve();
-    let haptik = Haptik::start(&url(port), Prefs::default()).unwrap();
-    wait_for(&haptik, |devices| devices.len() == 1);
-
-    let mine = DevicePrefs {
-        on: true,
-        device_cap: 0.3,
-        follow: Some(Follow::Low),
-    };
-    haptik.set(0, mine);
-    assert_eq!(haptik.devices()[0].prefs, mine);
-
-    let stored = serde_json::to_string(&haptik.prefs()).unwrap();
-    assert!(stored.contains(VIBRATOR), "{stored}");
-    drop(haptik);
-    while rx.recv_timeout(Duration::from_millis(50)).is_ok() {}
-
-    let (port, _rx) = serve();
-    let again = Haptik::start(&url(port), serde_json::from_str(&stored).unwrap()).unwrap();
-    let devices = wait_for(&again, |devices| devices.len() == 1);
-    assert_eq!(devices[0].prefs, mine);
-}
-
-#[test]
-fn switching_a_device_off_stops_it() {
-    let (port, rx) = serve();
-    let haptik = Haptik::start(&url(port), following_beats()).unwrap();
-    feed_until(&haptik, &rx, "ScalarCmd");
-
-    let off = DevicePrefs {
-        on: false,
-        ..DevicePrefs::default()
-    };
-    haptik.set(0, off);
-    let (_, body) = feed_until(&haptik, &rx, "StopDeviceCmd");
-    assert_eq!(body["DeviceIndex"], 0);
 }
 
 #[test]

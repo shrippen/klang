@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use klang_dsp::Levels;
 
-use crate::engine::{CALL, Connect, Engine, Scan, Status};
+use crate::engine::{CALL, Connect, Engine, Status};
 use crate::follow::Sample;
 use crate::prefs::{DevicePrefs, Prefs};
 use crate::protocol;
@@ -93,6 +93,8 @@ struct State {
     devices: Vec<Listed>,
     /// Windows fed since the thread last looked.
     pending: Vec<Sample>,
+    /// Paused or stopped: levels still in flight from the player are dropped.
+    held: bool,
 }
 
 type Shared = Arc<Mutex<State>>;
@@ -103,9 +105,6 @@ fn lock(shared: &Shared) -> MutexGuard<'_, State> {
 
 enum Command {
     Halt,
-    StopDevice(String),
-    Test(String),
-    Scan(Scan),
 }
 
 struct TcpConnect;
@@ -152,6 +151,7 @@ impl Haptik {
             status: Status::Connecting,
             devices: Vec::new(),
             pending: Vec::new(),
+            held: false,
         }));
         let (commands, inbox) = mpsc::channel();
         let thread = {
@@ -169,6 +169,9 @@ impl Haptik {
     /// is behind.
     pub fn feed(&self, levels: &[Levels]) {
         let mut state = lock(&self.shared);
+        if state.held {
+            return;
+        }
         let room = MAX_PENDING.saturating_sub(state.pending.len());
         let samples = levels.iter().take(room).map(|window| Sample {
             level: window.level,
@@ -180,8 +183,16 @@ impl Haptik {
 
     /// The music paused or stopped: stops every device now.
     pub fn halt(&self) {
-        lock(&self.shared).pending.clear();
+        let mut state = lock(&self.shared);
+        state.pending.clear();
+        state.held = true;
+        drop(state);
         self.send(Command::Halt);
+    }
+
+    /// The music plays again: levels drive the devices again.
+    pub fn go(&self) {
+        lock(&self.shared).held = false;
     }
 
     pub fn status(&self) -> Status {
@@ -201,68 +212,9 @@ impl Haptik {
         state.devices.iter().map(listed).collect()
     }
 
-    /// One device's values; a device switched off is stopped. Ignored for an
-    /// index Intiface does not list; use [`Haptik::set_all`] before it is there.
-    pub fn set(&self, device: u32, prefs: DevicePrefs) {
-        let mut state = lock(&self.shared);
-        let Some(key) = state
-            .devices
-            .iter()
-            .find(|d| d.index == device)
-            .map(|d| d.key.clone())
-        else {
-            return;
-        };
-        state.prefs.set_device(&key, prefs);
-        drop(state);
-        if !prefs.on {
-            self.send(Command::StopDevice(key));
-        }
-    }
-
-    /// Replaces every value, as when the player loads what it stored.
-    pub fn set_all(&self, prefs: Prefs) {
-        let prefs = prefs.sanitized();
-        let off: Vec<String> = prefs
-            .device_keys()
-            .filter(|key| !prefs.device(key).on)
-            .map(str::to_string)
-            .collect();
-        let active = prefs.active;
-        lock(&self.shared).prefs = prefs;
-
-        if !active {
-            self.send(Command::Halt);
-            return;
-        }
-        for key in off {
-            self.send(Command::StopDevice(key));
-        }
-    }
-
     /// What the player stores.
     pub fn prefs(&self) -> Prefs {
         lock(&self.shared).prefs.clone()
-    }
-
-    /// Asks Intiface Central to look for devices, or to stop looking.
-    pub fn scan(&self, scan: Scan) {
-        self.send(Command::Scan(scan));
-    }
-
-    /// Drives a device at its strength for a moment, to try it.
-    pub fn test(&self, device: u32) {
-        let state = lock(&self.shared);
-        let Some(key) = state
-            .devices
-            .iter()
-            .find(|d| d.index == device)
-            .map(|d| d.key.clone())
-        else {
-            return;
-        };
-        drop(state);
-        self.send(Command::Test(key));
     }
 
     fn send(&self, command: Command) {
@@ -310,20 +262,8 @@ fn run(shared: &Shared, inbox: &mpsc::Receiver<Command>, mut engine: Engine<TcpC
 }
 
 fn handle(engine: &mut Engine<TcpConnect>, command: Command) {
-    let done = match command {
-        Command::Halt => {
-            engine.stop();
-            Ok(())
-        }
-        Command::StopDevice(key) => {
-            engine.stop_device(&key);
-            Ok(())
-        }
-        Command::Test(key) => engine.test(&key),
-        Command::Scan(scan) => engine.scan(scan),
-    };
-    if let Err(why) = done {
-        log::warn!("Intiface Central: {why}");
+    match command {
+        Command::Halt => engine.stop(),
     }
 }
 

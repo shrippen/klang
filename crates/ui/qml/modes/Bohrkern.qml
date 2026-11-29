@@ -77,14 +77,17 @@ ModePage {
         return { year: year.year, total: year.total, bands: bands }
     }
 
+    // Loads the album by its id; `loaded("album")` plays it. A tap while one loads is ignored.
     function dig(layer, band) {
-        var album = albumOf(band.albumId)
-        pick = { layer: layer, band: band, found: album !== null }
-        if (album === null) {
+        if (waitFor !== "") {
             return
         }
-        var ids = album.songs.map(function (s) { return s.id })
-        app.playList(JSON.stringify(ids), playFade)
+        pick = { layer: layer, band: band, found: band.rest ? false : null }
+        if (band.rest) {
+            return
+        }
+        waitFor = "album"
+        app.loadAlbum(band.albumId)
     }
 
     function albumOf(id) {
@@ -123,7 +126,7 @@ ModePage {
         app.loadHistory()
     }
 
-    // Loads run one after the other: first the history, then the shelf the albums are played from.
+    // Loads run one after the other: the history first; an album when a band is tapped.
     Connections {
         target: page.app
         function onBusyChanged() {
@@ -148,18 +151,20 @@ ModePage {
             layers = build(rows)
             maxTotal = Math.max.apply(null, [1].concat(layers.map(function (l) { return l.total })))
             historyDone = true
-            if (layers.length === 0) {
-                waitFor = ""
-                return
+            waitFor = ""
+            if (layers.length > 0 && window.arg("--act", "") === "dig") {
+                actDig()
             }
-            waitFor = "shelf"
-            app.loadShelf("name", 500)
             return
         }
         waitFor = ""
-        if (window.arg("--act", "") === "dig") {
-            actDig()
+        var album = albumOf(pick.band.albumId)
+        pick = { layer: pick.layer, band: pick.band, found: album !== null }
+        if (album === null) {
+            return
         }
+        var ids = album.songs.map(function (s) { return s.id })
+        app.playList(JSON.stringify(ids), playFade)
     }
 
     // One layer: its year on the left, its bands side by side.
@@ -313,7 +318,7 @@ ModePage {
                 }
                 QQC2.Label {
                     Layout.fillWidth: true
-                    visible: page.pick !== null && !page.pick.found && !page.pick.band.rest
+                    visible: page.pick !== null && page.pick.found === false && !page.pick.band.rest
                     text: page.t("Dieses Album liegt nicht mehr in der Bibliothek.", "This album is no longer in the library.")
                     color: KanteStyle.warningColor
                     wrapMode: Text.WordWrap

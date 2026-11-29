@@ -30,7 +30,7 @@ pub use catalog::Sound;
 pub use chooser::{Chooser, Context, List, Path, Radio, Shuffle};
 pub use klang_engine::{OutputDevice, devices};
 pub use klang_haptik as haptik;
-pub use klang_navidrome::{Album, AlbumOrder, Song, Star};
+pub use klang_navidrome::{Album, AlbumOrder, Song};
 pub use library::{Error as LibraryError, Library};
 pub use mixer::Made;
 pub use settings::{AskServer, Loudness, Mix, MixMode, Settings, cache_dir, path as settings_path};
@@ -73,7 +73,6 @@ pub struct Status {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Error {
-    Settings(String),
     Library(LibraryError),
     Engine(klang_engine::Error),
 }
@@ -81,7 +80,6 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::Settings(why) => write!(f, "settings: {why}"),
             Error::Library(why) => write!(f, "{why}"),
             Error::Engine(why) => write!(f, "{why}"),
         }
@@ -310,15 +308,6 @@ impl Player {
             .lock()
             .map(|settings| settings.clone())
             .unwrap_or_default()
-    }
-
-    /// Writes the settings as they are now, with the haptics as set on the devices.
-    pub fn save(&self) -> Result<(), Error> {
-        let mut settings = self.settings();
-        if let Some(haptik) = self.haptik() {
-            settings.haptik.prefs = haptik.prefs();
-        }
-        settings.save(&settings_path()).map_err(Error::Settings)
     }
 
     fn send(&self, command: Command) {

@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use klang_audiomuse::{Neighbour, Score};
-use klang_navidrome::{Album, AlbumOrder, Scrobble, Song, Star};
+use klang_navidrome::{Album, AlbumOrder, Scrobble, Song};
 
 use crate::catalog::{self, Sound};
 use crate::history::{self, YearShare};
@@ -207,14 +207,6 @@ impl Library {
             .iter()
             .filter_map(|album| self.album(&album.id).ok())
             .collect())
-    }
-
-    pub fn star(&self, id: &str, star: Star) -> Result<(), Error> {
-        match &self.source {
-            Source::Servers { navidrome, .. } => navidrome.star(id, star).map_err(nd),
-            #[cfg(feature = "demo")]
-            Source::Demo(_) => Ok(()),
-        }
     }
 
     pub(crate) fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {

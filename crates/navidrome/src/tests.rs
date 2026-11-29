@@ -290,16 +290,6 @@ fn scrobble_tells_now_playing_from_played() {
 }
 
 #[test]
-fn star_and_unstar_use_their_endpoints() {
-    let fake = Fake::default().json("star", PING).json("unstar", PING);
-    let client = fake.client();
-
-    client.star("s-1", Star::On).unwrap();
-    client.star("s-1", Star::Off).unwrap();
-    assert_eq!(fake.endpoints(), ["star", "unstar"]);
-}
-
-#[test]
 fn subsonic_failures_map_to_errors() {
     let ask = |body: &str| Fake::default().json("getSong", body).client().song("x");
 

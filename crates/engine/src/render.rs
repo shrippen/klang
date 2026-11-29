@@ -499,8 +499,10 @@ impl Render {
         }
     }
 
+    /// Shows the player where playback stands. Never waits: a reader holding the status
+    /// skips one update; ids are copied only when they change (no allocation per block).
     fn publish(&self) {
-        let Ok(mut status) = self.wires.status.lock() else {
+        let Ok(mut status) = self.wires.status.try_lock() else {
             return;
         };
         let heard = self
@@ -508,19 +510,23 @@ impl Render {
             .as_ref()
             .map(Blend::louder)
             .or(self.current.as_ref());
-        *status = Status {
-            playing: heard.map(|deck| deck.track.id.clone()),
-            position_s: heard.map_or(0.0, Deck::position),
-            length_s: heard.and_then(Deck::length),
-            paused: self.pause_target == 0.0,
-            queued: self.queued.as_ref().map(|(deck, _)| deck.track.id.clone()),
-            mixing: self
-                .mixing
-                .as_ref()
-                .map(|m| (m.t / m.plan.length.max(f64::EPSILON)) as f32),
-            rate: self.out.rate,
-            layout: self.out.layout,
-        };
+        renew(
+            &mut status.playing,
+            heard.map(|deck| deck.track.id.as_str()),
+        );
+        renew(
+            &mut status.queued,
+            self.queued.as_ref().map(|(deck, _)| deck.track.id.as_str()),
+        );
+        status.position_s = heard.map_or(0.0, Deck::position);
+        status.length_s = heard.and_then(Deck::length);
+        status.paused = self.pause_target == 0.0;
+        status.mixing = self
+            .mixing
+            .as_ref()
+            .map(|m| (m.t / m.plan.length.max(f64::EPSILON)) as f32);
+        status.rate = self.out.rate;
+        status.layout = self.out.layout;
     }
 
     fn emit(&self, event: Event) {
@@ -530,4 +536,12 @@ impl Render {
 
 fn scale(samples: &mut [f32], gain: f32) {
     samples.iter_mut().for_each(|sample| *sample *= gain);
+}
+
+/// Sets `slot` to `id`, allocating only when it differs.
+fn renew(slot: &mut Option<String>, id: Option<&str>) {
+    if slot.as_deref() == id {
+        return;
+    }
+    *slot = id.map(str::to_string);
 }

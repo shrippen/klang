@@ -178,9 +178,13 @@ impl Worker {
                 {
                     *current = chooser;
                 }
+                self.go();
                 self.fetch_now(song, how);
             }
-            Command::Blend(a, b, ratio) => self.blend_to(a, b, ratio),
+            Command::Blend(a, b, ratio) => {
+                self.go();
+                self.blend_to(a, b, ratio);
+            }
             Command::Choose(chooser) => {
                 if let Ok(mut current) = self.chooser.lock() {
                     *current = chooser;
@@ -189,7 +193,10 @@ impl Worker {
             }
             Command::Skip => self.skip(),
             Command::Pause => self.pause(),
-            Command::Resume => self.parts.engine.resume(),
+            Command::Resume => {
+                self.go();
+                self.parts.engine.resume();
+            }
             Command::Seek(seconds) => self.parts.engine.seek(seconds),
             Command::Stop => self.stop(),
             Command::Volume(volume) => self.parts.engine.set_volume(volume),
@@ -217,6 +224,13 @@ impl Worker {
     fn set_dsp(&mut self, dsp: klang_dsp::DspSettings) {
         self.parts.engine.set_dsp(&dsp);
         self.edit(|settings| settings.dsp = dsp);
+    }
+
+    /// Music again after a pause or stop: the haptics follow it again.
+    fn go(&self) {
+        if let Some(haptik) = self.haptik() {
+            haptik.go();
+        }
     }
 
     fn pause(&self) {

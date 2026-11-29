@@ -87,12 +87,6 @@ impl DeviceState {
             .collect()
     }
 
-    pub fn index_of(&self, key: &str) -> Option<u32> {
-        self.keys()
-            .into_iter()
-            .find_map(|(index, name)| (name == key).then_some(index))
-    }
-
     /// The last value sent to a device, from 0 to 1: its strongest actuator,
     /// or for an axis its position (following a level) or stroke length (on
     /// the beat).
@@ -209,15 +203,6 @@ impl DeviceState {
             .get(&device.index)
             .is_none_or(|at| now.duration_since(*at) >= gap)
     }
-}
-
-/// Why a device's test did not complete.
-#[derive(Debug)]
-pub enum TestError {
-    /// The device has nothing to drive.
-    Undrivable,
-    /// The connection failed.
-    Send(String),
 }
 
 pub struct Session<L: Link> {
@@ -371,53 +356,6 @@ impl<L: Link> Session<L> {
         self.send(&command)
     }
 
-    pub fn scan(&mut self) -> Result<(), String> {
-        let scan = protocol::start_scanning(self.take_id());
-        self.send(&scan)
-    }
-
-    pub fn stop_scan(&mut self) -> Result<(), String> {
-        let stop = protocol::stop_scanning(self.take_id());
-        self.send(&stop)
-    }
-
-    pub fn stop_device(&mut self, index: u32) -> Result<(), String> {
-        self.state.forget(index);
-        let stop = protocol::stop_device(self.take_id(), index);
-        self.send(&stop)
-    }
-
-    /// Drives one device at `strength` for `hold`, then stops it; the stop
-    /// goes out even when the drive failed. An axis strokes out and back, each
-    /// in half of `hold`.
-    pub fn test(&mut self, index: u32, strength: f32, hold: Duration) -> Result<(), TestError> {
-        let driven = self.test_drive(index, strength, hold);
-        let stopped = self.stop_device(index).map_err(TestError::Send);
-        // A failed send outranks a refused drive: it must close the link.
-        stopped.and(driven)
-    }
-
-    fn test_drive(&mut self, index: u32, strength: f32, hold: Duration) -> Result<(), TestError> {
-        let Some(device) = self.state.devices.get(&index).filter(|d| d.supported()) else {
-            return Err(TestError::Undrivable);
-        };
-        let device = device.clone();
-        let scalars = self.state.scalars(&device, strength);
-        self.send_scalars(index, &scalars)
-            .map_err(TestError::Send)?;
-
-        let half = hold / 2;
-        let duration_ms = half.as_millis() as u32;
-        let (top, bottom) = stroke_ends(strength);
-        for position in [top, bottom] {
-            let strokes = axis_strokes(&device, position, duration_ms);
-            self.send_strokes(index, &strokes)
-                .map_err(TestError::Send)?;
-            std::thread::sleep(half);
-        }
-        Ok(())
-    }
-
     pub fn stop_all(&mut self) -> Result<(), String> {
         self.state.forget_all();
         let stop = protocol::stop_all(self.take_id());
@@ -524,8 +462,6 @@ mod tests {
         }
         let keys: Vec<String> = state.keys().into_values().collect();
         assert_eq!(keys, ["Toy#0", "Toy#1", "Other", "Device"]);
-        assert_eq!(state.index_of("Toy#1"), Some(1));
-        assert_eq!(state.index_of("Toy"), None);
     }
 
     #[test]
@@ -616,40 +552,5 @@ mod tests {
 
         drive(&mut session, level(1.0));
         assert_eq!(kinds(&tap.heard()), ["ScalarCmd", "LinearCmd"]);
-    }
-
-    #[test]
-    fn the_test_strokes_a_stroker_out_and_back_then_stops_it() {
-        let (mut session, tap) = wired(&[STROKER]);
-        session.drive(|_| None).unwrap();
-
-        session.test(1, 0.5, GAP).unwrap();
-        let sent = tap.heard();
-        assert_eq!(kinds(&sent), ["LinearCmd", "LinearCmd", "StopDeviceCmd"]);
-        assert_eq!(position(&sent[0].1), 0.75);
-        assert_eq!(position(&sent[1].1), 0.25);
-        assert_eq!(duration(&sent[0].1), GAP.as_millis() as u64 / 2);
-        assert_eq!(sent[2].1["DeviceIndex"], 1);
-    }
-
-    #[test]
-    fn a_device_that_cannot_be_driven_is_refused_and_still_stopped() {
-        let (mut session, tap) = wired(&[]);
-        session.drive(|_| None).unwrap();
-
-        assert!(matches!(
-            session.test(5, 0.5, GAP),
-            Err(TestError::Undrivable)
-        ));
-        assert_eq!(kinds(&tap.heard()), ["StopDeviceCmd"]);
-    }
-
-    #[test]
-    fn a_failed_stop_after_a_refused_test_is_a_send_error() {
-        let (mut session, tap) = wired(&[]);
-        session.drive(|_| None).unwrap();
-        tap.break_writes();
-
-        assert!(matches!(session.test(5, 0.5, GAP), Err(TestError::Send(_))));
     }
 }

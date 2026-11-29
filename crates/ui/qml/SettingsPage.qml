@@ -221,8 +221,8 @@ Kirigami.ScrollablePage {
                 hint: page.t("−12 bis +6 dB", "−12 to +6 dB")
                 QQC2.Slider {
                     from: -12; to: 6; stepSize: 0.5
-                    value: page.get("dsp.preamp-db", 0)
-                    onMoved: page.set("dsp.preamp-db", value)
+                    value: page.get("dsp.preamp_db", 0)
+                    onMoved: page.set("dsp.preamp_db", value)
                 }
             }
             KanteSettingRow {

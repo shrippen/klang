@@ -4,7 +4,7 @@
 //! own thread, so the player never waits for the network.
 //!
 //! ```text
-//!   player ---- feed / halt / set / scan ---> haptik.rs (thread, state behind a Mutex)
+//!   player ---- feed / halt ---> haptik.rs (thread, state behind a Mutex)
 //!                                                 |
 //!                                             engine.rs   follow.rs  prefs.rs
 //!                                                 |
@@ -23,7 +23,7 @@ mod session;
 mod testkit;
 mod ws;
 
-pub use engine::{Scan, Status};
+pub use engine::Status;
 pub use follow::Follow;
 pub use haptik::{Ability, BadAddress, Device, Haptik};
 pub use prefs::{DEFAULT_MASTER, DevicePrefs, Prefs};

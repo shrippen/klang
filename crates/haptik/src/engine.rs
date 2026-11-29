@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::follow::{Follow, Followers, Levels, Sample};
 use crate::prefs::Prefs;
-use crate::session::{Beat, DeviceState, Drive, Session, TestError};
+use crate::session::{Beat, DeviceState, Drive, Session};
 use crate::ws::{Endpoint, Link};
 
 /// One call of `audio` is about this long.
@@ -14,13 +14,6 @@ pub const CALL: Duration = Duration::from_millis(50);
 /// Calls to wait after a failure, doubling up to the max.
 const BACKOFF_MIN: u32 = 40;
 const BACKOFF_MAX: u32 = 600;
-/// How long a device's test drives it.
-const TEST_HOLD: Duration = Duration::from_millis(500);
-
-const UNREACHABLE: &str = "Intiface Central is not reachable. Start its server.";
-const UNDRIVABLE: &str = "that device cannot be driven";
-const NOT_DRIVEN: &str = "turn Active and the device on first";
-const NOT_THERE: &str = "that device is not connected";
 
 pub trait Connect {
     type Link: Link;
@@ -34,12 +27,6 @@ pub enum Status {
     Disconnected { why: String, retry_in: Duration },
     Connecting,
     Connected,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Scan {
-    Start,
-    Stop,
 }
 
 pub struct Engine<C: Connect> {
@@ -174,59 +161,6 @@ impl<C: Connect> Engine<C> {
         };
         if let Err(why) = session.send_drive(|key| drive_for(prefs, &levels, key)) {
             self.fail(&why);
-        }
-    }
-
-    pub fn scan(&mut self, scan: Scan) -> Result<(), String> {
-        if !self.connect_now() {
-            return Err(UNREACHABLE.to_string());
-        }
-        let Some(session) = self.session.as_mut() else {
-            return Err(UNREACHABLE.to_string());
-        };
-        let sent = match scan {
-            Scan::Start => session.scan(),
-            Scan::Stop => session.stop_scan(),
-        };
-        sent.inspect_err(|why| self.fail(why))
-    }
-
-    /// Stops one device, if it is connected.
-    pub fn stop_device(&mut self, key: &str) {
-        let Some(session) = self.session.as_mut() else {
-            return;
-        };
-        let Some(index) = session.state.index_of(key) else {
-            return;
-        };
-        if let Err(why) = session.stop_device(index) {
-            self.fail(&why);
-        }
-    }
-
-    /// Drives one device at the master times its own device cap for a moment.
-    pub fn test(&mut self, key: &str) -> Result<(), String> {
-        let Some(value) = strength_of(&self.prefs, key) else {
-            return Err(NOT_DRIVEN.to_string());
-        };
-        if !self.connect_now() {
-            return Err(UNREACHABLE.to_string());
-        }
-
-        let Some(session) = self.session.as_mut() else {
-            return Err(UNREACHABLE.to_string());
-        };
-        let Some(index) = session.state.index_of(key) else {
-            return Err(NOT_THERE.to_string());
-        };
-        let tested = session.test(index, value, TEST_HOLD);
-        match tested {
-            Ok(()) => Ok(()),
-            Err(TestError::Undrivable) => Err(UNDRIVABLE.to_string()),
-            Err(TestError::Send(why)) => {
-                self.fail(&why);
-                Err(why)
-            }
         }
     }
 

@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::auth;
 use crate::error::Error;
 use crate::http::{Reply, Request, Transport, Ureq};
-use crate::model::{Album, AlbumOrder, Scrobble, Song, Star};
+use crate::model::{Album, AlbumOrder, Scrobble, Song};
 use crate::wire::{self, RawAlbum, RawSong};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
@@ -158,15 +158,6 @@ impl Client {
         ];
 
         self.call("scrobble", &params).map(|_| ())
-    }
-
-    pub fn star(&self, id: &str, star: Star) -> Result<(), Error> {
-        let endpoint = match star {
-            Star::On => "star",
-            Star::Off => "unstar",
-        };
-
-        self.call(endpoint, &[("id", id.to_string())]).map(|_| ())
     }
 
     /// `download`, or `stream?format=raw` for a server without it.

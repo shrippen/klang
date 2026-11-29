@@ -2,6 +2,7 @@
 //! background. Knows nothing of Qt; `app.rs` turns its updates into properties.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
@@ -64,6 +65,10 @@ enum Origin {
 pub(crate) struct Core {
     origin: Origin,
     settings: Settings,
+    settings_file: PathBuf,
+    /// Why the settings file could not be read. Then it is kept as it is, for the owner
+    /// to repair, and not overwritten with the defaults.
+    unreadable: Option<String>,
     player: Option<Player>,
     songs: HashMap<String, Song>,
     sounds: Vec<Sound>,
@@ -75,20 +80,33 @@ pub(crate) struct Core {
 
 impl Core {
     pub(crate) fn new() -> Core {
+        Core::at(klang_player::settings_path())
+    }
+
+    /// With the settings read from `settings_file`.
+    fn at(settings_file: PathBuf) -> Core {
         let origin = origin();
+        let mut pending = Vec::new();
+        let mut unreadable = None;
         let settings = match origin {
-            Origin::Servers => Settings::load(&klang_player::settings_path()).unwrap_or_default(),
+            Origin::Servers => Settings::load(&settings_file).unwrap_or_else(|why| {
+                pending.push(Update::Trouble(format!("Settings file not read: {why}")));
+                unreadable = Some(why);
+                Settings::default()
+            }),
             #[cfg(feature = "demo")]
             Origin::Demo => Settings::default(),
         };
         Core {
             origin,
             settings,
+            settings_file,
+            unreadable,
             player: None,
             songs: HashMap::new(),
             sounds: Vec::new(),
             loads: channel(),
-            pending: Vec::new(),
+            pending,
             last_status: Instant::now(),
         }
     }
@@ -266,6 +284,12 @@ impl Core {
         });
     }
 
+    /// One album by its id, into the shelf.
+    pub(crate) fn load_album(&mut self, id: &str) {
+        let id = id.to_string();
+        self.spawn("album", move |library| album_by_id(&library, &id));
+    }
+
     pub(crate) fn load_history(&mut self) {
         self.spawn("history", |library| Loaded::History(Ok(history(&library))));
     }
@@ -369,12 +393,25 @@ impl Core {
             player.set_dsp(settings.dsp.clone());
             player.set_mix(settings.mix.clone());
         });
+        if let Some(why) = &self.unreadable {
+            return Err(format!("Settings not saved, file not read: {why}"));
+        }
         match self.origin {
-            Origin::Servers => self.settings.save(&klang_player::settings_path()),
+            Origin::Servers => self.settings.save(&self.settings_file),
             #[cfg(feature = "demo")]
             Origin::Demo => Ok(()),
         }
     }
+}
+
+/// An album from the library by its id, whatever its place in any list.
+fn album_by_id(library: &Library, id: &str) -> Loaded {
+    Loaded::Shelf(
+        library
+            .album(id)
+            .map(|album| vec![album])
+            .map_err(|e| e.to_string()),
+    )
 }
 
 fn start(fade: f64) -> Start {
@@ -457,4 +494,130 @@ fn demo_player(settings: &Settings) -> Result<Player, klang_player::Error> {
         .ok()
         .or(settings.output.device);
     Player::with_library(settings, library, cache)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("klang-core-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_broken_settings_file_is_reported_and_never_overwritten() {
+        let dir = temp_dir("broken");
+        let file = dir.join("settings.yaml");
+        let broken = "navidrome: {url: http://x, password: hunter2\noutput: [";
+        std::fs::write(&file, broken).unwrap();
+
+        let mut core = Core::at(file.clone());
+        let reported = core.poll().into_iter().find_map(|update| match update {
+            Update::Trouble(why) => Some(why),
+            _ => None,
+        });
+        let saved = core.set_setting("output.volume", "0.5");
+        let after = std::fs::read_to_string(&file).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+
+        let why = reported.expect("no trouble reported for a broken settings file");
+        assert!(!why.contains("hunter2"), "secret in: {why}");
+        assert!(saved.is_err());
+        assert_eq!(after, broken);
+    }
+
+    #[test]
+    fn a_missing_settings_file_is_fine_and_gets_written() {
+        let dir = temp_dir("missing");
+        let file = dir.join("settings.yaml");
+
+        let mut core = Core::at(file.clone());
+        let trouble = core
+            .poll()
+            .into_iter()
+            .any(|update| matches!(update, Update::Trouble(_)));
+        let saved = core.set_setting("output.volume", "0.5");
+        let exists = file.exists();
+        let _ = std::fs::remove_dir_all(dir);
+
+        assert!(!trouble);
+        assert_eq!(saved, Ok(()));
+        assert!(exists);
+    }
+
+    /// Keys the pages pass to `setSetting`, read from their QML.
+    fn page_keys() -> Vec<String> {
+        const PAGES: [&str; 2] = [
+            include_str!("../qml/SettingsPage.qml"),
+            include_str!("../qml/ModePage.qml"),
+        ];
+        const CALLS: [&str; 3] = ["page.set(\"", "page.get(\"", "setSetting(\""];
+
+        let mut keys = Vec::new();
+        for text in PAGES {
+            for call in CALLS {
+                for part in text.split(call).skip(1) {
+                    let key = part.split('"').next().unwrap_or_default();
+                    keys.push(key.to_string());
+                }
+            }
+        }
+        keys.sort();
+        keys.dedup();
+        keys
+    }
+
+    #[test]
+    fn every_key_of_the_pages_is_a_setting() {
+        let dir = temp_dir("keys");
+        let mut core = Core::at(dir.join("settings.yaml"));
+        let keys = page_keys();
+        assert!(keys.len() > 15, "found only {keys:?}");
+
+        let tree: Value = serde_json::from_str(&core.settings_json()).unwrap();
+        let mut missing = Vec::new();
+        for key in keys {
+            let value = tree
+                .pointer(&format!("/{}", key.replace('.', "/")))
+                .cloned()
+                .unwrap_or(Value::Null);
+            if core.set_setting(&key, &value.to_string()).is_err() {
+                missing.push(key);
+            }
+        }
+        let _ = std::fs::remove_dir_all(dir);
+
+        assert!(missing.is_empty(), "no such setting: {missing:?}");
+    }
+
+    /// An album far down the library is found by its id, not by a page of the list.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn an_album_is_loaded_by_its_id() {
+        let dir = temp_dir("album");
+        let world = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../demo/world.json");
+        let library = Library::demo(&world, &dir).unwrap();
+
+        const PAGE: usize = 3;
+        let by_name = library
+            .albums(AlbumOrder::AlphabeticalByName, usize::MAX, 0)
+            .unwrap();
+        assert!(by_name.len() > PAGE, "demo world too small");
+        let last = by_name.last().unwrap().id.clone();
+        let page = library.shelf(AlbumOrder::AlphabeticalByName, PAGE).unwrap();
+        assert!(page.iter().all(|(album, _)| album.id != last));
+
+        let loaded = album_by_id(&library, &last);
+        let _ = std::fs::remove_dir_all(dir);
+
+        let Loaded::Shelf(Ok(shelf)) = loaded else {
+            panic!("album not loaded");
+        };
+        assert_eq!(shelf.len(), 1);
+        assert_eq!(shelf[0].0.id, last);
+        assert!(!shelf[0].1.is_empty());
+    }
 }
