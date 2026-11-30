@@ -43,6 +43,8 @@ pub(crate) struct Mixer {
     pause_gain: f32,
     pause_target: f32,
     stage: Stage,
+    /// Sources renamed so a track can follow itself, and the name the caller knows.
+    aliases: Vec<(String, String)>,
     mix: Vec<f32>,
     scratch: Vec<f32>,
     rendered: Vec<f32>,
@@ -58,7 +60,8 @@ impl Mixer {
         Mixer {
             opener,
             layout,
-            stage: Stage::new(opener, events.clone()),
+            stage: Stage::new(opener),
+            aliases: Vec::new(),
             events,
             chain: Chain::new(opener.rate, layout, &config.dsp),
             analyzer: Analyzer::new(opener.rate),
@@ -86,6 +89,12 @@ impl Mixer {
     }
 
     pub(crate) fn handle(&mut self, command: Command) -> Flow {
+        let flow = self.command(command);
+        self.send_events();
+        flow
+    }
+
+    fn command(&mut self, command: Command) -> Flow {
         match command {
             Command::Set(scene) => self.stage.set(scene),
             Command::Play(track) => self.play(track),
@@ -128,8 +137,9 @@ impl Mixer {
         }
         let lead = self.stage.lead_id().map(str::to_string);
         if lead.as_deref() == Some(track.id.as_str()) {
-            self.stage
-                .rename(&track.id, &format!("{}{OUTGOING}", track.id));
+            let renamed = format!("{}{OUTGOING}", track.id);
+            self.stage.rename(&track.id, &renamed);
+            self.aliases.push((renamed, track.id.clone()));
         }
         let lead = self.stage.lead_id().map(str::to_string);
         let id = track.id.clone();
@@ -143,7 +153,8 @@ impl Mixer {
             })
         };
 
-        // What sounds stays as it is; only the lead learns how it leads out.
+        // What sounds stays as it is; only the lead learns how it leads out, its own mix in
+        // (if one still runs) going on.
         let mut sources: Vec<Source> = self
             .stage
             .sources()
@@ -154,12 +165,13 @@ impl Mixer {
             .iter_mut()
             .find(|source| Some(&source.id) == lead.as_ref())
         {
-            source.ramp = ramp(Side::Outgoing);
+            source.ramps.retain(|ramp| ramp.side == Side::Incoming);
+            source.ramps.extend(ramp(Side::Outgoing));
         }
         sources.push(Source {
             start_s,
             begin,
-            ramp: ramp(Side::Incoming),
+            ramps: ramp(Side::Incoming).into_iter().collect(),
             ..Source::new(&id, track)
         });
         self.stage.set(Scene {
@@ -176,6 +188,8 @@ impl Mixer {
             Transition::Gapless => (GAPLESS_FADE_S, 0.0),
         };
         let id = track.id.clone();
+        // Already singing, it begins nothing: say it is the track now.
+        let singing = self.stage.sounds(&id);
         self.stage.set(Scene {
             sources: vec![Source {
                 start_s,
@@ -183,6 +197,9 @@ impl Mixer {
             }],
             glide_s: fade_s as f32,
         });
+        if singing {
+            self.emit(Event::Started { id });
+        }
     }
 
     /// Several tracks at once, each looping at its level. A source already playing a
@@ -215,10 +232,11 @@ impl Mixer {
             self.stage.begin_due();
             let segment = self.stage.segment(BLOCK - done);
             let out = &mut self.mix[done * 2..(done + segment) * 2];
-            let frames = self.stage.fill(out, &mut self.scratch[..segment * 2]);
-            done += frames;
-            self.stage.advance(frames);
+            self.stage.fill(out, &mut self.scratch[..segment * 2]);
+            done += segment;
+            self.stage.advance(segment);
         }
+        self.send_events();
 
         self.analyzer.feed(&self.mix, levels);
         self.chain.process(&mut self.mix, &mut self.rendered);
@@ -246,7 +264,10 @@ impl Mixer {
     pub(crate) fn publish(&self, status: &mut Status) {
         let lead = self.stage.lead();
         voices(&mut status.voices, &self.stage);
-        renew(&mut status.playing, self.stage.lead_id());
+        renew(
+            &mut status.playing,
+            self.stage.lead_id().map(|id| self.name(id)),
+        );
         renew(&mut status.queued, self.stage.waiting_id());
         status.position_s = lead.map_or(0.0, |deck| deck.position());
         status.length_s = lead.and_then(|deck| deck.length());
@@ -258,6 +279,43 @@ impl Mixer {
 
     fn emit(&self, event: Event) {
         let _ = self.events.send(event);
+    }
+
+    /// The stage's events out, each source named as the caller knows it.
+    fn send_events(&mut self) {
+        let events: Vec<Event> = self.stage.events().collect();
+        for event in events {
+            let named = match event {
+                Event::Started { id } => Event::Started { id: self.owned(id) },
+                Event::Ended { id } => Event::Ended { id: self.owned(id) },
+                Event::Failed { id, why } => Event::Failed {
+                    id: self.owned(id),
+                    why,
+                },
+                Event::Mixing { from, to } => Event::Mixing {
+                    from: self.owned(from),
+                    to: self.owned(to),
+                },
+                other => other,
+            };
+            self.emit(named);
+        }
+        // Aliases of sources that are gone are no longer needed.
+        let stage = &self.stage;
+        self.aliases
+            .retain(|(renamed, _)| stage.sources().any(|(source, _)| &source.id == renamed));
+    }
+
+    /// The caller's name for source `id`.
+    fn name<'a>(&'a self, id: &'a str) -> &'a str {
+        self.aliases
+            .iter()
+            .find(|(renamed, _)| renamed == id)
+            .map_or(id, |(_, name)| name.as_str())
+    }
+
+    fn owned(&self, id: String) -> String {
+        self.name(&id).to_string()
     }
 }
 

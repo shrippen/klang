@@ -33,8 +33,9 @@ pub struct Source {
     pub start_s: f64,
     pub ending: Ending,
     pub begin: Begin,
-    /// Curves of a mix plan this source follows from the moment its clock begins.
-    pub ramp: Option<Ramp>,
+    /// Curves of mix plans this source follows, each from the moment its clock begins: at
+    /// most one leading it in and one leading it out, which may overlap.
+    pub ramps: Vec<Ramp>,
 }
 
 /// What a source does at the end of its track.
@@ -91,7 +92,7 @@ impl Source {
             start_s: 0.0,
             ending: Ending::Once,
             begin: Begin::Now,
-            ramp: None,
+            ramps: Vec::new(),
         }
     }
 }

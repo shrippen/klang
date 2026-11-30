@@ -98,7 +98,7 @@ crossfeed, upmix to 2.1–7.1, limiter. **Haptics**: buttplug.io via Intiface fo
 Underneath, the engine plays one **scene** (`klang_engine::Scene`, `Engine::set`): a list
 of sources, each a track with an id of its own, a level, a start point, once or looping,
 when it begins (now, at a point of another source, some seconds before another's end,
-right after it) and the curves of a mix plan it follows. Set a new scene and the engine
+right after it) and the curves of mix plans it follows (one leading in, one leading out). Set a new scene and the engine
 gets there: sources it already plays keep playing, new ones begin, the rest glide out.
 Play, mixes and voices are scenes too. At most six sources today.
 

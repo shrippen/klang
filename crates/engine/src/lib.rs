@@ -19,6 +19,8 @@ mod behaviour;
 mod deck;
 mod decode;
 mod excerpt;
+#[cfg(test)]
+mod handover;
 mod mix;
 mod offline;
 mod output;

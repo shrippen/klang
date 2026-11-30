@@ -8,19 +8,19 @@ use klang_dsp::Plan;
 use crate::testwav::{RATE, heard, tone_at};
 use crate::{Config, Engine, Event, Track, Transition, Voice};
 
-const A_HZ: f32 = 440.0;
-const B_HZ: f32 = 660.0;
+pub(crate) const A_HZ: f32 = 440.0;
+pub(crate) const B_HZ: f32 = 660.0;
 /// Frames one level reading spans: about 21 ms.
-const WINDOW: usize = 1024;
+pub(crate) const WINDOW: usize = 1024;
 /// A pitch counts as there above this amplitude (a full tone reads about 0.25).
-const THERE: f32 = 0.05;
+pub(crate) const THERE: f32 = 0.05;
 /// Frames an onset reading spans: 22 periods of A and 33 of B exactly, so neither leaks
 /// into the other's reading.
-const WHOLE: usize = 2400;
+pub(crate) const WHOLE: usize = 2400;
 /// Frames the onset search moves by.
-const STEP: usize = 32;
+pub(crate) const STEP: usize = 32;
 
-fn engine() -> Engine {
+pub(crate) fn engine() -> Engine {
     let config = Config {
         volume: 1.0,
         ..Config::default()
@@ -28,7 +28,7 @@ fn engine() -> Engine {
     Engine::offline(config, RATE)
 }
 
-fn track(path: &Path, id: &str) -> Track {
+pub(crate) fn track(path: &Path, id: &str) -> Track {
     Track {
         id: id.into(),
         path: path.into(),
@@ -38,24 +38,24 @@ fn track(path: &Path, id: &str) -> Track {
 }
 
 /// `seconds` of an offline engine's output.
-fn render(engine: &Engine, seconds: f64) -> Vec<f32> {
+pub(crate) fn render(engine: &Engine, seconds: f64) -> Vec<f32> {
     engine
         .render(frames(seconds))
         .expect("an offline engine renders")
 }
 
-fn frames(seconds: f64) -> usize {
+pub(crate) fn frames(seconds: f64) -> usize {
     (seconds * f64::from(RATE)) as usize
 }
 
 /// The amplitude of `hz` in a window starting at `seconds`.
-fn at(out: &[f32], hz: f32, seconds: f64) -> f32 {
+pub(crate) fn at(out: &[f32], hz: f32, seconds: f64) -> f32 {
     heard(out, 2, hz, frames(seconds), WINDOW)
 }
 
 /// The first window start from which `hz` is there, searched from `from`. The window
 /// shifts every onset alike, so differences between onsets are exact to `STEP`.
-fn onset(out: &[f32], hz: f32, from: usize) -> Option<usize> {
+pub(crate) fn onset(out: &[f32], hz: f32, from: usize) -> Option<usize> {
     let last = (out.len() / 2).saturating_sub(WHOLE);
     (from..last)
         .step_by(STEP)
@@ -63,14 +63,14 @@ fn onset(out: &[f32], hz: f32, from: usize) -> Option<usize> {
 }
 
 /// The loudest sample of the left channel in `frames` frames from `from`.
-fn peak(out: &[f32], from: usize, frames: usize) -> f32 {
+pub(crate) fn peak(out: &[f32], from: usize, frames: usize) -> f32 {
     out[from * 2..(from + frames) * 2]
         .iter()
         .step_by(2)
         .fold(0.0, |peak: f32, sample| peak.max(sample.abs()))
 }
 
-fn events(engine: &Engine) -> Vec<Event> {
+pub(crate) fn events(engine: &Engine) -> Vec<Event> {
     engine.events().try_iter().collect()
 }
 
@@ -308,9 +308,9 @@ fn a_track_that_will_not_play_is_reported_and_idle_follows() {
 
 /// Pitches a test's voices sing at: whole periods in `WHOLE` frames, so none leaks into
 /// another's reading.
-const PITCHES: [f32; 7] = [300.0, 400.0, 500.0, 600.0, 700.0, 800.0, 900.0];
+pub(crate) const PITCHES: [f32; 7] = [300.0, 400.0, 500.0, 600.0, 700.0, 800.0, 900.0];
 
-fn voice(path: &Path, id: &str, gain: f32) -> Voice {
+pub(crate) fn voice(path: &Path, id: &str, gain: f32) -> Voice {
     Voice {
         track: track(path, id),
         gain,
@@ -319,11 +319,11 @@ fn voice(path: &Path, id: &str, gain: f32) -> Voice {
 }
 
 /// The amplitude of `hz` read over `WHOLE` frames from `seconds`.
-fn clean(out: &[f32], hz: f32, seconds: f64) -> f32 {
+pub(crate) fn clean(out: &[f32], hz: f32, seconds: f64) -> f32 {
     heard(out, 2, hz, frames(seconds), WHOLE)
 }
 
-fn heard_ids(engine: &Engine) -> Vec<String> {
+pub(crate) fn heard_ids(engine: &Engine) -> Vec<String> {
     engine
         .status()
         .voices
