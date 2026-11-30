@@ -1,10 +1,13 @@
-//! The decode pool: a few threads keep every playing deck's ring filled, round by round,
-//! instead of one thread per deck. A deck hands its feed over and only reads the ring.
+//! The decode pool: a few threads keep every playing deck's ring filled, instead of one
+//! thread per deck. A deck hands its feed over and only reads the ring.
 //!
 //! ```text
-//!  Deck::open ──feed──▶ channel ──▶ pool thread: open the file, then per round one
-//!                                    packet into each feed whose ring has room
+//!  Deck::open ──feed──▶ queue ──▶ any free pool thread: open the file, or one packet
+//!                         ▲                            into the ring
+//!                         └──────── the feed goes back ──┘
 //! ```
+//! Feeds circle through one queue, so the work spreads over the threads and a file slow
+//! to open holds up only the thread that opens it.
 
 use std::sync::OnceLock;
 use std::sync::atomic::Ordering;
@@ -43,39 +46,39 @@ pub(crate) fn threads() -> usize {
 fn start() -> Sender<Feed> {
     let (feeds, queue) = crossbeam_channel::unbounded();
     for index in 0..threads() {
-        let queue = queue.clone();
+        let (queue, back) = (queue.clone(), feeds.clone());
         // Detached: the pool serves the whole process.
         let _ = std::thread::Builder::new()
             .name(format!("klang-decode-{index}"))
-            .spawn(move || serve(&queue));
+            .spawn(move || serve(&queue, &back));
     }
     feeds
 }
 
-/// One pool thread: takes new feeds, drops the ones whose deck is gone or which are done,
-/// and decodes a packet into each that has room.
-fn serve(queue: &Receiver<Feed>) {
-    let mut mine: Vec<Feed> = Vec::new();
+/// One pool thread: takes the next feed, drops it once its deck is gone or it is done,
+/// otherwise does one step and puts it back. When a whole round of feeds had nothing to
+/// do (every ring full), it rests a moment.
+fn serve(queue: &Receiver<Feed>, back: &Sender<Feed>) {
+    let mut idle = 0;
     loop {
-        if mine.is_empty() {
-            let Ok(feed) = queue.recv() else {
-                return;
-            };
-            mine.push(feed);
+        let Ok(mut feed) = queue.recv() else {
+            return;
+        };
+        if feed.shared.stop.load(Ordering::Acquire) {
+            continue;
         }
-        mine.extend(queue.try_iter());
-
-        let mut busy = false;
-        mine.retain_mut(|feed| {
-            if feed.shared.stop.load(Ordering::Acquire) {
-                return false;
-            }
-            let (worked, more) = feed.step();
-            busy |= worked;
-            more
-        });
-        if !busy {
+        let (worked, more) = feed.step();
+        if more {
+            let _ = back.send(feed);
+        }
+        if worked {
+            idle = 0;
+            continue;
+        }
+        idle += 1;
+        if idle > queue.len() {
             std::thread::sleep(IDLE);
+            idle = 0;
         }
     }
 }

@@ -531,6 +531,58 @@ mod tests {
     }
 
     #[test]
+    fn a_file_slow_to_open_holds_up_no_other_deck() {
+        const DECKS: usize = 8;
+        let dir = crate::testwav::dir("slowopen");
+        let tone = crate::testwav::tone_at(&dir, "a", 2, 440.0);
+        // Opening a named pipe waits until someone writes: a file that never opens.
+        let pipe = dir.join("pipe.wav");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&pipe)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let track = |path: &std::path::Path| Track {
+            id: "a".into(),
+            path: path.to_path_buf(),
+            gain_db: 0.0,
+            length_s: None,
+        };
+
+        // Every pool thread holds decks with full rings, so it idles in short sleeps;
+        // what comes meanwhile arrives at once.
+        let busy: Vec<Deck> = (0..crate::decoders::threads() * 4)
+            .map(|_| Deck::open(track(&tone), RATE, 0.0))
+            .collect();
+        std::thread::sleep(Duration::from_millis(300));
+
+        let stuck = Deck::open(track(&pipe), RATE, 0.0);
+        let mut decks: Vec<Deck> = (0..DECKS)
+            .map(|_| Deck::open(track(&tone), RATE, 0.0))
+            .collect();
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        let mut out = vec![0.0; 2 * 512];
+        let mut playing = 0;
+        while playing < DECKS && std::time::Instant::now() < deadline {
+            for deck in &mut decks {
+                deck.read(1.0, &mut out);
+            }
+            playing = decks.iter().filter(|deck| deck.taken > 0).count();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        // Let the stuck open go: write to the pipe once.
+        drop(busy);
+        drop(stuck);
+        let _ = std::fs::OpenOptions::new().write(true).open(&pipe);
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(
+            playing, DECKS,
+            "decks held up behind a file that would not open"
+        );
+    }
+
+    #[test]
     fn cubic_at_zero_is_the_current_frame() {
         let taps = [[0.1, 0.2], [0.3, 0.4], [0.5, 0.6], [0.7, 0.8]];
         assert_eq!(cubic(&taps, 0.0), [0.3, 0.4]);
