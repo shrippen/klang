@@ -476,9 +476,14 @@ impl Render {
             return;
         };
         if let Some(why) = current.failure() {
+            // The line stops: the player decides whether the song comes back (its file
+            // fetched again) or what follows instead. Moving on to the queued track
+            // here would fill the gap with a song the player may not want yet.
             let id = current.track.id.clone();
+            self.current = None;
+            self.queued = None;
             self.emit(Event::Failed { id, why });
-            self.next_track();
+            self.emit(Event::Idle);
             return;
         }
         if current.finished() {

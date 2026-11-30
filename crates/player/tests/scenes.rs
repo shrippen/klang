@@ -170,7 +170,8 @@ fn a_song_asked_for_again_while_on_its_way_plays() {
 }
 
 /// A song whose cached file will not play (trimmed, cut short) is fetched again and
-/// plays, quietly, even though the chooser has another song ready to follow.
+/// plays, quietly, even though the chooser has another song ready to follow; that one
+/// waits instead of filling the gap.
 #[test]
 fn a_started_song_with_a_spoiled_file_plays() {
     let mut stage = Stage::new("spoiled-start");
@@ -182,13 +183,39 @@ fn a_started_song_with_a_spoiled_file_plays() {
     stage
         .player
         .start(song.clone(), Some(Box::new(follow)), Start::Cut);
-    assert!(stage.until(playing(&song.id)), "the song stayed silent");
-    stage.hold(1.0);
+    // Heard for a second: the fresh file plays (the spoiled one fails at once).
+    let heard = |status: &Status| playing(&song.id)(status) && status.position_s > 1.0;
+    assert!(stage.until(heard), "the song was skipped");
+    let jumped = stage
+        .events
+        .iter()
+        .any(|event| matches!(event, Event::Playing(s) if s.id == after.id));
     assert!(
-        playing(&song.id)(&stage.player.status()),
-        "the song was skipped"
+        !jumped,
+        "the follow-up played while the song was fetched again"
     );
     assert!(stage.failed().is_empty(), "reported: {:?}", stage.failed());
+}
+
+/// A song whose file will not play and cannot be fetched again (gone from the library)
+/// is reported once, and the chooser's next song follows: the music goes on.
+#[test]
+fn a_lost_song_is_reported_and_the_next_one_follows() {
+    let mut stage = Stage::new("lost");
+    let songs = stage.songs(2);
+    let after = &songs[1];
+    let lost = Song {
+        id: "gone-from-the-library".to_string(),
+        ..songs[0].clone()
+    };
+
+    stage.spoil(&lost);
+    let follow = List::new(vec![after.clone()]);
+    stage
+        .player
+        .start(lost.clone(), Some(Box::new(follow)), Start::Cut);
+    assert!(stage.until(playing(&after.id)), "silence after a lost song");
+    assert_eq!(stage.failed(), vec![lost.title.as_str()]);
 }
 
 /// A voice whose cached file will not play comes back, quietly, and the others keep

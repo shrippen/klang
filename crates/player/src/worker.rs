@@ -18,7 +18,7 @@ use klang_dsp::Levels;
 use klang_engine::{Engine, Event as EngineEvent, Track, Transition};
 use klang_navidrome::{Scrobble, Song};
 
-use crate::chooser::{Chooser, Context, Shuffle};
+use crate::chooser::{Chooser, Shuffle};
 use crate::fetches::{Fetches, Unplayable};
 use crate::history::{self, Listen};
 use crate::library::Library;
@@ -27,6 +27,10 @@ use crate::settings::{Loudness, Settings};
 use crate::{Command, Event, Start, Status};
 
 /// How often the status refreshes without anything else happening.
+mod jobs;
+
+use jobs::{Job, NextJob};
+
 const TICK: Duration = Duration::from_millis(100);
 /// A plan must start at least this far ahead of the playing position to be taken.
 const PLAN_MARGIN_S: f64 = 2.0;
@@ -47,45 +51,6 @@ pub(crate) struct Parts {
     pub(crate) haptik: crate::HaptikSlot,
     pub(crate) settings: Arc<Mutex<Settings>>,
     pub(crate) cache: PathBuf,
-}
-
-/// What background jobs report.
-// One value per message; a box would only add a step for every reader.
-#[allow(clippy::large_enum_variant)]
-enum Job {
-    /// A song to play now is local.
-    Fetched {
-        generation: u64,
-        song: Song,
-        path: PathBuf,
-        how: Start,
-    },
-    /// A song whose file would not play is local again.
-    Refetched {
-        song: Song,
-        path: PathBuf,
-    },
-    /// A song for the voices is local.
-    Local {
-        song: Song,
-        path: PathBuf,
-    },
-    /// The next song and how it follows; sent once quickly, again with a better plan.
-    Next {
-        generation: u64,
-        song: Song,
-        path: PathBuf,
-        transition: Transition,
-        made: Made,
-    },
-    /// The chooser has nothing more.
-    Nothing {
-        generation: u64,
-    },
-    Failed {
-        song: Song,
-        why: String,
-    },
 }
 
 struct Local {
@@ -110,6 +75,15 @@ struct Worker {
     /// A song that played alone and is being fetched again. The person's next choice
     /// (start, voices, list, skip, stop) drops it; the chooser's does not.
     replay: Option<String>,
+    /// While `replay` waits: the chooser's next song, held back from the engine so it
+    /// does not fill the gap; queued after the song once it plays, or played at once if
+    /// the song cannot be played.
+    held: Option<(Local, Transition, Made)>,
+    /// The song that was fetched again starts now: the chooser's pick is held or still
+    /// on its way, so `started` must not ask the chooser a second time.
+    replayed: bool,
+    /// The generation whose next song the chooser is still picking, if any.
+    choosing: Option<u64>,
     /// The voices asked for last, with their fade.
     voices: Option<(Vec<crate::Voice>, f32)>,
 }
@@ -130,6 +104,9 @@ pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
         heard: HashMap::new(),
         fetches: Fetches::default(),
         replay: None,
+        held: None,
+        replayed: false,
+        choosing: None,
         voices: None,
     };
     std::thread::Builder::new()
@@ -466,6 +443,8 @@ impl Worker {
     fn drop_replay(&mut self, command: &Command) {
         if command.chooses() {
             self.replay = None;
+            self.held = None;
+            self.replayed = false;
         }
     }
 
@@ -477,17 +456,42 @@ impl Worker {
         match self.fetches.unplayable(&id, Instant::now()) {
             Unplayable::Again => self.fetch_again(&id),
             Unplayable::Pending => {}
-            Unplayable::Broken => {
-                self.replay = None;
-                if let Some(song) = self.find(&id).cloned() {
-                    self.emit(Event::Failed { song, why });
-                }
-                return;
-            }
+            Unplayable::Broken => return self.give_up(&id, why),
+        }
+        if self.voices.is_some() {
+            return;
+        }
+        // The engine stopped and dropped what was queued: hold it until the song is back.
+        if let Some((local, made)) = self.next.take() {
+            let fade = Transition::Crossfade(self.settings().mix.crossfade_s);
+            self.held = Some((local, fade, made));
+        }
+        self.replay = Some(id);
+    }
+
+    /// A song cannot be played: say so, and a song that played alone makes way for the
+    /// next one (the engine stopped).
+    fn give_up(&mut self, id: &str, why: String) {
+        if let Some(song) = self.find(id).cloned() {
+            self.emit(Event::Failed { song, why });
         }
         if self.voices.is_none() {
-            self.replay = Some(id);
+            self.move_on();
         }
+    }
+
+    /// The song the engine stopped for will not come back: what was held follows now.
+    fn move_on(&mut self) {
+        self.replay = None;
+        if let Some((local, _, made)) = self.held.take() {
+            self.next = Some((local, made));
+            return self.skip();
+        }
+        // The pick is on its way; queued while nothing plays, it starts at once.
+        if self.choosing == Some(self.generation) {
+            return;
+        }
+        self.skip();
     }
 
     /// The fresh file of a song that would not play: a voice sings again, a song that
@@ -499,6 +503,7 @@ impl Worker {
             return;
         }
         self.replay = None;
+        self.replayed = true;
         self.begin(Local { song, path }, Start::Cut);
     }
 
@@ -521,7 +526,12 @@ impl Worker {
         let song = current.song.clone();
         self.scrobble(&song, Scrobble::NowPlaying);
         self.emit(Event::Playing(song));
-        self.prepare_next();
+        let replayed = std::mem::take(&mut self.replayed);
+        match self.held.take() {
+            Some((local, transition, made)) => self.queue(local, transition, made),
+            None if !replayed => self.prepare_next(),
+            None => {}
+        }
     }
 
     fn ended(&mut self, id: &str) {
@@ -561,6 +571,7 @@ impl Worker {
     /// Asks the chooser in the background for what follows the current song.
     fn prepare_next(&mut self) {
         self.generation += 1;
+        self.choosing = Some(self.generation);
         self.next = None;
         self.parts.engine.unqueue();
 
@@ -603,12 +614,21 @@ impl Worker {
                 transition,
                 made,
             } if generation == self.generation => {
+                self.choosing = None;
                 self.queue(Local { song, path }, transition, made);
             }
-            Job::Nothing { generation } if generation == self.generation => self.next = None,
+            Job::Nothing { generation } if generation == self.generation => {
+                self.choosing = None;
+                self.next = None;
+            }
             Job::Failed { song, why } => {
                 self.fetches.failed(&song.id);
+                // The song the engine stopped for could not be fetched again either.
+                let waited = self.replay.as_ref() == Some(&song.id);
                 self.emit(Event::Failed { song, why });
+                if waited {
+                    self.move_on();
+                }
             }
             _ => {}
         }
@@ -628,8 +648,12 @@ impl Worker {
             _ => (transition, made),
         };
 
-        self.parts.engine.queue(self.track(&local), transition);
         self.emit(Event::Next(local.song.clone(), made.clone()));
+        if self.replay.is_some() {
+            self.held = Some((local, transition, made));
+            return;
+        }
+        self.parts.engine.queue(self.track(&local), transition);
         self.next = Some((local, made));
     }
 
@@ -692,74 +716,4 @@ fn gain_db(song: &Song, loudness: Loudness) -> f32 {
         Loudness::Album => gain.album_db.or(gain.track_db),
     };
     chosen.unwrap_or(0.0)
-}
-
-/// Finding the next song and its transition, off the player's thread.
-struct NextJob {
-    generation: u64,
-    library: Library,
-    mixer: Arc<Mixer>,
-    chooser: Arc<Mutex<Box<dyn Chooser>>>,
-    history: Vec<Song>,
-    current: Option<(Song, PathBuf)>,
-    mix: crate::settings::Mix,
-    jobs: Sender<Job>,
-}
-
-impl NextJob {
-    fn run(self) {
-        let generation = self.generation;
-        let Some(song) = self.choose() else {
-            let _ = self.jobs.send(Job::Nothing { generation });
-            return;
-        };
-        let path = match self.library.fetch(&song) {
-            Ok(path) => path,
-            Err(why) => {
-                let _ = self.jobs.send(Job::Failed {
-                    song,
-                    why: why.to_string(),
-                });
-                return;
-            }
-        };
-
-        // Something is queued at once; the plan, which may take a minute, replaces it.
-        let fallback = Transition::Crossfade(self.mix.crossfade_s);
-        let quick = Made::Crossfade {
-            why: "planning".into(),
-        };
-        let _ = self.jobs.send(Job::Next {
-            generation,
-            song: song.clone(),
-            path: path.clone(),
-            transition: fallback,
-            made: quick,
-        });
-
-        let Some((current, current_path)) = self.current.as_ref() else {
-            return;
-        };
-        let (transition, made) =
-            self.mixer
-                .transition((current, current_path), (&song, &path), &self.mix);
-        let _ = self.jobs.send(Job::Next {
-            generation,
-            song,
-            path,
-            transition,
-            made,
-        });
-    }
-
-    fn choose(&self) -> Option<Song> {
-        let mut chooser = self.chooser.lock().ok()?;
-        let current = self.current.as_ref().map(|(song, _)| song);
-        let context = Context {
-            library: &self.library,
-            current,
-            history: &self.history,
-        };
-        chooser.next(&context)
-    }
 }

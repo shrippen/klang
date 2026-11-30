@@ -76,7 +76,8 @@ pub enum Event {
     Mixing { from: String, to: String },
     /// A track played to its end (or was mixed out).
     Ended { id: String },
-    /// A track could not be played; it was skipped.
+    /// A track could not be played. A voice drops out; a single track stops what was
+    /// queued after it too, and `Idle` follows.
     Failed { id: String, why: String },
     /// Nothing is playing and nothing is queued.
     Idle,
