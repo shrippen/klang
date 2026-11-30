@@ -45,6 +45,7 @@ impl Fetches {
         self.running.insert(id.to_string())
     }
 
+    #[cfg(test)]
     pub(crate) fn arrived(&mut self, id: String, path: PathBuf) {
         self.arrived_at(id, path, Instant::now());
     }

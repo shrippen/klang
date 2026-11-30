@@ -12,6 +12,7 @@ mod cache;
 pub mod catalog;
 mod chooser;
 pub mod connect;
+mod core;
 #[cfg(feature = "demo")]
 mod demo;
 mod fetches;
@@ -19,9 +20,10 @@ pub mod history;
 mod library;
 mod mixer;
 pub mod offline;
+mod pool;
+mod runner;
 mod settings;
 mod source;
-mod worker;
 
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -110,20 +112,6 @@ pub(crate) enum Command {
     Quit,
 }
 
-impl Command {
-    /// Whether the person chose what plays (not pause, volume and the like).
-    pub(crate) fn chooses(&self) -> bool {
-        matches!(
-            self,
-            Command::Start(..)
-                | Command::Voices(..)
-                | Command::Choose(..)
-                | Command::Skip
-                | Command::Stop
-        )
-    }
-}
-
 /// How a song started by [`Player::start`] comes in.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Start {
@@ -199,20 +187,20 @@ impl Player {
         let status = Arc::new(Mutex::new(Status::default()));
         let settings = Arc::new(Mutex::new(settings));
 
-        let wires = worker::Wires {
+        let wires = runner::Wires {
             commands: command_rx,
             events: event_tx,
             levels: level_tx,
             status: status.clone(),
         };
-        let parts = worker::Parts {
+        let parts = runner::Parts {
             engine,
             library: library.clone(),
             haptik: haptik.clone(),
             settings: settings.clone(),
             cache,
         };
-        let worker = worker::spawn(parts, wires);
+        let worker = runner::spawn(parts, wires);
 
         Ok(Player {
             commands,
