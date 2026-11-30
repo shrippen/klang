@@ -3,8 +3,6 @@
 use std::path::{Path, PathBuf};
 
 pub(crate) const RATE: u32 = 48_000;
-/// A quiet A, loud enough to tell from silence.
-const TONE_HZ: f32 = 440.0;
 const TONE_LEVEL: f32 = 0.25;
 
 /// A fresh folder under the temp dir for one test.
@@ -16,11 +14,6 @@ pub(crate) fn dir(name: &str) -> PathBuf {
 
 pub(crate) fn silent_wav(path: &Path, seconds: u32) {
     write(path, seconds, |_| 0);
-}
-
-/// `<dir>/<name>.wav`, a tone of `seconds`.
-pub(crate) fn tone_wav(dir: &Path, name: &str, seconds: u32) -> PathBuf {
-    tone_at(dir, name, seconds, TONE_HZ)
 }
 
 /// `<dir>/<name>.wav`, a tone of `seconds` at `hz`: each track of a test its own pitch,

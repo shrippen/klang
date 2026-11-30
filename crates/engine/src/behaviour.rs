@@ -305,3 +305,188 @@ fn a_track_that_will_not_play_is_reported_and_idle_follows() {
     );
     assert_eq!(seen.last(), Some(&Event::Idle));
 }
+
+/// Pitches a test's voices sing at: whole periods in `WHOLE` frames, so none leaks into
+/// another's reading.
+const PITCHES: [f32; 7] = [300.0, 400.0, 500.0, 600.0, 700.0, 800.0, 900.0];
+
+fn voice(path: &Path, id: &str, gain: f32) -> Voice {
+    Voice {
+        track: track(path, id),
+        gain,
+        start_s: 0.0,
+    }
+}
+
+/// The amplitude of `hz` read over `WHOLE` frames from `seconds`.
+fn clean(out: &[f32], hz: f32, seconds: f64) -> f32 {
+    heard(out, 2, hz, frames(seconds), WHOLE)
+}
+
+fn heard_ids(engine: &Engine) -> Vec<String> {
+    engine
+        .status()
+        .voices
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect()
+}
+
+#[test]
+fn seven_voices_keep_the_six_meant_loudest() {
+    let dir = crate::testwav::dir("cap");
+    let engine = engine();
+    let voices: Vec<Voice> = PITCHES
+        .iter()
+        .enumerate()
+        .map(|(index, hz)| {
+            let id = format!("v{index}");
+            let path = tone_at(&dir, &id, 2, *hz);
+            voice(&path, &id, 1.0 - index as f32 * 0.1)
+        })
+        .collect();
+
+    engine.voices(voices, 0.05);
+    let out = render(&engine, 0.5);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let ids = heard_ids(&engine);
+    assert_eq!(ids.len(), 6, "{ids:?}");
+    assert!(
+        !ids.contains(&"v6".to_string()),
+        "the quietest stayed: {ids:?}"
+    );
+    assert!(
+        clean(&out, PITCHES[6], 0.3) < THERE / 2.0,
+        "the dropped voice sings"
+    );
+}
+
+#[test]
+fn a_voice_left_out_fades_instead_of_breaking_off() {
+    let dir = crate::testwav::dir("leftout");
+    let a = tone_at(&dir, "a", 3, A_HZ);
+    let b = tone_at(&dir, "b", 3, B_HZ);
+    let engine = engine();
+
+    engine.voices(vec![voice(&a, "a", 1.0), voice(&b, "b", 1.0)], 0.05);
+    let before = render(&engine, 0.5);
+    engine.voices(vec![voice(&a, "a", 1.0)], 1.0);
+    let fading = render(&engine, 0.2);
+    // Gone below 1e-4: about three times the glide.
+    let after = render(&engine, 3.5);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let full = clean(&before, B_HZ, 0.4);
+    let mid = clean(&fading, B_HZ, 0.0);
+    assert!(
+        mid > full * 0.3 && mid < full * 0.95,
+        "B at {mid} of {full}"
+    );
+    assert!(clean(&after, B_HZ, 3.4) < THERE / 2.0, "B never left");
+    assert_eq!(heard_ids(&engine), vec!["a".to_string()]);
+    assert!(clean(&after, A_HZ, 3.4) > THERE, "A stopped");
+}
+
+#[test]
+fn a_new_voice_at_silence_opens_nothing() {
+    let dir = crate::testwav::dir("silentvoice");
+    let a = tone_at(&dir, "a", 2, A_HZ);
+    let b = tone_at(&dir, "b", 2, B_HZ);
+    let engine = engine();
+
+    engine.voices(vec![voice(&a, "a", 1.0), voice(&b, "b", 0.0)], 0.1);
+    let _ = render(&engine, 0.2);
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_eq!(heard_ids(&engine), vec!["a".to_string()]);
+}
+
+#[test]
+fn a_broken_voice_is_reported_and_the_others_sing_on() {
+    let dir = crate::testwav::dir("brokenvoice");
+    let a = tone_at(&dir, "a", 2, A_HZ);
+    let broken = dir.join("broken.wav");
+    std::fs::write(&broken, b"not audio").unwrap();
+    let engine = engine();
+
+    engine.voices(vec![voice(&a, "a", 1.0), voice(&broken, "x", 1.0)], 0.05);
+    let out = render(&engine, 0.5);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let seen = events(&engine);
+    let failed = seen
+        .iter()
+        .filter(|event| matches!(event, Event::Failed { id, .. } if id == "x"))
+        .count();
+    assert_eq!(failed, 1, "{seen:?}");
+    assert!(!seen.contains(&Event::Idle), "{seen:?}");
+    assert!(clean(&out, A_HZ, 0.3) > THERE, "A stopped");
+}
+
+#[test]
+fn a_playing_track_sings_on_as_a_voice() {
+    let dir = crate::testwav::dir("takeover");
+    let a = tone_at(&dir, "a", 3, A_HZ);
+    let engine = engine();
+
+    engine.play(track(&a, "a"));
+    let _ = render(&engine, 1.0);
+    engine.voices(vec![voice(&a, "a", 1.0)], 0.5);
+    let _ = render(&engine, 0.2);
+    let _ = std::fs::remove_dir_all(dir);
+
+    // Not started over: it goes on from where it was.
+    let position = engine.status().position_s;
+    assert!(position > 1.1, "restarted: at {position}");
+}
+
+#[test]
+fn a_track_after_the_voices_comes_in_as_they_fade() {
+    let dir = crate::testwav::dir("toone");
+    let a = tone_at(&dir, "a", 3, A_HZ);
+    let b = tone_at(&dir, "b", 3, B_HZ);
+    let engine = engine();
+
+    engine.voices(vec![voice(&a, "a", 1.0)], 0.05);
+    let before = render(&engine, 0.5);
+    let _ = events(&engine);
+    engine.queue(track(&b, "b"), Transition::Crossfade(1.0));
+    let during = render(&engine, 0.3);
+    let after = render(&engine, 1.5);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let full = clean(&before, A_HZ, 0.4);
+    assert!(clean(&during, A_HZ, 0.0) > full * 0.3, "A cut off");
+    assert!(clean(&during, B_HZ, 0.2) > THERE, "B not coming");
+    assert!(clean(&after, A_HZ, 1.4) < THERE / 2.0, "A never left");
+    assert!(clean(&after, B_HZ, 1.4) / full > 0.9, "B not full");
+    assert!(events(&engine).contains(&Event::Started { id: "b".into() }));
+}
+
+#[test]
+fn one_track_plays_twice_in_one_scene() {
+    let dir = crate::testwav::dir("twice");
+    let a = tone_at(&dir, "a", 3, A_HZ);
+    let engine = engine();
+
+    let first = crate::Source::new("first", track(&a, "a"));
+    let second = crate::Source {
+        start_s: 1.0,
+        ..crate::Source::new("second", track(&a, "a"))
+    };
+    engine.set(crate::Scene {
+        sources: vec![first, second],
+        glide_s: 0.0,
+    });
+    let _ = render(&engine, 0.2);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let started: Vec<Event> = events(&engine);
+    assert!(started.contains(&Event::Started { id: "first".into() }));
+    assert!(started.contains(&Event::Started {
+        id: "second".into()
+    }));
+}
+
+mod handover;

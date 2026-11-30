@@ -93,8 +93,17 @@ crossfeed, upmix to 2.1–7.1, limiter. **Haptics**: buttplug.io via Intiface fo
   `--shot` and `--perf` (demo builds only). `tools/perf.sh` measures fps and CPU per mode.
 - Never a visible window, never audible output (`KLANG_DEVICE=alsa:null`).
 
+## The engine's scene
+
+Underneath, the engine plays one **scene** (`klang_engine::Scene`, `Engine::set`): a list
+of sources, each a track with an id of its own, a level, a start point, once or looping,
+when it begins (now, at a point of another source, some seconds before another's end,
+right after it) and the curves of mix plans it follows (one leading in, one leading out). Set a new scene and the engine
+gets there: sources it already plays keep playing, new ones begin, the rest glide out.
+Play, mixes and voices are scenes too. At most six sources today.
+
 ## Coming (rework, `ARCHITECTURE.md`)
 
-One declarative **scene** replaces play/queue/voices: up to 255 sources, each with gain,
-speed, effects, automation and a place in 3D space (speakers, or binaural through Steam
-Audio). Modes keep the calls above; `scene` joins them. Update this file with each step.
+The player and `app` will take scenes from modes (step 4); up to 255 sources (step 5),
+each with effects and a place in 3D space, speakers or binaural through Steam Audio
+(steps 6, 7). Update this file with each step.
