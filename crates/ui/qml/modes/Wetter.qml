@@ -286,9 +286,10 @@ ModePage {
         begin()
     }
 
+    // Paused, the weather holds still too: no drift, no new ground song.
     Timer {
         interval: page.tickMs
-        running: true
+        running: !page.paused
         repeat: true
         onTriggered: page.tick()
     }

@@ -31,6 +31,8 @@ const MIX_STEP: usize = 64;
 const AHEAD_S: f64 = 0.12;
 /// Seconds a pause or resume fades.
 const PAUSE_FADE_S: f32 = 0.02;
+/// A gapless track after voices still needs a short fade: the voices do not end.
+const GAPLESS_FADE_S: f64 = 0.05;
 /// How long the thread sleeps when there is nothing to render.
 const IDLE: Duration = Duration::from_millis(4);
 
@@ -100,6 +102,8 @@ struct Render {
     queued: Option<(Deck, Transition)>,
     mixing: Option<Mixing>,
     choir: Option<Choir>,
+    /// A single track was asked for while the voices sing: hand over once it is alone.
+    to_one: bool,
     pace: Pace,
     heard: VecDeque<(Instant, Levels)>,
     mix: Vec<f32>,
@@ -127,6 +131,7 @@ impl Render {
             queued: None,
             mixing: None,
             choir: None,
+            to_one: false,
             pace: Pace::new(rate, AHEAD_S, Instant::now()),
             heard: VecDeque::new(),
             mix: vec![0.0; BLOCK * 2],
@@ -192,7 +197,10 @@ impl Render {
     /// A queued track that is already decoding from the same point keeps its deck;
     /// only the transition changes (a smart plan often arrives after the track was queued).
     fn queue(&mut self, track: Track, transition: Transition) {
-        self.leave_choir();
+        if self.choir.is_some() {
+            self.choir_to_one(track, &transition);
+            return;
+        }
         let entry = match &transition {
             Transition::Plan(plan) => plan.entry,
             _ => 0.0,
@@ -231,25 +239,72 @@ impl Render {
     /// Several voices at once. Decks already playing a voice's track keep playing (the
     /// single track before, a mix's two), so nothing restarts.
     fn sing(&mut self, voices: Vec<crate::Voice>, fade_s: f32) {
+        // Each deck joins at the level it is heard at now.
+        let (current_level, outgoing_level) = match self.mixing.as_ref() {
+            Some(m) => (
+                m.plan.incoming_at(m.t).volume,
+                m.plan.outgoing_at(m.t).volume,
+            ),
+            None => (1.0, 0.0),
+        };
         let mut pool: Vec<(Deck, f32)> = Vec::new();
-        pool.extend(self.current.take().map(|deck| (deck, 1.0)));
-        pool.extend(self.mixing.take().map(|mixing| (mixing.outgoing, 0.0)));
+        pool.extend(self.current.take().map(|deck| (deck, current_level)));
+        pool.extend(
+            self.mixing
+                .take()
+                .map(|mixing| (mixing.outgoing, outgoing_level)),
+        );
         self.queued = None;
+        self.to_one = false;
 
         let choir = self.choir.get_or_insert_with(|| Choir::new(self.out.rate));
         choir.set(voices, fade_s, &mut pool);
     }
 
-    /// A queued track after the voices follows the loudest of them.
-    fn leave_choir(&mut self) {
-        let Some(choir) = self.choir.take() else {
+    /// A single track after the voices: it joins as the one voice at full level while the
+    /// others fade, and goes on alone once it is (see `advance`). No cut, no jump.
+    fn choir_to_one(&mut self, track: Track, transition: &Transition) {
+        let (fade_s, start_s) = match transition {
+            Transition::Crossfade(seconds) | Transition::Now(seconds) => (*seconds, 0.0),
+            Transition::Plan(plan) => (plan.length, plan.entry),
+            Transition::Gapless => (GAPLESS_FADE_S, 0.0),
+        };
+        let Some(choir) = self.choir.as_mut() else {
             return;
         };
-        let loudest = choir
-            .into_decks()
-            .into_iter()
-            .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
-        self.current = loudest.map(|(deck, _)| deck);
+        let voice = crate::Voice {
+            track,
+            gain: 1.0,
+            start_s,
+        };
+        choir.set(vec![voice], fade_s as f32, &mut Vec::new());
+        self.to_one = true;
+    }
+
+    /// The voices' turn in `advance`: report what failed, hand over to a single track once
+    /// the one asked for sings alone.
+    fn advance_choir(&mut self) {
+        let failed = self
+            .choir
+            .as_mut()
+            .map(Choir::take_failed)
+            .unwrap_or_default();
+        for (id, why) in failed {
+            self.emit(Event::Failed { id, why });
+        }
+        let Some(choir) = self.choir.as_ref() else {
+            return;
+        };
+        if !self.to_one || choir.soloist().is_none() {
+            return;
+        }
+        self.to_one = false;
+        self.current = self.choir.take().and_then(Choir::into_soloist);
+        if let Some(current) = self.current.as_ref() {
+            self.emit(Event::Started {
+                id: current.track.id.clone(),
+            });
+        }
     }
 
     /// Room in the ring, not too far ahead, and not paused to silence.
@@ -400,6 +455,7 @@ impl Render {
     /// After a segment: the mix moves on, ended or failed tracks make way.
     fn advance(&mut self, frames: usize) {
         if self.choir.is_some() {
+            self.advance_choir();
             return;
         }
         // Something queued while nothing plays starts at once.

@@ -355,13 +355,6 @@ impl Core {
         self.with_player(|player| player.start(song, Some(chooser), start(fade)));
     }
 
-    pub(crate) fn blend(&mut self, a: &str, b: &str, ratio: f32) {
-        let (Some(a), Some(b)) = (self.song(a), self.song(b)) else {
-            return;
-        };
-        self.with_player(|player| player.blend(a, b, ratio));
-    }
-
     /// `voices`: [{id, gain, start}] of catalog songs; unknown ids are left out.
     pub(crate) fn voices(&mut self, voices: &[Value], fade_s: f32) {
         let voices: Vec<Voice> = voices

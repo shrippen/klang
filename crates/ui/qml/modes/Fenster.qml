@@ -30,7 +30,7 @@ ModePage {
     readonly property real housePerFloor: 3.7 // house width in floor heights
     readonly property real earshot: 0.9 // reach of a window in house widths
     readonly property real audible: 0.3 // loudness from which a house is "heard"
-    readonly property real mixStep: 0.02 // ratio change that is worth a new blend call
+    readonly property real mixStep: 0.02 // level change that is worth a new voices call
     readonly property int mixInterval: 80
     readonly property real actOffset: 0.15 // the screenshot walk stops just beside a house
     readonly property real startHouse: 2.5 // where the walk begins, in houses from the left end

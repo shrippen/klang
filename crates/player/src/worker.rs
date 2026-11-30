@@ -19,6 +19,7 @@ use klang_engine::{Engine, Event as EngineEvent, Track, Transition};
 use klang_navidrome::{Scrobble, Song};
 
 use crate::chooser::{Chooser, Context, Shuffle};
+use crate::fetches::Fetches;
 use crate::history::{self, Listen};
 use crate::library::Library;
 use crate::mixer::{Made, Mixer};
@@ -99,8 +100,8 @@ struct Worker {
     history: Vec<Song>,
     /// The furthest position heard per song, for the scrobble rule and the log.
     heard: HashMap<String, f64>,
-    /// Files known to be local, for the voices.
-    locals: HashMap<String, PathBuf>,
+    /// Songs local or on their way, for the voices.
+    fetches: Fetches,
     /// The voices asked for last, with their fade.
     voices: Option<(Vec<crate::Voice>, f32)>,
 }
@@ -119,7 +120,7 @@ pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
         next: None,
         history: Vec::new(),
         heard: HashMap::new(),
-        locals: HashMap::new(),
+        fetches: Fetches::default(),
         voices: None,
     };
     std::thread::Builder::new()
@@ -281,8 +282,8 @@ impl Worker {
 
     /// A fetched song starts: cut in, or faded in from what plays.
     fn begin(&mut self, local: Local, how: Start) {
-        self.locals
-            .insert(local.song.id.clone(), local.path.clone());
+        self.fetches
+            .arrived(local.song.id.clone(), local.path.clone());
         let track = self.track(&local);
         match how {
             Start::Cut => {
@@ -316,8 +317,8 @@ impl Worker {
         self.try_sing();
     }
 
-    fn fetch_local(&self, song: Song) {
-        if self.locals.contains_key(&song.id) {
+    fn fetch_local(&mut self, song: Song) {
+        if !self.fetches.claim(&song.id) {
             return;
         }
         let (library, jobs) = (self.parts.library.clone(), self.jobs.0.clone());
@@ -342,7 +343,7 @@ impl Worker {
         let mut sung = Vec::new();
         let mut loudest: Option<(Local, f32)> = None;
         for voice in voices {
-            let Some(path) = self.locals.get(&voice.song.id).cloned() else {
+            let Some(path) = self.fetches.path(&voice.song.id).cloned() else {
                 continue;
             };
             let local = Local {
@@ -510,7 +511,7 @@ impl Worker {
                 how,
             } if generation == self.generation => self.begin(Local { song, path }, how),
             Job::Local { song, path } => {
-                self.locals.insert(song.id, path);
+                self.fetches.arrived(song.id, path);
                 self.try_sing();
             }
             Job::Next {
@@ -523,7 +524,10 @@ impl Worker {
                 self.queue(Local { song, path }, transition, made);
             }
             Job::Nothing { generation } if generation == self.generation => self.next = None,
-            Job::Failed { song, why } => self.emit(Event::Failed { song, why }),
+            Job::Failed { song, why } => {
+                self.fetches.failed(&song.id);
+                self.emit(Event::Failed { song, why });
+            }
             _ => {}
         }
     }

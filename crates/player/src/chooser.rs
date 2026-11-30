@@ -139,9 +139,16 @@ mod tests {
         assert!(list.next(&context).is_some(), "the list ended in silence");
 
         let current = songs[0].clone();
-        let playing = Context { library: &library, current: Some(&current), history: &[] };
+        let playing = Context {
+            library: &library,
+            current: Some(&current),
+            history: &[],
+        };
         let mut radio = List::new(Vec::new()).then(Box::new(Radio));
-        assert!(radio.next(&playing).is_some(), "radio after the list found nothing");
+        assert!(
+            radio.next(&playing).is_some(),
+            "radio after the list found nothing"
+        );
 
         let mut alone = List::new(vec![songs[1].clone()]);
         alone.next(&context);

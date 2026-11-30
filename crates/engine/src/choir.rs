@@ -16,6 +16,9 @@ use crate::deck::Deck;
 pub(crate) const MAX_VOICES: usize = 6;
 /// Below this a voice that is leaving is gone.
 const GONE: f32 = 1e-4;
+/// A single voice this close to full level takes over as the single track; the step
+/// left (under 0.01 dB) is not heard.
+const SOLO: f32 = 0.999;
 /// A level reaches about 95 % of its target after `fade_s`: e^-3 ≈ 0.05.
 const SETTLE: f32 = 3.0;
 
@@ -28,6 +31,8 @@ struct Singer {
 
 pub(crate) struct Choir {
     singers: Vec<Singer>,
+    /// Voices that could not be decoded, until the render thread reports them.
+    failed: Vec<(String, String)>,
     /// Share of the gap to the target closed per frame.
     glide: f32,
     rate: u32,
@@ -37,6 +42,7 @@ impl Choir {
     pub(crate) fn new(rate: u32) -> Choir {
         Choir {
             singers: Vec::new(),
+            failed: Vec::new(),
             glide: 1.0,
             rate,
         }
@@ -44,7 +50,8 @@ impl Choir {
 
     /// Who sings how loud from now on, levels gliding over `fade_s`. A voice already
     /// singing keeps its place; a deck from `pool` (the track playing before) is taken
-    /// over at its level; any other starts at `start_s`, from silence.
+    /// over at its level; any other starts at `start_s`, from silence. Decks left in the
+    /// pool fade out from their level: nothing breaks off.
     pub(crate) fn set(&mut self, voices: Vec<Voice>, fade_s: f32, pool: &mut Vec<(Deck, f32)>) {
         self.glide = (SETTLE / (fade_s.max(0.001) * self.rate as f32)).min(1.0);
         for singer in &mut self.singers {
@@ -66,12 +73,21 @@ impl Choir {
                 .position(|(deck, _)| deck.track.id == voice.track.id)
             {
                 Some(index) => pool.swap_remove(index),
+                // Silent from silence: nothing to open yet.
+                None if target == 0.0 => continue,
                 None => (
                     Deck::open(voice.track, self.rate, voice.start_s.max(0.0)),
                     0.0,
                 ),
             };
             self.singers.push(Singer { deck, now, target });
+        }
+        for (deck, now) in pool.drain(..) {
+            self.singers.push(Singer {
+                deck,
+                now,
+                target: 0.0,
+            });
         }
         self.thin_out();
     }
@@ -114,15 +130,34 @@ impl Choir {
             .map(|s| (s.deck.track.id.as_str(), s.now))
     }
 
-    /// The decks with their levels, for a single track to carry on from.
-    pub(crate) fn into_decks(self) -> Vec<(Deck, f32)> {
-        self.singers.into_iter().map(|s| (s.deck, s.now)).collect()
+    /// Voices whose file could not be decoded since the last call: (track id, why).
+    pub(crate) fn take_failed(&mut self) -> Vec<(String, String)> {
+        std::mem::take(&mut self.failed)
     }
 
-    /// Mixes every voice into `out` (interleaved stereo, zeroed by the caller), reading
+    /// The one voice left, alone and at full level: it can go on as a single track.
+    pub(crate) fn soloist(&self) -> Option<&Deck> {
+        match self.singers.as_slice() {
+            [only] if only.target == 1.0 && only.now >= SOLO => Some(&only.deck),
+            _ => None,
+        }
+    }
+
+    /// The soloist's deck, taking it out of the choir.
+    pub(crate) fn into_soloist(mut self) -> Option<Deck> {
+        self.soloist()?;
+        self.singers.pop().map(|singer| singer.deck)
+    }
+
     /// each through `scratch`; voices faded out are dropped.
     pub(crate) fn fill(&mut self, out: &mut [f32], scratch: &mut [f32]) {
         for singer in &mut self.singers {
+            if let Some(why) = singer.deck.failure() {
+                self.failed.push((singer.deck.track.id.clone(), why));
+                singer.target = 0.0;
+                singer.now = 0.0;
+                continue;
+            }
             if singer.deck.finished() {
                 singer.deck = Deck::open(singer.deck.track.clone(), self.rate, 0.0);
             }
@@ -243,6 +278,85 @@ mod tests {
         choir.set(vec![voice(&path, "p", 1.0)], 2.0, &mut pool);
         assert!(pool.is_empty());
         assert_eq!(choir.levels().next().map(|(_, l)| l), Some(1.0));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_track_left_out_fades_instead_of_breaking_off() {
+        // The song playing before the voices is not one of them: it must fade, not cut.
+        let dir = crate::testwav::dir("leftout");
+        let old = tone_wav(&dir, "old", 3);
+        let new = tone_wav(&dir, "new", 3);
+        let deck = Deck::open(voice(&old, "old", 1.0).track, RATE, 0.0);
+
+        let mut choir = Choir::new(RATE);
+        let mut pool = vec![(deck, 0.7)];
+        choir.set(vec![voice(&new, "new", 1.0)], 1.0, &mut pool);
+        let old_level = choir.levels().find(|(id, _)| *id == "old").map(|(_, l)| l);
+        assert_eq!(old_level, Some(0.7), "the old song broke off");
+
+        // The level falls exponentially: under -80 dB after about four fade times.
+        run(&mut choir, 4.0);
+        assert!(
+            choir.levels().all(|(id, _)| id != "old"),
+            "the old song never left"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_new_voice_at_nothing_opens_no_deck() {
+        let dir = crate::testwav::dir("silent");
+        let path = tone_wav(&dir, "s", 1);
+        let mut choir = Choir::new(RATE);
+        choir.set(vec![voice(&path, "s", 0.0)], 0.5, &mut Vec::new());
+        assert_eq!(choir.levels().count(), 0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_voice_that_cannot_be_decoded_is_reported_and_dropped() {
+        let dir = crate::testwav::dir("broken");
+        let broken = dir.join("broken.wav");
+        std::fs::write(&broken, b"not audio").unwrap();
+
+        let mut choir = Choir::new(RATE);
+        choir.set(vec![voice(&broken, "broken", 1.0)], 0.1, &mut Vec::new());
+        let mut failed = Vec::new();
+        for _ in 0..50 {
+            run(&mut choir, 0.02);
+            failed.extend(choir.take_failed());
+            if !failed.is_empty() {
+                break;
+            }
+        }
+        assert_eq!(failed.first().map(|(id, _)| id.as_str()), Some("broken"));
+        assert_eq!(choir.levels().count(), 0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn one_voice_left_at_full_level_is_a_soloist() {
+        // Back to a single song: it takes over only once alone and at full level, no jump.
+        let dir = crate::testwav::dir("solo");
+        let a = tone_wav(&dir, "a", 3);
+        let b = tone_wav(&dir, "b", 3);
+        let mut choir = Choir::new(RATE);
+        choir.set(
+            vec![voice(&a, "a", 0.85), voice(&b, "b", 0.4)],
+            0.05,
+            &mut Vec::new(),
+        );
+        run(&mut choir, 0.3);
+        assert!(choir.soloist().is_none());
+
+        choir.set(vec![voice(&a, "a", 1.0)], 0.2, &mut Vec::new());
+        run(&mut choir, 1.0);
+        assert!(
+            choir.soloist().is_some(),
+            "{:?}",
+            choir.levels().collect::<Vec<_>>()
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 }

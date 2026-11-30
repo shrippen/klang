@@ -13,6 +13,7 @@ mod chooser;
 pub mod connect;
 #[cfg(feature = "demo")]
 mod demo;
+mod fetches;
 pub mod history;
 mod library;
 mod mixer;
@@ -115,9 +116,6 @@ pub enum Start {
     /// Crossfades over this many seconds from what plays.
     Fade(f64),
 }
-
-/// A dragged ratio settles in about this long without crackling.
-const BLEND_FADE_S: f32 = 0.05;
 
 /// One song of several heard at once, see [`Player::voices`].
 #[derive(Debug, Clone, PartialEq)]
@@ -225,25 +223,6 @@ impl Player {
     /// Plays `song` now, the way `how` says, and lets `chooser` (if any) pick what follows.
     pub fn start(&self, song: Song, chooser: Option<Box<dyn Chooser>>, how: Start) {
         self.send(Command::Start(song, chooser, how));
-    }
-
-    /// Plays two songs together: `ratio` 0 only `a`, 1 only `b` (equal power). Call again
-    /// as the ratio moves; songs already heard keep playing where they are.
-    pub fn blend(&self, a: Song, b: Song, ratio: f32) {
-        let angle = ratio.clamp(0.0, 1.0) * std::f32::consts::FRAC_PI_2;
-        let voices = vec![
-            Voice {
-                song: a,
-                gain: angle.cos(),
-                start_s: 0.0,
-            },
-            Voice {
-                song: b,
-                gain: angle.sin(),
-                start_s: 0.0,
-            },
-        ];
-        self.voices(voices, BLEND_FADE_S);
     }
 
     /// Plays several songs at once, each at its level (0..1), levels gliding over
