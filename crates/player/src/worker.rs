@@ -19,7 +19,7 @@ use klang_engine::{Engine, Event as EngineEvent, Track, Transition};
 use klang_navidrome::{Scrobble, Song};
 
 use crate::chooser::{Chooser, Context, Shuffle};
-use crate::fetches::Fetches;
+use crate::fetches::{Ask, Fetches};
 use crate::history::{self, Listen};
 use crate::library::Library;
 use crate::mixer::{Made, Mixer};
@@ -102,6 +102,8 @@ struct Worker {
     heard: HashMap<String, f64>,
     /// Songs local or on their way, for the voices.
     fetches: Fetches,
+    /// A song to play once the download already on its way brings it.
+    waiting: Option<(Song, Start, u64)>,
     /// The voices asked for last, with their fade.
     voices: Option<(Vec<crate::Voice>, f32)>,
 }
@@ -121,6 +123,7 @@ pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
         history: Vec::new(),
         heard: HashMap::new(),
         fetches: Fetches::default(),
+        waiting: None,
         voices: None,
     };
     std::thread::Builder::new()
@@ -257,6 +260,20 @@ impl Worker {
         self.generation += 1;
         self.next = None;
         self.parts.engine.unqueue();
+
+        // One download per song, whoever asks first (the voices may have started it).
+        match self.fetches.ask(&song.id) {
+            Ask::Local(path) => return self.begin(Local { song, path }, how),
+            Ask::OnItsWay => {
+                self.waiting = Some((song, how, self.generation));
+                return;
+            }
+            Ask::Spoiled => {
+                let why = "the file could not be played before".to_string();
+                return self.emit(Event::Failed { song, why });
+            }
+            Ask::Fetch => {}
+        }
 
         let (generation, library, jobs) = (
             self.generation,
@@ -399,6 +416,10 @@ impl Worker {
             }
             EngineEvent::Ended { id } => self.ended(&id),
             EngineEvent::Failed { id, why } => {
+                // Reported once; the voices leave it out from now on.
+                if !self.fetches.spoil(&id) {
+                    return;
+                }
                 if let Some(song) = self.find(&id).cloned() {
                     self.emit(Event::Failed { song, why });
                 }
@@ -413,14 +434,31 @@ impl Worker {
         }
     }
 
+    /// A song the player knows: playing, next, a voice, or played before.
     fn find(&self, id: &str) -> Option<&Song> {
         let current = self.current.as_ref().map(|local| &local.song);
         let next = self.next.as_ref().map(|(local, _)| &local.song);
+        let voices = self
+            .voices
+            .iter()
+            .flat_map(|(voices, _)| voices.iter().map(|v| &v.song));
         current
             .into_iter()
             .chain(next)
+            .chain(voices)
             .chain(self.history.iter().rev())
             .find(|song| song.id == id)
+    }
+
+    /// A song `fetch_now` waited for arrived: play it if it is still wanted.
+    fn start_waiting(&mut self, id: &str, path: std::path::PathBuf) {
+        let wanted = matches!(&self.waiting, Some((song, _, generation)) if song.id == id && *generation == self.generation);
+        if !wanted {
+            return;
+        }
+        if let Some((song, how, _)) = self.waiting.take() {
+            self.begin(Local { song, path }, how);
+        }
     }
 
     /// A song started: it becomes current, and the one after it is prepared.
@@ -510,9 +548,12 @@ impl Worker {
                 path,
                 how,
             } if generation == self.generation => self.begin(Local { song, path }, how),
+            // Too late to play, but it is local now.
+            Job::Fetched { song, path, .. } => self.fetches.arrived(song.id, path),
             Job::Local { song, path } => {
-                self.fetches.arrived(song.id, path);
+                self.fetches.arrived(song.id.clone(), path.clone());
                 self.try_sing();
+                self.start_waiting(&song.id, path);
             }
             Job::Next {
                 generation,

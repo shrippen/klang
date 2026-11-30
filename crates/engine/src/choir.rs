@@ -92,7 +92,8 @@ impl Choir {
         self.thin_out();
     }
 
-    /// Over the cap, the quietest leaving voices go first, then the quietest at all.
+    /// Over the cap, the voice heard least goes first (a new one, still silent, before a
+    /// loud one fading out, which would break off); among equals the lower target.
     fn thin_out(&mut self) {
         while self.singers.len() > MAX_VOICES {
             let quietest = self
@@ -100,8 +101,8 @@ impl Choir {
                 .iter()
                 .enumerate()
                 .min_by(|(_, a), (_, b)| {
-                    (a.target, a.now)
-                        .partial_cmp(&(b.target, b.now))
+                    (a.now, a.target)
+                        .partial_cmp(&(b.now, b.target))
                         .unwrap_or(std::cmp::Ordering::Equal)
                 })
                 .map(|(index, _)| index);
@@ -356,6 +357,24 @@ mod tests {
             choir.soloist().is_some(),
             "{:?}",
             choir.levels().collect::<Vec<_>>()
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn over_the_cap_a_loud_song_leaving_stays_to_fade() {
+        let dir = crate::testwav::dir("capleave");
+        let path = tone_wav(&dir, "t", 1);
+        let playing = Deck::open(voice(&path, "playing", 1.0).track, RATE, 0.0);
+        let voices: Vec<Voice> = (0..MAX_VOICES)
+            .map(|i| voice(&path, &format!("v{i}"), 0.5))
+            .collect();
+
+        let mut choir = Choir::new(RATE);
+        choir.set(voices, 1.0, &mut vec![(playing, 0.9)]);
+        assert!(
+            choir.levels().any(|(id, _)| id == "playing"),
+            "the song playing broke off"
         );
         let _ = std::fs::remove_dir_all(dir);
     }
