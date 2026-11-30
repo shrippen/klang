@@ -4,6 +4,7 @@
 //! It answers what Navidrome and AudioMuse-AI would, from the world's data, and renders an
 //! audio file per song from its tempo, key and energy, so every mode can be heard.
 
+mod source;
 mod synth;
 mod world;
 

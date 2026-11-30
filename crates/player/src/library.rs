@@ -2,8 +2,7 @@
 //! sounds like what. Files are downloaded once and kept in the cache.
 //!
 //! ```text
-//!  Library ──▶ Servers { Navidrome, AudioMuse-AI? }   the real thing
-//!          └─▶ Demo (feature "demo")                   made-up library for screenshots
+//!  Library ──▶ dyn Source   (`source.rs`: the servers, or the demo with feature "demo")
 //! ```
 
 use std::path::{Path, PathBuf};
@@ -16,6 +15,7 @@ use crate::cache::AudioCache;
 use crate::catalog::{self, Sound};
 use crate::history::{self, YearShare};
 use crate::settings::Settings;
+use crate::source::{Servers, Source};
 
 const GB: f64 = 1024.0 * 1024.0 * 1024.0;
 
@@ -41,58 +41,20 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-fn nd(error: klang_navidrome::Error) -> Error {
-    Error::Navidrome(error.to_string())
-}
-
-fn am(error: klang_audiomuse::Error) -> Error {
-    Error::AudioMuse(error.to_string())
-}
-
-#[derive(Clone)]
-enum Source {
-    Servers {
-        navidrome: klang_navidrome::Client,
-        audiomuse: Option<klang_audiomuse::Client>,
-    },
-    #[cfg(feature = "demo")]
-    Demo(Arc<crate::demo::Demo>),
-}
-
 /// Cheap to clone; every clone talks to the same servers and cache.
 #[derive(Clone)]
 pub struct Library {
-    source: Source,
+    source: Arc<dyn Source>,
     audio: AudioCache,
     history: Arc<PathBuf>,
 }
 
 impl Library {
     pub fn open(settings: &Settings, cache: &Path) -> Result<Library, Error> {
-        let config = klang_navidrome::Config {
-            url: settings.navidrome.url.clone(),
-            user: settings.navidrome.user.clone(),
-            password: settings.navidrome.password.clone(),
-        };
-        let navidrome = klang_navidrome::Client::new(&config).map_err(nd)?;
-        let audiomuse = match settings.audiomuse.url.is_empty() {
-            true => None,
-            false => Some(
-                klang_audiomuse::Client::new(&settings.audiomuse.url, &settings.audiomuse.token)
-                    .map_err(am)?,
-            ),
-        };
+        let servers = Servers::open(settings)?;
 
         let cache_bytes = (settings.cache.audio_gb * GB) as u64;
-        Library::with(
-            Source::Servers {
-                navidrome,
-                audiomuse,
-            },
-            cache,
-            cache_bytes,
-            history::path(),
-        )
+        Library::with(Arc::new(servers), cache, cache_bytes, history::path())
     }
 
     /// The made-up library of the demo world in `world` (world.json); nothing leaves this
@@ -100,16 +62,11 @@ impl Library {
     #[cfg(feature = "demo")]
     pub fn demo(world: &Path, cache: &Path) -> Result<Library, Error> {
         let demo = crate::demo::Demo::load(world).map_err(Error::Cache)?;
-        Library::with(
-            Source::Demo(Arc::new(demo)),
-            cache,
-            u64::MAX,
-            cache.join("history.yaml"),
-        )
+        Library::with(Arc::new(demo), cache, u64::MAX, cache.join("history.yaml"))
     }
 
     fn with(
-        source: Source,
+        source: Arc<dyn Source>,
         cache: &Path,
         cache_bytes: u64,
         history: PathBuf,
@@ -125,53 +82,23 @@ impl Library {
 
     /// Both servers answer (AudioMuse-AI only when set up).
     pub fn check(&self) -> Result<(), Error> {
-        let (navidrome, audiomuse) = match &self.source {
-            Source::Servers {
-                navidrome,
-                audiomuse,
-            } => (navidrome, audiomuse),
-            #[cfg(feature = "demo")]
-            Source::Demo(_) => return Ok(()),
-        };
-        navidrome.ping().map_err(nd)?;
-        if let Some(audiomuse) = audiomuse {
-            audiomuse.health().map_err(am)?;
-        }
-        Ok(())
+        self.source.check()
     }
 
     pub fn has_audiomuse(&self) -> bool {
-        match &self.source {
-            Source::Servers { audiomuse, .. } => audiomuse.is_some(),
-            #[cfg(feature = "demo")]
-            Source::Demo(_) => true,
-        }
+        self.source.has_audiomuse()
     }
 
     pub fn song(&self, id: &str) -> Result<Song, Error> {
-        match &self.source {
-            Source::Servers { navidrome, .. } => navidrome.song(id).map_err(nd),
-            #[cfg(feature = "demo")]
-            Source::Demo(demo) => demo
-                .song(id)
-                .ok_or_else(|| Error::Navidrome("no such song".into())),
-        }
+        self.source.song(id)
     }
 
     pub fn search(&self, query: &str, limit: usize) -> Result<Vec<Song>, Error> {
-        match &self.source {
-            Source::Servers { navidrome, .. } => navidrome.search(query, limit).map_err(nd),
-            #[cfg(feature = "demo")]
-            Source::Demo(demo) => Ok(demo.search(query, limit)),
-        }
+        self.source.search(query, limit)
     }
 
     pub fn random(&self, count: usize) -> Result<Vec<Song>, Error> {
-        match &self.source {
-            Source::Servers { navidrome, .. } => navidrome.random(count).map_err(nd),
-            #[cfg(feature = "demo")]
-            Source::Demo(demo) => Ok(demo.random(count)),
-        }
+        self.source.random(count)
     }
 
     pub fn albums(
@@ -180,21 +107,11 @@ impl Library {
         count: usize,
         offset: usize,
     ) -> Result<Vec<Album>, Error> {
-        match &self.source {
-            Source::Servers { navidrome, .. } => navidrome.albums(order, count, offset).map_err(nd),
-            #[cfg(feature = "demo")]
-            Source::Demo(demo) => Ok(demo.albums(order, count, offset)),
-        }
+        self.source.albums(order, count, offset)
     }
 
     pub fn album(&self, id: &str) -> Result<(Album, Vec<Song>), Error> {
-        match &self.source {
-            Source::Servers { navidrome, .. } => navidrome.album(id).map_err(nd),
-            #[cfg(feature = "demo")]
-            Source::Demo(demo) => demo
-                .album(id)
-                .ok_or_else(|| Error::Navidrome("no such album".into())),
-        }
+        self.source.album(id)
     }
 
     /// Albums with their songs, e.g. for a shelf, a garden or a street. Blocking: one
@@ -208,57 +125,27 @@ impl Library {
     }
 
     pub(crate) fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
-        match &self.source {
-            Source::Servers { navidrome, .. } => navidrome.scrobble(id, kind).map_err(nd),
-            #[cfg(feature = "demo")]
-            Source::Demo(_) => Ok(()),
-        }
-    }
-
-    fn muse(&self) -> Result<&klang_audiomuse::Client, Error> {
-        match &self.source {
-            Source::Servers { audiomuse, .. } => audiomuse.as_ref().ok_or(Error::NoAudioMuse),
-            #[cfg(feature = "demo")]
-            Source::Demo(_) => Err(Error::NoAudioMuse),
-        }
+        self.source.scrobble(id, kind)
     }
 
     /// Songs that sound like `id`, nearest first.
     pub fn similar(&self, id: &str, count: usize) -> Result<Vec<Neighbour>, Error> {
-        #[cfg(feature = "demo")]
-        if let Source::Demo(demo) = &self.source {
-            return Ok(demo.similar(id, count));
-        }
-        self.muse()?.similar(id, count).map_err(am)
+        self.source.similar(id, count)
     }
 
     /// Songs that match a description, e.g. "rain on a tin roof".
     pub fn describe(&self, text: &str, count: usize) -> Result<Vec<Song>, Error> {
-        #[cfg(feature = "demo")]
-        if let Source::Demo(demo) = &self.source {
-            return Ok(demo.describe(text, count));
-        }
-        let ids = self.muse()?.search_text(text, count).map_err(am)?;
-        Ok(self.songs(&ids))
+        self.source.describe(text, count)
     }
 
     /// Stepping stones from one song to another, ending on `to`.
     pub fn path(&self, from: &str, to: &str, steps: usize) -> Result<Vec<Song>, Error> {
-        #[cfg(feature = "demo")]
-        if let Source::Demo(demo) = &self.source {
-            return Ok(demo.path(from, to, steps));
-        }
-        let ids = self.muse()?.path(from, to, steps).map_err(am)?;
-        Ok(self.songs(&ids))
+        self.source.path(from, to, steps)
     }
 
     /// Tempo, energy, key, moods and genres as AudioMuse-AI hears them.
     pub fn scores(&self, ids: &[String]) -> Result<Vec<Score>, Error> {
-        #[cfg(feature = "demo")]
-        if let Source::Demo(demo) = &self.source {
-            return Ok(demo.scores(ids));
-        }
-        self.muse()?.scores(ids).map_err(am)
+        self.source.scores(ids)
     }
 
     /// Up to `count` songs placed by how they sound. Blocking: one score request per song.
@@ -271,11 +158,7 @@ impl Library {
 
     /// Hours heard per year and album, from klang's own log (and the demo's past).
     pub fn history(&self) -> Result<Vec<YearShare>, String> {
-        #[cfg(feature = "demo")]
-        if let Source::Demo(demo) = &self.source {
-            return Ok(demo.history());
-        }
-        history::read(&self.history).map(|log| history::shares(&log))
+        self.source.history(&self.history)
     }
 
     pub(crate) fn history_file(&self) -> &Path {
@@ -283,23 +166,15 @@ impl Library {
     }
 
     pub(crate) fn server_plan(&self, from: &str, to: &str) -> Result<klang_dsp::Plan, Error> {
-        self.muse()?.transition(from, to).map_err(am)
-    }
-
-    /// Library songs for server ids; ids the library does not know are left out.
-    fn songs(&self, ids: &[String]) -> Vec<Song> {
-        ids.iter().filter_map(|id| self.song(id).ok()).collect()
+        self.source.plan(from, to)
     }
 
     /// The local file of `song`, downloading it first if needed. Blocking; asked for the
     /// same song at once, it downloads once and the others wait.
     pub fn fetch(&self, song: &Song) -> Result<PathBuf, Error> {
-        self.audio
-            .get(&song.id, &song.suffix, |path| match &self.source {
-                Source::Servers { navidrome, .. } => navidrome.download(&song.id, path).map_err(nd),
-                #[cfg(feature = "demo")]
-                Source::Demo(demo) => demo.render(song, path).map_err(Error::Cache),
-            })
+        self.audio.get(&song.id, &song.suffix, |path| {
+            self.source.download(song, path)
+        })
     }
 
     /// Drops the local file of song `id` (it would not play); the next fetch downloads it

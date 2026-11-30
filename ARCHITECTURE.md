@@ -39,7 +39,7 @@ and one engine.
  klang-player   API:   start / choose / voices / scene, events, status, levels
    runner:      one thread, a bounded job pool, the clock; carries out effects
    core:        step(input) -> effects. Wanted + facts -> scene + job requests. Pure.
-   Library:     one trait, two implementations (servers, demo)
+   Library:     cache and history over one Source trait (servers, demo)
         │            ├── klang-navidrome, klang-audiomuse   (only behind Library)
         │            ├── klang-smartmix
         │            └── klang-haptik
@@ -74,7 +74,7 @@ and one engine.
 | A new chooser (what comes next) | `crates/player/src/chooser.rs`, exported in the player's `lib.rs`. Picking by sound (energy, mood, tempo): `catalog.rs`. |
 | A new DSP effect | `crates/dsp/src/<effect>.rs`, its place in `chain.rs`, its values in `dsp/src/settings.rs`. Per source: also the effects strip of the scene. |
 | A new source property (place, automation) | The scene type in `crates/engine`, the mixer core that applies it, the maths in `crates/dsp`. The player passes it through `Player::scene`; its core changes only if the player must decide it. |
-| A new server or library feature | The client (`crates/navidrome` or `crates/audiomuse`, with a fixture), then the `Library` trait and both implementations in `crates/player`. |
+| A new server or library feature | The client (`crates/navidrome` or `crates/audiomuse`, with a fixture), then the `Source` trait and both implementations (`player/src/source.rs`, `player/src/demo/source.rs`), and `Library` if every caller needs it. |
 | A new setting | `crates/player/src/settings.rs` (the YAML file) and a row in `SettingsPage.qml`. |
 | A new shader | `crates/ui/qml/shaders/<mode>-<what>.frag`; the build compiles the folder. |
 | A new Kante component | The Kante repo, then `tools/sync-kante.sh`. What only one mode needs stays in `qml/modes`. |
@@ -93,7 +93,6 @@ changes the engine's render path and the player's worker together.
 - No place, no spatial bus, no panner (step 6); no audionimbus (step 7).
 - The player is one worker thread (`player/src/worker.rs`) that decides, reads the clock
   and starts a thread per job without limit (step 2: clock and job pool; step 4: core; #7).
-- `Library` is one struct that branches by hand between servers and demo (step 2, #5).
 - The app builds the demo library itself and reads the haptic devices through the
   re-exported haptik crate (`ui/src/core.rs`, `ui/src/views.rs`) (step 2, #6).
 - The settings live twice, in the app and in the player; the app pushes volume, sound and

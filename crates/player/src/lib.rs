@@ -20,6 +20,7 @@ mod library;
 mod mixer;
 pub mod offline;
 mod settings;
+mod source;
 mod worker;
 
 use std::sync::{Arc, Mutex};
