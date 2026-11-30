@@ -1,21 +1,21 @@
-//! The audio engine: plays local files on two decks, mixes them along a plan, runs the
-//! DSP chain and plays the result through cpal. Knows nothing of servers or modes.
+//! The audio engine: plays one scene of local files (single tracks, beat-matched mixes,
+//! many voices at once), runs the DSP chain and plays the result through cpal. Knows
+//! nothing of servers or modes.
 //!
 //! ```text
-//!   Engine (handle) ──commands──▶ render thread ─────────────▶ output ring ──▶ cpal callback
-//!                                   │  deck A ◀─ decode thread (file → stereo @ device rate)
-//!                                   │  deck B ◀─ decode thread
-//!                                   │  mix (plan curves, varispeed, deck EQ)
+//!   Engine (handle) ──set(scene), commands──▶ render thread ──▶ output ring ──▶ cpal callback
+//!                                   │  Stage: sources ◀─ decoders (file → stereo @ device rate)
+//!                                   │    levels gliding, plan curves, varispeed, deck EQ
 //!                                   │  Analyzer ─▶ levels, released when they are heard
 //!                                   └  Chain (EQ, upmix, limiter, …)
 //!   Engine ◀──events, levels, status──┘
 //! ```
 //! Only the render thread touches decks and DSP; the cpal callback only copies samples.
 //! [`Engine::offline`] runs the same mixer without device, clock or threads, for tests.
+//! `play`, `queue` and `voices` are scenes too, written for the caller.
 
 #[cfg(test)]
 mod behaviour;
-mod choir;
 mod deck;
 mod decode;
 mod excerpt;
@@ -24,6 +24,8 @@ mod offline;
 mod output;
 mod pace;
 mod render;
+mod scene;
+mod stage;
 #[cfg(test)]
 mod testwav;
 
@@ -36,6 +38,7 @@ use klang_dsp::{DspSettings, Layout, Levels, Plan};
 
 pub use excerpt::{End, Excerpt, excerpt};
 pub use output::{OutputDevice, devices};
+pub use scene::{Begin, Ending, Ramp, Scene, Side, Source};
 
 /// One file to play.
 #[derive(Debug, Clone, PartialEq)]
@@ -139,6 +142,7 @@ impl std::error::Error for Error {}
 // One value per transition or command; a box would only add a step for every reader.
 #[allow(clippy::large_enum_variant)]
 enum Command {
+    Set(Scene),
     Play(Track),
     Queue(Track, Transition),
     Unqueue,
@@ -233,6 +237,12 @@ impl Engine {
         };
         let mut offline = offline.lock().ok()?;
         Some(offline.render(frames))
+    }
+
+    /// What sounds from now on: sources already sounding keep playing, new ones begin as
+    /// they say, the rest glide out. See [`Scene`].
+    pub fn set(&self, scene: Scene) {
+        self.send(Command::Set(scene));
     }
 
     /// Plays `track` now; whatever played stops.

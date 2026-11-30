@@ -157,10 +157,6 @@ impl Deck {
         self.start_s + (current.max(0.0) + self.frac) / f64::from(self.rate)
     }
 
-    pub(crate) fn start_s(&self) -> f64 {
-        self.start_s
-    }
-
     pub(crate) fn length(&self) -> Option<f64> {
         let decoded = self.shared.length_s.lock().ok().and_then(|length| *length);
         self.track.length_s.or(decoded)

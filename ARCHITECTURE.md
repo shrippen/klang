@@ -87,9 +87,10 @@ Numbers are findings of the audit of 30.11.2026 (`AUDIT.md`). Steps: 1 offline e
 2 player seams, 3 scene in engine, 4 player core, 5 scale, 6 place, 7 audionimbus. No PR
 changes the engine's render path and the player's worker together.
 
-- The engine has two decks and a choir of at most six voices, driven by commands (play,
-  queue, voices); a source is named by its track id. No scene, automation or effects
-  strip (step 3), no decode pool or virtual voices (step 5).
+- The engine plays a scene, but still takes play, queue and voices too and turns them
+  into scenes itself (`engine/src/mix.rs`), until the player sets scenes (step 4). A
+  source has no effects strip of its own yet (step 6); at most six sources, one decoder
+  thread each, no virtual voices (step 5).
 - No place, no spatial bus, no panner (step 6); no audionimbus (step 7).
 - The player is one worker thread (`player/src/worker.rs`) that decides, reads the clock
   and starts a thread per job without limit (step 2: clock and job pool; step 4: core; #7).
