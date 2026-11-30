@@ -1,0 +1,73 @@
+//! The demo world as a `Source`: it answers from its data, no server is asked.
+
+use std::path::Path;
+
+use klang_audiomuse::{Neighbour, Score};
+use klang_navidrome::{Album, AlbumOrder, Scrobble, Song};
+
+use super::Demo;
+use crate::history::YearShare;
+use crate::library::Error;
+use crate::source::Source;
+
+impl Source for Demo {
+    fn check(&self) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn has_audiomuse(&self) -> bool {
+        true
+    }
+
+    fn song(&self, id: &str) -> Result<Song, Error> {
+        Demo::song(self, id).ok_or_else(|| Error::Navidrome("no such song".into()))
+    }
+
+    fn search(&self, query: &str, limit: usize) -> Result<Vec<Song>, Error> {
+        Ok(Demo::search(self, query, limit))
+    }
+
+    fn random(&self, count: usize) -> Result<Vec<Song>, Error> {
+        Ok(Demo::random(self, count))
+    }
+
+    fn albums(&self, order: AlbumOrder, count: usize, offset: usize) -> Result<Vec<Album>, Error> {
+        Ok(Demo::albums(self, order, count, offset))
+    }
+
+    fn album(&self, id: &str) -> Result<(Album, Vec<Song>), Error> {
+        Demo::album(self, id).ok_or_else(|| Error::Navidrome("no such album".into()))
+    }
+
+    fn scrobble(&self, _id: &str, _kind: Scrobble) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn similar(&self, id: &str, count: usize) -> Result<Vec<Neighbour>, Error> {
+        Ok(Demo::similar(self, id, count))
+    }
+
+    fn describe(&self, text: &str, count: usize) -> Result<Vec<Song>, Error> {
+        Ok(Demo::describe(self, text, count))
+    }
+
+    fn path(&self, from: &str, to: &str, steps: usize) -> Result<Vec<Song>, Error> {
+        Ok(Demo::path(self, from, to, steps))
+    }
+
+    fn scores(&self, ids: &[String]) -> Result<Vec<Score>, Error> {
+        Ok(Demo::scores(self, ids))
+    }
+
+    fn plan(&self, _from: &str, _to: &str) -> Result<klang_dsp::Plan, Error> {
+        Err(Error::NoAudioMuse)
+    }
+
+    fn history(&self, _log: &Path) -> Result<Vec<YearShare>, String> {
+        Ok(Demo::history(self))
+    }
+
+    fn download(&self, song: &Song, to: &Path) -> Result<(), Error> {
+        self.render(song, to).map_err(Error::Cache)
+    }
+}

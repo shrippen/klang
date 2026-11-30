@@ -93,7 +93,6 @@ changes the engine's render path and the player's worker together.
 - No place, no spatial bus, no panner (step 6); no audionimbus (step 7).
 - The player is one worker thread (`player/src/worker.rs`) that decides, reads the clock
   and starts a thread per job without limit (step 2: clock and job pool; step 4: core; #7).
-- `Library` is one struct that branches by hand between servers and demo (step 2, #5).
 - The app builds the demo library itself and reads the haptic devices through the
   re-exported haptik crate (`ui/src/core.rs`, `ui/src/views.rs`) (step 2, #6).
 - The settings live twice, in the app and in the player; the app pushes volume, sound and
