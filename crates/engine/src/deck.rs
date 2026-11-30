@@ -259,27 +259,7 @@ fn fail(shared: &Shared, why: String) {
 mod tests {
     use super::*;
 
-    const RATE: u32 = 48_000;
-
-    /// A silent 16-bit stereo WAV of `seconds`.
-    fn silent_wav(path: &std::path::Path, seconds: u32) {
-        let data = RATE * seconds * 4;
-        let mut bytes = Vec::new();
-        bytes.extend_from_slice(b"RIFF");
-        bytes.extend_from_slice(&(36 + data).to_le_bytes());
-        bytes.extend_from_slice(b"WAVEfmt ");
-        bytes.extend_from_slice(&16u32.to_le_bytes());
-        bytes.extend_from_slice(&1u16.to_le_bytes());
-        bytes.extend_from_slice(&2u16.to_le_bytes());
-        bytes.extend_from_slice(&RATE.to_le_bytes());
-        bytes.extend_from_slice(&(RATE * 4).to_le_bytes());
-        bytes.extend_from_slice(&4u16.to_le_bytes());
-        bytes.extend_from_slice(&16u16.to_le_bytes());
-        bytes.extend_from_slice(b"data");
-        bytes.extend_from_slice(&data.to_le_bytes());
-        bytes.resize(bytes.len() + data as usize, 0);
-        std::fs::write(path, bytes).unwrap();
-    }
+    use crate::testwav::{RATE, silent_wav};
 
     #[test]
     fn dropping_a_deck_never_waits_for_its_decoder() {

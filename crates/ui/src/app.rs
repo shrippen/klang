@@ -120,6 +120,12 @@ pub mod qobject {
         #[qinvokable]
         fn blend(self: Pin<&mut KlangApp>, a: &QString, b: &QString, ratio: f64);
 
+        /// Several catalog songs at once: `voices` a JSON array of {id, gain 0..1, start
+        /// seconds}, levels gliding over `fade` seconds. Read the levels heard in
+        /// `status.voices` ([{id, level}]).
+        #[qinvokable]
+        fn voices(self: Pin<&mut KlangApp>, voices: &QString, fade: f64);
+
         #[qinvokable]
         fn pause(self: Pin<&mut KlangApp>);
         #[qinvokable]
@@ -323,6 +329,11 @@ impl qobject::KlangApp {
 
     fn blend(self: Pin<&mut Self>, a: &QString, b: &QString, ratio: f64) {
         self.core().blend(&s(a), &s(b), ratio as f32);
+    }
+
+    fn voices(self: Pin<&mut Self>, voices: &QString, fade: f64) {
+        let voices: Vec<serde_json::Value> = serde_json::from_str(&s(voices)).unwrap_or_default();
+        self.core().voices(&voices, fade as f32);
     }
 
     fn pause(self: Pin<&mut Self>) {

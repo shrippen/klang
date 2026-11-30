@@ -120,8 +120,47 @@ Kirigami.ApplicationWindow {
         if (arg("--mode", "") === "settings") {
             openSettings()
         }
+        if (arg("--perf", "") !== "") {
+            perfStart.start()
+        }
         if (arg("--shot", "") !== "") {
             shotTimer.start()
+        }
+    }
+
+    // `--perf <s>`: after a 3 s settle, counts frames for <s> seconds, prints
+    // "perf: fps=<n> worst-ms=<n> frames=<n>" and quits (tools/perf.sh reads it).
+    property real perfLast: 0
+    property real perfWorst: 0
+    property int perfFrames: 0
+    property bool perfOn: false
+    onFrameSwapped: {
+        if (!perfOn) {
+            return
+        }
+        const now = Date.now()
+        if (perfLast > 0) {
+            perfWorst = Math.max(perfWorst, now - perfLast)
+        }
+        perfLast = now
+        perfFrames++
+    }
+    Timer {
+        id: perfStart
+        interval: 3000
+        onTriggered: {
+            root.perfOn = true
+            perfStop.start()
+        }
+    }
+    Timer {
+        id: perfStop
+        interval: Number(root.arg("--perf", "0")) * 1000
+        onTriggered: {
+            const seconds = interval / 1000
+            console.warn("perf: fps=" + (root.perfFrames / seconds).toFixed(1)
+                + " worst-ms=" + root.perfWorst + " frames=" + root.perfFrames)
+            Qt.quit()
         }
     }
 

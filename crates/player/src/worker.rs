@@ -59,7 +59,7 @@ enum Job {
         path: PathBuf,
         how: Start,
     },
-    /// A song for a blend is local.
+    /// A song for the voices is local.
     Local {
         song: Song,
         path: PathBuf,
@@ -99,10 +99,10 @@ struct Worker {
     history: Vec<Song>,
     /// The furthest position heard per song, for the scrobble rule and the log.
     heard: HashMap<String, f64>,
-    /// Files known to be local, for blends.
+    /// Files known to be local, for the voices.
     locals: HashMap<String, PathBuf>,
-    /// The blend asked for last: two songs and the ratio.
-    blend: Option<(Song, Song, f32)>,
+    /// The voices asked for last, with their fade.
+    voices: Option<(Vec<crate::Voice>, f32)>,
 }
 
 pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
@@ -120,7 +120,7 @@ pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
         history: Vec::new(),
         heard: HashMap::new(),
         locals: HashMap::new(),
-        blend: None,
+        voices: None,
     };
     std::thread::Builder::new()
         .name("klang-player".into())
@@ -181,9 +181,9 @@ impl Worker {
                 self.go();
                 self.fetch_now(song, how);
             }
-            Command::Blend(a, b, ratio) => {
+            Command::Voices(voices, fade_s) => {
                 self.go();
-                self.blend_to(a, b, ratio);
+                self.sing(voices, fade_s);
             }
             Command::Choose(chooser) => {
                 if let Ok(mut current) = self.chooser.lock() {
@@ -252,7 +252,7 @@ impl Worker {
 
     /// Downloads `song` in the background, then plays it.
     fn fetch_now(&mut self, song: Song, how: Start) {
-        self.blend = None;
+        self.voices = None;
         self.generation += 1;
         self.next = None;
         self.parts.engine.unqueue();
@@ -302,18 +302,18 @@ impl Worker {
         }
     }
 
-    /// Wants `a` and `b` together; fetches what is not local yet, then blends.
-    fn blend_to(&mut self, a: Song, b: Song, ratio: f32) {
-        let fresh = !matches!(&self.blend, Some((old_a, old_b, _)) if *old_a == a && *old_b == b);
-        if fresh {
+    /// Wants these voices; fetches what is not local yet and lets the rest sing now.
+    fn sing(&mut self, voices: Vec<crate::Voice>, fade_s: f32) {
+        if self.voices.is_none() {
+            // What was queued for a single song no longer follows.
             self.generation += 1;
             self.next = None;
-            for song in [&a, &b] {
-                self.fetch_local(song.clone());
-            }
         }
-        self.blend = Some((a, b, ratio));
-        self.try_blend();
+        for voice in &voices {
+            self.fetch_local(voice.song.clone());
+        }
+        self.voices = Some((voices, fade_s));
+        self.try_sing();
     }
 
     fn fetch_local(&self, song: Song) {
@@ -333,39 +333,46 @@ impl Worker {
         });
     }
 
-    /// Blends once both files are local; the louder song counts as the current one.
-    fn try_blend(&mut self) {
-        let Some((a, b, ratio)) = self.blend.clone() else {
+    /// Hands the engine the voices whose files are local; the loudest counts as the
+    /// song playing.
+    fn try_sing(&mut self) {
+        let Some((voices, fade_s)) = self.voices.clone() else {
             return;
         };
-        let (Some(path_a), Some(path_b)) = (
-            self.locals.get(&a.id).cloned(),
-            self.locals.get(&b.id).cloned(),
-        ) else {
+        let mut sung = Vec::new();
+        let mut loudest: Option<(Local, f32)> = None;
+        for voice in voices {
+            let Some(path) = self.locals.get(&voice.song.id).cloned() else {
+                continue;
+            };
+            let local = Local {
+                song: voice.song,
+                path,
+            };
+            sung.push(klang_engine::Voice {
+                track: self.track(&local),
+                gain: voice.gain,
+                start_s: voice.start_s,
+            });
+            if loudest.as_ref().is_none_or(|(_, gain)| voice.gain > *gain) {
+                loudest = Some((local, voice.gain));
+            }
+        }
+        if sung.is_empty() {
             return;
-        };
-        let (local_a, local_b) = (
-            Local {
-                song: a,
-                path: path_a,
-            },
-            Local {
-                song: b,
-                path: path_b,
-            },
-        );
-        self.parts
-            .engine
-            .blend(self.track(&local_a), self.track(&local_b), ratio);
+        }
+        self.parts.engine.voices(sung, fade_s);
 
-        let louder = if ratio < 0.5 { local_a } else { local_b };
+        let Some((loudest, _)) = loudest else {
+            return;
+        };
         if self
             .current
             .as_ref()
-            .is_none_or(|current| current.song.id != louder.song.id)
+            .is_none_or(|current| current.song.id != loudest.song.id)
         {
-            self.emit(Event::Playing(louder.song.clone()));
-            self.current = Some(louder);
+            self.emit(Event::Playing(loudest.song.clone()));
+            self.current = Some(loudest);
         }
     }
 
@@ -504,7 +511,7 @@ impl Worker {
             } if generation == self.generation => self.begin(Local { song, path }, how),
             Job::Local { song, path } => {
                 self.locals.insert(song.id, path);
-                self.try_blend();
+                self.try_sing();
             }
             Job::Next {
                 generation,
@@ -571,6 +578,7 @@ impl Worker {
             mixing: engine.mixing,
             layout: engine.layout,
             haptik: self.haptik().map(|haptik| haptik.status()),
+            voices: engine.voices,
         };
     }
 

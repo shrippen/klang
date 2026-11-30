@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 use klang_dsp::{Analyzer, Chain, DeckFilter, Levels, Plan, db};
 
-use crate::blend::Blend;
+use crate::choir::Choir;
 use crate::deck::Deck;
 use crate::output::{self, Output};
 use crate::pace::Pace;
@@ -99,7 +99,7 @@ struct Render {
     current: Option<Deck>,
     queued: Option<(Deck, Transition)>,
     mixing: Option<Mixing>,
-    blend: Option<Blend>,
+    choir: Option<Choir>,
     pace: Pace,
     heard: VecDeque<(Instant, Levels)>,
     mix: Vec<f32>,
@@ -126,7 +126,7 @@ impl Render {
             current: None,
             queued: None,
             mixing: None,
-            blend: None,
+            choir: None,
             pace: Pace::new(rate, AHEAD_S, Instant::now()),
             heard: VecDeque::new(),
             mix: vec![0.0; BLOCK * 2],
@@ -173,7 +173,7 @@ impl Render {
             Command::Stop => self.stop(),
             Command::Volume(volume) => self.volume = volume,
             Command::Dsp(settings) => self.chain.update(&settings),
-            Command::Blend(a, b, ratio) => self.blend_to(a, b, ratio),
+            Command::Voices(voices, fade_s) => self.sing(voices, fade_s),
             Command::Quit => return Flow::Quit,
         }
         Flow::Go
@@ -181,7 +181,7 @@ impl Render {
 
     fn play(&mut self, track: Track) {
         self.mixing = None;
-        self.blend = None;
+        self.choir = None;
         self.analyzer.reset();
         self.emit(Event::Started {
             id: track.id.clone(),
@@ -192,7 +192,7 @@ impl Render {
     /// A queued track that is already decoding from the same point keeps its deck;
     /// only the transition changes (a smart plan often arrives after the track was queued).
     fn queue(&mut self, track: Track, transition: Transition) {
-        self.leave_blend();
+        self.leave_choir();
         let entry = match &transition {
             Transition::Plan(plan) => plan.entry,
             _ => 0.0,
@@ -221,47 +221,35 @@ impl Render {
     }
 
     fn stop(&mut self) {
-        self.blend = None;
+        self.choir = None;
         self.current = None;
         self.queued = None;
         self.mixing = None;
         self.emit(Event::Idle);
     }
 
-    /// Plays `a` and `b` together at `ratio`. Decks already playing either track keep
-    /// playing, so moving between two neighbours never restarts them.
-    fn blend_to(&mut self, a: Track, b: Track, ratio: f32) {
-        let heard = match self.blend.as_ref() {
-            Some(old) if old.a.track.id == a.id && old.b.track.id == b.id => old.heard(),
-            Some(old) if old.a.track.id == b.id && old.b.track.id == a.id => 1.0 - old.heard(),
-            _ => ratio,
-        };
-
-        let mut pool: Vec<Deck> = Vec::new();
-        if let Some(old) = self.blend.take() {
-            pool.extend([old.a, old.b]);
-        }
-        pool.extend(self.current.take());
-        pool.extend(self.mixing.take().map(|mixing| mixing.outgoing));
+    /// Several voices at once. Decks already playing a voice's track keep playing (the
+    /// single track before, a mix's two), so nothing restarts.
+    fn sing(&mut self, voices: Vec<crate::Voice>, fade_s: f32) {
+        let mut pool: Vec<(Deck, f32)> = Vec::new();
+        pool.extend(self.current.take().map(|deck| (deck, 1.0)));
+        pool.extend(self.mixing.take().map(|mixing| (mixing.outgoing, 0.0)));
         self.queued = None;
 
-        let rate = self.out.rate;
-        let mut take = |track: Track| match pool.iter().position(|deck| deck.track.id == track.id) {
-            Some(index) => pool.swap_remove(index),
-            None => Deck::open(track, rate, 0.0),
-        };
-        let (deck_a, deck_b) = (take(a), take(b));
-        self.blend = Some(Blend::new(deck_a, deck_b, ratio, heard, rate));
+        let choir = self.choir.get_or_insert_with(|| Choir::new(self.out.rate));
+        choir.set(voices, fade_s, &mut pool);
     }
 
-    /// A queued track after a blend follows the louder of the two.
-    fn leave_blend(&mut self) {
-        let Some(blend) = self.blend.take() else {
+    /// A queued track after the voices follows the loudest of them.
+    fn leave_choir(&mut self) {
+        let Some(choir) = self.choir.take() else {
             return;
         };
-        let louder = blend.louder().track.id.clone();
-        let (a, b) = (blend.a, blend.b);
-        self.current = Some(if a.track.id == louder { a } else { b });
+        let loudest = choir
+            .into_decks()
+            .into_iter()
+            .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+        self.current = loudest.map(|(deck, _)| deck);
     }
 
     /// Room in the ring, not too far ahead, and not paused to silence.
@@ -303,7 +291,7 @@ impl Render {
 
     /// Frames until something changes, at most `rest`.
     fn segment(&mut self, rest: usize) -> usize {
-        if self.mixing.is_some() || self.blend.is_some() {
+        if self.mixing.is_some() || self.choir.is_some() {
             return rest.min(MIX_STEP);
         }
         let (Some(start), Some(current)) = (self.mix_start(), self.current.as_ref()) else {
@@ -373,12 +361,8 @@ impl Render {
     /// Writes `frames` frames into the mix from `at`.
     fn fill(&mut self, at: usize, frames: usize) {
         let out = &mut self.mix[at * 2..(at + frames) * 2];
-        if let Some(blend) = self.blend.as_mut() {
-            blend.fill(
-                out,
-                &mut self.deck_a[..frames * 2],
-                &mut self.deck_b[..frames * 2],
-            );
+        if let Some(choir) = self.choir.as_mut() {
+            choir.fill(out, &mut self.deck_a[..frames * 2]);
             return;
         }
         let Some(current) = self.current.as_mut() else {
@@ -415,7 +399,7 @@ impl Render {
 
     /// After a segment: the mix moves on, ended or failed tracks make way.
     fn advance(&mut self, frames: usize) {
-        if self.blend.is_some() {
+        if self.choir.is_some() {
             return;
         }
         // Something queued while nothing plays starts at once.
@@ -506,10 +490,11 @@ impl Render {
             return;
         };
         let heard = self
-            .blend
+            .choir
             .as_ref()
-            .map(Blend::louder)
+            .and_then(Choir::loudest)
             .or(self.current.as_ref());
+        voices(&mut status.voices, self.choir.as_ref());
         renew(
             &mut status.playing,
             heard.map(|deck| deck.track.id.as_str()),
@@ -536,6 +521,29 @@ impl Render {
 
 fn scale(samples: &mut [f32], gain: f32) {
     samples.iter_mut().for_each(|sample| *sample *= gain);
+}
+
+/// The choir's voices and levels into `slot`; allocates only when the voices change.
+fn voices(slot: &mut Vec<(String, f32)>, choir: Option<&Choir>) {
+    let Some(choir) = choir else {
+        slot.clear();
+        return;
+    };
+    let same = slot.len() == choir.levels().count()
+        && slot
+            .iter()
+            .zip(choir.levels())
+            .all(|((id, _), (now, _))| id == now);
+    if !same {
+        *slot = choir
+            .levels()
+            .map(|(id, level)| (id.to_string(), level))
+            .collect();
+        return;
+    }
+    for ((_, level), (_, now)) in slot.iter_mut().zip(choir.levels()) {
+        *level = now;
+    }
 }
 
 /// Sets `slot` to `id`, allocating only when it differs.

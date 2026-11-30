@@ -12,13 +12,15 @@
 //! ```
 //! Only the render thread touches decks and DSP; the cpal callback only copies samples.
 
-mod blend;
+mod choir;
 mod deck;
 mod decode;
 mod excerpt;
 mod output;
 mod pace;
 mod render;
+#[cfg(test)]
+mod testwav;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -40,6 +42,15 @@ pub struct Track {
     pub gain_db: f32,
     /// Seconds, when the caller knows better than the file.
     pub length_s: Option<f64>,
+}
+
+/// One voice of several playing at once: a track at a level (0..1), starting at `start_s`
+/// when it is new. See [`Engine::voices`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Voice {
+    pub track: Track,
+    pub gain: f32,
+    pub start_s: f64,
 }
 
 /// How the queued track follows the playing one.
@@ -83,6 +94,8 @@ pub struct Status {
     pub queued: Option<String>,
     /// 0 to 1 while a mix runs.
     pub mixing: Option<f32>,
+    /// While several voices play: each track id with the level heard now.
+    pub voices: Vec<(String, f32)>,
     pub rate: u32,
     pub layout: Layout,
 }
@@ -129,7 +142,7 @@ enum Command {
     Stop,
     Volume(f32),
     Dsp(Box<DspSettings>),
-    Blend(Track, Track, f32),
+    Voices(Vec<Voice>, f32),
     Quit,
 }
 
@@ -195,10 +208,12 @@ impl Engine {
         self.send(Command::Seek(seconds));
     }
 
-    /// Plays two tracks together, `ratio` 0 only `a`, 1 only `b`. Call again to move the
-    /// ratio; tracks already playing keep their place. `play` or `queue` ends the blend.
-    pub fn blend(&self, a: Track, b: Track, ratio: f32) {
-        self.send(Command::Blend(a, b, ratio));
+    /// Plays several tracks at once, each at its level, levels gliding over `fade_s`.
+    /// Call again to move them: a track already singing keeps its place, a new one fades
+    /// in from silence, one left out fades out and goes. Every voice loops. `play` or
+    /// `queue` ends the voices, the loudest carrying on. At most six voices.
+    pub fn voices(&self, voices: Vec<Voice>, fade_s: f32) {
+        self.send(Command::Voices(voices, fade_s));
     }
 
     pub fn stop(&self) {

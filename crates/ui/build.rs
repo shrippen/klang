@@ -13,7 +13,59 @@ const MODES: [&str; 9] = [
     "qml/modes/Bruecke.qml",
 ];
 
+/// Compiles every `qml/shaders/*.frag` and `*.vert` with Qt's `qsb` into OUT_DIR and lists
+/// them in a qrc under `qrc:/klang/shaders/<name>.qsb` (e.g. `wind.frag.qsb`).
+fn shaders() -> std::path::PathBuf {
+    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("shaders");
+    std::fs::create_dir_all(&out).unwrap();
+    println!("cargo:rerun-if-changed=qml/shaders");
+
+    let mut files = String::new();
+    let mut sources: Vec<_> = std::fs::read_dir("qml/shaders")
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    sources.sort();
+    for source in sources {
+        let name = source.file_name().unwrap().to_string_lossy().to_string();
+        if !(name.ends_with(".frag") || name.ends_with(".vert")) {
+            continue;
+        }
+        let target = out.join(format!("{name}.qsb"));
+        let status = std::process::Command::new(QSB)
+            .args([
+                "--glsl",
+                "100es,120,150",
+                "--hlsl",
+                "50",
+                "--msl",
+                "12",
+                "-o",
+            ])
+            .arg(&target)
+            .arg(&source)
+            .status()
+            .expect("qsb runs");
+        assert!(status.success(), "qsb failed on {name}");
+        files.push_str(&format!(
+            "    <file alias=\"{name}.qsb\">{}</file>\n",
+            target.display()
+        ));
+    }
+
+    let qrc = out.join("shaders.qrc");
+    let text =
+        format!("<RCC>\n  <qresource prefix=\"/klang/shaders\">\n{files}  </qresource>\n</RCC>\n");
+    std::fs::write(&qrc, text).unwrap();
+    qrc
+}
+
+/// Qt's shader baker, as Arch installs it.
+const QSB: &str = "/usr/lib/qt6/bin/qsb";
+
 fn main() {
+    let shaders = shaders();
     let shell = [
         "qml/Main.qml",
         "qml/ModePage.qml",
@@ -27,6 +79,7 @@ fn main() {
     )
     // Kante, copied unchanged by tools/sync-kante.sh, compiled in under qrc:/qt/qml/Kante.
     .qrc("qml/kante.qrc")
+    .qrc(shaders)
     .file("src/app.rs")
     .build();
 }
