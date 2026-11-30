@@ -167,11 +167,31 @@ fn plan_onset(start: f64) -> (usize, Vec<Event>) {
     )
 }
 
+/// Where B is first heard when it fades in the same way from the very first frame.
+fn now_onset() -> usize {
+    let dir = crate::testwav::dir("plan-now");
+    let a = tone_at(&dir, "a", 3, A_HZ);
+    let b = tone_at(&dir, "b", 3, B_HZ);
+    let engine = engine();
+
+    engine.play(track(&a, "a"));
+    engine.queue(track(&b, "b"), Transition::Now(0.5));
+    let out = render(&engine, 1.0);
+    let _ = std::fs::remove_dir_all(dir);
+    onset(&out, B_HZ, 0).expect("B never entered")
+}
+
 #[test]
 fn a_plan_starts_on_the_frame_it_names() {
     // Moving the plan by 360 frames moves B by exactly that. Started at block edges
     // instead, both would start on the same edge (60 000 and 60 360 lie in one block).
     let (early, seen) = plan_onset(1.25);
+    // Measured alike, B under the plan comes exactly 1.25 s after B from the start.
+    let late_by = (early as i64 - (now_onset() + frames(1.25)) as i64).unsigned_abs();
+    assert!(
+        late_by as usize <= STEP,
+        "B entered {late_by} frames off 1.25 s"
+    );
     let (late, _) = plan_onset(1.2575);
     let moved = late as i64 - early as i64;
     assert!(
@@ -221,7 +241,7 @@ fn a_pause_fades_out_and_a_resume_fades_back() {
     let engine = engine();
 
     engine.play(track(&a, "a"));
-    let _ = render(&engine, 0.5);
+    let before = render(&engine, 0.5);
     engine.pause();
     let paused = render(&engine, 0.2);
     engine.resume();
@@ -245,6 +265,8 @@ fn a_pause_fades_out_and_a_resume_fades_back() {
 
     let up = ramp(&after);
     assert!(up.windows(2).all(|w| w[1] > w[0]), "no fade in: {up:?}");
+    let full = at(&before, A_HZ, 0.3);
+    assert!(at(&after, A_HZ, 0.1) / full > 0.9, "quieter after resume");
     assert!(!engine.status().paused);
 }
 
