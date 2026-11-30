@@ -68,3 +68,115 @@ fn a_source_nobody_hears_gives_up_its_deck_and_takes_it_back() {
     assert!(quiet, "an inaudible source still decodes");
     assert!(heard, "a source raised again stays silent");
 }
+
+fn pool_stage() -> Stage {
+    Stage::new(Opener {
+        rate: RATE,
+        decoding: Decoding::Pool,
+    })
+}
+
+fn tone_track(dir: &std::path::Path, seconds: u32) -> crate::Track {
+    crate::Track {
+        id: "a".into(),
+        path: tone_at(dir, "a", seconds, 440.0),
+        gain_db: 0.0,
+        length_s: None,
+    }
+}
+
+#[test]
+fn a_source_coming_in_along_a_curve_keeps_its_deck() {
+    let dir = dir("stagecurve");
+    let mut stage = stage();
+    let source = Source::new("a", tone_track(&dir, 30));
+    let ramp = Ramp {
+        plan: klang_dsp::Plan::crossfade(20.0, 20.0),
+        side: Side::Incoming,
+        clock: "a".into(),
+    };
+    stage.set(Scene {
+        sources: vec![Source {
+            ramps: vec![ramp],
+            ..source
+        }],
+        glide_s: 0.0,
+    });
+    // Segment by segment: the curve starts at silence.
+    let (mut out, mut scratch) = (vec![0.0; 2 * 64], vec![0.0; 2 * 64]);
+    let mut gave_up = false;
+    for _ in 0..40 {
+        stage.begin_due();
+        let segment = stage.segment(64);
+        stage.fill(&mut out[..segment * 2], &mut scratch[..segment * 2]);
+        stage.advance(segment);
+        gave_up |= stage.lives[0].is_virtual();
+    }
+    let _ = std::fs::remove_dir_all(dir);
+    assert!(
+        !gave_up,
+        "the incoming source gave up its deck at the start of its curve"
+    );
+}
+
+#[test]
+fn a_quiet_loop_of_unknown_length_comes_round() {
+    let dir = dir("stagequietloop");
+    let mut stage = pool_stage();
+    let source = Source {
+        gain: 1e-5,
+        ending: Ending::Loop,
+        ..Source::new("a", tone_track(&dir, 1))
+    };
+    stage.set(Scene {
+        sources: vec![source],
+        glide_s: 0.0,
+    });
+    play(&mut stage, 3.0);
+    let position = stage.lives[0].position();
+    let _ = std::fs::remove_dir_all(dir);
+    assert!(position < 1.0, "a 1 s loop at {position} s");
+}
+
+#[test]
+fn a_source_heard_again_is_where_its_time_says() {
+    let dir = dir("stagecatchup");
+    let mut stage = pool_stage();
+    let source = Source {
+        gain: 1e-5,
+        ..Source::new("a", tone_track(&dir, 6))
+    };
+    stage.set(Scene {
+        sources: vec![source.clone()],
+        glide_s: 0.0,
+    });
+    // Real time, so the pool has the file open before it goes quiet.
+    for _ in 0..10 {
+        play(&mut stage, 0.05);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    // Where its time stood when it was raised.
+    let (was, then) = (stage.lives[0].position(), stage.clock);
+    stage.set(Scene {
+        sources: vec![Source {
+            gain: 1.0,
+            ..source
+        }],
+        glide_s: 0.0,
+    });
+    // As fast as it goes: a fresh deck that waits for the pool falls behind the clock.
+    play(&mut stage, 0.5);
+    for _ in 0..10 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        play(&mut stage, 0.02);
+    }
+
+    let live = &stage.lives[0];
+    let expected = was + (stage.clock - then) as f64 / f64::from(RATE);
+    let position = live.position();
+    let _ = std::fs::remove_dir_all(dir);
+    assert!(
+        (position - expected).abs() < 0.02,
+        "at {position} s, its time says {expected} s"
+    );
+}

@@ -197,6 +197,20 @@ impl Deck {
         *self = next;
     }
 
+    /// Moves on, unheard, to `seconds` into the track; false while the decoder has not
+    /// got that far.
+    pub(crate) fn skip_to(&mut self, seconds: f64) -> bool {
+        loop {
+            if !self.prime() {
+                return false;
+            }
+            if self.position() >= seconds {
+                return true;
+            }
+            self.shift();
+        }
+    }
+
     /// Every frame was read.
     pub(crate) fn finished(&self) -> bool {
         self.shared.done.load(Ordering::Acquire) && self.ring.is_empty() && self.tail >= TAPS

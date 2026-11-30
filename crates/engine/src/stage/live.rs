@@ -42,6 +42,8 @@ pub(super) struct Live {
     at_s: f64,
     /// The track's length as its deck last told it.
     length_s: Option<f64>,
+    /// Heard again: its fresh deck moves on, unheard, to where its time is.
+    catching_up: bool,
     pub(super) state: State,
     /// The level heard now, gliding toward the target.
     pub(super) now: f32,
@@ -66,6 +68,7 @@ impl Live {
             deck: Some(deck),
             next: None,
             length_s: None,
+            catching_up: false,
             state: State::Waiting,
             now: 0.0,
             glide,
@@ -91,7 +94,10 @@ impl Live {
 
     /// Seconds into the track of the frame heard next.
     pub(super) fn position(&self) -> f64 {
-        self.deck.as_ref().map_or(self.at_s, Deck::position)
+        match &self.deck {
+            Some(deck) if !self.catching_up => deck.position(),
+            _ => self.at_s,
+        }
     }
 
     pub(super) fn length(&self) -> Option<f64> {
@@ -153,10 +159,11 @@ impl Live {
     }
 
     /// Gives up its deck while it cannot be heard and takes one again when it can. A
-    /// waiting source keeps its deck: it must be ready to begin on the frame; a single
-    /// track of unknown length keeps it to find its end.
+    /// source keeps its deck while it waits (it must be ready to begin on the frame),
+    /// while a plan's curve runs on it (it must stay on the plan's beat), and while its
+    /// length is unknown (its time could not end or come round).
     pub(super) fn settle(&mut self, opener: Opener, clock: u64, rate: u32) {
-        if self.state == State::Waiting {
+        if self.state == State::Waiting || !self.source.ramps.is_empty() {
             return;
         }
         let scale = self.curve(clock, rate).map_or(1.0, |state| state.volume);
@@ -164,15 +171,19 @@ impl Live {
         match (&self.deck, audible) {
             (Some(deck), false) => {
                 let length = deck.length();
-                if length.is_none() && self.source.ending == Ending::Once {
+                if length.is_none() {
                     return;
                 }
-                self.at_s = deck.position();
+                self.at_s = self.position();
                 self.length_s = length;
                 self.deck = None;
                 self.next = None;
+                self.catching_up = false;
             }
-            (None, true) => self.deck = Some(deck_at(&self.source, opener, self.at_s)),
+            (None, true) => {
+                self.deck = Some(deck_at(&self.source, opener, self.at_s));
+                self.catching_up = true;
+            }
             _ => {}
         }
     }
@@ -190,8 +201,9 @@ impl Live {
         let curve = self.curve(clock, rate);
         let speed = curve.map_or(1.0, |state| f64::from(state.speed));
         let frames = out.len() / 2;
-        if self.deck.is_none() {
+        if self.deck.is_none() || self.catching_up {
             self.pass(frames, speed, rate);
+            self.catch_up(opener);
             return frames;
         }
 
@@ -239,6 +251,21 @@ impl Live {
             .unwrap_or_else(|| deck_at(&self.source, opener, 0.0));
         deck.carry_on(next);
         read + deck.read(speed, &mut scratch[read * 2..])
+    }
+
+    /// A fresh deck moves on to the source's time; a loop that came round meanwhile
+    /// opens anew where its time is.
+    fn catch_up(&mut self, opener: Opener) {
+        let Some(deck) = self.deck.as_mut().filter(|_| self.catching_up) else {
+            return;
+        };
+        if self.at_s < deck.position() {
+            *deck = deck_at(&self.source, opener, self.at_s);
+            return;
+        }
+        if deck.skip_to(self.at_s) {
+            self.catching_up = false;
+        }
     }
 
     /// Virtual: time moves on as if heard, the level glides, a loop wraps.
