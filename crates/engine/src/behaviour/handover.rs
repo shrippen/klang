@@ -1,7 +1,7 @@
 //! Hand-overs heard offline: what happens when the next track is asked for while a mix,
 //! a fade or the voices are still under way. Each test is a path the scene got wrong once.
 
-use crate::behaviour::*;
+use super::*;
 use crate::testwav::tone_at;
 use crate::{Event, Transition};
 
@@ -187,4 +187,71 @@ fn the_only_voice_failing_is_reported_but_not_idle() {
         "{seen:?}"
     );
     assert!(!seen.contains(&Event::Idle), "{seen:?}");
+}
+
+#[test]
+fn a_file_shorter_than_its_header_still_follows_gapless() {
+    let dir = crate::testwav::dir("shortfile");
+    let a = tone_at(&dir, "a", 3, A_HZ);
+    let b = tone_at(&dir, "b", 2, B_HZ);
+    // The header says 3 s; the data ends 300 frames after 2 s.
+    let header = 44;
+    let frame_bytes = 4;
+    let kept = header + (2 * crate::testwav::RATE as usize + 300) * frame_bytes;
+    let bytes = std::fs::read(&a).unwrap();
+    std::fs::write(&a, &bytes[..kept]).unwrap();
+    let engine = engine();
+
+    engine.play(track(&a, "a"));
+    engine.queue(track(&b, "b"), Transition::Gapless);
+    let out = render(&engine, 2.5);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let first = out
+        .chunks(2)
+        .position(|frame| frame[0] != 0.0)
+        .expect("silence");
+    let gap = (first..frames(2.4))
+        .step_by(STEP)
+        .find(|&frame| peak(&out, frame, STEP) < THERE * 2.0);
+    assert_eq!(gap, None, "a gap at frame {gap:?}");
+}
+
+#[test]
+fn a_track_following_itself_twice_waits_its_turn() {
+    let dir = crate::testwav::dir("selftwice");
+    let a = tone_at(&dir, "a", 4, A_HZ);
+    let engine = engine();
+
+    engine.play(track(&a, "a"));
+    let _ = render(&engine, 1.0);
+    engine.queue(track(&a, "a"), Transition::Crossfade(2.0));
+    let _ = render(&engine, 1.5);
+    engine.queue(track(&a, "a"), Transition::Crossfade(2.0));
+    // The second copy began at 2 s and ends at 6 s: the third begins at 4 s, not before.
+    let _ = render(&engine, 1.0);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let started = events(&engine)
+        .iter()
+        .filter(|event| matches!(event, Event::Started { .. }))
+        .count();
+    assert_eq!(started, 2, "the third copy began early");
+}
+
+#[test]
+fn voices_over_a_track_following_itself_show_its_name() {
+    let dir = crate::testwav::dir("voicealias");
+    let a = tone_at(&dir, "a", 4, A_HZ);
+    let engine = engine();
+
+    engine.play(track(&a, "a"));
+    engine.queue(track(&a, "a"), Transition::Crossfade(2.0));
+    let _ = render(&engine, 1.5);
+    engine.voices(vec![voice(&a, "a", 1.0)], 1.0);
+    let _ = render(&engine, 0.2);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let voices = engine.status().voices;
+    assert!(voices.iter().all(|(id, _)| !id.contains('~')), "{voices:?}");
 }

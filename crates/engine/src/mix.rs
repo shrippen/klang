@@ -45,6 +45,8 @@ pub(crate) struct Mixer {
     stage: Stage,
     /// Sources renamed so a track can follow itself, and the name the caller knows.
     aliases: Vec<(String, String)>,
+    /// Renames so far: each renamed source gets a name of its own.
+    renames: u64,
     mix: Vec<f32>,
     scratch: Vec<f32>,
     rendered: Vec<f32>,
@@ -62,6 +64,7 @@ impl Mixer {
             layout,
             stage: Stage::new(opener),
             aliases: Vec::new(),
+            renames: 0,
             events,
             chain: Chain::new(opener.rate, layout, &config.dsp),
             analyzer: Analyzer::new(opener.rate),
@@ -137,7 +140,8 @@ impl Mixer {
         }
         let lead = self.stage.lead_id().map(str::to_string);
         if lead.as_deref() == Some(track.id.as_str()) {
-            let renamed = format!("{}{OUTGOING}", track.id);
+            self.renames += 1;
+            let renamed = format!("{}{OUTGOING}{}", track.id, self.renames);
             self.stage.rename(&track.id, &renamed);
             self.aliases.push((renamed, track.id.clone()));
         }
@@ -263,7 +267,7 @@ impl Mixer {
     /// allocation per block.
     pub(crate) fn publish(&self, status: &mut Status) {
         let lead = self.stage.lead();
-        voices(&mut status.voices, &self.stage);
+        self.voices(&mut status.voices);
         renew(
             &mut status.playing,
             self.stage.lead_id().map(|id| self.name(id)),
@@ -302,8 +306,7 @@ impl Mixer {
         }
         // Aliases of sources that are gone are no longer needed.
         let stage = &self.stage;
-        self.aliases
-            .retain(|(renamed, _)| stage.sources().any(|(source, _)| &source.id == renamed));
+        self.aliases.retain(|(renamed, _)| stage.holds(renamed));
     }
 
     /// The caller's name for source `id`.
@@ -316,6 +319,30 @@ impl Mixer {
 
     fn owned(&self, id: String) -> String {
         self.name(&id).to_string()
+    }
+
+    /// The voices and their levels into `slot`, named as the caller knows them; allocates
+    /// only when the voices change.
+    fn voices(&self, slot: &mut Vec<(String, f32)>) {
+        let levels = || {
+            self.stage
+                .levels()
+                .map(|(id, level)| (self.name(id), level))
+        };
+        let same = slot.len() == levels().count()
+            && slot
+                .iter()
+                .zip(levels())
+                .all(|((id, _), (now, _))| id == now);
+        if !same {
+            *slot = levels()
+                .map(|(id, level)| (id.to_string(), level))
+                .collect();
+            return;
+        }
+        for ((_, level), (_, now)) in slot.iter_mut().zip(levels()) {
+            *level = now;
+        }
     }
 }
 
@@ -344,25 +371,6 @@ fn follow(lead: Option<&str>, transition: &Transition) -> (Begin, Option<Plan>, 
             Some(plan.clone()),
             plan.entry,
         ),
-    }
-}
-
-/// The voices and their levels into `slot`; allocates only when the voices change.
-fn voices(slot: &mut Vec<(String, f32)>, stage: &Stage) {
-    let same = slot.len() == stage.levels().count()
-        && slot
-            .iter()
-            .zip(stage.levels())
-            .all(|((id, _), (now, _))| id == now);
-    if !same {
-        *slot = stage
-            .levels()
-            .map(|(id, level)| (id.to_string(), level))
-            .collect();
-        return;
-    }
-    for ((_, level), (_, now)) in slot.iter_mut().zip(stage.levels()) {
-        *level = now;
     }
 }
 

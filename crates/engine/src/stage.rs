@@ -52,6 +52,8 @@ struct Live {
     runs: Vec<Run>,
     /// The frame it began to sound.
     began: Option<u64>,
+    /// Where in the segment just mixed it ran out, if it did: a single track's last frame.
+    ended_at: Option<usize>,
 }
 
 impl Live {
@@ -75,8 +77,8 @@ impl Live {
             })
     }
 
-    /// The curves' values at `clock`: levels and speeds multiply, the EQ of the last one
-    /// counts. None while no plan runs.
+    /// The curves' values at `clock`: levels and speeds multiply (each EQ runs in turn in
+    /// `filter`). None while no plan runs.
     fn curve(&self, clock: u64, rate: u32) -> Option<DeckState> {
         self.running(clock, rate)
             .map(|(_, ramp, t)| side_at(ramp, t))
@@ -218,6 +220,7 @@ impl Stage {
             glide,
             runs,
             began: None,
+            ended_at: None,
         }
     }
 
@@ -338,41 +341,77 @@ impl Stage {
         frames
     }
 
-    /// Mixes every sounding source into `out` (stereo) through `scratch`.
+    /// Mixes every sounding source into `out` (stereo) through `scratch`. A single track
+    /// that runs out inside the segment hands over to the one waiting gapless for it on the
+    /// next frame, whatever its length said.
     pub(crate) fn fill(&mut self, out: &mut [f32], scratch: &mut [f32]) {
-        let (clock, rate, opener) = (self.clock, self.opener.rate, self.opener);
-
-        for live in self
-            .lives
-            .iter_mut()
-            .filter(|live| live.state != State::Waiting)
-        {
-            if live.deck.failure().is_some() {
-                continue;
-            }
-            if live.deck.finished() && live.source.ending == Ending::Loop {
-                live.deck = opener.open(live.source.track.clone(), 0.0);
-            }
-
-            let curve = live.curve(clock, rate);
-            let speed = curve.map_or(1.0, |state| f64::from(state.speed));
-            scratch.fill(0.0);
-            live.deck.read(speed, scratch);
-            filter(live, clock, rate, scratch);
-
-            let gain = curve.map_or(1.0, |state| state.volume) * db(live.source.track.gain_db);
-            for (frame, read) in out
-                .as_chunks_mut::<2>()
-                .0
-                .iter_mut()
-                .zip(scratch.as_chunks::<2>().0)
-            {
-                live.now += (live.target() - live.now) * live.glide;
-                let level = live.now * gain;
-                frame[0] += read[0] * level;
-                frame[1] += read[1] * level;
+        let frames = out.len() / 2;
+        for index in 0..self.lives.len() {
+            if self.lives[index].state != State::Waiting {
+                self.mix(index, 0, out, scratch);
             }
         }
+        while let Some((index, at)) = self.follower(frames) {
+            // It begins on the frame after the end: its clock and curves start there.
+            self.clock += at as u64;
+            self.begin(index);
+            self.clock -= at as u64;
+            self.mix(index, at, out, scratch);
+        }
+    }
+
+    /// Mixes source `index` into `out` from frame `at` on.
+    fn mix(&mut self, index: usize, at: usize, out: &mut [f32], scratch: &mut [f32]) {
+        let (rate, opener) = (self.opener.rate, self.opener);
+        let clock = self.clock + at as u64;
+        let out = &mut out[at * 2..];
+        let scratch = &mut scratch[..out.len()];
+        let live = &mut self.lives[index];
+        live.ended_at = None;
+        if live.deck.failure().is_some() {
+            return;
+        }
+        if live.deck.finished() && live.source.ending == Ending::Loop {
+            live.deck = opener.open(live.source.track.clone(), 0.0);
+        }
+
+        let curve = live.curve(clock, rate);
+        let speed = curve.map_or(1.0, |state| f64::from(state.speed));
+        scratch.fill(0.0);
+        let read = live.deck.read(speed, scratch);
+        if read < out.len() / 2 && live.source.ending == Ending::Once && live.deck.finished() {
+            live.ended_at = Some(at + read);
+        }
+        filter(live, clock, rate, scratch);
+
+        let gain = curve.map_or(1.0, |state| state.volume) * db(live.source.track.gain_db);
+        for (frame, read) in out
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
+            .zip(scratch.as_chunks::<2>().0)
+        {
+            live.now += (live.target() - live.now) * live.glide;
+            let level = live.now * gain;
+            frame[0] += read[0] * level;
+            frame[1] += read[1] * level;
+        }
+    }
+
+    /// A source waiting gapless for one that ran out inside this segment of `frames`, and
+    /// the frame it ran out on.
+    fn follower(&self, frames: usize) -> Option<(usize, usize)> {
+        self.lives.iter().enumerate().find_map(|(index, live)| {
+            let Begin::AfterEnd(anchor) = &live.source.begin else {
+                return None;
+            };
+            if live.state != State::Waiting {
+                return None;
+            }
+            let anchor = self.lives.iter().find(|other| &other.source.id == anchor)?;
+            let at = anchor.ended_at?;
+            (at < frames).then_some((index, at))
+        })
     }
 
     /// After `frames` frames: time moves on, finished and failed sources leave, waits that
@@ -520,6 +559,11 @@ impl Stage {
         self.lives
             .iter()
             .any(|live| live.source.id == id && live.state == State::Sounding)
+    }
+
+    /// Whether a source `id` is on stage, leaving ones too.
+    pub(crate) fn holds(&self, id: &str) -> bool {
+        self.lives.iter().any(|live| live.source.id == id)
     }
 
     /// Whether any source loops: voices sing.
