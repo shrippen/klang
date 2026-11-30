@@ -1,28 +1,27 @@
-//! Which songs are local or on their way, so each is downloaded once: voices are asked
-//! for several times a second, and a second download of the same song would write into
-//! the first one's file.
+//! Which songs the voices have local or on their way, so asking for voices four times a
+//! second does not start a download thread each time. That a song is downloaded only
+//! once is the library's job (`cache.rs`).
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-/// What to do for a song that should play.
+/// What a file that would not play means.
 #[derive(Debug, PartialEq)]
-pub(crate) enum Ask {
-    /// It is local: play it.
-    Local(PathBuf),
-    /// Another download brings it: wait for that one.
-    OnItsWay,
-    /// Fetch it now (it counts as on its way).
-    Fetch,
-    /// It could not be decoded before: leave it out.
-    Spoiled,
+pub(crate) enum Unplayable {
+    /// First time: likely trimmed away or cut short; it is fetched again.
+    Again,
+    /// Fresh from the server and still unplayable: broken; the voices leave it out.
+    Broken,
 }
 
 #[derive(Default)]
 pub(crate) struct Fetches {
     local: HashMap<String, PathBuf>,
     running: HashSet<String>,
-    spoiled: HashSet<String>,
+    /// Songs fetched again once because their file would not play.
+    retried: HashSet<String>,
+    /// Songs whose fresh file would not play either.
+    broken: HashSet<String>,
 }
 
 impl Fetches {
@@ -32,7 +31,10 @@ impl Fetches {
 
     /// Whether `id` should be fetched now; if so it counts as on its way.
     pub(crate) fn claim(&mut self, id: &str) -> bool {
-        self.ask(id) == Ask::Fetch
+        if self.local.contains_key(id) || self.broken.contains(id) {
+            return false;
+        }
+        self.running.insert(id.to_string())
     }
 
     pub(crate) fn arrived(&mut self, id: String, path: PathBuf) {
@@ -40,25 +42,14 @@ impl Fetches {
         self.local.insert(id, path);
     }
 
-    /// One place to ask before playing a song, so no path downloads it twice.
-    pub(crate) fn ask(&mut self, id: &str) -> Ask {
-        if self.spoiled.contains(id) {
-            return Ask::Spoiled;
-        }
-        if let Some(path) = self.local.get(id) {
-            return Ask::Local(path.clone());
-        }
-        match self.running.insert(id.to_string()) {
-            true => Ask::Fetch,
-            false => Ask::OnItsWay,
-        }
-    }
-
-    /// The song's file could not be decoded: forget it, leave it out from now on. True the
-    /// first time, so it is reported once.
-    pub(crate) fn spoil(&mut self, id: &str) -> bool {
+    /// The song's file would not play.
+    pub(crate) fn unplayable(&mut self, id: &str) -> Unplayable {
         self.local.remove(id);
-        self.spoiled.insert(id.to_string())
+        if self.retried.insert(id.to_string()) {
+            return Unplayable::Again;
+        }
+        self.broken.insert(id.to_string());
+        Unplayable::Broken
     }
 
     /// A download that failed may be tried again.
@@ -90,24 +81,18 @@ mod tests {
     }
 
     #[test]
-    fn asking_twice_never_fetches_twice() {
-        let mut fetches = Fetches::default();
-        assert_eq!(fetches.ask("a"), Ask::Fetch);
-        assert_eq!(fetches.ask("a"), Ask::OnItsWay);
-        assert!(!fetches.claim("a"), "the voices would fetch it again");
-
-        fetches.arrived("a".into(), PathBuf::from("a.flac"));
-        assert_eq!(fetches.ask("a"), Ask::Local(PathBuf::from("a.flac")));
-    }
-
-    #[test]
-    fn a_spoiled_song_is_reported_once_and_left_out() {
+    fn an_unplayable_song_is_fetched_again_once_then_left_out() {
         let mut fetches = Fetches::default();
         fetches.arrived("a".into(), PathBuf::from("a.flac"));
-        assert!(fetches.spoil("a"));
-        assert!(!fetches.spoil("a"), "reported again");
-        assert_eq!(fetches.ask("a"), Ask::Spoiled);
-        assert!(!fetches.claim("a"));
+        assert_eq!(fetches.unplayable("a"), Unplayable::Again);
         assert_eq!(fetches.path("a"), None);
+        assert!(fetches.claim("a"), "a song that may be fine is locked");
+
+        fetches.arrived("a".into(), PathBuf::from("a.flac"));
+        assert_eq!(fetches.unplayable("a"), Unplayable::Broken);
+        assert!(
+            !fetches.claim("a"),
+            "a broken song is fetched again and again"
+        );
     }
 }

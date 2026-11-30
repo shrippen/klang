@@ -19,7 +19,7 @@ use klang_engine::{Engine, Event as EngineEvent, Track, Transition};
 use klang_navidrome::{Scrobble, Song};
 
 use crate::chooser::{Chooser, Context, Shuffle};
-use crate::fetches::{Ask, Fetches};
+use crate::fetches::{Fetches, Unplayable};
 use crate::history::{self, Listen};
 use crate::library::Library;
 use crate::mixer::{Made, Mixer};
@@ -102,8 +102,6 @@ struct Worker {
     heard: HashMap<String, f64>,
     /// Songs local or on their way, for the voices.
     fetches: Fetches,
-    /// A song to play once the download already on its way brings it.
-    waiting: Option<(Song, Start, u64)>,
     /// The voices asked for last, with their fade.
     voices: Option<(Vec<crate::Voice>, f32)>,
 }
@@ -123,7 +121,6 @@ pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
         history: Vec::new(),
         heard: HashMap::new(),
         fetches: Fetches::default(),
-        waiting: None,
         voices: None,
     };
     std::thread::Builder::new()
@@ -260,20 +257,6 @@ impl Worker {
         self.generation += 1;
         self.next = None;
         self.parts.engine.unqueue();
-
-        // One download per song, whoever asks first (the voices may have started it).
-        match self.fetches.ask(&song.id) {
-            Ask::Local(path) => return self.begin(Local { song, path }, how),
-            Ask::OnItsWay => {
-                self.waiting = Some((song, how, self.generation));
-                return;
-            }
-            Ask::Spoiled => {
-                let why = "the file could not be played before".to_string();
-                return self.emit(Event::Failed { song, why });
-            }
-            Ask::Fetch => {}
-        }
 
         let (generation, library, jobs) = (
             self.generation,
@@ -415,15 +398,7 @@ impl Worker {
                 }
             }
             EngineEvent::Ended { id } => self.ended(&id),
-            EngineEvent::Failed { id, why } => {
-                // Reported once; the voices leave it out from now on.
-                if !self.fetches.spoil(&id) {
-                    return;
-                }
-                if let Some(song) = self.find(&id).cloned() {
-                    self.emit(Event::Failed { song, why });
-                }
-            }
+            EngineEvent::Failed { id, why } => self.unplayable(id, why),
             EngineEvent::Idle => {
                 self.current = None;
                 self.emit(Event::Idle);
@@ -450,14 +425,39 @@ impl Worker {
             .find(|song| song.id == id)
     }
 
-    /// A song `fetch_now` waited for arrived: play it if it is still wanted.
-    fn start_waiting(&mut self, id: &str, path: std::path::PathBuf) {
-        let wanted = matches!(&self.waiting, Some((song, _, generation)) if song.id == id && *generation == self.generation);
-        if !wanted {
+    /// Drops the song's file and downloads it anew, in one step off this thread (forgetting
+    /// waits for a running download), so nothing picks up the file in between.
+    fn fetch_again(&mut self, id: &str) {
+        let library = self.parts.library.clone();
+        let Some(song) = self.find(id).cloned() else {
+            let id = id.to_string();
+            std::thread::spawn(move || library.forget(&id));
+            return;
+        };
+        self.fetches.claim(id);
+        let jobs = self.jobs.0.clone();
+        std::thread::spawn(move || {
+            library.forget(&song.id);
+            let job = match library.fetch(&song) {
+                Ok(path) => Job::Local { song, path },
+                Err(why) => Job::Failed {
+                    song,
+                    why: why.to_string(),
+                },
+            };
+            let _ = jobs.send(job);
+        });
+    }
+
+    /// A file would not play. The first time it is dropped and fetched again quietly (it
+    /// may have been trimmed away); fresh and still unplayable, it is reported.
+    fn unplayable(&mut self, id: String, why: String) {
+        if self.fetches.unplayable(&id) == Unplayable::Again {
+            self.fetch_again(&id);
             return;
         }
-        if let Some((song, how, _)) = self.waiting.take() {
-            self.begin(Local { song, path }, how);
+        if let Some(song) = self.find(&id).cloned() {
+            self.emit(Event::Failed { song, why });
         }
     }
 
@@ -553,7 +553,6 @@ impl Worker {
             Job::Local { song, path } => {
                 self.fetches.arrived(song.id.clone(), path.clone());
                 self.try_sing();
-                self.start_waiting(&song.id, path);
             }
             Job::Next {
                 generation,

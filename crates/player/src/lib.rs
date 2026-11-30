@@ -8,6 +8,7 @@
 //!     └──events, status, levels──────┘  └─ Haptik (buttplug.io)
 //! ```
 
+mod cache;
 pub mod catalog;
 mod chooser;
 pub mod connect;

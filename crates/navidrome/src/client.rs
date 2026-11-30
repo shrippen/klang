@@ -260,14 +260,17 @@ fn is_document(content_type: &str) -> bool {
         .any(|kind| content_type.contains(kind))
 }
 
-/// `.name.part` beside `to`, on the same file system so the rename is atomic.
+/// `.name.<process>-<n>.part` beside `to`, on the same file system so the rename is
+/// atomic, and its own for every download so two never write into one file.
 fn part_path(to: &Path) -> Result<std::path::PathBuf, Error> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let name = to
         .file_name()
         .ok_or_else(|| Error::Io("no file name".to_string()))?;
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut part = std::ffi::OsString::from(".");
     part.push(name);
-    part.push(".part");
+    part.push(format!(".{}-{n}.part", std::process::id()));
 
     Ok(to.with_file_name(part))
 }
@@ -278,4 +281,22 @@ fn save(body: &mut dyn Read, part: &Path) -> Result<(), Error> {
     file.flush()?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod part_tests {
+    use super::*;
+
+    #[test]
+    fn two_downloads_of_one_file_write_apart() {
+        // Two writers in one `.part` would truncate each other's bytes.
+        let to = Path::new("/cache/a.flac");
+        let (one, two) = (part_path(to).unwrap(), part_path(to).unwrap());
+        assert_ne!(one, two);
+        assert_eq!(
+            one.parent(),
+            to.parent(),
+            "the rename must stay on one file system"
+        );
+    }
 }
