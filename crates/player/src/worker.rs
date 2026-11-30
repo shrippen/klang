@@ -435,10 +435,9 @@ impl Worker {
             return;
         };
         self.fetches.claim(id);
-        let voice = self
-            .voices
-            .iter()
-            .any(|(voices, _)| voices.iter().any(|v| v.song.id == id));
+        // While voices sing, a refetched song only ever comes back as a voice: a play job
+        // would cut the choir (a voices call may have dropped it a moment ago).
+        let voice = self.voices.is_some();
         let (jobs, generation) = (self.jobs.0.clone(), self.generation);
         std::thread::spawn(move || {
             library.forget(&song.id);

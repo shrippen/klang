@@ -43,7 +43,7 @@ impl AudioCache {
         let path = self.dir.join(format!("{key}.{suffix}"));
         let flight = self.flight(key);
         let found = self.get_in_flight(&flight, &path, make);
-        self.land(key, &flight);
+        self.land(key, flight);
         found
     }
 
@@ -73,7 +73,7 @@ impl AudioCache {
     pub(crate) fn forget(&self, key: &str) {
         let flight = self.flight(key);
         self.forget_in_flight(&flight, key);
-        self.land(key, &flight);
+        self.land(key, flight);
     }
 
     /// `forget` while holding the song's flight.
@@ -119,13 +119,15 @@ impl AudioCache {
     }
 
     /// Drops the song's flight once nobody else holds it, so the map does not grow with
-    /// every song of a long session.
-    fn land(&self, key: &str, flight: &Arc<Mutex<()>>) {
+    /// every song of a long session. Our own handle goes while the map is locked, so of
+    /// two callers finishing together the second sees it gone and removes the entry.
+    fn land(&self, key: &str, flight: Arc<Mutex<()>>) {
         let mut flights = self.flights.lock().unwrap_or_else(PoisonError::into_inner);
         // One reference in the map, one here: nobody else waits.
-        if Arc::strong_count(flight) == 2 {
+        if Arc::strong_count(&flight) == 2 {
             flights.remove(key);
         }
+        drop(flight);
     }
 
     fn flight(&self, key: &str) -> Arc<Mutex<()>> {
@@ -198,5 +200,20 @@ mod tests {
         cache.get("a", "flac", slow(&made, 10)).unwrap();
         let _ = std::fs::remove_dir_all(dir);
         assert_eq!(made.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn finished_songs_leave_no_lock_behind() {
+        let (dir, cache) = cache("land", u64::MAX);
+        let made = AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| cache.get("a", "flac", slow(&made, 10)).unwrap());
+            }
+        });
+        cache.forget("a");
+        let left = cache.flights.lock().unwrap().len();
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(left, 0);
     }
 }

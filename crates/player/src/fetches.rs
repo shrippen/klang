@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-/// A file that fails this soon after its fresh download is broken; later it was likely
+/// A file that fails this soon after its fresh download arrived is broken; later it was likely
 /// trimmed away again.
 const FRESH: Duration = Duration::from_secs(120);
 
@@ -43,7 +43,15 @@ impl Fetches {
     }
 
     pub(crate) fn arrived(&mut self, id: String, path: PathBuf) {
+        self.arrived_at(id, path, Instant::now());
+    }
+
+    /// As `arrived`, at `now`. A song fetched again after a failure is fresh from here.
+    pub(crate) fn arrived_at(&mut self, id: String, path: PathBuf, now: Instant) {
         self.running.remove(&id);
+        if let Some(at) = self.retried.get_mut(&id) {
+            *at = now;
+        }
         self.local.insert(id, path);
     }
 
@@ -120,5 +128,20 @@ mod tests {
         let later = start + Duration::from_secs(3600);
         assert_eq!(fetches.unplayable("a", later), Unplayable::Again);
         assert!(fetches.claim("a"));
+    }
+
+    #[test]
+    fn a_slow_fresh_download_still_counts_as_fresh() {
+        // The two minutes run from the fresh file's arrival, not from the first failure.
+        let mut fetches = Fetches::default();
+        let start = Instant::now();
+        assert_eq!(fetches.unplayable("a", start), Unplayable::Again);
+        let arrived = start + Duration::from_secs(600);
+        fetches.arrived_at("a".into(), PathBuf::from("a.flac"), arrived);
+        assert_eq!(
+            fetches.unplayable("a", arrived + Duration::from_secs(1)),
+            Unplayable::Broken,
+            "a broken file is fetched again and again"
+        );
     }
 }
