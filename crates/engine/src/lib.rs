@@ -225,16 +225,14 @@ impl Engine {
     }
 
     /// Renders at least `frames` frames (whole blocks of 512) of an offline engine,
-    /// interleaved in its layout, after the commands sent so far. An engine playing to a
-    /// device renders by itself and returns nothing here.
-    pub fn render(&self, frames: usize) -> Vec<f32> {
+    /// interleaved in its layout, after the commands sent so far. `None` for an engine
+    /// playing to a device: it renders by itself.
+    pub fn render(&self, frames: usize) -> Option<Vec<f32>> {
         let Drive::Offline(offline) = &self.drive else {
-            return Vec::new();
+            return None;
         };
-        offline
-            .lock()
-            .map(|mut offline| offline.render(frames))
-            .unwrap_or_default()
+        let mut offline = offline.lock().ok()?;
+        Some(offline.render(frames))
     }
 
     /// Plays `track` now; whatever played stops.

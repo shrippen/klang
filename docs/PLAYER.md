@@ -18,8 +18,8 @@ A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
 | `pause()`, `resume()`, `stop()`, `seek(s)` | As named. `ModePage` already has pause/play and volume. |
 | `setSetting(key, value)` | One setting (`output.volume`, `mix.mode`, …), saved. `value` is JSON text: `JSON.stringify(0.8)`, `JSON.stringify("smart")`. |
 
-Ids must be songs the app knows (from the catalog, shelf, search). Unknown ids are left
-out without a word: `play` and `playList` with none left stop the music, `fadeTo` does
+An id the app has not seen yet is looked up in the library first (blocking). Ids the
+library does not know are left out without a word: `play` and `playList` with none left stop the music, `fadeTo` does
 nothing.
 
 Between songs the player mixes by itself: gapless, crossfade, or a beat-matched smart mix
@@ -31,7 +31,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 
 | Property | Content |
 |---|---|
-| `status` (JSON) | `{song, next: {song, made}, position, length, paused, mixing, layout, voices: [{id, level}], haptik, devices}`. `song` null when idle; `length` null when unknown; `mixing` 0..1 during a mix, else null. `{}` until the player is open (`ready`). `made.by`: gapless, crossfade (`why`), server, here. |
+| `status` (JSON) | `{song, next: {song, made}, position, length, paused, mixing, layout, voices: [{id, level}], haptik, devices}`. `song` null when idle; `next` null until the next song is chosen; `haptik` null without Intiface; `length` null when unknown; `mixing` 0..1 during a mix, else null. `{}` until the player is open (`ready`). `made.by`: gapless, crossfade (`why`), server, here. |
 | `level`, `low`, `mid`, `high` | Loudness 0..~1 as it reaches the ear (device latency compensated). |
 | `beats` | +1 on every beat heard. |
 | `spectrum` (JSON) | 32 values 0..1, 30 Hz–16 kHz. |
