@@ -11,11 +11,16 @@
 //!   Engine ◀──events, levels, status──┘
 //! ```
 //! Only the render thread touches decks and DSP; the cpal callback only copies samples.
+//! [`Engine::offline`] runs the same mixer without device, clock or threads, for tests.
 
+#[cfg(test)]
+mod behaviour;
 mod choir;
 mod deck;
 mod decode;
 mod excerpt;
+mod mix;
+mod offline;
 mod output;
 mod pace;
 mod render;
@@ -155,7 +160,15 @@ pub struct Engine {
     events: Receiver<Event>,
     levels: Receiver<Levels>,
     status: Arc<Mutex<Status>>,
-    render: Option<JoinHandle<()>>,
+    drive: Drive,
+}
+
+/// What turns commands into sound.
+enum Drive {
+    /// The render thread, into the output device in real time.
+    Thread(Option<JoinHandle<()>>),
+    /// Nothing until [`Engine::render`] asks.
+    Offline(Box<Mutex<offline::Offline>>),
 }
 
 impl Engine {
@@ -179,8 +192,47 @@ impl Engine {
             events,
             levels,
             status,
-            render: Some(render),
+            drive: Drive::Thread(Some(render)),
         })
+    }
+
+    /// An engine without a device at `rate`: it renders only when [`Engine::render`] asks,
+    /// decoding as it goes, the same on every run. For tests and rendering to a file;
+    /// `config.device` is not used.
+    pub fn offline(config: Config, rate: u32) -> Engine {
+        let (commands, command_rx) = crossbeam_channel::unbounded();
+        let (event_tx, events) = crossbeam_channel::unbounded();
+        let (level_tx, levels) = crossbeam_channel::bounded(LEVELS_KEPT);
+        let status = Arc::new(Mutex::new(Status::default()));
+
+        let opener = deck::Opener {
+            rate,
+            decoding: deck::Decoding::Inline,
+        };
+        let offline = offline::Offline {
+            mixer: mix::Mixer::new(opener, config.layout, &config, event_tx),
+            commands: command_rx,
+            levels: level_tx,
+            status: status.clone(),
+        };
+        Engine {
+            commands,
+            events,
+            levels,
+            status,
+            drive: Drive::Offline(Box::new(Mutex::new(offline))),
+        }
+    }
+
+    /// Renders at least `frames` frames (whole blocks of 512) of an offline engine,
+    /// interleaved in its layout, after the commands sent so far. `None` for an engine
+    /// playing to a device: it renders by itself.
+    pub fn render(&self, frames: usize) -> Option<Vec<f32>> {
+        let Drive::Offline(offline) = &self.drive else {
+            return None;
+        };
+        let mut offline = offline.lock().ok()?;
+        Some(offline.render(frames))
     }
 
     /// Plays `track` now; whatever played stops.
@@ -255,7 +307,9 @@ impl Engine {
 impl Drop for Engine {
     fn drop(&mut self) {
         self.send(Command::Quit);
-        if let Some(render) = self.render.take() {
+        if let Drive::Thread(render) = &mut self.drive
+            && let Some(render) = render.take()
+        {
             let _ = render.join();
         }
     }

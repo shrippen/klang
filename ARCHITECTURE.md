@@ -90,8 +90,6 @@ changes the engine's render path and the player's worker together.
 - The engine has two decks and a choir of at most six voices, driven by commands (play,
   queue, voices); a source is named by its track id. No scene, automation or effects
   strip (step 3), no decode pool or virtual voices (step 5).
-- Render thread and device are one (`engine/src/render.rs` opens the output and paces
-  itself); there is no `Engine::offline` and the render path has no test (step 1, #7).
 - No place, no spatial bus, no panner (step 6); no audionimbus (step 7).
 - The player is one worker thread (`player/src/worker.rs`) that decides, reads the clock
   and starts a thread per job without limit (step 2: clock and job pool; step 4: core; #7).
@@ -106,4 +104,4 @@ changes the engine's render path and the player's worker together.
 - Transition planning is written twice in `player/src/mixer.rs`, "head/tail" is two enums
   (engine, smartmix), the output config is built twice (#4; goes with steps 3 and 4).
 - smartmix and haptik are copies from the kopuz repos; only `kopuz-beat` is shared (#8).
-- Playback is tested only in real time on a silent device (`tests/scenes.rs`) (steps 1, 4).
+- The player is tested only in real time on a silent device (`tests/scenes.rs`) (steps 2, 4).
