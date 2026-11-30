@@ -180,3 +180,48 @@ fn a_source_heard_again_is_where_its_time_says() {
         "at {position} s, its time says {expected} s"
     );
 }
+
+#[test]
+fn a_source_heard_again_glides_in_from_where_it_was() {
+    let dir = dir("stageglidein");
+    let mut stage = pool_stage();
+    let source = Source {
+        gain: 1e-5,
+        ..Source::new("a", tone_track(&dir, 6))
+    };
+    stage.set(Scene {
+        sources: vec![source.clone()],
+        glide_s: 0.0,
+    });
+    for _ in 0..10 {
+        play(&mut stage, 0.05);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    stage.set(Scene {
+        sources: vec![Source {
+            gain: 1.0,
+            ..source
+        }],
+        glide_s: 0.5,
+    });
+
+    // As fast as it goes, so catching up takes many blocks; then the first sound heard.
+    const BLOCK: usize = 512;
+    let (mut out, mut scratch) = (vec![0.0; BLOCK * 2], vec![0.0; BLOCK * 2]);
+    let mut first = None;
+    for _ in 0..400 {
+        out.fill(0.0);
+        stage.begin_due();
+        stage.fill(&mut out, &mut scratch);
+        stage.advance(BLOCK);
+        first = out.iter().copied().find(|sample| *sample != 0.0);
+        if first.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_micros(200));
+    }
+    let _ = std::fs::remove_dir_all(dir);
+
+    let first = first.expect("never heard");
+    assert!(first.abs() < 0.005, "it set in at {first}");
+}

@@ -23,6 +23,11 @@ const IDLE: Duration = Duration::from_millis(5);
 
 static POOL: OnceLock<Sender<Feed>> = OnceLock::new();
 
+/// Starts the pool, so its threads do not start on the render thread with the first deck.
+pub(crate) fn warm() {
+    POOL.get_or_init(start);
+}
+
 /// Hands `feed` to the pool; the pool starts with the first feed.
 pub(crate) fn submit(feed: Feed) {
     let pool = POOL.get_or_init(start);

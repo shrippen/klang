@@ -38,6 +38,8 @@ pub(crate) struct Wires {
 pub(crate) fn spawn(config: Config, wires: Wires) -> Result<JoinHandle<()>, Error> {
     let (ready_tx, ready) = crossbeam_channel::bounded(1);
 
+    // The decode pool's threads start here, not on the render thread with the first deck.
+    crate::decoders::warm();
     let thread = std::thread::Builder::new()
         .name("klang-render".into())
         .spawn(move || {

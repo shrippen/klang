@@ -237,8 +237,11 @@ impl Live {
             return read;
         }
 
-        let left = deck.length().map(|length| length - deck.position());
-        if self.next.is_none() && left.is_some_and(|left| left < LOOP_AHEAD_S) {
+        let left = deck
+            .length()
+            .or(self.length_s)
+            .map(|length| length - deck.position());
+        if self.next.is_none() && opens_next(left) {
             self.next = Some(deck_at(&self.source, opener, 0.0));
         }
         if read * 2 == scratch.len() || !deck.drained() {
@@ -268,7 +271,8 @@ impl Live {
         }
     }
 
-    /// Virtual: time moves on as if heard, the level glides, a loop wraps.
+    /// Virtual: time moves on as if heard, the level glides down, a loop wraps. Rising to
+    /// be heard (a deck on its way or catching up) the level holds: it glides once heard.
     fn pass(&mut self, frames: usize, speed: f64, rate: u32) {
         self.at_s += frames as f64 * speed / f64::from(rate);
         if self.source.ending == Ending::Loop
@@ -276,9 +280,18 @@ impl Live {
         {
             self.at_s %= length;
         }
+        if self.catching_up || self.target() >= AUDIBLE {
+            return;
+        }
         let keep = (1.0 - self.glide).powi(frames as i32);
         self.now = self.target() + (self.now - self.target()) * keep;
     }
+}
+
+/// Whether a loop opens its next round now, `left` seconds before its end: soon enough
+/// that the pool has frames at the seam, and at once when its length is unknown.
+fn opens_next(left: Option<f64>) -> bool {
+    left.is_none_or(|left| left < LOOP_AHEAD_S)
 }
 
 /// A deck for `source` from `seconds`: endless for a loop, so its rounds join.
@@ -306,5 +319,17 @@ fn filter(live: &mut Live, clock: u64, rate: u32, samples: &mut [f32]) {
         let t = clock.saturating_sub(start) as f64 / f64::from(rate);
         filter.set(&side_at(ramp, t));
         filter.process(samples);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_loop_of_unknown_length_opens_its_next_round_at_once() {
+        assert!(opens_next(None));
+        assert!(opens_next(Some(LOOP_AHEAD_S / 2.0)));
+        assert!(!opens_next(Some(LOOP_AHEAD_S * 2.0)));
     }
 }
