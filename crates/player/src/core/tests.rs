@@ -568,3 +568,70 @@ fn voices_singing_on_after_the_list_ran_dry_are_not_idle() {
     let effects = run.step(Input::NothingMore { ask });
     assert!(emitted(&effects).is_empty(), "{effects:?}");
 }
+
+#[test]
+fn a_started_song_still_on_its_way_plays_when_the_old_one_ends() {
+    let mut run = Run::new();
+    run.playing("a");
+    let a = run.id_of("a");
+    run.step(Input::Start {
+        song: song("x"),
+        how: Start::Cut,
+    });
+    run.engine(EngineEvent::Ended { id: a });
+    run.local("x");
+    assert_eq!(run.ids().len(), 1);
+    assert_eq!(run.scene.as_ref().unwrap().sources[0].track.id, "x");
+
+    // A late pick of the chooser does not cut it away.
+    let x = run.id_of("x");
+    run.engine(EngineEvent::Started { id: x.clone() });
+    if let Some(&ask) = run.asks.last() {
+        run.step(Input::Picked {
+            ask,
+            song: song("y"),
+            path: path("y"),
+            transition: Transition::Gapless,
+            made: Made::Here,
+        });
+    }
+    assert_eq!(run.ids()[0], x, "x was cut away");
+}
+
+#[test]
+fn a_pick_that_cannot_be_fetched_is_asked_again_while_nothing_plays() {
+    let mut run = Run::new();
+    run.playing("a");
+    let a = run.id_of("a");
+    run.engine(EngineEvent::Ended { id: a });
+    let asked = run.asks.len();
+
+    let ask = *run.asks.last().unwrap();
+    let effects = run.step(Input::PickFailed {
+        ask,
+        song: song("b"),
+        why: "gone".into(),
+    });
+    assert!(!emitted(&effects).contains(&&Event::Idle), "{effects:?}");
+    assert_eq!(run.asks.len(), asked + 1, "not asked again");
+}
+
+#[test]
+fn the_outgoing_song_failing_mid_mix_keeps_the_incoming_one() {
+    let mut run = Run::new();
+    run.playing("a");
+    let a = run.id_of("a");
+    run.picked("b", Transition::Crossfade(4.0));
+    let b = run.id_of("b");
+    run.engine(EngineEvent::Started { id: b.clone() });
+
+    let effects = run.engine(EngineEvent::Failed {
+        id: a,
+        why: "cut short".into(),
+    });
+    assert_eq!(run.ids(), [b], "b left with a");
+    assert!(
+        fetched(&effects).is_empty(),
+        "a fetched though nobody wants it"
+    );
+}

@@ -20,21 +20,25 @@ use klang_dsp::Plan;
 use klang_engine::{Ending, Event as EngineEvent, Ramp, Scene, Side, Source, Track, Transition};
 use klang_navidrome::{Scrobble, Song};
 
-use crate::fetches::{Fetches, Unplayable};
+use crate::fetches::Fetches;
 use crate::mixer::Made;
 use crate::settings::Loudness;
 use crate::{Event, Start, Voice};
 
+mod engine;
 mod next;
 mod voices;
 
-use next::{follow, settle, waiting, waits_on};
+use next::{follow, settle, waiting};
 
 /// A plan must start at least this far ahead of the lead's position to be taken.
 const PLAN_MARGIN_S: f64 = 2.0;
 /// A song counts as played after this much of it (Last.fm's rule: half, or 4 minutes).
 const PLAYED_SHARE: f64 = 0.5;
 const PLAYED_MAX_S: f64 = 240.0;
+/// Picks in a row that could not be fetched before the player gives up asking while
+/// nothing plays (the server may be gone).
+const PICK_TRIES: u32 = 3;
 /// A single song after the voices, gapless, still fades this long: the voices do not end.
 const GAPLESS_FADE_S: f64 = 0.05;
 
@@ -175,6 +179,8 @@ pub(crate) struct Core {
     loudest: Option<String>,
     takes: u64,
     asks: u64,
+    /// Picks that could not be fetched since the last one that could.
+    failed_picks: u32,
     effects: Vec<Effect>,
 }
 
@@ -197,6 +203,7 @@ impl Core {
             loudest: None,
             takes: 0,
             asks: 0,
+            failed_picks: 0,
             effects: Vec::new(),
         }
     }
@@ -235,11 +242,7 @@ impl Core {
                     now,
                 );
             }
-            Input::PickFailed { ask, song, why } => {
-                // Reported; what follows is asked again when the lead ends.
-                self.emit(Event::Failed { song, why });
-                self.nothing_more(ask);
-            }
+            Input::PickFailed { ask, song, why } => self.pick_failed(ask, song, why),
             Input::NothingMore { ask } => self.nothing_more(ask),
             Input::Position { id, seconds } => self.position(id, seconds),
         }
@@ -418,6 +421,12 @@ impl Core {
     /// The song failed or ran out without a successor in place: what follows comes now.
     fn move_on(&mut self) {
         self.lead = None;
+        // The song the person started is on its way: it comes, not the chooser's.
+        if let Want::Single(song) = &self.want
+            && self.fetches.pending(&song.id)
+        {
+            return;
+        }
         match self.pick {
             Pick::Ready(_) => self.take_next(),
             Pick::Asking(_) => self.skip = true,
@@ -457,6 +466,7 @@ impl Core {
             return;
         }
         self.settle(&mut next);
+        self.failed_picks = 0;
         next.id = match &self.pick {
             Pick::Ready(ready) => ready.id.clone(),
             _ => self.name(&next.song),
@@ -470,6 +480,18 @@ impl Core {
         if self.lead.as_ref().is_some_and(|lead| lead.sounding) {
             self.queue_next();
         }
+    }
+
+    /// The chooser's pick could not be fetched: reported. While nothing plays another
+    /// is asked for, a few times; otherwise when the lead ends.
+    fn pick_failed(&mut self, ask: u64, song: Song, why: String) {
+        self.emit(Event::Failed { song, why });
+        let asked = matches!(self.pick, Pick::Asking(asked) if asked == ask);
+        if asked && self.lead.is_none() && self.failed_picks < PICK_TRIES {
+            self.failed_picks += 1;
+            return self.ask();
+        }
+        self.nothing_more(ask);
     }
 
     fn nothing_more(&mut self, ask: u64) {
@@ -558,145 +580,6 @@ impl Core {
             self.dirty = true;
         }
         self.pick = Pick::None;
-    }
-
-    // ── the engine ───────────────────────────────────────────────────────────────────
-
-    fn engine(&mut self, event: EngineEvent, now: Instant) {
-        match event {
-            EngineEvent::Started { id } => self.started(&id),
-            EngineEvent::Mixing { from, to } => {
-                if let (Some(from), Some(to)) = (self.song(&from), self.song(&to)) {
-                    self.emit(Event::Mixing { from, to });
-                }
-            }
-            EngineEvent::Ended { id } => self.ended(&id),
-            EngineEvent::Failed { id, why } => self.failed(&id, why, now),
-            EngineEvent::Idle => {
-                if self.done() {
-                    self.emit(Event::Idle);
-                }
-            }
-            EngineEvent::DeviceLost { why } => {
-                self.emit(Event::Trouble(format!("audio device: {why}")));
-            }
-        }
-    }
-
-    fn started(&mut self, id: &str) {
-        let promoted = matches!(&self.pick, Pick::Ready(next) if next.id == id);
-        if promoted && let Pick::Ready(next) = std::mem::replace(&mut self.pick, Pick::None) {
-            if let Some(old) = self.lead.take() {
-                self.history.push(old.song);
-            }
-            self.want = Want::Single(next.song.clone());
-            self.lead = Some(Lead {
-                id: next.id,
-                song: next.song,
-                path: next.path,
-                sounding: false,
-            });
-        }
-        let Some(lead) = self.lead.as_mut().filter(|lead| lead.id == id) else {
-            return;
-        };
-        lead.sounding = true;
-        let song = lead.song.clone();
-        self.effects
-            .push(Effect::Scrobble(song.clone(), Scrobble::NowPlaying));
-        self.emit(Event::Playing(song));
-        match self.pick {
-            // Kept while the song was fetched again: it follows as before.
-            Pick::Ready(_) => self.queue_next(),
-            Pick::Asking(_) => {}
-            Pick::None => self.ask(),
-        }
-    }
-
-    fn ended(&mut self, id: &str) {
-        // The mix it led out of is over: the song that came in plays on as it is. A song
-        // waiting next keeps the curve it will come in along.
-        let mix = self
-            .scene
-            .iter()
-            .find(|source| source.id == id)
-            .and_then(|source| source.ramps.iter().find(|ramp| ramp.side == Side::Outgoing))
-            .map(|ramp| ramp.clock.clone());
-        self.scene.retain(|source| source.id != id);
-        if let Some(clock) = mix {
-            for source in &mut self.scene {
-                source
-                    .ramps
-                    .retain(|ramp| ramp.side != Side::Incoming || ramp.clock != clock);
-            }
-        }
-        if let Some(song) = self.song(id) {
-            self.listen(id, song);
-        }
-        // What follows is in place and begins on its own (gapless: right after this).
-        let queued = matches!(&self.pick, Pick::Ready(next)
-            if self.scene.iter().any(|source| source.id == next.id));
-        if self.lead.as_ref().is_some_and(|lead| lead.id == id) && !queued {
-            self.move_on();
-        }
-    }
-
-    /// A source that would not play. The first time its file is fetched again (the
-    /// source comes back with it); fresh and still unplayable the song is reported, and
-    /// a lead makes way for what follows.
-    fn failed(&mut self, id: &str, why: String, now: Instant) {
-        let Some(song) = self.song(id) else {
-            return;
-        };
-        // The engine dropped it, and whatever waited for it.
-        self.scene
-            .retain(|source| source.id != id && !waits_on(source, id));
-        self.dirty = true;
-        let lead = self.lead.as_ref().is_some_and(|lead| lead.id == id);
-        if lead {
-            self.lead = None;
-        }
-        match self.fetches.unplayable(&song.id, now) {
-            Unplayable::Again => self.effects.push(Effect::Refetch(song)),
-            Unplayable::Pending => {}
-            Unplayable::Broken => {
-                self.emit(Event::Failed { song, why });
-                if lead {
-                    self.move_on();
-                }
-            }
-        }
-    }
-
-    /// Nothing more is coming: no lead, no song on its way, nothing being chosen.
-    fn done(&self) -> bool {
-        let fetching = match &self.want {
-            Want::Single(song) => self.fetches.pending(&song.id),
-            _ => false,
-        };
-        let voices = self
-            .scene
-            .iter()
-            .any(|source| source.ending == Ending::Loop);
-        self.lead.is_none() && !fetching && !voices && !matches!(self.pick, Pick::Asking(_))
-    }
-
-    fn position(&mut self, id: String, seconds: f64) {
-        if !self.names.contains_key(&id) {
-            return;
-        }
-        let heard = self.heard.entry(id).or_insert(0.0);
-        *heard = heard.max(seconds);
-    }
-
-    fn listen(&mut self, id: &str, song: Song) {
-        let heard = self.heard.remove(id).unwrap_or(0.0);
-        let length = f64::from(song.duration_s);
-        if heard >= (length * PLAYED_SHARE).min(PLAYED_MAX_S) {
-            self.effects
-                .push(Effect::Scrobble(song.clone(), Scrobble::Played));
-        }
-        self.effects.push(Effect::Listen(song, heard));
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────────────

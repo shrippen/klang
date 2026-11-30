@@ -1,0 +1,167 @@
+//! What the engine reports: a source began, ended, failed, or nothing sounds any more.
+
+use std::time::Instant;
+
+use klang_engine::{Ending, Event as EngineEvent, Side};
+use klang_navidrome::{Scrobble, Song};
+
+use super::next::waits_on;
+use super::{Core, Effect, Lead, PLAYED_MAX_S, PLAYED_SHARE, Pick, Want};
+use crate::Event;
+use crate::fetches::Unplayable;
+
+impl Core {
+    pub(super) fn engine(&mut self, event: EngineEvent, now: Instant) {
+        match event {
+            EngineEvent::Started { id } => self.started(&id),
+            EngineEvent::Mixing { from, to } => {
+                if let (Some(from), Some(to)) = (self.song(&from), self.song(&to)) {
+                    self.emit(Event::Mixing { from, to });
+                }
+            }
+            EngineEvent::Ended { id } => self.ended(&id),
+            EngineEvent::Failed { id, why } => self.failed(&id, why, now),
+            EngineEvent::Idle => {
+                if self.done() {
+                    self.emit(Event::Idle);
+                }
+            }
+            EngineEvent::DeviceLost { why } => {
+                self.emit(Event::Trouble(format!("audio device: {why}")));
+            }
+        }
+    }
+
+    fn started(&mut self, id: &str) {
+        let promoted = matches!(&self.pick, Pick::Ready(next) if next.id == id);
+        if promoted && let Pick::Ready(next) = std::mem::replace(&mut self.pick, Pick::None) {
+            if let Some(old) = self.lead.take() {
+                self.history.push(old.song);
+            }
+            self.want = Want::Single(next.song.clone());
+            self.lead = Some(Lead {
+                id: next.id,
+                song: next.song,
+                path: next.path,
+                sounding: false,
+            });
+        }
+        let Some(lead) = self.lead.as_mut().filter(|lead| lead.id == id) else {
+            return;
+        };
+        lead.sounding = true;
+        let song = lead.song.clone();
+        self.effects
+            .push(Effect::Scrobble(song.clone(), Scrobble::NowPlaying));
+        self.emit(Event::Playing(song));
+        match self.pick {
+            // Kept while the song was fetched again: it follows as before.
+            Pick::Ready(_) => self.queue_next(),
+            Pick::Asking(_) => {}
+            Pick::None => self.ask(),
+        }
+    }
+
+    /// Source `id` left the engine. The mix it led out of is over: the song that came
+    /// in plays on as it is; a song waiting next keeps the curve it will come in along.
+    fn leave(&mut self, id: &str) {
+        let mix = self
+            .scene
+            .iter()
+            .find(|source| source.id == id)
+            .and_then(|source| source.ramps.iter().find(|ramp| ramp.side == Side::Outgoing))
+            .map(|ramp| ramp.clock.clone());
+        self.scene.retain(|source| source.id != id);
+        let Some(clock) = mix else {
+            return;
+        };
+        for source in &mut self.scene {
+            source
+                .ramps
+                .retain(|ramp| ramp.side != Side::Incoming || ramp.clock != clock);
+        }
+    }
+
+    fn ended(&mut self, id: &str) {
+        self.leave(id);
+        if let Some(song) = self.song(id) {
+            self.listen(id, song);
+        }
+        // What follows is in place and begins on its own (gapless: right after this).
+        let queued = matches!(&self.pick, Pick::Ready(next)
+            if self.scene.iter().any(|source| source.id == next.id));
+        if self.lead.as_ref().is_some_and(|lead| lead.id == id) && !queued {
+            self.move_on();
+        }
+    }
+
+    /// A source that would not play. The first time its file is fetched again (the
+    /// source comes back with it); fresh and still unplayable the song is reported, and
+    /// a lead makes way for what follows.
+    fn failed(&mut self, id: &str, why: String, now: Instant) {
+        let Some(song) = self.song(id) else {
+            return;
+        };
+        // The engine dropped it, and whatever waited for it but had not begun.
+        let sounding = self
+            .lead
+            .as_ref()
+            .filter(|lead| lead.sounding)
+            .map(|lead| lead.id.clone());
+        self.leave(id);
+        self.scene
+            .retain(|source| !waits_on(source, id) || Some(&source.id) == sounding.as_ref());
+        self.dirty = true;
+        let lead = self.lead.as_ref().is_some_and(|lead| lead.id == id);
+        if lead {
+            self.lead = None;
+        }
+        // A song on its way out that nobody wants any more is not fetched again.
+        let voice = matches!(&self.want, Want::Voices { voices, .. }
+            if voices.iter().any(|voice| voice.song.id == song.id));
+        if !lead && !voice {
+            return;
+        }
+        match self.fetches.unplayable(&song.id, now) {
+            Unplayable::Again => self.effects.push(Effect::Refetch(song)),
+            Unplayable::Pending => {}
+            Unplayable::Broken => {
+                self.emit(Event::Failed { song, why });
+                if lead {
+                    self.move_on();
+                }
+            }
+        }
+    }
+
+    /// Nothing more is coming: no lead, no song on its way, nothing being chosen.
+    pub(super) fn done(&self) -> bool {
+        let fetching = match &self.want {
+            Want::Single(song) => self.fetches.pending(&song.id),
+            _ => false,
+        };
+        let voices = self
+            .scene
+            .iter()
+            .any(|source| source.ending == Ending::Loop);
+        self.lead.is_none() && !fetching && !voices && !matches!(self.pick, Pick::Asking(_))
+    }
+
+    pub(super) fn position(&mut self, id: String, seconds: f64) {
+        if !self.names.contains_key(&id) {
+            return;
+        }
+        let heard = self.heard.entry(id).or_insert(0.0);
+        *heard = heard.max(seconds);
+    }
+
+    pub(super) fn listen(&mut self, id: &str, song: Song) {
+        let heard = self.heard.remove(id).unwrap_or(0.0);
+        let length = f64::from(song.duration_s);
+        if heard >= (length * PLAYED_SHARE).min(PLAYED_MAX_S) {
+            self.effects
+                .push(Effect::Scrobble(song.clone(), Scrobble::Played));
+        }
+        self.effects.push(Effect::Listen(song, heard));
+    }
+}
