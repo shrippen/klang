@@ -19,6 +19,9 @@ const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json"
 /// Long enough for a download (a demo render), a deck to open and a fade to settle.
 const PATIENCE: Duration = Duration::from_secs(20);
 
+/// The device scenes play into: nobody hears them.
+const SILENT: &str = "alsa:null";
+
 /// A voice counts as heard above this level.
 const HEARD: f32 = 0.05;
 
@@ -36,10 +39,17 @@ impl Stage {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
 
+        // Silent or not at all: without the null device the engine would fall back to a
+        // real one.
+        let silent = klang_player::devices()
+            .iter()
+            .any(|device| device.id == SILENT);
+        assert!(silent, "no {SILENT} device: scenes would be heard");
+
         let library = Library::demo(Path::new(WORLD), &dir).unwrap();
         let mut settings = Settings::default();
         // Silent: nobody hears a test run.
-        settings.output.device = Some("alsa:null".to_string());
+        settings.output.device = Some(SILENT.to_string());
         settings.output.volume = 1.0;
         let player = Player::with_library(settings, library, dir.clone()).unwrap();
         Stage {
@@ -160,15 +170,24 @@ fn a_song_asked_for_again_while_on_its_way_plays() {
 }
 
 /// A song whose cached file will not play (trimmed, cut short) is fetched again and
-/// plays, quietly.
+/// plays, quietly, even though the chooser has another song ready to follow.
 #[test]
 fn a_started_song_with_a_spoiled_file_plays() {
     let mut stage = Stage::new("spoiled-start");
-    let song = &stage.songs(1)[0];
+    let songs = stage.songs(2);
+    let (song, after) = (&songs[0], &songs[1]);
 
     stage.spoil(song);
-    stage.player.start(song.clone(), None, Start::Cut);
+    let follow = List::new(vec![after.clone()]);
+    stage
+        .player
+        .start(song.clone(), Some(Box::new(follow)), Start::Cut);
     assert!(stage.until(playing(&song.id)), "the song stayed silent");
+    stage.hold(1.0);
+    assert!(
+        playing(&song.id)(&stage.player.status()),
+        "the song was skipped"
+    );
     assert!(stage.failed().is_empty(), "reported: {:?}", stage.failed());
 }
 
@@ -196,14 +215,21 @@ fn voices_asked_for_again_and_again_keep_singing() {
     let (a, b) = (&songs[0], &songs[1]);
 
     let both = |status: &Status| sings(&a.id)(status) && sings(&b.id)(status);
-    let end = Instant::now() + Duration::from_secs(6);
-    let mut heard_both = false;
-    while Instant::now() < end {
+    let ask = |stage: &mut Stage| {
         stage.player.voices(vec![voice(a), voice(b)], 0.5);
         stage.hold(0.25);
-        heard_both |= both(&stage.player.status());
+    };
+
+    // Until both sing (renders of other scenes may slow the first downloads).
+    let end = Instant::now() + PATIENCE;
+    while !both(&stage.player.status()) {
+        assert!(Instant::now() < end, "the voices never sang together");
+        ask(&mut stage);
     }
-    assert!(heard_both, "the voices never sang together");
-    assert!(both(&stage.player.status()), "a voice dropped out");
+    // Then asked for again and again, they keep singing.
+    for _ in 0..12 {
+        ask(&mut stage);
+        assert!(both(&stage.player.status()), "a voice dropped out");
+    }
     assert!(stage.failed().is_empty(), "reported: {:?}", stage.failed());
 }

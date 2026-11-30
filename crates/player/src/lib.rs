@@ -109,6 +109,20 @@ pub(crate) enum Command {
     Quit,
 }
 
+impl Command {
+    /// Whether the person chose what plays (not pause, volume and the like).
+    pub(crate) fn chooses(&self) -> bool {
+        matches!(
+            self,
+            Command::Start(..)
+                | Command::Voices(..)
+                | Command::Choose(..)
+                | Command::Skip
+                | Command::Stop
+        )
+    }
+}
+
 /// How a song started by [`Player::start`] comes in.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Start {

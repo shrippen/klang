@@ -107,9 +107,9 @@ struct Worker {
     heard: HashMap<String, f64>,
     /// Songs local or on their way, for the voices.
     fetches: Fetches,
-    /// A song that played alone and is being fetched again, with the generation it
-    /// belongs to.
-    replay: Option<(String, u64)>,
+    /// A song that played alone and is being fetched again. The person's next choice
+    /// (start, voices, list, skip, stop) drops it; the chooser's does not.
+    replay: Option<String>,
     /// The voices asked for last, with their fade.
     voices: Option<(Vec<crate::Voice>, f32)>,
 }
@@ -181,6 +181,7 @@ impl Worker {
     }
 
     fn command(&mut self, command: Command) -> Flow {
+        self.drop_replay(&command);
         match command {
             Command::Start(song, chooser, how) => {
                 if let Some(chooser) = chooser
@@ -461,10 +462,17 @@ impl Worker {
         });
     }
 
+    /// The person chose what plays: a song being fetched again does not cut in.
+    fn drop_replay(&mut self, command: &Command) {
+        if command.chooses() {
+            self.replay = None;
+        }
+    }
+
     /// A file would not play. The first time it is dropped and fetched again quietly (it
     /// may have been trimmed away); fresh and still unplayable, it is reported. A song
-    /// that played alone plays again when the fresh file comes, unless something newer
-    /// was asked for by then.
+    /// that played alone plays again when the fresh file comes, unless the person chose
+    /// something else by then (the chooser's next song does not count).
     fn unplayable(&mut self, id: String, why: String) {
         match self.fetches.unplayable(&id, Instant::now()) {
             Unplayable::Again => self.fetch_again(&id),
@@ -478,7 +486,7 @@ impl Worker {
             }
         }
         if self.voices.is_none() {
-            self.replay = Some((id, self.generation));
+            self.replay = Some(id);
         }
     }
 
@@ -486,8 +494,7 @@ impl Worker {
     /// played alone plays again if it is still the one wanted.
     fn refetched(&mut self, song: Song, path: PathBuf) {
         self.fetches.arrived(song.id.clone(), path.clone());
-        let wanted = Some((song.id.clone(), self.generation));
-        if self.replay != wanted {
+        if self.replay.as_ref() != Some(&song.id) {
             self.try_sing();
             return;
         }
