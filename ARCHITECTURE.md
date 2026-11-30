@@ -70,7 +70,7 @@ and one engine.
 
 | Change | Touch |
 |---|---|
-| A new mode | `crates/ui/qml/modes/<Name>.qml` (a `ModePage`), its entry in `Main.qml` (`modes`) and `crates/ui/build.rs` (`MODES`). Data it lacks: a command or property on `KlangApp` (`app.rs`, `core.rs`, `views.rs`). |
+| A new mode | `crates/ui/qml/modes/<Name>.qml` (a `ModePage`), its entry in `Main.qml` (`modes`), `crates/ui/build.rs` (`MODES`) and `tools/perf.sh` (`MODES`). Data it lacks: a command or property on `KlangApp` (`app.rs`, `core.rs`, `views.rs`). |
 | A new chooser (what comes next) | `crates/player/src/chooser.rs`, exported in the player's `lib.rs`. Picking by sound (energy, mood, tempo): `catalog.rs`. |
 | A new DSP effect | `crates/dsp/src/<effect>.rs`, its place in `chain.rs`, its values in `dsp/src/settings.rs`. Per source: also the effects strip of the scene. |
 | A new source property (place, automation) | The scene type in `crates/engine`, the mixer core that applies it, the maths in `crates/dsp`. The player passes it through `Player::scene`; its core changes only if the player must decide it. |
@@ -101,7 +101,8 @@ changes the engine's render path and the player's worker together.
 - The settings live twice, in the app and in the player; the app pushes volume, sound and
   mix, not loudness. A new setting needs three places (#1).
 - The servers are checked on two ways: `connect::check` (app), `Library::check` (CLI) (#2).
-- Calendar maths exists three times: `history.rs`, `ui/src/views.rs`, `demo/world.rs` (#3).
+- Calendar maths exists three times: `player/src/history.rs`, `ui/src/views.rs`,
+  `player/src/demo/world.rs` (#3).
 - Transition planning is written twice in `player/src/mixer.rs`, "head/tail" is two enums
   (engine, smartmix), the output config is built twice (#4; goes with steps 3 and 4).
 - smartmix and haptik are copies from the kopuz repos; only `kopuz-beat` is shared (#8).

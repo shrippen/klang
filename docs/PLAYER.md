@@ -16,21 +16,26 @@ A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
 | `fadeTo(id, fade)` | One song faded in; what follows sounds like it. |
 | `voices(json, fade)` | Several songs at once: `[{id, gain 0..1, start s}]`. Levels glide over `fade` s; a song left out fades out; each voice loops. Up to 6 today. Call it as often as you like (Wetter: 4×/s); unchanged voices keep singing. |
 | `pause()`, `resume()`, `stop()`, `seek(s)` | As named. `ModePage` already has pause/play and volume. |
-| `setSetting(key, value)` | One setting (`output.volume`, `mix.mode`, …), saved. |
+| `setSetting(key, value)` | One setting (`output.volume`, `mix.mode`, …), saved. `value` is JSON text: `JSON.stringify(0.8)`, `JSON.stringify("smart")`. |
+
+Ids must be songs the app knows (from the catalog, shelf, search). Unknown ids are left
+out without a word: `play` and `playList` with none left stop the music, `fadeTo` does
+nothing.
 
 Between songs the player mixes by itself: gapless, crossfade, or a beat-matched smart mix
-(AudioMuse plan or one made here, `mix.mode`). Music never ends on its own: after a list
-come songs that sound alike (radio with AudioMuse, shuffle without).
+(AudioMuse plan or one made here, `mix.mode`). After a list come songs that sound alike
+(radio with AudioMuse, shuffle without). The music ends (`status.song` empty) only when
+the next song cannot be loaded or the radio has played all neighbours it knows.
 
 ## Know what plays
 
 | Property | Content |
 |---|---|
-| `status` (JSON) | `{song, next: {song, made}, position, length, paused, mixing 0..1, layout, voices: [{id, level}]}`; `song` null when idle. `made.by`: gapless, crossfade (`why`), server, here. |
+| `status` (JSON) | `{song, next: {song, made}, position, length, paused, mixing, layout, voices: [{id, level}], haptik, devices}`. `song` null when idle; `length` null when unknown; `mixing` 0..1 during a mix, else null. `{}` until the player is open (`ready`). `made.by`: gapless, crossfade (`why`), server, here. |
 | `level`, `low`, `mid`, `high` | Loudness 0..~1 as it reaches the ear (device latency compensated). |
 | `beats` | +1 on every beat heard. |
 | `spectrum` (JSON) | 32 values 0..1, 30 Hz–16 kHz. |
-| `trouble` | Last problem in words for the person; empty when fine. |
+| `trouble` | Last problem in words for the person. Cleared by `start()` and by a `setSetting` that worked, not when music plays again. |
 | `failed` | Which load failed last (`history`, `album`, …), to tell failed from empty. |
 | `ready`, `muse`, `busy`, `connection` | Player open; AudioMuse there; what loads; per-server state. |
 

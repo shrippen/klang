@@ -30,6 +30,6 @@ cargo run -p klang -- devices
 
 ## A new mode
 
-A mode implements `klang_player::Chooser` (what follows the current song) and draws
-whatever it likes from `Player::status()`, `Player::events()` and `Player::levels()`.
-The settings (output, sound, mix, haptics) are the same for every mode.
+A mode is a QML page that talks only to `app` (`KlangApp`): what it can play, read and
+find is in `docs/PLAYER.md`, where its files go in `ARCHITECTURE.md`. The settings
+(output, sound, mix, haptics) are the same for every mode.
