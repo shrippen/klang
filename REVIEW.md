@@ -1,7 +1,9 @@
 # Review guide
 
-Every PR is reviewed before it is merged (skill `pr-review`): by a new Claude agent of the
-type `reviewer`, or `reviewer-leicht` for short text changes. The reviewer gets the PR's
+Every PR is reviewed before it is merged (skill `pr-review`): by PR-Agent on `/review`
+(`.gitea/workflows/pr-agent.yml`); a new Claude agent (`reviewer`, or `reviewer-leicht` for
+short text changes) checks the **Wichtig** of earlier rounds, and reviews when PR-Agent
+fails. The reviewer gets the PR's
 intent, its diff, the repository and this file. The owner does not read code; this review
 is the second reader.
 
