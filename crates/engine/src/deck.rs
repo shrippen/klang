@@ -1,7 +1,8 @@
-//! One playing file: a decode thread fills a ring, the render thread reads it at any speed.
+//! One playing file: a decoder fills a ring, the render thread reads it at any speed.
 //!
 //! ```text
 //!  decode thread ──stereo frames──▶ ring (≈2 s) ──▶ read(speed) ──▶ cubic interpolation
+//!  (offline: the read decodes what it needs itself, no thread, no timing)
 //! ```
 //! Speed 1 passes frames through unchanged; a plan's 0.98 or 1.03 bends pitch with tempo,
 //! like a turntable.
@@ -33,9 +34,44 @@ struct Shared {
     length_s: Mutex<Option<f64>>,
 }
 
+/// Where a deck's decoder runs.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Decoding {
+    /// On a thread of its own, ahead of the render thread: playing to a device.
+    Thread,
+    /// Inside `read`, as much as it needs: offline rendering, the same result every run.
+    Inline,
+}
+
+/// Opens decks at the engine's rate, decoding the engine's way.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Opener {
+    pub(crate) rate: u32,
+    pub(crate) decoding: Decoding,
+}
+
+impl Opener {
+    pub(crate) fn open(&self, track: Track, start_s: f64) -> Deck {
+        match self.decoding {
+            Decoding::Thread => Deck::open(track, self.rate, start_s),
+            Decoding::Inline => Deck::inline(track, self.rate, start_s),
+        }
+    }
+}
+
+/// The decoder of an inline deck and what it decoded but the ring had no room for.
+struct Inline {
+    decoder: Decoder,
+    ring: Producer<f32>,
+    frames: Vec<f32>,
+    ended: bool,
+}
+
 pub(crate) struct Deck {
     pub(crate) track: Track,
     ring: Consumer<f32>,
+    /// Set for an inline deck while its decoder has more.
+    inline: Option<Inline>,
     shared: Arc<Shared>,
     rate: u32,
     start_s: f64,
@@ -62,9 +98,46 @@ impl Deck {
             .name("klang-decode".into())
             .spawn(move || decode_loop(&path, rate, start_s, producer, &thread_shared));
 
+        Deck::with(track, ring, None, shared, rate, start_s)
+    }
+
+    /// Like `open`, but decoding inside `read`: no thread.
+    fn inline(track: Track, rate: u32, start_s: f64) -> Deck {
+        let (producer, ring) = RingBuffer::new(rate as usize * 2 * AHEAD_S);
+        let shared = Arc::new(Shared::default());
+        let inline = match Decoder::open(&track.path, rate, start_s) {
+            Ok(decoder) => {
+                if let Ok(mut length) = shared.length_s.lock() {
+                    *length = decoder.length_s;
+                }
+                Some(Inline {
+                    decoder,
+                    ring: producer,
+                    // A silent frame stands before the first one, as on the thread.
+                    frames: vec![0.0; 2],
+                    ended: false,
+                })
+            }
+            Err(why) => {
+                fail(&shared, why);
+                None
+            }
+        };
+        Deck::with(track, ring, inline, shared, rate, start_s)
+    }
+
+    fn with(
+        track: Track,
+        ring: Consumer<f32>,
+        inline: Option<Inline>,
+        shared: Arc<Shared>,
+        rate: u32,
+        start_s: f64,
+    ) -> Deck {
         Deck {
             track,
             ring,
+            inline,
             shared,
             rate,
             start_s,
@@ -147,6 +220,9 @@ impl Deck {
 
     /// The next frame of the ring, or silence once the track is over.
     fn pull(&mut self) -> Option<[f32; 2]> {
+        if self.ring.slots() < 2 {
+            self.decode_inline();
+        }
         if self.ring.slots() >= 2 {
             let left = self.ring.pop().ok()?;
             let right = self.ring.pop().ok()?;
@@ -158,6 +234,38 @@ impl Deck {
         }
         self.tail += 1;
         Some([0.0; 2])
+    }
+}
+
+impl Deck {
+    /// An inline deck decodes until the ring holds a frame or the track is over.
+    fn decode_inline(&mut self) {
+        let Some(inline) = self.inline.as_mut() else {
+            return;
+        };
+        let outcome = loop {
+            let fits = inline.ring.slots().min(inline.frames.len()) & !1;
+            for sample in inline.frames.drain(..fits) {
+                let _ = inline.ring.push(sample);
+            }
+            if self.ring.slots() >= 2 {
+                return;
+            }
+            if inline.ended {
+                break Ok(());
+            }
+            match inline.decoder.next(&mut inline.frames) {
+                Ok(Step::More) => {}
+                Ok(Step::End) => inline.ended = true,
+                Err(why) => break Err(why),
+            }
+        };
+        // Over or failed: nothing more to decode.
+        self.inline = None;
+        match outcome {
+            Ok(()) => self.shared.done.store(true, Ordering::Release),
+            Err(why) => fail(&self.shared, why),
+        }
     }
 }
 

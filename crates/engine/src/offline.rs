@@ -1,0 +1,50 @@
+//! The engine without a device: the mixer renders when asked, as fast as it can, and the
+//! decks decode inline. Same commands, events and status as the render thread, the same
+//! result on every run: what tests listen to.
+
+use std::sync::{Arc, Mutex};
+
+use crossbeam_channel::{Receiver, Sender};
+use klang_dsp::Levels;
+
+use crate::Command;
+use crate::Status;
+use crate::mix::{BLOCK, Mixer};
+
+pub(crate) struct Offline {
+    pub(crate) mixer: Mixer,
+    pub(crate) commands: Receiver<Command>,
+    pub(crate) levels: Sender<Levels>,
+    pub(crate) status: Arc<Mutex<Status>>,
+}
+
+impl Offline {
+    /// At least `frames` frames (whole blocks) in the output layout. Commands sent before
+    /// take effect at the next block, as on the render thread; levels go out at once.
+    pub(crate) fn render(&mut self, frames: usize) -> Vec<f32> {
+        let channels = self.mixer.channels();
+        let blocks = frames.div_ceil(BLOCK);
+        let mut out = Vec::with_capacity(blocks * BLOCK * channels);
+
+        for _ in 0..blocks {
+            while let Ok(command) = self.commands.try_recv() {
+                // Quit only matters to a thread; an offline engine ends when dropped.
+                let _ = self.mixer.handle(command);
+            }
+            if self.mixer.silent() {
+                out.resize(out.len() + BLOCK * channels, 0.0);
+                continue;
+            }
+            let levels = &self.levels;
+            let block = self.mixer.render(|measured| {
+                let _ = levels.try_send(measured);
+            });
+            out.extend_from_slice(block);
+        }
+
+        if let Ok(mut status) = self.status.lock() {
+            self.mixer.publish(&mut status);
+        }
+        out
+    }
+}

@@ -10,7 +10,7 @@
 use klang_dsp::db;
 
 use crate::Voice;
-use crate::deck::Deck;
+use crate::deck::{Deck, Opener};
 
 /// Voices at most; one more drops the quietest. Each costs a decode thread.
 pub(crate) const MAX_VOICES: usize = 6;
@@ -35,16 +35,16 @@ pub(crate) struct Choir {
     failed: Vec<(String, String)>,
     /// Share of the gap to the target closed per frame.
     glide: f32,
-    rate: u32,
+    opener: Opener,
 }
 
 impl Choir {
-    pub(crate) fn new(rate: u32) -> Choir {
+    pub(crate) fn new(opener: Opener) -> Choir {
         Choir {
             singers: Vec::new(),
             failed: Vec::new(),
             glide: 1.0,
-            rate,
+            opener,
         }
     }
 
@@ -53,7 +53,7 @@ impl Choir {
     /// over at its level; any other starts at `start_s`, from silence. Decks left in the
     /// pool fade out from their level: nothing breaks off.
     pub(crate) fn set(&mut self, voices: Vec<Voice>, fade_s: f32, pool: &mut Vec<(Deck, f32)>) {
-        self.glide = (SETTLE / (fade_s.max(0.001) * self.rate as f32)).min(1.0);
+        self.glide = (SETTLE / (fade_s.max(0.001) * self.opener.rate as f32)).min(1.0);
         for singer in &mut self.singers {
             singer.target = 0.0;
         }
@@ -75,10 +75,7 @@ impl Choir {
                 Some(index) => pool.swap_remove(index),
                 // Silent from silence: nothing to open yet.
                 None if target == 0.0 => continue,
-                None => (
-                    Deck::open(voice.track, self.rate, voice.start_s.max(0.0)),
-                    0.0,
-                ),
+                None => (self.opener.open(voice.track, voice.start_s.max(0.0)), 0.0),
             };
             self.singers.push(Singer { deck, now, target });
         }
@@ -160,7 +157,7 @@ impl Choir {
                 continue;
             }
             if singer.deck.finished() {
-                singer.deck = Deck::open(singer.deck.track.clone(), self.rate, 0.0);
+                singer.deck = self.opener.open(singer.deck.track.clone(), 0.0);
             }
             scratch.fill(0.0);
             singer.deck.read(1.0, scratch);
@@ -181,7 +178,14 @@ impl Choir {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::deck::Decoding;
     use crate::testwav::{RATE, tone_wav};
+
+    /// Decks decode as they are read: no thread, no timing.
+    const OFFLINE: Opener = Opener {
+        rate: RATE,
+        decoding: Decoding::Inline,
+    };
 
     const BLOCK: usize = 512;
 
@@ -206,8 +210,6 @@ mod tests {
         for _ in 0..blocks {
             out.fill(0.0);
             choir.fill(&mut out, &mut scratch);
-            // The decoder runs on its own thread; give it time like the output would.
-            std::thread::sleep(std::time::Duration::from_micros(200));
         }
         out.iter().fold(0.0, |peak: f32, s| peak.max(s.abs()))
     }
@@ -218,7 +220,7 @@ mod tests {
         let a = tone_wav(&dir, "a", 3);
         let b = tone_wav(&dir, "b", 3);
 
-        let mut choir = Choir::new(RATE);
+        let mut choir = Choir::new(OFFLINE);
         choir.set(
             vec![voice(&a, "a", 1.0), voice(&b, "b", 0.5)],
             0.1,
@@ -257,7 +259,7 @@ mod tests {
             .map(|i| voice(&path, &format!("v{i}"), 0.1 * (i + 1) as f32))
             .collect();
 
-        let mut choir = Choir::new(RATE);
+        let mut choir = Choir::new(OFFLINE);
         choir.set(voices, 0.1, &mut Vec::new());
         let ids: Vec<String> = choir.levels().map(|(id, _)| id.to_string()).collect();
         assert_eq!(ids.len(), MAX_VOICES);
@@ -272,9 +274,9 @@ mod tests {
     fn a_deck_from_the_pool_keeps_its_level() {
         let dir = crate::testwav::dir("pool");
         let path = tone_wav(&dir, "p", 2);
-        let deck = Deck::open(voice(&path, "p", 1.0).track, RATE, 0.0);
+        let deck = OFFLINE.open(voice(&path, "p", 1.0).track, 0.0);
 
-        let mut choir = Choir::new(RATE);
+        let mut choir = Choir::new(OFFLINE);
         let mut pool = vec![(deck, 1.0)];
         choir.set(vec![voice(&path, "p", 1.0)], 2.0, &mut pool);
         assert!(pool.is_empty());
@@ -288,9 +290,9 @@ mod tests {
         let dir = crate::testwav::dir("leftout");
         let old = tone_wav(&dir, "old", 3);
         let new = tone_wav(&dir, "new", 3);
-        let deck = Deck::open(voice(&old, "old", 1.0).track, RATE, 0.0);
+        let deck = OFFLINE.open(voice(&old, "old", 1.0).track, 0.0);
 
-        let mut choir = Choir::new(RATE);
+        let mut choir = Choir::new(OFFLINE);
         let mut pool = vec![(deck, 0.7)];
         choir.set(vec![voice(&new, "new", 1.0)], 1.0, &mut pool);
         let old_level = choir.levels().find(|(id, _)| *id == "old").map(|(_, l)| l);
@@ -309,7 +311,7 @@ mod tests {
     fn a_new_voice_at_nothing_opens_no_deck() {
         let dir = crate::testwav::dir("silent");
         let path = tone_wav(&dir, "s", 1);
-        let mut choir = Choir::new(RATE);
+        let mut choir = Choir::new(OFFLINE);
         choir.set(vec![voice(&path, "s", 0.0)], 0.5, &mut Vec::new());
         assert_eq!(choir.levels().count(), 0);
         let _ = std::fs::remove_dir_all(dir);
@@ -321,7 +323,7 @@ mod tests {
         let broken = dir.join("broken.wav");
         std::fs::write(&broken, b"not audio").unwrap();
 
-        let mut choir = Choir::new(RATE);
+        let mut choir = Choir::new(OFFLINE);
         choir.set(vec![voice(&broken, "broken", 1.0)], 0.1, &mut Vec::new());
         let mut failed = Vec::new();
         for _ in 0..50 {
@@ -342,7 +344,7 @@ mod tests {
         let dir = crate::testwav::dir("solo");
         let a = tone_wav(&dir, "a", 3);
         let b = tone_wav(&dir, "b", 3);
-        let mut choir = Choir::new(RATE);
+        let mut choir = Choir::new(OFFLINE);
         choir.set(
             vec![voice(&a, "a", 0.85), voice(&b, "b", 0.4)],
             0.05,
@@ -365,12 +367,12 @@ mod tests {
     fn over_the_cap_a_loud_song_leaving_stays_to_fade() {
         let dir = crate::testwav::dir("capleave");
         let path = tone_wav(&dir, "t", 1);
-        let playing = Deck::open(voice(&path, "playing", 1.0).track, RATE, 0.0);
+        let playing = OFFLINE.open(voice(&path, "playing", 1.0).track, 0.0);
         let voices: Vec<Voice> = (0..MAX_VOICES)
             .map(|i| voice(&path, &format!("v{i}"), 0.5))
             .collect();
 
-        let mut choir = Choir::new(RATE);
+        let mut choir = Choir::new(OFFLINE);
         choir.set(voices, 1.0, &mut vec![(playing, 0.9)]);
         assert!(
             choir.levels().any(|(id, _)| id == "playing"),

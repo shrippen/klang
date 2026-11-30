@@ -20,12 +20,33 @@ pub(crate) fn silent_wav(path: &Path, seconds: u32) {
 
 /// `<dir>/<name>.wav`, a tone of `seconds`.
 pub(crate) fn tone_wav(dir: &Path, name: &str, seconds: u32) -> PathBuf {
+    tone_at(dir, name, seconds, TONE_HZ)
+}
+
+/// `<dir>/<name>.wav`, a tone of `seconds` at `hz`: each track of a test its own pitch,
+/// so [`heard`] can tell them apart in the mix.
+pub(crate) fn tone_at(dir: &Path, name: &str, seconds: u32, hz: f32) -> PathBuf {
     let path = dir.join(format!("{name}.wav"));
     write(&path, seconds, |frame| {
         let t = frame as f32 / RATE as f32;
-        ((t * TONE_HZ * std::f32::consts::TAU).sin() * TONE_LEVEL * f32::from(i16::MAX)) as i16
+        ((t * hz * std::f32::consts::TAU).sin() * TONE_LEVEL * f32::from(i16::MAX)) as i16
     });
     path
+}
+
+/// The amplitude of `hz` in the left channel of `samples` (interleaved, `channels`) from
+/// frame `from` for `frames` frames: Goertzel, about 0.25 for a full tone of this file.
+pub(crate) fn heard(samples: &[f32], channels: usize, hz: f32, from: usize, frames: usize) -> f32 {
+    let coeff = 2.0 * (std::f32::consts::TAU * hz / RATE as f32).cos();
+    let (mut s1, mut s2) = (0.0f32, 0.0f32);
+    for frame in from..from + frames {
+        let x = samples.get(frame * channels).copied().unwrap_or(0.0);
+        let s0 = x + coeff * s1 - s2;
+        s2 = s1;
+        s1 = s0;
+    }
+    let power = s1 * s1 + s2 * s2 - coeff * s1 * s2;
+    2.0 * power.max(0.0).sqrt() / frames as f32
 }
 
 fn write(path: &Path, seconds: u32, sample: impl Fn(u32) -> i16) {

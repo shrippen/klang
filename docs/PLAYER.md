@@ -85,6 +85,10 @@ crossfeed, upmix to 2.1–7.1, limiter. **Haptics**: buttplug.io via Intiface fo
   into the silent device `alsa:null`:
   `cargo test -p klang-player --features demo --test scenes`. Add a scene for every
   playback bug, failing first.
+- **Engine, offline:** `Engine::offline(config, rate)` renders on request, no device, no
+  clock, decks decoding inline: the same samples every run. `crates/engine/src/behaviour.rs`
+  gives each track its own pitch (`testwav::tone_at`) and measures it in the output
+  (`testwav::heard`). Engine behaviour gets a test there.
 - **Look:** `tools/headless.sh` runs the app on its own Xvfb, so shaders render; it takes
   `--shot` and `--perf` (demo builds only). `tools/perf.sh` measures fps and CPU per mode.
 - Never a visible window, never audible output (`KLANG_DEVICE=alsa:null`).
