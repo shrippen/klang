@@ -85,15 +85,14 @@ and one engine.
 
 Numbers are findings of the audit of 30.11.2026 (`AUDIT.md`). Steps: 1 offline engine,
 2 player seams, 3 scene in engine, 4 player core, 5 scale, 6 place, 7 audionimbus. No PR
-changes the engine's render path and the player's worker together.
+changes the engine's render path and the player's runner together.
 
-- The engine plays a scene, but still takes play, queue and voices too and turns them
-  into scenes itself (`engine/src/mix.rs`), until the player sets scenes (step 4). A
+- The engine still takes play, queue and voices too and turns them into scenes itself
+  (`engine/src/mix.rs`); only the offline mix (`player/src/offline.rs`) uses them. A
   source has no effects strip of its own yet (step 6); at most six sources, one decoder
   thread each, no virtual voices (step 5).
 - No place, no spatial bus, no panner (step 6); no audionimbus (step 7).
-- The player is one worker thread (`player/src/worker.rs`) that decides, reads the clock
-  and starts a thread per job without limit (step 2: clock and job pool; step 4: core; #7).
+- Modes cannot set a scene of their own yet: the player has no `scene` call.
 - The app builds the demo library itself and reads the haptic devices through the
   re-exported haptik crate (`ui/src/core.rs`, `ui/src/views.rs`) (step 2, #6).
 - The settings live twice, in the app and in the player; the app pushes volume, sound and
@@ -104,4 +103,3 @@ changes the engine's render path and the player's worker together.
 - Transition planning is written twice in `player/src/mixer.rs`, "head/tail" is two enums
   (engine, smartmix), the output config is built twice (#4; goes with steps 3 and 4).
 - smartmix and haptik are copies from the kopuz repos; only `kopuz-beat` is shared (#8).
-- The player is tested only in real time on a silent device (`tests/scenes.rs`) (steps 2, 4).

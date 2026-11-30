@@ -1,0 +1,335 @@
+//! The player's thread: hands the core what happens and carries out what it decides.
+//!
+//! ```text
+//!  mode ── commands ─┐                         ┌─▶ engine.set(scene)
+//!  engine ─ events ──┼─▶ runner ─▶ Core::step ─┼─▶ pools: fetch, ask, scrobble; plans apart
+//!  pool ─── facts ───┤      ▲                  ├─▶ events to the mode
+//!  clock ── tick ────┘      └── status ◀───────┴─▶ listening log
+//! ```
+//! The runner decides nothing about what plays; it owns the clock, the threads and I/O.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use crossbeam_channel::{Receiver, Sender, select};
+use klang_dsp::Levels;
+use klang_engine::Engine;
+use klang_navidrome::Song;
+
+use crate::chooser::{Chooser, Shuffle};
+use crate::core::{Core, Effect, Input, Tuning};
+use crate::history::{self, Listen};
+use crate::library::Library;
+use crate::mixer::Mixer;
+use crate::pool::{Lane, Pool};
+use crate::settings::Settings;
+use crate::{Command, Event, Status};
+
+mod next;
+
+use next::NextJob;
+
+/// How often positions and the status refresh without anything else happening.
+const TICK: Duration = Duration::from_millis(100);
+
+pub(crate) struct Wires {
+    pub(crate) commands: Receiver<Command>,
+    pub(crate) events: Sender<Event>,
+    pub(crate) levels: Sender<Levels>,
+    pub(crate) status: Arc<Mutex<Status>>,
+}
+
+pub(crate) struct Parts {
+    pub(crate) engine: Engine,
+    pub(crate) library: Library,
+    pub(crate) haptik: crate::HaptikSlot,
+    pub(crate) settings: Arc<Mutex<Settings>>,
+    pub(crate) cache: PathBuf,
+}
+
+struct Runner {
+    parts: Parts,
+    wires: Wires,
+    core: Core,
+    pool: Pool,
+    plans: Pool,
+    mixer: Arc<Mixer>,
+    chooser: Arc<Mutex<Box<dyn Chooser>>>,
+    /// The chooser's latest ask, so stale plans stop early.
+    latest: Arc<AtomicU64>,
+    /// Results of background jobs, as inputs for the core.
+    facts: (Sender<Input>, Receiver<Input>),
+}
+
+#[derive(PartialEq)]
+enum Flow {
+    Go,
+    Quit,
+}
+
+pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
+    let mixer = Arc::new(Mixer::new(parts.library.clone(), &parts.cache));
+    let shuffle: Box<dyn Chooser> = Box::new(Shuffle);
+    let tuning = tuning(&settings(&parts.settings));
+    let runner = Runner {
+        parts,
+        wires,
+        core: Core::new(tuning),
+        pool: Pool::new(Lane::Downloads),
+        plans: Pool::new(Lane::Plans),
+        mixer,
+        chooser: Arc::new(Mutex::new(shuffle)),
+        latest: Arc::new(AtomicU64::new(0)),
+        facts: crossbeam_channel::unbounded(),
+    };
+    std::thread::Builder::new()
+        .name("klang-player".into())
+        .spawn(move || runner.run())
+        .expect("the player thread starts")
+}
+
+impl Runner {
+    fn run(mut self) {
+        let (commands, engine_events, levels) = (
+            self.wires.commands.clone(),
+            self.parts.engine.events().clone(),
+            self.parts.engine.levels().clone(),
+        );
+        let facts = self.facts.1.clone();
+
+        loop {
+            let flow = select! {
+                recv(commands) -> command => match command {
+                    Ok(command) => self.command(command),
+                    Err(_) => Flow::Quit,
+                },
+                recv(engine_events) -> event => {
+                    if let Ok(event) = event { self.step(Input::Engine(event)); }
+                    Flow::Go
+                },
+                recv(levels) -> level => {
+                    if let Ok(level) = level { self.level(level); }
+                    Flow::Go
+                },
+                recv(facts) -> fact => {
+                    if let Ok(fact) = fact { self.step(fact); }
+                    Flow::Go
+                },
+                default(TICK) => Flow::Go,
+            };
+            if flow == Flow::Quit {
+                return;
+            }
+            self.tick();
+        }
+    }
+
+    fn command(&mut self, command: Command) -> Flow {
+        match command {
+            Command::Start(song, chooser, how) => {
+                if let Some(chooser) = chooser {
+                    self.set_chooser(chooser);
+                }
+                self.go();
+                self.step(Input::Start { song, how });
+            }
+            Command::Voices(voices, fade_s) => {
+                self.go();
+                self.step(Input::Voices { voices, fade_s });
+            }
+            Command::Choose(chooser) => {
+                self.set_chooser(chooser);
+                self.step(Input::Choose);
+            }
+            Command::Skip => self.step(Input::Skip),
+            Command::Pause => {
+                self.parts.engine.pause();
+                self.halt();
+            }
+            Command::Resume => {
+                self.go();
+                self.parts.engine.resume();
+            }
+            Command::Seek(seconds) => self.parts.engine.seek(seconds),
+            Command::Stop => {
+                self.halt();
+                self.step(Input::Stop);
+            }
+            Command::Volume(volume) => self.parts.engine.set_volume(volume),
+            Command::Dsp(dsp) => {
+                self.parts.engine.set_dsp(&dsp);
+                self.edit(|settings| settings.dsp = *dsp);
+            }
+            Command::Mix(mix) => self.edit(|settings| settings.mix = *mix),
+            Command::Quit => return Flow::Quit,
+        }
+        Flow::Go
+    }
+
+    /// One input through the core, its effects carried out.
+    fn step(&mut self, input: Input) {
+        self.core.tune(tuning(&settings(&self.parts.settings)));
+        for effect in self.core.step(input, Instant::now()) {
+            self.effect(effect);
+        }
+    }
+
+    fn effect(&mut self, effect: Effect) {
+        match effect {
+            Effect::Scene(scene) => self.parts.engine.set(scene),
+            Effect::Fetch(song) => self.fetch(song, Fetch::Once),
+            Effect::Refetch(song) => self.fetch(song, Fetch::Again),
+            Effect::Ask {
+                ask,
+                current,
+                history,
+            } => self.ask(ask, current, history),
+            Effect::Emit(event) => {
+                let _ = self.wires.events.send(event);
+            }
+            Effect::Scrobble(song, kind) => {
+                let library = self.parts.library.clone();
+                self.pool.run(move || {
+                    if let Err(why) = library.scrobble(&song.id, kind) {
+                        log::warn!("scrobble: {why}");
+                    }
+                });
+            }
+            Effect::Listen(song, seconds) => {
+                let listen = Listen {
+                    year: history::this_year(),
+                    album_id: song.album_id,
+                    seconds,
+                };
+                history::append(self.parts.library.history_file(), listen);
+            }
+        }
+    }
+
+    /// Downloads `song` in the pool; `Again` drops its file first, so nothing picks up the
+    /// old one in between.
+    fn fetch(&self, song: Song, how: Fetch) {
+        let (library, facts) = (self.parts.library.clone(), self.facts.0.clone());
+        self.pool.run(move || {
+            if how == Fetch::Again {
+                library.forget(&song.id);
+            }
+            let fact = match library.fetch(&song) {
+                Ok(path) => Input::Local { song, path },
+                Err(why) => Input::FetchFailed {
+                    song,
+                    why: why.to_string(),
+                },
+            };
+            let _ = facts.send(fact);
+        });
+    }
+
+    fn ask(&self, ask: u64, current: Option<(Song, PathBuf)>, history: Vec<Song>) {
+        let job = NextJob {
+            ask,
+            library: self.parts.library.clone(),
+            mixer: self.mixer.clone(),
+            chooser: self.chooser.clone(),
+            history,
+            current,
+            mix: settings(&self.parts.settings).mix,
+            facts: self.facts.0.clone(),
+            latest: self.latest.clone(),
+            plans: self.plans.clone(),
+        };
+        self.latest.store(ask, Ordering::Release);
+        self.pool.run(move || job.run());
+    }
+
+    fn set_chooser(&self, chooser: Box<dyn Chooser>) {
+        if let Ok(mut current) = self.chooser.lock() {
+            *current = chooser;
+        }
+    }
+
+    fn edit(&self, change: impl FnOnce(&mut Settings)) {
+        if let Ok(mut settings) = self.parts.settings.lock() {
+            change(&mut settings);
+        }
+    }
+
+    /// The engine's position to the core, then the status for the mode.
+    fn tick(&mut self) {
+        let engine = self.parts.engine.status();
+        if let Some(id) = engine.playing.clone() {
+            self.step(Input::Position {
+                id,
+                seconds: engine.position_s,
+            });
+        }
+
+        let Ok(mut status) = self.wires.status.lock() else {
+            return;
+        };
+        *status = Status {
+            song: self.core.playing(),
+            next: self.core.next(),
+            position_s: engine.position_s,
+            length_s: engine.length_s,
+            paused: engine.paused,
+            mixing: engine.mixing,
+            layout: engine.layout,
+            haptik: self.haptik().map(|haptik| haptik.status()),
+            voices: self.core.voices(engine.voices),
+        };
+    }
+
+    fn level(&self, level: Levels) {
+        if let Some(haptik) = self.haptik() {
+            haptik.feed(&[level]);
+        }
+        // A mode that does not read levels just misses them.
+        let _ = self.wires.levels.try_send(level);
+    }
+
+    /// Music again after a pause or stop: the haptics follow it again.
+    fn go(&self) {
+        if let Some(haptik) = self.haptik() {
+            haptik.go();
+        }
+    }
+
+    fn halt(&self) {
+        if let Some(haptik) = self.haptik() {
+            haptik.halt();
+        }
+    }
+
+    fn haptik(&self) -> Option<Arc<klang_haptik::Haptik>> {
+        self.parts
+            .haptik
+            .lock()
+            .ok()
+            .and_then(|haptik| haptik.clone())
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Fetch {
+    Once,
+    /// Its file would not play: dropped and fetched anew.
+    Again,
+}
+
+fn settings(settings: &Mutex<Settings>) -> Settings {
+    settings
+        .lock()
+        .map(|settings| settings.clone())
+        .unwrap_or_default()
+}
+
+fn tuning(settings: &Settings) -> Tuning {
+    Tuning {
+        loudness: settings.loudness,
+        crossfade_s: settings.mix.crossfade_s,
+    }
+}

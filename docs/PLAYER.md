@@ -81,6 +81,9 @@ crossfeed, upmix to 2.1–7.1, limiter. **Haptics**: buttplug.io via Intiface fo
 
 ## Test it
 
+- **Decisions:** the player's core takes inputs (a command, an engine event, a download
+  that arrived) and returns effects (the scene, downloads, events), no thread or clock:
+  `crates/player/src/core/tests.rs`. A playback decision gets a test there first.
 - **Scenes:** `crates/player/tests/scenes.rs` drives the real player on the demo library
   into the silent device `alsa:null`:
   `cargo test -p klang-player --features demo --test scenes`. Add a scene for every
@@ -100,10 +103,12 @@ of sources, each a track with an id of its own, a level, a start point, once or 
 when it begins (now, at a point of another source, some seconds before another's end,
 right after it) and the curves of mix plans it follows (one leading in, one leading out). Set a new scene and the engine
 gets there: sources it already plays keep playing, new ones begin, the rest glide out.
-Play, mixes and voices are scenes too. At most six sources today.
+The player's core (`crates/player/src/core.rs`) turns plays, mixes and voices into
+scenes; each song it places gets a source id of its own (`<song>#<n>`), so a song can
+follow itself. At most six sources today.
 
 ## Coming (rework, `ARCHITECTURE.md`)
 
-The player and `app` will take scenes from modes (step 4); up to 255 sources (step 5),
+Modes will set scenes of their own through the player (`scene`); up to 255 sources (step 5),
 each with effects and a place in 3D space, speakers or binaural through Steam Audio
 (steps 6, 7). Update this file with each step.

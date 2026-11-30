@@ -24,6 +24,8 @@ const SILENT: &str = "alsa:null";
 
 /// A voice counts as heard above this level.
 const HEARD: f32 = 0.05;
+/// Seconds into a song that show it really plays.
+const MOVED_S: f64 = 0.5;
 
 /// The player of one scene, with its own cache.
 struct Stage {
@@ -148,11 +150,17 @@ fn a_stale_choir_does_not_return_after_a_list_takes_over() {
 
     stage.spoil(c);
     stage.player.choose(List::new(vec![c.clone()]));
-    let c_alone =
-        |status: &Status| playing(&c.id)(status) && !sings(&a.id)(status) && !sings(&b.id)(status);
+    // Its position moves: the spoiled file is announced for a moment before it fails.
+    let c_alone = |status: &Status| {
+        playing(&c.id)(status)
+            && status.position_s > MOVED_S
+            && !sings(&a.id)(status)
+            && !sings(&b.id)(status)
+    };
     assert!(stage.until(c_alone), "the list's song did not take over");
     stage.hold(3.0);
-    assert!(c_alone(&stage.player.status()), "the old choir came back");
+    let status = stage.player.status();
+    assert!(c_alone(&status), "the old choir came back: {status:?}");
     assert!(stage.failed().is_empty(), "reported: {:?}", stage.failed());
 }
 
