@@ -12,6 +12,11 @@ klang is a set of experiments. Its GUI orients itself on Kante but may stand on 
 - A mode may leave Kante (colours, type, shapes, motion) where Kante does not fit what it
   is about. The idea of the mode comes first.
 
+## Player (owner, 30.11.2026)
+
+Before work on a mode or on playback, read `docs/PLAYER.md` (what the player offers, how
+to test it). A PR that changes what the player offers updates that file.
+
 ## Repository
 
 - No CI for now (owner, 30.11.2026): a PR merges after its review without a CI status.
