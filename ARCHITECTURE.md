@@ -89,8 +89,9 @@ changes the engine's render path and the player's runner together.
 
 - The engine still takes play, queue and voices too and turns them into scenes itself
   (`engine/src/mix.rs`); only the offline mix (`player/src/offline.rs`) uses them. A
-  source has no effects strip of its own yet (step 6); at most six sources, one decoder
-  thread each, no virtual voices (step 5).
+  source has no effects strip of its own yet (step 6).
+- Opening a deck (a source begins, a loop's next round, a virtual source heard again)
+  allocates its ring on the render thread; offline, decks decode inside the mixer core.
 - No place, no spatial bus, no panner (step 6); no audionimbus (step 7).
 - Modes cannot set a scene of their own yet: the player has no `scene` call.
 - The app builds the demo library itself and reads the haptic devices through the

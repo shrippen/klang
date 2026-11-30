@@ -76,7 +76,7 @@ impl Render {
     fn new(out: Output, config: &Config, wires: Wires) -> Render {
         let opener = Opener {
             rate: out.rate,
-            decoding: Decoding::Thread,
+            decoding: Decoding::Pool,
         };
         let mixer = Mixer::new(opener, out.layout, config, wires.events.clone());
         Render {

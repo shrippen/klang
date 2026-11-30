@@ -1,0 +1,283 @@
+//! One source on stage: its place in the scene, its level and curves, and where its audio
+//! comes from: a deck while it can be heard, only its time while it cannot (virtual).
+//!
+//! ```text
+//!  audible ──▶ deck in the pool, read per block; a loop opens its next round ahead
+//!  inaudible ─▶ no deck: the time runs on, the level glides; audible again: reopened there
+//! ```
+
+use klang_dsp::{DeckFilter, DeckState, db};
+
+use crate::deck::{Deck, Opener};
+use crate::scene::{Ending, Ramp, Side, Source};
+
+/// Below this level, curves included, a source cannot be heard: it gives up its deck.
+const AUDIBLE: f32 = 1e-3;
+/// A loop opens its next round this long before the end, so the seam has frames ready.
+const LOOP_AHEAD_S: f64 = 1.0;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum State {
+    /// Its deck decodes; it waits for its `begin`.
+    Waiting,
+    Sounding,
+    /// Left out of the scene: gliding to silence.
+    Leaving,
+}
+
+/// One ramp of a source while it plays: from which frame, through which filter.
+#[derive(Default)]
+pub(super) struct Run {
+    pub(super) start: Option<u64>,
+    pub(super) filter: Option<DeckFilter>,
+}
+
+pub(super) struct Live {
+    pub(super) source: Source,
+    /// None while virtual.
+    deck: Option<Deck>,
+    /// A loop's next round, opened ahead of the seam.
+    next: Option<Deck>,
+    /// Seconds into the track while virtual.
+    at_s: f64,
+    /// The track's length as its deck last told it.
+    length_s: Option<f64>,
+    pub(super) state: State,
+    /// The level heard now, gliding toward the target.
+    pub(super) now: f32,
+    /// Share of the gap to the target closed per frame.
+    pub(super) glide: f32,
+    /// One run per ramp of `source`, in the same order.
+    pub(super) runs: Vec<Run>,
+    /// The frame it began to sound.
+    pub(super) began: Option<u64>,
+    /// Where in the segment just mixed it ran out, if it did: a single track's last frame.
+    pub(super) ended_at: Option<usize>,
+}
+
+impl Live {
+    /// A new source, waiting, its deck opened at its start.
+    pub(super) fn open(source: Source, opener: Opener, glide: f32) -> Live {
+        let deck = deck_at(&source, opener, source.start_s.max(0.0));
+        let runs = source.ramps.iter().map(|_| Run::default()).collect();
+        Live {
+            at_s: source.start_s.max(0.0),
+            source,
+            deck: Some(deck),
+            next: None,
+            length_s: None,
+            state: State::Waiting,
+            now: 0.0,
+            glide,
+            runs,
+            began: None,
+            ended_at: None,
+        }
+    }
+
+    /// Plays on from `seconds`, with a fresh deck.
+    pub(super) fn reopen(&mut self, opener: Opener, seconds: f64) {
+        self.at_s = seconds.max(0.0);
+        self.deck = Some(deck_at(&self.source, opener, self.at_s));
+        self.next = None;
+    }
+
+    pub(super) fn target(&self) -> f32 {
+        match self.state {
+            State::Leaving => 0.0,
+            _ => self.source.gain,
+        }
+    }
+
+    /// Seconds into the track of the frame heard next.
+    pub(super) fn position(&self) -> f64 {
+        self.deck.as_ref().map_or(self.at_s, Deck::position)
+    }
+
+    pub(super) fn length(&self) -> Option<f64> {
+        self.deck
+            .as_ref()
+            .and_then(Deck::length)
+            .or(self.length_s)
+            .or(self.source.track.length_s)
+    }
+
+    pub(super) fn failure(&self) -> Option<String> {
+        self.deck.as_ref().and_then(Deck::failure)
+    }
+
+    /// Played to its end: every frame read, or, virtual, its time past the length.
+    pub(super) fn finished(&self) -> bool {
+        match &self.deck {
+            Some(deck) => deck.finished(),
+            None => self.length().is_some_and(|length| self.at_s >= length),
+        }
+    }
+
+    pub(super) fn is_virtual(&self) -> bool {
+        self.deck.is_none()
+    }
+
+    /// Each running ramp with its seconds into the plan at frame `clock`.
+    pub(super) fn running(
+        &self,
+        clock: u64,
+        rate: u32,
+    ) -> impl Iterator<Item = (usize, &Ramp, f64)> {
+        self.source
+            .ramps
+            .iter()
+            .zip(&self.runs)
+            .enumerate()
+            .filter_map(move |(index, (ramp, run))| {
+                let t = clock.saturating_sub(run.start?) as f64 / f64::from(rate);
+                Some((index, ramp, t))
+            })
+    }
+
+    /// The curves' values at `clock`: levels and speeds multiply (each EQ runs in turn in
+    /// `filter`). None while no plan runs.
+    pub(super) fn curve(&self, clock: u64, rate: u32) -> Option<DeckState> {
+        self.running(clock, rate)
+            .map(|(_, ramp, t)| side_at(ramp, t))
+            .reduce(|a, b| DeckState {
+                volume: a.volume * b.volume,
+                speed: a.speed * b.speed,
+                ..b
+            })
+    }
+
+    /// The level heard now, curves included.
+    pub(super) fn heard(&self, clock: u64, rate: u32) -> f32 {
+        self.now * self.curve(clock, rate).map_or(1.0, |state| state.volume)
+    }
+
+    /// Gives up its deck while it cannot be heard and takes one again when it can. A
+    /// waiting source keeps its deck: it must be ready to begin on the frame; a single
+    /// track of unknown length keeps it to find its end.
+    pub(super) fn settle(&mut self, opener: Opener, clock: u64, rate: u32) {
+        if self.state == State::Waiting {
+            return;
+        }
+        let scale = self.curve(clock, rate).map_or(1.0, |state| state.volume);
+        let audible = self.now.max(self.target()) * scale >= AUDIBLE;
+        match (&self.deck, audible) {
+            (Some(deck), false) => {
+                let length = deck.length();
+                if length.is_none() && self.source.ending == Ending::Once {
+                    return;
+                }
+                self.at_s = deck.position();
+                self.length_s = length;
+                self.deck = None;
+                self.next = None;
+            }
+            (None, true) => self.deck = Some(deck_at(&self.source, opener, self.at_s)),
+            _ => {}
+        }
+    }
+
+    /// Mixes its next `out.len() / 2` frames into `out` through `scratch`, from frame
+    /// `clock`; returns the frames its deck gave (all of them while virtual).
+    pub(super) fn mix(
+        &mut self,
+        opener: Opener,
+        clock: u64,
+        out: &mut [f32],
+        scratch: &mut [f32],
+    ) -> usize {
+        let rate = opener.rate;
+        let curve = self.curve(clock, rate);
+        let speed = curve.map_or(1.0, |state| f64::from(state.speed));
+        let frames = out.len() / 2;
+        if self.deck.is_none() {
+            self.pass(frames, speed, rate);
+            return frames;
+        }
+
+        scratch.fill(0.0);
+        let read = self.read(opener, speed, scratch);
+        filter(self, clock, rate, scratch);
+
+        let gain = curve.map_or(1.0, |state| state.volume) * db(self.source.track.gain_db);
+        let target = self.target();
+        for (frame, sample) in out
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
+            .zip(scratch.as_chunks::<2>().0)
+        {
+            self.now += (target - self.now) * self.glide;
+            let level = self.now * gain;
+            frame[0] += sample[0] * level;
+            frame[1] += sample[1] * level;
+        }
+        read
+    }
+
+    /// Reads from the deck; a loop goes on into its next round within the same block.
+    fn read(&mut self, opener: Opener, speed: f64, scratch: &mut [f32]) -> usize {
+        let Some(deck) = self.deck.as_mut() else {
+            return 0;
+        };
+        let read = deck.read(speed, scratch);
+        if self.source.ending != Ending::Loop {
+            return read;
+        }
+
+        let left = deck.length().map(|length| length - deck.position());
+        if self.next.is_none() && left.is_some_and(|left| left < LOOP_AHEAD_S) {
+            self.next = Some(deck_at(&self.source, opener, 0.0));
+        }
+        if read * 2 == scratch.len() || !deck.drained() {
+            return read;
+        }
+        // The round is over: the next carries on in the same window, within this block.
+        let next = self
+            .next
+            .take()
+            .unwrap_or_else(|| deck_at(&self.source, opener, 0.0));
+        deck.carry_on(next);
+        read + deck.read(speed, &mut scratch[read * 2..])
+    }
+
+    /// Virtual: time moves on as if heard, the level glides, a loop wraps.
+    fn pass(&mut self, frames: usize, speed: f64, rate: u32) {
+        self.at_s += frames as f64 * speed / f64::from(rate);
+        if self.source.ending == Ending::Loop
+            && let Some(length) = self.length().filter(|length| *length > 0.0)
+        {
+            self.at_s %= length;
+        }
+        let keep = (1.0 - self.glide).powi(frames as i32);
+        self.now = self.target() + (self.now - self.target()) * keep;
+    }
+}
+
+/// A deck for `source` from `seconds`: endless for a loop, so its rounds join.
+fn deck_at(source: &Source, opener: Opener, seconds: f64) -> Deck {
+    let deck = opener.open(source.track.clone(), seconds);
+    match source.ending {
+        Ending::Loop => deck.endless(),
+        Ending::Once => deck,
+    }
+}
+
+pub(super) fn side_at(ramp: &Ramp, t: f64) -> DeckState {
+    match ramp.side {
+        Side::Outgoing => ramp.plan.outgoing_at(t),
+        Side::Incoming => ramp.plan.incoming_at(t),
+    }
+}
+
+/// Runs each running ramp's EQ over `samples`.
+fn filter(live: &mut Live, clock: u64, rate: u32, samples: &mut [f32]) {
+    for (ramp, run) in live.source.ramps.iter().zip(&mut live.runs) {
+        let (Some(start), Some(filter)) = (run.start, run.filter.as_mut()) else {
+            continue;
+        };
+        let t = clock.saturating_sub(start) as f64 / f64::from(rate);
+        filter.set(&side_at(ramp, t));
+        filter.process(samples);
+    }
+}

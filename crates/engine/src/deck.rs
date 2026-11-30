@@ -1,7 +1,7 @@
 //! One playing file: a decoder fills a ring, the render thread reads it at any speed.
 //!
 //! ```text
-//!  decode thread ──stereo frames──▶ ring (≈2 s) ──▶ read(speed) ──▶ cubic interpolation
+//!  decode pool ──stereo frames──▶ ring (≈1 s) ──▶ read(speed) ──▶ cubic interpolation
 //!  (offline: the read decodes what it needs itself, no thread, no timing)
 //! ```
 //! Speed 1 passes frames through unchanged; a plan's 0.98 or 1.03 bends pitch with tempo,
@@ -9,27 +9,24 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use rtrb::{Consumer, Producer, RingBuffer};
 
 use crate::Track;
 use crate::decode::{Decoder, Step};
 
-/// Seconds of decoded audio a deck holds ahead.
-const AHEAD_S: usize = 2;
-/// How long a full ring makes the decode thread wait.
-const WAIT: Duration = Duration::from_millis(10);
+/// Seconds of decoded audio a deck holds ahead: 255 decks hold about 100 MB.
+const AHEAD_S: usize = 1;
 /// Frames the interpolation looks at: one behind, the current one, two ahead.
 const TAPS: usize = 4;
 
-/// What the decode thread tells the deck.
+/// What the decoder tells the deck, and the deck the decoder.
 #[derive(Default)]
-struct Shared {
+pub(crate) struct Shared {
     /// Every frame is in the ring.
     done: AtomicBool,
-    /// The deck was dropped; the thread stops.
-    stop: AtomicBool,
+    /// The deck was dropped; its decoder stops.
+    pub(crate) stop: AtomicBool,
     failure: Mutex<Option<String>>,
     length_s: Mutex<Option<f64>>,
 }
@@ -37,8 +34,8 @@ struct Shared {
 /// Where a deck's decoder runs.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Decoding {
-    /// On a thread of its own, ahead of the render thread: playing to a device.
-    Thread,
+    /// In the decode pool, ahead of the render thread: playing to a device.
+    Pool,
     /// Inside `read`, as much as it needs: offline rendering, the same result every run.
     Inline,
 }
@@ -53,7 +50,7 @@ pub(crate) struct Opener {
 impl Opener {
     pub(crate) fn open(&self, track: Track, start_s: f64) -> Deck {
         match self.decoding {
-            Decoding::Thread => Deck::open(track, self.rate, start_s),
+            Decoding::Pool => Deck::open(track, self.rate, start_s),
             Decoding::Inline => Deck::inline(track, self.rate, start_s),
         }
     }
@@ -83,21 +80,27 @@ pub(crate) struct Deck {
     frac: f64,
     /// Zero frames appended after the last real one so the window can run out.
     tail: usize,
+    /// A loop: no zero frames at the end; the next round takes over the window.
+    endless: bool,
+    /// Its ring opens with a silent frame it does not need: it continues another window.
+    skip: bool,
 }
 
 impl Deck {
-    /// Starts decoding `track` from `start_s` seconds at `rate`.
+    /// Starts decoding `track` from `start_s` seconds at `rate` in the decode pool.
     pub(crate) fn open(track: Track, rate: u32, start_s: f64) -> Deck {
         let (producer, ring) = RingBuffer::new(rate as usize * 2 * AHEAD_S);
         let shared = Arc::new(Shared::default());
-
-        let path = track.path.clone();
-        let thread_shared = shared.clone();
-        // Detached: the thread ends itself once `stop` is set (see Drop).
-        let _ = std::thread::Builder::new()
-            .name("klang-decode".into())
-            .spawn(move || decode_loop(&path, rate, start_s, producer, &thread_shared));
-
+        crate::decoders::submit(Feed {
+            path: track.path.clone(),
+            rate,
+            start_s,
+            ring: producer,
+            shared: shared.clone(),
+            file: File::Closed,
+            // The window starts one frame early: a silent frame stands before the first one.
+            frames: vec![0.0; 2],
+        });
         Deck::with(track, ring, None, shared, rate, start_s)
     }
 
@@ -146,6 +149,8 @@ impl Deck {
             filled: 0,
             frac: 0.0,
             tail: 0,
+            endless: false,
+            skip: false,
         }
     }
 
@@ -168,6 +173,28 @@ impl Deck {
             .lock()
             .ok()
             .and_then(|failure| failure.clone())
+    }
+
+    /// A loop's deck: it ends on its last real frame, for the next round to carry on.
+    pub(crate) fn endless(mut self) -> Deck {
+        self.endless = true;
+        self
+    }
+
+    /// Every real frame left the ring; the window may still hold some.
+    pub(crate) fn drained(&self) -> bool {
+        self.shared.done.load(Ordering::Acquire) && self.ring.is_empty()
+    }
+
+    /// `next`, a loop's next round, takes over this window: no frame lost or doubled at
+    /// the seam.
+    pub(crate) fn carry_on(&mut self, mut next: Deck) {
+        next.taps = self.taps;
+        next.filled = self.filled;
+        next.frac = self.frac;
+        next.skip = true;
+        next.endless = true;
+        *self = next;
     }
 
     /// Every frame was read.
@@ -219,13 +246,23 @@ impl Deck {
         if self.ring.slots() < 2 {
             self.decode_inline();
         }
+        if self.skip && self.ring.slots() >= 2 {
+            let _ = self.ring.pop();
+            let _ = self.ring.pop();
+            self.skip = false;
+            // That may have been all the ring held.
+            if self.ring.slots() < 2 {
+                self.decode_inline();
+            }
+        }
         if self.ring.slots() >= 2 {
             let left = self.ring.pop().ok()?;
             let right = self.ring.pop().ok()?;
             self.taken += 1;
             return Some([left, right]);
         }
-        if !self.shared.done.load(Ordering::Acquire) || self.tail >= TAPS {
+        let done = self.shared.done.load(Ordering::Acquire);
+        if !done || self.tail >= TAPS || self.endless {
             return None;
         }
         self.tail += 1;
@@ -291,65 +328,75 @@ fn cubic(taps: &[[f32; 2]; TAPS], t: f32) -> [f32; 2] {
     out
 }
 
-fn decode_loop(
-    path: &std::path::Path,
+/// Where a feed's file stands.
+enum File {
+    /// Opened on the pool's first round, so the render thread never opens a file.
+    Closed,
+    Open(Box<Decoder>),
+    /// Every packet decoded; what is left goes into the ring.
+    Over,
+}
+
+/// A deck's decoder as the pool holds it: the file, what is decoded but not yet in the
+/// ring, and the ring's filling end.
+pub(crate) struct Feed {
+    path: std::path::PathBuf,
     rate: u32,
     start_s: f64,
-    mut ring: Producer<f32>,
-    shared: &Shared,
-) {
-    let mut decoder = match Decoder::open(path, rate, start_s) {
-        Ok(decoder) => decoder,
-        Err(why) => return fail(shared, why),
-    };
-    if let Ok(mut length) = shared.length_s.lock() {
-        *length = decoder.length_s;
-    }
-
-    // The window starts one frame early: a silent frame stands before the first one.
-    let mut frames: Vec<f32> = vec![0.0; 2];
-    loop {
-        if shared.stop.load(Ordering::Acquire) {
-            return;
-        }
-        if !push(&mut ring, &mut frames, shared) {
-            return;
-        }
-        match decoder.next(&mut frames) {
-            Ok(Step::More) => {}
-            Ok(Step::End) => break,
-            Err(why) => return fail(shared, why),
-        }
-    }
-
-    if push_all(&mut ring, &mut frames, shared) {
-        shared.done.store(true, Ordering::Release);
-    }
+    ring: Producer<f32>,
+    pub(crate) shared: Arc<Shared>,
+    file: File,
+    frames: Vec<f32>,
 }
 
-/// Moves what fits from `frames` into the ring; waits while the ring is full. False on stop.
-fn push(ring: &mut Producer<f32>, frames: &mut Vec<f32>, shared: &Shared) -> bool {
-    while ring.slots() < frames.len().min(ring.buffer().capacity() / 2) {
-        if shared.stop.load(Ordering::Acquire) {
-            return false;
+impl Feed {
+    /// One round: opens the file the first time, moves what fits into the ring, and
+    /// decodes one packet when the ring has room. Whether it did work, and whether there
+    /// is more to do.
+    pub(crate) fn step(&mut self) -> (bool, bool) {
+        if matches!(self.file, File::Closed) {
+            return self.open();
         }
-        std::thread::sleep(WAIT);
+        let fits = self.ring.slots().min(self.frames.len()) & !1;
+        for sample in self.frames.drain(..fits) {
+            let _ = self.ring.push(sample);
+        }
+        if !self.frames.is_empty() {
+            return (fits > 0, true);
+        }
+        let File::Open(decoder) = &mut self.file else {
+            // Over and all in the ring: the deck has every frame.
+            self.shared.done.store(true, Ordering::Release);
+            return (true, false);
+        };
+        match decoder.next(&mut self.frames) {
+            Ok(Step::More) => (true, true),
+            Ok(Step::End) => {
+                self.file = File::Over;
+                (true, true)
+            }
+            Err(why) => {
+                fail(&self.shared, why);
+                (true, false)
+            }
+        }
     }
 
-    let fits = ring.slots().min(frames.len()) & !1;
-    for sample in frames.drain(..fits) {
-        let _ = ring.push(sample);
-    }
-    true
-}
-
-fn push_all(ring: &mut Producer<f32>, frames: &mut Vec<f32>, shared: &Shared) -> bool {
-    while !frames.is_empty() {
-        if !push(ring, frames, shared) {
-            return false;
+    fn open(&mut self) -> (bool, bool) {
+        match Decoder::open(&self.path, self.rate, self.start_s) {
+            Ok(decoder) => {
+                if let Ok(mut length) = self.shared.length_s.lock() {
+                    *length = decoder.length_s;
+                }
+                self.file = File::Open(Box::new(decoder));
+                (true, true)
+            }
+            Err(why) => {
+                fail(&self.shared, why);
+                (true, false)
+            }
         }
     }
-    true
 }
 
 fn fail(shared: &Shared, why: String) {
@@ -361,6 +408,8 @@ fn fail(shared: &Shared, why: String) {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
 
     use crate::testwav::{RATE, silent_wav};
@@ -390,6 +439,51 @@ mod tests {
         assert!(
             slowest < Duration::from_millis(1),
             "a drop took {slowest:?}"
+        );
+    }
+
+    /// Threads of this process whose name starts with `prefix`.
+    fn threads_named(prefix: &str) -> usize {
+        let tasks = std::fs::read_dir("/proc/self/task").unwrap();
+        tasks
+            .filter_map(|task| std::fs::read_to_string(task.ok()?.path().join("comm")).ok())
+            .filter(|name| name.starts_with(prefix))
+            .count()
+    }
+
+    #[test]
+    fn many_decks_share_a_few_decoders_and_all_play() {
+        const DECKS: usize = 64;
+        let dir = crate::testwav::dir("pool");
+        let path = crate::testwav::tone_at(&dir, "a", 2, 440.0);
+        let track = Track {
+            id: "a".into(),
+            path,
+            gain_db: 0.0,
+            length_s: None,
+        };
+
+        let mut decks: Vec<Deck> = (0..DECKS)
+            .map(|_| Deck::open(track.clone(), RATE, 0.0))
+            .collect();
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let mut out = vec![0.0; 2 * 512];
+        let mut playing = 0;
+        while playing < DECKS && std::time::Instant::now() < deadline {
+            for deck in &mut decks {
+                deck.read(1.0, &mut out);
+            }
+            playing = decks.iter().filter(|deck| deck.taken > 0).count();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let decoders = threads_named("klang-decode");
+        drop(decks);
+        let _ = std::fs::remove_dir_all(dir);
+
+        assert_eq!(playing, DECKS, "decks that never got a frame");
+        assert!(
+            decoders <= crate::decoders::threads(),
+            "{decoders} decode threads"
         );
     }
 

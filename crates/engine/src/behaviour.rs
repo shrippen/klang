@@ -306,10 +306,6 @@ fn a_track_that_will_not_play_is_reported_and_idle_follows() {
     assert_eq!(seen.last(), Some(&Event::Idle));
 }
 
-/// Pitches a test's voices sing at: whole periods in `WHOLE` frames, so none leaks into
-/// another's reading.
-const PITCHES: [f32; 7] = [300.0, 400.0, 500.0, 600.0, 700.0, 800.0, 900.0];
-
 fn voice(path: &Path, id: &str, gain: f32) -> Voice {
     Voice {
         track: track(path, id),
@@ -330,36 +326,6 @@ fn heard_ids(engine: &Engine) -> Vec<String> {
         .into_iter()
         .map(|(id, _)| id)
         .collect()
-}
-
-#[test]
-fn seven_voices_keep_the_six_meant_loudest() {
-    let dir = crate::testwav::dir("cap");
-    let engine = engine();
-    let voices: Vec<Voice> = PITCHES
-        .iter()
-        .enumerate()
-        .map(|(index, hz)| {
-            let id = format!("v{index}");
-            let path = tone_at(&dir, &id, 2, *hz);
-            voice(&path, &id, 1.0 - index as f32 * 0.1)
-        })
-        .collect();
-
-    engine.voices(voices, 0.05);
-    let out = render(&engine, 0.5);
-    let _ = std::fs::remove_dir_all(dir);
-
-    let ids = heard_ids(&engine);
-    assert_eq!(ids.len(), 6, "{ids:?}");
-    assert!(
-        !ids.contains(&"v6".to_string()),
-        "the quietest stayed: {ids:?}"
-    );
-    assert!(
-        clean(&out, PITCHES[6], 0.3) < THERE / 2.0,
-        "the dropped voice sings"
-    );
 }
 
 #[test]
@@ -490,3 +456,4 @@ fn one_track_plays_twice_in_one_scene() {
 }
 
 mod handover;
+mod scale;
