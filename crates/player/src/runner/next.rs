@@ -12,6 +12,7 @@ use crate::chooser::{Chooser, Context};
 use crate::core::Input;
 use crate::library::Library;
 use crate::mixer::{Made, Mixer};
+use crate::pool::Pool;
 
 /// Finding the next song and its transition, off the player's thread.
 pub(super) struct NextJob {
@@ -25,6 +26,8 @@ pub(super) struct NextJob {
     pub(super) facts: Sender<Input>,
     /// The latest ask: an older one does not plan, which may take a minute.
     pub(super) latest: Arc<AtomicU64>,
+    /// Where the plan runs, apart from downloads.
+    pub(super) plans: Pool,
 }
 
 impl NextJob {
@@ -59,21 +62,24 @@ impl NextJob {
             made: quick,
         });
 
-        let Some((current, current_path)) = self.current.as_ref() else {
+        let Some((current, current_path)) = self.current else {
             return;
         };
-        if self.latest.load(Ordering::Acquire) != ask {
-            return;
-        }
-        let (transition, made) =
-            self.mixer
-                .transition((current, current_path), (&song, &path), &self.mix);
-        let _ = self.facts.send(Input::Picked {
-            ask,
-            song,
-            path,
-            transition,
-            made,
+        let (mixer, mix, facts, latest) = (self.mixer, self.mix, self.facts, self.latest);
+        self.plans.run(move || {
+            // Asked anew while it waited: the plan would be for a song that no longer follows.
+            if latest.load(Ordering::Acquire) != ask {
+                return;
+            }
+            let (transition, made) =
+                mixer.transition((&current, &current_path), (&song, &path), &mix);
+            let _ = facts.send(Input::Picked {
+                ask,
+                song,
+                path,
+                transition,
+                made,
+            });
         });
     }
 

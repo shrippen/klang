@@ -168,3 +168,26 @@ fn a_stopped_song_is_logged() {
             .any(|e| matches!(e, Effect::Listen(song, _) if song.id == "a"))
     );
 }
+
+#[test]
+fn a_next_song_failing_before_it_began_does_not_leave_silence() {
+    let mut run = Run::new();
+    run.playing("a");
+    let a = run.id_of("a");
+    run.picked("b", Transition::Gapless);
+    let b = run.id_of("b");
+    run.engine(EngineEvent::Ended { id: a });
+
+    let effects = run.engine(EngineEvent::Failed {
+        id: b,
+        why: "bad".into(),
+    });
+    assert!(
+        matches!(emitted(&effects).first(), Some(Event::Failed { .. })),
+        "{effects:?}"
+    );
+    assert!(
+        effects.iter().any(|e| matches!(e, Effect::Ask { .. })),
+        "nothing asked: {effects:?}"
+    );
+}

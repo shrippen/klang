@@ -116,6 +116,20 @@ impl Core {
         if lead {
             self.lead = None;
         }
+        // What follows failed before it began: reported, and another is asked. With the
+        // lead already over that is the next lead.
+        if matches!(&self.pick, Pick::Ready(next) if next.id == id) {
+            self.pick = Pick::None;
+            self.emit(Event::Failed { song, why });
+            let over = self
+                .lead
+                .as_ref()
+                .is_none_or(|lead| !self.scene.iter().any(|source| source.id == lead.id));
+            if over {
+                return self.move_on();
+            }
+            return self.ask();
+        }
         // A song on its way out that nobody wants any more is not fetched again.
         let voice = matches!(&self.want, Want::Voices { voices, .. }
             if voices.iter().any(|voice| voice.song.id == song.id));

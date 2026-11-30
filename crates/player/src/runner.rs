@@ -2,7 +2,7 @@
 //!
 //! ```text
 //!  mode ── commands ─┐                         ┌─▶ engine.set(scene)
-//!  engine ─ events ──┼─▶ runner ─▶ Core::step ─┼─▶ pool: fetch, ask the chooser, scrobble
+//!  engine ─ events ──┼─▶ runner ─▶ Core::step ─┼─▶ pools: fetch, ask, scrobble; plans apart
 //!  pool ─── facts ───┤      ▲                  ├─▶ events to the mode
 //!  clock ── tick ────┘      └── status ◀───────┴─▶ listening log
 //! ```
@@ -24,7 +24,7 @@ use crate::core::{Core, Effect, Input, Tuning};
 use crate::history::{self, Listen};
 use crate::library::Library;
 use crate::mixer::Mixer;
-use crate::pool::Pool;
+use crate::pool::{Lane, Pool};
 use crate::settings::Settings;
 use crate::{Command, Event, Status};
 
@@ -55,6 +55,7 @@ struct Runner {
     wires: Wires,
     core: Core,
     pool: Pool,
+    plans: Pool,
     mixer: Arc<Mixer>,
     chooser: Arc<Mutex<Box<dyn Chooser>>>,
     /// The chooser's latest ask, so stale plans stop early.
@@ -77,7 +78,8 @@ pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
         parts,
         wires,
         core: Core::new(tuning),
-        pool: Pool::new(),
+        pool: Pool::new(Lane::Downloads),
+        plans: Pool::new(Lane::Plans),
         mixer,
         chooser: Arc::new(Mutex::new(shuffle)),
         latest: Arc::new(AtomicU64::new(0)),
@@ -237,6 +239,7 @@ impl Runner {
             mix: settings(&self.parts.settings).mix,
             facts: self.facts.0.clone(),
             latest: self.latest.clone(),
+            plans: self.plans.clone(),
         };
         self.latest.store(ask, Ordering::Release);
         self.pool.run(move || job.run());
