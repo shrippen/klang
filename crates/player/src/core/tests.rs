@@ -635,3 +635,102 @@ fn the_outgoing_song_failing_mid_mix_keeps_the_incoming_one() {
         "a fetched though nobody wants it"
     );
 }
+
+/// a, then b by a crossfade that is over: b leads.
+fn mixed_into_b(run: &mut Run) -> String {
+    run.playing("a");
+    let a = run.id_of("a");
+    run.picked("b", Transition::Crossfade(4.0));
+    let b = run.id_of("b");
+    run.engine(EngineEvent::Started { id: b.clone() });
+    run.engine(EngineEvent::Ended { id: a });
+    b
+}
+
+#[test]
+fn a_song_that_came_by_a_mix_fades_out_under_a_fade_start() {
+    let mut run = Run::new();
+    let b = mixed_into_b(&mut run);
+    run.step(Input::Start {
+        song: song("x"),
+        how: Start::Fade(3.0),
+    });
+    run.local("x");
+    assert!(run.ids().contains(&b), "b was cut: {:?}", run.ids());
+}
+
+#[test]
+fn a_song_that_came_by_a_mix_is_logged_when_cut() {
+    let mut run = Run::new();
+    mixed_into_b(&mut run);
+    run.step(Input::Start {
+        song: song("x"),
+        how: Start::Cut,
+    });
+    let effects = run.local("x");
+    assert!(
+        effects
+            .iter()
+            .any(|e| matches!(e, Effect::Listen(song, _) if song.id == "b"))
+    );
+}
+
+#[test]
+fn a_song_that_came_by_a_mix_sings_on_as_a_voice() {
+    let mut run = Run::new();
+    let b = mixed_into_b(&mut run);
+    run.step(Input::Voices {
+        voices: vec![voice("b", 1.0)],
+        fade_s: 1.0,
+    });
+    assert_eq!(run.ids(), [b]);
+}
+
+#[test]
+fn picks_are_asked_again_after_the_person_chose_anew() {
+    let mut run = Run::new();
+    run.playing("a");
+    let a = run.id_of("a");
+    run.engine(EngineEvent::Ended { id: a });
+    // The server is gone: every pick fails until the player gives up.
+    for _ in 0..=super::PICK_TRIES {
+        let ask = *run.asks.last().unwrap();
+        run.step(Input::PickFailed {
+            ask,
+            song: song("b"),
+            why: "gone".into(),
+        });
+    }
+
+    // Back again: the person starts c; c ends, one pick fails.
+    run.playing("c");
+    let c = run.id_of("c");
+    run.engine(EngineEvent::Ended { id: c });
+    let asked = run.asks.len();
+    let ask = *run.asks.last().unwrap();
+    run.step(Input::PickFailed {
+        ask,
+        song: song("d"),
+        why: "gone".into(),
+    });
+    assert_eq!(run.asks.len(), asked + 1, "not asked again");
+}
+
+#[test]
+fn the_incoming_song_keeps_its_curve_when_the_outgoing_one_fails() {
+    let mut run = Run::new();
+    run.playing("a");
+    let a = run.id_of("a");
+    run.picked("b", Transition::Crossfade(4.0));
+    let b = run.id_of("b");
+    run.engine(EngineEvent::Started { id: b.clone() });
+    run.engine(EngineEvent::Failed {
+        id: a,
+        why: "cut short".into(),
+    });
+
+    let scene = run.scene.clone().unwrap();
+    let b = scene.sources.iter().find(|source| source.id == b).unwrap();
+    let sides: Vec<Side> = b.ramps.iter().map(|ramp| ramp.side).collect();
+    assert_eq!(sides, [Side::Incoming]);
+}

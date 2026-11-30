@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use klang_engine::{Ending, Event as EngineEvent, Side};
+use klang_engine::{Begin, Ending, Event as EngineEvent, Side};
 use klang_navidrome::{Scrobble, Song};
 
 use super::next::waits_on;
@@ -33,6 +33,10 @@ impl Core {
     }
 
     fn started(&mut self, id: &str) {
+        // It sounds now: no longer waiting for the song it followed.
+        if let Some(source) = self.scene.iter_mut().find(|source| source.id == id) {
+            source.begin = Begin::Now;
+        }
         let promoted = matches!(&self.pick, Pick::Ready(next) if next.id == id);
         if promoted && let Pick::Ready(next) = std::mem::replace(&mut self.pick, Pick::None) {
             if let Some(old) = self.lead.take() {
@@ -102,15 +106,11 @@ impl Core {
         let Some(song) = self.song(id) else {
             return;
         };
-        // The engine dropped it, and whatever waited for it but had not begun.
-        let sounding = self
-            .lead
-            .as_ref()
-            .filter(|lead| lead.sounding)
-            .map(|lead| lead.id.clone());
-        self.leave(id);
+        // The engine dropped it, and whatever waited for it and had not begun (a source
+        // that began waits for nothing). The mix it led out of goes on in the engine: the
+        // incoming song keeps its curve.
         self.scene
-            .retain(|source| !waits_on(source, id) || Some(&source.id) == sounding.as_ref());
+            .retain(|source| source.id != id && !waits_on(source, id));
         self.dirty = true;
         let lead = self.lead.as_ref().is_some_and(|lead| lead.id == id);
         if lead {

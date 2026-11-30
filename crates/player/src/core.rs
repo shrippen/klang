@@ -214,6 +214,13 @@ impl Core {
 
     /// One input in, what to do about it out. `now` dates arrivals and failures.
     pub(crate) fn step(&mut self, input: Input, now: Instant) -> Vec<Effect> {
+        // The person chose anew: picks that failed before are forgotten.
+        if matches!(
+            input,
+            Input::Start { .. } | Input::Voices { .. } | Input::Choose | Input::Skip | Input::Stop
+        ) {
+            self.failed_picks = 0;
+        }
         match input {
             Input::Start { song, how } => self.start(song, how),
             Input::Voices { voices, fade_s } => self.sing(voices, fade_s),
