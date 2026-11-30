@@ -25,22 +25,33 @@ pub trait Chooser: Send {
     fn next(&mut self, context: &Context) -> Option<Song>;
 }
 
-/// Plays a fixed list, then stops.
+/// Plays a fixed list, then stops, or hands over to `then` (music that never ends).
 pub struct List {
     songs: std::collections::VecDeque<Song>,
+    then: Option<Box<dyn Chooser>>,
 }
 
 impl List {
     pub fn new(songs: Vec<Song>) -> List {
         List {
             songs: songs.into(),
+            then: None,
         }
+    }
+
+    /// After the last song, `next` chooses.
+    pub fn then(mut self, next: Box<dyn Chooser>) -> List {
+        self.then = Some(next);
+        self
     }
 }
 
 impl Chooser for List {
-    fn next(&mut self, _: &Context) -> Option<Song> {
-        self.songs.pop_front()
+    fn next(&mut self, context: &Context) -> Option<Song> {
+        if let Some(song) = self.songs.pop_front() {
+            return Some(song);
+        }
+        self.then.as_mut()?.next(context)
     }
 }
 
@@ -103,5 +114,45 @@ pub struct Shuffle;
 impl Chooser for Shuffle {
     fn next(&mut self, context: &Context) -> Option<Song> {
         context.library.random(1).ok()?.pop()
+    }
+}
+
+#[cfg(all(test, feature = "demo"))]
+mod tests {
+    use super::*;
+
+    const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
+
+    #[test]
+    fn a_list_hands_over_when_it_ends() {
+        let dir = std::env::temp_dir().join(format!("klang-list-{}", std::process::id()));
+        let library = Library::demo(std::path::Path::new(WORLD), &dir).unwrap();
+        let songs = library.random(2).unwrap();
+        let context = Context {
+            library: &library,
+            current: None,
+            history: &[],
+        };
+
+        let mut list = List::new(vec![songs[0].clone()]).then(Box::new(Shuffle));
+        assert_eq!(list.next(&context).map(|s| s.id), Some(songs[0].id.clone()));
+        assert!(list.next(&context).is_some(), "the list ended in silence");
+
+        let current = songs[0].clone();
+        let playing = Context {
+            library: &library,
+            current: Some(&current),
+            history: &[],
+        };
+        let mut radio = List::new(Vec::new()).then(Box::new(Radio));
+        assert!(
+            radio.next(&playing).is_some(),
+            "radio after the list found nothing"
+        );
+
+        let mut alone = List::new(vec![songs[1].clone()]);
+        alone.next(&context);
+        assert!(alone.next(&context).is_none());
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -1,0 +1,262 @@
+//! Scenes: the real player on the demo library and a silent device, driven the way the modes
+//! drive it, checked by what is heard. Each scene is a path a review found broken once.
+//!
+//! ```text
+//!   scene ──commands──▶ Player ──▶ worker ──▶ Engine ──▶ alsa:null
+//!     ▲                                                     │
+//!     └──────── status (song, voices, levels), events ◀─────┘
+//! ```
+//!
+//! Runs in real time (the engine renders at the speed it plays): a scene takes seconds.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use klang_player::{Event, Library, List, Player, Settings, Song, Start, Status, Voice};
+
+const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
+
+/// Long enough for a download (a demo render), a deck to open and a fade to settle.
+const PATIENCE: Duration = Duration::from_secs(20);
+
+/// The device scenes play into: nobody hears them.
+const SILENT: &str = "alsa:null";
+
+/// A voice counts as heard above this level.
+const HEARD: f32 = 0.05;
+
+/// The player of one scene, with its own cache.
+struct Stage {
+    player: Player,
+    dir: PathBuf,
+    events: Vec<Event>,
+}
+
+impl Stage {
+    fn new(name: &str) -> Stage {
+        let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+        let dir = base.join(format!("klang-scene-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // Silent or not at all: without the null device the engine would fall back to a
+        // real one.
+        let silent = klang_player::devices()
+            .iter()
+            .any(|device| device.id == SILENT);
+        assert!(silent, "no {SILENT} device: scenes would be heard");
+
+        let library = Library::demo(Path::new(WORLD), &dir).unwrap();
+        let mut settings = Settings::default();
+        // Silent: nobody hears a test run.
+        settings.output.device = Some(SILENT.to_string());
+        settings.output.volume = 1.0;
+        let player = Player::with_library(settings, library, dir.clone()).unwrap();
+        Stage {
+            player,
+            dir,
+            events: Vec::new(),
+        }
+    }
+
+    fn songs(&self, n: usize) -> Vec<Song> {
+        self.player.library().random(n).unwrap()
+    }
+
+    /// Puts a file that will not play where the song's download would be, as if the cache
+    /// had been cut short or trimmed under it.
+    fn spoil(&self, song: &Song) {
+        let audio = self.dir.join("audio");
+        std::fs::create_dir_all(&audio).unwrap();
+        std::fs::write(
+            audio.join(format!("{}.{}", song.id, song.suffix)),
+            b"not audio",
+        )
+        .unwrap();
+    }
+
+    /// Waits until `heard` holds for the status, collecting events; false after `PATIENCE`.
+    fn until(&mut self, heard: impl Fn(&Status) -> bool) -> bool {
+        let end = Instant::now() + PATIENCE;
+        while Instant::now() < end {
+            self.events.extend(self.player.events().try_iter());
+            if heard(&self.player.status()) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        false
+    }
+
+    /// Lets the scene run for `seconds`, collecting events.
+    fn hold(&mut self, seconds: f64) {
+        let end = Instant::now() + Duration::from_secs_f64(seconds);
+        while Instant::now() < end {
+            self.events.extend(self.player.events().try_iter());
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    fn failed(&self) -> Vec<&str> {
+        self.events
+            .iter()
+            .filter_map(|event| match event {
+                Event::Failed { song, .. } => Some(song.title.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+impl Drop for Stage {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn playing(id: &str) -> impl Fn(&Status) -> bool + '_ {
+    move |status| status.song.as_ref().is_some_and(|song| song.id == id)
+}
+
+fn sings(id: &str) -> impl Fn(&Status) -> bool + '_ {
+    move |status| {
+        status
+            .voices
+            .iter()
+            .any(|(voice, level)| voice == id && *level > HEARD)
+    }
+}
+
+fn voice(song: &Song) -> Voice {
+    Voice {
+        song: song.clone(),
+        gain: 1.0,
+        start_s: 0.0,
+    }
+}
+
+/// Fenster or Wetter, then a mode that queues a list: the list's song takes over, and when
+/// its file has to be fetched again the old choir must not come back.
+#[test]
+fn a_stale_choir_does_not_return_after_a_list_takes_over() {
+    let mut stage = Stage::new("stale-choir");
+    let songs = stage.songs(3);
+    let (a, b, c) = (&songs[0], &songs[1], &songs[2]);
+
+    stage.player.voices(vec![voice(a), voice(b)], 0.2);
+    assert!(stage.until(sings(&a.id)), "the choir never sang");
+
+    stage.spoil(c);
+    stage.player.choose(List::new(vec![c.clone()]));
+    let c_alone =
+        |status: &Status| playing(&c.id)(status) && !sings(&a.id)(status) && !sings(&b.id)(status);
+    assert!(stage.until(c_alone), "the list's song did not take over");
+    stage.hold(3.0);
+    assert!(c_alone(&stage.player.status()), "the old choir came back");
+    assert!(stage.failed().is_empty(), "reported: {:?}", stage.failed());
+}
+
+/// Puls tapping between two tempos: X, Y, X while X is still on its way. X plays.
+#[test]
+fn a_song_asked_for_again_while_on_its_way_plays() {
+    let mut stage = Stage::new("asked-again");
+    let songs = stage.songs(2);
+    let (x, y) = (&songs[0], &songs[1]);
+
+    stage.player.start(x.clone(), None, Start::Cut);
+    stage.player.start(y.clone(), None, Start::Cut);
+    stage.player.start(x.clone(), None, Start::Cut);
+    assert!(stage.until(playing(&x.id)), "silence after X, Y, X");
+}
+
+/// A song whose cached file will not play (trimmed, cut short) is fetched again and
+/// plays, quietly, even though the chooser has another song ready to follow; that one
+/// waits instead of filling the gap.
+#[test]
+fn a_started_song_with_a_spoiled_file_plays() {
+    let mut stage = Stage::new("spoiled-start");
+    let songs = stage.songs(2);
+    let (song, after) = (&songs[0], &songs[1]);
+
+    stage.spoil(song);
+    let follow = List::new(vec![after.clone()]);
+    stage
+        .player
+        .start(song.clone(), Some(Box::new(follow)), Start::Cut);
+    // Heard for a second: the fresh file plays (the spoiled one fails at once).
+    let heard = |status: &Status| playing(&song.id)(status) && status.position_s > 1.0;
+    assert!(stage.until(heard), "the song was skipped");
+    let jumped = stage
+        .events
+        .iter()
+        .any(|event| matches!(event, Event::Playing(s) if s.id == after.id));
+    assert!(
+        !jumped,
+        "the follow-up played while the song was fetched again"
+    );
+    assert!(stage.failed().is_empty(), "reported: {:?}", stage.failed());
+}
+
+/// A song whose file will not play and cannot be fetched again (gone from the library)
+/// is reported once, and the chooser's next song follows: the music goes on.
+#[test]
+fn a_lost_song_is_reported_and_the_next_one_follows() {
+    let mut stage = Stage::new("lost");
+    let songs = stage.songs(2);
+    let after = &songs[1];
+    let lost = Song {
+        id: "gone-from-the-library".to_string(),
+        ..songs[0].clone()
+    };
+
+    stage.spoil(&lost);
+    let follow = List::new(vec![after.clone()]);
+    stage
+        .player
+        .start(lost.clone(), Some(Box::new(follow)), Start::Cut);
+    assert!(stage.until(playing(&after.id)), "silence after a lost song");
+    assert_eq!(stage.failed(), vec![lost.title.as_str()]);
+}
+
+/// A voice whose cached file will not play comes back, quietly, and the others keep
+/// singing.
+#[test]
+fn a_voice_with_a_spoiled_file_comes_back() {
+    let mut stage = Stage::new("spoiled-voice");
+    let songs = stage.songs(2);
+    let (a, b) = (&songs[0], &songs[1]);
+
+    stage.spoil(a);
+    stage.player.voices(vec![voice(a), voice(b)], 0.2);
+    let both = |status: &Status| sings(&a.id)(status) && sings(&b.id)(status);
+    assert!(stage.until(both), "the spoiled voice never came back");
+    assert!(stage.failed().is_empty(), "reported: {:?}", stage.failed());
+}
+
+/// Wetter asks for its voices four times a second; the same voices keep singing without
+/// a break or a second download.
+#[test]
+fn voices_asked_for_again_and_again_keep_singing() {
+    let mut stage = Stage::new("again-and-again");
+    let songs = stage.songs(2);
+    let (a, b) = (&songs[0], &songs[1]);
+
+    let both = |status: &Status| sings(&a.id)(status) && sings(&b.id)(status);
+    let ask = |stage: &mut Stage| {
+        stage.player.voices(vec![voice(a), voice(b)], 0.5);
+        stage.hold(0.25);
+    };
+
+    // Until both sing (renders of other scenes may slow the first downloads).
+    let end = Instant::now() + PATIENCE;
+    while !both(&stage.player.status()) {
+        assert!(Instant::now() < end, "the voices never sang together");
+        ask(&mut stage);
+    }
+    // Then asked for again and again, they keep singing.
+    for _ in 0..12 {
+        ask(&mut stage);
+        assert!(both(&stage.player.status()), "a voice dropped out");
+    }
+    assert!(stage.failed().is_empty(), "reported: {:?}", stage.failed());
+}

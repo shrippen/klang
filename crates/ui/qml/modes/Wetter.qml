@@ -7,8 +7,20 @@ import Kante
 import ".."
 
 // Wetter: the sky is the space valence (overcast to bright) x energy (calm to storm).
-// The person drags or taps to set the weather, the song nearest the point plays and is
-// replaced when the point drifts away or after a while. The point drifts by itself.
+// The person drags or taps to set the weather. Music never stops:
+//
+//   ground  the song nearest the weather plays on; it changes over a slow crossfade when
+//           the point drifts away or it has played long enough
+//   gusts   the wind carries other songs in earshot to the ear: each starts somewhere in
+//           its song, swells and blows away. Calm: one now and then; storm: up to four,
+//           shorter and louder, over each other.
+//
+//   gain  ▲    ground ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+//         │      gust  ╱╲        ╱‾‾╲    ╱╲
+//         └──────────────────────────────────────▶ time
+//
+// Every level is set here and sent as voices (app.voices) four times a second; the
+// engine glides between. The point drifts by itself.
 //
 // Screenshot hook (demo build only): --act storm | sun | fog sets the weather and holds it.
 ModePage {
@@ -24,17 +36,36 @@ ModePage {
 
     // How far a weather reaches in the valence x energy space.
     readonly property real earshot: 0.28
-    // A song leaves when the point is further than this share of earshot away.
+    // The ground song changes when the point is further than this share of earshot away.
     readonly property real leaveShare: 0.8
-    readonly property int stayMs: 22000
+    // ... or after this long.
+    readonly property int groundStayMs: 90000
+    readonly property real groundFadeS: 6
+    readonly property real groundGain: 0.85
     readonly property int tickMs: 33
+    // Voices are sent this often; the engine glides over `glideS` between.
+    readonly property int voiceMs: 250
+    readonly property real glideS: 0.5
+    readonly property int maxGusts: 4
+    // Chance per voice tick that a missing gust starts: about one every few seconds.
+    readonly property real gustChance: 0.1
+    // A gust lives `gustLifeS` minus `gustStormShortS` x energy, give or take `gustJitterS`.
+    readonly property real gustLifeS: 16
+    readonly property real gustStormShortS: 9
+    readonly property real gustJitterS: 3
+    // Peak level of a gust: base plus energy share, times how close its song is.
+    readonly property real gustPeakBase: 0.2
+    readonly property real gustPeakStorm: 0.4
+    // A gust starts between these shares of its song: the middle, not the intro.
+    readonly property real gustStartFrom: 0.2
+    readonly property real gustStartSpan: 0.5
     // Drift per tick and the slow periods of its two directions (rad per second).
     readonly property real driftStep: 0.00035
     readonly property real driftValenceRate: 0.13
     readonly property real driftEnergyRate: 0.09
-    readonly property real fadeSeconds: 3
     readonly property int recentKept: 8
-    readonly property int streakCount: 70
+    // How far (in sky widths) a gust's cloud is blown while it passes, at medium wind.
+    readonly property real gustTravel: 0.25
     // A cloud shows its title from this closeness on.
     readonly property real titleCloseness: 0.35
     // Pointer distance (in grid units) within which a cloud answers the hover.
@@ -51,10 +82,23 @@ ModePage {
     property bool held: false
     property bool started: false
     property var recent: []
+    // The ground song and when it began; the one before fades out.
     property var current: null
     property real pickedAt: 0
+    property var leaving: null
+    // Gusts: [{song, born (ms), life (s), peak, start (s)}].
+    property var gusts: []
     property real clock: 0
     property var pointed: null
+    // Level heard per song id, from the engine.
+    readonly property var heard: {
+        var levels = {}
+        var voices = status.voices || []
+        for (var i = 0; i < voices.length; i++) {
+            levels[voices[i].id] = voices[i].level
+        }
+        return levels
+    }
 
     function clamp(v) { return Math.max(0, Math.min(1, v)) }
 
@@ -84,16 +128,111 @@ ModePage {
         energy = clamp(1 - y / sky.height)
     }
 
-    // Plays the song nearest the point, not one of the last few.
+    // A new ground song: the one nearest the point, not one of the last few.
     function pick() {
         var id = app.nearest(valence, energy, JSON.stringify(recent))
         if (id === "") {
             return
         }
         recent = recent.concat([id]).slice(-recentKept)
+        if (current) {
+            leaving = { song: current, since: Date.now() }
+        }
         current = songs.find(function (s) { return s.id === id }) || null
         pickedAt = Date.now()
-        app.fadeTo(id, fadeSeconds)
+        gusts = gusts.filter(function (g) { return g.song.id !== id })
+    }
+
+    // How many gusts the wind carries now: one in calm, up to `maxGusts` in a storm.
+    function gustsWanted() {
+        return 1 + Math.round(clamp((energy - 0.4) / 0.6) * (maxGusts - 1))
+    }
+
+    // A gust's level at `now`: a swell and a fade, sin^1.5 over its life.
+    function gustGain(gust, now) {
+        var phase = (now - gust.born) / 1000 / gust.life
+        if (phase <= 0 || phase >= 1) {
+            return 0
+        }
+        return gust.peak * Math.pow(Math.sin(Math.PI * phase), 1.5)
+    }
+
+    // Where in its life a song's gust is (0..1), or -1: its cloud travels with the wind.
+    function gustPhase(id) {
+        var now = Date.now()
+        for (var i = 0; i < gusts.length; i++) {
+            if (gusts[i].song.id === id) {
+                return clamp((now - gusts[i].born) / 1000 / gusts[i].life)
+            }
+        }
+        return -1
+    }
+
+    // A song in earshot the wind may carry: not the ground, not already blowing, closer
+    // ones likelier.
+    function gustSong() {
+        var taken = {}
+        gusts.forEach(function (g) { taken[g.song.id] = true })
+        if (current) {
+            taken[current.id] = true
+        }
+        var near = songs.filter(function (s) { return !taken[s.id] && dist(s) < earshot })
+        if (near.length === 0) {
+            return null
+        }
+        var weights = near.map(function (s) { return 1 - dist(s) / earshot })
+        var total = weights.reduce(function (a, b) { return a + b }, 0)
+        var roll = Math.random() * total
+        for (var i = 0; i < near.length; i++) {
+            roll -= weights[i]
+            if (roll <= 0) {
+                return near[i]
+            }
+        }
+        return near[near.length - 1]
+    }
+
+    function spawnGust(now) {
+        var song = gustSong()
+        if (!song) {
+            return
+        }
+        var life = gustLifeS - gustStormShortS * energy + (Math.random() * 2 - 1) * gustJitterS
+        var closeness = 1 - dist(song) / earshot
+        gusts = gusts.concat([{
+            song: song,
+            born: now,
+            life: Math.max(4, life),
+            peak: (gustPeakBase + gustPeakStorm * energy) * (0.5 + 0.5 * closeness),
+            start: (song.duration || 0) * (gustStartFrom + Math.random() * gustStartSpan)
+        }])
+    }
+
+    // Four times a second: ground, the one fading out, the gusts; then off to the engine.
+    function sing() {
+        if (!started || !current) {
+            return
+        }
+        var now = Date.now()
+        gusts = gusts.filter(function (g) { return now - g.born < g.life * 1000 })
+        if (gusts.length < gustsWanted() && Math.random() < gustChance) {
+            spawnGust(now)
+        }
+
+        var fadeIn = clamp((now - pickedAt) / 1000 / groundFadeS)
+        var voices = [{ id: current.id, gain: groundGain * fadeIn, start: 0 }]
+        if (leaving) {
+            var fadeOut = 1 - clamp((now - leaving.since) / 1000 / groundFadeS)
+            if (fadeOut > 0) {
+                voices.push({ id: leaving.song.id, gain: groundGain * fadeOut, start: 0 })
+            } else {
+                leaving = null
+            }
+        }
+        gusts.forEach(function (g) {
+            voices.push({ id: g.song.id, gain: gustGain(g, now), start: g.start })
+        })
+        app.voices(JSON.stringify(voices), glideS)
     }
 
     function begin() {
@@ -107,6 +246,9 @@ ModePage {
             energy = acts[act][1]
         }
         pick()
+        // The first song comes in at once, not out of silence.
+        pickedAt = Date.now() - groundFadeS * 1000
+        sing()
     }
 
     function tick() {
@@ -115,12 +257,11 @@ ModePage {
             valence = clamp(valence + Math.sin(clock * driftValenceRate) * driftStep)
             energy = clamp(energy + Math.cos(clock * driftEnergyRate) * driftStep)
         }
-        wind.advance()
         if (!started) {
             return
         }
-        var gone = !current || dist(current) > earshot * leaveShare || Date.now() - pickedAt > stayMs
-        if (gone && !held) {
+        var gone = !current || dist(current) > earshot * leaveShare || Date.now() - pickedAt > groundStayMs
+        if (gone && !held && !leaving) {
             pick()
         }
     }
@@ -145,11 +286,18 @@ ModePage {
         begin()
     }
 
+    // Paused, the weather holds still too: no drift, no new ground song.
     Timer {
         interval: page.tickMs
-        running: true
+        running: !page.paused
         repeat: true
         onTriggered: page.tick()
+    }
+    Timer {
+        interval: page.voiceMs
+        running: page.started && !page.paused
+        repeat: true
+        onTriggered: page.sing()
     }
 
     Item {
@@ -163,76 +311,62 @@ ModePage {
             : page.mix(KanteStyle.stageLabelColor("cyan"), KanteStyle.stageLabelColor("yellow"), page.valence * 2 - 1)
         readonly property color ink: KanteStyle.stageTextColor
 
-        Rectangle {
+        // One clock for the sky and the clouds.
+        property real time: 0
+        NumberAnimation on time { from: 0; to: 3600; duration: 3600 * 1000; loops: Animation.Infinite; running: !page.paused }
+
+        // The sky itself: drifting cloud layers and rain (shaders/sky.frag).
+        ShaderEffect {
             anchors.fill: parent
-            gradient: Gradient {
-                GradientStop { position: 0; color: page.mix(sky.weather, KanteStyle.stageColor, 0.6 + 0.3 * page.energy) }
-                GradientStop { position: 1; color: page.mix(sky.weather, KanteStyle.stageColor, 0.35 + 0.25 * page.energy) }
-            }
+            property real time: sky.time
+            property real wind: page.energy
+            property real cover: 1 - page.valence
+            property real light: page.valence
+            property real aspect: width / Math.max(1, height)
+            property color dull: page.mix(sky.weather, KanteStyle.stageColor, 0.75)
+            property color bright: page.mix(sky.weather, KanteStyle.stageColor, 0.35)
+            property color cloud: page.mix(sky.ink, KanteStyle.stageColor, 0.55)
+            fragmentShader: "qrc:/klang/shaders/sky.frag.qsb"
         }
 
-        // Wind: the more energy, the faster and steeper the streaks.
-        Canvas {
-            id: wind
-            anchors.fill: parent
-            property var streaks: []
-
-            function advance() {
-                if (streaks.length === 0) {
-                    for (var i = 0; i < page.streakCount; i++) {
-                        streaks.push({ x: Math.random(), y: Math.random(), len: 0.02 + Math.random() * 0.05 })
-                    }
-                }
-                streaks.forEach(function (s) {
-                    s.x = (s.x + 0.0006 + page.energy * 0.012) % 1
-                    s.y = (s.y + page.energy * 0.006) % 1
-                })
-                requestPaint()
-            }
-
-            onPaint: {
-                var c = getContext("2d")
-                c.clearRect(0, 0, width, height)
-                c.strokeStyle = Qt.alpha(sky.ink, 0.1 + page.energy * 0.3)
-                c.lineWidth = KanteStyle.lineWidth
-                streaks.forEach(function (s) {
-                    c.beginPath()
-                    c.moveTo(s.x * width, s.y * height)
-                    c.lineTo((s.x - s.len * (0.3 + page.energy)) * width, (s.y - s.len * page.energy * 0.6) * height)
-                    c.stroke()
-                })
-            }
-        }
-
-        // Songs as clouds: only those near the weather show.
+        // Songs as clouds: only those near the weather show. A heard song glows; a gust's
+        // cloud is blown across as it passes, downwind of where its song lives.
         Repeater {
             model: page.songs
-            delegate: Rectangle {
+            delegate: ShaderEffect {
                 id: cloud
                 required property var modelData
                 readonly property real near: Math.max(0, 1 - page.dist(modelData) / page.earshot)
-                readonly property bool playing: page.current !== null && page.current.id === modelData.id
-                readonly property real size: KanteStyle.unit(24) + near * KanteStyle.unit(56) + (playing ? page.app.level * KanteStyle.unit(14) : 0)
+                readonly property real level: page.heard[modelData.id] || 0
+                readonly property real phase: level > 0 ? page.gustPhase(modelData.id) : -1
+                readonly property real blown: phase < 0 ? 0 : (phase - 0.5) * page.gustTravel * (0.5 + page.energy)
+                readonly property real size: KanteStyle.unit(40) + near * KanteStyle.unit(80) + level * KanteStyle.unit(90)
 
-                visible: near > 0
-                x: modelData.valence * sky.width - width / 2
+                visible: near > 0 || level > 0.01
+                x: (modelData.valence + blown) * sky.width - width / 2
                 y: (1 - modelData.energy) * sky.height - height / 2
                 width: size
                 height: size
-                // Clouds and the range are round in every style: weather has no corners (agent.md: a mode may leave Kante).
-                radius: size / 2
-                color: Qt.alpha(sky.ink, near * (playing ? 0.5 : 0.2))
-                border.width: playing ? KanteStyle.lineWidth : 0
-                border.color: sky.ink
+
+                property real time: sky.time
+                property real glow: Math.min(1, level * 1.4)
+                property real seed: (modelData.valence * 7.3 + modelData.energy * 3.1) % 1
+                property real density: 0.18 + near * 0.3 + level * 0.4
+                property color colour: page.mix(sky.ink, KanteStyle.stageColor, 0.35)
+                property color core: sky.ink
+                fragmentShader: "qrc:/klang/shaders/puff.frag.qsb"
+
+                Behavior on x { NumberAnimation { duration: page.voiceMs } }
 
                 QQC2.Label {
                     anchors.centerIn: parent
-                    width: Math.max(parent.width * 1.6, KanteStyle.unit(80))
-                    visible: cloud.near > page.titleCloseness
+                    width: Math.max(parent.width * 1.6, KanteStyle.unit(90))
+                    opacity: Math.max(cloud.near > page.titleCloseness ? 0.7 : 0, Math.min(1, cloud.level * 3))
+                    visible: opacity > 0
                     horizontalAlignment: Text.AlignHCenter
                     text: cloud.modelData.title
                     color: sky.ink
-                    font.bold: cloud.playing
+                    font.bold: cloud.level > 0.3
                     elide: Text.ElideRight
                 }
             }
@@ -337,6 +471,14 @@ ModePage {
                 }
                 QQC2.Label {
                     Layout.fillWidth: true
+                    visible: page.gusts.length > 0
+                    text: page.t("Im Wind: ", "On the wind: ") + page.gusts.map(function (g) { return g.song.title }).join(" · ")
+                    color: sky.ink
+                    opacity: KanteStyle.dimOpacity
+                    elide: Text.ElideRight
+                }
+                QQC2.Label {
+                    Layout.fillWidth: true
                     text: page.t("Du stellst das Wetter ein, nicht das Lied.", "You set the weather, not the song.")
                     color: sky.ink
                     opacity: KanteStyle.dimOpacity
@@ -356,7 +498,7 @@ ModePage {
                 id: legend
                 anchors { fill: parent; margins: Kirigami.Units.smallSpacing }
                 model: [
-                    { color: Qt.alpha(KanteStyle.textColor, 0.5), text: page.t("Wolke: Stück in Hörweite", "Cloud: song in earshot") },
+                    { color: Qt.alpha(KanteStyle.textColor, 0.5), text: page.t("Wolke: Stück in Hörweite, hell: es klingt", "Cloud: song in earshot, bright: it sounds") },
                     { color: KanteStyle.textColor, marker: "ring", text: page.t("Ring: dein Wetter", "Ring: your weather") }
                 ]
             }

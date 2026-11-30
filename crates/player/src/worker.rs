@@ -11,14 +11,15 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, Sender, select};
 use klang_dsp::Levels;
 use klang_engine::{Engine, Event as EngineEvent, Track, Transition};
 use klang_navidrome::{Scrobble, Song};
 
-use crate::chooser::{Chooser, Context, Shuffle};
+use crate::chooser::{Chooser, Shuffle};
+use crate::fetches::{Fetches, Unplayable};
 use crate::history::{self, Listen};
 use crate::library::Library;
 use crate::mixer::{Made, Mixer};
@@ -26,6 +27,10 @@ use crate::settings::{Loudness, Settings};
 use crate::{Command, Event, Start, Status};
 
 /// How often the status refreshes without anything else happening.
+mod jobs;
+
+use jobs::{Job, NextJob};
+
 const TICK: Duration = Duration::from_millis(100);
 /// A plan must start at least this far ahead of the playing position to be taken.
 const PLAN_MARGIN_S: f64 = 2.0;
@@ -48,40 +53,6 @@ pub(crate) struct Parts {
     pub(crate) cache: PathBuf,
 }
 
-/// What background jobs report.
-// One value per message; a box would only add a step for every reader.
-#[allow(clippy::large_enum_variant)]
-enum Job {
-    /// A song to play now is local.
-    Fetched {
-        generation: u64,
-        song: Song,
-        path: PathBuf,
-        how: Start,
-    },
-    /// A song for a blend is local.
-    Local {
-        song: Song,
-        path: PathBuf,
-    },
-    /// The next song and how it follows; sent once quickly, again with a better plan.
-    Next {
-        generation: u64,
-        song: Song,
-        path: PathBuf,
-        transition: Transition,
-        made: Made,
-    },
-    /// The chooser has nothing more.
-    Nothing {
-        generation: u64,
-    },
-    Failed {
-        song: Song,
-        why: String,
-    },
-}
-
 struct Local {
     song: Song,
     path: PathBuf,
@@ -99,10 +70,22 @@ struct Worker {
     history: Vec<Song>,
     /// The furthest position heard per song, for the scrobble rule and the log.
     heard: HashMap<String, f64>,
-    /// Files known to be local, for blends.
-    locals: HashMap<String, PathBuf>,
-    /// The blend asked for last: two songs and the ratio.
-    blend: Option<(Song, Song, f32)>,
+    /// Songs local or on their way, for the voices.
+    fetches: Fetches,
+    /// A song that played alone and is being fetched again. The person's next choice
+    /// (start, voices, list, skip, stop) drops it; the chooser's does not.
+    replay: Option<String>,
+    /// While `replay` waits: the chooser's next song, held back from the engine so it
+    /// does not fill the gap; queued after the song once it plays, or played at once if
+    /// the song cannot be played.
+    held: Option<(Local, Transition, Made)>,
+    /// The song that was fetched again starts now: the chooser's pick is held or still
+    /// on its way, so `started` must not ask the chooser a second time.
+    replayed: bool,
+    /// The generation whose next song the chooser is still picking, if any.
+    choosing: Option<u64>,
+    /// The voices asked for last, with their fade.
+    voices: Option<(Vec<crate::Voice>, f32)>,
 }
 
 pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
@@ -119,8 +102,12 @@ pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
         next: None,
         history: Vec::new(),
         heard: HashMap::new(),
-        locals: HashMap::new(),
-        blend: None,
+        fetches: Fetches::default(),
+        replay: None,
+        held: None,
+        replayed: false,
+        choosing: None,
+        voices: None,
     };
     std::thread::Builder::new()
         .name("klang-player".into())
@@ -171,6 +158,7 @@ impl Worker {
     }
 
     fn command(&mut self, command: Command) -> Flow {
+        self.drop_replay(&command);
         match command {
             Command::Start(song, chooser, how) => {
                 if let Some(chooser) = chooser
@@ -181,11 +169,13 @@ impl Worker {
                 self.go();
                 self.fetch_now(song, how);
             }
-            Command::Blend(a, b, ratio) => {
+            Command::Voices(voices, fade_s) => {
                 self.go();
-                self.blend_to(a, b, ratio);
+                self.sing(voices, fade_s);
             }
             Command::Choose(chooser) => {
+                // A list takes over from the voices: they must not come back.
+                self.voices = None;
                 if let Ok(mut current) = self.chooser.lock() {
                     *current = chooser;
                 }
@@ -242,6 +232,7 @@ impl Worker {
 
     fn stop(&mut self) {
         self.generation += 1;
+        self.voices = None;
         self.parts.engine.stop();
         self.current = None;
         self.next = None;
@@ -252,7 +243,7 @@ impl Worker {
 
     /// Downloads `song` in the background, then plays it.
     fn fetch_now(&mut self, song: Song, how: Start) {
-        self.blend = None;
+        self.voices = None;
         self.generation += 1;
         self.next = None;
         self.parts.engine.unqueue();
@@ -281,8 +272,8 @@ impl Worker {
 
     /// A fetched song starts: cut in, or faded in from what plays.
     fn begin(&mut self, local: Local, how: Start) {
-        self.locals
-            .insert(local.song.id.clone(), local.path.clone());
+        self.fetches
+            .arrived(local.song.id.clone(), local.path.clone());
         let track = self.track(&local);
         match how {
             Start::Cut => {
@@ -302,22 +293,22 @@ impl Worker {
         }
     }
 
-    /// Wants `a` and `b` together; fetches what is not local yet, then blends.
-    fn blend_to(&mut self, a: Song, b: Song, ratio: f32) {
-        let fresh = !matches!(&self.blend, Some((old_a, old_b, _)) if *old_a == a && *old_b == b);
-        if fresh {
+    /// Wants these voices; fetches what is not local yet and lets the rest sing now.
+    fn sing(&mut self, voices: Vec<crate::Voice>, fade_s: f32) {
+        if self.voices.is_none() {
+            // What was queued for a single song no longer follows.
             self.generation += 1;
             self.next = None;
-            for song in [&a, &b] {
-                self.fetch_local(song.clone());
-            }
         }
-        self.blend = Some((a, b, ratio));
-        self.try_blend();
+        for voice in &voices {
+            self.fetch_local(voice.song.clone());
+        }
+        self.voices = Some((voices, fade_s));
+        self.try_sing();
     }
 
-    fn fetch_local(&self, song: Song) {
-        if self.locals.contains_key(&song.id) {
+    fn fetch_local(&mut self, song: Song) {
+        if !self.fetches.claim(&song.id) {
             return;
         }
         let (library, jobs) = (self.parts.library.clone(), self.jobs.0.clone());
@@ -333,39 +324,46 @@ impl Worker {
         });
     }
 
-    /// Blends once both files are local; the louder song counts as the current one.
-    fn try_blend(&mut self) {
-        let Some((a, b, ratio)) = self.blend.clone() else {
+    /// Hands the engine the voices whose files are local; the loudest counts as the
+    /// song playing.
+    fn try_sing(&mut self) {
+        let Some((voices, fade_s)) = self.voices.clone() else {
             return;
         };
-        let (Some(path_a), Some(path_b)) = (
-            self.locals.get(&a.id).cloned(),
-            self.locals.get(&b.id).cloned(),
-        ) else {
+        let mut sung = Vec::new();
+        let mut loudest: Option<(Local, f32)> = None;
+        for voice in voices {
+            let Some(path) = self.fetches.path(&voice.song.id).cloned() else {
+                continue;
+            };
+            let local = Local {
+                song: voice.song,
+                path,
+            };
+            sung.push(klang_engine::Voice {
+                track: self.track(&local),
+                gain: voice.gain,
+                start_s: voice.start_s,
+            });
+            if loudest.as_ref().is_none_or(|(_, gain)| voice.gain > *gain) {
+                loudest = Some((local, voice.gain));
+            }
+        }
+        if sung.is_empty() {
             return;
-        };
-        let (local_a, local_b) = (
-            Local {
-                song: a,
-                path: path_a,
-            },
-            Local {
-                song: b,
-                path: path_b,
-            },
-        );
-        self.parts
-            .engine
-            .blend(self.track(&local_a), self.track(&local_b), ratio);
+        }
+        self.parts.engine.voices(sung, fade_s);
 
-        let louder = if ratio < 0.5 { local_a } else { local_b };
+        let Some((loudest, _)) = loudest else {
+            return;
+        };
         if self
             .current
             .as_ref()
-            .is_none_or(|current| current.song.id != louder.song.id)
+            .is_none_or(|current| current.song.id != loudest.song.id)
         {
-            self.emit(Event::Playing(louder.song.clone()));
-            self.current = Some(louder);
+            self.emit(Event::Playing(loudest.song.clone()));
+            self.current = Some(loudest);
         }
     }
 
@@ -390,11 +388,7 @@ impl Worker {
                 }
             }
             EngineEvent::Ended { id } => self.ended(&id),
-            EngineEvent::Failed { id, why } => {
-                if let Some(song) = self.find(&id).cloned() {
-                    self.emit(Event::Failed { song, why });
-                }
-            }
+            EngineEvent::Failed { id, why } => self.unplayable(id, why),
             EngineEvent::Idle => {
                 self.current = None;
                 self.emit(Event::Idle);
@@ -405,14 +399,112 @@ impl Worker {
         }
     }
 
+    /// A song the player knows: playing, next, a voice, or played before.
     fn find(&self, id: &str) -> Option<&Song> {
         let current = self.current.as_ref().map(|local| &local.song);
         let next = self.next.as_ref().map(|(local, _)| &local.song);
+        let voices = self
+            .voices
+            .iter()
+            .flat_map(|(voices, _)| voices.iter().map(|v| &v.song));
         current
             .into_iter()
             .chain(next)
+            .chain(voices)
             .chain(self.history.iter().rev())
             .find(|song| song.id == id)
+    }
+
+    /// Drops the song's file and downloads it anew, in one step off this thread (forgetting
+    /// waits for a running download), so nothing picks up the file in between.
+    fn fetch_again(&mut self, id: &str) {
+        let library = self.parts.library.clone();
+        let Some(song) = self.find(id).cloned() else {
+            let id = id.to_string();
+            std::thread::spawn(move || library.forget(&id));
+            return;
+        };
+        self.fetches.claim(id);
+        let jobs = self.jobs.0.clone();
+        std::thread::spawn(move || {
+            library.forget(&song.id);
+            let job = match library.fetch(&song) {
+                Ok(path) => Job::Refetched { song, path },
+                Err(why) => Job::Failed {
+                    song,
+                    why: why.to_string(),
+                },
+            };
+            let _ = jobs.send(job);
+        });
+    }
+
+    /// The person chose what plays: a song being fetched again does not cut in.
+    fn drop_replay(&mut self, command: &Command) {
+        if command.chooses() {
+            self.replay = None;
+            self.held = None;
+            self.replayed = false;
+        }
+    }
+
+    /// A file would not play. The first time it is dropped and fetched again quietly (it
+    /// may have been trimmed away); fresh and still unplayable, it is reported. A song
+    /// that played alone plays again when the fresh file comes, unless the person chose
+    /// something else by then (the chooser's next song does not count).
+    fn unplayable(&mut self, id: String, why: String) {
+        match self.fetches.unplayable(&id, Instant::now()) {
+            Unplayable::Again => self.fetch_again(&id),
+            Unplayable::Pending => {}
+            Unplayable::Broken => return self.give_up(&id, why),
+        }
+        if self.voices.is_some() {
+            return;
+        }
+        // The engine stopped and dropped what was queued: hold it until the song is back.
+        if let Some((local, made)) = self.next.take() {
+            let fade = Transition::Crossfade(self.settings().mix.crossfade_s);
+            self.held = Some((local, fade, made));
+        }
+        self.replay = Some(id);
+    }
+
+    /// A song cannot be played: say so, and a song that played alone makes way for the
+    /// next one (the engine stopped).
+    fn give_up(&mut self, id: &str, why: String) {
+        if let Some(song) = self.find(id).cloned() {
+            self.emit(Event::Failed { song, why });
+        }
+        if self.voices.is_none() {
+            self.move_on();
+        }
+    }
+
+    /// The song the engine stopped for will not come back: what was held follows now.
+    fn move_on(&mut self) {
+        self.replay = None;
+        if let Some((local, _, made)) = self.held.take() {
+            self.next = Some((local, made));
+            return self.skip();
+        }
+        // The pick is on its way; queued while nothing plays, it starts at once.
+        if self.choosing == Some(self.generation) {
+            return;
+        }
+        self.skip();
+    }
+
+    /// The fresh file of a song that would not play: a voice sings again, a song that
+    /// played alone plays again if it is still the one wanted.
+    fn refetched(&mut self, song: Song, path: PathBuf) {
+        self.fetches.arrived(song.id.clone(), path.clone());
+        if self.replay.as_ref() != Some(&song.id) {
+            self.try_sing();
+            return;
+        }
+        self.replay = None;
+        self.replayed = true;
+        self.begin(Local { song, path }, Start::Cut);
     }
 
     /// A song started: it becomes current, and the one after it is prepared.
@@ -434,7 +526,12 @@ impl Worker {
         let song = current.song.clone();
         self.scrobble(&song, Scrobble::NowPlaying);
         self.emit(Event::Playing(song));
-        self.prepare_next();
+        let replayed = std::mem::take(&mut self.replayed);
+        match self.held.take() {
+            Some((local, transition, made)) => self.queue(local, transition, made),
+            None if !replayed => self.prepare_next(),
+            None => {}
+        }
     }
 
     fn ended(&mut self, id: &str) {
@@ -474,6 +571,7 @@ impl Worker {
     /// Asks the chooser in the background for what follows the current song.
     fn prepare_next(&mut self) {
         self.generation += 1;
+        self.choosing = Some(self.generation);
         self.next = None;
         self.parts.engine.unqueue();
 
@@ -502,9 +600,12 @@ impl Worker {
                 path,
                 how,
             } if generation == self.generation => self.begin(Local { song, path }, how),
+            // Too late to play, but it is local now.
+            Job::Fetched { song, path, .. } => self.fetches.arrived(song.id, path),
+            Job::Refetched { song, path } => self.refetched(song, path),
             Job::Local { song, path } => {
-                self.locals.insert(song.id, path);
-                self.try_blend();
+                self.fetches.arrived(song.id.clone(), path.clone());
+                self.try_sing();
             }
             Job::Next {
                 generation,
@@ -513,10 +614,22 @@ impl Worker {
                 transition,
                 made,
             } if generation == self.generation => {
+                self.choosing = None;
                 self.queue(Local { song, path }, transition, made);
             }
-            Job::Nothing { generation } if generation == self.generation => self.next = None,
-            Job::Failed { song, why } => self.emit(Event::Failed { song, why }),
+            Job::Nothing { generation } if generation == self.generation => {
+                self.choosing = None;
+                self.next = None;
+            }
+            Job::Failed { song, why } => {
+                self.fetches.failed(&song.id);
+                // The song the engine stopped for could not be fetched again either.
+                let waited = self.replay.as_ref() == Some(&song.id);
+                self.emit(Event::Failed { song, why });
+                if waited {
+                    self.move_on();
+                }
+            }
             _ => {}
         }
     }
@@ -535,8 +648,12 @@ impl Worker {
             _ => (transition, made),
         };
 
-        self.parts.engine.queue(self.track(&local), transition);
         self.emit(Event::Next(local.song.clone(), made.clone()));
+        if self.replay.is_some() {
+            self.held = Some((local, transition, made));
+            return;
+        }
+        self.parts.engine.queue(self.track(&local), transition);
         self.next = Some((local, made));
     }
 
@@ -571,6 +688,7 @@ impl Worker {
             mixing: engine.mixing,
             layout: engine.layout,
             haptik: self.haptik().map(|haptik| haptik.status()),
+            voices: engine.voices,
         };
     }
 
@@ -598,74 +716,4 @@ fn gain_db(song: &Song, loudness: Loudness) -> f32 {
         Loudness::Album => gain.album_db.or(gain.track_db),
     };
     chosen.unwrap_or(0.0)
-}
-
-/// Finding the next song and its transition, off the player's thread.
-struct NextJob {
-    generation: u64,
-    library: Library,
-    mixer: Arc<Mixer>,
-    chooser: Arc<Mutex<Box<dyn Chooser>>>,
-    history: Vec<Song>,
-    current: Option<(Song, PathBuf)>,
-    mix: crate::settings::Mix,
-    jobs: Sender<Job>,
-}
-
-impl NextJob {
-    fn run(self) {
-        let generation = self.generation;
-        let Some(song) = self.choose() else {
-            let _ = self.jobs.send(Job::Nothing { generation });
-            return;
-        };
-        let path = match self.library.fetch(&song) {
-            Ok(path) => path,
-            Err(why) => {
-                let _ = self.jobs.send(Job::Failed {
-                    song,
-                    why: why.to_string(),
-                });
-                return;
-            }
-        };
-
-        // Something is queued at once; the plan, which may take a minute, replaces it.
-        let fallback = Transition::Crossfade(self.mix.crossfade_s);
-        let quick = Made::Crossfade {
-            why: "planning".into(),
-        };
-        let _ = self.jobs.send(Job::Next {
-            generation,
-            song: song.clone(),
-            path: path.clone(),
-            transition: fallback,
-            made: quick,
-        });
-
-        let Some((current, current_path)) = self.current.as_ref() else {
-            return;
-        };
-        let (transition, made) =
-            self.mixer
-                .transition((current, current_path), (&song, &path), &self.mix);
-        let _ = self.jobs.send(Job::Next {
-            generation,
-            song,
-            path,
-            transition,
-            made,
-        });
-    }
-
-    fn choose(&self) -> Option<Song> {
-        let mut chooser = self.chooser.lock().ok()?;
-        let current = self.current.as_ref().map(|(song, _)| song);
-        let context = Context {
-            library: &self.library,
-            current,
-            history: &self.history,
-        };
-        chooser.next(&context)
-    }
 }

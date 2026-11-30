@@ -1,0 +1,216 @@
+//! The downloaded audio files. Every path that wants a song (voices, playing it, the next
+//! song) asks here, so a song is downloaded once however many ask at the same time; a file
+//! asked for again counts as newest so trimming takes others first; a file that would not play
+//! is forgotten and downloaded again next time.
+//!
+//! ```text
+//!  voices ──┐
+//!  play  ───┼──▶ get(song) ── one flight per song ──▶ <dir>/<id>.<suffix>
+//!  next  ───┘          a second caller waits, then finds the file
+//! ```
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::SystemTime;
+
+#[derive(Clone)]
+pub(crate) struct AudioCache {
+    dir: PathBuf,
+    /// Size the cache is trimmed to after each download.
+    bytes: u64,
+    /// One lock per song being fetched: a second caller waits on it.
+    flights: Arc<Mutex<HashMap<String, Arc<Mutex<()>>>>>,
+}
+
+impl AudioCache {
+    pub(crate) fn new(dir: PathBuf, bytes: u64) -> AudioCache {
+        AudioCache {
+            dir,
+            bytes,
+            flights: Arc::default(),
+        }
+    }
+
+    /// The local file `<key>.<suffix>`, made by `make` (download, render) if missing.
+    /// Blocking; callers for the same key wait for the first one.
+    pub(crate) fn get<E>(
+        &self,
+        key: &str,
+        suffix: &str,
+        make: impl FnOnce(&Path) -> Result<(), E>,
+    ) -> Result<PathBuf, E> {
+        let path = self.dir.join(format!("{key}.{suffix}"));
+        let flight = self.flight(key);
+        let found = self.get_in_flight(&flight, &path, make);
+        self.land(key, flight);
+        found
+    }
+
+    /// `get` while holding the song's flight.
+    fn get_in_flight<E>(
+        &self,
+        flight: &Mutex<()>,
+        path: &Path,
+        make: impl FnOnce(&Path) -> Result<(), E>,
+    ) -> Result<PathBuf, E> {
+        let _waits = flight.lock().unwrap_or_else(PoisonError::into_inner);
+        let path = path.to_path_buf();
+        if path.exists() {
+            // In use again: newest, so trimming takes others first.
+            let _ = std::fs::File::options()
+                .append(true)
+                .open(&path)
+                .and_then(|file| file.set_modified(SystemTime::now()));
+            return Ok(path);
+        }
+        make(&path)?;
+        self.trim(&path);
+        Ok(path)
+    }
+
+    /// Removes every file of `key`, e.g. one that could not be decoded.
+    pub(crate) fn forget(&self, key: &str) {
+        let flight = self.flight(key);
+        self.forget_in_flight(&flight, key);
+        self.land(key, flight);
+    }
+
+    /// `forget` while holding the song's flight.
+    fn forget_in_flight(&self, flight: &Mutex<()>, key: &str) {
+        let _waits = flight.lock().unwrap_or_else(PoisonError::into_inner);
+        let Ok(entries) = std::fs::read_dir(&self.dir) else {
+            return;
+        };
+        let prefix = format!("{key}.");
+        for entry in entries.filter_map(Result::ok) {
+            if entry.file_name().to_string_lossy().starts_with(&prefix) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+
+    /// Drops the oldest files until the cache fits its size again; `keep` stays.
+    fn trim(&self, keep: &Path) {
+        let Ok(entries) = std::fs::read_dir(&self.dir) else {
+            return;
+        };
+        let mut files: Vec<(SystemTime, u64, PathBuf)> = entries
+            .filter_map(Result::ok)
+            .filter_map(|entry| {
+                let meta = entry.metadata().ok()?;
+                Some((meta.modified().ok()?, meta.len(), entry.path()))
+            })
+            .collect();
+        files.sort();
+
+        let mut total: u64 = files.iter().map(|(_, len, _)| len).sum();
+        for (_, len, path) in files {
+            if total <= self.bytes {
+                return;
+            }
+            if path == keep {
+                continue;
+            }
+            if std::fs::remove_file(&path).is_ok() {
+                total -= len;
+            }
+        }
+    }
+
+    /// Drops the song's flight once nobody else holds it, so the map does not grow with
+    /// every song of a long session. Our own handle goes while the map is locked, so of
+    /// two callers finishing together the second sees it gone and removes the entry.
+    fn land(&self, key: &str, flight: Arc<Mutex<()>>) {
+        let mut flights = self.flights.lock().unwrap_or_else(PoisonError::into_inner);
+        // One reference in the map, one here: nobody else waits.
+        if Arc::strong_count(&flight) == 2 {
+            flights.remove(key);
+        }
+        drop(flight);
+    }
+
+    fn flight(&self, key: &str) -> Arc<Mutex<()>> {
+        let mut flights = self.flights.lock().unwrap_or_else(PoisonError::into_inner);
+        flights.entry(key.to_string()).or_default().clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    use super::*;
+
+    fn cache(name: &str, bytes: u64) -> (PathBuf, AudioCache) {
+        let dir = std::env::temp_dir().join(format!("klang-cache-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        (dir.clone(), AudioCache::new(dir, bytes))
+    }
+
+    /// A slow download writing `bytes` bytes, counted in `made`.
+    fn slow(made: &AtomicUsize, bytes: usize) -> impl FnOnce(&Path) -> Result<(), String> + '_ {
+        move |path| {
+            made.fetch_add(1, Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(100));
+            std::fs::write(path, vec![1u8; bytes]).map_err(|e| e.to_string())
+        }
+    }
+
+    #[test]
+    fn two_callers_at_once_download_a_song_once() {
+        let (dir, cache) = cache("once", u64::MAX);
+        let made = AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for _ in 0..3 {
+                scope.spawn(|| cache.get("a", "flac", slow(&made, 10)).unwrap());
+            }
+        });
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(made.load(Ordering::SeqCst), 1, "downloaded more than once");
+    }
+
+    #[test]
+    fn a_file_in_use_is_not_trimmed_first() {
+        // "old" was downloaded first but is asked for again: "mid" is the stale one.
+        let (dir, cache) = cache("fresh", 25);
+        let made = AtomicUsize::new(0);
+        cache.get("old", "flac", slow(&made, 10)).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        cache.get("mid", "flac", slow(&made, 10)).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        cache.get("old", "flac", slow(&made, 10)).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        cache.get("new", "flac", slow(&made, 10)).unwrap();
+
+        let old = dir.join("old.flac").exists();
+        let mid = dir.join("mid.flac").exists();
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(old && !mid, "old kept: {old}, mid kept: {mid}");
+    }
+
+    #[test]
+    fn a_forgotten_song_is_downloaded_again() {
+        let (dir, cache) = cache("forget", u64::MAX);
+        let made = AtomicUsize::new(0);
+        cache.get("a", "flac", slow(&made, 10)).unwrap();
+        cache.forget("a");
+        cache.get("a", "flac", slow(&made, 10)).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(made.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn two_callers_finishing_together_leave_no_lock_behind() {
+        // Both hold the flight; each lands. The second must see the first one gone.
+        let (dir, cache) = cache("land", u64::MAX);
+        let (one, two) = (cache.flight("a"), cache.flight("a"));
+        cache.land("a", one);
+        cache.land("a", two);
+        let left = cache.flights.lock().unwrap().len();
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(left, 0);
+    }
+}

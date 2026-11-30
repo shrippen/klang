@@ -1,12 +1,16 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
+import QtQuick.Particles
 import Kante
 import ".."
 
 // Bohrkern: the listening history as a core sample. One layer per year, newest on top;
 // a layer is as thick as the hours heard that year, its bands are albums by share.
 // A tap on a band plays that album; the find log beside the core says what lies there.
+// A drill shaft runs down to the band that is heard. When its album ends, the drill goes on
+// to the top band of the next layer down, so the music never stops.
+// Bands are rock drawn by shaders/bohrkern-rock.frag.
 //
 // Screenshot switch (demo build only): --act dig   opens a band three layers down
 ModePage {
@@ -39,6 +43,30 @@ ModePage {
     property bool seen: false
     // The band shown in the find log: {layer, band, found}.
     property var pick: null
+    // The band heard now, {layer, band, lastId}, and the one the drill reaches next,
+    // {layer, band, ids, lastId}; null when there is none.
+    property var current: null
+    property var coming: null
+    property var wanted: null
+    property bool prefetching: false
+    property real clock: 0
+    property real beat: 0
+    readonly property bool alive: song !== null && !paused
+    readonly property string songId: song ? song.id : ""
+    readonly property int beatMs: 380
+    readonly property int shaftMs: 900
+    readonly property real seedRange: 1000
+    readonly property real maxTilt: 0.06
+    readonly property real edgeShade: 0.32
+    readonly property color restRock: Qt.tint(KanteStyle.backgroundColor, KanteStyle.sunkenColor)
+
+    function seedOf(text) {
+        var h = 0
+        for (var i = 0; i < text.length; i++) {
+            h = (Math.imul(h, 31) + text.charCodeAt(i)) | 0
+        }
+        return (h >>> 0) % seedRange / seedRange
+    }
 
     function hoursText(h) {
         return h < 10 ? h.toFixed(1) : String(Math.round(h))
@@ -146,6 +174,14 @@ ModePage {
     }
 
     function loaded(what) {
+        if (prefetching) {
+            prefetching = false
+            waitFor = ""
+            if (app.failed !== what) {
+                stock()
+            }
+            return
+        }
         // A failed load says why at the top of the page; the mode then claims nothing.
         if (app.failed === what) {
             historyDone = what === "history" ? false : historyDone
@@ -174,6 +210,102 @@ ModePage {
         }
         var ids = album.songs.map(function (s) { return s.id })
         app.playList(JSON.stringify(ids), playFade)
+        current = { layer: pick.layer, band: pick.band, lastId: ids[ids.length - 1] }
+        coming = null
+        prefetch()
+    }
+
+    // The top band of the next layer down that is another album, or null at the bottom.
+    function nextBand(from) {
+        var at = 0
+        while (at < layers.length && layers[at].year !== from.layer.year) {
+            at++
+        }
+        for (var i = at + 1; i < layers.length; i++) {
+            var band = layers[i].bands[0]
+            if (!band.rest && band.albumId !== from.band.albumId) {
+                return { layer: layers[i], band: band }
+            }
+        }
+        return null
+    }
+
+    // Loads the album under the drill, so it can be queued without a gap.
+    function prefetch() {
+        wanted = nextBand(current)
+        if (wanted === null || waitFor !== "") {
+            return
+        }
+        prefetching = true
+        waitFor = "album"
+        app.loadAlbum(wanted.band.albumId)
+    }
+
+    function stock() {
+        var album = albumOf(wanted.band.albumId)
+        if (album === null) {
+            return
+        }
+        var ids = album.songs.map(function (s) { return s.id })
+        coming = { layer: wanted.layer, band: wanted.band, ids: ids, lastId: ids[ids.length - 1] }
+        queueNext()
+    }
+
+    // The next album follows once the last song of this one has started.
+    function queueNext() {
+        if (coming !== null && current !== null && songId === current.lastId) {
+            app.queueList(JSON.stringify(coming.ids))
+        }
+    }
+
+    function layerTop(year) {
+        var y = 0
+        for (var i = 0; i < layers.length && layers[i].year !== year; i++) {
+            y += minLayer + layers[i].total / maxTotal * extraLayer
+        }
+        return y
+    }
+
+    // When the next band's first song starts the drill is there: the find log follows it.
+    function followOn() {
+        if (current === null || song === null) {
+            return
+        }
+        if (coming !== null && song.albumId === coming.band.albumId) {
+            current = { layer: coming.layer, band: coming.band, lastId: coming.lastId }
+            pick = { layer: coming.layer, band: coming.band, found: true }
+            coming = null
+            coreScroll.scrollTo(layerTop(pick.layer.year) - KanteStyle.unit(40), false)
+            prefetch()
+        }
+        if (song.albumId !== current.band.albumId) {
+            current = null
+            coming = null
+            return
+        }
+        queueNext()
+    }
+
+    onSongIdChanged: followOn()
+
+    FrameAnimation {
+        running: page.alive && page.visible && page.current !== null
+        onTriggered: page.clock += frameTime
+    }
+    Connections {
+        target: page.app
+        function onBeatsChanged() {
+            beatFall.restart()
+        }
+    }
+    NumberAnimation {
+        id: beatFall
+        target: page
+        property: "beat"
+        from: 1
+        to: 0
+        duration: page.beatMs
+        easing.type: Easing.OutCubic
     }
 
     // One layer: its year on the left, its bands side by side.
@@ -199,6 +331,7 @@ ModePage {
             font: KanteStyle.monoFont(KanteStyle.smallFont.pointSize, false)
         }
         Row {
+            id: strata
             x: row.host.yearColumn
             y: KanteStyle.lineWidth
             height: row.height - KanteStyle.lineWidth
@@ -207,6 +340,7 @@ ModePage {
                 delegate: Band {
                     required property var modelData
                     host: row.host
+                    layerY: row.y + KanteStyle.lineWidth
                     stratum: row.stratum
                     band: modelData
                     width: Math.floor(row.bandsWidth * band.hours / row.stratum.total)
@@ -214,36 +348,143 @@ ModePage {
                 }
             }
         }
+
+        // The core is round: dark at both edges, light in the middle.
+        Rectangle {
+            x: row.host.yearColumn
+            y: KanteStyle.lineWidth
+            width: row.bandsWidth
+            height: row.height - KanteStyle.lineWidth
+            enabled: false
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: Qt.rgba(0, 0, 0, row.host.edgeShade) }
+                GradientStop { position: 0.16; color: "transparent" }
+                GradientStop { position: 0.84; color: "transparent" }
+                GradientStop { position: 1; color: Qt.rgba(0, 0, 0, row.host.edgeShade) }
+            }
+        }
     }
 
-    // One band: an album's share of a year. Tap plays it, hover tells what it is.
-    component Band: Rectangle {
+    // Rock in an album's colour (shaders/bohrkern-rock.frag).
+    component Rock: ShaderEffect {
+        property color tone: KanteStyle.sunkenColor
+        property real time: 0
+        property real tilt: 0
+        property real seed: 0
+        property real grit: 1
+        property real glow: 0
+        property real hover: 0
+        property size size: Qt.size(width, height)
+        property color rock: tone
+        property color dark: Qt.darker(tone, 2.2)
+        property color light: Qt.lighter(tone, 1.9)
+        // A band is drawn once and kept as a texture; only the heard one is redrawn.
+        layer.enabled: true
+        fragmentShader: "qrc:/klang/shaders/bohrkern-rock.frag.qsb"
+    }
+
+    // One band: an album's share of a year. Tap plays it, hover tells what it is. The band
+    // that is heard glows with the music; a drill shaft runs down to it and dust falls.
+    component Band: Item {
         id: bandItem
 
         required property var host
         required property var stratum
         required property var band
+        required property real layerY
         readonly property bool picked: host.pick !== null && host.pick.layer.year === stratum.year && host.pick.band.albumId === band.albumId
+        readonly property real seed: host.seedOf(band.albumId + stratum.year)
+        readonly property real heard: picked ? (host.alive ? 0.4 + host.app.level * 0.6 + host.beat * 0.2 : 0.3) : 0
         readonly property string words: band.rest
             ? host.t(stratum.year + ": viele kleine Alben, je unter " + Math.round(host.minShare * 100) + " %, zusammen " + host.hoursText(band.hours) + " Stunden",
                      stratum.year + ": many small albums, each under " + Math.round(host.minShare * 100) + " %, together " + host.hoursText(band.hours) + " hours")
             : host.t(stratum.year + ": " + band.name + " (" + band.artist + "), " + host.hoursText(band.hours) + " Stunden, " + Math.round(band.share * 100) + " % des Jahres",
                      stratum.year + ": " + band.name + " (" + band.artist + "), " + host.hoursText(band.hours) + " hours, " + Math.round(band.share * 100) + " % of the year")
 
-        color: band.color
-        border.width: picked ? KanteStyle.unit(3) : KanteStyle.lineWidth
-        border.color: picked ? KanteStyle.strongTextColor : KanteStyle.backgroundColor
         activeFocusOnTab: !band.rest
         Keys.onReturnPressed: host.dig(stratum, band)
         Keys.onSpacePressed: host.dig(stratum, band)
         Accessible.role: Accessible.Button
         Accessible.name: words
 
+        Rock {
+            anchors.fill: parent
+            tone: bandItem.band.rest ? bandItem.host.restRock : bandItem.band.color
+            time: bandItem.picked ? bandItem.host.clock : 0
+            tilt: (bandItem.seed - 0.5) * 2 * bandItem.host.maxTilt
+            seed: bandItem.seed
+            grit: bandItem.band.rest ? 0.4 : 1
+            glow: bandItem.heard
+            hover: bandHover.hovered && !bandItem.band.rest ? 1 : 0
+        }
+
+        // The cut between bands, and a frame around the picked one.
         Rectangle {
             anchors.fill: parent
-            color: KanteStyle.tint(KanteStyle.strongTextColor, 0.18)
-            visible: bandHover.hovered && !bandItem.band.rest
+            color: "transparent"
+            border.width: bandItem.picked ? KanteStyle.unit(3) : KanteStyle.lineWidth
+            border.color: bandItem.picked ? KanteStyle.strongTextColor : KanteStyle.backgroundColor
         }
+
+        // The drill: a shaft from the top of the core to the band, a bit that pulses.
+        Rectangle {
+            x: (parent.width - width) / 2
+            y: -height
+            width: KanteStyle.unit(4)
+            height: bandItem.picked ? bandItem.layerY : 0
+            visible: height > 0
+            Behavior on height { NumberAnimation { duration: bandItem.host.shaftMs; easing.type: Easing.InOutCubic } }
+            gradient: Gradient {
+                GradientStop { position: 0; color: "transparent" }
+                GradientStop { position: 1; color: KanteStyle.strongTextColor }
+            }
+        }
+        Rectangle {
+            readonly property real bit: KanteStyle.unit(10) + (bandItem.host.alive ? bandItem.host.app.level * KanteStyle.unit(18) : 0)
+            x: (parent.width - width) / 2
+            y: -height / 2
+            width: bit
+            height: bit
+            radius: bit / 2
+            color: KanteStyle.strongTextColor
+            opacity: 0.45
+            visible: bandItem.picked
+        }
+
+        Loader {
+            anchors.fill: parent
+            active: bandItem.picked && bandItem.host.alive
+            sourceComponent: ParticleSystem {
+                Emitter {
+                    id: dust
+                    x: parent.width / 2
+                    y: 0
+                    emitRate: 18
+                    lifeSpan: 900
+                    lifeSpanVariation: 300
+                    size: KanteStyle.unit(3)
+                    sizeVariation: KanteStyle.unit(2)
+                    velocity: AngleDirection { angle: 90; angleVariation: 80; magnitude: 50; magnitudeVariation: 25 }
+                }
+                Gravity { angle: 90; magnitude: 140 }
+                ItemParticle {
+                    fade: true
+                    delegate: Rectangle {
+                        width: KanteStyle.unit(3)
+                        height: KanteStyle.unit(3)
+                        color: Qt.lighter(bandItem.band.color, 1.5)
+                    }
+                }
+                Connections {
+                    target: bandItem.host.app
+                    function onBeatsChanged() {
+                        dust.burst(4)
+                    }
+                }
+            }
+        }
+
         QQC2.Label {
             anchors { fill: parent; margins: KanteStyle.unit(6) }
             visible: !bandItem.band.rest && bandItem.width > bandItem.host.labelRoom
@@ -292,6 +533,15 @@ ModePage {
                 KanteSectionLabel {
                     Layout.fillWidth: true
                     text: page.t("Fundprotokoll", "Find log")
+                }
+                Rock {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: KanteStyle.unit(40)
+                    visible: page.pick !== null && !page.pick.band.rest
+                    tone: page.pick ? page.pick.band.color : KanteStyle.sunkenColor
+                    time: page.clock
+                    seed: page.pick ? page.seedOf(page.pick.band.albumId + page.pick.layer.year) : 0
+                    glow: page.alive ? 0.3 + page.app.level * 0.6 : 0.3
                 }
                 QQC2.Label {
                     Layout.fillWidth: true
@@ -363,6 +613,7 @@ ModePage {
             }
 
             KanteScrollArea {
+                id: coreScroll
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 

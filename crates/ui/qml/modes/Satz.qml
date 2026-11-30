@@ -10,7 +10,17 @@ import ".."
 // The answer comes from AudioMuse-AI's text search when it is there (English sentence), else
 // from the nearest songs to a point in the mood plane (energy x valence).
 //
-// Screenshot hook (demo build only, window.arg): --act ask  sets a sentence and shows the answer.
+// The page is a yellow sheet that takes the sentence's mood (duller when sad, hotter when
+// wild) and breathes with the music; the words rise and fall with it, and a changed word
+// settles in from below.
+//
+// Music never stops, and the sentence goes on with it: a song starts, some seconds later one
+// word of the sentence slips to what that song says (the gap that brings the sentence
+// nearest to it), the answer is asked again, and what follows is the new answer. A word the
+// person changed holds the sentence still until the next song.
+//
+// Screenshot hooks (demo build only, window.arg): --act ask  sets a sentence and shows the answer;
+// --act play  also plays it; --hurry 1  jumps each song to its last seconds.
 ModePage {
     id: page
 
@@ -19,6 +29,15 @@ ModePage {
                "Every search asks: what do you want to hear? More honest would be: how are you? Nobody knows the name of the song they need now, but everyone can say what time it is and what they feel like. Music as an answer, not as a hit.")
     needs: t("Textsuche über Klang (CLAP) oder Stimmungswerte aus AudioMuse; ohne AudioMuse vereinfacht auf Energie und Stimmung.",
              "Text search over sound (CLAP) or mood values from AudioMuse; without AudioMuse reduced to energy and mood.")
+
+    // The mode's own palette (sketch 08): yellow sheet, ink, red gaps.
+    readonly property color fieldColor: "#e9b824"
+    readonly property color brightColor: "#fbdb6b"
+    readonly property color duskColor: "#a98414"
+    readonly property color heatColor: "#e2742a"
+    readonly property color inkColor: "#14213d"
+    readonly property color gapColor: "#b3261e"
+    readonly property string serif: "Noto Serif"
 
     readonly property int catalogCount: 300
     readonly property int answerCount: 3
@@ -30,6 +49,25 @@ ModePage {
     readonly property real answerScale: 0.6 // answer size in sentence sizes
     readonly property real sentenceChars: 24 // characters of the sentence font that fit the width
     readonly property real maxTextWidth: KanteStyle.unit(820)
+    // The sentence rewrites itself this long after a song starts, if it gains at least `driftGain`
+    // (distance in the mood plane) by it.
+    readonly property int driftMs: 20000
+    readonly property real driftGain: 0.02
+    readonly property int followWaitMs: 2500
+    // Breathing: words rise and fall this far (grid units) at rest and with the music, one
+    // breath per `breathS` seconds, each word a little later than the one before.
+    readonly property real breathRest: 0.5
+    readonly property real breathLoud: 2
+    readonly property real breathS: 5
+    readonly property real breathLag: 0.7
+    // A changed word leaves upward and the new one rises in from below.
+    readonly property real settleRise: 12
+    readonly property int settleOutMs: 220
+    readonly property int settleInMs: 650
+    readonly property int answerStaggerMs: 140
+    // Ambient frame step with music and without.
+    readonly property int tickPlayingMs: 33
+    readonly property int tickIdleMs: 66
 
     // Each choice moves the target: de, en (also the words of the search text),
     // energy and mood deltas.
@@ -73,9 +111,18 @@ ModePage {
     property var found: [] // the three songs of the answer
     property bool awaiting: false
     property bool acted: false
+    // The person changed a word since the song began: the sentence stays as it is.
+    property bool touched: false
+    // The sentence slipped by itself and the answer waits to become what follows.
+    property bool slipped: false
+    property real clock: 0
 
     readonly property bool german: t(true, false)
+    readonly property string songId: song ? song.id : ""
+    readonly property string foundKey: found.map(function (s) { return s.id }).join()
     readonly property real sentencePt: Math.max(Kirigami.Theme.defaultFont.pointSize, Math.min(Kirigami.Theme.defaultFont.pointSize * sentenceScale, width / sentenceChars * 0.75))
+    readonly property var mood: target(pick)
+    readonly property bool playing: song !== null && !paused
 
     function choice(slot) { return slots[slot][pick[slot]] }
     function word(slot) { return t(choice(slot).de, choice(slot).en) }
@@ -86,17 +133,15 @@ ModePage {
         pick = next
     }
 
-    // The sentence as KanteChoiceText parts: text, and a choice per gap with the punctuation after it.
-    function clozeModel(parts, picks) {
+    // The sentence as tokens: a word, or a gap with the punctuation that follows it.
+    function tokens(parts) {
         var out = []
         parts.forEach(function (part) {
-            if (typeof part === "string") {
-                out.push({ text: part + " " })
+            if (typeof part !== "string") {
+                out.push({ slot: part.slot, after: part.after || "" })
                 return
             }
-            var words = slots[part.slot].map(function (o) { return t(o.de, o.en) })
-            out.push({ choices: words, index: picks[part.slot], slot: part.slot })
-            out.push({ text: (part.after || "") + " " })
+            part.split(" ").forEach(function (w) { out.push({ slot: "", text: w }) })
         })
         return out
     }
@@ -108,14 +153,14 @@ ModePage {
     }
 
     // The sentence as a point: each choice moves it; contradicting turns it around.
-    function target() {
+    function target(picks) {
         var e = midpoint
         var v = midpoint
         Object.keys(slots).forEach(function (slot) {
-            e += choice(slot).e
-            v += choice(slot).v
+            e += slots[slot][picks[slot]].e
+            v += slots[slot][picks[slot]].v
         })
-        if (choice("soll").flip) {
+        if (slots.soll[picks.soll].flip) {
             e = 1 - e
             v = 1 - v
         }
@@ -125,7 +170,7 @@ ModePage {
     // `have` songs first, then the nearest to the point that are not among them.
     function fill(have) {
         var out = have.slice(0, answerCount)
-        var point = target()
+        var point = target(pick)
         while (out.length < answerCount) {
             var skip = JSON.stringify(out.map(function (s) { return s.id }))
             var id = app.nearest(point.v, point.e, skip)
@@ -145,6 +190,17 @@ ModePage {
         if (app.muse && !choice("soll").flip) {
             museTimer.restart()
         }
+        if (slipped) {
+            followTimer.restart()
+        }
+    }
+
+    // The answer becomes what follows the song now, so the sentence and the music stay one.
+    function follow() {
+        slipped = false
+        followTimer.stop()
+        var ids = found.filter(function (s) { return s.id !== songId }).map(function (s) { return s.id })
+        app.queueList(JSON.stringify(ids))
     }
 
     function catalogLoaded() {
@@ -153,6 +209,9 @@ ModePage {
         known = songs
         applyAct()
         ask()
+        if (acted && window.arg("--act", "") === "play") {
+            playFrom(0)
+        }
     }
 
     function museAnswered() {
@@ -164,6 +223,9 @@ ModePage {
         if (songs.length > 0) {
             found = fill(songs)
         }
+        if (slipped) {
+            follow()
+        }
     }
 
     function playFrom(i) {
@@ -171,8 +233,48 @@ ModePage {
         app.playList(JSON.stringify(ids), fadeS)
     }
 
+    // One word of the sentence moves to where the song now playing is: the single change that
+    // brings the sentence nearest to the song. Nothing moves when no change helps.
+    function slip() {
+        var now = known[songId]
+        if (touched || paused || !now) {
+            return
+        }
+        var best = null
+        var bestGap = distance(target(pick), now) - driftGain
+        Object.keys(slots).forEach(function (slot) {
+            slots[slot].forEach(function (option, index) {
+                if (index === pick[slot]) {
+                    return
+                }
+                var changed = Object.assign({}, pick)
+                changed[slot] = index
+                var gap = distance(target(changed), now)
+                if (gap < bestGap) {
+                    best = { slot: slot, index: index }
+                    bestGap = gap
+                }
+            })
+        })
+        if (!best) {
+            return
+        }
+        slipped = true
+        pickAt(best.slot, best.index)
+    }
+
+    function distance(point, s) {
+        return Math.hypot(point.v - s.valence, point.e - s.energy)
+    }
+
+    function hurry() {
+        if (window && window.arg("--hurry", "") !== "") {
+            hurryTimer.restart()
+        }
+    }
+
     function applyAct() {
-        if (acted || window.arg("--act", "") !== "ask") {
+        if (acted || ["ask", "play"].indexOf(window.arg("--act", "")) < 0) {
             return
         }
         acted = true
@@ -180,6 +282,11 @@ ModePage {
     }
 
     onPickChanged: ask()
+    onSongIdChanged: {
+        touched = false
+        driftTimer.restart()
+        hurry()
+    }
 
     Component.onCompleted: app.loadCatalog(catalogCount)
 
@@ -198,6 +305,56 @@ ModePage {
         }
     }
 
+    // Screenshot hook (demo build only): --hurry 1 jumps each song to its last seconds, so a
+    // session walks through fast.
+    Timer {
+        id: hurryTimer
+        interval: page.driftMs + 3000
+        onTriggered: page.app.seek(Math.max(0, page.status.length - 5))
+    }
+
+    // The slip's answer follows when the text search has answered, or after this wait if it did
+    // not (the same answer does not announce itself).
+    Timer {
+        id: followTimer
+        interval: page.app.muse ? page.museDelayMs + page.followWaitMs : 1
+        onTriggered: page.follow()
+    }
+
+    Timer {
+        id: driftTimer
+        interval: page.driftMs
+        onTriggered: page.slip()
+    }
+
+    // The ambient clock: the shader and the breathing of the words run on it.
+    Timer {
+        interval: page.playing ? page.tickPlayingMs : page.tickIdleMs
+        running: !page.paused
+        repeat: true
+        onTriggered: page.clock += interval / 1000
+    }
+
+    // The sheet.
+    ShaderEffect {
+        anchors.fill: parent
+        property real time: page.clock
+        property real aspect: width / Math.max(1, height)
+        property real level: page.paused ? 0 : page.app.level
+        property real low: page.paused ? 0 : page.app.low
+        property real energy: page.mood.e
+        property real valence: page.mood.v
+        property color field: page.fieldColor
+        property color bright: page.brightColor
+        property color dusk: page.duskColor
+        property color heat: page.heatColor
+        property color ink: page.inkColor
+        fragmentShader: "qrc:/klang/shaders/satz-field.frag.qsb"
+
+        Behavior on energy { NumberAnimation { duration: 900 } }
+        Behavior on valence { NumberAnimation { duration: 900 } }
+    }
+
     KanteScrollArea {
         anchors.fill: parent
 
@@ -212,21 +369,34 @@ ModePage {
                 width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2, page.maxTextWidth)
                 spacing: Kirigami.Units.largeSpacing
 
-                KanteSectionLabel {
+                Label {
                     Layout.fillWidth: true
-                    text: page.t("Du · tippe auf die markierten Stellen", "You · tap the marked gaps")
+                    text: page.t("Du · tippe auf die roten Stellen", "You · tap the red gaps")
                 }
 
-                KanteChoiceText {
+                Flow {
                     id: sentence
                     Layout.fillWidth: true
                     Layout.bottomMargin: Kirigami.Units.gridUnit
-                    font: KanteStyle.headingFont(page.sentencePt)
-                    model: page.clozeModel(page.german ? page.askDe : page.askEn, page.pick)
-                    onChosen: function (part, index) { page.pickAt(model[part].slot, index) }
+                    spacing: spaceProbe.advanceWidth
+
+                    TextMetrics {
+                        id: spaceProbe
+                        font: page.sentenceFont(false)
+                        text: " "
+                    }
+
+                    Repeater {
+                        model: page.tokens(page.german ? page.askDe : page.askEn)
+                        delegate: Loader {
+                            required property var modelData
+                            required property int index
+                            sourceComponent: modelData.slot === "" ? plainWord : gapWord
+                        }
+                    }
                 }
 
-                KanteSectionLabel {
+                Label {
                     Layout.fillWidth: true
                     text: page.t("Die Sammlung antwortet", "The collection answers")
                 }
@@ -241,34 +411,163 @@ ModePage {
                     }
                 }
 
-                KanteEmptyState {
+                QQC2.Label {
                     Layout.fillWidth: true
                     visible: page.found.length === 0
-                    title: page.t("Noch keine Antwort", "No answer yet")
-                    text: page.t("Die Sammlung wird gelesen oder ist leer.", "The collection is being read, or is empty.")
+                    text: page.t("Noch keine Antwort: die Sammlung wird gelesen oder ist leer.", "No answer yet: the collection is being read, or is empty.")
+                    color: page.inkColor
+                    wrapMode: Text.WordWrap
                 }
             }
         }
     }
 
-    // A word of the answer, or a song you can play.
+    function sentenceFont(italic) {
+        return Qt.font({ family: serif, pointSize: sentencePt, italic: italic })
+    }
+
+    // The small mono caption over a sentence.
+    component Label: QQC2.Label {
+        color: page.inkColor
+        font.family: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize).family
+        font.pointSize: Kirigami.Theme.smallFont.pointSize
+        font.capitalization: Font.AllUppercase
+        font.letterSpacing: 1.5
+    }
+
+    // The rise and fall of a word at its place in the sentence: slow at rest, wider with the music.
+    function breath(index) {
+        var amp = breathRest + (paused ? 0 : app.level * breathLoud)
+        return Math.sin((clock / breathS + index * breathLag / breathS) * 2 * Math.PI) * KanteStyle.unit(amp)
+    }
+
+    Component {
+        id: plainWord
+        Item {
+            implicitWidth: text.implicitWidth
+            implicitHeight: text.implicitHeight
+            Text {
+                id: text
+                y: page.breath(parent.parent.index)
+                text: parent.parent.modelData.text
+                color: page.inkColor
+                font: page.sentenceFont(false)
+            }
+        }
+    }
+
+    // A gap: a tap or Enter moves to the next word; the old one leaves upward and the new
+    // one rises in. The options show as a tip.
+    Component {
+        id: gapWord
+        FocusScope {
+            id: gap
+            readonly property var token: parent.modelData
+            readonly property string slot: token.slot
+            readonly property string chosen: page.word(slot)
+            property string shown: chosen
+
+            implicitWidth: row.implicitWidth
+            implicitHeight: row.implicitHeight
+            activeFocusOnTab: true
+            Keys.onReturnPressed: next()
+            Keys.onSpacePressed: next()
+            Accessible.role: Accessible.Button
+            Accessible.name: shown
+            onChosenChanged: swap.restart()
+
+            function next() {
+                page.touched = true
+                page.pickAt(slot, (page.pick[slot] + 1) % page.slots[slot].length)
+            }
+
+            Row {
+                id: row
+                y: page.breath(gap.parent.index)
+
+                Item {
+                    implicitWidth: label.implicitWidth
+                    implicitHeight: label.implicitHeight
+
+                    Text {
+                        id: label
+                        text: gap.shown
+                        color: page.gapColor
+                        font: page.sentenceFont(true)
+                    }
+                    Rectangle {
+                        y: label.implicitHeight * 0.93
+                        width: label.implicitWidth
+                        height: gap.activeFocus || tap.hovered ? 3 : 1.5
+                        color: page.gapColor
+                        opacity: label.opacity
+                    }
+                    Rectangle {
+                        anchors { fill: parent; margins: -KanteStyle.unit(3) }
+                        z: -1
+                        color: page.gapColor
+                        opacity: tap.hovered || gap.activeFocus ? 0.14 : 0
+                        Behavior on opacity { NumberAnimation { duration: 120 } }
+                    }
+                }
+                Text {
+                    text: gap.token.after
+                    color: page.inkColor
+                    font: page.sentenceFont(false)
+                }
+            }
+
+            SequentialAnimation {
+                id: swap
+                NumberAnimation { target: label; property: "opacity"; to: 0; duration: page.settleOutMs }
+                ScriptAction { script: { gap.shown = gap.chosen; label.y = KanteStyle.unit(page.settleRise) } }
+                ParallelAnimation {
+                    NumberAnimation { target: label; property: "y"; to: 0; duration: page.settleInMs; easing.type: Easing.OutBack }
+                    NumberAnimation { target: label; property: "opacity"; to: 1; duration: page.settleInMs }
+                }
+            }
+
+            TapHandler { id: tapper; onTapped: gap.next() }
+            HoverHandler { id: tap; cursorShape: Qt.PointingHandCursor }
+            KanteHoverTip {
+                target: gap
+                text: page.slots[gap.slot].map(function (o) { return page.t(o.de, o.en) }).join(" · ")
+            }
+        }
+    }
+
+    // A word of the answer, or a song you can play. The answer settles in, word by word,
+    // whenever it changes.
     component Piece: Item {
         id: piece
         required property var modelData
+        required property int index
 
         readonly property bool isSong: typeof modelData === "object" && modelData.song !== undefined
         readonly property var track: isSong ? (page.found[modelData.song] || null) : null
-        readonly property bool playing: track !== null && page.song !== null && page.song.id === track.id
+        readonly property bool sounding: track !== null && page.song !== null && page.song.id === track.id
+        readonly property string key: page.foundKey
+        property real settled: 1
 
         implicitWidth: isSong ? song.width : plain.implicitWidth
         implicitHeight: isSong ? song.height : plain.implicitHeight
         visible: !isSong || track !== null
+        opacity: settled
+        transform: Translate { y: (1 - piece.settled) * KanteStyle.unit(page.settleRise) }
+        onKeyChanged: settle.restart()
+
+        SequentialAnimation {
+            id: settle
+            NumberAnimation { target: piece; property: "settled"; to: 0; duration: 1 }
+            PauseAnimation { duration: piece.index * page.answerStaggerMs }
+            NumberAnimation { target: piece; property: "settled"; to: 1; duration: page.settleInMs; easing.type: Easing.OutCubic }
+        }
 
         Text {
             id: plain
             visible: !piece.isSong
-            text: typeof piece.modelData === "string" ? KanteStyle.caps(piece.modelData, font) : ""
-            color: KanteStyle.textColor
+            text: typeof piece.modelData === "string" ? piece.modelData : ""
+            color: page.inkColor
             font: answerFont()
         }
 
@@ -293,17 +592,19 @@ ModePage {
                     id: titleBox
                     width: Math.min(titleText.implicitWidth + KanteStyle.unit(12), reply.width)
                     height: titleText.implicitHeight + KanteStyle.unit(4)
-                    color: piece.playing ? KanteStyle.focusColor : KanteStyle.primaryColor
+                    color: piece.sounding ? page.gapColor : page.inkColor
                     border.width: titleScope.activeFocus ? KanteStyle.lineWidth * 2 : 0
-                    border.color: KanteStyle.textColor
+                    border.color: page.gapColor
                     opacity: songTap.pressed ? KanteStyle.doneOpacity : 1
+                    // The song that sounds swells a little with the low end.
+                    scale: piece.sounding && !page.paused ? 1 + page.app.low * 0.06 : 1
 
                     Text {
                         id: titleText
                         anchors.centerIn: parent
                         width: Math.min(implicitWidth, parent.width - KanteStyle.unit(12))
                         text: piece.track ? piece.track.title : ""
-                        color: piece.playing ? KanteStyle.inkOn(KanteStyle.focusColor) : KanteStyle.primaryTextColor
+                        color: piece.sounding ? "#ffffff" : page.fieldColor
                         font: answerFont()
                         elide: Text.ElideRight
                     }
@@ -313,7 +614,7 @@ ModePage {
             }
             Text {
                 text: piece.track ? page.t("von ", "by ") + piece.track.artist + piece.modelData.tail : ""
-                color: KanteStyle.textColor
+                color: page.inkColor
                 font: answerFont()
                 elide: Text.ElideRight
                 width: Math.min(implicitWidth, Math.max(0, reply.width - titleScope.width - parent.spacing))
@@ -321,7 +622,7 @@ ModePage {
         }
 
         function answerFont() {
-            return Qt.font({ family: Kirigami.Theme.defaultFont.family, pointSize: page.sentencePt * page.answerScale })
+            return Qt.font({ family: page.serif, pointSize: page.sentencePt * page.answerScale })
         }
     }
 }

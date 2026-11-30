@@ -100,13 +100,13 @@ pub mod qobject {
         fn play(self: Pin<&mut KlangApp>, id: &QString);
 
         /// Plays the songs of `ids` (a JSON array) in order, the first faded in over `fade`
-        /// seconds (0 cuts), then stops. An empty array stops.
+        /// seconds (0 cuts), then songs that sound alike. An empty array stops.
         #[qinvokable]
         #[cxx_name = "playList"]
         fn play_list(self: Pin<&mut KlangApp>, ids: &QString, fade: f64);
 
         /// What follows the song playing now: the songs of `ids` (a JSON array) in order,
-        /// then nothing. The song playing now goes on undisturbed.
+        /// then songs that sound alike. The song playing now goes on undisturbed.
         #[qinvokable]
         #[cxx_name = "queueList"]
         fn queue_list(self: Pin<&mut KlangApp>, ids: &QString);
@@ -116,9 +116,11 @@ pub mod qobject {
         #[cxx_name = "fadeTo"]
         fn fade_to(self: Pin<&mut KlangApp>, id: &QString, fade: f64);
 
-        /// Two songs at once: ratio 0 only `a`, 1 only `b`.
+        /// Several catalog songs at once: `voices` a JSON array of {id, gain 0..1, start
+        /// seconds}, levels gliding over `fade` seconds. Read the levels heard in
+        /// `status.voices` ([{id, level}]).
         #[qinvokable]
-        fn blend(self: Pin<&mut KlangApp>, a: &QString, b: &QString, ratio: f64);
+        fn voices(self: Pin<&mut KlangApp>, voices: &QString, fade: f64);
 
         #[qinvokable]
         fn pause(self: Pin<&mut KlangApp>);
@@ -321,8 +323,9 @@ impl qobject::KlangApp {
         self.core().fade_to(&s(id), fade);
     }
 
-    fn blend(self: Pin<&mut Self>, a: &QString, b: &QString, ratio: f64) {
-        self.core().blend(&s(a), &s(b), ratio as f32);
+    fn voices(self: Pin<&mut Self>, voices: &QString, fade: f64) {
+        let voices: Vec<serde_json::Value> = serde_json::from_str(&s(voices)).unwrap_or_default();
+        self.core().voices(&voices, fade as f32);
     }
 
     fn pause(self: Pin<&mut Self>) {

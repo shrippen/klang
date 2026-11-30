@@ -8,8 +8,10 @@ import ".."
 
 // Feuer: an album is a log. Tap one on the woodpile to put it on the fire (three at most).
 // The lowest log burns: its songs play in order, then the next log's. The fire's size follows
-// the fuel left and the music's level. A burned album is ash until tomorrow; with nothing
-// burning there is silence and embers.
+// the fuel left and the music's level. A burned album is ash until tomorrow. The fire never
+// goes silent by itself: when the last log is ash the coals keep glowing and the music goes on
+// with what sounds alike (the core hands over after the last song); the logs are not laid on
+// by themselves, as each one burns away for the day and that is the person's call.
 //
 // Screenshot hook (demo build only, window.arg): --act light  puts two albums in the fire.
 ModePage {
@@ -28,7 +30,16 @@ ModePage {
     readonly property int frameMs: 33
     readonly property int secondsPerMinute: 60
     readonly property real maxFrameS: 0.1
-    readonly property int sparksPerBeat: 3
+    readonly property real floorFrac: 0.74 // floor line in the stage, from the top
+    readonly property real fireScale: 0.4 // the fire is rendered at this share of the stage size
+    readonly property real logLength: 0.3 // of the stage's short side
+    readonly property real logThick: 0.06
+    readonly property real logTilt: 20 // degrees between stacked logs
+    readonly property real otherLogGlow: 0.35 // waiting logs glow less than the burning one
+    readonly property real minLog: 0.25
+    readonly property int ashPerRow: 8
+    readonly property real levelGain: 2
+    readonly property int glideMs: 900
     readonly property int actLogs: 2
 
     // The logs in the fire, lowest first: {id, name, artist, duration}. The queue is what plays:
@@ -43,6 +54,22 @@ ModePage {
 
     readonly property real fuelS: fuel()
     readonly property real heat: burning.length > 0 ? Math.max(minHeat, Math.min(1, fuelS / fullFuelS)) : 0
+    readonly property color nightColor: "#17100d" // the room's dark, a warm black
+    readonly property color barkColor: "#4a2e1d"
+    readonly property color charColor: "#1c100a"
+    readonly property color coalColor: "#7a2a12"
+    readonly property real emberOnly: 1 // coals at full glow while the radio plays
+    readonly property real emberAsh: 0.4 // ash lying cold after a restart
+
+    // Sizes glide, so a log laid on flares up and the last one dying sinks into coals.
+    readonly property bool embers: burning.length === 0 && (song !== null || ashCount > 0)
+    property real shownHeat: heat
+    property real shownEmber: burning.length > 0 ? minHeat : (song !== null ? emberOnly : (ashCount > 0 ? emberAsh : 0))
+    property real shownLevel: Math.min(1, app.level * levelGain)
+    property real kick: 0
+    Behavior on shownHeat { NumberAnimation { duration: page.glideMs } }
+    Behavior on shownEmber { NumberAnimation { duration: page.glideMs } }
+
     readonly property int ashCount: Object.keys(ash).length
 
     function today() {
@@ -110,7 +137,8 @@ ModePage {
         app.playList(JSON.stringify(queue.map(function (s) { return s.id })), 0)
     }
 
-    // Follows the player: logs whose songs are all played are ash; the last one out leaves silence.
+    // Follows the player: logs whose songs are all played are ash; after the last one the
+    // player's own radio goes on and the fire is embers.
     function tend() {
         if (burning.length === 0 || !seen && !song) {
             return
@@ -166,7 +194,7 @@ ModePage {
     Connections {
         target: page.app
         function onShelfChanged() { page.load() }
-        function onBeatsChanged() { flames.burst = page.sparksPerBeat }
+        function onBeatsChanged() { kickAnim.restart() }
     }
 
     // What has burned today; a new day starts with a full pile.
@@ -177,6 +205,15 @@ ModePage {
         property string ids: "[]"
     }
 
+    NumberAnimation {
+        id: kickAnim
+        target: page
+        property: "kick"
+        from: 1
+        to: 0
+        duration: KanteStyle.durationSlow
+    }
+
     Timer { id: noteTimer; interval: page.noteMs; onTriggered: page.note = "" }
 
     ColumnLayout {
@@ -185,138 +222,96 @@ ModePage {
 
         // The fire.
         Rectangle {
+            id: stage
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: KanteStyle.stageColor
+            color: page.nightColor
             clip: true
 
-            Canvas {
+            // The wide glow on wall and floor, at full size so it stays smooth (shaders/feuer-glow.frag).
+            ShaderEffect {
+                anchors.fill: parent
+                property real time: flames.time
+                property real aspect: flames.aspect
+                property real base: page.floorFrac
+                property real heat: page.shownHeat
+                property real ember: page.shownEmber
+                property real level: page.shownLevel
+                property real low: page.app.low
+                property real beat: page.kick
+                property color night: page.nightColor
+                property color red: KanteStyle.stageLabelColor("red")
+                property color orange: KanteStyle.stageLabelColor("orange")
+                fragmentShader: "qrc:/klang/shaders/feuer-glow.frag.qsb"
+            }
+
+            // The flames, sparks and coals (shaders/feuer-flame.frag). Drawn
+            // at a fraction of the size and scaled up: it is all soft light, and it saves the GPU.
+            ShaderEffect {
                 id: flames
                 anchors.fill: parent
-                property var sparks: []
-                property real last: Date.now()
-                property int burst: 0
-                renderTarget: Canvas.Image
+                layer.enabled: true
+                layer.textureSize: Qt.size(Math.ceil(width * page.fireScale), Math.ceil(height * page.fireScale))
+                layer.smooth: true
+                property real time: 0
+                property real aspect: width / Math.max(1, height)
+                property real base: page.floorFrac
+                property real heat: page.shownHeat
+                property real ember: page.shownEmber
+                property real level: page.shownLevel
+                property real low: page.app.low
+                property real beat: page.kick
+                property color red: KanteStyle.stageLabelColor("red")
+                property color orange: KanteStyle.stageLabelColor("orange")
+                property color yellow: KanteStyle.stageLabelColor("yellow")
+                fragmentShader: "qrc:/klang/shaders/feuer-flame.frag.qsb"
 
-                Timer {
-                    interval: page.frameMs
-                    running: true
-                    repeat: true
-                    onTriggered: flames.requestPaint()
+                NumberAnimation on time { from: 0; to: 3600; duration: 3600 * 1000; loops: Animation.Infinite; running: !page.paused }
+            }
+
+            // The logs in the fire shrink as their songs are played; the lowest glows.
+            Repeater {
+                model: page.burning
+                delegate: ShaderEffect {
+                    id: wood
+                    required property var modelData
+                    required property int index
+                    readonly property real fuelLeft: modelData.duration > 0 ? page.remainingOf(modelData.id) / modelData.duration : 1
+                    readonly property real reach: Math.min(stage.width, stage.height)
+
+                    x: stage.width / 2 - width / 2
+                    y: stage.height * page.floorFrac - height / 2 - index * height * 1.1
+                    width: reach * page.logLength * Math.max(page.minLog, Math.min(1, fuelLeft))
+                    height: reach * page.logThick
+                    rotation: (index - 1) * page.logTilt
+                    property real time: flames.time
+                    property real aspect: width / Math.max(1, height)
+                    property real glow: (index === 0 ? 1 : page.otherLogGlow) * (0.4 + 0.6 * page.shownLevel) * page.shownHeat
+                    property real charred: 1 - Math.min(1, fuelLeft)
+                    property real seed: index + 1
+                    property color bark: page.barkColor
+                    property color coal: page.coalColor
+                    property color ember: KanteStyle.stageLabelColor("orange")
+                    fragmentShader: "qrc:/klang/shaders/feuer-log.frag.qsb"
+
+                    Behavior on width { NumberAnimation { duration: KanteStyle.durationSlow } }
+                    NumberAnimation on opacity { from: 0; to: 1; duration: KanteStyle.durationSlow }
                 }
+            }
 
-                onPaint: draw()
-
-                function glow(c, level) {
-                    return KanteStyle.tint(c, level)
-                }
-
-                // Flames: sparks rise, shrink and cool from yellow through orange to red.
-                function draw() {
-                    var c = getContext("2d")
-                    var now = Date.now()
-                    var dt = Math.min(page.maxFrameS, (now - last) / 1000)
-                    last = now
-                    c.clearRect(0, 0, width, height)
-
-                    var floorY = height * 0.74
-                    var cx = width / 2
-                    var reach = Math.min(width, height)
-                    var level = Math.min(1, page.app.level * 2)
-                    var heat = page.heat
-
-                    lightFloor(c, cx, floorY, reach, heat)
-                    drawLogs(c, cx, floorY, reach)
-                    spawn(cx, floorY, reach, heat, level)
-                    burnSparks(c, dt, now, reach)
-                    drawEmbers(c, cx, floorY, reach, now)
-                    drawAsh(c, cx, floorY, reach)
-                }
-
-                function lightFloor(c, cx, floorY, reach, heat) {
-                    var g = c.createRadialGradient(cx, floorY, 0, cx, floorY, reach * (0.25 + heat * 0.6))
-                    g.addColorStop(0, glow(KanteStyle.stageLabelColor("orange"), 0.1 + heat * 0.3))
-                    g.addColorStop(1, glow(KanteStyle.stageLabelColor("orange"), 0))
-                    c.fillStyle = g
-                    c.fillRect(0, 0, width, height)
-                }
-
-                // The logs in the fire shrink as their songs are played; the lowest glows.
-                function drawLogs(c, cx, floorY, reach) {
-                    var logW = reach * 0.3
-                    var logH = reach * 0.03
-                    page.burning.forEach(function (log, i) {
-                        var left = log.duration > 0 ? page.remainingOf(log.id) / log.duration : 1
-                        c.save()
-                        c.translate(cx, floorY - i * logH * 1.1)
-                        c.rotate((i - 1) * 0.35)
-                        c.fillStyle = i === 0 ? glow(KanteStyle.stageLabelColor("red"), 0.6) : glow(KanteStyle.stageTextColor, 0.2)
-                        var len = logW * Math.max(0.25, Math.min(1, left))
-                        c.fillRect(-len / 2, -logH / 2, len, logH)
-                        c.restore()
-                    })
-                }
-
-                function spawn(cx, floorY, reach, heat, level) {
-                    var born = page.burning.length > 0 ? Math.round(1 + heat * 4 * (0.5 + level)) + burst : 0
-                    burst = 0
-                    for (var i = 0; i < born; i++) {
-                        sparks.push({
-                            x: cx + (Math.random() - 0.5) * reach * 0.25,
-                            y: floorY - reach * 0.01,
-                            vx: (Math.random() - 0.5) * reach * 0.05,
-                            vy: -reach * (0.1 + Math.random() * 0.35 * (0.4 + heat)),
-                            life: 1,
-                            size: reach * (0.008 + Math.random() * 0.028)
-                        })
-                    }
-                }
-
-                function burnSparks(c, dt, now, reach) {
-                    c.globalCompositeOperation = "lighter"
-                    var young = KanteStyle.stageLabelColor("yellow")
-                    var middle = KanteStyle.stageLabelColor("orange")
-                    var old = KanteStyle.stageLabelColor("red")
-                    for (var i = sparks.length - 1; i >= 0; i--) {
-                        var s = sparks[i]
-                        s.life -= dt * 1.1
-                        if (s.life <= 0) {
-                            sparks.splice(i, 1)
-                            continue
-                        }
-                        s.x += (s.vx + Math.sin(now / 200 + s.y * 0.04) * reach * 0.04) * dt
-                        s.y += s.vy * dt
-                        c.fillStyle = glow(s.life > 0.6 ? young : (s.life > 0.3 ? middle : old), s.life * 0.3)
-                        c.beginPath()
-                        c.arc(s.x, s.y, s.size * s.life, 0, 2 * Math.PI)
-                        c.fill()
-                    }
-                    c.globalCompositeOperation = "source-over"
-                }
-
-                // Nothing burns: a few embers flicker over the ash.
-                function drawEmbers(c, cx, floorY, reach, now) {
-                    if (page.burning.length > 0 || page.ashCount === 0) {
-                        return
-                    }
-                    var size = reach * 0.012
-                    for (var i = 0; i < 7; i++) {
-                        var flicker = 0.35 + 0.35 * Math.sin(now / 400 + i * 2.1)
-                        c.fillStyle = glow(KanteStyle.stageLabelColor("orange"), 0.4 + flicker)
-                        c.fillRect(cx + (i - 3) * reach * 0.035, floorY - size * (1 + i % 2), size, size)
-                    }
-                }
-
-                // One grey mound per album burned today.
-                function drawAsh(c, cx, floorY, reach) {
-                    c.fillStyle = glow(KanteStyle.mutedTextColor, 0.7)
-                    var n = page.ashCount
-                    for (var i = 0; i < n; i++) {
-                        var row = Math.min(n - Math.floor(i / 8) * 8, 8)
-                        var x = cx + ((i % 8) - (row - 1) / 2) * reach * 0.08 - reach * 0.025
-                        var y = floorY + reach * 0.04 + Math.floor(i / 8) * reach * 0.02
-                        c.fillRect(x, y, reach * 0.05, reach * 0.012)
-                    }
+            // One grey mound per album burned today.
+            Repeater {
+                model: page.ashCount
+                delegate: Rectangle {
+                    required property int index
+                    readonly property real reach: Math.min(stage.width, stage.height)
+                    readonly property int row: Math.min(page.ashCount - Math.floor(index / page.ashPerRow) * page.ashPerRow, page.ashPerRow)
+                    x: stage.width / 2 + ((index % page.ashPerRow) - (row - 1) / 2) * reach * 0.08 - width / 2
+                    y: stage.height * page.floorFrac + reach * 0.05 + Math.floor(index / page.ashPerRow) * reach * 0.025
+                    width: reach * 0.05
+                    height: reach * 0.014
+                    radius: height / 2
+                    color: KanteStyle.tint(KanteStyle.stageTextColor, 0.3)
                 }
             }
 
@@ -329,7 +324,7 @@ ModePage {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
-                    text: KanteStyle.caps(page.burning.length > 0 && page.song ? page.song.title
+                    text: KanteStyle.caps(page.song ? page.song.title
                         : page.burning.length > 0 ? ""
                         : page.ashCount > 0 ? page.t("Nur noch Glut", "Only embers left")
                         : page.t("Das Feuer ist aus", "The fire is out"), font)
@@ -347,7 +342,9 @@ ModePage {
                         : page.burning.length > 0 && page.song
                             ? page.song.artist + " · " + page.song.album + " · "
                               + page.t("brennt noch ", "burns for ") + Math.ceil(page.fuelS / page.secondsPerMinute) + " min"
-                        : page.ashCount > 0 ? page.t("Es wird still. Leg nach, oder lass den Abend enden.", "It goes quiet. Add a log, or let the evening end.")
+                        : page.embers && page.song ? page.song.artist + " · "
+                            + page.t("Glut: es spielt, was ähnlich klingt. Leg ein Scheit nach.", "Embers: what sounds alike plays on. Add a log.")
+                        : page.ashCount > 0 ? page.t("Nur Glut und Asche. Leg ein Scheit nach.", "Only embers and ash. Add a log.")
                         : page.t("Leg ein Album auf. Es brennt einmal, dann ist es Asche bis morgen.", "Put an album on. It burns once, then it is ash until tomorrow.")
                 }
             }

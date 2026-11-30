@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use klang_player::{
     Album, AlbumOrder, Chooser, Event, Library, List, Player, Radio, Settings, Shuffle, Song,
-    Sound, Start, catalog,
+    Sound, Start, Voice, catalog,
 };
 use serde_json::{Value, json};
 
@@ -328,31 +328,49 @@ impl Core {
             return;
         }
         let first = songs.remove(0);
-        let chooser: Box<dyn Chooser> = Box::new(List::new(songs));
+        // After the list the music goes on with what sounds alike.
+        let chooser: Box<dyn Chooser> = Box::new(List::new(songs).then(self.carry_on()));
         self.with_player(|player| player.start(first, Some(chooser), start(fade)));
     }
 
     pub(crate) fn queue_list(&mut self, ids: &[String]) {
         let songs: Vec<Song> = ids.iter().filter_map(|id| self.song(id)).collect();
-        self.with_player(|player| player.choose(List::new(songs)));
+        let carry_on = self.carry_on();
+        self.with_player(|player| player.choose(List::new(songs).then(carry_on)));
+    }
+
+    /// What plays when a mode's own choice runs out: alike songs, or any without AudioMuse.
+    fn carry_on(&self) -> Box<dyn Chooser> {
+        match self.has_muse() {
+            true => Box::new(Radio),
+            false => Box::new(Shuffle),
+        }
     }
 
     pub(crate) fn fade_to(&mut self, id: &str, fade: f64) {
         let Some(song) = self.song(id) else {
             return;
         };
-        let chooser: Box<dyn Chooser> = match self.has_muse() {
-            true => Box::new(Radio),
-            false => Box::new(Shuffle),
-        };
+        let chooser = self.carry_on();
         self.with_player(|player| player.start(song, Some(chooser), start(fade)));
     }
 
-    pub(crate) fn blend(&mut self, a: &str, b: &str, ratio: f32) {
-        let (Some(a), Some(b)) = (self.song(a), self.song(b)) else {
-            return;
-        };
-        self.with_player(|player| player.blend(a, b, ratio));
+    /// `voices`: [{id, gain, start}] of catalog songs; unknown ids are left out.
+    pub(crate) fn voices(&mut self, voices: &[Value], fade_s: f32) {
+        let voices: Vec<Voice> = voices
+            .iter()
+            .filter_map(|voice| {
+                let song = self.song(voice["id"].as_str()?)?;
+                let gain = voice["gain"].as_f64().unwrap_or(0.0) as f32;
+                let start_s = voice["start"].as_f64().unwrap_or(0.0);
+                Some(Voice {
+                    song,
+                    gain,
+                    start_s,
+                })
+            })
+            .collect();
+        self.with_player(|player| player.voices(voices, fade_s));
     }
 
     pub(crate) fn nearest(&self, valence: f32, energy: f32, skip: &[String]) -> String {

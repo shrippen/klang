@@ -1,12 +1,16 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
+import QtQuick.Particles
 import Kante
 import ".."
 
 // Garten: every album is a plant. Height is how often it was heard, a blossom means heard
 // in the last two months, a bud in the last 200 days, brown and leaning means long ago.
-// A tap waters the plant: the album plays and the plant blooms.
+// A tap waters the plant: the album plays and the plant blooms. When an album ends, the
+// thirstiest plant that is left gets the next water, so the music never stops.
+// Plants are drawn by shaders/garten-plant.frag and sway in the wind; the air is
+// shaders/garten-ground.frag. Playing plants breathe with the music and shed pollen.
 //
 // Screenshot switch (demo build only): --act water   waters the driest plant
 ModePage {
@@ -35,6 +39,20 @@ ModePage {
     property var watered: ({})
     property bool waiting: false
     property bool seen: false
+    // The album watered last and the one lined up behind it; null when neither.
+    property var current: null
+    property var upNext: null
+
+    // Seconds of wind. Runs while music plays; an idle or paused garden stands still and costs nothing.
+    property real clock: 0
+    // 1 on a beat, falling to 0.
+    property real beat: 0
+    readonly property bool alive: song !== null && !paused
+    readonly property string songId: song ? song.id : ""
+    readonly property int airScale: 4
+    readonly property int beatMs: 380
+    readonly property real baseSway: 1.6
+    readonly property real musicSway: 5
 
     function daysOf(a) {
         if (watered[a.id]) {
@@ -66,11 +84,83 @@ ModePage {
     }
 
     function water(a) {
-        var ids = a.songs.map(function (s) { return s.id })
-        app.playList(JSON.stringify(ids), waterFade)
+        current = a
+        upNext = null
+        app.playList(JSON.stringify(idsOf(a)), waterFade)
+        markWatered(a)
+    }
+
+    function idsOf(a) {
+        return a.songs.map(function (s) { return s.id })
+    }
+
+    function markWatered(a) {
         var next = Object.assign({}, watered)
         next[a.id] = true
         watered = next
+    }
+
+    // The driest plant that is not watered yet and has songs.
+    function thirstiest() {
+        var best = null
+        for (var i = 0; i < albums.length; i++) {
+            var a = albums[i]
+            if (watered[a.id] || a.songs.length === 0) {
+                continue
+            }
+            if (best === null || daysOf(a) > daysOf(best)) {
+                best = a
+            }
+        }
+        return best
+    }
+
+    // Keeps the music going: when the last song of a watered album starts, the next
+    // thirsty plant is queued; when its first song starts, it counts as watered.
+    function followOn() {
+        if (current === null || song === null) {
+            return
+        }
+        if (upNext !== null && song.albumId === upNext.id) {
+            current = upNext
+            upNext = null
+            markWatered(current)
+        }
+        if (song.albumId !== current.id) {
+            current = null
+            upNext = null
+            return
+        }
+        var last = current.songs[current.songs.length - 1]
+        if (song.id !== last.id || upNext !== null) {
+            return
+        }
+        upNext = thirstiest()
+        if (upNext !== null) {
+            app.queueList(JSON.stringify(idsOf(upNext)))
+        }
+    }
+
+    onSongIdChanged: followOn()
+
+    FrameAnimation {
+        running: page.alive && page.visible
+        onTriggered: page.clock += frameTime
+    }
+    Connections {
+        target: page.app
+        function onBeatsChanged() {
+            beatFall.restart()
+        }
+    }
+    NumberAnimation {
+        id: beatFall
+        target: page
+        property: "beat"
+        from: 1
+        to: 0
+        duration: page.beatMs
+        easing.type: Easing.OutCubic
     }
 
     // The act: water the plant that has waited longest.
@@ -113,7 +203,7 @@ ModePage {
         }
     }
 
-    // One plant with its label: a Canvas drawing and three lines of text.
+    // One plant with its label: a shader drawing and three lines of text.
     component Plant: Item {
         id: plant
 
@@ -125,8 +215,12 @@ ModePage {
         readonly property real vigor: Math.min(1, album.plays / host.maxPlays)
         readonly property real dry: Math.min(1, days / host.dryDays)
         readonly property bool playing: host.song !== null && host.song.albumId === album.id
+        readonly property bool queued: host.upNext !== null && host.upNext.id === album.id
         readonly property color blossom: KanteStyle.labelColor(host.petals[index % host.petals.length])
         readonly property string note: {
+            if (queued) {
+                return host.t("kommt als Nächstes", "watered next")
+            }
             if (album.lastDays === null && !host.watered[album.id]) {
                 return host.t("nie gehört", "never heard")
             }
@@ -148,10 +242,45 @@ ModePage {
         readonly property int fullHeight: 96
         readonly property int minHeight: 34
         readonly property int maxLean: 34
+        readonly property int growMs: 1600
+        readonly property int rainMs: 2600
+        readonly property real hoverGlow: 0.25
+        // How much of the card shows over the garden's air.
+        readonly property real cardShare: 0.55
+        readonly property real playGlow: 0.5
 
         // A KanteCard (a Shape) is not clipped by the scroll area once it lies wholly outside
         // it, so a plant out of view hides its card.
         readonly property bool inView: y + height > host.bedTop && y < host.bedTop + host.bedHeight
+
+        // What the shader shows glides to what the data says (a watered plant opens).
+        property real dryShown: dry
+        property real bloomShown: days < host.bloomDays ? 1 : 0
+        property real budShown: days >= host.bloomDays && days < host.budDays ? 1 : 0
+        property real drip: 0
+        Behavior on dryShown { NumberAnimation { duration: plant.growMs; easing.type: Easing.InOutQuad } }
+        Behavior on bloomShown { NumberAnimation { duration: plant.growMs; easing.type: Easing.OutBack } }
+        Behavior on budShown { NumberAnimation { duration: plant.growMs } }
+
+        readonly property bool live: playing || drip > 0 || hover.hovered
+        readonly property bool wet: host.watered[album.id] === true
+        onWetChanged: {
+            if (wet) {
+                rain.restart()
+            }
+        }
+        NumberAnimation on drip {
+            id: rain
+            running: false
+            from: 0
+            to: 1
+            duration: plant.rainMs
+        }
+
+        // Where the blossom sits on screen, for the pollen.
+        readonly property real fit: Math.min(art.width / viewW, art.height / viewH)
+        readonly property real topX: art.x + (art.width - viewW * fit) / 2 + (viewW / 2 + dry * maxLean) * fit
+        readonly property real topY: art.y + art.height - viewH * fit + (groundY - minHeight - vigor * fullHeight) * fit
 
         activeFocusOnTab: true
         Keys.onReturnPressed: host.water(album)
@@ -162,57 +291,72 @@ ModePage {
         KanteCard {
             anchors.fill: parent
             visible: plant.inView
-            color: KanteStyle.cardColor
-            barColor: plant.playing ? KanteStyle.focusColor : "transparent"
+            color: Qt.rgba(KanteStyle.cardColor.r, KanteStyle.cardColor.g, KanteStyle.cardColor.b, KanteStyle.cardColor.a * plant.cardShare)
+            barColor: plant.playing ? KanteStyle.focusColor : plant.queued ? KanteStyle.accentColor : "transparent"
             chamfer: KanteStyle.chamferSmall
             interactive: true
         }
 
-        KanteCanvas {
-            id: plantCanvas
-            repaintOn: [plant.days, plant.blossom]
+        // A stem that leans with dryness, leaves that come with listening, a blossom or bud on top.
+        ShaderEffect {
+            id: art
             anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: KanteStyle.unit(8) }
             height: KanteStyle.unit(150)
-            onWidthChanged: requestPaint()
-            onHeightChanged: requestPaint()
+            visible: plant.inView
 
-            // A stem that leans with dryness, leaves that come with listening, a blossom or bud on top.
-            onPaint: {
-                var ctx = getContext("2d")
-                ctx.reset()
-                var s = Math.min(width / plant.viewW, height / plant.viewH)
-                ctx.translate((width - plant.viewW * s) / 2, height - plant.viewH * s)
-                ctx.scale(s, s)
+            // Only the plant that moves (heard, watered, under the pointer) is redrawn each frame.
+            property real time: plant.live ? plant.host.clock : 0
+            property real vigor: plant.vigor
+            property real dry: plant.dryShown
+            property real bloom: plant.bloomShown
+            property real bud: plant.budShown
+            property real sway: plant.host.baseSway + (plant.playing ? plant.host.app.level * plant.host.musicSway : 0)
+            property real pulse: plant.playing ? Math.max(plant.host.beat, plant.host.app.low) : 0
+            property real glow: plant.playing ? plant.playGlow + plant.host.app.level * 0.5 : hover.hovered ? plant.hoverGlow : 0
+            property real drip: plant.drip
+            property real seed: ((plant.index * 0.137) % 1)
+            property size size: Qt.size(width, height)
+            property color green: plant.host.mix(KanteStyle.labelColor("green"), KanteStyle.revisionColor("goldenrod"), plant.dryShown)
+            property color petal: plant.blossom
+            property color heart: KanteStyle.labelColor("yellow")
+            property color soil: KanteStyle.mutedTextColor
+            property color water: KanteStyle.labelColor("cyan")
+            layer.enabled: true
+            fragmentShader: "qrc:/klang/shaders/garten-plant.frag.qsb"
+        }
 
-                var green = host.mix(KanteStyle.labelColor("green"), KanteStyle.revisionColor("goldenrod"), plant.dry)
-                var stemH = plant.minHeight + plant.vigor * plant.fullHeight
-                var lean = plant.dry * plant.maxLean
-                var cx = plant.viewW / 2
-                var top = { x: cx + lean, y: plant.groundY - stemH }
-
-                ctx.strokeStyle = KanteStyle.frameColor
-                ctx.lineWidth = 1
-                ctx.beginPath()
-                ctx.moveTo(8, plant.groundY)
-                ctx.lineTo(plant.viewW - 8, plant.groundY)
-                ctx.stroke()
-
-                ctx.strokeStyle = green
-                ctx.lineWidth = 3
-                ctx.lineCap = "round"
-                ctx.beginPath()
-                ctx.moveTo(cx, plant.groundY)
-                ctx.quadraticCurveTo(cx, plant.groundY - stemH * 0.6, top.x, top.y)
-                ctx.stroke()
-
-                var leaves = 2 + Math.round(plant.vigor * 5)
-                for (var i = 0; i < leaves; i++) {
-                    var f = (i + 1) / (leaves + 1.5)
-                    var side = i % 2 ? 1 : -1
-                    var at = { x: cx + lean * f * f, y: plant.groundY - stemH * f }
-                    plant.ellipse(ctx, at.x + side * 13, at.y, 13, 5, side * (20 + plant.dry * 40), at, green)
+        // Pollen lifts off the blossom of the plant that is heard, a puff on each beat.
+        Loader {
+            anchors.fill: parent
+            active: plant.playing && plant.inView && !plant.host.paused
+            sourceComponent: ParticleSystem {
+                Emitter {
+                    id: pollen
+                    x: plant.topX
+                    y: plant.topY
+                    emitRate: 5
+                    lifeSpan: 2600
+                    lifeSpanVariation: 800
+                    size: 3
+                    sizeVariation: 2
+                    velocity: AngleDirection { angle: -90; angleVariation: 70; magnitude: 22; magnitudeVariation: 10 }
                 }
-                plant.crown(ctx, top)
+                Wander { xVariance: 25; pace: 80 }
+                ItemParticle {
+                    fade: true
+                    delegate: Rectangle {
+                        width: 3
+                        height: 3
+                        radius: 2
+                        color: KanteStyle.labelColor("yellow")
+                    }
+                }
+                Connections {
+                    target: plant.host.app
+                    function onBeatsChanged() {
+                        pollen.burst(3)
+                    }
+                }
             }
         }
 
@@ -241,42 +385,30 @@ ModePage {
             }
         }
 
-        // An ellipse of radii rx, ry at (x, y), turned by `deg` around `pivot`.
-        function ellipse(ctx, x, y, rx, ry, deg, pivot, color) {
-            ctx.save()
-            ctx.translate(pivot.x, pivot.y)
-            ctx.rotate(deg * Math.PI / 180)
-            ctx.translate(x - pivot.x, y - pivot.y)
-            ctx.scale(rx, ry)
-            ctx.beginPath()
-            ctx.arc(0, 0, 1, 0, 2 * Math.PI)
-            ctx.restore()
-            ctx.fillStyle = color
-            ctx.fill()
-        }
-
-        // Blossom heard lately, bud a while ago, nothing when dry.
-        function crown(ctx, top) {
-            if (days < host.bloomDays) {
-                for (var i = 0; i < 6; i++) {
-                    ellipse(ctx, top.x, top.y - 10, 5, 10, i * 60, top, blossom)
-                }
-                ctx.fillStyle = KanteStyle.labelColor("yellow")
-                ctx.beginPath()
-                ctx.arc(top.x, top.y, 5, 0, 2 * Math.PI)
-                ctx.fill()
-            } else if (days < host.budDays) {
-                ellipse(ctx, top.x, top.y - 5, 4, 7, 0, top, host.mix(KanteStyle.labelColor("green"), blossom, 0.6))
-            }
-        }
-
         KanteHoverTip {
             delay: 500
             text: plant.album.name + " · " + plant.album.artist + "\n"
                 + host.t(plant.album.plays + " Wiedergaben", plant.album.plays + " plays") + " · " + plant.note
         }
+        HoverHandler { id: hover }
         TapHandler { onTapped: host.water(plant.album) }
         KanteBrackets { anchors.fill: parent; active: plant.activeFocus }
+    }
+
+    // The air of the garden: drifting light and pollen (shaders/garten-ground.frag).
+    ShaderEffect {
+        anchors.fill: parent
+        property real time: page.clock
+        property real aspect: width / Math.max(1, height)
+        property real energy: page.alive ? page.app.level : 0
+        property color base: KanteStyle.backgroundColor
+        property color leaf: KanteStyle.labelColor("green")
+        property color sun: KanteStyle.labelColor("yellow")
+        // Soft light: drawn at a quarter of the size and scaled up, which is cheap.
+        layer.enabled: true
+        layer.smooth: true
+        layer.textureSize: Qt.size(Math.max(1, width / page.airScale), Math.max(1, height / page.airScale))
+        fragmentShader: "qrc:/klang/shaders/garten-ground.frag.qsb"
     }
 
     ColumnLayout {
@@ -346,10 +478,18 @@ ModePage {
                 { color: KanteStyle.labelColor("orange"), text: page.t("Blüte: in den letzten 60 Tagen gehört", "Blossom: heard in the last 60 days") },
                 { color: page.mix(KanteStyle.labelColor("green"), KanteStyle.labelColor("orange"), 0.6), text: page.t("Knospe: in den letzten 200 Tagen", "Bud: in the last 200 days") },
                 { color: KanteStyle.revisionColor("goldenrod"), text: page.t("Braun und geneigt: lange nicht gegossen", "Brown and leaning: not watered for long") },
-                { color: KanteStyle.sunkenColor, text: page.t("Tippen gießt und spielt", "A tap waters and plays") }
+                { color: KanteStyle.sunkenColor, text: page.t("Tippen gießt und spielt; danach folgt die durstigste Pflanze", "A tap waters and plays; the thirstiest plant follows") }
             ]
         }
 
+        QQC2.Label {
+            Layout.fillWidth: true
+            visible: page.upNext !== null
+            text: page.upNext ? page.t("Als Nächstes bekommt Wasser: ", "Watered next: ") + page.upNext.name + " · " + page.upNext.artist : ""
+            color: KanteStyle.mutedTextColor
+            font: KanteStyle.smallFont
+            elide: Text.ElideRight
+        }
         NowLine {
             Layout.fillWidth: true
             visible: page.song !== null

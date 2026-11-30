@@ -8,11 +8,13 @@
 //!     └──events, status, levels──────┘  └─ Haptik (buttplug.io)
 //! ```
 
+mod cache;
 pub mod catalog;
 mod chooser;
 pub mod connect;
 #[cfg(feature = "demo")]
 mod demo;
+mod fetches;
 pub mod history;
 mod library;
 mod mixer;
@@ -69,6 +71,8 @@ pub struct Status {
     pub mixing: Option<f32>,
     pub layout: Layout,
     pub haptik: Option<klang_haptik::Status>,
+    /// While several songs play at once: each song id with the level heard now.
+    pub voices: Vec<(String, f32)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -92,7 +96,7 @@ impl std::error::Error for Error {}
 #[allow(clippy::large_enum_variant)]
 pub(crate) enum Command {
     Start(Song, Option<Box<dyn Chooser>>, Start),
-    Blend(Song, Song, f32),
+    Voices(Vec<Voice>, f32),
     Choose(Box<dyn Chooser>),
     Skip,
     Pause,
@@ -105,6 +109,20 @@ pub(crate) enum Command {
     Quit,
 }
 
+impl Command {
+    /// Whether the person chose what plays (not pause, volume and the like).
+    pub(crate) fn chooses(&self) -> bool {
+        matches!(
+            self,
+            Command::Start(..)
+                | Command::Voices(..)
+                | Command::Choose(..)
+                | Command::Skip
+                | Command::Stop
+        )
+    }
+}
+
 /// How a song started by [`Player::start`] comes in.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Start {
@@ -112,6 +130,15 @@ pub enum Start {
     Cut,
     /// Crossfades over this many seconds from what plays.
     Fade(f64),
+}
+
+/// One song of several heard at once, see [`Player::voices`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Voice {
+    pub song: Song,
+    pub gain: f32,
+    /// Where a new voice starts in its song.
+    pub start_s: f64,
 }
 
 /// The haptics, replaceable while playing (a new Intiface address).
@@ -213,10 +240,12 @@ impl Player {
         self.send(Command::Start(song, chooser, how));
     }
 
-    /// Plays two songs together: `ratio` 0 only `a`, 1 only `b`. Call again as the ratio
-    /// moves; songs already heard keep playing where they are. `play` or `start` ends it.
-    pub fn blend(&self, a: Song, b: Song, ratio: f32) {
-        self.send(Command::Blend(a, b, ratio));
+    /// Plays several songs at once, each at its level (0..1), levels gliding over
+    /// `fade_s`: songs the wind carries past. A song already heard keeps its place, a new
+    /// one fades in from `start_s`, one left out fades away. Songs play as their files
+    /// arrive. `start` ends the voices. At most six.
+    pub fn voices(&self, voices: Vec<Voice>, fade_s: f32) {
+        self.send(Command::Voices(voices, fade_s));
     }
 
     /// Hands over what decides the songs to come. The queued next song is chosen anew.

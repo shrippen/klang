@@ -8,11 +8,11 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::SystemTime;
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{Album, AlbumOrder, Scrobble, Song};
 
+use crate::cache::AudioCache;
 use crate::catalog::{self, Sound};
 use crate::history::{self, YearShare};
 use crate::settings::Settings;
@@ -63,8 +63,7 @@ enum Source {
 #[derive(Clone)]
 pub struct Library {
     source: Source,
-    audio_dir: PathBuf,
-    cache_bytes: u64,
+    audio: AudioCache,
     history: Arc<PathBuf>,
 }
 
@@ -119,8 +118,7 @@ impl Library {
         std::fs::create_dir_all(&audio_dir).map_err(|e| Error::Cache(e.to_string()))?;
         Ok(Library {
             source,
-            audio_dir,
-            cache_bytes,
+            audio: AudioCache::new(audio_dir, cache_bytes),
             history: Arc::new(history),
         })
     }
@@ -293,46 +291,20 @@ impl Library {
         ids.iter().filter_map(|id| self.song(id).ok()).collect()
     }
 
-    /// The local file of `song`, downloading it first if needed. Blocking.
+    /// The local file of `song`, downloading it first if needed. Blocking; asked for the
+    /// same song at once, it downloads once and the others wait.
     pub fn fetch(&self, song: &Song) -> Result<PathBuf, Error> {
-        let path = self.audio_dir.join(format!("{}.{}", song.id, song.suffix));
-        if path.exists() {
-            return Ok(path);
-        }
-        match &self.source {
-            Source::Servers { navidrome, .. } => navidrome.download(&song.id, &path).map_err(nd)?,
-            #[cfg(feature = "demo")]
-            Source::Demo(demo) => demo.render(song, &path).map_err(Error::Cache)?,
-        }
-        self.trim(&path);
-        Ok(path)
+        self.audio
+            .get(&song.id, &song.suffix, |path| match &self.source {
+                Source::Servers { navidrome, .. } => navidrome.download(&song.id, path).map_err(nd),
+                #[cfg(feature = "demo")]
+                Source::Demo(demo) => demo.render(song, path).map_err(Error::Cache),
+            })
     }
 
-    /// Drops the oldest downloads until the cache fits its size again; `keep` stays.
-    fn trim(&self, keep: &Path) {
-        let Ok(entries) = std::fs::read_dir(&self.audio_dir) else {
-            return;
-        };
-        let mut files: Vec<(SystemTime, u64, PathBuf)> = entries
-            .filter_map(Result::ok)
-            .filter_map(|entry| {
-                let meta = entry.metadata().ok()?;
-                Some((meta.modified().ok()?, meta.len(), entry.path()))
-            })
-            .collect();
-        files.sort();
-
-        let mut total: u64 = files.iter().map(|(_, len, _)| len).sum();
-        for (_, len, path) in files {
-            if total <= self.cache_bytes {
-                return;
-            }
-            if path == keep {
-                continue;
-            }
-            if std::fs::remove_file(&path).is_ok() {
-                total -= len;
-            }
-        }
+    /// Drops the local file of song `id` (it would not play); the next fetch downloads it
+    /// again. Blocking while that song is being downloaded.
+    pub fn forget(&self, id: &str) {
+        self.audio.forget(id);
     }
 }
