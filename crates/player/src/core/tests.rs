@@ -198,7 +198,12 @@ fn the_next_song_starting_becomes_the_lead_and_the_old_one_is_logged() {
     run.picked("b", Transition::Gapless);
     let b = run.id_of("b");
 
-    // Gapless: the old one ends first, then the next begins; nothing cuts in between.
+    // Gapless as the engine reports it: the next one begins, then the old one ends.
+    let effects = run.engine(EngineEvent::Started { id: b });
+    assert_eq!(emitted(&effects), [&Event::Playing(song("b"))]);
+    assert_eq!(run.core.playing(), Some(song("b")));
+    assert_eq!(run.asks.len(), 2, "what follows b was not asked");
+
     let effects = run.engine(EngineEvent::Ended { id: a });
     assert!(
         effects
@@ -209,11 +214,6 @@ fn the_next_song_starting_becomes_the_lead_and_the_old_one_is_logged() {
         !effects.iter().any(|e| matches!(e, Effect::Scene(_))),
         "{effects:?}"
     );
-
-    let effects = run.engine(EngineEvent::Started { id: b });
-    assert_eq!(emitted(&effects), [&Event::Playing(song("b"))]);
-    assert_eq!(run.core.playing(), Some(song("b")));
-    assert_eq!(run.asks.len(), 2, "what follows b was not asked");
 }
 
 #[test]
@@ -456,4 +456,115 @@ fn after_stop_a_late_pick_plays_nothing() {
     assert!(run.ids().is_empty());
     run.picked("b", Transition::Gapless);
     assert!(run.ids().is_empty());
+}
+
+#[test]
+fn a_mix_ending_keeps_the_ramp_of_the_song_waiting_next() {
+    // A, B mixing; C waits after B. A ends: C still comes in along its curve.
+    let mut run = Run::new();
+    run.playing("a");
+    let a = run.id_of("a");
+    run.picked("b", Transition::Crossfade(4.0));
+    let b = run.id_of("b");
+    run.engine(EngineEvent::Started { id: b });
+    run.picked("c", Transition::Crossfade(4.0));
+    run.engine(EngineEvent::Ended { id: a });
+    let c = run.id_of("c");
+    run.engine(EngineEvent::Started { id: c.clone() });
+    run.picked("d", Transition::Crossfade(4.0));
+
+    let scene = run.scene.clone().unwrap();
+    let c = scene.sources.iter().find(|source| source.id == c).unwrap();
+    let sides: Vec<Side> = c.ramps.iter().map(|ramp| ramp.side).collect();
+    assert!(sides.contains(&Side::Incoming), "{sides:?}");
+}
+
+#[test]
+fn a_last_song_broken_when_fresh_ends_in_idle() {
+    let mut run = Run::new();
+    run.playing("a");
+    let a = run.id_of("a");
+    run.engine(EngineEvent::Failed {
+        id: a,
+        why: "bad".into(),
+    });
+    run.local("a");
+    let again = run.id_of("a");
+    run.engine(EngineEvent::Started { id: again.clone() });
+    run.now += Duration::from_secs(1);
+    run.engine(EngineEvent::Failed {
+        id: again,
+        why: "bad".into(),
+    });
+    run.engine(EngineEvent::Idle);
+
+    let ask = *run.asks.last().unwrap();
+    let effects = run.step(Input::NothingMore { ask });
+    assert_eq!(emitted(&effects), [&Event::Idle]);
+}
+
+#[test]
+fn a_song_that_led_is_named_by_its_song_as_a_voice() {
+    let mut run = Run::new();
+    run.playing("a");
+    run.step(Input::Voices {
+        voices: vec![voice("a", 1.0), voice("b", 0.5)],
+        fade_s: 1.0,
+    });
+    run.local("b");
+    let engine: Vec<(String, f32)> = run.ids().into_iter().map(|id| (id, 1.0)).collect();
+    let named: Vec<String> = run
+        .core
+        .voices(engine)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    assert_eq!(named, ["a", "b"]);
+}
+
+#[test]
+fn a_song_cut_away_is_logged_and_kept_in_the_history() {
+    let mut run = Run::new();
+    run.playing("a");
+    run.step(Input::Position {
+        id: run.id_of("a"),
+        seconds: 150.0,
+    });
+    let effects = run.step(Input::Start {
+        song: song("b"),
+        how: Start::Cut,
+    });
+    let mut effects = effects;
+    effects.extend(run.local("b"));
+    assert!(
+        effects
+            .iter()
+            .any(|e| matches!(e, Effect::Listen(song, _) if song.id == "a"))
+    );
+    assert!(
+        effects
+            .iter()
+            .any(|e| matches!(e, Effect::Scrobble(song, Scrobble::Played) if song.id == "a"))
+    );
+
+    let effects = run.step(Input::Choose);
+    let history = effects.iter().find_map(|effect| match effect {
+        Effect::Ask { history, .. } => Some(history.clone()),
+        _ => None,
+    });
+    assert_eq!(history, Some(vec![song("a")]));
+}
+
+#[test]
+fn voices_singing_on_after_the_list_ran_dry_are_not_idle() {
+    let mut run = Run::new();
+    run.step(Input::Voices {
+        voices: vec![voice("a", 1.0)],
+        fade_s: 1.0,
+    });
+    run.local("a");
+    run.step(Input::Choose);
+    let ask = *run.asks.last().unwrap();
+    let effects = run.step(Input::NothingMore { ask });
+    assert!(emitted(&effects).is_empty(), "{effects:?}");
 }

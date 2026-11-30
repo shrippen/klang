@@ -361,7 +361,13 @@ impl Core {
         match how {
             Start::Fade(seconds) if voices => self.set_scene(vec![lead], seconds as f32),
             Start::Fade(seconds) => self.fade_in(lead, seconds),
-            Start::Cut => self.set_scene(vec![lead], 0.0),
+            Start::Cut => {
+                self.log_cut();
+                self.set_scene(vec![lead], 0.0);
+            }
+        }
+        if let Some(old) = self.lead.take() {
+            self.history.push(old.song);
         }
         self.lead = Some(Lead {
             id,
@@ -369,6 +375,22 @@ impl Core {
             path,
             sounding: false,
         });
+    }
+
+    /// Single songs sounding are cut away: the engine says nothing of them, so they are
+    /// logged here as if they had ended.
+    fn log_cut(&mut self) {
+        let cut: Vec<String> = self
+            .scene
+            .iter()
+            .filter(|source| source.ending == Ending::Once && !waiting(source))
+            .map(|source| source.id.clone())
+            .collect();
+        for id in cut {
+            if let Some(song) = self.song(&id) {
+                self.listen(&id, song);
+            }
+        }
     }
 
     /// `lead` comes in over `seconds` while every single song sounding leads out.
@@ -592,12 +614,21 @@ impl Core {
     }
 
     fn ended(&mut self, id: &str) {
+        // The mix it led out of is over: the song that came in plays on as it is. A song
+        // waiting next keeps the curve it will come in along.
+        let mix = self
+            .scene
+            .iter()
+            .find(|source| source.id == id)
+            .and_then(|source| source.ramps.iter().find(|ramp| ramp.side == Side::Outgoing))
+            .map(|ramp| ramp.clock.clone());
         self.scene.retain(|source| source.id != id);
-        // A mix is over when the song leading out ends: the lead plays on as it is.
-        for source in &mut self.scene {
-            source
-                .ramps
-                .retain(|ramp| ramp.side != Side::Incoming || ramp.clock != source.id);
+        if let Some(clock) = mix {
+            for source in &mut self.scene {
+                source
+                    .ramps
+                    .retain(|ramp| ramp.side != Side::Incoming || ramp.clock != clock);
+            }
         }
         if let Some(song) = self.song(id) {
             self.listen(id, song);
@@ -640,10 +671,14 @@ impl Core {
     /// Nothing more is coming: no lead, no song on its way, nothing being chosen.
     fn done(&self) -> bool {
         let fetching = match &self.want {
-            Want::Single(song) => self.fetches.path(&song.id).is_none() && self.lead.is_none(),
+            Want::Single(song) => self.fetches.pending(&song.id),
             _ => false,
         };
-        self.lead.is_none() && !fetching && !matches!(self.pick, Pick::Asking(_))
+        let voices = self
+            .scene
+            .iter()
+            .any(|source| source.ending == Ending::Loop);
+        self.lead.is_none() && !fetching && !voices && !matches!(self.pick, Pick::Asking(_))
     }
 
     fn position(&mut self, id: String, seconds: f64) {
@@ -720,6 +755,17 @@ impl Core {
                 .map(|voice| voice.song.clone()),
             _ => None,
         })
+    }
+
+    /// The voices the engine reports, each named by its song.
+    pub(crate) fn voices(&self, engine: Vec<(String, f32)>) -> Vec<(String, f32)> {
+        engine
+            .into_iter()
+            .map(|(id, level)| match self.names.get(&id) {
+                Some(song) => (song.id.clone(), level),
+                None => (id, level),
+            })
+            .collect()
     }
 
     /// What follows, once picked.

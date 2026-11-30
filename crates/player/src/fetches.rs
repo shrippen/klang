@@ -37,6 +37,11 @@ impl Fetches {
         self.local.get(id)
     }
 
+    /// Whether `id` is on its way: fetched, or fetched again after it would not play.
+    pub(crate) fn pending(&self, id: &str) -> bool {
+        self.running.contains(id) || matches!(self.retried.get(id), Some(None))
+    }
+
     /// Whether `id` should be fetched now; if so it counts as on its way.
     pub(crate) fn claim(&mut self, id: &str) -> bool {
         if self.local.contains_key(id) || self.broken.contains(id) {

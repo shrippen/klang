@@ -1,6 +1,7 @@
 //! The job that picks the next song and plans how it follows, off the player's thread.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crossbeam_channel::Sender;
@@ -22,6 +23,8 @@ pub(super) struct NextJob {
     pub(super) current: Option<(Song, PathBuf)>,
     pub(super) mix: crate::settings::Mix,
     pub(super) facts: Sender<Input>,
+    /// The latest ask: an older one does not plan, which may take a minute.
+    pub(super) latest: Arc<AtomicU64>,
 }
 
 impl NextJob {
@@ -59,6 +62,9 @@ impl NextJob {
         let Some((current, current_path)) = self.current.as_ref() else {
             return;
         };
+        if self.latest.load(Ordering::Acquire) != ask {
+            return;
+        }
         let (transition, made) =
             self.mixer
                 .transition((current, current_path), (&song, &path), &self.mix);

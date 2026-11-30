@@ -9,6 +9,7 @@
 //! The runner decides nothing about what plays; it owns the clock, the threads and I/O.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -56,6 +57,8 @@ struct Runner {
     pool: Pool,
     mixer: Arc<Mixer>,
     chooser: Arc<Mutex<Box<dyn Chooser>>>,
+    /// The chooser's latest ask, so stale plans stop early.
+    latest: Arc<AtomicU64>,
     /// Results of background jobs, as inputs for the core.
     facts: (Sender<Input>, Receiver<Input>),
 }
@@ -77,6 +80,7 @@ pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
         pool: Pool::new(),
         mixer,
         chooser: Arc::new(Mutex::new(shuffle)),
+        latest: Arc::new(AtomicU64::new(0)),
         facts: crossbeam_channel::unbounded(),
     };
     std::thread::Builder::new()
@@ -232,7 +236,9 @@ impl Runner {
             current,
             mix: settings(&self.parts.settings).mix,
             facts: self.facts.0.clone(),
+            latest: self.latest.clone(),
         };
+        self.latest.store(ask, Ordering::Release);
         self.pool.run(move || job.run());
     }
 
@@ -270,7 +276,7 @@ impl Runner {
             mixing: engine.mixing,
             layout: engine.layout,
             haptik: self.haptik().map(|haptik| haptik.status()),
-            voices: engine.voices,
+            voices: self.core.voices(engine.voices),
         };
     }
 
