@@ -136,10 +136,7 @@ impl Core {
 
     /// Nothing more is coming: no lead, no song on its way, nothing being chosen.
     pub(super) fn done(&self) -> bool {
-        let fetching = match &self.want {
-            Want::Single(song) => self.fetches.pending(&song.id),
-            _ => false,
-        };
+        let fetching = self.coming();
         let voices = self
             .scene
             .iter()

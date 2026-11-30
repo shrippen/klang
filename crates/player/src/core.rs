@@ -306,6 +306,7 @@ impl Core {
     }
 
     fn stop(&mut self) {
+        self.log_cut();
         self.want = Want::Nothing;
         self.lead = None;
         self.pick = Pick::None;
@@ -350,8 +351,28 @@ impl Core {
         let waited = matches!(&self.want, Want::Single(wanted) if wanted.id == song.id)
             && !self.leads(&song.id);
         self.emit(Event::Failed { song, why });
-        if waited {
-            self.move_on();
+        if !waited {
+            return;
+        }
+        // The song before still plays: it stays the lead, and what follows it is asked.
+        if let Some(lead) = self.lead.as_ref().filter(|lead| lead.sounding) {
+            self.want = Want::Single(lead.song.clone());
+            if matches!(self.pick, Pick::None) {
+                self.ask();
+            }
+            return;
+        }
+        self.move_on();
+    }
+
+    /// What the person asked for is on its way: the song, or a voice.
+    pub(super) fn coming(&self) -> bool {
+        match &self.want {
+            Want::Single(song) => self.fetches.pending(&song.id),
+            Want::Voices { voices, .. } => voices
+                .iter()
+                .any(|voice| self.fetches.pending(&voice.song.id)),
+            Want::Nothing => false,
         }
     }
 
@@ -428,10 +449,8 @@ impl Core {
     /// The song failed or ran out without a successor in place: what follows comes now.
     fn move_on(&mut self) {
         self.lead = None;
-        // The song the person started is on its way: it comes, not the chooser's.
-        if let Want::Single(song) = &self.want
-            && self.fetches.pending(&song.id)
-        {
+        // What the person asked for is on its way: it comes, not the chooser's.
+        if self.coming() {
             return;
         }
         match self.pick {
