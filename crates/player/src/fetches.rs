@@ -15,6 +15,8 @@ const FRESH: Duration = Duration::from_secs(120);
 pub(crate) enum Unplayable {
     /// First time: likely trimmed away or cut short; it is fetched again.
     Again,
+    /// Failed again before the fresh file arrived: wait for it.
+    Pending,
     /// Fresh from the server and still unplayable: broken; the voices leave it out.
     Broken,
 }
@@ -23,8 +25,9 @@ pub(crate) enum Unplayable {
 pub(crate) struct Fetches {
     local: HashMap<String, PathBuf>,
     running: HashSet<String>,
-    /// When songs were fetched again because their file would not play.
-    retried: HashMap<String, Instant>,
+    /// Songs fetched again because their file would not play: when the fresh file
+    /// arrived, or `None` while it is on its way.
+    retried: HashMap<String, Option<Instant>>,
     /// Songs whose fresh file would not play either.
     broken: HashSet<String>,
 }
@@ -50,7 +53,7 @@ impl Fetches {
     pub(crate) fn arrived_at(&mut self, id: String, path: PathBuf, now: Instant) {
         self.running.remove(&id);
         if let Some(at) = self.retried.get_mut(&id) {
-            *at = now;
+            *at = Some(now);
         }
         self.local.insert(id, path);
     }
@@ -58,16 +61,17 @@ impl Fetches {
     /// The song's file would not play.
     pub(crate) fn unplayable(&mut self, id: &str, now: Instant) -> Unplayable {
         self.local.remove(id);
-        let fresh = self
-            .retried
-            .get(id)
-            .is_some_and(|at| now.duration_since(*at) < FRESH);
-        if !fresh {
-            self.retried.insert(id.to_string(), now);
-            return Unplayable::Again;
+        match self.retried.get(id) {
+            Some(None) => Unplayable::Pending,
+            Some(Some(at)) if now.duration_since(*at) < FRESH => {
+                self.broken.insert(id.to_string());
+                Unplayable::Broken
+            }
+            _ => {
+                self.retried.insert(id.to_string(), None);
+                Unplayable::Again
+            }
         }
-        self.broken.insert(id.to_string());
-        Unplayable::Broken
     }
 
     /// A download that failed may be tried again.
@@ -142,6 +146,18 @@ mod tests {
             fetches.unplayable("a", arrived + Duration::from_secs(1)),
             Unplayable::Broken,
             "a broken file is fetched again and again"
+        );
+    }
+
+    #[test]
+    fn a_failure_before_the_fresh_file_arrived_is_not_broken() {
+        // Played again from the old path while the new download runs: still pending.
+        let mut fetches = Fetches::default();
+        let start = Instant::now();
+        assert_eq!(fetches.unplayable("a", start), Unplayable::Again);
+        assert_eq!(
+            fetches.unplayable("a", start + Duration::from_secs(1)),
+            Unplayable::Pending
         );
     }
 }

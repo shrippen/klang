@@ -203,15 +203,12 @@ mod tests {
     }
 
     #[test]
-    fn finished_songs_leave_no_lock_behind() {
+    fn two_callers_finishing_together_leave_no_lock_behind() {
+        // Both hold the flight; each lands. The second must see the first one gone.
         let (dir, cache) = cache("land", u64::MAX);
-        let made = AtomicUsize::new(0);
-        std::thread::scope(|scope| {
-            for _ in 0..4 {
-                scope.spawn(|| cache.get("a", "flac", slow(&made, 10)).unwrap());
-            }
-        });
-        cache.forget("a");
+        let (one, two) = (cache.flight("a"), cache.flight("a"));
+        cache.land("a", one);
+        cache.land("a", two);
         let left = cache.flights.lock().unwrap().len();
         let _ = std::fs::remove_dir_all(dir);
         assert_eq!(left, 0);

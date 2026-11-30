@@ -26,3 +26,8 @@ log.workspace = true
 [features]
 # The made-up library for screenshots. Never in a package.
 demo = []
+
+# The real player on the demo library, driven like the modes drive it.
+[[test]]
+name = "scenes"
+required-features = ["demo"]

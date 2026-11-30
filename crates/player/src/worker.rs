@@ -60,6 +60,11 @@ enum Job {
         path: PathBuf,
         how: Start,
     },
+    /// A song whose file would not play is local again.
+    Refetched {
+        song: Song,
+        path: PathBuf,
+    },
     /// A song for the voices is local.
     Local {
         song: Song,
@@ -102,6 +107,9 @@ struct Worker {
     heard: HashMap<String, f64>,
     /// Songs local or on their way, for the voices.
     fetches: Fetches,
+    /// A song that played alone and is being fetched again, with the generation it
+    /// belongs to.
+    replay: Option<(String, u64)>,
     /// The voices asked for last, with their fade.
     voices: Option<(Vec<crate::Voice>, f32)>,
 }
@@ -121,6 +129,7 @@ pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
         history: Vec::new(),
         heard: HashMap::new(),
         fetches: Fetches::default(),
+        replay: None,
         voices: None,
     };
     std::thread::Builder::new()
@@ -187,6 +196,8 @@ impl Worker {
                 self.sing(voices, fade_s);
             }
             Command::Choose(chooser) => {
+                // A list takes over from the voices: they must not come back.
+                self.voices = None;
                 if let Ok(mut current) = self.chooser.lock() {
                     *current = chooser;
                 }
@@ -243,6 +254,7 @@ impl Worker {
 
     fn stop(&mut self) {
         self.generation += 1;
+        self.voices = None;
         self.parts.engine.stop();
         self.current = None;
         self.next = None;
@@ -435,14 +447,11 @@ impl Worker {
             return;
         };
         self.fetches.claim(id);
-        // While voices sing, a refetched song only ever comes back as a voice: a play job
-        // would cut the choir (a voices call may have dropped it a moment ago).
-        let voice = self.voices.is_some();
-        let (jobs, generation) = (self.jobs.0.clone(), self.generation);
+        let jobs = self.jobs.0.clone();
         std::thread::spawn(move || {
             library.forget(&song.id);
             let job = match library.fetch(&song) {
-                Ok(path) => refetched(song, path, voice, generation),
+                Ok(path) => Job::Refetched { song, path },
                 Err(why) => Job::Failed {
                     song,
                     why: why.to_string(),
@@ -453,15 +462,37 @@ impl Worker {
     }
 
     /// A file would not play. The first time it is dropped and fetched again quietly (it
-    /// may have been trimmed away); fresh and still unplayable, it is reported.
+    /// may have been trimmed away); fresh and still unplayable, it is reported. A song
+    /// that played alone plays again when the fresh file comes, unless something newer
+    /// was asked for by then.
     fn unplayable(&mut self, id: String, why: String) {
-        if self.fetches.unplayable(&id, Instant::now()) == Unplayable::Again {
-            self.fetch_again(&id);
+        match self.fetches.unplayable(&id, Instant::now()) {
+            Unplayable::Again => self.fetch_again(&id),
+            Unplayable::Pending => {}
+            Unplayable::Broken => {
+                self.replay = None;
+                if let Some(song) = self.find(&id).cloned() {
+                    self.emit(Event::Failed { song, why });
+                }
+                return;
+            }
+        }
+        if self.voices.is_none() {
+            self.replay = Some((id, self.generation));
+        }
+    }
+
+    /// The fresh file of a song that would not play: a voice sings again, a song that
+    /// played alone plays again if it is still the one wanted.
+    fn refetched(&mut self, song: Song, path: PathBuf) {
+        self.fetches.arrived(song.id.clone(), path.clone());
+        let wanted = Some((song.id.clone(), self.generation));
+        if self.replay != wanted {
+            self.try_sing();
             return;
         }
-        if let Some(song) = self.find(&id).cloned() {
-            self.emit(Event::Failed { song, why });
-        }
+        self.replay = None;
+        self.begin(Local { song, path }, Start::Cut);
     }
 
     /// A song started: it becomes current, and the one after it is prepared.
@@ -553,6 +584,7 @@ impl Worker {
             } if generation == self.generation => self.begin(Local { song, path }, how),
             // Too late to play, but it is local now.
             Job::Fetched { song, path, .. } => self.fetches.arrived(song.id, path),
+            Job::Refetched { song, path } => self.refetched(song, path),
             Job::Local { song, path } => {
                 self.fetches.arrived(song.id.clone(), path.clone());
                 self.try_sing();
@@ -722,38 +754,5 @@ impl NextJob {
             history: &self.history,
         };
         chooser.next(&context)
-    }
-}
-
-/// What a song fetched again (its file would not play) does next: a voice sings again; a
-/// song that was started or queued plays again, unless something newer was asked for since
-/// (`generation`).
-fn refetched(song: Song, path: PathBuf, voice: bool, generation: u64) -> Job {
-    if voice {
-        return Job::Local { song, path };
-    }
-    Job::Fetched {
-        generation,
-        song,
-        path,
-        how: Start::Cut,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_started_song_fetched_again_plays_again() {
-        // Not a voice: only a play job starts it; a voice job would leave silence.
-        let job = refetched(Song::default(), PathBuf::from("a.flac"), false, 7);
-        assert!(
-            matches!(job, Job::Fetched { generation: 7, .. }),
-            "the song stays silent"
-        );
-
-        let job = refetched(Song::default(), PathBuf::from("a.flac"), true, 7);
-        assert!(matches!(job, Job::Local { .. }));
     }
 }
