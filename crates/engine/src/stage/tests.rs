@@ -225,3 +225,54 @@ fn a_source_heard_again_glides_in_from_where_it_was() {
     let first = first.expect("never heard");
     assert!(first.abs() < 0.005, "it set in at {first}");
 }
+
+#[test]
+fn a_quiet_source_put_into_a_mix_is_heard_again() {
+    let dir = dir("stagemixback");
+    let mut stage = stage();
+    let a = Source {
+        gain: 1e-5,
+        ..Source::new("a", tone_track(&dir, 6))
+    };
+    stage.set(Scene {
+        sources: vec![a.clone()],
+        glide_s: 0.0,
+    });
+    play(&mut stage, 0.3);
+    let quiet = stage.lives[0].is_virtual();
+
+    // Raised, and set to lead out into b, which begins a second later.
+    let b = Source {
+        begin: Begin::At {
+            source: "a".into(),
+            at_s: 1.3,
+        },
+        ..Source::new("b", tone_track(&dir, 6))
+    };
+    let out = Ramp {
+        plan: klang_dsp::Plan::crossfade(2.0, 2.0),
+        side: Side::Outgoing,
+        clock: "b".into(),
+    };
+    stage.set(Scene {
+        sources: vec![
+            Source {
+                gain: 1.0,
+                ramps: vec![out],
+                ..a
+            },
+            b,
+        ],
+        glide_s: 0.0,
+    });
+    play(&mut stage, 0.2);
+    let heard = !stage
+        .lives
+        .iter()
+        .find(|live| live.source.id == "a")
+        .unwrap()
+        .is_virtual();
+    let _ = std::fs::remove_dir_all(dir);
+    assert!(quiet, "it never went quiet");
+    assert!(heard, "raised into a mix, it stayed silent");
+}

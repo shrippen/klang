@@ -7,7 +7,7 @@
 //! Speed 1 passes frames through unchanged; a plan's 0.98 or 1.03 bends pitch with tempo,
 //! like a turntable.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use rtrb::{Consumer, Producer, RingBuffer};
@@ -21,14 +21,43 @@ const AHEAD_S: usize = 1;
 const TAPS: usize = 4;
 
 /// What the decoder tells the deck, and the deck the decoder.
-#[derive(Default)]
 pub(crate) struct Shared {
     /// Every frame is in the ring.
     done: AtomicBool,
     /// The deck was dropped; its decoder stops.
     pub(crate) stop: AtomicBool,
+    /// Set once `failure` holds why: the render thread checks it without a lock.
+    failed: AtomicBool,
     failure: Mutex<Option<String>>,
-    length_s: Mutex<Option<f64>>,
+    /// The track's length in seconds as f64 bits; `UNKNOWN` until the decoder tells it.
+    length_bits: AtomicU64,
+}
+
+/// `length_bits` before the decoder tells the length.
+const UNKNOWN: u64 = u64::MAX;
+
+impl Default for Shared {
+    fn default() -> Shared {
+        Shared {
+            done: AtomicBool::new(false),
+            stop: AtomicBool::new(false),
+            failed: AtomicBool::new(false),
+            failure: Mutex::new(None),
+            length_bits: AtomicU64::new(UNKNOWN),
+        }
+    }
+}
+
+impl Shared {
+    fn set_length(&self, length_s: Option<f64>) {
+        let bits = length_s.map_or(UNKNOWN, f64::to_bits);
+        self.length_bits.store(bits, Ordering::Release);
+    }
+
+    fn length(&self) -> Option<f64> {
+        let bits = self.length_bits.load(Ordering::Acquire);
+        (bits != UNKNOWN).then(|| f64::from_bits(bits))
+    }
 }
 
 /// Where a deck's decoder runs.
@@ -110,9 +139,7 @@ impl Deck {
         let shared = Arc::new(Shared::default());
         let inline = match Decoder::open(&track.path, rate, start_s) {
             Ok(decoder) => {
-                if let Ok(mut length) = shared.length_s.lock() {
-                    *length = decoder.length_s;
-                }
+                shared.set_length(decoder.length_s);
                 Some(Inline {
                     decoder,
                     ring: producer,
@@ -163,11 +190,14 @@ impl Deck {
     }
 
     pub(crate) fn length(&self) -> Option<f64> {
-        let decoded = self.shared.length_s.lock().ok().and_then(|length| *length);
-        self.track.length_s.or(decoded)
+        self.track.length_s.or(self.shared.length())
     }
 
+    /// Why the deck cannot play; the lock is taken only once it failed.
     pub(crate) fn failure(&self) -> Option<String> {
+        if !self.shared.failed.load(Ordering::Acquire) {
+            return None;
+        }
         self.shared
             .failure
             .lock()
@@ -399,9 +429,7 @@ impl Feed {
     fn open(&mut self) -> (bool, bool) {
         match Decoder::open(&self.path, self.rate, self.start_s) {
             Ok(decoder) => {
-                if let Ok(mut length) = self.shared.length_s.lock() {
-                    *length = decoder.length_s;
-                }
+                self.shared.set_length(decoder.length_s);
                 self.file = File::Open(Box::new(decoder));
                 (true, true)
             }
@@ -418,6 +446,7 @@ fn fail(shared: &Shared, why: String) {
     if let Ok(mut failure) = shared.failure.lock() {
         *failure = Some(why);
     }
+    shared.failed.store(true, Ordering::Release);
 }
 
 #[cfg(test)]

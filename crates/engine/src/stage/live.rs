@@ -163,7 +163,7 @@ impl Live {
     /// while a plan's curve runs on it (it must stay on the plan's beat), and while its
     /// length is unknown (its time could not end or come round).
     pub(super) fn settle(&mut self, opener: Opener, clock: u64, rate: u32) {
-        if self.state == State::Waiting || !self.source.ramps.is_empty() {
+        if self.state == State::Waiting {
             return;
         }
         let scale = self.curve(clock, rate).map_or(1.0, |state| state.volume);
@@ -171,7 +171,7 @@ impl Live {
         match (&self.deck, audible) {
             (Some(deck), false) => {
                 let length = deck.length();
-                if length.is_none() {
+                if length.is_none() || !self.source.ramps.is_empty() {
                     return;
                 }
                 self.at_s = self.position();
