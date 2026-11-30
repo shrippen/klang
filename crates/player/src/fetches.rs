@@ -4,6 +4,11 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+/// A file that fails this soon after its fresh download is broken; later it was likely
+/// trimmed away again.
+const FRESH: Duration = Duration::from_secs(120);
 
 /// What a file that would not play means.
 #[derive(Debug, PartialEq)]
@@ -18,8 +23,8 @@ pub(crate) enum Unplayable {
 pub(crate) struct Fetches {
     local: HashMap<String, PathBuf>,
     running: HashSet<String>,
-    /// Songs fetched again once because their file would not play.
-    retried: HashSet<String>,
+    /// When songs were fetched again because their file would not play.
+    retried: HashMap<String, Instant>,
     /// Songs whose fresh file would not play either.
     broken: HashSet<String>,
 }
@@ -43,9 +48,14 @@ impl Fetches {
     }
 
     /// The song's file would not play.
-    pub(crate) fn unplayable(&mut self, id: &str) -> Unplayable {
+    pub(crate) fn unplayable(&mut self, id: &str, now: Instant) -> Unplayable {
         self.local.remove(id);
-        if self.retried.insert(id.to_string()) {
+        let fresh = self
+            .retried
+            .get(id)
+            .is_some_and(|at| now.duration_since(*at) < FRESH);
+        if !fresh {
+            self.retried.insert(id.to_string(), now);
             return Unplayable::Again;
         }
         self.broken.insert(id.to_string());
@@ -84,15 +94,31 @@ mod tests {
     fn an_unplayable_song_is_fetched_again_once_then_left_out() {
         let mut fetches = Fetches::default();
         fetches.arrived("a".into(), PathBuf::from("a.flac"));
-        assert_eq!(fetches.unplayable("a"), Unplayable::Again);
+        let start = Instant::now();
+        assert_eq!(fetches.unplayable("a", start), Unplayable::Again);
         assert_eq!(fetches.path("a"), None);
         assert!(fetches.claim("a"), "a song that may be fine is locked");
 
         fetches.arrived("a".into(), PathBuf::from("a.flac"));
-        assert_eq!(fetches.unplayable("a"), Unplayable::Broken);
+        assert_eq!(
+            fetches.unplayable("a", start + Duration::from_secs(5)),
+            Unplayable::Broken
+        );
         assert!(
             !fetches.claim("a"),
             "a broken song is fetched again and again"
         );
+    }
+
+    #[test]
+    fn a_song_trimmed_away_twice_in_a_long_session_is_not_broken() {
+        // Long after its fresh download, a missing file is the cache again, not the song.
+        let mut fetches = Fetches::default();
+        let start = Instant::now();
+        assert_eq!(fetches.unplayable("a", start), Unplayable::Again);
+        fetches.arrived("a".into(), PathBuf::from("a.flac"));
+        let later = start + Duration::from_secs(3600);
+        assert_eq!(fetches.unplayable("a", later), Unplayable::Again);
+        assert!(fetches.claim("a"));
     }
 }

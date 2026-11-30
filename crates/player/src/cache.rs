@@ -1,6 +1,6 @@
 //! The downloaded audio files. Every path that wants a song (voices, playing it, the next
 //! song) asks here, so a song is downloaded once however many ask at the same time; a file
-//! in use stays fresh so trimming the cache does not take it; a file that would not play
+//! asked for again counts as newest so trimming takes others first; a file that would not play
 //! is forgotten and downloaded again next time.
 //!
 //! ```text
@@ -42,8 +42,20 @@ impl AudioCache {
     ) -> Result<PathBuf, E> {
         let path = self.dir.join(format!("{key}.{suffix}"));
         let flight = self.flight(key);
-        let _waits = flight.lock().unwrap_or_else(PoisonError::into_inner);
+        let found = self.get_in_flight(&flight, &path, make);
+        self.land(key, &flight);
+        found
+    }
 
+    /// `get` while holding the song's flight.
+    fn get_in_flight<E>(
+        &self,
+        flight: &Mutex<()>,
+        path: &Path,
+        make: impl FnOnce(&Path) -> Result<(), E>,
+    ) -> Result<PathBuf, E> {
+        let _waits = flight.lock().unwrap_or_else(PoisonError::into_inner);
+        let path = path.to_path_buf();
         if path.exists() {
             // In use again: newest, so trimming takes others first.
             let _ = std::fs::File::options()
@@ -60,6 +72,12 @@ impl AudioCache {
     /// Removes every file of `key`, e.g. one that could not be decoded.
     pub(crate) fn forget(&self, key: &str) {
         let flight = self.flight(key);
+        self.forget_in_flight(&flight, key);
+        self.land(key, &flight);
+    }
+
+    /// `forget` while holding the song's flight.
+    fn forget_in_flight(&self, flight: &Mutex<()>, key: &str) {
         let _waits = flight.lock().unwrap_or_else(PoisonError::into_inner);
         let Ok(entries) = std::fs::read_dir(&self.dir) else {
             return;
@@ -97,6 +115,16 @@ impl AudioCache {
             if std::fs::remove_file(&path).is_ok() {
                 total -= len;
             }
+        }
+    }
+
+    /// Drops the song's flight once nobody else holds it, so the map does not grow with
+    /// every song of a long session.
+    fn land(&self, key: &str, flight: &Arc<Mutex<()>>) {
+        let mut flights = self.flights.lock().unwrap_or_else(PoisonError::into_inner);
+        // One reference in the map, one here: nobody else waits.
+        if Arc::strong_count(flight) == 2 {
+            flights.remove(key);
         }
     }
 

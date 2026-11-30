@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, Sender, select};
 use klang_dsp::Levels;
@@ -435,11 +435,15 @@ impl Worker {
             return;
         };
         self.fetches.claim(id);
-        let jobs = self.jobs.0.clone();
+        let voice = self
+            .voices
+            .iter()
+            .any(|(voices, _)| voices.iter().any(|v| v.song.id == id));
+        let (jobs, generation) = (self.jobs.0.clone(), self.generation);
         std::thread::spawn(move || {
             library.forget(&song.id);
             let job = match library.fetch(&song) {
-                Ok(path) => Job::Local { song, path },
+                Ok(path) => refetched(song, path, voice, generation),
                 Err(why) => Job::Failed {
                     song,
                     why: why.to_string(),
@@ -452,7 +456,7 @@ impl Worker {
     /// A file would not play. The first time it is dropped and fetched again quietly (it
     /// may have been trimmed away); fresh and still unplayable, it is reported.
     fn unplayable(&mut self, id: String, why: String) {
-        if self.fetches.unplayable(&id) == Unplayable::Again {
+        if self.fetches.unplayable(&id, Instant::now()) == Unplayable::Again {
             self.fetch_again(&id);
             return;
         }
@@ -719,5 +723,38 @@ impl NextJob {
             history: &self.history,
         };
         chooser.next(&context)
+    }
+}
+
+/// What a song fetched again (its file would not play) does next: a voice sings again; a
+/// song that was started or queued plays again, unless something newer was asked for since
+/// (`generation`).
+fn refetched(song: Song, path: PathBuf, voice: bool, generation: u64) -> Job {
+    if voice {
+        return Job::Local { song, path };
+    }
+    Job::Fetched {
+        generation,
+        song,
+        path,
+        how: Start::Cut,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_started_song_fetched_again_plays_again() {
+        // Not a voice: only a play job starts it; a voice job would leave silence.
+        let job = refetched(Song::default(), PathBuf::from("a.flac"), false, 7);
+        assert!(
+            matches!(job, Job::Fetched { generation: 7, .. }),
+            "the song stays silent"
+        );
+
+        let job = refetched(Song::default(), PathBuf::from("a.flac"), true, 7);
+        assert!(matches!(job, Job::Local { .. }));
     }
 }
