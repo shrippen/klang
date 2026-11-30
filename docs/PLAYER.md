@@ -1,0 +1,96 @@
+# The player: what it can do
+
+For agents building a mode or changing playback. Where things live and who may call whom:
+`ARCHITECTURE.md`. Keep this file true in every PR that changes what the player offers.
+
+A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
+`crates/ui/src/app.rs`). `KlangApp` talks to `klang_player::Player`. Nothing else.
+
+## Play
+
+| Call on `app` | What is heard |
+|---|---|
+| `play(id)` | That song now, cut. Then songs that sound alike. |
+| `playList(idsJson, fade)` | The songs in order, the first faded in over `fade` s (0 cuts), then alike songs. `[]` stops. |
+| `queueList(idsJson)` | What follows the song playing now; it plays on undisturbed. |
+| `fadeTo(id, fade)` | One song faded in; what follows sounds like it. |
+| `voices(json, fade)` | Several songs at once: `[{id, gain 0..1, start s}]`. Levels glide over `fade` s; a song left out fades out; each voice loops. Up to 6 today. Call it as often as you like (Wetter: 4×/s); unchanged voices keep singing. |
+| `pause()`, `resume()`, `stop()`, `seek(s)` | As named. `ModePage` already has pause/play and volume. |
+| `setSetting(key, value)` | One setting (`output.volume`, `mix.mode`, …), saved. `value` is JSON text: `JSON.stringify(0.8)`, `JSON.stringify("smart")`. |
+
+Ids must be songs the app knows (from the catalog, shelf, search). Unknown ids are left
+out without a word: `play` and `playList` with none left stop the music, `fadeTo` does
+nothing.
+
+Between songs the player mixes by itself: gapless, crossfade, or a beat-matched smart mix
+(AudioMuse plan or one made here, `mix.mode`). After a list come songs that sound alike
+(radio with AudioMuse, shuffle without). The music ends (`status.song` empty) only when
+the next song cannot be loaded or the radio has played all neighbours it knows.
+
+## Know what plays
+
+| Property | Content |
+|---|---|
+| `status` (JSON) | `{song, next: {song, made}, position, length, paused, mixing, layout, voices: [{id, level}], haptik, devices}`. `song` null when idle; `length` null when unknown; `mixing` 0..1 during a mix, else null. `{}` until the player is open (`ready`). `made.by`: gapless, crossfade (`why`), server, here. |
+| `level`, `low`, `mid`, `high` | Loudness 0..~1 as it reaches the ear (device latency compensated). |
+| `beats` | +1 on every beat heard. |
+| `spectrum` (JSON) | 32 values 0..1, 30 Hz–16 kHz. |
+| `trouble` | Last problem in words for the person. Cleared by `start()` and by a `setSetting` that worked, not when music plays again. |
+| `failed` | Which load failed last (`history`, `album`, …), to tell failed from empty. |
+| `ready`, `muse`, `busy`, `connection` | Player open; AudioMuse there; what loads; per-server state. |
+
+## Find songs
+
+| Call | Result (property or return) |
+|---|---|
+| `loadCatalog(n)` | `catalog`: songs with `energy`, `valence`, `bpm` (from AudioMuse scores). |
+| `loadShelf(order, n)` | `shelf`: albums with their songs, plays, last played, starred. |
+| `loadAlbum(id)` | that album into `shelf`. |
+| `loadHistory()` | `history`: hours per year and album, from klang's own listening log. |
+| `describe(text, n)` | `described`: songs matching a sentence (AudioMuse CLAP). |
+| `nearest(valence, energy, skipJson)` | id of the catalog song nearest a mood point. |
+| `byTempo(bpm, skipJson)` | id nearest in tempo (half/double time count). |
+| `bridgePath(from, to, steps)` | ids of stepping stones between two songs by sound. |
+
+Loads are asynchronous: watch `busy` and the property.
+
+## In Rust (`klang-player`)
+
+`Player::start(song, chooser, Start::Cut|Fade(s))`, `choose(chooser)`, `voices(Vec<Voice>,
+fade)`, `skip`, `pause`, `resume`, `seek`, `stop`, `set_volume`, `set_dsp`, `set_mix`;
+`events()` (`Playing`, `Next`, `Mixing`, `Failed`, `Idle`, `Trouble`), `levels()`,
+`status()`, `library()`, `haptik()`, `connect_haptik(url)`.
+
+A **chooser** decides what follows (`Chooser::next(&Context) -> Option<Song>`): `List`
+(with `.then(other)`), `Radio` (AudioMuse neighbours), `Path` (towards a goal), `Shuffle`.
+A new one goes in `crates/player/src/chooser.rs`.
+
+The **library** (`Player::library()`): `song`, `search`, `random`, `albums`, `album`,
+`shelf`, `similar`, `describe`, `path`, `scores`, `catalog`, `history`, `fetch`.
+
+**Sound** (all modes share it, settings page): ReplayGain, EQ, compressor, width,
+crossfeed, upmix to 2.1–7.1, limiter. **Haptics**: buttplug.io via Intiface follows
+`level`/`beats`.
+
+## When things fail
+
+- A song that cannot be downloaded or played is reported in `trouble` (event `Failed`).
+- Each song is downloaded once however many ask (`crates/player/src/cache.rs`).
+- A voice whose cached file will not play is fetched again quietly; fresh and still
+  unplayable it is reported and left out.
+
+## Test it
+
+- **Scenes:** `crates/player/tests/scenes.rs` drives the real player on the demo library
+  into the silent device `alsa:null`:
+  `cargo test -p klang-player --features demo --test scenes`. Add a scene for every
+  playback bug, failing first.
+- **Look:** `tools/headless.sh` runs the app on its own Xvfb, so shaders render; it takes
+  `--shot` and `--perf` (demo builds only). `tools/perf.sh` measures fps and CPU per mode.
+- Never a visible window, never audible output (`KLANG_DEVICE=alsa:null`).
+
+## Coming (rework, `ARCHITECTURE.md`)
+
+One declarative **scene** replaces play/queue/voices: up to 255 sources, each with gain,
+speed, effects, automation and a place in 3D space (speakers, or binaural through Steam
+Audio). Modes keep the calls above; `scene` joins them. Update this file with each step.

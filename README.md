@@ -4,20 +4,7 @@ An experimental music player for Linux with Navidrome as the library and AudioMu
 what sounds like what. No mode is the usual list; every mode is its own idea of listening
 (sketches in `skizzen/`). The modes share one engine and one player.
 
-```text
- mode (face + Chooser)                         skizzen/  HTML sketches of twelve modes
-   │
- klang-player   settings, library, what comes next, smart mix decision, scrobbles, haptics
-   │        ├── klang-navidrome   Subsonic client
-   │        ├── klang-audiomuse   similar songs, text search, paths, scores, server mix plans
-   │        ├── klang-smartmix    beat-matched plans (ported from kopuz-smartmix)
-   │        └── klang-haptik      buttplug.io via Intiface Central (ported from kopuz-buttplug)
-   │
- klang-engine   decode, two decks, varispeed, plan curves, output (cpal)
-   │
- klang-dsp      EQ, compressor, width, crossfeed, upmix (matrix, spectral), limiter,
-                R128 meter, analysis (levels, bands, beats, spectrum)
-```
+How it is built: `ARCHITECTURE.md`. What the player offers a mode: `docs/PLAYER.md`.
 
 `kopuz-beat` comes from `../kopuz-smartmix/beat` (path dependency).
 
@@ -43,6 +30,6 @@ cargo run -p klang -- devices
 
 ## A new mode
 
-A mode implements `klang_player::Chooser` (what follows the current song) and draws
-whatever it likes from `Player::status()`, `Player::events()` and `Player::levels()`.
-The settings (output, sound, mix, haptics) are the same for every mode.
+A mode is a QML page that talks only to `app` (`KlangApp`): what it can play, read and
+find is in `docs/PLAYER.md`, where its files go in `ARCHITECTURE.md`. The settings
+(output, sound, mix, haptics) are the same for every mode.
