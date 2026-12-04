@@ -247,9 +247,10 @@ impl Settings {
     /// Keeps the secrets in the key store and writes the rest to the file, readable by
     /// its owner only. Goes through a temp file next to it, so a crash leaves the old
     /// file whole and an existing file with wider rights ends up 0600 too.
-    /// Only a secret that changed goes to the key store: a locked one does not stop a
-    /// change of the volume.
+    /// Only a secret that changed goes to the key store, after the file: a locked store
+    /// does not stop a change of the volume, it is only reported.
     pub fn save(&mut self, path: &Path, store: KeyStore) -> Result<(), String> {
+        self.write(path)?;
         if self.navidrome.password != self.kept.password {
             secrets::keep(Secret::NavidromePassword, &self.navidrome.password, store)?;
             self.kept.password = self.navidrome.password.clone();
@@ -258,34 +259,38 @@ impl Settings {
             secrets::keep(Secret::AudioMuseToken, &self.audiomuse.token, store)?;
             self.kept.token = self.audiomuse.token.clone();
         }
-        self.write(path)
+        Ok(())
     }
 
+    /// The file without secrets; an error names the file it could not write.
     fn write(&self, path: &Path) -> Result<(), String> {
-        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-        const OWNER_ONLY: u32 = 0o600;
-
         let text = serde_norway::to_string(self).map_err(|e| e.to_string())?;
         // A link (dotfiles) stays a link: what it points to is written.
-        let path = &std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        }
-
-        let temp = path.with_extension("yaml.tmp");
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(OWNER_ONLY)
-            .open(&temp)
-            .map_err(|e| e.to_string())?;
-        // A temp file left by a crash may have other rights.
-        file.set_permissions(std::fs::Permissions::from_mode(OWNER_ONLY))
-            .map_err(|e| e.to_string())?;
-        std::io::Write::write_all(&mut file, text.as_bytes()).map_err(|e| e.to_string())?;
-        std::fs::rename(&temp, path).map_err(|e| e.to_string())
+        let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        put(&path, &text).map_err(|e| format!("{}: {e}", path.display()))
     }
+}
+
+/// Writes `text` to `path` readable by its owner only, through a temp file next to it.
+fn put(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    const OWNER_ONLY: u32 = 0o600;
+
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+
+    let temp = path.with_extension("yaml.tmp");
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(OWNER_ONLY)
+        .open(&temp)?;
+    // A temp file left by a crash may have other rights.
+    file.set_permissions(std::fs::Permissions::from_mode(OWNER_ONLY))?;
+    std::io::Write::write_all(&mut file, text.as_bytes())?;
+    std::fs::rename(&temp, path)
 }
 
 #[cfg(test)]
@@ -416,6 +421,47 @@ mod tests {
         secrets::memory::close(false);
         let _ = std::fs::remove_dir_all(file.parent().unwrap());
         assert!(saved.is_ok(), "{saved:?}");
+    }
+
+    #[test]
+    fn a_secret_refused_by_a_locked_store_does_not_stop_the_file() {
+        let file = file("secret-refused");
+        let mut settings = Settings::default();
+
+        secrets::memory::close(true);
+        settings.navidrome.password = "hunter2".into();
+        let refused = settings.save(&file, KeyStore::Memory);
+        settings.output.volume = 0.5;
+        let volume = settings.save(&file, KeyStore::Memory);
+        secrets::memory::close(false);
+        let loaded = Settings::load(&file, KeyStore::Memory).unwrap();
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+        assert!(
+            refused.is_err() && volume.is_err(),
+            "the locked store is not reported"
+        );
+        assert_eq!(loaded.output.volume, 0.5);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_written_is_named() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let file = file("secret-unwritable");
+        let dir = file.parent().unwrap().to_path_buf();
+        let locked = dir.join("dotfiles");
+        std::fs::create_dir_all(&locked).unwrap();
+        let target = locked.join("klang.yaml");
+        std::fs::write(&target, "{}").unwrap();
+        std::os::unix::fs::symlink(&target, &file).unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
+
+        let why = Settings::default()
+            .save(&file, KeyStore::Memory)
+            .unwrap_err();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(why.contains("klang.yaml"), "{why}");
     }
 
     #[test]
