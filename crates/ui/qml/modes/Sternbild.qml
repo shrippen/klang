@@ -246,6 +246,10 @@ ModePage {
             }
             return
         }
+        // After play(), the old song may still be named: wait for the first star.
+        if (!heard && at !== 0) {
+            return
+        }
         heard = true
         if (at !== head) {
             head = at
@@ -275,10 +279,16 @@ ModePage {
         if (chain.length < minStars) {
             return
         }
-        var n = kept.length
-        var base = names[n % names.length]
-        var round = Math.floor(n / names.length)
-        var suffix = round > 0 ? " " + (round + 1) : ""
+        // The first name not in use; when all are, the round number is appended.
+        var used = kept.map(function (e) { return e.name.de })
+        var n = 0
+        var base
+        var suffix
+        do {
+            base = names[n % names.length]
+            suffix = n >= names.length ? " " + (Math.floor(n / names.length) + 1) : ""
+            n++
+        } while (used.indexOf(base.de + suffix) >= 0)
         var entry = {
             name: { de: base.de + suffix, en: base.en + suffix },
             ids: chain.map(function (s) { return s.id }),
@@ -322,6 +332,7 @@ ModePage {
     }
 
     onStarsChanged: {
+        focused = -1
         applyAct()
         redraw()
     }
