@@ -62,7 +62,7 @@ impl Mixer {
         Mixer {
             opener,
             layout,
-            stage: Stage::new(opener),
+            stage: Stage::new(opener, config.dsp.hearing),
             aliases: Vec::new(),
             renames: 0,
             events,
@@ -114,7 +114,10 @@ impl Mixer {
                 self.emit(Event::Idle);
             }
             Command::Volume(volume) => self.volume = volume,
-            Command::Dsp(settings) => self.chain.update(&settings),
+            Command::Dsp(settings) => {
+                self.stage.hear(settings.hearing);
+                self.chain.update(&settings);
+            }
             Command::Voices(voices, fade_s) => self.sing(voices, fade_s),
             Command::Quit => return Flow::Quit,
         }
@@ -240,6 +243,7 @@ impl Mixer {
             done += segment;
             self.stage.advance(segment);
         }
+        self.stage.finish(&mut self.mix);
         self.send_events();
 
         self.analyzer.feed(&self.mix, levels);

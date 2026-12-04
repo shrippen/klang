@@ -1,0 +1,161 @@
+//! The ambisonic bus heard on headphones: Steam Audio's binaural decoder with its default
+//! HRTF. The only file that names audionimbus.
+
+use audionimbus::{
+    AmbisonicsDecodeEffect, AmbisonicsDecodeEffectParams, AmbisonicsDecodeEffectSettings,
+    AudioBufferMut, AudioBufferRef, AudioSettings, Context, CoordinateSystem, Hrtf, HrtfSettings,
+    Rendering, SpeakerLayout, Vector3,
+};
+use klang_dsp::ambisonics::CHANNELS;
+
+use crate::mix::BLOCK;
+
+/// The bus's order: nine channels.
+const ORDER: u32 = 2;
+
+pub(super) struct Binaural {
+    effect: AmbisonicsDecodeEffect,
+    params: AmbisonicsDecodeEffectParams,
+    /// The bus, one channel after the other, as Steam Audio takes it.
+    planar: Vec<f32>,
+    /// Left, then right.
+    ears: Vec<f32>,
+    // Last: the context outlives what was made from it.
+    _context: Context,
+}
+
+impl Binaural {
+    /// Loads the HRTF; on a machine without Steam Audio's library this fails.
+    pub(super) fn new(rate: u32) -> Result<Binaural, String> {
+        let context = Context::default();
+        let settings = AudioSettings {
+            sampling_rate: rate,
+            frame_size: BLOCK as u32,
+        };
+        let hrtf = Hrtf::try_new(&context, &settings, &HrtfSettings::default())
+            .map_err(|error| error.to_string())?;
+        let effect = AmbisonicsDecodeEffect::try_new(
+            &context,
+            &settings,
+            &AmbisonicsDecodeEffectSettings {
+                speaker_layout: SpeakerLayout::Stereo,
+                hrtf: hrtf.clone(),
+                max_order: ORDER,
+                rendering: Rendering::Binaural,
+            },
+        )
+        .map_err(|error| error.to_string())?;
+        let params = AmbisonicsDecodeEffectParams {
+            order: ORDER,
+            hrtf,
+            orientation: listener(),
+        };
+
+        Ok(Binaural {
+            effect,
+            params,
+            planar: vec![0.0; CHANNELS * BLOCK],
+            ears: vec![0.0; 2 * BLOCK],
+            _context: context,
+        })
+    }
+
+    /// Adds what the ears hear of `bus` (interleaved, a block) to the stereo `mix`.
+    pub(super) fn decode(&mut self, bus: &[f32], mix: &mut [f32]) {
+        for (frame, channels) in bus.as_chunks::<CHANNELS>().0.iter().enumerate() {
+            for (channel, sample) in channels.iter().enumerate() {
+                self.planar[channel * BLOCK + frame] = *sample;
+            }
+        }
+        let Ok(input) = AudioBufferRef::try_new(&self.planar, CHANNELS) else {
+            return;
+        };
+        let Ok(mut output) = AudioBufferMut::try_new(&mut self.ears, 2) else {
+            return;
+        };
+        if self
+            .effect
+            .apply(&self.params, &input, &mut output)
+            .is_err()
+        {
+            return;
+        }
+
+        let (left, right) = self.ears.split_at(BLOCK);
+        for ((frame, l), r) in mix.as_chunks_mut::<2>().0.iter_mut().zip(left).zip(right) {
+            frame[0] += l;
+            frame[1] += r;
+        }
+    }
+}
+
+/// The listener in Steam Audio's frame: +x right, +y up, -z ahead. Our +y (ahead) is its
+/// -z; the ambisonic encoding in `klang_dsp` already speaks in this frame.
+fn listener() -> CoordinateSystem {
+    CoordinateSystem {
+        right: Vector3::new(1.0, 0.0, 0.0),
+        up: Vector3::new(0.0, 1.0, 0.0),
+        ahead: Vector3::new(0.0, 0.0, -1.0),
+        origin: Vector3::new(0.0, 0.0, 0.0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use audionimbus::{
+        AmbisonicsEncodeEffect, AmbisonicsEncodeEffectParams, AmbisonicsEncodeEffectSettings,
+        Direction,
+    };
+    use klang_dsp::Position;
+    use klang_dsp::ambisonics::encode;
+
+    use super::*;
+
+    /// Steam Audio's own encoding of a steady 1 from `direction` (its frame), settled.
+    fn steam(direction: [f32; 3]) -> [f32; CHANNELS] {
+        const FRAMES: usize = 64;
+        let context = Context::default();
+        let settings = AudioSettings {
+            sampling_rate: 48_000,
+            frame_size: FRAMES as u32,
+        };
+        let max_order = AmbisonicsEncodeEffectSettings { max_order: ORDER };
+        let mut effect = AmbisonicsEncodeEffect::try_new(&context, &settings, &max_order)
+            .expect("Steam Audio encodes");
+        let params = AmbisonicsEncodeEffectParams {
+            direction: Direction::new(direction[0], direction[1], direction[2]),
+            order: ORDER,
+        };
+        let ones = [1.0; FRAMES];
+        let input = AudioBufferRef::try_new(&ones, 1).expect("a mono buffer");
+        let mut out = vec![0.0; CHANNELS * FRAMES];
+        for _ in 0..3 {
+            let mut output = AudioBufferMut::try_new(&mut out, CHANNELS).expect("a bus");
+            effect
+                .apply(&params, &input, &mut output)
+                .expect("it encodes");
+        }
+        std::array::from_fn(|channel| out[channel * FRAMES + FRAMES - 1])
+    }
+
+    #[test]
+    fn our_encoding_is_steam_audios() {
+        let ours = [
+            (1.0, 0.0, 0.0),
+            (0.0, 1.0, 0.0),
+            (0.0, 0.0, 1.0),
+            (0.5, -0.7, 0.5),
+        ];
+        for (x, y, z) in ours {
+            // Ours: +x right, +y ahead, +z up. Steam Audio's: +x right, +y up, -z ahead.
+            let theirs = steam([x, z, -y]);
+            let mine = encode(Position { x, y, z });
+            for (a, b) in mine.iter().zip(theirs) {
+                assert!(
+                    (a - b).abs() < 1e-3,
+                    "({x}, {y}, {z}): {mine:?} against {theirs:?}"
+                );
+            }
+        }
+    }
+}

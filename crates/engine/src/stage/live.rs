@@ -64,9 +64,8 @@ pub(super) struct Live {
 
 impl Live {
     /// A new source, waiting, its deck opened at its start.
-    pub(super) fn open(source: Source, opener: Opener, glide: f32) -> Live {
+    pub(super) fn open(source: Source, opener: Opener, glide: f32, spot: Spot) -> Live {
         let deck = deck_at(&source, opener, source.start_s.max(0.0));
-        let spot = Spot::new(opener.rate, source.place);
         // Set from the start, a strip holds from the first frame.
         let strip = (!source.strip.is_neutral())
             .then(|| (StripFilter::new(opener.rate, &source.strip), source.strip));

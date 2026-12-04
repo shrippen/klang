@@ -1,16 +1,33 @@
-//! The one seam to spatial audio: each source is heard from its place. Today through two
-//! speakers (pan and fall-off); binaural through Steam Audio joins here (step 7).
+//! The one seam to spatial audio: each source is heard from its place. On speakers by pan
+//! and fall-off; on headphones, points go onto an ambisonic bus that Steam Audio decodes
+//! binaurally once per block.
 //!
 //! ```text
-//!  source (stereo, at its level) ─▶ Spatial::place(spot) ─▶ stereo mix
+//!  source (stereo, at its level) ─▶ Spatial::place(spot) ─┬─▶ stereo mix
+//!                                                          └─▶ bus (9 ch) ─▶ binaural ─▶ mix
 //! ```
 
-use klang_dsp::{Panner, Place};
+mod binaural;
 
-/// How places are heard.
-pub(crate) enum Spatial {
-    /// Constant-power pan and distance fall-off on two speakers.
-    Speakers,
+use klang_dsp::ambisonics::CHANNELS;
+use klang_dsp::{Hearing, Panner, Place};
+
+use crate::mix::BLOCK;
+use binaural::Binaural;
+
+/// Blocks the decoder runs on after the last one with sound on the bus: the HRTF's tail.
+const TAIL_BLOCKS: u8 = 2;
+
+pub(crate) struct Spatial {
+    /// As wanted; heard on speakers while the decoder is missing.
+    hearing: Hearing,
+    binaural: Option<Binaural>,
+    /// One block of the ambisonic bus, interleaved.
+    bus: Vec<f32>,
+    /// The frame of the block the next source mixes from.
+    at: usize,
+    /// Blocks the decoder still runs.
+    ringing: u8,
 }
 
 /// One source's state in the spatial renderer: where it was heard last, so a move glides
@@ -19,23 +36,65 @@ pub(crate) struct Spot {
     panner: Panner,
 }
 
-impl Spot {
-    /// A source heard from `place` from its first frame.
-    pub(crate) fn new(rate: u32, place: Place) -> Spot {
-        Spot {
-            panner: Panner::new(rate, place),
+impl Spatial {
+    /// Loads the binaural decoder at once, so a switch to headphones costs nothing later.
+    pub(crate) fn new(rate: u32, hearing: Hearing) -> Spatial {
+        let binaural = Binaural::new(rate)
+            .inspect_err(|why| log::warn!("no binaural sound, speakers only: {why}"))
+            .ok();
+        Spatial {
+            hearing,
+            binaural,
+            bus: vec![0.0; CHANNELS * BLOCK],
+            at: 0,
+            ringing: 0,
         }
     }
-}
 
-impl Spatial {
-    /// Adds `stereo`, heard from `place`, to the stereo `out`.
-    pub(crate) fn place(&mut self, spot: &mut Spot, place: Place, stereo: &[f32], out: &mut [f32]) {
-        match self {
-            Spatial::Speakers => {
-                spot.panner.set(place);
-                spot.panner.add(stereo, out);
-            }
+    pub(crate) fn hear(&mut self, hearing: Hearing) {
+        self.hearing = hearing;
+    }
+
+    /// How places are heard now.
+    pub(crate) fn hearing(&self) -> Hearing {
+        match self.binaural {
+            Some(_) => self.hearing,
+            None => Hearing::Speakers,
         }
+    }
+
+    /// A source heard from `place` from its first frame.
+    pub(crate) fn spot(&self, rate: u32, place: Place) -> Spot {
+        Spot {
+            panner: Panner::new(rate, place, self.hearing()),
+        }
+    }
+
+    /// The next sources mix from frame `at` of the block.
+    pub(crate) fn seek(&mut self, at: usize) {
+        self.at = at.min(BLOCK);
+    }
+
+    /// Adds `stereo`, heard from `place`, to the stereo `out` and the bus.
+    pub(crate) fn place(&mut self, spot: &mut Spot, place: Place, stereo: &[f32], out: &mut [f32]) {
+        spot.panner.set(place, self.hearing());
+        spot.panner
+            .add(stereo, out, &mut self.bus[self.at * CHANNELS..]);
+        if spot.panner.on_bus() {
+            self.ringing = TAIL_BLOCKS;
+        }
+    }
+
+    /// Adds what the ears hear of the block's bus to the stereo `mix`, and empties the bus.
+    pub(crate) fn finish(&mut self, mix: &mut [f32]) {
+        self.at = 0;
+        if self.ringing == 0 {
+            return;
+        }
+        self.ringing -= 1;
+        if let Some(binaural) = &mut self.binaural {
+            binaural.decode(&self.bus, mix);
+        }
+        self.bus.fill(0.0);
     }
 }

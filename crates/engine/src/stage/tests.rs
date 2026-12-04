@@ -5,10 +5,13 @@ use crate::deck::Decoding;
 use crate::testwav::{RATE, dir, tone_at};
 
 fn stage() -> Stage {
-    Stage::new(Opener {
-        rate: RATE,
-        decoding: Decoding::Inline,
-    })
+    Stage::new(
+        Opener {
+            rate: RATE,
+            decoding: Decoding::Inline,
+        },
+        klang_dsp::Hearing::Speakers,
+    )
 }
 
 /// Renders `seconds` the way the mixer does, block by block.
@@ -70,10 +73,13 @@ fn a_source_nobody_hears_gives_up_its_deck_and_takes_it_back() {
 }
 
 fn pool_stage() -> Stage {
-    Stage::new(Opener {
-        rate: RATE,
-        decoding: Decoding::Pool,
-    })
+    Stage::new(
+        Opener {
+            rate: RATE,
+            decoding: Decoding::Pool,
+        },
+        klang_dsp::Hearing::Speakers,
+    )
 }
 
 fn tone_track(dir: &std::path::Path, seconds: u32) -> crate::Track {
