@@ -81,6 +81,9 @@ ModePage {
     property bool seen: false
     property bool askFailed: false
     readonly property bool hasMuse: app.muse === true
+    // A question may start only when none runs and the player's load is over (after a
+    // farewell its `busy` can still say "describe").
+    readonly property bool idle: !waiting && app.busy === ""
     readonly property bool headphones: settings.dsp ? settings.dsp.hearing === "headphones" : false
     // How loud each song id sounds now, from the engine.
     readonly property var heard: {
@@ -106,7 +109,7 @@ ModePage {
     // The text search (CLAP) is trained on English: a called word is asked in English,
     // a word the person spelled as it is.
     function ask(query) {
-        if (word === "" || !hasMuse || waiting) {
+        if (word === "" || !hasMuse || !idle) {
             return
         }
         asked = word
@@ -234,6 +237,10 @@ ModePage {
             property bool placed: false
             property int over: -1
             property real dwell: 0
+            // The letter just typed: resting on it does not write it again. `arrived`: the
+            // planchette has reached it; once it leaves, the mark goes.
+            property int typed: -1
+            property bool arrived: false
             // Starts below the letters, in the middle of the board, once it has a size.
             onHeightChanged: {
                 if (placed || height <= 0) {
@@ -288,45 +295,57 @@ ModePage {
                 gx = page.letterX(letter, width)
                 gy = page.letterY(letter, height)
                 page.addLetter(page.alphabet[letter])
-                over = letter
-                dwell = -1
+                typed = letter
+                arrived = false
                 return true
             }
 
-            // Lags behind the goal; resting on a letter writes it (once, until it leaves).
+            // The letter the planchette is within reach of, or -1.
+            function nearest() {
+                var best = -1
+                var bestD = 1e9
+                for (var i = 0; i < page.alphabet.length; i++) {
+                    var d = Math.hypot(page.letterX(i, width) - px, page.letterY(i, height) - py)
+                    if (d < bestD) {
+                        bestD = d
+                        best = i
+                    }
+                }
+                return bestD < reach ? best : -1
+            }
+
+            // Resting on a letter writes it, once, until the planchette leaves it. A letter
+            // typed is already written: it counts as left only after the planchette arrived
+            // on it and went on.
+            function rest(near, dt) {
+                if (typed >= 0 && near === typed) {
+                    arrived = true
+                } else if (arrived) {
+                    typed = -1
+                    arrived = false
+                }
+                if (near !== over) {
+                    over = near
+                    dwell = 0
+                }
+                if (near < 0 || near === typed || dwell < 0) {
+                    return
+                }
+                dwell += dt
+                if (dwell >= page.dwellS) {
+                    page.addLetter(page.alphabet[near])
+                    dwell = -1
+                }
+            }
+
+            // Lags behind the goal.
             FrameAnimation {
                 running: board.visible && !page.paused
                 onTriggered: {
                     var k = Math.min(1, frameTime * page.followRate)
                     board.px += (board.gx - board.px) * k
                     board.py += (board.gy - board.py) * k
-
-                    var best = -1
-                    var bestD = 1e9
-                    for (var i = 0; i < page.alphabet.length; i++) {
-                        var d = Math.hypot(page.letterX(i, board.width) - board.px, page.letterY(i, board.height) - board.py)
-                        if (d < bestD) {
-                            bestD = d
-                            best = i
-                        }
-                    }
-                    if (bestD >= board.reach) {
-                        board.over = -1
-                        board.dwell = 0
-                        return
-                    }
-                    if (best !== board.over) {
-                        board.over = best
-                        board.dwell = 0
-                    }
-                    if (board.dwell < 0) {
-                        return
-                    }
-                    board.dwell += frameTime
-                    if (board.dwell >= page.dwellS) {
-                        page.addLetter(page.alphabet[best])
-                        board.dwell = -1
-                    }
+                    board.rest(board.nearest(), frameTime)
                 }
             }
 
@@ -432,14 +451,14 @@ ModePage {
                 delegate: KanteButton {
                     required property var modelData
                     text: page.t(modelData.de, modelData.en)
-                    enabled: page.hasMuse && !page.waiting
+                    enabled: page.hasMuse && page.idle
                     onClicked: page.callWord(modelData)
                 }
             }
             KanteButton {
                 id: askButton
                 text: page.t("Fragen", "Ask")
-                enabled: page.hasMuse && page.word !== "" && !page.waiting
+                enabled: page.hasMuse && page.word !== "" && page.idle
                 onClicked: {
                     page.ask()
                     board.forceActiveFocus()
