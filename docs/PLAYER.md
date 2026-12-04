@@ -101,7 +101,10 @@ crossfeed, upmix to 2.1–7.1, limiter. **Haptics**: buttplug.io via Intiface fo
 Underneath, the engine plays one **scene** (`klang_engine::Scene`, `Engine::set`): a list
 of sources, each a track with an id of its own, a level, a start point, once or looping,
 when it begins (now, at a point of another source, some seconds before another's end,
-right after it) and the curves of mix plans it follows (one leading in, one leading out). Set a new scene and the engine
+right after it), the curves of mix plans it follows (one leading in, one leading out), its
+own **strip** (three EQ bands, high- and low-pass) and its **place**: flat (its own
+stereo) or at a point around the listener (metres; the listener faces +y, +x is right),
+heard there by pan and distance (falls off beyond 1 m; moves glide). Set a new scene and the engine
 gets there: sources it already plays keep playing, new ones begin, the rest glide out.
 The player's core (`crates/player/src/core.rs`) turns plays, mixes and voices into
 scenes; each song it places gets a source id of its own (`<song>#<n>`), so a song can
@@ -111,5 +114,5 @@ A few decode threads (`decoders.rs`) feed all decks; a loop's rounds join withou
 
 ## Coming (rework, `ARCHITECTURE.md`)
 
-Modes will set scenes of their own through the player (`scene`); each source will get
-effects and a place in 3D space, speakers or binaural through Steam Audio (steps 6, 7). Update this file with each step.
+Modes will set scenes of their own through the player (`scene`); points will be heard
+binaurally through Steam Audio on headphones (step 7). Update this file with each step.

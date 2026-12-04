@@ -26,6 +26,7 @@ mod output;
 mod pace;
 mod render;
 mod scene;
+mod spatial;
 mod stage;
 #[cfg(test)]
 mod testwav;

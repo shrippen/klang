@@ -6,10 +6,11 @@
 //!  inaudible ─▶ no deck: the time runs on, the level glides; audible again: reopened there
 //! ```
 
-use klang_dsp::{DeckFilter, DeckState, db};
+use klang_dsp::{DeckFilter, DeckState, Place, Strip, StripFilter, db};
 
 use crate::deck::{Deck, Opener};
 use crate::scene::{Ending, Ramp, Side, Source};
+use crate::spatial::{Spatial, Spot};
 
 /// Below this level, curves included, a source cannot be heard: it gives up its deck.
 const AUDIBLE: f32 = 1e-3;
@@ -55,6 +56,10 @@ pub(super) struct Live {
     pub(super) began: Option<u64>,
     /// Where in the segment just mixed it ran out, if it did: a single track's last frame.
     pub(super) ended_at: Option<usize>,
+    /// Its strip while it is not neutral, and the strip it was set to.
+    strip: Option<(StripFilter, Strip)>,
+    /// Its state in the spatial renderer while it sounds at a point.
+    spot: Spot,
 }
 
 impl Live {
@@ -75,6 +80,8 @@ impl Live {
             runs,
             began: None,
             ended_at: None,
+            strip: None,
+            spot: Spot::default(),
         }
     }
 
@@ -193,6 +200,7 @@ impl Live {
     pub(super) fn mix(
         &mut self,
         opener: Opener,
+        spatial: &mut Spatial,
         clock: u64,
         out: &mut [f32],
         scratch: &mut [f32],
@@ -210,8 +218,37 @@ impl Live {
         scratch.fill(0.0);
         let read = self.read(opener, speed, scratch);
         filter(self, clock, rate, scratch);
+        self.run_strip(rate, scratch);
 
         let gain = curve.map_or(1.0, |state| state.volume) * db(self.source.track.gain_db);
+        match self.source.place {
+            Place::Flat => self.add_flat(gain, scratch, out),
+            Place::At(position) => {
+                let mono = self.fold_mono(gain, scratch);
+                spatial.place(&mut self.spot, position, mono, out);
+            }
+        }
+        read
+    }
+
+    /// Its strip over `stereo`, set anew when the scene changed it.
+    fn run_strip(&mut self, rate: u32, stereo: &mut [f32]) {
+        let wanted = self.source.strip;
+        if wanted.is_neutral() && self.strip.is_none() {
+            return;
+        }
+        let (filter, set) = self
+            .strip
+            .get_or_insert_with(|| (StripFilter::new(rate), Strip::default()));
+        if *set != wanted {
+            filter.set(&wanted);
+            *set = wanted;
+        }
+        filter.process(stereo);
+    }
+
+    /// Adds its own stereo at its gliding level.
+    fn add_flat(&mut self, gain: f32, scratch: &[f32], out: &mut [f32]) {
         let target = self.target();
         for (frame, sample) in out
             .as_chunks_mut::<2>()
@@ -224,7 +261,18 @@ impl Live {
             frame[0] += sample[0] * level;
             frame[1] += sample[1] * level;
         }
-        read
+    }
+
+    /// Folds `scratch` to one channel at its gliding level, in place: its first half.
+    fn fold_mono<'a>(&mut self, gain: f32, scratch: &'a mut [f32]) -> &'a [f32] {
+        let target = self.target();
+        let frames = scratch.len() / 2;
+        for index in 0..frames {
+            self.now += (target - self.now) * self.glide;
+            let both = scratch[index * 2] + scratch[index * 2 + 1];
+            scratch[index] = both * 0.5 * self.now * gain;
+        }
+        &scratch[..frames]
     }
 
     /// Reads from the deck; a loop goes on into its next round within the same block.

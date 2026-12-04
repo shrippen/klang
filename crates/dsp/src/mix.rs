@@ -19,7 +19,7 @@ use crate::util::glide_frames;
 const CROSSFADE_STEP: f64 = 0.05;
 
 /// Deck EQ corners of a plain crossfade; the EQ is flat there.
-const DEFAULT_BANDS: Bands = Bands {
+pub(crate) const DEFAULT_BANDS: Bands = Bands {
     high_hz: 4000.0,
     mid_hz: 1000.0,
     mid_q: 0.7,
