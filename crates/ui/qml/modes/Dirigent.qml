@@ -157,6 +157,8 @@ ModePage {
         levels = seats.map(function () { return startLevel })
         applyAct()
         send()
+        // The room shows only now that there are seats; a hidden item takes no focus.
+        Qt.callLater(function () { room.forceActiveFocus() })
     }
 
     function applyAct() {
