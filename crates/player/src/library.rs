@@ -22,6 +22,8 @@ const GB: f64 = 1024.0 * 1024.0 * 1024.0;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Error {
     Navidrome(String),
+    /// The server has no such item (a deleted album, say).
+    NotFound,
     AudioMuse(String),
     /// AudioMuse-AI is not set up.
     NoAudioMuse,
@@ -32,6 +34,7 @@ impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Error::Navidrome(why) => write!(f, "Navidrome: {why}"),
+            Error::NotFound => write!(f, "Navidrome: no such item"),
             Error::AudioMuse(why) => write!(f, "AudioMuse-AI: {why}"),
             Error::NoAudioMuse => write!(f, "AudioMuse-AI is not set up"),
             Error::Cache(why) => write!(f, "cache: {why}"),

@@ -7,8 +7,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use klang_player::{
-    Album, AlbumOrder, Chooser, Ending, Event, KeyStore, Library, List, Part, Place, Player,
-    Position, Radio, Settings, Shuffle, Song, Sound, Start, Strip, Voice, catalog,
+    Album, AlbumOrder, Chooser, Ending, Event, KeyStore, Library, LibraryError, List, Part, Place,
+    Player, Position, Radio, Settings, Shuffle, Song, Sound, Start, Strip, Voice, catalog,
 };
 use serde_json::{Value, json};
 
@@ -476,13 +476,13 @@ fn apply(settings: &Settings, key: &str, value: &str) -> Result<Settings, String
 }
 
 /// An album from the library by its id, whatever its place in any list.
+/// An album the server no longer has is an empty shelf, not a failure: the mode says "gone".
 fn album_by_id(library: &Library, id: &str) -> Loaded {
-    Loaded::Shelf(
-        library
-            .album(id)
-            .map(|album| vec![album])
-            .map_err(|e| e.to_string()),
-    )
+    Loaded::Shelf(match library.album(id) {
+        Ok(album) => Ok(vec![album]),
+        Err(LibraryError::NotFound) => Ok(Vec::new()),
+        Err(e) => Err(e.to_string()),
+    })
 }
 
 fn start(fade: f64) -> Start {
@@ -761,5 +761,21 @@ mod tests {
         assert_eq!(shelf.len(), 1);
         assert_eq!(shelf[0].0.id, last);
         assert!(!shelf[0].1.is_empty());
+    }
+
+    #[cfg(feature = "demo")]
+    #[test]
+    fn an_unknown_album_loads_as_an_empty_shelf() {
+        let dir = temp_dir("album-gone");
+        let world = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../demo/world.json");
+        let library = Library::demo(&world, &dir).unwrap();
+
+        let loaded = album_by_id(&library, "no-such-album");
+        let _ = std::fs::remove_dir_all(dir);
+
+        let Loaded::Shelf(Ok(shelf)) = loaded else {
+            panic!("a missing album must load as an empty shelf");
+        };
+        assert!(shelf.is_empty());
     }
 }

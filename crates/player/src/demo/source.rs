@@ -36,7 +36,7 @@ impl Source for Demo {
     }
 
     fn album(&self, id: &str) -> Result<(Album, Vec<Song>), Error> {
-        Demo::album(self, id).ok_or_else(|| Error::Navidrome("no such album".into()))
+        Demo::album(self, id).ok_or(Error::NotFound)
     }
 
     fn scrobble(&self, _id: &str, _kind: Scrobble) -> Result<(), Error> {

@@ -16,7 +16,10 @@ use crate::library::Error;
 use crate::settings::Settings;
 
 fn nd(error: klang_navidrome::Error) -> Error {
-    Error::Navidrome(error.to_string())
+    match error {
+        klang_navidrome::Error::NotFound => Error::NotFound,
+        other => Error::Navidrome(other.to_string()),
+    }
 }
 
 fn am(error: klang_audiomuse::Error) -> Error {
@@ -161,5 +164,16 @@ impl Source for Servers {
 
     fn download(&self, song: &Song, to: &Path) -> Result<(), Error> {
         self.navidrome.download(&song.id, to).map_err(nd)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Navidrome's "no such item" (code 70) stays a not-found, not a server error.
+    #[test]
+    fn navidromes_not_found_is_not_found() {
+        assert_eq!(nd(klang_navidrome::Error::NotFound), Error::NotFound);
     }
 }
