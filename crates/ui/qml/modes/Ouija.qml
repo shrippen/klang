@@ -72,9 +72,12 @@ ModePage {
     readonly property string act: window ? window.arg("--act", "") : ""
 
     property string word: ""
-    // The answers {song, seat}; `asked` is the word they answer; `playedS` how long they have sounded (only unpaused time).
+    // The answers {song, seat}; `answered` is the word they answer, `asked` the last word
+    // asked (it differs while a question runs or when it failed); `playedS` how long they
+    // have sounded (only unpaused time).
     property var answers: []
     property string asked: ""
+    property string answered: ""
     property real playedS: 0
     property real closeness: 0
     property bool waiting: false
@@ -133,6 +136,11 @@ ModePage {
         }
         var songs = JSON.parse(app.described).slice(0, answerCount)
         answers = songs.map(function (s, i) { return { song: s, seat: i } })
+        answered = asked
+        if (songs.length === 0) {
+            app.scene("[]", farewellS)
+            return
+        }
         playedS = 0
         closeness = 0
         send()
@@ -144,6 +152,7 @@ ModePage {
         seen = false
         answers = []
         asked = ""
+        answered = ""
         askFailed = false
         word = ""
         app.scene("[]", farewellS)
@@ -533,7 +542,7 @@ ModePage {
                         text: line.modelData.song.title + " · " + line.modelData.song.artist
                         color: KanteStyle.textColor
                         elide: Text.ElideRight
-                        KanteHoverTip { text: page.t("Eine Antwort auf „" + page.asked + "“", "An answer to “" + page.asked + "”") }
+                        KanteHoverTip { text: page.t("Eine Antwort auf „" + page.answered + "“", "An answer to “" + page.answered + "”") }
                     }
                 }
             }
