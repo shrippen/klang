@@ -25,8 +25,10 @@ impl Secret {
     }
 }
 
-/// The key under which `secret` of the settings in `file` is kept.
+/// The key under which `secret` of the settings in `file` is kept: by the file's real
+/// path, so a link to it or a relative path finds the same secret.
 fn key(secret: Secret, file: &Path) -> String {
+    let file = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
     format!("{} {}", secret.name(), file.display())
 }
 
@@ -78,6 +80,26 @@ mod store {
 }
 
 /// A map in memory, per test thread, standing in for the key store.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_link_to_the_file_finds_the_same_secret() {
+        let dir = std::env::temp_dir().join(format!("klang-secret-link-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("settings.yaml");
+        let link = dir.join("link.yaml");
+        std::fs::write(&file, "{}").unwrap();
+        let _ = std::os::unix::fs::symlink(&file, &link);
+
+        keep(Secret::NavidromePassword, &file, "hunter2").unwrap();
+        let found = read(Secret::NavidromePassword, &link).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(found, "hunter2");
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod store {
     use std::cell::RefCell;
