@@ -290,6 +290,17 @@ impl Core {
         });
     }
 
+    /// The sounds of songs QML has seen, into the catalog; unknown ids are left out.
+    pub(crate) fn load_sounds(&mut self, ids: &[String]) {
+        let songs: Vec<Song> = ids
+            .iter()
+            .filter_map(|id| self.songs.get(id).cloned())
+            .collect();
+        self.spawn("catalog", move |library| {
+            Loaded::Catalog(library.sounds(songs).map_err(|e| e.to_string()))
+        });
+    }
+
     pub(crate) fn load_shelf(&mut self, order: &str, count: usize) {
         let order = album_order(order);
         self.spawn("shelf", move |library| {

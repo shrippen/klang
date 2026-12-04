@@ -45,6 +45,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 | Call | Result (property or return) |
 |---|---|
 | `loadCatalog(n)` | `catalog`: songs with `energy`, `valence`, `bpm` (from AudioMuse scores). |
+| `loadSounds(idsJson)` | `catalog`: the same, for exactly the songs named (a JSON array of ids the app has seen, e.g. from `shelf`). |
 | `loadShelf(order, n)` | `shelf`: albums with their songs, plays, last played, starred. |
 | `loadAlbum(id)` | that album into `shelf`. |
 | `loadHistory()` | `history`: hours per year and album, from klang's own listening log. |

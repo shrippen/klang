@@ -34,7 +34,8 @@ ModePage {
     readonly property int floors: 4
     readonly property int perFloor: 2
     readonly property int shelfCount: 24
-    readonly property int catalogCount: 300
+    // Songs per album asked for their sound: one score request each.
+    readonly property int soundsPerAlbum: 4
     readonly property real storeyM: 3
     readonly property real sideM: 4
     readonly property real wallHz: 500
@@ -61,7 +62,7 @@ ModePage {
     property bool ordered: false
     property int floor: 0
     property bool started: false
-    // Loads run one after the other: the shelf, then the catalog for the energy.
+    // Loads run one after the other: the shelf, then the sounds of its songs for the energy.
     property string waitFor: ""
     property bool seen: false
 
@@ -98,6 +99,14 @@ ModePage {
 
     function mean(values) {
         return values.reduce(function (a, b) { return a + b }, 0) / values.length
+    }
+
+    function shelfSongIds() {
+        var ids = []
+        JSON.parse(app.shelf).forEach(function (album) {
+            album.songs.slice(0, soundsPerAlbum).forEach(function (s) { ids.push(s.id) })
+        })
+        return ids
     }
 
     // Eight albums for the flats. With energy known for enough albums: spread evenly over
@@ -242,7 +251,7 @@ ModePage {
             }
             if (page.waitFor === "shelf") {
                 page.waitFor = "catalog"
-                page.app.loadCatalog(page.catalogCount)
+                page.app.loadSounds(JSON.stringify(page.shelfSongIds()))
                 return
             }
             page.waitFor = ""

@@ -279,3 +279,18 @@ fn whether_points_are_heard_binaurally_is_known_from_the_start() {
     assert!(stage.until(|_| start.elapsed() > Duration::from_millis(500)));
     assert_eq!(first, stage.player.status().binaural);
 }
+
+#[test]
+fn sounds_come_back_for_exactly_the_songs_named() {
+    let stage = Stage::new("sounds");
+    let songs = stage.songs(5);
+    let named: Vec<Song> = songs.iter().take(3).cloned().collect();
+
+    let sounds = stage.player.library().sounds(named.clone()).unwrap();
+
+    let mut got: Vec<&str> = sounds.iter().map(|s| s.song.id.as_str()).collect();
+    let mut want: Vec<&str> = named.iter().map(|s| s.id.as_str()).collect();
+    got.sort();
+    want.sort();
+    assert_eq!(got, want);
+}
