@@ -5,10 +5,14 @@
 //! ```text
 //!  Settings::load/save ─▶ secrets::read/keep(Secret, file) ─▶ key store (Secret Service)
 //! ```
-//! In this crate's own tests the key store is a map in memory: they never reach the
-//! person's.
+//! In tests (this crate's, and with the feature `memory-secrets` those of the app) the key
+//! store is a map in memory: they never reach the person's.
 
 use std::path::Path;
+
+// With the store in memory the key store's crate stays linked but unnamed.
+#[cfg(any(test, feature = "memory-secrets"))]
+use keyring as _;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Secret {
@@ -59,7 +63,7 @@ pub(crate) fn keep(secret: Secret, file: &Path, value: &str) -> Result<(), Strin
 }
 
 /// The system's key store.
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "memory-secrets")))]
 mod store {
     /// The service every klang secret is filed under.
     const SERVICE: &str = "klang";
@@ -87,7 +91,6 @@ mod store {
     }
 }
 
-/// A map in memory, per test thread, standing in for the key store.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,7 +127,8 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+/// A map in memory, per test thread, standing in for the key store.
+#[cfg(any(test, feature = "memory-secrets"))]
 pub(crate) mod store {
     use std::cell::RefCell;
     use std::collections::HashMap;
@@ -135,6 +139,7 @@ pub(crate) mod store {
     }
 
     /// Closes the store (as a locked wallet would) or opens it again.
+    #[cfg(test)]
     pub(crate) fn close(closed: bool) {
         CLOSED.with(|c| *c.borrow_mut() = closed);
     }
