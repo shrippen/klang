@@ -26,9 +26,17 @@ impl Secret {
 }
 
 /// The key under which `secret` of the settings in `file` is kept: by the file's real
-/// path, so a link to it or a relative path finds the same secret.
+/// path, so a link to it or a relative path finds the same secret. Before the file
+/// exists its folder is resolved and the name kept: the same key once it is written.
 fn key(secret: Secret, file: &Path) -> String {
-    let file = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
+    let in_folder = || {
+        let dir = std::fs::canonicalize(file.parent()?).ok()?;
+        Some(dir.join(file.file_name()?))
+    };
+    let file = std::fs::canonicalize(file)
+        .ok()
+        .or_else(in_folder)
+        .unwrap_or_else(|| file.to_path_buf());
     format!("{} {}", secret.name(), file.display())
 }
 
@@ -96,6 +104,22 @@ mod tests {
         keep(Secret::NavidromePassword, &file, "hunter2").unwrap();
         let found = read(Secret::NavidromePassword, &link).unwrap();
         let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(found, "hunter2");
+    }
+
+    #[test]
+    fn a_secret_kept_before_the_file_exists_is_found_after() {
+        let base = std::env::temp_dir().join(format!("klang-secret-new-{}", std::process::id()));
+        let real = base.join("real");
+        let linked = base.join("linked");
+        std::fs::create_dir_all(&real).unwrap();
+        let _ = std::os::unix::fs::symlink(&real, &linked);
+        let file = linked.join("settings.yaml");
+
+        keep(Secret::NavidromePassword, &file, "hunter2").unwrap();
+        std::fs::write(&file, "{}").unwrap();
+        let found = read(Secret::NavidromePassword, &file).unwrap();
+        let _ = std::fs::remove_dir_all(base);
         assert_eq!(found, "hunter2");
     }
 }
