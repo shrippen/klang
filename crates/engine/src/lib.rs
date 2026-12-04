@@ -80,8 +80,9 @@ pub struct Status {
     pub queued: Option<String>,
     /// 0 to 1 while a mix runs.
     pub mixing: Option<f32>,
-    /// While several voices play: each track id with the level heard now.
-    pub voices: Vec<(String, f32)>,
+    /// While several voices play: each track id with its level (the gain it glides to) and
+    /// how loud it sounds now (after strip and place, a peak with a short release).
+    pub voices: Vec<(String, f32, f32)>,
     pub rate: u32,
     pub layout: Layout,
     /// Points can be heard binaurally at this rate. Without it (above 48 kHz Steam Audio

@@ -372,3 +372,54 @@ fn a_place_or_strip_that_is_no_number_is_heard_flat_and_unfiltered() {
     assert!(out.iter().all(|x| x.is_finite()), "the mix is no number");
     assert_eq!(sides(&out, A_HZ, 0.3), sides(&wanted, A_HZ, 0.3));
 }
+
+/// A looping voice at gain 1 from `place`, through `strip`.
+fn loud(path: &Path, id: &str, place: Place, strip: Strip) -> Source {
+    Source {
+        place,
+        strip,
+        ..voice(path, id, 1.0)
+    }
+}
+
+/// What the voices report as heard, by id, after rendering `seconds` in blocks of `block`.
+fn reported(engine: &Engine, seconds: f64, block: usize) -> Vec<(String, f32)> {
+    for _ in 0..frames(seconds) / block {
+        engine.render(block).expect("an offline engine renders");
+    }
+    let voices = engine.status().voices;
+    voices
+        .into_iter()
+        .map(|(id, _, heard)| (id, heard))
+        .collect()
+}
+
+#[test]
+fn voices_report_how_loud_they_sound() {
+    let dir = crate::testwav::dir("heardvoices");
+    let a = tone_at(&dir, "a", 3, A_HZ);
+    let b = tone_at(&dir, "b", 3, B_HZ);
+    let c = tone_at(&dir, "c", 3, A_HZ);
+    let walled = Strip {
+        lowpass_hz: Some(60.0),
+        ..Strip::default()
+    };
+    let engine = engine();
+
+    sing(
+        &engine,
+        vec![
+            loud(&a, "near", Place::Flat, Strip::default()),
+            loud(&b, "far", at(0.0, 16.0), Strip::default()),
+            loud(&c, "walled", Place::Flat, walled),
+        ],
+        0.0,
+    );
+    let heard = reported(&engine, 1.0, 128);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let of = |id: &str| heard.iter().find(|(name, _)| name == id).unwrap().1;
+    assert!(of("near") > 0.2, "{heard:?}");
+    assert!(of("far") < of("near") / 8.0, "{heard:?}");
+    assert!(of("walled") < of("near") / 8.0, "{heard:?}");
+}

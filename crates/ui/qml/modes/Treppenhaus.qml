@@ -42,15 +42,12 @@ ModePage {
     // The scene is sent this often; the engine glides over `glideS` between.
     readonly property int sceneMs: 250
     readonly property real glideS: 0.6
-    // A flat's light pulses with its song's beat: a shut door (dim) swings between `shutLow`
-    // and `shutHigh`, an open one between `openLow` and `openHigh`, times the voice's level.
-    // The level the engine reports is the voice's gain, not the signal, so the beat comes
-    // from the song's tempo.
-    readonly property real shutLow: 0.15
+    // A flat's light follows how loud its song sounds through the door: a shut door (dim)
+    // glows up to `shutHigh`, an open one up to `openHigh`. `loudGain` lifts the signal
+    // heard from a flat metres away (the engine's falloff) to the light's range.
     readonly property real shutHigh: 0.6
-    readonly property real openLow: 0.65
     readonly property real openHigh: 1
-    readonly property real defaultBpm: 100
+    readonly property real loudGain: 4
     // Geometry, in Kante units: the stairwell's width and the widest flat.
     readonly property real shaftUnits: 96
     readonly property real flatMaxUnits: 280
@@ -67,15 +64,13 @@ ModePage {
     // Loads run one after the other: the shelf, then the catalog for the energy.
     property string waitFor: ""
     property bool seen: false
-    property real time: 0
-    NumberAnimation on time { from: 0; to: 3600; duration: 3600 * 1000; loops: Animation.Infinite; running: !page.paused }
 
-    // Level heard per song id, from the engine.
+    // How loud each song id sounds now, from the engine (after strip and place).
     readonly property var heard: {
         var levels = {}
         var voices = status.voices || []
         for (var i = 0; i < voices.length; i++) {
-            levels[voices[i].id] = voices[i].level
+            levels[voices[i].id] = voices[i].heard
         }
         return levels
     }
@@ -213,15 +208,10 @@ ModePage {
         app.scene(JSON.stringify(parts), glideS)
     }
 
-    function levelOf(flat) { return Math.min(1, (heard[flat.song.id] || 0) / flatGain) }
+    function levelOf(flat) { return Math.min(1, (heard[flat.song.id] || 0) * loudGain) }
 
-    // The flat's light at `time`: a half beat of sin^2 per beat.
-    function glowOf(flat, now) {
-        var beat = Math.pow(Math.sin(now * (flat.song.bpm || defaultBpm) / 60 * Math.PI), 2)
-        var low = flat.open ? openLow : shutLow
-        var high = flat.open ? openHigh : shutHigh
-        return levelOf(flat) * (low + (high - low) * beat)
-    }
+    // The flat's light: its song's loudness, dimmer behind a shut door.
+    function glowOf(flat) { return levelOf(flat) * (flat.open ? openHigh : shutHigh) }
 
     function floorName(n) { return t(n + 1 + ". Stock", "Floor " + (n + 1)) }
 
@@ -401,7 +391,7 @@ ModePage {
             KanteLegend {
                 Layout.fillWidth: true
                 model: [
-                    { color: stage.lamp, text: page.t("Licht: ein Album, pulsiert im Takt", "Light: one album, pulses to the beat") },
+                    { color: stage.lamp, text: page.t("Licht: ein Album, folgt der Lautstärke", "Light: one album, follows the loudness") },
                     { color: stage.doorShut, text: page.t("Tür zu: durch die Wand dumpf; offen: klar", "Door shut: muffled through the wall; open: clear") },
                     { color: stage.wall, text: page.ordered
                         ? page.t("Stock: nach Energie, unten ruhig, oben laut", "Floor: by energy, calm below, loud above")
@@ -432,7 +422,7 @@ ModePage {
         required property var modelData
         readonly property bool mine: modelData.floor === page.floor
         readonly property real level: page.levelOf(modelData)
-        readonly property real glow: page.glowOf(modelData, page.time)
+        readonly property real glow: page.glowOf(modelData)
 
         x: modelData.side < 0 ? stage.cx - stage.shaft / 2 - stage.flatW : stage.cx + stage.shaft / 2
         y: stage.base - (modelData.floor + 1) * stage.storey + KanteStyle.unit(3)

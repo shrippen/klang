@@ -405,7 +405,7 @@ fn heard_ids(engine: &Engine) -> Vec<String> {
         .status()
         .voices
         .into_iter()
-        .map(|(id, _)| id)
+        .map(|(id, ..)| id)
         .collect()
 }
 

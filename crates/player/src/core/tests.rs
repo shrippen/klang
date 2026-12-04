@@ -512,12 +512,12 @@ fn a_song_that_led_is_named_by_its_song_as_a_voice() {
         fade_s: 1.0,
     });
     run.local("b");
-    let engine: Vec<(String, f32)> = run.ids().into_iter().map(|id| (id, 1.0)).collect();
+    let engine: Vec<(String, f32, f32)> = run.ids().into_iter().map(|id| (id, 1.0, 1.0)).collect();
     let named: Vec<String> = run
         .core
         .voices(engine)
         .into_iter()
-        .map(|(id, _)| id)
+        .map(|(id, ..)| id)
         .collect();
     assert_eq!(named, ["a", "b"]);
 }

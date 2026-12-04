@@ -6,7 +6,7 @@
 //!  inaudible ─▶ no deck: the time runs on, the level glides; audible again: reopened there
 //! ```
 
-use klang_dsp::{DeckFilter, DeckState, Strip, StripFilter, db};
+use klang_dsp::{DeckFilter, DeckState, Place, Strip, StripFilter, db};
 
 use crate::deck::{Deck, Opener};
 use crate::scene::{Ending, Ramp, Side, Source};
@@ -16,6 +16,8 @@ use crate::spatial::{Spatial, Spot};
 const AUDIBLE: f32 = 1e-3;
 /// A loop opens its next round this long before the end, so the seam has frames ready.
 const LOOP_AHEAD_S: f64 = 1.0;
+/// Seconds the level it sounds at takes to fall to 1/e after the signal drops.
+const RELEASE_S: f32 = 0.3;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum State {
@@ -52,6 +54,8 @@ pub(super) struct Live {
     pub(super) glide: f32,
     /// One run per ramp of `source`, in the same order.
     pub(super) runs: Vec<Run>,
+    /// Its peak after strip, gain and curve, released slowly; before the place's fall-off.
+    sounding: f32,
     /// The frame it began to sound.
     pub(super) began: Option<u64>,
     /// Where in the segment just mixed it ran out, if it did: a single track's last frame.
@@ -80,6 +84,7 @@ impl Live {
             state: State::Waiting,
             now: 0.0,
             glide,
+            sounding: 0.0,
             runs,
             began: None,
             ended_at: None,
@@ -180,6 +185,15 @@ impl Live {
         self.now * self.curve(clock, rate).map_or(1.0, |state| state.volume)
     }
 
+    /// How loud it sounds now: the signal after its strip, gain and curve, scaled by the
+    /// fall-off of its place (flat: 1). 0 while it has no deck.
+    pub(super) fn loudness(&self) -> f32 {
+        match self.source.place.finite() {
+            Place::At(position) => self.sounding * position.falloff(),
+            Place::Flat => self.sounding,
+        }
+    }
+
     /// Gives up its deck while it cannot be heard and takes one again when it can. A
     /// source keeps its deck while it waits (it must be ready to begin on the frame),
     /// while a plan's curve runs on it (it must stay on the plan's beat), and while its
@@ -226,6 +240,7 @@ impl Live {
         let frames = out.len() / 2;
         if self.deck.is_none() || self.catching_up {
             self.pass(frames, speed, rate);
+            self.sounding *= release(rate).powi(frames as i32);
             self.catch_up(opener);
             return frames;
         }
@@ -237,6 +252,7 @@ impl Live {
 
         let gain = curve.map_or(1.0, |state| state.volume) * db(self.source.track.gain_db);
         self.level(gain, scratch);
+        self.measure(rate, scratch);
         spatial.place(&mut self.spot, self.source.place, scratch, out);
         read
     }
@@ -267,6 +283,15 @@ impl Live {
             let level = self.now * gain;
             frame[0] *= level;
             frame[1] *= level;
+        }
+    }
+
+    /// Follows the peak of `stereo`: up at once, down with `RELEASE_S`.
+    fn measure(&mut self, rate: u32, stereo: &[f32]) {
+        let release = release(rate);
+        for frame in stereo.as_chunks::<2>().0 {
+            let peak = frame[0].abs().max(frame[1].abs());
+            self.sounding = peak.max(self.sounding * release);
         }
     }
 
@@ -329,6 +354,11 @@ impl Live {
         let keep = (1.0 - self.glide).powi(frames as i32);
         self.now = self.target() + (self.now - self.target()) * keep;
     }
+}
+
+/// The share of a peak left after one frame: the same fall per second at any block size.
+fn release(rate: u32) -> f32 {
+    (-1.0 / (RELEASE_S * rate as f32)).exp()
 }
 
 /// Whether a loop opens its next round now, `left` seconds before its end: soon enough

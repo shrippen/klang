@@ -80,8 +80,9 @@ pub struct Status {
     /// headphones are heard on speakers.
     pub binaural: bool,
     pub haptik: Option<HaptikStatus>,
-    /// While several songs play at once: each song id with the level heard now.
-    pub voices: Vec<(String, f32)>,
+    /// While several songs play at once: each song id with its level and how loud it
+    /// sounds now.
+    pub voices: Vec<(String, f32, f32)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

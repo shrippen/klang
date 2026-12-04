@@ -462,13 +462,14 @@ impl Stage {
         })
     }
 
-    /// Each source heard and its level, while any source loops (voices).
-    pub(crate) fn levels(&self) -> impl Iterator<Item = (&str, f32)> {
+    /// Each source heard with its level and how loud it sounds, while any source loops
+    /// (voices).
+    pub(crate) fn levels(&self) -> impl Iterator<Item = (&str, f32, f32)> {
         let voices = self.has_loops();
         self.lives
             .iter()
             .filter(move |live| voices && live.state != State::Waiting)
-            .map(|live| (live.source.id.as_str(), live.now))
+            .map(|live| (live.source.id.as_str(), live.now, live.loudness()))
     }
 
     /// Whether any source loops: voices sing.

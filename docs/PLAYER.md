@@ -32,7 +32,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 
 | Property | Content |
 |---|---|
-| `status` (JSON) | `{song, next: {song, made}, position, length, paused, mixing, layout, voices: [{id, level}], haptik, devices}`. `song` null when idle; `next` null until the next song is chosen; `haptik` null without Intiface; `length` null when unknown; `mixing` 0..1 during a mix, else null. `{}` until the player is open (`ready`). `made.by`: gapless, crossfade (`why`), server, here. |
+| `status` (JSON) | `{song, next: {song, made}, position, length, paused, mixing, layout, voices: [{id, level, heard}], haptik, devices}`. `song` null when idle; `next` null until the next song is chosen; `haptik` null without Intiface; `length` null when unknown; a voice's `level` is the gain it glides to, `heard` how loud it sounds now (after strip, curve and place fall-off; a peak, about 0.25 for a full-scale tone at level 1, released over ~0.3 s; 0 while it is silent); `mixing` 0..1 during a mix, else null. `{}` until the player is open (`ready`). `made.by`: gapless, crossfade (`why`), server, here. |
 | `level`, `low`, `mid`, `high` | Loudness 0..~1 as it reaches the ear (device latency compensated). |
 | `beats` | +1 on every beat heard. |
 | `spectrum` (JSON) | 32 values 0..1, 30 Hz–16 kHz. |
