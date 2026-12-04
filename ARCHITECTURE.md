@@ -93,7 +93,6 @@ changes the engine's render path and the player's runner together.
   allocates its ring on the render thread; offline, decks decode inside the mixer core.
 - Points are heard through two speakers only (`engine/src/spatial`: pan and fall-off,
   added straight to the stereo mix); no spatial bus and no audionimbus yet (step 7).
-- Modes cannot set a scene of their own yet: the player has no `scene` call.
 - The settings live twice, in the app and in the player; the app pushes volume, sound and
   mix, not loudness. A new setting needs three places (#1).
 - The servers are checked on two ways: `connect::check` (app), `Library::check` (CLI) (#2).

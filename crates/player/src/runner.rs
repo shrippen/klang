@@ -136,9 +136,9 @@ impl Runner {
                 self.go();
                 self.step(Input::Start { song, how });
             }
-            Command::Voices(voices, fade_s) => {
+            Command::Scene(parts, fade_s) => {
                 self.go();
-                self.step(Input::Voices { voices, fade_s });
+                self.step(Input::Scene { parts, fade_s });
             }
             Command::Choose(chooser) => {
                 self.set_chooser(chooser);

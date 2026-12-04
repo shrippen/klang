@@ -122,6 +122,14 @@ pub mod qobject {
         #[qinvokable]
         fn voices(self: Pin<&mut KlangApp>, voices: &QString, fade: f64);
 
+        /// A mode's own scene: `parts` a JSON array of {id, gain 0..1, start seconds,
+        /// once, place {x, y, z} metres (+y ahead, +x right), strip {bass, mid, high dB,
+        /// highpass, lowpass Hz}}; all but `id` optional (a looping, flat voice at full
+        /// level), each song once. Parts sounding keep playing and move; a part played
+        /// once stays over while it is listed.
+        #[qinvokable]
+        fn scene(self: Pin<&mut KlangApp>, parts: &QString, fade: f64);
+
         #[qinvokable]
         fn pause(self: Pin<&mut KlangApp>);
         #[qinvokable]
@@ -326,6 +334,11 @@ impl qobject::KlangApp {
     fn voices(self: Pin<&mut Self>, voices: &QString, fade: f64) {
         let voices: Vec<serde_json::Value> = serde_json::from_str(&s(voices)).unwrap_or_default();
         self.core().voices(&voices, fade as f32);
+    }
+
+    fn scene(self: Pin<&mut Self>, parts: &QString, fade: f64) {
+        let parts: Vec<serde_json::Value> = serde_json::from_str(&s(parts)).unwrap_or_default();
+        self.core().scene(&parts, fade as f32);
     }
 
     fn pause(self: Pin<&mut Self>) {

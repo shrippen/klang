@@ -4,7 +4,7 @@
 //! an effect for the runner to carry out. So every path can be tested in a few lines.
 //!
 //! ```text
-//!  person: start, voices, choose, skip, stop ─┐
+//!  person: start, scene, choose, skip, stop ──┐
 //!  engine: started, mixing, ended, failed ────┼─▶ Core::step ─▶ effects: scene, fetch,
 //!  jobs:   file local, picked, nothing more ──┘        │        ask, emit, scrobble, listen
 //!                                                      └─ the scene, edited, sent when changed
@@ -23,11 +23,11 @@ use klang_navidrome::{Scrobble, Song};
 use crate::fetches::Fetches;
 use crate::mixer::Made;
 use crate::settings::Loudness;
-use crate::{Event, Start, Voice};
+use crate::{Event, Part, Start};
 
 mod engine;
 mod next;
-mod voices;
+mod parts;
 
 use next::{follow, settle, waiting};
 
@@ -49,8 +49,8 @@ pub(crate) enum Input {
         song: Song,
         how: Start,
     },
-    Voices {
-        voices: Vec<Voice>,
+    Scene {
+        parts: Vec<Part>,
         fade_s: f32,
     },
     /// The chooser changed: what follows is asked again.
@@ -116,8 +116,9 @@ enum Want {
     Nothing,
     /// One song after another; the song the lead should be.
     Single(Song),
-    Voices {
-        voices: Vec<Voice>,
+    /// A mode's own scene: several songs at once.
+    Scene {
+        parts: Vec<Part>,
         fade_s: f32,
     },
 }
@@ -175,7 +176,11 @@ pub(crate) struct Core {
     history: Vec<Song>,
     /// The furthest position heard per source.
     heard: HashMap<String, f64>,
-    /// The voice heard loudest, last told as playing.
+    /// The source ids the scene's parts sound under.
+    parts: Vec<String>,
+    /// Songs of parts that played once to their end, while the mode still lists them.
+    over: Vec<String>,
+    /// The part heard loudest, last told as playing.
     loudest: Option<String>,
     takes: u64,
     asks: u64,
@@ -200,6 +205,8 @@ impl Core {
             fetches: Fetches::default(),
             history: Vec::new(),
             heard: HashMap::new(),
+            parts: Vec::new(),
+            over: Vec::new(),
             loudest: None,
             takes: 0,
             asks: 0,
@@ -217,13 +224,13 @@ impl Core {
         // The person chose anew: picks that failed before are forgotten.
         if matches!(
             input,
-            Input::Start { .. } | Input::Voices { .. } | Input::Choose | Input::Skip | Input::Stop
+            Input::Start { .. } | Input::Scene { .. } | Input::Choose | Input::Skip | Input::Stop
         ) {
             self.failed_picks = 0;
         }
         match input {
             Input::Start { song, how } => self.start(song, how),
-            Input::Voices { voices, fade_s } => self.sing(voices, fade_s),
+            Input::Scene { parts, fade_s } => self.sing(parts, fade_s),
             Input::Choose => self.choose(),
             Input::Skip => self.skip(),
             Input::Stop => self.stop(),
@@ -266,6 +273,7 @@ impl Core {
     // ── the person ───────────────────────────────────────────────────────────────────
 
     fn start(&mut self, song: Song, how: Start) {
+        self.leave_scene();
         self.want = Want::Single(song.clone());
         self.how = how;
         self.drop_next();
@@ -273,14 +281,15 @@ impl Core {
         self.place_or_fetch(song);
     }
 
-    fn sing(&mut self, voices: Vec<Voice>, fade_s: f32) {
+    fn sing(&mut self, parts: Vec<Part>, fade_s: f32) {
         self.drop_next();
         self.skip = false;
-        for voice in &voices {
-            self.fetch(&voice.song);
+        let parts = self.still_to_play(parts);
+        for part in &parts {
+            self.fetch(&part.song);
         }
-        self.want = Want::Voices { voices, fade_s };
-        self.voices_scene();
+        self.want = Want::Scene { parts, fade_s };
+        self.parts_scene();
     }
 
     /// A new chooser: what follows is asked again. Over the voices or nothing, its first
@@ -288,8 +297,9 @@ impl Core {
     fn choose(&mut self) {
         self.drop_next();
         self.skip = !matches!(self.want, Want::Single(_));
-        // The voices sing on until then, but a voice fetched late no longer joins them.
-        if matches!(self.want, Want::Voices { .. }) {
+        // The parts sing on until then, but a part fetched late no longer joins them.
+        if matches!(self.want, Want::Scene { .. }) {
+            self.leave_scene();
             self.want = Want::Nothing;
         }
         self.ask();
@@ -307,6 +317,7 @@ impl Core {
 
     fn stop(&mut self) {
         self.log_cut();
+        self.leave_scene();
         self.want = Want::Nothing;
         self.lead = None;
         self.pick = Pick::None;
@@ -333,7 +344,7 @@ impl Core {
     fn local(&mut self, song: Song, path: PathBuf, now: Instant) {
         self.fetches.arrived_at(song.id.clone(), path.clone(), now);
         match &self.want {
-            Want::Voices { .. } => self.voices_scene(),
+            Want::Scene { .. } => self.parts_scene(),
             Want::Single(wanted) if wanted.id == song.id && !self.leads(&song.id) => {
                 self.place(song, path)
             }
@@ -365,13 +376,13 @@ impl Core {
         self.move_on();
     }
 
-    /// What the person asked for is on its way: the song, or a voice.
+    /// What the person asked for is on its way: the song, or a part.
     pub(super) fn coming(&self) -> bool {
         match &self.want {
             Want::Single(song) => self.fetches.pending(&song.id),
-            Want::Voices { voices, .. } => voices
-                .iter()
-                .any(|voice| self.fetches.pending(&voice.song.id)),
+            Want::Scene { parts, .. } => {
+                parts.iter().any(|part| self.fetches.pending(&part.song.id))
+            }
             Want::Nothing => false,
         }
     }
@@ -384,10 +395,9 @@ impl Core {
         let id = self.name(&song);
         let lead = self.source(&id, &song, &path);
         let how = std::mem::replace(&mut self.how, Start::Cut);
-        let voices = self
-            .scene
-            .iter()
-            .any(|source| source.ending == Ending::Loop);
+        let voices = self.parts_sound();
+        // The song takes over: the parts glide out and are parts no more.
+        self.parts.clear();
 
         match how {
             Start::Fade(seconds) if voices => self.set_scene(vec![lead], seconds as f32),
@@ -546,10 +556,7 @@ impl Core {
         let Pick::Ready(next) = std::mem::replace(&mut self.pick, Pick::None) else {
             return;
         };
-        let voices = self
-            .scene
-            .iter()
-            .any(|source| source.ending == Ending::Loop);
+        let voices = self.parts_sound();
         self.how = match (&next.transition, voices) {
             (_, false) => Start::Cut,
             (Transition::Crossfade(seconds) | Transition::Now(seconds), true) => {
@@ -658,10 +665,10 @@ impl Core {
             return Some(lead.song.clone());
         }
         self.loudest.as_ref().and_then(|id| match &self.want {
-            Want::Voices { voices, .. } => voices
+            Want::Scene { parts, .. } => parts
                 .iter()
-                .find(|voice| &voice.song.id == id)
-                .map(|voice| voice.song.clone()),
+                .find(|part| &part.song.id == id)
+                .map(|part| part.song.clone()),
             _ => None,
         })
     }

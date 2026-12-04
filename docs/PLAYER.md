@@ -15,6 +15,7 @@ A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
 | `queueList(idsJson)` | What follows the song playing now; it plays on undisturbed. |
 | `fadeTo(id, fade)` | One song faded in; what follows sounds like it. |
 | `voices(json, fade)` | Several songs at once: `[{id, gain 0..1, start s}]`. Levels glide over `fade` s; a song left out fades out; each voice loops. Up to 6 today. Call it as often as you like (Wetter: 4×/s); unchanged voices keep singing. |
+| `scene(json, fade)` | A mode's own scene: `[{id, gain, start, once, place: {x, y, z}, strip: {bass, mid, high, highpass, lowpass}}]`, all but `id` optional (a looping, flat voice at full level); each song once (the first part counts). Like `voices`, and each part may play once (it leaves at its end), sound from a place around the listener (metres, +y ahead, +x right) and through its own strip (dB, Hz). Parts sounding keep playing and move. A part played once stays over while the mode keeps listing it; left out once and listed again, it plays anew. |
 | `pause()`, `resume()`, `stop()`, `seek(s)` | As named. `ModePage` already has pause/play and volume. |
 | `setSetting(key, value)` | One setting (`output.volume`, `mix.mode`, …), saved. `value` is JSON text: `JSON.stringify(0.8)`, `JSON.stringify("smart")`. |
 
@@ -57,9 +58,9 @@ Loads are asynchronous: watch `busy` and the property.
 ## In Rust (`klang-player`)
 
 `Player::start(song, chooser, Start::Cut|Fade(s))`, `choose(chooser)`, `voices(Vec<Voice>,
-fade)`, `skip`, `pause`, `resume`, `seek`, `stop`, `set_volume`, `set_dsp`, `set_mix`;
+fade)`, `scene(Vec<Part>, fade)`, `skip`, `pause`, `resume`, `seek`, `stop`, `set_volume`, `set_dsp`, `set_mix`;
 `events()` (`Playing`, `Next`, `Mixing`, `Failed`, `Idle`, `Trouble`), `levels()`,
-`status()`, `library()`, `haptik()`, `connect_haptik(url)`.
+`status()`, `library()`, `devices()`, `connect_haptik(url)`.
 
 A **chooser** decides what follows (`Chooser::next(&Context) -> Option<Song>`): `List`
 (with `.then(other)`), `Radio` (AudioMuse neighbours), `Path` (towards a goal), `Shuffle`.
@@ -114,5 +115,4 @@ A few decode threads (`decoders.rs`) feed all decks; a loop's rounds join withou
 
 ## Coming (rework, `ARCHITECTURE.md`)
 
-Modes will set scenes of their own through the player (`scene`); points will be heard
-binaurally through Steam Audio on headphones (step 7). Update this file with each step.
+Points will be heard binaurally through Steam Audio on headphones (step 7). Update this file with each step.
