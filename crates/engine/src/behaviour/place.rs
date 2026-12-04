@@ -302,3 +302,73 @@ fn on_headphones_width_zero_leaves_a_point_where_it_is() {
     let [left, right] = sides(&out, A_HZ, 0.3);
     assert!(left < right * 0.8, "left {left}, right {right}");
 }
+
+#[test]
+fn a_waiting_source_moved_and_filtered_begins_as_set() {
+    let dir = crate::testwav::dir("waiting-moved");
+    let a = tone_at(&dir, "a", 2, A_HZ);
+    let b = tone_at(&dir, "b", 2, B_HZ);
+    let engine = engine();
+    let scene = |place, strip| Scene {
+        sources: vec![
+            Source::new("a", track(&a, "a")),
+            Source {
+                begin: crate::scene::Begin::At {
+                    source: "a".into(),
+                    at_s: 0.3,
+                },
+                place,
+                strip,
+                ..Source::new("b", track(&b, "b"))
+            },
+        ],
+        glide_s: 0.0,
+    };
+
+    // b waits on the left, unfiltered; before it begins, it is moved right behind a wall.
+    engine.set(scene(at(-1.0, 0.0), Strip::default()));
+    let mut out = render(&engine, 0.1);
+    let wall = Strip {
+        lowpass_hz: Some(100.0),
+        ..Strip::default()
+    };
+    engine.set(scene(at(1.0, 0.0), wall));
+    out.extend(render(&engine, 0.4));
+
+    // The same b set there from the start.
+    let set = super::engine();
+    set.set(scene(at(1.0, 0.0), wall));
+    let wanted = render(&set, 0.5);
+    let _ = std::fs::remove_dir_all(dir);
+
+    // Its first 10 ms, left and right, as if it had always been there.
+    for side in 0..2 {
+        let first = |out: &[f32]| heard(&out[side..], 2, B_HZ, frames(0.3), frames(0.01));
+        let (got, want) = (first(&out), first(&wanted));
+        assert!(
+            (got - want).abs() < 1e-3,
+            "side {side}: {got}, set from the start {want}"
+        );
+    }
+}
+
+#[test]
+fn a_place_or_strip_that_is_no_number_is_heard_flat_and_unfiltered() {
+    let dir = crate::testwav::dir("not-a-number");
+    let a = tone_at(&dir, "a", 2, A_HZ);
+    let engine = engine();
+    let broken = Strip {
+        lowpass_hz: Some(f32::NAN),
+        bass_db: f32::INFINITY,
+        ..Strip::default()
+    };
+    engine.set(one(&a, at(f32::NAN, 0.0), broken));
+    let out = render(&engine, 0.5);
+    let flat = super::engine();
+    flat.set(one(&a, Place::Flat, Strip::default()));
+    let wanted = render(&flat, 0.5);
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(out.iter().all(|x| x.is_finite()), "the mix is no number");
+    assert_eq!(sides(&out, A_HZ, 0.3), sides(&wanted, A_HZ, 0.3));
+}

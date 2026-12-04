@@ -24,6 +24,20 @@ impl Strip {
     pub fn is_neutral(&self) -> bool {
         *self == Strip::default()
     }
+
+    /// Each value that is no number (NaN, infinite) left neutral: it would turn the
+    /// filter's state to NaN for good.
+    pub fn finite(self) -> Strip {
+        let db = |value: f32| if value.is_finite() { value } else { 0.0 };
+        let hz = |value: Option<f32>| value.filter(|hz| hz.is_finite());
+        Strip {
+            bass_db: db(self.bass_db),
+            mid_db: db(self.mid_db),
+            high_db: db(self.high_db),
+            highpass_hz: hz(self.highpass_hz),
+            lowpass_hz: hz(self.lowpass_hz),
+        }
+    }
 }
 
 /// Plays a strip on stereo frames; its settings glide.
