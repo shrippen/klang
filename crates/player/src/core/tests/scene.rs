@@ -112,3 +112,43 @@ fn a_song_started_over_parts_fades_them_out() {
     assert_eq!(run.ids().len(), 1, "the part is not left out to glide");
     assert_eq!(scene.glide_s, 3.0);
 }
+
+#[test]
+fn a_part_played_once_stays_over_when_the_scene_is_sent_again() {
+    let mut run = Run::new();
+    let scene = || Input::Scene {
+        parts: vec![part("a", Place::Flat, Strip::default()), voice("b", 0.5)],
+        fade_s: 0.5,
+    };
+    run.step(scene());
+    run.local("a");
+    run.local("b");
+    let a = run.id_of("a");
+    run.engine(EngineEvent::Started { id: a.clone() });
+    run.engine(EngineEvent::Ended { id: a });
+
+    // A mode moving its parts sends the same list again and again.
+    run.step(scene());
+    assert_eq!(run.ids(), ["b"], "the part played once began again");
+
+    // Left out once, it plays anew when the mode lists it again.
+    run.step(Input::Scene {
+        parts: vec![voice("b", 0.5)],
+        fade_s: 0.5,
+    });
+    run.step(scene());
+    assert_eq!(run.ids().len(), 2, "listed anew, it did not play");
+}
+
+#[test]
+fn a_song_twice_in_a_scene_sounds_once() {
+    let mut run = Run::new();
+    run.step(Input::Scene {
+        parts: vec![part("a", RIGHT, Strip::default()), voice("a", 0.5)],
+        fade_s: 0.5,
+    });
+    run.local("a");
+    let scene = run.scene.as_ref().expect("a scene was set");
+    assert_eq!(run.ids(), ["a"]);
+    assert_eq!(scene.sources[0].place, RIGHT, "the first part counts");
+}

@@ -178,6 +178,8 @@ pub(crate) struct Core {
     heard: HashMap<String, f64>,
     /// The source ids the scene's parts sound under.
     parts: Vec<String>,
+    /// Songs of parts that played once to their end, while the mode still lists them.
+    over: Vec<String>,
     /// The part heard loudest, last told as playing.
     loudest: Option<String>,
     takes: u64,
@@ -204,6 +206,7 @@ impl Core {
             history: Vec::new(),
             heard: HashMap::new(),
             parts: Vec::new(),
+            over: Vec::new(),
             loudest: None,
             takes: 0,
             asks: 0,
@@ -280,6 +283,7 @@ impl Core {
     fn sing(&mut self, parts: Vec<Part>, fade_s: f32) {
         self.drop_next();
         self.skip = false;
+        let parts = self.still_to_play(parts);
         for part in &parts {
             self.fetch(&part.song);
         }

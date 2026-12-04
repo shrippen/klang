@@ -124,8 +124,9 @@ pub mod qobject {
 
         /// A mode's own scene: `parts` a JSON array of {id, gain 0..1, start seconds,
         /// once, place {x, y, z} metres (+y ahead, +x right), strip {bass, mid, high dB,
-        /// highpass, lowpass Hz}}; all but `id` optional (a looping, flat voice). Parts
-        /// sounding keep playing and move; a part played once leaves at its end.
+        /// highpass, lowpass Hz}}; all but `id` optional (a looping, flat voice at full
+        /// level), each song once. Parts sounding keep playing and move; a part played
+        /// once stays over while it is listed.
         #[qinvokable]
         fn scene(self: Pin<&mut KlangApp>, parts: &QString, fade: f64);
 

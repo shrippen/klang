@@ -375,25 +375,11 @@ impl Core {
 
     /// `parts`: [{id, gain, start, once, place: {x, y, z}, strip: {bass, mid, high,
     /// highpass, lowpass}}] of catalog songs; all but `id` may be left out (a looping,
-    /// flat voice). Unknown ids are left out.
+    /// flat voice at full level). Unknown ids are left out.
     pub(crate) fn scene(&mut self, parts: &[Value], fade_s: f32) {
         let parts: Vec<Part> = parts
             .iter()
-            .filter_map(|part| {
-                let song = self.song(part["id"].as_str()?)?;
-                let ending = match part["once"].as_bool() {
-                    Some(true) => Ending::Once,
-                    _ => Ending::Loop,
-                };
-                Some(Part {
-                    song,
-                    gain: part["gain"].as_f64().unwrap_or(0.0) as f32,
-                    start_s: part["start"].as_f64().unwrap_or(0.0),
-                    ending,
-                    place: place(&part["place"]),
-                    strip: strip(&part["strip"]),
-                })
-            })
+            .filter_map(|value| Some(part(self.song(value["id"].as_str()?)?, value)))
             .collect();
         self.with_player(|player| player.scene(parts, fade_s));
     }
@@ -535,6 +521,23 @@ fn origin() -> Origin {
     Origin::Servers
 }
 
+/// A part of `song` as `value` says; what it leaves out makes a looping, flat voice at
+/// full level.
+fn part(song: Song, value: &Value) -> Part {
+    let ending = match value["once"].as_bool() {
+        Some(true) => Ending::Once,
+        _ => Ending::Loop,
+    };
+    Part {
+        song,
+        gain: value["gain"].as_f64().unwrap_or(1.0) as f32,
+        start_s: value["start"].as_f64().unwrap_or(0.0),
+        ending,
+        place: place(&value["place"]),
+        strip: strip(&value["strip"]),
+    }
+}
+
 /// `{x, y, z}` in metres (the listener faces +y, +x is right); missing: flat.
 fn place(value: &Value) -> Place {
     if !value.is_object() {
@@ -564,6 +567,14 @@ fn strip(value: &Value) -> Strip {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_part_left_bare_is_a_looping_flat_voice_at_full_level() {
+        let bare = part(Song::default(), &json!({"id": "a"}));
+        assert_eq!(bare.gain, 1.0);
+        assert_eq!(bare.ending, Ending::Loop);
+        assert_eq!(bare.place, Place::Flat);
+    }
 
     #[test]
     fn a_part_reads_its_place_and_strip() {

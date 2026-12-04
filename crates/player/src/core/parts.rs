@@ -1,8 +1,10 @@
 //! A mode's own scene: several songs at once, each at its level, looping or once, flat or
 //! at a place, through its own strip. Voices are parts that loop, flat.
 
+use klang_engine::Ending;
+
 use super::{Core, Want};
-use crate::Event;
+use crate::{Event, Part};
 
 impl Core {
     /// The parts whose files are local. A part already sounding as a source keeps it,
@@ -38,6 +40,23 @@ impl Core {
         self.tell_loudest();
     }
 
+    /// What of `parts` is to play: each song once (the first part counts, one source per
+    /// song), and no part that played once to its end while the mode kept listing it.
+    /// A mode sends the same list again and again; left out once, a part plays anew.
+    pub(super) fn still_to_play(&mut self, parts: Vec<Part>) -> Vec<Part> {
+        self.over
+            .retain(|song| parts.iter().any(|part| &part.song.id == song));
+        let mut kept: Vec<Part> = Vec::new();
+        for part in parts {
+            let twice = kept.iter().any(|other| other.song.id == part.song.id);
+            let over = part.ending == Ending::Once && self.over.contains(&part.song.id);
+            if !twice && !over {
+                kept.push(part);
+            }
+        }
+        kept
+    }
+
     /// Some part of the scene sounds (or glides out).
     pub(super) fn parts_sound(&self) -> bool {
         self.scene
@@ -58,6 +77,7 @@ impl Core {
         if let Want::Scene { parts, .. } = &mut self.want {
             parts.retain(|part| part.song.id != song.id);
         }
+        self.over.push(song.id);
     }
 
     /// The loudest part counts as the song playing; say so when it changes.
