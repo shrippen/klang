@@ -18,6 +18,7 @@
 mod behaviour;
 mod deck;
 mod decode;
+mod decoders;
 mod excerpt;
 mod mix;
 mod offline;

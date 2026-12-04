@@ -273,8 +273,8 @@ impl Mixer {
             self.stage.lead_id().map(|id| self.name(id)),
         );
         renew(&mut status.queued, self.stage.waiting_id());
-        status.position_s = lead.map_or(0.0, |deck| deck.position());
-        status.length_s = lead.and_then(|deck| deck.length());
+        status.position_s = lead.map_or(0.0, |(position, _)| position);
+        status.length_s = lead.and_then(|(_, length)| length);
         status.paused = self.pause_target == 0.0;
         status.mixing = self.stage.mixing();
         status.rate = self.opener.rate;

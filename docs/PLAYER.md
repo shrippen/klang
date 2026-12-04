@@ -105,10 +105,11 @@ right after it) and the curves of mix plans it follows (one leading in, one lead
 gets there: sources it already plays keep playing, new ones begin, the rest glide out.
 The player's core (`crates/player/src/core.rs`) turns plays, mixes and voices into
 scenes; each song it places gets a source id of its own (`<song>#<n>`), so a song can
-follow itself. At most six sources today.
+follow itself. Up to 255 sources; one the listener cannot hear (below -60 dB, curves
+included) gives up its decoder and only keeps its time, and takes one again when raised.
+A few decode threads (`decoders.rs`) feed all decks; a loop's rounds join without a seam.
 
 ## Coming (rework, `ARCHITECTURE.md`)
 
-Modes will set scenes of their own through the player (`scene`); up to 255 sources (step 5),
-each with effects and a place in 3D space, speakers or binaural through Steam Audio
-(steps 6, 7). Update this file with each step.
+Modes will set scenes of their own through the player (`scene`); each source will get
+effects and a place in 3D space, speakers or binaural through Steam Audio (steps 6, 7). Update this file with each step.

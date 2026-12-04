@@ -9,98 +9,25 @@
 //! ```
 //! Events go to an outbox the mixer empties, so it can name sources as its caller does.
 
-use klang_dsp::{DeckFilter, DeckState, db};
+use klang_dsp::DeckFilter;
 
 use crate::Event;
-use crate::deck::{Deck, Opener};
+use crate::deck::Opener;
 use crate::scene::{Begin, Ending, Ramp, Scene, Side, Source};
 
-/// Sources at most; one more drops the least heard. Each costs a decoder.
-pub(crate) const MAX_SOURCES: usize = 6;
+mod live;
+
+use live::{Live, Run, State};
+
+/// Sources at most; one more drops the least heard. Those that cannot be heard are
+/// virtual: no deck, no decoding.
+pub(crate) const MAX_SOURCES: usize = 255;
 /// Frames between two readings of a plan's curves.
 const CURVE_STEP: usize = 64;
 /// Below this a leaving source is gone.
 const GONE: f32 = 1e-4;
 /// A level reaches about 95 % of its target after the glide time: e^-3 ≈ 0.05.
 const SETTLE: f32 = 3.0;
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum State {
-    /// Its deck decodes; it waits for its `begin`.
-    Waiting,
-    Sounding,
-    /// Left out of the scene: gliding to silence.
-    Leaving,
-}
-
-/// One ramp of a source while it plays: from which frame, through which filter.
-#[derive(Default)]
-struct Run {
-    start: Option<u64>,
-    filter: Option<DeckFilter>,
-}
-
-struct Live {
-    source: Source,
-    deck: Deck,
-    state: State,
-    /// The level heard now, gliding toward the target.
-    now: f32,
-    /// Share of the gap to the target closed per frame.
-    glide: f32,
-    /// One run per ramp of `source`, in the same order.
-    runs: Vec<Run>,
-    /// The frame it began to sound.
-    began: Option<u64>,
-    /// Where in the segment just mixed it ran out, if it did: a single track's last frame.
-    ended_at: Option<usize>,
-}
-
-impl Live {
-    fn target(&self) -> f32 {
-        match self.state {
-            State::Leaving => 0.0,
-            _ => self.source.gain,
-        }
-    }
-
-    /// Each running ramp with its seconds into the plan at frame `clock`.
-    fn running(&self, clock: u64, rate: u32) -> impl Iterator<Item = (usize, &Ramp, f64)> {
-        self.source
-            .ramps
-            .iter()
-            .zip(&self.runs)
-            .enumerate()
-            .filter_map(move |(index, (ramp, run))| {
-                let t = clock.saturating_sub(run.start?) as f64 / f64::from(rate);
-                Some((index, ramp, t))
-            })
-    }
-
-    /// The curves' values at `clock`: levels and speeds multiply (each EQ runs in turn in
-    /// `filter`). None while no plan runs.
-    fn curve(&self, clock: u64, rate: u32) -> Option<DeckState> {
-        self.running(clock, rate)
-            .map(|(_, ramp, t)| side_at(ramp, t))
-            .reduce(|a, b| DeckState {
-                volume: a.volume * b.volume,
-                speed: a.speed * b.speed,
-                ..b
-            })
-    }
-
-    /// The level heard now, curves included.
-    fn heard(&self, clock: u64, rate: u32) -> f32 {
-        self.now * self.curve(clock, rate).map_or(1.0, |state| state.volume)
-    }
-}
-
-fn side_at(ramp: &Ramp, t: f64) -> DeckState {
-    match ramp.side {
-        Side::Outgoing => ramp.plan.outgoing_at(t),
-        Side::Incoming => ramp.plan.incoming_at(t),
-    }
-}
 
 pub(crate) struct Stage {
     opener: Opener,
@@ -172,7 +99,7 @@ impl Stage {
     fn update(&self, live: &mut Live, source: Source, glide: f32) {
         let (clock, rate) = (self.clock, self.opener.rate);
         if live.state == State::Waiting && live.source.start_s != source.start_s {
-            live.deck = self.opener.open(source.track.clone(), source.start_s);
+            live.reopen(self.opener, source.start_s);
         }
         if live.source.gain != source.gain || live.state == State::Leaving {
             live.glide = glide;
@@ -208,20 +135,7 @@ impl Stage {
     }
 
     fn open(&self, source: Source, glide: f32) -> Live {
-        let deck = self
-            .opener
-            .open(source.track.clone(), source.start_s.max(0.0));
-        let runs = source.ramps.iter().map(|_| Run::default()).collect();
-        Live {
-            source,
-            deck,
-            state: State::Waiting,
-            now: 0.0,
-            glide,
-            runs,
-            began: None,
-            ended_at: None,
-        }
+        Live::open(source, self.opener, glide)
     }
 
     /// Too many sources: the least heard go first.
@@ -268,15 +182,13 @@ impl Stage {
         let Some(anchor) = self.lives.iter().find(|live| live.source.id == anchor) else {
             return Some(0);
         };
-        let position = anchor.deck.position();
+        let position = anchor.position();
         match begin {
             Begin::Now => Some(0),
             Begin::At { at_s, .. } => Some(frames(at_s - position)),
-            Begin::BeforeEnd { seconds, .. } => {
-                Some(frames(anchor.deck.length()? - seconds - position))
-            }
+            Begin::BeforeEnd { seconds, .. } => Some(frames(anchor.length()? - seconds - position)),
             // At its end the anchor leaves; the frame after, this one begins.
-            Begin::AfterEnd(_) => Some(frames(anchor.deck.length()? - position).max(1)),
+            Begin::AfterEnd(_) => Some(frames(anchor.length()? - position).max(1)),
         }
     }
 
@@ -362,39 +274,18 @@ impl Stage {
 
     /// Mixes source `index` into `out` from frame `at` on.
     fn mix(&mut self, index: usize, at: usize, out: &mut [f32], scratch: &mut [f32]) {
-        let (rate, opener) = (self.opener.rate, self.opener);
-        let clock = self.clock + at as u64;
+        let (clock, opener) = (self.clock + at as u64, self.opener);
         let out = &mut out[at * 2..];
         let scratch = &mut scratch[..out.len()];
         let live = &mut self.lives[index];
         live.ended_at = None;
-        if live.deck.failure().is_some() {
+        if live.failure().is_some() {
             return;
         }
-        if live.deck.finished() && live.source.ending == Ending::Loop {
-            live.deck = opener.open(live.source.track.clone(), 0.0);
-        }
-
-        let curve = live.curve(clock, rate);
-        let speed = curve.map_or(1.0, |state| f64::from(state.speed));
-        scratch.fill(0.0);
-        let read = live.deck.read(speed, scratch);
-        if read < out.len() / 2 && live.source.ending == Ending::Once && live.deck.finished() {
+        let read = live.mix(opener, clock, out, scratch);
+        let once = live.source.ending == Ending::Once;
+        if read < out.len() / 2 && once && !live.is_virtual() && live.finished() {
             live.ended_at = Some(at + read);
-        }
-        filter(live, clock, rate, scratch);
-
-        let gain = curve.map_or(1.0, |state| state.volume) * db(live.source.track.gain_db);
-        for (frame, read) in out
-            .as_chunks_mut::<2>()
-            .0
-            .iter_mut()
-            .zip(scratch.as_chunks::<2>().0)
-        {
-            live.now += (live.target() - live.now) * live.glide;
-            let level = live.now * gain;
-            frame[0] += read[0] * level;
-            frame[1] += read[1] * level;
         }
     }
 
@@ -419,6 +310,10 @@ impl Stage {
     pub(crate) fn advance(&mut self, frames: usize) {
         self.clock += frames as u64;
         let busy = !self.lives.is_empty();
+        let (opener, clock, rate) = (self.opener, self.clock, self.opener.rate);
+        for live in &mut self.lives {
+            live.settle(opener, clock, rate);
+        }
 
         let voice_failed = self.drop_failed();
         self.end_ramps();
@@ -440,15 +335,15 @@ impl Stage {
         while let Some(index) = self
             .lives
             .iter()
-            .position(|live| live.state != State::Waiting && live.deck.failure().is_some())
+            .position(|live| live.state != State::Waiting && live.failure().is_some())
         {
             let live = self.lives.remove(index);
             voice |= live.source.ending == Ending::Loop;
+            let why = live.failure().unwrap_or_default();
             let id = live.source.id;
             self.lives.retain(|other| {
                 other.state != State::Waiting || anchor(&other.source.begin) != Some(id.as_str())
             });
-            let why = live.deck.failure().unwrap_or_default();
             self.outbox.push(Event::Failed { id, why });
         }
         voice
@@ -484,9 +379,7 @@ impl Stage {
     /// A track played once to its end leaves.
     fn drop_ended(&mut self) {
         while let Some(index) = self.lives.iter().position(|live| {
-            live.source.ending == Ending::Once
-                && live.state != State::Waiting
-                && live.deck.finished()
+            live.source.ending == Ending::Once && live.state != State::Waiting && live.finished()
         }) {
             let live = self.lives.remove(index);
             if live.state != State::Leaving {
@@ -495,9 +388,10 @@ impl Stage {
         }
     }
 
-    /// The deck of the source the player follows.
-    pub(crate) fn lead(&self) -> Option<&Deck> {
-        self.lead_live().map(|live| &live.deck)
+    /// Where the source the player follows is, and how long its track is.
+    pub(crate) fn lead(&self) -> Option<(f64, Option<f64>)> {
+        self.lead_live()
+            .map(|live| (live.position(), live.length()))
     }
 
     /// The source the player follows: the newest single track still sounding, or else the
@@ -589,7 +483,7 @@ impl Stage {
         let Some(live) = self.lives.iter_mut().find(|live| live.source.id == id) else {
             return;
         };
-        live.deck = opener.open(live.source.track.clone(), seconds.max(0.0));
+        live.reopen(opener, seconds);
         let running: Vec<usize> = live.running(clock, rate).map(|(at, ..)| at).collect();
         for at in running.into_iter().rev() {
             live.source.ramps.remove(at);
@@ -623,18 +517,6 @@ impl Stage {
     }
 }
 
-/// Runs each running ramp's EQ over `samples`.
-fn filter(live: &mut Live, clock: u64, rate: u32, samples: &mut [f32]) {
-    for (ramp, run) in live.source.ramps.iter().zip(&mut live.runs) {
-        let (Some(start), Some(filter)) = (run.start, run.filter.as_mut()) else {
-            continue;
-        };
-        let t = clock.saturating_sub(start) as f64 / f64::from(rate);
-        filter.set(&side_at(ramp, t));
-        filter.process(samples);
-    }
-}
-
 /// The source a begin waits on.
 fn anchor(begin: &Begin) -> Option<&str> {
     match begin {
@@ -652,3 +534,6 @@ fn glide(seconds: f32, rate: u32) -> f32 {
     }
     (SETTLE / (seconds * rate as f32)).min(1.0)
 }
+
+#[cfg(test)]
+mod tests;
