@@ -44,7 +44,12 @@ impl Spatial {
     /// Steam Audio's library itself is linked: without it klang does not start.
     pub(crate) fn new(rate: u32, hearing: Hearing) -> Spatial {
         let binaural = Binaural::new(rate)
-            .inspect_err(|why| log::warn!("no binaural sound, speakers only: {why}"))
+            .inspect_err(|why| {
+                // Only worth a word to someone who wants headphones.
+                if hearing == Hearing::Headphones {
+                    log::warn!("no binaural sound, speakers only: {why}");
+                }
+            })
             .ok();
         Spatial {
             hearing,
