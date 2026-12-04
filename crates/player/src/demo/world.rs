@@ -231,3 +231,43 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let year = yoe + era * 400 + i64::from(month <= 2);
     (year, month, day)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 2026-11-29 as days since 1970-01-01.
+    const DAY: i64 = 20_786;
+
+    #[test]
+    fn days_and_dates_round_trip() {
+        assert_eq!(days_from_civil(1970, 1, 1), 0);
+        assert_eq!(days_from_civil(2026, 11, 29), DAY);
+        assert_eq!(civil_from_days(0), (1970, 1, 1));
+        assert_eq!(civil_from_days(DAY), (2026, 11, 29));
+        // leap day
+        assert_eq!(civil_from_days(days_from_civil(2024, 2, 29)), (2024, 2, 29));
+        assert_eq!(
+            days_from_civil(2024, 3, 1) - days_from_civil(2024, 2, 28),
+            2
+        );
+    }
+
+    #[test]
+    fn a_day_is_read_from_the_front_of_an_iso_text() {
+        assert_eq!(parse_day("2026-11-29"), Some(DAY));
+        assert_eq!(parse_day("2026-11-29T12:00:00Z"), Some(DAY));
+        assert_eq!(parse_day("2026-11"), None);
+        assert_eq!(parse_day("not a date"), None);
+    }
+
+    #[test]
+    fn played_takes_relative_and_absolute_days() {
+        let at = |date: &str| format!("{date}T{PLAYED_AT}");
+        assert_eq!(played("@date-21", DAY).unwrap(), at("2026-11-08"));
+        assert_eq!(played("@date-0", DAY).unwrap(), at("2026-11-29"));
+        assert_eq!(played("2020-02-29", DAY).unwrap(), at("2020-02-29"));
+        assert!(played("@date-x", DAY).is_err());
+        assert!(played("later", DAY).is_err());
+    }
+}
