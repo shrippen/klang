@@ -472,11 +472,19 @@ ModePage {
                         font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize)
                     }
                 }
+                // Each beat sets the length of the next one: a binding on `interval` would
+                // restart the timer on every tempo change and never let it fire.
                 Timer {
-                    interval: page.msPerMinute / Math.max(1, page.conductedBpm)
+                    id: beat
+                    function length() { return page.msPerMinute / Math.max(1, page.conductedBpm) }
+                    interval: 500
                     running: page.refBpm > 0 && !page.paused
-                    repeat: true
-                    onTriggered: flash.restart()
+                    onRunningChanged: interval = length()
+                    onTriggered: {
+                        flash.restart()
+                        interval = length()
+                        start()
+                    }
                 }
             }
 
