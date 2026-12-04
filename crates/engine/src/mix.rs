@@ -186,22 +186,24 @@ impl Mixer {
         }
     }
 
-    /// The voices and their levels into `slot`; allocates only when the voices change.
-    fn voices(&self, slot: &mut Vec<(String, f32)>) {
+    /// The voices, their levels and how loud they sound into `slot`; allocates only when
+    /// the voices change.
+    fn voices(&self, slot: &mut Vec<(String, f32, f32)>) {
         let levels = || self.stage.levels();
         let same = slot.len() == levels().count()
             && slot
                 .iter()
                 .zip(levels())
-                .all(|((id, _), (now, _))| id == now);
+                .all(|((id, ..), (now, ..))| id == now);
         if !same {
             *slot = levels()
-                .map(|(id, level)| (id.to_string(), level))
+                .map(|(id, level, heard)| (id.to_string(), level, heard))
                 .collect();
             return;
         }
-        for ((_, level), (_, now)) in slot.iter_mut().zip(levels()) {
+        for ((_, level, heard), (_, now, loud)) in slot.iter_mut().zip(levels()) {
             *level = now;
+            *heard = loud;
         }
     }
 }

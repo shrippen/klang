@@ -678,12 +678,12 @@ impl Core {
     }
 
     /// The voices the engine reports, each named by its song.
-    pub(crate) fn voices(&self, engine: Vec<(String, f32)>) -> Vec<(String, f32)> {
+    pub(crate) fn voices(&self, engine: Vec<(String, f32, f32)>) -> Vec<(String, f32, f32)> {
         engine
             .into_iter()
-            .map(|(id, level)| match self.names.get(&id) {
-                Some(song) => (song.id.clone(), level),
-                None => (id, level),
+            .map(|(id, level, heard)| match self.names.get(&id) {
+                Some(song) => (song.id.clone(), level, heard),
+                None => (id, level, heard),
             })
             .collect()
     }

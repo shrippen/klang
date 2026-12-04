@@ -125,7 +125,7 @@ fn sings(id: &str) -> impl Fn(&Status) -> bool + '_ {
         status
             .voices
             .iter()
-            .any(|(voice, level)| voice == id && *level > HEARD)
+            .any(|(voice, level, _)| voice == id && *level > HEARD)
     }
 }
 

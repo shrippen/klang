@@ -118,7 +118,7 @@ pub mod qobject {
 
         /// Several catalog songs at once: `voices` a JSON array of {id, gain 0..1, start
         /// seconds}, levels gliding over `fade` seconds. Read the levels heard in
-        /// `status.voices` ([{id, level}]).
+        /// `status.voices` ([{id, level, heard}]).
         #[qinvokable]
         fn voices(self: Pin<&mut KlangApp>, voices: &QString, fade: f64);
 

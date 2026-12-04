@@ -123,12 +123,12 @@ ModePage {
     }
     readonly property var front: frontIndex >= 0 ? view[frontIndex].song : null
 
-    // Level heard per song id, from the engine.
+    // How loud each song id sounds now, from the engine (after strip and place).
     readonly property var heard: {
         var levels = {}
         var voices = status.voices || []
         for (var i = 0; i < voices.length; i++) {
-            levels[voices[i].id] = voices[i].level
+            levels[voices[i].id] = voices[i].heard
         }
         return levels
     }
