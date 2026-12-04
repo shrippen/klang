@@ -11,10 +11,6 @@ use crate::library::Error;
 use crate::source::Source;
 
 impl Source for Demo {
-    fn check(&self) -> Result<(), Error> {
-        Ok(())
-    }
-
     fn has_audiomuse(&self) -> bool {
         true
     }

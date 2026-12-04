@@ -17,6 +17,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 
+use klang_player::connect::Check;
 use klang_player::{Event, KeyStore, Player, Radio, Settings, Shuffle};
 
 /// Seconds of B heard after a local mix.
@@ -85,14 +86,24 @@ fn open() -> Result<Player, String> {
 }
 
 fn check() -> Result<(), String> {
-    let player = open()?;
-    player.library().check().map_err(|e| e.to_string())?;
-    let muse = if player.library().has_audiomuse() {
-        "and AudioMuse-AI answer"
-    } else {
-        "answers (no AudioMuse-AI set)"
-    };
-    println!("Navidrome {muse}");
+    let checks = klang_player::connect::check(&settings()?);
+    let mut failed = false;
+    for (name, check) in [
+        ("Navidrome", checks.navidrome),
+        ("AudioMuse-AI", checks.audiomuse),
+    ] {
+        match check {
+            Check::Off => println!("{name}: not set"),
+            Check::Ok => println!("{name}: answers"),
+            Check::Failed(problem) => {
+                failed = true;
+                println!("{name}: {problem}");
+            }
+        }
+    }
+    if failed {
+        return Err("a server does not answer".into());
+    }
     Ok(())
 }
 

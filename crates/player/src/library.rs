@@ -83,11 +83,6 @@ impl Library {
         })
     }
 
-    /// Both servers answer (AudioMuse-AI only when set up).
-    pub fn check(&self) -> Result<(), Error> {
-        self.source.check()
-    }
-
     pub fn has_audiomuse(&self) -> bool {
         self.source.has_audiomuse()
     }

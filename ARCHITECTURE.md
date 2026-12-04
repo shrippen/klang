@@ -95,7 +95,6 @@ changes the engine's render path and the player's runner together.
   library (`engine/src/spatial/binaural.rs`).
 - The settings live twice, in the app and in the player; the app pushes volume, sound and
   mix, not loudness. A new setting needs three places (#1).
-- The servers are checked on two ways: `connect::check` (app), `Library::check` (CLI) (#2).
 - Calendar maths exists three times: `player/src/history.rs`, `ui/src/views.rs`,
   `player/src/demo/world.rs` (#3).
 - smartmix and haptik are copies from the kopuz repos; only `kopuz-beat` is shared (#8).

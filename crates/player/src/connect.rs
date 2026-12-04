@@ -31,25 +31,57 @@ pub struct Checks {
     pub audiomuse: Check,
 }
 
-/// Asks both servers of `settings`. Blocking: up to the clients' timeouts.
-pub fn check(settings: &Settings) -> Checks {
-    Checks {
-        navidrome: navidrome(settings),
-        audiomuse: audiomuse(settings),
+impl std::fmt::Display for Problem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Problem::Missing => write!(f, "no address set"),
+            Problem::BadAddress => write!(f, "the address must start with http:// or https://"),
+            Problem::Unreachable => write!(f, "not reachable"),
+            Problem::TimedOut => write!(f, "no answer in time"),
+            Problem::Rejected => write!(f, "user, password or token not accepted"),
+            Problem::Answer(detail) => write!(f, "{detail}"),
+        }
     }
 }
 
-fn navidrome(settings: &Settings) -> Check {
+/// The Navidrome client for `settings`; the one place its connection is assembled.
+/// A blank address is `BadUrl`.
+pub(crate) fn navidrome_client(
+    settings: &Settings,
+) -> Result<klang_navidrome::Client, klang_navidrome::Error> {
+    klang_navidrome::Client::new(&klang_navidrome::Config {
+        url: settings.navidrome.url.trim().to_string(),
+        user: settings.navidrome.user.clone(),
+        password: settings.navidrome.password.clone(),
+    })
+}
+
+/// The AudioMuse-AI client for `settings`, or `None` when it is not set up (blank address).
+pub(crate) fn audiomuse_client(
+    settings: &Settings,
+) -> Result<Option<klang_audiomuse::Client>, klang_audiomuse::Error> {
+    let url = settings.audiomuse.url.trim();
+    if url.is_empty() {
+        return Ok(None);
+    }
+    klang_audiomuse::Client::new(url, settings.audiomuse.token.trim()).map(Some)
+}
+
+/// Asks both servers of `settings`. Blocking: up to the clients' timeouts.
+/// The one check; the app and `klang check` both call it.
+pub fn check(settings: &Settings) -> Checks {
+    Checks {
+        navidrome: ask_navidrome(settings),
+        audiomuse: ask_audiomuse(settings),
+    }
+}
+
+fn ask_navidrome(settings: &Settings) -> Check {
     use klang_navidrome::Error;
     if settings.navidrome.url.trim().is_empty() {
         return Check::Failed(Problem::Missing);
     }
-    let config = klang_navidrome::Config {
-        url: settings.navidrome.url.trim().to_string(),
-        user: settings.navidrome.user.clone(),
-        password: settings.navidrome.password.clone(),
-    };
-    let answer = klang_navidrome::Client::new(&config).and_then(|client| client.ping());
+    let answer = navidrome_client(settings).and_then(|client| client.ping());
     match answer {
         Ok(()) => Check::Ok,
         Err(Error::BadUrl) => Check::Failed(Problem::BadAddress),
@@ -60,15 +92,15 @@ fn navidrome(settings: &Settings) -> Check {
     }
 }
 
-fn audiomuse(settings: &Settings) -> Check {
+fn ask_audiomuse(settings: &Settings) -> Check {
     use klang_audiomuse::Error;
-    let url = settings.audiomuse.url.trim();
-    if url.is_empty() {
-        return Check::Off;
-    }
-    let answer = klang_audiomuse::Client::new(url, settings.audiomuse.token.trim())
-        .and_then(|client| client.health());
-    match answer {
+    let client = match audiomuse_client(settings) {
+        Ok(Some(client)) => client,
+        Ok(None) => return Check::Off,
+        Err(Error::BadUrl) => return Check::Failed(Problem::BadAddress),
+        Err(other) => return Check::Failed(Problem::Answer(other.to_string())),
+    };
+    match client.health() {
         Ok(()) => Check::Ok,
         Err(Error::BadUrl) => Check::Failed(Problem::BadAddress),
         Err(Error::Unreachable) => Check::Failed(Problem::Unreachable),
