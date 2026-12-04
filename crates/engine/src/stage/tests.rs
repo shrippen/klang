@@ -206,7 +206,8 @@ fn a_source_heard_again_glides_in_from_where_it_was() {
     });
 
     // As fast as it goes, so catching up takes many blocks; then the first sound heard.
-    // Bounded by time, not blocks: a loaded machine gives the pool its deck late.
+    // Bounded by time, not blocks: a loaded machine gives the pool its deck late. A
+    // millisecond per block keeps five seconds within the file's minute.
     const BLOCK: usize = 512;
     let (mut out, mut scratch) = (vec![0.0; BLOCK * 2], vec![0.0; BLOCK * 2]);
     let mut first = None;
@@ -220,7 +221,7 @@ fn a_source_heard_again_glides_in_from_where_it_was() {
         if first.is_some() {
             break;
         }
-        std::thread::sleep(std::time::Duration::from_micros(200));
+        std::thread::sleep(std::time::Duration::from_millis(1));
     }
     let _ = std::fs::remove_dir_all(dir);
 

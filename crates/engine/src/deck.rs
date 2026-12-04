@@ -485,8 +485,12 @@ mod tests {
         });
         let returned = dropped.recv_timeout(Duration::from_secs(2)).is_ok();
 
-        // Let the stuck open go: write to the pipe once.
-        let _ = std::fs::OpenOptions::new().write(true).open(&pipe);
+        // Let the stuck open go: open the pipe for writing, without waiting for a reader.
+        use std::os::unix::fs::OpenOptionsExt;
+        let _ = std::fs::OpenOptions::new()
+            .write(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(&pipe);
         let _ = std::fs::remove_dir_all(dir);
         assert!(returned, "the drop waited for its decoder");
     }
