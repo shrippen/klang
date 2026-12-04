@@ -278,6 +278,7 @@ impl Runner {
             paused: engine.paused,
             mixing: engine.mixing,
             layout: engine.layout,
+            binaural: engine.binaural,
             haptik: self.haptik().map(|haptik| haptik.status()),
             voices: self.core.voices(engine.voices),
         };

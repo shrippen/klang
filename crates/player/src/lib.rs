@@ -74,6 +74,9 @@ pub struct Status {
     /// 0 to 1 while a mix runs.
     pub mixing: Option<f32>,
     pub layout: Layout,
+    /// Points can be heard binaurally on this device; without it (above 48 kHz)
+    /// headphones are heard on speakers.
+    pub binaural: bool,
     pub haptik: Option<HaptikStatus>,
     /// While several songs play at once: each song id with the level heard now.
     pub voices: Vec<(String, f32)>,

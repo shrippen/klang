@@ -66,6 +66,7 @@ pub(crate) fn status(status: &Status) -> Value {
         "paused": status.paused,
         "mixing": status.mixing,
         "layout": serde_json::to_value(status.layout).unwrap_or(Value::Null),
+        "binaural": status.binaural,
         "haptik": status.haptik.as_ref().map(haptik),
         "voices": status.voices.iter().map(|(id, level)| json!({"id": id, "level": level})).collect::<Vec<_>>(),
     })
@@ -182,6 +183,15 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_status_says_whether_points_can_be_heard_binaurally() {
+        let status = Status {
+            binaural: true,
+            ..Status::default()
+        };
+        assert_eq!(super::status(&status)["binaural"], true);
+    }
 
     #[test]
     fn civil_days() {
