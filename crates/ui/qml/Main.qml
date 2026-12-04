@@ -40,7 +40,8 @@ Kirigami.ApplicationWindow {
         { id: "satz", file: "Satz", de: "Ein Satz", en: "One sentence" },
         { id: "puls", file: "Puls", de: "Puls", en: "Pulse" },
         { id: "dieeine", file: "DieEine", de: "Die Eine", en: "The one" },
-        { id: "bruecke", file: "Bruecke", de: "Brücke", en: "Bridge" }
+        { id: "bruecke", file: "Bruecke", de: "Brücke", en: "Bridge" },
+        { id: "klangkarte", file: "Klangkarte", de: "Klangkarte", en: "Sound map" }
     ]
 
     Settings {
