@@ -26,7 +26,7 @@ pub(crate) struct Demo {
 
 impl Demo {
     pub(crate) fn load(world: &Path) -> Result<Demo, String> {
-        Demo::load_on(world, world::today())
+        Demo::load_on(world, crate::date::today())
     }
 
     /// Loads with `today` fixed, in days since 1970-01-01.

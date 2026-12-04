@@ -199,7 +199,8 @@ impl Core {
             Err(why) => {
                 // Loads wait for the player: say why it is not there.
                 let why = why.to_string();
-                self.pending.push(Update::Trouble(format!("{NO_PLAYER}: {why}")));
+                self.pending
+                    .push(Update::Trouble(format!("{NO_PLAYER}: {why}")));
                 return Err(why);
             }
         };
