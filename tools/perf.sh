@@ -13,7 +13,7 @@ SECONDS_PER_MODE="${1:-10}"
 shift || true
 MODES=("$@")
 if [ ${#MODES[@]} -eq 0 ]; then
-    MODES=(wetter garten fenster bohrkern feuer satz puls dieeine bruecke klangkarte lauschen treppenhaus flur funkpeilung schaerfe tusche sternbild pendel haut dirigent ouija warp bildhoeren echolot bonsai)
+    MODES=(wetter garten fenster bohrkern feuer satz puls dieeine bruecke klangkarte lauschen treppenhaus flur funkpeilung schaerfe tusche sternbild pendel haut dirigent ouija warp bildhoeren echolot bonsai haiku)
 fi
 
 TARGET="${CARGO_TARGET_DIR:-target}"
