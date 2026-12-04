@@ -44,7 +44,8 @@ Kirigami.ApplicationWindow {
         { id: "klangkarte", file: "Klangkarte", de: "Klangkarte", en: "Sound map" },
         { id: "lauschen", file: "Lauschen", de: "Lauschen", en: "Listening in" },
         { id: "treppenhaus", file: "Treppenhaus", de: "Treppenhaus", en: "Stairwell" },
-        { id: "flur", file: "Flur", de: "Flur der Jahre", en: "Hall of years" }
+        { id: "flur", file: "Flur", de: "Flur der Jahre", en: "Hall of years" },
+        { id: "funkpeilung", file: "Funkpeilung", de: "Funkpeilung", en: "Radio direction finder" }
     ]
 
     Settings {
