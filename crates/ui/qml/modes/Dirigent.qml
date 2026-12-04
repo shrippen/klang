@@ -108,8 +108,9 @@ ModePage {
 
     function clamp(v, low, high) { return Math.max(low, Math.min(high, v)) }
 
-    // Six songs near the tempo of the one playing (or of one at random): each next is the
-    // catalog's nearest in tempo that is not yet taken.
+    // Six songs near the tempo of the one playing if the catalog (a random sample of the
+    // library) holds it, else of one at random: each next is the catalog's nearest in tempo
+    // that is not yet taken.
     function pick() {
         var timed = songs.filter(function (s) { return s.bpm > 0 })
         if (timed.length === 0) {
@@ -533,7 +534,7 @@ ModePage {
                 model: [
                     { color: stage.tone, text: page.t("Scheibe: Pegel, hoch = laut", "Disc: level, high = loud") },
                     { color: stage.lamp, marker: "ring", text: page.t("Ring: wie laut es gerade klingt", "Ring: how loud it sounds now") },
-                    { color: stage.ink, text: page.t("Sitz links langsamer, rechts schneller (bpm)", "Seat: slower left, quicker right (bpm)") },
+                    { color: stage.ink, text: page.t("Podium: hier stehst du; die Sitze links langsamer, rechts schneller (bpm)", "Podium: you stand here; seats slower left, quicker right (bpm)") },
                     { color: stage.ink, marker: "ring", text: page.t("Umrandet: der Taktstock zeigt darauf", "Outlined: the baton points at it") }
                 ]
             }
