@@ -59,7 +59,8 @@ Kirigami.ApplicationWindow {
         { id: "bonsai", file: "Bonsai", de: "Bonsai", en: "Bonsai" },
         { id: "haiku", file: "Haiku", de: "Haiku", en: "Haiku" },
         { id: "deck", file: "Deck", de: "Deck", en: "Deck" },
-        { id: "geiger", file: "Geiger", de: "Geigerzähler", en: "Geiger counter" }
+        { id: "geiger", file: "Geiger", de: "Geigerzähler", en: "Geiger counter" },
+        { id: "webstuhl", file: "Webstuhl", de: "Webstuhl", en: "Loom" }
     ]
 
     Settings {
