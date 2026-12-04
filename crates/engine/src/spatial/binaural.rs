@@ -138,7 +138,8 @@ mod tests {
         std::array::from_fn(|channel| out[channel * FRAMES + FRAMES - 1])
     }
 
-    /// Counts this thread's heap allocations, to show decoding a block makes none.
+    /// Counts this thread's heap allocations, to show decoding a block makes none on the
+    /// Rust side; what Steam Audio does inside its C library this does not see.
     struct Counting;
 
     thread_local! {
@@ -161,7 +162,7 @@ mod tests {
     static COUNTING: Counting = Counting;
 
     #[test]
-    fn decoding_a_block_allocates_nothing() {
+    fn decoding_a_block_allocates_nothing_in_rust() {
         let mut binaural = Binaural::new(48_000).expect("Steam Audio decodes");
         let bus = vec![0.1; CHANNELS * BLOCK];
         let mut mix = vec![0.0; 2 * BLOCK];

@@ -16,7 +16,8 @@ use crate::mix::BLOCK;
 use binaural::Binaural;
 
 /// Blocks decoded from the last one with sound on the bus on: that one and the next, which
-/// holds the HRTF's tail (measured: the block after it is silent).
+/// holds the HRTF's tail (measured at 44.1 and 48 kHz, the only rates Steam Audio's HRTF
+/// takes: the block after it is silent).
 const TAIL_BLOCKS: u8 = 2;
 
 pub(crate) struct Spatial {
@@ -39,6 +40,7 @@ pub(crate) struct Spot {
 
 impl Spatial {
     /// Loads the binaural decoder at once, so a switch to headphones costs nothing later.
+    /// Above 48 kHz Steam Audio has no HRTF: points are heard on speakers.
     /// Steam Audio's library itself is linked: without it klang does not start.
     pub(crate) fn new(rate: u32, hearing: Hearing) -> Spatial {
         let binaural = Binaural::new(rate)
@@ -98,5 +100,36 @@ impl Spatial {
             binaural.decode(&self.bus, mix);
         }
         self.bus.fill(0.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_tail_is_decoded_to_its_end_at_each_rate() {
+        for rate in [44_100, 48_000] {
+            let mut spatial = Spatial::new(rate, Hearing::Headphones);
+            let mut mix = vec![0.0; 2 * BLOCK];
+            spatial.bus.fill(0.3);
+            spatial.ringing = TAIL_BLOCKS;
+            for _ in 0..16 {
+                spatial.finish(&mut mix);
+            }
+
+            // What the decoder still holds once the stage stopped asking for it.
+            let mut rest = vec![0.0; 2 * BLOCK];
+            let binaural = spatial.binaural.as_mut().expect("Steam Audio decodes");
+            binaural.decode(&spatial.bus, &mut rest);
+            let left = rest.iter().fold(0.0f32, |peak, x| peak.max(x.abs()));
+            assert!(left < 1e-6, "at {rate} Hz a tail of {left} was left");
+        }
+    }
+
+    #[test]
+    fn above_48_khz_points_are_heard_on_speakers() {
+        let spatial = Spatial::new(96_000, Hearing::Headphones);
+        assert_eq!(spatial.hearing(), Hearing::Speakers);
     }
 }

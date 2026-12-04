@@ -107,7 +107,8 @@ own **strip** (three EQ bands, high- and low-pass) and its **place**: flat (its 
 stereo) or at a point around the listener (metres; the listener faces +y, +x is right),
 heard there by distance (falls off beyond 1 m; moves glide) and, as the sound setting
 **Listen on** says, by pan between the speakers or binaurally on headphones (an ambisonic
-bus of second order, decoded by Steam Audio: also behind and above). Set a new scene and the engine
+bus of second order, decoded by Steam Audio: also behind and above; only at 44.1 and
+48 kHz, above that on speakers). Set a new scene and the engine
 gets there: sources it already plays keep playing, new ones begin, the rest glide out.
 The player's core (`crates/player/src/core.rs`) turns plays, mixes and voices into
 scenes; each song it places gets a source id of its own (`<song>#<n>`), so a song can
