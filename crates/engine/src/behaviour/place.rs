@@ -198,3 +198,107 @@ fn a_strip_put_on_a_sounding_source_glides_in() {
     let click = clicks(&whole, A_HZ, &before);
     assert!(click < 1.5, "a jump {click} times what a sine moves");
 }
+
+/// An offline engine that hears points on headphones.
+fn on_headphones() -> Engine {
+    let mut config = Config {
+        volume: 1.0,
+        ..Config::default()
+    };
+    config.dsp.hearing = klang_dsp::Hearing::Headphones;
+    Engine::offline(config, crate::testwav::RATE)
+}
+
+#[test]
+fn on_headphones_a_point_to_the_right_is_heard_with_both_ears() {
+    let dir = crate::testwav::dir("ears-right");
+    let a = tone_at(&dir, "a", 2, A_HZ);
+    let engine = on_headphones();
+    engine.set(one(&a, at(1.0, 0.0), Strip::default()));
+    let out = render(&engine, 0.5);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let [left, right] = sides(&out, A_HZ, 0.3);
+    assert!(right > THERE, "not heard: {right}");
+    // At 440 Hz the head shadows little: a few dB.
+    assert!(left < right * 0.8, "left {left}, right {right}");
+    // Binaural, not a hard pan: the far ear hears it too, later and darker.
+    assert!(left > right / 50.0, "left {left}, right {right}");
+}
+
+#[test]
+fn on_headphones_a_point_ahead_is_even() {
+    let dir = crate::testwav::dir("ears-ahead");
+    let a = tone_at(&dir, "a", 2, A_HZ);
+    let engine = on_headphones();
+    engine.set(one(&a, at(0.0, 2.0), Strip::default()));
+    let out = render(&engine, 0.5);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let [left, right] = sides(&out, A_HZ, 0.3);
+    assert!(left > THERE / 2.0, "not heard: {left}");
+    assert!(
+        (left - right).abs() < left * 0.1,
+        "left {left}, right {right}"
+    );
+}
+
+#[test]
+fn on_headphones_a_move_glides_without_a_click() {
+    let dir = crate::testwav::dir("ears-move");
+    let a = tone_at(&dir, "a", 2, A_HZ);
+    let engine = on_headphones();
+    engine.set(one(&a, at(-1.0, 0.0), Strip::default()));
+    let before = render(&engine, 0.2);
+    engine.set(one(&a, at(1.0, 0.0), Strip::default()));
+    let after = render(&engine, 0.1);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let whole = [before.as_slice(), &after].concat();
+    let click = clicks(&whole, A_HZ, &before);
+    assert!(click < 1.5, "a jump {click} times what a sine moves");
+}
+
+#[test]
+fn on_headphones_a_flat_source_is_as_on_speakers() {
+    let dir = crate::testwav::dir("ears-flat");
+    let a = tone_at(&dir, "a", 2, A_HZ);
+    let speakers = engine();
+    speakers.set(one(&a, Place::Flat, Strip::default()));
+    let headphones = on_headphones();
+    headphones.set(one(&a, Place::Flat, Strip::default()));
+    let (speakers, headphones) = (render(&speakers, 0.3), render(&headphones, 0.3));
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_eq!(speakers, headphones);
+}
+
+#[test]
+fn the_status_says_whether_points_can_be_heard_binaurally() {
+    // Whatever is chosen: it is the device's rate that decides. Known from the start,
+    // before anything is rendered.
+    let binaural = |rate| Engine::offline(Config::default(), rate).status().binaural;
+    assert!(binaural(48_000));
+    // Steam Audio has no HRTF at 96 kHz: headphones would be heard on speakers.
+    assert!(!binaural(96_000));
+}
+
+#[test]
+fn on_headphones_width_zero_leaves_a_point_where_it_is() {
+    let dir = crate::testwav::dir("ears-width");
+    let a = tone_at(&dir, "a", 2, A_HZ);
+    let mut config = Config {
+        volume: 1.0,
+        ..Config::default()
+    };
+    config.dsp.hearing = klang_dsp::Hearing::Headphones;
+    config.dsp.width = 0.0;
+    let engine = Engine::offline(config, crate::testwav::RATE);
+    engine.set(one(&a, at(1.0, 0.0), Strip::default()));
+    let out = render(&engine, 0.5);
+    let _ = std::fs::remove_dir_all(dir);
+
+    // Width 0 makes the flat mix mono; the ears join after it and keep their difference.
+    let [left, right] = sides(&out, A_HZ, 0.3);
+    assert!(left < right * 0.8, "left {left}, right {right}");
+}

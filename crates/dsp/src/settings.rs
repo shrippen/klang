@@ -14,6 +14,7 @@ pub struct DspSettings {
     /// Stereo width: 0 mono, 1 unchanged, 2 twice as wide.
     pub width: f32,
     pub crossfeed: Crossfeed,
+    pub hearing: Hearing,
     pub upmix: UpmixSettings,
     pub limiter: LimiterSettings,
 }
@@ -26,6 +27,7 @@ impl Default for DspSettings {
             compressor: CompressorSettings::default(),
             width: 1.0,
             crossfeed: Crossfeed::Off,
+            hearing: Hearing::Speakers,
             upmix: UpmixSettings::default(),
             limiter: LimiterSettings::default(),
         }
@@ -94,6 +96,17 @@ pub enum Crossfeed {
     Light,
     Medium,
     Strong,
+}
+
+/// How sources at a point are heard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Hearing {
+    /// Panned between the speakers.
+    #[default]
+    Speakers,
+    /// Binaural: around the head, also behind and above.
+    Headphones,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

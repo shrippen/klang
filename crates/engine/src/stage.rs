@@ -9,7 +9,7 @@
 //! ```
 //! Events go to an outbox the mixer empties, so it can name sources as its caller does.
 
-use klang_dsp::DeckFilter;
+use klang_dsp::{DeckFilter, Hearing};
 
 use crate::Event;
 use crate::deck::Opener;
@@ -36,18 +36,36 @@ pub(crate) struct Stage {
     lives: Vec<Live>,
     /// Frames rendered so far: the time triggers and plans are measured in.
     clock: u64,
+    /// Frames of the current block mixed so far.
+    in_block: usize,
     outbox: Vec<Event>,
 }
 
 impl Stage {
-    pub(crate) fn new(opener: Opener) -> Stage {
+    pub(crate) fn new(opener: Opener, hearing: Hearing) -> Stage {
         Stage {
             opener,
-            spatial: Spatial::Speakers,
+            spatial: Spatial::new(opener.rate, hearing),
             lives: Vec::new(),
             clock: 0,
+            in_block: 0,
             outbox: Vec::new(),
         }
+    }
+
+    pub(crate) fn hear(&mut self, hearing: Hearing) {
+        self.spatial.hear(hearing);
+    }
+
+    /// Points can be heard binaurally at this rate.
+    pub(crate) fn binaural(&self) -> bool {
+        self.spatial.binaural()
+    }
+
+    /// The block is mixed: what the ears hear of the points on the bus goes to `ears`.
+    pub(crate) fn finish(&mut self, ears: &mut [f32]) {
+        self.in_block = 0;
+        self.spatial.finish(ears);
     }
 
     /// The events since the last call, in order.
@@ -138,7 +156,8 @@ impl Stage {
     }
 
     fn open(&self, source: Source, glide: f32) -> Live {
-        Live::open(source, self.opener, glide)
+        let spot = self.spatial.spot(self.opener.rate, source.place);
+        Live::open(source, self.opener, glide, spot)
     }
 
     /// Too many sources: the least heard go first.
@@ -285,6 +304,7 @@ impl Stage {
         if live.failure().is_some() {
             return;
         }
+        self.spatial.seek(self.in_block + at);
         let read = live.mix(opener, &mut self.spatial, clock, out, scratch);
         let once = live.source.ending == Ending::Once;
         if read < out.len() / 2 && once && !live.is_virtual() && live.finished() {
@@ -312,6 +332,7 @@ impl Stage {
     /// came due begin.
     pub(crate) fn advance(&mut self, frames: usize) {
         self.clock += frames as u64;
+        self.in_block += frames;
         let busy = !self.lives.is_empty();
         let (opener, clock, rate) = (self.opener, self.clock, self.opener.rate);
         for live in &mut self.lives {

@@ -19,6 +19,8 @@ rubato.workspace = true
 rtrb.workspace = true
 crossbeam-channel.workspace = true
 log.workspace = true
+# Steam Audio; the build fetches its library (about 180 MB, once) and links it.
+audionimbus = { version = "0.18.0", default-features = false, features = ["static", "linking-dynamic", "auto-install"] }
 
 [dev-dependencies]
 # O_NONBLOCK, so a test never waits on a named pipe nobody reads.

@@ -45,7 +45,8 @@ and one engine.
         │            └── klang-haptik
  klang-engine   handle: set(scene), events, status, levels
    shell:       output device and pace; `Engine::offline` has neither
-   mixer core:  render(frames): sources -> flat stereo bus + spatial bus -> chain
+   mixer core:  render(frames): sources -> flat stereo bus + spatial bus -> chain;
+                the ears (binaural) join the chain after width and crossfeed
    decode pool: files to frames; up to 255 sources, the inaudible ones virtual
    spatial:     the one seam to audionimbus (Steam Audio): binaural, ambisonics
         │
@@ -91,8 +92,9 @@ changes the engine's render path and the player's runner together.
   (`engine/src/mix.rs`); no caller uses them any more, only the engine's own tests.
 - Opening a deck (a source begins, a loop's next round, a virtual source heard again)
   allocates its ring on the render thread; offline, decks decode inside the mixer core.
-- Points are heard through two speakers only (`engine/src/spatial`: pan and fall-off,
-  added straight to the stereo mix); no spatial bus and no audionimbus yet (step 7).
+- On headphones Steam Audio's decoder runs in the mixer core once per block; that it
+  allocates and locks nothing there is shown for the Rust side only, not inside its C
+  library (`engine/src/spatial/binaural.rs`).
 - The settings live twice, in the app and in the player; the app pushes volume, sound and
   mix, not loudness. A new setting needs three places (#1).
 - The servers are checked on two ways: `connect::check` (app), `Library::check` (CLI) (#2).

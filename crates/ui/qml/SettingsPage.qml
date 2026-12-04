@@ -80,6 +80,7 @@ Kirigami.ScrollablePage {
 
     readonly property var layouts: ["stereo", "stereo21", "quad", "surround51", "surround71"]
     readonly property var crossfeeds: ["off", "light", "medium", "strong"]
+    readonly property var hearings: ["speakers", "headphones"]
     readonly property var mixModes: ["gapless", "crossfade", "smart"]
     readonly property var loudnesses: ["off", "track", "album"]
 
@@ -242,6 +243,16 @@ Kirigami.ScrollablePage {
                     model: [page.t("Aus", "Off"), page.t("Leicht", "Light"), page.t("Mittel", "Medium"), page.t("Stark", "Strong")]
                     currentIndex: Math.max(0, page.crossfeeds.indexOf(page.get("dsp.crossfeed", "off")))
                     onActivated: function (index) { page.set("dsp.crossfeed", page.crossfeeds[index]) }
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Hören über", "Listen on")
+                hint: page.t("Kopfhörer: Klänge an einem Ort kommen binaural von dort, auch von hinten und oben.", "Headphones: sounds at a place come binaurally from there, also from behind and above.")
+                KanteSegmented {
+                    model: [page.t("Lautsprecher", "Speakers"), page.t("Kopfhörer", "Headphones")]
+                    currentIndex: Math.max(0, page.hearings.indexOf(page.get("dsp.hearing", "speakers")))
+                    onActivated: function (index) { page.set("dsp.hearing", page.hearings[index]) }
                 }
             }
             KanteSettingRow {

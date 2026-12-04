@@ -12,6 +12,7 @@
 //! Every block works on interleaved `f32` frames. Everything before the upmix is stereo;
 //! the upmix turns stereo into the output [`Layout`].
 
+pub mod ambisonics;
 pub mod analysis;
 pub mod biquad;
 pub mod chain;
@@ -35,6 +36,7 @@ pub use layout::Layout;
 pub use mix::{Bands, DeckCurves, DeckFilter, DeckState, End, Plan};
 pub use place::{Panner, Place, Position};
 pub use settings::DspSettings;
+pub use settings::Hearing;
 pub use strip::{Strip, StripFilter};
 
 /// Stereo, the layout of everything before the upmix.

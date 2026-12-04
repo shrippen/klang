@@ -109,6 +109,9 @@ pub struct Status {
     pub voices: Vec<(String, f32)>,
     pub rate: u32,
     pub layout: Layout,
+    /// Points can be heard binaurally at this rate. Without it (above 48 kHz Steam Audio
+    /// has no HRTF) headphones are heard on speakers.
+    pub binaural: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -215,8 +218,13 @@ impl Engine {
             rate,
             decoding: deck::Decoding::Inline,
         };
+        let mixer = mix::Mixer::new(opener, config.layout, &config, event_tx);
+        // The status is whole from the start, as on the render thread.
+        if let Ok(mut status) = status.lock() {
+            mixer.publish(&mut status);
+        }
         let offline = offline::Offline {
-            mixer: mix::Mixer::new(opener, config.layout, &config, event_tx),
+            mixer,
             commands: command_rx,
             levels: level_tx,
             status: status.clone(),

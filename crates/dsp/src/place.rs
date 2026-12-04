@@ -11,6 +11,8 @@
 
 use std::f32::consts::FRAC_PI_4;
 
+use crate::ambisonics::{CHANNELS, encode};
+use crate::settings::Hearing;
 use crate::util::{Glide, glide_frames};
 
 /// A point in metres, relative to the listener.
@@ -61,55 +63,92 @@ impl Position {
     }
 }
 
-/// How a source's stereo reaches two speakers: a 2×2 gain matrix by its place, which
-/// glides frame by frame to a new place, so neither a move nor a change between flat and a
-/// point clicks, however the frames come in.
+/// How a source's stereo is heard from its place: a 2×2 gain matrix onto the stereo mix,
+/// and, on headphones, nine gains of its mono onto the ambisonic bus. All of them glide
+/// frame by frame to a new place, so neither a move nor a change between flat and a point
+/// clicks, however the frames come in.
 ///
 /// ```text
-///  flat:        L' = L                at a point:  L' = l · (L + R) / 2
-///               R' = R                             R' = r · (L + R) / 2
+///  flat:           L' = L                    R' = R
+///  point, speakers: L' = l · (L + R) / 2      R' = r · (L + R) / 2
+///  point, headphones: bus[c] = g[c] · (L + R) / 2   (g: direction and fall-off)
 /// ```
 pub struct Panner {
     /// Left from left, left from right, right from left, right from right.
     gains: [Glide; 4],
+    bus: [Glide; CHANNELS],
     frames: usize,
 }
 
 impl Panner {
     /// Starts at `place`, without a glide.
-    pub fn new(rate: u32, place: Place) -> Panner {
+    pub fn new(rate: u32, place: Place, hearing: Hearing) -> Panner {
+        let (gains, bus) = targets(place, hearing);
         Panner {
-            gains: matrix(place).map(Glide::new),
+            gains: gains.map(Glide::new),
+            bus: bus.map(Glide::new),
             frames: glide_frames(rate),
         }
     }
 
-    /// Glides to `place`.
-    pub fn set(&mut self, place: Place) {
-        for (gain, target) in self.gains.iter_mut().zip(matrix(place)) {
+    /// Glides to `place`, heard as `hearing` says.
+    pub fn set(&mut self, place: Place, hearing: Hearing) {
+        let (gains, bus) = targets(place, hearing);
+        for (gain, target) in self.gains.iter_mut().zip(gains) {
+            gain.set(target, self.frames);
+        }
+        for (gain, target) in self.bus.iter_mut().zip(bus) {
             gain.set(target, self.frames);
         }
     }
 
-    /// Adds `stereo`, heard from its place, to the stereo `out`.
-    pub fn add(&mut self, stereo: &[f32], out: &mut [f32]) {
+    /// Adds `stereo`, heard from its place, to the stereo `out` and the interleaved
+    /// ambisonic `bus` (`CHANNELS` per frame).
+    pub fn add(&mut self, stereo: &[f32], out: &mut [f32], bus: &mut [f32]) {
         let frames = out.as_chunks_mut::<2>().0.iter_mut();
         for (frame, sample) in frames.zip(stereo.as_chunks::<2>().0) {
             let [ll, lr, rl, rr] = self.gains.each_mut().map(Glide::next);
             frame[0] += sample[0] * ll + sample[1] * lr;
             frame[1] += sample[0] * rl + sample[1] * rr;
         }
+        if self.off_bus() {
+            return;
+        }
+
+        let channels = bus.as_chunks_mut::<CHANNELS>().0.iter_mut();
+        for (frame, sample) in channels.zip(stereo.as_chunks::<2>().0) {
+            let mono = (sample[0] + sample[1]) * 0.5;
+            for (channel, gain) in frame.iter_mut().zip(&mut self.bus) {
+                *channel += mono * gain.next();
+            }
+        }
+    }
+
+    /// Sound goes onto the bus, or is gliding off it.
+    pub fn on_bus(&self) -> bool {
+        !self.off_bus()
+    }
+
+    /// Nothing goes onto the bus, nor is gliding there.
+    fn off_bus(&self) -> bool {
+        self.bus
+            .iter()
+            .all(|gain| gain.settled() && gain.value() == 0.0)
     }
 }
 
-fn matrix(place: Place) -> [f32; 4] {
-    match place {
-        Place::Flat => [1.0, 0.0, 0.0, 1.0],
-        Place::At(position) => {
-            let [left, right] = position.speaker_gains().map(|gain| gain * 0.5);
-            [left, left, right, right]
-        }
+/// The stereo matrix and the bus gains of `place`.
+fn targets(place: Place, hearing: Hearing) -> ([f32; 4], [f32; CHANNELS]) {
+    let silent = [0.0; CHANNELS];
+    let Place::At(position) = place else {
+        return ([1.0, 0.0, 0.0, 1.0], silent);
+    };
+    if hearing == Hearing::Headphones {
+        let falloff = position.falloff();
+        return ([0.0; 4], encode(position).map(|gain| gain * falloff));
     }
+    let [left, right] = position.speaker_gains().map(|gain| gain * 0.5);
+    ([left, left, right, right], silent)
 }
 
 #[cfg(test)]
@@ -145,16 +184,19 @@ mod tests {
     fn a_move_takes_as_long_however_it_is_cut() {
         let rate = 48_000;
         let stereo = vec![0.5f32; 2 * 2048];
-        let run = |cut: usize| {
-            let mut panner = Panner::new(rate, Place::Flat);
-            panner.set(Place::At(at(1.0, 0.0, 0.0)));
+        let run = |cut: usize, hearing: Hearing| {
+            let mut panner = Panner::new(rate, Place::Flat, hearing);
+            panner.set(Place::At(at(1.0, 0.0, 0.0)), hearing);
             let mut out = vec![0.0f32; stereo.len()];
-            for (part, input) in out.chunks_mut(cut * 2).zip(stereo.chunks(cut * 2)) {
-                panner.add(input, part);
+            let mut bus = vec![0.0f32; stereo.len() / 2 * CHANNELS];
+            let parts = out.chunks_mut(cut * 2).zip(bus.chunks_mut(cut * CHANNELS));
+            for ((part, bus), input) in parts.zip(stereo.chunks(cut * 2)) {
+                panner.add(input, part, bus);
             }
-            out
+            (out, bus)
         };
-        assert_eq!(run(3), run(512));
+        assert_eq!(run(3, Hearing::Speakers), run(512, Hearing::Speakers));
+        assert_eq!(run(3, Hearing::Headphones), run(512, Hearing::Headphones));
     }
 
     #[test]

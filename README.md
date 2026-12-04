@@ -8,6 +8,11 @@ How it is built: `ARCHITECTURE.md`. What the player offers a mode: `docs/PLAYER.
 
 `kopuz-beat` comes from `../kopuz-smartmix/beat` (path dependency).
 
+The first build downloads Steam Audio (about 180 MB, for binaural hearing; needs `curl`
+or `wget` and Clang) and links its `libphonon.so`. `cargo run`, `cargo test` and
+`start.sh` find it; a binary started directly needs it on `LD_LIBRARY_PATH`, as
+`tools/headless.sh` sets it.
+
 ## Start
 
 ```sh
