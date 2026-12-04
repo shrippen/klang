@@ -1012,6 +1012,7 @@ dependencies = [
  "cpal",
  "crossbeam-channel",
  "klang-dsp",
+ "libc",
  "log",
  "rtrb",
  "rubato",
