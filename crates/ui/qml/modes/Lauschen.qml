@@ -381,12 +381,12 @@ ModePage {
 
                 // The songs: bigger when louder, the one in front lit and written bold.
                 Repeater {
-                    model: page.view
+                    model: page.spots
                     delegate: Item {
                         id: spot
                         required property var modelData
                         required property int index
-                        readonly property var place: page.spots[index]
+                        readonly property var place: modelData
                         readonly property bool lit: index === page.frontIndex
                         readonly property real labelDim: 0.75
                         readonly property real level: page.heard[modelData.song.id] || 0
