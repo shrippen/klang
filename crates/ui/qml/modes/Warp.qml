@@ -208,6 +208,8 @@ ModePage {
         note = route.length > 1 ? ""
             : app.failed === "describe" ? t("Die Suche ließ sich nicht ausführen; oben steht, warum.", "The search could not be run; the reason is at the top.")
             : found.length === 0 ? t("AudioMuse fand zu „" + word + "“ nichts.", "AudioMuse found nothing for “" + word + "”.")
+            : dest ? t("Zwischen Start und Ziel zu „" + word + "“ ließ sich kein Weg legen.",
+                       "No path could be laid between the start and the destination for “" + word + "”.")
             : t("Zu „" + word + "“ gibt es keinen Weg: die Funde sind nicht unter den analysierten Stücken.",
                 "There is no way to “" + word + "”: the finds are not among the analysed songs.")
         if (act === "fly" && route.length > 1) {
