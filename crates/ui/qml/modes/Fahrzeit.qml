@@ -66,6 +66,8 @@ ModePage {
     property real clock: 0
     property real startedAt: 0
     property int pointedAt: -1
+    // The song playing when "Set off" was pressed: it is not part of the drive.
+    property string songBefore: ""
 
     readonly property real total: minutes * 60
     readonly property var arc: arcs[arcIndex]
@@ -73,12 +75,13 @@ ModePage {
     readonly property bool cutLast: plan.length > 0 && plan[plan.length - 1].cut
     // Seconds into the journey: the playing song's place plus its position, else the clock.
     readonly property real elapsed: !running ? 0
-        : playingAt >= 0 ? plan[playingAt].at + Math.min(plan[playingAt].len, Number(status.position || 0))
+        : started && playingAt >= 0 ? plan[playingAt].at + Math.min(plan[playingAt].len, Number(status.position || 0))
         : Math.max(0, clock - startedAt)
-    readonly property date arrival: new Date(clock * 1000 + total * 1000)
+    readonly property date arrival: new Date(((running ? startedAt : clock) + total) * 1000)
 
     // The plan: songs along the arc, each used once, the last one cut to the time.
     function build() {
+        pointedAt = -1
         var list = []
         var used = {}
         var at = 0
@@ -115,6 +118,7 @@ ModePage {
         clock = Date.now() / 1000
         startedAt = clock
         started = false
+        songBefore = songId
         running = true
         app.playList(JSON.stringify(plan.map(function (p) { return p.song.id })), fadeSeconds)
     }
@@ -131,7 +135,8 @@ ModePage {
         if (!running) {
             return
         }
-        if (playingAt >= 0) {
+        // The drive begins when its first song plays, or the song changes to one of the plan.
+        if (!started && playingAt >= 0 && (playingAt === 0 || songId !== songBefore)) {
             started = true
         }
         var strayed = started && songId !== "" && playingAt < 0
@@ -141,6 +146,9 @@ ModePage {
     }
 
     function nudge(by) {
+        if (running) {
+            return
+        }
         minutes = Math.max(minutesMin, Math.min(minutesMax, minutes + by))
     }
 
@@ -152,9 +160,13 @@ ModePage {
         return Math.floor(seconds / 60) + ":" + ("0" + Math.floor(seconds % 60)).slice(-2)
     }
 
-    onMinutesChanged: build()
-    onArcIndexChanged: build()
+    // A drive keeps the plan it set off with.
+    onMinutesChanged: running || build()
+    onArcIndexChanged: running || build()
     onUsableChanged: {
+        if (running) {
+            return
+        }
         build()
         if (act === "go" && !running && plan.length > 0) {
             go()
@@ -185,6 +197,8 @@ ModePage {
             if (e.key === Qt.Key_Left || e.key === Qt.Key_Right) {
                 var by = e.modifiers & Qt.ShiftModifier ? page.keyJumpMin : page.keyStepMin
                 page.nudge(e.key === Qt.Key_Left ? -by : by)
+            } else if (page.running && e.key !== Qt.Key_Return && e.key !== Qt.Key_Enter) {
+                return
             } else if (e.key >= Qt.Key_1 && e.key < Qt.Key_1 + page.arcs.length) {
                 page.arcIndex = e.key - Qt.Key_1
             } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
@@ -365,6 +379,7 @@ ModePage {
             QQC2.Label { text: page.t("Fahrzeit", "Journey") }
             QQC2.Slider {
                 id: slider
+                enabled: !page.running
                 Layout.fillWidth: true
                 from: page.minutesMin
                 to: page.minutesMax
@@ -387,6 +402,7 @@ ModePage {
 
             QQC2.Label { text: page.t("Bogen", "Arc") }
             KanteSegmented {
+                enabled: !page.running
                 model: page.arcs.map(function (a) { return page.t(a.de, a.en) })
                 currentIndex: page.arcIndex
                 onActivated: function (index) {
