@@ -7,8 +7,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use klang_player::{
-    Album, AlbumOrder, Chooser, Ending, Event, Library, List, Part, Place, Player, Position, Radio,
-    Settings, Shuffle, Song, Sound, Start, Strip, Voice, catalog,
+    Album, AlbumOrder, Chooser, Ending, Event, KeyStore, Library, List, Part, Place, Player,
+    Position, Radio, Settings, Shuffle, Song, Sound, Start, Strip, Voice, catalog,
 };
 use serde_json::{Value, json};
 
@@ -68,6 +68,8 @@ pub(crate) struct Core {
     origin: Origin,
     settings: Settings,
     settings_file: PathBuf,
+    /// Where the secrets are kept: the system's key store, in tests memory.
+    key_store: KeyStore,
     /// Why the settings file could not be read. Then it is kept as it is, for the owner
     /// to repair, and not overwritten with the defaults.
     unreadable: Option<String>,
@@ -84,16 +86,16 @@ pub(crate) struct Core {
 
 impl Core {
     pub(crate) fn new() -> Core {
-        Core::at(klang_player::settings_path())
+        Core::at(klang_player::settings_path(), KeyStore::System)
     }
 
-    /// With the settings read from `settings_file`.
-    fn at(settings_file: PathBuf) -> Core {
+    /// With the settings read from `settings_file`, the secrets kept in `key_store`.
+    fn at(settings_file: PathBuf, key_store: KeyStore) -> Core {
         let origin = origin();
         let mut pending = Vec::new();
         let mut unreadable = None;
         let settings = match origin {
-            Origin::Servers => Settings::load(&settings_file).unwrap_or_else(|why| {
+            Origin::Servers => Settings::load(&settings_file, key_store).unwrap_or_else(|why| {
                 pending.push(Update::Trouble(format!("Settings file not read: {why}")));
                 unreadable = Some(why);
                 Settings::default()
@@ -105,6 +107,7 @@ impl Core {
             origin,
             settings,
             settings_file,
+            key_store,
             unreadable,
             player: None,
             songs: HashMap::new(),
@@ -432,7 +435,7 @@ impl Core {
             return Err(format!("Settings not saved, file not read: {why}"));
         }
         match self.origin {
-            Origin::Servers => self.settings.save(&self.settings_file),
+            Origin::Servers => self.settings.save(&self.settings_file, self.key_store),
             #[cfg(feature = "demo")]
             Origin::Demo => Ok(()),
         }
@@ -639,9 +642,7 @@ mod tests {
         assert_eq!(place(&json!({})["place"]), Place::Flat);
     }
 
-    /// A folder of its own for a test's settings; its secrets stay in memory.
     fn temp_dir(name: &str) -> PathBuf {
-        klang_player::keep_secrets_in_memory();
         let dir = std::env::temp_dir().join(format!("klang-core-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -655,7 +656,7 @@ mod tests {
         let broken = "navidrome: {url: http://x, password: hunter2\noutput: [";
         std::fs::write(&file, broken).unwrap();
 
-        let mut core = Core::at(file.clone());
+        let mut core = Core::at(file.clone(), KeyStore::Memory);
         let reported = core.poll().into_iter().find_map(|update| match update {
             Update::Trouble(why) => Some(why),
             _ => None,
@@ -675,7 +676,7 @@ mod tests {
         let dir = temp_dir("missing");
         let file = dir.join("settings.yaml");
 
-        let mut core = Core::at(file.clone());
+        let mut core = Core::at(file.clone(), KeyStore::Memory);
         let trouble = core
             .poll()
             .into_iter()
@@ -714,7 +715,7 @@ mod tests {
     #[test]
     fn every_key_of_the_pages_is_a_setting() {
         let dir = temp_dir("keys");
-        let mut core = Core::at(dir.join("settings.yaml"));
+        let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
         let keys = page_keys();
         assert!(keys.len() > 15, "found only {keys:?}");
 

@@ -3,20 +3,18 @@
 //! and however it is written, the secret is found.
 //!
 //! ```text
-//!  Settings::load/save ─▶ secrets::read/keep(Secret) ─▶ key store (Secret Service)
+//!  Settings::load/save(KeyStore) ─▶ secrets::read/keep ─▶ System: Secret Service
+//!                                                      └▶ Memory: a map, for tests
 //! ```
-//! In this crate's tests, and after `keep_secrets_in_memory` (which only tests of other
-//! crates call), the key store is a map in memory: tests never reach the person's.
+//! Every caller names the store, so no test reaches the person's by forgetting.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-
-/// Set by a test of another crate: secrets go to a map in memory from then on.
-static IN_MEMORY: AtomicBool = AtomicBool::new(false);
-
-/// For tests of crates that use the player (the app's): from now on this process keeps
-/// secrets in memory, never in the person's key store. No program calls it.
-pub fn keep_secrets_in_memory() {
-    IN_MEMORY.store(true, Ordering::Relaxed);
+/// Where secrets are kept.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum KeyStore {
+    /// The system's key store (Secret Service; KWallet serves it): for every program.
+    System,
+    /// A map in memory, per thread: for tests, never the person's key store.
+    Memory,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -37,50 +35,26 @@ impl Secret {
 /// `secret`; empty when none is kept. An error when the store
 /// cannot be read (none running, locked): an empty secret then would be wrong, and the
 /// next save would remove the kept one.
-pub(crate) fn read(secret: Secret) -> Result<String, String> {
-    store::read(secret.name()).map_err(|why| format!("key store: {why}"))
+pub(crate) fn read(secret: Secret, store: KeyStore) -> Result<String, String> {
+    let read = match store {
+        KeyStore::System => system::read(secret.name()),
+        KeyStore::Memory => memory::read(secret.name()),
+    };
+    read.map_err(|why| format!("key store: {why}"))
 }
 
 /// Keeps `value` as `secret`; an empty value removes it.
 /// Removing what is not there is no error; a closed store is, or the old secret would
 /// come back on the next load.
-pub(crate) fn keep(secret: Secret, value: &str) -> Result<(), String> {
+pub(crate) fn keep(secret: Secret, value: &str, store: KeyStore) -> Result<(), String> {
     let key = secret.name();
-    let kept = match value.is_empty() {
-        true => store::remove(key),
-        false => store::write(key, value),
+    let kept = match (store, value.is_empty()) {
+        (KeyStore::System, true) => system::remove(key),
+        (KeyStore::System, false) => system::write(key, value),
+        (KeyStore::Memory, true) => memory::remove(key),
+        (KeyStore::Memory, false) => memory::write(key, value),
     };
     kept.map_err(|why| format!("key store: {why}"))
-}
-
-/// The key store this process uses: the system's, or in tests the map in memory.
-mod store {
-    use super::{IN_MEMORY, Ordering, memory, system};
-
-    fn in_memory() -> bool {
-        cfg!(test) || IN_MEMORY.load(Ordering::Relaxed)
-    }
-
-    pub(super) fn read(key: &str) -> Result<String, String> {
-        match in_memory() {
-            true => memory::read(key),
-            false => system::read(key),
-        }
-    }
-
-    pub(super) fn write(key: &str, value: &str) -> Result<(), String> {
-        match in_memory() {
-            true => memory::write(key, value),
-            false => system::write(key, value),
-        }
-    }
-
-    pub(super) fn remove(key: &str) -> Result<(), String> {
-        match in_memory() {
-            true => memory::remove(key),
-            false => system::remove(key),
-        }
-    }
 }
 
 /// The system's key store.
