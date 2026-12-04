@@ -76,8 +76,8 @@ impl Mixer {
             }
         }
 
-        let tail = self.beats(a, End::Tail);
-        let head = self.beats(b, End::Head);
+        let tail = || self.beats(a, End::Tail);
+        let head = || self.beats(b, End::Head);
         smart((&a.0.title, tail), (&b.0.title, head), mix)
     }
 
@@ -118,14 +118,17 @@ pub(crate) fn plan_files(a: &Path, b: &Path, mix: &Mix) -> (Transition, Made) {
         Analysed::Beats(beats) => Ok(beats),
         Analysed::Untrusted(why) => Err(why),
     };
-    smart(("A", beats(a, End::Tail)), ("B", beats(b, End::Head)), mix)
+    let tail = || beats(a, End::Tail);
+    let head = || beats(b, End::Head);
+    smart(("A", tail), ("B", head), mix)
 }
 
 /// The planning step both ways share: a plan from A's tail and B's head, each named for
-/// the reason a crossfade gives when its beats are missing or the planner refuses.
+/// the reason a crossfade gives when its beats are missing or the planner refuses. B's
+/// head is analysed only once A's tail has beats.
 fn smart(
-    (a, tail): (&str, Result<EndBeats, String>),
-    (b, head): (&str, Result<EndBeats, String>),
+    (a, tail): (&str, impl FnOnce() -> Result<EndBeats, String>),
+    (b, head): (&str, impl FnOnce() -> Result<EndBeats, String>),
     mix: &Mix,
 ) -> (Transition, Made) {
     let fade = |why: String| {
@@ -134,11 +137,11 @@ fn smart(
             Made::Crossfade { why },
         )
     };
-    let tail = match tail {
+    let tail = match tail() {
         Ok(beats) => beats,
         Err(why) => return fade(format!("end of {a}: {why}")),
     };
-    let head = match head {
+    let head = match head() {
         Ok(beats) => beats,
         Err(why) => return fade(format!("start of {b}: {why}")),
     };
@@ -170,4 +173,23 @@ fn analyse(song: &Song, path: &Path, end: End) -> Result<Analysed, String> {
         Ok(beats) => Analysed::Beats(beats),
         Err(why) => Analysed::Untrusted(why.to_string()),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn without_the_tail_the_head_is_not_analysed() {
+        let tail = || Err("no beat".to_string());
+        let head = || -> Result<EndBeats, String> { panic!("the head was analysed") };
+        let (transition, made) = smart(("A", tail), ("B", head), &Mix::default());
+        assert!(matches!(transition, Transition::Crossfade(_)));
+        assert_eq!(
+            made,
+            Made::Crossfade {
+                why: "end of A: no beat".into()
+            }
+        );
+    }
 }
