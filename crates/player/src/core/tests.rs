@@ -201,7 +201,7 @@ fn the_next_song_starting_becomes_the_lead_and_the_old_one_is_logged() {
     // Gapless as the engine reports it: the next one begins, then the old one ends.
     let effects = run.engine(EngineEvent::Started { id: b });
     assert_eq!(emitted(&effects), [&Event::Playing(song("b"))]);
-    assert_eq!(run.core.playing(), Some(song("b")));
+    assert_eq!(run.core.playing(None), Some(song("b")));
     assert_eq!(run.asks.len(), 2, "what follows b was not asked");
 
     let effects = run.engine(EngineEvent::Ended { id: a });

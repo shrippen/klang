@@ -398,6 +398,7 @@ impl Core {
         let voices = self.parts_sound();
         // The song takes over: the parts glide out and are parts no more.
         self.parts.clear();
+        self.leave_scene();
 
         match how {
             Start::Fade(seconds) if voices => self.set_scene(vec![lead], seconds as f32),
@@ -660,9 +661,14 @@ impl Core {
     // ── what the status shows ────────────────────────────────────────────────────────
 
     /// The song playing: the lead once it sounds, or the loudest voice.
-    pub(crate) fn playing(&self) -> Option<Song> {
+    /// `followed` is the source whose position and length the engine reports: a part
+    /// played once, it is the song shown, so title and progress belong together.
+    pub(crate) fn playing(&self, followed: Option<&str>) -> Option<Song> {
         if let Some(lead) = self.lead.as_ref().filter(|lead| lead.sounding) {
             return Some(lead.song.clone());
+        }
+        if let Some(id) = followed.filter(|id| self.parts.iter().any(|part| part == id)) {
+            return self.song(id);
         }
         self.loudest.as_ref().and_then(|id| match &self.want {
             Want::Scene { parts, .. } => parts

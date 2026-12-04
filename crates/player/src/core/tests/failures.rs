@@ -116,7 +116,7 @@ fn a_started_song_that_cannot_be_fetched_leaves_the_old_one_playing() {
     });
     assert!(matches!(emitted(&effects)[0], Event::Failed { .. }));
     assert_eq!(
-        run.core.playing(),
+        run.core.playing(None),
         Some(song("a")),
         "a is no longer the song playing"
     );

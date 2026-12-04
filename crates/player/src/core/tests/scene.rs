@@ -254,5 +254,51 @@ fn when_the_loudest_part_ends_the_next_one_is_playing() {
         emitted(&effects).contains(&&Event::Playing(song("b"))),
         "{effects:?}"
     );
-    assert_eq!(run.core.playing(), Some(song("b")));
+    assert_eq!(run.core.playing(None), Some(song("b")));
+}
+
+#[test]
+fn a_part_played_once_plays_again_after_a_skip() {
+    let mut run = Run::new();
+    let scene = || Input::Scene {
+        parts: vec![part("a", Place::Flat, Strip::default())],
+        fade_s: 0.5,
+    };
+    run.step(scene());
+    run.local("a");
+    let a = run.id_of("a");
+    run.engine(EngineEvent::Started { id: a.clone() });
+    run.engine(EngineEvent::Ended { id: a });
+
+    // Skipped on to what the chooser picks, then the mode opens again.
+    run.step(Input::Skip);
+    run.picked("x", Transition::Crossfade(1.0));
+    run.step(scene());
+    assert!(
+        run.ids().contains(&"a".to_string()),
+        "after a skip the part did not play again: {:?}",
+        run.ids()
+    );
+}
+
+#[test]
+fn the_song_shown_is_the_part_the_engine_follows() {
+    let mut run = Run::new();
+    run.step(Input::Scene {
+        parts: vec![
+            Part {
+                gain: 0.3,
+                ..part("a", Place::Flat, Strip::default())
+            },
+            voice("b", 1.0),
+        ],
+        fade_s: 0.5,
+    });
+    run.local("a");
+    run.local("b");
+    let a = run.id_of("a");
+
+    // Position and length come from the part played once: so does the title.
+    assert_eq!(run.core.playing(Some(&a)), Some(song("a")));
+    assert_eq!(run.core.playing(None), Some(song("b")));
 }
