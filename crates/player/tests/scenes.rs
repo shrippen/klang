@@ -268,3 +268,14 @@ fn voices_asked_for_again_and_again_keep_singing() {
     }
     assert!(stage.failed().is_empty(), "reported: {:?}", stage.failed());
 }
+
+#[test]
+fn whether_points_are_heard_binaurally_is_known_from_the_start() {
+    let mut stage = Stage::new("binaural-start");
+    let first = stage.player.status().binaural;
+
+    // A few ticks later the runner has read the engine's status for sure.
+    let start = Instant::now();
+    assert!(stage.until(|_| start.elapsed() > Duration::from_millis(500)));
+    assert_eq!(first, stage.player.status().binaural);
+}

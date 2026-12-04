@@ -30,6 +30,9 @@ Kirigami.ScrollablePage {
     readonly property var connection: app ? JSON.parse(app.connection) : ({})
     readonly property var haptikLive: app ? (JSON.parse(app.status).haptik || null) : null
     readonly property var devices: app ? (JSON.parse(app.status).devices || []) : []
+    // False when this device's rate has no HRTF: headphones are then heard on speakers.
+    // Missing until the player is open, so no warning before it knows.
+    readonly property bool binauralMissing: app ? JSON.parse(app.status).binaural === false : false
 
     /** One server's answer as a sentence: what is wrong and what to do. */
     function said(check) {
@@ -248,7 +251,9 @@ Kirigami.ScrollablePage {
             KanteSettingRow {
                 Layout.fillWidth: true
                 title: page.t("Hören über", "Listen on")
-                hint: page.t("Kopfhörer: Klänge an einem Ort kommen binaural von dort, auch von hinten und oben.", "Headphones: sounds at a place come binaurally from there, also from behind and above.")
+                hint: page.get("dsp.hearing", "speakers") === "headphones" && page.binauralMissing
+                    ? page.t("Binaurales Hören ist auf diesem Ausgabegerät nicht verfügbar, meist weil es weder mit 44,1 noch mit 48 kHz läuft: Klänge an einem Ort kommen über die Lautsprecher.", "Binaural hearing is not available on this output device, mostly because it runs at neither 44.1 nor 48 kHz: sounds at a place come through the speakers.")
+                    : page.t("Kopfhörer: Klänge an einem Ort kommen binaural von dort, auch von hinten und oben.", "Headphones: sounds at a place come binaurally from there, also from behind and above.")
                 KanteSegmented {
                     model: [page.t("Lautsprecher", "Speakers"), page.t("Kopfhörer", "Headphones")]
                     currentIndex: Math.max(0, page.hearings.indexOf(page.get("dsp.hearing", "speakers")))
