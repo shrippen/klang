@@ -88,11 +88,11 @@ Numbers are findings of the audit of 30.11.2026 (`AUDIT.md`). Steps: 1 offline e
 changes the engine's render path and the player's runner together.
 
 - The engine still takes play, queue and voices too and turns them into scenes itself
-  (`engine/src/mix.rs`); only the offline mix (`player/src/offline.rs`) uses them. A
-  source has no effects strip of its own yet (step 6).
+  (`engine/src/mix.rs`); only the offline mix (`player/src/offline.rs`) uses them.
 - Opening a deck (a source begins, a loop's next round, a virtual source heard again)
   allocates its ring on the render thread; offline, decks decode inside the mixer core.
-- No place, no spatial bus, no panner (step 6); no audionimbus (step 7).
+- Points are heard through two speakers only (`engine/src/spatial`: pan and fall-off,
+  added straight to the stereo mix); no spatial bus and no audionimbus yet (step 7).
 - Modes cannot set a scene of their own yet: the player has no `scene` call.
 - The app builds the demo library itself and reads the haptic devices through the
   re-exported haptik crate (`ui/src/core.rs`, `ui/src/views.rs`) (step 2, #6).

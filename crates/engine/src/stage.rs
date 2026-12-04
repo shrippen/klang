@@ -14,6 +14,7 @@ use klang_dsp::DeckFilter;
 use crate::Event;
 use crate::deck::Opener;
 use crate::scene::{Begin, Ending, Ramp, Scene, Side, Source};
+use crate::spatial::Spatial;
 
 mod live;
 
@@ -31,6 +32,7 @@ const SETTLE: f32 = 3.0;
 
 pub(crate) struct Stage {
     opener: Opener,
+    spatial: Spatial,
     lives: Vec<Live>,
     /// Frames rendered so far: the time triggers and plans are measured in.
     clock: u64,
@@ -41,6 +43,7 @@ impl Stage {
     pub(crate) fn new(opener: Opener) -> Stage {
         Stage {
             opener,
+            spatial: Spatial::Speakers,
             lives: Vec::new(),
             clock: 0,
             outbox: Vec::new(),
@@ -282,7 +285,7 @@ impl Stage {
         if live.failure().is_some() {
             return;
         }
-        let read = live.mix(opener, clock, out, scratch);
+        let read = live.mix(opener, &mut self.spatial, clock, out, scratch);
         let once = live.source.ending == Ending::Once;
         if read < out.len() / 2 && once && !live.is_virtual() && live.finished() {
             live.ended_at = Some(at + read);

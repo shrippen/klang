@@ -22,7 +22,9 @@ pub mod layout;
 pub mod limiter;
 pub mod loudness;
 pub mod mix;
+pub mod place;
 pub mod settings;
+pub mod strip;
 pub mod upmix;
 mod util;
 pub mod width;
@@ -31,7 +33,9 @@ pub use analysis::{Analyzer, Levels};
 pub use chain::Chain;
 pub use layout::Layout;
 pub use mix::{Bands, DeckCurves, DeckFilter, DeckState, Plan};
+pub use place::{Panner, Place, Position};
 pub use settings::DspSettings;
+pub use strip::{Strip, StripFilter};
 
 /// Stereo, the layout of everything before the upmix.
 pub const STEREO: usize = 2;

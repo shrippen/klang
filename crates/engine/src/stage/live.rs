@@ -6,10 +6,11 @@
 //!  inaudible ─▶ no deck: the time runs on, the level glides; audible again: reopened there
 //! ```
 
-use klang_dsp::{DeckFilter, DeckState, db};
+use klang_dsp::{DeckFilter, DeckState, Strip, StripFilter, db};
 
 use crate::deck::{Deck, Opener};
 use crate::scene::{Ending, Ramp, Side, Source};
+use crate::spatial::{Spatial, Spot};
 
 /// Below this level, curves included, a source cannot be heard: it gives up its deck.
 const AUDIBLE: f32 = 1e-3;
@@ -55,12 +56,20 @@ pub(super) struct Live {
     pub(super) began: Option<u64>,
     /// Where in the segment just mixed it ran out, if it did: a single track's last frame.
     pub(super) ended_at: Option<usize>,
+    /// Its strip while it is not neutral, and the strip it was set to.
+    strip: Option<(StripFilter, Strip)>,
+    /// Its state in the spatial renderer while it sounds at a point.
+    spot: Spot,
 }
 
 impl Live {
     /// A new source, waiting, its deck opened at its start.
     pub(super) fn open(source: Source, opener: Opener, glide: f32) -> Live {
         let deck = deck_at(&source, opener, source.start_s.max(0.0));
+        let spot = Spot::new(opener.rate, source.place);
+        // Set from the start, a strip holds from the first frame.
+        let strip = (!source.strip.is_neutral())
+            .then(|| (StripFilter::new(opener.rate, &source.strip), source.strip));
         let runs = source.ramps.iter().map(|_| Run::default()).collect();
         Live {
             at_s: source.start_s.max(0.0),
@@ -75,6 +84,8 @@ impl Live {
             runs,
             began: None,
             ended_at: None,
+            strip,
+            spot,
         }
     }
 
@@ -193,6 +204,7 @@ impl Live {
     pub(super) fn mix(
         &mut self,
         opener: Opener,
+        spatial: &mut Spatial,
         clock: u64,
         out: &mut [f32],
         scratch: &mut [f32],
@@ -210,21 +222,41 @@ impl Live {
         scratch.fill(0.0);
         let read = self.read(opener, speed, scratch);
         filter(self, clock, rate, scratch);
+        self.run_strip(rate, scratch);
 
         let gain = curve.map_or(1.0, |state| state.volume) * db(self.source.track.gain_db);
+        self.level(gain, scratch);
+        spatial.place(&mut self.spot, self.source.place, scratch, out);
+        read
+    }
+
+    /// Its strip over `stereo`, set anew when the scene changed it. One put on later
+    /// glides in from neutral.
+    fn run_strip(&mut self, rate: u32, stereo: &mut [f32]) {
+        let wanted = self.source.strip;
+        if wanted.is_neutral() && self.strip.is_none() {
+            return;
+        }
+        let neutral = Strip::default();
+        let (filter, set) = self
+            .strip
+            .get_or_insert_with(|| (StripFilter::new(rate, &neutral), neutral));
+        if *set != wanted {
+            filter.set(&wanted);
+            *set = wanted;
+        }
+        filter.process(stereo);
+    }
+
+    /// Scales `stereo` by its gliding level.
+    fn level(&mut self, gain: f32, stereo: &mut [f32]) {
         let target = self.target();
-        for (frame, sample) in out
-            .as_chunks_mut::<2>()
-            .0
-            .iter_mut()
-            .zip(scratch.as_chunks::<2>().0)
-        {
+        for frame in stereo.as_chunks_mut::<2>().0 {
             self.now += (target - self.now) * self.glide;
             let level = self.now * gain;
-            frame[0] += sample[0] * level;
-            frame[1] += sample[1] * level;
+            frame[0] *= level;
+            frame[1] *= level;
         }
-        read
     }
 
     /// Reads from the deck; a loop goes on into its next round within the same block.

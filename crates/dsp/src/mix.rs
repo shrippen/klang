@@ -19,7 +19,7 @@ use crate::util::glide_frames;
 const CROSSFADE_STEP: f64 = 0.05;
 
 /// Deck EQ corners of a plain crossfade; the EQ is flat there.
-const DEFAULT_BANDS: Bands = Bands {
+pub(crate) const DEFAULT_BANDS: Bands = Bands {
     high_hz: 4000.0,
     mid_hz: 1000.0,
     mid_q: 0.7,
@@ -250,8 +250,19 @@ impl DeckFilter {
 
     /// Moves the filter to `state`. Coefficients change without clicks.
     pub fn set(&mut self, state: &DeckState) {
+        self.aim(state, glide_frames(self.rate));
+    }
+
+    /// Starts at `state`, without a glide.
+    pub fn starting(rate: u32, bands: Bands, state: &DeckState) -> DeckFilter {
+        let mut filter = DeckFilter::new(rate, bands);
+        filter.aim(state, 0);
+        filter
+    }
+
+    /// Moves the filter to `state` over `frames` frames.
+    fn aim(&mut self, state: &DeckState, frames: usize) {
         let (rate, b) = (self.rate, self.bands);
-        let frames = glide_frames(rate);
         let shelf = |kind, hz, db| design(kind, rate, hz, db, Q_BUTTERWORTH);
         self.bass.set(
             shelf(FilterKind::LowShelf, b.bass_hz, state.bass_db),

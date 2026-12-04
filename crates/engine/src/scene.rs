@@ -9,7 +9,7 @@
 //!  c: begin At { source: a, at_s: 90 }        (waits, then begins on the exact frame)
 //! ```
 
-use klang_dsp::Plan;
+use klang_dsp::{Place, Plan, Strip};
 
 use crate::Track;
 
@@ -36,6 +36,10 @@ pub struct Source {
     /// Curves of mix plans this source follows, each from the moment its clock begins: at
     /// most one leading it in and one leading it out, which may overlap.
     pub ramps: Vec<Ramp>,
+    /// Its own effects, before level and place.
+    pub strip: Strip,
+    /// Its own stereo, or a point around the listener.
+    pub place: Place,
 }
 
 /// What a source does at the end of its track.
@@ -93,6 +97,8 @@ impl Source {
             ending: Ending::Once,
             begin: Begin::Now,
             ramps: Vec::new(),
+            strip: Strip::default(),
+            place: Place::Flat,
         }
     }
 }

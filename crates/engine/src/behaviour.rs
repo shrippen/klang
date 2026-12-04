@@ -456,4 +456,5 @@ fn one_track_plays_twice_in_one_scene() {
 }
 
 mod handover;
+mod place;
 mod scale;
