@@ -230,6 +230,8 @@ impl Settings {
         const OWNER_ONLY: u32 = 0o600;
 
         let text = serde_norway::to_string(self).map_err(|e| e.to_string())?;
+        // A link (dotfiles) stays a link: what it points to is written.
+        let path = &std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
@@ -333,13 +335,35 @@ mod tests {
         let dir = file.parent().unwrap().to_path_buf();
         let target = dir.join("dotfiles.yaml");
         std::fs::write(&target, "navidrome: {password: hunter2}").unwrap();
-        let _ = std::os::unix::fs::symlink(&target, &file);
+        std::os::unix::fs::symlink(&target, &file).unwrap();
 
         let moved = Settings::load(&file).unwrap();
         let again = Settings::load(&file).unwrap();
+        let still_link = std::fs::symlink_metadata(&file).unwrap().is_symlink();
+        let target_text = std::fs::read_to_string(&target).unwrap();
         let _ = std::fs::remove_dir_all(dir);
         assert_eq!(moved.navidrome.password, "hunter2");
         assert_eq!(again.navidrome.password, "hunter2");
+        assert!(still_link, "the link became a file");
+        assert!(
+            !target_text.contains("hunter2"),
+            "still in the link's target: {target_text}"
+        );
+    }
+
+    #[test]
+    fn clearing_a_password_in_a_closed_key_store_fails() {
+        let file = file("secret-clear-closed");
+        let mut settings = Settings::default();
+        settings.navidrome.password = "hunter2".into();
+        settings.save(&file).unwrap();
+
+        settings.navidrome.password.clear();
+        secrets::memory::close(true);
+        let cleared = settings.save(&file);
+        secrets::memory::close(false);
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+        assert!(cleared.is_err(), "the old password would come back");
     }
 
     #[test]

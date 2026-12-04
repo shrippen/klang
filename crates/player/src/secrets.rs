@@ -42,14 +42,15 @@ pub(crate) fn read(secret: Secret) -> Result<String, String> {
 }
 
 /// Keeps `value` as `secret`; an empty value removes it.
-/// Removing what is not there, or with the store closed, is no error.
+/// Removing what is not there is no error; a closed store is, or the old secret would
+/// come back on the next load.
 pub(crate) fn keep(secret: Secret, value: &str) -> Result<(), String> {
     let key = secret.name();
-    if value.is_empty() {
-        store::remove(key);
-        return Ok(());
-    }
-    store::write(key, value).map_err(|why| format!("key store: {why}"))
+    let kept = match value.is_empty() {
+        true => store::remove(key),
+        false => store::write(key, value),
+    };
+    kept.map_err(|why| format!("key store: {why}"))
 }
 
 /// The key store this process uses: the system's, or in tests the map in memory.
@@ -74,7 +75,7 @@ mod store {
         }
     }
 
-    pub(super) fn remove(key: &str) {
+    pub(super) fn remove(key: &str) -> Result<(), String> {
         match in_memory() {
             true => memory::remove(key),
             false => system::remove(key),
@@ -103,9 +104,10 @@ mod system {
         entry(key)?.set_password(value).map_err(|e| e.to_string())
     }
 
-    pub(super) fn remove(key: &str) {
-        if let Ok(entry) = entry(key) {
-            let _ = entry.delete_credential();
+    pub(super) fn remove(key: &str) -> Result<(), String> {
+        match entry(key)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(e.to_string()),
         }
     }
 }
@@ -138,7 +140,11 @@ pub(crate) mod memory {
         Ok(())
     }
 
-    pub(super) fn remove(key: &str) {
+    pub(super) fn remove(key: &str) -> Result<(), String> {
+        if CLOSED.with(|c| *c.borrow()) {
+            return Err("locked".into());
+        }
         KEPT.with(|kept| kept.borrow_mut().remove(key));
+        Ok(())
     }
 }
