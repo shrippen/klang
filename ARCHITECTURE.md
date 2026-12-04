@@ -94,8 +94,6 @@ changes the engine's render path and the player's runner together.
 - Points are heard through two speakers only (`engine/src/spatial`: pan and fall-off,
   added straight to the stereo mix); no spatial bus and no audionimbus yet (step 7).
 - Modes cannot set a scene of their own yet: the player has no `scene` call.
-- The app builds the demo library itself and reads the haptic devices through the
-  re-exported haptik crate (`ui/src/core.rs`, `ui/src/views.rs`) (step 2, #6).
 - The settings live twice, in the app and in the player; the app pushes volume, sound and
   mix, not loudness. A new setting needs three places (#1).
 - The servers are checked on two ways: `connect::check` (app), `Library::check` (CLI) (#2).

@@ -3,7 +3,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use klang_player::connect::{Check, Checks, Problem};
-use klang_player::haptik::{Haptik, Status as HaptikStatus};
+use klang_player::{Device, HaptikStatus};
 use klang_player::{Album, Made, Song, Sound, Status};
 use serde_json::{Value, json};
 
@@ -82,12 +82,8 @@ fn haptik(status: &HaptikStatus) -> Value {
 }
 
 /// The devices Intiface lists: [{index, name, now}].
-pub(crate) fn devices(haptik: Option<&Haptik>) -> Value {
-    let Some(haptik) = haptik else {
-        return json!([]);
-    };
-    let devices: Vec<Value> = haptik
-        .devices()
+pub(crate) fn devices(devices: &[Device]) -> Value {
+    let devices: Vec<Value> = devices
         .iter()
         .map(|device| json!({"index": device.index, "name": device.name, "now": device.now}))
         .collect();

@@ -168,7 +168,7 @@ impl Core {
         let player = match self.origin {
             Origin::Servers => Player::open(settings),
             #[cfg(feature = "demo")]
-            Origin::Demo => demo_player(&settings),
+            Origin::Demo => Player::demo(&settings),
         };
         self.player = Some(player.map_err(|e| e.to_string())?);
         Ok(())
@@ -218,7 +218,7 @@ impl Core {
         if self.last_status.elapsed() >= STATUS_EVERY {
             self.last_status = Instant::now();
             let mut status = views::status(&player.status());
-            status["devices"] = views::devices(player.haptik().as_deref());
+            status["devices"] = views::devices(&player.devices());
             updates.push(Update::Status(status.to_string()));
         }
         updates
@@ -508,20 +508,6 @@ fn origin() -> Origin {
         return Origin::Demo;
     }
     Origin::Servers
-}
-
-/// The demo library from the synced world, with its own cache.
-#[cfg(feature = "demo")]
-fn demo_player(settings: &Settings) -> Result<Player, klang_player::Error> {
-    let world = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../demo/world.json");
-    let cache = klang_player::cache_dir().with_file_name("klang-demo");
-    let library = Library::demo(&world, &cache).map_err(klang_player::Error::Library)?;
-    // Test runs play into a silent device: KLANG_DEVICE=alsa:null.
-    let mut settings = settings.clone();
-    settings.output.device = std::env::var("KLANG_DEVICE")
-        .ok()
-        .or(settings.output.device);
-    Player::with_library(settings, library, cache)
 }
 
 #[cfg(test)]
