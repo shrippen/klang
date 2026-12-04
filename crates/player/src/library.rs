@@ -34,7 +34,7 @@ impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Error::Navidrome(why) => write!(f, "Navidrome: {why}"),
-            Error::NotFound => write!(f, "not found"),
+            Error::NotFound => write!(f, "Navidrome: no such item"),
             Error::AudioMuse(why) => write!(f, "AudioMuse-AI: {why}"),
             Error::NoAudioMuse => write!(f, "AudioMuse-AI is not set up"),
             Error::Cache(why) => write!(f, "cache: {why}"),

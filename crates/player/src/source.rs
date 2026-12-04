@@ -166,3 +166,14 @@ impl Source for Servers {
         self.navidrome.download(&song.id, to).map_err(nd)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Navidrome's "no such item" (code 70) stays a not-found, not a server error.
+    #[test]
+    fn navidromes_not_found_is_not_found() {
+        assert_eq!(nd(klang_navidrome::Error::NotFound), Error::NotFound);
+    }
+}
