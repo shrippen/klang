@@ -2,18 +2,22 @@
 //!
 //! `~/.config/klang/settings.yaml` (or `$XDG_CONFIG_HOME/klang/settings.yaml`):
 //! ```yaml
-//! navidrome: { url: http://music.lan:4533, user: me, password: secret }
-//! audiomuse: { url: http://music.lan:8000, token: "" }
+//! navidrome: { url: http://music.lan:4533, user: me }
+//! audiomuse: { url: http://music.lan:8000 }
 //! output: { device: null, layout: surround51, volume: 0.8 }
 //! loudness: track
 //! mix: { mode: smart, crossfade-s: 6, audiomuse: ask }
 //! haptik: { url: ws://127.0.0.1:12345 }
 //! ```
+//! The Navidrome password and the AudioMuse-AI token live in the system's key store
+//! (`secrets.rs`), never in the file. One typed into the file moves there on load.
 
 use std::path::{Path, PathBuf};
 
 use klang_dsp::{DspSettings, Layout};
 use serde::{Deserialize, Serialize};
+
+use crate::secrets::{self, Secret};
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
@@ -33,6 +37,8 @@ pub struct Settings {
 pub struct Navidrome {
     pub url: String,
     pub user: String,
+    /// From the key store; read from the file only to move it there.
+    #[serde(skip_serializing)]
     pub password: String,
 }
 
@@ -41,6 +47,8 @@ pub struct Navidrome {
 #[serde(default)]
 pub struct AudioMuse {
     pub url: String,
+    /// From the key store; read from the file only to move it there.
+    #[serde(skip_serializing)]
     pub token: String,
 }
 
@@ -174,20 +182,38 @@ impl Settings {
         }
     }
 
-    /// The settings file, or the defaults when there is none.
+    /// The settings file, or the defaults when there is none, with the secrets from the
+    /// key store. A secret still in the file moves to the key store, and the file is
+    /// written anew without it.
     pub fn load(path: &Path) -> Result<Settings, String> {
         let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Settings::default()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::from("{}"),
             Err(e) => return Err(format!("{}: {e}", path.display())),
         };
-        serde_norway::from_str(&text).map_err(|e| format!("{}: {}", path.display(), reason(&e)))
+        let mut settings: Settings = serde_norway::from_str(&text)
+            .map_err(|e| format!("{}: {}", path.display(), reason(&e)))?;
+
+        let in_file =
+            !settings.navidrome.password.is_empty() || !settings.audiomuse.token.is_empty();
+        if in_file {
+            settings.save(path)?;
+        }
+        settings.navidrome.password = secrets::read(Secret::NavidromePassword, path);
+        settings.audiomuse.token = secrets::read(Secret::AudioMuseToken, path);
+        Ok(settings)
     }
 
-    /// Writes the file readable by its owner only: it holds the Navidrome password.
-    /// Goes through a temp file next to it, so a crash leaves the old file whole and an
-    /// existing file with wider rights ends up 0600 too.
+    /// Keeps the secrets in the key store and writes the rest to the file, readable by
+    /// its owner only. Goes through a temp file next to it, so a crash leaves the old
+    /// file whole and an existing file with wider rights ends up 0600 too.
     pub fn save(&self, path: &Path) -> Result<(), String> {
+        secrets::keep(Secret::NavidromePassword, path, &self.navidrome.password)?;
+        secrets::keep(Secret::AudioMuseToken, path, &self.audiomuse.token)?;
+        self.write(path)
+    }
+
+    fn write(&self, path: &Path) -> Result<(), String> {
         use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         const OWNER_ONLY: u32 = 0o600;
 
@@ -215,6 +241,63 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A settings file of its own for a test.
+    fn file(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("klang-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir.join("settings.yaml")
+    }
+
+    #[test]
+    fn the_password_is_kept_but_never_written_to_the_file() {
+        let file = file("secret-save");
+        let mut settings = Settings::default();
+        settings.navidrome.password = "hunter2".into();
+        settings.audiomuse.token = "t0ken".into();
+        settings.save(&file).unwrap();
+
+        let text = std::fs::read_to_string(&file).unwrap();
+        let loaded = Settings::load(&file).unwrap();
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+        assert!(
+            !text.contains("hunter2") && !text.contains("t0ken"),
+            "{text}"
+        );
+        assert_eq!(loaded.navidrome.password, "hunter2");
+        assert_eq!(loaded.audiomuse.token, "t0ken");
+    }
+
+    #[test]
+    fn a_password_in_the_file_moves_to_the_key_store() {
+        let file = file("secret-move");
+        std::fs::write(
+            &file,
+            "navidrome: {url: http://x, user: me, password: hunter2}",
+        )
+        .unwrap();
+
+        let loaded = Settings::load(&file).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+        assert_eq!(loaded.navidrome.password, "hunter2");
+        assert!(!text.contains("hunter2"), "still in the file: {text}");
+        assert!(text.contains("http://x"), "the rest was lost: {text}");
+    }
+
+    #[test]
+    fn a_password_cleared_is_gone_from_the_key_store() {
+        let file = file("secret-clear");
+        let mut settings = Settings::default();
+        settings.navidrome.password = "hunter2".into();
+        settings.save(&file).unwrap();
+        settings.navidrome.password.clear();
+        settings.save(&file).unwrap();
+
+        let loaded = Settings::load(&file).unwrap();
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+        assert_eq!(loaded.navidrome.password, "");
+    }
 
     #[test]
     fn an_empty_file_is_the_defaults() {

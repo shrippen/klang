@@ -408,23 +408,19 @@ impl Core {
         json!(ids).to_string()
     }
 
+    /// The settings for the settings page, secrets included: they never go to the file,
+    /// so they are not in the settings' own JSON.
     pub(crate) fn settings_json(&self) -> String {
-        serde_json::to_value(&self.settings)
-            .unwrap_or(Value::Null)
-            .to_string()
+        let mut tree = serde_json::to_value(&self.settings).unwrap_or(Value::Null);
+        tree["navidrome"]["password"] = json!(self.settings.navidrome.password);
+        tree["audiomuse"]["token"] = json!(self.settings.audiomuse.token);
+        tree.to_string()
     }
 
     /// Sets one value by its path ("output.volume"); `value` is JSON ("0.5", "\"smart\"").
     /// Sound and mix apply at once; servers, device and layout on the next start.
     pub(crate) fn set_setting(&mut self, key: &str, value: &str) -> Result<(), String> {
-        let value: Value = serde_json::from_str(value).map_err(|e| format!("{key}: {e}"))?;
-        let mut tree = serde_json::to_value(&self.settings).map_err(|e| e.to_string())?;
-        let pointer = format!("/{}", key.replace('.', "/"));
-        let slot = tree
-            .pointer_mut(&pointer)
-            .ok_or_else(|| format!("no setting {key}"))?;
-        *slot = value;
-        self.settings = serde_json::from_value(tree).map_err(|e| format!("{key}: {e}"))?;
+        self.settings = apply(&self.settings, key, value)?;
 
         let settings = self.settings.clone();
         self.with_player(|player| {
@@ -441,6 +437,40 @@ impl Core {
             Origin::Demo => Ok(()),
         }
     }
+}
+
+/// The setting path of the Navidrome password and of the AudioMuse-AI token.
+const PASSWORD: &str = "navidrome.password";
+const TOKEN: &str = "audiomuse.token";
+
+/// `settings` with the value at `key` ("output.volume") set to `value` (JSON). The secrets
+/// are not in the settings' JSON (they never go to the file): they are set by name, and
+/// every other change keeps them.
+fn apply(settings: &Settings, key: &str, value: &str) -> Result<Settings, String> {
+    let value: Value = serde_json::from_str(value).map_err(|e| format!("{key}: {e}"))?;
+    let mut changed = settings.clone();
+    let text = || {
+        value
+            .as_str()
+            .map(str::to_string)
+            .ok_or_else(|| format!("{key}: not text"))
+    };
+    match key {
+        PASSWORD => changed.navidrome.password = text()?,
+        TOKEN => changed.audiomuse.token = text()?,
+        _ => {
+            let mut tree = serde_json::to_value(settings).map_err(|e| e.to_string())?;
+            let pointer = format!("/{}", key.replace('.', "/"));
+            let slot = tree
+                .pointer_mut(&pointer)
+                .ok_or_else(|| format!("no setting {key}"))?;
+            *slot = value;
+            changed = serde_json::from_value(tree).map_err(|e| format!("{key}: {e}"))?;
+            changed.navidrome.password = settings.navidrome.password.clone();
+            changed.audiomuse.token = settings.audiomuse.token.clone();
+        }
+    }
+    Ok(changed)
 }
 
 /// An album from the library by its id, whatever its place in any list.
@@ -567,6 +597,25 @@ fn strip(value: &Value) -> Strip {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_setting_changed_keeps_the_secrets() {
+        let mut settings = Settings::default();
+        settings.navidrome.password = "hunter2".into();
+        settings.audiomuse.token = "t0ken".into();
+        let changed = apply(&settings, "output.volume", "0.5").unwrap();
+        assert_eq!(changed.output.volume, 0.5);
+        assert_eq!(changed.navidrome.password, "hunter2");
+        assert_eq!(changed.audiomuse.token, "t0ken");
+    }
+
+    #[test]
+    fn the_password_is_set_like_any_setting() {
+        let changed = apply(&Settings::default(), "navidrome.password", "\"hunter2\"").unwrap();
+        assert_eq!(changed.navidrome.password, "hunter2");
+        let changed = apply(&changed, "audiomuse.token", "\"t0ken\"").unwrap();
+        assert_eq!(changed.audiomuse.token, "t0ken");
+    }
 
     #[test]
     fn a_part_left_bare_is_a_looping_flat_voice_at_full_level() {

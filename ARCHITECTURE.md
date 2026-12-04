@@ -20,7 +20,7 @@ and one engine.
 | `crates/audiomuse` | AudioMuse-AI client: similar songs, text search, paths, scores, server mix plans. |
 | `crates/smartmix` | Plans a beat-matched transition from the analysed ends of two tracks. Pure. |
 | `crates/haptik` | Drives buttplug.io devices through Intiface Central, following the levels. |
-| `crates/player` | Decides what is heard: settings, library, what comes next, the transition, scrobbles, haptics. The only crate that knows servers and engine together. |
+| `crates/player` | Decides what is heard: settings, library, what comes next, the transition, scrobbles, haptics. The only crate that knows servers and engine together. Passwords and tokens only in the system's key store, through `secrets.rs`. |
 | `crates/ui/src` | `KlangApp`: the player as one object for QML (commands in, JSON properties out). |
 | `crates/ui/qml` | The shell: window, drawer, `ModePage`, settings page. Uses Kante as it is. |
 | `crates/ui/qml/modes`, `shaders` | One page per mode and its shaders. A mode may leave Kante (`agent.md`). |

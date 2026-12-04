@@ -25,6 +25,8 @@ or `wget` and Clang) and links its `libphonon.so`. `cargo run`, `cargo test` and
 ```sh
 cargo run -p klang -- settings          # writes ~/.config/klang/settings.yaml
 $EDITOR ~/.config/klang/settings.yaml   # Navidrome, AudioMuse-AI, output, haptics
+# The password and the token go to the system's key store, not the file: set them on the
+# settings page, or type them into the file once (password: …) and klang moves them there.
 cargo run -p klang -- check
 cargo run -p klang -- play "artist or title"
 cargo run -p klang -- describe "slow piano at night"

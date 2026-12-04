@@ -22,6 +22,7 @@ mod mixer;
 pub mod offline;
 mod pool;
 mod runner;
+mod secrets;
 mod settings;
 mod source;
 
