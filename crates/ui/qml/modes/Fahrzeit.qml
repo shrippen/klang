@@ -47,6 +47,9 @@ ModePage {
     readonly property real tailMin: 45
     // Where in a song the arc is read: about half an average song after its start.
     readonly property real midGuess: 180
+    // A last song that is not cut is stopped this long before its end: after the list the
+    // player mixes into songs of its own, and none of them should be heard.
+    readonly property real endMargin: 8
     readonly property real moodMid: 0.5
     readonly property real moodWeight: 0.25
     readonly property int tickMs: 500
@@ -72,6 +75,9 @@ ModePage {
     readonly property real total: minutes * 60
     readonly property var arc: arcs[arcIndex]
     readonly property int playingAt: plan.findIndex(function (p) { return p.song.id === songId })
+    // Where the drive stops: the minute, or shortly before the last song ends by itself.
+    readonly property real stopAt: plan.length === 0 ? total
+        : cutLast ? total : Math.min(total, plan[plan.length - 1].at + plan[plan.length - 1].len - endMargin)
     readonly property bool cutLast: plan.length > 0 && plan[plan.length - 1].cut
     // Seconds into the journey: the playing song's place plus its position, else the clock.
     readonly property real elapsed: !running ? 0
@@ -129,7 +135,7 @@ ModePage {
         app.stop()
     }
 
-    // Time is up, or the plan ran out and the player went on to songs of its own.
+    // Time is up, the last song is nearly over, or the player went on to a song of its own.
     function watch() {
         clock = Date.now() / 1000
         if (!running) {
@@ -140,7 +146,7 @@ ModePage {
             started = true
         }
         var strayed = started && songId !== "" && playingAt < 0
-        if (elapsed >= total || strayed) {
+        if (elapsed >= stopAt || strayed) {
             halt()
         }
     }
@@ -225,7 +231,8 @@ ModePage {
                 text: page.plan.length + page.t(" Lieder · ", " songs · ")
                     + (page.cutLast ? page.t("das letzte wird nach der Zeit abgebrochen, nicht ausgeblendet",
                                              "the last one is cut when the time is up, not faded")
-                                    : page.t("das letzte endet von selbst", "the last one ends by itself"))
+                                    : page.t("das letzte wird " + page.endMargin + " s vor seinem Ende angehalten, ohne Ausblenden, damit kein fremdes Lied einsetzt",
+                                                 "the last one is stopped " + page.endMargin + " s before its end, without a fade, so that no other song starts"))
             }
         }
 
