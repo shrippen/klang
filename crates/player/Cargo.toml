@@ -28,9 +28,6 @@ keyring = { version = "3.6", features = ["sync-secret-service", "crypto-rust"] }
 [features]
 # The made-up library for screenshots. Never in a package.
 demo = []
-# The key store as a map in memory, for the tests of crates that use the player: they
-# never reach the person's key store. Only as a dev-dependency.
-memory-secrets = []
 
 # The real player on the demo library, driven like the modes drive it.
 [[test]]

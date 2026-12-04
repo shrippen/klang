@@ -640,7 +640,9 @@ mod tests {
         assert_eq!(place(&json!({})["place"]), Place::Flat);
     }
 
+    /// A folder of its own for a test's settings; its secrets stay in memory.
     fn temp_dir(name: &str) -> PathBuf {
+        klang_player::keep_secrets_in_memory();
         let dir = std::env::temp_dir().join(format!("klang-core-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();

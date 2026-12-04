@@ -318,9 +318,9 @@ mod tests {
         settings.navidrome.password = "hunter2".into();
         settings.save(&file).unwrap();
 
-        secrets::store::close(true);
+        secrets::memory::close(true);
         let why = Settings::load(&file).unwrap_err();
-        secrets::store::close(false);
+        secrets::memory::close(false);
         let loaded = Settings::load(&file).unwrap();
         let _ = std::fs::remove_dir_all(file.parent().unwrap());
         assert!(why.contains("key store"), "{why}");

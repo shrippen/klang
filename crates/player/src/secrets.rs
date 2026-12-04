@@ -5,14 +5,20 @@
 //! ```text
 //!  Settings::load/save ─▶ secrets::read/keep(Secret, file) ─▶ key store (Secret Service)
 //! ```
-//! In tests (this crate's, and with the feature `memory-secrets` those of the app) the key
-//! store is a map in memory: they never reach the person's.
+//! In this crate's tests, and after `keep_secrets_in_memory` (which only tests of other
+//! crates call), the key store is a map in memory: tests never reach the person's.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-// With the store in memory the key store's crate stays linked but unnamed.
-#[cfg(any(test, feature = "memory-secrets"))]
-use keyring as _;
+/// Set by a test of another crate: secrets go to a map in memory from then on.
+static IN_MEMORY: AtomicBool = AtomicBool::new(false);
+
+/// For tests of crates that use the player (the app's): from now on this process keeps
+/// secrets in memory, never in the person's key store. No program calls it.
+pub fn keep_secrets_in_memory() {
+    IN_MEMORY.store(true, Ordering::Relaxed);
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Secret {
@@ -62,9 +68,38 @@ pub(crate) fn keep(secret: Secret, file: &Path, value: &str) -> Result<(), Strin
     store::write(&key, value).map_err(|why| format!("key store: {why}"))
 }
 
-/// The system's key store.
-#[cfg(not(any(test, feature = "memory-secrets")))]
+/// The key store this process uses: the system's, or in tests the map in memory.
 mod store {
+    use super::{IN_MEMORY, Ordering, memory, system};
+
+    fn in_memory() -> bool {
+        cfg!(test) || IN_MEMORY.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn read(key: &str) -> Result<String, String> {
+        match in_memory() {
+            true => memory::read(key),
+            false => system::read(key),
+        }
+    }
+
+    pub(super) fn write(key: &str, value: &str) -> Result<(), String> {
+        match in_memory() {
+            true => memory::write(key, value),
+            false => system::write(key, value),
+        }
+    }
+
+    pub(super) fn remove(key: &str) {
+        match in_memory() {
+            true => memory::remove(key),
+            false => system::remove(key),
+        }
+    }
+}
+
+/// The system's key store.
+mod system {
     /// The service every klang secret is filed under.
     const SERVICE: &str = "klang";
 
@@ -127,9 +162,8 @@ mod tests {
     }
 }
 
-/// A map in memory, per test thread, standing in for the key store.
-#[cfg(any(test, feature = "memory-secrets"))]
-pub(crate) mod store {
+/// A map in memory, per thread, standing in for the key store in tests.
+pub(crate) mod memory {
     use std::cell::RefCell;
     use std::collections::HashMap;
 
