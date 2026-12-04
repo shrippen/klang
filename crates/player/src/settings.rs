@@ -204,15 +204,15 @@ impl Settings {
             if value.is_empty() {
                 continue;
             }
-            secrets::keep(secret, path, value)?;
+            secrets::keep(secret, value)?;
             moved = true;
         }
         if moved {
             settings.write(path)?;
         }
 
-        settings.navidrome.password = secrets::read(Secret::NavidromePassword, path)?;
-        settings.audiomuse.token = secrets::read(Secret::AudioMuseToken, path)?;
+        settings.navidrome.password = secrets::read(Secret::NavidromePassword)?;
+        settings.audiomuse.token = secrets::read(Secret::AudioMuseToken)?;
         Ok(settings)
     }
 
@@ -220,8 +220,8 @@ impl Settings {
     /// its owner only. Goes through a temp file next to it, so a crash leaves the old
     /// file whole and an existing file with wider rights ends up 0600 too.
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        secrets::keep(Secret::NavidromePassword, path, &self.navidrome.password)?;
-        secrets::keep(Secret::AudioMuseToken, path, &self.audiomuse.token)?;
+        secrets::keep(Secret::NavidromePassword, &self.navidrome.password)?;
+        secrets::keep(Secret::AudioMuseToken, &self.audiomuse.token)?;
         self.write(path)
     }
 
@@ -325,6 +325,21 @@ mod tests {
         let _ = std::fs::remove_dir_all(file.parent().unwrap());
         assert!(why.contains("key store"), "{why}");
         assert_eq!(loaded.navidrome.password, "hunter2");
+    }
+
+    #[test]
+    fn a_settings_file_that_is_a_link_keeps_its_password() {
+        let file = file("secret-linked");
+        let dir = file.parent().unwrap().to_path_buf();
+        let target = dir.join("dotfiles.yaml");
+        std::fs::write(&target, "navidrome: {password: hunter2}").unwrap();
+        let _ = std::os::unix::fs::symlink(&target, &file);
+
+        let moved = Settings::load(&file).unwrap();
+        let again = Settings::load(&file).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(moved.navidrome.password, "hunter2");
+        assert_eq!(again.navidrome.password, "hunter2");
     }
 
     #[test]

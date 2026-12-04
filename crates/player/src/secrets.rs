@@ -1,14 +1,13 @@
 //! The one seam to the system's key store: passwords and tokens live there, never in a
-//! file. Each secret is filed under the settings file it belongs to, so a second settings
-//! file (a test's, say) never touches the first one's secrets.
+//! file. Each secret has one fixed key: whatever path or link reaches the settings file,
+//! and however it is written, the secret is found.
 //!
 //! ```text
-//!  Settings::load/save ─▶ secrets::read/keep(Secret, file) ─▶ key store (Secret Service)
+//!  Settings::load/save ─▶ secrets::read/keep(Secret) ─▶ key store (Secret Service)
 //! ```
 //! In this crate's tests, and after `keep_secrets_in_memory` (which only tests of other
 //! crates call), the key store is a map in memory: tests never reach the person's.
 
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Set by a test of another crate: secrets go to a map in memory from then on.
@@ -35,37 +34,22 @@ impl Secret {
     }
 }
 
-/// The key under which `secret` of the settings in `file` is kept: by the file's real
-/// path, so a link to it or a relative path finds the same secret. Before the file
-/// exists its folder is resolved and the name kept: the same key once it is written.
-fn key(secret: Secret, file: &Path) -> String {
-    let in_folder = || {
-        let dir = std::fs::canonicalize(file.parent()?).ok()?;
-        Some(dir.join(file.file_name()?))
-    };
-    let file = std::fs::canonicalize(file)
-        .ok()
-        .or_else(in_folder)
-        .unwrap_or_else(|| file.to_path_buf());
-    format!("{} {}", secret.name(), file.display())
-}
-
-/// `secret` of the settings in `file`; empty when none is kept. An error when the store
+/// `secret`; empty when none is kept. An error when the store
 /// cannot be read (none running, locked): an empty secret then would be wrong, and the
 /// next save would remove the kept one.
-pub(crate) fn read(secret: Secret, file: &Path) -> Result<String, String> {
-    store::read(&key(secret, file)).map_err(|why| format!("key store: {why}"))
+pub(crate) fn read(secret: Secret) -> Result<String, String> {
+    store::read(secret.name()).map_err(|why| format!("key store: {why}"))
 }
 
-/// Keeps `value` as `secret` of the settings in `file`; an empty value removes it.
+/// Keeps `value` as `secret`; an empty value removes it.
 /// Removing what is not there, or with the store closed, is no error.
-pub(crate) fn keep(secret: Secret, file: &Path, value: &str) -> Result<(), String> {
-    let key = key(secret, file);
+pub(crate) fn keep(secret: Secret, value: &str) -> Result<(), String> {
+    let key = secret.name();
     if value.is_empty() {
-        store::remove(&key);
+        store::remove(key);
         return Ok(());
     }
-    store::write(&key, value).map_err(|why| format!("key store: {why}"))
+    store::write(key, value).map_err(|why| format!("key store: {why}"))
 }
 
 /// The key store this process uses: the system's, or in tests the map in memory.
@@ -123,42 +107,6 @@ mod system {
         if let Ok(entry) = entry(key) {
             let _ = entry.delete_credential();
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_link_to_the_file_finds_the_same_secret() {
-        let dir = std::env::temp_dir().join(format!("klang-secret-link-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("settings.yaml");
-        let link = dir.join("link.yaml");
-        std::fs::write(&file, "{}").unwrap();
-        let _ = std::os::unix::fs::symlink(&file, &link);
-
-        keep(Secret::NavidromePassword, &file, "hunter2").unwrap();
-        let found = read(Secret::NavidromePassword, &link).unwrap();
-        let _ = std::fs::remove_dir_all(dir);
-        assert_eq!(found, "hunter2");
-    }
-
-    #[test]
-    fn a_secret_kept_before_the_file_exists_is_found_after() {
-        let base = std::env::temp_dir().join(format!("klang-secret-new-{}", std::process::id()));
-        let real = base.join("real");
-        let linked = base.join("linked");
-        std::fs::create_dir_all(&real).unwrap();
-        let _ = std::os::unix::fs::symlink(&real, &linked);
-        let file = linked.join("settings.yaml");
-
-        keep(Secret::NavidromePassword, &file, "hunter2").unwrap();
-        std::fs::write(&file, "{}").unwrap();
-        let found = read(Secret::NavidromePassword, &file).unwrap();
-        let _ = std::fs::remove_dir_all(base);
-        assert_eq!(found, "hunter2");
     }
 }
 
