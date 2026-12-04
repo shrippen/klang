@@ -271,7 +271,7 @@ impl Runner {
             return;
         };
         *status = Status {
-            song: self.core.playing(),
+            song: self.core.playing(engine.playing.as_deref()),
             next: self.core.next(),
             position_s: engine.position_s,
             length_s: engine.length_s,
