@@ -272,3 +272,20 @@ fn on_headphones_a_flat_source_is_as_on_speakers() {
 
     assert_eq!(speakers, headphones);
 }
+
+#[test]
+fn the_status_says_how_points_are_heard() {
+    let mut config = Config {
+        volume: 1.0,
+        ..Config::default()
+    };
+    config.dsp.hearing = klang_dsp::Hearing::Headphones;
+    let heard = |rate| {
+        let engine = Engine::offline(config.clone(), rate);
+        render(&engine, 0.05);
+        engine.status().hearing
+    };
+    assert_eq!(heard(48_000), klang_dsp::Hearing::Headphones);
+    // Steam Audio has no HRTF at 96 kHz: speakers, and the status says so.
+    assert_eq!(heard(96_000), klang_dsp::Hearing::Speakers);
+}

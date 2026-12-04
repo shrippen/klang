@@ -82,11 +82,12 @@ impl Spatial {
     /// Adds `stereo`, heard from `place`, to the stereo `out` and the bus.
     pub(crate) fn place(&mut self, spot: &mut Spot, place: Place, stereo: &[f32], out: &mut [f32]) {
         spot.panner.set(place, self.hearing());
-        spot.panner
-            .add(stereo, out, &mut self.bus[self.at * CHANNELS..]);
+        // Asked before adding: the block a glide off the bus ends in still wrote to it.
         if spot.panner.on_bus() {
             self.ringing = TAIL_BLOCKS;
         }
+        spot.panner
+            .add(stereo, out, &mut self.bus[self.at * CHANNELS..]);
     }
 
     /// Adds what the ears hear of the block's bus to the stereo `mix`, and empties the bus.
@@ -125,6 +126,32 @@ mod tests {
             let left = rest.iter().fold(0.0f32, |peak, x| peak.max(x.abs()));
             assert!(left < 1e-6, "at {rate} Hz a tail of {left} was left");
         }
+    }
+
+    #[test]
+    fn a_point_gliding_off_the_bus_is_decoded_to_its_end() {
+        let rate = 48_000;
+        let mut spatial = Spatial::new(rate, Hearing::Headphones);
+        let ahead = Place::At(klang_dsp::Position {
+            x: 0.0,
+            y: 1.0,
+            z: 0.0,
+        });
+        let mut spot = spatial.spot(rate, ahead);
+        let stereo = vec![0.3; 2 * BLOCK];
+        let mut out = vec![0.0; 2 * BLOCK];
+        let mut mix = vec![0.0; 2 * BLOCK];
+        for block in 0..8 {
+            let place = if block < 2 { ahead } else { Place::Flat };
+            spatial.place(&mut spot, place, &stereo, &mut out);
+            spatial.finish(&mut mix);
+        }
+
+        let mut rest = vec![0.0; 2 * BLOCK];
+        let binaural = spatial.binaural.as_mut().expect("Steam Audio decodes");
+        binaural.decode(&spatial.bus, &mut rest);
+        let left = rest.iter().fold(0.0f32, |peak, x| peak.max(x.abs()));
+        assert!(left < 1e-6, "a tail of {left} was left");
     }
 
     #[test]

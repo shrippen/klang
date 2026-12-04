@@ -283,6 +283,7 @@ impl Mixer {
         status.mixing = self.stage.mixing();
         status.rate = self.opener.rate;
         status.layout = self.layout;
+        status.hearing = self.stage.hearing();
     }
 
     fn emit(&self, event: Event) {

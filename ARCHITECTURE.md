@@ -91,6 +91,9 @@ changes the engine's render path and the player's runner together.
   (`engine/src/mix.rs`); no caller uses them any more, only the engine's own tests.
 - Opening a deck (a source begins, a loop's next round, a virtual source heard again)
   allocates its ring on the render thread; offline, decks decode inside the mixer core.
+- On headphones Steam Audio's decoder runs in the mixer core once per block; that it
+  allocates and locks nothing there is shown for the Rust side only, not inside its C
+  library (`engine/src/spatial/binaural.rs`).
 - The settings live twice, in the app and in the player; the app pushes volume, sound and
   mix, not loudness. A new setting needs three places (#1).
 - The servers are checked on two ways: `connect::check` (app), `Library::check` (CLI) (#2).

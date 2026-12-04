@@ -57,6 +57,11 @@ impl Stage {
         self.spatial.hear(hearing);
     }
 
+    /// How points are heard now.
+    pub(crate) fn hearing(&self) -> Hearing {
+        self.spatial.hearing()
+    }
+
     /// The block is mixed: what the ears hear of the points on the bus joins `mix`.
     pub(crate) fn finish(&mut self, mix: &mut [f32]) {
         self.in_block = 0;
