@@ -5,11 +5,11 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use klang_dsp::Plan;
-use klang_engine::{Begin, Ending, Event as EngineEvent, Scene, Side, Transition};
+use klang_engine::{Begin, Ending, Event as EngineEvent, Scene, Side};
 use klang_navidrome::{Scrobble, Song};
 
 use super::{Core, Effect, Input, Tuning};
-use crate::mixer::Made;
+use crate::mixer::{Made, Transition};
 use crate::settings::Loudness;
 use crate::{Event, Part, Start, Voice};
 

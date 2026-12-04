@@ -17,11 +17,11 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use klang_dsp::Plan;
-use klang_engine::{Ending, Event as EngineEvent, Ramp, Scene, Side, Source, Track, Transition};
+use klang_engine::{Ending, Event as EngineEvent, Ramp, Scene, Side, Source, Track};
 use klang_navidrome::{Scrobble, Song};
 
 use crate::fetches::Fetches;
-use crate::mixer::Made;
+use crate::mixer::{Made, Transition};
 use crate::settings::Loudness;
 use crate::{Event, Part, Start};
 
@@ -29,7 +29,7 @@ mod engine;
 mod next;
 mod parts;
 
-use next::{follow, settle, waiting};
+use next::{settle, waiting};
 
 /// A plan must start at least this far ahead of the lead's position to be taken.
 const PLAN_MARGIN_S: f64 = 2.0;
@@ -560,9 +560,7 @@ impl Core {
         let voices = self.parts_sound();
         self.how = match (&next.transition, voices) {
             (_, false) => Start::Cut,
-            (Transition::Crossfade(seconds) | Transition::Now(seconds), true) => {
-                Start::Fade(*seconds)
-            }
+            (Transition::Crossfade(seconds), true) => Start::Fade(*seconds),
             (Transition::Plan(plan), true) => Start::Fade(plan.length),
             (Transition::Gapless, true) => Start::Fade(GAPLESS_FADE_S),
         };
@@ -580,7 +578,7 @@ impl Core {
         let position = self.heard.get(&lead.id).copied().unwrap_or(0.0);
         settle(next, position, self.tuning.crossfade_s);
         let (lead_id, next_id) = (lead.id.clone(), next.id.clone());
-        let (begin, plan, start_s) = follow(&lead_id, &next.transition);
+        let (begin, plan, start_s) = next.transition.follow(&lead_id);
         let (song, path) = (next.song.clone(), next.path.clone());
         let mut source = self.source(&next_id, &song, &path);
         source.begin = begin;
