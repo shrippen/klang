@@ -42,7 +42,8 @@ Kirigami.ApplicationWindow {
         { id: "dieeine", file: "DieEine", de: "Die Eine", en: "The one" },
         { id: "bruecke", file: "Bruecke", de: "Brücke", en: "Bridge" },
         { id: "klangkarte", file: "Klangkarte", de: "Klangkarte", en: "Sound map" },
-        { id: "lauschen", file: "Lauschen", de: "Lauschen", en: "Listening in" }
+        { id: "lauschen", file: "Lauschen", de: "Lauschen", en: "Listening in" },
+        { id: "treppenhaus", file: "Treppenhaus", de: "Treppenhaus", en: "Stairwell" }
     ]
 
     Settings {
