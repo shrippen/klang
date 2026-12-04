@@ -223,7 +223,11 @@ impl Player {
         let (commands, command_rx) = crossbeam_channel::unbounded();
         let (event_tx, events) = crossbeam_channel::unbounded();
         let (level_tx, levels) = crossbeam_channel::bounded(LEVELS_KEPT);
-        let status = Arc::new(Mutex::new(Status::default()));
+        // Known before the first tick, so no mode reads a wrong "not binaural".
+        let status = Arc::new(Mutex::new(Status {
+            binaural: engine.status().binaural,
+            ..Status::default()
+        }));
         let settings = Arc::new(Mutex::new(settings));
 
         let wires = runner::Wires {
