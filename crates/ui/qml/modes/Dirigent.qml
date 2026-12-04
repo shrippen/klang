@@ -177,8 +177,8 @@ ModePage {
         }
         var next = levels.slice()
         next[index] = clamp(level, 0, 1)
+        // The send timer passes it on; sending on every pointer event would restart the glide.
         levels = next
-        send()
     }
 
     function choose(step) {
