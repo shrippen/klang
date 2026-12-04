@@ -60,14 +60,13 @@ ModePage {
     readonly property string act: window ? window.arg("--act", "") : ""
 
     // The rooms, oldest first: {year, side, albumId, name, artist, hours, song, why, state}.
-    // state: "wait" until the album is loaded, then "ok" or "gone" (album not in the library).
+    // state: "wait" until the album is loaded, then "ok", "gone" (album not in the library)
+    // or "failed" (it could not be loaded: a server away, a timeout).
     property var rooms: []
-    property bool historyDone: false
     property bool historyFailed: false
     property string waitFor: ""
     property bool seen: false
     property int loading: -1
-    property bool started: false
     property real at: today
     readonly property int oldest: rooms.length > 0 ? rooms[0].year : today
     readonly property int today: Math.max(new Date().getFullYear(), rooms.length > 0 ? rooms[rooms.length - 1].year : 0)
@@ -190,7 +189,6 @@ ModePage {
 
     function loaded(what) {
         if (what === "history") {
-            historyDone = true
             historyFailed = app.failed === what
             waitFor = ""
             if (historyFailed) {
@@ -201,9 +199,11 @@ ModePage {
             loadFrom(0)
             return
         }
-        var album = app.failed === what ? null : albumOf(rooms[loading].albumId)
+        var failed = app.failed === what
+        var album = failed ? null : albumOf(rooms[loading].albumId)
         var found = album ? pickSong(album) : null
-        setRoom(loading, found ? { song: found.song, why: found.why, state: "ok" } : { state: "gone" })
+        var missing = failed ? "failed" : "gone"
+        setRoom(loading, found ? { song: found.song, why: found.why, state: "ok" } : { state: missing })
         loadFrom(loading + 1)
     }
 
@@ -274,6 +274,9 @@ ModePage {
         readonly property string words: info.state === "gone"
             ? host.t(info.year + ": " + info.name + " liegt nicht mehr in der Bibliothek",
                      info.year + ": " + info.name + " is no longer in the library")
+            : info.state === "failed"
+            ? host.t(info.year + ": " + info.name + " ließ sich nicht laden",
+                     info.year + ": " + info.name + " could not be loaded")
             : info.state === "ok" && !host.voiced[info.year]
                 ? host.t(info.year + ": " + info.name + " (" + info.artist + "), stumm: sein Stück klingt im nächsten Raum desselben Albums",
                          info.year + ": " + info.name + " (" + info.artist + "), silent: its song sounds in the nearest room of the same album")
@@ -483,8 +486,11 @@ ModePage {
                              "Sounding: “" + page.nearest.song.title + "”, " + page.nearest.why + ".")
                 : page.nearest.state === "gone"
                     ? page.t("Dieses Album liegt nicht mehr in der Bibliothek.", "This album is no longer in the library.")
+                : page.nearest.state === "failed"
+                    ? page.t("Dieses Album ließ sich nicht laden: " + page.app.trouble, "This album could not be loaded: " + page.app.trouble)
                     : page.t("Lädt …", "Loading …")
-            color: page.nearest && page.nearest.state === "gone" ? KanteStyle.warningColor : KanteStyle.textColor
+            color: page.nearest && (page.nearest.state === "gone" || page.nearest.state === "failed")
+                ? KanteStyle.warningColor : KanteStyle.textColor
             elide: Text.ElideRight
         }
         RowLayout {
