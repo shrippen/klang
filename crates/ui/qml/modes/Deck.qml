@@ -78,6 +78,9 @@ ModePage {
     property var history: []
     property int historyAt: 0
     property bool greeted: false
+    // The catalog load is under way; and what it said when it failed.
+    property bool catalogWait: true
+    property string catalogTrouble: ""
 
     function pad(text, width) {
         var s = String(text)
@@ -89,12 +92,25 @@ ModePage {
         return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2)
     }
 
-    function say(kind, text, nr) { lines.append({ kind: kind, text: text, nr: nr || 0 }) }
+    function say(kind, text, songId) { lines.append({ kind: kind, text: text, songId: songId || "" }) }
     function fail(de, en) { say("err", t(de, en)) }
 
     function museMissing() {
         fail("AudioMuse-AI fehlt: ohne Analyse gibt es keine Suche nach Klang und keine Pfade.",
              "AudioMuse-AI is missing: without analysis there is no search by sound and no paths.")
+    }
+
+    // Why the catalog is empty: the load's own failure first, AudioMuse-AI only if it is missing.
+    function catalogMissing() {
+        if (catalogTrouble !== "") {
+            say("err", catalogTrouble)
+            return
+        }
+        if (!app.muse) {
+            museMissing()
+            return
+        }
+        fail("Der Katalog ist leer.", "The catalog is empty.")
     }
 
     // One numbered line: Nr, title, artist, bpm, energy, valence (a dash where unanalysed).
@@ -111,7 +127,7 @@ ModePage {
         if (list.length > 0) {
             results = list
         }
-        list.forEach(function (song, i) { say("row", row(song, i), i + 1) })
+        list.forEach(function (song, i) { say("row", row(song, i), song.id) })
         if (list.length === 0) {
             say("dim", t("nichts gefunden", "nothing found"))
         }
@@ -183,7 +199,7 @@ ModePage {
                 say("dim", t("Katalog lädt noch …", "The catalog is still loading …"))
                 return
             }
-            museMissing()
+            catalogMissing()
             return
         }
         show(songs.slice(0, listCount))
@@ -209,6 +225,12 @@ ModePage {
         show(found)
     }
 
+    function playSong(id) {
+        var picked = known[id]
+        app.play(id)
+        say("dim", "▶ " + (picked ? picked.title + " · " + picked.artist : id))
+    }
+
     function cmdPlay(text) {
         if (text === "") {
             fail("play <nr|text>", "play <no|text>")
@@ -220,18 +242,17 @@ ModePage {
                  "No song \"" + text + "\". Use search to find one.")
             return
         }
-        app.play(song.id)
-        say("dim", "▶ " + song.title + " · " + song.artist)
+        playSong(song.id)
     }
 
     // The catalog neighbours of the song playing, by valence, energy and tempo.
     function cmdLike() {
-        var now = song ? known[song.id] : null
-        if (!now) {
+        if (!song) {
             fail("Nichts läuft.", "Nothing is playing.")
             return
         }
-        if (now.energy === undefined) {
+        var now = known[song.id]
+        if (!now || now.energy === undefined) {
             fail("Das Lied ist nicht im Katalog analysiert: keine Nachbarn.",
                  "That song is not analysed in the catalog: no neighbours.")
             return
@@ -402,6 +423,15 @@ ModePage {
         }
     }
 
+    // The catalog load ended: a failure or an empty catalog says why, in the terminal.
+    function catalogDone() {
+        if (songs.length > 0) {
+            return
+        }
+        catalogTrouble = app.failed === "catalog" ? app.trouble : ""
+        catalogMissing()
+    }
+
     onSongsChanged: {
         remember(songs)
         greet()
@@ -415,7 +445,14 @@ ModePage {
     Connections {
         target: page.app
         function onBusyChanged() {
-            if (page.app.busy !== "" || page.waiting === "") {
+            if (page.app.busy !== "") {
+                return
+            }
+            if (page.catalogWait) {
+                page.catalogWait = false
+                page.catalogDone()
+            }
+            if (page.waiting === "") {
                 return
             }
             var what = page.waiting
@@ -531,9 +568,9 @@ ModePage {
                         // A numbered row plays on a click.
                         MouseArea {
                             anchors.fill: parent
-                            enabled: model.nr > 0
+                            enabled: model.songId !== ""
                             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                            onClicked: { page.submit("play " + model.nr); input.forceActiveFocus() }
+                            onClicked: { page.playSong(model.songId); input.forceActiveFocus() }
                         }
                     }
                 }
