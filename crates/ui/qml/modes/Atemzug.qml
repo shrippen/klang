@@ -60,6 +60,7 @@ ModePage {
     property string origin: ""
     property string waitFor: ""
     property bool seen: false
+    property bool asked: false
 
     property bool held: false
     property bool started: false
@@ -184,14 +185,30 @@ ModePage {
         }
     }
 
+    // Without AudioMuse there is no catalog to wait for: go to the fallback at once.
+    // Before the player is open `muse` is not known yet; onReadyChanged asks again.
+    function search() {
+        if (calm !== null || waitFor !== "catalog" || asked || !app.ready) {
+            return
+        }
+        asked = true
+        if (!app.muse) {
+            fallback()
+            return
+        }
+        app.loadCatalog(300)
+    }
+
     Component.onCompleted: {
         waitFor = "catalog"
-        app.loadCatalog(300)
+        search()
         stage.forceActiveFocus()
     }
 
     Connections {
         target: page.app
+        // `ready` and `muse` are set one after the other: look once both are in.
+        function onReadyChanged() { Qt.callLater(page.search) }
         function onBusyChanged() {
             if (page.waitFor === "") {
                 return
@@ -235,6 +252,12 @@ ModePage {
         Keys.onSpacePressed: function (e) {
             if (!e.isAutoRepeat) {
                 page.down()
+            }
+        }
+        // A release that never arrives (the focus moved while the key was held) is one too.
+        onActiveFocusChanged: {
+            if (!activeFocus) {
+                page.up()
             }
         }
         Keys.onReleased: function (e) {
