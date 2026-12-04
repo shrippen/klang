@@ -99,6 +99,4 @@ changes the engine's render path and the player's runner together.
 - The servers are checked on two ways: `connect::check` (app), `Library::check` (CLI) (#2).
 - Calendar maths exists three times: `player/src/history.rs`, `ui/src/views.rs`,
   `player/src/demo/world.rs` (#3).
-- Transition planning is written twice in `player/src/mixer.rs`, "head/tail" is two enums
-  (engine, smartmix), the output config is built twice (#4; goes with steps 3 and 4).
 - smartmix and haptik are copies from the kopuz repos; only `kopuz-beat` is shared (#8).

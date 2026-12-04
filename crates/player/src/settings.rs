@@ -164,6 +164,16 @@ fn reason(error: &serde_norway::Error) -> String {
 }
 
 impl Settings {
+    /// What the engine is started with: output device, layout, sound and volume.
+    pub(crate) fn engine(&self) -> klang_engine::Config {
+        klang_engine::Config {
+            device: self.output.device.clone(),
+            layout: self.output.layout,
+            dsp: self.dsp.clone(),
+            volume: self.output.volume,
+        }
+    }
+
     /// The settings file, or the defaults when there is none.
     pub fn load(path: &Path) -> Result<Settings, String> {
         let text = match std::fs::read_to_string(path) {

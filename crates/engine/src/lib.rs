@@ -38,7 +38,7 @@ use std::thread::JoinHandle;
 use crossbeam_channel::{Receiver, Sender};
 use klang_dsp::{DspSettings, Layout, Levels, Plan};
 
-pub use excerpt::{End, Excerpt, excerpt};
+pub use excerpt::{Excerpt, excerpt};
 pub use output::{OutputDevice, devices};
 pub use scene::{Begin, Ending, Ramp, Scene, Side, Source};
 

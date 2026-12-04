@@ -175,13 +175,7 @@ impl Player {
         library: Library,
         cache: std::path::PathBuf,
     ) -> Result<Player, Error> {
-        let engine = klang_engine::Engine::start(klang_engine::Config {
-            device: settings.output.device.clone(),
-            layout: settings.output.layout,
-            dsp: settings.dsp.clone(),
-            volume: settings.output.volume,
-        })
-        .map_err(Error::Engine)?;
+        let engine = klang_engine::Engine::start(settings.engine()).map_err(Error::Engine)?;
 
         // A bad Intiface address leaves the haptics off; `connect_haptik` says why.
         let haptik = match settings.haptik.url.is_empty() {
