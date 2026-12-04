@@ -485,12 +485,20 @@ mod tests {
         });
         let returned = dropped.recv_timeout(Duration::from_secs(2)).is_ok();
 
-        // Let the stuck open go: open the pipe for writing, without waiting for a reader.
+        // Let the stuck open go: open the pipe for writing once the decoder reads it.
+        // Without blocking, so a decoder that stopped before its open never holds us;
+        // retried, so one that opens late is not left stuck on a pipe that is gone.
         use std::os::unix::fs::OpenOptionsExt;
-        let _ = std::fs::OpenOptions::new()
-            .write(true)
-            .custom_flags(libc::O_NONBLOCK)
-            .open(&pipe);
+        let writer = || {
+            std::fs::OpenOptions::new()
+                .write(true)
+                .custom_flags(libc::O_NONBLOCK)
+                .open(&pipe)
+        };
+        let until = std::time::Instant::now() + Duration::from_secs(2);
+        while writer().is_err() && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(10));
+        }
         let _ = std::fs::remove_dir_all(dir);
         assert!(returned, "the drop waited for its decoder");
     }
