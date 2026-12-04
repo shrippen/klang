@@ -161,6 +161,10 @@ ModePage {
 
         var parent = nodes[nodes[i].parent]
         parent.kids = parent.kids.filter(function (k) { return k !== i })
+        // A branch cut bare is a leaf again and may grow anew (without the cut songs).
+        if (parent.kids.length === 0) {
+            parent.grown = false
+        }
         var ids = cutIds.slice()
         gone.forEach(function (n) { ids.push(nodes[n].song.id) })
         cutIds = ids
@@ -318,6 +322,11 @@ ModePage {
     function plant() {
         var list = songs.filter(numeric)
         if (list.length < minSongs) {
+            return
+        }
+        // What was cut never grows in this tree again, not even as its root.
+        list = list.filter(function (s) { return cutIds.indexOf(s.id) < 0 })
+        if (list.length === 0) {
             return
         }
         var root = list[0]
