@@ -136,6 +136,9 @@ pub(crate) mod memory {
     }
 
     pub(super) fn write(key: &str, value: &str) -> Result<(), String> {
+        if CLOSED.with(|c| *c.borrow()) {
+            return Err("locked".into());
+        }
         KEPT.with(|kept| kept.borrow_mut().insert(key.into(), value.into()));
         Ok(())
     }

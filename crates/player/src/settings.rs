@@ -30,6 +30,15 @@ pub struct Settings {
     pub mix: Mix,
     pub haptik: Haptik,
     pub cache: Cache,
+    /// The secrets as the key store has them, so a save leaves an unchanged one alone.
+    #[serde(skip)]
+    kept: Kept,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+struct Kept {
+    password: String,
+    token: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -213,15 +222,36 @@ impl Settings {
 
         settings.navidrome.password = secrets::read(Secret::NavidromePassword)?;
         settings.audiomuse.token = secrets::read(Secret::AudioMuseToken)?;
+        settings.kept = Kept {
+            password: settings.navidrome.password.clone(),
+            token: settings.audiomuse.token.clone(),
+        };
         Ok(settings)
+    }
+
+    /// These settings with the secrets of `other`, and what it knows of the key store:
+    /// for settings made anew from their file form, which holds no secrets.
+    pub fn with_secrets_of(mut self, other: &Settings) -> Settings {
+        self.navidrome.password = other.navidrome.password.clone();
+        self.audiomuse.token = other.audiomuse.token.clone();
+        self.kept = other.kept.clone();
+        self
     }
 
     /// Keeps the secrets in the key store and writes the rest to the file, readable by
     /// its owner only. Goes through a temp file next to it, so a crash leaves the old
     /// file whole and an existing file with wider rights ends up 0600 too.
-    pub fn save(&self, path: &Path) -> Result<(), String> {
-        secrets::keep(Secret::NavidromePassword, &self.navidrome.password)?;
-        secrets::keep(Secret::AudioMuseToken, &self.audiomuse.token)?;
+    /// Only a secret that changed goes to the key store: a locked one does not stop a
+    /// change of the volume.
+    pub fn save(&mut self, path: &Path) -> Result<(), String> {
+        if self.navidrome.password != self.kept.password {
+            secrets::keep(Secret::NavidromePassword, &self.navidrome.password)?;
+            self.kept.password = self.navidrome.password.clone();
+        }
+        if self.audiomuse.token != self.kept.token {
+            secrets::keep(Secret::AudioMuseToken, &self.audiomuse.token)?;
+            self.kept.token = self.audiomuse.token.clone();
+        }
         self.write(path)
     }
 
@@ -349,6 +379,21 @@ mod tests {
             !target_text.contains("hunter2"),
             "still in the link's target: {target_text}"
         );
+    }
+
+    #[test]
+    fn a_change_beside_the_secrets_needs_no_key_store() {
+        let file = file("secret-untouched");
+        let mut settings = Settings::default();
+        settings.navidrome.password = "hunter2".into();
+        settings.save(&file).unwrap();
+
+        settings.output.volume = 0.5;
+        secrets::memory::close(true);
+        let saved = settings.save(&file);
+        secrets::memory::close(false);
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+        assert!(saved.is_ok(), "{saved:?}");
     }
 
     #[test]

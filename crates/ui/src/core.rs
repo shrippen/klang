@@ -465,9 +465,8 @@ fn apply(settings: &Settings, key: &str, value: &str) -> Result<Settings, String
                 .pointer_mut(&pointer)
                 .ok_or_else(|| format!("no setting {key}"))?;
             *slot = value;
-            changed = serde_json::from_value(tree).map_err(|e| format!("{key}: {e}"))?;
-            changed.navidrome.password = settings.navidrome.password.clone();
-            changed.audiomuse.token = settings.audiomuse.token.clone();
+            let made: Settings = serde_json::from_value(tree).map_err(|e| format!("{key}: {e}"))?;
+            changed = made.with_secrets_of(settings);
         }
     }
     Ok(changed)
