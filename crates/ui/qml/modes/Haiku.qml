@@ -70,6 +70,7 @@ ModePage {
     property var found: []
     property string asked: ""
     property bool awaiting: false
+    property bool again: false // the poem changed while a search ran
     property bool failedAsk: false
 
     readonly property string query: chosen.map(function (c, i) { return lines[i][c].q }).join(", ")
@@ -85,8 +86,17 @@ ModePage {
         settle.restart()
     }
 
+    // One search at a time: `described` carries no query, so an answer can only be matched
+    // to the search that is running. A change meanwhile waits (`again`) until it ends.
     function ask() {
         if (museMissing) {
+            return
+        }
+        if (awaiting) {
+            again = query !== asked
+            return
+        }
+        if (query === asked && !failedAsk) {
             return
         }
         awaiting = true
@@ -95,12 +105,23 @@ ModePage {
         app.describe(query, answerCount)
     }
 
-    // The first answer fades in, the second follows it.
-    function answered() {
-        if (!awaiting) {
+    // The load ended (`busy` is empty again): read the answer. `busy` changes at the start
+    // and the end of every search, while `described` and `failed` do not change when a
+    // search ends the way the one before did. The first answer fades in, the second follows.
+    function finish() {
+        if (!awaiting || app.busy !== "") {
             return
         }
         awaiting = false
+        if (again) {
+            again = false
+            ask()
+            return
+        }
+        if (app.failed === "describe") {
+            failedAsk = true
+            return
+        }
         found = JSON.parse(app.described)
         if (found.length === 0) {
             return
@@ -109,19 +130,11 @@ ModePage {
         app.playList(JSON.stringify(ids), fadeS)
     }
 
-    function failed() {
-        if (awaiting && app.failed === "describe") {
-            awaiting = false
-            failedAsk = true
-        }
-    }
-
     function name(s) { return s.title + " · " + s.artist }
 
     Connections {
         target: page.app
-        function onDescribedChanged() { page.answered() }
-        function onFailedChanged() { page.failed() }
+        function onBusyChanged() { page.finish() }
     }
 
     Component.onCompleted: {
