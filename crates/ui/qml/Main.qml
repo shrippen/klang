@@ -67,6 +67,9 @@ Kirigami.ApplicationWindow {
         onTriggered: klang.poll()
     }
 
+    // A screenshot or perf run (demo builds only): it ends with an exit code.
+    function testRun() { return arg("--shot", "") !== "" || arg("--perf", "") !== "" }
+
     function modeOf(id) {
         for (var i = 0; i < modes.length; i++) {
             if (modes[i].id === id) {
@@ -78,9 +81,58 @@ Kirigami.ApplicationWindow {
 
     function openMode(id) {
         var mode = modeOf(id)
+        // A screenshot or perf run of a mode asked for that does not exist must not measure
+        // another. (The last mode remembered may be one this build lacks: that falls back.)
+        if (mode.id !== id && id === arg("--mode", "") && testRun()) {
+            console.error("mode " + id + " does not exist")
+            Qt.callLater(Qt.exit, 1)
+            return
+        }
         ui.mode = mode.id
         pageStack.clear()
-        pageStack.push(Qt.resolvedUrl("modes/" + mode.file + ".qml"), { app: klang, window: root })
+
+        // Load the page by hand: pageStack.push(url) swallows a QML error and shows nothing.
+        var url = Qt.resolvedUrl("modes/" + mode.file + ".qml")
+        var component = Qt.createComponent(url)
+        if (component.status === Component.Loading) {
+            component.statusChanged.connect(function () { pushMode(component, mode) })
+            return
+        }
+        pushMode(component, mode)
+    }
+
+    function pushMode(component, mode) {
+        if (component.status === Component.Loading) {
+            return
+        }
+        if (component.status === Component.Error) {
+            showModeError(mode, component.errorString())
+            return
+        }
+        pageStack.push(component, { app: klang, window: root })
+    }
+
+    // Tells the person which mode failed and why; screenshot and perf runs stop with exit
+    // code 1 instead of waiting for a page that never comes (tools/modes-check.sh).
+    function showModeError(mode, message) {
+        console.error("mode " + mode.id + " does not load:\n" + message)
+        pageStack.push(modeError, { title: root.t(mode.de, mode.en), message: message })
+        if (testRun()) {
+            Qt.callLater(Qt.exit, 1)
+        }
+    }
+
+    Component {
+        id: modeError
+        Kirigami.Page {
+            property string message
+            KanteEmptyState {
+                anchors.centerIn: parent
+                width: Math.min(parent.width, Kirigami.Units.gridUnit * 30)
+                title: root.t("Dieser Modus lässt sich nicht laden", "This mode does not load")
+                text: message
+            }
+        }
     }
 
     function openSettings() {
@@ -119,9 +171,10 @@ Kirigami.ApplicationWindow {
         pageStack.columnView.columnResizeMode = Kirigami.ColumnView.SingleColumn
         pageStack.interactive = false
         klang.start()
-        openMode(arg("--mode", ui.mode))
         // `--mode settings` shows the settings over the last mode (for screenshots).
-        if (arg("--mode", "") === "settings") {
+        var settings = arg("--mode", "") === "settings"
+        openMode(settings ? ui.mode : arg("--mode", ui.mode))
+        if (settings) {
             openSettings()
         }
         if (arg("--perf", "") !== "") {

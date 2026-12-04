@@ -19,5 +19,10 @@ if [ -n "$lib" ]; then
 fi
 # The owner must not hear test runs.
 export KLANG_DEVICE="${KLANG_DEVICE:-alsa:null}"
+# Nor find their last mode or a mode's state changed by one: test runs keep their own
+# settings and cache unless the caller chose others.
+runs="${HOME}/.cache/claude/klang-headless"
+export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$runs/config}"
+export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$runs/cache}"
 
 exec xvfb-run --auto-servernum --server-args="-screen 0 1920x1200x24" "$@"

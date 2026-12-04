@@ -24,7 +24,11 @@ fn main() {
     if let Some(engine) = engine.as_mut() {
         engine.load(&QUrl::from("qrc:/qt/qml/org/shrippen/klang/qml/Main.qml"));
     }
-    if let Some(app) = app.as_mut() {
-        app.exec();
-    }
+    let code = app.as_mut().map_or(0, |app| app.exec());
+
+    // QML's Qt.exit(code) (a mode that does not load) becomes the process's exit code,
+    // after the QML engine and the player are dropped (settings written, output closed).
+    drop(engine);
+    drop(app);
+    std::process::exit(code);
 }
