@@ -55,7 +55,8 @@ Kirigami.ApplicationWindow {
         { id: "ouija", file: "Ouija", de: "Ouija", en: "Ouija" },
         { id: "warp", file: "Warp", de: "Warpsprung", en: "Warp jump" },
         { id: "bildhoeren", file: "Bildhoeren", de: "Bildhören", en: "Picture listening" },
-        { id: "echolot", file: "Echolot", de: "Echolot", en: "Sonar" }
+        { id: "echolot", file: "Echolot", de: "Echolot", en: "Sonar" },
+        { id: "bonsai", file: "Bonsai", de: "Bonsai", en: "Bonsai" }
     ]
 
     Settings {
