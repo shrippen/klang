@@ -224,7 +224,7 @@ ModePage {
         head = 0
         fired = false
         heard = false
-        app.playList(JSON.stringify([chain[0].id]), openFadeS)
+        app.playList(JSON.stringify([chain[0].id]), openFadeS, "next")
     }
 
     function halt() {

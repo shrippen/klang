@@ -150,7 +150,7 @@ ModePage {
         var ids = rest[0] === from.id ? rest : [from.id].concat(rest)
         stones = ids.map(byId).filter(function (s) { return s })
         note = ""
-        app.playList(JSON.stringify(ids), fadeSeconds)
+        app.playList(JSON.stringify(ids), fadeSeconds, "next")
     }
 
     function choose(song) {

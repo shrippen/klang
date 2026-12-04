@@ -105,10 +105,11 @@ pub mod qobject {
         fn play(self: Pin<&mut KlangApp>, id: &QString);
 
         /// Plays the songs of `ids` (a JSON array) in order, the first faded in over `fade`
-        /// seconds (0 cuts), then songs that sound alike. An empty array stops.
+        /// seconds (0 cuts), then `after`: "next" songs that sound alike, "stop" nothing (the
+        /// last song plays to its end). An empty array stops.
         #[qinvokable]
         #[cxx_name = "playList"]
-        fn play_list(self: Pin<&mut KlangApp>, ids: &QString, fade: f64);
+        fn play_list(self: Pin<&mut KlangApp>, ids: &QString, fade: f64, after: &QString);
 
         /// What follows the song playing now: the songs of `ids` (a JSON array) in order,
         /// then songs that sound alike. The song playing now goes on undisturbed.
@@ -175,7 +176,7 @@ use std::pin::Pin;
 use cxx_qt::CxxQtType;
 use cxx_qt_lib::QString;
 
-use crate::core::{Core, Update};
+use crate::core::{After, Core, Update};
 
 pub struct KlangAppRust {
     status: QString,
@@ -324,12 +325,12 @@ impl qobject::KlangApp {
     }
 
     fn play(self: Pin<&mut Self>, id: &QString) {
-        self.core().play_list(&[s(id)], 0.0);
+        self.core().play_list(&[s(id)], 0.0, After::Next);
     }
 
-    fn play_list(self: Pin<&mut Self>, ids: &QString, fade: f64) {
+    fn play_list(self: Pin<&mut Self>, ids: &QString, fade: f64, after: &QString) {
         let ids: Vec<String> = serde_json::from_str(&s(ids)).unwrap_or_default();
-        self.core().play_list(&ids, fade);
+        self.core().play_list(&ids, fade, After::parse(&s(after)));
     }
 
     fn queue_list(self: Pin<&mut Self>, ids: &QString) {

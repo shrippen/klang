@@ -307,7 +307,7 @@ ModePage {
             say("dim", t("danach: ", "next: ") + picked.length + t(" Lieder", " songs"))
             return
         }
-        app.playList(ids(picked), fadeS)
+        app.playList(ids(picked), fadeS, "next")
         say("dim", "▶ " + picked.length + t(" Lieder", " songs"))
     }
 

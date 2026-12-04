@@ -25,6 +25,25 @@ const NO_PLAYER: &str = "The player did not open";
 /// Said on every page while no Navidrome is set up.
 const NO_NAVIDROME_SET_UP: &str = "Navidrome is not set up; see the settings";
 
+/// What follows a list that `play_list` plays.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum After {
+    /// Songs that sound alike.
+    Next,
+    /// Nothing: the music ends with the list.
+    Stop,
+}
+
+impl After {
+    /// QML's word; anything but "stop" goes on.
+    pub(crate) fn parse(word: &str) -> After {
+        match word {
+            "stop" => After::Stop,
+            _ => After::Next,
+        }
+    }
+}
+
 /// A load that waits for the player to open.
 type Waiting = Box<dyn FnOnce(Library) -> Loaded + Send>;
 
@@ -199,7 +218,8 @@ impl Core {
             Err(why) => {
                 // Loads wait for the player: say why it is not there.
                 let why = why.to_string();
-                self.pending.push(Update::Trouble(format!("{NO_PLAYER}: {why}")));
+                self.pending
+                    .push(Update::Trouble(format!("{NO_PLAYER}: {why}")));
                 return Err(why);
             }
         };
@@ -376,15 +396,19 @@ impl Core {
         Some(song)
     }
 
-    pub(crate) fn play_list(&mut self, ids: &[String], fade: f64) {
+    pub(crate) fn play_list(&mut self, ids: &[String], fade: f64, after: After) {
         let mut songs: Vec<Song> = ids.iter().filter_map(|id| self.song(id)).collect();
         if songs.is_empty() {
             self.with_player(|player| player.stop());
             return;
         }
         let first = songs.remove(0);
-        // After the list the music goes on with what sounds alike.
-        let chooser: Box<dyn Chooser> = Box::new(List::new(songs).then(self.carry_on()));
+        let list = List::new(songs);
+        // Next: after the list the music goes on with what sounds alike. Stop: it ends.
+        let chooser: Box<dyn Chooser> = match after {
+            After::Next => Box::new(list.then(self.carry_on())),
+            After::Stop => Box::new(list),
+        };
         self.with_player(|player| player.start(first, Some(chooser), start(fade)));
     }
 

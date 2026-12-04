@@ -153,7 +153,7 @@ ModePage {
         if (seals.length === 0) {
             return
         }
-        app.playList(JSON.stringify(seals.map(function (s) { return s.song.id })), fadeSeconds)
+        app.playList(JSON.stringify(seals.map(function (s) { return s.song.id })), fadeSeconds, "next")
     }
 
     // Screenshot hook: a stroke like the sketch's, as if drawn.
