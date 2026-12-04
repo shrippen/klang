@@ -78,6 +78,8 @@ ModePage {
     property var answers: []
     property string asked: ""
     property string answered: ""
+    // True while this page has voices in the scene.
+    property bool voicing: false
     property real playedS: 0
     property real closeness: 0
     property bool waiting: false
@@ -138,7 +140,7 @@ ModePage {
         answers = songs.map(function (s, i) { return { song: s, seat: i } })
         answered = asked
         if (songs.length === 0) {
-            app.scene("[]", farewellS)
+            silence()
             return
         }
         playedS = 0
@@ -155,6 +157,15 @@ ModePage {
         answered = ""
         askFailed = false
         word = ""
+        silence()
+    }
+
+    // Fades out the voices this page sent; music that played before is not ours to stop.
+    function silence() {
+        if (!voicing) {
+            return
+        }
+        voicing = false
         app.scene("[]", farewellS)
     }
 
@@ -179,6 +190,7 @@ ModePage {
                 strip: { lowpass: mix(muffledHz, clearedHz) }
             }
         })
+        voicing = true
         app.scene(JSON.stringify(parts), first ? fadeInS : glideS)
     }
 
