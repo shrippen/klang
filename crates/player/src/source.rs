@@ -11,6 +11,7 @@ use std::path::Path;
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{Album, AlbumOrder, Scrobble, Song};
 
+use crate::connect;
 use crate::history::{self, YearShare};
 use crate::library::Error;
 use crate::settings::Settings;
@@ -28,9 +29,6 @@ fn am(error: klang_audiomuse::Error) -> Error {
 
 /// What `Library` asks of its songs' origin. Blocking.
 pub(crate) trait Source: Send + Sync {
-    /// The origin answers.
-    fn check(&self) -> Result<(), Error>;
-
     fn has_audiomuse(&self) -> bool;
 
     fn song(&self, id: &str) -> Result<Song, Error>;
@@ -70,19 +68,8 @@ pub(crate) struct Servers {
 
 impl Servers {
     pub(crate) fn open(settings: &Settings) -> Result<Servers, Error> {
-        let config = klang_navidrome::Config {
-            url: settings.navidrome.url.clone(),
-            user: settings.navidrome.user.clone(),
-            password: settings.navidrome.password.clone(),
-        };
-        let navidrome = klang_navidrome::Client::new(&config).map_err(nd)?;
-        let audiomuse = match settings.audiomuse.url.is_empty() {
-            true => None,
-            false => Some(
-                klang_audiomuse::Client::new(&settings.audiomuse.url, &settings.audiomuse.token)
-                    .map_err(am)?,
-            ),
-        };
+        let navidrome = connect::navidrome_client(settings).map_err(nd)?;
+        let audiomuse = connect::audiomuse_client(settings).map_err(am)?;
         Ok(Servers {
             navidrome,
             audiomuse,
@@ -100,14 +87,6 @@ impl Servers {
 }
 
 impl Source for Servers {
-    fn check(&self) -> Result<(), Error> {
-        self.navidrome.ping().map_err(nd)?;
-        if let Some(audiomuse) = &self.audiomuse {
-            audiomuse.health().map_err(am)?;
-        }
-        Ok(())
-    }
-
     fn has_audiomuse(&self) -> bool {
         self.audiomuse.is_some()
     }
@@ -175,5 +154,15 @@ mod tests {
     #[test]
     fn navidromes_not_found_is_not_found() {
         assert_eq!(nd(klang_navidrome::Error::NotFound), Error::NotFound);
+    }
+
+    /// The check reads a blank AudioMuse-AI address as "not set up"; opening must too.
+    #[test]
+    fn a_blank_audiomuse_address_opens_without_it() {
+        let mut settings = Settings::default();
+        settings.navidrome.url = "http://music.lan ".into();
+        settings.audiomuse.url = "  ".into();
+        let servers = Servers::open(&settings).expect("opens");
+        assert!(!servers.has_audiomuse());
     }
 }
