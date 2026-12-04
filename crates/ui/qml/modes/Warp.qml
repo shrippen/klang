@@ -55,6 +55,7 @@ ModePage {
     readonly property int frameMs: 33
     readonly property int sendMs: 250
     readonly property real glideS: 0.4
+    readonly property real quietS: 0.5
     // A song starts between these shares of its length: the middle, not the intro.
     readonly property real startFrom: 0.15
     readonly property real startSpan: 0.3
@@ -197,6 +198,9 @@ ModePage {
         var dest = found.map(function (s) { return byId(s.id) })
             .find(function (s) { return s && s.id !== begin.id })
         var route = dest ? plan(begin, dest) : []
+        if (launched) {
+            app.scene("[]", quietS)
+        }
         stops = route
         begins = route.map(function (s) { return (s.duration || 0) * (startFrom + Math.random() * startSpan) })
         leg = 0
@@ -268,7 +272,7 @@ ModePage {
         var parts = []
         stops.forEach(function (s, i) {
             var d = i - leg
-            if (d < -behindRings || d > aheadRings) {
+            if (d <= -behindRings || d > aheadRings) {
                 return
             }
             var th = i * turnRad
@@ -497,7 +501,7 @@ ModePage {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             visible: page.stops.length > 1
-            text: !page.launched ? page.t("Bereit: " + (page.stops.length - 1) + " Sprünge bis „" + page.stops[page.last].title + "“.",
+            text: page.stops.length < 2 ? "" : !page.launched ? page.t("Bereit: " + (page.stops.length - 1) + " Sprünge bis „" + page.stops[page.last].title + "“.",
                                           "Ready: " + (page.stops.length - 1) + " jumps to “" + page.stops[page.last].title + "”.")
                 : page.arrived ? page.t("Angekommen: „" + page.stops[page.last].title + "“, " + page.stops[page.last].artist + ".",
                                         "Arrived: “" + page.stops[page.last].title + "”, " + page.stops[page.last].artist + ".")
