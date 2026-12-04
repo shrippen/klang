@@ -77,9 +77,12 @@ ModePage {
 
     function blurOf(s) { return clamp(Math.abs(s.depth - focusAt) / zone, 0, 1) }
 
+    // A bell from 1 (in focus) to exactly 0 (fully blurred): the unscaled one stops at
+    // exp(-bellWidth), and the most blurred song would never reach `blurHz` and `blurGain`.
     function sharpOf(s) {
         var b = blurOf(s)
-        return Math.exp(-b * b * bellWidth)
+        var floor = Math.exp(-bellWidth)
+        return (Math.exp(-b * b * bellWidth) - floor) / (1 - floor)
     }
 
     function metres(depth) { return nearM + depth * (farM - nearM) }
