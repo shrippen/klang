@@ -207,22 +207,27 @@ ModePage {
         Accessible.name: page.t("Gedicht: Zeile 1 bis 3 mit den Tasten 1, 2, 3 wandeln, Pfeile wählen und wandeln.",
                                 "Poem: turn line 1 to 3 with keys 1, 2, 3; arrows choose and turn.")
 
-        Keys.onPressed: function (e) {
-            var k = e.key
-            e.accepted = true
+        Keys.onPressed: function (e) { e.accepted = press(e.key) }
+
+        // One key: 1–3 turn that line, ↑/↓ choose, →/space/Enter turn on, ← back.
+        function press(k) {
             if (k >= Qt.Key_1 && k <= Qt.Key_3) {
                 page.turn(k - Qt.Key_1, 1)
-            } else if (k === Qt.Key_Up) {
-                page.current = (page.current + 2) % 3
-            } else if (k === Qt.Key_Down) {
-                page.current = (page.current + 1) % 3
-            } else if (k === Qt.Key_Right || k === Qt.Key_Space || k === Qt.Key_Return || k === Qt.Key_Enter) {
-                page.turn(page.current, 1)
-            } else if (k === Qt.Key_Left) {
-                page.turn(page.current, -1)
-            } else {
-                e.accepted = false
+                return true
             }
+            if (k === Qt.Key_Up || k === Qt.Key_Down) {
+                page.current = (page.current + (k === Qt.Key_Up ? 2 : 1)) % 3
+                return true
+            }
+            if (k === Qt.Key_Right || k === Qt.Key_Space || k === Qt.Key_Return || k === Qt.Key_Enter) {
+                page.turn(page.current, 1)
+                return true
+            }
+            if (k === Qt.Key_Left) {
+                page.turn(page.current, -1)
+                return true
+            }
+            return false
         }
 
         ColumnLayout {
