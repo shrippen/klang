@@ -60,6 +60,22 @@ fn four_metres_away_is_a_quarter_as_loud() {
     assert!((ratio - 0.25).abs() < 0.02, "{ratio}");
 }
 
+/// The largest step between two left samples, against the most a sine of `hz` at the
+/// amplitude of `amplitude_from` moves per frame: above 1.5 is a click.
+fn clicks(out: &[f32], hz: f32, amplitude_from: &[f32]) -> f32 {
+    let left: Vec<f32> = out.iter().step_by(2).copied().collect();
+    let amplitude = amplitude_from
+        .iter()
+        .step_by(2)
+        .fold(0.0f32, |peak, x| peak.max(x.abs()));
+    let step = std::f32::consts::TAU * hz / crate::testwav::RATE as f32 * amplitude;
+    let jump = left
+        .windows(2)
+        .map(|pair| (pair[1] - pair[0]).abs())
+        .fold(0.0f32, f32::max);
+    jump / step
+}
+
 #[test]
 fn a_source_moved_across_glides_without_a_click() {
     let dir = crate::testwav::dir("move");
@@ -71,18 +87,77 @@ fn a_source_moved_across_glides_without_a_click() {
     let after = render(&engine, 0.1);
     let _ = std::fs::remove_dir_all(dir);
 
-    // A sine moves at most 2π·f/rate of its amplitude per frame; a jump moves far more.
-    let left: Vec<f32> = before.iter().chain(&after).step_by(2).copied().collect();
-    let amplitude = left[..before.len() / 2]
-        .iter()
-        .fold(0.0f32, |peak, x| peak.max(x.abs()));
-    let step = std::f32::consts::TAU * A_HZ / crate::testwav::RATE as f32 * amplitude;
-    let jump = left
-        .windows(2)
-        .map(|pair| (pair[1] - pair[0]).abs())
-        .fold(0.0f32, f32::max);
-    assert!(jump < step * 1.5, "a jump of {jump} (a sine moves {step})");
+    let whole = [before.as_slice(), &after].concat();
+    let click = clicks(&whole, A_HZ, &before);
+    assert!(click < 1.5, "a jump {click} times what a sine moves");
     assert!(sides(&after, A_HZ, 0.05)[0] < THERE, "still on the left");
+}
+
+#[test]
+fn a_move_cut_short_by_a_trigger_still_glides() {
+    let dir = crate::testwav::dir("move-cut");
+    let a = tone_at(&dir, "a", 2, A_HZ);
+    let b = tone_at(&dir, "b", 2, B_HZ);
+    let engine = engine();
+    engine.set(one(&a, at(-1.0, 0.0), Strip::default()));
+    let before = render(&engine, 0.2);
+
+    // b begins four frames into the next block: the move's first segment is four frames.
+    let at_s = (before.len() / 2 + 4) as f64 / f64::from(crate::testwav::RATE);
+    let mut moved = one(&a, at(1.0, 0.0), Strip::default());
+    moved.sources.push(Source {
+        gain: 0.01,
+        begin: crate::scene::Begin::At {
+            source: "a".into(),
+            at_s,
+        },
+        ..Source::new("b", track(&b, "b"))
+    });
+    engine.set(moved);
+    let after = render(&engine, 0.1);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let whole = [before.as_slice(), &after].concat();
+    let click = clicks(&whole, A_HZ, &before);
+    assert!(click < 1.5, "a jump {click} times what a sine moves");
+}
+
+#[test]
+fn a_flat_source_put_at_a_point_glides_there() {
+    let dir = crate::testwav::dir("flat-to-point");
+    let a = tone_at(&dir, "a", 2, A_HZ);
+    let engine = engine();
+    engine.set(one(&a, Place::Flat, Strip::default()));
+    let before = render(&engine, 0.2);
+    engine.set(one(&a, at(1.0, 0.0), Strip::default()));
+    let after = render(&engine, 0.1);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let whole = [before.as_slice(), &after].concat();
+    let click = clicks(&whole, A_HZ, &before);
+    assert!(click < 1.5, "a jump {click} times what a sine moves");
+    assert!(sides(&after, A_HZ, 0.05)[0] < THERE, "still on the left");
+}
+
+#[test]
+fn a_strip_holds_from_the_first_frame() {
+    let dir = crate::testwav::dir("strip-first");
+    let high = tone_at(&dir, "a", 2, 4000.0);
+    let plain = engine();
+    plain.set(one(&high, Place::Flat, Strip::default()));
+    let muffled = engine();
+    let strip = Strip {
+        lowpass_hz: Some(300.0),
+        ..Strip::default()
+    };
+    muffled.set(one(&high, Place::Flat, strip));
+    let (plain, muffled) = (render(&plain, 0.1), render(&muffled, 0.1));
+    let _ = std::fs::remove_dir_all(dir);
+
+    // The first 10 ms: forty periods of 4 kHz.
+    let first = |out: &[f32]| heard(out, 2, 4000.0, 0, 480);
+    let ratio = first(&muffled) / first(&plain);
+    assert!(ratio < 0.05, "the first 10 ms let through {ratio}");
 }
 
 #[test]

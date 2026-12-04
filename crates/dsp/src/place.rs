@@ -11,6 +11,8 @@
 
 use std::f32::consts::FRAC_PI_4;
 
+use crate::util::{Glide, glide_frames};
+
 /// A point in metres, relative to the listener.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Position {
@@ -59,6 +61,57 @@ impl Position {
     }
 }
 
+/// How a source's stereo reaches two speakers: a 2×2 gain matrix by its place, which
+/// glides frame by frame to a new place, so neither a move nor a change between flat and a
+/// point clicks, however the frames come in.
+///
+/// ```text
+///  flat:        L' = L                at a point:  L' = l · (L + R) / 2
+///               R' = R                             R' = r · (L + R) / 2
+/// ```
+pub struct Panner {
+    /// Left from left, left from right, right from left, right from right.
+    gains: [Glide; 4],
+    frames: usize,
+}
+
+impl Panner {
+    /// Starts at `place`, without a glide.
+    pub fn new(rate: u32, place: Place) -> Panner {
+        Panner {
+            gains: matrix(place).map(Glide::new),
+            frames: glide_frames(rate),
+        }
+    }
+
+    /// Glides to `place`.
+    pub fn set(&mut self, place: Place) {
+        for (gain, target) in self.gains.iter_mut().zip(matrix(place)) {
+            gain.set(target, self.frames);
+        }
+    }
+
+    /// Adds `stereo`, heard from its place, to the stereo `out`.
+    pub fn add(&mut self, stereo: &[f32], out: &mut [f32]) {
+        let frames = out.as_chunks_mut::<2>().0.iter_mut();
+        for (frame, sample) in frames.zip(stereo.as_chunks::<2>().0) {
+            let [ll, lr, rl, rr] = self.gains.each_mut().map(Glide::next);
+            frame[0] += sample[0] * ll + sample[1] * lr;
+            frame[1] += sample[0] * rl + sample[1] * rr;
+        }
+    }
+}
+
+fn matrix(place: Place) -> [f32; 4] {
+    match place {
+        Place::Flat => [1.0, 0.0, 0.0, 1.0],
+        Place::At(position) => {
+            let [left, right] = position.speaker_gains().map(|gain| gain * 0.5);
+            [left, left, right, right]
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,6 +139,22 @@ mod tests {
     fn four_metres_away_is_a_quarter() {
         assert!((at(0.0, 4.0, 0.0).falloff() - 0.25).abs() < 1e-6);
         assert_eq!(at(0.0, 0.5, 0.0).falloff(), 1.0);
+    }
+
+    #[test]
+    fn a_move_takes_as_long_however_it_is_cut() {
+        let rate = 48_000;
+        let stereo = vec![0.5f32; 2 * 2048];
+        let run = |cut: usize| {
+            let mut panner = Panner::new(rate, Place::Flat);
+            panner.set(Place::At(at(1.0, 0.0, 0.0)));
+            let mut out = vec![0.0f32; stereo.len()];
+            for (part, input) in out.chunks_mut(cut * 2).zip(stereo.chunks(cut * 2)) {
+                panner.add(input, part);
+            }
+            out
+        };
+        assert_eq!(run(3), run(512));
     }
 
     #[test]

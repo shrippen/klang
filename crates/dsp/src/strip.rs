@@ -34,32 +34,43 @@ pub struct StripFilter {
 }
 
 impl StripFilter {
-    pub fn new(rate: u32) -> StripFilter {
+    /// Starts at `strip`, without a glide: a source sounds through it from its first frame.
+    pub fn new(rate: u32, strip: &Strip) -> StripFilter {
         StripFilter {
             rate,
-            eq: DeckFilter::new(rate, DEFAULT_BANDS),
-            low_pass: Biquad::new(),
+            eq: DeckFilter::starting(rate, DEFAULT_BANDS, &eq(strip)),
+            low_pass: Biquad::with(low_pass(rate, strip)),
         }
     }
 
+    /// Glides to `strip`.
     pub fn set(&mut self, strip: &Strip) {
-        self.eq.set(&DeckState {
-            bass_db: strip.bass_db,
-            mid_db: strip.mid_db,
-            high_db: strip.high_db,
-            highpass_hz: strip.highpass_hz,
-            ..DeckState::PLAIN
-        });
-        let low_pass: Coeffs = match strip.lowpass_hz {
-            Some(hz) => design(FilterKind::LowPass, self.rate, hz, 0.0, Q_BUTTERWORTH),
-            None => IDENTITY,
-        };
-        self.low_pass.set(low_pass, glide_frames(self.rate));
+        self.eq.set(&eq(strip));
+        self.low_pass
+            .set(low_pass(self.rate, strip), glide_frames(self.rate));
     }
 
     pub fn process(&mut self, stereo: &mut [f32]) {
         self.eq.process(stereo);
         self.low_pass.run(stereo);
+    }
+}
+
+/// The strip's share a deck filter plays.
+fn eq(strip: &Strip) -> DeckState {
+    DeckState {
+        bass_db: strip.bass_db,
+        mid_db: strip.mid_db,
+        high_db: strip.high_db,
+        highpass_hz: strip.highpass_hz,
+        ..DeckState::PLAIN
+    }
+}
+
+fn low_pass(rate: u32, strip: &Strip) -> Coeffs {
+    match strip.lowpass_hz {
+        Some(hz) => design(FilterKind::LowPass, rate, hz, 0.0, Q_BUTTERWORTH),
+        None => IDENTITY,
     }
 }
 
@@ -72,8 +83,7 @@ mod tests {
 
     /// The peak of a stereo sine at `hz` after `strip`, once it settled.
     fn through(strip: &Strip, hz: f32) -> f32 {
-        let mut filter = StripFilter::new(RATE);
-        filter.set(strip);
+        let mut filter = StripFilter::new(RATE, strip);
         let frames = RATE as usize / 2;
         let mut buf: Vec<f32> = (0..frames)
             .flat_map(|n| {

@@ -33,7 +33,7 @@ pub use analysis::{Analyzer, Levels};
 pub use chain::Chain;
 pub use layout::Layout;
 pub use mix::{Bands, DeckCurves, DeckFilter, DeckState, Plan};
-pub use place::{Place, Position};
+pub use place::{Panner, Place, Position};
 pub use settings::DspSettings;
 pub use strip::{Strip, StripFilter};
 
