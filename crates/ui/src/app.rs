@@ -73,6 +73,11 @@ pub mod qobject {
         #[cxx_name = "loadCatalog"]
         fn load_catalog(self: Pin<&mut KlangApp>, count: i32);
 
+        /// The catalog for exactly these songs (JSON array of ids the app has seen).
+        #[qinvokable]
+        #[cxx_name = "loadSounds"]
+        fn load_sounds(self: Pin<&mut KlangApp>, ids: &QString);
+
         /// `order`: frequent, recent, newest, random, starred, name.
         #[qinvokable]
         #[cxx_name = "loadShelf"]
@@ -295,6 +300,11 @@ impl qobject::KlangApp {
 
     fn load_catalog(self: Pin<&mut Self>, count: i32) {
         self.core().load_catalog(count.max(1) as usize);
+    }
+
+    fn load_sounds(self: Pin<&mut Self>, ids: &QString) {
+        let ids: Vec<String> = serde_json::from_str(&s(ids)).unwrap_or_default();
+        self.core().load_sounds(&ids);
     }
 
     fn load_shelf(self: Pin<&mut Self>, order: &QString, count: i32) {

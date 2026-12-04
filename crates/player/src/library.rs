@@ -150,7 +150,12 @@ impl Library {
 
     /// Up to `count` songs placed by how they sound. Blocking: one score request per song.
     pub fn catalog(&self, count: usize) -> Result<Vec<Sound>, Error> {
-        let songs = self.random(count)?;
+        self.sounds(self.random(count)?)
+    }
+
+    /// `songs` placed by how they sound; songs AudioMuse-AI does not know are left out.
+    /// Blocking: one score request per song.
+    pub fn sounds(&self, songs: Vec<Song>) -> Result<Vec<Sound>, Error> {
         let ids: Vec<String> = songs.iter().map(|song| song.id.clone()).collect();
         let scores = self.scores(&ids)?;
         Ok(catalog::from_scores(songs, &scores))
