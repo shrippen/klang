@@ -275,12 +275,9 @@ fn on_headphones_a_flat_source_is_as_on_speakers() {
 
 #[test]
 fn the_status_says_whether_points_can_be_heard_binaurally() {
-    // Whatever is chosen: it is the device's rate that decides.
-    let binaural = |rate| {
-        let engine = Engine::offline(Config::default(), rate);
-        render(&engine, 0.05);
-        engine.status().binaural
-    };
+    // Whatever is chosen: it is the device's rate that decides. Known from the start,
+    // before anything is rendered.
+    let binaural = |rate| Engine::offline(Config::default(), rate).status().binaural;
     assert!(binaural(48_000));
     // Steam Audio has no HRTF at 96 kHz: headphones would be heard on speakers.
     assert!(!binaural(96_000));

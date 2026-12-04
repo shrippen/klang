@@ -54,8 +54,12 @@ pub(crate) fn spawn(config: Config, wires: Wires) -> Result<JoinHandle<()>, Erro
                     return;
                 }
             };
+            // The status is whole before the caller reads it: e.g. whether points can be
+            // heard binaurally, known once the mixer is made.
+            let render = Render::new(out, &config, wires);
+            render.publish();
             let _ = ready_tx.send(Ok(()));
-            Render::new(out, &config, wires).run();
+            render.run();
         })
         .map_err(|e| Error::Device(e.to_string()))?;
 
