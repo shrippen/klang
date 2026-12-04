@@ -53,7 +53,8 @@ Kirigami.ApplicationWindow {
         { id: "haut", file: "Haut", de: "Hautmusik", en: "Skin music" },
         { id: "dirigent", file: "Dirigent", de: "Dirigent", en: "Conductor" },
         { id: "ouija", file: "Ouija", de: "Ouija", en: "Ouija" },
-        { id: "warp", file: "Warp", de: "Warpsprung", en: "Warp jump" }
+        { id: "warp", file: "Warp", de: "Warpsprung", en: "Warp jump" },
+        { id: "bildhoeren", file: "Bildhoeren", de: "Bildhören", en: "Picture listening" }
     ]
 
     Settings {
