@@ -108,14 +108,16 @@ ModePage {
             }
         }
         p.v = 1 - (p.w - thin) / (thick - thin)
-        brush.push(p)
+        // A new array, so bindings on the stroke see it grow.
+        brush = brush.concat([p])
         lastMs = now
         ink.requestPaint()
     }
 
+    // The seals go first: they read the stroke.
     function wipe() {
-        brush = []
         seals = []
+        brush = []
         note = ""
         ink.requestPaint()
     }
