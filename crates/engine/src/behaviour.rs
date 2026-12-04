@@ -6,7 +6,7 @@ use std::path::Path;
 use klang_dsp::Plan;
 
 use crate::testwav::{RATE, heard, tone_at};
-use crate::{Config, Engine, Event, Track, Transition, Voice};
+use crate::{Begin, Config, Ending, Engine, Event, Ramp, Scene, Side, Source, Track};
 
 const A_HZ: f32 = 440.0;
 const B_HZ: f32 = 660.0;
@@ -35,6 +35,100 @@ fn track(path: &Path, id: &str) -> Track {
         gain_db: 0.0,
         length_s: None,
     }
+}
+
+/// How a track follows the one before it.
+// Test code: one value per call, a box would only add noise.
+#[allow(clippy::large_enum_variant)]
+enum Join {
+    /// Starts the moment the one before ends.
+    Gapless,
+    /// Equal-power crossfade of this many seconds, ending with the one before.
+    Crossfade(f64),
+    /// Crossfade of this many seconds, starting at once.
+    Now(f64),
+    /// A full plan.
+    Plan(Plan),
+}
+
+/// A looping source at a level, as one of several voices.
+fn voice(path: &Path, id: &str, gain: f32) -> Source {
+    Source {
+        gain,
+        ending: Ending::Loop,
+        ..Source::new(id, track(path, id))
+    }
+}
+
+fn sing(engine: &Engine, voices: Vec<Source>, fade_s: f32) {
+    engine.set(Scene {
+        sources: voices,
+        glide_s: fade_s,
+    });
+}
+
+/// `track` alone, now; what sounded stays only as it fades out over `fade_s`.
+fn single(engine: &Engine, track: Track, fade_s: f32) -> Vec<Source> {
+    let sources = vec![Source::new(&track.id.clone(), track)];
+    sing(engine, sources.clone(), fade_s);
+    sources
+}
+
+/// `track` alone, now, cut.
+fn solo(engine: &Engine, track: Track) -> Vec<Source> {
+    single(engine, track, 0.0)
+}
+
+/// `track` after the last source of `lineup`, as `join` says. What sounds stays; only
+/// the last one learns how it leads out, its own mix in going on.
+fn follow(engine: &Engine, lineup: &mut Vec<Source>, track: Track, join: Join) {
+    let lead = lineup.last().map(|source| source.id.clone());
+    let id = track.id.clone();
+    let (begin, plan, start_s) = match (&join, lead.clone()) {
+        (_, None) => (Begin::Now, None, 0.0),
+        (Join::Gapless, Some(lead)) => (Begin::AfterEnd(lead), None, 0.0),
+        (Join::Crossfade(seconds), Some(lead)) => (
+            Begin::BeforeEnd {
+                source: lead,
+                seconds: *seconds,
+            },
+            Some(Plan::crossfade(*seconds, *seconds)),
+            0.0,
+        ),
+        (Join::Now(seconds), Some(_)) => {
+            (Begin::Now, Some(Plan::crossfade(*seconds, *seconds)), 0.0)
+        }
+        (Join::Plan(plan), Some(lead)) => (
+            Begin::At {
+                source: lead,
+                at_s: plan.start,
+            },
+            Some(plan.clone()),
+            plan.entry,
+        ),
+    };
+    let ramp = |side| {
+        plan.clone().map(|plan| Ramp {
+            plan,
+            side,
+            clock: id.clone(),
+        })
+    };
+
+    if let Some(lead) = lineup.last_mut() {
+        lead.ramps.retain(|ramp| ramp.side == Side::Incoming);
+        lead.ramps.extend(ramp(Side::Outgoing));
+    }
+    lineup.push(Source {
+        start_s,
+        begin,
+        ramps: ramp(Side::Incoming).into_iter().collect(),
+        ..Source::new(&id, track)
+    });
+    engine.set(Scene {
+        sources: lineup.clone(),
+        glide_s: 0.0,
+    });
 }
 
 /// `seconds` of an offline engine's output.
@@ -80,7 +174,7 @@ fn a_played_track_is_heard_and_reported() {
     let a = tone_at(&dir, "a", 2, A_HZ);
     let engine = engine();
 
-    engine.play(track(&a, "a"));
+    solo(&engine, track(&a, "a"));
     let out = render(&engine, 0.5);
     let _ = std::fs::remove_dir_all(dir);
 
@@ -100,8 +194,8 @@ fn a_gapless_track_follows_the_last_frame() {
     let b = tone_at(&dir, "b", 2, B_HZ);
     let engine = engine();
 
-    engine.play(track(&a, "a"));
-    engine.queue(track(&b, "b"), Transition::Gapless);
+    let mut lineup = solo(&engine, track(&a, "a"));
+    follow(&engine, &mut lineup, track(&b, "b"), Join::Gapless);
     let out = render(&engine, 1.5);
     let _ = std::fs::remove_dir_all(dir);
 
@@ -125,8 +219,8 @@ fn a_crossfade_takes_one_down_while_the_other_comes_up() {
     let b = tone_at(&dir, "b", 3, B_HZ);
     let engine = engine();
 
-    engine.play(track(&a, "a"));
-    engine.queue(track(&b, "b"), Transition::Crossfade(1.0));
+    let mut lineup = solo(&engine, track(&a, "a"));
+    follow(&engine, &mut lineup, track(&b, "b"), Join::Crossfade(1.0));
     let out = render(&engine, 3.5);
     let _ = std::fs::remove_dir_all(dir);
 
@@ -157,8 +251,8 @@ fn plan_onset(start: f64) -> (usize, Vec<Event>) {
 
     let mut plan = Plan::crossfade(3.0, 0.5);
     plan.start = start;
-    engine.play(track(&a, "a"));
-    engine.queue(track(&b, "b"), Transition::Plan(plan));
+    let mut lineup = solo(&engine, track(&a, "a"));
+    follow(&engine, &mut lineup, track(&b, "b"), Join::Plan(plan));
     let out = render(&engine, 2.5);
     let _ = std::fs::remove_dir_all(dir);
     (
@@ -174,8 +268,8 @@ fn now_onset() -> usize {
     let b = tone_at(&dir, "b", 3, B_HZ);
     let engine = engine();
 
-    engine.play(track(&a, "a"));
-    engine.queue(track(&b, "b"), Transition::Now(0.5));
+    let mut lineup = solo(&engine, track(&a, "a"));
+    follow(&engine, &mut lineup, track(&b, "b"), Join::Now(0.5));
     let out = render(&engine, 1.0);
     let _ = std::fs::remove_dir_all(dir);
     onset(&out, B_HZ, 0).expect("B never entered")
@@ -219,12 +313,7 @@ fn voices_glide_to_their_levels() {
     let b = tone_at(&dir, "b", 3, B_HZ);
     let engine = engine();
 
-    let voice = |path: &Path, id: &str, gain: f32| Voice {
-        track: track(path, id),
-        gain,
-        start_s: 0.0,
-    };
-    engine.voices(vec![voice(&a, "a", 1.0), voice(&b, "b", 0.5)], 0.1);
+    sing(&engine, vec![voice(&a, "a", 1.0), voice(&b, "b", 0.5)], 0.1);
     let out = render(&engine, 1.0);
     let _ = std::fs::remove_dir_all(dir);
 
@@ -240,7 +329,7 @@ fn a_pause_fades_out_and_a_resume_fades_back() {
     let a = tone_at(&dir, "a", 3, A_HZ);
     let engine = engine();
 
-    engine.play(track(&a, "a"));
+    solo(&engine, track(&a, "a"));
     let before = render(&engine, 0.5);
     engine.pause();
     let paused = render(&engine, 0.2);
@@ -276,7 +365,7 @@ fn a_seek_moves_where_the_track_plays() {
     let a = tone_at(&dir, "a", 3, A_HZ);
     let engine = engine();
 
-    engine.play(track(&a, "a"));
+    solo(&engine, track(&a, "a"));
     let _ = render(&engine, 0.2);
     engine.seek(2.0);
     let _ = render(&engine, 0.1);
@@ -293,7 +382,7 @@ fn a_track_that_will_not_play_is_reported_and_idle_follows() {
     std::fs::write(&broken, b"not audio").unwrap();
     let engine = engine();
 
-    engine.play(track(&broken, "x"));
+    solo(&engine, track(&broken, "x"));
     let _ = render(&engine, 0.1);
     let _ = std::fs::remove_dir_all(dir);
 
@@ -304,14 +393,6 @@ fn a_track_that_will_not_play_is_reported_and_idle_follows() {
         "{seen:?}"
     );
     assert_eq!(seen.last(), Some(&Event::Idle));
-}
-
-fn voice(path: &Path, id: &str, gain: f32) -> Voice {
-    Voice {
-        track: track(path, id),
-        gain,
-        start_s: 0.0,
-    }
 }
 
 /// The amplitude of `hz` read over `WHOLE` frames from `seconds`.
@@ -335,9 +416,13 @@ fn a_voice_left_out_fades_instead_of_breaking_off() {
     let b = tone_at(&dir, "b", 3, B_HZ);
     let engine = engine();
 
-    engine.voices(vec![voice(&a, "a", 1.0), voice(&b, "b", 1.0)], 0.05);
+    sing(
+        &engine,
+        vec![voice(&a, "a", 1.0), voice(&b, "b", 1.0)],
+        0.05,
+    );
     let before = render(&engine, 0.5);
-    engine.voices(vec![voice(&a, "a", 1.0)], 1.0);
+    sing(&engine, vec![voice(&a, "a", 1.0)], 1.0);
     let fading = render(&engine, 0.2);
     // Gone below 1e-4: about three times the glide.
     let after = render(&engine, 3.5);
@@ -361,7 +446,7 @@ fn a_new_voice_at_silence_opens_nothing() {
     let b = tone_at(&dir, "b", 2, B_HZ);
     let engine = engine();
 
-    engine.voices(vec![voice(&a, "a", 1.0), voice(&b, "b", 0.0)], 0.1);
+    sing(&engine, vec![voice(&a, "a", 1.0), voice(&b, "b", 0.0)], 0.1);
     let _ = render(&engine, 0.2);
     let _ = std::fs::remove_dir_all(dir);
 
@@ -376,7 +461,11 @@ fn a_broken_voice_is_reported_and_the_others_sing_on() {
     std::fs::write(&broken, b"not audio").unwrap();
     let engine = engine();
 
-    engine.voices(vec![voice(&a, "a", 1.0), voice(&broken, "x", 1.0)], 0.05);
+    sing(
+        &engine,
+        vec![voice(&a, "a", 1.0), voice(&broken, "x", 1.0)],
+        0.05,
+    );
     let out = render(&engine, 0.5);
     let _ = std::fs::remove_dir_all(dir);
 
@@ -396,9 +485,9 @@ fn a_playing_track_sings_on_as_a_voice() {
     let a = tone_at(&dir, "a", 3, A_HZ);
     let engine = engine();
 
-    engine.play(track(&a, "a"));
+    solo(&engine, track(&a, "a"));
     let _ = render(&engine, 1.0);
-    engine.voices(vec![voice(&a, "a", 1.0)], 0.5);
+    sing(&engine, vec![voice(&a, "a", 1.0)], 0.5);
     let _ = render(&engine, 0.2);
     let _ = std::fs::remove_dir_all(dir);
 
@@ -414,10 +503,10 @@ fn a_track_after_the_voices_comes_in_as_they_fade() {
     let b = tone_at(&dir, "b", 3, B_HZ);
     let engine = engine();
 
-    engine.voices(vec![voice(&a, "a", 1.0)], 0.05);
+    sing(&engine, vec![voice(&a, "a", 1.0)], 0.05);
     let before = render(&engine, 0.5);
     let _ = events(&engine);
-    engine.queue(track(&b, "b"), Transition::Crossfade(1.0));
+    single(&engine, track(&b, "b"), 1.0);
     let during = render(&engine, 0.3);
     let after = render(&engine, 1.5);
     let _ = std::fs::remove_dir_all(dir);

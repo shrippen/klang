@@ -12,7 +12,6 @@
 //! ```
 //! Only the render thread touches decks and DSP; the cpal callback only copies samples.
 //! [`Engine::offline`] runs the same mixer without device, clock or threads, for tests.
-//! `play`, `queue` and `voices` are scenes too, written for the caller.
 
 #[cfg(test)]
 mod behaviour;
@@ -36,7 +35,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use crossbeam_channel::{Receiver, Sender};
-use klang_dsp::{DspSettings, Layout, Levels, Plan};
+use klang_dsp::{DspSettings, Layout, Levels};
 
 pub use excerpt::{Excerpt, excerpt};
 pub use output::{OutputDevice, devices};
@@ -52,30 +51,6 @@ pub struct Track {
     pub gain_db: f32,
     /// Seconds, when the caller knows better than the file.
     pub length_s: Option<f64>,
-}
-
-/// One voice of several playing at once: a track at a level (0..1), starting at `start_s`
-/// when it is new. See [`Engine::voices`].
-#[derive(Debug, Clone, PartialEq)]
-pub struct Voice {
-    pub track: Track,
-    pub gain: f32,
-    pub start_s: f64,
-}
-
-/// How the queued track follows the playing one.
-// One value per transition or command; a box would only add a step for every reader.
-#[allow(clippy::large_enum_variant)]
-#[derive(Debug, Clone, PartialEq)]
-pub enum Transition {
-    /// Starts the moment the playing one ends.
-    Gapless,
-    /// Equal-power crossfade of this many seconds.
-    Crossfade(f64),
-    /// Crossfade of this many seconds, starting at once.
-    Now(f64),
-    /// A full plan, e.g. a beat-matched smart mix.
-    Plan(Plan),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -148,16 +123,12 @@ impl std::error::Error for Error {}
 #[allow(clippy::large_enum_variant)]
 enum Command {
     Set(Scene),
-    Play(Track),
-    Queue(Track, Transition),
-    Unqueue,
     Pause,
     Resume,
     Seek(f64),
     Stop,
     Volume(f32),
     Dsp(Box<DspSettings>),
-    Voices(Vec<Voice>, f32),
     Quit,
 }
 
@@ -255,20 +226,6 @@ impl Engine {
         self.send(Command::Set(scene));
     }
 
-    /// Plays `track` now; whatever played stops.
-    pub fn play(&self, track: Track) {
-        self.send(Command::Play(track));
-    }
-
-    /// Sets what follows the playing track and how. Replaces an earlier queued track.
-    pub fn queue(&self, track: Track, transition: Transition) {
-        self.send(Command::Queue(track, transition));
-    }
-
-    pub fn unqueue(&self) {
-        self.send(Command::Unqueue);
-    }
-
     pub fn pause(&self) {
         self.send(Command::Pause);
     }
@@ -279,14 +236,6 @@ impl Engine {
 
     pub fn seek(&self, seconds: f64) {
         self.send(Command::Seek(seconds));
-    }
-
-    /// Plays several tracks at once, each at its level, levels gliding over `fade_s`.
-    /// Call again to move them: a track already singing keeps its place, a new one fades
-    /// in from silence, one left out fades out and goes. Every voice loops. `play` or
-    /// `queue` ends the voices, the loudest carrying on. At most six voices.
-    pub fn voices(&self, voices: Vec<Voice>, fade_s: f32) {
-        self.send(Command::Voices(voices, fade_s));
     }
 
     pub fn stop(&self) {
