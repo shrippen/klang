@@ -60,8 +60,9 @@ ModePage {
     readonly property string act: window ? window.arg("--act", "") : ""
 
     // The rooms, oldest first: {year, side, albumId, name, artist, hours, song, why, state}.
-    // state: "wait" until the album is loaded, then "ok", "gone" (album not in the library)
-    // or "failed" (it could not be loaded: a server away, a timeout).
+    // state: "wait" until the album is loaded, then "ok", "gone" (album not in the library),
+    // "empty" (an album without songs) or "failed" (it could not be loaded: a server away, a
+    // timeout; `reason` keeps why, as later loads overwrite app.trouble).
     property var rooms: []
     property bool historyFailed: false
     property string waitFor: ""
@@ -202,8 +203,9 @@ ModePage {
         var failed = app.failed === what
         var album = failed ? null : albumOf(rooms[loading].albumId)
         var found = album ? pickSong(album) : null
-        var missing = failed ? "failed" : "gone"
-        setRoom(loading, found ? { song: found.song, why: found.why, state: "ok" } : { state: missing })
+        var missing = failed ? { state: "failed", reason: app.trouble }
+            : album ? { state: "empty" } : { state: "gone" }
+        setRoom(loading, found ? { song: found.song, why: found.why, state: "ok" } : missing)
         loadFrom(loading + 1)
     }
 
@@ -277,6 +279,9 @@ ModePage {
             : info.state === "failed"
             ? host.t(info.year + ": " + info.name + " ließ sich nicht laden",
                      info.year + ": " + info.name + " could not be loaded")
+            : info.state === "empty"
+            ? host.t(info.year + ": " + info.name + " hat keine Stücke",
+                     info.year + ": " + info.name + " has no songs")
             : info.state === "ok" && !host.voiced[info.year]
                 ? host.t(info.year + ": " + info.name + " (" + info.artist + "), stumm: sein Stück klingt im nächsten Raum desselben Albums",
                          info.year + ": " + info.name + " (" + info.artist + "), silent: its song sounds in the nearest room of the same album")
@@ -487,9 +492,11 @@ ModePage {
                 : page.nearest.state === "gone"
                     ? page.t("Dieses Album liegt nicht mehr in der Bibliothek.", "This album is no longer in the library.")
                 : page.nearest.state === "failed"
-                    ? page.t("Dieses Album ließ sich nicht laden: " + page.app.trouble, "This album could not be loaded: " + page.app.trouble)
+                    ? page.t("Dieses Album ließ sich nicht laden: " + page.nearest.reason, "This album could not be loaded: " + page.nearest.reason)
+                : page.nearest.state === "empty"
+                    ? page.t("Dieses Album hat keine Stücke.", "This album has no songs.")
                     : page.t("Lädt …", "Loading …")
-            color: page.nearest && (page.nearest.state === "gone" || page.nearest.state === "failed")
+            color: page.nearest && page.nearest.state !== "ok" && page.nearest.state !== "wait"
                 ? KanteStyle.warningColor : KanteStyle.textColor
             elide: Text.ElideRight
         }
