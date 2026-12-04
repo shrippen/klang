@@ -1,7 +1,7 @@
 use cxx_qt_build::{CxxQtBuilder, QmlModule};
 
 /// The modes, one page each; their order is the drawer's.
-const MODES: [&str; 16] = [
+const MODES: [&str; 17] = [
     "qml/modes/Wetter.qml",
     "qml/modes/Garten.qml",
     "qml/modes/Fenster.qml",
@@ -18,6 +18,7 @@ const MODES: [&str; 16] = [
     "qml/modes/Funkpeilung.qml",
     "qml/modes/Schaerfe.qml",
     "qml/modes/Tusche.qml",
+    "qml/modes/Sternbild.qml",
 ];
 
 /// Compiles every `qml/shaders/*.frag` and `*.vert` with Qt's `qsb` into OUT_DIR and lists
