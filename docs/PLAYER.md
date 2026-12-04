@@ -36,7 +36,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 | `level`, `low`, `mid`, `high` | Loudness 0..~1 as it reaches the ear (device latency compensated). |
 | `beats` | +1 on every beat heard. |
 | `spectrum` (JSON) | 32 values 0..1, 30 Hz–16 kHz. |
-| `trouble` | Last problem in words for the person. Cleared by `start()` and by a `setSetting` that worked, not when music plays again. |
+| `trouble` | Last problem in words for the person, also a Navidrome that does not answer or is not set up (every mode shows it). Cleared by `start()` and by a `setSetting` that worked, not when music plays again. |
 | `failed` | Which load failed last (`history`, `album`, …), to tell failed from empty. |
 | `ready`, `muse`, `busy`, `connection` | Player open; AudioMuse there; what loads; per-server state. |
 
@@ -54,7 +54,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 | `byTempo(bpm, skipJson)` | id nearest in tempo (half/double time count). |
 | `bridgePath(from, to, steps)` | ids of stepping stones between two songs by sound. |
 
-Loads are asynchronous: watch `busy` and the property.
+Loads are asynchronous: watch `busy` and the property. One asked for before `ready` waits and runs when the player opens.
 
 ## In Rust (`klang-player`)
 
