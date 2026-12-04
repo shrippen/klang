@@ -34,7 +34,7 @@ use klang_dsp::{DspSettings, Layout, Levels};
 pub use catalog::Sound;
 pub use chooser::{Chooser, Context, List, Path, Radio, Shuffle};
 pub use klang_engine::{OutputDevice, devices};
-pub use klang_haptik as haptik;
+pub use klang_haptik::{Device, Status as HaptikStatus};
 pub use klang_navidrome::{Album, AlbumOrder, Song};
 pub use library::{Error as LibraryError, Library};
 pub use mixer::Made;
@@ -73,7 +73,7 @@ pub struct Status {
     /// 0 to 1 while a mix runs.
     pub mixing: Option<f32>,
     pub layout: Layout,
-    pub haptik: Option<klang_haptik::Status>,
+    pub haptik: Option<HaptikStatus>,
     /// While several songs play at once: each song id with the level heard now.
     pub voices: Vec<(String, f32)>,
 }
@@ -152,6 +152,20 @@ impl Player {
     pub fn open(settings: Settings) -> Result<Player, Error> {
         let cache = cache_dir();
         let library = Library::open(&settings, &cache).map_err(Error::Library)?;
+        Player::with_library(settings, library, cache)
+    }
+
+    /// A player over the demo library from the synced world, with its own cache.
+    #[cfg(feature = "demo")]
+    pub fn demo(settings: &Settings) -> Result<Player, Error> {
+        let world = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../demo/world.json");
+        let cache = cache_dir().with_file_name("klang-demo");
+        let library = Library::demo(&world, &cache).map_err(Error::Library)?;
+        // Test runs play into a silent device: KLANG_DEVICE=alsa:null.
+        let mut settings = settings.clone();
+        settings.output.device = std::env::var("KLANG_DEVICE")
+            .ok()
+            .or(settings.output.device);
         Player::with_library(settings, library, cache)
     }
 
@@ -293,8 +307,15 @@ impl Player {
             .unwrap_or_default()
     }
 
-    pub fn haptik(&self) -> Option<Arc<klang_haptik::Haptik>> {
+    fn haptik(&self) -> Option<Arc<klang_haptik::Haptik>> {
         self.haptik.lock().ok().and_then(|haptik| haptik.clone())
+    }
+
+    /// The devices Intiface lists; none while the haptics are off.
+    pub fn devices(&self) -> Vec<Device> {
+        self.haptik()
+            .map(|haptik| haptik.devices())
+            .unwrap_or_default()
     }
 
     /// Connects to Intiface Central at `url` (empty: haptics off), keeping the device

@@ -168,7 +168,7 @@ impl Core {
         let player = match self.origin {
             Origin::Servers => Player::open(settings),
             #[cfg(feature = "demo")]
-            Origin::Demo => demo_player(&settings),
+            Origin::Demo => Player::demo(&settings),
         };
         self.player = Some(player.map_err(|e| e.to_string())?);
         Ok(())
@@ -218,7 +218,7 @@ impl Core {
         if self.last_status.elapsed() >= STATUS_EVERY {
             self.last_status = Instant::now();
             let mut status = views::status(&player.status());
-            status["devices"] = views::devices(player.haptik().as_deref());
+            status["devices"] = views::devices(&player.devices());
             updates.push(Update::Status(status.to_string()));
         }
         updates
@@ -510,20 +510,6 @@ fn origin() -> Origin {
     Origin::Servers
 }
 
-/// The demo library from the synced world, with its own cache.
-#[cfg(feature = "demo")]
-fn demo_player(settings: &Settings) -> Result<Player, klang_player::Error> {
-    let world = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../demo/world.json");
-    let cache = klang_player::cache_dir().with_file_name("klang-demo");
-    let library = Library::demo(&world, &cache).map_err(klang_player::Error::Library)?;
-    // Test runs play into a silent device: KLANG_DEVICE=alsa:null.
-    let mut settings = settings.clone();
-    settings.output.device = std::env::var("KLANG_DEVICE")
-        .ok()
-        .or(settings.output.device);
-    Player::with_library(settings, library, cache)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -625,9 +611,11 @@ mod tests {
     #[cfg(feature = "demo")]
     #[test]
     fn an_album_is_loaded_by_its_id() {
-        let dir = temp_dir("album");
-        let world = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../demo/world.json");
-        let library = Library::demo(&world, &dir).unwrap();
+        // A player opens an engine: the test's plays into the silent device.
+        let mut settings = Settings::default();
+        settings.output.device = Some("alsa:null".into());
+        let player = Player::demo(&settings).unwrap();
+        let library = player.library();
 
         const PAGE: usize = 3;
         let by_name = library
@@ -638,8 +626,7 @@ mod tests {
         let page = library.shelf(AlbumOrder::AlphabeticalByName, PAGE).unwrap();
         assert!(page.iter().all(|(album, _)| album.id != last));
 
-        let loaded = album_by_id(&library, &last);
-        let _ = std::fs::remove_dir_all(dir);
+        let loaded = album_by_id(library, &last);
 
         let Loaded::Shelf(Ok(shelf)) = loaded else {
             panic!("album not loaded");
