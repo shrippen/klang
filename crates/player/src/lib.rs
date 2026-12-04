@@ -29,7 +29,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use crossbeam_channel::{Receiver, Sender};
-use klang_dsp::{DspSettings, Hearing, Layout, Levels};
+use klang_dsp::{DspSettings, Layout, Levels};
 
 pub use catalog::Sound;
 pub use chooser::{Chooser, Context, List, Path, Radio, Shuffle};
@@ -74,9 +74,6 @@ pub struct Status {
     /// 0 to 1 while a mix runs.
     pub mixing: Option<f32>,
     pub layout: Layout,
-    /// How points are heard: speakers when headphones are wanted but the device's rate
-    /// has no HRTF.
-    pub hearing: Hearing,
     pub haptik: Option<HaptikStatus>,
     /// While several songs play at once: each song id with the level heard now.
     pub voices: Vec<(String, f32)>,

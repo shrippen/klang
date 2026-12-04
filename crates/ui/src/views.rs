@@ -66,7 +66,6 @@ pub(crate) fn status(status: &Status) -> Value {
         "paused": status.paused,
         "mixing": status.mixing,
         "layout": serde_json::to_value(status.layout).unwrap_or(Value::Null),
-        "hearing": serde_json::to_value(status.hearing).unwrap_or(Value::Null),
         "haptik": status.haptik.as_ref().map(haptik),
         "voices": status.voices.iter().map(|(id, level)| json!({"id": id, "level": level})).collect::<Vec<_>>(),
     })
