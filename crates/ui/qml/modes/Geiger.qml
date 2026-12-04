@@ -57,8 +57,7 @@ ModePage {
     readonly property real crackleHz: 500
     readonly property real crackleFrom: 0.4
     readonly property real crackleFadeS: 0.3
-    readonly property real foundGain: 0.9
-    readonly property real digFadeS: 3
+        readonly property real digFadeS: 3
     readonly property real actOffset: 0.03
     readonly property int hashMod: 9973
     readonly property real mixA: 12.9898
@@ -110,6 +109,7 @@ ModePage {
     property real rate: baseRate
     property var closest: null
     property string lastScene: ""
+    property bool findHeard: false
     property string notice: ""
     property bool placed: false
 
@@ -182,19 +182,24 @@ ModePage {
         var list = finds.slice()
         list.push(pick.song)
         finds = list
-        playing = pick.song.id
-        app.fadeTo(pick.song.id, digFadeS)
+        play(pick.song.id)
         notice = ""
     }
 
-    function replay(id) {
+    function play(id) {
         playing = id
+        findHeard = false
         app.fadeTo(id, digFadeS)
     }
 
-    // The crackle of the nearest unheard song (if close) plus the song dug last. Sent when it
-    // changes, and once more when the crackle ends; a find alone stays as `fadeTo` made it.
+    // The crackle of the nearest unheard song, as a scene. Sent when it changes, and once
+    // more (empty) when it ends. A scene replaces a song `fadeTo` started, so while a find
+    // plays the crackle keeps quiet; `fadeTo` itself lets the crackle glide out as the
+    // find fades in.
     function sing() {
+        if (playing !== "") {
+            return
+        }
         var parts = []
         var k = closeness(closest)
         if (k > 0) {
@@ -207,16 +212,25 @@ ModePage {
         if (key === lastScene) {
             return
         }
-        var ended = key === ""
         lastScene = key
-        if (playing !== "") {
-            parts.push({ id: playing, gain: foundGain })
-        }
-        if (ended && playing === "") {
-            app.scene("[]", crackleFadeS)
+        app.scene(JSON.stringify(parts), crackleFadeS)
+    }
+
+    // The find is over once the player has moved on from it (it was the song, then is not).
+    onSongChanged: {
+        if (playing === "") {
             return
         }
-        app.scene(JSON.stringify(parts), crackleFadeS)
+        var now = song ? song.id : ""
+        if (now === playing) {
+            findHeard = true
+            return
+        }
+        if (findHeard) {
+            playing = ""
+            findHeard = false
+            lastScene = ""
+        }
     }
 
     // One step of the counter: the rate from the nearest song, clicks by chance.
@@ -459,8 +473,8 @@ ModePage {
             }
             QQC2.Label {
                 Layout.fillWidth: true
-                text: page.t("Kein Klick im Player: Lampe, Nadel und Rate zeigen ihn. Hörbar ist nur das nächste ungehörte Lied, sehr leise und dumpf, als Stand-in fürs Knistern.",
-                             "The player has no click: lamp, needle and rate show it. You only hear the nearest unheard song, very quiet and dull, as the stand-in for crackle.")
+                text: page.t("Kein Klick im Player: Lampe, Nadel und Rate zeigen ihn. Hörbar ist nur das nächste ungehörte Lied, sehr leise und dumpf, als Stand-in fürs Knistern. Läuft ein Fund, schweigt das Knistern.",
+                             "The player has no click: lamp, needle and rate show it. You only hear the nearest unheard song, very quiet and dull, as the stand-in for crackle. While a find plays, the crackle is silent.")
                               + (page.rare ? " " + page.t("Du hast jedes Lied schon gespielt: „ungehört“ heißt hier die am wenigsten gespielten.",
                                                           "You have played every song: “unheard” here means the least played.") : "")
                               + (page.useShelf ? " " + page.t("Ohne AudioMuse-AI liegen die Lieder zufällig: Nähe sagt nichts über den Klang.",
@@ -490,7 +504,7 @@ ModePage {
                         chipColor: page.phosphor
                         choice: true
                         checked: page.playing === modelData.id
-                        onClicked: page.replay(modelData.id)
+                        onClicked: page.play(modelData.id)
                     }
                 }
             }
