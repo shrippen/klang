@@ -67,6 +67,9 @@ impl Live {
     pub(super) fn open(source: Source, opener: Opener, glide: f32) -> Live {
         let deck = deck_at(&source, opener, source.start_s.max(0.0));
         let spot = Spot::new(opener.rate, source.place);
+        // Set from the start, a strip holds from the first frame.
+        let strip = (!source.strip.is_neutral())
+            .then(|| (StripFilter::new(opener.rate, &source.strip), source.strip));
         let runs = source.ramps.iter().map(|_| Run::default()).collect();
         Live {
             at_s: source.start_s.max(0.0),
@@ -81,7 +84,7 @@ impl Live {
             runs,
             began: None,
             ended_at: None,
-            strip: None,
+            strip,
             spot,
         }
     }
@@ -227,15 +230,17 @@ impl Live {
         read
     }
 
-    /// Its strip over `stereo`, set anew when the scene changed it.
+    /// Its strip over `stereo`, set anew when the scene changed it. One put on later
+    /// glides in from neutral.
     fn run_strip(&mut self, rate: u32, stereo: &mut [f32]) {
         let wanted = self.source.strip;
         if wanted.is_neutral() && self.strip.is_none() {
             return;
         }
+        let neutral = Strip::default();
         let (filter, set) = self
             .strip
-            .get_or_insert_with(|| (StripFilter::new(rate, &wanted), wanted));
+            .get_or_insert_with(|| (StripFilter::new(rate, &neutral), neutral));
         if *set != wanted {
             filter.set(&wanted);
             *set = wanted;

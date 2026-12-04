@@ -178,3 +178,23 @@ fn a_low_pass_on_a_source_takes_its_highs() {
     let ratio = sides(&muffled, 4000.0, 0.3)[0] / sides(&plain, 4000.0, 0.3)[0];
     assert!(ratio < 0.02, "{ratio}");
 }
+
+#[test]
+fn a_strip_put_on_a_sounding_source_glides_in() {
+    let dir = crate::testwav::dir("strip-later");
+    let a = tone_at(&dir, "a", 2, A_HZ);
+    let engine = engine();
+    engine.set(one(&a, Place::Flat, Strip::default()));
+    let before = render(&engine, 0.2);
+    let strip = Strip {
+        lowpass_hz: Some(300.0),
+        ..Strip::default()
+    };
+    engine.set(one(&a, Place::Flat, strip));
+    let after = render(&engine, 0.1);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let whole = [before.as_slice(), &after].concat();
+    let click = clicks(&whole, A_HZ, &before);
+    assert!(click < 1.5, "a jump {click} times what a sine moves");
+}
