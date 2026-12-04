@@ -2,18 +2,22 @@
 //!
 //! `~/.config/klang/settings.yaml` (or `$XDG_CONFIG_HOME/klang/settings.yaml`):
 //! ```yaml
-//! navidrome: { url: http://music.lan:4533, user: me, password: secret }
-//! audiomuse: { url: http://music.lan:8000, token: "" }
+//! navidrome: { url: http://music.lan:4533, user: me }
+//! audiomuse: { url: http://music.lan:8000 }
 //! output: { device: null, layout: surround51, volume: 0.8 }
 //! loudness: track
 //! mix: { mode: smart, crossfade-s: 6, audiomuse: ask }
 //! haptik: { url: ws://127.0.0.1:12345 }
 //! ```
+//! The Navidrome password and the AudioMuse-AI token live in the system's key store
+//! (`secrets.rs`), never in the file. One typed into the file moves there on load.
 
 use std::path::{Path, PathBuf};
 
 use klang_dsp::{DspSettings, Layout};
 use serde::{Deserialize, Serialize};
+
+use crate::secrets::{self, KeyStore, Secret};
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
@@ -26,6 +30,15 @@ pub struct Settings {
     pub mix: Mix,
     pub haptik: Haptik,
     pub cache: Cache,
+    /// The secrets as the key store has them, so a save leaves an unchanged one alone.
+    #[serde(skip)]
+    kept: Kept,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+struct Kept {
+    password: String,
+    token: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -33,6 +46,8 @@ pub struct Settings {
 pub struct Navidrome {
     pub url: String,
     pub user: String,
+    /// From the key store; read from the file only to move it there.
+    #[serde(skip_serializing)]
     pub password: String,
 }
 
@@ -41,6 +56,8 @@ pub struct Navidrome {
 #[serde(default)]
 pub struct AudioMuse {
     pub url: String,
+    /// From the key store; read from the file only to move it there.
+    #[serde(skip_serializing)]
     pub token: String,
 }
 
@@ -174,24 +191,83 @@ impl Settings {
         }
     }
 
-    /// The settings file, or the defaults when there is none.
-    pub fn load(path: &Path) -> Result<Settings, String> {
+    /// The settings file, or the defaults when there is none, with the secrets from the
+    /// key store. A secret still in the file moves to the key store, and the file is
+    /// written anew without it.
+    pub fn load(path: &Path, store: KeyStore) -> Result<Settings, String> {
         let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Settings::default()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::from("{}"),
             Err(e) => return Err(format!("{}: {e}", path.display())),
         };
-        serde_norway::from_str(&text).map_err(|e| format!("{}: {}", path.display(), reason(&e)))
+        let mut settings: Settings = serde_norway::from_str(&text)
+            .map_err(|e| format!("{}: {}", path.display(), reason(&e)))?;
+
+        // A secret in the file moves to the key store; one not in the file stays as kept.
+        let found = [
+            (Secret::NavidromePassword, &settings.navidrome.password),
+            (Secret::AudioMuseToken, &settings.audiomuse.token),
+        ];
+        let mut moved = false;
+        for (secret, value) in found {
+            if value.is_empty() {
+                continue;
+            }
+            secrets::keep(secret, value, store)?;
+            moved = true;
+        }
+        if moved {
+            settings.write(path).map_err(|why| {
+                format!(
+                    "{}: the secrets went to the key store, but the file cannot be written \
+                     without them ({why}); take them out of it by hand",
+                    path.display()
+                )
+            })?;
+        }
+
+        settings.navidrome.password = secrets::read(Secret::NavidromePassword, store)?;
+        settings.audiomuse.token = secrets::read(Secret::AudioMuseToken, store)?;
+        settings.kept = Kept {
+            password: settings.navidrome.password.clone(),
+            token: settings.audiomuse.token.clone(),
+        };
+        Ok(settings)
     }
 
-    /// Writes the file readable by its owner only: it holds the Navidrome password.
-    /// Goes through a temp file next to it, so a crash leaves the old file whole and an
-    /// existing file with wider rights ends up 0600 too.
-    pub fn save(&self, path: &Path) -> Result<(), String> {
+    /// These settings with the secrets of `other`, and what it knows of the key store:
+    /// for settings made anew from their file form, which holds no secrets.
+    pub fn with_secrets_of(mut self, other: &Settings) -> Settings {
+        self.navidrome.password = other.navidrome.password.clone();
+        self.audiomuse.token = other.audiomuse.token.clone();
+        self.kept = other.kept.clone();
+        self
+    }
+
+    /// Keeps the secrets in the key store and writes the rest to the file, readable by
+    /// its owner only. Goes through a temp file next to it, so a crash leaves the old
+    /// file whole and an existing file with wider rights ends up 0600 too.
+    /// Only a secret that changed goes to the key store: a locked one does not stop a
+    /// change of the volume.
+    pub fn save(&mut self, path: &Path, store: KeyStore) -> Result<(), String> {
+        if self.navidrome.password != self.kept.password {
+            secrets::keep(Secret::NavidromePassword, &self.navidrome.password, store)?;
+            self.kept.password = self.navidrome.password.clone();
+        }
+        if self.audiomuse.token != self.kept.token {
+            secrets::keep(Secret::AudioMuseToken, &self.audiomuse.token, store)?;
+            self.kept.token = self.audiomuse.token.clone();
+        }
+        self.write(path)
+    }
+
+    fn write(&self, path: &Path) -> Result<(), String> {
         use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         const OWNER_ONLY: u32 = 0o600;
 
         let text = serde_norway::to_string(self).map_err(|e| e.to_string())?;
+        // A link (dotfiles) stays a link: what it points to is written.
+        let path = &std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
@@ -215,6 +291,161 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A settings file of its own for a test.
+    fn file(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("klang-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir.join("settings.yaml")
+    }
+
+    #[test]
+    fn the_password_is_kept_but_never_written_to_the_file() {
+        let file = file("secret-save");
+        let mut settings = Settings::default();
+        settings.navidrome.password = "hunter2".into();
+        settings.audiomuse.token = "t0ken".into();
+        settings.save(&file, KeyStore::Memory).unwrap();
+
+        let text = std::fs::read_to_string(&file).unwrap();
+        let loaded = Settings::load(&file, KeyStore::Memory).unwrap();
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+        assert!(
+            !text.contains("hunter2") && !text.contains("t0ken"),
+            "{text}"
+        );
+        assert_eq!(loaded.navidrome.password, "hunter2");
+        assert_eq!(loaded.audiomuse.token, "t0ken");
+    }
+
+    #[test]
+    fn a_password_in_the_file_moves_to_the_key_store() {
+        let file = file("secret-move");
+        std::fs::write(
+            &file,
+            "navidrome: {url: http://x, user: me, password: hunter2}",
+        )
+        .unwrap();
+
+        let loaded = Settings::load(&file, KeyStore::Memory).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+        assert_eq!(loaded.navidrome.password, "hunter2");
+        assert!(!text.contains("hunter2"), "still in the file: {text}");
+        assert!(text.contains("http://x"), "the rest was lost: {text}");
+    }
+
+    #[test]
+    fn a_password_moved_leaves_the_kept_token() {
+        let file = file("secret-move-one");
+        let mut settings = Settings::default();
+        settings.audiomuse.token = "t0ken".into();
+        settings.save(&file, KeyStore::Memory).unwrap();
+        std::fs::write(&file, "navidrome: {password: hunter2}").unwrap();
+
+        let loaded = Settings::load(&file, KeyStore::Memory).unwrap();
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+        assert_eq!(loaded.navidrome.password, "hunter2");
+        assert_eq!(loaded.audiomuse.token, "t0ken");
+    }
+
+    #[test]
+    fn a_closed_key_store_fails_the_load_and_keeps_the_secret() {
+        let file = file("secret-closed");
+        let mut settings = Settings::default();
+        settings.navidrome.password = "hunter2".into();
+        settings.save(&file, KeyStore::Memory).unwrap();
+
+        secrets::memory::close(true);
+        let why = Settings::load(&file, KeyStore::Memory).unwrap_err();
+        secrets::memory::close(false);
+        let loaded = Settings::load(&file, KeyStore::Memory).unwrap();
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+        assert!(why.contains("key store"), "{why}");
+        assert_eq!(loaded.navidrome.password, "hunter2");
+    }
+
+    #[test]
+    fn a_settings_file_that_is_a_link_keeps_its_password() {
+        let file = file("secret-linked");
+        let dir = file.parent().unwrap().to_path_buf();
+        let target = dir.join("dotfiles.yaml");
+        std::fs::write(&target, "navidrome: {password: hunter2}").unwrap();
+        std::os::unix::fs::symlink(&target, &file).unwrap();
+
+        let moved = Settings::load(&file, KeyStore::Memory).unwrap();
+        let again = Settings::load(&file, KeyStore::Memory).unwrap();
+        let still_link = std::fs::symlink_metadata(&file).unwrap().is_symlink();
+        let target_text = std::fs::read_to_string(&target).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(moved.navidrome.password, "hunter2");
+        assert_eq!(again.navidrome.password, "hunter2");
+        assert!(still_link, "the link became a file");
+        assert!(
+            !target_text.contains("hunter2"),
+            "still in the link's target: {target_text}"
+        );
+    }
+
+    #[test]
+    fn a_file_that_cannot_lose_its_password_says_so() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let file = file("secret-read-only");
+        let dir = file.parent().unwrap().to_path_buf();
+        std::fs::write(&file, "navidrome: {password: hunter2}").unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o500)).unwrap();
+
+        let why = Settings::load(&file, KeyStore::Memory).unwrap_err();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(why.contains("by hand"), "{why}");
+        assert!(!why.contains("hunter2"), "{why}");
+    }
+
+    #[test]
+    fn a_change_beside_the_secrets_needs_no_key_store() {
+        let file = file("secret-untouched");
+        let mut settings = Settings::default();
+        settings.navidrome.password = "hunter2".into();
+        settings.save(&file, KeyStore::Memory).unwrap();
+
+        settings.output.volume = 0.5;
+        secrets::memory::close(true);
+        let saved = settings.save(&file, KeyStore::Memory);
+        secrets::memory::close(false);
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+        assert!(saved.is_ok(), "{saved:?}");
+    }
+
+    #[test]
+    fn clearing_a_password_in_a_closed_key_store_fails() {
+        let file = file("secret-clear-closed");
+        let mut settings = Settings::default();
+        settings.navidrome.password = "hunter2".into();
+        settings.save(&file, KeyStore::Memory).unwrap();
+
+        settings.navidrome.password.clear();
+        secrets::memory::close(true);
+        let cleared = settings.save(&file, KeyStore::Memory);
+        secrets::memory::close(false);
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+        assert!(cleared.is_err(), "the old password would come back");
+    }
+
+    #[test]
+    fn a_password_cleared_is_gone_from_the_key_store() {
+        let file = file("secret-clear");
+        let mut settings = Settings::default();
+        settings.navidrome.password = "hunter2".into();
+        settings.save(&file, KeyStore::Memory).unwrap();
+        settings.navidrome.password.clear();
+        settings.save(&file, KeyStore::Memory).unwrap();
+
+        let loaded = Settings::load(&file, KeyStore::Memory).unwrap();
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+        assert_eq!(loaded.navidrome.password, "");
+    }
 
     #[test]
     fn an_empty_file_is_the_defaults() {
@@ -241,7 +472,7 @@ mod tests {
         std::fs::write(&file, "{}").unwrap();
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
 
-        Settings::default().save(&file).unwrap();
+        Settings::default().save(&file, KeyStore::Memory).unwrap();
 
         let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
         let _ = std::fs::remove_dir_all(dir);
@@ -255,7 +486,7 @@ mod tests {
         let file = dir.join("settings.yaml");
         std::fs::write(&file, "output: {volume: hunter2}").unwrap();
 
-        let why = Settings::load(&file).unwrap_err();
+        let why = Settings::load(&file, KeyStore::Memory).unwrap_err();
         let _ = std::fs::remove_dir_all(dir);
 
         assert!(!why.contains("hunter2"), "{why}");

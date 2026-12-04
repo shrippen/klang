@@ -7,8 +7,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use klang_player::{
-    Album, AlbumOrder, Chooser, Ending, Event, Library, List, Part, Place, Player, Position, Radio,
-    Settings, Shuffle, Song, Sound, Start, Strip, Voice, catalog,
+    Album, AlbumOrder, Chooser, Ending, Event, KeyStore, Library, List, Part, Place, Player,
+    Position, Radio, Settings, Shuffle, Song, Sound, Start, Strip, Voice, catalog,
 };
 use serde_json::{Value, json};
 
@@ -68,6 +68,8 @@ pub(crate) struct Core {
     origin: Origin,
     settings: Settings,
     settings_file: PathBuf,
+    /// Where the secrets are kept: the system's key store, in tests memory.
+    key_store: KeyStore,
     /// Why the settings file could not be read. Then it is kept as it is, for the owner
     /// to repair, and not overwritten with the defaults.
     unreadable: Option<String>,
@@ -84,16 +86,16 @@ pub(crate) struct Core {
 
 impl Core {
     pub(crate) fn new() -> Core {
-        Core::at(klang_player::settings_path())
+        Core::at(klang_player::settings_path(), KeyStore::System)
     }
 
-    /// With the settings read from `settings_file`.
-    fn at(settings_file: PathBuf) -> Core {
+    /// With the settings read from `settings_file`, the secrets kept in `key_store`.
+    fn at(settings_file: PathBuf, key_store: KeyStore) -> Core {
         let origin = origin();
         let mut pending = Vec::new();
         let mut unreadable = None;
         let settings = match origin {
-            Origin::Servers => Settings::load(&settings_file).unwrap_or_else(|why| {
+            Origin::Servers => Settings::load(&settings_file, key_store).unwrap_or_else(|why| {
                 pending.push(Update::Trouble(format!("Settings file not read: {why}")));
                 unreadable = Some(why);
                 Settings::default()
@@ -105,6 +107,7 @@ impl Core {
             origin,
             settings,
             settings_file,
+            key_store,
             unreadable,
             player: None,
             songs: HashMap::new(),
@@ -408,23 +411,19 @@ impl Core {
         json!(ids).to_string()
     }
 
+    /// The settings for the settings page, secrets included: they never go to the file,
+    /// so they are not in the settings' own JSON.
     pub(crate) fn settings_json(&self) -> String {
-        serde_json::to_value(&self.settings)
-            .unwrap_or(Value::Null)
-            .to_string()
+        let mut tree = serde_json::to_value(&self.settings).unwrap_or(Value::Null);
+        tree["navidrome"]["password"] = json!(self.settings.navidrome.password);
+        tree["audiomuse"]["token"] = json!(self.settings.audiomuse.token);
+        tree.to_string()
     }
 
     /// Sets one value by its path ("output.volume"); `value` is JSON ("0.5", "\"smart\"").
     /// Sound and mix apply at once; servers, device and layout on the next start.
     pub(crate) fn set_setting(&mut self, key: &str, value: &str) -> Result<(), String> {
-        let value: Value = serde_json::from_str(value).map_err(|e| format!("{key}: {e}"))?;
-        let mut tree = serde_json::to_value(&self.settings).map_err(|e| e.to_string())?;
-        let pointer = format!("/{}", key.replace('.', "/"));
-        let slot = tree
-            .pointer_mut(&pointer)
-            .ok_or_else(|| format!("no setting {key}"))?;
-        *slot = value;
-        self.settings = serde_json::from_value(tree).map_err(|e| format!("{key}: {e}"))?;
+        self.settings = apply(&self.settings, key, value)?;
 
         let settings = self.settings.clone();
         self.with_player(|player| {
@@ -436,11 +435,44 @@ impl Core {
             return Err(format!("Settings not saved, file not read: {why}"));
         }
         match self.origin {
-            Origin::Servers => self.settings.save(&self.settings_file),
+            Origin::Servers => self.settings.save(&self.settings_file, self.key_store),
             #[cfg(feature = "demo")]
             Origin::Demo => Ok(()),
         }
     }
+}
+
+/// The setting path of the Navidrome password and of the AudioMuse-AI token.
+const PASSWORD: &str = "navidrome.password";
+const TOKEN: &str = "audiomuse.token";
+
+/// `settings` with the value at `key` ("output.volume") set to `value` (JSON). The secrets
+/// are not in the settings' JSON (they never go to the file): they are set by name, and
+/// every other change keeps them.
+fn apply(settings: &Settings, key: &str, value: &str) -> Result<Settings, String> {
+    let value: Value = serde_json::from_str(value).map_err(|e| format!("{key}: {e}"))?;
+    let mut changed = settings.clone();
+    let text = || {
+        value
+            .as_str()
+            .map(str::to_string)
+            .ok_or_else(|| format!("{key}: not text"))
+    };
+    match key {
+        PASSWORD => changed.navidrome.password = text()?,
+        TOKEN => changed.audiomuse.token = text()?,
+        _ => {
+            let mut tree = serde_json::to_value(settings).map_err(|e| e.to_string())?;
+            let pointer = format!("/{}", key.replace('.', "/"));
+            let slot = tree
+                .pointer_mut(&pointer)
+                .ok_or_else(|| format!("no setting {key}"))?;
+            *slot = value;
+            let made: Settings = serde_json::from_value(tree).map_err(|e| format!("{key}: {e}"))?;
+            changed = made.with_secrets_of(settings);
+        }
+    }
+    Ok(changed)
 }
 
 /// An album from the library by its id, whatever its place in any list.
@@ -569,6 +601,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_setting_changed_keeps_the_secrets() {
+        let mut settings = Settings::default();
+        settings.navidrome.password = "hunter2".into();
+        settings.audiomuse.token = "t0ken".into();
+        let changed = apply(&settings, "output.volume", "0.5").unwrap();
+        assert_eq!(changed.output.volume, 0.5);
+        assert_eq!(changed.navidrome.password, "hunter2");
+        assert_eq!(changed.audiomuse.token, "t0ken");
+    }
+
+    #[test]
+    fn the_password_is_set_like_any_setting() {
+        let changed = apply(&Settings::default(), "navidrome.password", "\"hunter2\"").unwrap();
+        assert_eq!(changed.navidrome.password, "hunter2");
+        let changed = apply(&changed, "audiomuse.token", "\"t0ken\"").unwrap();
+        assert_eq!(changed.audiomuse.token, "t0ken");
+    }
+
+    #[test]
     fn a_part_left_bare_is_a_looping_flat_voice_at_full_level() {
         let bare = part(Song::default(), &json!({"id": "a"}));
         assert_eq!(bare.gain, 1.0);
@@ -605,7 +656,7 @@ mod tests {
         let broken = "navidrome: {url: http://x, password: hunter2\noutput: [";
         std::fs::write(&file, broken).unwrap();
 
-        let mut core = Core::at(file.clone());
+        let mut core = Core::at(file.clone(), KeyStore::Memory);
         let reported = core.poll().into_iter().find_map(|update| match update {
             Update::Trouble(why) => Some(why),
             _ => None,
@@ -625,7 +676,7 @@ mod tests {
         let dir = temp_dir("missing");
         let file = dir.join("settings.yaml");
 
-        let mut core = Core::at(file.clone());
+        let mut core = Core::at(file.clone(), KeyStore::Memory);
         let trouble = core
             .poll()
             .into_iter()
@@ -664,7 +715,7 @@ mod tests {
     #[test]
     fn every_key_of_the_pages_is_a_setting() {
         let dir = temp_dir("keys");
-        let mut core = Core::at(dir.join("settings.yaml"));
+        let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
         let keys = page_keys();
         assert!(keys.len() > 15, "found only {keys:?}");
 

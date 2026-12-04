@@ -17,7 +17,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use klang_player::{Event, Player, Radio, Settings, Shuffle};
+use klang_player::{Event, KeyStore, Player, Radio, Settings, Shuffle};
 
 /// Seconds of B heard after a local mix.
 const MIX_AFTER_S: f64 = 20.0;
@@ -56,7 +56,7 @@ fn main() -> ExitCode {
 const USAGE: &str = "usage: klang devices | check | settings | play <search> | describe <text> | path <from> <to> | mix <file a> <file b>";
 
 fn settings() -> Result<Settings, String> {
-    Settings::load(&klang_player::settings_path())
+    Settings::load(&klang_player::settings_path(), KeyStore::System)
 }
 
 fn devices() -> Result<(), String> {
@@ -75,7 +75,7 @@ fn write_settings() -> Result<(), String> {
     if path.exists() {
         return Err(format!("{} exists; edit it there", path.display()));
     }
-    Settings::default().save(&path)?;
+    Settings::default().save(&path, KeyStore::System)?;
     println!("wrote {}", path.display());
     Ok(())
 }

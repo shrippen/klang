@@ -22,6 +22,7 @@ mod mixer;
 pub mod offline;
 mod pool;
 mod runner;
+mod secrets;
 mod settings;
 mod source;
 
@@ -39,6 +40,7 @@ pub use klang_haptik::{Device, Status as HaptikStatus};
 pub use klang_navidrome::{Album, AlbumOrder, Song};
 pub use library::{Error as LibraryError, Library};
 pub use mixer::Made;
+pub use secrets::KeyStore;
 pub use settings::{AskServer, Loudness, Mix, MixMode, Settings, cache_dir, path as settings_path};
 
 // One value per message; a box would only add a step for every reader.
