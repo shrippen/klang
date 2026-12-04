@@ -51,7 +51,8 @@ Kirigami.ApplicationWindow {
         { id: "sternbild", file: "Sternbild", de: "Sternbild", en: "Constellation" },
         { id: "pendel", file: "Pendel", de: "Pendelwelle", en: "Pendulum wave" },
         { id: "haut", file: "Haut", de: "Hautmusik", en: "Skin music" },
-        { id: "dirigent", file: "Dirigent", de: "Dirigent", en: "Conductor" }
+        { id: "dirigent", file: "Dirigent", de: "Dirigent", en: "Conductor" },
+        { id: "ouija", file: "Ouija", de: "Ouija", en: "Ouija" }
     ]
 
     Settings {

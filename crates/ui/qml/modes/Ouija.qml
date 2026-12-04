@@ -1,0 +1,530 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls as QQC2
+import Kante
+import ".."
+
+// Ouija: a spirit board as search. The planchette follows the pointer (or the arrow keys)
+// with lag; resting on a letter for a moment adds it to the word. "Fragen" (or Enter) asks
+// AudioMuse-AI's text search (`describe`) for three songs; they answer as voices from
+// behind and above the listener, muffled, and draw slowly closer while they play.
+//
+//        ┌──────────── board ────────────┐
+//        │   A B C D E F G H I J K L M   │   the planchette ◯ lags behind the pointer
+//        │   N O P Q R S T U V W X Y Z   │   word: NACHT
+//        └───────────────────────────────┘
+//             voices: behind-left, behind, behind-right, above, 4.5 m -> 1.8 m
+//
+// Screenshot switch (demo build only): --act ask   asks for "NACHT" at once.
+ModePage {
+    id: page
+
+    title: t("Ouija", "Ouija")
+    thought: t(
+        "Eine Suche, die man nicht tippt, sondern herbeiruft. Der Zeiger gleitet träge übers Brett, bleibt er auf einem Buchstaben, gehört der zum Wort. Gefragt wird nach Klang, nicht nach Namen, und die Antworten kommen aus dem Dunkel hinter dir und rücken langsam näher.",
+        "A search you do not type but summon. The planchette drifts lazily over the board; where it rests on a letter, the letter joins the word. It asks for sound, not for names, and the answers come from the dark behind you and slowly draw nearer.")
+    needs: t(
+        "AudioMuse-AI (Textsuche über Klang, CLAP). Ohne AudioMuse-AI bleibt das Brett stumm. Hinter dir und über dir hörst du nur mit Kopfhörern. Die Treffer sind nicht nach Stimmung geordnet, einzelne Wörter versteht die Suche schlechter als Sätze.",
+        "AudioMuse-AI (text search over sound, CLAP). Without AudioMuse-AI the board stays silent. Behind and above you is heard only on headphones. The hits are not ordered by mood, and the search understands single words worse than sentences.")
+
+    // The board's own palette (sketch 07): violet dark, pale letters, lamp yellow.
+    readonly property color boardColor: "#0d0814"
+    readonly property color glowColor: "#2a1740"
+    readonly property color letterColor: "#9a82c8"
+    readonly property color dimColor: "#6c5a92"
+    readonly property color lampColor: "#ffe9a8"
+
+    readonly property var alphabet: "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("")
+    readonly property int perRow: 13
+    readonly property var quickWords: [
+        { word: "NACHT", query: "night", de: "Nacht", en: "Night" },
+        { word: "MEER", query: "sea", de: "Meer", en: "Sea" },
+        { word: "LIEBE", query: "love", de: "Liebe", en: "Love" }
+    ]
+    readonly property int maxWord: 14
+    readonly property int answerCount: 3
+
+    // The planchette closes this much of the way to the pointer per second, and must rest on
+    // a letter `dwellS` seconds, within `reachFrac` of the board's width, to write it.
+    readonly property real followRate: 5
+    readonly property real dwellS: 0.7
+    readonly property real reachFrac: 0.035
+    readonly property real keyStepFrac: 0.03
+
+    // The voices: where they sit and how they draw closer. Place: x right, y ahead, z up (m).
+    readonly property real seatSpread: 0.9
+    readonly property real farM: 4.5
+    readonly property real nearM: 1.8
+    readonly property real highFarM: 1.8
+    readonly property real highNearM: 0.9
+    readonly property real closeS: 45
+    readonly property real muffledHz: 700
+    readonly property real clearedHz: 1500
+    readonly property real voiceGain: 0.6
+    readonly property real gainStep: 0.12
+    readonly property real minGain: 0.1
+    readonly property int sendMs: 250
+    readonly property real glideS: 0.6
+    readonly property real farewellS: 1.5
+    readonly property real fadeInS: 2
+    readonly property string describeLoad: "describe"
+
+    readonly property string act: window ? window.arg("--act", "") : ""
+
+    property string word: ""
+    // The answers {song, seat}; `asked` is the word they answer; `since` when they began.
+    property var answers: []
+    property string asked: ""
+    property double since: 0
+    property real closeness: 0
+    property bool waiting: false
+    property bool seen: false
+    property bool askFailed: false
+    readonly property bool hasMuse: app.muse === true
+    readonly property bool headphones: settings.dsp ? settings.dsp.hearing === "headphones" : false
+    // How loud each song id sounds now, from the engine.
+    readonly property var heard: {
+        var levels = {}
+        var voices = status.voices || []
+        for (var i = 0; i < voices.length; i++) {
+            levels[voices[i].id] = voices[i].heard
+        }
+        return levels
+    }
+
+    function seatName(i) {
+        return [t("hinter dir links", "behind you, left"), t("hinter dir", "behind you"),
+                t("hinter dir rechts", "behind you, right")][i]
+    }
+
+    function addLetter(letter) {
+        if (word.length < maxWord) {
+            word += letter
+        }
+    }
+
+    // The text search (CLAP) is trained on English: a called word is asked in English,
+    // a word the person spelled as it is.
+    function ask(query) {
+        if (word === "" || !hasMuse || waiting) {
+            return
+        }
+        asked = word
+        askFailed = false
+        waiting = true
+        seen = false
+        app.describe(query || word.toLowerCase(), answerCount)
+    }
+
+    function callWord(quick) {
+        word = quick.word
+        ask(quick.query)
+    }
+
+    // The answer is in when `busy` goes from the load back to empty.
+    function loadDone() {
+        waiting = false
+        if (app.failed === describeLoad) {
+            askFailed = true
+            return
+        }
+        var songs = JSON.parse(app.described).slice(0, answerCount)
+        answers = songs.map(function (s, i) { return { song: s, seat: i } })
+        since = Date.now()
+        closeness = 0
+        send()
+    }
+
+    // Ends the session: the voices fade out, the word is gone.
+    function farewell() {
+        answers = []
+        asked = ""
+        askFailed = false
+        word = ""
+        app.scene("[]", farewellS)
+    }
+
+    function mix(far, near) { return far + (near - far) * closeness }
+
+    // Four times a second: each voice at its seat, a little nearer and clearer than before.
+    function send() {
+        if (answers.length === 0) {
+            return
+        }
+        var first = closeness === 0
+        closeness = Math.min(1, (Date.now() - since) / (closeS * 1000))
+        var r = mix(farM, nearM)
+        var z = mix(highFarM, highNearM)
+        var parts = answers.map(function (a) {
+            var angle = (a.seat - 1) * seatSpread
+            return {
+                id: a.song.id,
+                gain: Math.max(minGain, voiceGain - a.seat * gainStep),
+                once: true,
+                place: { x: Math.sin(angle) * r, y: -Math.cos(angle) * r, z: z },
+                strip: { lowpass: mix(muffledHz, clearedHz) }
+            }
+        })
+        app.scene(JSON.stringify(parts), first ? fadeInS : glideS)
+    }
+
+    function letterX(i, w) { return w * 0.1 + ((i % perRow) / (perRow - 1)) * w * 0.8 }
+
+    function letterY(i, h) {
+        var f = (i % perRow) / (perRow - 1)
+        return h * (i < perRow ? 0.3 : 0.52) - Math.sin(f * Math.PI) * h * 0.07
+    }
+
+    Component.onCompleted: {
+        if (act === "ask" && hasMuse) {
+            callWord(quickWords[0])
+        }
+    }
+
+    Connections {
+        target: page.app
+        function onBusyChanged() {
+            if (!page.waiting) {
+                return
+            }
+            if (page.app.busy === page.describeLoad) {
+                page.seen = true
+                return
+            }
+            if (page.app.busy === "" && page.seen) {
+                page.loadDone()
+            }
+        }
+    }
+
+    Timer {
+        interval: page.sendMs
+        running: page.answers.length > 0 && !page.paused
+        repeat: true
+        onTriggered: page.send()
+    }
+
+    ColumnLayout {
+        anchors { fill: parent; margins: KanteStyle.unit(16) }
+        spacing: KanteStyle.unit(8)
+
+        Rectangle {
+            id: board
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: KanteStyle.unit(160)
+            clip: true
+            focus: true
+            activeFocusOnTab: true
+            gradient: Gradient {
+                GradientStop { position: 0; color: page.glowColor }
+                GradientStop { position: 1; color: page.boardColor }
+            }
+
+            // The planchette's place, its goal (the pointer), the letter it rests on.
+            property real px: 0
+            property real py: 0
+            property real gx: 0
+            property real gy: 0
+            property bool placed: false
+            property int over: -1
+            property real dwell: 0
+            // Starts below the letters, in the middle of the board, once it has a size.
+            onHeightChanged: {
+                if (placed || height <= 0) {
+                    return
+                }
+                placed = true
+                px = gx = width / 2
+                py = gy = height * 0.78
+            }
+            readonly property real reach: width * page.reachFrac + KanteStyle.unit(14)
+
+            Accessible.role: Accessible.Pane
+            Accessible.name: page.t("Geisterbrett: Pfeiltasten führen den Zeiger, Buchstabentasten schreiben, Enter fragt, Rücktaste löscht, Escape verabschiedet.",
+                                    "Spirit board: arrow keys steer the planchette, letter keys write, Enter asks, Backspace deletes, Escape says farewell.")
+            Keys.onPressed: function (e) { e.accepted = press(e) }
+
+            // Steers, writes, asks or says farewell; false for a key it does not use.
+            function press(e) {
+                var step = width * page.keyStepFrac
+                if (e.key === Qt.Key_Left) {
+                    gx = Math.max(0, gx - step)
+                    return true
+                }
+                if (e.key === Qt.Key_Right) {
+                    gx = Math.min(width, gx + step)
+                    return true
+                }
+                if (e.key === Qt.Key_Up) {
+                    gy = Math.max(0, gy - step)
+                    return true
+                }
+                if (e.key === Qt.Key_Down) {
+                    gy = Math.min(height, gy + step)
+                    return true
+                }
+                if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                    page.ask()
+                    return true
+                }
+                if (e.key === Qt.Key_Backspace) {
+                    page.word = page.word.slice(0, -1)
+                    return true
+                }
+                if (e.key === Qt.Key_Escape) {
+                    page.farewell()
+                    return true
+                }
+                var letter = e.text.length === 1 ? page.alphabet.indexOf(e.text.toUpperCase()) : -1
+                if (letter < 0) {
+                    return false
+                }
+                gx = page.letterX(letter, width)
+                gy = page.letterY(letter, height)
+                page.addLetter(page.alphabet[letter])
+                return true
+            }
+
+            // Lags behind the goal; resting on a letter writes it (once, until it leaves).
+            FrameAnimation {
+                running: board.visible && !page.paused
+                onTriggered: {
+                    var k = Math.min(1, frameTime * page.followRate)
+                    board.px += (board.gx - board.px) * k
+                    board.py += (board.gy - board.py) * k
+
+                    var best = -1
+                    var bestD = 1e9
+                    for (var i = 0; i < page.alphabet.length; i++) {
+                        var d = Math.hypot(page.letterX(i, board.width) - board.px, page.letterY(i, board.height) - board.py)
+                        if (d < bestD) {
+                            bestD = d
+                            best = i
+                        }
+                    }
+                    if (bestD >= board.reach) {
+                        board.over = -1
+                        board.dwell = 0
+                        return
+                    }
+                    if (best !== board.over) {
+                        board.over = best
+                        board.dwell = 0
+                    }
+                    if (board.dwell < 0) {
+                        return
+                    }
+                    board.dwell += frameTime
+                    if (board.dwell >= page.dwellS) {
+                        page.addLetter(page.alphabet[best])
+                        board.dwell = -1
+                    }
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                onPositionChanged: function (m) {
+                    board.gx = m.x
+                    board.gy = m.y
+                }
+                onPressed: function (m) {
+                    board.forceActiveFocus()
+                    board.gx = m.x
+                    board.gy = m.y
+                }
+            }
+
+            Repeater {
+                model: page.alphabet
+                delegate: QQC2.Label {
+                    required property string modelData
+                    required property int index
+                    x: page.letterX(index, board.width) - width / 2
+                    y: page.letterY(index, board.height) - height / 2
+                    text: modelData
+                    font.family: "Noto Serif"
+                    font.pixelSize: Math.max(KanteStyle.unit(18), board.width / 24)
+                    color: board.over === index ? page.lampColor : page.letterColor
+                }
+            }
+
+            QQC2.Label {
+                x: board.width * 0.1
+                y: board.height * 0.08
+                text: page.t("JA", "YES")
+                color: page.dimColor
+                font.family: "Noto Serif"
+                font.pixelSize: KanteStyle.unit(18)
+            }
+            QQC2.Label {
+                x: board.width * 0.9 - width
+                y: board.height * 0.08
+                text: page.t("NEIN", "NO")
+                color: page.dimColor
+                font.family: "Noto Serif"
+                font.pixelSize: KanteStyle.unit(18)
+            }
+            QQC2.Label {
+                anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: KanteStyle.unit(24) }
+                text: page.t("Wenn du fragst, antworte ich mit Musik", "Ask, and I answer with music")
+                color: page.dimColor
+                font.family: "Noto Serif"
+                font.italic: true
+            }
+
+            // The planchette: an oval of lamp light with a core that grows while it rests.
+            Item {
+                x: board.px - width / 2
+                y: board.py - height / 2
+                width: KanteStyle.unit(54)
+                height: KanteStyle.unit(38)
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: height / 2
+                    color: Qt.alpha(page.lampColor, 0.12)
+                    border.color: page.lampColor
+                    border.width: 2
+                }
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: parent.width * 0.7 * Math.max(0, board.dwell) / page.dwellS
+                    height: parent.height * 0.7 * Math.max(0, board.dwell) / page.dwellS
+                    radius: height / 2
+                    color: Qt.alpha(page.lampColor, 0.5)
+                }
+            }
+
+            KanteBrackets { anchors.fill: parent; active: board.activeFocus }
+        }
+
+        QQC2.Label {
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            text: page.word === "" ? page.t("Lass den Zeiger auf Buchstaben ruhen.", "Let the planchette rest on letters.") : page.word
+            color: page.word === "" ? KanteStyle.mutedTextColor : KanteStyle.strongTextColor
+            font: page.word === "" ? KanteStyle.defaultFont : KanteStyle.headingFont(KanteStyle.defaultFont.pointSize * 1.8)
+            elide: Text.ElideRight
+        }
+
+        Flow {
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignHCenter
+            spacing: KanteStyle.unit(8)
+
+            KanteSectionLabel {
+                text: page.t("oder rufe", "or call")
+                height: askButton.height
+                verticalAlignment: Text.AlignVCenter
+            }
+            Repeater {
+                model: page.quickWords
+                delegate: KanteButton {
+                    required property var modelData
+                    text: page.t(modelData.de, modelData.en)
+                    enabled: page.hasMuse && !page.waiting
+                    onClicked: page.callWord(modelData)
+                }
+            }
+            KanteButton {
+                id: askButton
+                text: page.t("Fragen", "Ask")
+                enabled: page.hasMuse && page.word !== "" && !page.waiting
+                onClicked: {
+                    page.ask()
+                    board.forceActiveFocus()
+                }
+            }
+            KanteButton {
+                text: page.t("Löschen", "Clear")
+                enabled: page.word !== ""
+                onClicked: {
+                    page.word = ""
+                    board.forceActiveFocus()
+                }
+            }
+            KanteButton {
+                text: page.t("Verabschieden", "Say farewell")
+                enabled: page.answers.length > 0 || page.word !== ""
+                onClicked: {
+                    page.farewell()
+                    board.forceActiveFocus()
+                }
+            }
+        }
+
+        // The answers, one line per voice: where it sits, what it is, how loud it sounds.
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: KanteStyle.unit(2)
+
+            KanteBusyIndicator {
+                Layout.alignment: Qt.AlignHCenter
+                running: page.waiting
+                visible: running
+            }
+            QQC2.Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                visible: !page.hasMuse || page.askFailed || (page.asked !== "" && !page.waiting && page.answers.length === 0)
+                wrapMode: Text.WordWrap
+                color: KanteStyle.warningColor
+                text: !page.hasMuse
+                    ? page.t("Ohne AudioMuse-AI kann das Brett nichts hören: die Textsuche über Klang fehlt. Trage es in den Einstellungen ein.",
+                             "Without AudioMuse-AI the board hears nothing: the text search over sound is missing. Set it up in the settings.")
+                    : page.askFailed
+                    ? page.t("Die Geister schweigen: die Anfrage ließ sich nicht stellen. Oben steht, warum.",
+                             "The spirits are silent: the question could not be asked. The reason is at the top.")
+                    : page.t("Nichts antwortet auf „" + page.asked + "“.", "Nothing answers “" + page.asked + "”.")
+            }
+            Repeater {
+                model: page.answers
+                delegate: RowLayout {
+                    id: line
+                    required property var modelData
+                    readonly property real level: page.heard[modelData.song.id] || 0
+                    Layout.fillWidth: true
+                    spacing: KanteStyle.unit(8)
+
+                    Rectangle {
+                        Layout.preferredWidth: KanteStyle.unit(10)
+                        Layout.preferredHeight: KanteStyle.unit(10)
+                        radius: width / 2
+                        color: page.lampColor
+                        opacity: 0.2 + Math.min(1, line.level * 4) * 0.8
+                    }
+                    QQC2.Label {
+                        text: page.seatName(line.modelData.seat)
+                        color: KanteStyle.mutedTextColor
+                        font: KanteStyle.smallFont
+                        Layout.preferredWidth: KanteStyle.unit(130)
+                    }
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        text: line.modelData.song.title + " · " + line.modelData.song.artist
+                        color: KanteStyle.textColor
+                        elide: Text.ElideRight
+                        KanteHoverTip { text: page.t("Eine Antwort auf „" + page.asked + "“", "An answer to “" + page.asked + "”") }
+                    }
+                }
+            }
+        }
+
+        QQC2.Label {
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            visible: !page.headphones || page.status.binaural === false
+            text: !page.headphones
+                ? page.t("Mit Kopfhörern kommen die Stimmen von hinten und von oben: Einstellungen, „Hören über“.",
+                         "With headphones the voices come from behind and above: settings, “Listen on”.")
+                : page.t("Dieses Ausgabegerät kann nicht binaural: die Stimmen klingen nur dumpf, nicht von hinten.",
+                         "This output cannot do binaural: the voices sound only dull, not from behind.")
+            color: KanteStyle.mutedTextColor
+            font: KanteStyle.smallFont
+            wrapMode: Text.WordWrap
+        }
+    }
+}
