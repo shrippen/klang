@@ -1,12 +1,10 @@
 //! What was heard when: klang keeps its own log, because Navidrome only knows the last play.
 //! One YAML file, one entry per song heard: `{year, album-id, seconds}`.
 
-use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
 
-const DAY_S: u64 = 86_400;
+use crate::date::{civil_from_days, clock_today};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -108,39 +106,12 @@ pub fn shares(log: &[Listen]) -> Vec<YearShare> {
 
 /// This year, from the clock.
 pub(crate) fn this_year() -> i32 {
-    let days = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() / DAY_S)
-        .unwrap_or(0);
-    year_of(days as i64)
-}
-
-/// The civil year of a day count since 1970-01-01 (Howard Hinnant's algorithm).
-fn year_of(days: i64) -> i32 {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    (yoe + era * 400 + i64::from(month <= 2)) as i32
+    civil_from_days(clock_today()).0 as i32
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn years_from_day_counts() {
-        assert_eq!(year_of(0), 1970);
-        assert_eq!(year_of(365), 1971);
-        // 2026-11-29
-        assert_eq!(year_of(20_786), 2026);
-        // 2024-12-31 and 2025-01-01
-        assert_eq!(year_of(20_088), 2024);
-        assert_eq!(year_of(20_089), 2025);
-    }
 
     #[test]
     fn listens_sum_per_year_and_album() {

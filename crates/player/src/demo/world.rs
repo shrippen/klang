@@ -7,14 +7,13 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use klang_navidrome::{Album, Song};
 use serde::Deserialize;
 
+use crate::date::{civil_from_days, parse_day};
 use crate::history::YearShare;
 
-const DAY_S: u64 = 86_400;
 /// A world day is a date; the play happened at midday UTC so any time zone shows that day.
 const PLAYED_AT: &str = "12:00:00Z";
 const RELATIVE_DAY: &str = "@date";
@@ -81,21 +80,6 @@ pub(super) struct Loaded {
     pub(super) albums: Vec<Album>,
     pub(super) tracks: Vec<Track>,
     pub(super) history: Vec<YearShare>,
-}
-
-/// Today as days since 1970-01-01; `DEMO_TODAY=YYYY-MM-DD` fixes it.
-pub(super) fn today() -> i64 {
-    if let Some(day) = std::env::var("DEMO_TODAY")
-        .ok()
-        .and_then(|iso| parse_day(&iso))
-    {
-        return day;
-    }
-    let seconds = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|since| since.as_secs())
-        .unwrap_or(0);
-    (seconds / DAY_S) as i64
 }
 
 pub(super) fn load(path: &Path, today: i64) -> Result<Loaded, String> {
@@ -196,70 +180,12 @@ fn played(text: &str, today: i64) -> Result<String, String> {
     Ok(format!("{year:04}-{month:02}-{date:02}T{PLAYED_AT}"))
 }
 
-fn parse_day(iso: &str) -> Option<i64> {
-    let mut parts = iso
-        .get(..10)?
-        .split('-')
-        .map(|part| part.parse::<i64>().ok());
-    Some(days_from_civil(
-        parts.next()??,
-        parts.next()??,
-        parts.next()??,
-    ))
-}
-
-/// Days since 1970-01-01 of a civil date (Howard Hinnant's algorithm).
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let yoe = year - era * 400;
-    let mp = (month + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
-}
-
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    (year, month, day)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// 2026-11-29 as days since 1970-01-01.
     const DAY: i64 = 20_786;
-
-    #[test]
-    fn days_and_dates_round_trip() {
-        assert_eq!(days_from_civil(1970, 1, 1), 0);
-        assert_eq!(days_from_civil(2026, 11, 29), DAY);
-        assert_eq!(civil_from_days(0), (1970, 1, 1));
-        assert_eq!(civil_from_days(DAY), (2026, 11, 29));
-        // leap day
-        assert_eq!(civil_from_days(days_from_civil(2024, 2, 29)), (2024, 2, 29));
-        assert_eq!(
-            days_from_civil(2024, 3, 1) - days_from_civil(2024, 2, 28),
-            2
-        );
-    }
-
-    #[test]
-    fn a_day_is_read_from_the_front_of_an_iso_text() {
-        assert_eq!(parse_day("2026-11-29"), Some(DAY));
-        assert_eq!(parse_day("2026-11-29T12:00:00Z"), Some(DAY));
-        assert_eq!(parse_day("2026-11"), None);
-        assert_eq!(parse_day("not a date"), None);
-    }
 
     #[test]
     fn played_takes_relative_and_absolute_days() {

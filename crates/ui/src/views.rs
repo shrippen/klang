@@ -1,13 +1,9 @@
 //! The player's values as the JSON the QML pages read. Names are camelCase for QML.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use klang_player::connect::{Check, Checks, Problem};
-use klang_player::{Album, Made, Song, Sound, Status};
+use klang_player::{Album, Made, Song, Sound, Status, days_from_civil, today};
 use klang_player::{Device, HaptikStatus};
 use serde_json::{Value, json};
-
-const DAY_S: u64 = 86_400;
 
 pub(crate) fn song(song: &Song) -> Value {
     json!({
@@ -140,46 +136,6 @@ fn days_since(iso: &str) -> Option<i64> {
     Some((today() - days_from_civil(year, month, day)).max(0))
 }
 
-/// Today as days since 1970-01-01. The demo can fix it with `DEMO_TODAY=YYYY-MM-DD`.
-fn today() -> i64 {
-    #[cfg(feature = "demo")]
-    if let Some(day) = std::env::var("DEMO_TODAY")
-        .ok()
-        .and_then(|iso| parse_day(&iso))
-    {
-        return day;
-    }
-    let seconds = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    (seconds / DAY_S) as i64
-}
-
-#[cfg(feature = "demo")]
-fn parse_day(iso: &str) -> Option<i64> {
-    let mut parts = iso
-        .get(..10)?
-        .split('-')
-        .map(|part| part.parse::<i64>().ok());
-    Some(days_from_civil(
-        parts.next()??,
-        parts.next()??,
-        parts.next()??,
-    ))
-}
-
-/// Days since 1970-01-01 of a civil date (Howard Hinnant's algorithm).
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let yoe = year - era * 400;
-    let mp = (month + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -191,15 +147,5 @@ mod tests {
             ..Status::default()
         };
         assert_eq!(super::status(&status)["binaural"], true);
-    }
-
-    #[test]
-    fn civil_days() {
-        assert_eq!(days_from_civil(1970, 1, 1), 0);
-        assert_eq!(days_from_civil(2026, 11, 29), 20_786);
-        assert_eq!(
-            days_from_civil(2024, 3, 1) - days_from_civil(2024, 2, 28),
-            2
-        );
     }
 }
