@@ -61,7 +61,8 @@ Kirigami.ApplicationWindow {
         { id: "deck", file: "Deck", de: "Deck", en: "Deck" },
         { id: "geiger", file: "Geiger", de: "Geigerzähler", en: "Geiger counter" },
         { id: "webstuhl", file: "Webstuhl", de: "Webstuhl", en: "Loom" },
-        { id: "atemzug", file: "Atemzug", de: "Atemzug", en: "Breath" }
+        { id: "atemzug", file: "Atemzug", de: "Atemzug", en: "Breath" },
+        { id: "fahrzeit", file: "Fahrzeit", de: "Fahrzeit", en: "Journey time" }
     ]
 
     Settings {
