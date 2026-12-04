@@ -33,7 +33,8 @@ use klang_dsp::{DspSettings, Layout, Levels};
 
 pub use catalog::Sound;
 pub use chooser::{Chooser, Context, List, Path, Radio, Shuffle};
-pub use klang_engine::{OutputDevice, devices};
+pub use klang_dsp::{Place, Position, Strip};
+pub use klang_engine::{Ending, OutputDevice, devices};
 pub use klang_haptik::{Device, Status as HaptikStatus};
 pub use klang_navidrome::{Album, AlbumOrder, Song};
 pub use library::{Error as LibraryError, Library};
@@ -99,7 +100,7 @@ impl std::error::Error for Error {}
 #[allow(clippy::large_enum_variant)]
 pub(crate) enum Command {
     Start(Song, Option<Box<dyn Chooser>>, Start),
-    Voices(Vec<Voice>, f32),
+    Scene(Vec<Part>, f32),
     Choose(Box<dyn Chooser>),
     Skip,
     Pause,
@@ -128,6 +129,33 @@ pub struct Voice {
     pub gain: f32,
     /// Where a new voice starts in its song.
     pub start_s: f64,
+}
+
+/// One song in a mode's own scene, see [`Player::scene`]: a voice that may also play
+/// once, sound from a place and through its own strip.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Part {
+    pub song: Song,
+    pub gain: f32,
+    /// Where a new part starts in its song.
+    pub start_s: f64,
+    pub ending: Ending,
+    pub place: Place,
+    pub strip: Strip,
+}
+
+impl From<Voice> for Part {
+    /// A voice loops, flat, as recorded.
+    fn from(voice: Voice) -> Part {
+        Part {
+            song: voice.song,
+            gain: voice.gain,
+            start_s: voice.start_s,
+            ending: Ending::Loop,
+            place: Place::Flat,
+            strip: Strip::default(),
+        }
+    }
 }
 
 /// The haptics, replaceable while playing (a new Intiface address).
@@ -248,7 +276,16 @@ impl Player {
     /// one fades in from `start_s`, one left out fades away. Songs play as their files
     /// arrive. `start` ends the voices. At most six.
     pub fn voices(&self, voices: Vec<Voice>, fade_s: f32) {
-        self.send(Command::Voices(voices, fade_s));
+        let parts = voices.into_iter().map(Part::from).collect();
+        self.send(Command::Scene(parts, fade_s));
+    }
+
+    /// Plays `parts` at once, a mode's own scene: like [`Player::voices`], but each part
+    /// may play once (it leaves the scene at its end), sound from a place around the
+    /// listener and through its own strip. Parts sounding already keep playing and move,
+    /// new ones glide in over `fade_s` once their files are local, the rest glide out.
+    pub fn scene(&self, parts: Vec<Part>, fade_s: f32) {
+        self.send(Command::Scene(parts, fade_s));
     }
 
     /// Hands over what decides the songs to come. The queued next song is chosen anew.

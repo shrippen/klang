@@ -11,7 +11,7 @@ use klang_navidrome::{Scrobble, Song};
 use super::{Core, Effect, Input, Tuning};
 use crate::mixer::Made;
 use crate::settings::Loudness;
-use crate::{Event, Start, Voice};
+use crate::{Event, Part, Start, Voice};
 
 const CROSSFADE_S: f64 = 6.0;
 
@@ -134,12 +134,12 @@ fn fetched(effects: &[Effect]) -> Vec<&str> {
         .collect()
 }
 
-fn voice(id: &str, gain: f32) -> Voice {
-    Voice {
+fn voice(id: &str, gain: f32) -> Part {
+    Part::from(Voice {
         song: song(id),
         gain,
         start_s: 0.0,
-    }
+    })
 }
 
 #[test]
@@ -358,8 +358,8 @@ fn idle_only_when_nothing_more_comes() {
 #[test]
 fn a_spoiled_voice_comes_back_and_a_broken_one_stays_out() {
     let mut run = Run::new();
-    run.step(Input::Voices {
-        voices: vec![voice("a", 1.0), voice("b", 0.5)],
+    run.step(Input::Scene {
+        parts: vec![voice("a", 1.0), voice("b", 0.5)],
         fade_s: 1.0,
     });
     run.local("a");
@@ -390,8 +390,8 @@ fn voices_asked_again_and_again_fetch_each_song_once() {
     let mut run = Run::new();
     let mut fetches = Vec::new();
     for _ in 0..4 {
-        let effects = run.step(Input::Voices {
-            voices: vec![voice("a", 1.0)],
+        let effects = run.step(Input::Scene {
+            parts: vec![voice("a", 1.0)],
             fade_s: 1.0,
         });
         fetches.extend(fetched(&effects).into_iter().map(str::to_string));
@@ -402,8 +402,8 @@ fn voices_asked_again_and_again_fetch_each_song_once() {
 #[test]
 fn a_list_over_the_voices_takes_over_when_its_song_is_there() {
     let mut run = Run::new();
-    run.step(Input::Voices {
-        voices: vec![voice("a", 1.0), voice("b", 0.5)],
+    run.step(Input::Scene {
+        parts: vec![voice("a", 1.0), voice("b", 0.5)],
         fade_s: 1.0,
     });
     run.local("a");
@@ -507,8 +507,8 @@ fn a_last_song_broken_when_fresh_ends_in_idle() {
 fn a_song_that_led_is_named_by_its_song_as_a_voice() {
     let mut run = Run::new();
     run.playing("a");
-    run.step(Input::Voices {
-        voices: vec![voice("a", 1.0), voice("b", 0.5)],
+    run.step(Input::Scene {
+        parts: vec![voice("a", 1.0), voice("b", 0.5)],
         fade_s: 1.0,
     });
     run.local("b");
@@ -558,8 +558,8 @@ fn a_song_cut_away_is_logged_and_kept_in_the_history() {
 #[test]
 fn voices_singing_on_after_the_list_ran_dry_are_not_idle() {
     let mut run = Run::new();
-    run.step(Input::Voices {
-        voices: vec![voice("a", 1.0)],
+    run.step(Input::Scene {
+        parts: vec![voice("a", 1.0)],
         fade_s: 1.0,
     });
     run.local("a");
@@ -637,3 +637,4 @@ fn the_outgoing_song_failing_mid_mix_keeps_the_incoming_one() {
 }
 
 mod failures;
+mod scene;

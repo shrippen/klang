@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use klang_engine::{Begin, Ending, Event as EngineEvent, Side};
+use klang_engine::{Begin, Event as EngineEvent, Side};
 use klang_navidrome::{Scrobble, Song};
 
 use super::next::waits_on;
@@ -88,6 +88,7 @@ impl Core {
 
     fn ended(&mut self, id: &str) {
         self.leave(id);
+        self.part_ended(id);
         if let Some(song) = self.song(id) {
             self.listen(id, song);
         }
@@ -131,8 +132,8 @@ impl Core {
             return self.ask();
         }
         // A song on its way out that nobody wants any more is not fetched again.
-        let voice = matches!(&self.want, Want::Voices { voices, .. }
-            if voices.iter().any(|voice| voice.song.id == song.id));
+        let voice = matches!(&self.want, Want::Scene { parts, .. }
+            if parts.iter().any(|part| part.song.id == song.id));
         if !lead && !voice {
             return;
         }
@@ -151,10 +152,7 @@ impl Core {
     /// Nothing more is coming: no lead, no song on its way, nothing being chosen.
     pub(super) fn done(&self) -> bool {
         let fetching = self.coming();
-        let voices = self
-            .scene
-            .iter()
-            .any(|source| source.ending == Ending::Loop);
+        let voices = self.parts_sound();
         self.lead.is_none() && !fetching && !voices && !matches!(self.pick, Pick::Asking(_))
     }
 

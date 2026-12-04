@@ -7,8 +7,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use klang_player::{
-    Album, AlbumOrder, Chooser, Event, Library, List, Player, Radio, Settings, Shuffle, Song,
-    Sound, Start, Voice, catalog,
+    Album, AlbumOrder, Chooser, Ending, Event, Library, List, Part, Place, Player, Position, Radio,
+    Settings, Shuffle, Song, Sound, Start, Strip, Voice, catalog,
 };
 use serde_json::{Value, json};
 
@@ -373,6 +373,31 @@ impl Core {
         self.with_player(|player| player.voices(voices, fade_s));
     }
 
+    /// `parts`: [{id, gain, start, once, place: {x, y, z}, strip: {bass, mid, high,
+    /// highpass, lowpass}}] of catalog songs; all but `id` may be left out (a looping,
+    /// flat voice). Unknown ids are left out.
+    pub(crate) fn scene(&mut self, parts: &[Value], fade_s: f32) {
+        let parts: Vec<Part> = parts
+            .iter()
+            .filter_map(|part| {
+                let song = self.song(part["id"].as_str()?)?;
+                let ending = match part["once"].as_bool() {
+                    Some(true) => Ending::Once,
+                    _ => Ending::Loop,
+                };
+                Some(Part {
+                    song,
+                    gain: part["gain"].as_f64().unwrap_or(0.0) as f32,
+                    start_s: part["start"].as_f64().unwrap_or(0.0),
+                    ending,
+                    place: place(&part["place"]),
+                    strip: strip(&part["strip"]),
+                })
+            })
+            .collect();
+        self.with_player(|player| player.scene(parts, fade_s));
+    }
+
     pub(crate) fn nearest(&self, valence: f32, energy: f32, skip: &[String]) -> String {
         catalog::nearest(&self.sounds, valence, energy, skip)
             .map(|sound| sound.song.id.clone())
@@ -510,9 +535,50 @@ fn origin() -> Origin {
     Origin::Servers
 }
 
+/// `{x, y, z}` in metres (the listener faces +y, +x is right); missing: flat.
+fn place(value: &Value) -> Place {
+    if !value.is_object() {
+        return Place::Flat;
+    }
+    let metres = |axis: &str| value[axis].as_f64().unwrap_or(0.0) as f32;
+    Place::At(Position {
+        x: metres("x"),
+        y: metres("y"),
+        z: metres("z"),
+    })
+}
+
+/// `{bass, mid, high}` in dB, `highpass`, `lowpass` in Hz; missing: neutral.
+fn strip(value: &Value) -> Strip {
+    let db = |band: &str| value[band].as_f64().unwrap_or(0.0) as f32;
+    let hz = |pass: &str| value[pass].as_f64().map(|hz| hz as f32);
+    Strip {
+        bass_db: db("bass"),
+        mid_db: db("mid"),
+        high_db: db("high"),
+        highpass_hz: hz("highpass"),
+        lowpass_hz: hz("lowpass"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_part_reads_its_place_and_strip() {
+        let part = json!({"place": {"x": 1.5, "y": -2}, "strip": {"bass": 3, "lowpass": 800}});
+        let at = Position {
+            x: 1.5,
+            y: -2.0,
+            z: 0.0,
+        };
+        assert_eq!(place(&part["place"]), Place::At(at));
+        let strip = strip(&part["strip"]);
+        assert_eq!((strip.bass_db, strip.lowpass_hz), (3.0, Some(800.0)));
+        assert_eq!(strip.highpass_hz, None);
+        assert_eq!(place(&json!({})["place"]), Place::Flat);
+    }
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("klang-core-{name}-{}", std::process::id()));

@@ -3,8 +3,8 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use klang_player::connect::{Check, Checks, Problem};
-use klang_player::{Device, HaptikStatus};
 use klang_player::{Album, Made, Song, Sound, Status};
+use klang_player::{Device, HaptikStatus};
 use serde_json::{Value, json};
 
 const DAY_S: u64 = 86_400;

@@ -1,0 +1,82 @@
+//! A mode's own scene: several songs at once, each at its level, looping or once, flat or
+//! at a place, through its own strip. Voices are parts that loop, flat.
+
+use super::{Core, Want};
+use crate::Event;
+
+impl Core {
+    /// The parts whose files are local. A part already sounding as a source keeps it,
+    /// so nothing restarts, and moves or changes there. None local yet: what sounds stays.
+    pub(super) fn parts_scene(&mut self) {
+        let Want::Scene { parts, fade_s } = &self.want else {
+            return;
+        };
+        let (parts, fade_s) = (parts.clone(), *fade_s);
+        let mut sources = Vec::new();
+        for part in parts {
+            let Some(path) = self.fetches.path(&part.song.id).cloned() else {
+                continue;
+            };
+            let id = self
+                .sounding_id(&part.song)
+                .unwrap_or_else(|| part.song.id.clone());
+            self.names.insert(id.clone(), part.song.clone());
+            let mut source = self.source(&id, &part.song, &path);
+            source.gain = part.gain;
+            source.start_s = part.start_s;
+            source.ending = part.ending;
+            source.place = part.place;
+            source.strip = part.strip;
+            sources.push(source);
+        }
+        if sources.is_empty() {
+            return;
+        }
+        self.lead = None;
+        self.parts = sources.iter().map(|source| source.id.clone()).collect();
+        self.set_scene(sources, fade_s);
+        self.tell_loudest();
+    }
+
+    /// Some part of the scene sounds (or glides out).
+    pub(super) fn parts_sound(&self) -> bool {
+        self.scene
+            .iter()
+            .any(|source| self.parts.contains(&source.id))
+    }
+
+    /// A part that played once is over: it leaves the scene wanted, so it does not
+    /// begin again when the scene is set anew.
+    pub(super) fn part_ended(&mut self, id: &str) {
+        if !self.parts.iter().any(|part| part == id) {
+            return;
+        }
+        self.parts.retain(|part| part != id);
+        let Some(song) = self.song(id) else {
+            return;
+        };
+        if let Want::Scene { parts, .. } = &mut self.want {
+            parts.retain(|part| part.song.id != song.id);
+        }
+    }
+
+    /// The loudest part counts as the song playing; say so when it changes.
+    fn tell_loudest(&mut self) {
+        let Want::Scene { parts, .. } = &self.want else {
+            return;
+        };
+        let loudest = parts
+            .iter()
+            .filter(|part| self.fetches.path(&part.song.id).is_some())
+            .max_by(|a, b| a.gain.total_cmp(&b.gain))
+            .map(|part| part.song.clone());
+        let Some(song) = loudest else {
+            return;
+        };
+        if self.loudest.as_deref() == Some(song.id.as_str()) {
+            return;
+        }
+        self.loudest = Some(song.id.clone());
+        self.emit(Event::Playing(song));
+    }
+}

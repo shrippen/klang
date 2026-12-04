@@ -46,8 +46,8 @@ fn a_song_that_came_by_a_mix_is_logged_when_cut() {
 fn a_song_that_came_by_a_mix_sings_on_as_a_voice() {
     let mut run = Run::new();
     let b = mixed_into_b(&mut run);
-    run.step(Input::Voices {
-        voices: vec![voice("b", 1.0)],
+    run.step(Input::Scene {
+        parts: vec![voice("b", 1.0)],
         fade_s: 1.0,
     });
     assert_eq!(run.ids(), [b]);
@@ -137,8 +137,8 @@ fn voices_on_their_way_are_not_idle_and_not_replaced() {
     let mut run = Run::new();
     run.playing("a");
     let a = run.id_of("a");
-    run.step(Input::Voices {
-        voices: vec![voice("v", 1.0)],
+    run.step(Input::Scene {
+        parts: vec![voice("v", 1.0)],
         fade_s: 1.0,
     });
     let effects = run.engine(EngineEvent::Ended { id: a });
