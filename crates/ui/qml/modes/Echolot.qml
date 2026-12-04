@@ -106,12 +106,15 @@ ModePage {
     property int loading: 0
     property var pool: []
     property bool historyFailed: false
+    // Albums of the log that could not be loaded, and ones that are not in the library.
+    property int failedAlbums: 0
+    property int goneAlbums: 0
 
     readonly property int oldest: songs.length > 0 ? Math.min.apply(null, songs.map(function (s) { return s.year })) : 0
     readonly property int newest: songs.length > 0 ? Math.max.apply(null, songs.map(function (s) { return s.year })) : 0
     readonly property int span: newest - oldest
     readonly property real yearM: timeSpanM / Math.max(1, span)
-    readonly property int answered: Object.keys(echoes).length
+    readonly property int answered: songs.filter(function (s) { return shownOf(s) > 0 }).length
     readonly property var picked: songById(pickId)
     readonly property bool headphones: settings.dsp ? settings.dsp.hearing === "headphones" : false
     readonly property var heard: {
@@ -236,6 +239,8 @@ ModePage {
         var rows = failed || !app.history ? [] : JSON.parse(app.history)
         queue = topAlbums(rows)
         historyFailed = failed
+        failedAlbums = 0
+        goneAlbums = 0
         if (queue.length === 0) {
             viaCatalog(failed
                 ? t("Das Hörprotokoll ließ sich nicht laden: das Jahr ist das des Liedes.", "The listening log could not be loaded: a song's year is its own.")
@@ -256,6 +261,8 @@ ModePage {
     function onAlbum(failed) {
         var album = failed ? null : albumOf(queue[loading].albumId)
         var year = queue[loading].year
+        failedAlbums += failed ? 1 : 0
+        goneAlbums += !failed && !album ? 1 : 0
         if (album) {
             pool = pool.concat(bestOf(album).map(function (s) { return { song: s, year: year, dated: true } }))
         }
@@ -265,9 +272,20 @@ ModePage {
             return
         }
         if (pool.length === 0) {
-            viaCatalog(t("Die Alben des Hörprotokolls liegen nicht in der Bibliothek: das Jahr ist das des Liedes.",
-                         "The albums of the listening log are not in the library: a song's year is its own."))
+            viaCatalog(failedAlbums > 0
+                ? t("Die Alben des Hörprotokolls ließen sich nicht laden (Server nicht erreichbar?): das Jahr ist das des Liedes.",
+                    "The albums of the listening log could not be loaded (server away?): a song's year is its own.")
+                : t("Die Alben des Hörprotokolls liegen nicht in der Bibliothek: das Jahr ist das des Liedes.",
+                    "The albums of the listening log are not in the library: a song's year is its own."))
             return
+        }
+        if (failedAlbums > 0) {
+            notes = notes.concat([t(failedAlbums + " Alben des Hörprotokolls ließen sich nicht laden.",
+                                    failedAlbums + " albums of the listening log could not be loaded.")])
+        }
+        if (goneAlbums > 0) {
+            notes = notes.concat([t(goneAlbums + " Alben des Hörprotokolls liegen nicht mehr in der Bibliothek.",
+                                    goneAlbums + " albums of the listening log are no longer in the library.")])
         }
         phase = "sounds"
         waitFor = "catalog"
@@ -416,6 +434,14 @@ ModePage {
         if (parts.length > 0) {
             app.scene(JSON.stringify(parts), glideS)
         }
+    }
+
+    // What became of the listening log, in a clause for the empty state.
+    function logWords(german) {
+        if (historyFailed) {
+            return german ? "das Hörprotokoll ließ sich nicht laden" : "the listening log could not be loaded"
+        }
+        return german ? "das Hörprotokoll nennt keine Lieder" : "the listening log names no songs"
     }
 
     function heightWords(z) {
@@ -628,7 +654,14 @@ ModePage {
                     color: KanteStyle.strongTextColor
                     font: KanteStyle.smallFont
                 }
-                KanteHoverTip { text: page.describeSong(modelData) }
+                // A real area around the dot for the tip (the mark itself has no size).
+                Item {
+                    x: mark.dot.x - width / 2
+                    y: mark.dot.y - height / 2
+                    width: page.hitPx
+                    height: width
+                    KanteHoverTip { text: page.describeSong(modelData) }
+                }
             }
         }
 
@@ -742,28 +775,5 @@ ModePage {
         }
     }
 
-    ColumnLayout {
-        anchors.centerIn: parent
-        width: Math.min(parent.width - KanteStyle.unit(32), KanteStyle.unit(420))
-        visible: page.songs.length === 0
-        spacing: KanteStyle.unit(12)
-
-        KanteBusyIndicator {
-            Layout.alignment: Qt.AlignHCenter
-            running: page.app.busy !== ""
-            visible: running
-        }
-        KanteEmptyState {
-            Layout.fillWidth: true
-            visible: page.app.busy === ""
-            title: page.t("Nichts zu orten", "Nothing to locate")
-            text: !page.app.muse
-                ? page.t("AudioMuse-AI fehlt, und das Hörprotokoll nennt keine Lieder: ohne Analyse weiß klang nicht, wo ein Lied steht.",
-                         "AudioMuse-AI is missing and the listening log names no songs: without analysis klang does not know where a song stands.")
-                : page.app.failed === "catalog"
-                    ? page.t("Die Lieder ließen sich nicht laden; oben steht, warum.", "The songs could not be loaded; the reason is at the top.")
-                    : page.t("Die Sammlung ist leer oder noch nicht analysiert, und das Hörprotokoll ist leer.",
-                             "The library is empty or not analysed yet, and the listening log is empty.")
-        }
-    }
+    EcholotEmpty { host: page }
 }

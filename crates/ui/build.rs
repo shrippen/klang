@@ -88,6 +88,7 @@ fn main() {
         "qml/Thought.qml",
         "qml/NowLine.qml",
         "qml/modes/EcholotTimeline.qml",
+        "qml/modes/EcholotEmpty.qml",
         "qml/lang.js",
     ];
     CxxQtBuilder::new_qml_module(
