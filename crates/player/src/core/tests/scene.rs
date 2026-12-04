@@ -204,3 +204,55 @@ fn a_looping_part_faded_out_by_a_song_may_play_once_later() {
         run.ids()
     );
 }
+
+#[test]
+fn a_scene_with_nothing_left_to_play_stops_the_parts() {
+    let mut run = Run::new();
+    run.step(Input::Scene {
+        parts: vec![part("a", Place::Flat, Strip::default()), voice("b", 0.5)],
+        fade_s: 0.5,
+    });
+    run.local("a");
+    run.local("b");
+    let a = run.id_of("a");
+    run.engine(EngineEvent::Started { id: a.clone() });
+    run.engine(EngineEvent::Ended { id: a });
+
+    // b is left out, a is over: nothing is left to play.
+    run.step(Input::Scene {
+        parts: vec![part("a", Place::Flat, Strip::default())],
+        fade_s: 0.5,
+    });
+    assert!(run.ids().is_empty(), "still playing: {:?}", run.ids());
+
+    // An empty list stops what plays too.
+    run.step(Input::Scene {
+        parts: vec![voice("b", 0.5)],
+        fade_s: 0.5,
+    });
+    run.step(Input::Scene {
+        parts: Vec::new(),
+        fade_s: 0.5,
+    });
+    assert!(run.ids().is_empty(), "still playing: {:?}", run.ids());
+}
+
+#[test]
+fn when_the_loudest_part_ends_the_next_one_is_playing() {
+    let mut run = Run::new();
+    run.step(Input::Scene {
+        parts: vec![part("a", Place::Flat, Strip::default()), voice("b", 0.5)],
+        fade_s: 0.5,
+    });
+    run.local("a");
+    run.local("b");
+    let a = run.id_of("a");
+    run.engine(EngineEvent::Started { id: a.clone() });
+
+    let effects = run.engine(EngineEvent::Ended { id: a });
+    assert!(
+        emitted(&effects).contains(&&Event::Playing(song("b"))),
+        "{effects:?}"
+    );
+    assert_eq!(run.core.playing(), Some(song("b")));
+}

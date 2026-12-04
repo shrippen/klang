@@ -9,11 +9,15 @@ use crate::{Event, Part};
 impl Core {
     /// The parts whose files are local. A part already sounding as a source keeps it,
     /// so nothing restarts, and moves or changes there. None local yet: what sounds stays.
+    /// None wanted any more (all over, or an empty list): the parts glide out.
     pub(super) fn parts_scene(&mut self) {
         let Want::Scene { parts, fade_s } = &self.want else {
             return;
         };
         let (parts, fade_s) = (parts.clone(), *fade_s);
+        if parts.is_empty() {
+            return self.silence_parts(fade_s);
+        }
         let mut sources = Vec::new();
         for part in parts {
             let Some(path) = self.fetches.path(&part.song.id).cloned() else {
@@ -57,6 +61,16 @@ impl Core {
         kept
     }
 
+    /// The parts sounding glide out; a song playing is not theirs and plays on.
+    fn silence_parts(&mut self, fade_s: f32) {
+        if !self.parts_sound() {
+            return;
+        }
+        self.parts.clear();
+        self.loudest = None;
+        self.set_scene(Vec::new(), fade_s);
+    }
+
     /// The scene is no longer wanted: a scene sent later starts afresh.
     pub(super) fn leave_scene(&mut self) {
         self.over.clear();
@@ -91,6 +105,7 @@ impl Core {
         }
         parts.retain(|part| part.song.id != song.id);
         self.over.push(song.id);
+        self.tell_loudest();
     }
 
     /// The loudest part counts as the song playing; say so when it changes.
