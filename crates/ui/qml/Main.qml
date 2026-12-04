@@ -52,7 +52,8 @@ Kirigami.ApplicationWindow {
         { id: "pendel", file: "Pendel", de: "Pendelwelle", en: "Pendulum wave" },
         { id: "haut", file: "Haut", de: "Hautmusik", en: "Skin music" },
         { id: "dirigent", file: "Dirigent", de: "Dirigent", en: "Conductor" },
-        { id: "ouija", file: "Ouija", de: "Ouija", en: "Ouija" }
+        { id: "ouija", file: "Ouija", de: "Ouija", en: "Ouija" },
+        { id: "warp", file: "Warp", de: "Warpsprung", en: "Warp jump" }
     ]
 
     Settings {
