@@ -47,7 +47,8 @@ Kirigami.ApplicationWindow {
         { id: "flur", file: "Flur", de: "Flur der Jahre", en: "Hall of years" },
         { id: "funkpeilung", file: "Funkpeilung", de: "Funkpeilung", en: "Radio direction finder" },
         { id: "schaerfe", file: "Schaerfe", de: "Schärfe", en: "Focus" },
-        { id: "tusche", file: "Tusche", de: "Tusche", en: "Ink" }
+        { id: "tusche", file: "Tusche", de: "Tusche", en: "Ink" },
+        { id: "sternbild", file: "Sternbild", de: "Sternbild", en: "Constellation" }
     ]
 
     Settings {
