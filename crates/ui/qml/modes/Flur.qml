@@ -74,6 +74,22 @@ ModePage {
     readonly property int span: Math.max(1, today - oldest)
     readonly property bool atToday: Math.abs(at - today) < atTodayYears
     readonly property var nearest: nearestRoom()
+    // The years whose rooms sound: of rooms sharing one song only the nearest one.
+    readonly property var voiced: {
+        var best = {}
+        rooms.forEach(function (r) {
+            if (r.state !== "ok") {
+                return
+            }
+            var held = best[r.song.id]
+            if (held === undefined || Math.abs(r.year - at) < Math.abs(held - at)) {
+                best[r.song.id] = r.year
+            }
+        })
+        var years = {}
+        Object.keys(best).forEach(function (id) { years[best[id]] = true })
+        return years
+    }
     readonly property bool headphones: settings.dsp ? settings.dsp.hearing === "headphones" : false
     // Level heard per song id, from the engine.
     readonly property var heard: {
@@ -129,23 +145,29 @@ ModePage {
         return null
     }
 
-    // The song of an album: the most played, else the second track (the first is often an
-    // intro). `why` tells which, for the person.
-    function pickSong(album) {
+    // The songs of an album in the order a room would like them: the played ones, most
+    // played first, then the tracks from the second on (the first is often an intro).
+    function ranked(album) {
         var songs = album.songs || []
-        var best = null
-        songs.forEach(function (s) {
-            if ((s.plays || 0) > (best ? best.plays : 0)) {
-                best = s
+        var played = songs.filter(function (s) { return (s.plays || 0) > 0 })
+            .sort(function (a, b) { return b.plays - a.plays })
+        var rest = songs.slice(1).concat(songs.slice(0, 1)).filter(function (s) { return played.indexOf(s) < 0 })
+        return played.map(function (s) { return { song: s, why: t("ein viel gespieltes Stück des Albums", "a much played song of the album") } })
+            .concat(rest.map(function (s) { return { song: s, why: t("ein Stück des Albums", "a song of the album") } }))
+    }
+
+    // The song of a room: the best one of its album that no other room has. An album that
+    // gave all its songs away repeats its best one; `voiced` lets only one room sound it.
+    function pickSong(album) {
+        var taken = {}
+        rooms.forEach(function (r) {
+            if (r.song) {
+                taken[r.song.id] = true
             }
         })
-        if (best) {
-            return { song: best, why: t("das meistgespielte Stück des Albums", "the most played song of the album") }
-        }
-        if (songs.length === 0) {
-            return null
-        }
-        return { song: songs[Math.min(1, songs.length - 1)], why: t("das zweite Stück des Albums", "the album's second song") }
+        var all = ranked(album)
+        var free = all.filter(function (c) { return !taken[c.song.id] })
+        return free.length > 0 ? free[0] : (all.length > 0 ? all[0] : null)
     }
 
     function setRoom(index, change) {
@@ -190,7 +212,7 @@ ModePage {
     function send() {
         var parts = []
         rooms.forEach(function (r) {
-            if (r.state !== "ok") {
+            if (r.state !== "ok" || !voiced[r.year]) {
                 return
             }
             var d = r.year - at
@@ -247,12 +269,15 @@ ModePage {
         required property Item corridor
         required property var info
         readonly property real near: Math.max(0, 1 - Math.abs(info.year - host.at) / host.nearYears)
-        readonly property real level: info.state === "ok" ? (host.heard[info.song.id] || 0) : 0
+        readonly property real level: info.state === "ok" && host.voiced[info.year] ? (host.heard[info.song.id] || 0) : 0
         readonly property bool leftSide: info.side < 0
         readonly property string words: info.state === "gone"
             ? host.t(info.year + ": " + info.name + " liegt nicht mehr in der Bibliothek",
                      info.year + ": " + info.name + " is no longer in the library")
-            : info.year + ": " + info.name + " (" + info.artist + ")"
+            : info.state === "ok" && !host.voiced[info.year]
+                ? host.t(info.year + ": " + info.name + " (" + info.artist + "), stumm: sein Stück klingt im nächsten Raum desselben Albums",
+                         info.year + ": " + info.name + " (" + info.artist + "), silent: its song sounds in the nearest room of the same album")
+                : info.year + ": " + info.name + " (" + info.artist + ")"
 
         // The door's centre is on the wall, at the year.
         x: leftSide ? -host.halfHall - width : host.halfHall
