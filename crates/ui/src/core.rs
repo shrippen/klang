@@ -611,11 +611,9 @@ mod tests {
     #[cfg(feature = "demo")]
     #[test]
     fn an_album_is_loaded_by_its_id() {
-        // A player opens an engine: the test's plays into the silent device.
-        let mut settings = Settings::default();
-        settings.output.device = Some("alsa:null".into());
-        let player = Player::demo(&settings).unwrap();
-        let library = player.library();
+        let dir = temp_dir("album");
+        let world = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../demo/world.json");
+        let library = Library::demo(&world, &dir).unwrap();
 
         const PAGE: usize = 3;
         let by_name = library
@@ -626,7 +624,8 @@ mod tests {
         let page = library.shelf(AlbumOrder::AlphabeticalByName, PAGE).unwrap();
         assert!(page.iter().all(|(album, _)| album.id != last));
 
-        let loaded = album_by_id(library, &last);
+        let loaded = album_by_id(&library, &last);
+        let _ = std::fs::remove_dir_all(dir);
 
         let Loaded::Shelf(Ok(shelf)) = loaded else {
             panic!("album not loaded");
