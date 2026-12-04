@@ -72,10 +72,10 @@ ModePage {
     readonly property string act: window ? window.arg("--act", "") : ""
 
     property string word: ""
-    // The answers {song, seat}; `asked` is the word they answer; `since` when they began.
+    // The answers {song, seat}; `asked` is the word they answer; `playedS` how long they have sounded (only unpaused time).
     property var answers: []
     property string asked: ""
-    property double since: 0
+    property real playedS: 0
     property real closeness: 0
     property bool waiting: false
     property bool seen: false
@@ -130,13 +130,15 @@ ModePage {
         }
         var songs = JSON.parse(app.described).slice(0, answerCount)
         answers = songs.map(function (s, i) { return { song: s, seat: i } })
-        since = Date.now()
+        playedS = 0
         closeness = 0
         send()
     }
 
     // Ends the session: the voices fade out, the word is gone.
     function farewell() {
+        waiting = false
+        seen = false
         answers = []
         asked = ""
         askFailed = false
@@ -151,8 +153,8 @@ ModePage {
         if (answers.length === 0) {
             return
         }
-        var first = closeness === 0
-        closeness = Math.min(1, (Date.now() - since) / (closeS * 1000))
+        var first = playedS === 0
+        closeness = Math.min(1, playedS / closeS)
         var r = mix(farM, nearM)
         var z = mix(highFarM, highNearM)
         var parts = answers.map(function (a) {
@@ -201,7 +203,10 @@ ModePage {
         interval: page.sendMs
         running: page.answers.length > 0 && !page.paused
         repeat: true
-        onTriggered: page.send()
+        onTriggered: {
+            page.playedS += page.sendMs / 1000
+            page.send()
+        }
     }
 
     ColumnLayout {
@@ -283,6 +288,8 @@ ModePage {
                 gx = page.letterX(letter, width)
                 gy = page.letterY(letter, height)
                 page.addLetter(page.alphabet[letter])
+                over = letter
+                dwell = -1
                 return true
             }
 
