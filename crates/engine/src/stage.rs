@@ -463,27 +463,6 @@ impl Stage {
             .map(|live| (live.source.id.as_str(), live.now))
     }
 
-    /// The sources as the scene holds them now (leaving ones aside), and whether each
-    /// still waits, for a caller that changes one thing.
-    pub(crate) fn sources(&self) -> impl Iterator<Item = (&Source, bool)> {
-        self.lives
-            .iter()
-            .filter(|live| live.state != State::Leaving)
-            .map(|live| (&live.source, live.state == State::Waiting))
-    }
-
-    /// Whether `id` sounds now.
-    pub(crate) fn sounds(&self, id: &str) -> bool {
-        self.lives
-            .iter()
-            .any(|live| live.source.id == id && live.state == State::Sounding)
-    }
-
-    /// Whether a source `id` is on stage, leaving ones too.
-    pub(crate) fn holds(&self, id: &str) -> bool {
-        self.lives.iter().any(|live| live.source.id == id)
-    }
-
     /// Whether any source loops: voices sing.
     pub(crate) fn has_loops(&self) -> bool {
         self.lives
@@ -516,28 +495,9 @@ impl Stage {
         live.now = live.source.gain;
     }
 
-    /// Gives a source another id, e.g. so the same track can follow itself.
-    pub(crate) fn rename(&mut self, id: &str, to: &str) {
-        for live in &mut self.lives {
-            if live.source.id == id {
-                live.source.id = to.to_string();
-            }
-            for ramp in &mut live.source.ramps {
-                if ramp.clock == id {
-                    ramp.clock = to.to_string();
-                }
-            }
-        }
-    }
-
     /// Ends everything at once, saying nothing: something else begins right away.
     pub(crate) fn cut(&mut self) {
         self.lives.clear();
-    }
-
-    /// Waiting sources leave.
-    pub(crate) fn unqueue(&mut self) {
-        self.lives.retain(|live| live.state != State::Waiting);
     }
 }
 

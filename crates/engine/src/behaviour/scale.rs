@@ -11,14 +11,14 @@ fn one_voice_too_many_drops_the_quietest() {
     let dir = crate::testwav::dir("cap");
     let path = tone_at(&dir, "a", 2, A_HZ);
     let engine = engine();
-    let voices: Vec<Voice> = (0..=MAX)
+    let sources: Vec<Source> = (0..=MAX)
         .map(|index| {
             let id = format!("v{index}");
             voice(&path, &id, 1.0 - index as f32 * 0.003)
         })
         .collect();
 
-    engine.voices(voices, 0.05);
+    sing(&engine, sources, 0.05);
     let _ = render(&engine, 0.3);
     let _ = std::fs::remove_dir_all(dir);
 
@@ -61,7 +61,7 @@ fn a_looping_voice_comes_round_without_a_gap() {
     let path = tone_at(&dir, "a", 1, A_HZ);
     let engine = engine();
 
-    engine.voices(vec![voice(&path, "a", 1.0)], 0.0);
+    sing(&engine, vec![voice(&path, "a", 1.0)], 0.0);
     let out = render(&engine, 2.5);
     let _ = std::fs::remove_dir_all(dir);
 
