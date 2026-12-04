@@ -252,3 +252,43 @@ fn only_the_newest_waiting_load_of_a_kind_runs() {
     let songs: Vec<Value> = serde_json::from_str(&catalogs[0]).unwrap();
     assert_eq!(songs.len(), 2, "the older load answered");
 }
+
+/// A Navidrome not set up is not one that does not answer.
+#[test]
+fn a_navidrome_not_set_up_is_named_as_such() {
+    let dir = temp_dir("not-set-up");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let checks = Checks {
+        navidrome: Check::Off,
+        audiomuse: Check::Off,
+    };
+    let updates = core.checked(checks);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let said: Vec<&String> = updates
+        .iter()
+        .filter_map(|u| match u {
+            Update::Trouble(why) => Some(why),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(said, [&NO_NAVIDROME_SET_UP.to_string()]);
+}
+
+/// A settings file that could not be read keeps its own message: it is why Navidrome is
+/// missing.
+#[test]
+fn an_unreadable_settings_file_keeps_its_message() {
+    let dir = temp_dir("unreadable-trouble");
+    let file = dir.join("settings.yaml");
+    std::fs::write(&file, "navidrome: [not, a, map").unwrap();
+    let mut core = Core::at(file, KeyStore::Memory);
+    let checks = Checks {
+        navidrome: Check::Off,
+        audiomuse: Check::Off,
+    };
+    let updates = core.checked(checks);
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(!updates.iter().any(|u| matches!(u, Update::Trouble(_))));
+}

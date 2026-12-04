@@ -20,6 +20,8 @@ use crate::views;
 const STATUS_EVERY: Duration = Duration::from_millis(100);
 /// Said on every page while Navidrome does not answer; the settings name the reason.
 const NO_NAVIDROME: &str = "Navidrome does not answer; see the settings";
+/// Said on every page while no Navidrome is set up.
+const NO_NAVIDROME_SET_UP: &str = "Navidrome is not set up; see the settings";
 
 /// A load that waits for the player to open.
 type Waiting = Box<dyn FnOnce(Library) -> Loaded + Send>;
@@ -159,10 +161,16 @@ impl Core {
     /// that did not.
     fn checked(&mut self, checks: Checks) -> Vec<Update> {
         if checks.navidrome != Check::Ok {
-            return vec![
-                Update::Connection(views::checks(&checks, None).to_string()),
-                Update::Trouble(NO_NAVIDROME.to_string()),
-            ];
+            let mut updates = vec![Update::Connection(views::checks(&checks, None).to_string())];
+            // An unreadable settings file has said why already.
+            if self.unreadable.is_none() {
+                let why = match checks.navidrome {
+                    Check::Off => NO_NAVIDROME_SET_UP,
+                    _ => NO_NAVIDROME,
+                };
+                updates.push(Update::Trouble(why.to_string()));
+            }
+            return updates;
         }
         let mut settings = self.settings.clone();
         if checks.audiomuse != Check::Ok {
