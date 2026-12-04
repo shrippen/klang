@@ -12,16 +12,12 @@ use symphonia::core::errors::Error as Failure;
 use symphonia::core::formats::TrackType;
 
 use crate::Error;
+use klang_dsp::End;
+
 use crate::decode::{audio_decoder, open_file};
 
 /// Samples per second an excerpt comes close to.
 const TARGET_RATE: f64 = 11_025.0;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum End {
-    Head,
-    Tail,
-}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Excerpt {

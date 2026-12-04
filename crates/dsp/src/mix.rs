@@ -18,6 +18,14 @@ use crate::util::glide_frames;
 /// Seconds between curve samples of a plain crossfade.
 const CROSSFADE_STEP: f64 = 0.05;
 
+/// Which end of a track an excerpt comes from: the tail of the one going out, the head
+/// of the one coming in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum End {
+    Head,
+    Tail,
+}
+
 /// Deck EQ corners of a plain crossfade; the EQ is flat there.
 pub(crate) const DEFAULT_BANDS: Bands = Bands {
     high_hz: 4000.0,

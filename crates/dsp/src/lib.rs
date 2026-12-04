@@ -32,7 +32,7 @@ pub mod width;
 pub use analysis::{Analyzer, Levels};
 pub use chain::Chain;
 pub use layout::Layout;
-pub use mix::{Bands, DeckCurves, DeckFilter, DeckState, Plan};
+pub use mix::{Bands, DeckCurves, DeckFilter, DeckState, End, Plan};
 pub use place::{Panner, Place, Position};
 pub use settings::DspSettings;
 pub use strip::{Strip, StripFilter};

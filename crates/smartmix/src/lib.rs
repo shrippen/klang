@@ -21,7 +21,7 @@ use std::fmt;
 use klang_dsp::Plan;
 use log::info;
 
-pub use analysis::{Clip, EXCERPT_SECONDS, End, Untrusted, analyse};
+pub use analysis::{Clip, EXCERPT_SECONDS, Untrusted, analyse};
 pub use record::EndBeats;
 pub use style::Style;
 
@@ -98,6 +98,7 @@ mod tests {
     use super::*;
     use analysis::tests::{RATE, add_snares, clicks};
     use key::{Key, Mode};
+    use klang_dsp::End;
 
     const TRACK_SECONDS: f64 = 200.;
 

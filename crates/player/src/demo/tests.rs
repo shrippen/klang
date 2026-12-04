@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use klang_engine::End as EngineEnd;
-use klang_smartmix::{Clip, EXCERPT_SECONDS, End};
+use klang_dsp::End;
+use klang_smartmix::{Clip, EXCERPT_SECONDS};
 
 use super::*;
 
@@ -169,7 +169,7 @@ fn rendered_songs_are_beat_trackable() {
     let b = song(&demo, "Fähre um Zwei");
     assert!((a.bpm.unwrap() as f32 - b.bpm.unwrap() as f32).abs() < TEMPO_TOLERANCE);
 
-    for (song, end) in [(&a, EngineEnd::Tail), (&b, EngineEnd::Head)] {
+    for (song, end) in [(&a, End::Tail), (&b, End::Head)] {
         let path = dir.join(format!("{}.wav", song.id));
         demo.render(song, &path).expect("render");
         assert!(!path.with_extension("wav.part").exists());
@@ -180,13 +180,8 @@ fn rendered_songs_are_beat_trackable() {
             rate: excerpt.rate,
             start: excerpt.start,
         };
-        let mix_end = if end == EngineEnd::Tail {
-            End::Tail
-        } else {
-            End::Head
-        };
         let tempo = song.bpm.map(|bpm| bpm as f32);
-        let beats = klang_smartmix::analyse(&clip, mix_end, tempo);
+        let beats = klang_smartmix::analyse(&clip, end, tempo);
         assert!(beats.is_ok(), "{}: {beats:?}", song.title);
     }
     let _ = std::fs::remove_dir_all(dir);

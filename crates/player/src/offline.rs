@@ -15,13 +15,7 @@ const LEAD_IN_S: f64 = 15.0;
 /// made. Blocks until `b` has played `after_s` seconds.
 pub fn mix_files(a: &Path, b: &Path, settings: &Settings, after_s: f64) -> Result<Made, String> {
     let (transition, made) = plan_files(a, b, &settings.mix);
-    let engine = Engine::start(klang_engine::Config {
-        device: settings.output.device.clone(),
-        layout: settings.output.layout,
-        dsp: settings.dsp.clone(),
-        volume: settings.output.volume,
-    })
-    .map_err(|e| e.to_string())?;
+    let engine = Engine::start(settings.engine()).map_err(|e| e.to_string())?;
 
     let track = |id: &str, path: &Path| Track {
         id: id.into(),

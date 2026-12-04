@@ -9,9 +9,10 @@
 
 use std::path::{Path, PathBuf};
 
-use klang_engine::{End as EngineEnd, Transition};
+use klang_dsp::End;
+use klang_engine::Transition;
 use klang_navidrome::Song;
-use klang_smartmix::{Clip, End, EndBeats};
+use klang_smartmix::{Clip, EndBeats};
 use serde::{Deserialize, Serialize};
 
 use crate::library::Library;
@@ -75,18 +76,9 @@ impl Mixer {
             }
         }
 
-        let tail = match self.beats(a, End::Tail) {
-            Ok(beats) => beats,
-            Err(why) => return fade(format!("end of {}: {why}", a.0.title)),
-        };
-        let head = match self.beats(b, End::Head) {
-            Ok(beats) => beats,
-            Err(why) => return fade(format!("start of {}: {why}", b.0.title)),
-        };
-        match klang_smartmix::plan(&tail, &head, &mix.style) {
-            Ok(plan) => (Transition::Plan(plan), Made::Here),
-            Err(why) => fade(why.to_string()),
-        }
+        let tail = self.beats(a, End::Tail);
+        let head = self.beats(b, End::Head);
+        smart((&a.0.title, tail), (&b.0.title, head), mix)
     }
 
     /// One end's beats, from the cache or analysed now and cached.
@@ -117,12 +109,6 @@ impl Mixer {
 
 /// A smart mix of two local files, analysed fresh, without server or cache.
 pub(crate) fn plan_files(a: &Path, b: &Path, mix: &Mix) -> (Transition, Made) {
-    let fade = |why: String| {
-        (
-            Transition::Crossfade(mix.crossfade_s),
-            Made::Crossfade { why },
-        )
-    };
     let song = |path: &Path| Song {
         id: path.display().to_string(),
         title: path.display().to_string(),
@@ -132,14 +118,29 @@ pub(crate) fn plan_files(a: &Path, b: &Path, mix: &Mix) -> (Transition, Made) {
         Analysed::Beats(beats) => Ok(beats),
         Analysed::Untrusted(why) => Err(why),
     };
+    smart(("A", beats(a, End::Tail)), ("B", beats(b, End::Head)), mix)
+}
 
-    let tail = match beats(a, End::Tail) {
-        Ok(beats) => beats,
-        Err(why) => return fade(format!("end of A: {why}")),
+/// The planning step both ways share: a plan from A's tail and B's head, each named for
+/// the reason a crossfade gives when its beats are missing or the planner refuses.
+fn smart(
+    (a, tail): (&str, Result<EndBeats, String>),
+    (b, head): (&str, Result<EndBeats, String>),
+    mix: &Mix,
+) -> (Transition, Made) {
+    let fade = |why: String| {
+        (
+            Transition::Crossfade(mix.crossfade_s),
+            Made::Crossfade { why },
+        )
     };
-    let head = match beats(b, End::Head) {
+    let tail = match tail {
         Ok(beats) => beats,
-        Err(why) => return fade(format!("start of B: {why}")),
+        Err(why) => return fade(format!("end of {a}: {why}")),
+    };
+    let head = match head {
+        Ok(beats) => beats,
+        Err(why) => return fade(format!("start of {b}: {why}")),
     };
     match klang_smartmix::plan(&tail, &head, &mix.style) {
         Ok(plan) => (Transition::Plan(plan), Made::Here),
@@ -156,11 +157,7 @@ fn end_name(end: End) -> &'static str {
 
 /// Decodes the excerpt and analyses it. A decode failure is not cached: it may be passing.
 fn analyse(song: &Song, path: &Path, end: End) -> Result<Analysed, String> {
-    let engine_end = match end {
-        End::Head => EngineEnd::Head,
-        End::Tail => EngineEnd::Tail,
-    };
-    let excerpt = klang_engine::excerpt(path, engine_end, klang_smartmix::EXCERPT_SECONDS)
+    let excerpt = klang_engine::excerpt(path, end, klang_smartmix::EXCERPT_SECONDS)
         .map_err(|e| e.to_string())?;
     let clip = Clip {
         mono: excerpt.mono,

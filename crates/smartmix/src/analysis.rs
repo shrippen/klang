@@ -9,15 +9,10 @@
 use std::fmt;
 use std::ops::Range;
 
+use klang_dsp::End;
+
 use crate::key;
 use crate::record::EndBeats;
-
-/// Which end of a track an excerpt comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum End {
-    Head,
-    Tail,
-}
 
 /// A mono excerpt of one end of a track.
 #[derive(Debug, Clone, PartialEq)]
