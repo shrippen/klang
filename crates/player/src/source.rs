@@ -16,7 +16,10 @@ use crate::library::Error;
 use crate::settings::Settings;
 
 fn nd(error: klang_navidrome::Error) -> Error {
-    Error::Navidrome(error.to_string())
+    match error {
+        klang_navidrome::Error::NotFound => Error::NotFound,
+        other => Error::Navidrome(other.to_string()),
+    }
 }
 
 fn am(error: klang_audiomuse::Error) -> Error {
