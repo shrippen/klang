@@ -88,6 +88,18 @@ impl Live {
         }
     }
 
+    /// Not begun yet: it begins at its new place and through its new strip, as one
+    /// opened with them would, not gliding from the old ones.
+    pub(super) fn replace(&mut self, rate: u32, spot: Spot) {
+        self.strip = (!self.source.strip.is_neutral()).then(|| {
+            (
+                StripFilter::new(rate, &self.source.strip),
+                self.source.strip,
+            )
+        });
+        self.spot = spot;
+    }
+
     /// Plays on from `seconds`, with a fresh deck.
     pub(super) fn reopen(&mut self, opener: Opener, seconds: f64) {
         self.at_s = seconds.max(0.0);

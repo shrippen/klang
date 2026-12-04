@@ -35,6 +35,16 @@ pub enum Place {
 /// Nearer than this a source is as loud as it is; beyond, it falls off with distance.
 pub const NEAR_M: f32 = 1.0;
 
+impl Place {
+    /// Flat when the point is no number (NaN, infinite): it would fill the mix with NaN.
+    pub fn finite(self) -> Place {
+        match self {
+            Place::At(p) if !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite()) => Place::Flat,
+            place => place,
+        }
+    }
+}
+
 impl Position {
     pub fn distance(self) -> f32 {
         (self.x * self.x + self.y * self.y + self.z * self.z).sqrt()

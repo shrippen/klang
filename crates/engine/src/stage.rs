@@ -82,6 +82,11 @@ impl Stage {
         let mut next: Vec<Live> = Vec::new();
 
         for source in scene.sources {
+            let source = Source {
+                place: source.place.finite(),
+                strip: source.strip.finite(),
+                ..source
+            };
             let kept = self
                 .lives
                 .iter()
@@ -145,6 +150,9 @@ impl Stage {
             })
             .collect();
         live.source = source;
+        if live.state == State::Waiting {
+            live.replace(rate, self.spatial.spot(rate, live.source.place));
+        }
 
         // Curves dropped or changed: carry on from what is heard, not from the bare level.
         let changed = !old.is_empty();
