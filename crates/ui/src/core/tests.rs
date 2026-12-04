@@ -1,0 +1,254 @@
+use super::*;
+
+#[test]
+fn a_setting_changed_keeps_the_secrets() {
+    let mut settings = Settings::default();
+    settings.navidrome.password = "hunter2".into();
+    settings.audiomuse.token = "t0ken".into();
+    let changed = apply(&settings, "output.volume", "0.5").unwrap();
+    assert_eq!(changed.output.volume, 0.5);
+    assert_eq!(changed.navidrome.password, "hunter2");
+    assert_eq!(changed.audiomuse.token, "t0ken");
+}
+
+#[test]
+fn the_password_is_set_like_any_setting() {
+    let changed = apply(&Settings::default(), "navidrome.password", "\"hunter2\"").unwrap();
+    assert_eq!(changed.navidrome.password, "hunter2");
+    let changed = apply(&changed, "audiomuse.token", "\"t0ken\"").unwrap();
+    assert_eq!(changed.audiomuse.token, "t0ken");
+}
+
+#[test]
+fn a_part_left_bare_is_a_looping_flat_voice_at_full_level() {
+    let bare = part(Song::default(), &json!({"id": "a"}));
+    assert_eq!(bare.gain, 1.0);
+    assert_eq!(bare.ending, Ending::Loop);
+    assert_eq!(bare.place, Place::Flat);
+}
+
+#[test]
+fn a_part_reads_its_place_and_strip() {
+    let part = json!({"place": {"x": 1.5, "y": -2}, "strip": {"bass": 3, "lowpass": 800}});
+    let at = Position {
+        x: 1.5,
+        y: -2.0,
+        z: 0.0,
+    };
+    assert_eq!(place(&part["place"]), Place::At(at));
+    let strip = strip(&part["strip"]);
+    assert_eq!((strip.bass_db, strip.lowpass_hz), (3.0, Some(800.0)));
+    assert_eq!(strip.highpass_hz, None);
+    assert_eq!(place(&json!({})["place"]), Place::Flat);
+}
+
+fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("klang-core-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn a_broken_settings_file_is_reported_and_never_overwritten() {
+    let dir = temp_dir("broken");
+    let file = dir.join("settings.yaml");
+    let broken = "navidrome: {url: http://x, password: hunter2\noutput: [";
+    std::fs::write(&file, broken).unwrap();
+
+    let mut core = Core::at(file.clone(), KeyStore::Memory);
+    let reported = core.poll().into_iter().find_map(|update| match update {
+        Update::Trouble(why) => Some(why),
+        _ => None,
+    });
+    let saved = core.set_setting("output.volume", "0.5");
+    let after = std::fs::read_to_string(&file).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+
+    let why = reported.expect("no trouble reported for a broken settings file");
+    assert!(!why.contains("hunter2"), "secret in: {why}");
+    assert!(saved.is_err());
+    assert_eq!(after, broken);
+}
+
+#[test]
+fn a_missing_settings_file_is_fine_and_gets_written() {
+    let dir = temp_dir("missing");
+    let file = dir.join("settings.yaml");
+
+    let mut core = Core::at(file.clone(), KeyStore::Memory);
+    let trouble = core
+        .poll()
+        .into_iter()
+        .any(|update| matches!(update, Update::Trouble(_)));
+    let saved = core.set_setting("output.volume", "0.5");
+    let exists = file.exists();
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(!trouble);
+    assert_eq!(saved, Ok(()));
+    assert!(exists);
+}
+
+/// Keys the pages pass to `setSetting`, read from their QML.
+fn page_keys() -> Vec<String> {
+    const PAGES: [&str; 2] = [
+        include_str!("../../qml/SettingsPage.qml"),
+        include_str!("../../qml/ModePage.qml"),
+    ];
+    const CALLS: [&str; 3] = ["page.set(\"", "page.get(\"", "setSetting(\""];
+
+    let mut keys = Vec::new();
+    for text in PAGES {
+        for call in CALLS {
+            for part in text.split(call).skip(1) {
+                let key = part.split('"').next().unwrap_or_default();
+                keys.push(key.to_string());
+            }
+        }
+    }
+    keys.sort();
+    keys.dedup();
+    keys
+}
+
+#[test]
+fn every_key_of_the_pages_is_a_setting() {
+    let dir = temp_dir("keys");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let keys = page_keys();
+    assert!(keys.len() > 15, "found only {keys:?}");
+
+    let tree: Value = serde_json::from_str(&core.settings_json()).unwrap();
+    let mut missing = Vec::new();
+    for key in keys {
+        let value = tree
+            .pointer(&format!("/{}", key.replace('.', "/")))
+            .cloned()
+            .unwrap_or(Value::Null);
+        if core.set_setting(&key, &value.to_string()).is_err() {
+            missing.push(key);
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(missing.is_empty(), "no such setting: {missing:?}");
+}
+
+/// An album far down the library is found by its id, not by a page of the list.
+#[cfg(feature = "demo")]
+#[test]
+fn an_album_is_loaded_by_its_id() {
+    let dir = temp_dir("album");
+    let world = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../demo/world.json");
+    let library = Library::demo(&world, &dir).unwrap();
+
+    const PAGE: usize = 3;
+    let by_name = library
+        .albums(AlbumOrder::AlphabeticalByName, usize::MAX, 0)
+        .unwrap();
+    assert!(by_name.len() > PAGE, "demo world too small");
+    let last = by_name.last().unwrap().id.clone();
+    let page = library.shelf(AlbumOrder::AlphabeticalByName, PAGE).unwrap();
+    assert!(page.iter().all(|(album, _)| album.id != last));
+
+    let loaded = album_by_id(&library, &last);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let Loaded::Shelf(Ok(shelf)) = loaded else {
+        panic!("album not loaded");
+    };
+    assert_eq!(shelf.len(), 1);
+    assert_eq!(shelf[0].0.id, last);
+    assert!(!shelf[0].1.is_empty());
+}
+
+#[cfg(feature = "demo")]
+#[test]
+fn an_unknown_album_loads_as_an_empty_shelf() {
+    let dir = temp_dir("album-gone");
+    let world = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../demo/world.json");
+    let library = Library::demo(&world, &dir).unwrap();
+
+    let loaded = album_by_id(&library, "no-such-album");
+    let _ = std::fs::remove_dir_all(dir);
+
+    let Loaded::Shelf(Ok(shelf)) = loaded else {
+        panic!("a missing album must load as an empty shelf");
+    };
+    assert!(shelf.is_empty());
+}
+
+/// A load asked for before the player is open is answered once it opens.
+#[cfg(feature = "demo")]
+#[test]
+fn a_load_waits_for_the_player() {
+    const TIMEOUT: Duration = Duration::from_secs(30);
+    let dir = temp_dir("waits");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    core.origin = Origin::Demo;
+    core.load_catalog(1);
+    let busy = |u: &Update| matches!(u, Update::Busy(what) if what == "catalog");
+    assert!(core.poll().iter().any(busy));
+
+    core.connect();
+    let start = Instant::now();
+    let mut answered = false;
+    while !answered && start.elapsed() < TIMEOUT {
+        answered = core.poll().iter().any(|u| matches!(u, Update::Catalog(_)));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let _ = std::fs::remove_dir_all(dir);
+    assert!(answered, "the catalog never came");
+}
+
+/// Servers that do not answer are named where every mode shows trouble, not only in the
+/// settings: a mode waiting for its load would otherwise say "loading" without a reason.
+#[test]
+fn servers_not_answering_are_trouble() {
+    let dir = temp_dir("unanswered");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let checks = Checks {
+        navidrome: Check::Failed(connect::Problem::Unreachable),
+        audiomuse: Check::Off,
+    };
+    let updates = core.checked(checks);
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(updates.iter().any(|u| matches!(u, Update::Trouble(_))));
+}
+
+/// Of two loads of one kind asked for before the player opened, only the newer runs: the
+/// mode left behind does not get its answer to the mode now open.
+#[cfg(feature = "demo")]
+#[test]
+fn only_the_newest_waiting_load_of_a_kind_runs() {
+    const TIMEOUT: Duration = Duration::from_secs(30);
+    let dir = temp_dir("newest");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    core.origin = Origin::Demo;
+    core.load_catalog(1);
+    core.load_catalog(2);
+
+    core.connect();
+    let start = Instant::now();
+    let mut catalogs = Vec::new();
+    while start.elapsed() < TIMEOUT && catalogs.is_empty() {
+        catalogs.extend(core.poll().into_iter().filter_map(|u| match u {
+            Update::Catalog(json) => Some(json),
+            _ => None,
+        }));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // A second answer, if any, would come right after the first.
+    std::thread::sleep(Duration::from_millis(500));
+    catalogs.extend(core.poll().into_iter().filter_map(|u| match u {
+        Update::Catalog(json) => Some(json),
+        _ => None,
+    }));
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_eq!(catalogs.len(), 1, "both waiting loads ran");
+    let songs: Vec<Value> = serde_json::from_str(&catalogs[0]).unwrap();
+    assert_eq!(songs.len(), 2, "the older load answered");
+}
