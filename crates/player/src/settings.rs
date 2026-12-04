@@ -194,13 +194,25 @@ impl Settings {
         let mut settings: Settings = serde_norway::from_str(&text)
             .map_err(|e| format!("{}: {}", path.display(), reason(&e)))?;
 
-        let in_file =
-            !settings.navidrome.password.is_empty() || !settings.audiomuse.token.is_empty();
-        if in_file {
-            settings.save(path)?;
+        // A secret in the file moves to the key store; one not in the file stays as kept.
+        let found = [
+            (Secret::NavidromePassword, &settings.navidrome.password),
+            (Secret::AudioMuseToken, &settings.audiomuse.token),
+        ];
+        let mut moved = false;
+        for (secret, value) in found {
+            if value.is_empty() {
+                continue;
+            }
+            secrets::keep(secret, path, value)?;
+            moved = true;
         }
-        settings.navidrome.password = secrets::read(Secret::NavidromePassword, path);
-        settings.audiomuse.token = secrets::read(Secret::AudioMuseToken, path);
+        if moved {
+            settings.write(path)?;
+        }
+
+        settings.navidrome.password = secrets::read(Secret::NavidromePassword, path)?;
+        settings.audiomuse.token = secrets::read(Secret::AudioMuseToken, path)?;
         Ok(settings)
     }
 
@@ -283,6 +295,36 @@ mod tests {
         assert_eq!(loaded.navidrome.password, "hunter2");
         assert!(!text.contains("hunter2"), "still in the file: {text}");
         assert!(text.contains("http://x"), "the rest was lost: {text}");
+    }
+
+    #[test]
+    fn a_password_moved_leaves_the_kept_token() {
+        let file = file("secret-move-one");
+        let mut settings = Settings::default();
+        settings.audiomuse.token = "t0ken".into();
+        settings.save(&file).unwrap();
+        std::fs::write(&file, "navidrome: {password: hunter2}").unwrap();
+
+        let loaded = Settings::load(&file).unwrap();
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+        assert_eq!(loaded.navidrome.password, "hunter2");
+        assert_eq!(loaded.audiomuse.token, "t0ken");
+    }
+
+    #[test]
+    fn a_closed_key_store_fails_the_load_and_keeps_the_secret() {
+        let file = file("secret-closed");
+        let mut settings = Settings::default();
+        settings.navidrome.password = "hunter2".into();
+        settings.save(&file).unwrap();
+
+        secrets::store::close(true);
+        let why = Settings::load(&file).unwrap_err();
+        secrets::store::close(false);
+        let loaded = Settings::load(&file).unwrap();
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+        assert!(why.contains("key store"), "{why}");
+        assert_eq!(loaded.navidrome.password, "hunter2");
     }
 
     #[test]

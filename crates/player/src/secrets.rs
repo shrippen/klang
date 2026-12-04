@@ -30,9 +30,11 @@ fn key(secret: Secret, file: &Path) -> String {
     format!("{} {}", secret.name(), file.display())
 }
 
-/// `secret` of the settings in `file`; empty when none is kept or the store is closed.
-pub(crate) fn read(secret: Secret, file: &Path) -> String {
-    store::read(&key(secret, file)).unwrap_or_default()
+/// `secret` of the settings in `file`; empty when none is kept. An error when the store
+/// cannot be read (none running, locked): an empty secret then would be wrong, and the
+/// next save would remove the kept one.
+pub(crate) fn read(secret: Secret, file: &Path) -> Result<String, String> {
+    store::read(&key(secret, file)).map_err(|why| format!("key store: {why}"))
 }
 
 /// Keeps `value` as `secret` of the settings in `file`; an empty value removes it.
@@ -56,8 +58,12 @@ mod store {
         keyring::Entry::new(SERVICE, key).map_err(|e| e.to_string())
     }
 
-    pub(super) fn read(key: &str) -> Option<String> {
-        entry(key).ok()?.get_password().ok()
+    pub(super) fn read(key: &str) -> Result<String, String> {
+        match entry(key)?.get_password() {
+            Ok(value) => Ok(value),
+            Err(keyring::Error::NoEntry) => Ok(String::new()),
+            Err(e) => Err(e.to_string()),
+        }
     }
 
     pub(super) fn write(key: &str, value: &str) -> Result<(), String> {
@@ -79,10 +85,19 @@ pub(crate) mod store {
 
     thread_local! {
         static KEPT: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
+        static CLOSED: RefCell<bool> = const { RefCell::new(false) };
     }
 
-    pub(crate) fn read(key: &str) -> Option<String> {
-        KEPT.with(|kept| kept.borrow().get(key).cloned())
+    /// Closes the store (as a locked wallet would) or opens it again.
+    pub(crate) fn close(closed: bool) {
+        CLOSED.with(|c| *c.borrow_mut() = closed);
+    }
+
+    pub(super) fn read(key: &str) -> Result<String, String> {
+        if CLOSED.with(|c| *c.borrow()) {
+            return Err("locked".into());
+        }
+        Ok(KEPT.with(|kept| kept.borrow().get(key).cloned().unwrap_or_default()))
     }
 
     pub(super) fn write(key: &str, value: &str) -> Result<(), String> {
