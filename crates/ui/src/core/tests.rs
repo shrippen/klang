@@ -292,3 +292,21 @@ fn an_unreadable_settings_file_keeps_its_message() {
 
     assert!(!updates.iter().any(|u| matches!(u, Update::Trouble(_))));
 }
+
+/// A player that does not open, though Navidrome answered, says why where every mode shows
+/// trouble: loads wait for it, and a mode would otherwise say "loading" without a reason.
+#[test]
+fn a_player_that_does_not_open_is_trouble() {
+    let dir = temp_dir("not-opened");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let checks = Checks {
+        navidrome: Check::Ok,
+        audiomuse: Check::Off,
+    };
+    let mut updates = core.checked(checks);
+    updates.extend(core.poll());
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(core.player.is_none(), "the player opened without a server");
+    assert!(updates.iter().any(|u| matches!(u, Update::Trouble(_))));
+}

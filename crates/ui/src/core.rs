@@ -20,6 +20,8 @@ use crate::views;
 const STATUS_EVERY: Duration = Duration::from_millis(100);
 /// Said on every page while Navidrome does not answer; the settings name the reason.
 const NO_NAVIDROME: &str = "Navidrome does not answer; see the settings";
+/// Said on every page, with the reason, when the player could not open.
+const NO_PLAYER: &str = "The player did not open";
 /// Said on every page while no Navidrome is set up.
 const NO_NAVIDROME_SET_UP: &str = "Navidrome is not set up; see the settings";
 
@@ -192,7 +194,16 @@ impl Core {
             #[cfg(feature = "demo")]
             Origin::Demo => Player::demo(&settings),
         };
-        self.player = Some(player.map_err(|e| e.to_string())?);
+        let player = match player {
+            Ok(player) => player,
+            Err(why) => {
+                // Loads wait for the player: say why it is not there.
+                let why = why.to_string();
+                self.pending.push(Update::Trouble(format!("{NO_PLAYER}: {why}")));
+                return Err(why);
+            }
+        };
+        self.player = Some(player);
         self.run_waiting();
         Ok(())
     }
