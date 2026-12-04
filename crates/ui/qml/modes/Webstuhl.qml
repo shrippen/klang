@@ -132,13 +132,14 @@ ModePage {
         }
     }
 
-    // Every thread, at its level for the head's column; with no head, all silent.
+    // Every thread, at its level for the head's column. Not weaving, nothing is sent:
+    // a scene of silent parts would start six streams that cannot be heard.
     function send() {
-        if (!started) {
+        if (!started || !weaving) {
             return
         }
         var parts = lineup.map(function (s, r) {
-            var on = head >= 0 && pattern[r][head]
+            var on = pattern[r][head]
             return { id: s.id, gain: on ? threadGain : 0 }
         })
         app.scene(JSON.stringify(parts), glideS)
@@ -376,19 +377,9 @@ ModePage {
                 }
             }
 
-            // The head's column.
-            Rectangle {
-                visible: page.head >= 0
-                x: stage.gridX + page.head * stage.cellW
-                y: stage.gridY
-                width: stage.cellW
-                height: stage.cellH * page.threads
-                color: Qt.alpha(KanteStyle.stageTextColor, 0.28)
-            }
-
-            // The cells, row after row.
+            // The cells, row after row; none while there are no threads.
             Repeater {
-                model: page.threads * page.columns
+                model: page.lineup.length > 0 ? page.threads * page.columns : 0
                 delegate: Item {
                     id: cell
                     required property int index
@@ -440,6 +431,17 @@ ModePage {
                     }
                 }
             }
+
+            // The head's column, drawn over the cells.
+            Rectangle {
+                z: 1
+                visible: page.head >= 0
+                x: stage.gridX + page.head * stage.cellW
+                y: stage.gridY
+                width: stage.cellW
+                height: stage.cellH * page.threads
+                color: Qt.alpha(KanteStyle.stageTextColor, 0.28)
+            }
         }
 
         // Controls, the state, the key to the picture.
@@ -474,7 +476,7 @@ ModePage {
             KanteLegend {
                 Layout.fillWidth: true
                 model: [
-                    { color: Qt.hsla(page.lineup[0].hue, 0.6, 0.5, 1), text: page.t("gewebtes Feld: der Faden singt in dieser Spalte", "woven cell: the thread sings in this column") },
+                    { color: Qt.hsla(page.lineup.length > 0 ? page.lineup[0].hue : 0, 0.6, 0.5, 1), text: page.t("gewebtes Feld: der Faden singt in dieser Spalte", "woven cell: the thread sings in this column") },
                     { color: stage.empty, text: page.t("leeres Feld: der Faden schweigt", "empty cell: the thread is silent") },
                     { color: KanteStyle.stageTextColor, text: page.t("helle Spalte: der Kamm, hier wird gerade gespielt", "lit column: the head, playing now") },
                     { color: KanteStyle.mutedTextColor, text: page.t("Zeile: ein Lied, ★ ist das Ausgangslied, die Farbe bleibt", "row: a song, ★ is the seed, its colour stays") }
