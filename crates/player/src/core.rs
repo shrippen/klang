@@ -273,6 +273,7 @@ impl Core {
     // ── the person ───────────────────────────────────────────────────────────────────
 
     fn start(&mut self, song: Song, how: Start) {
+        self.leave_scene();
         self.want = Want::Single(song.clone());
         self.how = how;
         self.drop_next();
@@ -298,6 +299,7 @@ impl Core {
         self.skip = !matches!(self.want, Want::Single(_));
         // The parts sing on until then, but a part fetched late no longer joins them.
         if matches!(self.want, Want::Scene { .. }) {
+            self.leave_scene();
             self.want = Want::Nothing;
         }
         self.ask();
@@ -315,6 +317,7 @@ impl Core {
 
     fn stop(&mut self) {
         self.log_cut();
+        self.leave_scene();
         self.want = Want::Nothing;
         self.lead = None;
         self.pick = Pick::None;
@@ -393,6 +396,8 @@ impl Core {
         let lead = self.source(&id, &song, &path);
         let how = std::mem::replace(&mut self.how, Start::Cut);
         let voices = self.parts_sound();
+        // The song takes over: the parts glide out and are parts no more.
+        self.parts.clear();
 
         match how {
             Start::Fade(seconds) if voices => self.set_scene(vec![lead], seconds as f32),

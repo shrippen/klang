@@ -152,3 +152,55 @@ fn a_song_twice_in_a_scene_sounds_once() {
     assert_eq!(run.ids(), ["a"]);
     assert_eq!(scene.sources[0].place, RIGHT, "the first part counts");
 }
+
+#[test]
+fn a_part_played_once_plays_again_after_a_song() {
+    let mut run = Run::new();
+    let scene = || Input::Scene {
+        parts: vec![part("a", Place::Flat, Strip::default())],
+        fade_s: 0.5,
+    };
+    run.step(scene());
+    run.local("a");
+    let a = run.id_of("a");
+    run.engine(EngineEvent::Started { id: a.clone() });
+    run.engine(EngineEvent::Ended { id: a });
+
+    // A song in between, then the mode opens again with the same list.
+    run.playing("x");
+    run.step(scene());
+    assert!(
+        run.ids().contains(&"a".to_string()),
+        "after a song the part did not play again: {:?}",
+        run.ids()
+    );
+}
+
+#[test]
+fn a_looping_part_faded_out_by_a_song_may_play_once_later() {
+    let mut run = Run::new();
+    run.step(Input::Scene {
+        parts: vec![voice("a", 1.0)],
+        fade_s: 0.5,
+    });
+    run.local("a");
+    let a = run.id_of("a");
+    run.engine(EngineEvent::Started { id: a.clone() });
+    run.step(Input::Start {
+        song: song("x"),
+        how: Start::Fade(1.0),
+    });
+    run.local("x");
+    // The voice glided out under the song and left the engine.
+    run.engine(EngineEvent::Ended { id: a });
+
+    run.step(Input::Scene {
+        parts: vec![part("a", Place::Flat, Strip::default())],
+        fade_s: 0.5,
+    });
+    assert!(
+        run.ids().contains(&"a".to_string()),
+        "the faded voice counts as played once: {:?}",
+        run.ids()
+    );
+}

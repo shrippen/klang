@@ -57,6 +57,11 @@ impl Core {
         kept
     }
 
+    /// The scene is no longer wanted: a scene sent later starts afresh.
+    pub(super) fn leave_scene(&mut self) {
+        self.over.clear();
+    }
+
     /// Some part of the scene sounds (or glides out).
     pub(super) fn parts_sound(&self) -> bool {
         self.scene
@@ -74,9 +79,17 @@ impl Core {
         let Some(song) = self.song(id) else {
             return;
         };
-        if let Want::Scene { parts, .. } = &mut self.want {
-            parts.retain(|part| part.song.id != song.id);
+        let Want::Scene { parts, .. } = &mut self.want else {
+            return;
+        };
+        // Only a part meant to play once is over; a voice gliding out is just gone.
+        let once = parts
+            .iter()
+            .any(|part| part.song.id == song.id && part.ending == Ending::Once);
+        if !once {
+            return;
         }
+        parts.retain(|part| part.song.id != song.id);
         self.over.push(song.id);
     }
 
