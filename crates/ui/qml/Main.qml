@@ -80,7 +80,49 @@ Kirigami.ApplicationWindow {
         var mode = modeOf(id)
         ui.mode = mode.id
         pageStack.clear()
-        pageStack.push(Qt.resolvedUrl("modes/" + mode.file + ".qml"), { app: klang, window: root })
+
+        // Load the page by hand: pageStack.push(url) swallows a QML error and shows nothing.
+        var url = Qt.resolvedUrl("modes/" + mode.file + ".qml")
+        var component = Qt.createComponent(url)
+        if (component.status === Component.Loading) {
+            component.statusChanged.connect(function () { pushMode(component, mode) })
+            return
+        }
+        pushMode(component, mode)
+    }
+
+    function pushMode(component, mode) {
+        if (component.status === Component.Loading) {
+            return
+        }
+        if (component.status === Component.Error) {
+            showModeError(mode, component.errorString())
+            return
+        }
+        pageStack.push(component, { app: klang, window: root })
+    }
+
+    // Tells the person which mode failed and why; screenshot and perf runs stop with exit
+    // code 1 instead of waiting for a page that never comes (tools/modes-check.sh).
+    function showModeError(mode, message) {
+        console.error("mode " + mode.id + " does not load:\n" + message)
+        pageStack.push(modeError, { title: root.t(mode.de, mode.en), message: message })
+        if (arg("--shot", "") !== "" || arg("--perf", "") !== "") {
+            Qt.callLater(Qt.exit, 1)
+        }
+    }
+
+    Component {
+        id: modeError
+        Kirigami.Page {
+            property string message
+            KanteEmptyState {
+                anchors.centerIn: parent
+                width: Math.min(parent.width, Kirigami.Units.gridUnit * 30)
+                title: root.t("Dieser Modus lässt sich nicht laden", "This mode does not load")
+                text: message
+            }
+        }
     }
 
     function openSettings() {
