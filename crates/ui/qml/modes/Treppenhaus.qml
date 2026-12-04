@@ -245,7 +245,8 @@ ModePage {
                 return
             }
             page.seen = false
-            if (page.app.failed === page.waitFor) {
+            // No shelf, no house; no catalog, a house without energy (the shelf's order).
+            if (page.app.failed === page.waitFor && page.waitFor === "shelf") {
                 page.waitFor = ""
                 return
             }
@@ -541,10 +542,14 @@ ModePage {
             running: page.app.busy !== ""
         }
         KanteEmptyState {
+            readonly property bool loading: page.app.busy !== "" || page.waitFor !== ""
+            readonly property bool failed: page.app.failed !== ""
             Layout.preferredWidth: Kirigami.Units.gridUnit * 20
-            title: page.app.busy !== "" || page.waitFor !== "" ? page.t("Lade das Haus", "Loading the house")
+            title: loading ? page.t("Lade das Haus", "Loading the house")
+                : failed ? page.t("Laden fehlgeschlagen", "Loading failed")
                 : page.t("Das Haus ist leer", "The house is empty")
-            text: page.app.busy !== "" || page.waitFor !== "" ? ""
+            text: loading ? ""
+                : failed ? page.app.trouble
                 : page.t("Die Sammlung hat keine Alben.", "The library has no albums.")
         }
     }
