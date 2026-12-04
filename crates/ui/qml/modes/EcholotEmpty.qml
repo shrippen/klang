@@ -11,14 +11,17 @@ ColumnLayout {
     visible: host.songs.length === 0
     spacing: KanteStyle.unit(12)
 
+    // Between two steps of the chain `busy` is empty for a moment; the page still waits then.
+    readonly property bool loading: host.app.busy !== "" || host.waitFor !== ""
+
     KanteBusyIndicator {
         Layout.alignment: Qt.AlignHCenter
-        running: host.app.busy !== ""
+        running: loading
         visible: running
     }
     KanteEmptyState {
         Layout.fillWidth: true
-        visible: host.app.busy === ""
+        visible: !loading
         title: host.t("Nichts zu orten", "Nothing to locate")
         text: !host.app.muse
             ? host.t("AudioMuse-AI fehlt, und " + host.logWords(true) + ": ohne Analyse weiß klang nicht, wo ein Lied steht.",
@@ -30,7 +33,7 @@ ColumnLayout {
     }
     QQC2.Label {
         Layout.fillWidth: true
-        visible: host.app.busy === "" && host.notes.length > 0
+        visible: !loading && host.notes.length > 0
         text: host.notes.join(" ")
         color: KanteStyle.warningColor
         font: KanteStyle.smallFont

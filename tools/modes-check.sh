@@ -19,7 +19,9 @@ mkdir -p "$WORK"
 MODES=("$@")
 if [ ${#MODES[@]} -eq 0 ]; then
     # qml/modes/DieEine.qml -> dieeine (the id the app takes for --mode)
-    mapfile -t MODES < <(grep -o 'qml/modes/[A-Za-z]*\.qml' crates/ui/build.rs |
+    # Only the MODES block: helper files of a mode sit in qml/modes/ too, but are no modes.
+    mapfile -t MODES < <(sed -n '/^const MODES/,/^];/p' crates/ui/build.rs |
+        grep -o 'qml/modes/[A-Za-z]*\.qml' |
         sed 's|qml/modes/||; s|\.qml||' | tr '[:upper:]' '[:lower:]')
 fi
 
