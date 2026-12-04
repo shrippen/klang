@@ -36,7 +36,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use crossbeam_channel::{Receiver, Sender};
-use klang_dsp::{DspSettings, Hearing, Layout, Levels, Plan};
+use klang_dsp::{DspSettings, Layout, Levels, Plan};
 
 pub use excerpt::{Excerpt, excerpt};
 pub use output::{OutputDevice, devices};
@@ -109,8 +109,9 @@ pub struct Status {
     pub voices: Vec<(String, f32)>,
     pub rate: u32,
     pub layout: Layout,
-    /// How points are heard: speakers when headphones are wanted but this rate has no HRTF.
-    pub hearing: Hearing,
+    /// Points can be heard binaurally at this rate. Without it (above 48 kHz Steam Audio
+    /// has no HRTF) headphones are heard on speakers.
+    pub binaural: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]

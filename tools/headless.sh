@@ -11,7 +11,9 @@ export LIBGL_ALWAYS_SOFTWARE=1
 export QSG_RHI_BACKEND=opengl
 # Steam Audio's library, fetched by the build of the binary's profile: cargo finds it on
 # its own, a binary started directly does not.
-lib=$(find "$(dirname "$1")/build" -path '*audionimbus-sys*/out/lib/libphonon.so' -print -quit 2>/dev/null || true)
+# The newest, should an update have left an older one beside it.
+lib=$(find "$(dirname "$1")/build" -path '*audionimbus-sys*/out/lib/libphonon.so' -printf '%T@ %p\n' 2>/dev/null |
+    sort -n | tail -1 | cut -d' ' -f2- || true)
 if [ -n "$lib" ]; then
     export LD_LIBRARY_PATH="$(dirname "$lib")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 fi

@@ -57,9 +57,9 @@ impl Stage {
         self.spatial.hear(hearing);
     }
 
-    /// How points are heard now.
-    pub(crate) fn hearing(&self) -> Hearing {
-        self.spatial.hearing()
+    /// Points can be heard binaurally at this rate.
+    pub(crate) fn binaural(&self) -> bool {
+        self.spatial.binaural()
     }
 
     /// The block is mixed: what the ears hear of the points on the bus joins `mix`.

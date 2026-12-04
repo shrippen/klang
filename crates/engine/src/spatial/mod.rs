@@ -64,6 +64,11 @@ impl Spatial {
         self.hearing = hearing;
     }
 
+    /// Steam Audio decodes at this rate.
+    pub(crate) fn binaural(&self) -> bool {
+        self.binaural.is_some()
+    }
+
     /// How places are heard now.
     pub(crate) fn hearing(&self) -> Hearing {
         match self.binaural {
