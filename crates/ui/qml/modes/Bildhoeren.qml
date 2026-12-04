@@ -151,6 +151,9 @@ ModePage {
     }
 
     function playAll() {
+        if (swatches.length === 0) {
+            return
+        }
         app.playList(JSON.stringify(swatches.map(function (s) { return s.song.id })), listFadeSeconds)
     }
 
@@ -331,6 +334,17 @@ ModePage {
                     enabled: page.swatches.length > 0
                     onClicked: { page.playAll(); stage.forceActiveFocus() }
                 }
+            }
+
+            // Colours were found but none got a song: say why.
+            QQC2.Label {
+                Layout.fillWidth: true
+                visible: page.colours.length > 0 && page.swatches.length === 0
+                text: !page.app.muse
+                    ? page.t("AudioMuse-AI fehlt: ohne Analyse finden die Farben kein Lied.", "AudioMuse-AI is missing: without analysis the colours find no song.")
+                    : page.t("Die Lieder sind nicht analysiert: keine Energie und Stimmung für die Farben.", "The songs are not analysed: no energy and valence to match the colours.")
+                color: KanteStyle.negativeTextColor
+                wrapMode: Text.WordWrap
             }
 
             QQC2.Label {
