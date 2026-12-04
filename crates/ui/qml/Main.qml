@@ -48,7 +48,8 @@ Kirigami.ApplicationWindow {
         { id: "funkpeilung", file: "Funkpeilung", de: "Funkpeilung", en: "Radio direction finder" },
         { id: "schaerfe", file: "Schaerfe", de: "Schärfe", en: "Focus" },
         { id: "tusche", file: "Tusche", de: "Tusche", en: "Ink" },
-        { id: "sternbild", file: "Sternbild", de: "Sternbild", en: "Constellation" }
+        { id: "sternbild", file: "Sternbild", de: "Sternbild", en: "Constellation" },
+        { id: "pendel", file: "Pendel", de: "Pendelwelle", en: "Pendulum wave" }
     ]
 
     Settings {
