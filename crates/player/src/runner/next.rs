@@ -5,13 +5,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crossbeam_channel::Sender;
-use klang_engine::Transition;
 use klang_navidrome::Song;
 
 use crate::chooser::{Chooser, Context};
 use crate::core::Input;
 use crate::library::Library;
-use crate::mixer::{Made, Mixer};
+use crate::mixer::{Made, Mixer, Transition};
 use crate::pool::Pool;
 
 /// Finding the next song and its transition, off the player's thread.

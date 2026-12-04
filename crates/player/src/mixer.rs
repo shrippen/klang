@@ -10,13 +10,53 @@
 use std::path::{Path, PathBuf};
 
 use klang_dsp::End;
-use klang_engine::Transition;
+use klang_dsp::Plan;
+use klang_engine::Begin;
 use klang_navidrome::Song;
 use klang_smartmix::{Clip, EndBeats};
 use serde::{Deserialize, Serialize};
 
 use crate::library::Library;
 use crate::settings::{AskServer, Mix, MixMode};
+
+/// How the song after the lead joins it.
+// One value per transition; a box would only add a step for every reader.
+#[allow(clippy::large_enum_variant)]
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Transition {
+    /// Starts the moment the lead ends.
+    Gapless,
+    /// Equal-power crossfade of this many seconds.
+    Crossfade(f64),
+    /// A full plan, e.g. a beat-matched smart mix.
+    Plan(Plan),
+}
+
+impl Transition {
+    /// When a source following `lead` begins, the plan both follow, where it starts.
+    pub(crate) fn follow(&self, lead: &str) -> (Begin, Option<Plan>, f64) {
+        let lead = lead.to_string();
+        match self {
+            Transition::Gapless => (Begin::AfterEnd(lead), None, 0.0),
+            Transition::Crossfade(seconds) => (
+                Begin::BeforeEnd {
+                    source: lead,
+                    seconds: *seconds,
+                },
+                Some(Plan::crossfade(*seconds, *seconds)),
+                0.0,
+            ),
+            Transition::Plan(plan) => (
+                Begin::At {
+                    source: lead,
+                    at_s: plan.start,
+                },
+                Some(plan.clone()),
+                plan.entry,
+            ),
+        }
+    }
+}
 
 /// Who made the plan of a transition, for modes that show it.
 #[derive(Debug, Clone, PartialEq)]

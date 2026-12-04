@@ -1,35 +1,9 @@
 //! How the song after the lead joins the scene.
 
-use klang_dsp::Plan;
-use klang_engine::{Begin, Source, Transition};
+use klang_engine::{Begin, Source};
 
 use super::{Next, PLAN_MARGIN_S};
-use crate::mixer::Made;
-
-/// When a source following `lead` begins, the plan both follow, where it starts.
-pub(super) fn follow(lead: &str, transition: &Transition) -> (Begin, Option<Plan>, f64) {
-    let lead = lead.to_string();
-    match transition {
-        Transition::Gapless => (Begin::AfterEnd(lead), None, 0.0),
-        Transition::Crossfade(seconds) => (
-            Begin::BeforeEnd {
-                source: lead,
-                seconds: *seconds,
-            },
-            Some(Plan::crossfade(*seconds, *seconds)),
-            0.0,
-        ),
-        Transition::Now(seconds) => (Begin::Now, Some(Plan::crossfade(*seconds, *seconds)), 0.0),
-        Transition::Plan(plan) => (
-            Begin::At {
-                source: lead,
-                at_s: plan.start,
-            },
-            Some(plan.clone()),
-            plan.entry,
-        ),
-    }
-}
+use crate::mixer::{Made, Transition};
 
 /// A plan starting before `position` plus a margin becomes a crossfade of `crossfade_s`.
 pub(super) fn settle(next: &mut Next, position: f64, crossfade_s: f64) {
