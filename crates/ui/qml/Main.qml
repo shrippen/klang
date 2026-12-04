@@ -67,6 +67,9 @@ Kirigami.ApplicationWindow {
         onTriggered: klang.poll()
     }
 
+    // A screenshot or perf run (demo builds only): it ends with an exit code.
+    function testRun() { return arg("--shot", "") !== "" || arg("--perf", "") !== "" }
+
     function modeOf(id) {
         for (var i = 0; i < modes.length; i++) {
             if (modes[i].id === id) {
@@ -78,6 +81,13 @@ Kirigami.ApplicationWindow {
 
     function openMode(id) {
         var mode = modeOf(id)
+        // A screenshot or perf run of a mode asked for that does not exist must not measure
+        // another. (The last mode remembered may be one this build lacks: that falls back.)
+        if (mode.id !== id && id === arg("--mode", "") && testRun()) {
+            console.error("mode " + id + " does not exist")
+            Qt.callLater(Qt.exit, 1)
+            return
+        }
         ui.mode = mode.id
         pageStack.clear()
 
@@ -107,7 +117,7 @@ Kirigami.ApplicationWindow {
     function showModeError(mode, message) {
         console.error("mode " + mode.id + " does not load:\n" + message)
         pageStack.push(modeError, { title: root.t(mode.de, mode.en), message: message })
-        if (arg("--shot", "") !== "" || arg("--perf", "") !== "") {
+        if (testRun()) {
             Qt.callLater(Qt.exit, 1)
         }
     }
@@ -161,9 +171,10 @@ Kirigami.ApplicationWindow {
         pageStack.columnView.columnResizeMode = Kirigami.ColumnView.SingleColumn
         pageStack.interactive = false
         klang.start()
-        openMode(arg("--mode", ui.mode))
         // `--mode settings` shows the settings over the last mode (for screenshots).
-        if (arg("--mode", "") === "settings") {
+        var settings = arg("--mode", "") === "settings"
+        openMode(settings ? ui.mode : arg("--mode", ui.mode))
+        if (settings) {
             openSettings()
         }
         if (arg("--perf", "") !== "") {
