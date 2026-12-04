@@ -79,6 +79,8 @@ pub(crate) struct Core {
     loads: (Sender<Loaded>, Receiver<Loaded>),
     /// Updates made outside `poll`, handed out by the next one.
     pending: Vec<Update>,
+    /// Loads asked for before the player opened; they run when it does.
+    waiting: Vec<Box<dyn FnOnce(Library) -> Loaded + Send>>,
     /// The load running now, named as in `Busy`.
     loading: String,
     last_status: Instant,
@@ -114,6 +116,7 @@ impl Core {
             sounds: Vec::new(),
             loads: channel(),
             pending,
+            waiting: Vec::new(),
             loading: String::new(),
             last_status: Instant::now(),
         }
@@ -174,6 +177,7 @@ impl Core {
             Origin::Demo => Player::demo(&settings),
         };
         self.player = Some(player.map_err(|e| e.to_string())?);
+        self.run_waiting();
         Ok(())
     }
 
@@ -270,18 +274,26 @@ impl Core {
         }
     }
 
-    /// Runs `load` in the background; its result arrives in `poll`.
+    /// Runs `load` in the background; its result arrives in `poll`; waits for the player.
     fn spawn(&mut self, what: &str, load: impl FnOnce(Library) -> Loaded + Send + 'static) {
-        let Some(library) = self.library() else {
-            return;
-        };
         self.loading = what.to_string();
         self.pending.push(Update::Failed(String::new()));
         self.pending.push(Update::Busy(what.to_string()));
-        let results = self.loads.0.clone();
-        std::thread::spawn(move || {
-            let _ = results.send(load(library));
-        });
+        self.waiting.push(Box::new(load));
+        self.run_waiting();
+    }
+
+    /// Starts the waiting loads once a player is open.
+    fn run_waiting(&mut self) {
+        let Some(library) = self.library() else {
+            return;
+        };
+        for load in std::mem::take(&mut self.waiting) {
+            let (library, results) = (library.clone(), self.loads.0.clone());
+            std::thread::spawn(move || {
+                let _ = results.send(load(library));
+            });
+        }
     }
 
     pub(crate) fn load_catalog(&mut self, count: usize) {
@@ -788,5 +800,28 @@ mod tests {
             panic!("a missing album must load as an empty shelf");
         };
         assert!(shelf.is_empty());
+    }
+
+    /// A load asked for before the player is open is answered once it opens.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn a_load_waits_for_the_player() {
+        const TIMEOUT: Duration = Duration::from_secs(30);
+        let dir = temp_dir("waits");
+        let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+        core.origin = Origin::Demo;
+        core.load_catalog(1);
+        let busy = |u: &Update| matches!(u, Update::Busy(what) if what == "catalog");
+        assert!(core.poll().iter().any(busy));
+
+        core.connect();
+        let start = Instant::now();
+        let mut answered = false;
+        while !answered && start.elapsed() < TIMEOUT {
+            answered = core.poll().iter().any(|u| matches!(u, Update::Catalog(_)));
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(answered, "the catalog never came");
     }
 }

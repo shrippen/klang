@@ -54,7 +54,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 | `byTempo(bpm, skipJson)` | id nearest in tempo (half/double time count). |
 | `bridgePath(from, to, steps)` | ids of stepping stones between two songs by sound. |
 
-Loads are asynchronous: watch `busy` and the property.
+Loads are asynchronous: watch `busy` and the property. One asked for before `ready` waits and runs when the player opens.
 
 ## In Rust (`klang-player`)
 
