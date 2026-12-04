@@ -100,15 +100,17 @@ impl Spatial {
             .add(stereo, out, &mut self.bus[self.at * CHANNELS..]);
     }
 
-    /// Adds what the ears hear of the block's bus to the stereo `mix`, and empties the bus.
-    pub(crate) fn finish(&mut self, mix: &mut [f32]) {
+    /// Writes what the ears hear of the block's bus into the stereo `ears` (silence when
+    /// nothing is on it), and empties the bus.
+    pub(crate) fn finish(&mut self, ears: &mut [f32]) {
         self.at = 0;
+        ears.fill(0.0);
         if self.ringing == 0 {
             return;
         }
         self.ringing -= 1;
         if let Some(binaural) = &mut self.binaural {
-            binaural.decode(&self.bus, mix);
+            binaural.decode(&self.bus, ears);
         }
         self.bus.fill(0.0);
     }

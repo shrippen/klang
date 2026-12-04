@@ -1,9 +1,12 @@
 //! The master chain: every stage the person sets, in a fixed order.
 //!
 //! ```text
-//!  stereo in ─▶ preamp ─▶ EQ ─▶ compressor ─▶ width ─▶ crossfeed ─▶ upmix ─▶ limiter ─▶ out
-//!                                                                   (2 → layout channels)
+//!  stereo in ─▶ preamp ─▶ EQ ─▶ width ─▶ crossfeed ─┬─▶ compressor ─▶ upmix ─▶ limiter ─▶ out
+//!  ears ──────▶ preamp ─▶ EQ ────────────────────────┘                (2 → layout channels)
 //! ```
+//! The ears (binaural, on headphones) join after width and crossfeed: both would smear the
+//! differences between the ears that tell where a sound is. The compressor, after them,
+//! hears everything.
 
 use crate::compressor::Compressor;
 use crate::crossfeed::Crossfeed;
@@ -21,6 +24,8 @@ pub struct Chain {
     out: Layout,
     preamp: Glide,
     eq: Eq,
+    /// The same EQ for the ears: a filter is linear, so this is the EQ of the sum.
+    ears_eq: Eq,
     compressor: Compressor,
     width: Width,
     crossfeed: Crossfeed,
@@ -41,6 +46,7 @@ impl Chain {
             out,
             preamp: Glide::new(db(settings.preamp_db)),
             eq: Eq::new(rate, &settings.eq),
+            ears_eq: Eq::new(rate, &settings.eq),
             compressor: Compressor::new(rate, &settings.compressor),
             width: Width::new(rate, settings.width),
             crossfeed: Crossfeed::new(rate, settings.crossfeed),
@@ -56,6 +62,7 @@ impl Chain {
         self.preamp
             .set(db(settings.preamp_db), glide_frames(self.rate));
         self.eq.update(&settings.eq);
+        self.ears_eq.update(&settings.eq);
         self.compressor.update(&settings.compressor);
         self.width.set(settings.width);
         self.crossfeed.set(settings.crossfeed);
@@ -80,21 +87,32 @@ impl Chain {
         self.limiter.latency() + up
     }
 
-    /// Processes interleaved stereo `input` into interleaved `output` of
-    /// `layout().channels()` channels. `output.len() / channels == input.len() / 2`.
-    /// May change `input`.
-    pub fn process(&mut self, input: &mut [f32], output: &mut [f32]) {
+    /// Processes interleaved stereo `input`, and the interleaved stereo `ears` (as long as
+    /// `input`, or empty), into interleaved `output` of `layout().channels()` channels.
+    /// `output.len() / channels == input.len() / 2`. May change `input` and `ears`.
+    pub fn process(&mut self, input: &mut [f32], ears: &mut [f32], output: &mut [f32]) {
         if !(self.preamp.settled() && self.preamp.value() == 1.0) {
+            let mut ears = ears.as_chunks_mut::<2>().0.iter_mut();
             for frame in input.as_chunks_mut::<2>().0 {
                 let g = self.preamp.next();
                 frame[0] *= g;
                 frame[1] *= g;
+                if let Some(ear) = ears.next() {
+                    ear[0] *= g;
+                    ear[1] *= g;
+                }
             }
         }
         self.eq.process(input);
-        self.compressor.process(input);
         self.width.process(input);
         self.crossfeed.process(input);
+        if !ears.is_empty() {
+            self.ears_eq.process(ears);
+            for (sample, ear) in input.iter_mut().zip(ears.iter()) {
+                *sample += ear;
+            }
+        }
+        self.compressor.process(input);
         match &mut self.upmix {
             Some(up) => up.process(input, output),
             None => output.copy_from_slice(input),
@@ -121,12 +139,41 @@ mod tests {
     }
 
     #[test]
+    fn the_ears_skip_width_and_crossfeed() {
+        let s = DspSettings {
+            width: 0.0,
+            crossfeed: Cf::Strong,
+            ..DspSettings::default()
+        };
+        let mut chain = Chain::new(RATE, Layout::Stereo, &s);
+        let frames = RATE as usize / 2;
+        let mut flat = vec![0.0; frames * 2];
+        // Binaural ears: the sound in the left ear only.
+        let mut ears: Vec<f32> = sine(frames, 0.1)
+            .chunks(2)
+            .flat_map(|frame| [frame[0], 0.0])
+            .collect();
+        let mut out = vec![0.0; frames * 2];
+        chain.process(&mut flat, &mut ears, &mut out);
+
+        let tail = &out[out.len() / 2..];
+        let peak = |channel: usize| {
+            tail.iter()
+                .skip(channel)
+                .step_by(2)
+                .fold(0.0f32, |peak, x| peak.max(x.abs()))
+        };
+        assert!(peak(0) > 0.05, "the left ear is not heard: {}", peak(0));
+        assert!(peak(1) < 1e-4, "the right ear hears it: {}", peak(1));
+    }
+
+    #[test]
     fn defaults_keep_quiet_sine() {
         let mut chain = Chain::new(RATE, Layout::Stereo, &DspSettings::default());
         let input = sine(RATE as usize, 0.1);
         let mut work = input.clone();
         let mut out = vec![0.0; input.len()];
-        chain.process(&mut work, &mut out);
+        chain.process(&mut work, &mut [], &mut out);
         let d = chain.latency() * 2;
         assert_eq!(out[d..], input[..input.len() - d]);
     }
@@ -141,7 +188,7 @@ mod tests {
         );
         let mut work = sine(RATE as usize, 0.1);
         let mut out = vec![0.0; RATE as usize * 6];
-        chain.process(&mut work, &mut out);
+        chain.process(&mut work, &mut [], &mut out);
         assert!(out[out.len() / 2..].iter().any(|x| x.abs() > 0.01));
     }
 
@@ -154,7 +201,7 @@ mod tests {
         let mut chain = Chain::new(RATE, Layout::Stereo, &s);
         let mut work = sine(RATE as usize, 0.9);
         let mut out = vec![0.0; work.len()];
-        chain.process(&mut work, &mut out);
+        chain.process(&mut work, &mut [], &mut out);
         let ceiling = db(s.limiter.ceiling_db);
         assert!(out.iter().all(|x| x.abs() <= ceiling));
     }
@@ -175,10 +222,10 @@ mod tests {
         s.preamp_db = -3.0;
         let first = sine(RATE as usize / 2, 0.1);
         let mut out1 = vec![0.0; first.len()];
-        chain.process(&mut first.clone(), &mut out1);
+        chain.process(&mut first.clone(), &mut [], &mut out1);
         chain.update(&s);
         let mut out2 = vec![0.0; first.len()];
-        chain.process(&mut sine(RATE as usize / 2, 0.1), &mut out2);
+        chain.process(&mut sine(RATE as usize / 2, 0.1), &mut [], &mut out2);
         let step = (out2[0] - out1[out1.len() - 2]).abs();
         assert!(step < 0.05, "{step}");
         assert_ne!(out1[out1.len() / 2..], out2[out2.len() / 2..]);

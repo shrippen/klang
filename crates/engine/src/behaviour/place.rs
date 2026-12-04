@@ -285,3 +285,23 @@ fn the_status_says_whether_points_can_be_heard_binaurally() {
     // Steam Audio has no HRTF at 96 kHz: headphones would be heard on speakers.
     assert!(!binaural(96_000));
 }
+
+#[test]
+fn on_headphones_width_zero_leaves_a_point_where_it_is() {
+    let dir = crate::testwav::dir("ears-width");
+    let a = tone_at(&dir, "a", 2, A_HZ);
+    let mut config = Config {
+        volume: 1.0,
+        ..Config::default()
+    };
+    config.dsp.hearing = klang_dsp::Hearing::Headphones;
+    config.dsp.width = 0.0;
+    let engine = Engine::offline(config, crate::testwav::RATE);
+    engine.set(one(&a, at(1.0, 0.0), Strip::default()));
+    let out = render(&engine, 0.5);
+    let _ = std::fs::remove_dir_all(dir);
+
+    // Width 0 makes the flat mix mono; the ears join after it and keep their difference.
+    let [left, right] = sides(&out, A_HZ, 0.3);
+    assert!(left < right * 0.8, "left {left}, right {right}");
+}

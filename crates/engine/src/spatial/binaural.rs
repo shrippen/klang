@@ -60,8 +60,8 @@ impl Binaural {
         })
     }
 
-    /// Adds what the ears hear of `bus` (interleaved, a block) to the stereo `mix`.
-    pub(super) fn decode(&mut self, bus: &[f32], mix: &mut [f32]) {
+    /// Adds what the ears hear of `bus` (interleaved, a block) to the stereo `ears`.
+    pub(super) fn decode(&mut self, bus: &[f32], ears: &mut [f32]) {
         for (frame, channels) in bus.as_chunks::<CHANNELS>().0.iter().enumerate() {
             for (channel, sample) in channels.iter().enumerate() {
                 self.planar[channel * BLOCK + frame] = *sample;
@@ -82,7 +82,7 @@ impl Binaural {
         }
 
         let (left, right) = self.ears.split_at(BLOCK);
-        for ((frame, l), r) in mix.as_chunks_mut::<2>().0.iter_mut().zip(left).zip(right) {
+        for ((frame, l), r) in ears.as_chunks_mut::<2>().0.iter_mut().zip(left).zip(right) {
             frame[0] += l;
             frame[1] += r;
         }

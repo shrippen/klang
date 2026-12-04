@@ -45,7 +45,8 @@ and one engine.
         │            └── klang-haptik
  klang-engine   handle: set(scene), events, status, levels
    shell:       output device and pace; `Engine::offline` has neither
-   mixer core:  render(frames): sources -> flat stereo bus + spatial bus -> chain
+   mixer core:  render(frames): sources -> flat stereo bus + spatial bus -> chain;
+                the ears (binaural) join the chain after width and crossfeed
    decode pool: files to frames; up to 255 sources, the inaudible ones virtual
    spatial:     the one seam to audionimbus (Steam Audio): binaural, ambisonics
         │

@@ -48,6 +48,11 @@ pub(crate) struct Mixer {
     /// Renames so far: each renamed source gets a name of its own.
     renames: u64,
     mix: Vec<f32>,
+    /// What the ears hear of the points on headphones: it joins the chain after width
+    /// and crossfeed.
+    ears: Vec<f32>,
+    /// The mix and the ears together, for the levels.
+    heard: Vec<f32>,
     scratch: Vec<f32>,
     rendered: Vec<f32>,
 }
@@ -72,6 +77,8 @@ impl Mixer {
             pause_gain: 1.0,
             pause_target: 1.0,
             mix: vec![0.0; BLOCK * 2],
+            ears: vec![0.0; BLOCK * 2],
+            heard: vec![0.0; BLOCK * 2],
             scratch: vec![0.0; BLOCK * 2],
             rendered: vec![0.0; BLOCK * layout.channels()],
         }
@@ -243,11 +250,16 @@ impl Mixer {
             done += segment;
             self.stage.advance(segment);
         }
-        self.stage.finish(&mut self.mix);
+        self.stage.finish(&mut self.ears);
         self.send_events();
 
-        self.analyzer.feed(&self.mix, levels);
-        self.chain.process(&mut self.mix, &mut self.rendered);
+        // The levels are of all that is heard: the flat mix and the ears.
+        for ((heard, mix), ear) in self.heard.iter_mut().zip(&self.mix).zip(&self.ears) {
+            *heard = mix + ear;
+        }
+        self.analyzer.feed(&self.heard, levels);
+        self.chain
+            .process(&mut self.mix, &mut self.ears, &mut self.rendered);
         self.apply_gain();
         &self.rendered
     }

@@ -62,10 +62,10 @@ impl Stage {
         self.spatial.binaural()
     }
 
-    /// The block is mixed: what the ears hear of the points on the bus joins `mix`.
-    pub(crate) fn finish(&mut self, mix: &mut [f32]) {
+    /// The block is mixed: what the ears hear of the points on the bus goes to `ears`.
+    pub(crate) fn finish(&mut self, ears: &mut [f32]) {
         self.in_block = 0;
-        self.spatial.finish(mix);
+        self.spatial.finish(ears);
     }
 
     /// The events since the last call, in order.
