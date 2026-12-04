@@ -15,7 +15,8 @@ use klang_dsp::{Hearing, Panner, Place};
 use crate::mix::BLOCK;
 use binaural::Binaural;
 
-/// Blocks the decoder runs on after the last one with sound on the bus: the HRTF's tail.
+/// Blocks decoded from the last one with sound on the bus on: that one and the next, which
+/// holds the HRTF's tail (measured: the block after it is silent).
 const TAIL_BLOCKS: u8 = 2;
 
 pub(crate) struct Spatial {
@@ -38,6 +39,7 @@ pub(crate) struct Spot {
 
 impl Spatial {
     /// Loads the binaural decoder at once, so a switch to headphones costs nothing later.
+    /// Steam Audio's library itself is linked: without it klang does not start.
     pub(crate) fn new(rate: u32, hearing: Hearing) -> Spatial {
         let binaural = Binaural::new(rate)
             .inspect_err(|why| log::warn!("no binaural sound, speakers only: {why}"))
