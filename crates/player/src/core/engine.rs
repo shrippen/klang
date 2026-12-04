@@ -61,7 +61,7 @@ impl Core {
         match self.pick {
             // Kept while the song was fetched again: it follows as before.
             Pick::Ready(_) => self.queue_next(),
-            Pick::Asking(_) => {}
+            Pick::Asking(_) | Pick::Empty => {}
             Pick::None => self.ask(),
         }
     }

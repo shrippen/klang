@@ -138,6 +138,8 @@ struct Lead {
 enum Pick {
     None,
     Asking(u64),
+    /// The chooser had nothing: the lead plays to its end and the music stops.
+    Empty,
     Ready(Next),
 }
 
@@ -310,7 +312,7 @@ impl Core {
             return self.take_next();
         }
         self.skip = true;
-        if matches!(self.pick, Pick::None) {
+        if matches!(self.pick, Pick::None | Pick::Empty) {
             self.ask();
         }
     }
@@ -467,6 +469,7 @@ impl Core {
         match self.pick {
             Pick::Ready(_) => self.take_next(),
             Pick::Asking(_) => self.skip = true,
+            Pick::Empty => {}
             Pick::None => {
                 self.skip = true;
                 self.ask();
@@ -497,7 +500,7 @@ impl Core {
             Pick::Asking(ask) => *ask == next.ask,
             // The plan after the quick crossfade, for the same pick.
             Pick::Ready(ready) => ready.ask == next.ask && ready.song.id == next.song.id,
-            Pick::None => false,
+            Pick::None | Pick::Empty => false,
         };
         if !current {
             return;
@@ -535,7 +538,7 @@ impl Core {
         if !matches!(self.pick, Pick::Asking(asked) if asked == ask) {
             return;
         }
-        self.pick = Pick::None;
+        self.pick = Pick::Empty;
         self.skip = false;
         if self.done() {
             self.emit(Event::Idle);

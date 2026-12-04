@@ -164,6 +164,39 @@ fn a_stale_choir_does_not_return_after_a_list_takes_over() {
     assert!(stage.failed().is_empty(), "reported: {:?}", stage.failed());
 }
 
+/// Seconds left of a song when the scene jumps near its end.
+const NEAR_END_S: f64 = 2.0;
+
+/// A list that ends with itself (Fahrzeit): its last song plays to its own end, nothing
+/// follows, and the player idles.
+#[test]
+fn a_list_without_a_follow_up_ends_in_silence() {
+    let mut stage = Stage::new("list-ends");
+    let songs = stage.songs(2);
+    let (first, last) = (&songs[0], &songs[1]);
+
+    let list = List::new(vec![last.clone()]);
+    stage
+        .player
+        .start(first.clone(), Some(Box::new(list)), Start::Cut);
+    stage.player.skip();
+    let known = |status: &Status| playing(&last.id)(status) && status.length_s.is_some();
+    assert!(stage.until(known), "the list never reached its last song");
+
+    let length = stage.player.status().length_s.unwrap();
+    stage.player.seek(length - NEAR_END_S);
+    let idle = |status: &Status| status.song.is_none();
+    assert!(stage.until(idle), "the player did not end with the list");
+
+    let strangers = stage
+        .events
+        .iter()
+        .filter(|event| matches!(event, Event::Playing(s) if s.id != first.id && s.id != last.id))
+        .count();
+    assert_eq!(strangers, 0, "a song of its own followed the list");
+    assert!(stage.events.contains(&Event::Idle), "no idle event");
+}
+
 /// Puls tapping between two tempos: X, Y, X while X is still on its way. X plays.
 #[test]
 fn a_song_asked_for_again_while_on_its_way_plays() {
