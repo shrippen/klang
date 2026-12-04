@@ -455,34 +455,40 @@ mod tests {
 
     use super::*;
 
-    use crate::testwav::{RATE, silent_wav};
+    use crate::testwav::RATE;
 
     #[test]
     fn dropping_a_deck_never_waits_for_its_decoder() {
-        // The render thread drops decks; waiting there would starve the output.
-        let path = std::env::temp_dir().join(format!("klang-deck-{}.wav", std::process::id()));
-        silent_wav(&path, 10);
+        // The render thread drops decks; waiting there would starve the output. A decoder
+        // stuck opening a file that never opens (a named pipe) shows it: a drop that
+        // waited would not come back. No clock: a loaded machine cannot make it fail.
+        let dir = crate::testwav::dir("dropstuck");
+        let pipe = dir.join("pipe.wav");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&pipe)
+            .status()
+            .unwrap();
+        assert!(made.success());
         let track = Track {
             id: "a".into(),
-            path: path.clone(),
+            path: pipe.clone(),
             gain_db: 0.0,
             length_s: None,
         };
+        let deck = Deck::open(track, RATE, 0.0);
+        std::thread::sleep(Duration::from_millis(100));
 
-        let mut slowest = Duration::ZERO;
-        for _ in 0..20 {
-            let deck = Deck::open(track.clone(), RATE, 0.0);
-            // Let the decoder fill the ring and wait for room.
-            std::thread::sleep(Duration::from_millis(60));
-            let start = std::time::Instant::now();
+        let (done, dropped) = crossbeam_channel::bounded(1);
+        std::thread::spawn(move || {
             drop(deck);
-            slowest = slowest.max(start.elapsed());
-        }
-        std::fs::remove_file(&path).unwrap();
-        assert!(
-            slowest < Duration::from_millis(1),
-            "a drop took {slowest:?}"
-        );
+            let _ = done.send(());
+        });
+        let returned = dropped.recv_timeout(Duration::from_secs(2)).is_ok();
+
+        // Let the stuck open go: write to the pipe once.
+        let _ = std::fs::OpenOptions::new().write(true).open(&pipe);
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(returned, "the drop waited for its decoder");
     }
 
     /// Threads of this process whose name starts with `prefix`.

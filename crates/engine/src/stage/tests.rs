@@ -187,7 +187,7 @@ fn a_source_heard_again_glides_in_from_where_it_was() {
     let mut stage = pool_stage();
     let source = Source {
         gain: 1e-5,
-        ..Source::new("a", tone_track(&dir, 6))
+        ..Source::new("a", tone_track(&dir, 60))
     };
     stage.set(Scene {
         sources: vec![source.clone()],
@@ -206,10 +206,12 @@ fn a_source_heard_again_glides_in_from_where_it_was() {
     });
 
     // As fast as it goes, so catching up takes many blocks; then the first sound heard.
+    // Bounded by time, not blocks: a loaded machine gives the pool its deck late.
     const BLOCK: usize = 512;
     let (mut out, mut scratch) = (vec![0.0; BLOCK * 2], vec![0.0; BLOCK * 2]);
     let mut first = None;
-    for _ in 0..400 {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while std::time::Instant::now() < deadline {
         out.fill(0.0);
         stage.begin_due();
         stage.fill(&mut out, &mut scratch);

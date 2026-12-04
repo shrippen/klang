@@ -12,10 +12,6 @@ pub(crate) fn dir(name: &str) -> PathBuf {
     dir
 }
 
-pub(crate) fn silent_wav(path: &Path, seconds: u32) {
-    write(path, seconds, |_| 0);
-}
-
 /// `<dir>/<name>.wav`, a tone of `seconds` at `hz`: each track of a test its own pitch,
 /// so [`heard`] can tell them apart in the mix.
 pub(crate) fn tone_at(dir: &Path, name: &str, seconds: u32, hz: f32) -> PathBuf {
