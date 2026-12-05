@@ -36,13 +36,8 @@ pub mod qobject {
         #[qproperty(QString, history)]
         /// Songs for the last description, same shape as the catalog's songs.
         #[qproperty(QString, described)]
-        /// What is loading now ("catalog", "shelf", …), empty when nothing.
-        #[qproperty(QString, busy)]
         /// The last thing that went wrong, for the person; empty when all is well.
         #[qproperty(QString, trouble)]
-        /// The load that failed last ("history", "album", …), so a mode can tell a failed
-        /// load from an empty one; empty while a new load runs.
-        #[qproperty(QString, failed)]
         /// The player is open (servers and sound device).
         #[qproperty(bool, ready)]
         /// AudioMuse-AI is there (text search, radio).
@@ -208,9 +203,7 @@ pub struct KlangAppRust {
     shelf: QString,
     history: QString,
     described: QString,
-    busy: QString,
     trouble: QString,
-    failed: QString,
     ready: bool,
     muse: bool,
     demo_build: bool,
@@ -234,9 +227,7 @@ impl Default for KlangAppRust {
             shelf: QString::from("[]"),
             history: QString::from("[]"),
             described: QString::from("[]"),
-            busy: QString::default(),
             trouble: QString::default(),
-            failed: QString::default(),
             ready: false,
             muse: false,
             demo_build: cfg!(feature = "demo"),
@@ -306,9 +297,7 @@ impl qobject::KlangApp {
             Update::Shelf(json) => self.as_mut().set_shelf(QString::from(&json)),
             Update::History(json) => self.as_mut().set_history(QString::from(&json)),
             Update::Described(json) => self.as_mut().set_described(QString::from(&json)),
-            Update::Busy(what) => self.as_mut().set_busy(QString::from(&what)),
             Update::Trouble(why) => self.as_mut().set_trouble(QString::from(&why)),
-            Update::Failed(what) => self.as_mut().set_failed(QString::from(&what)),
             Update::Loaded(report) => self.as_mut().loaded(
                 report.ticket.id,
                 QString::from(report.ticket.kind.name()),

@@ -7,7 +7,7 @@ use super::{Loaded, Update};
 /// A load that waits for the player to open.
 pub(super) type Waiting = Box<dyn FnOnce(Library) -> Loaded + Send>;
 
-/// What a load fetches, named as QML sees it (`loaded`'s `kind`, `busy`).
+/// What a load fetches, named as QML sees it (`loaded`'s `kind`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Kind {
     Catalog,
