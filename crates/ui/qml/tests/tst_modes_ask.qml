@@ -33,7 +33,7 @@ Item {
             m.page.ask()
             compare(m.app.count("describe"), 1)
             m.app.end("describe", "failed", root.why)
-            verify(says(m.page, Lang.t("fehlgeschlagen: ", "failed: ") + root.why))
+            verify(labelSays(m.page, Lang.t("fehlgeschlagen: ", "failed: ") + root.why))
         }
 
         function test_answer_is_read_after_ok() {

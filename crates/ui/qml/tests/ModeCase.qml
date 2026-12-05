@@ -28,13 +28,15 @@ TestCase {
         return { app: app, page: page }
     }
 
-    // The empty states the page shows now, as "title | text" lines.
-    function shown(page) {
-        return Probe.states(page).map(function (s) { return s.title + " | " + s.text })
+    // True when a visible empty state (title and text) has `part` in either.
+    function says(page, part) {
+        return Probe.states(page).some(function (s) {
+            return s.title !== "" && (s.title + " | " + s.text).indexOf(part) >= 0
+        })
     }
 
-    // True when a visible empty state has `part` in its title or text.
-    function says(page, part) {
-        return shown(page).some(function (line) { return line.indexOf(part) >= 0 })
+    // True when a visible label (or empty state) has `part` in its text.
+    function labelSays(page, part) {
+        return Probe.states(page).some(function (s) { return s.text.indexOf(part) >= 0 })
     }
 }
