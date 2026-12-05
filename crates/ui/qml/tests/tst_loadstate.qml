@@ -105,6 +105,12 @@ Item {
             compare(spy.count, 2)
         }
 
+        // A mode declares it anywhere; its stage must not cover it.
+        function test_draws_above_the_stage() {
+            var load = fresh()
+            verify(load.z > 0)
+        }
+
         function test_reset_to_no_request_is_idle() {
             var load = fresh()
             load.request = 11

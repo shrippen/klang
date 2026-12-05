@@ -41,6 +41,8 @@ ColumnLayout {
 
     readonly property bool museMissing: needsMuse && phase === "empty" && app && app.ready && !app.muse
 
+    // Above the mode's stage, wherever the mode declares it: a stage drawn later would hide it.
+    z: 1
     anchors.centerIn: parent
     width: Math.min(parent.width - KanteStyle.unit(32), KanteStyle.unit(420))
     visible: display && phase !== "idle" && (phase !== "ok" || blank)
