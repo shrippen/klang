@@ -11,6 +11,7 @@ use std::ops::Range;
 
 use klang_dsp::End;
 
+use crate::beat;
 use crate::key;
 use crate::record::EndBeats;
 

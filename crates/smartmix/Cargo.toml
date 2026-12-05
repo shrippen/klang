@@ -12,7 +12,6 @@ workspace = true
 
 [dependencies]
 klang-dsp.workspace = true
-kopuz-beat.workspace = true
 serde.workspace = true
 log.workspace = true
 

@@ -1522,7 +1522,6 @@ name = "klang-smartmix"
 version = "0.1.0"
 dependencies = [
  "klang-dsp",
- "kopuz-beat",
  "log",
  "serde",
  "serde_norway",
@@ -1542,10 +1541,6 @@ dependencies = [
  "serde_json",
  "serde_norway",
 ]
-
-[[package]]
-name = "kopuz-beat"
-version = "0.1.0"
 
 [[package]]
 name = "lazy_static"
