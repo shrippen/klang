@@ -13,6 +13,7 @@
 //! (`secrets.rs`), never in the file. One typed into the file moves there on load.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use klang_dsp::{DspSettings, Layout};
 use serde::{Deserialize, Serialize};
@@ -177,6 +178,45 @@ fn reason(error: &serde_norway::Error) -> String {
             at.column()
         ),
         None => "not valid settings".into(),
+    }
+}
+
+/// The one settings value of the app and the player. Whoever holds a clone sees what any
+/// other sets, so the app reads and writes them with or without an open player.
+#[derive(Clone, Default)]
+pub struct SettingsCell(Arc<Mutex<Settings>>);
+
+impl SettingsCell {
+    pub fn new(settings: Settings) -> SettingsCell {
+        SettingsCell(Arc::new(Mutex::new(settings)))
+    }
+
+    pub fn get(&self) -> Settings {
+        self.0
+            .lock()
+            .map(|settings| settings.clone())
+            .unwrap_or_default()
+    }
+
+    /// Only while no player is open: with one, [`crate::Player::set`] writes the cell and
+    /// applies the change; this alone would leave the running player behind.
+    pub fn set(&self, settings: Settings) {
+        if let Ok(mut held) = self.0.lock() {
+            *held = settings;
+        }
+    }
+
+    /// Changes the value in place.
+    pub(crate) fn edit(&self, change: impl FnOnce(&mut Settings)) {
+        if let Ok(mut held) = self.0.lock() {
+            change(&mut held);
+        }
+    }
+
+    /// [`Settings::save`] of the value held.
+    pub fn save(&self, path: &Path, store: KeyStore) -> Result<(), String> {
+        let mut held = self.0.lock().map_err(|e| e.to_string())?;
+        held.save(path, store)
     }
 }
 

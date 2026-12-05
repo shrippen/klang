@@ -15,7 +15,7 @@ use crate::cache::AudioCache;
 use crate::catalog::{self, Sound};
 use crate::history::{self, YearShare};
 use crate::settings::Settings;
-use crate::source::{Servers, Source};
+use crate::source::{Servers, Source, Unset};
 
 const GB: f64 = 1024.0 * 1024.0 * 1024.0;
 
@@ -53,11 +53,16 @@ pub struct Library {
 }
 
 impl Library {
+    /// Servers that are not set up or not valid give a library that fails every ask with
+    /// that reason; only the cache folder can make this fail.
     pub fn open(settings: &Settings, cache: &Path) -> Result<Library, Error> {
-        let servers = Servers::open(settings)?;
+        let source: Arc<dyn Source> = match Servers::open(settings) {
+            Ok(servers) => Arc::new(servers),
+            Err(why) => Arc::new(Unset(why)),
+        };
 
         let cache_bytes = (settings.cache.audio_gb * GB) as u64;
-        Library::with(Arc::new(servers), cache, cache_bytes, history::path())
+        Library::with(source, cache, cache_bytes, history::path())
     }
 
     /// The made-up library of the demo world in `world` (world.json); nothing leaves this

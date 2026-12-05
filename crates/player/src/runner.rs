@@ -25,7 +25,7 @@ use crate::history::{self, Listen};
 use crate::library::Library;
 use crate::mixer::Mixer;
 use crate::pool::{Lane, Pool};
-use crate::settings::Settings;
+use crate::settings::{Settings, SettingsCell};
 use crate::{Command, Event, Status};
 
 mod next;
@@ -46,12 +46,14 @@ pub(crate) struct Parts {
     pub(crate) engine: Engine,
     pub(crate) library: Library,
     pub(crate) haptik: crate::HaptikSlot,
-    pub(crate) settings: Arc<Mutex<Settings>>,
+    pub(crate) settings: SettingsCell,
     pub(crate) cache: PathBuf,
 }
 
 struct Runner {
     parts: Parts,
+    /// What the engine and the core were last set to, to tell what changed.
+    applied: Settings,
     wires: Wires,
     core: Core,
     pool: Pool,
@@ -73,9 +75,11 @@ enum Flow {
 pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
     let mixer = Arc::new(Mixer::new(parts.library.clone(), &parts.cache));
     let shuffle: Box<dyn Chooser> = Box::new(Shuffle);
-    let tuning = tuning(&settings(&parts.settings));
+    let applied = parts.settings.get();
+    let tuning = tuning(&applied);
     let runner = Runner {
         parts,
+        applied,
         wires,
         core: Core::new(tuning),
         pool: Pool::new(Lane::Downloads),
@@ -230,7 +234,7 @@ impl Runner {
             chooser: self.chooser.clone(),
             history,
             current,
-            mix: settings(&self.parts.settings).mix,
+            mix: self.applied.mix.clone(),
             facts: self.facts.0.clone(),
             latest: self.latest.clone(),
             plans: self.plans.clone(),
@@ -247,7 +251,7 @@ impl Runner {
 
     /// Applies what differs from the settings held; the new ones are kept whole.
     fn settings(&mut self, new: Settings) {
-        let old = settings(&self.parts.settings);
+        let old = std::mem::replace(&mut self.applied, new.clone());
         if new.output.volume != old.output.volume {
             self.parts.engine.set_volume(new.output.volume);
         }
@@ -258,9 +262,6 @@ impl Runner {
             self.haptik_prefs(new.haptik.prefs.clone());
         }
         let tuned = tuning(&new);
-        if let Ok(mut held) = self.parts.settings.lock() {
-            *held = new;
-        }
         self.step(Input::Settings(tuned));
     }
 
@@ -336,13 +337,6 @@ enum Fetch {
     Once,
     /// Its file would not play: dropped and fetched anew.
     Again,
-}
-
-fn settings(settings: &Mutex<Settings>) -> Settings {
-    settings
-        .lock()
-        .map(|settings| settings.clone())
-        .unwrap_or_default()
 }
 
 fn tuning(settings: &Settings) -> Tuning {

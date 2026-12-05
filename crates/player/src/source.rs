@@ -3,6 +3,7 @@
 //!
 //! ```text
 //!  Library ──▶ dyn Source ──▶ Servers { Navidrome, AudioMuse-AI? }   the real thing
+//!                         ├─▶ Unset(why)                             servers not usable
 //!                         └─▶ Demo (feature "demo")                  for screenshots
 //! ```
 
@@ -143,6 +144,68 @@ impl Source for Servers {
 
     fn download(&self, song: &Song, to: &Path) -> Result<(), Error> {
         self.navidrome.download(&song.id, to).map_err(nd)
+    }
+}
+
+/// Stands in for servers that cannot be opened (no address, a bad one): every ask fails
+/// with the same reason, so the player still opens and the settings can be fixed.
+pub(crate) struct Unset(pub(crate) Error);
+
+impl Source for Unset {
+    fn has_audiomuse(&self) -> bool {
+        false
+    }
+
+    fn song(&self, _: &str) -> Result<Song, Error> {
+        Err(self.0.clone())
+    }
+
+    fn search(&self, _: &str, _: usize) -> Result<Vec<Song>, Error> {
+        Err(self.0.clone())
+    }
+
+    fn random(&self, _: usize) -> Result<Vec<Song>, Error> {
+        Err(self.0.clone())
+    }
+
+    fn albums(&self, _: AlbumOrder, _: usize, _: usize) -> Result<Vec<Album>, Error> {
+        Err(self.0.clone())
+    }
+
+    fn album(&self, _: &str) -> Result<(Album, Vec<Song>), Error> {
+        Err(self.0.clone())
+    }
+
+    fn scrobble(&self, _: &str, _: Scrobble) -> Result<(), Error> {
+        Err(self.0.clone())
+    }
+
+    fn similar(&self, _: &str, _: usize) -> Result<Vec<Neighbour>, Error> {
+        Err(self.0.clone())
+    }
+
+    fn describe(&self, _: &str, _: usize) -> Result<Vec<Song>, Error> {
+        Err(self.0.clone())
+    }
+
+    fn path(&self, _: &str, _: &str, _: usize) -> Result<Vec<Song>, Error> {
+        Err(self.0.clone())
+    }
+
+    fn scores(&self, _: &[String]) -> Result<Vec<Score>, Error> {
+        Err(self.0.clone())
+    }
+
+    fn plan(&self, _: &str, _: &str) -> Result<klang_audiomuse::ServerPlan, Error> {
+        Err(self.0.clone())
+    }
+
+    fn history(&self, log: &Path) -> Result<Vec<YearShare>, String> {
+        history::read(log).map(|log| history::shares(&log))
+    }
+
+    fn download(&self, _: &Song, _: &Path) -> Result<(), Error> {
+        Err(self.0.clone())
     }
 }
 
