@@ -37,8 +37,6 @@ ModePage {
     property real bedHeight: 0
     // Albums watered here: id -> true. They count as heard today.
     property var watered: ({})
-    property bool waiting: false
-    property bool seen: false
     // The album watered last and the one lined up behind it; null when neither.
     property var current: null
     property var upNext: null
@@ -176,26 +174,19 @@ ModePage {
         }
     }
 
-    Component.onCompleted: {
-        waiting = true
-        app.loadShelf("frequent", shelfSize)
-    }
+    Component.onCompleted: load.request = app.loadShelf("frequent", shelfSize)
 
-    // The shelf is ours once the load that began here has finished.
-    Connections {
-        target: page.app
-        function onBusyChanged() {
-            if (!page.waiting) {
+    // The shelf is ours once the load that began here has finished. A failed load leaves the
+    // `shelf` as an earlier load left it: the garden must not read it, and shows the failure.
+    LoadState {
+        id: load
+        app: page.app
+        emptyTitle: page.t("Noch nichts gepflanzt", "Nothing planted yet")
+        emptyText: page.t("Sobald deine Bibliothek Alben mit Wiedergaben hat, wachsen sie hier.", "Once your library has albums with plays, they grow here.")
+        onFinished: function (kind, outcome) {
+            if (outcome === "failed") {
                 return
             }
-            if (page.app.busy === "shelf") {
-                page.seen = true
-                return
-            }
-            if (page.app.busy !== "" || !page.seen) {
-                return
-            }
-            page.waiting = false
             page.albums = JSON.parse(page.app.shelf)
             if (page.window.arg("--act", "") === "water") {
                 page.actWater()
@@ -433,14 +424,6 @@ ModePage {
                 color: KanteStyle.mutedTextColor
                 wrapMode: Text.WordWrap
             }
-        }
-
-        KanteEmptyState {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            visible: page.albums.length === 0 && !page.waiting
-            title: page.t("Noch nichts gepflanzt", "Nothing planted yet")
-            text: page.t("Sobald deine Bibliothek Alben mit Wiedergaben hat, wachsen sie hier.", "Once your library has albums with plays, they grow here.")
         }
 
         KanteScrollArea {

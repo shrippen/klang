@@ -54,8 +54,6 @@ ModePage {
     readonly property real runOut: 0.37
 
     property var albums: []
-    property bool waiting: false
-    property bool seen: false
     // The track the needle goes down on; the number of tracks when the day is over.
     property int progress: 0
     property int lastIndex: -1
@@ -160,25 +158,20 @@ ModePage {
 
     Component.onCompleted: {
         progress = store.day === dayKey ? store.done : 0
-        waiting = true
-        app.loadShelf("name", shelfSize)
+        load.request = app.loadShelf("name", shelfSize)
     }
 
-    // The shelf is ours once the load that began here has finished.
-    Connections {
-        target: page.app
-        function onBusyChanged() {
-            if (!page.waiting) {
+    // The shelf is ours once the load that began here has finished. A failed load leaves the
+    // `shelf` as an earlier load left it: the mode must not read it, and shows the failure.
+    LoadState {
+        id: load
+        app: page.app
+        emptyTitle: page.t("Keine Platte für heute", "No record for today")
+        emptyText: page.t("Die Bibliothek hat noch keine Alben. Sobald sie welche hat, bestimmt der Kalender eines.", "The library has no albums yet. Once it has, the calendar picks one.")
+        onFinished: function (kind, outcome) {
+            if (outcome === "failed") {
                 return
             }
-            if (page.app.busy === "shelf") {
-                page.seen = true
-                return
-            }
-            if (page.app.busy !== "" || !page.seen) {
-                return
-            }
-            page.waiting = false
             page.albums = JSON.parse(page.app.shelf)
             if (page.window.arg("--act", "") === "needle") {
                 page.needle()
@@ -618,13 +611,5 @@ ModePage {
                 }
             }
         }
-    }
-
-    KanteEmptyState {
-        anchors.centerIn: parent
-        width: Math.min(parent.width - KanteStyle.unit(32), KanteStyle.unit(420))
-        visible: page.album === null && !page.waiting
-        title: page.t("Keine Platte für heute", "No record for today")
-        text: page.t("Die Bibliothek hat noch keine Alben. Sobald sie welche hat, bestimmt der Kalender eines.", "The library has no albums yet. Once it has, the calendar picks one.")
     }
 }

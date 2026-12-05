@@ -63,8 +63,6 @@ ModePage {
     property int floor: 0
     property bool started: false
     // Loads run one after the other: the shelf, then the sounds of its songs for the energy.
-    property string waitFor: ""
-    property bool seen: false
 
     // How loud each song id sounds now, from the engine (after strip and place).
     readonly property var heard: {
@@ -225,37 +223,27 @@ ModePage {
     function floorName(n) { return t(n + 1 + ". Stock", "Floor " + (n + 1)) }
 
     Component.onCompleted: {
-        waitFor = "shelf"
-        app.loadShelf("random", shelfCount)
+        load.request = app.loadShelf("random", shelfCount)
         stage.forceActiveFocus()
     }
 
-    Connections {
-        target: page.app
-        function onBusyChanged() {
-            if (page.waitFor === "") {
+    // The shelf first, then the sounds of its songs. No shelf, no house; no sounds, a house
+    // without energy (the shelf's order).
+    LoadState {
+        id: load
+        app: page.app
+        display: page.flats.length === 0
+        loadingTitle: page.t("Lade das Haus", "Loading the house")
+        emptyTitle: page.t("Das Haus ist leer", "The house is empty")
+        emptyText: page.t("Die Sammlung hat keine Alben.", "The library has no albums.")
+        onFinished: function (kind, outcome) {
+            if (kind === "shelf" && outcome === "ok") {
+                load.request = page.app.loadSounds(JSON.stringify(page.shelfSongIds()))
                 return
             }
-            if (page.app.busy === page.waitFor) {
-                page.seen = true
-                return
+            if (kind === "catalog") {
+                page.build()
             }
-            if (page.app.busy !== "" || !page.seen) {
-                return
-            }
-            page.seen = false
-            // No shelf, no house; no catalog, a house without energy (the shelf's order).
-            if (page.app.failed === page.waitFor && page.waitFor === "shelf") {
-                page.waitFor = ""
-                return
-            }
-            if (page.waitFor === "shelf") {
-                page.waitFor = "catalog"
-                page.app.loadSounds(JSON.stringify(page.shelfSongIds()))
-                return
-            }
-            page.waitFor = ""
-            page.build()
         }
     }
 
@@ -528,28 +516,6 @@ ModePage {
             width: parent.head * 0.6
             height: parent.head * 1.3
             color: stage.lamp
-        }
-    }
-
-    ColumnLayout {
-        anchors.centerIn: parent
-        visible: page.flats.length === 0
-        spacing: Kirigami.Units.largeSpacing
-
-        KanteBusyIndicator {
-            Layout.alignment: Qt.AlignHCenter
-            running: page.app.busy !== ""
-        }
-        KanteEmptyState {
-            readonly property bool loading: page.app.busy !== "" || page.waitFor !== ""
-            readonly property bool failed: page.app.failed !== ""
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 20
-            title: loading ? page.t("Lade das Haus", "Loading the house")
-                : failed ? page.t("Laden fehlgeschlagen", "Loading failed")
-                : page.t("Das Haus ist leer", "The house is empty")
-            text: loading ? ""
-                : failed ? page.app.trouble
-                : page.t("Die Sammlung hat keine Alben.", "The library has no albums.")
         }
     }
 }
