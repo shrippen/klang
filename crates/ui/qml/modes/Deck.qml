@@ -64,7 +64,8 @@ ModePage {
     })
 
     readonly property string act: window ? window.arg("--act", "") : ""
-    readonly property var songs: app ? JSON.parse(app.catalog) : []
+    // The catalog of this mode's own load: `app.catalog` may hold another mode's.
+    property var songs: []
     readonly property var spectrum: app ? JSON.parse(app.spectrum) : []
     readonly property real volume: settings.output ? settings.output.volume : 0.8
 
@@ -423,6 +424,9 @@ ModePage {
     // The catalog load ended: a failure or an empty catalog says why, in the terminal.
     function catalogDone(outcome, reason) {
         catalogTrouble = outcome === "failed" ? reason : ""
+        if (outcome !== "failed") {
+            songs = JSON.parse(app.catalog)
+        }
         if (outcome !== "failed" && songs.length > 0) {
             return
         }

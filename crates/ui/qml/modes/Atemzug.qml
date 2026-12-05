@@ -205,6 +205,7 @@ ModePage {
         id: load
         app: page.app
         display: page.calm === null
+        blank: page.calm === null
         loadingTitle: page.t("Suche ein ruhiges Stück", "Looking for a calm song")
         emptyTitle: page.t("Kein Stück zum Atmen", "No song to breathe with")
         emptyText: !page.app.muse

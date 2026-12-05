@@ -5,7 +5,7 @@ import "lang.js" as Lang
 
 // What a mode shows while its load runs, when it brought nothing, and when it failed. The mode
 // gives the `request` (the id a load command returned) and the words for "empty"; it shows its
-// content when `phase` is "ok". `finished` fires when the request ends, after the data
+// content when `phase` is "ok" (and `blank` is false). `finished` fires when the request ends, after the data
 // property is set (a second time with the data if it failed for want of a player and one opens
 // later); the mode may then ask the next load by setting a new `request`.
 //
@@ -32,6 +32,8 @@ ColumnLayout {
     property string emptyText: ""
     /** The load brings nothing without AudioMuse-AI: an empty answer then names it. */
     property bool needsMuse: false
+    /** The load was "ok" but the mode has nothing to show of it: the empty state shows then. */
+    property bool blank: false
     /** false: the mode draws the states itself and uses only `phase`, `running`, `finished`. */
     property bool display: true
 
@@ -41,7 +43,7 @@ ColumnLayout {
 
     anchors.centerIn: parent
     width: Math.min(parent.width - KanteStyle.unit(32), KanteStyle.unit(420))
-    visible: display && phase !== "ok" && phase !== "idle"
+    visible: display && phase !== "idle" && (phase !== "ok" || blank)
     spacing: KanteStyle.unit(12)
 
     onRequestChanged: {
@@ -70,7 +72,7 @@ ColumnLayout {
     }
     KanteEmptyState {
         Layout.fillWidth: true
-        visible: load.phase !== "ok"
+        visible: load.phase !== "ok" || load.blank
         title: load.phase === "loading" ? load.loadingTitle
             : load.phase === "failed" ? load.failedTitle
             : load.museMissing ? Lang.t("AudioMuse-AI fehlt", "AudioMuse-AI is missing")

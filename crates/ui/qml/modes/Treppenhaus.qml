@@ -109,9 +109,11 @@ ModePage {
 
     // Eight albums for the flats. With energy known for enough albums: spread evenly over
     // the energy range, calm below, loud above. Otherwise the shelf's own order.
-    function build() {
+    function build(outcome) {
         var energy = {}
-        JSON.parse(app.catalog).forEach(function (s) { energy[s.id] = s.energy })
+        if (outcome !== "failed") {
+            JSON.parse(app.catalog).forEach(function (s) { energy[s.id] = s.energy })
+        }
 
         var list = []
         JSON.parse(app.shelf).forEach(function (album) {
@@ -242,7 +244,7 @@ ModePage {
                 return
             }
             if (kind === "catalog") {
-                page.build()
+                page.build(outcome)
             }
         }
     }

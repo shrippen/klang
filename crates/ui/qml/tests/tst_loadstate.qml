@@ -112,5 +112,15 @@ Item {
             compare(load.phase, "idle")
             verify(!load.visible)
         }
+
+        // "ok" with nothing to show of it: the mode says so with `blank`, and the empty state shows.
+        function test_ok_but_blank_shows_empty_state() {
+            var load = fresh()
+            load.request = 12
+            fakeApp.loaded(12, "shelf", "ok", "")
+            verify(!load.visible)
+            load.blank = true
+            verify(load.visible)
+        }
     }
 }

@@ -229,6 +229,7 @@ ModePage {
     LoadState {
         id: historyLoad
         app: page.app
+        blank: page.rooms.length === 0
         failedTitle: page.t("Hörprotokoll nicht geladen", "Listening log not loaded")
         emptyTitle: page.t("Noch kein Flur", "No hall yet")
         emptyText: page.t("Navidrome kennt nur das letzte Mal, nicht den Verlauf. klang führt deshalb ab jetzt sein eigenes Hörprotokoll. Hör ein paar Monate, dann bekommt jedes Jahr sein Zimmer.",
