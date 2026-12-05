@@ -78,4 +78,32 @@ Item {
             verify(m.page.brush[0].x > 0.3)
         }
     }
+
+    ModeCase {
+        name: "Bildhoeren"
+        host: root
+
+        // The old fault: hue 0 of a grey read as warm (v 0.76 for mid grey).
+        function test_grey_is_neutral() {
+            var m = open("Bildhoeren")
+            var v = m.page.mood({ r: 128, g: 128, b: 128 }).v
+            fuzzyCompare(v, 0.5, 0.02)
+        }
+
+        // The old fault: a transparent pixel (0, 0, 0, 0) counted as black.
+        function test_transparent_pixels_are_skipped() {
+            var m = open("Bildhoeren")
+            var n = 64
+            var data = []
+            for (var i = 0; i < n; i++) {
+                data.push(0, 0, 0, 0)
+            }
+            compare(m.page.mainColours(data).length, 0)
+            data[0] = 200
+            data[1] = 40
+            data[2] = 40
+            data[3] = 255
+            compare(m.page.mainColours(data).length, 1)
+        }
+    }
 }

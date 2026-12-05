@@ -44,6 +44,8 @@ ModePage {
     readonly property real darkWeight: 0.35
     readonly property real energyBase: 0.1
     readonly property real warmHue: 30
+    // A pixel less opaque than this is no colour of the picture.
+    readonly property int minAlpha: 128
     readonly property real fadeSeconds: 2
     readonly property real listFadeSeconds: 3
     readonly property int catalogSize: 400
@@ -83,7 +85,8 @@ ModePage {
     // The key from colour to mood point.
     function mood(c) {
         var p = hsl(c.r, c.g, c.b)
-        var warm = (Math.cos((p[0] - warmHue) * Math.PI / 180) + 1) / 2
+        // Grey has no hue: the warmth fades to neutral with the saturation.
+        var warm = 0.5 + ((Math.cos((p[0] - warmHue) * Math.PI / 180) + 1) / 2 - 0.5) * p[1]
         return {
             v: clamp(warmWeight * warm + (1 - warmWeight) * p[2]),
             e: clamp(satWeight * p[1] + darkWeight * (1 - p[2]) + energyBase)
@@ -95,7 +98,10 @@ ModePage {
     function mainColours(data) {
         var buckets = {}
         var step = 4 * sampleStep
-        for (var i = 0; i + 2 < data.length; i += step) {
+        for (var i = 0; i + 3 < data.length; i += step) {
+            if (data[i + 3] < minAlpha) {
+                continue
+            }
             var k = (data[i] >> bucketShift) + "," + (data[i + 1] >> bucketShift) + "," + (data[i + 2] >> bucketShift)
             var b = buckets[k] || (buckets[k] = { n: 0, r: 0, g: 0, b: 0 })
             b.n++
