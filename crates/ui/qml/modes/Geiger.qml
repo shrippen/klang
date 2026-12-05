@@ -238,11 +238,16 @@ ModePage {
         }
     }
 
-    // A `fadeTo` that failed says so in `trouble`: the find never starts, the crackle may sing.
+    // A `fadeTo` that failed says so in `trouble`, as "<title>: <why>": the find never starts,
+    // the crackle may sing. Other troubles (scrobble, server) are not about the find.
     Connections {
         target: page.app
         function onTroubleChanged() {
-            if (page.playing === "" || page.findHeard || page.app.trouble === "") {
+            if (page.playing === "" || page.findHeard) {
+                return
+            }
+            var find = page.finds.filter(function (f) { return f.id === page.playing })[0]
+            if (!find || page.app.trouble.indexOf(find.title + ": ") !== 0) {
                 return
             }
             page.playing = ""

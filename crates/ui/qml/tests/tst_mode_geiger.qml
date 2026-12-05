@@ -35,8 +35,16 @@ Item {
         // The old fault: a failed `fadeTo` left `playing` set, the crackle mute for the session.
         function test_failed_fade_frees_the_crackle() {
             var m = dug()
-            m.app.trouble = "Title: no file"
+            m.app.trouble = m.found.title + ": no file"
             compare(m.page.playing, "")
+        }
+
+        // The old fault: any trouble (scrobble, server) while the find fades in freed the
+        // crackle, whose scene then cut the find.
+        function test_unrelated_trouble_keeps_the_find() {
+            var m = dug()
+            m.app.trouble = "Scrobble failed: server away"
+            compare(m.page.playing, m.found.id)
         }
 
         // The old fault: tapping the playing find again reset `findHeard`, so when the player
