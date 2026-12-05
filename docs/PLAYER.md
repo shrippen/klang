@@ -63,7 +63,7 @@ and reports a second time if a player opens later (the server set up meanwhile),
 `replaced` if a newer load of its kind takes its place first. A failed
 load leaves the property as it was: read it only after `ok` or `empty`. A mode shows
 loading, empty and failed with `LoadState` (`qml/LoadState.qml`): set its `request` to the id,
-read `phase` (`loading`, `ok`, `empty`, `failed`), react in `finished`; `hollow` says the
+read `phase` (`loading`, `ok`, `empty`, `failed`), react in `finished`; `blank` says the
 mode has nothing to show though the load was ok (empty state); `museText` words a missing
 AudioMuse-AI.
 `nearest`, `nearestMany`, `byTempo` and `bridgePath` answer at once, from the catalog.
