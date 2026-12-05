@@ -36,7 +36,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 | `beats` | +1 on every beat heard. |
 | `spectrum` (JSON) | 32 values 0..1, 30 Hz–16 kHz. |
 | `trouble` | Last problem in words for the person, also a Navidrome that does not answer or is not set up (every mode shows it). Cleared by `start()` and by a `setSetting` that worked, not when music plays again. |
-| `ready`, `muse`, `connection` | Player open; AudioMuse there; per-server state. |
+| `ready`, `muse`, `connection` | Player open and Navidrome answered; AudioMuse there (only when `ready`); per-server state. |
 
 ## Find songs
 
@@ -58,10 +58,13 @@ Every `load…` call and `describe` returns an integer id. When that load ends, 
 `loaded(id, kind, outcome, reason)` fires once, after the property is set. `kind` is `catalog`,
 `shelf`, `album`, `history` or `describe`. `outcome` is `ok`, `empty` (ok, nothing came),
 `failed` (`reason` is the error text) or `replaced` (a newer load of the same kind took its
-place while it still waited for the player). A load asked for before `ready` waits and runs when
-the player opens; if no player opens it fails with the reason `trouble` gave, keeps waiting,
-and reports a second time if a player opens later (the server set up meanwhile), or
-`replaced` if a newer load of its kind takes its place first. A failed
+place while it still waited for the player). A load asked for before `ready` waits for the
+server check and runs once the player is open and Navidrome answered. The player opens after
+the check whatever its outcome, but `ready` is true only when it is open and Navidrome answered
+(`muse` likewise): if Navidrome did not
+answer, or is not set up, or no player could open (no output device), the load fails with the
+reason `trouble` gave, keeps waiting, and reports a second time if a player opens later (the
+server set up meanwhile), or `replaced` if a newer load of its kind takes its place first. A failed
 load leaves the property as it was: read it only after `ok` or `empty`. A mode shows
 loading, empty and failed with `LoadState` (`qml/LoadState.qml`): set its `request` to the id,
 read `phase` (`loading`, `ok`, `empty`, `failed`), react in `finished`; `blank` says the
@@ -73,7 +76,10 @@ AudioMuse-AI.
 
 `Player::start(song, chooser, Start::Cut|Fade(s))`, `choose(chooser)`,
 `scene(Vec<Part>, fade)`, `skip`, `pause`, `resume`, `seek`, `stop`, `set(settings)`;
-`events()` (`Playing`, `Next`, `Mixing`, `Failed`, `Idle`, `Trouble`), `levels()`,
+`SettingsCell` (the one settings value: the app creates it and hands it to
+`Player::open`/`with_library`/`demo`; `get`, `set`, `Player::set` writes the same cell, so the
+settings page works with or without a player; servers that are not set up or not valid give a
+library whose every ask fails with that reason, the player still opens); `events()` (`Playing`, `Next`, `Mixing`, `Failed`, `Idle`, `Trouble`), `levels()`,
 `status()`, `library()`, `devices()`, `connect_haptik(url)`.
 
 A **chooser** decides what follows (`Chooser::next(&Context) -> Option<Song>`): `List`

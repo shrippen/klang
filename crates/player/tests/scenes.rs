@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use klang_player::{
-    Ending, Event, Library, List, Part, Place, Player, Settings, Song, Start, Status, Strip,
+    Ending, Event, Library, List, Part, Place, Player, Settings, SettingsCell, Song, Start, Status, Strip,
 };
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
@@ -55,7 +55,7 @@ impl Stage {
         // Silent: nobody hears a test run.
         settings.output.device = Some(SILENT.to_string());
         settings.output.volume = 1.0;
-        let player = Player::with_library(settings, library, dir.clone()).unwrap();
+        let player = Player::with_library(SettingsCell::new(settings), library, dir.clone()).unwrap();
         Stage {
             player,
             dir,
@@ -331,4 +331,63 @@ fn sounds_come_back_for_exactly_the_songs_named() {
     got.sort();
     want.sort();
     assert_eq!(got, want);
+}
+
+/// A player over servers that cannot answer: its own cache, the silent device.
+fn offline_player(name: &str, url: &str) -> (Player, SettingsCell, PathBuf) {
+    let dir = std::env::temp_dir().join(format!("klang-offline-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let mut settings = Settings::default();
+    settings.output.device = Some(SILENT.to_string());
+    settings.navidrome.url = url.to_string();
+    let cell = SettingsCell::new(settings.clone());
+    let library = Library::open(&settings, &dir).unwrap();
+    let player = Player::with_library(cell.clone(), library, dir.clone()).unwrap();
+    (player, cell, dir)
+}
+
+/// No server set up: the player opens, every load says why it fails.
+#[test]
+fn a_player_opens_without_servers_and_loads_fail() {
+    let (player, _, dir) = offline_player("unset", "");
+    let failed = player.library().random(1);
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(failed.is_err(), "a library without servers gave songs");
+    assert!(!player.library().has_audiomuse());
+}
+
+/// Servers that nothing listens on: the player opens, loads fail with the server's name.
+#[test]
+fn a_player_opens_with_unreachable_servers() {
+    let (player, _, dir) = offline_player("unreachable", "http://127.0.0.1:9");
+    let failed = player.library().random(1);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let Err(why) = failed else {
+        panic!("an unreachable server gave songs");
+    };
+    assert!(why.to_string().starts_with("Navidrome"), "{why}");
+}
+
+/// The player and its owner hold one settings value: a set through the player shows in
+/// the owner's cell at once, a write to the cell shows in the player.
+#[test]
+fn the_player_shares_its_settings_cell() {
+    const VOLUME: f32 = 0.25;
+    let (player, cell, dir) = offline_player("cell", "");
+    let mut settings = cell.get();
+    settings.output.volume = VOLUME;
+    player.set(settings);
+    let seen = cell.get().output.volume;
+
+    let mut settings = cell.get();
+    settings.mix.crossfade_s += 1.0;
+    cell.set(settings.clone());
+    let back = player.settings().mix.crossfade_s;
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_eq!(seen, VOLUME);
+    assert_eq!(back, settings.mix.crossfade_s);
 }

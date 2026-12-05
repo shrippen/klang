@@ -292,22 +292,83 @@ fn an_unreadable_settings_file_keeps_its_message() {
     assert!(!updates.iter().any(|u| matches!(u, Update::Trouble(_))));
 }
 
-/// A player that does not open, though Navidrome answered, says why where every mode shows
-/// trouble: loads wait for it, and a mode would otherwise say "loading" without a reason.
+/// With or without a player (it needs an output device), the settings page reads and
+/// writes the one value, and the app is not ready while Navidrome does not answer.
 #[test]
-fn a_player_that_does_not_open_is_trouble() {
+fn the_settings_stay_editable_whether_or_not_the_player_opens() {
     let dir = temp_dir("not-opened");
     let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
     let checks = Checks {
+        navidrome: Check::Failed(connect::Problem::Missing),
+        audiomuse: Check::Off,
+    };
+    let updates = core.checked(checks);
+    // Navidrome did not answer: not ready, open player or not.
+    let not_ready = updates
+        .iter()
+        .any(|u| matches!(u, Update::Ready { ready: false, .. }));
+    let trouble = updates.iter().any(|u| matches!(u, Update::Trouble(_)));
+
+    let saved = core.set_setting("output.volume", "0.5");
+    let tree: Value = serde_json::from_str(&core.settings_json()).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(not_ready, "ready while Navidrome does not answer");
+    assert!(trouble);
+    assert_eq!(saved, Ok(()));
+    assert_eq!(tree["output"]["volume"], json!(0.5));
+}
+
+/// `ready` means the player is open and Navidrome answered: an open player over a
+/// Navidrome that does not answer is not ready, until a check says ok.
+#[cfg(feature = "demo")]
+#[test]
+fn ready_needs_an_open_player_and_an_answering_navidrome() {
+    let dir = temp_dir("ready");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    core.origin = Origin::Demo;
+    let ready = |updates: &[Update]| {
+        updates.iter().find_map(|u| match u {
+            Update::Ready { ready, .. } => Some(*ready),
+            _ => None,
+        })
+    };
+
+    let down = Checks {
+        navidrome: Check::Failed(connect::Problem::Unreachable),
+        audiomuse: Check::Off,
+    };
+    let updates = core.checked(down);
+    assert!(core.player.is_some(), "the player did not open");
+    assert_eq!(ready(&updates), Some(false));
+
+    let up = Checks {
         navidrome: Check::Ok,
         audiomuse: Check::Off,
     };
-    let mut updates = core.checked(checks);
-    updates.extend(core.poll());
+    let updates = core.checked(up);
+    let _ = std::fs::remove_dir_all(dir);
+    assert_eq!(ready(&updates), Some(true));
+}
+
+/// A set through the player is what the app's settings page then reads.
+#[cfg(feature = "demo")]
+#[test]
+fn a_set_through_the_player_reaches_the_settings_page() {
+    let dir = temp_dir("one-cell");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    core.origin = Origin::Demo;
+    core.connect();
+    assert!(core.player.is_some(), "the demo player did not open");
+
+    let saved = core.set_setting("output.volume", "0.5");
+    let tree: Value = serde_json::from_str(&core.settings_json()).unwrap();
+    let held = core.player.as_ref().unwrap().settings().output.volume;
     let _ = std::fs::remove_dir_all(dir);
 
-    assert!(core.player.is_none(), "the player opened without a server");
-    assert!(updates.iter().any(|u| matches!(u, Update::Trouble(_))));
+    assert_eq!(saved, Ok(()));
+    assert_eq!(tree["output"]["volume"], json!(0.5));
+    assert_eq!(held, 0.5);
 }
 
 /// QML's word for what follows a list: only "stop" ends the music; any other word goes on,

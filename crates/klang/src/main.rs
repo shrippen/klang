@@ -18,7 +18,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use klang_player::connect::Check;
-use klang_player::{Event, KeyStore, Player, Radio, Settings, Shuffle};
+use klang_player::{Event, KeyStore, Player, Radio, Settings, SettingsCell, Shuffle};
 
 /// Seconds of B heard after a local mix.
 const MIX_AFTER_S: f64 = 20.0;
@@ -82,7 +82,7 @@ fn write_settings() -> Result<(), String> {
 }
 
 fn open() -> Result<Player, String> {
-    Player::open(settings()?).map_err(|e| e.to_string())
+    Player::open(SettingsCell::new(settings()?)).map_err(|e| e.to_string())
 }
 
 fn check() -> Result<(), String> {

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use klang_player::{
     Album, AlbumOrder, Chooser, Ending, Event, KeyStore, Library, LibraryError, List, Part, Place,
-    Player, Position, Radio, Settings, Shuffle, Song, Sound, Start, Strip, catalog,
+    Player, Position, Radio, Settings, SettingsCell, Shuffle, Song, Sound, Start, Strip, catalog,
 };
 use serde_json::{Value, json};
 
@@ -94,6 +94,13 @@ enum Arrived {
     Checked(Checks),
 }
 
+/// Whether the library may use AudioMuse-AI.
+#[derive(Clone, Copy, PartialEq)]
+enum MuseUse {
+    Yes,
+    No,
+}
+
 /// Where the library comes from.
 #[derive(Clone, Copy, PartialEq)]
 enum Origin {
@@ -104,7 +111,8 @@ enum Origin {
 
 pub(crate) struct Core {
     origin: Origin,
-    settings: Settings,
+    /// The one settings value, shared with the player once it is open.
+    settings: SettingsCell,
     settings_file: PathBuf,
     /// Where the secrets are kept: the system's key store, in tests memory.
     key_store: KeyStore,
@@ -143,7 +151,7 @@ impl Core {
         };
         Core {
             origin,
-            settings,
+            settings: SettingsCell::new(settings),
             settings_file,
             key_store,
             unreadable,
@@ -163,7 +171,10 @@ impl Core {
         self.player = None;
         self.book.hope();
         if self.origin != Origin::Servers {
-            let opened = self.open(self.settings.clone());
+            let opened = self.open(MuseUse::Yes);
+            if opened.is_ok() {
+                self.run_waiting();
+            }
             self.pending.push(Update::Connection(
                 views::demo_checks(opened.as_ref().err()).to_string(),
             ));
@@ -180,17 +191,33 @@ impl Core {
             muse: false,
         });
 
-        let (settings, results) = (self.settings.clone(), self.loads.0.clone());
+        let (settings, results) = (self.settings.get(), self.loads.0.clone());
         std::thread::spawn(move || {
             let _ = results.send(Arrived::Checked(connect::check(&settings)));
         });
     }
 
-    /// The checks are in: open the player if Navidrome answered, without AudioMuse-AI if
-    /// that did not.
+    /// The checks are in: open the player, without AudioMuse-AI if that did not answer.
+    /// Loads run if Navidrome answered, else they fail with the reason.
     fn checked(&mut self, checks: Checks) -> Vec<Update> {
+        let muse = match checks.audiomuse {
+            Check::Ok => MuseUse::Yes,
+            _ => MuseUse::No,
+        };
+        let opened = self.open(muse);
+        let mut updates = vec![Update::Connection(
+            views::checks(&checks, opened.as_ref().err()).to_string(),
+        )];
+        // Ready means the player is open and Navidrome answered, as it always has.
+        let ready = opened.is_ok() && checks.navidrome == Check::Ok;
+        updates.push(Update::Ready {
+            ready,
+            muse: ready && self.has_muse(),
+        });
+        if opened.is_err() {
+            return updates;
+        }
         if checks.navidrome != Check::Ok {
-            let mut updates = vec![Update::Connection(views::checks(&checks, None).to_string())];
             // An unreadable settings file has said why already.
             let why = match &self.unreadable {
                 Some(file) => settings_unread(file),
@@ -206,25 +233,16 @@ impl Core {
             updates.extend(self.book.give_up(&why));
             return updates;
         }
-        let mut settings = self.settings.clone();
-        if checks.audiomuse != Check::Ok {
-            settings.audiomuse.url.clear();
-        }
-        let opened = self.open(settings);
-        vec![
-            Update::Connection(views::checks(&checks, opened.as_ref().err()).to_string()),
-            Update::Ready {
-                ready: opened.is_ok(),
-                muse: self.has_muse(),
-            },
-        ]
+        self.run_waiting();
+        updates
     }
 
-    fn open(&mut self, settings: Settings) -> Result<(), String> {
+    /// Opens the player over the one settings value; the servers are not asked here.
+    fn open(&mut self, muse: MuseUse) -> Result<(), String> {
         let player = match self.origin {
-            Origin::Servers => Player::open(settings),
+            Origin::Servers => self.open_servers(muse),
             #[cfg(feature = "demo")]
-            Origin::Demo => Player::demo(&settings),
+            Origin::Demo => Player::demo(&self.settings),
         };
         let player = match player {
             Ok(player) => player,
@@ -239,15 +257,24 @@ impl Core {
             }
         };
         self.player = Some(player);
-        self.book.hope();
-        self.run_waiting();
         Ok(())
+    }
+
+    /// A library over the servers in the settings, AudioMuse-AI only if `muse` says so.
+    fn open_servers(&self, muse: MuseUse) -> Result<Player, klang_player::Error> {
+        let mut settings = self.settings.get();
+        if muse == MuseUse::No {
+            settings.audiomuse.url.clear();
+        }
+        let cache = klang_player::cache_dir();
+        let library = Library::open(&settings, &cache).map_err(klang_player::Error::Library)?;
+        Player::with_library(self.settings.clone(), library, cache)
     }
 
     /// Connects the haptics to the address in the settings; the answer is the problem, if any.
     pub(crate) fn connect_haptik(&self) -> Option<String> {
         let player = self.player.as_ref()?;
-        player.connect_haptik(&self.settings.haptik.url).err()
+        player.connect_haptik(&self.settings.get().haptik.url).err()
     }
 
     pub(crate) fn has_muse(&self) -> bool {
@@ -527,19 +554,22 @@ impl Core {
     /// The settings for the settings page, secrets included: they never go to the file,
     /// so they are not in the settings' own JSON.
     pub(crate) fn settings_json(&self) -> String {
-        let mut tree = serde_json::to_value(&self.settings).unwrap_or(Value::Null);
-        tree["navidrome"]["password"] = json!(self.settings.navidrome.password);
-        tree["audiomuse"]["token"] = json!(self.settings.audiomuse.token);
+        let settings = self.settings.get();
+        let mut tree = serde_json::to_value(&settings).unwrap_or(Value::Null);
+        tree["navidrome"]["password"] = json!(settings.navidrome.password);
+        tree["audiomuse"]["token"] = json!(settings.audiomuse.token);
         tree.to_string()
     }
 
     /// Sets one value by its path ("output.volume"); `value` is JSON ("0.5", "\"smart\"").
     /// The player applies what changed at once; servers, device and layout on the next start.
+    /// Without a player the value is set in the cell alone.
     pub(crate) fn set_setting(&mut self, key: &str, value: &str) -> Result<(), String> {
-        self.settings = apply(&self.settings, key, value)?;
-
-        let settings = self.settings.clone();
-        self.with_player(|player| player.set(settings));
+        let settings = apply(&self.settings.get(), key, value)?;
+        match &self.player {
+            Some(player) => player.set(settings),
+            None => self.settings.set(settings),
+        }
         if let Some(why) = &self.unreadable {
             return Err(format!("Settings not saved, file not read: {why}"));
         }

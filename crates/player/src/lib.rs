@@ -44,7 +44,7 @@ pub use klang_navidrome::{Album, AlbumOrder, Song};
 pub use library::{Error as LibraryError, Library};
 pub use mixer::Made;
 pub use secrets::KeyStore;
-pub use settings::{AskServer, Loudness, Mix, MixMode, Settings, cache_dir, path as settings_path};
+pub use settings::{AskServer, Loudness, Mix, MixMode, Settings, SettingsCell, cache_dir, path as settings_path};
 
 // One value per message; a box would only add a step for every reader.
 #[allow(clippy::large_enum_variant)]
@@ -153,47 +153,50 @@ pub struct Player {
     events: Receiver<Event>,
     levels: Receiver<Levels>,
     status: Arc<Mutex<Status>>,
-    settings: Arc<Mutex<Settings>>,
+    settings: SettingsCell,
     library: Library,
     haptik: HaptikSlot,
     worker: Option<JoinHandle<()>>,
 }
 
 impl Player {
-    /// Opens the servers, the output and the haptics the settings name.
-    pub fn open(settings: Settings) -> Result<Player, Error> {
+    /// Opens the servers, the output and the haptics the settings name. Servers that are
+    /// not set up or not valid do not stop it: the library then fails every load, saying why.
+    pub fn open(settings: SettingsCell) -> Result<Player, Error> {
         let cache = cache_dir();
-        let library = Library::open(&settings, &cache).map_err(Error::Library)?;
+        let library = Library::open(&settings.get(), &cache).map_err(Error::Library)?;
         Player::with_library(settings, library, cache)
     }
 
     /// A player over the demo library from the synced world, with its own cache.
     #[cfg(feature = "demo")]
-    pub fn demo(settings: &Settings) -> Result<Player, Error> {
+    pub fn demo(settings: &SettingsCell) -> Result<Player, Error> {
         let world = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../demo/world.json");
         let cache = cache_dir().with_file_name("klang-demo");
         let library = Library::demo(&world, &cache).map_err(Error::Library)?;
         // Test runs play into a silent device: KLANG_DEVICE=alsa:null.
-        let mut settings = settings.clone();
-        settings.output.device = std::env::var("KLANG_DEVICE")
-            .ok()
-            .or(settings.output.device);
-        Player::with_library(settings, library, cache)
+        settings.edit(|settings| {
+            settings.output.device = std::env::var("KLANG_DEVICE")
+                .ok()
+                .or(settings.output.device.take());
+        });
+        Player::with_library(settings.clone(), library, cache)
     }
 
     /// A player over `library` (e.g. the demo's), keeping analyses in `cache`.
     pub fn with_library(
-        settings: Settings,
+        settings: SettingsCell,
         library: Library,
         cache: std::path::PathBuf,
     ) -> Result<Player, Error> {
-        let engine = klang_engine::Engine::start(settings.engine()).map_err(Error::Engine)?;
+        let held = settings.get();
+        let engine = klang_engine::Engine::start(held.engine()).map_err(Error::Engine)?;
 
         // A bad Intiface address leaves the haptics off; `connect_haptik` says why.
-        let haptik = match settings.haptik.url.is_empty() {
+        let haptik = match held.haptik.url.is_empty() {
             true => None,
             false => {
-                klang_haptik::Haptik::start(&settings.haptik.url, settings.haptik.prefs.clone())
+                klang_haptik::Haptik::start(&held.haptik.url, held.haptik.prefs.clone())
                     .map_err(|e| log::warn!("haptics: {e}"))
                     .ok()
                     .map(Arc::new)
@@ -209,7 +212,6 @@ impl Player {
             binaural: engine.status().binaural,
             ..Status::default()
         }));
-        let settings = Arc::new(Mutex::new(settings));
 
         let wires = runner::Wires {
             commands: command_rx,
@@ -288,10 +290,12 @@ impl Player {
         self.send(Command::Stop);
     }
 
-    /// New settings, the whole set: what changed is applied at once (volume, sound,
-    /// loudness, mix, haptics prefs; a changed layout on the next open, servers, device
-    /// and cache on the next start). Saving the file is the caller's.
+    /// New settings, the whole set, kept in the shared cell at once: what changed is
+    /// applied at once (volume, sound, loudness, mix, haptics prefs; a changed layout on
+    /// the next open, servers, device and cache on the next start). Saving the file is
+    /// the caller's.
     pub fn set(&self, settings: Settings) {
+        self.settings.set(settings.clone());
         self.send(Command::Settings(Box::new(settings)));
     }
 
@@ -340,17 +344,12 @@ impl Player {
             // The old connection stops its devices as it drops.
             *slot = started;
         }
-        if let Ok(mut settings) = self.settings.lock() {
-            settings.haptik.url = url.to_string();
-        }
+        self.settings.edit(|settings| settings.haptik.url = url.to_string());
         Ok(())
     }
 
     pub fn settings(&self) -> Settings {
-        self.settings
-            .lock()
-            .map(|settings| settings.clone())
-            .unwrap_or_default()
+        self.settings.get()
     }
 
     fn send(&self, command: Command) {
