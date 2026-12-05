@@ -56,7 +56,7 @@ ModePage {
     readonly property int keyJumpMin: 10
     readonly property string act: window ? window.arg("--act", "") : ""
 
-    readonly property var songs: app ? JSON.parse(app.catalog) : []
+    readonly property var songs: app && load.phase === "ok" ? JSON.parse(app.catalog) : []
     readonly property var usable: songs.filter(function (s) { return s.duration >= songMin && s.energy !== undefined && s.energy !== null })
     readonly property string songId: song ? song.id : ""
 
@@ -206,7 +206,7 @@ ModePage {
     }
     Component.onCompleted: {
         clock = Date.now() / 1000
-        app.loadCatalog(catalogCount)
+        load.request = app.loadCatalog(catalogCount)
         build()
         stage.forceActiveFocus()
     }
@@ -462,24 +462,16 @@ ModePage {
         }
     }
 
-    ColumnLayout {
-        anchors.centerIn: parent
-        visible: page.usable.length === 0
-        spacing: Kirigami.Units.largeSpacing
-
-        KanteBusyIndicator {
-            Layout.alignment: Qt.AlignHCenter
-            running: page.app.busy !== ""
-        }
-        KanteEmptyState {
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 20
-            title: page.app.busy !== "" ? page.t("Lade die Sammlung", "Loading the library")
-                : page.t("Kein Bogen zu legen", "No arc to lay")
-            text: page.app.busy !== "" ? ""
-                : !page.app.muse
-                    ? page.t("AudioMuse-AI fehlt: ohne Analyse kennt klang weder Energie noch Stimmung.",
-                             "AudioMuse-AI is missing: without analysis klang knows neither energy nor mood.")
-                    : page.t("Die Sammlung ist noch leer oder nicht analysiert.", "The library is empty or not analysed yet.")
-        }
+    LoadState {
+        id: load
+        app: page.app
+        z: 1
+        needsMuse: true
+        blank: page.usable.length === 0
+        loadingTitle: page.t("Lade die Sammlung", "Loading the library")
+        emptyTitle: page.t("Kein Bogen zu legen", "No arc to lay")
+        emptyText: page.t("Die Sammlung ist noch leer oder nicht analysiert.", "The library is empty or not analysed yet.")
+        museText: page.t("AudioMuse-AI fehlt: ohne Analyse kennt klang weder Energie noch Stimmung.",
+                         "AudioMuse-AI is missing: without analysis klang knows neither energy nor mood.")
     }
 }

@@ -1,21 +1,19 @@
 import QtQuick
 
-// A stand-in for KlangApp, as far as the modes read it. A load command returns an id and,
-// like the old core, sets `busy`. `opens: false` plays a player that never opens: the load
-// never ends, so `busy` never goes back to empty (the old core set it and left it).
-// `end` finishes a load the way the player does: failure flag and reason, `busy` back to
-// empty, and the `loaded` report. A test sets the data property (`shelf`, …) before `end`.
+// A stand-in for KlangApp, as far as the modes read it. A load command returns an id.
+// `opens: false` plays a player that never opens: `end` then only reports, `trouble` stays.
+// `end` finishes a load the way the player does: the reason in `trouble` and the `loaded`
+// report. A test sets the data property (`shelf`, …) before `end`. No `busy` or `failed`:
+// KlangApp has neither, so a mode still reading them fails here as in the app.
 QtObject {
     id: app
 
     property bool ready: true
     property bool muse: true
     property bool opens: true
-    property string busy: ""
-    property string failed: ""
     property string trouble: ""
     // When set, `trouble` holds this other message when a load ends (only for relapse guards:
-    // the old core set the load's reason right before `busy` went empty).
+    // the old core set the load's reason right before its shared load flag cleared).
     property string laterTrouble: ""
     property string status: "{}"
     property string settings: "{}"
@@ -46,8 +44,6 @@ QtObject {
         lastId++
         pending[kind] = lastId
         record(kind, args)
-        failed = ""
-        busy = kind
         return lastId
     }
 
@@ -67,19 +63,30 @@ QtObject {
         var why = reason || ""
         if (opens) {
             trouble = laterTrouble !== "" ? laterTrouble : why
-            failed = outcome === "failed" ? kind : ""
-            busy = ""
         }
         loaded(id, kind, outcome, why)
     }
+
+    // The catalog's ids not in `skip` (a JSON list): the answer of the player's nearest-song
+    // lookups, whose real maths the modes do not test here.
+    function unskipped(skip) {
+        var left = JSON.parse(skip || "[]")
+        return JSON.parse(catalog).map(function (s) { return s.id }).filter(function (id) { return left.indexOf(id) < 0 })
+    }
+
+    function nearest(valence, energy, skip) { return unskipped(skip)[0] || "" }
+    function byTempo(bpm, skip) { return unskipped(skip)[0] || "" }
+    function nearestMany(valence, energy, n, skip) { return JSON.stringify(unskipped(skip).slice(0, n)) }
 
     function playList(ids, fade, when) { record("playList", [ids]) }
     function queueList(ids) { record("queueList", [ids]) }
     function play(id) { record("play", [id]) }
     function scene(json, glide) {}
+    function fadeTo(id, gain, seconds) {}
+    function seek(id, seconds) {}
     function pause() {}
     function resume() {}
     function stop() {}
     function setSetting(key, json) {}
-    function bridgePath(a, b) { return "" }
+    function bridgePath(a, b) { return "[]" }
 }

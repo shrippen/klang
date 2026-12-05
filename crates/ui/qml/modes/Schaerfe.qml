@@ -129,7 +129,7 @@ ModePage {
         if (started) {
             return
         }
-        var list = (app && app.catalog ? JSON.parse(app.catalog) : []).filter(function (s) {
+        var list = (app && load.phase === "ok" ? JSON.parse(app.catalog) : []).filter(function (s) {
             return typeof s.energy === "number" && typeof s.valence === "number"
         })
         if (list.length === 0) {
@@ -161,13 +161,8 @@ ModePage {
         app.scene(JSON.stringify(parts), glideS)
     }
 
-    Connections {
-        target: page.app
-        function onCatalogChanged() { page.begin() }
-    }
-
     Component.onCompleted: {
-        app.loadCatalog(catalogSize)
+        load.request = app.loadCatalog(catalogSize)
         begin()
     }
 
@@ -442,25 +437,16 @@ ModePage {
         }
     }
 
-    ColumnLayout {
-        anchors.centerIn: parent
-        width: Math.min(parent.width - KanteStyle.unit(32), KanteStyle.unit(420))
-        visible: page.lineup.length === 0
-        spacing: KanteStyle.unit(12)
-
-        KanteBusyIndicator {
-            Layout.alignment: Qt.AlignHCenter
-            running: page.app.busy !== ""
-            visible: running
-        }
-        KanteEmptyState {
-            Layout.fillWidth: true
-            visible: page.app.busy === ""
-            title: page.t("Keine Schärfe", "Nothing to focus")
-            text: !page.app.muse
-                ? page.t("AudioMuse-AI fehlt: ohne Analyse findet klang keine verwandten Lieder.",
+    LoadState {
+        id: load
+        app: page.app
+        z: 1
+        needsMuse: true
+        blank: page.lineup.length === 0
+        emptyTitle: page.t("Keine Schärfe", "Nothing to focus")
+        emptyText: page.t("Die Sammlung ist noch leer oder nicht analysiert.", "The library is empty or not analysed yet.")
+        museText: page.t("AudioMuse-AI fehlt: ohne Analyse findet klang keine verwandten Lieder.",
                          "AudioMuse-AI is missing: without analysis klang finds no related songs.")
-                : page.t("Die Sammlung ist noch leer oder nicht analysiert.", "The library is empty or not analysed yet.")
-        }
+        onFinished: page.begin()
     }
 }

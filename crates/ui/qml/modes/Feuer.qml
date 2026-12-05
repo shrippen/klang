@@ -186,15 +186,29 @@ ModePage {
             ids.forEach(function (id) { restored[id] = true })
             ash = restored
         }
-        app.loadShelf("random", pileCount)
+        shelfLoad.request = app.loadShelf("random", pileCount)
     }
 
     onStatusChanged: tend()
 
     Connections {
         target: page.app
-        function onShelfChanged() { page.load() }
         function onBeatsChanged() { kickAnim.restart() }
+    }
+
+    // A failed load leaves the shelf an earlier load left: the pile must not read it.
+    LoadState {
+        id: shelfLoad
+        app: page.app
+        z: 1
+        blank: page.pile.length === 0
+        emptyTitle: page.t("Kein Holz", "No wood")
+        emptyText: page.t("Die Sammlung hat keine Alben zum Verbrennen.", "The library has no albums to burn.")
+        onFinished: function (kind, outcome) {
+            if (outcome !== "failed") {
+                page.load()
+            }
+        }
     }
 
     // What has burned today; a new day starts with a full pile.

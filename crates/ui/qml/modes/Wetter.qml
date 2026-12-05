@@ -75,7 +75,7 @@ ModePage {
     readonly property var lightSteps: [0.3, 0.55, 0.8]
 
     readonly property string act: window ? window.arg("--act", "") : ""
-    readonly property var songs: app ? JSON.parse(app.catalog) : []
+    readonly property var songs: app && load.phase === "ok" ? JSON.parse(app.catalog) : []
 
     property real valence: 0.55
     property real energy: 0.3
@@ -282,7 +282,7 @@ ModePage {
 
     onSongsChanged: begin()
     Component.onCompleted: {
-        app.loadCatalog(300)
+        load.request = app.loadCatalog(300)
         begin()
     }
 
@@ -505,24 +505,16 @@ ModePage {
         }
     }
 
-    ColumnLayout {
-        anchors.centerIn: parent
-        visible: page.songs.length === 0
-        spacing: Kirigami.Units.largeSpacing
-
-        KanteBusyIndicator {
-            Layout.alignment: Qt.AlignHCenter
-            running: page.app.busy !== ""
-        }
-        KanteEmptyState {
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 20
-            title: page.app.busy !== "" ? page.t("Lade die Sammlung", "Loading the library")
-                : page.t("Keine Wolken", "No clouds")
-            text: page.app.busy !== "" ? ""
-                : !page.app.muse
-                    ? page.t("AudioMuse-AI fehlt: ohne Analyse kennt klang weder Stimmung noch Energie.",
-                             "AudioMuse-AI is missing: without analysis klang knows neither mood nor energy.")
-                    : page.t("Die Sammlung ist noch leer oder nicht analysiert.", "The library is empty or not analysed yet.")
-        }
+    LoadState {
+        id: load
+        app: page.app
+        z: 1
+        needsMuse: true
+        blank: page.songs.length === 0
+        loadingTitle: page.t("Lade die Sammlung", "Loading the library")
+        emptyTitle: page.t("Keine Wolken", "No clouds")
+        emptyText: page.t("Die Sammlung ist noch leer oder nicht analysiert.", "The library is empty or not analysed yet.")
+        museText: page.t("AudioMuse-AI fehlt: ohne Analyse kennt klang weder Stimmung noch Energie.",
+                         "AudioMuse-AI is missing: without analysis klang knows neither mood nor energy.")
     }
 }

@@ -71,12 +71,12 @@ ModePage {
     readonly property string act: window ? window.arg("--act", "") : ""
     readonly property bool useShelf: app.ready && !app.muse
     readonly property var catalogSongs: {
-        var list = app ? JSON.parse(app.catalog) : []
+        var list = app && catalogLoad.phase === "ok" ? JSON.parse(app.catalog) : []
         return list.filter(function (s) { return typeof s.energy === "number" && typeof s.valence === "number" })
             .map(function (s) { return place(s, s.valence, s.energy) })
     }
     readonly property var shelfSongs: {
-        var albums = app ? JSON.parse(app.shelf) : []
+        var albums = app && shelfLoad.phase === "ok" ? JSON.parse(app.shelf) : []
         var list = []
         for (var i = 0; i < albums.length; i++) {
             for (var j = 0; j < (albums[i].songs || []).length; j++) {
@@ -263,14 +263,14 @@ ModePage {
 
     function loadSongs() {
         if (useShelf) {
-            app.loadShelf("random", shelfSize)
+            shelfLoad.request = app.loadShelf("random", shelfSize)
         }
     }
 
     onUseShelfChanged: loadSongs()
     onReadyChanged: startAct()
     Component.onCompleted: {
-        app.loadCatalog(catalogSize)
+        catalogLoad.request = app.loadCatalog(catalogSize)
         loadSongs()
         startAct()
         field.forceActiveFocus()
@@ -511,22 +511,37 @@ ModePage {
         }
     }
 
+    // The field comes from the catalog, or from the shelf when AudioMuse-AI is missing.
+    LoadState {
+        id: catalogLoad
+        app: page.app
+        display: false
+    }
+    LoadState {
+        id: shelfLoad
+        app: page.app
+        display: false
+    }
+
     ColumnLayout {
         anchors.centerIn: parent
         visible: !page.ready
         spacing: Kirigami.Units.largeSpacing
 
+        readonly property var load: page.useShelf ? shelfLoad : catalogLoad
+        readonly property bool waiting: load.phase === "loading" || load.phase === "idle"
+
         KanteBusyIndicator {
             Layout.alignment: Qt.AlignHCenter
-            running: page.app.busy !== ""
+            running: parent.waiting
         }
         KanteEmptyState {
             Layout.preferredWidth: Kirigami.Units.gridUnit * 20
-            title: page.app.busy !== "" ? page.t("Lade das Feld", "Loading the field")
-                : page.app.failed !== "" ? page.t("Das Feld ließ sich nicht laden", "The field did not load")
+            title: parent.waiting ? page.t("Lade das Feld", "Loading the field")
+                : parent.load.phase === "failed" ? page.t("Das Feld ließ sich nicht laden", "The field did not load")
                 : page.t("Kein Feld", "No field")
-            text: page.app.busy !== "" ? ""
-                : page.app.failed !== "" ? page.app.trouble
+            text: parent.waiting ? ""
+                : parent.load.phase === "failed" ? parent.load.reason
                 : page.t("Keine Lieder gefunden. Navidrome und AudioMuse-AI einrichten, dann hat das Feld etwas zu messen.",
                          "No songs found. Set up Navidrome and AudioMuse-AI, then the field has something to measure.")
         }

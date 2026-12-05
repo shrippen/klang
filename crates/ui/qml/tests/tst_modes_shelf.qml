@@ -134,4 +134,130 @@ Item {
             compare(m.page.flats[0].album.id, "a0")
         }
     }
+
+    ModeCase {
+        name: "Fenster"
+        host: root
+
+        // The old fault: a failed or empty shelf load showed nothing, no reason, no empty state.
+        function test_failed_load_does_not_read_old_shelf() {
+            var m = open("Fenster", { shelf: root.shelf(3) })
+            m.app.end("shelf", "failed", root.why)
+            compare(m.page.houses.length, 0)
+            verify(says(m.page, root.why))
+        }
+
+        function test_empty_load_shows_empty_state() {
+            var m = open("Fenster", { shelf: root.shelf(3) })
+            m.app.shelf = "[]"
+            m.app.end("shelf", "empty", "")
+            compare(m.page.houses.length, 0)
+            verify(says(m.page, Lang.t("Keine Fenster", "No windows")))
+        }
+
+        function test_ok_load_reads_its_shelf() {
+            var m = open("Fenster")
+            m.app.shelf = root.shelf(3)
+            m.app.end("shelf", "ok", "")
+            compare(m.page.houses.length, 3)
+        }
+
+        // The energies of a failed catalog are not read: the houses stand in the shelf's order.
+        function test_failed_catalog_does_not_read_old_catalog() {
+            var m = open("Fenster", { catalog: JSON.stringify([{ id: "a0s0", energy: 1 }, { id: "a0s1", energy: 1 }]) })
+            m.app.shelf = root.shelf(3)
+            m.app.end("shelf", "ok", "")
+            m.app.end("catalog", "failed", root.why)
+            compare(m.page.houses.length, 3)
+            compare(m.page.houses[0].album.id, "a0")
+            compare(m.page.houses[0].energy, 0)
+        }
+    }
+
+    ModeCase {
+        name: "Feuer"
+        host: root
+
+        // The old fault: as in Fenster, a failed or empty shelf load showed nothing.
+        function test_failed_load_does_not_read_old_shelf() {
+            var m = open("Feuer", { shelf: root.shelf(3) })
+            m.app.end("shelf", "failed", root.why)
+            compare(m.page.pile.length, 0)
+            verify(says(m.page, root.why))
+        }
+
+        function test_empty_load_shows_empty_state() {
+            var m = open("Feuer", { shelf: root.shelf(3) })
+            m.app.shelf = "[]"
+            m.app.end("shelf", "empty", "")
+            compare(m.page.pile.length, 0)
+            verify(says(m.page, Lang.t("Kein Holz", "No wood")))
+        }
+
+        function test_ok_load_reads_its_shelf() {
+            var m = open("Feuer")
+            m.app.shelf = root.shelf(3)
+            m.app.end("shelf", "ok", "")
+            compare(m.page.pile.length, 3)
+        }
+    }
+
+    ModeCase {
+        name: "Geiger"
+        host: root
+
+        function catalog(n) {
+            var out = []
+            for (var i = 0; i < n; i++) {
+                out.push({ id: "c" + i, title: "c" + i, artist: "X", plays: 0, energy: (i + 0.5) / n, valence: ((i * 5) % n + 0.5) / n })
+            }
+            return JSON.stringify(out)
+        }
+
+        // The field says it loads until its load is asked and answered.
+        function test_waits_while_loading() {
+            var m = open("Geiger")
+            verify(says(m.page, Lang.t("Lade das Feld", "Loading the field")))
+            m.app.catalog = catalog(root.albumCount)
+            m.app.end("catalog", "ok", "")
+            verify(!says(m.page, Lang.t("Lade das Feld", "Loading the field")))
+        }
+
+        function test_failed_catalog_does_not_read_old_catalog() {
+            var m = open("Geiger", { catalog: catalog(root.albumCount) })
+            m.app.end("catalog", "failed", root.why)
+            compare(m.page.songs.length, 0)
+            verify(says(m.page, root.why))
+        }
+
+        function test_ok_catalog_reads_its_songs() {
+            var m = open("Geiger")
+            m.app.catalog = catalog(root.albumCount)
+            m.app.end("catalog", "ok", "")
+            compare(m.page.songs.length, root.albumCount)
+        }
+
+        function test_empty_catalog_shows_empty_state() {
+            var m = open("Geiger", { catalog: catalog(root.albumCount) })
+            m.app.catalog = "[]"
+            m.app.end("catalog", "empty", "")
+            compare(m.page.songs.length, 0)
+            verify(says(m.page, Lang.t("Kein Feld", "No field")))
+        }
+
+        // Without AudioMuse-AI the field is made of the shelf's songs.
+        function test_failed_shelf_does_not_read_old_shelf() {
+            var m = open("Geiger", { muse: false, shelf: root.shelf(3) })
+            m.app.end("shelf", "failed", root.why)
+            compare(m.page.songs.length, 0)
+            verify(says(m.page, root.why))
+        }
+
+        function test_ok_shelf_reads_its_songs() {
+            var m = open("Geiger", { muse: false })
+            m.app.shelf = root.shelf(3)
+            m.app.end("shelf", "ok", "")
+            compare(m.page.songs.length, 6)
+        }
+    }
 }

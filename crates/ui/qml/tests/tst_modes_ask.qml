@@ -135,4 +135,34 @@ Item {
             compare(m.page.songs.length, 3)
         }
     }
+
+    ModeCase {
+        name: "Warp"
+        host: root
+
+        // The catalog's end sends the first word; its search ends with `described`.
+        function ready(m) {
+            m.app.catalog = root.songs("w", 6)
+            m.app.end("catalog", "ok", "")
+            compare(m.app.count("describe"), 1)
+        }
+
+        // A failed search says so on the page and reads no `described` left by another mode.
+        function test_failed_search_does_not_read_old_answer() {
+            var m = open("Warp", { described: root.songs("w", 3) })
+            ready(m)
+            m.app.end("describe", "failed", root.why)
+            compare(m.page.stops.length, 0)
+            verify(labelSays(m.page, Lang.t("Die Suche ließ sich nicht ausführen", "The search could not be run")))
+        }
+
+        function test_empty_search_says_nothing_found() {
+            var m = open("Warp")
+            ready(m)
+            m.app.described = "[]"
+            m.app.end("describe", "empty", "")
+            compare(m.page.stops.length, 0)
+            verify(labelSays(m.page, Lang.t("fand zu", "found nothing for")))
+        }
+    }
 }

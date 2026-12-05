@@ -54,7 +54,7 @@ ModePage {
     readonly property int nameChars: 18
 
     readonly property string act: window ? window.arg("--act", "") : ""
-    readonly property var songs: app ? JSON.parse(app.catalog) : []
+    readonly property var songs: app && load.phase === "ok" ? JSON.parse(app.catalog) : []
 
     // The tree: nodes never leave the array, a cut marks them `dead`.
     //   {song, parent, kids: [index], heading, dist, depth, grown, dead}
@@ -374,7 +374,7 @@ ModePage {
         } catch (e) {
             cutIds = []
         }
-        app.loadCatalog(catalogCount)
+        load.request = app.loadCatalog(catalogCount)
         begin()
         stage.forceActiveFocus()
     }
@@ -621,25 +621,16 @@ ModePage {
         }
     }
 
-    ColumnLayout {
-        anchors.centerIn: parent
-        visible: !page.started
-        spacing: Kirigami.Units.largeSpacing
-
-        KanteBusyIndicator {
-            Layout.alignment: Qt.AlignHCenter
-            running: page.app.busy !== ""
-        }
-        KanteEmptyState {
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 20
-            title: page.app.busy !== "" ? page.t("Der Baum wird gepflanzt", "Planting the tree")
-                : page.t("Kein Baum", "No tree")
-            text: page.app.busy !== "" ? ""
-                : page.app.failed !== "" ? page.app.trouble
-                : !page.app.muse
-                    ? page.t("AudioMuse-AI fehlt: ohne Analyse kennt klang weder Stimmung noch Tempo und kann keine ähnlichen Lieder wachsen lassen.",
-                             "AudioMuse-AI is missing: without analysis klang knows neither mood nor tempo and cannot grow similar songs.")
-                    : page.t("Zu wenige analysierte Lieder im Katalog.", "Too few analysed songs in the catalog.")
-        }
+    LoadState {
+        id: load
+        app: page.app
+        z: 1
+        needsMuse: true
+        blank: !page.started
+        loadingTitle: page.t("Der Baum wird gepflanzt", "Planting the tree")
+        emptyTitle: page.t("Kein Baum", "No tree")
+        emptyText: page.t("Zu wenige analysierte Lieder im Katalog.", "Too few analysed songs in the catalog.")
+        museText: page.t("AudioMuse-AI fehlt: ohne Analyse kennt klang weder Stimmung noch Tempo und kann keine ähnlichen Lieder wachsen lassen.",
+                         "AudioMuse-AI is missing: without analysis klang knows neither mood nor tempo and cannot grow similar songs.")
     }
 }

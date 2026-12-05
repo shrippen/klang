@@ -84,15 +84,13 @@ ModePage {
     ]
 
     readonly property string act: window ? window.arg("--act", "") : ""
-    readonly property var songs: app ? JSON.parse(app.catalog) : []
+    readonly property var songs: app && catalogLoad.phase === "ok" ? JSON.parse(app.catalog) : []
     readonly property bool headphones: settings.dsp ? settings.dsp.hearing === "headphones" : false
 
-    // loading: "catalog" | "describe" | "". The route: the songs in flying order, the first
+    // The route: the songs in flying order, the first
     // where the ship starts. `leg` is the position along it (in rings), `speedNow` the rings
     // per second now. `note` says why there is no route.
-    property string waitFor: ""
-    property bool seen: false
-    property bool catalogFailed: false
+    readonly property bool loading: catalogLoad.running || describeLoad.running
     property string word: ""
     property string note: ""
     property var stops: []
@@ -185,16 +183,14 @@ ModePage {
         flying = false
         word = clean
         note = ""
-        waitFor = "describe"
-        seen = false
-        app.describe(clean, describeCount)
+        describeLoad.request = app.describe(clean, describeCount)
     }
 
     // The first described song that the catalog knows (a path needs its sound) and that is
     // not the start.
-    function arrive() {
+    function arrive(outcome) {
         var begin = startSong()
-        var found = app.failed === "describe" ? [] : JSON.parse(app.described)
+        var found = outcome === "failed" ? [] : JSON.parse(app.described)
         var dest = found.map(function (s) { return byId(s.id) })
             .find(function (s) { return s && s.id !== begin.id })
         var route = dest ? plan(begin, dest) : []
@@ -206,7 +202,7 @@ ModePage {
         leg = 0
         launched = false
         note = route.length > 1 ? ""
-            : app.failed === "describe" ? t("Die Suche ließ sich nicht ausführen; oben steht, warum.", "The search could not be run; the reason is at the top.")
+            : outcome === "failed" ? t("Die Suche ließ sich nicht ausführen; oben steht, warum.", "The search could not be run; the reason is at the top.")
             : found.length === 0 ? t("AudioMuse fand zu „" + word + "“ nichts.", "AudioMuse found nothing for “" + word + "”.")
             : dest ? t("Zwischen Start und Ziel zu „" + word + "“ ließ sich kein Weg legen.",
                        "No path could be laid between the start and the destination for “" + word + "”.")
@@ -216,17 +212,6 @@ ModePage {
             leg = actLeg
             go()
         }
-    }
-
-    function loaded(what) {
-        if (what === "catalog") {
-            catalogFailed = app.failed === what
-            if (songs.length > 0) {
-                pickWord(words[1].q)
-            }
-            return
-        }
-        arrive()
     }
 
     function go() {
@@ -291,30 +276,30 @@ ModePage {
         }
     }
 
-    Component.onCompleted: {
-        waitFor = "catalog"
-        app.loadCatalog(catalogCount)
+    Component.onCompleted: catalogLoad.request = app.loadCatalog(catalogCount)
+
+    // The catalog and a search are loads of their own.
+    LoadState {
+        id: catalogLoad
+        app: page.app
+        z: 1
+        blank: page.songs.length === 0
+        failedTitle: page.t("Katalog nicht geladen", "Catalog not loaded")
+        emptyTitle: page.t("Keine analysierten Stücke", "No analysed songs")
+        emptyText: page.t("Der Warpsprung braucht AudioMuse-AI: es sucht das Ziel nach einem Wort und kennt Klang und Tempo der Stücke dazwischen. Ohne analysierte Stücke gibt es keine Ringe.",
+                          "The warp jump needs AudioMuse-AI: it finds the destination from a word and knows the sound and tempo of the songs between. Without analysed songs there are no rings.")
+        onFinished: function () {
+            if (page.songs.length > 0) {
+                page.pickWord(page.words[1].q)
+            }
+        }
     }
 
-    // The load that was asked for is done when `busy` goes from it back to empty.
-    Connections {
-        target: page.app
-        function onBusyChanged() {
-            if (page.waitFor === "") {
-                return
-            }
-            if (page.app.busy === page.waitFor) {
-                page.seen = true
-                return
-            }
-            if (page.app.busy !== "" || !page.seen) {
-                return
-            }
-            var what = page.waitFor
-            page.seen = false
-            page.waitFor = ""
-            page.loaded(what)
-        }
+    LoadState {
+        id: describeLoad
+        app: page.app
+        display: false
+        onFinished: function (kind, outcome) { page.arrive(outcome) }
     }
 
     Timer {
@@ -539,7 +524,7 @@ ModePage {
                         text: page.t(modelData.de, modelData.en)
                         choice: true
                         checked: page.word === modelData.q
-                        enabled: page.waitFor === ""
+                        enabled: !page.loading
                         onClicked: page.pickWord(modelData.q)
                     }
                 }
@@ -547,13 +532,13 @@ ModePage {
             KanteTextField {
                 Layout.preferredWidth: KanteStyle.unit(160)
                 placeholderText: page.t("Eigenes Wort, englisch", "Own word, in English")
-                enabled: page.waitFor === ""
+                enabled: !page.loading
                 onAccepted: page.pickWord(text)
             }
             KanteButton {
                 emphasis: KanteButton.Emphasis.Primary
                 raised: true
-                busy: page.waitFor !== ""
+                busy: page.loading
                 enabled: page.stops.length > 1
                 text: page.flying ? page.t("Anhalten", "Stop")
                     : page.arrived ? page.t("Nochmal", "Again")
@@ -572,29 +557,6 @@ ModePage {
             color: KanteStyle.mutedTextColor
             font: KanteStyle.smallFont
             wrapMode: Text.WordWrap
-        }
-    }
-
-    ColumnLayout {
-        anchors.centerIn: parent
-        width: Math.min(parent.width - KanteStyle.unit(32), KanteStyle.unit(420))
-        visible: page.songs.length === 0
-        spacing: KanteStyle.unit(12)
-
-        KanteBusyIndicator {
-            Layout.alignment: Qt.AlignHCenter
-            running: page.app.busy !== ""
-            visible: running
-        }
-        KanteEmptyState {
-            Layout.fillWidth: true
-            visible: page.app.busy === ""
-            title: page.catalogFailed ? page.t("Katalog nicht geladen", "Catalog not loaded")
-                : page.t("Keine analysierten Stücke", "No analysed songs")
-            text: page.catalogFailed
-                ? page.t("Der Katalog ließ sich nicht laden; oben steht, warum.", "The catalog could not be loaded; the reason is at the top.")
-                : page.t("Der Warpsprung braucht AudioMuse-AI: es sucht das Ziel nach einem Wort und kennt Klang und Tempo der Stücke dazwischen. Ohne analysierte Stücke gibt es keine Ringe.",
-                         "The warp jump needs AudioMuse-AI: it finds the destination from a word and knows the sound and tempo of the songs between. Without analysed songs there are no rings.")
         }
     }
 }

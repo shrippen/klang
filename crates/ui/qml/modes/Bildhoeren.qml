@@ -50,7 +50,7 @@ ModePage {
     readonly property var imageFilter: ["Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)"]
 
     readonly property string act: window ? window.arg("--act", "") : ""
-    readonly property var songs: app ? JSON.parse(app.catalog) : []
+    readonly property var songs: app && load.phase === "ok" ? JSON.parse(app.catalog) : []
 
     // The main colours of the picture shown ([{r, g, b}]) and what each found ({song, v, e}).
     property var colours: []
@@ -215,7 +215,7 @@ ModePage {
     onColoursChanged: match()
     onSongsChanged: match()
     Component.onCompleted: {
-        app.loadCatalog(catalogSize)
+        load.request = app.loadCatalog(catalogSize)
         stage.forceActiveFocus()
     }
 
@@ -374,25 +374,17 @@ ModePage {
         }
     }
 
-    ColumnLayout {
-        anchors.centerIn: parent
-        visible: page.songs.length === 0
-        spacing: Kirigami.Units.largeSpacing
-
-        KanteBusyIndicator {
-            Layout.alignment: Qt.AlignHCenter
-            running: page.app.busy !== ""
-        }
-        KanteEmptyState {
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 20
-            title: page.app.busy !== "" ? page.t("Lade die Sammlung", "Loading the library")
-                : page.t("Keine Lieder für die Farben", "No songs for the colours")
-            text: page.app.busy !== "" ? ""
-                : !page.app.muse
-                    ? page.t("AudioMuse-AI fehlt: ohne Energie und Stimmung der Stücke finden die Farben kein Lied.",
-                             "AudioMuse-AI is missing: without the songs' energy and valence the colours find no song.")
-                    : page.t("Die Sammlung ist noch leer oder nicht analysiert.", "The library is empty or not analysed yet.")
-        }
+    LoadState {
+        id: load
+        app: page.app
+        z: 1
+        needsMuse: true
+        blank: page.songs.length === 0
+        loadingTitle: page.t("Lade die Sammlung", "Loading the library")
+        emptyTitle: page.t("Keine Lieder für die Farben", "No songs for the colours")
+        emptyText: page.t("Die Sammlung ist noch leer oder nicht analysiert.", "The library is empty or not analysed yet.")
+        museText: page.t("AudioMuse-AI fehlt: ohne Energie und Stimmung der Stücke finden die Farben kein Lied.",
+                         "AudioMuse-AI is missing: without the songs' energy and valence the colours find no song.")
     }
 
     // One colour: its patch, the song it found and the mood point; lit while that song plays.

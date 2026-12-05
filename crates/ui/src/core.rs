@@ -68,9 +68,6 @@ pub(crate) enum Update {
     Shelf(String),
     History(String),
     Described(String),
-    Busy(String),
-    /// The load that went wrong ("history", "album", …); empty when a new one starts.
-    Failed(String),
     Trouble(String),
     /// How each server answered: see `views::checks`.
     Connection(String),
@@ -122,8 +119,6 @@ pub(crate) struct Core {
     pending: Vec<Update>,
     /// Ids of loads, and those asked for before the player opened.
     book: Book,
-    /// The load running now, named as in `Busy`.
-    loading: String,
     last_status: Instant,
 }
 
@@ -158,7 +153,6 @@ impl Core {
             loads: channel(),
             pending,
             book: Book::default(),
-            loading: String::new(),
             last_status: Instant::now(),
         }
     }
@@ -209,7 +203,7 @@ impl Core {
                     why.to_string()
                 }
             };
-            updates.extend(self.give_up(&why));
+            updates.extend(self.book.give_up(&why));
             return updates;
         }
         let mut settings = self.settings.clone();
@@ -239,7 +233,7 @@ impl Core {
                 let why = why.to_string();
                 self.pending
                     .push(Update::Trouble(format!("{NO_PLAYER}: {why}")));
-                let gave_up = self.give_up(&format!("{NO_PLAYER}: {why}"));
+                let gave_up = self.book.give_up(&format!("{NO_PLAYER}: {why}"));
                 self.pending.extend(gave_up);
                 return Err(why);
             }
@@ -334,21 +328,10 @@ impl Core {
             | Loaded::Shelf(Err(why))
             | Loaded::History(Err(why))
             | Loaded::Described(Err(why)) => {
-                let failed = Update::Failed(self.loading.clone());
-                let report = Report::update(ticket, outcome);
-                return vec![
-                    Update::Trouble(why),
-                    failed,
-                    report,
-                    Update::Busy(String::new()),
-                ];
+                return vec![Update::Trouble(why), Report::update(ticket, outcome)];
             }
         };
-        vec![
-            update,
-            Report::update(ticket, outcome),
-            Update::Busy(String::new()),
-        ]
+        vec![update, Report::update(ticket, outcome)]
     }
 
     fn remember<'a>(&mut self, songs: impl Iterator<Item = &'a Song>) {
@@ -360,10 +343,6 @@ impl Core {
     /// Runs `load` in the background; its result arrives in `poll`; waits for the player.
     /// Returns the id its report carries.
     fn spawn(&mut self, kind: Kind, load: impl FnOnce(Library) -> Loaded + Send + 'static) -> i32 {
-        let what = kind.name().to_string();
-        self.loading = what.clone();
-        self.pending.push(Update::Failed(String::new()));
-        self.pending.push(Update::Busy(what));
         let ticket = self.book.ticket(kind);
         for replaced in self.book.wait(ticket, Box::new(load)) {
             self.pending
@@ -372,23 +351,10 @@ impl Core {
         if let Some(why) = self.book.no_player() {
             let failed = Outcome::Failed(why.to_string());
             self.pending.push(Report::update(ticket, failed));
-            self.pending.push(Update::Failed(kind.name().to_string()));
-            self.pending.push(Update::Busy(String::new()));
             return ticket.id;
         }
         self.run_waiting();
         ticket.id
-    }
-
-    /// No player will open: the waiting loads fail, and `busy` and `failed` say so for the
-    /// modes that still read them.
-    fn give_up(&mut self, why: &str) -> Vec<Update> {
-        let mut updates = self.book.give_up(why);
-        if !updates.is_empty() {
-            updates.push(Update::Failed(self.loading.clone()));
-            updates.push(Update::Busy(String::new()));
-        }
-        updates
     }
 
     /// Starts the waiting loads once a player is open.

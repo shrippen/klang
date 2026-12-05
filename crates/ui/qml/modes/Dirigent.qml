@@ -68,7 +68,7 @@ ModePage {
     readonly property int msPerMinute: 60000
 
     readonly property string act: window ? window.arg("--act", "") : ""
-    readonly property var songs: app ? JSON.parse(app.catalog) : []
+    readonly property var songs: app && load.phase === "ok" ? JSON.parse(app.catalog) : []
     readonly property bool headphones: settings.dsp ? settings.dsp.hearing === "headphones" : false
 
     // The seats: [{song, x, y (m), angle (rad), start (s)}], their levels, the chosen seat.
@@ -212,7 +212,7 @@ ModePage {
 
     onSongsChanged: begin()
     Component.onCompleted: {
-        app.loadCatalog(300)
+        load.request = app.loadCatalog(300)
         begin()
         room.forceActiveFocus()
     }
@@ -543,26 +543,17 @@ ModePage {
         }
     }
 
-    ColumnLayout {
-        anchors.centerIn: parent
-        visible: page.seats.length === 0
-        spacing: Kirigami.Units.largeSpacing
-
-        KanteBusyIndicator {
-            Layout.alignment: Qt.AlignHCenter
-            running: page.app.busy !== ""
-        }
-        KanteEmptyState {
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 20
-            title: page.app.busy !== "" ? page.t("Lade die Sammlung", "Loading the library")
-                : page.app.failed !== "" ? page.t("Laden fehlgeschlagen", "Loading failed")
-                : page.t("Kein Orchester", "No orchestra")
-            text: page.app.busy !== "" ? ""
-                : page.app.failed !== "" ? page.app.trouble
-                : !page.app.muse
-                    ? page.t("AudioMuse-AI fehlt: ohne Analyse kennt klang kein Tempo.",
-                             "AudioMuse-AI is missing: without analysis klang knows no tempo.")
-                    : page.t("Die Sammlung ist noch leer oder nicht analysiert.", "The library is empty or not analysed yet.")
-        }
+    LoadState {
+        id: load
+        app: page.app
+        z: 1
+        needsMuse: true
+        blank: page.seats.length === 0
+        loadingTitle: page.t("Lade die Sammlung", "Loading the library")
+        failedTitle: page.t("Laden fehlgeschlagen", "Loading failed")
+        emptyTitle: page.t("Kein Orchester", "No orchestra")
+        emptyText: page.t("Die Sammlung ist noch leer oder nicht analysiert.", "The library is empty or not analysed yet.")
+        museText: page.t("AudioMuse-AI fehlt: ohne Analyse kennt klang kein Tempo.",
+                         "AudioMuse-AI is missing: without analysis klang knows no tempo.")
     }
 }
