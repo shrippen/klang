@@ -80,6 +80,7 @@ and one engine.
 | A new shader | `crates/ui/qml/shaders/<mode>-<what>.frag`; the build compiles the folder. |
 | A new Kante component | The Kante repo, then `tools/sync-kante.sh`. What only one mode needs stays in `qml/modes`. |
 | A test of playback behaviour | What the player decides: a test of its core (inputs in, effects out). What is heard: an offline engine test (render frames, check samples). The whole path: `crates/player/tests/scenes.rs` on the demo library. |
+| A test of a shell piece (QML) | `crates/ui/qml/tests/tst_<piece>.qml` against a fake `app`; run with `tools/qml-test.sh`. |
 | A new CLI command | `crates/klang/src/main.rs`, through `klang-player` only. |
 
 ## Known deviations
