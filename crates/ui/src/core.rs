@@ -480,14 +480,20 @@ impl Core {
         &self,
         valence: f32,
         energy: f32,
+        bpm: f32,
         count: usize,
         skip: &[String],
     ) -> String {
-        let ids: Vec<&String> = catalog::nearest_many(&self.sounds, valence, energy, count, skip)
-            .into_iter()
-            .map(|sound| &sound.song.id)
-            .collect();
-        serde_json::to_string(&ids).unwrap_or_default()
+        let tempo = match bpm > 0.0 {
+            true => catalog::Tempo::Near(bpm),
+            false => catalog::Tempo::Ignored,
+        };
+        let found: Vec<Value> =
+            catalog::nearest_many(&self.sounds, valence, energy, tempo, count, skip)
+                .into_iter()
+                .map(|(sound, dist)| json!({"id": sound.song.id, "dist": dist}))
+                .collect();
+        json!(found).to_string()
     }
 
     pub(crate) fn by_tempo(&self, bpm: f32, skip: &[String]) -> String {

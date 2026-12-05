@@ -111,7 +111,7 @@ ModePage {
         }
         var byId = {}
         list.forEach(function (s) { byId[s.id] = s })
-        var ids = JSON.parse(app.nearestMany(anchor.valence, anchor.energy, lineupSize, "[]"))
+        var ids = JSON.parse(app.nearestMany(anchor.valence, anchor.energy, 0, lineupSize, "[]")).map(function (f) { return f.id })
         // Only songs this page knows: the player's catalog may hold more than `list`.
         var chosen = ids.filter(function (id) { return byId[id] }).map(function (id) { return byId[id] })
         return chosen.map(function (c, k) {

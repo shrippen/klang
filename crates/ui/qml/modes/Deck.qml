@@ -47,7 +47,6 @@ ModePage {
     readonly property int maxLines: 400
     readonly property real fadeS: 1.5
     readonly property real volumeStep: 0.1
-    readonly property real tempoSpan: 120
     readonly property int scriptMs: 400
     readonly property int sparkCount: 24
     readonly property string sparkGlyphs: " ▁▂▃▄▅▆▇█"
@@ -255,17 +254,10 @@ ModePage {
                  "That song is not analysed in the catalog: no neighbours.")
             return
         }
-        var near = songs.filter(function (s) { return s.id !== now.id })
-        near.sort(function (a, b) { return gap(a, now) - gap(b, now) })
+        var found = JSON.parse(app.nearestMany(now.valence, now.energy, now.bpm || 0, likeCount, JSON.stringify([now.id])))
+        var near = found.filter(function (f) { return known[f.id] }).map(function (f) { return known[f.id] })
         say("call", "catalog.neighbours(\"" + now.title + "\", " + likeCount + ")")
-        show(near.slice(0, likeCount))
-    }
-
-    function gap(a, b) {
-        var dv = a.valence - b.valence
-        var de = a.energy - b.energy
-        var dt = (a.bpm - b.bpm) / tempoSpan
-        return dv * dv + de * de + dt * dt
+        show(near)
     }
 
     function cmdPath(words) {

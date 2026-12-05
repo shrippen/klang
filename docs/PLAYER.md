@@ -49,7 +49,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 | `loadHistory()` | `history`: hours per year and album, from klang's own listening log. |
 | `describe(text, n)` | `described`: songs matching a sentence (AudioMuse CLAP). |
 | `nearest(valence, energy, skipJson)` | id of the catalog song nearest a mood point. |
-| `nearestMany(valence, energy, count, skipJson)` | JSON array of the `count` nearest ids, nearest first. |
+| `nearestMany(valence, energy, bpm, count, skipJson)` | JSON array of `{id, dist}` for the `count` nearest songs, nearest first. `bpm` 0 judges by mood and energy only; above 0 tempo counts too: a song's gap is the octaves it lies from `bpm` (half and double time match, 0 to 0.5), joined to the mood distance like a third axis of weight 1 (`catalog::Tempo`). A song with unknown tempo has no gap. |
 | `byTempo(bpm, skipJson)` | id nearest in tempo (half/double time count). |
 | `bridgePath(from, to, steps)` | ids of stepping stones between two songs by sound. |
 | `fillPlan(seconds, arcJson)` | JSON `[{id, at, len, cut}]`: catalog songs whose lengths add up to `seconds`, laid along an energy arc (`arcJson`: wanted energies 0..1, evenly spaced over the span, interpolated). Each song once, nearest the arc first (mood near the middle breaks ties); a song that fits the time left wins, only if none does the last is `cut` to the time. Songs under 60 s or of unknown length are no candidates; under 45 s left, the plan ends. Fewer songs than time: it ends early. Plays nothing: hand the ids to `playList(ids, fade, "stop")`, and call `stop()` at `seconds` when the last is `cut`. Needs a loaded catalog. |

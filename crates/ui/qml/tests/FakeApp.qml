@@ -76,7 +76,9 @@ QtObject {
 
     function nearest(valence, energy, skip) { return unskipped(skip)[0] || "" }
     function byTempo(bpm, skip) { return unskipped(skip)[0] || "" }
-    function nearestMany(valence, energy, n, skip) { return JSON.stringify(unskipped(skip).slice(0, n)) }
+    function nearestMany(valence, energy, bpm, n, skip) {
+        return JSON.stringify(unskipped(skip).slice(0, n).map(function (id, k) { return { id: id, dist: k / 10 } }))
+    }
 
     // The catalog in order, each song once, the last cut to `seconds`: the player's real
     // picking is tested in Rust.
