@@ -1,0 +1,114 @@
+import QtQuick
+import QtTest
+import "../lang.js" as Lang
+
+// The modes that ask AudioMuse-AI or load a catalog on request (Haiku, Deck, Ouija): each
+// follows only its own load, says why one failed, and reads a catalog only from its own load.
+Item {
+    id: root
+    width: 900
+    height: 700
+
+    readonly property string why: "server away"
+
+    function song(id) {
+        return { id: id, title: "Title " + id, artist: "X", energy: 0.5, valence: 0.5, tempo: 100 }
+    }
+
+    function songs(prefix, n) {
+        var out = []
+        for (var i = 0; i < n; i++) {
+            out.push(song(prefix + i))
+        }
+        return JSON.stringify(out)
+    }
+
+    ModeCase {
+        name: "Haiku"
+        host: root
+
+        // The old fault: the text came from `trouble`, which a later message overwrites.
+        function test_failed_search_says_its_own_reason() {
+            var m = open("Haiku", { laterTrouble: "unrelated" })
+            m.page.ask()
+            compare(m.app.count("describe"), 1)
+            m.app.end("describe", "failed", root.why)
+            verify(says(m.page, Lang.t("fehlgeschlagen: ", "failed: ") + root.why))
+        }
+
+        function test_answer_is_read_after_ok() {
+            var m = open("Haiku")
+            m.page.ask()
+            m.app.described = root.songs("h", 2)
+            m.app.end("describe", "ok", "")
+            compare(m.page.found.length, 2)
+        }
+    }
+
+    ModeCase {
+        name: "Ouija"
+        host: root
+
+        // The old fault: after "Verabschieden" the player's `busy` still said "describe" and
+        // blocked the next question until it ended.
+        function test_question_after_farewell_is_asked() {
+            var m = open("Ouija")
+            m.page.word = "RAIN"
+            m.page.ask("")
+            compare(m.app.count("describe"), 1)
+            m.page.farewell()
+            m.page.word = "SUN"
+            m.page.ask("")
+            compare(m.app.count("describe"), 2)
+        }
+
+        // The dropped question's answer, arriving late, is not played.
+        function test_answer_of_a_dropped_question_is_ignored() {
+            var m = open("Ouija")
+            m.page.word = "RAIN"
+            m.page.ask("")
+            var first = m.app.pending.describe
+            m.page.farewell()
+            m.app.described = root.songs("o", 2)
+            m.app.loaded(first, "describe", "ok", "")
+            compare(m.page.answers.length, 0)
+        }
+    }
+
+    ModeCase {
+        name: "Deck"
+        host: root
+
+        // The old fault: the catalog's end also ended a search that was out, and the stale
+        // `described` of another mode was shown as its answer.
+        function test_catalog_end_does_not_end_a_search() {
+            var m = open("Deck", { described: root.songs("stale", 1) })
+            m.page.run("search rain")
+            compare(m.app.count("describe"), 1)
+            m.app.catalog = root.songs("c", 3)
+            m.app.end("catalog", "ok", "")
+            verify(m.page.known.stale === undefined)
+            m.app.described = root.songs("found", 1)
+            m.app.end("describe", "ok", "")
+            verify(m.page.known.found0 !== undefined)
+        }
+
+        // The old fault: `songs` bound to `catalog`, so while its own load ran (and after it
+        // failed) the terminal listed the catalog another mode had loaded.
+        function test_songs_are_not_the_old_catalog() {
+            var m = open("Deck", { catalog: root.songs("old", 3) })
+            compare(m.page.songs.length, 0)
+            m.page.run("ls")
+            compare(m.page.known.old0, undefined)
+            m.app.end("catalog", "failed", root.why)
+            compare(m.page.songs.length, 0)
+        }
+
+        function test_songs_are_the_catalog_after_ok() {
+            var m = open("Deck")
+            m.app.catalog = root.songs("c", 3)
+            m.app.end("catalog", "ok", "")
+            compare(m.page.songs.length, 3)
+        }
+    }
+}

@@ -1,0 +1,137 @@
+import QtQuick
+import QtTest
+import "../lang.js" as Lang
+
+// The modes that load a shelf (and a catalog beside it): each must read what its own load
+// brought, never what another mode's load left in `shelf` or `catalog`, and must say why
+// when its load failed. The fake app stands in for KlangApp; the modes are the real files.
+Item {
+    id: root
+    width: 900
+    height: 700
+
+    readonly property int albumCount: 12
+    readonly property string why: "server away"
+
+    function song(id) { return { id: id, title: id, artist: "X", plays: 1, energy: 0.5 } }
+
+    function album(id, songs) {
+        return { id: id, name: id, artist: "X", plays: 3, lastPlayed: "2026-11-01", songs: songs }
+    }
+
+    // `n` albums of two songs: "a0s0", "a0s1", …
+    function shelf(n) {
+        var out = []
+        for (var i = 0; i < n; i++) {
+            out.push(album("a" + i, [song("a" + i + "s0"), song("a" + i + "s1")]))
+        }
+        return JSON.stringify(out)
+    }
+
+    ModeCase {
+        name: "Garten"
+        host: root
+
+        // The old fault: a failed load ended the wait all the same and the mode read the
+        // albums another mode had loaded last.
+        function test_failed_load_does_not_read_old_shelf() {
+            var m = open("Garten", { shelf: root.shelf(3) })
+            m.app.end("shelf", "failed", root.why)
+            compare(m.page.albums.length, 0)
+            verify(says(m.page, root.why))
+        }
+
+        function test_ok_load_reads_its_shelf() {
+            var m = open("Garten")
+            m.app.shelf = root.shelf(3)
+            m.app.end("shelf", "ok", "")
+            compare(m.page.albums.length, 3)
+        }
+    }
+
+    ModeCase {
+        name: "DieEine"
+        host: root
+
+        function test_failed_load_does_not_read_old_shelf() {
+            var m = open("DieEine", { shelf: root.shelf(3) })
+            m.app.end("shelf", "failed", root.why)
+            compare(m.page.albums.length, 0)
+            verify(says(m.page, root.why))
+        }
+
+        function test_ok_load_reads_its_shelf() {
+            var m = open("DieEine")
+            m.app.shelf = root.shelf(3)
+            m.app.end("shelf", "ok", "")
+            compare(m.page.albums.length, 3)
+        }
+    }
+
+    ModeCase {
+        name: "Atemzug"
+        host: root
+
+        // The old fault: a failed catalog load ended the wait and the mode picked the calmest
+        // song of the catalog another mode had left.
+        function test_failed_catalog_is_not_read() {
+            var m = open("Atemzug", { catalog: JSON.stringify([root.song("old")]) })
+            compare(m.app.count("catalog"), 1)
+            m.app.end("catalog", "failed", root.why)
+            compare(m.page.calm, null)
+            compare(m.app.count("shelf"), 1)
+            m.app.shelf = root.shelf(2)
+            m.app.end("shelf", "ok", "")
+            compare(m.page.calm.id, "a0s0")
+        }
+
+        // A player that never opens: both loads fail with the reason, the page says it.
+        function test_player_never_opens_says_why() {
+            var m = open("Atemzug", { ready: false, muse: false, opens: false })
+            compare(m.app.count("catalog"), 1)
+            m.app.end("catalog", "failed", root.why)
+            m.app.end("shelf", "failed", root.why)
+            verify(says(m.page, root.why))
+        }
+
+        // An ok shelf of albums without songs leaves nothing to breathe with: say so.
+        function test_shelf_of_empty_albums_shows_empty_state() {
+            var m = open("Atemzug", { muse: false })
+            compare(m.app.count("shelf"), 1)
+            m.app.shelf = JSON.stringify([root.album("e0", []), root.album("e1", [])])
+            m.app.end("shelf", "ok", "")
+            compare(m.page.calm, null)
+            verify(says(m.page, Lang.t("Kein Stück zum Atmen", "No song to breathe with")))
+        }
+    }
+
+    ModeCase {
+        name: "Treppenhaus"
+        host: root
+
+        // The old fault: with no player the page stayed on "loading" for good.
+        function test_player_never_opens_says_why() {
+            var m = open("Treppenhaus", { ready: false, opens: false })
+            m.app.end("shelf", "failed", root.why)
+            verify(says(m.page, root.why))
+            verify(!says(m.page, Lang.t("Lade das Haus", "Loading the house")))
+        }
+
+        // No energy known (sounds failed): the shelf's order, not the old catalog's energies.
+        function test_failed_sounds_do_not_read_old_catalog() {
+            var old = []
+            for (var i = 0; i < root.albumCount; i++) {
+                old.push({ id: "a" + i + "s0", energy: 1 - i / root.albumCount })
+                old.push({ id: "a" + i + "s1", energy: 1 - i / root.albumCount })
+            }
+            var m = open("Treppenhaus", { catalog: JSON.stringify(old) })
+            m.app.shelf = root.shelf(root.albumCount)
+            m.app.end("shelf", "ok", "")
+            compare(m.app.count("catalog"), 1)
+            m.app.end("catalog", "failed", root.why)
+            verify(m.page.flats.length > 0)
+            verify(!m.page.ordered)
+            compare(m.page.flats[0].album.id, "a0")
+        }
+    }
+}
