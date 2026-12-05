@@ -342,17 +342,31 @@ ModePage {
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.CrossCursor
+                    // The press is held back: a click without a drag keeps the old stroke.
+                    property var downAt: null
+
                     onPressed: function (m) {
-                        page.wipe()
                         paper.forceActiveFocus()
-                        page.addPoint(m.x, m.y)
+                        downAt = Qt.point(m.x, m.y)
                     }
                     onPositionChanged: function (m) {
-                        if (pressed) {
-                            page.addPoint(m.x, m.y)
+                        if (!pressed) {
+                            return
                         }
+                        if (downAt) {
+                            page.wipe()
+                            page.addPoint(downAt.x, downAt.y)
+                            downAt = null
+                        }
+                        page.addPoint(m.x, m.y)
                     }
-                    onReleased: page.sample()
+                    onReleased: {
+                        if (downAt) {
+                            downAt = null
+                            return
+                        }
+                        page.sample()
+                    }
                 }
             }
         }

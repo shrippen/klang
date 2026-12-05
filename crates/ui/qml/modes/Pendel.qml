@@ -36,6 +36,8 @@ ModePage {
     // Pendulum i swings (swingsBase + i) times in `waveS` seconds.
     readonly property int swingsBase: 24
     readonly property real waveS: 60
+    // The first seconds of each wave count as in step.
+    readonly property real inStepS: 1
     // The picture's largest amplitude (rad); narrow windows swing less.
     readonly property real amplitude: 0.55
     // The sound: level when open, how soft the gate ramps (sin p), where it sits (m).
@@ -78,7 +80,7 @@ ModePage {
     property real tempo: 0
 
     // The seconds until all pendulums are in step again.
-    readonly property int backIn: swinging ? Math.max(0, Math.ceil(waveS - el % waveS)) : 0
+    readonly property int backIn: !swinging || el % waveS < inStepS ? 0 : Math.ceil(waveS - el % waveS)
 
     function freq(i) { return (swingsBase + i) / waveS }
     function phase(i, at) { return 2 * Math.PI * freq(i) * at }
@@ -192,7 +194,8 @@ ModePage {
         if (!swinging || page.paused) {
             return
         }
-        app.scene(JSON.stringify(parts(el + leadS, false)), glideS)
+        // The real time: `el` is up to a tick behind.
+        app.scene(JSON.stringify(parts((Date.now() - beganMs) / 1000 + leadS, false)), glideS)
     }
 
     function keyed(event) {

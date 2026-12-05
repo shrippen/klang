@@ -211,7 +211,7 @@ ModePage {
 
     Timer {
         interval: page.sendMs
-        running: page.answers.length > 0 && !page.paused
+        running: page.answers.length > 0 && !page.paused && page.closeness < 1
         repeat: true
         onTriggered: {
             page.playedS += page.sendMs / 1000
@@ -248,6 +248,9 @@ ModePage {
             // planchette has reached it; once it leaves, the mark goes.
             property int typed: -1
             property bool arrived: false
+            // A goal on another letter ends the mark; a jitter within the letter does not.
+            onGxChanged: dropMark()
+            onGyChanged: dropMark()
             // Starts below the letters, in the middle of the board, once it has a size.
             onHeightChanged: {
                 if (placed || height <= 0) {
@@ -307,12 +310,18 @@ ModePage {
                 return true
             }
 
-            // The letter the planchette is within reach of, or -1.
-            function nearest() {
+            function dropMark() {
+                if (typed >= 0 && nearest(gx, gy) !== typed) {
+                    typed = -1
+                }
+            }
+
+            // The letter within reach of the point, or -1.
+            function nearest(x, y) {
                 var best = -1
                 var bestD = 1e9
                 for (var i = 0; i < page.alphabet.length; i++) {
-                    var d = Math.hypot(page.letterX(i, width) - px, page.letterY(i, height) - py)
+                    var d = Math.hypot(page.letterX(i, width) - x, page.letterY(i, height) - y)
                     if (d < bestD) {
                         bestD = d
                         best = i
@@ -352,7 +361,7 @@ ModePage {
                     var k = Math.min(1, frameTime * page.followRate)
                     board.px += (board.gx - board.px) * k
                     board.py += (board.gy - board.py) * k
-                    board.rest(board.nearest(), frameTime)
+                    board.rest(board.nearest(board.px, board.py), frameTime)
                 }
             }
 
@@ -459,7 +468,10 @@ ModePage {
                     required property var modelData
                     text: page.t(modelData.de, modelData.en)
                     enabled: page.hasMuse && page.idle
-                    onClicked: page.callWord(modelData)
+                    onClicked: {
+                        page.callWord(modelData)
+                        board.forceActiveFocus()
+                    }
                 }
             }
             KanteButton {

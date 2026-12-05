@@ -51,6 +51,8 @@ ModePage {
     // The first star fades in over this; the next star is called this far before the cue.
     readonly property real openFadeS: 1
     readonly property real leadS: 0.4
+    // A status this close to 0 s is the new run's start; later is the old song's tail.
+    readonly property real startNearS: 3
     // A song of unknown length is left after this many seconds.
     readonly property real unknownLenS: 60
     // Mood hue: sad is blue, bright is amber.
@@ -246,8 +248,9 @@ ModePage {
             }
             return
         }
-        // After play(), the old song may still be named: wait for the first star.
-        if (!heard && at !== 0) {
+        // After play(), the old song may still be named, also the first star near its end:
+        // wait for the first star at its start.
+        if (!heard && (at !== 0 || status.position > startNearS)) {
             return
         }
         heard = true
