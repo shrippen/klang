@@ -198,6 +198,8 @@ impl SettingsCell {
             .unwrap_or_default()
     }
 
+    /// Only while no player is open: with one, [`crate::Player::set`] writes the cell and
+    /// applies the change; this alone would leave the running player behind.
     pub fn set(&self, settings: Settings) {
         if let Ok(mut held) = self.0.lock() {
             *held = settings;

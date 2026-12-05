@@ -77,9 +77,11 @@ AudioMuse-AI.
 `Player::start(song, chooser, Start::Cut|Fade(s))`, `choose(chooser)`,
 `scene(Vec<Part>, fade)`, `skip`, `pause`, `resume`, `seek`, `stop`, `set(settings)`;
 `SettingsCell` (the one settings value: the app creates it and hands it to
-`Player::open`/`with_library`/`demo`; `get`, `set`, `Player::set` writes the same cell, so the
-settings page works with or without a player; servers that are not set up or not valid give a
-library whose every ask fails with that reason, the player still opens); `events()` (`Playing`, `Next`, `Mixing`, `Failed`, `Idle`, `Trouble`), `levels()`,
+`Player::open(cell, Muse::Ask|Skip)`/`with_library`/`demo`; `get`, `set` (only while no
+player is open), `Player::set` writes the same cell and applies it, so the settings page works
+with or without a player; `Muse::Skip` leaves AudioMuse-AI out; servers that are not set up or
+not valid give a library whose every ask fails with that reason, the player still opens);
+`events()` (`Playing`, `Next`, `Mixing`, `Failed`, `Idle`, `Trouble`), `levels()`,
 `status()`, `library()`, `devices()`, `connect_haptik(url)`.
 
 A **chooser** decides what follows (`Chooser::next(&Context) -> Option<Song>`): `List`

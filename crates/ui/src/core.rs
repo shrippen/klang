@@ -7,8 +7,9 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use klang_player::{
-    Album, AlbumOrder, Chooser, Ending, Event, KeyStore, Library, LibraryError, List, Part, Place,
-    Player, Position, Radio, Settings, SettingsCell, Shuffle, Song, Sound, Start, Strip, catalog,
+    Album, AlbumOrder, Chooser, Ending, Event, KeyStore, Library, LibraryError, List, Muse, Part,
+    Place, Player, Position, Radio, Settings, SettingsCell, Shuffle, Song, Sound, Start, Strip,
+    catalog,
 };
 use serde_json::{Value, json};
 
@@ -94,13 +95,6 @@ enum Arrived {
     Checked(Checks),
 }
 
-/// Whether the library may use AudioMuse-AI.
-#[derive(Clone, Copy, PartialEq)]
-enum MuseUse {
-    Yes,
-    No,
-}
-
 /// Where the library comes from.
 #[derive(Clone, Copy, PartialEq)]
 enum Origin {
@@ -171,7 +165,7 @@ impl Core {
         self.player = None;
         self.book.hope();
         if self.origin != Origin::Servers {
-            let opened = self.open(MuseUse::Yes);
+            let opened = self.open(Muse::Ask);
             if opened.is_ok() {
                 self.run_waiting();
             }
@@ -201,8 +195,8 @@ impl Core {
     /// Loads run if Navidrome answered, else they fail with the reason.
     fn checked(&mut self, checks: Checks) -> Vec<Update> {
         let muse = match checks.audiomuse {
-            Check::Ok => MuseUse::Yes,
-            _ => MuseUse::No,
+            Check::Ok => Muse::Ask,
+            _ => Muse::Skip,
         };
         let opened = self.open(muse);
         let mut updates = vec![Update::Connection(
@@ -238,9 +232,9 @@ impl Core {
     }
 
     /// Opens the player over the one settings value; the servers are not asked here.
-    fn open(&mut self, muse: MuseUse) -> Result<(), String> {
+    fn open(&mut self, muse: Muse) -> Result<(), String> {
         let player = match self.origin {
-            Origin::Servers => self.open_servers(muse),
+            Origin::Servers => Player::open(self.settings.clone(), muse),
             #[cfg(feature = "demo")]
             Origin::Demo => Player::demo(&self.settings),
         };
@@ -258,17 +252,6 @@ impl Core {
         };
         self.player = Some(player);
         Ok(())
-    }
-
-    /// A library over the servers in the settings, AudioMuse-AI only if `muse` says so.
-    fn open_servers(&self, muse: MuseUse) -> Result<Player, klang_player::Error> {
-        let mut settings = self.settings.get();
-        if muse == MuseUse::No {
-            settings.audiomuse.url.clear();
-        }
-        let cache = klang_player::cache_dir();
-        let library = Library::open(&settings, &cache).map_err(klang_player::Error::Library)?;
-        Player::with_library(self.settings.clone(), library, cache)
     }
 
     /// Connects the haptics to the address in the settings; the answer is the problem, if any.

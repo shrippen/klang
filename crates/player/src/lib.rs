@@ -44,7 +44,9 @@ pub use klang_navidrome::{Album, AlbumOrder, Song};
 pub use library::{Error as LibraryError, Library};
 pub use mixer::Made;
 pub use secrets::KeyStore;
-pub use settings::{AskServer, Loudness, Mix, MixMode, Settings, SettingsCell, cache_dir, path as settings_path};
+pub use settings::{
+    AskServer, Loudness, Mix, MixMode, Settings, SettingsCell, cache_dir, path as settings_path,
+};
 
 // One value per message; a box would only add a step for every reader.
 #[allow(clippy::large_enum_variant)]
@@ -148,6 +150,13 @@ pub(crate) type HaptikSlot = Arc<Mutex<Option<Arc<klang_haptik::Haptik>>>>;
 /// Levels kept for a mode that falls behind, about 1.5 s.
 const LEVELS_KEPT: usize = 64;
 
+/// Whether the library may use AudioMuse-AI.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Muse {
+    Ask,
+    Skip,
+}
+
 pub struct Player {
     commands: Sender<Command>,
     events: Receiver<Event>,
@@ -162,9 +171,15 @@ pub struct Player {
 impl Player {
     /// Opens the servers, the output and the haptics the settings name. Servers that are
     /// not set up or not valid do not stop it: the library then fails every load, saying why.
-    pub fn open(settings: SettingsCell) -> Result<Player, Error> {
+    /// `Muse::Skip` leaves AudioMuse-AI out, e.g. when the server check found it away.
+    pub fn open(settings: SettingsCell, muse: Muse) -> Result<Player, Error> {
         let cache = cache_dir();
-        let library = Library::open(&settings.get(), &cache).map_err(Error::Library)?;
+        let mut wanted = settings.get();
+        if muse == Muse::Skip {
+            wanted.audiomuse.url.clear();
+        }
+
+        let library = Library::open(&wanted, &cache).map_err(Error::Library)?;
         Player::with_library(settings, library, cache)
     }
 
@@ -195,12 +210,10 @@ impl Player {
         // A bad Intiface address leaves the haptics off; `connect_haptik` says why.
         let haptik = match held.haptik.url.is_empty() {
             true => None,
-            false => {
-                klang_haptik::Haptik::start(&held.haptik.url, held.haptik.prefs.clone())
-                    .map_err(|e| log::warn!("haptics: {e}"))
-                    .ok()
-                    .map(Arc::new)
-            }
+            false => klang_haptik::Haptik::start(&held.haptik.url, held.haptik.prefs.clone())
+                .map_err(|e| log::warn!("haptics: {e}"))
+                .ok()
+                .map(Arc::new),
         };
         let haptik: HaptikSlot = Arc::new(Mutex::new(haptik));
 
@@ -344,7 +357,8 @@ impl Player {
             // The old connection stops its devices as it drops.
             *slot = started;
         }
-        self.settings.edit(|settings| settings.haptik.url = url.to_string());
+        self.settings
+            .edit(|settings| settings.haptik.url = url.to_string());
         Ok(())
     }
 

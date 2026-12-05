@@ -282,6 +282,7 @@ fn an_unreadable_settings_file_keeps_its_message() {
     let file = dir.join("settings.yaml");
     std::fs::write(&file, "navidrome: [not, a, map").unwrap();
     let mut core = Core::at(file, KeyStore::Memory);
+    silence(&core);
     let checks = Checks {
         navidrome: Check::Off,
         audiomuse: Check::Off,
@@ -292,12 +293,24 @@ fn an_unreadable_settings_file_keeps_its_message() {
     assert!(!updates.iter().any(|u| matches!(u, Update::Trouble(_))));
 }
 
+/// The output that plays to nowhere.
+const SILENT: &str = "alsa:null";
+
+/// A player the core opens plays into the silent device: nobody hears a test run, and
+/// the test does not depend on the machine's sound card.
+fn silence(core: &Core) {
+    let mut settings = core.settings.get();
+    settings.output.device = Some(SILENT.to_string());
+    core.settings.set(settings);
+}
+
 /// With or without a player (it needs an output device), the settings page reads and
 /// writes the one value, and the app is not ready while Navidrome does not answer.
 #[test]
 fn the_settings_stay_editable_whether_or_not_the_player_opens() {
     let dir = temp_dir("not-opened");
     let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    silence(&core);
     let checks = Checks {
         navidrome: Check::Failed(connect::Problem::Missing),
         audiomuse: Check::Off,

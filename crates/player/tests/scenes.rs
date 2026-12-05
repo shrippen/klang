@@ -13,7 +13,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use klang_player::{
-    Ending, Event, Library, List, Part, Place, Player, Settings, SettingsCell, Song, Start, Status, Strip,
+    Ending, Event, Library, List, Part, Place, Player, Settings, SettingsCell, Song, Start, Status,
+    Strip,
 };
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
@@ -55,7 +56,8 @@ impl Stage {
         // Silent: nobody hears a test run.
         settings.output.device = Some(SILENT.to_string());
         settings.output.volume = 1.0;
-        let player = Player::with_library(SettingsCell::new(settings), library, dir.clone()).unwrap();
+        let player =
+            Player::with_library(SettingsCell::new(settings), library, dir.clone()).unwrap();
         Stage {
             player,
             dir,
