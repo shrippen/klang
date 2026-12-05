@@ -9,6 +9,9 @@ mod app;
 mod core;
 mod views;
 
+#[cfg(test)]
+mod fakeapp_test;
+
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 
 fn main() {

@@ -29,7 +29,7 @@ Item {
 
         // The old fault: the text came from `trouble`, which a later message overwrites.
         function test_failed_search_says_its_own_reason() {
-            var m = open("Haiku", { laterTrouble: "unrelated" })
+            var m = open("Haiku", { trouble: "unrelated" })
             m.page.ask()
             compare(m.app.count("describe"), 1)
             m.app.end("describe", "failed", root.why)

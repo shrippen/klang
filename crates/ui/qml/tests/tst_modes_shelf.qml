@@ -95,7 +95,7 @@ Item {
 
         // A player that never opens: both loads fail with the reason, the page says it.
         function test_player_never_opens_says_why() {
-            var m = open("Atemzug", { ready: false, muse: false, opens: false })
+            var m = open("Atemzug", { ready: false, muse: false })
             compare(m.app.count("catalog"), 1)
             m.app.end("catalog", "failed", root.why)
             m.app.end("shelf", "failed", root.why)
@@ -119,7 +119,7 @@ Item {
 
         // The old fault: with no player the page stayed on "loading" for good.
         function test_player_never_opens_says_why() {
-            var m = open("Treppenhaus", { ready: false, opens: false })
+            var m = open("Treppenhaus", { ready: false })
             m.app.end("shelf", "failed", root.why)
             verify(says(m.page, root.why))
             verify(!says(m.page, Lang.t("Lade das Haus", "Loading the house")))
@@ -301,7 +301,7 @@ Item {
 
         // The old fault: only the general hint showed, not the reason.
         function test_failed_load_says_why() {
-            var m = open("Haut", { shelf: root.shelf(2), laterTrouble: "unrelated" })
+            var m = open("Haut", { shelf: root.shelf(2), trouble: "unrelated" })
             m.page.startSong()
             m.app.end("shelf", "failed", root.why)
             compare(m.app.count("playList"), 0)
