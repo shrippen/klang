@@ -14,6 +14,7 @@ fn modes() -> (std::path::PathBuf, Vec<String>) {
 
     let text = std::fs::read_to_string(MODES_FILE).expect("modes file reads");
     let list: serde_json::Value = serde_norway::from_str(&text).expect("modes file is YAML");
+    sed_form(&text);
     let pages = list
         .as_array()
         .expect("modes file is a list")
@@ -35,6 +36,20 @@ fn modes() -> (std::path::PathBuf, Vec<String>) {
     );
     std::fs::write(&qrc, text).unwrap();
     (qrc, pages)
+}
+
+/// The shell tools read the ids with sed, so every mode line must keep the one-line form
+/// `- {id: lowercase, ...}`; a line the tools would skip fails the build instead.
+fn sed_form(text: &str) {
+    for line in text.lines().filter(|l| l.starts_with("- ")) {
+        let id = line
+            .strip_prefix("- {id: ")
+            .and_then(|rest| rest.split(',').next())
+            .unwrap_or("");
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_lowercase()) {
+            panic!("{MODES_FILE}: keep the form `- {{id: lowercase, ...}}`: {line}");
+        }
+    }
 }
 
 /// Compiles every `qml/shaders/*.frag` and `*.vert` with Qt's `qsb` into OUT_DIR and lists
