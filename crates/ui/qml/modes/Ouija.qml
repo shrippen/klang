@@ -129,6 +129,8 @@ ModePage {
             askFailed = true
             return
         }
+        // A second report after a failure (the player opened late) brings the answer.
+        askFailed = false
         var songs = JSON.parse(app.described).slice(0, answerCount)
         answers = songs.map(function (s, i) { return { song: s, seat: i } })
         answered = asked

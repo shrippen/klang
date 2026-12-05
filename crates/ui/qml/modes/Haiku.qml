@@ -117,6 +117,8 @@ ModePage {
             failReason = reason
             return
         }
+        // A second report after a failure (the player opened late) brings the answer.
+        failedAsk = false
         found = JSON.parse(app.described)
         if (found.length === 0) {
             return

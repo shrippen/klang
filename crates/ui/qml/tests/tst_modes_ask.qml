@@ -36,6 +36,18 @@ Item {
             verify(labelSays(m.page, Lang.t("fehlgeschlagen: ", "failed: ") + root.why))
         }
 
+        // A search failed for want of a player reports again with the answer once one opens:
+        // the failure is no longer shown.
+        function test_answer_after_a_failure_clears_it() {
+            var m = open("Haiku")
+            m.page.ask()
+            m.app.end("describe", "failed", root.why)
+            m.app.described = root.songs("h", 2)
+            m.app.end("describe", "ok", "")
+            verify(!m.page.failedAsk)
+            compare(m.page.found.length, 2)
+        }
+
         function test_answer_is_read_after_ok() {
             var m = open("Haiku")
             m.page.ask()
@@ -60,6 +72,18 @@ Item {
             m.page.word = "SUN"
             m.page.ask("")
             compare(m.app.count("describe"), 2)
+        }
+
+        // As in Haiku: the answer after a failure clears it.
+        function test_answer_after_a_failure_clears_it() {
+            var m = open("Ouija")
+            m.page.word = "RAIN"
+            m.page.ask("")
+            m.app.end("describe", "failed", root.why)
+            m.app.described = root.songs("o", 2)
+            m.app.end("describe", "ok", "")
+            verify(!m.page.askFailed)
+            compare(m.page.answers.length, 2)
         }
 
         // The dropped question's answer, arriving late, is not played.
