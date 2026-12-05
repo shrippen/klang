@@ -57,7 +57,7 @@ ModePage {
     readonly property real crackleHz: 500
     readonly property real crackleFrom: 0.4
     readonly property real crackleFadeS: 0.3
-        readonly property real digFadeS: 3
+    readonly property real digFadeS: 3
     readonly property real actOffset: 0.03
     readonly property int hashMod: 9973
     readonly property real mixA: 12.9898
@@ -188,6 +188,11 @@ ModePage {
 
     function play(id) {
         playing = id
+        // Already the song playing: nothing to start, and the find is heard.
+        if (song && song.id === id) {
+            findHeard = true
+            return
+        }
         findHeard = false
         app.fadeTo(id, digFadeS)
     }
@@ -230,6 +235,18 @@ ModePage {
             playing = ""
             findHeard = false
             lastScene = ""
+        }
+    }
+
+    // A `fadeTo` that failed says so in `trouble`: the find never starts, the crackle may sing.
+    Connections {
+        target: page.app
+        function onTroubleChanged() {
+            if (page.playing === "" || page.findHeard || page.app.trouble === "") {
+                return
+            }
+            page.playing = ""
+            page.lastScene = ""
         }
     }
 
