@@ -211,7 +211,7 @@ ModePage {
 
     Timer {
         interval: page.sendMs
-        running: page.answers.length > 0 && !page.paused
+        running: page.answers.length > 0 && !page.paused && page.closeness < 1
         repeat: true
         onTriggered: {
             page.playedS += page.sendMs / 1000
@@ -248,6 +248,9 @@ ModePage {
             // planchette has reached it; once it leaves, the mark goes.
             property int typed: -1
             property bool arrived: false
+            // A new goal ends the mark: the letter typed is no longer the one waited for.
+            onGxChanged: typed = -1
+            onGyChanged: typed = -1
             // Starts below the letters, in the middle of the board, once it has a size.
             onHeightChanged: {
                 if (placed || height <= 0) {
@@ -459,7 +462,10 @@ ModePage {
                     required property var modelData
                     text: page.t(modelData.de, modelData.en)
                     enabled: page.hasMuse && page.idle
-                    onClicked: page.callWord(modelData)
+                    onClicked: {
+                        page.callWord(modelData)
+                        board.forceActiveFocus()
+                    }
                 }
             }
             KanteButton {

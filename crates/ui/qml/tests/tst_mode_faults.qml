@@ -106,4 +106,80 @@ Item {
             compare(m.page.mainColours(data).length, 1)
         }
     }
+
+    ModeCase {
+        name: "Ouija"
+        host: root
+
+        // The first item below `item` that has the property `prop`.
+        function findWith(item, prop) {
+            for (var i = 0; i < item.children.length; i++) {
+                var c = item.children[i]
+                if (c[prop] !== undefined) {
+                    return c
+                }
+                var f = findWith(c, prop)
+                if (f) {
+                    return f
+                }
+            }
+            return null
+        }
+
+        // The old fault: a typed letter whose target the pointer left before the planchette
+        // arrived kept its mark, so resting on it later wrote nothing.
+        function test_typed_mark_drops_on_a_new_target() {
+            var m = open("Ouija")
+            var board = findWith(m.page, "typed")
+            verify(board)
+            board.forceActiveFocus()
+            keyClick("a")
+            compare(m.page.word, "A")
+            mouseMove(m.page, 400, 500)
+            var x = m.page.letterX(0, board.width) + board.mapToItem(m.page, 0, 0).x
+            var y = m.page.letterY(0, board.height) + board.mapToItem(m.page, 0, 0).y
+            mouseMove(m.page, x, y)
+            tryVerify(function () { return m.page.word === "AA" }, 5000)
+        }
+
+        // The old fault: the focus stayed on the button after a quick word.
+        function test_quick_word_gives_the_focus_back() {
+            var m = open("Ouija")
+            var board = findWith(m.page, "typed")
+            var button = findWith(m.page, "emphasis")
+            verify(board && button)
+            button.forceActiveFocus()
+            verify(!board.activeFocus)
+            var quick = findQuick(m.page, m.page.quickWords[0].de)
+            verify(quick)
+            quick.clicked()
+            verify(board.activeFocus)
+        }
+
+        function findQuick(item, text) {
+            for (var i = 0; i < item.children.length; i++) {
+                var c = item.children[i]
+                if (c.text === text && c.clicked) {
+                    return c
+                }
+                var f = findQuick(c, text)
+                if (f) {
+                    return f
+                }
+            }
+            return null
+        }
+
+        // The old fault: the send timer ran on after the voices were as near as they get.
+        function test_send_timer_stops_at_full_nearness() {
+            var m = open("Ouija")
+            m.page.playedS = m.page.closeS
+            m.page.answers = [{ song: { id: "c0" }, seat: 0 }]
+            wait(m.page.sendMs * 3)
+            var sent = m.app.count("scene")
+            verify(sent > 0)
+            wait(m.page.sendMs * 4)
+            compare(m.app.count("scene"), sent)
+        }
+    }
 }
