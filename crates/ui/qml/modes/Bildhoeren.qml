@@ -154,7 +154,7 @@ ModePage {
         if (swatches.length === 0) {
             return
         }
-        app.playList(JSON.stringify(swatches.map(function (s) { return s.song.id })), listFadeSeconds)
+        app.playList(JSON.stringify(swatches.map(function (s) { return s.song.id })), listFadeSeconds, "next")
     }
 
     function openPhoto(url) {

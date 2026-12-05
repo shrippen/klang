@@ -134,7 +134,7 @@ ModePage {
             return
         }
         seen = false
-        app.playList(JSON.stringify(queue.map(function (s) { return s.id })), 0)
+        app.playList(JSON.stringify(queue.map(function (s) { return s.id })), 0, "next")
     }
 
     // Follows the player: logs whose songs are all played are ash; after the last one the

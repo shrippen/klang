@@ -230,7 +230,7 @@ ModePage {
 
     function playFrom(i) {
         var ids = found.slice(i).map(function (s) { return s.id })
-        app.playList(JSON.stringify(ids), fadeS)
+        app.playList(JSON.stringify(ids), fadeS, "next")
     }
 
     // One word of the sentence moves to where the song now playing is: the single change that

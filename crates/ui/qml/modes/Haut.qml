@@ -112,7 +112,7 @@ ModePage {
             return
         }
         asked = false
-        app.playList(JSON.stringify(shelf[0].songs.map(function (s) { return s.id })), 0)
+        app.playList(JSON.stringify(shelf[0].songs.map(function (s) { return s.id })), 0, "next")
     }
 
     Component.onCompleted: {

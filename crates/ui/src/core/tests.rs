@@ -310,3 +310,13 @@ fn a_player_that_does_not_open_is_trouble() {
     assert!(core.player.is_none(), "the player opened without a server");
     assert!(updates.iter().any(|u| matches!(u, Update::Trouble(_))));
 }
+
+/// QML's word for what follows a list: only "stop" ends the music; any other word goes on,
+/// so an old call without the word keeps today's behaviour.
+#[test]
+fn only_stop_ends_the_music_with_the_list() {
+    assert!(matches!(After::parse("stop"), After::Stop));
+    assert!(matches!(After::parse("next"), After::Next));
+    assert!(matches!(After::parse(""), After::Next));
+    assert!(matches!(After::parse("Stop"), After::Next));
+}

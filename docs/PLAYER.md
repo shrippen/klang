@@ -11,7 +11,7 @@ A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
 | Call on `app` | What is heard |
 |---|---|
 | `play(id)` | That song now, cut. Then songs that sound alike. |
-| `playList(idsJson, fade)` | The songs in order, the first faded in over `fade` s (0 cuts), then alike songs. `[]` stops. |
+| `playList(idsJson, fade, after)` | The songs in order, the first faded in over `fade` s (0 cuts). `after` is `"next"` (then alike songs) or `"stop"` (the last song plays to its own end, no transition, then silence). `[]` stops. |
 | `queueList(idsJson)` | What follows the song playing now; it plays on undisturbed. |
 | `fadeTo(id, fade)` | One song faded in; what follows sounds like it. |
 | `voices(json, fade)` | Several songs at once: `[{id, gain 0..1, start s}]`. Levels glide over `fade` s; a song left out fades out; each voice loops. Up to 6 today. Call it as often as you like (Wetter: 4×/s); unchanged voices keep singing. |

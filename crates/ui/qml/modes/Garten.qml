@@ -86,7 +86,7 @@ ModePage {
     function water(a) {
         current = a
         upNext = null
-        app.playList(JSON.stringify(idsOf(a)), waterFade)
+        app.playList(JSON.stringify(idsOf(a)), waterFade, "next")
         markWatered(a)
     }
 

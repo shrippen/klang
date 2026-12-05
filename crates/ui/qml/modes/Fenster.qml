@@ -190,7 +190,7 @@ ModePage {
         }
         chosen = nearIndex
         var ids = houses[chosen].album.songs.map(function (x) { return x.id })
-        app.playList(JSON.stringify(ids), chosenFade)
+        app.playList(JSON.stringify(ids), chosenFade, "next")
     }
 
     Component.onCompleted: {

@@ -356,6 +356,28 @@ fn idle_only_when_nothing_more_comes() {
 }
 
 #[test]
+fn a_chooser_with_nothing_left_lets_the_last_song_end_and_idles() {
+    let mut run = Run::new();
+    run.playing("a");
+    let a = run.id_of("a");
+    let ask = *run.asks.last().unwrap();
+
+    // The chooser has nothing while a still plays: no transition is planned.
+    let effects = run.step(Input::NothingMore { ask });
+    assert!(emitted(&effects).is_empty(), "idle while a plays");
+    assert_eq!(run.ids(), std::slice::from_ref(&a));
+
+    // a ends by itself: the chooser is not asked again, the player idles.
+    let effects = run.engine(EngineEvent::Ended { id: a });
+    assert!(
+        !effects.iter().any(|e| matches!(e, Effect::Ask { .. })),
+        "asked again after the last song: {effects:?}"
+    );
+    let effects = run.engine(EngineEvent::Idle);
+    assert_eq!(emitted(&effects), [&Event::Idle]);
+}
+
+#[test]
 fn a_spoiled_voice_comes_back_and_a_broken_one_stays_out() {
     let mut run = Run::new();
     run.step(Input::Scene {

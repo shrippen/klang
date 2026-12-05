@@ -127,7 +127,7 @@ ModePage {
             return
         }
         var ids = found.map(function (s) { return s.id })
-        app.playList(JSON.stringify(ids), fadeS)
+        app.playList(JSON.stringify(ids), fadeS, "next")
     }
 
     function name(s) { return s.title + " · " + s.artist }

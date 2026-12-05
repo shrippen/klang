@@ -209,7 +209,7 @@ ModePage {
             return
         }
         var ids = album.songs.map(function (s) { return s.id })
-        app.playList(JSON.stringify(ids), playFade)
+        app.playList(JSON.stringify(ids), playFade, "next")
         current = { layer: pick.layer, band: pick.band, lastId: ids[ids.length - 1] }
         coming = null
         prefetch()

@@ -135,7 +135,7 @@ ModePage {
             app.resume()
             return
         }
-        app.playList(JSON.stringify(ids.slice(progress)), 0)
+        app.playList(JSON.stringify(ids.slice(progress)), 0, "next")
     }
 
     // Remembers where today stopped; when the last track ends the day is over.
