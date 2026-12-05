@@ -182,4 +182,34 @@ Item {
             compare(m.app.count("scene"), sent)
         }
     }
+
+    ModeCase {
+        name: "Pendel"
+        host: root
+
+        // The old fault: backIn was never 0, so "In step" never showed.
+        function test_back_in_is_zero_at_the_start_of_a_wave() {
+            var m = open("Pendel")
+            m.page.swinging = true
+            m.page.el = 0.2
+            compare(m.page.backIn, 0)
+            m.page.el = m.page.waveS + 0.2
+            compare(m.page.backIn, 0)
+            m.page.el = 30.5
+            compare(m.page.backIn, 30)
+        }
+
+        // The old fault: send() used the 33 ms timer's time, up to 33 ms behind.
+        function test_send_uses_the_real_time() {
+            var m = open("Pendel")
+            m.page.swingers = [{ song: { id: "c0" }, muted: false }]
+            m.page.beganMs = Date.now() - 10300
+            m.page.el = 0
+            m.page.swinging = true
+            m.page.send()
+            var sent = JSON.parse(m.app.calls[m.app.calls.length - 1].args[0])
+            var want = m.page.parts((Date.now() - m.page.beganMs) / 1000 + m.page.leadS, false)
+            fuzzyCompare(sent[0].place.x, want[0].place.x, 0.1)
+        }
+    }
 }
