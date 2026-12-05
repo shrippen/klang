@@ -89,6 +89,8 @@ ModePage {
         }
         if (lastIn > 0 && clock - lastIn < cycleMaxS) {
             cycles = cycles.concat([clock - lastIn]).slice(-cyclesKept)
+        } else if (lastIn > 0) {
+            cycles = []
         }
         lastIn = clock
         held = true
@@ -208,7 +210,7 @@ ModePage {
         blank: page.calm === null
         loadingTitle: page.t("Suche ein ruhiges Stück", "Looking for a calm song")
         emptyTitle: page.t("Kein Stück zum Atmen", "No song to breathe with")
-        emptyText: !page.app.muse
+        emptyText: page.app.ready && !page.app.muse
             ? page.t("AudioMuse-AI fehlt, und aus dem Regal kam kein Stück.",
                      "AudioMuse-AI is missing, and the shelf gave no song.")
             : page.t("Die Sammlung ist noch leer oder nicht analysiert.", "The library is empty or not analysed yet.")
