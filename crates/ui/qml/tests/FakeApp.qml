@@ -98,8 +98,7 @@ QtObject {
     function playList(ids, fade, after) { record("playList", [ids]) }
     function queueList(ids) { record("queueList", [ids]) }
     function play(id) { record("play", [id]) }
-    function scene(parts, fade) { record("scene", [parts]) }
-    function fadeTo(id, fade) { record("fadeTo", [id, fade]) }
+    function scene(parts, fade) { record("scene", [parts, fade]) }
     function fadeTo(id, fade) { record("fadeTo", [id, fade]) }
     function seek(seconds) {}
     function pause() {}
