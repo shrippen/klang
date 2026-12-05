@@ -168,7 +168,9 @@ ModePage {
 
     function play(i) {
         var id = nodes[i].song.id
-        app.fadeTo(id, fadeS)
+        if (id !== playingId) {
+            app.fadeTo(id, fadeS)
+        }
         recent = [id].concat(recent.filter(function (r) { return r !== id })).slice(0, namedRecent)
         note = t("Läuft: ", "Playing: ") + nodes[i].song.title + " · " + nodes[i].song.artist
         rev++
