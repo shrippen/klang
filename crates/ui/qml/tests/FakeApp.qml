@@ -73,13 +73,26 @@ QtObject {
         loaded(id, kind, outcome, why)
     }
 
+    // The catalog's ids not in `skip` (a JSON list): the answer of the player's nearest-song
+    // lookups, whose real maths the modes do not test here.
+    function unskipped(skip) {
+        var left = JSON.parse(skip || "[]")
+        return JSON.parse(catalog).map(function (s) { return s.id }).filter(function (id) { return left.indexOf(id) < 0 })
+    }
+
+    function nearest(valence, energy, skip) { return unskipped(skip)[0] || "" }
+    function byTempo(bpm, skip) { return unskipped(skip)[0] || "" }
+    function nearestMany(valence, energy, n, skip) { return JSON.stringify(unskipped(skip).slice(0, n)) }
+
     function playList(ids, fade, when) { record("playList", [ids]) }
     function queueList(ids) { record("queueList", [ids]) }
     function play(id) { record("play", [id]) }
     function scene(json, glide) {}
+    function fadeTo(id, gain, seconds) {}
+    function seek(id, seconds) {}
     function pause() {}
     function resume() {}
     function stop() {}
     function setSetting(key, json) {}
-    function bridgePath(a, b) { return "" }
+    function bridgePath(a, b) { return "[]" }
 }
