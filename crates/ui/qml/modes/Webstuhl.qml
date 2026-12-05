@@ -122,14 +122,17 @@ ModePage {
     }
 
     // Every thread, at its level for the head's column. Not weaving, nothing is sent:
-    // a scene of silent parts would start six streams that cannot be heard.
+    // a scene of silent parts would start six streams that cannot be heard. Each level is
+    // divided by sqrt(n) for the n threads set in the column: a full column is not much
+    // louder than one thread.
     function send() {
         if (!started || !weaving) {
             return
         }
+        var set = lineup.filter(function (s, r) { return pattern[r][head] }).length
         var parts = lineup.map(function (s, r) {
             var on = pattern[r][head]
-            return { id: s.id, gain: on ? threadGain : 0 }
+            return { id: s.id, gain: on ? threadGain / Math.sqrt(set) : 0 }
         })
         app.scene(JSON.stringify(parts), glideS)
     }
