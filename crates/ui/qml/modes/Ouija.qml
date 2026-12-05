@@ -67,7 +67,6 @@ ModePage {
     readonly property real glideS: 0.6
     readonly property real farewellS: 1.5
     readonly property real fadeInS: 2
-    readonly property string describeLoad: "describe"
 
     readonly property string act: window ? window.arg("--act", "") : ""
 
@@ -82,13 +81,11 @@ ModePage {
     property bool voicing: false
     property real playedS: 0
     property real closeness: 0
-    property bool waiting: false
-    property bool seen: false
+    readonly property bool waiting: askLoad.running
     property bool askFailed: false
     readonly property bool hasMuse: app.muse === true
-    // A question may start only when none runs and the player's load is over (after a
-    // farewell its `busy` can still say "describe").
-    readonly property bool idle: !waiting && app.busy === ""
+    // A question may start only when none runs.
+    readonly property bool idle: !askLoad.running
     readonly property bool headphones: settings.dsp ? settings.dsp.hearing === "headphones" : false
     // How loud each song id sounds now, from the engine.
     readonly property var heard: {
@@ -119,9 +116,7 @@ ModePage {
         }
         asked = word
         askFailed = false
-        waiting = true
-        seen = false
-        app.describe(query || word.toLowerCase(), answerCount)
+        askLoad.request = app.describe(query || word.toLowerCase(), answerCount)
     }
 
     function callWord(quick) {
@@ -129,13 +124,13 @@ ModePage {
         ask(quick.query)
     }
 
-    // The answer is in when `busy` goes from the load back to empty.
-    function loadDone() {
-        waiting = false
-        if (app.failed === describeLoad) {
+    function loadDone(outcome) {
+        if (outcome === "failed") {
             askFailed = true
             return
         }
+        // A second report after a failure (the player opened late) brings the answer.
+        askFailed = false
         var songs = JSON.parse(app.described).slice(0, answerCount)
         answers = songs.map(function (s, i) { return { song: s, seat: i } })
         answered = asked
@@ -150,8 +145,7 @@ ModePage {
 
     // Ends the session: the voices fade out, the word is gone.
     function farewell() {
-        waiting = false
-        seen = false
+        askLoad.request = 0
         answers = []
         asked = ""
         answered = ""
@@ -207,20 +201,12 @@ ModePage {
         }
     }
 
-    Connections {
-        target: page.app
-        function onBusyChanged() {
-            if (!page.waiting) {
-                return
-            }
-            if (page.app.busy === page.describeLoad) {
-                page.seen = true
-                return
-            }
-            if (page.app.busy === "" && page.seen) {
-                page.loadDone()
-            }
-        }
+    // A farewell drops the question: its answer is not waited for.
+    LoadState {
+        id: askLoad
+        app: page.app
+        display: false
+        onFinished: function (kind, outcome) { page.loadDone(outcome) }
     }
 
     Timer {

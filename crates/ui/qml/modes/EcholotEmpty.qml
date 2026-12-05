@@ -11,8 +11,8 @@ ColumnLayout {
     visible: host.songs.length === 0
     spacing: KanteStyle.unit(12)
 
-    // Between two steps of the chain `busy` is empty for a moment; the page still waits then.
-    readonly property bool loading: host.app.busy !== "" || host.waitFor !== ""
+    // A step of the chain asks the next one at once, so the request is out until the last ends.
+    readonly property bool loading: host.loadState.running
 
     KanteBusyIndicator {
         Layout.alignment: Qt.AlignHCenter
@@ -26,7 +26,7 @@ ColumnLayout {
         text: !host.app.muse
             ? host.t("AudioMuse-AI fehlt, und " + host.logWords(true) + ": ohne Analyse weiß klang nicht, wo ein Lied steht.",
                      "AudioMuse-AI is missing, and " + host.logWords(false) + ": without analysis klang does not know where a song stands.")
-            : host.app.failed === "catalog"
+            : host.loadState.phase === "failed"
                 ? host.t("Die Lieder ließen sich nicht laden; oben steht, warum.", "The songs could not be loaded; the reason is at the top.")
                 : host.t("Die Sammlung ist leer oder noch nicht analysiert, und " + host.logWords(true) + ".",
                          "The library is empty or not analysed yet, and " + host.logWords(false) + ".")

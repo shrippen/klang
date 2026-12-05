@@ -16,6 +16,10 @@ use klang_player::connect::{self, Check, Checks};
 
 use crate::views;
 
+mod loads;
+
+use loads::{Book, Kind, Outcome, Report, Ticket};
+
 /// How often the status goes to QML.
 const STATUS_EVERY: Duration = Duration::from_millis(100);
 /// Said on every page while Navidrome does not answer; the settings name the reason.
@@ -24,6 +28,11 @@ const NO_NAVIDROME: &str = "Navidrome does not answer; see the settings";
 const NO_PLAYER: &str = "The player did not open";
 /// Said on every page while no Navidrome is set up.
 const NO_NAVIDROME_SET_UP: &str = "Navidrome is not set up; see the settings";
+
+/// Said when the settings file could not be read, with the reason.
+fn settings_unread(why: &str) -> String {
+    format!("Settings file not read: {why}")
+}
 
 /// What follows a list that `play_list` plays.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -43,9 +52,6 @@ impl After {
         }
     }
 }
-
-/// A load that waits for the player to open.
-type Waiting = Box<dyn FnOnce(Library) -> Loaded + Send>;
 
 /// What `poll` hands to the QObject.
 pub(crate) enum Update {
@@ -68,6 +74,8 @@ pub(crate) enum Update {
     Trouble(String),
     /// How each server answered: see `views::checks`.
     Connection(String),
+    /// A load ended: its one report.
+    Loaded(Report),
     /// The player is open; AudioMuse-AI is part of it.
     Ready {
         ready: bool,
@@ -81,6 +89,11 @@ enum Loaded {
     Shelf(Result<Vec<(Album, Vec<Song>)>, String>),
     History(Result<Value, String>),
     Described(Result<Vec<Song>, String>),
+}
+
+/// What the background threads hand to `poll`.
+enum Arrived {
+    Load(Ticket, Loaded),
     Checked(Checks),
 }
 
@@ -104,11 +117,11 @@ pub(crate) struct Core {
     player: Option<Player>,
     songs: HashMap<String, Song>,
     sounds: Vec<Sound>,
-    loads: (Sender<Loaded>, Receiver<Loaded>),
+    loads: (Sender<Arrived>, Receiver<Arrived>),
     /// Updates made outside `poll`, handed out by the next one.
     pending: Vec<Update>,
-    /// Loads asked for before the player opened, by kind; they run when it does.
-    waiting: Vec<(String, Waiting)>,
+    /// Ids of loads, and those asked for before the player opened.
+    book: Book,
     /// The load running now, named as in `Busy`.
     loading: String,
     last_status: Instant,
@@ -126,7 +139,7 @@ impl Core {
         let mut unreadable = None;
         let settings = match origin {
             Origin::Servers => Settings::load(&settings_file, key_store).unwrap_or_else(|why| {
-                pending.push(Update::Trouble(format!("Settings file not read: {why}")));
+                pending.push(Update::Trouble(settings_unread(&why)));
                 unreadable = Some(why);
                 Settings::default()
             }),
@@ -144,7 +157,7 @@ impl Core {
             sounds: Vec::new(),
             loads: channel(),
             pending,
-            waiting: Vec::new(),
+            book: Book::default(),
             loading: String::new(),
             last_status: Instant::now(),
         }
@@ -154,6 +167,7 @@ impl Core {
     /// The demo opens at once.
     pub(crate) fn connect(&mut self) {
         self.player = None;
+        self.book.hope();
         if self.origin != Origin::Servers {
             let opened = self.open(self.settings.clone());
             self.pending.push(Update::Connection(
@@ -174,7 +188,7 @@ impl Core {
 
         let (settings, results) = (self.settings.clone(), self.loads.0.clone());
         std::thread::spawn(move || {
-            let _ = results.send(Loaded::Checked(connect::check(&settings)));
+            let _ = results.send(Arrived::Checked(connect::check(&settings)));
         });
     }
 
@@ -184,13 +198,18 @@ impl Core {
         if checks.navidrome != Check::Ok {
             let mut updates = vec![Update::Connection(views::checks(&checks, None).to_string())];
             // An unreadable settings file has said why already.
-            if self.unreadable.is_none() {
-                let why = match checks.navidrome {
-                    Check::Off => NO_NAVIDROME_SET_UP,
-                    _ => NO_NAVIDROME,
-                };
-                updates.push(Update::Trouble(why.to_string()));
-            }
+            let why = match &self.unreadable {
+                Some(file) => settings_unread(file),
+                None => {
+                    let why = match checks.navidrome {
+                        Check::Off => NO_NAVIDROME_SET_UP,
+                        _ => NO_NAVIDROME,
+                    };
+                    updates.push(Update::Trouble(why.to_string()));
+                    why.to_string()
+                }
+            };
+            updates.extend(self.give_up(&why));
             return updates;
         }
         let mut settings = self.settings.clone();
@@ -220,10 +239,13 @@ impl Core {
                 let why = why.to_string();
                 self.pending
                     .push(Update::Trouble(format!("{NO_PLAYER}: {why}")));
+                let gave_up = self.give_up(&format!("{NO_PLAYER}: {why}"));
+                self.pending.extend(gave_up);
                 return Err(why);
             }
         };
         self.player = Some(player);
+        self.book.hope();
         self.run_waiting();
         Ok(())
     }
@@ -252,8 +274,8 @@ impl Core {
 
     pub(crate) fn poll(&mut self) -> Vec<Update> {
         let mut updates = std::mem::take(&mut self.pending);
-        while let Ok(loaded) = self.loads.1.try_recv() {
-            updates.extend(self.take(loaded));
+        while let Ok(arrived) = self.loads.1.try_recv() {
+            updates.extend(self.take(arrived));
         }
         let Some(player) = &self.player else {
             return updates;
@@ -279,7 +301,12 @@ impl Core {
     }
 
     /// Keeps the songs of a finished load and turns it into updates.
-    fn take(&mut self, loaded: Loaded) -> Vec<Update> {
+    fn take(&mut self, arrived: Arrived) -> Vec<Update> {
+        let (ticket, loaded) = match arrived {
+            Arrived::Checked(checks) => return self.checked(checks),
+            Arrived::Load(ticket, loaded) => (ticket, loaded),
+        };
+        let outcome = loaded.outcome();
         let update = match loaded {
             Loaded::Catalog(Ok(sounds)) => {
                 self.remember(sounds.iter().map(|sound| &sound.song));
@@ -298,7 +325,6 @@ impl Core {
                 Update::Shelf(json.to_string())
             }
             Loaded::History(Ok(json)) => Update::History(json.to_string()),
-            Loaded::Checked(checks) => return self.checked(checks),
             Loaded::Described(Ok(songs)) => {
                 self.remember(songs.iter());
                 let json = Value::from(songs.iter().map(views::song).collect::<Vec<_>>());
@@ -309,10 +335,20 @@ impl Core {
             | Loaded::History(Err(why))
             | Loaded::Described(Err(why)) => {
                 let failed = Update::Failed(self.loading.clone());
-                return vec![Update::Trouble(why), failed, Update::Busy(String::new())];
+                let report = Report::update(ticket, outcome);
+                return vec![
+                    Update::Trouble(why),
+                    failed,
+                    report,
+                    Update::Busy(String::new()),
+                ];
             }
         };
-        vec![update, Update::Busy(String::new())]
+        vec![
+            update,
+            Report::update(ticket, outcome),
+            Update::Busy(String::new()),
+        ]
     }
 
     fn remember<'a>(&mut self, songs: impl Iterator<Item = &'a Song>) {
@@ -322,14 +358,37 @@ impl Core {
     }
 
     /// Runs `load` in the background; its result arrives in `poll`; waits for the player.
-    fn spawn(&mut self, what: &str, load: impl FnOnce(Library) -> Loaded + Send + 'static) {
-        self.loading = what.to_string();
+    /// Returns the id its report carries.
+    fn spawn(&mut self, kind: Kind, load: impl FnOnce(Library) -> Loaded + Send + 'static) -> i32 {
+        let what = kind.name().to_string();
+        self.loading = what.clone();
         self.pending.push(Update::Failed(String::new()));
-        self.pending.push(Update::Busy(what.to_string()));
-        // A newer load of the same kind replaces one still waiting.
-        self.waiting.retain(|(kind, _)| kind != what);
-        self.waiting.push((what.to_string(), Box::new(load)));
+        self.pending.push(Update::Busy(what));
+        let ticket = self.book.ticket(kind);
+        for replaced in self.book.wait(ticket, Box::new(load)) {
+            self.pending
+                .push(Report::update(replaced, Outcome::Replaced));
+        }
+        if let Some(why) = self.book.no_player() {
+            let failed = Outcome::Failed(why.to_string());
+            self.pending.push(Report::update(ticket, failed));
+            self.pending.push(Update::Failed(kind.name().to_string()));
+            self.pending.push(Update::Busy(String::new()));
+            return ticket.id;
+        }
         self.run_waiting();
+        ticket.id
+    }
+
+    /// No player will open: the waiting loads fail, and `busy` and `failed` say so for the
+    /// modes that still read them.
+    fn give_up(&mut self, why: &str) -> Vec<Update> {
+        let mut updates = self.book.give_up(why);
+        if !updates.is_empty() {
+            updates.push(Update::Failed(self.loading.clone()));
+            updates.push(Update::Busy(String::new()));
+        }
+        updates
     }
 
     /// Starts the waiting loads once a player is open.
@@ -337,53 +396,53 @@ impl Core {
         let Some(library) = self.library() else {
             return;
         };
-        for (_, load) in std::mem::take(&mut self.waiting) {
+        for (ticket, load) in self.book.take_waiting() {
             let (library, results) = (library.clone(), self.loads.0.clone());
             std::thread::spawn(move || {
-                let _ = results.send(load(library));
+                let _ = results.send(Arrived::Load(ticket, load(library)));
             });
         }
     }
 
-    pub(crate) fn load_catalog(&mut self, count: usize) {
-        self.spawn("catalog", move |library| {
+    pub(crate) fn load_catalog(&mut self, count: usize) -> i32 {
+        self.spawn(Kind::Catalog, move |library| {
             Loaded::Catalog(library.catalog(count).map_err(|e| e.to_string()))
-        });
+        })
     }
 
     /// The sounds of songs QML has seen, into the catalog; unknown ids are left out.
-    pub(crate) fn load_sounds(&mut self, ids: &[String]) {
+    pub(crate) fn load_sounds(&mut self, ids: &[String]) -> i32 {
         let songs: Vec<Song> = ids
             .iter()
             .filter_map(|id| self.songs.get(id).cloned())
             .collect();
-        self.spawn("catalog", move |library| {
+        self.spawn(Kind::Catalog, move |library| {
             Loaded::Catalog(library.sounds(songs).map_err(|e| e.to_string()))
-        });
+        })
     }
 
-    pub(crate) fn load_shelf(&mut self, order: &str, count: usize) {
+    pub(crate) fn load_shelf(&mut self, order: &str, count: usize) -> i32 {
         let order = album_order(order);
-        self.spawn("shelf", move |library| {
+        self.spawn(Kind::Shelf, move |library| {
             Loaded::Shelf(library.shelf(order, count).map_err(|e| e.to_string()))
-        });
+        })
     }
 
     /// One album by its id, into the shelf.
-    pub(crate) fn load_album(&mut self, id: &str) {
+    pub(crate) fn load_album(&mut self, id: &str) -> i32 {
         let id = id.to_string();
-        self.spawn("album", move |library| album_by_id(&library, &id));
+        self.spawn(Kind::Album, move |library| album_by_id(&library, &id))
     }
 
-    pub(crate) fn load_history(&mut self) {
-        self.spawn("history", |library| Loaded::History(history(&library)));
+    pub(crate) fn load_history(&mut self) -> i32 {
+        self.spawn(Kind::History, |library| Loaded::History(history(&library)))
     }
 
-    pub(crate) fn describe(&mut self, text: &str, count: usize) {
+    pub(crate) fn describe(&mut self, text: &str, count: usize) -> i32 {
         let text = text.to_string();
-        self.spawn("describe", move |library| {
+        self.spawn(Kind::Describe, move |library| {
             Loaded::Described(library.describe(&text, count).map_err(|e| e.to_string()))
-        });
+        })
     }
 
     /// A song QML named: one it has seen, else asked of the library (blocking, rare).

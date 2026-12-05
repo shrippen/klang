@@ -1,0 +1,42 @@
+import QtQuick
+import QtTest
+import "probe.js" as Probe
+
+// A TestCase that loads a real mode page from modes/ against a FakeApp. `host` is the Item
+// the pages hang from.
+TestCase {
+    id: mode
+
+    property Item host
+    property Component fakeMaker: Qt.createComponent(Qt.resolvedUrl("FakeApp.qml"))
+
+    when: windowShown
+
+    QtObject {
+        id: win
+        function arg(name, fallback) { return fallback }
+    }
+
+    // The page of modes/<file>.qml on a new fake app; `props` sets the fake's properties
+    // before the page starts. Returns {app, page}.
+    function open(file, props) {
+        var app = createTemporaryObject(fakeMaker, host, props || {})
+        verify(app, fakeMaker.errorString())
+        var maker = Qt.createComponent(Qt.resolvedUrl("../modes/" + file + ".qml"))
+        var page = createTemporaryObject(maker, host, { app: app, window: win, width: 800, height: 600 })
+        verify(page, maker.errorString())
+        return { app: app, page: page }
+    }
+
+    // True when a visible empty state (title and text) has `part` in either.
+    function says(page, part) {
+        return Probe.states(page).some(function (s) {
+            return s.title !== "" && (s.title + " | " + s.text).indexOf(part) >= 0
+        })
+    }
+
+    // True when a visible label (or empty state) has `part` in its text.
+    function labelSays(page, part) {
+        return Probe.states(page).some(function (s) { return s.text.indexOf(part) >= 0 })
+    }
+}

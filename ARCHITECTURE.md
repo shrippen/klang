@@ -22,7 +22,7 @@ and one engine.
 | `crates/haptik` | Drives buttplug.io devices through Intiface Central, following the levels. |
 | `crates/player` | Decides what is heard: settings, library, what comes next, the transition, scrobbles, haptics. The only crate that knows servers and engine together. Passwords and tokens only in the system's key store, through `secrets.rs`. |
 | `crates/ui/src` | `KlangApp`: the player as one object for QML (commands in, JSON properties out). |
-| `crates/ui/qml` | The shell: window, drawer, `ModePage`, settings page. Uses Kante as it is. |
+| `crates/ui/qml` | The shell: window, drawer, `ModePage`, `LoadState`, settings page. Uses Kante as it is. |
 | `crates/ui/qml/modes`, `shaders` | One page per mode and its shaders. A mode may leave Kante (`agent.md`). |
 | `crates/ui/qml/Kante` | Synced copy of Kante (`tools/sync-kante.sh`). Never edited here. |
 | `crates/klang` | Command line front end for trying player and engine. |
@@ -71,7 +71,7 @@ and one engine.
 
 | Change | Touch |
 |---|---|
-| A new mode | `crates/ui/qml/modes/<Name>.qml` (a `ModePage`) and one line in `crates/ui/qml/modes/modes.yaml` (id, file, names); the build, `Main.qml`, `tools/perf.sh` and `tools/modes-check.sh` read that file. Data it lacks: a command or property on `KlangApp` (`app.rs`, `core.rs`, `views.rs`). |
+| A new mode | `crates/ui/qml/modes/<Name>.qml` (a `ModePage`) and one line in `crates/ui/qml/modes/modes.yaml` (id, file, names); the build, `Main.qml`, `tools/perf.sh` and `tools/modes-check.sh` read that file. Data it lacks: a command or property on `KlangApp` (`app.rs`, `core.rs`, `views.rs`). Loading, empty and failed: `LoadState`, never a copy. |
 | A new chooser (what comes next) | `crates/player/src/chooser.rs`, exported in the player's `lib.rs`. Picking by sound (energy, mood, tempo): `catalog.rs`. |
 | A new DSP effect | `crates/dsp/src/<effect>.rs`, its place in `chain.rs`, its values in `dsp/src/settings.rs`. Per source: also the effects strip of the scene. |
 | A new source property (place, automation) | The scene type in `crates/engine`, the mixer core that applies it, the maths in `crates/dsp`. The player passes it through `Player::scene`; its core changes only if the player must decide it. |
@@ -80,6 +80,7 @@ and one engine.
 | A new shader | `crates/ui/qml/shaders/<mode>-<what>.frag`; the build compiles the folder. |
 | A new Kante component | The Kante repo, then `tools/sync-kante.sh`. What only one mode needs stays in `qml/modes`. |
 | A test of playback behaviour | What the player decides: a test of its core (inputs in, effects out). What is heard: an offline engine test (render frames, check samples). The whole path: `crates/player/tests/scenes.rs` on the demo library. |
+| A test of a shell piece or a mode (QML) | `crates/ui/qml/tests/tst_<piece>.qml`, or for a mode `tst_modes_<group>.qml` with `ModeCase` (loads the real mode file); both against the fake app `FakeApp.qml`. Run with `tools/qml-test.sh`. |
 | A new CLI command | `crates/klang/src/main.rs`, through `klang-player` only. |
 
 ## Known deviations

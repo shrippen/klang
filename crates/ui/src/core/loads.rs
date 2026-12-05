@@ -1,0 +1,157 @@
+//! The bookkeeping of loads: each one gets an id and reports once, how it ended.
+
+use klang_player::Library;
+
+use super::{Loaded, Update};
+
+/// A load that waits for the player to open.
+pub(super) type Waiting = Box<dyn FnOnce(Library) -> Loaded + Send>;
+
+/// What a load fetches, named as QML sees it (`loaded`'s `kind`, `busy`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Kind {
+    Catalog,
+    Shelf,
+    Album,
+    History,
+    Describe,
+}
+
+impl Kind {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Kind::Catalog => "catalog",
+            Kind::Shelf => "shelf",
+            Kind::Album => "album",
+            Kind::History => "history",
+            Kind::Describe => "describe",
+        }
+    }
+}
+
+/// How a load ended.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) enum Outcome {
+    Ok,
+    /// Ok, but nothing came.
+    Empty,
+    Failed(String),
+    /// A newer load of the same kind took its place before it ran.
+    Replaced,
+}
+
+impl Outcome {
+    /// QML's word for it.
+    pub(crate) fn word(&self) -> &'static str {
+        match self {
+            Outcome::Ok => "ok",
+            Outcome::Empty => "empty",
+            Outcome::Failed(_) => "failed",
+            Outcome::Replaced => "replaced",
+        }
+    }
+
+    /// The error text of a failure; empty otherwise.
+    pub(crate) fn reason(&self) -> &str {
+        match self {
+            Outcome::Failed(why) => why,
+            _ => "",
+        }
+    }
+}
+
+/// The id of one load and what it fetches.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Ticket {
+    pub(crate) id: i32,
+    pub(crate) kind: Kind,
+}
+
+/// The one report a load makes when it ends.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) struct Report {
+    pub(crate) ticket: Ticket,
+    pub(crate) outcome: Outcome,
+}
+
+impl Report {
+    pub(super) fn update(ticket: Ticket, outcome: Outcome) -> Update {
+        Update::Loaded(Report { ticket, outcome })
+    }
+}
+
+impl Loaded {
+    /// Failed, empty or ok, by what arrived.
+    pub(super) fn outcome(&self) -> Outcome {
+        match self {
+            Loaded::Catalog(Ok(rows)) => filled(rows.len()),
+            Loaded::Shelf(Ok(rows)) => filled(rows.len()),
+            Loaded::Described(Ok(rows)) => filled(rows.len()),
+            Loaded::History(Ok(rows)) => filled(rows.as_array().map_or(0, Vec::len)),
+            Loaded::Catalog(Err(why))
+            | Loaded::Shelf(Err(why))
+            | Loaded::History(Err(why))
+            | Loaded::Described(Err(why)) => Outcome::Failed(why.clone()),
+        }
+    }
+}
+
+fn filled(rows: usize) -> Outcome {
+    match rows {
+        0 => Outcome::Empty,
+        _ => Outcome::Ok,
+    }
+}
+
+/// Ids, the loads that wait for the player, and why none will come.
+#[derive(Default)]
+pub(super) struct Book {
+    last: i32,
+    waiting: Vec<(Ticket, Waiting)>,
+    /// Why no player opens, once known: a load asked for now fails at once, and still waits
+    /// in case one opens later (the server set up meanwhile).
+    no_player: Option<String>,
+}
+
+impl Book {
+    pub(super) fn ticket(&mut self, kind: Kind) -> Ticket {
+        self.last += 1;
+        Ticket {
+            id: self.last,
+            kind,
+        }
+    }
+
+    /// Queues a load for the player; the loads of its kind still waiting are replaced and
+    /// returned.
+    pub(super) fn wait(&mut self, ticket: Ticket, load: Waiting) -> Vec<Ticket> {
+        let (same, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.waiting)
+            .into_iter()
+            .partition(|(old, _)| old.kind == ticket.kind);
+        self.waiting = rest;
+        self.waiting.push((ticket, load));
+        same.into_iter().map(|(old, _)| old).collect()
+    }
+
+    pub(super) fn take_waiting(&mut self) -> Vec<(Ticket, Waiting)> {
+        std::mem::take(&mut self.waiting)
+    }
+
+    pub(super) fn no_player(&self) -> Option<&str> {
+        self.no_player.as_deref()
+    }
+
+    /// A player may open: loads wait for it again.
+    pub(super) fn hope(&mut self) {
+        self.no_player = None;
+    }
+
+    /// No player opens, for `why`: every waiting load fails with it, and keeps waiting.
+    pub(super) fn give_up(&mut self, why: &str) -> Vec<Update> {
+        self.no_player = Some(why.to_string());
+        self.waiting
+            .iter()
+            .map(|(ticket, _)| Report::update(*ticket, Outcome::Failed(why.to_string())))
+            .collect()
+    }
+}

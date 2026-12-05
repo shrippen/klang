@@ -62,11 +62,8 @@ ModePage {
     // The rooms, oldest first: {year, side, albumId, name, artist, hours, song, why, state}.
     // state: "wait" until the album is loaded, then "ok", "gone" (album not in the library),
     // "empty" (an album without songs) or "failed" (it could not be loaded: a server away, a
-    // timeout; `reason` keeps why, as later loads overwrite app.trouble).
+    // timeout; `reason` keeps why).
     property var rooms: []
-    property bool historyFailed: false
-    property string waitFor: ""
-    property bool seen: false
     property int loading: -1
     property real at: today
     readonly property int oldest: rooms.length > 0 ? rooms[0].year : today
@@ -180,30 +177,26 @@ ModePage {
     function loadFrom(index) {
         if (index >= rooms.length) {
             loading = -1
-            waitFor = ""
             return
         }
         loading = index
-        waitFor = "album"
-        app.loadAlbum(rooms[index].albumId)
+        albumLoad.request = app.loadAlbum(rooms[index].albumId)
     }
 
-    function loaded(what) {
-        if (what === "history") {
-            historyFailed = app.failed === what
-            waitFor = ""
-            if (historyFailed) {
-                return
-            }
-            rooms = build(app.history ? JSON.parse(app.history) : [])
-            at = act === "back" ? Math.max(oldest, today - actBackYears) : today
-            loadFrom(0)
+    function onHistory(outcome) {
+        if (outcome === "failed") {
             return
         }
-        var failed = app.failed === what
+        rooms = build(app.history ? JSON.parse(app.history) : [])
+        at = act === "back" ? Math.max(oldest, today - actBackYears) : today
+        loadFrom(0)
+    }
+
+    function onAlbum(outcome, reason) {
+        var failed = outcome === "failed"
         var album = failed ? null : albumOf(rooms[loading].albumId)
         var found = album ? pickSong(album) : null
-        var missing = failed ? { state: "failed", reason: app.trouble }
+        var missing = failed ? { state: "failed", reason: reason }
             : album ? { state: "empty" } : { state: "gone" }
         setRoom(loading, found ? { song: found.song, why: found.why, state: "ok" } : missing)
         loadFrom(loading + 1)
@@ -230,28 +223,25 @@ ModePage {
         }
     }
 
-    Component.onCompleted: {
-        waitFor = "history"
-        app.loadHistory()
+    Component.onCompleted: historyLoad.request = app.loadHistory()
+
+    // The history first, then the album of each room, one after the other.
+    LoadState {
+        id: historyLoad
+        app: page.app
+        blank: page.rooms.length === 0
+        failedTitle: page.t("Hörprotokoll nicht geladen", "Listening log not loaded")
+        emptyTitle: page.t("Noch kein Flur", "No hall yet")
+        emptyText: page.t("Navidrome kennt nur das letzte Mal, nicht den Verlauf. klang führt deshalb ab jetzt sein eigenes Hörprotokoll. Hör ein paar Monate, dann bekommt jedes Jahr sein Zimmer.",
+                          "Navidrome only knows the last play, not the course. So klang keeps its own listening log from now on. Listen for a few months and every year gets its room.")
+        onFinished: function (kind, outcome) { page.onHistory(outcome) }
     }
 
-    // The load that was asked for is done when `busy` goes from it back to empty.
-    Connections {
-        target: page.app
-        function onBusyChanged() {
-            if (page.waitFor === "") {
-                return
-            }
-            if (page.app.busy === page.waitFor) {
-                page.seen = true
-                return
-            }
-            if (page.app.busy !== "" || !page.seen) {
-                return
-            }
-            page.seen = false
-            page.loaded(page.waitFor)
-        }
+    LoadState {
+        id: albumLoad
+        app: page.app
+        display: false
+        onFinished: function (kind, outcome, reason) { page.onAlbum(outcome, reason) }
     }
 
     Timer {
@@ -533,29 +523,6 @@ ModePage {
             color: KanteStyle.mutedTextColor
             font: KanteStyle.smallFont
             wrapMode: Text.WordWrap
-        }
-    }
-
-    ColumnLayout {
-        anchors.centerIn: parent
-        width: Math.min(parent.width - KanteStyle.unit(32), KanteStyle.unit(420))
-        visible: page.rooms.length === 0
-        spacing: KanteStyle.unit(12)
-
-        KanteBusyIndicator {
-            Layout.alignment: Qt.AlignHCenter
-            running: page.app.busy !== ""
-            visible: running
-        }
-        KanteEmptyState {
-            Layout.fillWidth: true
-            visible: page.app.busy === ""
-            title: page.historyFailed ? page.t("Hörprotokoll nicht geladen", "Listening log not loaded")
-                : page.t("Noch kein Flur", "No hall yet")
-            text: page.historyFailed
-                ? page.t("Das Hörprotokoll ließ sich nicht laden; oben steht, warum.", "The listening log could not be loaded; the reason is at the top.")
-                : page.t("Navidrome kennt nur das letzte Mal, nicht den Verlauf. klang führt deshalb ab jetzt sein eigenes Hörprotokoll. Hör ein paar Monate, dann bekommt jedes Jahr sein Zimmer.",
-                         "Navidrome only knows the last play, not the course. So klang keeps its own listening log from now on. Listen for a few months and every year gets its room.")
         }
     }
 }

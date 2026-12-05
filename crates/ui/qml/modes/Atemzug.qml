@@ -58,8 +58,6 @@ ModePage {
     property var calm: null
     // Where the song comes from: "muse" (calmest), "playing", "shelf".
     property string origin: ""
-    property string waitFor: ""
-    property bool seen: false
     property bool asked: false
 
     property bool held: false
@@ -137,7 +135,6 @@ ModePage {
         }
         calm = best
         origin = "muse"
-        waitFor = ""
         begin()
         return true
     }
@@ -147,12 +144,10 @@ ModePage {
         if (song) {
             calm = song
             origin = "playing"
-            waitFor = ""
             begin()
             return
         }
-        waitFor = "shelf"
-        app.loadShelf("random", shelfCount)
+        load.request = app.loadShelf("random", shelfCount)
     }
 
     function pickShelf() {
@@ -164,7 +159,6 @@ ModePage {
                 break
             }
         }
-        waitFor = ""
         begin()
     }
 
@@ -179,28 +173,22 @@ ModePage {
         send()
     }
 
-    onSongsChanged: {
-        if (waitFor === "catalog" && songs.length > 0) {
-            pickCalm()
-        }
-    }
-
-    // Without AudioMuse there is no catalog to wait for: go to the fallback at once.
-    // Before the player is open `muse` is not known yet; onReadyChanged asks again.
+    // Without AudioMuse there is no catalog to wait for: go to the fallback at once. Before the
+    // player is open `muse` is not known: the catalog load waits for the player, and if none
+    // opens it fails with the reason (the fallback then fails with it too).
     function search() {
-        if (calm !== null || waitFor !== "catalog" || asked || !app.ready) {
+        if (calm !== null || asked) {
             return
         }
         asked = true
-        if (!app.muse) {
+        if (app.ready && !app.muse) {
             fallback()
             return
         }
-        app.loadCatalog(300)
+        load.request = app.loadCatalog(300)
     }
 
     Component.onCompleted: {
-        waitFor = "catalog"
         search()
         stage.forceActiveFocus()
     }
@@ -209,23 +197,29 @@ ModePage {
         target: page.app
         // `ready` and `muse` are set one after the other: look once both are in.
         function onReadyChanged() { Qt.callLater(page.search) }
-        function onBusyChanged() {
-            if (page.waitFor === "") {
+    }
+
+    // The calmest song of the catalog; without one, what plays, else a shelf. A failed load
+    // leaves its property as an earlier load left it: it is not read.
+    LoadState {
+        id: load
+        app: page.app
+        display: page.calm === null
+        blank: page.calm === null
+        loadingTitle: page.t("Suche ein ruhiges Stück", "Looking for a calm song")
+        emptyTitle: page.t("Kein Stück zum Atmen", "No song to breathe with")
+        emptyText: !page.app.muse
+            ? page.t("AudioMuse-AI fehlt, und aus dem Regal kam kein Stück.",
+                     "AudioMuse-AI is missing, and the shelf gave no song.")
+            : page.t("Die Sammlung ist noch leer oder nicht analysiert.", "The library is empty or not analysed yet.")
+        onFinished: function (kind, outcome) {
+            if (kind === "shelf") {
+                if (outcome !== "failed") {
+                    page.pickShelf()
+                }
                 return
             }
-            if (page.app.busy === page.waitFor) {
-                page.seen = true
-                return
-            }
-            if (page.app.busy !== "" || !page.seen) {
-                return
-            }
-            page.seen = false
-            if (page.waitFor === "shelf") {
-                page.pickShelf()
-                return
-            }
-            if (!page.pickCalm()) {
+            if (outcome === "failed" || !page.pickCalm()) {
                 page.fallback()
             }
         }
@@ -377,27 +371,6 @@ ModePage {
                 text: page.t("Das Stück behält sein Tempo: der Player kann es noch nicht je Stück ändern.",
                              "The song keeps its tempo: the player cannot change it per song yet.")
             }
-        }
-    }
-
-    ColumnLayout {
-        anchors.centerIn: parent
-        visible: page.calm === null
-        spacing: Kirigami.Units.largeSpacing
-
-        KanteBusyIndicator {
-            Layout.alignment: Qt.AlignHCenter
-            running: page.app.busy !== ""
-        }
-        KanteEmptyState {
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 20
-            title: page.app.busy !== "" ? page.t("Suche ein ruhiges Stück", "Looking for a calm song")
-                : page.t("Kein Stück zum Atmen", "No song to breathe with")
-            text: page.app.busy !== "" ? ""
-                : !page.app.muse
-                    ? page.t("AudioMuse-AI fehlt, und aus dem Regal kam kein Stück.",
-                             "AudioMuse-AI is missing, and the shelf gave no song.")
-                    : page.t("Die Sammlung ist noch leer oder nicht analysiert.", "The library is empty or not analysed yet.")
         }
     }
 

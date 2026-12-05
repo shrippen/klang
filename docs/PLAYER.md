@@ -36,12 +36,12 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 | `beats` | +1 on every beat heard. |
 | `spectrum` (JSON) | 32 values 0..1, 30 Hz–16 kHz. |
 | `trouble` | Last problem in words for the person, also a Navidrome that does not answer or is not set up (every mode shows it). Cleared by `start()` and by a `setSetting` that worked, not when music plays again. |
-| `failed` | Which load failed last (`history`, `album`, …), to tell failed from empty. |
-| `ready`, `muse`, `busy`, `connection` | Player open; AudioMuse there; what loads; per-server state. |
+| `ready`, `muse`, `connection` | Player open; AudioMuse there; per-server state. |
+| `busy`, `failed` | What loads now; which load failed last (`history`, `album`, …). Kept for modes not yet moved to `loaded`; do not use in new ones. |
 
 ## Find songs
 
-| Call | Result (property or return) |
+| Call | Result (property, then the report `loaded`) |
 |---|---|
 | `loadCatalog(n)` | `catalog`: songs with `energy`, `valence`, `bpm` (from AudioMuse scores). |
 | `loadSounds(idsJson)` | `catalog`: the same, for exactly the songs named (a JSON array of ids the app has seen, e.g. from `shelf`). |
@@ -54,7 +54,18 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 | `byTempo(bpm, skipJson)` | id nearest in tempo (half/double time count). |
 | `bridgePath(from, to, steps)` | ids of stepping stones between two songs by sound. |
 
-Loads are asynchronous: watch `busy` and the property. One asked for before `ready` waits and runs when the player opens.
+Every `load…` call and `describe` returns an integer id. When that load ends, the signal
+`loaded(id, kind, outcome, reason)` fires once, after the property is set. `kind` is `catalog`,
+`shelf`, `album`, `history` or `describe`. `outcome` is `ok`, `empty` (ok, nothing came),
+`failed` (`reason` is the error text) or `replaced` (a newer load of the same kind took its
+place while it still waited for the player). A load asked for before `ready` waits and runs when
+the player opens; if no player opens it fails with the reason `trouble` gave, keeps waiting,
+and reports a second time if a player opens later (the server set up meanwhile), or
+`replaced` if a newer load of its kind takes its place first. A failed
+load leaves the property as it was: read it only after `ok` or `empty`. A mode shows
+loading, empty and failed with `LoadState` (`qml/LoadState.qml`): set its `request` to the id,
+read `phase` (`loading`, `ok`, `empty`, `failed`), react in `finished`.
+`nearest`, `nearestMany`, `byTempo` and `bridgePath` answer at once, from the catalog.
 
 ## In Rust (`klang-player`)
 

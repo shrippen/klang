@@ -69,9 +69,10 @@ ModePage {
     // The answer: [{id, title, artist}], the query it answered, and whether one is awaited.
     property var found: []
     property string asked: ""
-    property bool awaiting: false
+    readonly property bool awaiting: askLoad.running
     property bool again: false // the poem changed while a search ran
     property bool failedAsk: false
+    property string failReason: ""
 
     readonly property string query: chosen.map(function (c, i) { return lines[i][c].q }).join(", ")
     readonly property bool museMissing: !app.muse && app.ready
@@ -92,36 +93,32 @@ ModePage {
         if (museMissing) {
             return
         }
-        if (awaiting) {
+        if (askLoad.running) {
             again = query !== asked
             return
         }
         if (query === asked && !failedAsk) {
             return
         }
-        awaiting = true
         failedAsk = false
         asked = query
-        app.describe(query, answerCount)
+        askLoad.request = app.describe(query, answerCount)
     }
 
-    // The load ended (`busy` is empty again): read the answer. `busy` changes at the start
-    // and the end of every search, while `described` and `failed` do not change when a
-    // search ends the way the one before did. The first answer fades in, the second follows.
-    function finish() {
-        if (!awaiting || app.busy !== "") {
-            return
-        }
-        awaiting = false
+    // The search ended: read the answer. The first answer fades in, the second follows.
+    function finish(outcome, reason) {
         if (again) {
             again = false
             ask()
             return
         }
-        if (app.failed === "describe") {
+        if (outcome === "failed") {
             failedAsk = true
+            failReason = reason
             return
         }
+        // A second report after a failure (the player opened late) brings the answer.
+        failedAsk = false
         found = JSON.parse(app.described)
         if (found.length === 0) {
             return
@@ -132,9 +129,11 @@ ModePage {
 
     function name(s) { return s.title + " · " + s.artist }
 
-    Connections {
-        target: page.app
-        function onBusyChanged() { page.finish() }
+    LoadState {
+        id: askLoad
+        app: page.app
+        display: false
+        onFinished: function (kind, outcome, reason) { page.finish(outcome, reason) }
     }
 
     Component.onCompleted: {
@@ -267,7 +266,7 @@ ModePage {
                                       "AudioMuse-AI is missing: without text search the poem has no answer.")
                     }
                     if (page.failedAsk) {
-                        return page.t("Die Suche ist fehlgeschlagen: ", "The search failed: ") + page.app.trouble
+                        return page.t("Die Suche ist fehlgeschlagen: ", "The search failed: ") + page.failReason
                     }
                     if (page.awaiting) {
                         return page.t("Das Gedicht wird gelesen …", "The poem is being read …")

@@ -320,3 +320,265 @@ fn only_stop_ends_the_music_with_the_list() {
     assert!(matches!(After::parse(""), After::Next));
     assert!(matches!(After::parse("Stop"), After::Next));
 }
+
+/// What the loads in `updates` reported.
+fn reports(updates: &[Update]) -> Vec<Report> {
+    updates
+        .iter()
+        .filter_map(|update| match update {
+            Update::Loaded(report) => Some(report.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn report(id: i32, kind: Kind, outcome: Outcome) -> Report {
+    Report {
+        ticket: Ticket { id, kind },
+        outcome,
+    }
+}
+
+/// A core with the demo's player open.
+#[cfg(feature = "demo")]
+fn demo_core(name: &str) -> (Core, PathBuf) {
+    let dir = temp_dir(name);
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    core.origin = Origin::Demo;
+    core.connect();
+    (core, dir)
+}
+
+/// Polls until `count` loads reported (or the time is up); everything that came.
+#[cfg(feature = "demo")]
+fn poll_reports(core: &mut Core, count: usize) -> Vec<Update> {
+    const TIMEOUT: Duration = Duration::from_secs(30);
+    let start = Instant::now();
+    let mut updates = Vec::new();
+    while reports(&updates).len() < count && start.elapsed() < TIMEOUT {
+        updates.extend(core.poll());
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    updates
+}
+
+#[cfg(feature = "demo")]
+#[test]
+fn a_load_reports_ok_after_its_data() {
+    let (mut core, dir) = demo_core("report-ok");
+    let id = core.load_catalog(2);
+    let updates = poll_reports(&mut core, 1);
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_eq!(reports(&updates), [report(id, Kind::Catalog, Outcome::Ok)]);
+    let data = updates
+        .iter()
+        .position(|u| matches!(u, Update::Catalog(_)))
+        .expect("no catalog");
+    let said = updates
+        .iter()
+        .position(|u| matches!(u, Update::Loaded(_)))
+        .unwrap();
+    assert!(data < said, "reported before the data was set");
+}
+
+#[cfg(feature = "demo")]
+#[test]
+fn a_load_with_nothing_reports_empty() {
+    let (mut core, dir) = demo_core("report-empty");
+    let id = core.load_sounds(&[]);
+    let updates = poll_reports(&mut core, 1);
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_eq!(
+        reports(&updates),
+        [report(id, Kind::Catalog, Outcome::Empty)]
+    );
+}
+
+#[test]
+fn a_load_that_went_wrong_reports_why() {
+    let dir = temp_dir("report-failed");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let ticket = core.book.ticket(Kind::History);
+    let updates = core.take(Arrived::Load(
+        ticket,
+        Loaded::History(Err("no history".into())),
+    ));
+    let _ = std::fs::remove_dir_all(dir);
+
+    let outcome = Outcome::Failed("no history".into());
+    assert_eq!(reports(&updates), [Report { ticket, outcome }]);
+}
+
+#[test]
+fn a_load_replaced_while_waiting_reports_it() {
+    let dir = temp_dir("report-replaced");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let old = core.load_catalog(1);
+    core.load_shelf("recent", 1);
+    let new = core.load_catalog(2);
+    let updates = core.poll();
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_ne!(old, new);
+    // Only the catalog was replaced, not the shelf.
+    assert_eq!(
+        reports(&updates),
+        [report(old, Kind::Catalog, Outcome::Replaced)]
+    );
+}
+
+/// Loads that wait for a player that does not come fail with the reason `trouble` gave, those
+/// already waiting and those asked for later.
+#[test]
+fn loads_fail_when_the_player_never_opens() {
+    let dir = temp_dir("report-never");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let catalog = core.load_catalog(1);
+    let shelf = core.load_shelf("recent", 1);
+    let checks = Checks {
+        navidrome: Check::Failed(connect::Problem::Unreachable),
+        audiomuse: Check::Off,
+    };
+    let mut updates = core.checked(checks);
+    let later = core.load_history();
+    updates.extend(core.poll());
+    let _ = std::fs::remove_dir_all(dir);
+
+    let failed = Outcome::Failed(NO_NAVIDROME.into());
+    assert_eq!(
+        reports(&updates),
+        [
+            report(catalog, Kind::Catalog, failed.clone()),
+            report(shelf, Kind::Shelf, failed.clone()),
+            report(later, Kind::History, failed),
+        ]
+    );
+}
+
+/// Modes that still read `busy` and `failed` see a load fail when no player comes: `busy`
+/// ends empty, `failed` names the load.
+#[test]
+fn busy_ends_when_the_player_never_opens() {
+    let dir = temp_dir("busy-never");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    core.load_catalog(1);
+    let mut updates = core.poll();
+    let checks = Checks {
+        navidrome: Check::Failed(connect::Problem::Unreachable),
+        audiomuse: Check::Off,
+    };
+    updates.extend(core.checked(checks));
+    core.load_history();
+    let mut later = core.poll();
+    let _ = std::fs::remove_dir_all(dir);
+
+    for (updates, kind) in [(&mut updates, "catalog"), (&mut later, "history")] {
+        let busy = updates.iter().rev().find_map(|u| match u {
+            Update::Busy(what) => Some(what.clone()),
+            _ => None,
+        });
+        let failed = updates.iter().rev().find_map(|u| match u {
+            Update::Failed(what) => Some(what.clone()),
+            _ => None,
+        });
+        assert_eq!(busy.as_deref(), Some(""), "{kind}: busy stays");
+        assert_eq!(failed.as_deref(), Some(kind), "{kind}: not failed");
+    }
+}
+
+/// A load failed because no player opened runs once one does (the server set up later), and
+/// reports again: the mode's page shows the data without asking anew.
+#[cfg(feature = "demo")]
+#[test]
+fn a_failed_load_runs_when_a_player_opens_later() {
+    let dir = temp_dir("report-later");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let early = core.load_catalog(2);
+    let checks = Checks {
+        navidrome: Check::Failed(connect::Problem::Unreachable),
+        audiomuse: Check::Off,
+    };
+    let mut updates = core.checked(checks);
+    let late = core.load_shelf("recent", 1);
+    updates.extend(core.poll());
+    core.origin = Origin::Demo;
+    core.connect();
+    let opened = poll_reports(&mut core, 2);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let failed = Outcome::Failed(NO_NAVIDROME.into());
+    assert_eq!(
+        reports(&updates),
+        [
+            report(early, Kind::Catalog, failed.clone()),
+            report(late, Kind::Shelf, failed)
+        ]
+    );
+    let mut again: Vec<i32> = reports(&opened).iter().map(|r| r.ticket.id).collect();
+    again.sort();
+    assert_eq!(again, [early, late], "{:?}", reports(&opened));
+}
+
+#[test]
+fn an_unreadable_settings_file_is_the_reason_loads_fail() {
+    let dir = temp_dir("report-unreadable");
+    let file = dir.join("settings.yaml");
+    std::fs::write(&file, "navidrome: [not, a, map").unwrap();
+    let mut core = Core::at(file, KeyStore::Memory);
+    let id = core.load_catalog(1);
+    let checks = Checks {
+        navidrome: Check::Off,
+        audiomuse: Check::Off,
+    };
+    let updates = core.checked(checks);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let reported = reports(&updates);
+    assert_eq!(reported.len(), 1, "{reported:?}");
+    assert_eq!(reported[0].ticket.id, id);
+    let why = reported[0].outcome.reason();
+    assert!(why.starts_with("Settings file not read"), "{why}");
+}
+
+/// Another kind's load ending does not report this one; each reports itself once.
+#[cfg(feature = "demo")]
+#[test]
+fn each_load_reports_only_itself() {
+    let (mut core, dir) = demo_core("report-own");
+    let catalog = core.load_catalog(2);
+    let shelf = core.load_shelf("recent", 1);
+    let history = core.load_history();
+    let updates = poll_reports(&mut core, 3);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let mut got: Vec<(i32, Kind)> = reports(&updates)
+        .iter()
+        .map(|r| (r.ticket.id, r.ticket.kind))
+        .collect();
+    got.sort_by_key(|(id, _)| *id);
+    assert_eq!(
+        got,
+        [
+            (catalog, Kind::Catalog),
+            (shelf, Kind::Shelf),
+            (history, Kind::History)
+        ]
+    );
+}
+
+/// Two loads of one kind in flight: both report, though `busy` never changes between them.
+#[cfg(feature = "demo")]
+#[test]
+fn two_loads_of_one_kind_both_report() {
+    let (mut core, dir) = demo_core("report-twice");
+    let first = core.load_catalog(1);
+    let second = core.load_catalog(2);
+    let updates = poll_reports(&mut core, 2);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let mut ids: Vec<i32> = reports(&updates).iter().map(|r| r.ticket.id).collect();
+    ids.sort();
+    assert_eq!(ids, [first, second]);
+}

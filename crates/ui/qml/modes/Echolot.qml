@@ -100,8 +100,8 @@ ModePage {
 
     // Loading, one after the other: phase history, albums, sounds or catalog.
     property string phase: "history"
-    property string waitFor: ""
-    property bool seen: false
+    // The load of the chain's step now; EcholotEmpty shows it.
+    property alias loadState: load
     property var queue: []
     property int loading: 0
     property var pool: []
@@ -184,8 +184,7 @@ ModePage {
 
     function begin() {
         phase = "history"
-        waitFor = "history"
-        app.loadHistory()
+        load.request = app.loadHistory()
     }
 
     function viaCatalog(why) {
@@ -193,8 +192,7 @@ ModePage {
             notes = notes.concat([why])
         }
         phase = "catalog"
-        waitFor = "catalog"
-        app.loadCatalog(catalogCount)
+        load.request = app.loadCatalog(catalogCount)
     }
 
     // One row per album: the year it was heard most, the hours in all; the top ones.
@@ -254,8 +252,7 @@ ModePage {
     }
 
     function loadAlbum() {
-        waitFor = "album"
-        app.loadAlbum(queue[loading].albumId)
+        load.request = app.loadAlbum(queue[loading].albumId)
     }
 
     function onAlbum(failed) {
@@ -288,8 +285,7 @@ ModePage {
                                     goneAlbums + " albums of the listening log are no longer in the library.")])
         }
         phase = "sounds"
-        waitFor = "catalog"
-        app.loadSounds(JSON.stringify(pool.map(function (p) { return p.song.id })))
+        load.request = app.loadSounds(JSON.stringify(pool.map(function (p) { return p.song.id })))
     }
 
     function onSounds(failed) {
@@ -300,7 +296,6 @@ ModePage {
         var entries = phase === "sounds" ? pool : (failed || !app.catalog ? [] : JSON.parse(app.catalog)).map(function (s) {
             return { song: s, year: s.year || 0, dated: !!s.year }
         })
-        waitFor = ""
         finish(entries, sounds)
     }
 
@@ -334,8 +329,7 @@ ModePage {
         }
     }
 
-    function loaded(what) {
-        var failed = app.failed === what
+    function loaded(what, failed) {
         if (what === "history") {
             onHistory(failed)
         } else if (what === "album") {
@@ -481,23 +475,13 @@ ModePage {
 
     Component.onCompleted: begin()
 
-    // The load that was asked for is done when `busy` goes from it back to empty.
-    Connections {
-        target: page.app
-        function onBusyChanged() {
-            if (page.waitFor === "") {
-                return
-            }
-            if (page.app.busy === page.waitFor) {
-                page.seen = true
-                return
-            }
-            if (page.app.busy !== "" || !page.seen) {
-                return
-            }
-            page.seen = false
-            page.loaded(page.waitFor)
-        }
+    // The chain's loads, one after the other: each step asks the next from `loaded`. A failed
+    // load leaves its property as an earlier load left it: `loaded` does not read it.
+    LoadState {
+        id: load
+        app: page.app
+        display: false
+        onFinished: function (kind, outcome) { page.loaded(kind, outcome === "failed") }
     }
 
     FrameAnimation {

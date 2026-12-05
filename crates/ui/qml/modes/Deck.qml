@@ -64,7 +64,8 @@ ModePage {
     })
 
     readonly property string act: window ? window.arg("--act", "") : ""
-    readonly property var songs: app ? JSON.parse(app.catalog) : []
+    // The catalog of this mode's own load: `app.catalog` may hold another mode's.
+    property var songs: []
     readonly property var spectrum: app ? JSON.parse(app.spectrum) : []
     readonly property real volume: settings.output ? settings.output.volume : 0.8
 
@@ -73,13 +74,11 @@ ModePage {
     // The last numbered result; the numbers in the commands point into it.
     property var results: []
     // The load a command waits for ("describe"), and the typed commands still to run.
-    property string waiting: ""
     property var script: []
     property var history: []
     property int historyAt: 0
     property bool greeted: false
-    // The catalog load is under way; and what it said when it failed.
-    property bool catalogWait: true
+    // What the catalog load said when it failed.
     property string catalogTrouble: ""
 
     function pad(text, width) {
@@ -195,7 +194,7 @@ ModePage {
 
     function cmdLs() {
         if (songs.length === 0) {
-            if (app.busy === "catalog") {
+            if (catalogLoad.running) {
                 say("dim", t("Katalog lädt noch …", "The catalog is still loading …"))
                 return
             }
@@ -215,8 +214,7 @@ ModePage {
             return
         }
         say("call", "describe(\"" + text + "\", " + searchCount + ")")
-        waiting = "describe"
-        app.describe(text, searchCount)
+        askLoad.request = app.describe(text, searchCount)
     }
 
     function described() {
@@ -424,11 +422,14 @@ ModePage {
     }
 
     // The catalog load ended: a failure or an empty catalog says why, in the terminal.
-    function catalogDone() {
-        if (songs.length > 0) {
+    function catalogDone(outcome, reason) {
+        catalogTrouble = outcome === "failed" ? reason : ""
+        if (outcome !== "failed") {
+            songs = JSON.parse(app.catalog)
+        }
+        if (outcome !== "failed" && songs.length > 0) {
             return
         }
-        catalogTrouble = app.failed === "catalog" ? app.trouble : ""
         catalogMissing()
     }
 
@@ -438,27 +439,25 @@ ModePage {
     }
 
     Component.onCompleted: {
-        app.loadCatalog(catalogCount)
+        catalogLoad.request = app.loadCatalog(catalogCount)
         input.forceActiveFocus()
     }
 
-    Connections {
-        target: page.app
-        function onBusyChanged() {
-            if (page.app.busy !== "") {
-                return
-            }
-            if (page.catalogWait) {
-                page.catalogWait = false
-                page.catalogDone()
-            }
-            if (page.waiting === "") {
-                return
-            }
-            var what = page.waiting
-            page.waiting = ""
-            if (page.app.failed === what) {
-                page.say("err", page.app.trouble)
+    // The catalog and a search are loads of their own; either may be out while the other ends.
+    LoadState {
+        id: catalogLoad
+        app: page.app
+        display: false
+        onFinished: function (kind, outcome, reason) { page.catalogDone(outcome, reason) }
+    }
+
+    LoadState {
+        id: askLoad
+        app: page.app
+        display: false
+        onFinished: function (kind, outcome, reason) {
+            if (outcome === "failed") {
+                page.say("err", reason)
                 return
             }
             page.described()
@@ -471,7 +470,7 @@ ModePage {
         running: page.script.length > 0
         repeat: true
         onTriggered: {
-            if (page.waiting !== "" || page.app.busy !== "") {
+            if (askLoad.running || catalogLoad.running) {
                 return
             }
             var next = page.script[0]

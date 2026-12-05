@@ -38,9 +38,6 @@ ModePage {
     readonly property int newestYear: layers.length > 0 ? layers[0].year : 0
     readonly property int oldestYear: layers.length > 0 ? layers[layers.length - 1].year : 0
     property real maxTotal: 1
-    property bool historyDone: false
-    property string waitFor: ""
-    property bool seen: false
     // The band shown in the find log: {layer, band, found}.
     property var pick: null
     // The band heard now, {layer, band, lastId}, and the one the drill reaches next,
@@ -105,17 +102,16 @@ ModePage {
         return { year: year.year, total: year.total, bands: bands }
     }
 
-    // Loads the album by its id; `loaded("album")` plays it. A tap while one loads is ignored.
+    // Loads the album by its id; `onAlbum` plays it. A tap while one loads is ignored.
     function dig(layer, band) {
-        if (waitFor !== "") {
+        if (albumLoad.running) {
             return
         }
         pick = { layer: layer, band: band, found: band.rest ? false : null }
         if (band.rest) {
             return
         }
-        waitFor = "album"
-        app.loadAlbum(band.albumId)
+        albumLoad.request = app.loadAlbum(band.albumId)
     }
 
     function albumOf(id) {
@@ -149,60 +145,51 @@ ModePage {
         }
     }
 
-    Component.onCompleted: {
-        waitFor = "history"
-        app.loadHistory()
-    }
+    Component.onCompleted: historyLoad.request = app.loadHistory()
 
     // Loads run one after the other: the history first; an album when a band is tapped.
-    Connections {
-        target: page.app
-        function onBusyChanged() {
-            if (page.waitFor === "") {
-                return
-            }
-            if (page.app.busy === page.waitFor) {
-                page.seen = true
-                return
-            }
-            if (page.app.busy !== "" || !page.seen) {
-                return
-            }
-            page.seen = false
-            page.loaded(page.waitFor)
+    // A failed load says why at the top of the page; the mode then claims nothing.
+    LoadState {
+        id: historyLoad
+        app: page.app
+        emptyTitle: page.t("Noch kein Kern", "No core yet")
+        emptyText: page.t(
+            "Navidrome kennt nur das letzte Mal, nicht den Verlauf. klang führt deshalb ab jetzt sein eigenes Hörprotokoll. Hör ein paar Wochen, dann wächst hier die erste Schicht.",
+            "Navidrome only knows the last play, not the course. So klang keeps its own listening log from now on. Listen for a few weeks and the first layer grows here.")
+        onFinished: function (kind, outcome) { page.onHistory(outcome) }
+    }
+
+    LoadState {
+        id: albumLoad
+        app: page.app
+        display: false
+        onFinished: function (kind, outcome) { page.onAlbum(outcome) }
+    }
+
+    function onHistory(outcome) {
+        if (outcome === "failed") {
+            return
+        }
+        var rows = app.history ? JSON.parse(app.history) : []
+        layers = build(rows)
+        maxTotal = Math.max.apply(null, [1].concat(layers.map(function (l) { return l.total })))
+        if (layers.length > 0 && window.arg("--act", "") === "dig") {
+            actDig()
         }
     }
 
-    function loaded(what) {
+    function onAlbum(outcome) {
         if (prefetching) {
             prefetching = false
-            waitFor = ""
-            if (app.failed !== what) {
+            if (outcome !== "failed") {
                 stock()
             }
             return
         }
-        // A failed load says why at the top of the page; the mode then claims nothing.
-        if (app.failed === what) {
-            historyDone = what === "history" ? false : historyDone
-            if (what !== "history") {
-                pick = { layer: pick.layer, band: pick.band, found: null }
-            }
-            waitFor = ""
+        if (outcome === "failed") {
+            pick = { layer: pick.layer, band: pick.band, found: null }
             return
         }
-        if (what === "history") {
-            var rows = app.history ? JSON.parse(app.history) : []
-            layers = build(rows)
-            maxTotal = Math.max.apply(null, [1].concat(layers.map(function (l) { return l.total })))
-            historyDone = true
-            waitFor = ""
-            if (layers.length > 0 && window.arg("--act", "") === "dig") {
-                actDig()
-            }
-            return
-        }
-        waitFor = ""
         var album = albumOf(pick.band.albumId)
         pick = { layer: pick.layer, band: pick.band, found: album !== null }
         if (album === null) {
@@ -233,12 +220,11 @@ ModePage {
     // Loads the album under the drill, so it can be queued without a gap.
     function prefetch() {
         wanted = nextBand(current)
-        if (wanted === null || waitFor !== "") {
+        if (wanted === null || albumLoad.running) {
             return
         }
         prefetching = true
-        waitFor = "album"
-        app.loadAlbum(wanted.band.albumId)
+        albumLoad.request = app.loadAlbum(wanted.band.albumId)
     }
 
     function stock() {
@@ -643,15 +629,5 @@ ModePage {
                 KanteSectionLabel { text: page.t("Höhe = gehörte Stunden", "Height = hours heard"); horizontalAlignment: Text.AlignRight }
             }
         }
-    }
-
-    KanteEmptyState {
-        anchors.centerIn: parent
-        width: Math.min(parent.width - KanteStyle.unit(32), KanteStyle.unit(420))
-        visible: page.historyDone && page.layers.length === 0
-        title: page.t("Noch kein Kern", "No core yet")
-        text: page.t(
-            "Navidrome kennt nur das letzte Mal, nicht den Verlauf. klang führt deshalb ab jetzt sein eigenes Hörprotokoll. Hör ein paar Wochen, dann wächst hier die erste Schicht.",
-            "Navidrome only knows the last play, not the course. So klang keeps its own listening log from now on. Listen for a few weeks and the first layer grows here.")
     }
 }

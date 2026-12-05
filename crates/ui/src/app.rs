@@ -69,33 +69,46 @@ pub mod qobject {
         #[qinvokable]
         fn poll(self: Pin<&mut KlangApp>);
 
+        /// Every load returns an id; when it ends, `loaded` reports it once (see docs/PLAYER.md).
         #[qinvokable]
         #[cxx_name = "loadCatalog"]
-        fn load_catalog(self: Pin<&mut KlangApp>, count: i32);
+        fn load_catalog(self: Pin<&mut KlangApp>, count: i32) -> i32;
 
         /// The catalog for exactly these songs (JSON array of ids the app has seen).
         #[qinvokable]
         #[cxx_name = "loadSounds"]
-        fn load_sounds(self: Pin<&mut KlangApp>, ids: &QString);
+        fn load_sounds(self: Pin<&mut KlangApp>, ids: &QString) -> i32;
 
         /// `order`: frequent, recent, newest, random, starred, name.
         #[qinvokable]
         #[cxx_name = "loadShelf"]
-        fn load_shelf(self: Pin<&mut KlangApp>, order: &QString, count: i32);
+        fn load_shelf(self: Pin<&mut KlangApp>, order: &QString, count: i32) -> i32;
 
         /// One album by its id, into `shelf` (which then holds only it).
         #[qinvokable]
         #[cxx_name = "loadAlbum"]
-        fn load_album(self: Pin<&mut KlangApp>, id: &QString);
+        fn load_album(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         #[qinvokable]
         #[cxx_name = "loadHistory"]
-        fn load_history(self: Pin<&mut KlangApp>);
+        fn load_history(self: Pin<&mut KlangApp>) -> i32;
 
         /// Songs for a description, into `described`.
         #[qinvokable]
-        fn describe(self: Pin<&mut KlangApp>, text: &QString, count: i32);
+        fn describe(self: Pin<&mut KlangApp>, text: &QString, count: i32) -> i32;
 
+        /// A load ended, once per load. `kind`: catalog, shelf, album, history, describe.
+        /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
+        /// newer load of the same kind took its place before it ran). The property of the load
+        /// is set before this is emitted.
+        #[qsignal]
+        fn loaded(
+            self: Pin<&mut KlangApp>,
+            id: i32,
+            kind: QString,
+            outcome: QString,
+            reason: QString,
+        );
     }
 
     // Playback and choosing, apart from loading (one block per concern).
@@ -296,6 +309,12 @@ impl qobject::KlangApp {
             Update::Busy(what) => self.as_mut().set_busy(QString::from(&what)),
             Update::Trouble(why) => self.as_mut().set_trouble(QString::from(&why)),
             Update::Failed(what) => self.as_mut().set_failed(QString::from(&what)),
+            Update::Loaded(report) => self.as_mut().loaded(
+                report.ticket.id,
+                QString::from(report.ticket.kind.name()),
+                QString::from(report.outcome.word()),
+                QString::from(report.outcome.reason()),
+            ),
             Update::Connection(json) => self.as_mut().set_connection(QString::from(&json)),
             Update::Ready { ready, muse } => {
                 self.as_mut().set_ready(ready);
@@ -304,29 +323,29 @@ impl qobject::KlangApp {
         }
     }
 
-    fn load_catalog(self: Pin<&mut Self>, count: i32) {
-        self.core().load_catalog(count.max(1) as usize);
+    fn load_catalog(self: Pin<&mut Self>, count: i32) -> i32 {
+        self.core().load_catalog(count.max(1) as usize)
     }
 
-    fn load_sounds(self: Pin<&mut Self>, ids: &QString) {
+    fn load_sounds(self: Pin<&mut Self>, ids: &QString) -> i32 {
         let ids: Vec<String> = serde_json::from_str(&s(ids)).unwrap_or_default();
-        self.core().load_sounds(&ids);
+        self.core().load_sounds(&ids)
     }
 
-    fn load_shelf(self: Pin<&mut Self>, order: &QString, count: i32) {
-        self.core().load_shelf(&s(order), count.max(1) as usize);
+    fn load_shelf(self: Pin<&mut Self>, order: &QString, count: i32) -> i32 {
+        self.core().load_shelf(&s(order), count.max(1) as usize)
     }
 
-    fn load_album(self: Pin<&mut Self>, id: &QString) {
-        self.core().load_album(&s(id));
+    fn load_album(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.core().load_album(&s(id))
     }
 
-    fn load_history(self: Pin<&mut Self>) {
-        self.core().load_history();
+    fn load_history(self: Pin<&mut Self>) -> i32 {
+        self.core().load_history()
     }
 
-    fn describe(self: Pin<&mut Self>, text: &QString, count: i32) {
-        self.core().describe(&s(text), count.max(1) as usize);
+    fn describe(self: Pin<&mut Self>, text: &QString, count: i32) -> i32 {
+        self.core().describe(&s(text), count.max(1) as usize)
     }
 
     fn play(self: Pin<&mut Self>, id: &QString) {
