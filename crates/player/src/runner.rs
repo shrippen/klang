@@ -158,12 +158,7 @@ impl Runner {
                 self.halt();
                 self.step(Input::Stop);
             }
-            Command::Volume(volume) => self.parts.engine.set_volume(volume),
-            Command::Dsp(dsp) => {
-                self.parts.engine.set_dsp(&dsp);
-                self.edit(|settings| settings.dsp = *dsp);
-            }
-            Command::Mix(mix) => self.edit(|settings| settings.mix = *mix),
+            Command::Settings(settings) => self.settings(*settings),
             Command::Quit => return Flow::Quit,
         }
         Flow::Go
@@ -171,7 +166,6 @@ impl Runner {
 
     /// One input through the core, its effects carried out.
     fn step(&mut self, input: Input) {
-        self.core.tune(tuning(&settings(&self.parts.settings)));
         for effect in self.core.step(input, Instant::now()) {
             self.effect(effect);
         }
@@ -251,9 +245,32 @@ impl Runner {
         }
     }
 
-    fn edit(&self, change: impl FnOnce(&mut Settings)) {
-        if let Ok(mut settings) = self.parts.settings.lock() {
-            change(&mut settings);
+    /// Applies what differs from the settings held; the new ones are kept whole.
+    fn settings(&mut self, new: Settings) {
+        let old = settings(&self.parts.settings);
+        if new.output.volume != old.output.volume {
+            self.parts.engine.set_volume(new.output.volume);
+        }
+        if new.dsp != old.dsp {
+            self.parts.engine.set_dsp(&new.dsp);
+        }
+        if new.haptik.prefs != old.haptik.prefs {
+            self.haptik_prefs(new.haptik.prefs.clone());
+        }
+        let tuned = tuning(&new);
+        if let Ok(mut held) = self.parts.settings.lock() {
+            *held = new;
+        }
+        self.step(Input::Settings(tuned));
+    }
+
+    /// The running haptics follow the new prefs; none running: they are used on connect.
+    fn haptik_prefs(&self, prefs: klang_haptik::Prefs) {
+        let Ok(slot) = self.parts.haptik.lock() else {
+            return;
+        };
+        if let Some(haptik) = slot.as_ref() {
+            haptik.set_prefs(prefs);
         }
     }
 

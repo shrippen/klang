@@ -217,6 +217,11 @@ impl Haptik {
         lock(&self.shared).prefs.clone()
     }
 
+    /// New device settings for the running connection, used from the next call.
+    pub fn set_prefs(&self, prefs: Prefs) {
+        lock(&self.shared).prefs = prefs.sanitized();
+    }
+
     fn send(&self, command: Command) {
         let Some(commands) = &self.commands else {
             return;

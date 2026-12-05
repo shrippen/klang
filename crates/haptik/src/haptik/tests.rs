@@ -161,3 +161,16 @@ fn feeding_never_holds_more_than_the_cap() {
     haptik.feed(&windows);
     assert!(lock(&haptik.shared).pending.len() <= MAX_PENDING);
 }
+
+#[test]
+fn new_prefs_reach_the_running_connection_held_to_range() {
+    let (port, _rx) = serve();
+    let haptik = Haptik::start(&url(port), Prefs::default()).unwrap();
+    let mut prefs = following_beats();
+    prefs.master = 7.0;
+
+    haptik.set_prefs(prefs);
+
+    assert_eq!(haptik.prefs().master, 1.0);
+    assert_eq!(haptik.prefs().follow, following_beats().follow);
+}

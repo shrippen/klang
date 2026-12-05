@@ -31,7 +31,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use crossbeam_channel::{Receiver, Sender};
-use klang_dsp::{DspSettings, Layout, Levels};
+use klang_dsp::{Layout, Levels};
 
 pub use catalog::Sound;
 pub use chooser::{Chooser, Context, List, Path, Radio, Shuffle};
@@ -115,9 +115,7 @@ pub(crate) enum Command {
     Resume,
     Seek(f64),
     Stop,
-    Volume(f32),
-    Dsp(Box<DspSettings>),
-    Mix(Box<Mix>),
+    Settings(Box<Settings>),
     Quit,
 }
 
@@ -289,18 +287,11 @@ impl Player {
         self.send(Command::Stop);
     }
 
-    pub fn set_volume(&self, volume: f32) {
-        self.send(Command::Volume(volume));
-    }
-
-    /// New sound settings, heard at once. A changed layout takes effect on the next open.
-    pub fn set_dsp(&self, dsp: DspSettings) {
-        self.send(Command::Dsp(Box::new(dsp)));
-    }
-
-    /// New mix settings, used from the next transition on.
-    pub fn set_mix(&self, mix: Mix) {
-        self.send(Command::Mix(Box::new(mix)));
+    /// New settings, the whole set: what changed is applied at once (volume, sound,
+    /// loudness, mix, haptics prefs; a changed layout on the next open, servers, device
+    /// and cache on the next start). Saving the file is the caller's.
+    pub fn set(&self, settings: Settings) {
+        self.send(Command::Settings(Box::new(settings)));
     }
 
     pub fn events(&self) -> &Receiver<Event> {

@@ -58,6 +58,8 @@ pub(crate) enum Input {
     Skip,
     Stop,
     Engine(EngineEvent),
+    /// The settings changed: the decisions use the new values from now on.
+    Settings(Tuning),
     Local {
         song: Song,
         path: PathBuf,
@@ -217,9 +219,6 @@ impl Core {
         }
     }
 
-    pub(crate) fn tune(&mut self, tuning: Tuning) {
-        self.tuning = tuning;
-    }
 
     /// One input in, what to do about it out. `now` dates arrivals and failures.
     pub(crate) fn step(&mut self, input: Input, now: Instant) -> Vec<Effect> {
@@ -237,6 +236,7 @@ impl Core {
             Input::Skip => self.skip(),
             Input::Stop => self.stop(),
             Input::Engine(event) => self.engine(event, now),
+            Input::Settings(tuning) => self.tune(tuning),
             Input::Local { song, path } => self.local(song, path, now),
             Input::FetchFailed { song, why } => self.fetch_failed(song, why),
             Input::Picked {
@@ -615,6 +615,26 @@ impl Core {
             self.dirty = true;
         }
         self.pick = Pick::None;
+    }
+
+    /// New settings: what sounds is leveled anew; the rest is used as it comes.
+    fn tune(&mut self, tuning: Tuning) {
+        let leveled = tuning.loudness != self.tuning.loudness;
+        self.tuning = tuning;
+        if !leveled {
+            return;
+        }
+        for source in &mut self.scene {
+            let Some(song) = self.names.get(&source.id) else {
+                continue;
+            };
+            let gain = gain_db(song, tuning.loudness);
+            if gain == source.track.gain_db {
+                continue;
+            }
+            source.track.gain_db = gain;
+            self.dirty = true;
+        }
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────────────

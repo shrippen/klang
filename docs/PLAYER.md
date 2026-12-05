@@ -16,7 +16,7 @@ A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
 | `fadeTo(id, fade)` | One song faded in; what follows sounds like it. |
 | `scene(json, fade)` | A mode's own scene: `[{id, gain, start, once, place: {x, y, z}, strip: {bass, mid, high, highpass, lowpass}}]`, all but `id` optional (a looping, flat voice at full level; pass `gain` explicitly); each song once (the first part counts). Levels glide over `fade` s; a song left out fades out. Call it as often as you like (Wetter: 4×/s); unchanged parts keep singing. Each part may play once (it leaves at its end), sound from a place around the listener (metres, +y ahead, +x right) and through its own strip (dB, Hz). Parts sounding keep playing and move. A part played once stays over while the mode keeps listing it; left out once and listed again, it plays anew. A scene replaces a song `play` or `fadeTo` started: it leaves, the parts begin as sources of their own (from their `start`). |
 | `pause()`, `resume()`, `stop()`, `seek(s)` | As named. `ModePage` already has pause/play and volume. |
-| `setSetting(key, value)` | One setting (`output.volume`, `mix.mode`, …), saved. `value` is JSON text: `JSON.stringify(0.8)`, `JSON.stringify("smart")`. |
+| `setSetting(key, value)` | One setting (`output.volume`, `mix.mode`, …), saved and handed to the player, which applies at once what changed: volume, sound, loudness, mix, haptics prefs (a new layout, servers, device and cache on the next start). `value` is JSON text: `JSON.stringify(0.8)`, `JSON.stringify("smart")`. |
 
 An id the app has not seen yet is looked up in the library first (blocking). Ids the
 library does not know are left out without a word: `play` and `playList` with none left stop the music, `fadeTo` does
@@ -59,7 +59,7 @@ Loads are asynchronous: watch `busy` and the property. One asked for before `rea
 ## In Rust (`klang-player`)
 
 `Player::start(song, chooser, Start::Cut|Fade(s))`, `choose(chooser)`,
-`scene(Vec<Part>, fade)`, `skip`, `pause`, `resume`, `seek`, `stop`, `set_volume`, `set_dsp`, `set_mix`;
+`scene(Vec<Part>, fade)`, `skip`, `pause`, `resume`, `seek`, `stop`, `set(settings)`;
 `events()` (`Playing`, `Next`, `Mixing`, `Failed`, `Idle`, `Trouble`), `levels()`,
 `status()`, `library()`, `devices()`, `connect_haptik(url)`.
 

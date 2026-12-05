@@ -493,16 +493,12 @@ impl Core {
     }
 
     /// Sets one value by its path ("output.volume"); `value` is JSON ("0.5", "\"smart\"").
-    /// Sound and mix apply at once; servers, device and layout on the next start.
+    /// The player applies what changed at once; servers, device and layout on the next start.
     pub(crate) fn set_setting(&mut self, key: &str, value: &str) -> Result<(), String> {
         self.settings = apply(&self.settings, key, value)?;
 
         let settings = self.settings.clone();
-        self.with_player(|player| {
-            player.set_volume(settings.output.volume);
-            player.set_dsp(settings.dsp.clone());
-            player.set_mix(settings.mix.clone());
-        });
+        self.with_player(|player| player.set(settings));
         if let Some(why) = &self.unreadable {
             return Err(format!("Settings not saved, file not read: {why}"));
         }
