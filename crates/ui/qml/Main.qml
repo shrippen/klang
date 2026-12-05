@@ -5,6 +5,7 @@ import org.kde.kirigami as Kirigami
 import Kante
 import org.shrippen.klang
 import "lang.js" as Lang
+import "modes.js" as Modes
 
 // klang's window: one mode fills it, the drawer switches modes and opens the settings every
 // mode shares. None of the modes is a list of songs.
@@ -30,40 +31,9 @@ Kirigami.ApplicationWindow {
     }
     function t(de, en) { return Lang.t(de, en) }
 
-    // The modes in the drawer's order. `file` is the page under modes/.
-    readonly property var modes: [
-        { id: "wetter", file: "Wetter", de: "Wetter", en: "Weather" },
-        { id: "garten", file: "Garten", de: "Garten", en: "Garden" },
-        { id: "fenster", file: "Fenster", de: "Offene Fenster", en: "Open windows" },
-        { id: "bohrkern", file: "Bohrkern", de: "Bohrkern", en: "Core sample" },
-        { id: "feuer", file: "Feuer", de: "Feuer", en: "Fire" },
-        { id: "satz", file: "Satz", de: "Ein Satz", en: "One sentence" },
-        { id: "puls", file: "Puls", de: "Puls", en: "Pulse" },
-        { id: "dieeine", file: "DieEine", de: "Die Eine", en: "The one" },
-        { id: "bruecke", file: "Bruecke", de: "Brücke", en: "Bridge" },
-        { id: "klangkarte", file: "Klangkarte", de: "Klangkarte", en: "Sound map" },
-        { id: "lauschen", file: "Lauschen", de: "Lauschen", en: "Listening in" },
-        { id: "treppenhaus", file: "Treppenhaus", de: "Treppenhaus", en: "Stairwell" },
-        { id: "flur", file: "Flur", de: "Flur der Jahre", en: "Hall of years" },
-        { id: "funkpeilung", file: "Funkpeilung", de: "Funkpeilung", en: "Radio direction finder" },
-        { id: "schaerfe", file: "Schaerfe", de: "Schärfe", en: "Focus" },
-        { id: "tusche", file: "Tusche", de: "Tusche", en: "Ink" },
-        { id: "sternbild", file: "Sternbild", de: "Sternbild", en: "Constellation" },
-        { id: "pendel", file: "Pendel", de: "Pendelwelle", en: "Pendulum wave" },
-        { id: "haut", file: "Haut", de: "Hautmusik", en: "Skin music" },
-        { id: "dirigent", file: "Dirigent", de: "Dirigent", en: "Conductor" },
-        { id: "ouija", file: "Ouija", de: "Ouija", en: "Ouija" },
-        { id: "warp", file: "Warp", de: "Warpsprung", en: "Warp jump" },
-        { id: "bildhoeren", file: "Bildhoeren", de: "Bildhören", en: "Picture listening" },
-        { id: "echolot", file: "Echolot", de: "Echolot", en: "Sonar" },
-        { id: "bonsai", file: "Bonsai", de: "Bonsai", en: "Bonsai" },
-        { id: "haiku", file: "Haiku", de: "Haiku", en: "Haiku" },
-        { id: "deck", file: "Deck", de: "Deck", en: "Deck" },
-        { id: "geiger", file: "Geiger", de: "Geigerzähler", en: "Geiger counter" },
-        { id: "webstuhl", file: "Webstuhl", de: "Webstuhl", en: "Loom" },
-        { id: "atemzug", file: "Atemzug", de: "Atemzug", en: "Breath" },
-        { id: "fahrzeit", file: "Fahrzeit", de: "Fahrzeit", en: "Journey time" }
-    ]
+    // The modes in the drawer's order, from modes/modes.yaml (build.rs makes modes.js).
+    // `file` is the page under modes/.
+    readonly property var modes: Modes.modes
 
     Settings {
         id: ui

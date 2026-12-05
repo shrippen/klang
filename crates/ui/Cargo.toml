@@ -26,6 +26,8 @@ demo = ["klang-player/demo"]
 
 [build-dependencies]
 cxx-qt-build = "0.10.0"
+serde_json.workspace = true
+serde_norway.workspace = true
 
 # The cxx-qt bridge needs unsafe extern blocks.
 [lints.rust]

@@ -13,7 +13,8 @@ SECONDS_PER_MODE="${1:-10}"
 shift || true
 MODES=("$@")
 if [ ${#MODES[@]} -eq 0 ]; then
-    MODES=(wetter garten fenster bohrkern feuer satz puls dieeine bruecke klangkarte lauschen treppenhaus flur funkpeilung schaerfe tusche sternbild pendel haut dirigent ouija warp bildhoeren echolot bonsai haiku deck geiger webstuhl atemzug fahrzeit)
+    # The ids in crates/ui/qml/modes/modes.yaml, in its order.
+    mapfile -t MODES < <(sed -n 's/^- {id: \([a-z]*\),.*/\1/p' crates/ui/qml/modes/modes.yaml)
 fi
 
 TARGET="${CARGO_TARGET_DIR:-target}"

@@ -71,7 +71,7 @@ and one engine.
 
 | Change | Touch |
 |---|---|
-| A new mode | `crates/ui/qml/modes/<Name>.qml` (a `ModePage`), its entry in `Main.qml` (`modes`), `crates/ui/build.rs` (`MODES`) and `tools/perf.sh` (`MODES`). Data it lacks: a command or property on `KlangApp` (`app.rs`, `core.rs`, `views.rs`). |
+| A new mode | `crates/ui/qml/modes/<Name>.qml` (a `ModePage`) and one line in `crates/ui/qml/modes/modes.yaml` (id, file, names); the build, `Main.qml`, `tools/perf.sh` and `tools/modes-check.sh` read that file. Data it lacks: a command or property on `KlangApp` (`app.rs`, `core.rs`, `views.rs`). |
 | A new chooser (what comes next) | `crates/player/src/chooser.rs`, exported in the player's `lib.rs`. Picking by sound (energy, mood, tempo): `catalog.rs`. |
 | A new DSP effect | `crates/dsp/src/<effect>.rs`, its place in `chain.rs`, its values in `dsp/src/settings.rs`. Per source: also the effects strip of the scene. |
 | A new source property (place, automation) | The scene type in `crates/engine`, the mixer core that applies it, the maths in `crates/dsp`. The player passes it through `Player::scene`; its core changes only if the player must decide it. |
