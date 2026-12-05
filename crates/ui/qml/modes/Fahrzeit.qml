@@ -14,9 +14,11 @@ import ".."
 //          0 +----------|---------> min  |:   "now", moves with the playing song
 //
 // For every point in time the unused song whose energy is nearest the arc is taken (valence
-// near the middle breaks ties); the last one is cut to the minute. The player has no
-// planning to a total length and no fade-out of a stop: the page plans from the catalog's
-// song lengths and calls `stop()` when the time is up, so the last song ends cut, not faded.
+// near the middle breaks ties). The player has no planning to a total length: the page plans
+// from the catalog's song lengths and plays the list with after = "stop".
+// The end: a last song that fits plays to its own end and the player goes idle (status.song
+// empty); the drive ends then. A last song that is longer than the rest is cut: the page
+// calls `stop()` at the minute, a hard stop (the player has no fade-out of a stop).
 //
 // Screenshot hook (demo build only, window.arg): --act go  starts the journey (34 min, wave).
 ModePage {
@@ -27,8 +29,8 @@ ModePage {
         "Du sagst nicht, was du hören willst, sondern wie lange du unterwegs bist. Klang legt einen Bogen aus Liedern, der an der Haustür endet.",
         "You do not say what you want to hear, but how long you are on the way. Klang lays an arc of songs that ends at your front door.")
     needs: t(
-        "Länge, Energie und Stimmung je Lied aus AudioMuse-AI. Der Player plant nicht auf eine Gesamtdauer: die Seite rechnet die Liste selbst, spielt sie mit playList und hält am Ende mit stop() an, ohne Ausblenden. Der letzte Titel wird also hart gekappt.",
-        "Length, energy and mood per song from AudioMuse-AI. The player does not plan to a total length: the page works out the list itself, plays it with playList and stops with stop() at the end, without a fade. The last song is cut hard.")
+        "Länge, Energie und Stimmung je Lied aus AudioMuse-AI. Der Player plant nicht auf eine Gesamtdauer: die Seite rechnet die Liste selbst und spielt sie mit playList, nach dem letzten Lied ist Stille. Passt das letzte Lied nicht mehr, hält die Seite mit stop() zur Minute an, ohne Ausblenden: es wird hart gekappt. Überblendungen zwischen den Liedern verkürzen die Fahrt etwas.",
+        "Length, energy and mood per song from AudioMuse-AI. The player does not plan to a total length: the page works out the list itself and plays it with playList; after the last song there is silence. If the last song no longer fits, the page stops with stop() at the minute, without a fade: it is cut hard. Transitions between songs shorten the drive a little.")
 
     // The arcs: energy 0..1 over the journey 0..1.
     readonly property var arcs: [
@@ -47,9 +49,6 @@ ModePage {
     readonly property real tailMin: 45
     // Where in a song the arc is read: about half an average song after its start.
     readonly property real midGuess: 180
-    // A last song that is not cut is stopped this long before its end: after the list the
-    // player mixes into songs of its own, and none of them should be heard.
-    readonly property real endMargin: 8
     readonly property real moodMid: 0.5
     readonly property real moodWeight: 0.25
     readonly property int tickMs: 500
@@ -75,15 +74,14 @@ ModePage {
     readonly property real total: minutes * 60
     readonly property var arc: arcs[arcIndex]
     readonly property int playingAt: plan.findIndex(function (p) { return p.song.id === songId })
-    // Where the drive stops: the minute, or shortly before the last song ends by itself.
-    readonly property real stopAt: plan.length === 0 ? total
-        : cutLast ? total : Math.min(total, plan[plan.length - 1].at + plan[plan.length - 1].len - endMargin)
     readonly property bool cutLast: plan.length > 0 && plan[plan.length - 1].cut
     // Seconds into the journey: the playing song's place plus its position, else the clock.
     readonly property real elapsed: !running ? 0
         : started && playingAt >= 0 ? plan[playingAt].at + Math.min(plan[playingAt].len, Number(status.position || 0))
         : Math.max(0, clock - startedAt)
-    readonly property date arrival: new Date(((running ? startedAt : clock) + total) * 1000)
+    // Where the plan ends: the minute, unless the songs end sooner.
+    readonly property real planEnd: plan.length === 0 ? total : plan[plan.length - 1].at + plan[plan.length - 1].len
+    readonly property date arrival: new Date(((running ? startedAt : clock) + planEnd) * 1000)
 
     // The plan: songs along the arc, each used once, the last one cut to the time.
     function build() {
@@ -126,7 +124,7 @@ ModePage {
         started = false
         songBefore = songId
         running = true
-        app.playList(JSON.stringify(plan.map(function (p) { return p.song.id })), fadeSeconds)
+        app.playList(JSON.stringify(plan.map(function (p) { return p.song.id })), fadeSeconds, "stop")
     }
 
     function halt() {
@@ -135,7 +133,9 @@ ModePage {
         app.stop()
     }
 
-    // Time is up, the last song is nearly over, or the player went on to a song of its own.
+    // The drive ends when the player goes idle after the plan (its last song played out), when
+    // the minute is up (a cut last song), or when a song not in the plan sounds (something else
+    // started the music).
     function watch() {
         clock = Date.now() / 1000
         if (!running) {
@@ -145,8 +145,9 @@ ModePage {
         if (!started && playingAt >= 0 && (playingAt === 0 || songId !== songBefore)) {
             started = true
         }
+        var ended = started && songId === ""
         var strayed = started && songId !== "" && playingAt < 0
-        if (elapsed >= stopAt || strayed) {
+        if (elapsed >= total || ended || strayed) {
             halt()
         }
     }
@@ -220,7 +221,7 @@ ModePage {
             spacing: Kirigami.Units.largeSpacing
 
             QQC2.Label {
-                text: page.t("Ankunft ", "Arrival ") + page.clockText(page.arrival)
+                text: page.t("Ankunft ca. ", "Arrival about ") + page.clockText(page.arrival)
                 color: KanteStyle.strongTextColor
                 font: KanteStyle.headingFont(Kirigami.Theme.defaultFont.pointSize * 1.8)
             }
@@ -231,8 +232,8 @@ ModePage {
                 text: page.plan.length + page.t(" Lieder · ", " songs · ")
                     + (page.cutLast ? page.t("das letzte wird nach der Zeit abgebrochen, nicht ausgeblendet",
                                              "the last one is cut when the time is up, not faded")
-                                    : page.t("das letzte wird " + page.endMargin + " s vor seinem Ende angehalten, ohne Ausblenden, damit kein fremdes Lied einsetzt",
-                                                 "the last one is stopped " + page.endMargin + " s before its end, without a fade, so that no other song starts"))
+                                    : page.t("das letzte spielt zu Ende, danach ist Stille; Überblendungen verkürzen die Fahrt etwas",
+                                                 "the last one plays to its end, then silence; transitions shorten the drive a little"))
             }
         }
 
