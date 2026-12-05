@@ -81,18 +81,30 @@ fn fake_lines() -> Vec<&'static str> {
     out
 }
 
+/// QML words before `property` that do not change what is compared.
+const MODIFIERS: [&str; 3] = ["readonly ", "required ", "default "];
+
+/// The line without leading space and QML modifiers: "readonly property int x" -> "property int x".
+fn bare(line: &str) -> &str {
+    let mut rest = line.trim_start();
+    while let Some(next) = MODIFIERS.iter().find_map(|m| rest.strip_prefix(m)) {
+        rest = next;
+    }
+    rest
+}
+
 fn fake_calls(keyword: &str) -> Shape {
     let mut out = Shape::new();
     for line in fake_lines() {
-        let Some(rest) = line.trim_start().strip_prefix(keyword) else {
+        let Some(rest) = bare(line).strip_prefix(keyword) else {
             continue;
         };
-        let Some((name, _)) = rest.split_once('(') else {
-            continue;
+        // `signal changed` without brackets has no inputs.
+        let (name, inputs) = match rest.split_once('(') {
+            Some((name, tail)) => (name, count_inputs(tail.split_once(')').unwrap().0)),
+            None => (rest, 0),
         };
-        let name = name.trim();
-        let list = rest.split_once('(').unwrap().1.split_once(')').unwrap().0;
-        out.insert(name.to_string(), count_inputs(list).to_string());
+        out.insert(name.trim().to_string(), inputs.to_string());
     }
     out
 }
@@ -100,7 +112,7 @@ fn fake_calls(keyword: &str) -> Shape {
 fn fake_properties() -> Shape {
     let mut out = Shape::new();
     for line in fake_lines() {
-        let Some(rest) = line.trim_start().strip_prefix("property ") else {
+        let Some(rest) = bare(line).strip_prefix("property ") else {
             continue;
         };
         let mut words = rest.split_whitespace();
@@ -124,6 +136,12 @@ fn differences(what: &str, real: &Shape, fake: &Shape) -> Vec<String> {
         }
     }
     out
+}
+
+#[test]
+fn modifiers_and_bare_signals_are_read() {
+    assert_eq!(bare("  readonly property int x: 1"), "property int x: 1");
+    assert_eq!(bare("required default property var y"), "property var y");
 }
 
 #[test]
