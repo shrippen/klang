@@ -91,19 +91,8 @@ ModePage {
         var at = 0
         while (total - at > tailMin) {
             var want = arc.at(Math.min(1, (at + midGuess) / total))
-            var best = null
-            var bestD = 1e9
-            for (var i = 0; i < usable.length; i++) {
-                var s = usable[i]
-                if (used[s.id]) {
-                    continue
-                }
-                var d = Math.abs(s.energy - want) + moodWeight * Math.abs((s.valence === undefined ? moodMid : s.valence) - moodMid)
-                if (d < bestD) {
-                    best = s
-                    bestD = d
-                }
-            }
+            // A song that fits the time left; only if none does, one that is cut at the minute.
+            var best = closest(want, used, total - at) || closest(want, used, Infinity)
             if (!best) {
                 break
             }
@@ -113,6 +102,24 @@ ModePage {
             at += len
         }
         plan = list
+    }
+
+    // The unused song nearest to the wanted energy (mood near the middle) not longer than `maxS`.
+    function closest(want, used, maxS) {
+        var best = null
+        var bestD = Infinity
+        for (var i = 0; i < usable.length; i++) {
+            var s = usable[i]
+            if (used[s.id] || s.duration > maxS) {
+                continue
+            }
+            var d = Math.abs(s.energy - want) + moodWeight * Math.abs((s.valence === undefined ? moodMid : s.valence) - moodMid)
+            if (d < bestD) {
+                best = s
+                bestD = d
+            }
+        }
+        return best
     }
 
     function go() {
@@ -150,16 +157,24 @@ ModePage {
         if (!started && playingAt >= 0 && (playingAt === 0 || songId !== songBefore)) {
             started = true
         }
-        var ended = started && songId === ""
-        var strayed = started && songId !== "" && playingAt < 0
         // Only the drive's own cut last song is stopped; other music is not ours to end.
-        if (started && elapsed >= total && !ended && !strayed) {
+        if (ownSongDone()) {
             halt()
             return
         }
-        if (elapsed >= total || ended || strayed) {
+        if (elapsed >= total || driveOver()) {
             release()
         }
+    }
+
+    // The player went idle after the plan, or a song not in the plan sounds.
+    function driveOver() {
+        return started && (songId === "" || playingAt < 0)
+    }
+
+    // The minute is up while a song of the plan still plays: the cut last song.
+    function ownSongDone() {
+        return started && elapsed >= total && !driveOver()
     }
 
     function nudge(by) {
