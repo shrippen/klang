@@ -1,0 +1,75 @@
+//! The settings of the app: shown to the settings page, changed one value at a time, saved.
+
+use klang_player::Settings;
+use serde_json::{Value, json};
+
+use super::{Core, Origin};
+
+/// Said when the settings file could not be read, with the reason.
+pub(super) fn settings_unread(why: &str) -> String {
+    format!("Settings file not read: {why}")
+}
+
+impl Core {
+    /// The settings for the settings page, secrets included: they never go to the file,
+    /// so they are not in the settings' own JSON.
+    pub(crate) fn settings_json(&self) -> String {
+        let settings = self.settings.get();
+        let mut tree = serde_json::to_value(&settings).unwrap_or(Value::Null);
+        tree["navidrome"]["password"] = json!(settings.navidrome.password);
+        tree["audiomuse"]["token"] = json!(settings.audiomuse.token);
+        tree.to_string()
+    }
+
+    /// Sets one value by its path ("output.volume"); `value` is JSON ("0.5", "\"smart\"").
+    /// The player applies what changed at once; servers, device and layout on the next start.
+    /// Without a player the value is set in the cell alone.
+    pub(crate) fn set_setting(&mut self, key: &str, value: &str) -> Result<(), String> {
+        let settings = apply(&self.settings.get(), key, value)?;
+        match &self.player {
+            Some(player) => player.set(settings),
+            None => self.settings.set(settings),
+        }
+        if let Some(why) = &self.unreadable {
+            return Err(format!("Settings not saved, file not read: {why}"));
+        }
+        match self.origin {
+            Origin::Servers => self.settings.save(&self.settings_file, self.key_store),
+            #[cfg(feature = "demo")]
+            Origin::Demo => Ok(()),
+        }
+    }
+}
+
+/// The setting path of the Navidrome password and of the AudioMuse-AI token.
+const PASSWORD: &str = "navidrome.password";
+const TOKEN: &str = "audiomuse.token";
+
+/// `settings` with the value at `key` ("output.volume") set to `value` (JSON). The secrets
+/// are not in the settings' JSON (they never go to the file): they are set by name, and
+/// every other change keeps them.
+pub(super) fn apply(settings: &Settings, key: &str, value: &str) -> Result<Settings, String> {
+    let value: Value = serde_json::from_str(value).map_err(|e| format!("{key}: {e}"))?;
+    let mut changed = settings.clone();
+    let text = || {
+        value
+            .as_str()
+            .map(str::to_string)
+            .ok_or_else(|| format!("{key}: not text"))
+    };
+    match key {
+        PASSWORD => changed.navidrome.password = text()?,
+        TOKEN => changed.audiomuse.token = text()?,
+        _ => {
+            let mut tree = serde_json::to_value(settings).map_err(|e| e.to_string())?;
+            let pointer = format!("/{}", key.replace('.', "/"));
+            let slot = tree
+                .pointer_mut(&pointer)
+                .ok_or_else(|| format!("no setting {key}"))?;
+            *slot = value;
+            let made: Settings = serde_json::from_value(tree).map_err(|e| format!("{key}: {e}"))?;
+            changed = made.with_secrets_of(settings);
+        }
+    }
+    Ok(changed)
+}

@@ -8,9 +8,8 @@ use std::time::{Duration, Instant};
 
 use klang_player::history::Heard;
 use klang_player::{
-    Album, AlbumOrder, Chooser, Ending, Event, KeyStore, Library, LibraryError, List, Muse, Part,
-    Place, Player, Position, Radio, Settings, SettingsCell, Shuffle, Song, Sound, Start, Strip,
-    catalog,
+    Album, AlbumOrder, Chooser, Event, KeyStore, Library, LibraryError, List, Muse, Part, Player,
+    Radio, Settings, SettingsCell, Shuffle, Song, Sound, Start, catalog,
 };
 use serde_json::{Value, json};
 
@@ -19,8 +18,12 @@ use klang_player::connect::{self, Check, Checks};
 use crate::views;
 
 mod loads;
+mod scene;
+mod settings;
 
 use loads::{Book, Kind, Outcome, Report, Ticket};
+use scene::part;
+use settings::settings_unread;
 
 /// How often the status goes to QML.
 const STATUS_EVERY: Duration = Duration::from_millis(100);
@@ -30,11 +33,6 @@ const NO_NAVIDROME: &str = "Navidrome does not answer; see the settings";
 const NO_PLAYER: &str = "The player did not open";
 /// Said on every page while no Navidrome is set up.
 const NO_NAVIDROME_SET_UP: &str = "Navidrome is not set up; see the settings";
-
-/// Said when the settings file could not be read, with the reason.
-fn settings_unread(why: &str) -> String {
-    format!("Settings file not read: {why}")
-}
 
 /// What follows a list that `play_list` plays.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -538,68 +536,6 @@ impl Core {
             .collect();
         json!(plan).to_string()
     }
-
-    /// The settings for the settings page, secrets included: they never go to the file,
-    /// so they are not in the settings' own JSON.
-    pub(crate) fn settings_json(&self) -> String {
-        let settings = self.settings.get();
-        let mut tree = serde_json::to_value(&settings).unwrap_or(Value::Null);
-        tree["navidrome"]["password"] = json!(settings.navidrome.password);
-        tree["audiomuse"]["token"] = json!(settings.audiomuse.token);
-        tree.to_string()
-    }
-
-    /// Sets one value by its path ("output.volume"); `value` is JSON ("0.5", "\"smart\"").
-    /// The player applies what changed at once; servers, device and layout on the next start.
-    /// Without a player the value is set in the cell alone.
-    pub(crate) fn set_setting(&mut self, key: &str, value: &str) -> Result<(), String> {
-        let settings = apply(&self.settings.get(), key, value)?;
-        match &self.player {
-            Some(player) => player.set(settings),
-            None => self.settings.set(settings),
-        }
-        if let Some(why) = &self.unreadable {
-            return Err(format!("Settings not saved, file not read: {why}"));
-        }
-        match self.origin {
-            Origin::Servers => self.settings.save(&self.settings_file, self.key_store),
-            #[cfg(feature = "demo")]
-            Origin::Demo => Ok(()),
-        }
-    }
-}
-
-/// The setting path of the Navidrome password and of the AudioMuse-AI token.
-const PASSWORD: &str = "navidrome.password";
-const TOKEN: &str = "audiomuse.token";
-
-/// `settings` with the value at `key` ("output.volume") set to `value` (JSON). The secrets
-/// are not in the settings' JSON (they never go to the file): they are set by name, and
-/// every other change keeps them.
-fn apply(settings: &Settings, key: &str, value: &str) -> Result<Settings, String> {
-    let value: Value = serde_json::from_str(value).map_err(|e| format!("{key}: {e}"))?;
-    let mut changed = settings.clone();
-    let text = || {
-        value
-            .as_str()
-            .map(str::to_string)
-            .ok_or_else(|| format!("{key}: not text"))
-    };
-    match key {
-        PASSWORD => changed.navidrome.password = text()?,
-        TOKEN => changed.audiomuse.token = text()?,
-        _ => {
-            let mut tree = serde_json::to_value(settings).map_err(|e| e.to_string())?;
-            let pointer = format!("/{}", key.replace('.', "/"));
-            let slot = tree
-                .pointer_mut(&pointer)
-                .ok_or_else(|| format!("no setting {key}"))?;
-            *slot = value;
-            let made: Settings = serde_json::from_value(tree).map_err(|e| format!("{key}: {e}"))?;
-            changed = made.with_secrets_of(settings);
-        }
-    }
-    Ok(changed)
 }
 
 /// An album from the library by its id, whatever its place in any list.
@@ -661,49 +597,6 @@ fn origin() -> Origin {
         return Origin::Demo;
     }
     Origin::Servers
-}
-
-/// A part of `song` as `value` says; what it leaves out makes a looping, flat voice at
-/// full level.
-fn part(song: Song, value: &Value) -> Part {
-    let ending = match value["once"].as_bool() {
-        Some(true) => Ending::Once,
-        _ => Ending::Loop,
-    };
-    Part {
-        song,
-        gain: value["gain"].as_f64().unwrap_or(1.0) as f32,
-        start_s: value["start"].as_f64().unwrap_or(0.0),
-        ending,
-        place: place(&value["place"]),
-        strip: strip(&value["strip"]),
-    }
-}
-
-/// `{x, y, z}` in metres (the listener faces +y, +x is right); missing: flat.
-fn place(value: &Value) -> Place {
-    if !value.is_object() {
-        return Place::Flat;
-    }
-    let metres = |axis: &str| value[axis].as_f64().unwrap_or(0.0) as f32;
-    Place::At(Position {
-        x: metres("x"),
-        y: metres("y"),
-        z: metres("z"),
-    })
-}
-
-/// `{bass, mid, high}` in dB, `highpass`, `lowpass` in Hz; missing: neutral.
-fn strip(value: &Value) -> Strip {
-    let db = |band: &str| value[band].as_f64().unwrap_or(0.0) as f32;
-    let hz = |pass: &str| value[pass].as_f64().map(|hz| hz as f32);
-    Strip {
-        bass_db: db("bass"),
-        mid_db: db("mid"),
-        high_db: db("high"),
-        highpass_hz: hz("highpass"),
-        lowpass_hz: hz("lowpass"),
-    }
 }
 
 #[cfg(test)]
