@@ -14,11 +14,13 @@ import ".."
 //          0 +----------|---------> min  |:   "now", moves with the playing song
 //
 // The page owns the arcs and the picture; the player picks the songs (`fillPlan`: for every
-// point in time the unused song whose energy is nearest the arc, one that fits the time left
-// first). The page plays the plan with `playList` and after = "stop".
+// point in time the unused song nearest the arc by energy, mood near the middle breaking
+// ties; one that fits the time left first). The page plays the plan with `playList` and
+// after = "stop".
 // The end: a last song that fits plays to its own end and the player goes idle (status.song
-// empty); the drive ends then. A last song that is longer than the rest is cut: the page
-// calls `stop()` at the minute, a hard stop (the player has no fade-out of a stop).
+// empty after the last song of the plan); the drive ends then. A last song that is longer
+// than the rest is cut: the page calls `stop()` at the minute, a hard stop (the player has
+// no fade-out of a stop).
 //
 // Screenshot hook (demo build only, window.arg): --act go  starts the journey (34 min, wave).
 ModePage {
@@ -65,6 +67,9 @@ ModePage {
     property int pointedAt: -1
     // The song playing when "Set off" was pressed: it is not part of the drive.
     property string songBefore: ""
+    // The furthest place of the plan a song has played at: an empty moment before the last
+    // song (one that cannot be played) does not end the drive.
+    property int furthest: -1
 
     readonly property real total: minutes * 60
     readonly property var arc: arcs[arcIndex]
@@ -100,6 +105,7 @@ ModePage {
         startedAt = clock
         started = false
         songBefore = songId
+        furthest = -1
         running = true
         app.playList(JSON.stringify(plan.map(function (p) { return p.song.id })), fadeSeconds, "stop")
     }
@@ -127,6 +133,7 @@ ModePage {
         if (!started && playingAt >= 0 && (playingAt === 0 || songId !== songBefore)) {
             started = true
         }
+        furthest = Math.max(furthest, started ? playingAt : -1)
         // Only the drive's own cut last song is stopped; other music is not ours to end.
         if (ownSongDone()) {
             halt()
@@ -137,14 +144,21 @@ ModePage {
         }
     }
 
-    // The player went idle after the plan, or a song not in the plan sounds.
+    // The player went idle after the last song of the plan, or a song not in the plan sounds.
     function driveOver() {
-        return started && (songId === "" || playingAt < 0)
+        if (!started) {
+            return false
+        }
+        if (songId === "") {
+            return furthest >= plan.length - 1
+        }
+        return playingAt < 0
     }
 
-    // The minute is up while a song of the plan still plays: the cut last song.
+    // The minute is up while the cut last song still plays. A last song that fits plays to
+    // its end by itself: stopping it at its length would cut up to a second off.
     function ownSongDone() {
-        return started && elapsed >= total && !driveOver()
+        return started && cutLast && elapsed >= total && !driveOver()
     }
 
     function nudge(by) {
