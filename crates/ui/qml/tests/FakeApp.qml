@@ -1,49 +1,48 @@
 import QtQuick
 
 // A stand-in for KlangApp, as far as the modes read it. A load command returns an id.
-// `opens: false` plays a player that never opens: `end` then only reports, `trouble` stays.
-// `end` finishes a load the way the player does: the reason in `trouble` and the `loaded`
-// report. A test sets the data property (`shelf`, …) before `end`. No `busy` or `failed`:
-// KlangApp has neither, so a mode still reading them fails here as in the app.
+// Outside the `test-only` blocks it must match app.rs (names, inputs, types); the Rust test
+// `fakeapp_test` checks that. `end` finishes a load with the `loaded` report. A test sets the
+// data property (`shelf`, …) and, for a failed load, `trouble` before `end`. No `busy` or
+// `failed`: KlangApp has neither, so a mode still reading them fails here as in the app.
 QtObject {
     id: app
 
     property bool ready: true
     property bool muse: true
-    property bool opens: true
+    property bool demoBuild: false
     property string trouble: ""
-    // When set, `trouble` holds this other message when a load ends (only for relapse guards:
-    // the old core set the load's reason right before its shared load flag cleared).
-    property string laterTrouble: ""
+    property string connection: "{}"
     property string status: "{}"
     property string settings: "{}"
     property string shelf: "[]"
     property string catalog: "[]"
     property string history: "[]"
-    // Ids of songs a page does not know, put in front of every nearest-song answer: the
-    // player's catalog may hold songs a page left out.
-    property var foreign: []
     property string described: "[]"
     property string spectrum: "[]"
     property real level: 0
     property real low: 0
     property real mid: 0
     property real high: 0
-    property real beat: 0
-    property real beats: 0
+    property int beats: 0
+
+    signal loaded(int id, string kind, string outcome, string reason)
+
+    // test-only begin
+    // Ids of songs a page does not know, put in front of every nearest-song answer: the
+    // player's catalog may hold songs a page left out.
+    property var foreign: []
     // Every command the mode sent: {kind, args}.
     property var calls: []
     // The id each kind of load was last given.
     property var pending: ({})
     property int lastId: 0
 
-    signal loaded(int id, string kind, string outcome, string reason)
-
     function record(kind, args) {
         calls = calls.concat([{ kind: kind, args: args }])
     }
 
-    function start(kind, args) {
+    function begin(kind, args) {
         lastId++
         pending[kind] = lastId
         record(kind, args)
@@ -54,20 +53,9 @@ QtObject {
         return calls.filter(function (c) { return c.kind === kind }).length
     }
 
-    function loadShelf(order, n) { return start("shelf", [order, n]) }
-    function loadCatalog(n) { return start("catalog", [n]) }
-    function loadSounds(ids) { return start("catalog", [ids]) }
-    function loadAlbum(id) { return start("album", [id]) }
-    function loadHistory() { return start("history", []) }
-    function describe(text, n) { return start("describe", [text, n]) }
-
+    // Finishes the load of `kind` the way the player does: reports it once.
     function end(kind, outcome, reason) {
-        var id = pending[kind]
-        var why = reason || ""
-        if (opens) {
-            trouble = laterTrouble !== "" ? laterTrouble : why
-        }
-        loaded(id, kind, outcome, why)
+        loaded(pending[kind], kind, outcome, reason || "")
     }
 
     // The catalog's ids not in `skip` (a JSON list): the answer of the player's nearest-song
@@ -76,6 +64,14 @@ QtObject {
         var left = JSON.parse(skip || "[]")
         return JSON.parse(catalog).map(function (s) { return s.id }).filter(function (id) { return left.indexOf(id) < 0 })
     }
+    // test-only end
+
+    function loadShelf(order, n) { return begin("shelf", [order, n]) }
+    function loadCatalog(n) { return begin("catalog", [n]) }
+    function loadSounds(ids) { return begin("catalog", [ids]) }
+    function loadAlbum(id) { return begin("album", [id]) }
+    function loadHistory() { return begin("history", []) }
+    function describe(text, n) { return begin("describe", [text, n]) }
 
     function nearest(valence, energy, skip) { return unskipped(skip)[0] || "" }
     function byTempo(bpm, skip) { return unskipped(skip)[0] || "" }
@@ -99,15 +95,16 @@ QtObject {
         return JSON.stringify(plan)
     }
 
-    function playList(ids, fade, when) { record("playList", [ids]) }
+    function playList(ids, fade, after) { record("playList", [ids]) }
     function queueList(ids) { record("queueList", [ids]) }
     function play(id) { record("play", [id]) }
-    function scene(json, glide) {}
-    function fadeTo(id, gain, seconds) {}
-    function seek(id, seconds) {}
+    function scene(parts, fade) {}
+    function fadeTo(id, fade) {}
+    function seek(seconds) {}
     function pause() {}
     function resume() {}
     function stop() {}
-    function setSetting(key, json) {}
-    function bridgePath(a, b) { return "[]" }
+    function setSetting(key, value) {}
+    function connectHaptik() {}
+    function bridgePath(from, to, steps) { return "[]" }
 }

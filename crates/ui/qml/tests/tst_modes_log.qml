@@ -83,7 +83,7 @@ Item {
 
         // The old fault: with no player (or a failure) the page said "No hall yet", not why.
         function test_failed_history_says_why() {
-            var m = open("Flur", { opens: false })
+            var m = open("Flur", {})
             m.app.end("history", "failed", root.why)
             verify(says(m.page, root.why))
             verify(!says(m.page, Lang.t("Noch kein Flur", "No hall yet")))
@@ -91,7 +91,7 @@ Item {
 
         // A room's reason comes with the history, per album.
         function test_room_keeps_its_own_reason() {
-            var m = open("Flur", { laterTrouble: "unrelated" })
+            var m = open("Flur", { trouble: "unrelated" })
             m.app.history = JSON.stringify([root.missing(2024, "a1", 5, "failed", root.why), root.missing(2025, "a2", 4, "gone", "")])
             m.app.end("history", "ok", "")
             compare(m.app.count("album"), 0)
@@ -128,7 +128,7 @@ Item {
 
         // The old fault: with no player the chain hung on its first step for good.
         function test_player_never_opens_chain_ends_with_reason() {
-            var m = open("Echolot", { ready: false, opens: false })
+            var m = open("Echolot", { ready: false })
             compare(m.app.count("history"), 1)
             m.app.end("history", "failed", root.why)
             compare(m.app.count("catalog"), 1)
