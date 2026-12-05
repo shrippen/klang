@@ -165,4 +165,44 @@ Item {
             verify(labelSays(m.page, Lang.t("fand zu", "found nothing for")))
         }
     }
+
+    ModeCase {
+        name: "Satz"
+        host: root
+
+        // The catalog's end shows the nearest songs; the text search follows after its delay.
+        function ready(m) {
+            m.app.catalog = root.songs("s", 6)
+            m.app.end("catalog", "ok", "")
+            tryCompare(m.app, "lastId", 2)
+            compare(m.app.count("describe"), 1)
+        }
+
+        // The old fault: a failed search kept the waiting flag set.
+        function test_failed_search_stops_waiting() {
+            var m = open("Satz")
+            ready(m)
+            verify(m.page.awaiting)
+            m.app.end("describe", "failed", root.why)
+            verify(!m.page.awaiting)
+        }
+
+        // The old fault: any change of `described` was taken as the answer.
+        function test_foreign_answer_is_not_read() {
+            var m = open("Satz")
+            ready(m)
+            var before = m.page.foundKey
+            m.app.described = root.songs("x", 3)
+            compare(m.page.foundKey, before)
+        }
+
+        function test_ok_answer_is_read() {
+            var m = open("Satz")
+            ready(m)
+            m.app.described = root.songs("d", 3)
+            m.app.end("describe", "ok", "")
+            verify(!m.page.awaiting)
+            compare(m.page.foundKey, "d0,d1,d2")
+        }
+    }
 }

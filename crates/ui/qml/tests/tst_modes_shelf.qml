@@ -13,7 +13,15 @@ Item {
     readonly property int albumCount: 12
     readonly property string why: "server away"
 
-    function song(id) { return { id: id, title: id, artist: "X", plays: 1, energy: 0.5 } }
+    function song(id) { return { id: id, title: id, artist: "X", plays: 1, energy: 0.5, valence: 0.5 } }
+
+    function songs(prefix, n) {
+        var out = []
+        for (var i = 0; i < n; i++) {
+            out.push(song(prefix + i))
+        }
+        return JSON.stringify(out)
+    }
 
     function album(id, songs) {
         return { id: id, name: id, artist: "X", plays: 3, lastPlayed: "2026-11-01", songs: songs }
@@ -258,6 +266,85 @@ Item {
             m.app.shelf = root.shelf(3)
             m.app.end("shelf", "ok", "")
             compare(m.page.songs.length, 6)
+        }
+    }
+
+    ModeCase {
+        name: "Haut"
+        host: root
+
+        // The old fault: "start a song" played whatever `shelf` changed to, whoever loaded it.
+        function test_foreign_shelf_is_not_played() {
+            var m = open("Haut")
+            m.page.startSong()
+            m.app.shelf = root.shelf(2)
+            compare(m.app.count("playList"), 0)
+        }
+
+        function test_ok_load_plays_its_shelf() {
+            var m = open("Haut")
+            m.page.startSong()
+            m.app.shelf = root.shelf(1)
+            m.app.end("shelf", "ok", "")
+            compare(m.app.count("playList"), 1)
+        }
+
+        // The old fault: an empty shelf did nothing visible.
+        function test_empty_shelf_says_so() {
+            var m = open("Haut")
+            m.page.startSong()
+            m.app.shelf = "[]"
+            m.app.end("shelf", "empty", "")
+            compare(m.app.count("playList"), 0)
+            verify(labelSays(m.page, Lang.t("kein Album", "no album")))
+        }
+
+        // The old fault: only the general hint showed, not the reason.
+        function test_failed_load_says_why() {
+            var m = open("Haut", { shelf: root.shelf(2), laterTrouble: "unrelated" })
+            m.page.startSong()
+            m.app.end("shelf", "failed", root.why)
+            compare(m.app.count("playList"), 0)
+            verify(labelSays(m.page, root.why))
+        }
+    }
+
+    ModeCase {
+        name: "Satz"
+        host: root
+
+        function test_waits_while_loading() {
+            var m = open("Satz")
+            verify(says(m.page, Lang.t("Lädt", "Loading")))
+        }
+
+        function test_empty_collection_shows_empty_state() {
+            var m = open("Satz")
+            m.app.catalog = "[]"
+            m.app.end("catalog", "empty", "")
+            verify(says(m.page, Lang.t("Keine Lieder", "No songs")))
+        }
+
+        function test_failed_catalog_does_not_read_old_catalog() {
+            var m = open("Satz", { catalog: root.songs("old", 3) })
+            m.app.end("catalog", "failed", root.why)
+            compare(Object.keys(m.page.known).length, 0)
+            verify(says(m.page, root.why))
+        }
+
+        // The old fault: any change of `catalog` was read, whoever loaded it.
+        function test_foreign_catalog_is_not_read() {
+            var m = open("Satz")
+            m.app.catalog = root.songs("old", 3)
+            compare(Object.keys(m.page.known).length, 0)
+        }
+
+        function test_ok_catalog_is_read() {
+            var m = open("Satz")
+            m.app.catalog = root.songs("c", 3)
+            m.app.end("catalog", "ok", "")
+            compare(Object.keys(m.page.known).length, 3)
+            compare(m.page.found.length, 3)
         }
     }
 }

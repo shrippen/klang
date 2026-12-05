@@ -109,7 +109,6 @@ ModePage {
     property var pick: ({ zeit: 2, ich: 0, will: 0, soll: 1 })
     property var known: ({}) // catalog songs by id
     property var found: [] // the three songs of the answer
-    property bool awaiting: false
     property bool acted: false
     // The person changed a word since the song began: the sentence stays as it is.
     property bool touched: false
@@ -117,6 +116,8 @@ ModePage {
     property bool slipped: false
     property real clock: 0
 
+    // The text search is out and not answered.
+    readonly property bool awaiting: search.running
     readonly property bool german: t(true, false)
     readonly property string songId: song ? song.id : ""
     readonly property string foundKey: found.map(function (s) { return s.id }).join()
@@ -185,7 +186,7 @@ ModePage {
     // Shows the nearest songs at once; the text search replaces them when it answers.
     function ask() {
         found = fill([])
-        awaiting = false
+        search.request = 0
         museTimer.stop()
         if (app.muse && !choice("soll").flip) {
             museTimer.restart()
@@ -203,9 +204,15 @@ ModePage {
         app.queueList(JSON.stringify(ids))
     }
 
-    function catalogLoaded() {
+    // Only an answer that brought songs is read: the catalog may hold what another mode loaded.
+    function catalogLoaded(outcome) {
+        if (outcome === "failed") {
+            return
+        }
         var songs = {}
-        JSON.parse(app.catalog).forEach(function (s) { songs[s.id] = s })
+        if (outcome === "ok") {
+            JSON.parse(app.catalog).forEach(function (s) { songs[s.id] = s })
+        }
         known = songs
         applyAct()
         ask()
@@ -214,11 +221,10 @@ ModePage {
         }
     }
 
-    function museAnswered() {
-        if (!awaiting) {
+    function museAnswered(outcome) {
+        if (outcome !== "ok") {
             return
         }
-        awaiting = false
         var songs = JSON.parse(app.described)
         if (songs.length > 0) {
             found = fill(songs)
@@ -288,20 +294,29 @@ ModePage {
         hurry()
     }
 
-    Component.onCompleted: app.loadCatalog(catalogCount)
+    Component.onCompleted: load.request = app.loadCatalog(catalogCount)
 
-    Connections {
-        target: page.app
-        function onCatalogChanged() { page.catalogLoaded() }
-        function onDescribedChanged() { page.museAnswered() }
+    LoadState {
+        id: load
+        app: page.app
+        emptyTitle: page.t("Keine Lieder", "No songs")
+        emptyText: page.t("Sobald deine Bibliothek Lieder hat, antwortet sie hier.", "Once your library has songs, it answers here.")
+        onFinished: function (kind, outcome) { page.catalogLoaded(outcome) }
+    }
+
+    // The text search; it shows nothing of its own, the nearest songs stay when it fails.
+    LoadState {
+        id: search
+        app: page.app
+        display: false
+        onFinished: function (kind, outcome) { page.museAnswered(outcome) }
     }
 
     Timer {
         id: museTimer
         interval: page.museDelayMs
         onTriggered: {
-            page.awaiting = true
-            page.app.describe(page.english(), page.answerCount)
+            search.request = page.app.describe(page.english(), page.answerCount)
         }
     }
 
@@ -409,14 +424,6 @@ ModePage {
                         model: page.german ? page.answerDe : page.answerEn
                         delegate: Piece {}
                     }
-                }
-
-                QQC2.Label {
-                    Layout.fillWidth: true
-                    visible: page.found.length === 0
-                    text: page.t("Noch keine Antwort: die Sammlung wird gelesen oder ist leer.", "No answer yet: the collection is being read, or is empty.")
-                    color: page.inkColor
-                    wrapMode: Text.WordWrap
                 }
             }
         }
