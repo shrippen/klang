@@ -18,12 +18,12 @@ ColumnLayout {
     property var app
     /** The id of the load that is waited for; 0: none asked yet. */
     property int request: 0
-    /** "loading", "ok", "empty" or "failed". (Not `state`: every Item has one.) */
-    property string phase: "loading"
+    /** "idle" (nothing asked), "loading", "ok", "empty" or "failed". (Not `state`: every Item has one.) */
+    property string phase: "idle"
     /** Why the request failed; empty otherwise. */
     property string reason: ""
     /** A request is out and not yet answered. */
-    readonly property bool running: request > 0 && phase === "loading"
+    readonly property bool running: phase === "loading"
 
     property string loadingTitle: Lang.t("Lädt …", "Loading …")
     property string failedTitle: Lang.t("Laden fehlgeschlagen", "Loading failed")
@@ -40,11 +40,11 @@ ColumnLayout {
 
     anchors.centerIn: parent
     width: Math.min(parent.width - KanteStyle.unit(32), KanteStyle.unit(420))
-    visible: display && phase !== "ok"
+    visible: display && phase !== "ok" && phase !== "idle"
     spacing: KanteStyle.unit(12)
 
     onRequestChanged: {
-        phase = "loading"
+        phase = request > 0 ? "loading" : "idle"
         reason = ""
     }
 

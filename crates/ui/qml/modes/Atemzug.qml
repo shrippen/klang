@@ -173,14 +173,15 @@ ModePage {
         send()
     }
 
-    // Without AudioMuse there is no catalog to wait for: go to the fallback at once.
-    // Before the player is open `muse` is not known yet; onReadyChanged asks again.
+    // Without AudioMuse there is no catalog to wait for: go to the fallback at once. Before the
+    // player is open `muse` is not known: the catalog load waits for the player, and if none
+    // opens it fails with the reason (the fallback then fails with it too).
     function search() {
-        if (calm !== null || asked || !app.ready) {
+        if (calm !== null || asked) {
             return
         }
         asked = true
-        if (!app.muse) {
+        if (app.ready && !app.muse) {
             fallback()
             return
         }
