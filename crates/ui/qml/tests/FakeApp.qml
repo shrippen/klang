@@ -1,7 +1,8 @@
 import QtQuick
 
 // A stand-in for KlangApp, as far as the modes read it. A load command returns an id and,
-// like the old core, sets `busy` (only when `opens`: a player that never opens sets nothing).
+// like the old core, sets `busy`. `opens: false` plays a player that never opens: the load
+// never ends, so `busy` never goes back to empty (the old core set it and left it).
 // `end` finishes a load the way the player does: failure flag and reason, `busy` back to
 // empty, and the `loaded` report. A test sets the data property (`shelf`, …) before `end`.
 QtObject {
@@ -13,7 +14,8 @@ QtObject {
     property string busy: ""
     property string failed: ""
     property string trouble: ""
-    // When set, a later message overwrites `trouble` before the old modes read it.
+    // When set, `trouble` holds this other message when a load ends (only for relapse guards:
+    // the old core set the load's reason right before `busy` went empty).
     property string laterTrouble: ""
     property string status: "{}"
     property string settings: "{}"
@@ -44,10 +46,8 @@ QtObject {
         lastId++
         pending[kind] = lastId
         record(kind, args)
-        if (opens) {
-            failed = ""
-            busy = kind
-        }
+        failed = ""
+        busy = kind
         return lastId
     }
 

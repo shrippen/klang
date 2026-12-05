@@ -58,7 +58,9 @@ Item {
             verify(!says(m.page, Lang.t("Noch kein Flur", "No hall yet")))
         }
 
-        // The old fault: the reason of a room came from `trouble`, which later messages overwrite.
+        // Guards a relapse: a room's reason comes from its own load, not from `trouble`, which
+        // a later message may overwrite. (The old core set `trouble` right before `busy` went
+        // empty, so the old Flur was not shown wrong by this.)
         function test_room_keeps_its_own_reason() {
             var m = open("Flur", { laterTrouble: "unrelated" })
             m.app.history = JSON.stringify([root.row(2024, "a1", 5), root.row(2025, "a2", 4)])
