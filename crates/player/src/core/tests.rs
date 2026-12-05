@@ -11,7 +11,7 @@ use klang_navidrome::{Scrobble, Song};
 use super::{Core, Effect, Input, Tuning};
 use crate::mixer::{Made, Transition};
 use crate::settings::Loudness;
-use crate::{Event, Part, Start, Voice};
+use crate::{Event, Part, Place, Start, Strip};
 
 const CROSSFADE_S: f64 = 6.0;
 
@@ -135,11 +135,14 @@ fn fetched(effects: &[Effect]) -> Vec<&str> {
 }
 
 fn voice(id: &str, gain: f32) -> Part {
-    Part::from(Voice {
+    Part {
         song: song(id),
         gain,
         start_s: 0.0,
-    })
+        ending: Ending::Loop,
+        place: Place::Flat,
+        strip: Strip::default(),
+    }
 }
 
 #[test]

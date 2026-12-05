@@ -130,17 +130,8 @@ pub enum Start {
     Fade(f64),
 }
 
-/// One song of several heard at once, see [`Player::voices`].
-#[derive(Debug, Clone, PartialEq)]
-pub struct Voice {
-    pub song: Song,
-    pub gain: f32,
-    /// Where a new voice starts in its song.
-    pub start_s: f64,
-}
-
-/// One song in a mode's own scene, see [`Player::scene`]: a voice that may also play
-/// once, sound from a place and through its own strip.
+/// One song in a mode's own scene, see [`Player::scene`]: it loops or plays once, sounds
+/// flat or from a place, through its own strip.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Part {
     pub song: Song,
@@ -150,20 +141,6 @@ pub struct Part {
     pub ending: Ending,
     pub place: Place,
     pub strip: Strip,
-}
-
-impl From<Voice> for Part {
-    /// A voice loops, flat, as recorded.
-    fn from(voice: Voice) -> Part {
-        Part {
-            song: voice.song,
-            gain: voice.gain,
-            start_s: voice.start_s,
-            ending: Ending::Loop,
-            place: Place::Flat,
-            strip: Strip::default(),
-        }
-    }
 }
 
 /// The haptics, replaceable while playing (a new Intiface address).
@@ -277,19 +254,11 @@ impl Player {
         self.send(Command::Start(song, chooser, how));
     }
 
-    /// Plays several songs at once, each at its level (0..1), levels gliding over
-    /// `fade_s`: songs the wind carries past. A song already heard keeps its place, a new
-    /// one fades in from `start_s`, one left out fades away. Songs play as their files
-    /// arrive. `start` ends the voices. At most six.
-    pub fn voices(&self, voices: Vec<Voice>, fade_s: f32) {
-        let parts = voices.into_iter().map(Part::from).collect();
-        self.send(Command::Scene(parts, fade_s));
-    }
-
-    /// Plays `parts` at once, a mode's own scene: like [`Player::voices`], but each part
-    /// may play once (it leaves the scene at its end), sound from a place around the
-    /// listener and through its own strip. Parts sounding already keep playing and move,
-    /// new ones glide in over `fade_s` once their files are local, the rest glide out.
+    /// Plays `parts` at once, a mode's own scene, each at its level (0..1): it may loop or
+    /// play once (it leaves the scene at its end), sound from a place around the listener
+    /// and through its own strip. Parts sounding already keep playing and move, new ones
+    /// glide in over `fade_s` once their files are local, the rest glide out. `start` ends
+    /// the scene.
     pub fn scene(&self, parts: Vec<Part>, fade_s: f32) {
         self.send(Command::Scene(parts, fade_s));
     }

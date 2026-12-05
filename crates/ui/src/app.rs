@@ -122,12 +122,6 @@ pub mod qobject {
         #[cxx_name = "fadeTo"]
         fn fade_to(self: Pin<&mut KlangApp>, id: &QString, fade: f64);
 
-        /// Several catalog songs at once: `voices` a JSON array of {id, gain 0..1, start
-        /// seconds}, levels gliding over `fade` seconds. Read the levels heard in
-        /// `status.voices` ([{id, level, heard}]).
-        #[qinvokable]
-        fn voices(self: Pin<&mut KlangApp>, voices: &QString, fade: f64);
-
         /// A mode's own scene: `parts` a JSON array of {id, gain 0..1, start seconds,
         /// once, place {x, y, z} metres (+y ahead, +x right), strip {bass, mid, high dB,
         /// highpass, lowpass Hz}}; all but `id` optional (a looping, flat voice at full
@@ -340,11 +334,6 @@ impl qobject::KlangApp {
 
     fn fade_to(self: Pin<&mut Self>, id: &QString, fade: f64) {
         self.core().fade_to(&s(id), fade);
-    }
-
-    fn voices(self: Pin<&mut Self>, voices: &QString, fade: f64) {
-        let voices: Vec<serde_json::Value> = serde_json::from_str(&s(voices)).unwrap_or_default();
-        self.core().voices(&voices, fade as f32);
     }
 
     fn scene(self: Pin<&mut Self>, parts: &QString, fade: f64) {
