@@ -16,4 +16,4 @@ mod tests;
 
 pub use client::Client;
 pub use error::Error;
-pub use wire::{Neighbour, Score};
+pub use wire::{FadeStyle, Neighbour, ServerPlan, Score};

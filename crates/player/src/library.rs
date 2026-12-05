@@ -168,7 +168,11 @@ impl Library {
         &self.history
     }
 
-    pub(crate) fn server_plan(&self, from: &str, to: &str) -> Result<klang_dsp::Plan, Error> {
+    pub(crate) fn server_plan(
+        &self,
+        from: &str,
+        to: &str,
+    ) -> Result<klang_audiomuse::ServerPlan, Error> {
         self.source.plan(from, to)
     }
 
