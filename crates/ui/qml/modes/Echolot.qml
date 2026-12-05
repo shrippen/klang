@@ -69,6 +69,9 @@ ModePage {
     readonly property int sendMs: 100
     readonly property real glideS: 0.12
     readonly property real stepYears: 1
+    // Wheel units of one notch, and what is left of the last events.
+    readonly property real wheelNotch: 120
+    property real wheelRest: 0
     readonly property real bigStepYears: 5
     readonly property int hitPx: KanteStyle.unit(22)
     // The view: ring spacing, the stem scale (a metre of height in metres of plan).
@@ -141,6 +144,17 @@ ModePage {
             }
         }
         return null
+    }
+
+    // The wheel moves one step per notch; the small deltas of a touchpad add up to one.
+    // Sideways and zero deltas move nothing.
+    function wheel(delta) {
+        wheelRest += delta
+        var notches = Math.trunc(wheelRest / wheelNotch)
+        wheelRest -= notches * wheelNotch
+        if (notches !== 0) {
+            go(at - notches * stepYears)
+        }
     }
 
     function go(year) { at = clamp(Math.round(year), oldest, newest) }
@@ -540,7 +554,7 @@ ModePage {
         MouseArea {
             anchors.fill: parent
             onPressed: function (m) { sonar.press(m.x, m.y) }
-            onWheel: function (w) { page.go(page.at + (w.angleDelta.y > 0 ? -page.stepYears : page.stepYears)) }
+            onWheel: function (w) { page.wheel(w.angleDelta.y) }
         }
 
         Repeater {

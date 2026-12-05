@@ -112,6 +112,10 @@ ModePage {
             ask()
             return
         }
+        // The poem turned and `settle` has not asked yet: this answer is for the old poem.
+        if (query !== asked) {
+            return
+        }
         if (outcome === "failed") {
             failedAsk = true
             failReason = reason

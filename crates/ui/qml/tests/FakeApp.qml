@@ -99,7 +99,7 @@ QtObject {
     function queueList(ids) { record("queueList", [ids]) }
     function play(id) { record("play", [id]) }
     function scene(parts, fade) {}
-    function fadeTo(id, fade) {}
+    function fadeTo(id, fade) { record("fadeTo", [id]) }
     function seek(seconds) {}
     function pause() {}
     function resume() {}

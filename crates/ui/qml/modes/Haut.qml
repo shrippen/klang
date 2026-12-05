@@ -219,7 +219,7 @@ ModePage {
             onExited: zone.host.touched = -1
         }
         KanteHoverTip {
-            text: zone.info.zone + " · " + zone.info.band + " " + Math.round(zone.value * 100) + " %"
+            text: zone.info.zone + " · " + zone.info.band + " " + Math.round(zone.host.valueOf(zone.slot) * 100) + " %"
         }
     }
 

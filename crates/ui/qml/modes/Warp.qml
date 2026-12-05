@@ -96,7 +96,7 @@ ModePage {
     property var stops: []
     property var begins: []
     property real leg: 0
-    property real speedNow: idleSpeed
+    property real speedNow: idleSpeed * ringsPerSec120
     property bool flying: false
     property bool launched: false
     readonly property int last: stops.length - 1
@@ -231,6 +231,29 @@ ModePage {
             return
         }
         go()
+    }
+
+    // The line under the stage. Reads everything from `stops` itself: `last` and `nearStop`
+    // may be stale for a moment while a new route arrives.
+    function routeText() {
+        if (stops.length < 2) {
+            return ""
+        }
+        var end = stops[stops.length - 1]
+        var at = Math.max(0, Math.min(stops.length - 1, Math.round(leg)))
+        var near = stops[at]
+        var ahead = at < stops.length - 1 ? stops[at + 1] : null
+        if (!launched) {
+            return t("Bereit: " + (stops.length - 1) + " Sprünge bis „" + end.title + "“.",
+                     "Ready: " + (stops.length - 1) + " jumps to “" + end.title + "”.")
+        }
+        if (arrived) {
+            return t("Angekommen: „" + end.title + "“, " + end.artist + ".",
+                     "Arrived: “" + end.title + "”, " + end.artist + ".")
+        }
+        var head = "Ring " + (at + 1) + "/" + stops.length + ": "
+        return t(head + "„" + near.title + "“, " + near.artist + (ahead ? "; voraus: „" + ahead.title + "“." : "."),
+                 head + "“" + near.title + "”, " + near.artist + (ahead ? "; ahead: “" + ahead.title + "”." : "."))
     }
 
     function nudge(by) {
@@ -390,6 +413,15 @@ ModePage {
                 id: tunnel
                 anchors.fill: parent
 
+                // The frame timer runs only with a route: paint once more when it ends or
+                // the size changes.
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+                Connections {
+                    target: page
+                    function onStopsChanged() { tunnel.requestPaint() }
+                }
+
                 onPaint: {
                     var ctx = getContext("2d")
                     var w = width
@@ -488,14 +520,7 @@ ModePage {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             visible: page.stops.length > 1
-            text: page.stops.length < 2 ? "" : !page.launched ? page.t("Bereit: " + (page.stops.length - 1) + " Sprünge bis „" + page.stops[page.last].title + "“.",
-                                          "Ready: " + (page.stops.length - 1) + " jumps to “" + page.stops[page.last].title + "”.")
-                : page.arrived ? page.t("Angekommen: „" + page.stops[page.last].title + "“, " + page.stops[page.last].artist + ".",
-                                        "Arrived: “" + page.stops[page.last].title + "”, " + page.stops[page.last].artist + ".")
-                : page.t("Ring " + (page.nearIndex + 1) + "/" + page.stops.length + ": „" + page.nearStop.title + "“, " + page.nearStop.artist
-                         + (page.nearIndex < page.last ? "; voraus: „" + page.stops[page.nearIndex + 1].title + "“." : "."),
-                         "Ring " + (page.nearIndex + 1) + "/" + page.stops.length + ": “" + page.nearStop.title + "”, " + page.nearStop.artist
-                         + (page.nearIndex < page.last ? "; ahead: “" + page.stops[page.nearIndex + 1].title + "”." : "."))
+            text: page.routeText()
             color: KanteStyle.strongTextColor
             elide: Text.ElideRight
         }
