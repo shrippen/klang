@@ -1,0 +1,81 @@
+import QtQuick
+import QtQuick.Layouts
+import Kante
+import "lang.js" as Lang
+
+// What a mode shows while its load runs, when it brought nothing, and when it failed. The mode
+// gives the `request` (the id a load command returned) and the words for "empty"; it shows its
+// content when `phase` is "ok". `finished` fires once when the request ends, after the data
+// property is set; the mode may then ask the next load by setting a new `request`.
+//
+//   LoadState { id: load; app: page.app; emptyTitle: "…"; emptyText: "…"
+//               onFinished: function (kind, outcome, reason) { … } }
+//   load.request = app.loadShelf("random", 30)
+ColumnLayout {
+    id: load
+
+    /** The KlangApp object. */
+    property var app
+    /** The id of the load that is waited for; 0: none asked yet. */
+    property int request: 0
+    /** "loading", "ok", "empty" or "failed". (Not `state`: every Item has one.) */
+    property string phase: "loading"
+    /** Why the request failed; empty otherwise. */
+    property string reason: ""
+    /** A request is out and not yet answered. */
+    readonly property bool running: request > 0 && phase === "loading"
+
+    property string loadingTitle: Lang.t("Lädt …", "Loading …")
+    property string failedTitle: Lang.t("Laden fehlgeschlagen", "Loading failed")
+    property string emptyTitle: ""
+    property string emptyText: ""
+    /** The load brings nothing without AudioMuse-AI: an empty answer then names it. */
+    property bool needsMuse: false
+    /** false: the mode draws the states itself and uses only `phase`, `running`, `finished`. */
+    property bool display: true
+
+    signal finished(string kind, string outcome, string reason)
+
+    readonly property bool museMissing: needsMuse && phase === "empty" && app && app.ready && !app.muse
+
+    anchors.centerIn: parent
+    width: Math.min(parent.width - KanteStyle.unit(32), KanteStyle.unit(420))
+    visible: display && phase !== "ok"
+    spacing: KanteStyle.unit(12)
+
+    onRequestChanged: {
+        phase = "loading"
+        reason = ""
+    }
+
+    Connections {
+        target: load.app
+        function onLoaded(id, kind, outcome, why) {
+            if (id !== load.request || outcome === "replaced") {
+                return
+            }
+            load.phase = outcome
+            load.reason = why
+            load.finished(kind, outcome, why)
+        }
+    }
+
+    KanteBusyIndicator {
+        Layout.alignment: Qt.AlignHCenter
+        running: load.visible && load.phase === "loading"
+        visible: running
+    }
+    KanteEmptyState {
+        Layout.fillWidth: true
+        visible: load.phase !== "ok"
+        title: load.phase === "loading" ? load.loadingTitle
+            : load.phase === "failed" ? load.failedTitle
+            : load.museMissing ? Lang.t("AudioMuse-AI fehlt", "AudioMuse-AI is missing")
+            : load.emptyTitle
+        text: load.phase === "loading" ? ""
+            : load.phase === "failed" ? (load.reason !== "" ? load.reason : (load.app ? load.app.trouble : ""))
+            : load.museMissing ? Lang.t("Ohne die Analyse von AudioMuse-AI hat dieser Modus nichts zu zeigen; richte sie in den Einstellungen ein.",
+                                        "Without AudioMuse-AI's analysis this mode has nothing to show; set it up in the settings.")
+            : load.emptyText
+    }
+}
