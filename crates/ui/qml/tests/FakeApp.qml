@@ -98,12 +98,12 @@ QtObject {
     function playList(ids, fade, after) { record("playList", [ids]) }
     function queueList(ids) { record("queueList", [ids]) }
     function play(id) { record("play", [id]) }
-    function scene(parts, fade) {}
+    function scene(parts, fade) { record("scene", [parts]) }
     function fadeTo(id, fade) { record("fadeTo", [id]) }
     function seek(seconds) {}
     function pause() {}
     function resume() {}
-    function stop() {}
+    function stop() { record("stop", []) }
     function setSetting(key, value) {}
     function connectHaptik() {}
     function bridgePath(from, to, steps) { return "[]" }

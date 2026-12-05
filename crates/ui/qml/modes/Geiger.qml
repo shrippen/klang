@@ -57,7 +57,7 @@ ModePage {
     readonly property real crackleHz: 500
     readonly property real crackleFrom: 0.4
     readonly property real crackleFadeS: 0.3
-        readonly property real digFadeS: 3
+    readonly property real digFadeS: 3
     readonly property real actOffset: 0.03
     readonly property int hashMod: 9973
     readonly property real mixA: 12.9898
@@ -188,6 +188,11 @@ ModePage {
 
     function play(id) {
         playing = id
+        // Already the song playing: nothing to start, and the find is heard.
+        if (song && song.id === id) {
+            findHeard = true
+            return
+        }
         findHeard = false
         app.fadeTo(id, digFadeS)
     }
@@ -230,6 +235,23 @@ ModePage {
             playing = ""
             findHeard = false
             lastScene = ""
+        }
+    }
+
+    // A `fadeTo` that failed says so in `trouble`, as "<title>: <why>": the find never starts,
+    // the crackle may sing. Other troubles (scrobble, server) are not about the find.
+    Connections {
+        target: page.app
+        function onTroubleChanged() {
+            if (page.playing === "" || page.findHeard) {
+                return
+            }
+            var find = page.finds.filter(function (f) { return f.id === page.playing })[0]
+            if (!find || page.app.trouble.indexOf(find.title + ": ") !== 0) {
+                return
+            }
+            page.playing = ""
+            page.lastScene = ""
         }
     }
 

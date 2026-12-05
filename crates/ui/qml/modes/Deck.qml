@@ -90,7 +90,13 @@ ModePage {
         return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2)
     }
 
-    function say(kind, text, songId) { lines.append({ kind: kind, text: text, songId: songId || "" }) }
+    // Appends a line; the oldest go once there are more than `maxLines`.
+    function say(kind, text, songId) {
+        lines.append({ kind: kind, text: text, songId: songId || "" })
+        while (lines.count > maxLines) {
+            lines.remove(0)
+        }
+    }
     function fail(de, en) { say("err", t(de, en)) }
 
     function museMissing() {
