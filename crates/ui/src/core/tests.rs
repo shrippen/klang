@@ -320,7 +320,11 @@ fn the_settings_stay_editable_whether_or_not_the_player_opens() {
     let not_ready = updates
         .iter()
         .any(|u| matches!(u, Update::Ready { ready: false, .. }));
-    let trouble = updates.iter().any(|u| matches!(u, Update::Trouble(_)));
+    // Without a device the player's own trouble waits in the next poll.
+    let trouble = updates
+        .iter()
+        .chain(core.poll().iter())
+        .any(|u| matches!(u, Update::Trouble(_)));
 
     let saved = core.set_setting("output.volume", "0.5");
     let tree: Value = serde_json::from_str(&core.settings_json()).unwrap();

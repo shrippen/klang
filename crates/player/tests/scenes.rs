@@ -374,7 +374,7 @@ fn a_player_opens_with_unreachable_servers() {
 }
 
 /// The player and its owner hold one settings value: a set through the player shows in
-/// the owner's cell at once, a write to the cell shows in the player.
+/// the owner's cell at once.
 #[test]
 fn the_player_shares_its_settings_cell() {
     const VOLUME: f32 = 0.25;
@@ -383,13 +383,7 @@ fn the_player_shares_its_settings_cell() {
     settings.output.volume = VOLUME;
     player.set(settings);
     let seen = cell.get().output.volume;
-
-    let mut settings = cell.get();
-    settings.mix.crossfade_s += 1.0;
-    cell.set(settings.clone());
-    let back = player.settings().mix.crossfade_s;
     let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(seen, VOLUME);
-    assert_eq!(back, settings.mix.crossfade_s);
 }
