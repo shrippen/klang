@@ -94,9 +94,9 @@ ModePage {
         }
         var byId = {}
         list.forEach(function (s) { byId[s.id] = s })
-        var found = JSON.parse(app.nearestMany(seed.valence, seed.energy, seed.bpm || 0, threads, "[]"))
+        var found = JSON.parse(app.nearestMany(seed.valence, seed.energy, seed.bpm || 0, list.length, "[]"))
         // Only songs this page knows: the player's catalog may hold more than `list`.
-        return found.filter(function (f) { return byId[f.id] }).map(function (f) {
+        return found.filter(function (f) { return byId[f.id] }).slice(0, threads).map(function (f) {
             var s = byId[f.id]
             return { id: s.id, title: s.title, artist: s.artist, bpm: s.bpm, hue: hueOf(s.id) }
         })

@@ -254,8 +254,9 @@ ModePage {
                  "That song is not analysed in the catalog: no neighbours.")
             return
         }
-        var found = JSON.parse(app.nearestMany(now.valence, now.energy, now.bpm || 0, likeCount, JSON.stringify([now.id])))
-        var near = found.filter(function (f) { return known[f.id] }).map(function (f) { return known[f.id] })
+        var found = JSON.parse(app.nearestMany(now.valence, now.energy, now.bpm || 0, Object.keys(known).length, JSON.stringify([now.id])))
+        // Asked for all: the player's catalog may hold songs this page does not know.
+        var near = found.filter(function (f) { return known[f.id] }).slice(0, likeCount).map(function (f) { return known[f.id] })
         say("call", "catalog.neighbours(\"" + now.title + "\", " + likeCount + ")")
         show(near)
     }

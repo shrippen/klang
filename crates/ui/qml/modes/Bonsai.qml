@@ -116,8 +116,9 @@ ModePage {
         }
         var byId = {}
         songs.forEach(function (s) { byId[s.id] = s })
-        var found = JSON.parse(app.nearestMany(from.valence, from.energy, from.bpm || 0, branchCount, JSON.stringify(Object.keys(taken))))
-        return found.filter(function (f) { return byId[f.id] }).map(function (f) { return { song: byId[f.id], dist: f.dist } })
+        var found = JSON.parse(app.nearestMany(from.valence, from.energy, from.bpm || 0, songs.length, JSON.stringify(Object.keys(taken))))
+        // Asked for all: the catalog may hold songs this page left out.
+        return found.filter(function (f) { return byId[f.id] }).slice(0, branchCount).map(function (f) { return { song: byId[f.id], dist: f.dist } })
     }
 
     function grow(i) {
