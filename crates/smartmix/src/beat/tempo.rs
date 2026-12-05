@@ -27,6 +27,14 @@ const HARMONICS: usize = 3;
 const FAMILY_TOLERANCE: f32 = 0.08;
 const WIDEN_PASSES: usize = 2;
 
+/// Highest lag `refine` reads for a period up to `max_lag` + 1 (parabolic
+/// may move it): `HARMONICS` multiples, `REFINE_SPAN` wider, plus the
+/// interpolation neighbour.
+fn acf_reach(max_lag: usize) -> usize {
+    let widest = (max_lag + 1) as f32 * (1.0 + REFINE_SPAN);
+    (HARMONICS as f32 * widest).ceil() as usize + 2
+}
+
 pub(crate) struct Tempo {
     /// Beat period in envelope frames, fractional.
     pub period: f32,
@@ -49,7 +57,7 @@ pub(crate) fn estimate(env: &[f32], rate: f32) -> Option<Tempo> {
         return None;
     }
 
-    let acf: Vec<f32> = (0..=3 * max_lag + 3)
+    let acf: Vec<f32> = (0..=acf_reach(max_lag))
         .map(|lag| x.iter().zip(&x[lag..]).map(|(a, b)| a * b).sum::<f32>() / zero)
         .collect();
     let lags = min_lag.max(1)..=max_lag;

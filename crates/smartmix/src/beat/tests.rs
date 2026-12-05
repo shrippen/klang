@@ -106,6 +106,15 @@ fn tempo_and_beats() {
 }
 
 #[test]
+fn slow_songs_do_not_panic() {
+    for bpm in [70.0, 71.0, 72.0, 75.0] {
+        for rate in [44_100, 48_000] {
+            check(bpm, rate, 45.0);
+        }
+    }
+}
+
+#[test]
 fn downbeats_hit_accents() {
     let (bpm, rate, seconds) = (128.0, 44_100, 40.0);
     let x = track(bpm, rate, seconds, 0.1, true);
