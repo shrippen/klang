@@ -234,7 +234,7 @@ impl Runner {
             chooser: self.chooser.clone(),
             history,
             current,
-            mix: self.parts.settings.get().mix,
+            mix: self.applied.mix.clone(),
             facts: self.facts.0.clone(),
             latest: self.latest.clone(),
             plans: self.plans.clone(),
