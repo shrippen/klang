@@ -1,8 +1,6 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use klang_dsp::Plan;
-
 use crate::http::{Method, Reply, Request, Transport};
 use crate::wire::labelled;
 use crate::*;
@@ -20,6 +18,7 @@ const SCORE_SPARSE: &str = include_str!("../tests/fixtures/score-sparse.json");
 const FADE: &str = include_str!("../tests/fixtures/smart-fade.json");
 const FADE_UNKNOWN: &str = include_str!("../tests/fixtures/smart-fade-unknown.json");
 const TRANSITION: &str = include_str!("../tests/fixtures/transition.json");
+const TRANSITION_EQ: &str = include_str!("../tests/fixtures/transition-eq-blend.json");
 
 const SIMILAR_PATH: &str = "/api/similar_tracks";
 const FADE_PATH: &str = "/api/recording_search/smart_fade";
@@ -231,7 +230,8 @@ fn transition_asks_fades_then_maps_the_plan() {
     let fake = Fake::default()
         .route(FADE_PATH, 200, FADE)
         .route(TRANSITION_PATH, 200, TRANSITION);
-    let plan: Plan = fake.client().transition("a", "b").unwrap();
+    let planned = fake.client().transition("a", "b").unwrap();
+    let plan = &planned.plan;
 
     let sent = fake.sent();
     assert_eq!(sent[0].method, Method::Post);
@@ -275,6 +275,66 @@ fn transition_asks_fades_then_maps_the_plan() {
     assert_eq!(plan.outgoing.highpass_hz, None);
     assert_eq!(plan.incoming.volume, [0.0, 0.5]);
     assert_eq!(plan.incoming.highpass_hz, Some(vec![100.0, 200.0]));
+    assert_eq!(planned.style, FadeStyle::BeatMix);
+    assert_eq!((planned.tempo_from, planned.tempo_to), (Some(124.0), None));
+}
+
+#[test]
+fn a_server_answer_gives_its_style_and_tempos() {
+    let ask = |body: &str| {
+        let fake = Fake::default()
+            .route(FADE_PATH, 200, FADE)
+            .route(TRANSITION_PATH, 200, body);
+        fake.client().transition("a", "b").unwrap()
+    };
+
+    let planned = ask(TRANSITION_EQ);
+    assert_eq!(planned.style, FadeStyle::EqBlend);
+    assert_eq!((planned.tempo_from, planned.tempo_to), (None, Some(101.5)));
+    assert_eq!(planned.plan.incoming.highpass_hz, None);
+
+    let named = |name: &str| ask(&TRANSITION_EQ.replace("eq_blend", name)).style;
+    let all = [
+        ("beat_mix", FadeStyle::BeatMix),
+        ("beat_rise", FadeStyle::BeatRise),
+        ("percussion_mix", FadeStyle::PercussionMix),
+        ("eq_blend", FadeStyle::EqBlend),
+        ("filter_rise", FadeStyle::FilterRise),
+        ("vocal_handoff", FadeStyle::VocalHandoff),
+        ("crossfade", FadeStyle::Crossfade),
+    ];
+    for (name, style) in all {
+        assert_eq!(named(name), style, "{name}");
+        assert_eq!(style.name(), name);
+    }
+    assert_eq!(named("spin_back"), FadeStyle::Other);
+
+    let untyped = TRANSITION_EQ.replace(r#""type":"eq_blend","#, "");
+    assert_eq!(ask(&untyped).style, FadeStyle::Other);
+}
+
+#[test]
+fn a_null_style_or_info_keeps_the_plan() {
+    let fake = |body: String| {
+        Fake::default()
+            .route(FADE_PATH, 200, FADE)
+            .route(TRANSITION_PATH, 200, &body)
+    };
+    let info = info_object(TRANSITION_EQ);
+    let nulled = TRANSITION_EQ
+        .replace(r#""type":"eq_blend""#, r#""type":null"#)
+        .replace(&info, r#""info":null"#);
+
+    let planned = fake(nulled).client().transition("a", "b").unwrap();
+    assert_eq!(planned.style, FadeStyle::Other);
+    assert_eq!((planned.tempo_from, planned.tempo_to), (None, None));
+}
+
+/// The fixture's `"info":{…}` object, to replace it whole.
+fn info_object(body: &str) -> String {
+    let start = body.find(r#""info":{"#).unwrap();
+    let end = start + body[start..].find('}').unwrap() + 1;
+    body[start..end].to_string()
 }
 
 #[test]

@@ -55,7 +55,7 @@ impl Source for Demo {
         Ok(Demo::scores(self, ids))
     }
 
-    fn plan(&self, _from: &str, _to: &str) -> Result<klang_dsp::Plan, Error> {
+    fn plan(&self, _from: &str, _to: &str) -> Result<klang_audiomuse::ServerPlan, Error> {
         Err(Error::NoAudioMuse)
     }
 

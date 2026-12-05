@@ -9,6 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
+use klang_audiomuse::{FadeStyle, ServerPlan};
 use klang_dsp::End;
 use klang_dsp::Plan;
 use klang_engine::Begin;
@@ -62,9 +63,27 @@ impl Transition {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Made {
     Gapless,
-    Crossfade { why: String },
-    Server,
+    Crossfade {
+        why: String,
+    },
+    /// AudioMuse-AI's plan: its style and the tempos it measured (beats per minute).
+    Server {
+        style: FadeStyle,
+        tempo_from: Option<f64>,
+        tempo_to: Option<f64>,
+    },
     Here,
+}
+
+/// The server's plan as a transition, with what the server said about it.
+fn from_server(planned: ServerPlan) -> (Transition, Made) {
+    let made = Made::Server {
+        style: planned.style,
+        tempo_from: planned.tempo_from,
+        tempo_to: planned.tempo_to,
+    };
+
+    (Transition::Plan(planned.plan), made)
 }
 
 /// One end's analysis as cached: the beats, or why there are none worth mixing on.
@@ -110,7 +129,7 @@ impl Mixer {
 
         if mix.audiomuse == AskServer::Ask && self.library.has_audiomuse() {
             match self.library.server_plan(&a.0.id, &b.0.id) {
-                Ok(plan) if plan.is_whole() => return (Transition::Plan(plan), Made::Server),
+                Ok(planned) if planned.plan.is_whole() => return from_server(planned),
                 Ok(_) => log::info!("server plan is not whole"),
                 Err(why) => log::info!("no server plan: {why}"),
             }
@@ -218,6 +237,26 @@ fn analyse(song: &Song, path: &Path, end: End) -> Result<Analysed, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_servers_style_and_tempos_reach_the_report() {
+        let planned = ServerPlan {
+            plan: Plan::crossfade(100.0, 8.0),
+            style: FadeStyle::EqBlend,
+            tempo_from: Some(90.0),
+            tempo_to: None,
+        };
+        let (transition, made) = from_server(planned);
+        assert!(matches!(transition, Transition::Plan(_)));
+        assert_eq!(
+            made,
+            Made::Server {
+                style: FadeStyle::EqBlend,
+                tempo_from: Some(90.0),
+                tempo_to: None,
+            }
+        );
+    }
 
     #[test]
     fn without_the_tail_the_head_is_not_analysed() {

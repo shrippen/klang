@@ -5,6 +5,60 @@ use serde::Deserialize;
 
 use crate::error::Error;
 
+/// How AudioMuse-AI's Smart Fade mixes one pair (the `type` of its answer).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FadeStyle {
+    BeatMix,
+    BeatRise,
+    PercussionMix,
+    EqBlend,
+    FilterRise,
+    VocalHandoff,
+    Crossfade,
+    /// A name this client does not know, e.g. from a newer server.
+    Other,
+}
+
+impl FadeStyle {
+    fn named(name: &str) -> FadeStyle {
+        match name {
+            "beat_mix" => FadeStyle::BeatMix,
+            "beat_rise" => FadeStyle::BeatRise,
+            "percussion_mix" => FadeStyle::PercussionMix,
+            "eq_blend" => FadeStyle::EqBlend,
+            "filter_rise" => FadeStyle::FilterRise,
+            "vocal_handoff" => FadeStyle::VocalHandoff,
+            "crossfade" => FadeStyle::Crossfade,
+            _ => FadeStyle::Other,
+        }
+    }
+
+    /// The server's name for it; "other" for an unknown style.
+    pub fn name(self) -> &'static str {
+        match self {
+            FadeStyle::BeatMix => "beat_mix",
+            FadeStyle::BeatRise => "beat_rise",
+            FadeStyle::PercussionMix => "percussion_mix",
+            FadeStyle::EqBlend => "eq_blend",
+            FadeStyle::FilterRise => "filter_rise",
+            FadeStyle::VocalHandoff => "vocal_handoff",
+            FadeStyle::Crossfade => "crossfade",
+            FadeStyle::Other => "other",
+        }
+    }
+}
+
+/// The server's plan for a pair, with what it says about it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ServerPlan {
+    pub plan: Plan,
+    pub style: FadeStyle,
+    /// Beats per minute of the outgoing song at the mix, as the server measured.
+    pub tempo_from: Option<f64>,
+    /// The same for the incoming song.
+    pub tempo_to: Option<f64>,
+}
+
 /// A song AudioMuse-AI called close, with its distance (smaller is closer).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Neighbour {
@@ -158,8 +212,19 @@ struct Incoming {
     highpass_hz: Option<Vec<f32>>,
 }
 
+#[derive(Deserialize, Default)]
+struct Info {
+    tempo_from: Option<f64>,
+    tempo_to: Option<f64>,
+}
+
 #[derive(Deserialize)]
 struct RawTransition {
+    // Only for the report: null or missing must not cost the plan.
+    #[serde(rename = "type", default)]
+    style: Option<String>,
+    #[serde(default)]
+    info: Option<Info>,
     start: f64,
     duration: f64,
     step: f64,
@@ -196,7 +261,7 @@ impl Curves {
 
 /// The plan in the player's terms. AudioMuse-AI's gains are left out, as
 /// ReplayGain levels the songs.
-pub(crate) fn plan(body: &[u8]) -> Result<Plan, Error> {
+pub(crate) fn plan(body: &[u8]) -> Result<ServerPlan, Error> {
     let raw: RawTransition = read(body)?;
     let highpass = raw.to.highpass_hz.as_ref();
     let aligned = raw.from.curves.aligned(None) && raw.to.curves.aligned(highpass);
@@ -204,7 +269,8 @@ pub(crate) fn plan(body: &[u8]) -> Result<Plan, Error> {
         return Err(Error::Malformed);
     }
 
-    Ok(Plan {
+    let info = raw.info.unwrap_or_default();
+    let plan = Plan {
         start: raw.start,
         length: raw.duration,
         entry: raw.to.start,
@@ -217,5 +283,12 @@ pub(crate) fn plan(body: &[u8]) -> Result<Plan, Error> {
         },
         outgoing: raw.from.curves.deck(None),
         incoming: raw.to.curves.deck(raw.to.highpass_hz),
+    };
+
+    Ok(ServerPlan {
+        plan,
+        style: FadeStyle::named(raw.style.as_deref().unwrap_or_default()),
+        tempo_from: info.tempo_from,
+        tempo_to: info.tempo_to,
     })
 }

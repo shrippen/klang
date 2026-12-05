@@ -36,6 +36,7 @@ use klang_dsp::{Layout, Levels};
 pub use catalog::Sound;
 pub use chooser::{Chooser, Context, List, Path, Radio, Shuffle};
 pub use date::{days_from_civil, today};
+pub use klang_audiomuse::FadeStyle;
 pub use klang_dsp::{Place, Position, Strip};
 pub use klang_engine::{Ending, OutputDevice, devices};
 pub use klang_haptik::{Device, Status as HaptikStatus};

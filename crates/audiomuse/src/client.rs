@@ -2,11 +2,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-use klang_dsp::Plan;
-
 use crate::error::Error;
 use crate::http::{Method, Reply, Request, Transport, Ureq};
-use crate::wire::{self, Neighbour, Score};
+use crate::wire::{self, Neighbour, ServerPlan, Score};
 
 /// Quick lookups.
 const QUICK_TIMEOUT: Duration = Duration::from_secs(8);
@@ -193,7 +191,7 @@ impl Client {
 
     /// Fade points for the pair, then the transition between them. Blocks for
     /// up to two minutes: the server analyses both songs.
-    pub fn transition(&self, from: &str, to: &str) -> Result<Plan, Error> {
+    pub fn transition(&self, from: &str, to: &str) -> Result<ServerPlan, Error> {
         let body = serde_json::json!({ "item_ids": [from, to], "keep_order": true }).to_string();
         let fades = self.send(
             Method::Post,

@@ -51,7 +51,7 @@ pub(crate) trait Source: Send + Sync {
 
     fn scores(&self, ids: &[String]) -> Result<Vec<Score>, Error>;
 
-    fn plan(&self, from: &str, to: &str) -> Result<klang_dsp::Plan, Error>;
+    fn plan(&self, from: &str, to: &str) -> Result<klang_audiomuse::ServerPlan, Error>;
 
     /// Hours heard per year and album; `log` is klang's own history file.
     fn history(&self, log: &Path) -> Result<Vec<YearShare>, String>;
@@ -133,7 +133,7 @@ impl Source for Servers {
         self.muse()?.scores(ids).map_err(am)
     }
 
-    fn plan(&self, from: &str, to: &str) -> Result<klang_dsp::Plan, Error> {
+    fn plan(&self, from: &str, to: &str) -> Result<klang_audiomuse::ServerPlan, Error> {
         self.muse()?.transition(from, to).map_err(am)
     }
 

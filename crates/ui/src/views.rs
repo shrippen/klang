@@ -48,7 +48,16 @@ fn made(made: &Made) -> Value {
     match made {
         Made::Gapless => json!({"by": "gapless"}),
         Made::Crossfade { why } => json!({"by": "crossfade", "why": why}),
-        Made::Server => json!({"by": "server"}),
+        Made::Server {
+            style,
+            tempo_from,
+            tempo_to,
+        } => json!({
+            "by": "server",
+            "style": style.name(),
+            "tempoFrom": tempo_from,
+            "tempoTo": tempo_to,
+        }),
         Made::Here => json!({"by": "here"}),
     }
 }
@@ -138,7 +147,22 @@ fn days_since(iso: &str) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
+    use klang_player::FadeStyle;
+
     use super::*;
+
+    #[test]
+    fn a_server_mix_reports_its_style_and_tempos() {
+        let how = Made::Server {
+            style: FadeStyle::EqBlend,
+            tempo_from: Some(124.3),
+            tempo_to: None,
+        };
+        assert_eq!(
+            super::made(&how),
+            json!({"by": "server", "style": "eq_blend", "tempoFrom": 124.3, "tempoTo": null})
+        );
+    }
 
     #[test]
     fn the_status_says_whether_points_can_be_heard_binaurally() {
