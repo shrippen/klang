@@ -11,13 +11,22 @@ Item {
 
     readonly property string why: "server away"
 
+    // A row of the history as the player hands it out: the album with its songs, best first
+    // (`trackIds` in album order), or `state` gone / failed.
     function row(year, albumId, hours) {
-        return { year: year, albumId: albumId, album: "Album " + albumId, artist: "X", hours: hours }
+        return { year: year, albumId: albumId, album: "Album " + albumId, artist: "X", hours: hours,
+                 state: "ok", reason: "",
+                 songs: [{ id: albumId + "s1", title: "u", artist: "X", plays: 3 }, { id: albumId + "s0", title: "t", artist: "X", plays: 0 }],
+                 trackIds: [albumId + "s0", albumId + "s1"] }
     }
 
-    function album(id) {
-        return { id: id, name: id, artist: "X", plays: 1,
-                 songs: [{ id: id + "s0", title: "t", artist: "X", plays: 2 }, { id: id + "s1", title: "u", artist: "X", plays: 1 }] }
+    function missing(year, albumId, hours, state, reason) {
+        var r = root.row(year, albumId, hours)
+        r.state = state
+        r.reason = reason
+        r.songs = []
+        r.trackIds = []
+        return r
     }
 
     ModeCase {
@@ -44,6 +53,28 @@ Item {
             m.app.end("history", "ok", "")
             compare(m.page.layers.length, 2)
         }
+
+        // The tracks came with the history: a tap plays them in album order, no album load.
+        function test_dig_plays_the_tracks_without_a_load() {
+            var m = open("Bohrkern")
+            m.app.history = JSON.stringify([root.row(2025, "a1", 5), root.row(2024, "a2", 3)])
+            m.app.end("history", "ok", "")
+            m.page.dig(m.page.layers[0], m.page.layers[0].bands[0])
+            compare(m.app.count("album"), 0)
+            compare(m.app.calls.filter(function (c) { return c.kind === "playList" })[0].args[0], JSON.stringify(["a1s0", "a1s1"]))
+            compare(m.page.pick.found, true)
+        }
+
+        function test_dig_into_missing_albums_plays_nothing() {
+            var m = open("Bohrkern")
+            m.app.history = JSON.stringify([root.missing(2025, "a1", 5, "gone", ""), root.missing(2024, "a2", 3, "failed", root.why)])
+            m.app.end("history", "ok", "")
+            m.page.dig(m.page.layers[0], m.page.layers[0].bands[0])
+            compare(m.page.pick.found, false)
+            m.page.dig(m.page.layers[1], m.page.layers[1].bands[0])
+            compare(m.page.pick.found, null)
+            compare(m.app.count("playList"), 0)
+        }
     }
 
     ModeCase {
@@ -58,18 +89,15 @@ Item {
             verify(!says(m.page, Lang.t("Noch kein Flur", "No hall yet")))
         }
 
-        // Guards a relapse: a room's reason comes from its own load, not from `trouble`, which
-        // a later message may overwrite. (The old core set `trouble` right before `busy` went
-        // empty, so the old Flur was not shown wrong by this.)
+        // A room's reason comes with the history, per album.
         function test_room_keeps_its_own_reason() {
             var m = open("Flur", { laterTrouble: "unrelated" })
-            m.app.history = JSON.stringify([root.row(2024, "a1", 5), root.row(2025, "a2", 4)])
+            m.app.history = JSON.stringify([root.missing(2024, "a1", 5, "failed", root.why), root.missing(2025, "a2", 4, "gone", "")])
             m.app.end("history", "ok", "")
-            compare(m.app.count("album"), 1)
-            m.app.end("album", "failed", root.why)
-            compare(m.app.count("album"), 2)
+            compare(m.app.count("album"), 0)
             compare(m.page.rooms[0].state, "failed")
             compare(m.page.rooms[0].reason, root.why)
+            compare(m.page.rooms[1].state, "gone")
         }
 
         // History says ok, but no row names an album: no rooms, so the empty state, not a blank page.
@@ -81,13 +109,16 @@ Item {
             verify(says(m.page, Lang.t("Noch kein Flur", "No hall yet")))
         }
 
-        function test_rooms_load_one_after_the_other() {
+        // The best song of the album, and none twice: the next room of the same album takes
+        // the next one.
+        function test_rooms_take_the_best_songs() {
             var m = open("Flur")
-            m.app.history = JSON.stringify([root.row(2024, "a1", 5)])
+            m.app.history = JSON.stringify([root.row(2024, "a1", 5), root.row(2025, "a1", 4)])
             m.app.end("history", "ok", "")
-            m.app.shelf = JSON.stringify([root.album("a1")])
-            m.app.end("album", "ok", "")
+            compare(m.app.count("album"), 0)
             compare(m.page.rooms[0].state, "ok")
+            compare(m.page.rooms[0].song.id, "a1s1")
+            compare(m.page.rooms[1].song.id, "a1s0")
         }
     }
 
@@ -113,6 +144,18 @@ Item {
             m.app.end("history", "empty", "")
             m.app.end("catalog", "failed", root.why)
             compare(m.page.songs.length, 0)
+        }
+
+        // The songs of the top albums come with the history: the best `perAlbum` of each are
+        // asked for their sounds, no album is loaded, and albums that are missing are noted.
+        function test_history_songs_go_straight_to_the_sounds() {
+            var m = open("Echolot")
+            m.app.history = JSON.stringify([root.row(2024, "a1", 5), root.missing(2025, "a2", 4, "gone", ""), root.missing(2025, "a3", 3, "failed", root.why)])
+            m.app.end("history", "ok", "")
+            compare(m.app.count("album"), 0)
+            var ask = m.app.calls.filter(function (c) { return c.kind === "catalog" })[0]
+            compare(ask.args[0], JSON.stringify(["a1s1", "a1s0"]))
+            verify(m.page.notes.length === 2)
         }
     }
 }

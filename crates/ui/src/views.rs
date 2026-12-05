@@ -1,6 +1,7 @@
 //! The player's values as the JSON the QML pages read. Names are camelCase for QML.
 
 use klang_player::connect::{Check, Checks, Problem};
+use klang_player::history::{Heard, Missing};
 use klang_player::{Album, Made, Song, Sound, Status, days_from_civil, today};
 use klang_player::{Device, HaptikStatus};
 use serde_json::{Value, json};
@@ -42,6 +43,42 @@ pub(crate) fn album(album: &Album, songs: &[Song]) -> Value {
         "starred": album.starred,
         "songs": songs.iter().map(song).collect::<Vec<_>>(),
     })
+}
+
+/// One row per album heard in a year: {year, albumId, hours, state, album, artist, songs,
+/// trackIds, reason}. `state` is ok, gone (the server no longer has the album) or failed
+/// (`reason` says why); `songs` are best first, `trackIds` in the album's order.
+pub(crate) fn history(rows: &[Heard]) -> Value {
+    let rows: Vec<Value> = rows.iter().map(heard).collect();
+    Value::from(rows)
+}
+
+fn heard(row: &Heard) -> Value {
+    let mut value = json!({
+        "year": row.share.year,
+        "albumId": row.share.album_id,
+        "hours": row.share.hours,
+        "state": "ok",
+        "reason": "",
+        "album": "",
+        "artist": "",
+        "songs": [],
+        "trackIds": [],
+    });
+    match &row.album {
+        Ok(found) => {
+            value["album"] = json!(found.album.name);
+            value["artist"] = json!(found.album.artist);
+            value["songs"] = found.best.iter().map(song).collect();
+            value["trackIds"] = found.tracks.iter().map(|song| json!(song.id)).collect();
+        }
+        Err(Missing::Gone) => value["state"] = json!("gone"),
+        Err(Missing::Failed(why)) => {
+            value["state"] = json!("failed");
+            value["reason"] = json!(why);
+        }
+    }
+    value
 }
 
 fn made(made: &Made) -> Value {
@@ -148,6 +185,7 @@ fn days_since(iso: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use klang_player::FadeStyle;
+    use klang_player::history::{Found, YearShare};
 
     use super::*;
 
@@ -162,6 +200,62 @@ mod tests {
             super::made(&how),
             json!({"by": "server", "style": "eq_blend", "tempoFrom": 124.3, "tempoTo": null})
         );
+    }
+
+    fn heard(album: &str, found: Result<Found, Missing>) -> Heard {
+        let share = YearShare {
+            year: 2025,
+            album_id: album.into(),
+            hours: 2.5,
+        };
+        Heard {
+            share,
+            album: found,
+        }
+    }
+
+    fn track(id: &str, plays: u32) -> Song {
+        Song {
+            id: id.into(),
+            play_count: plays,
+            ..Song::default()
+        }
+    }
+
+    /// The names come from the album, the songs best first, the track ids in album order.
+    #[test]
+    fn a_history_row_carries_name_songs_and_tracks() {
+        let found = Found {
+            album: Album {
+                name: "Night".into(),
+                artist: "Ann".into(),
+                ..Album::default()
+            },
+            best: vec![track("b", 3), track("a", 0)],
+            tracks: vec![track("a", 0), track("b", 3)],
+        };
+        let row = &super::history(&[heard("x", Ok(found))])[0];
+
+        assert_eq!(row["state"], "ok");
+        assert_eq!(row["album"], "Night");
+        assert_eq!(row["artist"], "Ann");
+        assert_eq!(row["hours"], 2.5);
+        assert_eq!(row["songs"][0]["id"], "b");
+        assert_eq!(row["trackIds"], json!(["a", "b"]));
+    }
+
+    /// A missing album says gone or failed with the reason, not just an empty name.
+    #[test]
+    fn a_missing_album_says_why() {
+        let rows = super::history(&[
+            heard("x", Err(Missing::Gone)),
+            heard("y", Err(Missing::Failed("timed out".into()))),
+        ]);
+
+        assert_eq!(rows[0]["state"], "gone");
+        assert_eq!(rows[1]["state"], "failed");
+        assert_eq!(rows[1]["reason"], "timed out");
+        assert_eq!(rows[1]["songs"], json!([]));
     }
 
     #[test]

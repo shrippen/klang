@@ -1,10 +1,13 @@
 //! What was heard when: klang keeps its own log, because Navidrome only knows the last play.
 //! One YAML file, one entry per song heard: `{year, album-id, seconds}`.
 
+use klang_navidrome::{Album, Song};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::date::{civil_from_days, clock_today};
+use crate::library::Error;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -20,6 +23,32 @@ pub struct YearShare {
     pub year: i32,
     pub album_id: String,
     pub hours: f64,
+}
+
+/// Why an album heard is not there to play.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Missing {
+    /// The server no longer has it.
+    Gone,
+    /// It could not be loaded; the text says why.
+    Failed(String),
+}
+
+/// An album heard with its songs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Found {
+    pub album: Album,
+    /// Best first, see `best_first`.
+    pub best: Vec<Song>,
+    /// In the album's own order.
+    pub tracks: Vec<Song>,
+}
+
+/// One album heard in one year, with the album as the server has it now, or why not.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Heard {
+    pub share: YearShare,
+    pub album: Result<Found, Missing>,
 }
 
 /// Where the log lives: `$XDG_DATA_HOME/klang/history.yaml`.
@@ -104,6 +133,44 @@ pub fn shares(log: &[Listen]) -> Vec<YearShare> {
     shares
 }
 
+/// The songs of an album as a room would like them: the played ones, most played first,
+/// then the tracks from the second on (the first is often an intro, so it comes last).
+pub(crate) fn best_first(songs: &[Song]) -> Vec<Song> {
+    let mut best: Vec<Song> = songs.iter().filter(|s| s.play_count > 0).cloned().collect();
+    best.sort_by_key(|song| std::cmp::Reverse(song.play_count));
+
+    let unplayed = songs.iter().skip(1).chain(songs.first());
+    best.extend(unplayed.filter(|s| s.play_count == 0).cloned());
+    best
+}
+
+/// `shares` with their albums, each album asked of `fetch` once however often it was heard.
+/// An album that cannot be had stays in the list with its reason.
+pub(crate) fn heard(
+    shares: Vec<YearShare>,
+    fetch: impl Fn(&str) -> Result<(Album, Vec<Song>), Error>,
+) -> Vec<Heard> {
+    let mut seen: HashMap<String, Result<Found, Missing>> = HashMap::new();
+    let mut rows = Vec::with_capacity(shares.len());
+
+    for share in shares {
+        let album = seen
+            .entry(share.album_id.clone())
+            .or_insert_with(|| match fetch(&share.album_id) {
+                Ok((album, tracks)) => Ok(Found {
+                    album,
+                    best: best_first(&tracks),
+                    tracks,
+                }),
+                Err(Error::NotFound) => Err(Missing::Gone),
+                Err(why) => Err(Missing::Failed(why.to_string())),
+            })
+            .clone();
+        rows.push(Heard { share, album });
+    }
+    rows
+}
+
 /// This year, from the clock.
 pub(crate) fn this_year() -> i32 {
     civil_from_days(clock_today()).0 as i32
@@ -130,6 +197,70 @@ mod tests {
         assert_eq!(shares.len(), 3);
         assert_eq!(shares[0].hours, 1.0);
         assert!((shares[2].hours - 0.1).abs() < 1e-9);
+    }
+
+    fn song(id: &str, plays: u32) -> Song {
+        Song {
+            id: id.into(),
+            play_count: plays,
+            ..Song::default()
+        }
+    }
+
+    fn ids(songs: &[Song]) -> Vec<&str> {
+        songs.iter().map(|s| s.id.as_str()).collect()
+    }
+
+    /// Played songs by plays, then the tracks from the second on, the first last.
+    #[test]
+    fn best_songs_come_first() {
+        let tracks = [song("t1", 0), song("t2", 1), song("t3", 5), song("t4", 0)];
+        assert_eq!(ids(&best_first(&tracks)), ["t3", "t2", "t4", "t1"]);
+        assert!(best_first(&[]).is_empty());
+    }
+
+    fn share(year: i32, album: &str) -> YearShare {
+        YearShare {
+            year,
+            album_id: album.into(),
+            hours: 1.0,
+        }
+    }
+
+    /// A gone album and a failed one stay in the list, each with its reason, not as an
+    /// album without a name; an album heard in two years is asked once.
+    #[test]
+    fn missing_albums_say_why() {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let shares = vec![share(2024, "a"), share(2025, "a"), share(2025, "gone"), share(2025, "bad")];
+        let rows = heard(shares, |id| {
+            asked.borrow_mut().push(id.to_string());
+            match id {
+                "gone" => Err(Error::NotFound),
+                "bad" => Err(Error::Navidrome("timed out".into())),
+                _ => Ok((
+                    Album {
+                        id: id.into(),
+                        name: "A".into(),
+                        artist: "X".into(),
+                        ..Album::default()
+                    },
+                    vec![song("t1", 0), song("t2", 3)],
+                )),
+            }
+        });
+
+        assert_eq!(asked.into_inner(), ["a", "gone", "bad"]);
+        assert_eq!(rows.len(), 4);
+        let found = rows[1].album.as_ref().expect("found");
+        assert_eq!(found.album.name, "A");
+        assert_eq!(ids(&found.best), ["t2", "t1"]);
+        assert_eq!(ids(&found.tracks), ["t1", "t2"]);
+        assert_eq!(rows[2].album, Err(Missing::Gone));
+        assert_eq!(
+            rows[3].album,
+            Err(Missing::Failed("Navidrome: timed out".into()))
+        );
     }
 
     #[test]

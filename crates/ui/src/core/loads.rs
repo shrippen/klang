@@ -87,7 +87,7 @@ impl Loaded {
             Loaded::Catalog(Ok(rows)) => filled(rows.len()),
             Loaded::Shelf(Ok(rows)) => filled(rows.len()),
             Loaded::Described(Ok(rows)) => filled(rows.len()),
-            Loaded::History(Ok(rows)) => filled(rows.as_array().map_or(0, Vec::len)),
+            Loaded::History(Ok(rows)) => filled(rows.len()),
             Loaded::Catalog(Err(why))
             | Loaded::Shelf(Err(why))
             | Loaded::History(Err(why))

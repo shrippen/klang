@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
+use klang_player::history::Heard;
 use klang_player::{
     Album, AlbumOrder, Chooser, Ending, Event, KeyStore, Library, LibraryError, List, Muse, Part,
     Place, Player, Position, Radio, Settings, SettingsCell, Shuffle, Song, Sound, Start, Strip,
@@ -85,7 +86,7 @@ pub(crate) enum Update {
 enum Loaded {
     Catalog(Result<Vec<Sound>, String>),
     Shelf(Result<Vec<(Album, Vec<Song>)>, String>),
-    History(Result<Value, String>),
+    History(Result<Vec<Heard>, String>),
     Described(Result<Vec<Song>, String>),
 }
 
@@ -328,7 +329,11 @@ impl Core {
                 );
                 Update::Shelf(json.to_string())
             }
-            Loaded::History(Ok(json)) => Update::History(json.to_string()),
+            Loaded::History(Ok(rows)) => {
+                let songs = rows.iter().filter_map(|row| row.album.as_ref().ok());
+                self.remember(songs.flat_map(|found| found.tracks.iter()));
+                Update::History(views::history(&rows).to_string())
+            }
             Loaded::Described(Ok(songs)) => {
                 self.remember(songs.iter());
                 let json = Value::from(songs.iter().map(views::song).collect::<Vec<_>>());
@@ -411,7 +416,7 @@ impl Core {
     }
 
     pub(crate) fn load_history(&mut self) -> i32 {
-        self.spawn(Kind::History, |library| Loaded::History(history(&library)))
+        self.spawn(Kind::History, |library| Loaded::History(library.heard()))
     }
 
     pub(crate) fn describe(&mut self, text: &str, count: usize) -> i32 {
@@ -648,23 +653,6 @@ fn levels(player: &Player) -> Option<Update> {
         beats,
         spectrum: json!(spectrum).to_string(),
     })
-}
-
-/// The history with album names: one album request per album heard.
-fn history(library: &Library) -> Result<Value, String> {
-    let shares = library.history()?;
-    let mut names: HashMap<String, (String, String)> = HashMap::new();
-    let rows: Vec<Value> = shares
-        .iter()
-        .map(|share| {
-            let (album, artist) = names
-                .entry(share.album_id.clone())
-                .or_insert_with(|| library.album(&share.album_id).map(|(album, _)| (album.name, album.artist)).unwrap_or_default())
-                .clone();
-            json!({"year": share.year, "albumId": share.album_id, "album": album, "artist": artist, "hours": share.hours})
-        })
-        .collect();
-    Ok(Value::from(rows))
 }
 
 fn origin() -> Origin {

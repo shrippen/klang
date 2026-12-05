@@ -44,8 +44,6 @@ ModePage {
     // {layer, band, ids, lastId}; null when there is none.
     property var current: null
     property var coming: null
-    property var wanted: null
-    property bool prefetching: false
     property real clock: 0
     property real beat: 0
     readonly property bool alive: song !== null && !paused
@@ -69,7 +67,7 @@ ModePage {
         return h < 10 ? h.toFixed(1) : String(Math.round(h))
     }
 
-    // Rows {year, albumId, hours} become layers {year, total, bands[]}, bands by hours.
+    // Rows {year, albumId, album, artist, hours, state, trackIds} become layers {year, total, bands[]}, bands by hours.
     function build(rows) {
         var byYear = {}
         var order = {}
@@ -94,34 +92,28 @@ ModePage {
                 return
             }
             var color = KanteStyle.labelColor(KanteStyle.labels[ranked.indexOf(row.albumId) % KanteStyle.labels.length])
-            bands.push({ albumId: row.albumId, name: row.album, artist: row.artist, hours: row.hours, share: share, color: color, rest: false })
+            bands.push({ albumId: row.albumId, name: row.album, artist: row.artist, hours: row.hours, share: share, color: color, rest: false, state: row.state, trackIds: row.trackIds })
         })
         if (restHours > 0) {
-            bands.push({ albumId: "", name: "", artist: "", hours: restHours, share: restHours / year.total, color: KanteStyle.sunkenColor, rest: true })
+            bands.push({ albumId: "", name: "", artist: "", hours: restHours, share: restHours / year.total, color: KanteStyle.sunkenColor, rest: true, state: "ok", trackIds: [] })
         }
         return { year: year.year, total: year.total, bands: bands }
     }
 
-    // Loads the album by its id; `onAlbum` plays it. A tap while one loads is ignored.
+    // Plays the album of the band: its tracks came with the history. A tap on the rest, an
+    // album the server no longer has (found false) or one that failed to load (found null)
+    // plays nothing.
     function dig(layer, band) {
-        if (albumLoad.running) {
+        var ids = band.trackIds
+        var found = band.rest ? false : band.state === "failed" ? null : band.state === "ok" && ids.length > 0
+        pick = { layer: layer, band: band, found: found }
+        if (found !== true) {
             return
         }
-        pick = { layer: layer, band: band, found: band.rest ? false : null }
-        if (band.rest) {
-            return
-        }
-        albumLoad.request = app.loadAlbum(band.albumId)
-    }
-
-    function albumOf(id) {
-        var shelf = app.shelf ? JSON.parse(app.shelf) : []
-        for (var i = 0; i < shelf.length; i++) {
-            if (shelf[i].id === id) {
-                return shelf[i]
-            }
-        }
-        return null
+        app.playList(JSON.stringify(ids), playFade, "next")
+        current = { layer: layer, band: band, lastId: ids[ids.length - 1] }
+        coming = null
+        prepare()
     }
 
     function weight(layer, band) {
@@ -147,8 +139,8 @@ ModePage {
 
     Component.onCompleted: historyLoad.request = app.loadHistory()
 
-    // Loads run one after the other: the history first; an album when a band is tapped.
-    // A failed load says why at the top of the page; the mode then claims nothing.
+    // The history brings every album with its tracks. A failed load says why at the top of
+    // the page; the mode then claims nothing.
     LoadState {
         id: historyLoad
         app: page.app
@@ -157,13 +149,6 @@ ModePage {
             "Navidrome kennt nur das letzte Mal, nicht den Verlauf. klang führt deshalb ab jetzt sein eigenes Hörprotokoll. Hör ein paar Wochen, dann wächst hier die erste Schicht.",
             "Navidrome only knows the last play, not the course. So klang keeps its own listening log from now on. Listen for a few weeks and the first layer grows here.")
         onFinished: function (kind, outcome) { page.onHistory(outcome) }
-    }
-
-    LoadState {
-        id: albumLoad
-        app: page.app
-        display: false
-        onFinished: function (kind, outcome) { page.onAlbum(outcome) }
     }
 
     function onHistory(outcome) {
@@ -176,30 +161,6 @@ ModePage {
         if (layers.length > 0 && window.arg("--act", "") === "dig") {
             actDig()
         }
-    }
-
-    function onAlbum(outcome) {
-        if (prefetching) {
-            prefetching = false
-            if (outcome !== "failed") {
-                stock()
-            }
-            return
-        }
-        if (outcome === "failed") {
-            pick = { layer: pick.layer, band: pick.band, found: null }
-            return
-        }
-        var album = albumOf(pick.band.albumId)
-        pick = { layer: pick.layer, band: pick.band, found: album !== null }
-        if (album === null) {
-            return
-        }
-        var ids = album.songs.map(function (s) { return s.id })
-        app.playList(JSON.stringify(ids), playFade, "next")
-        current = { layer: pick.layer, band: pick.band, lastId: ids[ids.length - 1] }
-        coming = null
-        prefetch()
     }
 
     // The top band of the next layer down that is another album, or null at the bottom.
@@ -217,23 +178,14 @@ ModePage {
         return null
     }
 
-    // Loads the album under the drill, so it can be queued without a gap.
-    function prefetch() {
-        wanted = nextBand(current)
-        if (wanted === null || albumLoad.running) {
+    // Lines up the album under the drill, so it can be queued without a gap.
+    function prepare() {
+        var next = nextBand(current)
+        if (next === null || next.band.state !== "ok" || next.band.trackIds.length === 0) {
             return
         }
-        prefetching = true
-        albumLoad.request = app.loadAlbum(wanted.band.albumId)
-    }
-
-    function stock() {
-        var album = albumOf(wanted.band.albumId)
-        if (album === null) {
-            return
-        }
-        var ids = album.songs.map(function (s) { return s.id })
-        coming = { layer: wanted.layer, band: wanted.band, ids: ids, lastId: ids[ids.length - 1] }
+        var ids = next.band.trackIds
+        coming = { layer: next.layer, band: next.band, ids: ids, lastId: ids[ids.length - 1] }
         queueNext()
     }
 
@@ -262,7 +214,7 @@ ModePage {
             pick = { layer: coming.layer, band: coming.band, found: true }
             coming = null
             coreScroll.scrollTo(layerTop(pick.layer.year) - KanteStyle.unit(40), false)
-            prefetch()
+            prepare()
         }
         if (song.albumId !== current.band.albumId) {
             current = null
