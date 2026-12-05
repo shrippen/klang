@@ -304,10 +304,10 @@ fn silence(core: &Core) {
     core.settings.set(settings);
 }
 
-/// With or without a player (it needs an output device), the settings page reads and
-/// writes the one value, and the app is not ready while Navidrome does not answer.
+/// With Navidrome away the player opens (into the silent device), the settings page reads
+/// and writes the one value, and the app is not ready.
 #[test]
-fn the_settings_stay_editable_whether_or_not_the_player_opens() {
+fn the_settings_stay_editable_while_navidrome_is_away() {
     let dir = temp_dir("not-opened");
     let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
     silence(&core);
@@ -320,7 +320,6 @@ fn the_settings_stay_editable_whether_or_not_the_player_opens() {
     let not_ready = updates
         .iter()
         .any(|u| matches!(u, Update::Ready { ready: false, .. }));
-    // Without a device the player's own trouble waits in the next poll.
     let trouble = updates
         .iter()
         .chain(core.poll().iter())
