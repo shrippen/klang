@@ -135,11 +135,29 @@ Item {
             board.forceActiveFocus()
             keyClick("a")
             compare(m.page.word, "A")
-            mouseMove(m.page, 400, 500)
+            var away = board.mapToItem(m.page, board.width / 2, board.height * 0.9)
+            mouseMove(m.page, away.x, away.y)
             var x = m.page.letterX(0, board.width) + board.mapToItem(m.page, 0, 0).x
             var y = m.page.letterY(0, board.height) + board.mapToItem(m.page, 0, 0).y
             mouseMove(m.page, x, y)
-            tryVerify(function () { return m.page.word === "AA" }, 5000)
+            tryVerify(function () { return m.page.word === "AA" }, 5000, "word " + m.page.word)
+        }
+
+        // A typed letter is written once, however long the planchette rests on it, and a
+        // jitter of the target inside the letter does not make it count again.
+        function test_typed_letter_is_written_once() {
+            var m = open("Ouija")
+            var board = findWith(m.page, "typed")
+            board.forceActiveFocus()
+            keyClick("a")
+            tryVerify(function () { return board.arrived }, 5000)
+            wait(m.page.dwellS * 1000 + 300)
+            compare(m.page.word, "A")
+            var at = board.mapToItem(m.page, m.page.letterX(0, board.width), m.page.letterY(0, board.height))
+            mouseMove(m.page, at.x + 1, at.y)
+            mouseMove(m.page, at.x, at.y + 1)
+            wait(m.page.dwellS * 1000 + 500)
+            compare(m.page.word, "A")
         }
 
         // The old fault: the focus stayed on the button after a quick word.
