@@ -1,7 +1,7 @@
 //! What the music sounds like right now, for haptics and for the modes' visuals.
 //!
-//! The level, band and beat logic follows kopuz's `daemon/core/src/plugin_audio.rs`, so
-//! the follower ported from the kopuz buttplug plugin gets the values it was tuned for.
+//! The haptic follower and the smart mix are tuned on these level, band and beat values,
+//! so changing the logic changes how they behave.
 //!
 //! ```text
 //!  stereo ─▶ mono ─▶ one-pole splits at 200 Hz / 2 kHz ─▶ RMS per band ─▶ onset ─▶ beat
@@ -19,7 +19,7 @@ pub const SPECTRUM_BINS: usize = 32;
 /// Frames per analysis window: about 23 ms at 44.1 kHz, about 43 windows a second.
 pub const WINDOW: usize = 1024;
 
-/// Where the low band ends and the high band starts, as in kopuz's meter.
+/// Where the low band ends and the high band starts, as the haptic follower expects.
 const LOW_HZ: f32 = 200.0;
 const HIGH_HZ: f32 = 2_000.0;
 
