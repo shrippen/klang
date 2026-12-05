@@ -42,4 +42,40 @@ Item {
             verify(m.page.heard)
         }
     }
+
+    ModeCase {
+        name: "Tusche"
+        host: root
+
+        // The old fault: a click without a drag wiped the stroke and the seals.
+        function test_click_without_drag_keeps_the_stroke() {
+            var m = open("Tusche")
+            m.app.catalog = root.songs(12)
+            m.app.end("catalog", "ok", "")
+            var line = []
+            for (var i = 0; i < 10; i++) {
+                line.push({ x: i / 10, y: 0.5, w: 4, v: 0.5 })
+            }
+            m.page.brush = line
+            m.page.seals = [{ at: 0, song: { id: "c0" } }]
+            mouseClick(m.page, 400, 300)
+            compare(m.page.brush.length, line.length)
+            compare(m.page.seals.length, 1)
+        }
+
+        function test_first_move_starts_a_new_stroke() {
+            var m = open("Tusche")
+            m.app.catalog = root.songs(12)
+            m.app.end("catalog", "ok", "")
+            m.page.brush = [{ x: 0.1, y: 0.5, w: 4, v: 0.5 }]
+            m.page.seals = [{ at: 0, song: { id: "c0" } }]
+            mousePress(m.page, 400, 300)
+            for (var i = 1; i <= 10; i++) {
+                mouseMove(m.page, 400 + i * 20, 300)
+            }
+            mouseRelease(m.page, 600, 300)
+            verify(m.page.brush.length > 8)
+            verify(m.page.brush[0].x > 0.3)
+        }
+    }
 }
