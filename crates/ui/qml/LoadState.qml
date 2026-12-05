@@ -58,7 +58,7 @@ ColumnLayout {
             var replaced = outcome === "replaced"
             load.phase = replaced ? "failed" : outcome
             load.reason = replaced ? Lang.t("Eine neuere Anfrage hat sie ersetzt", "A newer request replaced it") : why
-            load.finished(kind, outcome, why)
+            load.finished(kind, load.phase, load.reason)
         }
     }
 
