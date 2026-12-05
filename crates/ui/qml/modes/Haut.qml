@@ -68,7 +68,8 @@ ModePage {
     property real flash: 0
     // The zone under the pointer or chosen by key: -1 none, else an index of `bands`.
     property int touched: -1
-    property bool asked: false
+    // The album found for "start a song" held no song.
+    property bool noSong: false
 
     function clamp(v) { return Math.max(0, Math.min(1, v)) }
     function valueOf(i) { return [lowNow, midNow, highNow][i] }
@@ -100,18 +101,36 @@ ModePage {
         return t("Intiface nicht erreichbar: ", "Intiface not reachable: ") + haptik.why
     }
 
-    // Starts something to feel when nothing plays: a random album.
-    function startSong() {
-        asked = true
-        app.loadShelf("random", 1)
+    // What became of "start a song": empty while nothing was asked or it plays.
+    function startText() {
+        if (start.phase === "loading") {
+            return t("Lädt …", "Loading …")
+        }
+        if (start.phase === "failed") {
+            return t("Laden fehlgeschlagen: ", "Loading failed: ") + (start.reason !== "" ? start.reason : app.trouble)
+        }
+        if (start.phase === "empty" || noSong) {
+            return t("Die Bibliothek hat kein Album zum Starten.", "The library has no album to start.")
+        }
+        return ""
     }
 
-    function playShelf() {
-        var shelf = JSON.parse(app.shelf)
-        if (!asked || shelf.length === 0 || shelf[0].songs.length === 0) {
+    // Starts something to feel when nothing plays: a random album.
+    function startSong() {
+        noSong = false
+        start.request = app.loadShelf("random", 1)
+    }
+
+    // Plays the album of the load that ended; the shelf holds what another mode loaded before.
+    function playShelf(outcome) {
+        if (outcome !== "ok") {
             return
         }
-        asked = false
+        var shelf = JSON.parse(app.shelf)
+        if (shelf.length === 0 || shelf[0].songs.length === 0) {
+            noSong = true
+            return
+        }
         app.playList(JSON.stringify(shelf[0].songs.map(function (s) { return s.id })), 0, "next")
     }
 
@@ -125,7 +144,13 @@ ModePage {
     Connections {
         target: page.app
         function onBeatsChanged() { flashAnim.restart() }
-        function onShelfChanged() { page.playShelf() }
+    }
+
+    LoadState {
+        id: start
+        app: page.app
+        display: false
+        onFinished: function (kind, outcome) { page.playShelf(outcome) }
     }
 
     NumberAnimation {
@@ -377,6 +402,14 @@ ModePage {
                     enabled: page.app && page.app.ready
                     onClicked: page.startSong()
                 }
+            }
+            QQC2.Label {
+                Layout.fillWidth: true
+                visible: text !== ""
+                text: page.startText()
+                color: KanteStyle.mutedTextColor
+                font: KanteStyle.smallFont
+                wrapMode: Text.WordWrap
             }
             QQC2.Label {
                 Layout.fillWidth: true
