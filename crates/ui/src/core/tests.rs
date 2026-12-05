@@ -536,7 +536,7 @@ fn each_load_reports_only_itself() {
     );
 }
 
-/// Two loads of one kind in flight: both report, though `busy` never changes between them.
+/// Two loads of one kind in flight: both report, whatever the other does.
 #[cfg(feature = "demo")]
 #[test]
 fn two_loads_of_one_kind_both_report() {

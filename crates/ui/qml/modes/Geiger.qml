@@ -529,17 +529,18 @@ ModePage {
         spacing: Kirigami.Units.largeSpacing
 
         readonly property var load: page.useShelf ? shelfLoad : catalogLoad
+        readonly property bool waiting: load.phase === "loading" || load.phase === "idle"
 
         KanteBusyIndicator {
             Layout.alignment: Qt.AlignHCenter
-            running: parent.load.phase === "loading"
+            running: parent.waiting
         }
         KanteEmptyState {
             Layout.preferredWidth: Kirigami.Units.gridUnit * 20
-            title: parent.load.phase === "loading" ? page.t("Lade das Feld", "Loading the field")
+            title: parent.waiting ? page.t("Lade das Feld", "Loading the field")
                 : parent.load.phase === "failed" ? page.t("Das Feld ließ sich nicht laden", "The field did not load")
                 : page.t("Kein Feld", "No field")
-            text: parent.load.phase === "loading" ? ""
+            text: parent.waiting ? ""
                 : parent.load.phase === "failed" ? parent.load.reason
                 : page.t("Keine Lieder gefunden. Navidrome und AudioMuse-AI einrichten, dann hat das Feld etwas zu messen.",
                          "No songs found. Set up Navidrome and AudioMuse-AI, then the field has something to measure.")
