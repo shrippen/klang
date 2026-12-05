@@ -12,7 +12,9 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use klang_player::{Event, Library, List, Player, Settings, Song, Start, Status, Voice};
+use klang_player::{
+    Ending, Event, Library, List, Part, Place, Player, Settings, Song, Start, Status, Strip,
+};
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
 
@@ -129,11 +131,14 @@ fn sings(id: &str) -> impl Fn(&Status) -> bool + '_ {
     }
 }
 
-fn voice(song: &Song) -> Voice {
-    Voice {
+fn voice(song: &Song) -> Part {
+    Part {
         song: song.clone(),
         gain: 1.0,
         start_s: 0.0,
+        ending: Ending::Loop,
+        place: Place::Flat,
+        strip: Strip::default(),
     }
 }
 
@@ -145,7 +150,7 @@ fn a_stale_choir_does_not_return_after_a_list_takes_over() {
     let songs = stage.songs(3);
     let (a, b, c) = (&songs[0], &songs[1], &songs[2]);
 
-    stage.player.voices(vec![voice(a), voice(b)], 0.2);
+    stage.player.scene(vec![voice(a), voice(b)], 0.2);
     assert!(stage.until(sings(&a.id)), "the choir never sang");
 
     stage.spoil(c);
@@ -268,7 +273,7 @@ fn a_voice_with_a_spoiled_file_comes_back() {
     let (a, b) = (&songs[0], &songs[1]);
 
     stage.spoil(a);
-    stage.player.voices(vec![voice(a), voice(b)], 0.2);
+    stage.player.scene(vec![voice(a), voice(b)], 0.2);
     let both = |status: &Status| sings(&a.id)(status) && sings(&b.id)(status);
     assert!(stage.until(both), "the spoiled voice never came back");
     assert!(stage.failed().is_empty(), "reported: {:?}", stage.failed());
@@ -284,7 +289,7 @@ fn voices_asked_for_again_and_again_keep_singing() {
 
     let both = |status: &Status| sings(&a.id)(status) && sings(&b.id)(status);
     let ask = |stage: &mut Stage| {
-        stage.player.voices(vec![voice(a), voice(b)], 0.5);
+        stage.player.scene(vec![voice(a), voice(b)], 0.5);
         stage.hold(0.25);
     };
 

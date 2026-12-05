@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use klang_player::{
     Album, AlbumOrder, Chooser, Ending, Event, KeyStore, Library, LibraryError, List, Part, Place,
-    Player, Position, Radio, Settings, Shuffle, Song, Sound, Start, Strip, Voice, catalog,
+    Player, Position, Radio, Settings, Shuffle, Song, Sound, Start, Strip, catalog,
 };
 use serde_json::{Value, json};
 
@@ -432,24 +432,6 @@ impl Core {
         };
         let chooser = self.carry_on();
         self.with_player(|player| player.start(song, Some(chooser), start(fade)));
-    }
-
-    /// `voices`: [{id, gain, start}] of catalog songs; unknown ids are left out.
-    pub(crate) fn voices(&mut self, voices: &[Value], fade_s: f32) {
-        let voices: Vec<Voice> = voices
-            .iter()
-            .filter_map(|voice| {
-                let song = self.song(voice["id"].as_str()?)?;
-                let gain = voice["gain"].as_f64().unwrap_or(0.0) as f32;
-                let start_s = voice["start"].as_f64().unwrap_or(0.0);
-                Some(Voice {
-                    song,
-                    gain,
-                    start_s,
-                })
-            })
-            .collect();
-        self.with_player(|player| player.voices(voices, fade_s));
     }
 
     /// `parts`: [{id, gain, start, once, place: {x, y, z}, strip: {bass, mid, high,

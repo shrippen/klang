@@ -7,7 +7,7 @@ import ".."
 
 // Offene Fenster: a night street seen from the side. Houses are albums, sorted from still
 // (left) to loud (right); the person walks, and the songs of every house in earshot are heard
-// together, by distance (app.voices; voices loop, so standing still never ends the music).
+// together, by distance (app.scene; parts loop, so standing still never ends the music).
 // Whoever stands still for a while has chosen: that house's album plays through, then the
 // player goes on with what sounds alike; walking on returns to the street. Walking starts
 // sound on the first interaction.
@@ -30,7 +30,7 @@ ModePage {
     readonly property real housePerFloor: 3.7 // house width in floor heights
     readonly property real earshot: 0.9 // reach of a window in house widths
     readonly property real audible: 0.3 // loudness from which a house is "heard"
-    readonly property real mixStep: 0.02 // level change that is worth a new voices call
+    readonly property real mixStep: 0.02 // level change that is worth a new scene call
     readonly property int mixInterval: 80
     readonly property real actOffset: 0.15 // the screenshot walk stops just beside a house
     readonly property real startHouse: 2.5 // where the walk begins, in houses from the left end
@@ -168,7 +168,7 @@ ModePage {
             return
         }
         mixKey = key
-        app.voices(key, mixFade)
+        app.scene(key, mixFade)
     }
 
     // Once a second: still for `dwellS` seconds in earshot of a house chooses it; walking away

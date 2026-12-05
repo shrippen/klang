@@ -36,7 +36,7 @@ and one engine.
         │
  KlangApp (ui/src)         klang (CLI) stands beside it, under the same rule
         │
- klang-player   API:   start / choose / voices / scene, events, status, levels
+ klang-player   API:   start / choose / scene, events, status, levels
    runner:      one thread, a bounded job pool, the clock; carries out effects
    core:        step(input) -> effects. Wanted + facts -> scene + job requests. Pure.
    Library:     cache and history over one Source trait (servers, demo)

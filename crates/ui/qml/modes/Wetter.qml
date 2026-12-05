@@ -19,7 +19,7 @@ import ".."
 //         │      gust  ╱╲        ╱‾‾╲    ╱╲
 //         └──────────────────────────────────────▶ time
 //
-// Every level is set here and sent as voices (app.voices) four times a second; the
+// Every level is set here and sent as a scene (app.scene) four times a second; the
 // engine glides between. The point drifts by itself.
 //
 // Screenshot hook (demo build only): --act storm | sun | fog sets the weather and holds it.
@@ -232,7 +232,7 @@ ModePage {
         gusts.forEach(function (g) {
             voices.push({ id: g.song.id, gain: gustGain(g, now), start: g.start })
         })
-        app.voices(JSON.stringify(voices), glideS)
+        app.scene(JSON.stringify(voices), glideS)
     }
 
     function begin() {

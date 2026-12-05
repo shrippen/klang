@@ -14,8 +14,7 @@ A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
 | `playList(idsJson, fade, after)` | The songs in order, the first faded in over `fade` s (0 cuts). `after` is `"next"` (then alike songs) or `"stop"` (the last song plays to its own end, no transition, then silence). `[]` stops. |
 | `queueList(idsJson)` | What follows the song playing now; it plays on undisturbed. |
 | `fadeTo(id, fade)` | One song faded in; what follows sounds like it. |
-| `voices(json, fade)` | Several songs at once: `[{id, gain 0..1, start s}]`. Levels glide over `fade` s; a song left out fades out; each voice loops. Up to 6 today. Call it as often as you like (Wetter: 4×/s); unchanged voices keep singing. |
-| `scene(json, fade)` | A mode's own scene: `[{id, gain, start, once, place: {x, y, z}, strip: {bass, mid, high, highpass, lowpass}}]`, all but `id` optional (a looping, flat voice at full level); each song once (the first part counts). Like `voices`, and each part may play once (it leaves at its end), sound from a place around the listener (metres, +y ahead, +x right) and through its own strip (dB, Hz). Parts sounding keep playing and move. A part played once stays over while the mode keeps listing it; left out once and listed again, it plays anew. A scene replaces a song `play` or `fadeTo` started: it leaves, the parts begin as sources of their own (from their `start`). |
+| `scene(json, fade)` | A mode's own scene: `[{id, gain, start, once, place: {x, y, z}, strip: {bass, mid, high, highpass, lowpass}}]`, all but `id` optional (a looping, flat voice at full level; pass `gain` explicitly); each song once (the first part counts). Levels glide over `fade` s; a song left out fades out. Call it as often as you like (Wetter: 4×/s); unchanged parts keep singing. Each part may play once (it leaves at its end), sound from a place around the listener (metres, +y ahead, +x right) and through its own strip (dB, Hz). Parts sounding keep playing and move. A part played once stays over while the mode keeps listing it; left out once and listed again, it plays anew. A scene replaces a song `play` or `fadeTo` started: it leaves, the parts begin as sources of their own (from their `start`). |
 | `pause()`, `resume()`, `stop()`, `seek(s)` | As named. `ModePage` already has pause/play and volume. |
 | `setSetting(key, value)` | One setting (`output.volume`, `mix.mode`, …), saved. `value` is JSON text: `JSON.stringify(0.8)`, `JSON.stringify("smart")`. |
 
@@ -58,8 +57,8 @@ Loads are asynchronous: watch `busy` and the property. One asked for before `rea
 
 ## In Rust (`klang-player`)
 
-`Player::start(song, chooser, Start::Cut|Fade(s))`, `choose(chooser)`, `voices(Vec<Voice>,
-fade)`, `scene(Vec<Part>, fade)`, `skip`, `pause`, `resume`, `seek`, `stop`, `set_volume`, `set_dsp`, `set_mix`;
+`Player::start(song, chooser, Start::Cut|Fade(s))`, `choose(chooser)`,
+`scene(Vec<Part>, fade)`, `skip`, `pause`, `resume`, `seek`, `stop`, `set_volume`, `set_dsp`, `set_mix`;
 `events()` (`Playing`, `Next`, `Mixing`, `Failed`, `Idle`, `Trouble`), `levels()`,
 `status()`, `library()`, `devices()`, `connect_haptik(url)`.
 
@@ -113,7 +112,7 @@ heard there by distance (falls off beyond 1 m; moves glide) and, as the sound se
 bus of second order, decoded by Steam Audio: also behind and above; only at 44.1 and
 48 kHz, above that on speakers). Set a new scene and the engine
 gets there: sources it already plays keep playing, new ones begin, the rest glide out.
-The player's core (`crates/player/src/core.rs`) turns plays, mixes and voices into
+The player's core (`crates/player/src/core.rs`) turns plays, mixes and scenes into
 scenes; each song it places gets a source id of its own (`<song>#<n>`), so a song can
 follow itself. Up to 255 sources; one the listener cannot hear (below -60 dB, curves
 included) gives up its decoder and only keeps its time, and takes one again when raised.
