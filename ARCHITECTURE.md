@@ -93,4 +93,6 @@ changes the engine's render path and the player's runner together.
 - On headphones Steam Audio's decoder runs in the mixer core once per block; that it
   allocates and locks nothing there is shown for the Rust side only, not inside its C
   library (`engine/src/spatial/binaural.rs`).
+- The app keeps its own copy of the settings, for the time before the player opens (the
+  server check); it hands every change to the player whole (`Player::set`) (#2).
 - smartmix and haptik are copies from the kopuz repos; only `kopuz-beat` is shared (#8).
