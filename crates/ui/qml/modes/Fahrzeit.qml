@@ -6,16 +6,16 @@ import Kante
 import ".."
 
 // Fahrzeit: the person says how long the way is and what shape the energy should take; the
-// mode lays songs along that arc so that their lengths add up to the time.
+// player lays songs along that arc so that their lengths add up to the time.
 //
 //   energy 1 |        ,-'''-.            line: the arc (dashed)
 //            |   ,.--'  ▐█▌   '-.        bar:  one song, as wide as it is long and
 //            |  ▐█▌ ▐█▌ ▐█▌ ▐█▌ ▐█▌              as high as its energy
 //          0 +----------|---------> min  |:   "now", moves with the playing song
 //
-// For every point in time the unused song whose energy is nearest the arc is taken (valence
-// near the middle breaks ties). The player has no planning to a total length: the page plans
-// from the catalog's song lengths and plays the list with after = "stop".
+// The page owns the arcs and the picture; the player picks the songs (`fillPlan`: for every
+// point in time the unused song whose energy is nearest the arc, one that fits the time left
+// first). The page plays the plan with `playList` and after = "stop".
 // The end: a last song that fits plays to its own end and the player goes idle (status.song
 // empty); the drive ends then. A last song that is longer than the rest is cut: the page
 // calls `stop()` at the minute, a hard stop (the player has no fade-out of a stop).
@@ -29,8 +29,8 @@ ModePage {
         "Du sagst nicht, was du hören willst, sondern wie lange du unterwegs bist. Klang legt einen Bogen aus Liedern, der an der Haustür endet.",
         "You do not say what you want to hear, but how long you are on the way. Klang lays an arc of songs that ends at your front door.")
     needs: t(
-        "Länge, Energie und Stimmung je Lied aus AudioMuse-AI. Der Player plant nicht auf eine Gesamtdauer: die Seite rechnet die Liste selbst und spielt sie mit playList, nach dem letzten Lied ist Stille. Passt das letzte Lied nicht mehr, hält die Seite mit stop() zur Minute an, ohne Ausblenden: es wird hart gekappt. Überblendungen zwischen den Liedern verkürzen die Fahrt etwas.",
-        "Length, energy and mood per song from AudioMuse-AI. The player does not plan to a total length: the page works out the list itself and plays it with playList; after the last song there is silence. If the last song no longer fits, the page stops with stop() at the minute, without a fade: it is cut hard. Transitions between songs shorten the drive a little.")
+        "Länge, Energie und Stimmung je Lied aus AudioMuse-AI. Der Player legt die Lieder auf die Dauer (fillPlan), die Seite spielt die Liste mit playList, nach dem letzten Lied ist Stille. Passt das letzte Lied nicht mehr, hält die Seite mit stop() zur Minute an, ohne Ausblenden: es wird hart gekappt. Überblendungen zwischen den Liedern verkürzen die Fahrt etwas.",
+        "Length, energy and mood per song from AudioMuse-AI. The player lays the songs to the duration (fillPlan), the page plays the list with playList; after the last song there is silence. If the last song no longer fits, the page stops with stop() at the minute, without a fade: it is cut hard. Transitions between songs shorten the drive a little.")
 
     // The arcs: energy 0..1 over the journey 0..1.
     readonly property var arcs: [
@@ -44,20 +44,15 @@ ModePage {
     readonly property int minutesStart: 34
     readonly property int catalogCount: 300
     readonly property real fadeSeconds: 6
-    // A song shorter than this is no candidate; a rest shorter than this ends the plan.
-    readonly property real songMin: 60
-    readonly property real tailMin: 45
-    // Where in a song the arc is read: about half an average song after its start.
-    readonly property real midGuess: 180
-    readonly property real moodMid: 0.5
-    readonly property real moodWeight: 0.25
+    // How many points of the arc the player gets.
+    readonly property int arcPoints: 21
     readonly property int tickMs: 500
     readonly property int keyStepMin: 1
     readonly property int keyJumpMin: 10
     readonly property string act: window ? window.arg("--act", "") : ""
 
     readonly property var songs: app && load.phase === "ok" ? JSON.parse(app.catalog) : []
-    readonly property var usable: songs.filter(function (s) { return s.duration >= songMin && s.energy !== undefined && s.energy !== null })
+    readonly property var usable: songs
     readonly property string songId: song ? song.id : ""
 
     property int minutes: minutesStart
@@ -83,43 +78,18 @@ ModePage {
     readonly property real planEnd: plan.length === 0 ? total : plan[plan.length - 1].at + plan[plan.length - 1].len
     readonly property date arrival: new Date(((running ? startedAt : clock) + planEnd) * 1000)
 
-    // The plan: songs along the arc, each used once, the last one cut to the time.
+    // The plan: the player's songs along the arc, each used once, the last one cut to the time.
     function build() {
         pointedAt = -1
-        var list = []
-        var used = {}
-        var at = 0
-        while (total - at > tailMin) {
-            var want = arc.at(Math.min(1, (at + midGuess) / total))
-            // A song that fits the time left; only if none does, one that is cut at the minute.
-            var best = closest(want, used, total - at) || closest(want, used, Infinity)
-            if (!best) {
-                break
-            }
-            used[best.id] = true
-            var len = Math.min(best.duration, total - at)
-            list.push({ song: best, at: at, len: len, cut: len < best.duration })
-            at += len
+        var points = []
+        for (var i = 0; i < arcPoints; i++) {
+            points.push(arc.at(i / (arcPoints - 1)))
         }
-        plan = list
-    }
-
-    // The unused song nearest to the wanted energy (mood near the middle) not longer than `maxS`.
-    function closest(want, used, maxS) {
-        var best = null
-        var bestD = Infinity
-        for (var i = 0; i < usable.length; i++) {
-            var s = usable[i]
-            if (used[s.id] || s.duration > maxS) {
-                continue
-            }
-            var d = Math.abs(s.energy - want) + moodWeight * Math.abs((s.valence === undefined ? moodMid : s.valence) - moodMid)
-            if (d < bestD) {
-                best = s
-                bestD = d
-            }
-        }
-        return best
+        var byId = {}
+        songs.forEach(function (s) { byId[s.id] = s })
+        plan = JSON.parse(app.fillPlan(total, JSON.stringify(points))).map(function (p) {
+            return { song: byId[p.id], at: p.at, len: p.len, cut: p.cut }
+        })
     }
 
     function go() {

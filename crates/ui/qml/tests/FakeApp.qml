@@ -78,6 +78,22 @@ QtObject {
     function byTempo(bpm, skip) { return unskipped(skip)[0] || "" }
     function nearestMany(valence, energy, n, skip) { return JSON.stringify(unskipped(skip).slice(0, n)) }
 
+    // The catalog in order, each song once, the last cut to `seconds`: the player's real
+    // picking is tested in Rust.
+    function fillPlan(seconds, arc) {
+        var plan = []
+        var at = 0
+        JSON.parse(catalog).forEach(function (s) {
+            if (at >= seconds) {
+                return
+            }
+            var len = Math.min(s.duration, seconds - at)
+            plan.push({ id: s.id, at: at, len: len, cut: len < s.duration })
+            at += len
+        })
+        return JSON.stringify(plan)
+    }
+
     function playList(ids, fade, when) { record("playList", [ids]) }
     function queueList(ids) { record("queueList", [ids]) }
     function play(id) { record("play", [id]) }

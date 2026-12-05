@@ -52,6 +52,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 | `nearestMany(valence, energy, count, skipJson)` | JSON array of the `count` nearest ids, nearest first. |
 | `byTempo(bpm, skipJson)` | id nearest in tempo (half/double time count). |
 | `bridgePath(from, to, steps)` | ids of stepping stones between two songs by sound. |
+| `fillPlan(seconds, arcJson)` | JSON `[{id, at, len, cut}]`: catalog songs whose lengths add up to `seconds`, laid along an energy arc (`arcJson`: wanted energies 0..1, evenly spaced over the span, interpolated). Each song once, nearest the arc first (mood near the middle breaks ties); a song that fits the time left wins, only if none does the last is `cut` to the time. Songs under 60 s or of unknown length are no candidates; under 45 s left, the plan ends. Fewer songs than time: it ends early. Plays nothing: hand the ids to `playList(ids, fade, "stop")`, and call `stop()` at `seconds` when the last is `cut`. Needs a loaded catalog. |
 
 Every `load…` call and `describe` returns an integer id. When that load ends, the signal
 `loaded(id, kind, outcome, reason)` fires once, after the property is set. `kind` is `catalog`,
