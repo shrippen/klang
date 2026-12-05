@@ -181,6 +181,7 @@ ModePage {
     LoadState {
         id: load
         app: page.app
+        z: 1
         emptyTitle: page.t("Noch nichts gepflanzt", "Nothing planted yet")
         emptyText: page.t("Sobald deine Bibliothek Alben mit Wiedergaben hat, wachsen sie hier.", "Once your library has albums with plays, they grow here.")
         onFinished: function (kind, outcome) {
