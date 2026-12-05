@@ -35,8 +35,6 @@ ModePage {
     // A column lasts this long.
     readonly property int columnS: 4
     readonly property int catalogSize: 400
-    // A tempo difference of one octave counts like a mood difference of this size.
-    readonly property real tempoWeight: 1
     readonly property real threadGain: 0.8
     readonly property real glideS: 0.6
     // The scene is sent this often as well, so a late-starting thread joins in.
@@ -84,15 +82,6 @@ ModePage {
         return h / 360
     }
 
-    // Octaves apart, half and double time counting as the same tempo: 0..0.5.
-    function tempoGap(a, b) {
-        if (typeof a !== "number" || typeof b !== "number" || a <= 0 || b <= 0) {
-            return 0
-        }
-        var octaves = Math.log(a / b) / Math.LN2
-        return Math.abs(octaves - Math.round(octaves))
-    }
-
     // The song playing now (else the first one in the catalog) and its nearest by valence,
     // energy and tempo; the seed itself is nearest and so thread one.
     function pick(list) {
@@ -103,13 +92,13 @@ ModePage {
                 seed = list[i]
             }
         }
-        var order = list.map(function (s) {
-            var d = Math.hypot(s.valence - seed.valence, s.energy - seed.energy, tempoWeight * tempoGap(s.bpm, seed.bpm))
-            return { s: s, d: d }
-        })
-        order.sort(function (a, b) { return a.d - b.d })
-        return order.slice(0, threads).map(function (o) {
-            return { id: o.s.id, title: o.s.title, artist: o.s.artist, bpm: o.s.bpm, hue: hueOf(o.s.id) }
+        var byId = {}
+        list.forEach(function (s) { byId[s.id] = s })
+        var found = JSON.parse(app.nearestMany(seed.valence, seed.energy, seed.bpm || 0, list.length, "[]"))
+        // Only songs this page knows: the player's catalog may hold more than `list`.
+        return found.filter(function (f) { return byId[f.id] }).slice(0, threads).map(function (f) {
+            var s = byId[f.id]
+            return { id: s.id, title: s.title, artist: s.artist, bpm: s.bpm, hue: hueOf(s.id) }
         })
     }
 

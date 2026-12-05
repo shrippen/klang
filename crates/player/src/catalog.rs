@@ -78,8 +78,32 @@ fn rank(sounds: &mut [Sound], field: impl Fn(&mut Sound) -> &mut f32) {
     }
 }
 
-fn distance(sound: &Sound, valence: f32, energy: f32) -> f32 {
-    (sound.valence - valence).hypot(sound.energy - energy)
+/// Whether tempo counts in nearness.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Tempo {
+    Ignored,
+    /// Songs near this many beats per minute are nearer; half and double time match.
+    Near(f32),
+}
+
+/// An octave of tempo difference weighs like a difference of this much in valence.
+const TEMPO_WEIGHT: f32 = 1.0;
+
+/// Octaves apart, half and double time being the same tempo: 0..0.5. 0 if either is unknown.
+fn tempo_gap(a: f32, b: f32) -> f32 {
+    if a <= 0.0 || b <= 0.0 {
+        return 0.0;
+    }
+    let octaves = (a / b).log2();
+    (octaves - octaves.round()).abs()
+}
+
+fn distance(sound: &Sound, valence: f32, energy: f32, tempo: Tempo) -> f32 {
+    let mood = (sound.valence - valence).hypot(sound.energy - energy);
+    match tempo {
+        Tempo::Ignored => mood,
+        Tempo::Near(bpm) => mood.hypot(TEMPO_WEIGHT * tempo_gap(sound.bpm, bpm)),
+    }
 }
 
 /// The song nearest to a point, leaving out the ids in `skip`.
@@ -92,22 +116,28 @@ pub fn nearest<'a>(
     sounds
         .iter()
         .filter(|sound| !skip.contains(&sound.song.id))
-        .min_by(|a, b| distance(a, valence, energy).total_cmp(&distance(b, valence, energy)))
+        .min_by(|a, b| {
+            let gap = |sound| distance(sound, valence, energy, Tempo::Ignored);
+            gap(a).total_cmp(&gap(b))
+        })
 }
 
-/// The `count` songs nearest to a point, nearest first, leaving out the ids in `skip`.
+/// The `count` songs nearest to a point, nearest first, each with its distance; leaves out the
+/// ids in `skip`.
 pub fn nearest_many<'a>(
     sounds: &'a [Sound],
     valence: f32,
     energy: f32,
+    tempo: Tempo,
     count: usize,
     skip: &[String],
-) -> Vec<&'a Sound> {
-    let mut found: Vec<&Sound> = sounds
+) -> Vec<(&'a Sound, f32)> {
+    let mut found: Vec<(&Sound, f32)> = sounds
         .iter()
         .filter(|sound| !skip.contains(&sound.song.id))
+        .map(|sound| (sound, distance(sound, valence, energy, tempo)))
         .collect();
-    found.sort_by(|a, b| distance(a, valence, energy).total_cmp(&distance(b, valence, energy)));
+    found.sort_by(|a, b| a.1.total_cmp(&b.1));
     found.truncate(count);
     found
 }
@@ -285,6 +315,13 @@ mod tests {
         );
     }
 
+    fn ids(found: Vec<(&Sound, f32)>) -> Vec<String> {
+        found
+            .iter()
+            .map(|(sound, _)| sound.song.id.clone())
+            .collect()
+    }
+
     #[test]
     fn nearest_many_orders_by_distance() {
         let sounds = [
@@ -292,18 +329,58 @@ mod tests {
             sound("mid", 0.3, 0.3, 0.0),
             sound("near", 0.1, 0.1, 0.0),
         ];
-        let ids = |found: Vec<&Sound>| -> Vec<String> {
-            found.iter().map(|sound| sound.song.id.clone()).collect()
-        };
-        assert_eq!(
-            ids(nearest_many(&sounds, 0.0, 0.0, 2, &[])),
-            ["near", "mid"]
-        );
-        assert_eq!(
-            ids(nearest_many(&sounds, 0.0, 0.0, 2, &["near".into()])),
-            ["mid", "far"]
-        );
-        assert_eq!(nearest_many(&sounds, 0.0, 0.0, 9, &[]).len(), 3);
+        let many =
+            |count, skip: &[String]| nearest_many(&sounds, 0.0, 0.0, Tempo::Ignored, count, skip);
+        assert_eq!(ids(many(2, &[])), ["near", "mid"]);
+        assert_eq!(ids(many(2, &["near".into()])), ["mid", "far"]);
+        assert_eq!(many(9, &[]).len(), 3);
+        assert!((many(1, &[])[0].1 - 0.1_f32.hypot(0.1)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn tempo_breaks_ties_in_sound() {
+        let sounds = [
+            sound("slow", 0.5, 0.5, 80.0),
+            sound("fast", 0.5, 0.5, 125.0),
+        ];
+        let found = nearest_many(&sounds, 0.5, 0.5, Tempo::Near(120.0), 2, &[]);
+        assert_eq!(ids(found), ["fast", "slow"]);
+    }
+
+    #[test]
+    fn tempo_counts_half_and_double_time() {
+        let sounds = [
+            sound("close", 0.5, 0.5, 100.0),
+            sound("half", 0.5, 0.5, 61.0),
+        ];
+        let found = nearest_many(&sounds, 0.5, 0.5, Tempo::Near(120.0), 2, &[]);
+        assert_eq!(ids(found), ["half", "close"]);
+    }
+
+    #[test]
+    fn tempo_weighs_against_sound() {
+        let sounds = [
+            sound("same_tempo", 0.9, 0.5, 120.0),
+            sound("same_mood", 0.5, 0.5, 120.0 * 2f32.sqrt()),
+        ];
+        let at = |tempo| nearest_many(&sounds, 0.5, 0.5, tempo, 2, &[]);
+        assert_eq!(ids(at(Tempo::Ignored)), ["same_mood", "same_tempo"]);
+        // Half an octave off weighs 0.5; a valence gap of 0.4 is less.
+        assert_eq!(ids(at(Tempo::Near(120.0))), ["same_tempo", "same_mood"]);
+    }
+
+    #[test]
+    fn unknown_tempo_costs_nothing() {
+        let sounds = [
+            sound("unknown", 0.5, 0.5, 0.0),
+            sound("known", 0.5, 0.5, 90.0),
+        ];
+        let found = nearest_many(&sounds, 0.5, 0.5, Tempo::Near(120.0), 2, &[]);
+        assert_eq!(found[0].0.song.id, "unknown");
+        assert_eq!(found[0].1, 0.0);
+        // A point without a known tempo is a point without a tempo wish.
+        let found = nearest_many(&sounds, 0.5, 0.5, Tempo::Near(0.0), 2, &[]);
+        assert_eq!(found[1].1, 0.0);
     }
 
     #[test]

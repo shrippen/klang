@@ -156,18 +156,23 @@ pub mod qobject {
         fn stop(self: Pin<&mut KlangApp>);
         #[qinvokable]
         fn seek(self: Pin<&mut KlangApp>, seconds: f64);
+    }
 
+    // Finding songs in the catalog by sound.
+    extern "RustQt" {
         /// The catalog song nearest to a point, not in `skip` (JSON array of ids); "" if none.
         #[qinvokable]
         fn nearest(self: Pin<&mut KlangApp>, valence: f64, energy: f64, skip: &QString) -> QString;
 
-        /// The `count` catalog songs nearest to a point, as a JSON array of ids; `skip` likewise.
+        /// The `count` catalog songs nearest to a point, as a JSON array of `{id, dist}`, nearest
+        /// first; `skip` likewise. `bpm` above 0 makes songs near that tempo nearer.
         #[qinvokable]
         #[cxx_name = "nearestMany"]
         fn nearest_many(
             self: Pin<&mut KlangApp>,
             valence: f64,
             energy: f64,
+            bpm: f64,
             count: i32,
             skip: &QString,
         ) -> QString;
@@ -395,16 +400,19 @@ impl qobject::KlangApp {
         self: Pin<&mut Self>,
         valence: f64,
         energy: f64,
+        bpm: f64,
         count: i32,
         skip: &QString,
     ) -> QString {
         let skip: Vec<String> = serde_json::from_str(&s(skip)).unwrap_or_default();
         let count = count.max(0) as usize;
-        QString::from(
-            &self
-                .core()
-                .nearest_many(valence as f32, energy as f32, count, &skip),
-        )
+        QString::from(&self.core().nearest_many(
+            valence as f32,
+            energy as f32,
+            bpm as f32,
+            count,
+            &skip,
+        ))
     }
 
     fn by_tempo(self: Pin<&mut Self>, bpm: f64, skip: &QString) -> QString {

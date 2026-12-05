@@ -21,7 +21,8 @@ import ".."
 //                ▔▔▔▔▔           pot
 //
 // The player has no "similar songs" call for a mode: the nearest songs come from the
-// catalog by valence, energy and tempo. A server-side similar would be better.
+// player's catalog by valence, energy and tempo (`nearestMany`).
+// A server-side similar would be better.
 //
 // Screenshot hook (demo build only): --act grown  grows two levels of the tree.
 ModePage {
@@ -33,7 +34,7 @@ ModePage {
         "A song is the root. From every leaf three similar songs grow. With the shears you cut a branch and everything above it; what you cut never grows again in this tree.")
     needs: t(
         "Katalog mit Valenz, Energie und Tempo (AudioMuse-AI). Ein „ähnliche Lieder“-Aufruf fehlt für Oberflächen: die Nachbarn werden hier aus dem Katalog gerechnet, eine Abfrage beim Server wäre besser. Die Sperrliste der abgeschnittenen Lieder liegt nur in dieser Oberfläche, nicht im Player.",
-        "A catalog with valence, energy and tempo (AudioMuse-AI). Interfaces have no similar-songs call: the neighbours are computed here from the catalog, a server query would be better. The list of cut songs lives only in this interface, not in the player.")
+        "A catalog with valence, energy and tempo (AudioMuse-AI). Interfaces have no similar-songs call: the neighbours come from the player's catalog (`nearestMany`), a server query would be better. The list of cut songs lives only in this interface, not in the player.")
 
     // The catalog asked for, and the fewest songs that make a tree.
     readonly property int catalogCount: 300
@@ -42,8 +43,6 @@ ModePage {
     readonly property int branchCount: 3
     readonly property real spreadRad: 0.7
     readonly property real maxHeadingRad: 1.3
-    // Distance of two songs: valence, energy and tempo (scaled by `bpmSpan`).
-    readonly property real bpmSpan: 100
     // Branch length in layout units: a floor, plus the distance; each level is shorter.
     readonly property real lengthFloor: 0.5
     readonly property real lengthPerDist: 1.6
@@ -73,13 +72,6 @@ ModePage {
     function numeric(s) { return typeof s.energy === "number" && typeof s.valence === "number" }
 
     function clamp01(v) { return Math.max(0, Math.min(1, v)) }
-
-    function distance(a, b) {
-        var dv = a.valence - b.valence
-        var de = a.energy - b.energy
-        var dt = ((a.bpm || 0) - (b.bpm || 0)) / bpmSpan
-        return Math.sqrt(dv * dv + de * de + dt * dt)
-    }
 
     // Hue by valence (blue sad, orange happy), strength by energy.
     function moodColor(s) {
@@ -122,14 +114,11 @@ ModePage {
         for (var c = 0; c < cutIds.length; c++) {
             taken[cutIds[c]] = true
         }
-        var scored = []
-        for (var j = 0; j < songs.length; j++) {
-            if (!taken[songs[j].id] && numeric(songs[j])) {
-                scored.push({ song: songs[j], dist: distance(from, songs[j]) })
-            }
-        }
-        scored.sort(function (a, b) { return a.dist - b.dist })
-        return scored.slice(0, branchCount)
+        var byId = {}
+        songs.forEach(function (s) { byId[s.id] = s })
+        var found = JSON.parse(app.nearestMany(from.valence, from.energy, from.bpm || 0, songs.length, JSON.stringify(Object.keys(taken))))
+        // Asked for all: the catalog may hold songs this page left out.
+        return found.filter(function (f) { return byId[f.id] }).slice(0, branchCount).map(function (f) { return { song: byId[f.id], dist: f.dist } })
     }
 
     function grow(i) {

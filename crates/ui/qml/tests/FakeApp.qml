@@ -20,6 +20,9 @@ QtObject {
     property string shelf: "[]"
     property string catalog: "[]"
     property string history: "[]"
+    // Ids of songs a page does not know, put in front of every nearest-song answer: the
+    // player's catalog may hold songs a page left out.
+    property var foreign: []
     property string described: "[]"
     property string spectrum: "[]"
     property real level: 0
@@ -76,7 +79,9 @@ QtObject {
 
     function nearest(valence, energy, skip) { return unskipped(skip)[0] || "" }
     function byTempo(bpm, skip) { return unskipped(skip)[0] || "" }
-    function nearestMany(valence, energy, n, skip) { return JSON.stringify(unskipped(skip).slice(0, n)) }
+    function nearestMany(valence, energy, bpm, n, skip) {
+        return JSON.stringify(foreign.concat(unskipped(skip)).slice(0, n).map(function (id, k) { return { id: id, dist: k / 10 } }))
+    }
 
     // The catalog in order, each song once, the last cut to `seconds`: the player's real
     // picking is tested in Rust.
