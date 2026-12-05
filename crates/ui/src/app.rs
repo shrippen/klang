@@ -106,6 +106,16 @@ pub mod qobject {
         );
     }
 
+    // Planning a list to a length.
+    extern "RustQt" {
+        /// Catalog songs laid along an energy arc so that their lengths add up to `seconds`:
+        /// JSON array of `{id, at, len, cut}`. `arc` is a JSON array of wanted energies 0..1,
+        /// evenly spaced over the span. Play it with `playList(ids, fade, "stop")`.
+        #[qinvokable]
+        #[cxx_name = "fillPlan"]
+        fn fill_plan(self: Pin<&mut KlangApp>, seconds: f64, arc: &QString) -> QString;
+    }
+
     // Playback and choosing, apart from loading (one block per concern).
     extern "RustQt" {
         /// Plays a song now, cut.
@@ -408,6 +418,11 @@ impl qobject::KlangApp {
                 .core()
                 .bridge_path(&s(from), &s(to), steps.max(0) as usize),
         )
+    }
+
+    fn fill_plan(self: Pin<&mut Self>, seconds: f64, arc: &QString) -> QString {
+        let arc: Vec<f32> = serde_json::from_str(&s(arc)).unwrap_or_default();
+        QString::from(&self.core().fill_plan(seconds as f32, &arc))
     }
 
     fn set_setting(mut self: Pin<&mut Self>, key: &QString, value: &QString) {

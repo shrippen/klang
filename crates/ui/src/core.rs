@@ -508,6 +508,16 @@ impl Core {
         json!(ids).to_string()
     }
 
+    /// Catalog songs laid along an energy arc to fill `seconds`, as a JSON array of
+    /// `{id, at, len, cut}`.
+    pub(crate) fn fill_plan(&self, seconds: f32, arc: &[f32]) -> String {
+        let plan: Vec<Value> = catalog::fill(&self.sounds, seconds, arc)
+            .into_iter()
+            .map(|slot| json!({"id": slot.sound.song.id, "at": slot.at, "len": slot.len, "cut": slot.cut}))
+            .collect();
+        json!(plan).to_string()
+    }
+
     /// The settings for the settings page, secrets included: they never go to the file,
     /// so they are not in the settings' own JSON.
     pub(crate) fn settings_json(&self) -> String {

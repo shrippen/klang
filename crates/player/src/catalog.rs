@@ -146,6 +146,84 @@ pub fn bridge(sounds: &[Sound], from: &Sound, to: &Sound, steps: usize) -> Vec<S
     path
 }
 
+/// A song shorter than this (or of unknown length) is no candidate for [`fill`].
+const FILL_SONG_MIN_S: u32 = 60;
+/// A rest shorter than this ends the plan.
+const FILL_TAIL_MIN_S: f32 = 45.0;
+/// Where in a song the arc is read: about half an average song after its start.
+const FILL_MID_S: f32 = 180.0;
+const MOOD_MID: f32 = 0.5;
+/// How much a valence away from the middle counts against a song, next to its energy.
+const MOOD_WEIGHT: f32 = 0.25;
+
+/// One song in a [`fill`] plan: it begins `at` seconds in and is heard for `len` seconds.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Slot<'a> {
+    pub sound: &'a Sound,
+    pub at: f32,
+    pub len: f32,
+    /// The song is longer than the time left: it is cut at the end.
+    pub cut: bool,
+}
+
+/// Songs laid along an energy arc so that their lengths add up to `total_s`.
+///
+/// `arc` is the wanted energy (0..1) at evenly spaced points over the whole span, read by
+/// linear interpolation. Each song is used once, nearest to the arc first (a mood near the
+/// middle breaks ties). A song that fits the time left is preferred; only if none does, the
+/// last one is cut. What is left when less than `FILL_TAIL_MIN_S` remains stays silent.
+pub fn fill<'a>(sounds: &'a [Sound], total_s: f32, arc: &[f32]) -> Vec<Slot<'a>> {
+    let mut plan: Vec<Slot> = Vec::new();
+    let mut used: Vec<&str> = Vec::new();
+    let mut at = 0.0;
+
+    while total_s - at > FILL_TAIL_MIN_S {
+        let want = arc_at(arc, ((at + FILL_MID_S) / total_s).min(1.0));
+        let left = total_s - at;
+        let pick =
+            closest(sounds, want, &used, left).or_else(|| closest(sounds, want, &used, f32::MAX));
+        let Some(sound) = pick else {
+            break;
+        };
+
+        let length = sound.song.duration_s as f32;
+        let len = length.min(left);
+        used.push(&sound.song.id);
+        plan.push(Slot {
+            sound,
+            at,
+            len,
+            cut: len < length,
+        });
+        at += len;
+    }
+    plan
+}
+
+/// The arc's value at `share` (0..1) of its way; a flat middle without points.
+fn arc_at(arc: &[f32], share: f32) -> f32 {
+    let Some(last) = arc.len().checked_sub(1) else {
+        return MOOD_MID;
+    };
+    let place = share.clamp(0.0, 1.0) * last as f32;
+    let low = place.floor() as usize;
+    let high = (low + 1).min(last);
+    arc[low] + (arc[high] - arc[low]) * (place - low as f32)
+}
+
+/// The unused candidate nearest to the wanted energy that is not longer than `max_s`.
+fn closest<'a>(sounds: &'a [Sound], want: f32, used: &[&str], max_s: f32) -> Option<&'a Sound> {
+    let gap = |sound: &Sound| {
+        (sound.energy - want).abs() + MOOD_WEIGHT * (sound.valence - MOOD_MID).abs()
+    };
+    sounds
+        .iter()
+        .filter(|sound| sound.song.duration_s >= FILL_SONG_MIN_S)
+        .filter(|sound| sound.song.duration_s as f32 <= max_s)
+        .filter(|sound| !used.contains(&sound.song.id.as_str()))
+        .min_by(|a, b| gap(a).total_cmp(&gap(b)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -242,5 +320,89 @@ mod tests {
         let path = bridge(&sounds, &sounds[0], &sounds[10], 4);
         let ids: Vec<&str> = path.iter().map(|sound| sound.song.id.as_str()).collect();
         assert_eq!(ids, ["0", "2", "4", "6", "8", "10"]);
+    }
+
+    fn timed(id: &str, energy: f32, secs: u32) -> Sound {
+        let mut made = sound(id, 0.5, energy, 0.0);
+        made.song.duration_s = secs;
+        made
+    }
+
+    fn slot_ids<'a>(plan: &[Slot<'a>]) -> Vec<&'a str> {
+        plan.iter()
+            .map(|slot| slot.sound.song.id.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn a_fill_adds_up_to_the_time() {
+        let sounds: Vec<Sound> = (0..20)
+            .map(|i| timed(&i.to_string(), i as f32 / 20.0, 150 + i * 10))
+            .collect();
+        let plan = fill(&sounds, 1200.0, &[0.5]);
+        let end = plan.last().map(|slot| slot.at + slot.len).unwrap();
+
+        assert!(end <= 1200.0 && end > 1200.0 - FILL_TAIL_MIN_S);
+        assert!(plan.iter().all(|slot| !slot.cut));
+        assert!(
+            plan.windows(2)
+                .all(|pair| pair[1].at == pair[0].at + pair[0].len)
+        );
+    }
+
+    #[test]
+    fn a_fill_follows_the_arc_and_uses_songs_once() {
+        let sounds: Vec<Sound> = (0..20)
+            .map(|i| timed(&i.to_string(), i as f32 / 19.0, 100))
+            .collect();
+        let plan = fill(&sounds, 500.0, &[0.0, 1.0]);
+        let energies: Vec<f32> = plan.iter().map(|slot| slot.sound.energy).collect();
+
+        assert!(energies.windows(2).all(|pair| pair[0] < pair[1]));
+        let mut seen = slot_ids(&plan);
+        seen.sort();
+        seen.dedup();
+        assert_eq!(seen.len(), plan.len());
+    }
+
+    #[test]
+    fn a_fill_cuts_the_last_song_only_when_none_fits() {
+        let sounds = [timed("a", 0.5, 300), timed("b", 0.5, 300)];
+        let plan = fill(&sounds, 400.0, &[0.5]);
+
+        assert_eq!(slot_ids(&plan), ["a", "b"]);
+        assert_eq!((plan[1].len, plan[1].cut), (100.0, true));
+        assert!(!plan[0].cut);
+    }
+
+    #[test]
+    fn a_fill_prefers_a_song_that_fits() {
+        let sounds = [timed("near-long", 0.5, 500), timed("far-short", 0.9, 100)];
+        let plan = fill(&sounds, 140.0, &[0.5]);
+
+        assert_eq!(slot_ids(&plan), ["far-short"]);
+        assert!(!plan[0].cut);
+    }
+
+    #[test]
+    fn a_fill_skips_songs_without_a_length() {
+        let sounds = [timed("none", 0.5, 0), timed("short", 0.5, 30)];
+        assert!(fill(&sounds, 600.0, &[0.5]).is_empty());
+    }
+
+    #[test]
+    fn a_fill_with_too_few_songs_ends_early() {
+        let sounds = [timed("a", 0.5, 200)];
+        let plan = fill(&sounds, 1000.0, &[0.5]);
+
+        assert_eq!(slot_ids(&plan), ["a"]);
+        assert!(fill(&[], 1000.0, &[0.5]).is_empty());
+    }
+
+    #[test]
+    fn a_fill_leaves_a_short_rest_silent() {
+        let sounds = [timed("a", 0.5, 200), timed("b", 0.5, 100)];
+        let plan = fill(&sounds, 230.0, &[0.5]);
+        assert_eq!(slot_ids(&plan), ["a"]);
     }
 }
