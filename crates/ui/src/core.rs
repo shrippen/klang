@@ -451,6 +451,20 @@ impl Core {
             .unwrap_or_default()
     }
 
+    pub(crate) fn nearest_many(
+        &self,
+        valence: f32,
+        energy: f32,
+        count: usize,
+        skip: &[String],
+    ) -> String {
+        let ids: Vec<&String> = catalog::nearest_many(&self.sounds, valence, energy, count, skip)
+            .into_iter()
+            .map(|sound| &sound.song.id)
+            .collect();
+        serde_json::to_string(&ids).unwrap_or_default()
+    }
+
     pub(crate) fn by_tempo(&self, bpm: f32, skip: &[String]) -> String {
         catalog::by_tempo(&self.sounds, bpm, skip)
             .map(|sound| sound.song.id.clone())

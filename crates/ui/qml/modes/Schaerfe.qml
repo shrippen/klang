@@ -99,6 +99,9 @@ ModePage {
     // The playing song (else the first catalog song) and its six nearest neighbours by
     // mood and energy, nearest first: the nearest stands in front.
     function pick(list) {
+        if (list.length === 0) {
+            return []
+        }
         var anchor = list[0]
         var playing = page.song ? page.song.id : ""
         for (var i = 0; i < list.length; i++) {
@@ -106,16 +109,18 @@ ModePage {
                 anchor = list[i]
             }
         }
-        var order = list.map(function (s) { return { s: s, d: Math.hypot(s.valence - anchor.valence, s.energy - anchor.energy) } })
-        order.sort(function (a, b) { return a.d - b.d })
-        var chosen = order.slice(0, lineupSize)
+        var byId = {}
+        list.forEach(function (s) { byId[s.id] = s })
+        var ids = JSON.parse(app.nearestMany(anchor.valence, anchor.energy, lineupSize, "[]"))
+        // Only songs this page knows: the player's catalog may hold more than `list`.
+        var chosen = ids.filter(function (id) { return byId[id] }).map(function (id) { return byId[id] })
         return chosen.map(function (c, k) {
             // Sideways: a fixed scatter in -1..1, so the same song keeps its side.
             return {
-                id: c.s.id, title: c.s.title, artist: c.s.artist,
+                id: c.id, title: c.title, artist: c.artist,
                 side: ((k * 47) % 76) / 38 - 1,
                 depth: chosen.length > 1 ? k / (chosen.length - 1) : 0,
-                hue: hueOf(c.s.id)
+                hue: hueOf(c.id)
             }
         })
     }
