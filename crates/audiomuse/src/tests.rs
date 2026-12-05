@@ -314,6 +314,30 @@ fn a_server_answer_gives_its_style_and_tempos() {
 }
 
 #[test]
+fn a_null_style_or_info_keeps_the_plan() {
+    let fake = |body: String| {
+        Fake::default()
+            .route(FADE_PATH, 200, FADE)
+            .route(TRANSITION_PATH, 200, &body)
+    };
+    let info = info_object(TRANSITION_EQ);
+    let nulled = TRANSITION_EQ
+        .replace(r#""type":"eq_blend""#, r#""type":null"#)
+        .replace(&info, r#""info":null"#);
+
+    let planned = fake(nulled).client().transition("a", "b").unwrap();
+    assert_eq!(planned.style, FadeStyle::Other);
+    assert_eq!((planned.tempo_from, planned.tempo_to), (None, None));
+}
+
+/// The fixture's `"info":{…}` object, to replace it whole.
+fn info_object(body: &str) -> String {
+    let start = body.find(r#""info":{"#).unwrap();
+    let end = start + body[start..].find('}').unwrap() + 1;
+    body[start..end].to_string()
+}
+
+#[test]
 fn transition_errors() {
     let ask = |fade: (u16, &str), plan: (u16, &str)| {
         let fake =

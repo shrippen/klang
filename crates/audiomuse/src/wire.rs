@@ -220,10 +220,11 @@ struct Info {
 
 #[derive(Deserialize)]
 struct RawTransition {
+    // Only for the report: null or missing must not cost the plan.
     #[serde(rename = "type", default)]
-    style: String,
+    style: Option<String>,
     #[serde(default)]
-    info: Info,
+    info: Option<Info>,
     start: f64,
     duration: f64,
     step: f64,
@@ -268,6 +269,7 @@ pub(crate) fn plan(body: &[u8]) -> Result<ServerPlan, Error> {
         return Err(Error::Malformed);
     }
 
+    let info = raw.info.unwrap_or_default();
     let plan = Plan {
         start: raw.start,
         length: raw.duration,
@@ -285,8 +287,8 @@ pub(crate) fn plan(body: &[u8]) -> Result<ServerPlan, Error> {
 
     Ok(ServerPlan {
         plan,
-        style: FadeStyle::named(&raw.style),
-        tempo_from: raw.info.tempo_from,
-        tempo_to: raw.info.tempo_to,
+        style: FadeStyle::named(raw.style.as_deref().unwrap_or_default()),
+        tempo_from: info.tempo_from,
+        tempo_to: info.tempo_to,
     })
 }
