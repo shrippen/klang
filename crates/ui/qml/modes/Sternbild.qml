@@ -76,7 +76,7 @@ ModePage {
 
     // Every song with scores becomes a star at a fixed place (the scatter is seeded by its id).
     readonly property var stars: {
-        var list = app ? JSON.parse(app.catalog) : []
+        var list = app && load.phase === "ok" ? JSON.parse(app.catalog) : []
         return list.filter(function (s) { return typeof s.energy === "number" && typeof s.valence === "number" })
             .map(function (s) {
                 var h = seed(s.id)
@@ -342,7 +342,7 @@ ModePage {
         } catch (e) {
             kept = []
         }
-        app.loadCatalog(catalogSize)
+        load.request = app.loadCatalog(catalogSize)
     }
 
     // The collection, kept between runs.
@@ -717,24 +717,16 @@ ModePage {
         }
     }
 
-    ColumnLayout {
-        anchors.centerIn: parent
-        visible: page.stars.length === 0
-        spacing: Kirigami.Units.largeSpacing
-
-        KanteBusyIndicator {
-            Layout.alignment: Qt.AlignHCenter
-            running: page.app.busy !== ""
-        }
-        KanteEmptyState {
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 20
-            title: page.app.busy !== "" ? page.t("Lade den Himmel", "Loading the sky")
-                : page.t("Kein Himmel", "No sky")
-            text: page.app.busy !== "" ? ""
-                : !page.app.muse
-                    ? page.t("AudioMuse-AI fehlt: ohne Analyse kennt klang weder Stimmung noch Energie, und die Sterne haben keinen Ort.",
-                             "AudioMuse-AI is missing: without analysis klang knows neither mood nor energy, and the stars have no place.")
-                    : page.t("Die Sammlung ist noch leer oder nicht analysiert.", "The library is empty or not analysed yet.")
-        }
+    LoadState {
+        id: load
+        app: page.app
+        z: 1
+        needsMuse: true
+        blank: page.stars.length === 0
+        loadingTitle: page.t("Lade den Himmel", "Loading the sky")
+        emptyTitle: page.t("Kein Himmel", "No sky")
+        emptyText: page.t("Die Sammlung ist noch leer oder nicht analysiert.", "The library is empty or not analysed yet.")
+        museText: page.t("AudioMuse-AI fehlt: ohne Analyse kennt klang weder Stimmung noch Energie, und die Sterne haben keinen Ort.",
+                         "AudioMuse-AI is missing: without analysis klang knows neither mood nor energy, and the stars have no place.")
     }
 }

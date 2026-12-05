@@ -106,9 +106,10 @@ ModePage {
 
     // Albums sorted by the mean energy of their songs; albums without analysis keep their order.
     function build() {
-        var shelf = JSON.parse(app.shelf)
+        var shelf = shelfLoad.phase === "ok" ? JSON.parse(app.shelf) : []
         var energy = {}
-        JSON.parse(app.catalog).forEach(function (s) { energy[s.id] = s.energy })
+        var catalog = catalogLoad.phase === "ok" ? JSON.parse(app.catalog) : []
+        catalog.forEach(function (s) { energy[s.id] = s.energy })
 
         var list = []
         shelf.forEach(function (album, i) {
@@ -194,16 +195,32 @@ ModePage {
     }
 
     Component.onCompleted: {
-        app.loadShelf("random", albumCount)
-        app.loadCatalog(catalogCount)
+        shelfLoad.request = app.loadShelf("random", albumCount)
+        catalogLoad.request = app.loadCatalog(catalogCount)
         street.forceActiveFocus()
     }
 
     Connections {
         target: page.app
-        function onShelfChanged() { page.build() }
-        function onCatalogChanged() { page.build() }
         function onBeatsChanged() { kickAnim.restart() }
+    }
+
+    // The houses come from the shelf; the catalog only adds the energy to sort them by.
+    LoadState {
+        id: shelfLoad
+        app: page.app
+        z: 1
+        blank: page.houses.length === 0
+        emptyTitle: page.t("Keine Fenster", "No windows")
+        emptyText: page.t("Die Sammlung hat keine Alben, die hier wohnen könnten.", "The library has no albums to live here.")
+        onFinished: page.build()
+    }
+
+    LoadState {
+        id: catalogLoad
+        app: page.app
+        display: false
+        onFinished: page.build()
     }
 
     Timer {

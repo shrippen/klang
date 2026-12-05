@@ -65,7 +65,7 @@ ModePage {
     readonly property real glideS: 0.15
 
     readonly property string act: window ? window.arg("--act", "") : ""
-    readonly property var songs: app ? JSON.parse(app.catalog) : []
+    readonly property var songs: app && load.phase === "ok" ? JSON.parse(app.catalog) : []
 
     property var stations: []
     property real freq: bandLow
@@ -186,7 +186,7 @@ ModePage {
     function colorOf(i) { return KanteStyle.stageLabelColor(KanteStyle.labels[1 + i % (KanteStyle.labels.length - 1)]) }
 
     Component.onCompleted: {
-        app.loadCatalog(catalogCount)
+        load.request = app.loadCatalog(catalogCount)
         build()
         stage.forceActiveFocus()
     }
@@ -389,25 +389,16 @@ ModePage {
         }
     }
 
-    ColumnLayout {
-        anchors.centerIn: parent
-        visible: !page.started
-        spacing: Kirigami.Units.largeSpacing
-
-        KanteBusyIndicator {
-            Layout.alignment: Qt.AlignHCenter
-            running: page.app.busy !== ""
-        }
-        KanteEmptyState {
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 20
-            title: page.app.busy !== "" ? page.t("Lade die Sender", "Loading the stations")
-                : page.t("Kein Empfang", "No reception")
-            text: page.app.busy !== "" ? ""
-                : page.app.failed !== "" ? page.app.trouble
-                : !page.app.muse
-                    ? page.t("AudioMuse-AI fehlt: ohne Analyse kennt klang die Energie nicht und kann das Band nicht belegen.",
-                             "AudioMuse-AI is missing: without analysis klang does not know the energy and cannot fill the band.")
-                    : page.t("Zu wenige Lieder im Katalog.", "Too few songs in the catalog.")
-        }
+    LoadState {
+        id: load
+        app: page.app
+        z: 1
+        needsMuse: true
+        blank: !page.started
+        loadingTitle: page.t("Lade die Sender", "Loading the stations")
+        emptyTitle: page.t("Kein Empfang", "No reception")
+        emptyText: page.t("Zu wenige Lieder im Katalog.", "Too few songs in the catalog.")
+        museText: page.t("AudioMuse-AI fehlt: ohne Analyse kennt klang die Energie nicht und kann das Band nicht belegen.",
+                         "AudioMuse-AI is missing: without analysis klang does not know the energy and cannot fill the band.")
     }
 }

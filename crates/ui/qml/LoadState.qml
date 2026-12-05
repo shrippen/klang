@@ -32,20 +32,24 @@ ColumnLayout {
     property string emptyText: ""
     /** The load brings nothing without AudioMuse-AI: an empty answer then names it. */
     property bool needsMuse: false
-    /** The load was "ok" but the mode has nothing to show of it: the empty state shows then. */
+    /** Words for "AudioMuse-AI is missing"; empty: the shared ones. */
+    property string museText: ""
+    /** The load was "ok" but the mode has nothing to show of it (e.g. no song with the needed
+     *  score): the empty state shows then. */
     property bool blank: false
     /** false: the mode draws the states itself and uses only `phase`, `running`, `finished`. */
     property bool display: true
 
     signal finished(string kind, string outcome, string reason)
 
-    readonly property bool museMissing: needsMuse && phase === "empty" && app && app.ready && !app.muse
+    readonly property string shown: phase === "ok" && blank ? "empty" : phase
+    readonly property bool museMissing: needsMuse && shown === "empty" && app && app.ready && !app.muse
 
     // Above the mode's stage, wherever the mode declares it: a stage drawn later would hide it.
     z: 1
     anchors.centerIn: parent
     width: Math.min(parent.width - KanteStyle.unit(32), KanteStyle.unit(420))
-    visible: display && phase !== "idle" && (phase !== "ok" || blank)
+    visible: display && shown !== "ok" && shown !== "idle"
     spacing: KanteStyle.unit(12)
 
     onRequestChanged: {
@@ -69,18 +73,19 @@ ColumnLayout {
 
     KanteBusyIndicator {
         Layout.alignment: Qt.AlignHCenter
-        running: load.visible && load.phase === "loading"
+        running: load.visible && load.shown === "loading"
         visible: running
     }
     KanteEmptyState {
         Layout.fillWidth: true
-        visible: load.phase !== "ok" || load.blank
-        title: load.phase === "loading" ? load.loadingTitle
-            : load.phase === "failed" ? load.failedTitle
+        visible: load.shown !== "ok"
+        title: load.shown === "loading" ? load.loadingTitle
+            : load.shown === "failed" ? load.failedTitle
             : load.museMissing ? Lang.t("AudioMuse-AI fehlt", "AudioMuse-AI is missing")
             : load.emptyTitle
-        text: load.phase === "loading" ? ""
-            : load.phase === "failed" ? (load.reason !== "" ? load.reason : (load.app ? load.app.trouble : ""))
+        text: load.shown === "loading" ? ""
+            : load.shown === "failed" ? (load.reason !== "" ? load.reason : (load.app ? load.app.trouble : ""))
+            : load.museMissing && load.museText !== "" ? load.museText
             : load.museMissing ? Lang.t("Ohne die Analyse von AudioMuse-AI hat dieser Modus nichts zu zeigen; richte sie in den Einstellungen ein.",
                                         "Without AudioMuse-AI's analysis this mode has nothing to show; set it up in the settings.")
             : load.emptyText

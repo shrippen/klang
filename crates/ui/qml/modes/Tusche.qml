@@ -59,7 +59,7 @@ ModePage {
     readonly property int headGlideMs: 150
 
     readonly property string act: window ? window.arg("--act", "") : ""
-    readonly property var songs: app ? JSON.parse(app.catalog) : []
+    readonly property var songs: app && load.phase === "ok" ? JSON.parse(app.catalog) : []
     readonly property string songId: song ? song.id : ""
 
     // The stroke: {x, y (0..1 of the paper), w (px), v (mood 0..1)}. `seals` are its samples:
@@ -182,7 +182,7 @@ ModePage {
 
     onSongsChanged: demo()
     Component.onCompleted: {
-        app.loadCatalog(catalogSize)
+        load.request = app.loadCatalog(catalogSize)
         paper.forceActiveFocus()
         demo()
     }
@@ -433,25 +433,17 @@ ModePage {
         }
     }
 
-    ColumnLayout {
-        anchors.centerIn: parent
-        visible: page.songs.length === 0
-        spacing: Kirigami.Units.largeSpacing
-
-        KanteBusyIndicator {
-            Layout.alignment: Qt.AlignHCenter
-            running: page.app.busy !== ""
-        }
-        KanteEmptyState {
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 20
-            title: page.app.busy !== "" ? page.t("Lade die Sammlung", "Loading the library")
-                : page.t("Kein Papier", "No paper")
-            text: page.app.busy !== "" ? ""
-                : !page.app.muse
-                    ? page.t("AudioMuse-AI fehlt: ohne Analyse gibt es keine Energie und Stimmung, die der Strich treffen könnte.",
-                             "AudioMuse-AI is missing: without analysis there is no energy and mood for the stroke to hit.")
-                    : page.t("Die Sammlung ist noch leer oder nicht analysiert.", "The library is empty or not analysed yet.")
-        }
+    LoadState {
+        id: load
+        app: page.app
+        z: 1
+        needsMuse: true
+        blank: page.songs.length === 0
+        loadingTitle: page.t("Lade die Sammlung", "Loading the library")
+        emptyTitle: page.t("Kein Papier", "No paper")
+        emptyText: page.t("Die Sammlung ist noch leer oder nicht analysiert.", "The library is empty or not analysed yet.")
+        museText: page.t("AudioMuse-AI fehlt: ohne Analyse gibt es keine Energie und Stimmung, die der Strich treffen könnte.",
+                         "AudioMuse-AI is missing: without analysis there is no energy and mood for the stroke to hit.")
     }
 
     // A small mono caption in ink.

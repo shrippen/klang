@@ -60,7 +60,7 @@ ModePage {
     readonly property var hues: ["red", "orange", "yellow", "green", "cyan", "blue", "purple", ""]
 
     readonly property string act: window ? window.arg("--act", "") : ""
-    readonly property var songs: app ? JSON.parse(app.catalog) : []
+    readonly property var songs: app && load.phase === "ok" ? JSON.parse(app.catalog) : []
     readonly property string hearing: settings.dsp ? settings.dsp.hearing : "speakers"
     readonly property string hearingLine: hearing !== "headphones"
         ? t("Mit Kopfhörern kommen die Lieder wirklich von links und rechts. Einstellungen, „Hören über“.",
@@ -210,7 +210,7 @@ ModePage {
 
     onSongsChanged: build()
     Component.onCompleted: {
-        app.loadCatalog(catalogSize)
+        load.request = app.loadCatalog(catalogSize)
         build()
         stage.forceActiveFocus()
     }
@@ -439,24 +439,16 @@ ModePage {
         }
     }
 
-    ColumnLayout {
-        anchors.centerIn: parent
-        visible: page.swingers.length === 0
-        spacing: Kirigami.Units.largeSpacing
-
-        KanteBusyIndicator {
-            Layout.alignment: Qt.AlignHCenter
-            running: page.app.busy !== ""
-        }
-        KanteEmptyState {
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 20
-            title: page.app.busy !== "" ? page.t("Lade die Sammlung", "Loading the library")
-                : page.t("Keine Pendel", "No pendulums")
-            text: page.app.busy !== "" ? ""
-                : !page.app.muse
-                    ? page.t("AudioMuse-AI fehlt: ohne Analyse kennt klang das Tempo der Lieder nicht.",
-                             "AudioMuse-AI is missing: without analysis klang does not know the songs' tempo.")
-                    : page.t("Die Sammlung ist leer oder hat noch keine Tempi.", "The library is empty or has no tempos yet.")
-        }
+    LoadState {
+        id: load
+        app: page.app
+        z: 1
+        needsMuse: true
+        blank: page.swingers.length === 0
+        loadingTitle: page.t("Lade die Sammlung", "Loading the library")
+        emptyTitle: page.t("Keine Pendel", "No pendulums")
+        emptyText: page.t("Die Sammlung ist leer oder hat noch keine Tempi.", "The library is empty or has no tempos yet.")
+        museText: page.t("AudioMuse-AI fehlt: ohne Analyse kennt klang das Tempo der Lieder nicht.",
+                         "AudioMuse-AI is missing: without analysis klang does not know the songs' tempo.")
     }
 }

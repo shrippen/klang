@@ -58,7 +58,7 @@ ModePage {
 
     readonly property string act: window ? window.arg("--act", "") : ""
     readonly property var songs: {
-        var list = app ? JSON.parse(app.catalog) : []
+        var list = app && load.phase === "ok" ? JSON.parse(app.catalog) : []
         return list.filter(function (s) { return typeof s.energy === "number" && typeof s.valence === "number" })
             .map(function (s) {
                 return {
@@ -157,7 +157,7 @@ ModePage {
 
     onSongsChanged: begin()
     Component.onCompleted: {
-        app.loadCatalog(catalogSize)
+        load.request = app.loadCatalog(catalogSize)
         begin()
     }
 
@@ -459,24 +459,16 @@ ModePage {
         }
     }
 
-    ColumnLayout {
-        anchors.centerIn: parent
-        visible: page.songs.length === 0
-        spacing: Kirigami.Units.largeSpacing
-
-        KanteBusyIndicator {
-            Layout.alignment: Qt.AlignHCenter
-            running: page.app.busy !== ""
-        }
-        KanteEmptyState {
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 20
-            title: page.app.busy !== "" ? page.t("Lade die Sammlung", "Loading the library")
-                : page.t("Keine Karte", "No map")
-            text: page.app.busy !== "" ? ""
-                : !page.app.muse
-                    ? page.t("AudioMuse-AI fehlt: ohne Analyse kennt klang weder Stimmung noch Energie.",
-                             "AudioMuse-AI is missing: without analysis klang knows neither mood nor energy.")
-                    : page.t("Die Sammlung ist noch leer oder nicht analysiert.", "The library is empty or not analysed yet.")
-        }
+    LoadState {
+        id: load
+        app: page.app
+        z: 1
+        needsMuse: true
+        blank: page.songs.length === 0
+        loadingTitle: page.t("Lade die Sammlung", "Loading the library")
+        emptyTitle: page.t("Keine Karte", "No map")
+        emptyText: page.t("Die Sammlung ist noch leer oder nicht analysiert.", "The library is empty or not analysed yet.")
+        museText: page.t("AudioMuse-AI fehlt: ohne Analyse kennt klang weder Stimmung noch Energie.",
+                         "AudioMuse-AI is missing: without analysis klang knows neither mood nor energy.")
     }
 }

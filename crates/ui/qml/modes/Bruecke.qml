@@ -66,7 +66,7 @@ ModePage {
     readonly property real stoneScale: 5
 
     readonly property string act: window ? window.arg("--act", "") : ""
-    readonly property var songs: app ? JSON.parse(app.catalog) : []
+    readonly property var songs: app && load.phase === "ok" ? JSON.parse(app.catalog) : []
     readonly property string songId: song ? song.id : ""
 
     property var from: null
@@ -236,7 +236,7 @@ ModePage {
         }
     }
     Component.onCompleted: {
-        app.loadCatalog(300)
+        load.request = app.loadCatalog(300)
         demo()
     }
 
@@ -524,25 +524,17 @@ ModePage {
         }
     }
 
-    ColumnLayout {
-        anchors.centerIn: parent
-        visible: page.songs.length === 0
-        spacing: Kirigami.Units.largeSpacing
-
-        KanteBusyIndicator {
-            Layout.alignment: Qt.AlignHCenter
-            running: page.app.busy !== ""
-        }
-        KanteEmptyState {
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 20
-            title: page.app.busy !== "" ? page.t("Lade die Sammlung", "Loading the library")
-                : page.t("Keine Landkarte", "No map")
-            text: page.app.busy !== "" ? ""
-                : !page.app.muse
-                    ? page.t("AudioMuse-AI fehlt: ohne Analyse sind die Stücke nicht im Klangraum verortet.",
-                             "AudioMuse-AI is missing: without analysis the songs have no place in sound space.")
-                    : page.t("Die Sammlung ist noch leer oder nicht analysiert.", "The library is empty or not analysed yet.")
-        }
+    LoadState {
+        id: load
+        app: page.app
+        z: 1
+        needsMuse: true
+        blank: page.songs.length === 0
+        loadingTitle: page.t("Lade die Sammlung", "Loading the library")
+        emptyTitle: page.t("Keine Landkarte", "No map")
+        emptyText: page.t("Die Sammlung ist noch leer oder nicht analysiert.", "The library is empty or not analysed yet.")
+        museText: page.t("AudioMuse-AI fehlt: ohne Analyse sind die Stücke nicht im Klangraum verortet.",
+                         "AudioMuse-AI is missing: without analysis the songs have no place in sound space.")
     }
 
     // A small mono caption in ink.

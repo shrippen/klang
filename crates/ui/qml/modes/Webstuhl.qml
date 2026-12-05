@@ -62,7 +62,7 @@ ModePage {
     // pattern[row][col]: is the cell set.
     property var pattern: defaultPattern()
 
-    readonly property var songs: app ? JSON.parse(app.catalog) : []
+    readonly property var songs: app && load.phase === "ok" ? JSON.parse(app.catalog) : []
 
     function defaultPattern() {
         var rows = []
@@ -241,14 +241,9 @@ ModePage {
         property string cells: ""
     }
 
-    Connections {
-        target: page.app
-        function onCatalogChanged() { page.begin() }
-    }
-
     Component.onCompleted: {
         restore()
-        app.loadCatalog(catalogSize)
+        load.request = app.loadCatalog(catalogSize)
         begin()
         stage.forceActiveFocus()
     }
@@ -485,26 +480,16 @@ ModePage {
         }
     }
 
-    ColumnLayout {
-        anchors.centerIn: parent
-        width: Math.min(parent.width - KanteStyle.unit(32), KanteStyle.unit(420))
-        visible: page.lineup.length === 0
-        spacing: KanteStyle.unit(12)
-
-        KanteBusyIndicator {
-            Layout.alignment: Qt.AlignHCenter
-            running: page.app.busy !== ""
-            visible: running
-        }
-        KanteEmptyState {
-            Layout.fillWidth: true
-            visible: page.app.busy === ""
-            title: page.app.failed !== "" ? page.t("Laden fehlgeschlagen", "Loading failed") : page.t("Nichts zu weben", "Nothing to weave")
-            text: !page.app.muse
-                ? page.t("AudioMuse-AI fehlt: ohne Analyse findet klang keine verwandten Fäden.",
+    LoadState {
+        id: load
+        app: page.app
+        z: 1
+        needsMuse: true
+        blank: page.lineup.length === 0
+        emptyTitle: page.t("Nichts zu weben", "Nothing to weave")
+        emptyText: page.t("Zu wenige analysierte Lieder in der Sammlung.", "Too few analysed songs in the library.")
+        museText: page.t("AudioMuse-AI fehlt: ohne Analyse findet klang keine verwandten Fäden.",
                          "AudioMuse-AI is missing: without analysis klang finds no related threads.")
-                : page.app.failed !== "" ? page.app.trouble
-                : page.t("Zu wenige analysierte Lieder in der Sammlung.", "Too few analysed songs in the library.")
-        }
+        onFinished: page.begin()
     }
 }
