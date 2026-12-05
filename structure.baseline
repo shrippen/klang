@@ -5,3 +5,5 @@
 exclude	skizzen/*
 # crates/ui/qml/Kante/: Kante, copied unchanged by tools/sync-kante.sh (GUI rule); its own repo checks it.
 exclude	crates/ui/qml/Kante/*
+# play: the cxx bridge block; nearestMany adds 10 lines of declaration. Shrinks when voices goes (audit-one-scene).
+crates/ui/src/app.rs	play	length=86

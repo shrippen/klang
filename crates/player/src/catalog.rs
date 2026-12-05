@@ -95,6 +95,23 @@ pub fn nearest<'a>(
         .min_by(|a, b| distance(a, valence, energy).total_cmp(&distance(b, valence, energy)))
 }
 
+/// The `count` songs nearest to a point, nearest first, leaving out the ids in `skip`.
+pub fn nearest_many<'a>(
+    sounds: &'a [Sound],
+    valence: f32,
+    energy: f32,
+    count: usize,
+    skip: &[String],
+) -> Vec<&'a Sound> {
+    let mut found: Vec<&Sound> = sounds
+        .iter()
+        .filter(|sound| !skip.contains(&sound.song.id))
+        .collect();
+    found.sort_by(|a, b| distance(a, valence, energy).total_cmp(&distance(b, valence, energy)));
+    found.truncate(count);
+    found
+}
+
 /// The song whose tempo is nearest to `bpm`, counting half and double time as a match.
 pub fn by_tempo<'a>(sounds: &'a [Sound], bpm: f32, skip: &[String]) -> Option<&'a Sound> {
     let gap = |sound: &Sound| -> f32 {
@@ -188,6 +205,27 @@ mod tests {
             nearest(&sounds, 0.0, 0.0, &["a".into()]).unwrap().song.id,
             "b"
         );
+    }
+
+    #[test]
+    fn nearest_many_orders_by_distance() {
+        let sounds = [
+            sound("far", 0.9, 0.9, 0.0),
+            sound("mid", 0.3, 0.3, 0.0),
+            sound("near", 0.1, 0.1, 0.0),
+        ];
+        let ids = |found: Vec<&Sound>| -> Vec<String> {
+            found.iter().map(|sound| sound.song.id.clone()).collect()
+        };
+        assert_eq!(
+            ids(nearest_many(&sounds, 0.0, 0.0, 2, &[])),
+            ["near", "mid"]
+        );
+        assert_eq!(
+            ids(nearest_many(&sounds, 0.0, 0.0, 2, &["near".into()])),
+            ["mid", "far"]
+        );
+        assert_eq!(nearest_many(&sounds, 0.0, 0.0, 9, &[]).len(), 3);
     }
 
     #[test]

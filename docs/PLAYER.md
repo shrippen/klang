@@ -50,6 +50,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 | `loadHistory()` | `history`: hours per year and album, from klang's own listening log. |
 | `describe(text, n)` | `described`: songs matching a sentence (AudioMuse CLAP). |
 | `nearest(valence, energy, skipJson)` | id of the catalog song nearest a mood point. |
+| `nearestMany(valence, energy, count, skipJson)` | JSON array of the `count` nearest ids, nearest first. |
 | `byTempo(bpm, skipJson)` | id nearest in tempo (half/double time count). |
 | `bridgePath(from, to, steps)` | ids of stepping stones between two songs by sound. |
 
