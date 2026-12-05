@@ -128,9 +128,14 @@ ModePage {
     }
 
     function halt() {
+        release()
+        app.stop()
+    }
+
+    // Ends the drive but leaves the music alone: it is idle already, or not ours.
+    function release() {
         running = false
         started = false
-        app.stop()
     }
 
     // The drive ends when the player goes idle after the plan (its last song played out), when
@@ -147,8 +152,13 @@ ModePage {
         }
         var ended = started && songId === ""
         var strayed = started && songId !== "" && playingAt < 0
-        if (elapsed >= total || ended || strayed) {
+        // Only the drive's own cut last song is stopped; other music is not ours to end.
+        if (started && elapsed >= total && !ended && !strayed) {
             halt()
+            return
+        }
+        if (elapsed >= total || ended || strayed) {
+            release()
         }
     }
 
