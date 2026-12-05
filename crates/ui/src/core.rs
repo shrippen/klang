@@ -365,16 +365,16 @@ impl Core {
         self.pending.push(Update::Failed(String::new()));
         self.pending.push(Update::Busy(what));
         let ticket = self.book.ticket(kind);
+        for replaced in self.book.wait(ticket, Box::new(load)) {
+            self.pending
+                .push(Report::update(replaced, Outcome::Replaced));
+        }
         if let Some(why) = self.book.no_player() {
             let failed = Outcome::Failed(why.to_string());
             self.pending.push(Report::update(ticket, failed));
             self.pending.push(Update::Failed(kind.name().to_string()));
             self.pending.push(Update::Busy(String::new()));
             return ticket.id;
-        }
-        for replaced in self.book.wait(ticket, Box::new(load)) {
-            self.pending
-                .push(Report::update(replaced, Outcome::Replaced));
         }
         self.run_waiting();
         ticket.id

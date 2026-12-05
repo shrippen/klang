@@ -108,7 +108,8 @@ fn filled(rows: usize) -> Outcome {
 pub(super) struct Book {
     last: i32,
     waiting: Vec<(Ticket, Waiting)>,
-    /// Why no player opens, once known: a load asked for now fails at once.
+    /// Why no player opens, once known: a load asked for now fails at once, and still waits
+    /// in case one opens later (the server set up meanwhile).
     no_player: Option<String>,
 }
 
@@ -145,12 +146,12 @@ impl Book {
         self.no_player = None;
     }
 
-    /// No player will open, for `why`: every waiting load fails with it.
+    /// No player opens, for `why`: every waiting load fails with it, and keeps waiting.
     pub(super) fn give_up(&mut self, why: &str) -> Vec<Update> {
         self.no_player = Some(why.to_string());
-        self.take_waiting()
-            .into_iter()
-            .map(|(ticket, _)| Report::update(ticket, Outcome::Failed(why.to_string())))
+        self.waiting
+            .iter()
+            .map(|(ticket, _)| Report::update(*ticket, Outcome::Failed(why.to_string())))
             .collect()
     }
 }

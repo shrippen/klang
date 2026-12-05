@@ -488,6 +488,39 @@ fn busy_ends_when_the_player_never_opens() {
     }
 }
 
+/// A load failed because no player opened runs once one does (the server set up later), and
+/// reports again: the mode's page shows the data without asking anew.
+#[cfg(feature = "demo")]
+#[test]
+fn a_failed_load_runs_when_a_player_opens_later() {
+    let dir = temp_dir("report-later");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let early = core.load_catalog(2);
+    let checks = Checks {
+        navidrome: Check::Failed(connect::Problem::Unreachable),
+        audiomuse: Check::Off,
+    };
+    let mut updates = core.checked(checks);
+    let late = core.load_shelf("recent", 1);
+    updates.extend(core.poll());
+    core.origin = Origin::Demo;
+    core.connect();
+    let opened = poll_reports(&mut core, 2);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let failed = Outcome::Failed(NO_NAVIDROME.into());
+    assert_eq!(
+        reports(&updates),
+        [
+            report(early, Kind::Catalog, failed.clone()),
+            report(late, Kind::Shelf, failed)
+        ]
+    );
+    let mut again: Vec<i32> = reports(&opened).iter().map(|r| r.ticket.id).collect();
+    again.sort();
+    assert_eq!(again, [early, late], "{:?}", reports(&opened));
+}
+
 #[test]
 fn an_unreadable_settings_file_is_the_reason_loads_fail() {
     let dir = temp_dir("report-unreadable");

@@ -5,8 +5,9 @@ import "lang.js" as Lang
 
 // What a mode shows while its load runs, when it brought nothing, and when it failed. The mode
 // gives the `request` (the id a load command returned) and the words for "empty"; it shows its
-// content when `phase` is "ok". `finished` fires once when the request ends, after the data
-// property is set; the mode may then ask the next load by setting a new `request`.
+// content when `phase` is "ok". `finished` fires when the request ends, after the data
+// property is set (a second time with the data if it failed for want of a player and one opens
+// later); the mode may then ask the next load by setting a new `request`.
 //
 //   LoadState { id: load; app: page.app; emptyTitle: "…"; emptyText: "…"
 //               onFinished: function (kind, outcome, reason) { … } }

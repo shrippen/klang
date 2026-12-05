@@ -59,7 +59,8 @@ Every `load…` call and `describe` returns an integer id. When that load ends, 
 `shelf`, `album`, `history` or `describe`. `outcome` is `ok`, `empty` (ok, nothing came),
 `failed` (`reason` is the error text) or `replaced` (a newer load of the same kind took its
 place while it still waited for the player). A load asked for before `ready` waits and runs when
-the player opens; if no player will open it fails with the reason `trouble` gave. A failed
+the player opens; if no player opens it fails with the reason `trouble` gave, keeps waiting,
+and reports a second time if a player opens later (the server set up meanwhile). A failed
 load leaves the property as it was: read it only after `ok` or `empty`. A mode shows
 loading, empty and failed with `LoadState` (`qml/LoadState.qml`): set its `request` to the id,
 read `phase` (`loading`, `ok`, `empty`, `failed`), react in `finished`.
