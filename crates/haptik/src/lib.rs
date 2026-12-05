@@ -1,7 +1,6 @@
 //! buttplug.io devices through Intiface Central, following the music.
 //!
-//! Ported from the kopuz buttplug plugin. [`Haptik`] runs the connection on its
-//! own thread, so the player never waits for the network.
+//! [`Haptik`] runs the connection on its own thread, so the player never waits for the network.
 //!
 //! ```text
 //!   player ---- feed / halt ---> haptik.rs (thread, state behind a Mutex)

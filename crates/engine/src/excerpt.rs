@@ -3,7 +3,7 @@
 //! ```text
 //!  file ─▶ decode ─▶ mean of channels ─▶ block mean (low-pass + decimate) ─▶ head / tail window
 //! ```
-//! Follows kopuz's `daemon/core/src/plugin_excerpt.rs`, which the smart mix was tuned on.
+//! The smart mix is tuned on this excerpt, so keep the window and rate.
 
 use std::collections::VecDeque;
 use std::path::Path;

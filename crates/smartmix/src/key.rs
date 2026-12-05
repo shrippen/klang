@@ -7,7 +7,7 @@
 //! Keys mix when they sit next to each other on the Camelot wheel: the same
 //! key, its relative major or minor, or one fifth up or down.
 
-use beat::{PITCH_CLASSES, chroma};
+use crate::beat::{PITCH_CLASSES, chroma};
 use serde::{Deserialize, Serialize};
 
 /// A weaker fit than this to every profile leaves the key unknown.

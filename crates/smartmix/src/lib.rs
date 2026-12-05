@@ -9,6 +9,7 @@
 //! ```
 
 mod analysis;
+mod beat;
 mod grid;
 mod key;
 mod phrase;

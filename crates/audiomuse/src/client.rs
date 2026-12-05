@@ -77,7 +77,7 @@ impl Client {
         self.get("/api/health", Vec::new(), QUICK_TIMEOUT)?;
 
         // The health check may not ask for the token; a song lookup does. An unknown
-        // song is fine, a refused token is not (as kopuz-audiomuse checks it).
+        // song is fine, a refused token is not.
         match self.scores(&[TOKEN_PROBE_ID.to_string()]) {
             Err(Error::Rejected) => Err(Error::Rejected),
             _ => Ok(()),

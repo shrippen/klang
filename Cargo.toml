@@ -20,8 +20,6 @@ klang-audiomuse = { path = "crates/audiomuse" }
 klang-smartmix = { path = "crates/smartmix" }
 klang-haptik = { path = "crates/haptik" }
 klang-player = { path = "crates/player" }
-# Tempo, beats and pitch classes, shared with the kopuz smartmix plugin.
-kopuz-beat = { path = "../kopuz-smartmix/beat" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_norway = "0.9"

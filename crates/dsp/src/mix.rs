@@ -1,7 +1,6 @@
 //! A transition between two tracks as curves, and the filter that plays one deck's share.
 //!
-//! The same shape as kopuz's `TransitionPlan`, so the smart mix planner ported from the
-//! kopuz plugin produces it unchanged.
+//! The smart mix planner produces it as is.
 //!
 //! ```text
 //!  time 0 ─────────── step ─── step ─── ... ─── length

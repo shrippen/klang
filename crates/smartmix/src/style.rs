@@ -79,7 +79,7 @@ mod tests {
 
     #[test]
     fn the_defaults_are_the_manifests() {
-        // kopuz-plugin.toml: sweep light, mid-dip -6 on the next track, high swap on,
+        // Sweep light, mid-dip -6 on the next track, high swap on,
         // phrases on, bars auto, any key.
         assert_eq!(
             Style::default(),
