@@ -99,6 +99,9 @@ ModePage {
     // The playing song (else the first catalog song) and its six nearest neighbours by
     // mood and energy, nearest first: the nearest stands in front.
     function pick(list) {
+        if (list.length === 0) {
+            return []
+        }
         var anchor = list[0]
         var playing = page.song ? page.song.id : ""
         for (var i = 0; i < list.length; i++) {
@@ -109,7 +112,8 @@ ModePage {
         var byId = {}
         list.forEach(function (s) { byId[s.id] = s })
         var ids = JSON.parse(app.nearestMany(anchor.valence, anchor.energy, lineupSize, "[]"))
-        var chosen = ids.map(function (id) { return byId[id] })
+        // Only songs this page knows: the player's catalog may hold more than `list`.
+        var chosen = ids.filter(function (id) { return byId[id] }).map(function (id) { return byId[id] })
         return chosen.map(function (c, k) {
             // Sideways: a fixed scatter in -1..1, so the same song keeps its side.
             return {
