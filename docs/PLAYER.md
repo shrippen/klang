@@ -46,7 +46,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 | `loadSounds(idsJson)` | `catalog`: the same, for exactly the songs named (a JSON array of ids the app has seen, e.g. from `shelf`). |
 | `loadShelf(order, n)` | `shelf`: albums with their songs, plays, last played, starred. |
 | `loadAlbum(id)` | that album into `shelf`. |
-| `loadHistory()` | `history`: hours per year and album, from klang's own listening log. |
+| `loadHistory()` | `history`: one row per year and album from klang's own listening log: `{year, albumId, hours, album, artist, state, reason, songs, trackIds}`. The albums come along (one request per album, not per row): `songs` best first (played ones by plays, then the tracks from the second on), `trackIds` in album order. `state` is `ok`, `gone` (the server no longer has the album) or `failed` (`reason` says why); both come with no name and no songs. |
 | `describe(text, n)` | `described`: songs matching a sentence (AudioMuse CLAP). |
 | `nearest(valence, energy, skipJson)` | id of the catalog song nearest a mood point. |
 | `nearestMany(valence, energy, bpm, count, skipJson)` | JSON array of `{id, dist}` for the `count` nearest songs, nearest first. `bpm` 0 judges by mood and energy only; above 0 tempo counts too: a song's gap is the octaves it lies from `bpm` (half and double time match, 0 to 0.5), joined to the mood distance like a third axis of weight 1 (`catalog::Tempo`). A song with unknown tempo has no gap. |

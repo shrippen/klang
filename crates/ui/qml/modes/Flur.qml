@@ -17,7 +17,7 @@ import ".."
 // duller it sounds (low-pass by distance in years). Walking back makes a year clear again.
 // The scene goes out four times a second; the engine glides between.
 //
-// Loads run one after the other: the history, then one album per year.
+// One load: the history, which brings each album with its songs.
 //
 // Screenshot switch (demo build only): --act back   stands four years back
 ModePage {
@@ -60,11 +60,9 @@ ModePage {
     readonly property string act: window ? window.arg("--act", "") : ""
 
     // The rooms, oldest first: {year, side, albumId, name, artist, hours, song, why, state}.
-    // state: "wait" until the album is loaded, then "ok", "gone" (album not in the library),
-    // "empty" (an album without songs) or "failed" (it could not be loaded: a server away, a
-    // timeout; `reason` keeps why).
+    // state: "ok", "gone" (album not in the library), "empty" (an album without songs) or
+    // "failed" (it could not be loaded: a server away, a timeout; `reason` keeps why).
     property var rooms: []
-    property int loading: -1
     property real at: today
     readonly property int oldest: rooms.length > 0 ? rooms[0].year : today
     readonly property int today: Math.max(new Date().getFullYear(), rooms.length > 0 ? rooms[rooms.length - 1].year : 0)
@@ -117,8 +115,8 @@ ModePage {
         return best
     }
 
-    // The rows {year, albumId, album, artist, hours} become one room per year: the album
-    // with the most hours that year.
+    // The rows {year, albumId, album, artist, hours, state, reason, songs} become one room
+    // per year: the album with the most hours that year, with its song.
     function build(rows) {
         var top = {}
         rows.forEach(function (row) {
@@ -126,61 +124,33 @@ ModePage {
                 top[row.year] = row
             }
         })
+        var taken = {}
         return Object.keys(top).map(Number).sort(function (a, b) { return a - b }).map(function (year) {
             var row = top[year]
-            return { year: year, side: year % 2 ? 1 : -1, albumId: row.albumId, name: row.album, artist: row.artist, hours: row.hours, song: null, why: "", state: "wait" }
-        })
-    }
-
-    function albumOf(id) {
-        var shelf = app.shelf ? JSON.parse(app.shelf) : []
-        for (var i = 0; i < shelf.length; i++) {
-            if (shelf[i].id === id) {
-                return shelf[i]
+            var room = { year: year, side: year % 2 ? 1 : -1, albumId: row.albumId, name: row.album, artist: row.artist, hours: row.hours, song: null, why: "", state: row.state, reason: row.reason }
+            if (row.state !== "ok") {
+                return room
             }
-        }
-        return null
-    }
-
-    // The songs of an album in the order a room would like them: the played ones, most
-    // played first, then the tracks from the second on (the first is often an intro).
-    function ranked(album) {
-        var songs = album.songs || []
-        var played = songs.filter(function (s) { return (s.plays || 0) > 0 })
-            .sort(function (a, b) { return b.plays - a.plays })
-        var rest = songs.slice(1).concat(songs.slice(0, 1)).filter(function (s) { return played.indexOf(s) < 0 })
-        return played.map(function (s) { return { song: s, why: t("ein viel gespieltes Stück des Albums", "a much played song of the album") } })
-            .concat(rest.map(function (s) { return { song: s, why: t("ein Stück des Albums", "a song of the album") } }))
+            var found = pickSong(row.songs, taken)
+            if (found === null) {
+                room.state = "empty"
+                return room
+            }
+            taken[found.song.id] = true
+            return Object.assign(room, { song: found.song, why: found.why })
+        })
     }
 
     // The song of a room: the best one of its album that no other room has. An album that
     // gave all its songs away repeats its best one; `voiced` lets only one room sound it.
-    function pickSong(album) {
-        var taken = {}
-        rooms.forEach(function (r) {
-            if (r.song) {
-                taken[r.song.id] = true
-            }
+    // `songs` come best first, played ones before the rest.
+    function pickSong(songs, taken) {
+        var all = songs.map(function (s) {
+            return { song: s, why: (s.plays || 0) > 0 ? t("ein viel gespieltes Stück des Albums", "a much played song of the album")
+                                                       : t("ein Stück des Albums", "a song of the album") }
         })
-        var all = ranked(album)
         var free = all.filter(function (c) { return !taken[c.song.id] })
         return free.length > 0 ? free[0] : (all.length > 0 ? all[0] : null)
-    }
-
-    function setRoom(index, change) {
-        var next = rooms.slice()
-        next[index] = Object.assign({}, next[index], change)
-        rooms = next
-    }
-
-    // Loads the album of room `index`; the next one follows in `loaded`.
-    function loadFrom(index) {
-        if (index >= rooms.length) {
-            loading = -1
-            return
-        }
-        loading = index
-        albumLoad.request = app.loadAlbum(rooms[index].albumId)
     }
 
     function onHistory(outcome) {
@@ -189,17 +159,6 @@ ModePage {
         }
         rooms = build(app.history ? JSON.parse(app.history) : [])
         at = act === "back" ? Math.max(oldest, today - actBackYears) : today
-        loadFrom(0)
-    }
-
-    function onAlbum(outcome, reason) {
-        var failed = outcome === "failed"
-        var album = failed ? null : albumOf(rooms[loading].albumId)
-        var found = album ? pickSong(album) : null
-        var missing = failed ? { state: "failed", reason: reason }
-            : album ? { state: "empty" } : { state: "gone" }
-        setRoom(loading, found ? { song: found.song, why: found.why, state: "ok" } : missing)
-        loadFrom(loading + 1)
     }
 
     // Four times a second: every room at its place relative to the listener, its lowpass
@@ -225,7 +184,6 @@ ModePage {
 
     Component.onCompleted: historyLoad.request = app.loadHistory()
 
-    // The history first, then the album of each room, one after the other.
     LoadState {
         id: historyLoad
         app: page.app
@@ -235,13 +193,6 @@ ModePage {
         emptyText: page.t("Navidrome kennt nur das letzte Mal, nicht den Verlauf. klang führt deshalb ab jetzt sein eigenes Hörprotokoll. Hör ein paar Monate, dann bekommt jedes Jahr sein Zimmer.",
                           "Navidrome only knows the last play, not the course. So klang keeps its own listening log from now on. Listen for a few months and every year gets its room.")
         onFinished: function (kind, outcome) { page.onHistory(outcome) }
-    }
-
-    LoadState {
-        id: albumLoad
-        app: page.app
-        display: false
-        onFinished: function (kind, outcome, reason) { page.onAlbum(outcome, reason) }
     }
 
     Timer {
@@ -486,7 +437,7 @@ ModePage {
                 : page.nearest.state === "empty"
                     ? page.t("Dieses Album hat keine Stücke.", "This album has no songs.")
                     : page.t("Lädt …", "Loading …")
-            color: page.nearest && page.nearest.state !== "ok" && page.nearest.state !== "wait"
+            color: page.nearest && page.nearest.state !== "ok"
                 ? KanteStyle.warningColor : KanteStyle.textColor
             elide: Text.ElideRight
         }

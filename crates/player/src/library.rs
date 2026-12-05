@@ -13,7 +13,7 @@ use klang_navidrome::{Album, AlbumOrder, Scrobble, Song};
 
 use crate::cache::AudioCache;
 use crate::catalog::{self, Sound};
-use crate::history::{self, YearShare};
+use crate::history::{self, Heard, YearShare};
 use crate::settings::Settings;
 use crate::source::{Servers, Source, Unset};
 
@@ -167,6 +167,12 @@ impl Library {
     /// Hours heard per year and album, from klang's own log (and the demo's past).
     pub fn history(&self) -> Result<Vec<YearShare>, String> {
         self.source.history(&self.history)
+    }
+
+    /// The history with each album and its songs, best first. Blocking: one request per
+    /// album heard.
+    pub fn heard(&self) -> Result<Vec<Heard>, String> {
+        Ok(history::heard(self.history()?, |id| self.album(id)))
     }
 
     pub(crate) fn history_file(&self) -> &Path {

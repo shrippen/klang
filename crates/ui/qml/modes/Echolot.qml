@@ -21,7 +21,7 @@ import ".."
 // radius equals d4, so a song of another year answers later, and sounds duller (low-pass by
 // years) and a little quieter. The ping is the mode raising each part's gain at that moment.
 //
-// Loads run one after the other: history, one album per top album, the songs' sounds; or,
+// Loads run one after the other: history (with its albums and songs), the songs' sounds; or,
 // without a history, the catalog.
 //
 // Screenshot switch (demo build only): --act ping  pings and lets it travel;
@@ -98,17 +98,12 @@ ModePage {
     property var notes: []
     property bool built: false
 
-    // Loading, one after the other: phase history, albums, sounds or catalog.
+    // Loading, one after the other: phase history, sounds or catalog.
     property string phase: "history"
     // The load of the chain's step now; EcholotEmpty shows it.
     property alias loadState: load
-    property var queue: []
-    property int loading: 0
     property var pool: []
     property bool historyFailed: false
-    // Albums of the log that could not be loaded, and ones that are not in the library.
-    property int failedAlbums: 0
-    property int goneAlbums: 0
 
     readonly property int oldest: songs.length > 0 ? Math.min.apply(null, songs.map(function (s) { return s.year })) : 0
     readonly property int newest: songs.length > 0 ? Math.max.apply(null, songs.map(function (s) { return s.year })) : 0
@@ -202,7 +197,7 @@ ModePage {
             if (row.albumId === "") {
                 return
             }
-            var a = byId[row.albumId] || { albumId: row.albumId, hours: 0, bestHours: -1, year: row.year }
+            var a = byId[row.albumId] || { albumId: row.albumId, hours: 0, bestHours: -1, year: row.year, state: row.state, songs: row.songs }
             a.hours += row.hours
             if (row.hours > a.bestHours) {
                 a.bestHours = row.hours
@@ -214,58 +209,22 @@ ModePage {
             .sort(function (a, b) { return b.hours - a.hours }).slice(0, albumCount)
     }
 
-    function albumOf(id) {
-        var shelf = app.shelf ? JSON.parse(app.shelf) : []
-        for (var i = 0; i < shelf.length; i++) {
-            if (shelf[i].id === id) {
-                return shelf[i]
-            }
-        }
-        return null
-    }
-
-    // The most played songs of an album, then its tracks from the second on.
-    function bestOf(album) {
-        var all = album.songs || []
-        var played = all.filter(function (s) { return (s.plays || 0) > 0 })
-            .sort(function (a, b) { return b.plays - a.plays })
-        var rest = all.slice(1).concat(all.slice(0, 1)).filter(function (s) { return played.indexOf(s) < 0 })
-        return played.concat(rest).slice(0, perAlbum)
-    }
-
+    // The songs of the top albums of the log, `perAlbum` of each, dated by the year the album
+    // was heard most; then their sounds.
     function onHistory(failed) {
         var rows = failed || !app.history ? [] : JSON.parse(app.history)
-        queue = topAlbums(rows)
+        var queue = topAlbums(rows)
         historyFailed = failed
-        failedAlbums = 0
-        goneAlbums = 0
+        var failedAlbums = queue.filter(function (a) { return a.state === "failed" }).length
+        var goneAlbums = queue.filter(function (a) { return a.state === "gone" }).length
+        pool = []
+        queue.forEach(function (a) {
+            a.songs.slice(0, perAlbum).forEach(function (s) { pool.push({ song: s, year: a.year, dated: true }) })
+        })
         if (queue.length === 0) {
             viaCatalog(failed
                 ? t("Das Hörprotokoll ließ sich nicht laden: das Jahr ist das des Liedes.", "The listening log could not be loaded: a song's year is its own.")
                 : t("Noch kein Hörprotokoll: das Jahr ist das des Liedes.", "No listening log yet: a song's year is its own."))
-            return
-        }
-        phase = "albums"
-        loading = 0
-        pool = []
-        loadAlbum()
-    }
-
-    function loadAlbum() {
-        load.request = app.loadAlbum(queue[loading].albumId)
-    }
-
-    function onAlbum(failed) {
-        var album = failed ? null : albumOf(queue[loading].albumId)
-        var year = queue[loading].year
-        failedAlbums += failed ? 1 : 0
-        goneAlbums += !failed && !album ? 1 : 0
-        if (album) {
-            pool = pool.concat(bestOf(album).map(function (s) { return { song: s, year: year, dated: true } }))
-        }
-        loading++
-        if (loading < queue.length) {
-            loadAlbum()
             return
         }
         if (pool.length === 0) {
@@ -332,8 +291,6 @@ ModePage {
     function loaded(what, failed) {
         if (what === "history") {
             onHistory(failed)
-        } else if (what === "album") {
-            onAlbum(failed)
         } else {
             onSounds(failed)
         }
