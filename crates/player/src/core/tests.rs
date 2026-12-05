@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use klang_dsp::Plan;
 use klang_engine::{Begin, Ending, Event as EngineEvent, Scene, Side};
-use klang_navidrome::{Scrobble, Song};
+use klang_navidrome::{ReplayGain, Scrobble, Song};
 
 use super::{Core, Effect, Input, Tuning};
 use crate::mixer::{Made, Transition};
@@ -663,3 +663,55 @@ fn the_outgoing_song_failing_mid_mix_keeps_the_incoming_one() {
 
 mod failures;
 mod scene;
+
+fn gain_of(run: &Run, track: &str) -> f32 {
+    let scene = run.scene.as_ref().expect("a scene was set");
+    let source = scene.sources.iter().find(|source| source.track.id == track);
+    source.expect("the song is in the scene").track.gain_db
+}
+
+#[test]
+fn a_loudness_change_levels_what_plays_at_once() {
+    let mut run = Run::new();
+    let leveled = Song {
+        gain: Some(ReplayGain {
+            track_db: Some(-4.0),
+            album_db: Some(-7.0),
+            ..ReplayGain::default()
+        }),
+        ..song("a")
+    };
+    run.step(Input::Start {
+        song: leveled.clone(),
+        how: Start::Cut,
+    });
+    run.step(Input::Local {
+        song: leveled,
+        path: path("a"),
+    });
+    assert_eq!(gain_of(&run, "a"), 0.0, "loudness is off");
+
+    let effects = run.step(Input::Settings(Tuning {
+        loudness: Loudness::Album,
+        crossfade_s: CROSSFADE_S,
+    }));
+
+    assert!(
+        effects.iter().any(|e| matches!(e, Effect::Scene(_))),
+        "no scene sent: {effects:?}"
+    );
+    assert_eq!(gain_of(&run, "a"), -7.0);
+}
+
+#[test]
+fn a_change_that_levels_nothing_sends_no_scene() {
+    let mut run = Run::new();
+    run.playing("a");
+
+    let effects = run.step(Input::Settings(Tuning {
+        loudness: Loudness::Track,
+        crossfade_s: CROSSFADE_S + 1.0,
+    }));
+
+    assert!(effects.is_empty(), "{effects:?}");
+}

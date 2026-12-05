@@ -76,7 +76,7 @@ and one engine.
 | A new DSP effect | `crates/dsp/src/<effect>.rs`, its place in `chain.rs`, its values in `dsp/src/settings.rs`. Per source: also the effects strip of the scene. |
 | A new source property (place, automation) | The scene type in `crates/engine`, the mixer core that applies it, the maths in `crates/dsp`. The player passes it through `Player::scene`; its core changes only if the player must decide it. |
 | A new server or library feature | The client (`crates/navidrome` or `crates/audiomuse`, with a fixture), then the `Source` trait and both implementations (`player/src/source.rs`, `player/src/demo/source.rs`), and `Library` if every caller needs it. |
-| A new setting | `crates/player/src/settings.rs` (the YAML file) and a row in `SettingsPage.qml`. |
+| A new setting | `crates/player/src/settings.rs` (the YAML file), what the player does with a change in `runner.rs` (`Runner::settings`) or `core.rs` (`Tuning`), and a row in `SettingsPage.qml`. |
 | A new shader | `crates/ui/qml/shaders/<mode>-<what>.frag`; the build compiles the folder. |
 | A new Kante component | The Kante repo, then `tools/sync-kante.sh`. What only one mode needs stays in `qml/modes`. |
 | A test of playback behaviour | What the player decides: a test of its core (inputs in, effects out). What is heard: an offline engine test (render frames, check samples). The whole path: `crates/player/tests/scenes.rs` on the demo library. |
@@ -93,6 +93,4 @@ changes the engine's render path and the player's runner together.
 - On headphones Steam Audio's decoder runs in the mixer core once per block; that it
   allocates and locks nothing there is shown for the Rust side only, not inside its C
   library (`engine/src/spatial/binaural.rs`).
-- The settings live twice, in the app and in the player; the app pushes volume, sound and
-  mix, not loudness. A new setting needs three places (#1).
 - smartmix and haptik are copies from the kopuz repos; only `kopuz-beat` is shared (#8).
