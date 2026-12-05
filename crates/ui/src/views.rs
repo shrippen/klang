@@ -155,12 +155,12 @@ mod tests {
     fn a_server_mix_reports_its_style_and_tempos() {
         let how = Made::Server {
             style: FadeStyle::EqBlend,
-            tempo_from: Some(90.0),
+            tempo_from: Some(124.3),
             tempo_to: None,
         };
         assert_eq!(
             super::made(&how),
-            json!({"by": "server", "style": "eq_blend", "tempoFrom": 90.0, "tempoTo": null})
+            json!({"by": "server", "style": "eq_blend", "tempoFrom": 124.3, "tempoTo": null})
         );
     }
 

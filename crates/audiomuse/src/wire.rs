@@ -54,9 +54,9 @@ pub struct ServerPlan {
     pub plan: Plan,
     pub style: FadeStyle,
     /// Beats per minute of the outgoing song at the mix, as the server measured.
-    pub tempo_from: Option<f32>,
+    pub tempo_from: Option<f64>,
     /// The same for the incoming song.
-    pub tempo_to: Option<f32>,
+    pub tempo_to: Option<f64>,
 }
 
 /// A song AudioMuse-AI called close, with its distance (smaller is closer).
@@ -214,8 +214,8 @@ struct Incoming {
 
 #[derive(Deserialize, Default)]
 struct Info {
-    tempo_from: Option<f32>,
-    tempo_to: Option<f32>,
+    tempo_from: Option<f64>,
+    tempo_to: Option<f64>,
 }
 
 #[derive(Deserialize)]

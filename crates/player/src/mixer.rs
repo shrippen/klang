@@ -69,8 +69,8 @@ pub enum Made {
     /// AudioMuse-AI's plan: its style and the tempos it measured (beats per minute).
     Server {
         style: FadeStyle,
-        tempo_from: Option<f32>,
-        tempo_to: Option<f32>,
+        tempo_from: Option<f64>,
+        tempo_to: Option<f64>,
     },
     Here,
 }
