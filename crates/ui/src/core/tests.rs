@@ -457,6 +457,37 @@ fn loads_fail_when_the_player_never_opens() {
     );
 }
 
+/// Modes that still read `busy` and `failed` see a load fail when no player comes: `busy`
+/// ends empty, `failed` names the load.
+#[test]
+fn busy_ends_when_the_player_never_opens() {
+    let dir = temp_dir("busy-never");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    core.load_catalog(1);
+    let mut updates = core.poll();
+    let checks = Checks {
+        navidrome: Check::Failed(connect::Problem::Unreachable),
+        audiomuse: Check::Off,
+    };
+    updates.extend(core.checked(checks));
+    core.load_history();
+    let mut later = core.poll();
+    let _ = std::fs::remove_dir_all(dir);
+
+    for (updates, kind) in [(&mut updates, "catalog"), (&mut later, "history")] {
+        let busy = updates.iter().rev().find_map(|u| match u {
+            Update::Busy(what) => Some(what.clone()),
+            _ => None,
+        });
+        let failed = updates.iter().rev().find_map(|u| match u {
+            Update::Failed(what) => Some(what.clone()),
+            _ => None,
+        });
+        assert_eq!(busy.as_deref(), Some(""), "{kind}: busy stays");
+        assert_eq!(failed.as_deref(), Some(kind), "{kind}: not failed");
+    }
+}
+
 #[test]
 fn an_unreadable_settings_file_is_the_reason_loads_fail() {
     let dir = temp_dir("report-unreadable");

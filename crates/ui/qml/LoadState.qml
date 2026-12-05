@@ -51,11 +51,13 @@ ColumnLayout {
     Connections {
         target: load.app
         function onLoaded(id, kind, outcome, why) {
-            if (id !== load.request || outcome === "replaced") {
+            if (id !== load.request) {
                 return
             }
-            load.phase = outcome
-            load.reason = why
+            // Its own load taken over by a newer one of another caller: no data comes for it.
+            var replaced = outcome === "replaced"
+            load.phase = replaced ? "failed" : outcome
+            load.reason = replaced ? Lang.t("Eine neuere Anfrage hat sie ersetzt", "A newer request replaced it") : why
             load.finished(kind, outcome, why)
         }
     }

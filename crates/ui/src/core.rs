@@ -209,7 +209,7 @@ impl Core {
                     why.to_string()
                 }
             };
-            updates.extend(self.book.give_up(&why));
+            updates.extend(self.give_up(&why));
             return updates;
         }
         let mut settings = self.settings.clone();
@@ -239,7 +239,7 @@ impl Core {
                 let why = why.to_string();
                 self.pending
                     .push(Update::Trouble(format!("{NO_PLAYER}: {why}")));
-                let gave_up = self.book.give_up(&format!("{NO_PLAYER}: {why}"));
+                let gave_up = self.give_up(&format!("{NO_PLAYER}: {why}"));
                 self.pending.extend(gave_up);
                 return Err(why);
             }
@@ -368,6 +368,8 @@ impl Core {
         if let Some(why) = self.book.no_player() {
             let failed = Outcome::Failed(why.to_string());
             self.pending.push(Report::update(ticket, failed));
+            self.pending.push(Update::Failed(kind.name().to_string()));
+            self.pending.push(Update::Busy(String::new()));
             return ticket.id;
         }
         for replaced in self.book.wait(ticket, Box::new(load)) {
@@ -376,6 +378,17 @@ impl Core {
         }
         self.run_waiting();
         ticket.id
+    }
+
+    /// No player will open: the waiting loads fail, and `busy` and `failed` say so for the
+    /// modes that still read them.
+    fn give_up(&mut self, why: &str) -> Vec<Update> {
+        let mut updates = self.book.give_up(why);
+        if !updates.is_empty() {
+            updates.push(Update::Failed(self.loading.clone()));
+            updates.push(Update::Busy(String::new()));
+        }
+        updates
     }
 
     /// Starts the waiting loads once a player is open.
