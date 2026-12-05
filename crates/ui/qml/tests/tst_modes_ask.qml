@@ -48,6 +48,28 @@ Item {
             compare(m.page.found.length, 2)
         }
 
+        // The poem turned while a search ran: its answer is for the old poem and must not
+        // play; the search of the new poem follows after the settle delay.
+        function test_answer_to_old_poem_is_not_played() {
+            var m = open("Haiku")
+            m.page.ask()
+            m.page.turn(0, 1)
+            m.app.described = root.songs("h", 2)
+            m.app.end("describe", "ok", "")
+            compare(m.app.count("playList"), 0)
+            compare(m.page.found.length, 0)
+        }
+
+        // The old fault of #41: a load of another mode (an id the page did not ask) is no end
+        // of the page's search. Fixed by the id check in LoadState; kept as a guard.
+        function test_foreign_load_is_not_the_end_of_the_search() {
+            var m = open("Haiku")
+            m.page.ask()
+            m.app.loaded(m.app.lastId + 100, "catalog", "failed", root.why)
+            verify(m.page.awaiting)
+            verify(!m.page.failedAsk)
+        }
+
         function test_answer_is_read_after_ok() {
             var m = open("Haiku")
             m.page.ask()
