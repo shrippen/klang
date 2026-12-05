@@ -1,4 +1,7 @@
+use super::scene::{place, strip};
+use super::settings::apply;
 use super::*;
+use klang_player::{Ending, Place, Position};
 
 #[test]
 fn a_setting_changed_keeps_the_secrets() {
