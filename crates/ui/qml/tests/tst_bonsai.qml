@@ -33,5 +33,19 @@ Item {
             m.page.play(other)
             compare(m.app.count("fadeTo"), 1)
         }
+
+        // The status lags: after a tap on A, a tap on the song the status still names must
+        // fade back to it.
+        function test_tap_other_then_playing_fades_back() {
+            var m = open("Bonsai", { status: JSON.stringify({ song: { id: "c0" } }) })
+            m.app.catalog = root.songs(12)
+            m.app.end("catalog", "ok", "")
+            var own = m.page.nodes.findIndex(function (n) { return n.song.id === "c0" })
+            var other = own === 0 ? 1 : 0
+            m.page.play(other)
+            m.page.play(own)
+            compare(m.app.count("fadeTo"), 2)
+            compare(m.app.calls.filter(function (c) { return c.kind === "fadeTo" })[1].args[0], "c0")
+        }
     }
 }

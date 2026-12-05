@@ -67,6 +67,9 @@ ModePage {
     property var cutIds: []
 
     readonly property string playingId: song ? song.id : ""
+    // The song last asked for: the status lags a tap, so `playingId` alone is stale.
+    property string wanted: playingId
+    onPlayingIdChanged: wanted = playingId
     readonly property var spots: layoutAt(rev, stage.width, stage.height)
 
     function numeric(s) { return typeof s.energy === "number" && typeof s.valence === "number" }
@@ -168,7 +171,8 @@ ModePage {
 
     function play(i) {
         var id = nodes[i].song.id
-        if (id !== playingId) {
+        if (id !== wanted) {
+            wanted = id
             app.fadeTo(id, fadeS)
         }
         recent = [id].concat(recent.filter(function (r) { return r !== id })).slice(0, namedRecent)
