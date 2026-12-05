@@ -72,12 +72,21 @@ fn fake_lines() -> Vec<&'static str> {
     let mut out = Vec::new();
     for line in FAKE.lines() {
         match line.trim() {
-            TEST_ONLY_BEGIN => hidden = true,
-            TEST_ONLY_END => hidden = false,
+            TEST_ONLY_BEGIN => {
+                assert!(!hidden, "a second `{TEST_ONLY_BEGIN}` before its end");
+                hidden = true;
+            }
+            TEST_ONLY_END => {
+                assert!(hidden, "`{TEST_ONLY_END}` without a begin");
+                hidden = false;
+            }
             _ if !hidden => out.push(line),
             _ => {}
         }
     }
+
+    // A lost or mistyped end would hide the rest of the fake from the check.
+    assert!(!hidden, "`{TEST_ONLY_BEGIN}` without an end");
     out
 }
 
@@ -142,6 +151,14 @@ fn differences(what: &str, real: &Shape, fake: &Shape) -> Vec<String> {
 fn modifiers_and_bare_signals_are_read() {
     assert_eq!(bare("  readonly property int x: 1"), "property int x: 1");
     assert_eq!(bare("required default property var y"), "property var y");
+}
+
+/// The check reads the fake's real commands, not only its helpers.
+#[test]
+fn the_fake_shows_its_commands() {
+    let calls = fake_calls("function ");
+    assert!(calls.contains_key("loadShelf"), "{calls:?}");
+    assert!(calls.contains_key("bridgePath"), "{calls:?}");
 }
 
 #[test]
