@@ -344,6 +344,7 @@ fn ready_needs_an_open_player_and_an_answering_navidrome() {
     let dir = temp_dir("ready");
     let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
     core.origin = Origin::Demo;
+    silence(&core);
     let ready = |updates: &[Update]| {
         updates.iter().find_map(|u| match u {
             Update::Ready { ready, .. } => Some(*ready),
@@ -375,6 +376,7 @@ fn a_set_through_the_player_reaches_the_settings_page() {
     let dir = temp_dir("one-cell");
     let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
     core.origin = Origin::Demo;
+    silence(&core);
     core.connect();
     assert!(core.player.is_some(), "the demo player did not open");
 
