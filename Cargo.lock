@@ -1540,6 +1540,7 @@ dependencies = [
  "klang-player",
  "log",
  "serde_json",
+ "serde_norway",
 ]
 
 [[package]]

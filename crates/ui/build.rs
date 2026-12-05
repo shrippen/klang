@@ -1,39 +1,60 @@
 use cxx_qt_build::{CxxQtBuilder, QmlModule};
 
-/// The modes, one page each; their order is the drawer's.
-const MODES: [&str; 31] = [
-    "qml/modes/Wetter.qml",
-    "qml/modes/Garten.qml",
-    "qml/modes/Fenster.qml",
-    "qml/modes/Bohrkern.qml",
-    "qml/modes/Feuer.qml",
-    "qml/modes/Satz.qml",
-    "qml/modes/Puls.qml",
-    "qml/modes/DieEine.qml",
-    "qml/modes/Bruecke.qml",
-    "qml/modes/Klangkarte.qml",
-    "qml/modes/Lauschen.qml",
-    "qml/modes/Treppenhaus.qml",
-    "qml/modes/Flur.qml",
-    "qml/modes/Funkpeilung.qml",
-    "qml/modes/Schaerfe.qml",
-    "qml/modes/Tusche.qml",
-    "qml/modes/Sternbild.qml",
-    "qml/modes/Pendel.qml",
-    "qml/modes/Haut.qml",
-    "qml/modes/Dirigent.qml",
-    "qml/modes/Ouija.qml",
-    "qml/modes/Warp.qml",
-    "qml/modes/Bildhoeren.qml",
-    "qml/modes/Echolot.qml",
-    "qml/modes/Bonsai.qml",
-    "qml/modes/Haiku.qml",
-    "qml/modes/Deck.qml",
-    "qml/modes/Geiger.qml",
-    "qml/modes/Webstuhl.qml",
-    "qml/modes/Atemzug.qml",
-    "qml/modes/Fahrzeit.qml",
-];
+/// The modes: one page each, in the drawer's order. Main.qml, tools/perf.sh and
+/// tools/modes-check.sh read the same file.
+const MODES_FILE: &str = "qml/modes/modes.yaml";
+
+/// Reads `MODES_FILE`. Writes the list for Main.qml as `modes.js` and a qrc for it (at the
+/// module's path, so `import "modes.js"` finds it) into OUT_DIR. Returns the qrc and the page
+/// of each mode (e.g. `qml/modes/Wetter.qml`).
+fn modes() -> (std::path::PathBuf, Vec<String>) {
+    println!("cargo:rerun-if-changed={MODES_FILE}");
+    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("modes");
+    std::fs::create_dir_all(&out).unwrap();
+
+    let text = std::fs::read_to_string(MODES_FILE).expect("modes file reads");
+    let list: serde_json::Value = serde_norway::from_str(&text).expect("modes file is YAML");
+    sed_form(&text, list.as_array().map_or(0, Vec::len));
+    let pages = list
+        .as_array()
+        .expect("modes file is a list")
+        .iter()
+        .map(|mode| {
+            format!(
+                "qml/modes/{}.qml",
+                mode["file"].as_str().expect("mode has file")
+            )
+        })
+        .collect();
+
+    let js = out.join("modes.js");
+    std::fs::write(&js, format!(".pragma library\nvar modes = {list}\n")).unwrap();
+    let qrc = out.join("modes.qrc");
+    let text = format!(
+        "<RCC>\n  <qresource prefix=\"/qt/qml/org/shrippen/klang/qml\">\n    <file alias=\"modes.js\">{}</file>\n  </qresource>\n</RCC>\n",
+        js.display()
+    );
+    std::fs::write(&qrc, text).unwrap();
+    (qrc, pages)
+}
+
+/// The shell tools read the ids with sed, so every mode line must keep the one-line form
+/// `- {id: lowercase, ...}`; a line the tools would skip fails the build instead.
+fn sed_form(text: &str, modes: usize) {
+    let lines: Vec<&str> = text.lines().filter(|l| l.starts_with("- ")).collect();
+    if lines.len() != modes {
+        panic!("{MODES_FILE}: {modes} modes, but {} lines in the form `- {{id: ...}}` at column 0", lines.len());
+    }
+    for line in lines {
+        let id = line
+            .strip_prefix("- {id: ")
+            .and_then(|rest| rest.split(',').next())
+            .unwrap_or("");
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_lowercase()) {
+            panic!("{MODES_FILE}: keep the form `- {{id: lowercase, ...}}`: {line}");
+        }
+    }
+}
 
 /// Compiles every `qml/shaders/*.frag` and `*.vert` with Qt's `qsb` into OUT_DIR and lists
 /// them in a qrc under `qrc:/klang/shaders/<name>.qsb` (e.g. `wind.frag.qsb`).
@@ -88,6 +109,7 @@ const QSB: &str = "/usr/lib/qt6/bin/qsb";
 
 fn main() {
     let shaders = shaders();
+    let (modes_qrc, pages) = modes();
     let shell = [
         "qml/Main.qml",
         "qml/ModePage.qml",
@@ -97,10 +119,12 @@ fn main() {
         "qml/modes/EcholotTimeline.qml",
         "qml/modes/EcholotEmpty.qml",
         "qml/lang.js",
-    ];
+    ]
+    .map(String::from);
     CxxQtBuilder::new_qml_module(
-        QmlModule::new("org.shrippen.klang").qml_files(shell.into_iter().chain(MODES)),
+        QmlModule::new("org.shrippen.klang").qml_files(shell.into_iter().chain(pages)),
     )
+    .qrc(modes_qrc)
     // Kante, copied unchanged by tools/sync-kante.sh, compiled in under qrc:/qt/qml/Kante.
     .qrc("qml/kante.qrc")
     .qrc(shaders)
