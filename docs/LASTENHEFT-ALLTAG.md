@@ -24,7 +24,7 @@ klang am 11.12.2026.
 | 7 | Weiterhören | Mehrere angefangene Alben und Radios, jedes merkt sich seine Stelle. |
 | 8 | Tagesband | Warteschlange als Zeitachse mit Uhrzeiten; das Ende lässt sich verschieben. |
 | 10 | Plasma-Widget | Symbol in der Kontrollleiste mit Steuerung zum Ausklappen. |
-| 11 | Drehbühne | Der laufende Song geht in einen Modus mit, die Warteschlange wartet. |
+| 11 | Drehbühne | Der laufende Song geht in einen Modus mit; für die Warteschlange gilt die Entscheidung unten. |
 | 13 | Beiheft | Mitwirkende und Jahrzehnte als Verweise zu weiteren Platten. |
 
 ### Vielleicht
@@ -38,7 +38,7 @@ klang am 11.12.2026.
 ## Muss
 
 - Weiter und Zurück (teilweise vorhanden)
-- Warteschlange ansehen und ändern
+- Warteschlange ansehen und ändern (teilweise vorhanden)
 - Warteschlange beim Neustart behalten
 - Lückenlose Wiedergabe (vorhanden)
 - Alben nie überblenden
@@ -47,7 +47,7 @@ klang am 11.12.2026.
 - Cover
 - Alben nach Neu, Oft, Zuletzt (teilweise vorhanden)
 - Radio ab einem Song (vorhanden)
-- Musik läuft nach der Liste weiter (vorhanden)
+- Musik läuft nach der Liste weiter, außer im Plattenregal (4) (vorhanden)
 - Ähnlichkeit nach Klang statt Tags (vorhanden)
 - Favorit setzen
 - Gehörtes an den Server melden (vorhanden)
@@ -55,11 +55,11 @@ klang am 11.12.2026.
 - Farben aus dem Cover
 - Songtexte, mitlaufend
 - Medientasten und Plasma-Steuerung (MPRIS)
-- Gehörtes lokal behalten (vorhanden)
+- Gehörtes lokal behalten (teilweise vorhanden)
 - Spielen, während noch geladen wird
 - Navidrome und OpenSubsonic (vorhanden)
 - Experimentelle Modi (vorhanden)
-- Laufenden Song in einen Modus mitnehmen
+- Laufenden Song in einen Modus mitnehmen (teilweise vorhanden)
 - Zurück zur wartenden Warteschlange
 - Weiterlaufen ohne Fenster
 - Mitwirkende, alles verlinkt
@@ -140,13 +140,14 @@ klang am 11.12.2026.
 - „Weiterlaufen ohne Fenster“ ist Muss, das Plasma-Widget (10) braucht es.
 - „Mitwirkende, alles verlinkt“ ist Muss, es ist der Kern des Beihefts (13).
 - **Warteschlange beim Moduswechsel:**
-  - Jeder Modus hält die Warteschlange, wenn es möglich ist.
-  - Verträgt sich das Konzept eines Modus nicht mit ihr, behält er nur den laufenden Song.
+  - Jeder Modus hält die Warteschlange, wenn es möglich ist: Sie spielt dort weiter.
+  - Verträgt sich das Konzept eines Modus nicht mit ihr, behält er nur den laufenden Song;
+    die Warteschlange wartet.
   - Beim Wechsel zu einem Modus, der die Warteschlange hält, wird zu ihr zurückgeblendet.
 - **Gestaltung:** Kante-Grundsatz „Cyberpunk 2077, aber warm“: harte Kanten und Science-Fiction,
   dabei menschlich, warm und nahbar.
 
 ## Offen
 
-- Hauptfenster und Aufteilung: Der Eigentümer wählt aus fünf Richtungen, die als bedienbare
-  Entwürfe entstehen.
+- Hauptfenster und Aufteilung: Der Eigentümer wählt aus fünf bedienbaren Richtungen (Band,
+  Block, Theke, Linie, Scanner).
