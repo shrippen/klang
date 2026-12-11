@@ -1,0 +1,152 @@
+# Lastenheft: klang im Alltag
+
+Vom Eigentümer ausgewählt am 11.12.2026. Die Umsetzung kommt später; hier steht nur, was
+gewünscht ist, nicht wann und wie.
+
+**Ziel:** ein kleiner Player für den Alltag, eher minimalistisch, der zugleich Spielwiese für
+die experimentellen Modi bleibt.
+
+Bedienbare Entwürfe und der Vergleich mit Feishin, Kopuz, Plexamp und Roon:
+<https://claude.ai/artifact/VJDMRsDsi1gUqe31gy3cKC> (privat). „Vorhanden“ meint den Stand von
+klang am 11.12.2026.
+
+## Entwürfe
+
+### Nehmen
+
+| Nr. | Entwurf | Idee |
+|---|---|---|
+| 2 | Karte | Schmales Fenster: Cover, Song, darunter die Warteschlange, dahinter ein Start mit vier Wegen. |
+| 3 | Suchzeile | Ein Feld für Songs, Alben, Künstler und Modi; Befehle mit `>`. |
+| 4 | Plattenregal | Alben als Buchrücken; eines ziehen spielt es ganz, lückenlos, danach Stille. |
+| 5 | Drei Platten | Drei vorgeschlagene Alben mit Begründung: oft gehört, lange her, kaum bekannt. |
+| 6 | Sender | Drehregler über feste Ausschnitte der Bibliothek, läuft endlos. |
+| 7 | Weiterhören | Mehrere angefangene Alben und Radios, jedes merkt sich seine Stelle. |
+| 8 | Tagesband | Warteschlange als Zeitachse mit Uhrzeiten; das Ende lässt sich verschieben. |
+| 10 | Plasma-Widget | Symbol in der Kontrollleiste mit Steuerung zum Ausklappen. |
+| 11 | Drehbühne | Der laufende Song geht in einen Modus mit, die Warteschlange wartet. |
+| 13 | Beiheft | Mitwirkende und Jahrzehnte als Verweise zu weiteren Platten. |
+
+### Vielleicht
+
+- 12 Programmzettel: das Album als reine Schrift, ohne Cover.
+
+### Weglassen
+
+- 1 Leiste, 9 Drei Spalten, 14 Fokus
+
+## Muss
+
+- Weiter und Zurück (teilweise vorhanden)
+- Warteschlange ansehen und ändern
+- Warteschlange beim Neustart behalten
+- Lückenlose Wiedergabe (vorhanden)
+- Alben nie überblenden
+- Lautheit angleichen (ReplayGain) (vorhanden)
+- Suche nach Songs, Alben, Künstlern (teilweise vorhanden)
+- Cover
+- Alben nach Neu, Oft, Zuletzt (teilweise vorhanden)
+- Radio ab einem Song (vorhanden)
+- Musik läuft nach der Liste weiter (vorhanden)
+- Ähnlichkeit nach Klang statt Tags (vorhanden)
+- Favorit setzen
+- Gehörtes an den Server melden (vorhanden)
+- Sterne vergeben
+- Farben aus dem Cover
+- Songtexte, mitlaufend
+- Medientasten und Plasma-Steuerung (MPRIS)
+- Gehörtes lokal behalten (vorhanden)
+- Spielen, während noch geladen wird
+- Navidrome und OpenSubsonic (vorhanden)
+- Experimentelle Modi (vorhanden)
+- Laufenden Song in einen Modus mitnehmen
+- Zurück zur wartenden Warteschlange
+- Weiterlaufen ohne Fenster
+- Mitwirkende, alles verlinkt
+
+## Soll
+
+- „Als Nächstes“ getrennt vom Rest
+- Ersetzen rückgängig machen
+- Mischen und Wiederholen (teilweise vorhanden)
+- Schlafzeit, auch bis Songende (teilweise vorhanden)
+- Warteschlange mit dem Server abgleichen
+- Ausgabegerät wählen (teilweise vorhanden)
+- Überblenden (vorhanden)
+- Taktgenaue Übergänge (vorhanden)
+- Equalizer (teilweise vorhanden)
+- Exklusivmodus
+- Transkodieren, Bitrate wählen
+- Signalweg anzeigen
+- Befehlspalette
+- Kleine Startseite
+- Künstlerseite
+- Lange nicht gehört (teilweise vorhanden)
+- Filtern und mehrstufig sortieren
+- Radio ab Album oder Künstler
+- Radio nach Stimmung oder Jahrzehnt (teilweise vorhanden)
+- Playlists abspielen
+- Hörstatistik (teilweise vorhanden)
+- Intelligente Playlists
+- Wellenform als Suchleiste
+- Wort für Wort, Übersetzung, Umschrift
+- Visualisierungen (vorhanden)
+- Kleines Fenster
+- Tastenkürzel im Fenster
+
+## Kann
+
+- Verlauf in der Warteschlange (teilweise vorhanden)
+- Warteschlange als Playlist sichern
+- Tempo ändern (teilweise vorhanden)
+- Kompressor für leises Hören (vorhanden)
+- Kopfhörer: Crossfeed und räumlich (vorhanden)
+- Hochmischen auf 2.1 bis 7.1 (vorhanden)
+- Genres
+- Filter merken und wieder abrufen
+- Merkliste „später hören“
+- Klangpfad zwischen zwei Songs (vorhanden)
+- Mix aus mehreren Songs oder Künstlern
+- DJ, der Passendes einstreut
+- Suche mit einem Satz (vorhanden)
+- Song in Playlist legen
+- Playlists verwalten
+- Eigene Farbthemen (teilweise vorhanden)
+- Meldung bei neuem Song
+- Fernsteuerung
+- DLNA und Sonos
+- Gemeinsam hören
+- Alben gezielt offline nehmen
+- Offline-Modus
+- Internetradio
+- Klänge an Orten im Raum (vorhanden)
+- Haptik (vorhanden)
+
+## Nein
+
+- Ordneransicht
+- Tags und Cover bearbeiten
+- Freigabelinks
+- CDs einlesen, YouTube laden
+- Globale Tastenkürzel
+- Discord-Status
+- Mehrere Server
+- Jellyfin
+- Lokale Ordner, Netzlaufwerke
+- Streamingdienste
+
+## Entscheidungen des Eigentümers (11.12.2026)
+
+- „Weiterlaufen ohne Fenster“ ist Muss, das Plasma-Widget (10) braucht es.
+- „Mitwirkende, alles verlinkt“ ist Muss, es ist der Kern des Beihefts (13).
+- **Warteschlange beim Moduswechsel:**
+  - Jeder Modus hält die Warteschlange, wenn es möglich ist.
+  - Verträgt sich das Konzept eines Modus nicht mit ihr, behält er nur den laufenden Song.
+  - Beim Wechsel zu einem Modus, der die Warteschlange hält, wird zu ihr zurückgeblendet.
+- **Gestaltung:** Kante-Grundsatz „Cyberpunk 2077, aber warm“: harte Kanten und Science-Fiction,
+  dabei menschlich, warm und nahbar.
+
+## Offen
+
+- Hauptfenster und Aufteilung: Der Eigentümer wählt aus fünf Richtungen, die als bedienbare
+  Entwürfe entstehen.
