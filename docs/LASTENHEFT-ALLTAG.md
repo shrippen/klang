@@ -16,7 +16,7 @@ klang am 11.12.2026.
 
 | Nr. | Entwurf | Idee |
 |---|---|---|
-| 2 | Karte | Schmales Fenster: Cover, Song, darunter die Warteschlange, dahinter ein Start mit vier Wegen. |
+| 2 | Karte | Schmales Fenster: Cover, Song, die Warteschlange dahinter; Aufteilung siehe Hauptfenster unten. |
 | 3 | Suchzeile | Ein Feld für Songs, Alben, Künstler und Modi; Befehle mit `>`. |
 | 4 | Plattenregal | Alben als Buchrücken; eines ziehen spielt es ganz, lückenlos, danach Stille. |
 | 5 | Drei Platten | Drei vorgeschlagene Alben mit Begründung: oft gehört, lange her, kaum bekannt. |
@@ -143,16 +143,24 @@ klang am 11.12.2026.
   - Jeder Modus hält die Warteschlange, wenn es möglich ist: Sie spielt dort weiter.
   - Verträgt sich das Konzept eines Modus nicht mit ihr, behält er nur den laufenden Song;
     die Warteschlange wartet.
-  - Beim Wechsel zu einem Modus, der die Warteschlange hält, wird zu ihr zurückgeblendet.
+  - Beim Wechsel ins Hauptfenster oder zu einem Modus, der die Warteschlange hält, wird zu ihr
+    zurückgeblendet.
 - **Gestaltung:** Kante-Grundsatz „Cyberpunk 2077, aber warm“: harte Kanten und Science-Fiction,
   dabei menschlich, warm und nahbar.
 - **Hauptfenster:** ein normaler Player, angelehnt an die untersuchten (Feishin, Kopuz, Plexamp,
   Roon), als ein Fenster mit zwei Breiten
   (Entwurf: <https://claude.ai/artifact/9u1doftHrreqhfd9DuMDAu>, privat):
-  - Schmal ist es die Karte: großes Cover, Steuerung, Reiter; die Farben kommen aus dem Cover.
+  - Schmal ist es die Karte: großes Cover, Steuerung und die Reiter Jetzt, Liste, Suchen,
+    Alben und Modi; die Farben kommen aus dem Cover.
   - Breiter gezogen öffnet sich rechts ein zweiter Bereich, die Karte bleibt links stehen.
-  - Der zweite Bereich ist aufgeteilt wie die Palette: Suchfeld oben, darunter die Bibliothek
-    und ein Start mit Weiterhören und Vorschlägen.
-- **Neue Modi** aus den fünf Richtungen (<https://claude.ai/artifact/3yMsb4whKF7kygGo5xd1ic>,
-  privat): Block (Alben als Wohnhaus), Theke (Gespräch), Linie (Warteschlange als Bahnstrecke).
-  Band und Scanner fallen weg.
+  - Der zweite Bereich hat oben das Suchfeld, darunter die Bibliothek, die Modi und einen Start
+    mit Weiterhören (7) und Vorschlägen (5).
+- **Neue Modi:** Block (Alben als Wohnhaus), Theke (Gespräch) und Linie (Warteschlange als
+  Bahnstrecke). Sie stammen aus fünf ersten Entwürfen für das Hauptfenster
+  (<https://claude.ai/artifact/3yMsb4whKF7kygGo5xd1ic>, privat); die beiden anderen, Band
+  (Kassette) und Scanner, fallen weg.
+
+## Offen
+
+- Ersetzt die Linie das Tagesband (8) und der Block das Plattenregal (4), oder wird beides gebaut?
+- Wie kommt man im schmalen Fenster zu Weiterhören (7) und Vorschlägen (5)?
