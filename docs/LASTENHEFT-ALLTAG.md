@@ -150,17 +150,58 @@ klang am 11.12.2026.
 - **Hauptfenster:** ein normaler Player, angelehnt an die untersuchten (Feishin, Kopuz, Plexamp,
   Roon), als ein Fenster mit zwei Breiten
   (Entwurf: <https://claude.ai/artifact/9u1doftHrreqhfd9DuMDAu>, privat):
-  - Schmal ist es die Karte: großes Cover, Steuerung und die Reiter Jetzt, Liste, Suchen,
-    Alben und Modi; die Farben kommen aus dem Cover.
+  - Schmal ist es die Karte mit den Reitern Jetzt, Suchen, Alben und Modi; die Farben kommen
+    aus dem Cover. „Jetzt“ lässt sich scrollen: oben Cover und Steuerung, darunter die
+    Warteschlange.
+  - „Suchen“ zeigt ohne Eingabe, was breit der Start zeigt, darunter Weiterhören (7) und
+    Vorschläge (5).
   - Breiter gezogen öffnet sich rechts ein zweiter Bereich, die Karte bleibt links stehen.
   - Der zweite Bereich hat oben das Suchfeld, darunter die Bibliothek, die Modi und einen Start
     mit Weiterhören (7) und Vorschlägen (5).
+  - Das Beiheft (13) gibt es nur breit.
+- **Cover und Anzeigen:**
+  - Ein Klick auf das Cover schaltet zwischen Cover, Songtext und Anzeige um.
+  - Die Wellenform lässt sich gegen andere Anzeigen tauschen, nach dem Vorbild von MiniMeters:
+    Spektrum, Spektrogramm, Lautheit, Stereofeld, Oszilloskop, VU.
+- **Inhalte des Servers:** klang verarbeitet und zeigt, was Navidrome über OpenSubsonic liefert;
+  Einzelheiten im nächsten Abschnitt. Die Rangfolge oben (Muss, Soll, Kann) bleibt.
 - **Neue Modi:** Block (Alben als Wohnhaus), Theke (Gespräch) und Linie (Warteschlange als
   Bahnstrecke). Sie stammen aus fünf ersten Entwürfen für das Hauptfenster
   (<https://claude.ai/artifact/3yMsb4whKF7kygGo5xd1ic>, privat); die beiden anderen, Band
   (Kassette) und Scanner, fallen weg.
 
+## Inhalte von Navidrome und OpenSubsonic
+
+Abgeglichen am 11.12.2026 mit der OpenSubsonic-Beschreibung und dem Quelltext von Navidrome
+(Stand 10.12.2026). Was ein Server nicht liefert oder in den Tags fehlt, lässt klang weg.
+
+| Inhalt | Liefert | klang heute | Wo zu sehen |
+|---|---|---|---|
+| Song | Titel, Album, Nummer, Jahr, Dauer, Tempo, wie oft und wann gehört | liest es | überall |
+| Mehrere Künstler | Künstler und Albumkünstler einzeln, mit Id | nur ein Name als Text | jeder Name ein Verweis |
+| Mitwirkende | Rolle, Instrument, Person | fehlt | Beiheft, Albumseite, Personenseite |
+| Klassik | Werk, Satz, Komponist | fehlt | Albumseite, Beiheft |
+| Genres, Stimmungen | jeweils mehrere | nur ein Genre | Genres, Albumseite, Filter |
+| Album | Ausgabe, Art (Album, EP, Sammlung), Label, Erstausgabe, Titel der CDs | fehlt | Albumseite, Filter |
+| Cover | Album, CD, Künstler, Playlist, Sender | fehlt | überall |
+| Songtext | Zeile für Zeile, teils Wort für Wort, Übersetzung, Umschrift, mehrere Stimmen | fehlt | Klick auf das Cover |
+| Sterne und Favorit | Song, Album, Künstler | liest nur Favoriten (Song, Album) | Jetzt, Album, Künstler |
+| Datei | Format, Bitrate, Abtastrate, Bittiefe, Kanäle | nur die Dateiendung | Beiheft (Klangweg) |
+| Lautheit | Song und Album, dazu Grundwert und Ersatzwert | ohne Grund- und Ersatzwert | Beiheft (Klangweg) |
+| Künstler | Biografie, Bild, ähnliche Künstler, beliebte Songs, Rollen | fehlt | Künstlerseite |
+| Albumtext | Beschreibung | fehlt | Albumseite |
+| Playlists | auch intelligente, Besitzer, Beschreibung, schreibgeschützt | fehlt | Playlists |
+| Warteschlange | gespeichert mit Stelle | fehlt | Abgleich mit dem Server |
+| Lesezeichen | Stelle in einem Song | fehlt | Weiterhören |
+| Internetradio | Name, Adresse, Webseite, Cover | fehlt | Sender |
+| Kennzeichen | anstößige Texte, Kommentar, Sortiername, ISRC, MusicBrainz | fehlt | Sortierung, Beiheft |
+| Klangähnlichkeit | nur mit Erweiterung auf dem Server | über AudioMuse-AI | Beiheft, Radio |
+| Transkodieren | Entscheidung des Servers, Start mitten im Song | nur der Umweg über `stream` | Einstellungen |
+| Abspielmeldung | Stand der Wiedergabe, nicht nur „gehört“ | nur „läuft“ und „gehört“ | unsichtbar |
+
+Bewusst nicht: Ordner und Freigabelinks (siehe „Nein“), Verwaltung des Servers (Benutzer, Scan),
+Jukebox. Podcasts, Chat und Videos bietet Navidrome nicht an.
+
 ## Offen
 
 - Ersetzt die Linie das Tagesband (8) und der Block das Plattenregal (4), oder wird beides gebaut?
-- Wie kommt man im schmalen Fenster zu Weiterhören (7) und Vorschlägen (5)?
