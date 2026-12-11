@@ -18,11 +18,9 @@ klang am 11.12.2026.
 |---|---|---|
 | 2 | Karte | Schmales Fenster: Cover, Song, die Warteschlange dahinter; Aufteilung siehe Hauptfenster unten. |
 | 3 | Suchzeile | Ein Feld für Songs, Alben, Künstler und Modi; Befehle mit `>`. |
-| 4 | Plattenregal | Alben als Buchrücken; eines ziehen spielt es ganz, lückenlos, danach Stille. |
 | 5 | Drei Platten | Drei vorgeschlagene Alben mit Begründung: oft gehört, lange her, kaum bekannt. |
 | 6 | Sender | Drehregler über feste Ausschnitte der Bibliothek, läuft endlos. |
 | 7 | Weiterhören | Mehrere angefangene Alben und Radios, jedes merkt sich seine Stelle. |
-| 8 | Tagesband | Warteschlange als Zeitachse mit Uhrzeiten; das Ende lässt sich verschieben. |
 | 10 | Plasma-Widget | Symbol in der Kontrollleiste mit Steuerung zum Ausklappen. |
 | 11 | Drehbühne | Der laufende Song geht in einen Modus mit; für die Warteschlange gilt die Entscheidung unten. |
 | 13 | Beiheft | Mitwirkende und Jahrzehnte als Verweise zu weiteren Platten. |
@@ -34,6 +32,7 @@ klang am 11.12.2026.
 ### Weglassen
 
 - 1 Leiste, 9 Drei Spalten, 14 Fokus
+- 4 Plattenregal (an seine Stelle tritt der Modus Block), 8 Tagesband (der Modus Linie)
 
 ## Muss
 
@@ -47,7 +46,7 @@ klang am 11.12.2026.
 - Cover
 - Alben nach Neu, Oft, Zuletzt (teilweise vorhanden)
 - Radio ab einem Song (vorhanden)
-- Musik läuft nach der Liste weiter, außer im Plattenregal (4) (vorhanden)
+- Musik läuft nach der Liste weiter, außer im Modus Block (vorhanden)
 - Ähnlichkeit nach Klang statt Tags (vorhanden)
 - Favorit setzen
 - Gehörtes an den Server melden (vorhanden)
@@ -122,6 +121,11 @@ klang am 11.12.2026.
 - Klänge an Orten im Raum (vorhanden)
 - Haptik (vorhanden)
 
+### Kann, für Version 2
+
+- Android-App
+- Android Auto: Bibliothek, Warteschlange und Steuerung in der Oberfläche des Autos, ohne Modi
+
 ## Nein
 
 - Ordneransicht
@@ -162,11 +166,14 @@ klang am 11.12.2026.
 - **Cover und Anzeigen:**
   - Ein Klick auf das Cover schaltet zwischen Cover, Songtext und Anzeige um.
   - Die Wellenform lässt sich gegen andere Anzeigen tauschen, nach dem Vorbild von MiniMeters:
-    Spektrum, Spektrogramm, Lautheit, Stereofeld, Oszilloskop, VU.
+    Spektrum, Spektrogramm, Lautheit, Oszilloskop, VU.
+  - Im Cover gibt es dieselben Anzeigen, dazu das Stereofeld und die Visualizer unten.
+  - Ein Klick auf den Namen der Anzeige öffnet alle zur Wahl, als laufende Vorschau.
 - **Inhalte des Servers:** klang verarbeitet und zeigt, was Navidrome über OpenSubsonic liefert;
   Einzelheiten im nächsten Abschnitt. Die Rangfolge oben (Muss, Soll, Kann) bleibt.
-- **Neue Modi:** Block (Alben als Wohnhaus), Theke (Gespräch) und Linie (Warteschlange als
-  Bahnstrecke). Sie stammen aus fünf ersten Entwürfen für das Hauptfenster
+- **Neue Modi:** Block (Alben als Wohnhaus; ein Album läuft ganz und lückenlos, danach Stille),
+  Theke (Gespräch) und Linie (Warteschlange als Bahnstrecke mit Uhrzeiten; das Ende lässt sich
+  verschieben). Sie stammen aus fünf ersten Entwürfen für das Hauptfenster
   (<https://claude.ai/artifact/3yMsb4whKF7kygGo5xd1ic>, privat); die beiden anderen, Band
   (Kassette) und Scanner, fallen weg.
 
@@ -202,6 +209,22 @@ Abgeglichen am 11.12.2026 mit der OpenSubsonic-Beschreibung und dem Quelltext vo
 Bewusst nicht: Ordner und Freigabelinks (siehe „Nein“), Verwaltung des Servers (Benutzer, Scan),
 Jukebox. Podcasts, Chat und Videos bietet Navidrome nicht an.
 
-## Offen
+## Visualizer
 
-- Ersetzt die Linie das Tagesband (8) und der Block das Plattenregal (4), oder wird beides gebaut?
+- **Milkdrop** ist gesetzt, über projectM (LGPL 2.1, liest die vorhandenen Milkdrop-Presets).
+- **Eigene**, im Entwurf zu sehen: Nachtstadt (Häuser als Tonhöhen, die Bahn fährt im Takt),
+  Taktuhr (alle Takte des Songs als Ring), Gebirge (Spektren hintereinander), Prisma
+  (Rahmen drehen sich mit jedem Takt). Weitere sind willkommen.
+- Jeder Visualizer bekommt neben dem Ton, was über den Song bekannt ist:
+
+| Angabe | Quelle | klang heute |
+|---|---|---|
+| Tempo, Tonart, Energie, Stimmungen, Genres | AudioMuse-AI (`/external/get_score`) | liest es |
+| Refrain oder Höhepunkt | AudioMuse-AI (`/api/demo`), nur mit neuronalem Fingerabdruck | fehlt |
+| Taktraster des ganzen Songs | siehe unten | nur die letzten und ersten 60 Sekunden, für Übergänge |
+
+- AudioMuse-AI (Stand 09.12.2026) berechnet das Taktraster nur mit `SMART_FADE_ADVANCED` und
+  gibt es nicht über seine Schnittstelle heraus. Bis sich das ändert, rechnet klang selbst: mit
+  der Analyse, die es für Übergänge schon hat, über den ganzen Song.
+- Milkdrop-Presets kennen nur den Ton. Was klang über den Song weiß, steuert dort, welches
+  Preset läuft und wann es wechselt: auf einen Taktanfang, zum Refrain, passend zur Stimmung.
