@@ -16,7 +16,7 @@ klang am 11.12.2026.
 
 | Nr. | Entwurf | Idee |
 |---|---|---|
-| 2 | Karte | Schmales Fenster: Cover, Song, die Warteschlange dahinter; Aufteilung siehe Hauptfenster unten. |
+| 2 | Karte | Schmales Fenster: Cover, Song, die Warteschlange darunter; Aufteilung siehe Hauptfenster unten. |
 | 3 | Suchzeile | Ein Feld für Songs, Alben, Künstler und Modi; Befehle mit `>`. |
 | 5 | Drei Platten | Drei vorgeschlagene Alben mit Begründung: oft gehört, lange her, kaum bekannt. |
 | 6 | Sender | Drehregler über feste Ausschnitte der Bibliothek, läuft endlos. |
@@ -62,6 +62,7 @@ klang am 11.12.2026.
 - Zurück zur wartenden Warteschlange
 - Weiterlaufen ohne Fenster
 - Mitwirkende, alles verlinkt
+- Milkdrop im Cover
 
 ## Soll
 
@@ -89,7 +90,9 @@ klang am 11.12.2026.
 - Intelligente Playlists
 - Wellenform als Suchleiste
 - Wort für Wort, Übersetzung, Umschrift
-- Visualisierungen (vorhanden)
+- Visualisierungen als Modi (vorhanden)
+- Eigene Visualizer im Cover
+- Wellenform gegen andere Anzeigen tauschen
 - Kleines Fenster
 - Tastenkürzel im Fenster
 
@@ -166,7 +169,8 @@ klang am 11.12.2026.
 - **Cover und Anzeigen:**
   - Ein Klick auf das Cover schaltet zwischen Cover, Songtext und Anzeige um.
   - Die Wellenform lässt sich gegen andere Anzeigen tauschen, nach dem Vorbild von MiniMeters:
-    Spektrum, Spektrogramm, Lautheit, Oszilloskop, VU.
+    Spektrum, Spektrogramm, Lautheit, Oszilloskop, VU. Unter diesen bleibt eine schmale Leiste
+    zum Springen im Song.
   - Im Cover gibt es dieselben Anzeigen, dazu das Stereofeld und die Visualizer unten.
   - Ein Klick auf den Namen der Anzeige öffnet alle zur Wahl, als laufende Vorschau.
 - **Inhalte des Servers:** klang verarbeitet und zeigt, was Navidrome über OpenSubsonic liefert;
@@ -194,16 +198,16 @@ Abgeglichen am 11.12.2026 mit der OpenSubsonic-Beschreibung und dem Quelltext vo
 | Songtext | Zeile für Zeile, teils Wort für Wort, Übersetzung, Umschrift, mehrere Stimmen | fehlt | Klick auf das Cover |
 | Sterne und Favorit | Song, Album, Künstler | liest nur Favoriten (Song, Album) | Jetzt, Album, Künstler |
 | Datei | Format, Bitrate, Abtastrate, Bittiefe, Kanäle | nur die Dateiendung | Beiheft (Klangweg) |
-| Lautheit | Song und Album, dazu Grundwert und Ersatzwert | ohne Grund- und Ersatzwert | Beiheft (Klangweg) |
+| Lautheit | Wert und Spitze für Song und Album | liest es | Beiheft (Klangweg) |
 | Künstler | Biografie, Bild, ähnliche Künstler, beliebte Songs, Rollen | fehlt | Künstlerseite |
 | Albumtext | Beschreibung | fehlt | Albumseite |
 | Playlists | auch intelligente, Besitzer, Beschreibung, schreibgeschützt | fehlt | Playlists |
 | Warteschlange | gespeichert mit Stelle | fehlt | Abgleich mit dem Server |
 | Lesezeichen | Stelle in einem Song | fehlt | Weiterhören |
-| Internetradio | Name, Adresse, Webseite, Cover | fehlt | Sender |
+| Internetradio | Name, Adresse, Webseite, Cover | fehlt | unter den Sendern (6), als eigene Gruppe |
 | Kennzeichen | anstößige Texte, Kommentar, Sortiername, ISRC, MusicBrainz | fehlt | Sortierung, Beiheft |
 | Klangähnlichkeit | nur mit Erweiterung auf dem Server | über AudioMuse-AI | Beiheft, Radio |
-| Transkodieren | Entscheidung des Servers, Start mitten im Song | nur der Umweg über `stream` | Einstellungen |
+| Transkodieren | Entscheidung des Servers, Start mitten im Song | fehlt, lädt immer das Original | Einstellungen |
 | Abspielmeldung | Stand der Wiedergabe, nicht nur „gehört“ | nur „läuft“ und „gehört“ | unsichtbar |
 
 Bewusst nicht: Ordner und Freigabelinks (siehe „Nein“), Verwaltung des Servers (Benutzer, Scan),
@@ -211,7 +215,7 @@ Jukebox. Podcasts, Chat und Videos bietet Navidrome nicht an.
 
 ## Visualizer
 
-- **Milkdrop** ist gesetzt, über projectM (LGPL 2.1, liest die vorhandenen Milkdrop-Presets).
+- **Milkdrop** (Muss) kommt über projectM (LGPL 2.1, liest die vorhandenen Milkdrop-Presets).
 - **Eigene**, im Entwurf zu sehen: Nachtstadt (Häuser als Tonhöhen, die Bahn fährt im Takt),
   Taktuhr (alle Takte des Songs als Ring), Gebirge (Spektren hintereinander), Prisma
   (Rahmen drehen sich mit jedem Takt). Weitere sind willkommen.
@@ -220,11 +224,14 @@ Jukebox. Podcasts, Chat und Videos bietet Navidrome nicht an.
 | Angabe | Quelle | klang heute |
 |---|---|---|
 | Tempo, Tonart, Energie, Stimmungen, Genres | AudioMuse-AI (`/external/get_score`) | liest es |
-| Refrain oder Höhepunkt | AudioMuse-AI (`/api/demo`), nur mit neuronalem Fingerabdruck | fehlt |
+| Ein Ausschnitt um Refrain oder Höhepunkt, geschätzt | AudioMuse-AI (`/api/demo`), nur mit neuronalem Fingerabdruck | fehlt |
 | Taktraster des ganzen Songs | siehe unten | nur die letzten und ersten 60 Sekunden, für Übergänge |
 
 - AudioMuse-AI (Stand 09.12.2026) berechnet das Taktraster nur mit `SMART_FADE_ADVANCED` und
   gibt es nicht über seine Schnittstelle heraus. Bis sich das ändert, rechnet klang selbst: mit
   der Analyse, die es für Übergänge schon hat, über den ganzen Song.
+- Die Analyse kennt nur den 4/4-Takt und verwirft unsichere Raster. Ohne Raster folgen die
+  Visualizer allein dem Ton; die Taktuhr zeigt dann die Zeit statt der Takte.
 - Milkdrop-Presets kennen nur den Ton. Was klang über den Song weiß, steuert dort, welches
-  Preset läuft und wann es wechselt: auf einen Taktanfang, zum Refrain, passend zur Stimmung.
+  Preset läuft und wann es wechselt: auf einen Taktanfang, zum geschätzten Ausschnitt, passend
+  zur Stimmung.
