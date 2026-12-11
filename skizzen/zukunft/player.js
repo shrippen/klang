@@ -63,10 +63,6 @@ const P = (() => {
       mid:Math.min(1,c.mid*(.45+.4*Math.abs(Math.sin(b*2.1)*Math.cos(b*.7)))*db(q.mid)),
       high:Math.min(1,Math.exp(-4*fr(b*2))*c.high*top*db(q.high*.7))};
   }
-  function spec(n){
-    const l = lv(), b = s.pos*s.song.bpm/60;
-    return Array.from({length:n},(_,i)=>{ const f=i/(n-1), w=f<.33?K.lerp(l.low,l.mid,f*3):K.lerp(l.mid,l.high,(f-.33)*1.5); return K.clamp(w*(.55+.45*Math.sin(i*1.7+Math.floor(b*4)*2.3))); });
-  }
   /* Hüllkurve eines Bandes über das ganze Lied, n Werte */
   function wave(song,band,n){
     const r = K.rnd(song.i*97+band.length*31);
@@ -124,7 +120,7 @@ const P = (() => {
   }
 
   play(K.byId('t09'),START_AT);
-  return {s,on,play,setNext,radio,toggle,seek,back,setStrip,tick,lv,spec,wave,SEC,secAt,art,mosaic,delaunay,heard,skip:()=>play(s.next)};
+  return {s,on,play,setNext,radio,toggle,seek,back,setStrip,tick,lv,wave,SEC,secAt,art,mosaic,delaunay,heard,skip:()=>play(s.next)};
 })();
 const $ = q => document.querySelector(q);
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -34,19 +34,12 @@ const K = (() => {
   const d2 = (a,b) => ((a.v-b.v)**2 + (a.e-b.e)**2 + ((a.bpm-b.bpm)/80)**2);
 
   /* ---- klang-Aufrufe als Nachbau ---- */
-  function nearest(v,e,skip=[]){ return T.filter(t=>!skip.includes(t.id)).sort((a,b)=>((a.v-v)**2+(a.e-e)**2)-((b.v-v)**2+(b.e-e)**2))[0]; }
   function similar(id,n=4,skip=[]){ const s=byId(id); return T.filter(t=>t.id!==id&&!skip.includes(t.id)).sort((a,b)=>d2(a,s)-d2(b,s)).slice(0,n); }
   function describe(text,n=5){
     const w = text.toLowerCase().split(/[^a-zäöüß]+/).filter(Boolean);
     return T.map(t=>({t,s:w.reduce((s,x)=>s+(t.tags.some(g=>g.startsWith(x.slice(0,5)))?1:0)+(t.t.toLowerCase().includes(x)&&x.length>3?1:0),0)+ (1-t.i/100)*.01}))
       .sort((a,b)=>b.s-a.s).slice(0,n).map(x=>x.t);
   }
-  function path(a,b,steps=4){
-    const A=byId(a),B=byId(b),out=[A],used=[a,b];
-    for(let k=1;k<=steps;k++){ const f=k/(steps+1); const p=nearest(A.v+(B.v-A.v)*f,A.e+(B.e-A.e)*f,used); used.push(p.id); out.push(p); }
-    out.push(B); return out;
-  }
-  const byTempo = (bpm,skip=[]) => T.filter(t=>!skip.includes(t.id)).sort((a,b)=>Math.abs(a.bpm-bpm)-Math.abs(b.bpm-bpm))[0];
 
   /* ---- Audio ---- */
   let ac,master,an,comp,noiseBuf,muted=false; const voices=new Set();
@@ -130,36 +123,26 @@ const K = (() => {
     voices.add(v); v.setGain(o.gain===undefined?.7:o.gain,.05);
     return v;
   }
-  function noise(vol=0){ ensure(); const s=ac.createBufferSource(); s.buffer=noiseBuf; s.loop=true; const f=ac.createBiquadFilter(); f.type='bandpass'; f.frequency.value=2500; f.Q.value=.4;
-    const g=ac.createGain(); g.gain.value=vol; s.connect(f); f.connect(g); g.connect(master); s.start(); return {g,f,set:(x)=>g.gain.setTargetAtTime(x,ac.currentTime,.05),stop:()=>{try{s.stop();}catch(e){}}}; }
   function blip(fr=660,d=.15,type='sine',vol=.15){ if(!ac||muted){return;} note(ac.currentTime+.005,fr,d,type,vol,master,.005); }
-  function click(vol=.2){ if(!ac||muted){return;} hat(ac.currentTime+.003,master,vol,.012,2500); }
-  function level(){ if(!an){return 0;} const d=new Uint8Array(an.fftSize); an.getByteTimeDomainData(d); let s=0; for(const x of d){ s+=((x-128)/128)**2; } return Math.min(1,Math.sqrt(s/d.length)*3.2); }
-  function spec(n=32){ const out=new Array(n).fill(0); if(!an){return out;} const d=new Uint8Array(an.frequencyBinCount); an.getByteFrequencyData(d);
-    for(let k=0;k<n;k++){ const a=Math.floor(2*(d.length/2)**(k/n)), b=Math.max(a+1,Math.floor(2*(d.length/2)**((k+1)/n))); let s=0; for(let j=a;j<b;j++){s+=d[j];} out[k]=s/(b-a)/255; } return out; }
-  function stopAll(){ voices.forEach(v=>v.stop(.2)); }
 
   /* ---- Oberfläche ---- */
-  const col = n => getComputedStyle(document.documentElement).getPropertyValue('--'+n).trim();
-  function api(name,arg){ const el=document.getElementById('api'); if(!el){return;} const s=typeof arg==='string'?arg:JSON.stringify(arg); el.textContent='app.'+name+'('+(s||'')+')'; }
   function loop(fn){ let t0=performance.now(); const f=t=>{ fn((t-t0)/1000,t/1000); t0=t; requestAnimationFrame(f); }; requestAnimationFrame(f); }
   function cv(c,onSize){ const o={c,x:c.getContext('2d'),w:0,h:0,dpr:1};
     const fit=()=>{ const r=c.getBoundingClientRect(); o.dpr=Math.min(2,window.devicePixelRatio||1); o.w=r.width; o.h=r.height; c.width=Math.max(1,r.width*o.dpr); c.height=Math.max(1,r.height*o.dpr); o.x.setTransform(o.dpr,0,0,o.dpr,0,0); onSize&&onSize(o); };
     new ResizeObserver(fit).observe(c); fit();
     o.pt=e=>{ const r=c.getBoundingClientRect(); return {x:e.clientX-r.left,y:e.clientY-r.top}; };
     return o; }
-  const hsl=(h,s,l,a=1)=>`hsla(${h},${s}%,${l}%,${a})`;
-  const trackCol=(t,l=60,a=1)=>hsl(t.hue,75,l,a);
   const lerp=(a,b,f)=>a+(b-a)*f, clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
   const rnd=(seed)=>rng(seed);
   const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
   function wire(){
-    const b=document.getElementById('snd');
-    const sync=()=>{ if(b){ b.setAttribute('aria-pressed',String(!muted)); b.textContent=muted?'Ton aus':'Ton an'; } };
-    if(b){ b.addEventListener('click',()=>{ ensure(); muted=!muted; master.gain.setTargetAtTime(muted?0:1,ac.currentTime,.05); sync(); }); }
-    document.addEventListener('pointerdown',()=>{ ensure(); if(master&&!muted){ master.gain.value=1; } sync(); },{once:true,capture:true});
+    /* Der erste Druck auf den Knopf startet den Ton, erst der nächste schaltet stumm */
+    let fresh=true; const b=document.getElementById('snd');
+    const sync=()=>{ if(b){ b.setAttribute('aria-pressed',String(!fresh&&!muted)); b.textContent=fresh?'Ton starten':muted?'Ton aus':'Ton an'; } };
+    if(b){ b.addEventListener('click',()=>{ ensure(); if(fresh){ fresh=false; sync(); return; } muted=!muted; master.gain.setTargetAtTime(muted?0:1,ac.currentTime,.05); sync(); }); }
+    document.addEventListener('pointerdown',e=>{ ensure(); if(!b?.contains(e.target)){ fresh=false; } if(master&&!muted){ master.gain.value=1; } sync(); },{once:true,capture:true});
     sync();
   }
   document.addEventListener('DOMContentLoaded',wire);
-  return {T,byId,nearest,similar,describe,path,byTempo,ensure,voice,noise,blip,click,level,spec,stopAll,col,api,loop,cv,hsl,trackCol,lerp,clamp,rnd,mmss,get ac(){return ac;},get muted(){return muted;}};
+  return {T,byId,similar,describe,ensure,voice,blip,loop,cv,lerp,clamp,rnd,mmss,get ac(){return ac;},get muted(){return muted;}};
 })();

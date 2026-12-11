@@ -66,7 +66,7 @@ footer{grid-area:foot;font-size:15px}footer summary{cursor:pointer}dl{margin:0;d
 </style></head><body>
 <canvas id="bg" aria-hidden="true"></canvas>
 <div id="app">
-<header><a href="index.html">← Beide Entwürfe</a><b>Night City</b><button class="btn cut" id="rad">Radio<kbd>Q</kbd></button><button class="btn cut" id="snd" aria-pressed="true">Ton an</button></header>
+<header><a href="index.html">← Beide Entwürfe</a><b>Night City</b><button class="btn cut" id="rad">Radio<kbd>Q</kbd></button><button class="btn cut" id="snd" aria-pressed="false">Ton starten</button></header>
 <section id="hack" class="pan cut"><h2>Quickhacks</h2><p>Greifen in den Klang ein. Der Arbeitsspeicher begrenzt, wie viele zugleich laufen.</p><div id="ram"></div><div id="hks"></div></section>
 <section id="holo"><div id="title"><h1></h1><div></div></div></section>
 <section id="breach" class="pan cut"><h2>Einbruch: das nächste Lied</h2><p>Wähle Codes abwechselnd aus Zeile und Spalte. Je länger die Folge, desto weiter weg klingt das Lied.</p><div id="buf"></div><div id="mx"></div><div id="sqs"></div><div id="mrow"><span id="left"></span><button class="btn" id="new">Neu</button></div></section>
@@ -132,7 +132,7 @@ $('#mx').onclick=e=>{
   const str=pick.map(k=>mx[k]).join();
   seqs.forEach(q=>{ if(!q.ok&&str.endsWith(q.c.join())){ q.ok=true; glitch=1; K.blip(1320,.2,'square',.06); } });
   const won=seqs.filter(q=>q.ok).at(-1); if(won&&won.t!==s.next){ P.setNext(won.t,'breach'); }
-  drawBreach();
+  drawBreach(); $('#mx .act')?.focus({focusVisible:e.detail===0});
 };
 $('#new').onclick=breach;
 
@@ -161,7 +161,7 @@ wc.onkeydown=e=>{ const d={ArrowLeft:-5,ArrowRight:5}[e.key]; if(d){ e.preventDe
 const ST=[['Nebel','88,3'],['Meer','90,1'],['Tanz','92,9'],['Neon','95,2'],['Feuer','98,7'],['Maschine','101,9'],['Liebe','103,5'],['Ruhe','106,9']];
 { const pt=(r,a)=>[Math.sin(a)*r,-Math.cos(a)*r].map(v=>v.toFixed(1)).join(' '),D=Math.PI/4;
   $('#wheel svg').innerHTML=ST.map(([n,f],i)=>{ const a=i*D-D/2+.025,b=a+D-.05,m=i*D; return `<g tabindex="0" role="button" aria-label="Sender ${n}" data-i="${i}"><path d="M${pt(122,a)}L${pt(250,a)}L${pt(250,b)}L${pt(122,b)}Z"/><text x="${Math.sin(m)*182}" y="${-Math.cos(m)*182}">${n}</text><text class="f" x="${Math.sin(m)*182}" y="${-Math.cos(m)*182+20}">${f}</text></g>`; }).join('')+'<text class="mid" y="-8">Radio</text><text class="sub" y="18">Sender wählen</text>';
-  const mid=$('#wheel .mid'),sub=$('#wheel .sub'),pickS=i=>K.describe(ST[i][0],1)[0];
+  const mid=$('#wheel .mid'),sub=$('#wheel .sub'),own=ST.reduce((l,[n])=>l.concat(K.describe(n,K.T.length).find(t=>!l.includes(t))),[]),pickS=i=>own[i];
   document.querySelectorAll('#wheel g').forEach(g=>{ const i=+g.dataset.i,go=()=>{ wheel(false); glitch=1; P.play(pickS(i)); },show=()=>{ const t=pickS(i); mid.textContent=t.t; mid.style.fontSize=t.t.length>12?'18px':''; sub.textContent=t.a; };
     g.onclick=e=>{ e.stopPropagation(); go(); }; g.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); e.stopPropagation(); go(); } }; g.onpointerenter=g.onfocus=show; });
 }
@@ -171,7 +171,7 @@ $('#rad').onclick=()=>wheel(true); $('#wheel').onclick=()=>wheel(false);
 /* ---- Steuerung ---- */
 $('#pp').onclick=P.toggle; $('#prev').onclick=P.back; $('#skip').onclick=P.skip;
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){ return wheel(false); } if(e.ctrlKey||e.metaKey||e.altKey){ return; }
+  if(e.key==='Escape'){ if(!$('#wheel').hidden){ wheel(false); } return; } if(e.ctrlKey||e.metaKey||e.altKey){ return; }
   const k=e.key.toLowerCase();
   if(k===' '&&e.target.tagName!=='BUTTON'&&e.target.tagName!=='SUMMARY'){ e.preventDefault(); P.toggle(); }
   if(k==='q'){ wheel($('#wheel').hidden); } if(k==='n'){ P.skip(); } if(k>='1'&&k<='5'){ hack(k-1); }
