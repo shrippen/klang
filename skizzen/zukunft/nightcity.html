@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Night City</title>
+<meta name="claude:search" content="Klickdummy eines Musikplayers als Netrunner-Anzeige über einer nächtlichen Neonstadt, angelehnt an Cyberpunk 2077. Das Cover hängt als Hologramm zwischen Hochhäusern, das Lied liegt als Braindance-Spur darunter, ein Codefeld wählt das nächste Lied.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Rajdhani:wght@500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0b0508;--red:#ff5147;--dim:#8f3a38;--cy:#5ef6ff;--ye:#fcee0a;--ink:#ffe9e4;--pan:rgba(20,6,10,.93);--line:rgba(255,81,71,.42)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:600 16px/1.3 Rajdhani,'Arial Narrow',sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+#bg{position:fixed;inset:0;width:100%;height:100%}
+#app{position:relative;min-height:100%;display:grid;gap:14px;padding:12px 18px 14px;grid-template:auto minmax(300px,1fr) auto auto/270px minmax(0,1fr) 318px;grid-template-areas:'top top top' 'hack holo breach' 'tl tl breach' 'foot foot foot'}
+header{grid-area:top;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+header a,footer summary{color:var(--ink);text-decoration:none;min-height:44px;display:flex;align-items:center}
+header b{font:700 19px 'Chakra Petch',sans-serif;margin-right:auto;padding-left:10px}
+.cut{clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%)}
+.btn{min-height:44px;padding:0 16px;background:rgba(255,81,71,.16);border-bottom:2px solid var(--red)}
+.btn:hover,.btn[aria-pressed=true]{background:var(--red);color:#14060a}
+kbd{font:inherit;font-size:13px;border:1px solid currentColor;padding:0 5px;margin-left:8px;opacity:.75}
+.pan{background:var(--pan);border:1px solid var(--line);border-top:3px solid var(--red);padding:12px 14px;align-self:start}
+h2{font:600 18px/1.2 'Chakra Petch',sans-serif;margin:0 0 4px;color:var(--red)}
+p{margin:0 0 10px;color:#e0b5af;font-size:15px}
+/* Quickhacks */
+#hack{grid-area:hack}
+#ram{display:flex;gap:4px;margin:8px 0 12px;align-items:center}#ram i{flex:1;height:12px;background:rgba(94,246,255,.14);border:1px solid rgba(94,246,255,.5)}#ram i.f{background:var(--cy)}#ram span{padding-left:6px;color:var(--cy);font-variant-numeric:tabular-nums}
+.hk{display:grid;grid-template-columns:34px 1fr auto;gap:0 10px;width:100%;align-items:center;min-height:56px;padding:6px 10px 6px 8px;margin-top:5px;background:rgba(255,81,71,.09);border-left:3px solid var(--dim)}
+.hk svg{width:30px;height:30px;fill:none;stroke:var(--red);stroke-width:2;grid-row:span 2}
+.hk b{font-size:17px;line-height:1.1}.hk small{font-size:14px;color:#d9a9a3;grid-column:2}.hk u{text-decoration:none;color:var(--cy);font-size:18px;grid-row:1/3;grid-column:3}
+.hk:hover{background:rgba(94,246,255,.13);border-color:var(--cy)}
+.hk.on{background:var(--cy);border-color:#fff;color:#04181b}.hk.on *{color:#04181b;stroke:#04181b}
+.hk.no{animation:no .3s}@keyframes no{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+/* Hologramm und Titel */
+#holo{grid-area:holo;position:relative;display:flex;align-items:flex-end}
+#title{background:var(--ye);color:#111;padding:12px 34px 12px 16px;clip-path:polygon(0 0,100% 0,100% calc(100% - 22px),calc(100% - 22px) 100%,0 100%);max-width:100%}
+#title h1{font:700 clamp(30px,3.6vw,50px)/1 'Chakra Petch',sans-serif;margin:0;letter-spacing:-.01em}
+#title div{font-size:18px;font-weight:700}
+/* Einbruch */
+#breach{grid-area:breach}
+#mx{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;margin:8px 0}
+#mx button{min-height:42px;text-align:center;font:600 18px 'Chakra Petch',monospace;color:#b5625c}
+#mx .act{background:rgba(94,246,255,.12);color:var(--cy)}#mx .act:hover,#mx .act:focus-visible{background:var(--cy);color:#04181b}#mx .used{color:#4c2325}
+#buf{display:flex;gap:4px;margin-bottom:10px}#buf i{font:600 15px/30px 'Chakra Petch',monospace;font-style:normal;text-align:center;flex:1;height:32px;border:1px dashed var(--dim)}#buf i.f{border:1px solid var(--ye);color:var(--ye)}
+.sq{padding:7px 9px;margin-top:4px;background:rgba(255,81,71,.08);display:grid;grid-template-columns:1fr auto;gap:0 8px}
+.sq span{font:600 15px 'Chakra Petch',monospace;color:var(--cy);letter-spacing:.03em}.sq span em{font-style:normal;color:var(--ye)}.sq small{font-size:14px;color:#d9a9a3;grid-column:1/3}
+.sq.ok{background:var(--ye)}.sq.ok *{color:#111}.sq.bad{opacity:.45}
+#mrow{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+/* Braindance-Spur */
+#tl{grid-area:tl;align-self:end;display:grid;grid-template-columns:104px 1fr;gap:0 10px;border-top-color:var(--ye);padding-top:8px}
+#lanes{display:flex;flex-direction:column;padding-top:22px}#lanes button{height:44px;padding:0 8px;border-left:4px solid var(--c);color:var(--c)}#lanes button[aria-pressed=true]{background:var(--c);color:#111}
+#wv{position:relative;height:176px}#wv canvas{width:100%;height:100%;cursor:crosshair;display:block;touch-action:none}
+#tip{position:absolute;top:26px;background:var(--ye);color:#111;padding:2px 8px;pointer-events:none;white-space:nowrap;font-size:15px}
+#ctl{grid-column:1/3;display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+#ctl .play{background:var(--ye);color:#111;border-color:#fff;min-width:112px;text-align:center}
+#nx{margin-left:auto;font-size:17px}#nx b{color:var(--ye)}#nx small{font-size:15px;color:#d9a9a3}
+footer{grid-area:foot;font-size:15px}footer summary{cursor:pointer}dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 14px;background:var(--pan);padding:12px}dt{color:var(--red)}dd{margin:0;max-width:80ch}
+/* Radiorad */
+#wheel{position:fixed;inset:0;background:rgba(8,3,6,.86);display:grid;place-items:center;z-index:5}#wheel[hidden]{display:none}
+#wheel svg{width:min(94vw,86vh,680px)}#wheel g{cursor:pointer;outline:none}#wheel path{fill:rgba(255,81,71,.14);stroke:var(--red);stroke-width:1.5}#wheel text{fill:var(--ink);font:600 19px 'Chakra Petch',sans-serif;text-anchor:middle;pointer-events:none}#wheel .f{font-size:14px;fill:var(--cy)}
+#wheel g:hover path,#wheel g:focus-visible path{fill:var(--ye)}#wheel g:hover text,#wheel g:focus-visible text{fill:#111}
+#wheel .mid{font-size:24px;fill:var(--ye)}#wheel .sub{font-size:16px}
+@media(max-width:1040px){#app{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto;grid-template-areas:'top top' 'holo holo' 'tl tl' 'breach hack' 'foot foot'}#holo{min-height:380px}}
+@media(max-width:620px){#app{grid-template-columns:minmax(0,1fr);grid-template-areas:'top' 'holo' 'tl' 'breach' 'hack' 'foot';padding:8px 16px}header kbd,#ctl kbd{display:none}header{flex-wrap:nowrap}header a{font-size:15px}header b{font-size:16px;padding:0}header .btn{padding:0 10px}#tl{grid-template-columns:78px 1fr;padding-inline:8px}#nx{margin:0;width:100%}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<div id="app">
+<header><a href="index.html">← Beide Entwürfe</a><b>Night City</b><button class="btn cut" id="rad">Radio<kbd>Q</kbd></button><button class="btn cut" id="snd" aria-pressed="true">Ton an</button></header>
+<section id="hack" class="pan cut"><h2>Quickhacks</h2><p>Greifen in den Klang ein. Der Arbeitsspeicher begrenzt, wie viele zugleich laufen.</p><div id="ram"></div><div id="hks"></div></section>
+<section id="holo"><div id="title"><h1></h1><div></div></div></section>
+<section id="breach" class="pan cut"><h2>Einbruch: das nächste Lied</h2><p>Wähle Codes abwechselnd aus Zeile und Spalte. Je länger die Folge, desto weiter weg klingt das Lied.</p><div id="buf"></div><div id="mx"></div><div id="sqs"></div><div id="mrow"><span id="left"></span><button class="btn" id="new">Neu</button></div></section>
+<section id="tl" class="pan"><div id="lanes"></div><div id="wv"><canvas id="w" tabindex="0" role="slider" aria-label="Stelle im Lied" aria-valuemin="0"></canvas><div id="tip" hidden></div></div>
+<div id="ctl"><button class="btn" id="prev">Zurück</button><button class="btn play" id="pp">Pause</button><button class="btn" id="skip">Weiter<kbd>N</kbd></button><span id="nx"></span></div></section>
+<footer><details><summary>Was klang dafür hat, was fehlt</summary><dl><dt>Vorhanden</dt><dd>Bass, Mitten, Höhen, Hoch- und Tiefpass und der Ort je Teil einer scene(); queueList() für das nächste Lied; nearestMany() für nah und fern; describe() für die Sender.</dd><dt>Fehlt</dt><dd>Hüllkurven je Band und Abschnitte für das ganze Lied; Effekte auf einem Lied aus play(), ohne Szene; Cover.</dd><dt>Im Dummy</dt><dd>Lieder erfunden, Klang vom Synthesizer der Seite, Pegel aus Takt und Aufbau berechnet.</dd></dl></details></footer>
+</div>
+<div id="wheel" hidden role="dialog" aria-label="Radio"><svg viewBox="-260 -260 520 520"></svg></div>
+<script src="shared.js"></script><script src="player.js"></script>
+<script>
+{
+const PAL=['#1a0510','#ff3d48','#2bd9e8','#fcee0a'],s=P.s;
+const COL={low:'#ff5147',mid:'#5ef6ff',high:'#fcee0a'};
+
+/* ---- Quickhacks: Kanalzug gegen RAM ---- */
+const RAM=8,SILENT=-24;
+const HACKS=[
+  {n:'Überhitzen',d:'Bass plus 9 dB',c:3,o:{bass:9},i:'M15 4c2 6 9 8 6 16a8 8 0 0 1-13 0c-2-5 2-6 2-10 3 1 4 3 4 5 2-3 2-7 1-11z'},
+  {n:'Kurzschluss',d:'Nur über 500 Hz',c:2,o:{hp:500},i:'M17 3 7 17h8l-3 10 11-15h-8z'},
+  {n:'Optik-Neustart',d:'Nur unter 700 Hz',c:2,o:{lp:700},i:'M3 15q12-14 24 0-12 14-24 0zM15 11v8M5 5l20 20'},
+  {n:'Schallschock',d:'Mitten weg, Gesang tritt zurück',c:2,o:{mid:-16},i:'M4 12h5l7-7v20l-7-7H4zM20 11l6 8M26 11l-6 8'},
+  {n:'Cyberpsychose',d:'Das Lied kreist um den Kopf',c:4,orbit:true,i:'M15 5a10 10 0 1 1-10 10M5 8v7h7M15 11v4l3 3'}];
+const live=new Set(); let solo=null;
+function strip(){
+  const o={bass:0,mid:0,high:0,hp:10,lp:18000};
+  live.forEach(h=>Object.assign(o,h.o||{}));
+  if(solo){ if(solo!=='low'){o.bass=SILENT;} if(solo!=='mid'){o.mid=SILENT;} if(solo!=='high'){o.high=SILENT;} }
+  s.orbit=[...live].some(h=>h.orbit); P.setStrip(o);
+}
+const used=()=>[...live].reduce((a,h)=>a+h.c,0);
+$('#hks').innerHTML=HACKS.map((h,i)=>`<button class="hk" id="hk${i}" aria-pressed="false"><svg viewBox="0 0 30 30"><path d="${h.i}"/></svg><b>${h.n}</b><small>${h.d}</small><u>${h.c}</u></button>`).join('');
+function ram(){ const u=RAM-used(); $('#ram').innerHTML=Array.from({length:RAM},(_,i)=>`<i class="${i<u?'f':''}"></i>`).join('')+`<span>${u} von ${RAM} frei</span>`; HACKS.forEach((h,i)=>{ const b=$('#hk'+i); b.classList.toggle('on',live.has(h)); b.setAttribute('aria-pressed',live.has(h)); }); }
+function hack(i){
+  const h=HACKS[i],b=$('#hk'+i);
+  if(live.has(h)){ live.delete(h); } else if(used()+h.c>RAM){ b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); K.blip(110,.2,'square',.08); return; } else { live.add(h); glitch=1; K.blip(880,.08,'square',.06); }
+  strip(); ram();
+}
+HACKS.forEach((h,i)=>$('#hk'+i).onclick=()=>hack(i));
+
+/* ---- Einbruch: ein gültiger Weg durch das Feld ergibt alle drei Folgen ---- */
+const CODES=['1C','55','BD','E9','7A'],N=5,BUF=6,FAR=[0,6,15];
+let mx,pick,seqs;
+function breach(){
+  const r=Math.random; mx=Array.from({length:N*N},()=>CODES[r()*5|0]); pick=[];
+  let way,row=0,col;
+  do{ way=[]; row=0; for(let k=0;k<BUF;k++){ const opt=[...Array(N).keys()].map(j=>k%2?j*N+col:row*N+j).filter(c=>!way.includes(c)); const c=opt[r()*opt.length|0]; way.push(c); row=c/N|0; col=c%N; } }while(way.length<BUF);
+  const w=way.map(c=>mx[c]),pool=K.similar(s.song.id,23,P.heard.slice(-3));
+  seqs=[[0,2,'nah'],[1,4,'anders'],[2,6,'weit weg']].map(([a,b,n],i)=>({c:w.slice(a,b),n,t:pool[FAR[i]],ok:false}));
+  drawBreach();
+}
+const canPick=i=>pick.length<BUF&&!pick.includes(i)&&(pick.length===0?i<N:pick.length%2?i%N===pick.at(-1)%N:(i/N|0)===(pick.at(-1)/N|0));
+function drawBreach(){
+  const b=pick.map(i=>mx[i]);
+  $('#buf').innerHTML=Array.from({length:BUF},(_,i)=>`<i class="${b[i]?'f':''}">${b[i]||''}</i>`).join('');
+  $('#mx').innerHTML=mx.map((c,i)=>`<button data-i="${i}" class="${pick.includes(i)?'used':canPick(i)?'act':''}" ${canPick(i)?'':'disabled'}>${pick.includes(i)?'··':c}</button>`).join('');
+  $('#sqs').innerHTML=seqs.map(q=>{ let m=0; for(let k=Math.min(q.c.length,b.length);k>0;k--){ if(b.slice(-k).join()===q.c.slice(0,k).join()){ m=k; break; } }
+    const dead=!q.ok&&BUF-b.length<q.c.length-m;
+    return `<div class="sq ${q.ok?'ok':dead?'bad':''}"><b>${q.t.t}</b><span>${q.c.map((c,i)=>i<m?`<em>${c}</em>`:c).join(' ')}</span><small>${q.ok?(q.t===s.next?'kommt als Nächstes':'geknackt'):q.n}, ${q.t.a}, ${q.t.bpm} Schläge</small></div>`; }).join('');
+}
+$('#mx').onclick=e=>{
+  const i=+(e.target.closest('button')?.dataset.i??-1); if(i<0||!canPick(i)){ return; }
+  pick.push(i); K.blip(520+pick.length*70,.06,'square',.05);
+  const str=pick.map(k=>mx[k]).join();
+  seqs.forEach(q=>{ if(!q.ok&&str.endsWith(q.c.join())){ q.ok=true; glitch=1; K.blip(1320,.2,'square',.06); } });
+  const won=seqs.filter(q=>q.ok).at(-1); if(won&&won.t!==s.next){ P.setNext(won.t,'breach'); }
+  drawBreach();
+};
+$('#new').onclick=breach;
+
+/* ---- Braindance-Spur ---- */
+const LANES=[['low','Bass'],['mid','Mitten'],['high','Höhen']];
+$('#lanes').innerHTML=LANES.map(([k,n])=>`<button id="l-${k}" style="--c:${COL[k]}" aria-pressed="false" title="Nur ${n} hören">${n}</button>`).join('');
+LANES.forEach(([k])=>$('#l-'+k).onclick=()=>{ solo=solo===k?null:k; LANES.forEach(([j])=>$('#l-'+j).setAttribute('aria-pressed',solo===j)); strip(); });
+const w=K.cv($('#w')); let waves,hov=null;
+function tape(){
+  const x=w.x,W=w.w,f=s.pos/s.song.len,n=Math.max(60,W/4|0); if(!waves||waves.n!==n||waves.id!==s.song.id){ waves={n,id:s.song.id}; LANES.forEach(([k])=>waves[k]=P.wave(s.song,k,n)); }
+  x.clearRect(0,0,W,w.h); x.font='600 14px Rajdhani,sans-serif'; x.textBaseline='alphabetic';
+  P.SEC.forEach((c,i)=>{ const X=c.a*W,sw=(c.b-c.a)*W; x.fillStyle=i%2?'rgba(255,81,71,.05)':'rgba(255,81,71,.11)'; x.fillRect(X,20,sw-2,132); x.fillStyle=f>=c.a&&f<c.b?COL.high:'#d9a9a3'; if(x.measureText(c.n).width<sw-4){ x.fillText(c.n,X+2,14); } });
+  LANES.forEach(([k],l)=>{ const y=42+l*44,g=solo&&solo!==k?.18:1; x.fillStyle=COL[k]; for(let i=0;i<n;i++){ const h=Math.max(1,waves[k][i]*19),p=i/n<f; x.globalAlpha=(p?1:.33)*g; x.fillRect(i*W/n,y-h,W/n-1.4,h*2); } x.globalAlpha=1; });
+  x.fillStyle='#fff'; x.fillRect(f*W-1,18,2,136); x.beginPath(); x.moveTo(f*W-7,16); x.lineTo(f*W+7,16); x.lineTo(f*W,25); x.fill();
+  if(hov!==null){ x.fillStyle='rgba(252,238,10,.8)'; x.fillRect(hov*W,20,1,132); }
+  x.fillStyle='#d9a9a3'; const st=W<500?60:30; for(let t=0;t<s.song.len;t+=st){ x.fillText(K.mmss(t),t/s.song.len*W+2,170); } x.fillStyle=COL.high;
+  const L=K.mmss(s.pos),lw=x.measureText(L).width; x.fillStyle='#160609'; x.fillRect(f*W-lw/2-4,156,lw+8,18); x.fillStyle='#fff'; x.fillText(L,K.clamp(f*W-lw/2,0,W-lw),170);
+}
+const wc=$('#w'),at=e=>K.clamp(w.pt(e).x/w.w);
+wc.onpointerdown=e=>{ wc.setPointerCapture(e.pointerId); P.seek(at(e)*s.song.len); };
+wc.onpointermove=e=>{ hov=at(e); if(e.buttons){ P.seek(hov*s.song.len); } const t=$('#tip'); t.hidden=false; t.textContent=K.mmss(hov*s.song.len)+' '+P.secAt(hov).n; t.style.left=Math.min(hov*w.w+8,w.w-t.offsetWidth)+'px'; };
+wc.onpointerleave=()=>{ hov=null; $('#tip').hidden=true; };
+wc.onkeydown=e=>{ const d={ArrowLeft:-5,ArrowRight:5}[e.key]; if(d){ e.preventDefault(); P.seek(s.pos+d); } };
+
+/* ---- Radiorad ---- */
+const ST=[['Nebel','88,3'],['Meer','90,1'],['Tanz','92,9'],['Neon','95,2'],['Feuer','98,7'],['Maschine','101,9'],['Liebe','103,5'],['Ruhe','106,9']];
+{ const pt=(r,a)=>[Math.sin(a)*r,-Math.cos(a)*r].map(v=>v.toFixed(1)).join(' '),D=Math.PI/4;
+  $('#wheel svg').innerHTML=ST.map(([n,f],i)=>{ const a=i*D-D/2+.025,b=a+D-.05,m=i*D; return `<g tabindex="0" role="button" aria-label="Sender ${n}" data-i="${i}"><path d="M${pt(122,a)}L${pt(250,a)}L${pt(250,b)}L${pt(122,b)}Z"/><text x="${Math.sin(m)*182}" y="${-Math.cos(m)*182}">${n}</text><text class="f" x="${Math.sin(m)*182}" y="${-Math.cos(m)*182+20}">${f}</text></g>`; }).join('')+'<text class="mid" y="-8">Radio</text><text class="sub" y="18">Sender wählen</text>';
+  const mid=$('#wheel .mid'),sub=$('#wheel .sub'),pickS=i=>K.describe(ST[i][0],1)[0];
+  document.querySelectorAll('#wheel g').forEach(g=>{ const i=+g.dataset.i,go=()=>{ wheel(false); glitch=1; P.play(pickS(i)); },show=()=>{ const t=pickS(i); mid.textContent=t.t; mid.style.fontSize=t.t.length>12?'18px':''; sub.textContent=t.a; };
+    g.onclick=e=>{ e.stopPropagation(); go(); }; g.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); e.stopPropagation(); go(); } }; g.onpointerenter=g.onfocus=show; });
+}
+function wheel(o){ $('#wheel').hidden=!o; if(o){ $('#wheel g').focus(); } else { $('#rad').focus(); } }
+$('#rad').onclick=()=>wheel(true); $('#wheel').onclick=()=>wheel(false);
+
+/* ---- Steuerung ---- */
+$('#pp').onclick=P.toggle; $('#prev').onclick=P.back; $('#skip').onclick=P.skip;
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){ return wheel(false); } if(e.ctrlKey||e.metaKey||e.altKey){ return; }
+  const k=e.key.toLowerCase();
+  if(k===' '&&e.target.tagName!=='BUTTON'&&e.target.tagName!=='SUMMARY'){ e.preventDefault(); P.toggle(); }
+  if(k==='q'){ wheel($('#wheel').hidden); } if(k==='n'){ P.skip(); } if(k>='1'&&k<='5'){ hack(k-1); }
+});
+const BY={radio:'klingt ähnlich',breach:'durch Einbruch'};
+let glitch=0;
+function show(what){
+  $('#title h1').textContent=s.song.t; $('#title div').textContent=`${s.song.a}, ${s.song.y}`;
+  $('#pp').textContent=s.playing?'Pause':'Spielen';
+  $('#nx').innerHTML=`Danach <b>${s.next.t}</b> <small>${BY[s.by]}</small>`;
+  wc.setAttribute('aria-valuemax',s.song.len);
+  if(what==='song'){ glitch=1; breach(); }
+}
+P.on(show);
+
+/* ---- Stadt ---- */
+let city=null; const bg=K.cv($('#bg'),()=>{ city=null; });
+const rain=Array.from({length:150},(_,i)=>{ const r=K.rnd(i*7+1); r(); return {x:r(),y:r(),v:.7+r()*.8}; });
+const SIGNS=['夜市','電気','NOODLE','義体','BAR','音楽','HOTEL','薬'];
+function build(){
+  const W=bg.w,H=bg.h,c=document.createElement('canvas'); c.width=W*bg.dpr; c.height=H*bg.dpr; const x=c.getContext('2d'),r=K.rnd(77); x.scale(bg.dpr,bg.dpr);
+  const g=x.createLinearGradient(0,0,0,H); g.addColorStop(0,'#10060f'); g.addColorStop(.45,'#4a1226'); g.addColorStop(.72,'#c23a3a'); g.addColorStop(1,'#2a0a14'); x.fillStyle=g; x.fillRect(0,0,W,H);
+  const signs=[];
+  [['#8e2a38',.34,34,'#e0574a'],['#4f1628',.5,52,'#ff8a5c'],['#260b18',.68,84,'#5ef6ff'],['#0d040a',.92,130,'#fcee0a']].forEach(([col,ht,bw,win],l)=>{
+    for(let X=-20;X<W;){ const w=bw*(.6+r()*.9),mid=1-Math.exp(-(((X+w/2)/W-.5)**2)*26),h=H*ht*(.5+r()*.5)*(l>1?.12+.95*mid:.6+.4*mid),y=H-h;
+      x.fillStyle=col; x.fillRect(X,y,w,h); if(r()>.5){ x.fillRect(X+w*.2,y-h*.06,w*.5,h*.07); } if(r()>.6){ x.fillRect(X+w*.45,y-h*.16,2,h*.17); }
+      x.fillStyle='rgba(255,255,255,.04)'; x.fillRect(X,y,w*.12,h);
+      x.fillStyle=win; const st=5+l*3; for(let yy=y+8;yy<H;yy+=st*1.7){ for(let xx=X+5;xx<X+w-5;xx+=st){ if(r()>.8+l*.04){ x.globalAlpha=(.25+r()*.6)*(l===3?.6:1); x.fillRect(xx,yy,st*.5,st*.6); } } } x.globalAlpha=1;
+      if(l>1&&h>H*.3&&r()>.35){ signs.push({x:X+w*.5,y:y+h*.12,s:SIGNS[r()*SIGNS.length|0],c:['#ff3d48','#5ef6ff','#fcee0a'][r()*3|0],k:13+l*5,p:r()}); }
+      X+=w+r()*bw*.35; }
+    const f=x.createLinearGradient(0,H*.4,0,H); f.addColorStop(0,'rgba(194,58,58,0)'); f.addColorStop(1,`rgba(194,58,58,${.26-l*.07})`); x.fillStyle=f; x.fillRect(0,0,W,H); });
+  city={c,signs};
+}
+const holo=$('#holo');
+function scene(dt,t){
+  const x=bg.x,W=bg.w,H=bg.h,l=P.lv(); if(!city){ build(); }
+  x.drawImage(city.c,0,0,W,H);
+  /* Schilder blinken mit den Höhen */
+  x.textAlign='center'; city.signs.forEach(g=>{ x.globalAlpha=.55+.45*Math.min(1,l.high+g.p*.6); x.fillStyle=g.c; x.font=`700 ${g.k}px 'Chakra Petch','Noto Sans CJK JP',sans-serif`; [...g.s].forEach((c,i)=>x.fillText(c,g.x,g.y+i*g.k*1.15)); }); x.globalAlpha=1; x.textAlign='left';
+  /* Schwebeautos */
+  for(let i=0;i<9;i++){ const d=i%2?1:-1,q=((t*(.018+i*.003)+i*.37)%1),X=(d>0?q:1-q)*W*1.2-W*.1,Y=H*(.16+i*.05)+Math.sin(t*.4+i)*4; x.fillStyle=d>0?'#ff5147':'#fff2c8'; x.fillRect(X,Y,9,2); x.globalAlpha=.3; x.fillRect(X-d*26,Y,26,1.5); x.globalAlpha=1; }
+  /* Hologramm: Cover in Zeilen, mit dem Bass versetzt */
+  const b=holo.getBoundingClientRect(),sz=Math.max(140,Math.min(b.width*.8,b.height*.98)),X=b.left+b.width/2-sz/2,Y=b.top+(b.height-sz)*.15,im=P.art(s.song,PAL,'c'),R=64;
+  glitch=Math.max(0,glitch-dt*1.8); const am=REDUCED?0:glitch*60+l.low**2*10;
+  const bm=x.createLinearGradient(0,Y,0,H); bm.addColorStop(0,'rgba(94,246,255,.17)'); bm.addColorStop(1,'rgba(94,246,255,0)'); x.fillStyle=bm; x.beginPath(); x.moveTo(X,Y+sz*.5); x.lineTo(X+sz,Y+sz*.5); x.lineTo(X+sz*.62,H); x.lineTo(X+sz*.38,H); x.fill();
+  for(let i=0;i<R;i++){ const o=Math.sin(i*12.9+Math.floor(t*14)*3.1)**9*am,h=sz/R; x.globalAlpha=.94; x.drawImage(im,0,i*4,256,4,X+o,Y+i*h,sz,h*.86);
+    if(am>3){ x.globalCompositeOperation='lighter'; x.globalAlpha=.3; x.drawImage(im,0,i*4,256,4,X+o*1.8+am*.12,Y+i*h,sz,h*.5); x.globalCompositeOperation='source-over'; } }
+  x.globalAlpha=1; x.strokeStyle='#5ef6ff'; x.lineWidth=2; const k=sz*.09,p=10+l.low*6; [[X-p,Y-p,1,1],[X+sz+p,Y-p,-1,1],[X-p,Y+sz+p,1,-1],[X+sz+p,Y+sz+p,-1,-1]].forEach(([u,v,dx,dy])=>{ x.beginPath(); x.moveTo(u+dx*k,v); x.lineTo(u,v); x.lineTo(u,v+dy*k); x.stroke(); });
+  x.strokeStyle='rgba(255,210,205,.2)'; x.lineWidth=1; x.beginPath(); rain.forEach(d=>{ if(!REDUCED){ d.y+=dt*d.v; } if(d.y>1){ d.y-=1; } x.moveTo(d.x*W,d.y*H); x.lineTo(d.x*W-3,d.y*H+18*d.v); }); x.stroke();
+}
+ram(); show('song');
+K.loop((dt,t)=>{ P.tick(dt); scene(Math.min(dt,.1),t); tape(); const L=Math.max(0,s.song.len-s.pos|0); $('#left').textContent=`Zeit: ${K.mmss(L)}`; wc.setAttribute('aria-valuenow',s.pos|0); wc.setAttribute('aria-valuetext',K.mmss(s.pos)); });
+}
+</script></body></html>
