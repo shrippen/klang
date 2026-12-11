@@ -146,8 +146,13 @@ klang am 11.12.2026.
   - Beim Wechsel zu einem Modus, der die Warteschlange hält, wird zu ihr zurückgeblendet.
 - **Gestaltung:** Kante-Grundsatz „Cyberpunk 2077, aber warm“: harte Kanten und Science-Fiction,
   dabei menschlich, warm und nahbar.
+- **Hauptfenster:** ein normaler Player, angelehnt an die untersuchten (Feishin, Kopuz, Plexamp,
+  Roon).
+- **Neue Modi** aus den fünf Richtungen (<https://claude.ai/artifact/3yMsb4whKF7kygGo5xd1ic>,
+  privat): Block (Alben als Wohnhaus), Theke (Gespräch), Linie (Warteschlange als Bahnstrecke).
+  Band und Scanner fallen weg.
 
 ## Offen
 
-- Hauptfenster und Aufteilung: Der Eigentümer wählt aus fünf bedienbaren Richtungen (Band,
-  Block, Theke, Linie, Scanner).
+- Aufteilung und Stil des Hauptfensters: Der Eigentümer wählt aus sechs Entwürfen (Werkbank,
+  Karte, Magazin, Palette, Gerät, Coverwand).
