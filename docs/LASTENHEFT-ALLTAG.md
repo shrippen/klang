@@ -147,12 +147,12 @@ klang am 11.12.2026.
 - **Gestaltung:** Kante-Grundsatz „Cyberpunk 2077, aber warm“: harte Kanten und Science-Fiction,
   dabei menschlich, warm und nahbar.
 - **Hauptfenster:** ein normaler Player, angelehnt an die untersuchten (Feishin, Kopuz, Plexamp,
-  Roon).
+  Roon), als ein Fenster mit zwei Breiten
+  (Entwurf: <https://claude.ai/artifact/9u1doftHrreqhfd9DuMDAu>, privat):
+  - Schmal ist es die Karte: großes Cover, Steuerung, Reiter; die Farben kommen aus dem Cover.
+  - Breiter gezogen öffnet sich rechts ein zweiter Bereich, die Karte bleibt links stehen.
+  - Der zweite Bereich ist aufgeteilt wie die Palette: Suchfeld oben, darunter die Bibliothek
+    und ein Start mit Weiterhören und Vorschlägen.
 - **Neue Modi** aus den fünf Richtungen (<https://claude.ai/artifact/3yMsb4whKF7kygGo5xd1ic>,
   privat): Block (Alben als Wohnhaus), Theke (Gespräch), Linie (Warteschlange als Bahnstrecke).
   Band und Scanner fallen weg.
-
-## Offen
-
-- Aufteilung und Stil des Hauptfensters: Der Eigentümer wählt aus sechs Entwürfen (Werkbank,
-  Karte, Magazin, Palette, Gerät, Coverwand).
