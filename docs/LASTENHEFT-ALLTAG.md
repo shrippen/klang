@@ -16,13 +16,11 @@ klang am 11.12.2026.
 
 | Nr. | Entwurf | Idee |
 |---|---|---|
-| 2 | Karte | Schmales Fenster: Cover, Song, die Warteschlange dahinter; Aufteilung siehe Hauptfenster unten. |
+| 2 | Karte | Schmales Fenster: Cover, Song, die Warteschlange darunter; Aufteilung siehe Hauptfenster unten. |
 | 3 | Suchzeile | Ein Feld für Songs, Alben, Künstler und Modi; Befehle mit `>`. |
-| 4 | Plattenregal | Alben als Buchrücken; eines ziehen spielt es ganz, lückenlos, danach Stille. |
 | 5 | Drei Platten | Drei vorgeschlagene Alben mit Begründung: oft gehört, lange her, kaum bekannt. |
 | 6 | Sender | Drehregler über feste Ausschnitte der Bibliothek, läuft endlos. |
 | 7 | Weiterhören | Mehrere angefangene Alben und Radios, jedes merkt sich seine Stelle. |
-| 8 | Tagesband | Warteschlange als Zeitachse mit Uhrzeiten; das Ende lässt sich verschieben. |
 | 10 | Plasma-Widget | Symbol in der Kontrollleiste mit Steuerung zum Ausklappen. |
 | 11 | Drehbühne | Der laufende Song geht in einen Modus mit; für die Warteschlange gilt die Entscheidung unten. |
 | 13 | Beiheft | Mitwirkende und Jahrzehnte als Verweise zu weiteren Platten. |
@@ -34,6 +32,7 @@ klang am 11.12.2026.
 ### Weglassen
 
 - 1 Leiste, 9 Drei Spalten, 14 Fokus
+- 4 Plattenregal (an seine Stelle tritt der Modus Block), 8 Tagesband (der Modus Linie)
 
 ## Muss
 
@@ -47,7 +46,7 @@ klang am 11.12.2026.
 - Cover
 - Alben nach Neu, Oft, Zuletzt (teilweise vorhanden)
 - Radio ab einem Song (vorhanden)
-- Musik läuft nach der Liste weiter, außer im Plattenregal (4) (vorhanden)
+- Musik läuft nach der Liste weiter, außer im Modus Block (vorhanden)
 - Ähnlichkeit nach Klang statt Tags (vorhanden)
 - Favorit setzen
 - Gehörtes an den Server melden (vorhanden)
@@ -63,6 +62,7 @@ klang am 11.12.2026.
 - Zurück zur wartenden Warteschlange
 - Weiterlaufen ohne Fenster
 - Mitwirkende, alles verlinkt
+- Milkdrop im Cover
 
 ## Soll
 
@@ -90,7 +90,9 @@ klang am 11.12.2026.
 - Intelligente Playlists
 - Wellenform als Suchleiste
 - Wort für Wort, Übersetzung, Umschrift
-- Visualisierungen (vorhanden)
+- Visualisierungen als Modi (vorhanden)
+- Eigene Visualizer im Cover
+- Wellenform gegen andere Anzeigen tauschen
 - Kleines Fenster
 - Tastenkürzel im Fenster
 
@@ -122,6 +124,11 @@ klang am 11.12.2026.
 - Klänge an Orten im Raum (vorhanden)
 - Haptik (vorhanden)
 
+### Kann, für Version 2
+
+- Android-App
+- Android Auto: Bibliothek, Warteschlange und Steuerung in der Oberfläche des Autos, ohne Modi
+
 ## Nein
 
 - Ordneransicht
@@ -150,17 +157,81 @@ klang am 11.12.2026.
 - **Hauptfenster:** ein normaler Player, angelehnt an die untersuchten (Feishin, Kopuz, Plexamp,
   Roon), als ein Fenster mit zwei Breiten
   (Entwurf: <https://claude.ai/artifact/9u1doftHrreqhfd9DuMDAu>, privat):
-  - Schmal ist es die Karte: großes Cover, Steuerung und die Reiter Jetzt, Liste, Suchen,
-    Alben und Modi; die Farben kommen aus dem Cover.
+  - Schmal ist es die Karte mit den Reitern Jetzt, Suchen, Alben und Modi; die Farben kommen
+    aus dem Cover. „Jetzt“ lässt sich scrollen: oben Cover und Steuerung, darunter die
+    Warteschlange.
+  - „Suchen“ zeigt ohne Eingabe, was breit der Start zeigt, darunter Weiterhören (7) und
+    Vorschläge (5).
   - Breiter gezogen öffnet sich rechts ein zweiter Bereich, die Karte bleibt links stehen.
   - Der zweite Bereich hat oben das Suchfeld, darunter die Bibliothek, die Modi und einen Start
     mit Weiterhören (7) und Vorschlägen (5).
-- **Neue Modi:** Block (Alben als Wohnhaus), Theke (Gespräch) und Linie (Warteschlange als
-  Bahnstrecke). Sie stammen aus fünf ersten Entwürfen für das Hauptfenster
+  - Das Beiheft (13) gibt es nur breit.
+- **Cover und Anzeigen:**
+  - Ein Klick auf das Cover schaltet zwischen Cover, Songtext und Anzeige um.
+  - Die Wellenform lässt sich gegen andere Anzeigen tauschen, nach dem Vorbild von MiniMeters:
+    Spektrum, Spektrogramm, Lautheit, Oszilloskop, VU. Unter diesen bleibt eine schmale Leiste
+    zum Springen im Song.
+  - Im Cover gibt es dieselben Anzeigen, dazu das Stereofeld und die Visualizer unten.
+  - Ein Klick auf den Namen der Anzeige öffnet alle zur Wahl, als laufende Vorschau.
+- **Inhalte des Servers:** klang verarbeitet und zeigt, was Navidrome über OpenSubsonic liefert;
+  Einzelheiten im nächsten Abschnitt. Die Rangfolge oben (Muss, Soll, Kann) bleibt.
+- **Neue Modi:** Block (Alben als Wohnhaus; ein Album läuft ganz und lückenlos, danach Stille),
+  Theke (Gespräch) und Linie (Warteschlange als Bahnstrecke mit Uhrzeiten; das Ende lässt sich
+  verschieben). Sie stammen aus fünf ersten Entwürfen für das Hauptfenster
   (<https://claude.ai/artifact/3yMsb4whKF7kygGo5xd1ic>, privat); die beiden anderen, Band
   (Kassette) und Scanner, fallen weg.
 
-## Offen
+## Inhalte von Navidrome und OpenSubsonic
 
-- Ersetzt die Linie das Tagesband (8) und der Block das Plattenregal (4), oder wird beides gebaut?
-- Wie kommt man im schmalen Fenster zu Weiterhören (7) und Vorschlägen (5)?
+Abgeglichen am 11.12.2026 mit der OpenSubsonic-Beschreibung und dem Quelltext von Navidrome
+(Stand 10.12.2026). Was ein Server nicht liefert oder in den Tags fehlt, lässt klang weg.
+
+| Inhalt | Liefert | klang heute | Wo zu sehen |
+|---|---|---|---|
+| Song | Titel, Album, Nummer, Jahr, Dauer, Tempo, wie oft und wann gehört | liest es | überall |
+| Mehrere Künstler | Künstler und Albumkünstler einzeln, mit Id | nur ein Name als Text | jeder Name ein Verweis |
+| Mitwirkende | Rolle, Instrument, Person | fehlt | Beiheft, Albumseite, Personenseite |
+| Klassik | Werk, Satz, Komponist | fehlt | Albumseite, Beiheft |
+| Genres, Stimmungen | jeweils mehrere | nur ein Genre | Genres, Albumseite, Filter |
+| Album | Ausgabe, Art (Album, EP, Sammlung), Label, Erstausgabe, Titel der CDs | fehlt | Albumseite, Filter |
+| Cover | Album, CD, Künstler, Playlist, Sender | fehlt | überall |
+| Songtext | Zeile für Zeile, teils Wort für Wort, Übersetzung, Umschrift, mehrere Stimmen | fehlt | Klick auf das Cover |
+| Sterne und Favorit | Song, Album, Künstler | liest nur Favoriten (Song, Album) | Jetzt, Album, Künstler |
+| Datei | Format, Bitrate, Abtastrate, Bittiefe, Kanäle | nur die Dateiendung | Beiheft (Klangweg) |
+| Lautheit | Wert und Spitze für Song und Album | liest es | Beiheft (Klangweg) |
+| Künstler | Biografie, Bild, ähnliche Künstler, beliebte Songs, Rollen | fehlt | Künstlerseite |
+| Albumtext | Beschreibung | fehlt | Albumseite |
+| Playlists | auch intelligente, Besitzer, Beschreibung, schreibgeschützt | fehlt | Playlists |
+| Warteschlange | gespeichert mit Stelle | fehlt | Abgleich mit dem Server |
+| Lesezeichen | Stelle in einem Song | fehlt | Weiterhören |
+| Internetradio | Name, Adresse, Webseite, Cover | fehlt | unter den Sendern (6), als eigene Gruppe |
+| Kennzeichen | anstößige Texte, Kommentar, Sortiername, ISRC, MusicBrainz | fehlt | Sortierung, Beiheft |
+| Klangähnlichkeit | nur mit Erweiterung auf dem Server | über AudioMuse-AI | Beiheft, Radio |
+| Transkodieren | Entscheidung des Servers, Start mitten im Song | fehlt, lädt immer das Original | Einstellungen |
+| Abspielmeldung | Stand der Wiedergabe, nicht nur „gehört“ | nur „läuft“ und „gehört“ | unsichtbar |
+
+Bewusst nicht: Ordner und Freigabelinks (siehe „Nein“), Verwaltung des Servers (Benutzer, Scan),
+Jukebox. Podcasts, Chat und Videos bietet Navidrome nicht an.
+
+## Visualizer
+
+- **Milkdrop** (Muss) kommt über projectM (LGPL 2.1, liest die vorhandenen Milkdrop-Presets).
+- **Eigene**, im Entwurf zu sehen: Nachtstadt (Häuser als Tonhöhen, die Bahn fährt im Takt),
+  Taktuhr (alle Takte des Songs als Ring), Gebirge (Spektren hintereinander), Prisma
+  (Rahmen drehen sich mit jedem Takt). Weitere sind willkommen.
+- Jeder Visualizer bekommt neben dem Ton, was über den Song bekannt ist:
+
+| Angabe | Quelle | klang heute |
+|---|---|---|
+| Tempo, Tonart, Energie, Stimmungen, Genres | AudioMuse-AI (`/external/get_score`) | liest es |
+| Ein Ausschnitt um Refrain oder Höhepunkt, geschätzt | AudioMuse-AI (`/api/demo`), nur mit neuronalem Fingerabdruck | fehlt |
+| Taktraster des ganzen Songs | siehe unten | nur die letzten und ersten 60 Sekunden, für Übergänge |
+
+- AudioMuse-AI (Stand 09.12.2026) berechnet das Taktraster nur mit `SMART_FADE_ADVANCED` und
+  gibt es nicht über seine Schnittstelle heraus. Bis sich das ändert, rechnet klang selbst: mit
+  der Analyse, die es für Übergänge schon hat, über den ganzen Song.
+- Die Analyse kennt nur den 4/4-Takt und verwirft unsichere Raster. Ohne Raster folgen die
+  Visualizer allein dem Ton; die Taktuhr zeigt dann die Zeit statt der Takte.
+- Milkdrop-Presets kennen nur den Ton. Was klang über den Song weiß, steuert dort, welches
+  Preset läuft und wann es wechselt: auf einen Taktanfang, zum geschätzten Ausschnitt, passend
+  zur Stimmung.
