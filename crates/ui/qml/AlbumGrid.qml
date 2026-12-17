@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls as QQC2
 import Kante
 
-// Albums as covers, three in a row. Asks for more when its end comes near.
+// Albums as covers, three in a row or more where there is room. Asks for more when its end comes near.
 GridView {
     id: grid
 
@@ -16,7 +16,7 @@ GridView {
     signal picked(string id)
     signal endNear()
 
-    readonly property int columns: 3
+    readonly property int columns: Math.max(3, Math.floor((width - 2 * margin) / KanteStyle.unit(150)))
     readonly property real margin: KanteStyle.unit(20)
     readonly property real gap: KanteStyle.unit(12)
 

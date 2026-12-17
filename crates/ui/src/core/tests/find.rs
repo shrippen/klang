@@ -130,3 +130,24 @@ fn picks_come_with_their_reasons() {
         .collect();
     assert_eq!(reasons, ["often", "longAgo", "barely"]);
 }
+
+#[cfg(feature = "demo")]
+#[test]
+fn what_was_heard_and_added_lately_comes_in_one_load() {
+    const EACH: usize = 3;
+    let (mut core, dir) = demo_core("find-lately");
+    let id = core.load_lately(EACH);
+    let updates = poll_reports(&mut core, 1);
+    let library = core.library().unwrap();
+    let recent = library.albums(AlbumOrder::Recent, EACH, 0).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_eq!(reports(&updates), [report(id, Kind::Lately, Outcome::Ok)]);
+    let lately = json_of(&updates, |u| match u {
+        Update::Browse(Browse::Lately(json)) => Some(json),
+        _ => None,
+    });
+    assert_eq!(lately["heard"][0]["id"], recent[0].id);
+    assert_eq!(lately["heard"].as_array().unwrap().len(), EACH);
+    assert_eq!(lately["added"].as_array().unwrap().len(), EACH);
+}

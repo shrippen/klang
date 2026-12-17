@@ -22,7 +22,7 @@ and one engine.
 | `crates/haptik` | Drives buttplug.io devices through Intiface Central, following the levels. |
 | `crates/player` | Decides what is heard: settings, library, what comes next, the transition, scrobbles, haptics. The only crate that knows servers and engine together. Passwords and tokens only in the system's key store, through `secrets.rs`. |
 | `crates/ui/src` | `KlangApp`: the player as one object for QML (commands in, JSON properties out). |
-| `crates/ui/qml` | The shell: window, menu (`ModeDrawer`), the everyday player (`PlayerPage` with its tabs `NowTab`, `SearchTab`, `AlbumsTab`, `ModesTab`), `ModePage`, `LoadState`, `Cover`, settings page. Uses Kante as it is. |
+| `crates/ui/qml` | The shell: window, menu (`ModeDrawer`), the everyday player (`PlayerPage`: one card with the tabs `NowTab`, `SearchTab`, `AlbumsTab`, `ModesTab`; drawn wide, `NowTab` beside the others), `ModePage`, `LoadState`, `Cover`, settings page. Uses Kante as it is. |
 | `crates/ui/qml/modes`, `shaders` | One page per mode and its shaders. A mode may leave Kante (`agent.md`). |
 | `crates/ui/qml/Kante` | Synced copy of Kante (`tools/sync-kante.sh`). Never edited here. |
 | `crates/klang` | Command line front end for trying player and engine. |
