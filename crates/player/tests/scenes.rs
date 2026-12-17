@@ -494,3 +494,28 @@ fn the_queue_survives_a_restart() {
     let goes_on = |status: &Status| playing(&songs[1].id)(status) && status.position_s > waits;
     assert!(stage.until(goes_on), "it does not go on");
 }
+
+/// Closed right after another album was put on: the song cut off was not told to the server,
+/// so the queue laid aside must not say it was, or no run ever tells it.
+#[test]
+fn a_song_cut_off_by_closing_is_still_to_be_counted() {
+    const MOST: f64 = 0.8;
+    let mut stage = Stage::new("uncounted");
+    let songs = stage.songs(2);
+    stage.player.keep_queue(stage.dir.join("queue.yaml"));
+    stage
+        .player
+        .put_on(songs[..1].to_vec(), 0, Box::new(Silence));
+    assert!(stage.until(playing(&songs[0].id)), "it never began");
+    let most = f64::from(songs[0].duration_s) * MOST;
+    stage.player.seek(most);
+    let there = |status: &Status| status.position_s > most;
+    assert!(stage.until(there), "the seek went nowhere");
+
+    stage
+        .player
+        .put_on(songs[1..].to_vec(), 0, Box::new(Silence));
+    stage.reopen();
+    let kept = std::fs::read_to_string(stage.dir.join("begun.yaml")).unwrap();
+    assert!(kept.contains("counted: false"), "{kept}");
+}

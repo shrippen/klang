@@ -3,7 +3,10 @@
 
 use std::sync::Arc;
 
-use super::{Core, Edit, Effect, Input, Kept, Next, Owed, PICK_TRIES, Pause, Pick, Queue, Want};
+use super::begun::LOOKED_INTO_S;
+use super::{
+    Core, Edit, Effect, Input, Kept, Lead, Next, Owed, PICK_TRIES, Pause, Pick, Queue, Want,
+};
 use crate::{Event, Song, Start};
 
 /// Going back later than this into a song starts it over instead.
@@ -57,7 +60,7 @@ impl Core {
         if songs.is_empty() {
             return;
         }
-        self.lay_aside();
+        self.lay_aside(LOOKED_INTO_S);
         self.queue_mut().replace(songs);
         let entries = self.queue.entries();
         let key = entries[at.min(entries.len() - 1)].key;
@@ -149,15 +152,28 @@ impl Core {
     /// The queue of the last run, unless there is one already.
     fn restore(&mut self, kept: Kept) {
         if self.queue.entries().is_empty() {
-            self.queue_mut().restore(kept);
+            self.bring_back(kept);
+        }
+    }
+
+    pub(super) fn bring_back(&mut self, kept: Kept) {
+        let counted = kept.counted;
+        self.queue_mut().restore(kept);
+        if counted {
+            self.counted = self.queue.playing();
         }
     }
 
     pub(crate) fn kept(&self) -> Kept {
-        Kept {
-            ended: !self.unfinished(),
-            ..self.queue.kept(self.position_s())
+        let mut kept = self.queue.kept(self.position_s());
+        kept.counted = match self.own_lead() {
+            Some(lead) => self.recounted.contains(&lead.id),
+            None => self.counted.is_some() && self.counted == self.queue.playing(),
+        };
+        if !self.unfinished() {
+            kept.went_silent();
         }
+        kept
     }
 
     /// The second to keep: where the queue waits, or its song is.
@@ -167,15 +183,23 @@ impl Core {
 
     /// Where the queue's song is; 0 while it is still on its way.
     fn position_s(&self) -> f64 {
+        self.own_lead().map_or(0.0, |lead| lead.position_s)
+    }
+
+    /// The lead, if it is the queue's current entry.
+    pub(super) fn own_lead(&self) -> Option<&Lead> {
         let lead = self.lead.as_ref();
-        let playing = lead.filter(|lead| lead.key.is_some() && lead.key == self.queue.playing());
-        playing.map_or(0.0, |lead| lead.position_s)
+        lead.filter(|lead| lead.key.is_some() && lead.key == self.queue.playing())
     }
 
     /// The lead goes silent (a stop, a scene's parts, its file spoiled): its queue waits
     /// there. Called before the lead is dropped.
     pub(super) fn park(&mut self) {
-        if self.lead.is_none() {
+        let Some(lead) = &self.lead else {
+            return;
+        };
+        // Taken up and still on its way, it waits already, at its own second.
+        if self.queue.waits().is_some() && lead.key != self.queue.playing() {
             return;
         }
         let position_s = self.position_s();

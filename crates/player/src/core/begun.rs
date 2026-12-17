@@ -17,7 +17,7 @@ use crate::Start;
 /// More than this and the oldest is dropped.
 const MOST: usize = 5;
 /// Heard less of its first song, a queue was only looked into.
-const LOOKED_INTO_S: f64 = 30.0;
+pub(super) const LOOKED_INTO_S: f64 = 30.0;
 
 /// A queue laid aside.
 #[derive(Debug, Clone, PartialEq)]
@@ -152,19 +152,13 @@ impl Core {
         self.aside.drop_same(&kept);
     }
 
-    /// Before other songs take the place of these.
-    pub(super) fn lay_aside(&mut self) {
-        let mut kept = self.kept();
-        if kept.ended || !self.queue.worth_keeping(kept.position_s, LOOKED_INTO_S) {
+    /// Before other songs take the place of these; only if heard for `least_s`.
+    pub(super) fn lay_aside(&mut self, least_s: f64) {
+        let kept = self.kept();
+        if !kept.begun(least_s) {
             return;
         }
-        let playing = self.queue.playing();
-        let lead = self.lead.as_ref().filter(|lead| lead.key == playing);
-        let source = lead.map(|lead| lead.id.clone());
-        kept.counted = match &source {
-            Some(source) => self.recounted.contains(source),
-            None => self.counted == playing,
-        };
+        let source = self.own_lead().map(|lead| lead.id.clone());
         self.aside.lay(kept, source);
     }
 
@@ -181,18 +175,18 @@ impl Core {
         let Some(begun) = self.aside.take(id) else {
             return;
         };
-        self.lay_aside();
+        self.lay_aside(LOOKED_INTO_S);
         // Its song may sound still, the one to follow it not being there yet.
         let lead = self.lead.as_ref();
         let sounding = lead.filter(|lead| begun.source.as_ref() == Some(&lead.id));
         let counts = sounding.is_some_and(|lead| self.counts(&lead.id, &lead.song));
         let counted = begun.kept.counted || counts;
 
-        self.queue_mut().restore(begun.kept);
+        self.bring_back(Kept {
+            counted,
+            ..begun.kept
+        });
         if let Some(key) = self.queue.playing() {
-            if counted {
-                self.counted = Some(key);
-            }
             self.call(key, Start::Cut, Pause::End);
         }
     }

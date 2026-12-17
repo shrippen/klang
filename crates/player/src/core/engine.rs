@@ -224,10 +224,12 @@ impl Core {
         self.recounted.remove(id);
         if counts {
             self.aside.count(id);
-            // Only the song the queue waits at: another may end while that one is fetched.
             let waiting = self.queue.waits().and(self.queue.playing());
-            let own = |key: &u32| self.queue.song(*key).is_some_and(|at| at.id == song.id);
-            self.counted = waiting.filter(own);
+            let at = waiting.and_then(|key| self.queue.song(key));
+            // Another song ending while the waiting one is fetched says nothing of that one.
+            if at.is_none_or(|at| at.id == song.id) {
+                self.counted = waiting;
+            }
             self.effects
                 .push(Effect::Scrobble(song.clone(), Scrobble::Played));
         }

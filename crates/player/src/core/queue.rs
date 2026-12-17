@@ -62,7 +62,7 @@ pub(crate) struct Kept {
     pub(crate) first: Option<usize>,
     /// It was played to its end: nothing waits.
     pub(crate) ended: bool,
-    /// Laid aside: the song it waits at was counted as played.
+    /// The song it waits at was counted as played.
     pub(crate) counted: bool,
     pub(crate) songs: Vec<Song>,
 }
@@ -82,6 +82,26 @@ impl Kept {
         let own = |index: &usize| !self.alike.contains(index);
         let indices = (0..self.songs.len()).filter(own);
         indices.map(|index| &self.songs[index]).collect()
+    }
+
+    /// The person put it on, heard at least its first `least_s` seconds and left it before
+    /// its end.
+    pub(super) fn begun(&self, least_s: f64) -> bool {
+        let far = self.at != self.first || self.position_s >= least_s;
+        self.by == By::Person && self.at.is_some() && !self.ended && far
+    }
+
+    /// It went silent after the song at `at`: it waits at the one after it, if any.
+    pub(super) fn went_silent(&mut self) {
+        let after = self.at.map(|at| at + 1);
+        match after.filter(|after| *after < self.songs.len()) {
+            Some(after) => {
+                self.at = Some(after);
+                self.position_s = 0.0;
+                self.counted = false;
+            }
+            None => self.ended = true,
+        }
     }
 
     /// The same songs were put on.
@@ -198,12 +218,6 @@ impl Queue {
     pub(super) fn own(&mut self) {
         self.by = By::Person;
         self.first = self.at;
-    }
-
-    /// The person put it on and heard more than its first `least_s` seconds.
-    pub(super) fn worth_keeping(&self, position_s: f64, least_s: f64) -> bool {
-        let further = self.at != self.first;
-        self.by == By::Person && self.at.is_some() && (further || position_s >= least_s)
     }
 
     /// A mode puts `songs` in place of everything still to come: the queue is the mode's.

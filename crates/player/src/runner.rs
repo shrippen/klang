@@ -208,14 +208,15 @@ impl Runner {
     }
 
     /// The song cut off here is logged; the queue waits at its second. The server is not told:
-    /// the app ends before an answer, and the next run counts the song at its end.
+    /// the app ends before an answer, and the next run counts the song at its end. So what is
+    /// written is how things stand before the cut, the song not counted.
     fn close(&mut self) {
+        self.keep();
         for effect in self.core.step(Input::Stop, Instant::now()) {
             if matches!(effect, Effect::Listen(..)) {
                 self.effect(effect);
             }
         }
-        self.keep();
     }
 
     fn restore(&mut self, file: PathBuf) {

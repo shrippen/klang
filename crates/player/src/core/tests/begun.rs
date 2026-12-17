@@ -307,3 +307,73 @@ fn one_without_its_song_is_left_out() {
     run.step(Input::LayAside(vec![lost(None), lost(Some(4))]));
     assert!(run.core.begun().is_empty());
 }
+
+#[test]
+fn a_stop_while_the_song_loads_keeps_its_place() {
+    let mut run = Run::new();
+    let mut kept = Kept {
+        at: Some(0),
+        position_s: 160.0,
+        songs: songs(&["a"]),
+        ..Kept::default()
+    };
+    run.step(Input::LayAside(vec![kept.clone()]));
+    run.put_on(&songs(&["x"]), 0, 40.0);
+    let id = run.core.begun()[0].id;
+    run.step(Input::TakeUp(id));
+    run.step(Input::Stop);
+    assert_eq!(run.core.queue().waits(), Some(160.0));
+
+    // What ends while it loads says nothing of it: counted before, it stays so.
+    let mut run = Run::new();
+    kept.counted = true;
+    run.step(Input::LayAside(vec![kept]));
+    run.put_on(&songs(&["x"]), 0, 190.0);
+    let id = run.core.begun()[0].id;
+    run.step(Input::TakeUp(id));
+    let x = run.id_of("x");
+    run.engine(EngineEvent::Ended { id: x });
+    run.hear("a", 162.0);
+    assert_eq!(played(&run.step(Input::Stop)), 0);
+}
+
+#[test]
+fn songs_that_could_not_be_loaded_still_wait() {
+    let mut run = Run::new();
+    run.put_on(&songs(&["a", "b", "c"]), 0, 200.0);
+    for id in ["b", "c"] {
+        let ask = *run.asks.last().unwrap();
+        run.step(Input::PickFailed {
+            ask,
+            song: song(id),
+            why: "gone".into(),
+        });
+    }
+    let ask = *run.asks.last().unwrap();
+    run.step(Input::NothingMore { ask });
+    let id = run.id_of("a");
+    run.engine(EngineEvent::Ended { id });
+    run.put_on(&songs(&["x"]), 0, 0.0);
+    assert_eq!(run.aside(), ["b 0"]);
+}
+
+#[test]
+fn a_mode_replacing_the_rest_early_loses_nothing() {
+    let mut run = Run::new();
+    run.put_on(&songs(&["a", "b", "c"]), 0, 22.0);
+    run.step(Input::Choose(songs(&["m", "n"])));
+    assert_eq!(run.aside(), ["a 22"]);
+}
+
+#[test]
+fn a_song_counted_before_a_restart_is_not_counted_again() {
+    let mut run = Run::new();
+    run.put_on(&songs(&["a"]), 0, 160.0);
+    assert_eq!(played(&run.step(Input::Stop)), 1);
+    let mut run = restarted(run);
+    run.put_on(&songs(&["x"]), 0, 0.0);
+    let id = run.core.begun()[0].id;
+    run.step(Input::TakeUp(id));
+    run.hear("a", 162.0);
+    assert_eq!(played(&run.step(Input::Stop)), 0);
+}
