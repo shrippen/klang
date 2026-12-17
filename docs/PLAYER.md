@@ -36,7 +36,7 @@ The queue survives a restart (`queue.yaml` beside the listening log; not in the 
 `status.song` is null, `waits` says at which second its song goes on, and `resume()` lets it.
 `waits` stays until that song is there. `stop()` and a scene whose parts sound make it wait the same
 way, and `resume()` lets it go on once the scene is ended (`[]`); after a restart alike songs follow it, also when
-it was to end in silence.
+it was to end in silence. If none of its songs had begun, `waits` is null and `resume()` starts the first.
 
 Between songs the player mixes by itself: gapless, crossfade, or a beat-matched smart mix
 (AudioMuse plan or one made here, `mix.mode`). Songs that follow each other on their album

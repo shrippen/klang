@@ -192,13 +192,22 @@ impl Runner {
             Command::Settings(settings) => self.settings(*settings),
             Command::Keep(file) => self.restore(file),
             Command::Quit => {
-                // The song cut off here is logged; the queue waits at its second.
-                self.step(Input::Stop);
-                self.keep();
+                self.close();
                 return Flow::Quit;
             }
         }
         Flow::Go
+    }
+
+    /// The song cut off here is logged; the queue waits at its second. The server is not told:
+    /// the app ends before an answer, and the next run counts the song at its end.
+    fn close(&mut self) {
+        for effect in self.core.step(Input::Stop, Instant::now()) {
+            if matches!(effect, Effect::Listen(..)) {
+                self.effect(effect);
+            }
+        }
+        self.keep();
     }
 
     fn restore(&mut self, file: PathBuf) {

@@ -12,13 +12,13 @@
 //! Each song placed in the scene gets a source id of its own (`<song>#<take>`), so a song
 //! can follow itself and a restart is a new source.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
 use klang_dsp::Plan;
-use klang_engine::{Ending, Event as EngineEvent, Ramp, Scene, Side, Source, Track};
+use klang_engine::{Event as EngineEvent, Ramp, Scene, Side, Source, Track};
 use klang_navidrome::{Scrobble, Song};
 
 use crate::fetches::Fetches;
@@ -235,6 +235,10 @@ pub(crate) struct Core {
     heard: HashMap<String, f64>,
     /// The second each lead placed began at: what lies before it was not heard.
     begun: HashMap<String, f64>,
+    /// The entry last cut off that had counted as played, and the sources that go on with
+    /// it: those count again only for what is heard anew.
+    counted: Option<u32>,
+    recounted: HashSet<String>,
     /// The source ids the scene's parts sound under.
     parts: Vec<String>,
     /// Songs of parts that played once to their end, while the mode still lists them.
@@ -269,6 +273,8 @@ impl Core {
             history: Vec::new(),
             heard: HashMap::new(),
             begun: HashMap::new(),
+            counted: None,
+            recounted: HashSet::new(),
             parts: Vec::new(),
             over: Vec::new(),
             loudest: None,
@@ -462,6 +468,9 @@ impl Core {
         let mut lead = self.source(&id, &song, &path);
         if self.queue.waits().is_some() {
             lead.start_s = self.queue_mut().sound();
+            if self.counted == self.queue.playing() {
+                self.recounted.insert(id.clone());
+            }
         }
         let position_s = lead.start_s;
         self.begun.insert(id.clone(), position_s);
@@ -491,22 +500,6 @@ impl Core {
             sounding: false,
         });
         self.resume = std::mem::take(&mut self.wake);
-    }
-
-    /// Single songs sounding are cut away: the engine says nothing of them, so they are
-    /// logged here as if they had ended.
-    fn log_cut(&mut self) {
-        let cut: Vec<String> = self
-            .scene
-            .iter()
-            .filter(|source| source.ending == Ending::Once && !waiting(source))
-            .map(|source| source.id.clone())
-            .collect();
-        for id in cut {
-            if let Some(song) = self.song(&id) {
-                self.listen(&id, song);
-            }
-        }
     }
 
     /// `lead` comes in over `seconds` while every single song sounding leads out.

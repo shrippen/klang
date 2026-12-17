@@ -162,8 +162,12 @@ fn play_after_the_end_plays_the_last_song_again() {
 
 /// A run whose queue `ids` waits at second 63 of its first song, which is being fetched.
 fn resuming(ids: &[&str]) -> Run {
+    resuming_at(ids, 63.0)
+}
+
+fn resuming_at(ids: &[&str], position_s: f64) -> Run {
     let mut run = Run::new();
-    run.step(Input::Restore(kept(ids, 0, 63.0)));
+    run.step(Input::Restore(kept(ids, 0, position_s)));
     run.step(Input::Resumed);
     run
 }
@@ -258,31 +262,61 @@ fn the_queue_goes_on_after_a_scene_was_ended() {
     assert_eq!(run.core.kept().position_s, 90.0);
 }
 
+/// The song `a` (200 s) is heard up to each of `seconds`, then stopped: the seconds logged
+/// and whether it counted as played.
+fn hear(run: &mut Run, seconds: &[f64]) -> (f64, bool) {
+    let id = run.id_of("a");
+    for at in seconds {
+        run.step(Input::Position {
+            id: id.clone(),
+            seconds: *at,
+        });
+    }
+    let effects = run.step(Input::Stop);
+    let logged = effects.iter().find_map(|effect| match effect {
+        Effect::Listen(_, seconds) => Some(*seconds),
+        _ => None,
+    });
+    let played = effects
+        .iter()
+        .any(|effect| matches!(effect, Effect::Scrobble(_, Scrobble::Played)));
+    (logged.expect("nothing logged"), played)
+}
+
 #[test]
 fn a_song_gone_on_with_counts_only_what_is_heard_of_it_now() {
     let mut run = Run::new();
     run.list(&["a"]);
-    let heard = |effects: &[Effect]| {
-        effects.iter().find_map(|effect| match effect {
-            Effect::Listen(_, seconds) => Some(*seconds),
-            _ => None,
-        })
-    };
-    let played = |effects: &[Effect]| {
-        effects
-            .iter()
-            .any(|effect| matches!(effect, Effect::Scrobble(_, Scrobble::Played)))
-    };
-    let id = run.id_of("a");
-    run.step(Input::Position { id, seconds: 200.0 });
-    let effects = run.step(Input::Stop);
-    assert!(played(&effects));
-    assert_eq!(heard(&effects), Some(200.0));
+    assert_eq!(hear(&mut run, &[200.0]), (200.0, true));
 
     run.step(Input::Resumed);
-    let id = run.id_of("a");
-    run.step(Input::Position { id, seconds: 201.0 });
-    let effects = run.step(Input::Stop);
-    assert!(!played(&effects), "counted twice");
-    assert_eq!(heard(&effects), Some(1.0));
+    assert_eq!(hear(&mut run, &[201.0]), (1.0, false), "counted twice");
+}
+
+#[test]
+fn a_song_gone_on_with_and_begun_anew_counts_whole() {
+    let mut run = resuming_at(&["a"], 180.0);
+    run.local("a");
+    assert_eq!(hear(&mut run, &[181.0, 0.0, 200.0]), (200.0, true));
+}
+
+/// Closing does not tell the server of the song it cuts off, so the next run does: at its
+/// end it was heard past the half, whatever part of it fell into this run.
+#[test]
+fn a_song_heard_over_a_restart_counts_as_played() {
+    let mut run = resuming_at(&["a"], 150.0);
+    run.local("a");
+    assert_eq!(hear(&mut run, &[200.0]), (50.0, true));
+}
+
+#[test]
+fn a_queue_nothing_of_was_played_yet_goes_on_with_its_first_song() {
+    let mut run = Run::new();
+    run.step(Input::Restore(Kept {
+        at: None,
+        ..kept(&["a", "b"], 0, 0.0)
+    }));
+    run.step(Input::Resumed);
+    run.local("a");
+    assert_eq!(run.order(), "[a] b");
 }
