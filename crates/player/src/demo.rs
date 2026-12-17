@@ -4,6 +4,7 @@
 //! It answers what Navidrome and AudioMuse-AI would, from the world's data, and renders an
 //! audio file per song from its tempo, key and energy, so every mode can be heard.
 
+mod cover;
 mod source;
 mod synth;
 mod world;
@@ -191,6 +192,15 @@ impl Demo {
             seconds: track.song.duration_s,
         };
         synth::write(&spec, to)
+    }
+
+    /// Writes the picture of album `id` to `to`: made up from the id alone.
+    pub(crate) fn cover(&self, id: &str, size: u32, to: &Path) -> Result<(), String> {
+        if !self.albums.iter().any(|album| album.id == id) {
+            return Err(format!("no such cover: {id}"));
+        }
+
+        cover::write(id, size, to)
     }
 
     fn track(&self, id: &str) -> Option<&Track> {

@@ -186,3 +186,43 @@ fn rendered_songs_are_beat_trackable() {
     }
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn covers_are_stable_and_differ_per_album() {
+    let demo = demo();
+    let dir = scratch("cover");
+    let make = |id: &str, name: &str| {
+        let path = dir.join(name);
+        demo.cover(id, 64, &path).expect("cover");
+        std::fs::read(path).expect("file")
+    };
+    let one = make("harbour-lights", "one.bmp");
+    assert_eq!(one, make("harbour-lights", "again.bmp"));
+    assert_eq!(&one[..2], b"BM");
+
+    let mut seen = Vec::new();
+    for album in &demo.albums {
+        let picture = make(&album.id, "other.bmp");
+        assert!(!seen.contains(&picture), "{} looks like another", album.id);
+        seen.push(picture);
+    }
+
+    assert!(demo.cover("nope", 64, &dir.join("none.bmp")).is_err());
+    assert!(!dir.join("none.bmp").exists());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn songs_and_albums_carry_the_album_id_as_cover() {
+    let demo = demo();
+    assert!(
+        demo.albums
+            .iter()
+            .all(|a| a.cover.as_deref() == Some(&a.id))
+    );
+    assert!(
+        demo.tracks
+            .iter()
+            .all(|t| t.song.cover.as_deref() == Some(&t.song.album_id))
+    );
+}

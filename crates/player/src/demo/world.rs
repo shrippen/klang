@@ -124,6 +124,7 @@ fn album(data: &AlbumData, played: &str) -> Album {
         play_count: data.plays,
         played: Some(played.to_string()),
         starred: data.starred,
+        cover: Some(data.id.clone()),
     }
 }
 
@@ -148,6 +149,7 @@ fn album_tracks(data: AlbumData, played: &str) -> Vec<Track> {
             played: Some(played.to_string()),
             starred: data.starred,
             gain: None,
+            cover: Some(data.id.clone()),
         };
 
         let mut moods: Vec<(String, f32)> = track.moods.into_iter().collect();

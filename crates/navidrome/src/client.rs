@@ -134,8 +134,21 @@ impl Client {
     /// The original file, not a transcode. Written beside `to` first, so a
     /// failed download never leaves a broken file at `to`.
     pub fn download(&self, id: &str, to: &Path) -> Result<(), Error> {
+        self.store(self.fetch(id), to)
+    }
+
+    /// The cover picture scaled to `size_px`, stored like `download`.
+    pub fn cover(&self, id: &str, size_px: u32, to: &Path) -> Result<(), Error> {
+        let params = [("id", id.to_string()), ("size", size_px.to_string())];
+        let reply = self.send("getCoverArt", &params, Kind::File);
+
+        self.store(reply.map(|reply| reply.body), to)
+    }
+
+    /// Saves a body at `to` through a part file and an atomic rename.
+    fn store(&self, body: Result<Box<dyn Read + Send>, Error>, to: &Path) -> Result<(), Error> {
         let part = part_path(to)?;
-        let result = self.fetch(id).and_then(|mut body| save(&mut body, &part));
+        let result = body.and_then(|mut body| save(&mut body, &part));
         if let Err(error) = result {
             let _ = fs::remove_file(&part);
             return Err(error);

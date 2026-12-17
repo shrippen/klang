@@ -18,6 +18,8 @@ use crate::settings::Settings;
 use crate::source::{Servers, Source, Unset};
 
 const GB: f64 = 1024.0 * 1024.0 * 1024.0;
+const COVER_CACHE_BYTES: u64 = 200 * 1024 * 1024;
+const COVER_SUFFIX: &str = "cover";
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Error {
@@ -49,6 +51,7 @@ impl std::error::Error for Error {}
 pub struct Library {
     source: Arc<dyn Source>,
     audio: AudioCache,
+    covers: AudioCache,
     history: Arc<PathBuf>,
 }
 
@@ -81,9 +84,12 @@ impl Library {
     ) -> Result<Library, Error> {
         let audio_dir = cache.join("audio");
         std::fs::create_dir_all(&audio_dir).map_err(|e| Error::Cache(e.to_string()))?;
+        let cover_dir = cache.join("covers");
+        std::fs::create_dir_all(&cover_dir).map_err(|e| Error::Cache(e.to_string()))?;
         Ok(Library {
             source,
             audio: AudioCache::new(audio_dir, cache_bytes),
+            covers: AudioCache::new(cover_dir, COVER_CACHE_BYTES),
             history: Arc::new(history),
         })
     }
@@ -195,9 +201,103 @@ impl Library {
         })
     }
 
+    /// The local picture `id` (a song's or album's `cover`) at `size` pixels, downloading it
+    /// first if needed. Blocking; asked for the same picture at once, it downloads once and
+    /// the others wait.
+    pub fn cover(&self, id: &str, size: u32) -> Result<PathBuf, Error> {
+        let key = cover_key(id, size);
+        self.covers
+            .get(&key, COVER_SUFFIX, |path| self.source.cover(id, size, path))
+    }
+
     /// Drops the local file of song `id` (it would not play); the next fetch downloads it
     /// again. Blocking while that song is being downloaded.
     pub fn forget(&self, id: &str) {
         self.audio.forget(id);
+    }
+}
+
+/// The file name of a cover. A server's id is no trusted name: everything but letters,
+/// digits and `_-` becomes `%XX`, so `../x` cannot leave the folder, and two ids never
+/// share a name (`%` is escaped too).
+fn cover_key(id: &str, size: u32) -> String {
+    let mut key = String::with_capacity(id.len());
+    for byte in id.bytes() {
+        if byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-' {
+            key.push(char::from(byte));
+            continue;
+        }
+        key.push_str(&format!("%{byte:02X}"));
+    }
+
+    format!("{key}-{size}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cover_id_cannot_leave_its_folder() {
+        for id in [
+            "../../etc/passwd",
+            "..",
+            "a/b",
+            "a\\b",
+            ".hidden",
+            "",
+            "a\0b",
+        ] {
+            let key = cover_key(id, 300);
+            assert!(!key.contains(['/', '\\', '.', '\0']), "{id:?} -> {key}");
+            let dir = Path::new("/cache/covers");
+            let path = dir.join(format!("{key}.{COVER_SUFFIX}"));
+            assert_eq!(path.parent(), Some(dir), "{id:?} -> {path:?}");
+        }
+    }
+
+    #[test]
+    fn different_ids_and_sizes_have_different_names() {
+        let keys = [
+            cover_key("a-1", 5),
+            cover_key("a", 15),
+            cover_key("a%2F", 5),
+            cover_key("a/", 5),
+            cover_key("a-1", 50),
+        ];
+        let mut sorted = keys.to_vec();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(sorted.len(), keys.len(), "{keys:?}");
+    }
+
+    /// Eight askers of one cover get one file; the cover of another size is another file.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn a_cover_is_made_once_per_size() {
+        let world = Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../demo/world.json"
+        ));
+        let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+        let dir = base.join(format!("klang-covers-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let library = Library::demo(world, &dir).unwrap();
+
+        let paths: Vec<PathBuf> = std::thread::scope(|scope| {
+            let asks: Vec<_> = (0..8)
+                .map(|_| scope.spawn(|| library.cover("harbour-lights", 64).unwrap()))
+                .collect();
+            asks.into_iter().map(|ask| ask.join().unwrap()).collect()
+        });
+        let other = library.cover("harbour-lights", 128).unwrap();
+        let missing = library.cover("../nope", 64);
+        let files = std::fs::read_dir(dir.join("covers")).unwrap().count();
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert!(paths.iter().all(|path| *path == paths[0]));
+        assert_ne!(other, paths[0]);
+        assert!(missing.is_err());
+        assert_eq!(files, 2, "one file per size, no part files left");
     }
 }

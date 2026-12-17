@@ -91,6 +91,7 @@ pub(crate) struct RawSong {
     /// The time it was starred.
     starred: Option<String>,
     replay_gain: Option<RawGain>,
+    cover_art: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -106,7 +107,13 @@ pub(crate) struct RawAlbum {
     play_count: u32,
     played: Option<String>,
     starred: Option<String>,
+    cover_art: Option<String>,
     song: Vec<RawSong>,
+}
+
+/// Servers write an empty id for no picture.
+fn cover(id: Option<String>) -> Option<String> {
+    id.filter(|id| !id.is_empty())
 }
 
 impl From<RawGain> for ReplayGain {
@@ -142,6 +149,7 @@ impl From<RawSong> for Song {
             played: raw.played,
             starred: raw.starred.is_some(),
             gain: (gain != ReplayGain::default()).then_some(gain),
+            cover: cover(raw.cover_art),
         }
     }
 }
@@ -159,6 +167,7 @@ impl From<RawAlbum> for Album {
             play_count: raw.play_count,
             played: raw.played,
             starred: raw.starred.is_some(),
+            cover: cover(raw.cover_art),
         }
     }
 }
