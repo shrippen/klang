@@ -1,5 +1,7 @@
 //! What the player sees of the library.
 
+use serde::{Deserialize, Serialize};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AlbumOrder {
     Newest,
@@ -31,7 +33,8 @@ pub enum Scrobble {
 }
 
 /// OpenSubsonic `replayGain`, gains in dB, peaks linear.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
 pub struct ReplayGain {
     pub track_db: Option<f32>,
     pub album_db: Option<f32>,
@@ -39,7 +42,9 @@ pub struct ReplayGain {
     pub album_peak: Option<f32>,
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+/// Written as it is into the player's kept queue.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
 pub struct Song {
     pub id: String,
     pub title: String,

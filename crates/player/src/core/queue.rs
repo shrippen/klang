@@ -7,6 +7,7 @@
 //! Pure data. `order.rs` decides what its changes mean for what plays.
 
 use klang_navidrome::Song;
+use serde::{Deserialize, Serialize};
 
 /// One place in the queue.
 #[derive(Debug, Clone, PartialEq)]
@@ -45,11 +46,25 @@ pub enum Edit {
     Clear,
 }
 
+/// The queue as it is kept over a restart.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub(crate) struct Kept {
+    /// Index of the song playing.
+    pub(crate) at: Option<usize>,
+    pub(crate) position_s: f64,
+    pub(crate) songs: Vec<Song>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Queue {
     entries: Vec<Entry>,
     /// Key of the entry playing (or asked for and on its way).
     at: Option<u32>,
+    /// The queue is silent (kept from the last run, stopped, under a scene): the second its
+    /// song goes on at. It holds until that song is in the scene, not only asked for, so
+    /// nothing that comes between loses it; another song takes it away.
+    waits: Option<f64>,
     last_key: u32,
 }
 
@@ -61,6 +76,39 @@ impl Queue {
     /// Key of the entry playing.
     pub fn playing(&self) -> Option<u32> {
         self.at
+    }
+
+    /// The second the silent queue's song goes on at; none while the queue plays.
+    pub fn waits(&self) -> Option<f64> {
+        self.waits
+    }
+
+    pub(super) fn wait(&mut self, position_s: f64) {
+        self.waits = self.at.map(|_| position_s);
+    }
+
+    /// The queue's song comes in: the second it begins at.
+    pub(super) fn sound(&mut self) -> f64 {
+        self.waits.take().unwrap_or(0.0)
+    }
+
+    pub(super) fn kept(&self, position_s: f64) -> Kept {
+        Kept {
+            at: self.at.and_then(|key| self.index(key)),
+            position_s: self.waits.unwrap_or(position_s),
+            songs: self
+                .entries
+                .iter()
+                .map(|entry| entry.song.clone())
+                .collect(),
+        }
+    }
+
+    pub(super) fn restore(&mut self, kept: Kept) {
+        self.replace(kept.songs);
+        let at = kept.at.and_then(|at| self.entries.get(at));
+        self.at = at.map(|entry| entry.key);
+        self.wait(kept.position_s);
     }
 
     /// The next entry that is not broken.
@@ -84,6 +132,7 @@ impl Queue {
     pub(super) fn replace(&mut self, songs: Vec<Song>) {
         self.entries.clear();
         self.at = None;
+        self.waits = None;
         self.insert(0, songs);
     }
 
@@ -97,6 +146,7 @@ impl Queue {
     pub(super) fn go(&mut self, key: u32) {
         if self.index(key).is_some() {
             self.at = Some(key);
+            self.waits = None;
         }
     }
 
@@ -104,6 +154,7 @@ impl Queue {
     pub(super) fn go_new(&mut self, song: Song) {
         self.insert(self.entries.len(), vec![song]);
         self.at = Some(self.last_key);
+        self.waits = None;
     }
 
     pub(super) fn mark(&mut self, key: u32, broken: bool) {

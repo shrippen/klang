@@ -38,6 +38,7 @@ impl Core {
         if sources.is_empty() {
             return;
         }
+        self.park();
         self.lead = None;
         self.parts = sources.iter().map(|source| source.id.clone()).collect();
         self.set_scene(sources, fade_s);

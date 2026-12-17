@@ -35,11 +35,15 @@ impl Core {
     }
 
     /// The list is the queue, played from the song at `at`, also out of a pause. Without
-    /// that song nothing changes and `trouble` says why.
+    /// that song nothing changes and `trouble` says why; before the player is open nothing
+    /// happens.
     pub(crate) fn play_from(&mut self, ids: &[String], at: usize, after: After) {
         let Some(id) = ids.get(at) else {
             return;
         };
+        if self.opening() {
+            return;
+        }
         if let Err(why) = self.find(id) {
             self.pending.push(Update::Trouble(why));
             return;

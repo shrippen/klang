@@ -19,9 +19,10 @@ use klang_dsp::Levels;
 use klang_engine::Engine;
 use klang_navidrome::Song;
 
-use crate::chooser::{Chooser, Shuffle};
+use crate::chooser::{Chooser, Radio, Shuffle};
 use crate::core::{Core, Effect, Input, Tuning};
 use crate::history::{self, Listen};
+use crate::keep::Keeper;
 use crate::library::Library;
 use crate::mixer::Mixer;
 use crate::pool::{Lane, Pool};
@@ -56,6 +57,8 @@ struct Runner {
     applied: Settings,
     wires: Wires,
     core: Core,
+    /// Writes the queue for the next run, if the app wants it kept.
+    keeper: Option<Keeper>,
     pool: Pool,
     plans: Pool,
     mixer: Arc<Mixer>,
@@ -82,6 +85,7 @@ pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
         applied,
         wires,
         core: Core::new(tuning),
+        keeper: None,
         pool: Pool::new(Lane::Downloads),
         plans: Pool::new(Lane::Plans),
         mixer,
@@ -134,9 +138,7 @@ impl Runner {
     fn command(&mut self, command: Command) -> Flow {
         match command {
             Command::Start(song, chooser, how) => {
-                if let Some(chooser) = chooser {
-                    self.set_chooser(chooser);
-                }
+                self.set_chooser(chooser);
                 self.go();
                 self.step(Input::Start { song, how });
             }
@@ -175,8 +177,10 @@ impl Runner {
                 self.step(Input::Paused);
                 self.parts.engine.pause();
                 self.halt();
+                self.keep();
             }
             Command::Resume => {
+                self.step(Input::Resumed);
                 self.go();
                 self.parts.engine.resume();
             }
@@ -186,9 +190,44 @@ impl Runner {
                 self.step(Input::Stop);
             }
             Command::Settings(settings) => self.settings(*settings),
-            Command::Quit => return Flow::Quit,
+            Command::Keep(file) => self.restore(file),
+            Command::Quit => {
+                self.close();
+                return Flow::Quit;
+            }
         }
         Flow::Go
+    }
+
+    /// The song cut off here is logged; the queue waits at its second. The server is not told:
+    /// the app ends before an answer, and the next run counts the song at its end.
+    fn close(&mut self) {
+        for effect in self.core.step(Input::Stop, Instant::now()) {
+            if matches!(effect, Effect::Listen(..)) {
+                self.effect(effect);
+            }
+        }
+        self.keep();
+    }
+
+    fn restore(&mut self, file: PathBuf) {
+        let (kept, keeper) = Keeper::open(file, self.core.queue());
+        self.keeper = Some(keeper);
+        let Some(kept) = kept else {
+            return;
+        };
+        // After the queue come alike songs, as after any list.
+        if self.parts.library.has_audiomuse() {
+            let radio: Box<dyn Chooser> = Box::new(Radio);
+            self.set_chooser(radio);
+        }
+        self.step(Input::Restore(kept));
+    }
+
+    fn keep(&mut self) {
+        if let Some(keeper) = &mut self.keeper {
+            keeper.write(self.core.queue(), &self.core.kept());
+        }
     }
 
     /// One input through the core, its effects carried out.
@@ -279,7 +318,11 @@ impl Runner {
         self.pool.run(move || job.run());
     }
 
-    fn set_chooser(&self, chooser: Box<dyn Chooser>) {
+    /// Without a new one the old one stays.
+    fn set_chooser(&self, chooser: impl Into<Option<Box<dyn Chooser>>>) {
+        let Some(chooser) = chooser.into() else {
+            return;
+        };
         if let Ok(mut current) = self.chooser.lock() {
             *current = chooser;
         }
@@ -319,6 +362,10 @@ impl Runner {
                 id,
                 seconds: engine.position_s,
             });
+        }
+        let due = |keeper: &Keeper| keeper.due(&self.core.queue(), self.core.kept_s());
+        if self.keeper.as_ref().is_some_and(due) {
+            self.keep();
         }
 
         let Ok(mut status) = self.wires.status.lock() else {

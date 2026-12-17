@@ -2,10 +2,10 @@
 
 use std::time::Instant;
 
-use klang_engine::{Begin, Event as EngineEvent, Side};
+use klang_engine::{Begin, Ending, Event as EngineEvent, Side};
 use klang_navidrome::{Scrobble, Song};
 
-use super::next::waits_on;
+use super::next::{waiting, waits_on};
 use super::{Core, Effect, Lead, PLAYED_MAX_S, PLAYED_SHARE, Pick, Want};
 use crate::Event;
 use crate::fetches::Unplayable;
@@ -49,6 +49,7 @@ impl Core {
                 song: next.song,
                 path: next.path,
                 key: self.queue.playing(),
+                position_s: 0.0,
                 sounding: false,
             });
         }
@@ -117,6 +118,7 @@ impl Core {
         self.dirty = true;
         let lead = self.lead.as_ref().is_some_and(|lead| lead.id == id);
         if lead {
+            self.park();
             self.lead = None;
         }
         // What follows failed before it began: reported, and another is asked. With the
@@ -168,14 +170,46 @@ impl Core {
         if !self.names.contains_key(&id) {
             return;
         }
+        if let Some(lead) = self.lead.as_mut().filter(|lead| lead.id == id) {
+            lead.position_s = seconds;
+        }
+        // Gone back before where it began: from there on it is heard.
+        if let Some(begun) = self.begun.get_mut(&id) {
+            *begun = begun.min(seconds);
+        }
         let heard = self.heard.entry(id).or_insert(0.0);
         *heard = heard.max(seconds);
     }
 
+    /// Single songs sounding are cut away: the engine says nothing of them, so they are
+    /// logged here as if they had ended.
+    pub(super) fn log_cut(&mut self) {
+        let cut: Vec<String> = self
+            .scene
+            .iter()
+            .filter(|source| source.ending == Ending::Once && !waiting(source))
+            .map(|source| source.id.clone())
+            .collect();
+        for id in cut {
+            if let Some(song) = self.song(&id) {
+                self.listen(&id, song);
+            }
+        }
+    }
+
     pub(super) fn listen(&mut self, id: &str, song: Song) {
-        let heard = self.heard.remove(id).unwrap_or(0.0);
+        let furthest = self.heard.remove(id).unwrap_or(0.0);
+        let begun = self.begun.remove(id).unwrap_or(0.0);
+        let heard = (furthest - begun).max(0.0);
         let length = f64::from(song.duration_s);
-        if heard >= (length * PLAYED_SHARE).min(PLAYED_MAX_S) {
+        // Once counted, only the part heard now counts; else how far it was heard, part of it
+        // perhaps in the run before.
+        let reached = match self.recounted.remove(id) {
+            true => heard,
+            false => furthest,
+        };
+        if reached >= (length * PLAYED_SHARE).min(PLAYED_MAX_S) {
+            self.counted = self.queue.waits().and(self.queue.playing());
             self.effects
                 .push(Effect::Scrobble(song.clone(), Scrobble::Played));
         }

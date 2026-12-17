@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use super::{Core, Edit, Effect, Input, Next, PICK_TRIES, Pause, Pick, Queue, Want};
+use super::{Core, Edit, Effect, Input, Kept, Next, PICK_TRIES, Pause, Pick, Queue, Want};
 use crate::{Event, Song, Start};
 
 /// Going back later than this into a song starts it over instead.
@@ -27,6 +27,8 @@ impl Core {
             Input::Skip => self.skip(),
             Input::Back { position_s } => self.back(position_s),
             Input::Paused => self.wake = false,
+            Input::Resumed => self.go_on(),
+            Input::Restore(kept) => self.restore(kept),
             Input::Stop => self.stop(),
             other => return Some(other),
         }
@@ -55,17 +57,69 @@ impl Core {
         self.go(key, how, pause);
     }
 
-    /// The entry plays as soon as its file is there.
+    /// The entry plays from its start as soon as its file is there.
     fn go(&mut self, key: u32, how: Start, pause: Pause) {
+        self.queue_mut().go(key);
+        self.call(key, how, pause);
+    }
+
+    /// The queue's current entry plays as soon as its file is there, from where it waits.
+    fn call(&mut self, key: u32, how: Start, pause: Pause) {
         let Some(song) = self.queue.song(key).cloned() else {
             return;
         };
-        let queue = self.queue_mut();
-        queue.mark(key, false);
-        queue.go(key);
+        self.queue_mut().mark(key, false);
         self.fetches.forgive(&song.id);
         self.wake = pause == Pause::End;
         self.start(song, how);
+    }
+
+    /// A silent queue goes on: where it waits, with its first song if none was played yet,
+    /// or played to its end with its last song anew. Not over a scene that has parts, nor while something is on its way.
+    fn go_on(&mut self) {
+        let scene = matches!(&self.want, Want::Scene { parts, .. } if !parts.is_empty());
+        if scene || !self.done() {
+            return;
+        }
+        if let Some(key) = self.queue.playing() {
+            return self.call(key, Start::Cut, Pause::End);
+        }
+        if let Some(key) = self.queue.next().map(|entry| entry.key) {
+            self.go(key, Start::Cut, Pause::End);
+        }
+    }
+
+    /// The queue of the last run, unless there is one already.
+    fn restore(&mut self, kept: Kept) {
+        if self.queue.entries().is_empty() {
+            self.queue_mut().restore(kept);
+        }
+    }
+
+    pub(crate) fn kept(&self) -> Kept {
+        self.queue.kept(self.position_s())
+    }
+
+    /// The second to keep: where the queue waits, or its song is.
+    pub(crate) fn kept_s(&self) -> f64 {
+        self.queue.waits().unwrap_or_else(|| self.position_s())
+    }
+
+    /// Where the queue's song is; 0 while it is still on its way.
+    fn position_s(&self) -> f64 {
+        let lead = self.lead.as_ref();
+        let playing = lead.filter(|lead| lead.key.is_some() && lead.key == self.queue.playing());
+        playing.map_or(0.0, |lead| lead.position_s)
+    }
+
+    /// The lead goes silent (a stop, a scene's parts, its file spoiled): its queue waits
+    /// there. Called before the lead is dropped.
+    pub(super) fn park(&mut self) {
+        if self.lead.is_none() {
+            return;
+        }
+        let position_s = self.position_s();
+        self.queue_mut().wait(position_s);
     }
 
     fn jump(&mut self, key: u32) {
@@ -75,7 +129,7 @@ impl Core {
     /// Nothing follows for now: the wish to go on is over, not a jump still on its way.
     pub(super) fn run_dry(&mut self) {
         self.skip = false;
-        self.wake &= self.coming();
+        self.wake &= matches!(self.want, Want::Single(_)) && self.coming();
         if self.done() {
             self.emit(Event::Idle);
         }
@@ -120,7 +174,7 @@ impl Core {
 
     /// The queue changed: if another entry comes next now, the song picked before makes
     /// way for it.
-    fn recheck(&mut self) {
+    pub(super) fn recheck(&mut self) {
         let next = self.queue.next().map(|entry| entry.key);
         if next == self.follows || matches!(self.pick, Pick::None) {
             return;

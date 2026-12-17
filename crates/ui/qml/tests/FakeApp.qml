@@ -14,7 +14,7 @@ QtObject {
     property string trouble: ""
     property string connection: "{}"
     property string status: "{}"
-    property string queue: '{"playing":null,"entries":[]}'
+    property string queue: '{"playing":null,"waits":null,"entries":[]}'
     property string settings: "{}"
     property string shelf: "[]"
     property string catalog: "[]"

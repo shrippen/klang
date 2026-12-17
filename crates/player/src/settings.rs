@@ -312,7 +312,7 @@ impl Settings {
 }
 
 /// Writes `text` to `path` readable by its owner only, through a temp file next to it.
-fn put(path: &Path, text: &str) -> std::io::Result<()> {
+pub(crate) fn put(path: &Path, text: &str) -> std::io::Result<()> {
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     const OWNER_ONLY: u32 = 0o600;
 

@@ -104,6 +104,8 @@ pub(crate) struct Core {
     /// The one settings value, shared with the player once it is open.
     settings: SettingsCell,
     settings_file: PathBuf,
+    /// Where the queue outlives a restart; none: it does not (the demo, most tests).
+    queue_file: Option<PathBuf>,
     /// Where the secrets are kept: the system's key store, in tests memory.
     key_store: KeyStore,
     /// Why the settings file could not be read. Then it is kept as it is, for the owner
@@ -127,7 +129,11 @@ pub(crate) struct Core {
 
 impl Core {
     pub(crate) fn new() -> Core {
-        Core::at(klang_player::settings_path(), KeyStore::System)
+        let mut core = Core::at(klang_player::settings_path(), KeyStore::System);
+        if core.origin == Origin::Servers {
+            core.queue_file = Some(klang_player::queue_path());
+        }
+        core
     }
 
     /// With the settings read from `settings_file`, the secrets kept in `key_store`.
@@ -149,6 +155,7 @@ impl Core {
             origin,
             settings: SettingsCell::new(settings),
             settings_file,
+            queue_file: None,
             key_store,
             unreadable,
             player: None,
@@ -260,6 +267,9 @@ impl Core {
                 return Err(why);
             }
         };
+        if let Some(file) = &self.queue_file {
+            player.keep_queue(file.clone());
+        }
         self.player = Some(player);
         Ok(())
     }
@@ -453,6 +463,11 @@ impl Core {
     /// A song QML named: one it has seen, else asked of the library (blocking, rare).
     fn song(&mut self, id: &str) -> Option<Song> {
         self.find(id).ok()
+    }
+
+    /// The player is not open yet, and nothing has kept it from opening.
+    fn opening(&self) -> bool {
+        self.player.is_none() && self.book.no_player().is_none()
     }
 
     /// As `song`, with the reason when there is none.

@@ -18,6 +18,7 @@ mod date;
 mod demo;
 mod fetches;
 pub mod history;
+mod keep;
 mod library;
 mod mixer;
 pub mod offline;
@@ -37,6 +38,7 @@ pub use catalog::Sound;
 pub use chooser::{Chooser, Context, Path, Radio, Shuffle, Silence};
 pub use core::{Edit, Entry, Pause, Queue, Spot};
 pub use date::{days_from_civil, today};
+pub use keep::path as queue_path;
 pub use klang_audiomuse::FadeStyle;
 pub use klang_dsp::{Place, Position, Strip};
 pub use klang_engine::{Ending, OutputDevice, devices};
@@ -127,6 +129,7 @@ pub(crate) enum Command {
     Jump(u32),
     Skip,
     Back,
+    Keep(std::path::PathBuf),
     Pause,
     Resume,
     Seek(f64),
@@ -335,6 +338,13 @@ impl Player {
         self.send(Command::Skip);
     }
 
+    /// Brings back the queue kept in `file`, silent (`Queue::waits`), and keeps it there from
+    /// now on. `resume` lets it go on. For the app; a short run beside it must not write over
+    /// the person's queue (`queue_path`).
+    pub fn keep_queue(&self, file: std::path::PathBuf) {
+        self.send(Command::Keep(file));
+    }
+
     /// Goes to the song before, or well into a song to its start.
     pub fn back(&self) {
         self.send(Command::Back);
@@ -344,6 +354,7 @@ impl Player {
         self.send(Command::Pause);
     }
 
+    /// Ends the pause; a queue that waits goes on.
     pub fn resume(&self) {
         self.send(Command::Resume);
     }

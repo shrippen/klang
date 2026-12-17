@@ -13,7 +13,7 @@ fn songs(ids: &[&str]) -> Vec<Song> {
 
 impl Run {
     /// The list plays from its first song, what follows it is asked for.
-    fn list(&mut self, ids: &[&str]) {
+    pub(super) fn list(&mut self, ids: &[&str]) {
         self.step(Input::List {
             songs: songs(ids),
             at: 0,
@@ -31,7 +31,7 @@ impl Run {
     }
 
     /// The queue as ids, the one playing in brackets, a broken one with a "!".
-    fn order(&self) -> String {
+    pub(super) fn order(&self) -> String {
         let queue = self.core.queue();
         let names = queue.entries().iter().map(|entry| {
             let broken = if entry.broken { "!" } else { "" };
@@ -44,7 +44,7 @@ impl Run {
     }
 
     /// Key of the first entry with this song.
-    fn key(&self, id: &str) -> u32 {
+    pub(super) fn key(&self, id: &str) -> u32 {
         let queue = self.core.queue();
         let entry = queue.entries().iter().find(|entry| entry.song.id == id);
         entry.expect("the song is in the queue").key
@@ -484,4 +484,58 @@ fn songs_to_follow_play_after_the_music_ended() {
     run.step(Input::Choose(songs(&["b"])));
     run.picked("b", Transition::Gapless);
     assert_eq!(run.scene.as_ref().unwrap().sources[0].track.id, "b");
+}
+
+#[test]
+fn after_a_failed_jump_the_next_entry_follows_whatever_was_picked() {
+    let fails = |run: &mut Run| {
+        run.step(Input::FetchFailed {
+            song: song("c"),
+            why: "gone".into(),
+        })
+    };
+
+    // A skip past the jump had found that nothing follows.
+    let mut run = Run::new();
+    run.list(&["a", "b", "c"]);
+    let c = run.key("c");
+    run.step(Input::Jump(c));
+    run.step(Input::Skip);
+    let ask = *run.asks.last().unwrap();
+    run.step(Input::NothingMore { ask });
+    let effects = fails(&mut run);
+    assert_eq!(run.order(), "[a] b c!");
+    assert_eq!(asked(&effects), Some("b"));
+
+    // The song after the jump was picked already.
+    let mut run = Run::new();
+    run.step(Input::List {
+        songs: songs(&["a", "b", "c", "d"]),
+        at: 0,
+        how: Start::Cut,
+        pause: Pause::Keep,
+    });
+    run.local("a");
+    let c = run.key("c");
+    run.step(Input::Jump(c));
+    let id = run.id_of("a");
+    run.engine(EngineEvent::Started { id });
+    run.picked("d", Transition::Gapless);
+    let effects = fails(&mut run);
+    assert_eq!(run.order(), "[a] b c! d");
+    assert_eq!(asked(&effects), Some("b"));
+}
+
+#[test]
+fn a_skip_into_nothing_over_a_loading_scene_is_forgotten_too() {
+    let mut run = Run::new();
+    run.step(Input::Scene {
+        parts: vec![super::voice("x", 1.0)],
+        fade_s: 0.0,
+    });
+    run.step(Input::Skip);
+    let ask = *run.asks.last().unwrap();
+    run.step(Input::NothingMore { ask });
+    run.step(Input::Choose(songs(&["c"])));
+    assert!(!resumes(&run.picked("c", Transition::Gapless)));
 }
