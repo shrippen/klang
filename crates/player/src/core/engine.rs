@@ -95,6 +95,9 @@ impl Core {
         if let Some(song) = self.song(id) {
             self.listen(id, song);
         }
+        if self.own_lead().is_some_and(|lead| lead.id == id) {
+            self.queue_mut().end();
+        }
         // What follows is in place and begins on its own (gapless: right after this).
         let queued = matches!(&self.pick, Pick::Ready(next)
             if self.scene.iter().any(|source| source.id == next.id));
@@ -221,15 +224,17 @@ impl Core {
         let counts = self.counts(id, &song);
         self.heard.remove(id);
         self.begun.remove(id);
-        self.recounted.remove(id);
-        if counts {
-            self.aside.count(id);
+        let before = self.recounted.remove(id);
+        if counts || before {
             let waiting = self.queue.waits().and(self.queue.playing());
             let at = waiting.and_then(|key| self.queue.song(key));
             // Another song ending while the waiting one is fetched says nothing of that one.
             if at.is_none_or(|at| at.id == song.id) {
                 self.counted = waiting;
             }
+        }
+        if counts {
+            self.aside.count(id);
             self.effects
                 .push(Effect::Scrobble(song.clone(), Scrobble::Played));
         }

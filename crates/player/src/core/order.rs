@@ -170,7 +170,8 @@ impl Core {
             Some(lead) => self.recounted.contains(&lead.id),
             None => self.counted.is_some() && self.counted == self.queue.playing(),
         };
-        if !self.unfinished() {
+        // Never loaded or stopped before, its song still waits to be heard.
+        if !self.unfinished() && self.queue.heard_out() {
             kept.went_silent();
         }
         kept

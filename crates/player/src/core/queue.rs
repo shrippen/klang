@@ -91,7 +91,7 @@ impl Kept {
         self.by == By::Person && self.at.is_some() && !self.ended && far
     }
 
-    /// It went silent after the song at `at`: it waits at the one after it, if any.
+    /// The song at `at` ended and nothing followed: it waits at the one after it, if any.
     pub(super) fn went_silent(&mut self) {
         let after = self.at.map(|at| at + 1);
         match after.filter(|after| *after < self.songs.len()) {
@@ -124,6 +124,8 @@ pub struct Queue {
     by: By,
     /// Key of the entry it was put on at.
     first: Option<u32>,
+    /// Key of the entry last heard to its end.
+    over: Option<u32>,
     last_key: u32,
 }
 
@@ -182,9 +184,11 @@ impl Queue {
         self.by = kept.by;
         let first = kept.first.and_then(|first| self.entries.get(first));
         self.first = first.map(|entry| entry.key);
-        if !kept.ended {
-            self.wait(kept.position_s);
+        if kept.ended {
+            self.over = self.at;
+            return;
         }
+        self.wait(kept.position_s);
     }
 
     /// The next entry that is not broken.
@@ -211,7 +215,18 @@ impl Queue {
         self.waits = None;
         self.by = By::Mode;
         self.first = None;
+        self.over = None;
         self.insert(0, songs);
+    }
+
+    /// The entry playing was heard to its end.
+    pub(super) fn end(&mut self) {
+        self.over = self.at;
+    }
+
+    /// Whether that is so.
+    pub(super) fn heard_out(&self) -> bool {
+        self.at.is_none() || self.over == self.at
     }
 
     /// The person put it on, at the entry playing now.

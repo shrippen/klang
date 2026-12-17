@@ -377,3 +377,67 @@ fn a_song_counted_before_a_restart_is_not_counted_again() {
     run.hear("a", 162.0);
     assert_eq!(played(&run.step(Input::Stop)), 0);
 }
+
+#[test]
+fn songs_never_heard_do_not_push_out_what_was() {
+    let mut run = Run::new();
+    run.put_on(&songs(&["real"]), 0, 60.0);
+    run.step(Input::Stop);
+    for id in ["a", "b", "c", "d", "e", "f"] {
+        let next = format!("{id}2");
+        run.step(Input::PutOn {
+            songs: songs(&[id, &next]),
+            at: 0,
+        });
+        run.step(Input::FetchFailed {
+            song: song(id),
+            why: "gone".into(),
+        });
+        let ask = *run.asks.last().unwrap();
+        run.step(Input::PickFailed {
+            ask,
+            song: song(&next),
+            why: "gone".into(),
+        });
+        let ask = *run.asks.last().unwrap();
+        run.step(Input::NothingMore { ask });
+    }
+    assert_eq!(run.aside(), ["real 60"]);
+
+    // Stopped before its first song was there, it waits at that one, not the next.
+    let mut run = Run::new();
+    run.step(Input::PutOn {
+        songs: songs(&["a", "b"]),
+        at: 0,
+    });
+    let mut run = restarted(run);
+    assert_eq!(run.order(), "[a] b");
+    run.put_on(&songs(&["x"]), 0, 0.0);
+    assert!(run.aside().is_empty(), "{:?}", run.aside());
+}
+
+#[test]
+fn an_ended_queue_stays_ended_over_two_restarts() {
+    let mut run = Run::new();
+    run.put_on(&songs(&["a"]), 0, 200.0);
+    let ask = *run.asks.last().unwrap();
+    run.step(Input::NothingMore { ask });
+    let id = run.id_of("a");
+    run.engine(EngineEvent::Ended { id });
+    let run = restarted(restarted(run));
+    assert_eq!(run.core.queue().waits(), None);
+}
+
+#[test]
+fn a_song_taken_up_stays_counted_over_a_stop() {
+    let mut run = Run::new();
+    run.put_on(&songs(&["a"]), 0, 160.0);
+    run.put_on(&songs(&["x"]), 0, 160.0);
+    let id = run.core.begun()[0].id;
+    run.step(Input::TakeUp(id));
+    run.hear("a", 162.0);
+    assert_eq!(played(&run.step(Input::Stop)), 0);
+    run.step(Input::Resumed);
+    run.hear("a", 200.0);
+    assert_eq!(played(&run.step(Input::Stop)), 0);
+}
