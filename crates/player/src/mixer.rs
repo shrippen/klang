@@ -75,7 +75,8 @@ pub(crate) fn album_goes_on(a: &Song, b: &Song) -> bool {
     let disc = |song: &Song| song.disc.unwrap_or(FIRST_DISC);
     match disc(a) == disc(b) {
         true => to == from + 1,
-        false => disc(b) == disc(a) + 1 && to == FIRST_TRACK,
+        // Some albums count on over their discs instead of starting anew.
+        false => disc(b) == disc(a) + 1 && (to == FIRST_TRACK || to == from + 1),
     }
 }
 
@@ -289,12 +290,14 @@ mod tests {
         let a = song("x", None, Some(3));
         assert!(album_goes_on(&a, &song("x", None, Some(4))));
         assert!(album_goes_on(&a, &song("x", Some(2), Some(1))), "next disc");
+        let on = song("x", Some(2), Some(4));
+        assert!(album_goes_on(&a, &on), "next disc, counted on");
 
         for (other, why) in [
             (song("x", None, Some(5)), "a track left out"),
             (song("x", None, Some(2)), "backwards"),
             (song("x", None, Some(3)), "itself"),
-            (song("x", Some(2), Some(4)), "into the next disc's middle"),
+            (song("x", Some(2), Some(5)), "into the next disc's middle"),
             (song("x", Some(3), Some(1)), "a disc left out"),
             (song("y", None, Some(4)), "another album"),
             (song("x", None, None), "no number"),

@@ -308,7 +308,7 @@ Kirigami.ScrollablePage {
             KanteSettingRow {
                 Layout.fillWidth: true
                 title: page.t("Art", "Kind")
-                hint: page.t("Smart: im Takt gemischt, wo es passt, sonst überblendet.", "Smart: mixed on the beat where it fits, else crossfaded.")
+                hint: page.t("Smart: im Takt gemischt, wo es passt, sonst überblendet. Ein Album der Reihe nach läuft immer lückenlos.", "Smart: mixed on the beat where it fits, else crossfaded. An album in order always plays gapless.")
                 KanteSegmented {
                     model: [page.t("Lückenlos", "Gapless"), page.t("Überblenden", "Crossfade"), "Smart"]
                     currentIndex: Math.max(0, page.mixModes.indexOf(page.get("mix.mode", "smart")))
