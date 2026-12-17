@@ -4,13 +4,15 @@ import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
 
-// The everyday player: one narrow card with tabs, in some of the cover's colour.
+// The everyday player: one narrow card with tabs, in some of the cover's colour. Drawn wider,
+// "Jetzt" stays on the card and the other tabs open beside it.
 //
-//   ┌──────────────────────────┐
-//   │  the open tab            │
-//   ├──────────────────────────┤
-//   │ Now Search Albums Modes  │
-//   └──────────────────────────┘
+//   ┌──────────────────────────┐      ┌───────────┐ ┌──────────────────────┐
+//   │  the open tab            │      │           │ │ [ search field     ] │
+//   │                          │      │  Jetzt    │ │ Start  Albums  Modes │
+//   ├──────────────────────────┤      │           │ ├──────────────────────┤
+//   │ Now Search Albums Modes  │      │           │ │  the open tab        │
+//   └──────────────────────────┘      └───────────┘ └──────────────────────┘
 Kirigami.Page {
     id: page
 
@@ -26,6 +28,10 @@ Kirigami.Page {
         Modes
     }
     property int tab: PlayerPage.Tab.Now
+    /** Room for two cards. */
+    readonly property bool wide: width >= sizes.wideFrom
+    /** What the second card shows. */
+    readonly property int sideTab: tab === PlayerPage.Tab.Now ? PlayerPage.Tab.Search : tab
 
     readonly property var settings: app ? JSON.parse(app.settings) : ({})
     readonly property var names: [
@@ -34,6 +40,8 @@ Kirigami.Page {
         Lang.t("Alben", "Albums"),
         Lang.t("Modi", "Modes")
     ]
+
+    readonly property var icons: ["media-playback-start", "search", "view-media-album-cover", "view-grid"]
 
     // Every mode but this player.
     readonly property string self: "jetzt"
@@ -46,14 +54,41 @@ Kirigami.Page {
         sequences: [StandardKey.Find]
         enabled: page.isCurrentPage
         onActivated: {
-            page.tab = PlayerPage.Tab.Search
-            search.item.toField()
+            page.searching().home()
+            field.forceActiveFocus()
+            field.selectAll()
+        }
+    }
+
+    // The search tab, opened: it is built by that.
+    function searching() {
+        tab = PlayerPage.Tab.Search
+        return search.item
+    }
+    // Words typed lead to their hits from wherever the second card is.
+    function look(words) {
+        if (words === "" && !search.item) {
+            return
+        }
+        var found = words === "" ? search.item : searching()
+        found.home()
+        found.words = words
+    }
+    function openSide(index) {
+        tab = index
+        if (index === PlayerPage.Tab.Search) {
+            field.clear()
+        }
+        if (index !== PlayerPage.Tab.Modes) {
+            [search, albums][stack.currentIndex].item.home()
         }
     }
 
     // What was put on is seen at once, from its cover on.
     function showNow() {
-        tab = PlayerPage.Tab.Now
+        if (!wide) {
+            tab = PlayerPage.Tab.Now
+        }
         now.home()
     }
 
@@ -61,7 +96,7 @@ Kirigami.Page {
     readonly property real fadeBackS: 1.5
     Component.onCompleted: app.toQueue(fadeBackS)
 
-    title: names[tab]
+    title: names[wide ? PlayerPage.Tab.Now : tab]
     padding: 0
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.ToolBar
     background: Rectangle { color: KanteStyle.backgroundColor }
@@ -77,6 +112,12 @@ Kirigami.Page {
     QtObject {
         id: sizes
         readonly property real cardWidth: KanteStyle.unit(420)
+        readonly property real wideFrom: KanteStyle.unit(760)
+        readonly property real wideCard: KanteStyle.unit(384)
+        readonly property real edge: KanteStyle.unit(12)
+        readonly property real top: KanteStyle.unit(16)
+        readonly property real margin: KanteStyle.unit(20)
+        readonly property real barGap: KanteStyle.unit(6)
         readonly property real swatch: 32
         readonly property int coverPixels: 600
         // How much of the cover's colour the card takes on; text stays readable on white ones.
@@ -106,31 +147,94 @@ Kirigami.Page {
         onUrlChanged: page.takeColour()
     }
 
-    // The card lies still behind what scrolls.
+    // The cards lie still behind what scrolls.
     KantePolygon {
         id: card
-        anchors { top: parent.top; bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
-        anchors.margins: KanteStyle.unit(12)
-        width: Math.min(parent.width - KanteStyle.unit(24), sizes.cardWidth)
+        x: page.wide ? sizes.edge : (parent.width - width) / 2
+        y: sizes.edge
+        height: parent.height - 2 * sizes.edge
+        width: page.wide ? sizes.wideCard : Math.min(parent.width - 2 * sizes.edge, sizes.cardWidth)
         cutTopRight: KanteStyle.chamfer * 2
         fillColor: page.coloured ? Qt.tint(KanteStyle.cardColor, Qt.alpha(colors.average, sizes.tint)) : KanteStyle.cardColor
         Behavior on fillColor { ColorAnimation { duration: Kirigami.Units.longDuration } }
     }
+    KantePolygon {
+        id: side
+        visible: page.wide
+        anchors { left: card.right; right: parent.right; top: card.top; bottom: card.bottom }
+        anchors { leftMargin: sizes.edge; rightMargin: sizes.edge }
+        cutTopRight: KanteStyle.chamfer * 2
+        fillColor: KanteStyle.cardColor
+    }
 
+    NowTab {
+        id: now
+        objectName: "now"
+        anchors { fill: card; topMargin: sizes.top; bottomMargin: page.wide ? 0 : bar.height + sizes.barGap }
+        visible: page.wide || page.tab === PlayerPage.Tab.Now
+        app: page.app
+        onAlbumsWanted: page.tab = PlayerPage.Tab.Albums
+    }
+
+    // Everything but "Jetzt": in its place, or beside it.
     ColumnLayout {
-        anchors { fill: card; topMargin: KanteStyle.unit(16) }
-        spacing: 0
+        id: rest
+        objectName: "rest"
+        anchors { fill: page.wide ? side : card; topMargin: sizes.top; bottomMargin: page.wide ? 0 : bar.height + sizes.barGap }
+        visible: page.wide || page.tab !== PlayerPage.Tab.Now
+        spacing: KanteStyle.unit(12)
 
+        KanteTextField {
+            id: field
+            objectName: "words"
+            visible: page.wide || page.tab === PlayerPage.Tab.Search
+            Layout.fillWidth: true
+            Layout.leftMargin: sizes.margin
+            Layout.rightMargin: sizes.margin
+            placeholderText: Lang.t("Songs, Alben, Künstler, Modi", "Songs, albums, artists, modes")
+            Accessible.name: Lang.t("Suchen", "Search")
+            inputMethodHints: Qt.ImhNoPredictiveText
+            // Ready to type whenever its tab is opened; beside the player it waits to be asked.
+            onVisibleChanged: {
+                if (visible && !page.wide) {
+                    forceActiveFocus()
+                }
+            }
+            onTextChanged: page.look(text.trim())
+            onAccepted: {
+                page.searching().home()
+                search.item.accepted()
+            }
+            Keys.onEscapePressed: clear()
+        }
+        KanteTabBar {
+            id: sideBar
+            objectName: "sideBar"
+            visible: page.wide
+            Layout.alignment: Qt.AlignHCenter
+            Layout.maximumWidth: parent.width
+            look: KanteTabBar.Look.Underline
+            edgeColor: side.fillColor
+            accessibleName: Lang.t("Bereiche", "Sections")
+            model: [Lang.t("Start", "Start"), page.names[PlayerPage.Tab.Albums], page.names[PlayerPage.Tab.Modes]]
+            icons: page.icons.slice(PlayerPage.Tab.Search)
+            onActivated: function (index) { page.openSide(index + PlayerPage.Tab.Search) }
+            // Over hits or an album's page no section is chosen, so a tap on it leads back.
+            readonly property bool away: {
+                var open = [search.item, albums.item][stack.currentIndex]
+                return !!open && (open.depth > 1 || (stack.currentIndex === 0 && field.text.trim() !== ""))
+            }
+            Binding on currentIndex {
+                value: sideBar.away ? -1 : stack.currentIndex
+                restoreMode: Binding.RestoreNone
+            }
+        }
         StackLayout {
+            id: stack
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: page.tab
+            currentIndex: page.sideTab - PlayerPage.Tab.Search
 
-            NowTab {
-                id: now
-                app: page.app
-                onAlbumsWanted: page.tab = PlayerPage.Tab.Albums
-            }
             LateTab {
                 id: search
                 sourceComponent: SearchTab {
@@ -142,6 +246,7 @@ Kirigami.Page {
                 }
             }
             LateTab {
+                id: albums
                 sourceComponent: AlbumsTab {
                     app: page.app
                     onTop: page.isCurrentPage
@@ -155,30 +260,32 @@ Kirigami.Page {
                 }
             }
         }
-        KanteTabBar {
-            id: bar
-            objectName: "tabBar"
-            Layout.alignment: Qt.AlignHCenter
-            Layout.maximumWidth: parent.width
-            Layout.bottomMargin: KanteStyle.unit(6)
-            look: KanteTabBar.Look.Underline
-            edgeColor: card.fillColor
-            accessibleName: Lang.t("Bereiche", "Sections")
-            model: page.names
-            icons: ["media-playback-start", "search", "view-media-album-cover", "view-grid"]
-            onActivated: function (index) { page.tab = index }
-            // The bar sets its index itself on a tap, which would end a plain binding.
-            Binding on currentIndex {
-                value: page.tab
-                restoreMode: Binding.RestoreNone
-            }
+    }
+    KanteTabBar {
+        id: bar
+        objectName: "tabBar"
+        visible: !page.wide
+        anchors { bottom: card.bottom; bottomMargin: sizes.barGap; horizontalCenter: card.horizontalCenter }
+        width: Math.min(implicitWidth, card.width)
+        look: KanteTabBar.Look.Underline
+        edgeColor: card.fillColor
+        accessibleName: Lang.t("Bereiche", "Sections")
+        model: page.names
+        icons: page.icons
+        onActivated: function (index) { page.tab = index }
+        // The bar sets its index itself on a tap, which would end a plain binding.
+        Binding on currentIndex {
+            value: page.tab
+            restoreMode: Binding.RestoreNone
         }
     }
 
     // Built when first opened, then kept: the place in its list stays.
     component LateTab: Loader {
+        readonly property bool due: StackLayout.isCurrentItem && (page.wide || page.tab !== PlayerPage.Tab.Now)
         active: false
-        StackLayout.onIsCurrentItemChanged: active = active || StackLayout.isCurrentItem
+        onDueChanged: active = active || due
+        Component.onCompleted: active = due
     }
 
     TroubleMessage { app: page.app }

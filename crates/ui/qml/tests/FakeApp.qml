@@ -25,6 +25,7 @@ QtObject {
     property string albums: "[]"
     property string artist: '{"albums":[]}'
     property string picks: "[]"
+    property string lately: '{"heard":[],"added":[]}'
     property string spectrum: "[]"
     property real level: 0
     property real low: 0
@@ -83,6 +84,7 @@ QtObject {
     function find(text, n) { return begin("find", [text, n]) }
     function loadAlbums(order, n, offset) { return begin("albums", [order, n, offset]) }
     function loadArtist(id) { return begin("artist", [id]) }
+    function loadLately(n) { return begin("lately", [n]) }
     function loadPicks() { return begin("picks", []) }
 
     function cover(id, size) { record("cover", [id, size]); return "" }

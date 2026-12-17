@@ -58,6 +58,11 @@ pub(crate) fn albums(albums: &[Album]) -> Value {
     albums.iter().map(|one| album(one, &[])).collect()
 }
 
+/// {heard, added}, each as in `albums`.
+pub(crate) fn lately(heard: &[Album], added: &[Album]) -> Value {
+    json!({"heard": albums(heard), "added": albums(added)})
+}
+
 /// Albums as in `albums`, each with its `reason`.
 pub(crate) fn picks(picks: &[(Reason, Album)]) -> Value {
     let one = |(reason, picked): &(Reason, Album)| {

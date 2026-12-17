@@ -12,7 +12,7 @@ ColumnLayout {
 
     /** The KlangApp object. */
     property var app
-    readonly property var begun: JSON.parse(app.begun)
+    readonly property var begun: app ? JSON.parse(app.begun) : []
     signal played()
 
     visible: begun.length > 0

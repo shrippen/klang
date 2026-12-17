@@ -51,6 +51,8 @@ pub mod qobject {
         /// The albums of the last `loadPicks`, as in `albums`, each with its `reason`: often,
         /// longAgo, barely.
         #[qproperty(QString, picks)]
+        /// What the last `loadLately` brought: {heard, added}, albums as in `albums`.
+        #[qproperty(QString, lately)]
         /// The last thing that went wrong, for the person; empty when all is well.
         #[qproperty(QString, trouble)]
         /// The player is open (servers and sound device).
@@ -127,8 +129,13 @@ pub mod qobject {
         #[cxx_name = "loadPicks"]
         fn load_picks(self: Pin<&mut KlangApp>) -> i32;
 
+        /// `count` albums each, heard last and added last, into `lately`.
+        #[qinvokable]
+        #[cxx_name = "loadLately"]
+        fn load_lately(self: Pin<&mut KlangApp>, count: i32) -> i32;
+
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, describe, find,
-        /// albums, artist, picks.
+        /// albums, artist, picks, lately.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
@@ -317,6 +324,8 @@ use klang_player::Edit;
 
 use crate::core::{After, Browse, Core, Update};
 
+/// What was heard and added lately before it is loaded.
+const NO_LATELY: &str = r#"{"heard":[],"added":[]}"#;
 /// The queue before the player is open.
 const NO_QUEUE: &str = r#"{"playing":null,"waits":null,"entries":[]}"#;
 
@@ -338,6 +347,7 @@ pub struct KlangAppRust {
     albums: QString,
     artist: QString,
     picks: QString,
+    lately: QString,
     trouble: QString,
     ready: bool,
     muse: bool,
@@ -368,6 +378,7 @@ impl Default for KlangAppRust {
             albums: QString::from("[]"),
             artist: QString::from(r#"{"albums":[]}"#),
             picks: QString::from("[]"),
+            lately: QString::from(NO_LATELY),
             trouble: QString::default(),
             ready: false,
             muse: false,
@@ -466,6 +477,7 @@ impl qobject::KlangApp {
             Browse::Albums(json) => self.set_albums(QString::from(&json)),
             Browse::Artist(json) => self.set_artist(QString::from(&json)),
             Browse::Picks(json) => self.set_picks(QString::from(&json)),
+            Browse::Lately(json) => self.set_lately(QString::from(&json)),
         }
     }
 
@@ -509,6 +521,10 @@ impl qobject::KlangApp {
 
     fn load_picks(self: Pin<&mut Self>) -> i32 {
         self.core().load_picks()
+    }
+
+    fn load_lately(self: Pin<&mut Self>, count: i32) -> i32 {
+        self.core().load_lately(count.max(1) as usize)
     }
 
     fn cover(self: Pin<&mut Self>, id: &QString, size: i32) -> QString {

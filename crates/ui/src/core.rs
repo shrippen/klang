@@ -46,6 +46,7 @@ pub(crate) enum Browse {
     Albums(String),
     Artist(String),
     Picks(String),
+    Lately(String),
 }
 
 /// What `poll` hands to the QObject.
@@ -96,6 +97,8 @@ enum Loaded {
     Albums(Result<Vec<Album>, String>),
     Artist(Result<(Artist, Vec<Album>), String>),
     Picks(Result<Vec<(Reason, Album)>, String>),
+    /// The albums heard last and those added last.
+    Lately(Result<(Vec<Album>, Vec<Album>), String>),
 }
 
 /// What the background threads hand to `poll`.
@@ -405,6 +408,9 @@ impl Core {
             Loaded::Picks(Ok(picks)) => {
                 Update::Browse(Browse::Picks(views::picks(&picks).to_string()))
             }
+            Loaded::Lately(Ok((heard, added))) => {
+                Update::Browse(Browse::Lately(views::lately(&heard, &added).to_string()))
+            }
             Loaded::Catalog(Err(why))
             | Loaded::Shelf(Err(why))
             | Loaded::History(Err(why))
@@ -412,7 +418,8 @@ impl Core {
             | Loaded::Found(Err(why))
             | Loaded::Albums(Err(why))
             | Loaded::Artist(Err(why))
-            | Loaded::Picks(Err(why)) => {
+            | Loaded::Picks(Err(why))
+            | Loaded::Lately(Err(why)) => {
                 return vec![Update::Trouble(why), Report::update(ticket, outcome)];
             }
         };
@@ -525,6 +532,15 @@ impl Core {
     pub(crate) fn load_picks(&mut self) -> i32 {
         self.spawn(Kind::Picks, move |library| {
             Loaded::Picks(library.picks(today()).map_err(|e| e.to_string()))
+        })
+    }
+
+    /// `count` albums each: heard last, added last.
+    pub(crate) fn load_lately(&mut self, count: usize) -> i32 {
+        self.spawn(Kind::Lately, move |library| {
+            let albums = |order| library.albums(order, count, 0).map_err(|e| e.to_string());
+            let heard = albums(AlbumOrder::Recent);
+            Loaded::Lately(heard.and_then(|heard| Ok((heard, albums(AlbumOrder::Newest)?))))
         })
     }
 
