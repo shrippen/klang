@@ -9,6 +9,7 @@
 //! ```
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::fnv;
 
@@ -154,14 +155,42 @@ fn bmp(look: &Look, size: u32) -> Vec<u8> {
     out
 }
 
-/// Writes the cover of album `id` to `to`, through a part file like a download.
+/// Writes the cover of album `id` to `to`, through a part file like a download; each write
+/// has its own, so two of the same cover at once do not take it from each other.
 pub(super) fn write(id: &str, size: u32, to: &Path) -> Result<(), String> {
     let size = size.clamp(MIN_SIZE, MAX_SIZE);
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let mut name = to.as_os_str().to_owned();
-    name.push(".part");
+    name.push(format!(".{}-{n}.part", std::process::id()));
     let part = PathBuf::from(name);
 
     std::fs::write(&part, bmp(&look(id), size))
         .map_err(|why| format!("{}: {why}", part.display()))?;
     std::fs::rename(&part, to).map_err(|why| format!("{}: {why}", to.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two demo libraries may draw the same cover at once (the tests of klang-ui do).
+    #[test]
+    fn two_writers_of_one_cover_do_not_disturb_each_other() {
+        const ROUNDS: u32 = 200;
+        let dir = std::env::temp_dir().join(format!("klang-draw-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let draw = || -> Vec<String> {
+            let to = |n| dir.join(format!("a-{n}.cover"));
+            (0..ROUNDS)
+                .filter_map(|n| write("a", MIN_SIZE, &to(n)).err())
+                .collect()
+        };
+        let failed = std::thread::scope(|scope| {
+            let other = scope.spawn(draw);
+            [draw(), other.join().unwrap()].concat()
+        });
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(failed.is_empty(), "{failed:?}");
+    }
 }

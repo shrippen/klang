@@ -445,7 +445,7 @@ impl Core {
         })
     }
 
-    /// The URL of a cover picture if it is here, else "" and a load that reports once.
+    /// The URL of a cover picture if this session loaded it, else "" and a load that reports once.
     pub(crate) fn cover(&mut self, id: &str, size: i32) -> String {
         self.covers.ask(id, size)
     }
