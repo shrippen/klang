@@ -161,7 +161,7 @@ crossfeed, listen on speakers or headphones (binaural), upmix to 2.1–7.1, limi
 klang is an MPRIS player (`org.mpris.MediaPlayer2.klang`; a second one
 `….instance<pid>`): media keys, Plasma's media controls and `playerctl` play, pause, skip, go
 back, stop, seek and set the volume. It tells title, artist, album, length and cover of the
-song heard, or of the one the silent queue waits at (then `Stopped`). While a mode's scene
+song heard, or of the one the silent queue waits at (then `Stopped`, and nothing to seek in). While a mode's scene
 sings, its loudest voice is named and only play, pause, stop and volume work. Runs of
 `tools/headless.sh` stay off the owner's bus; `KLANG_BUS=<address>` puts them on another.
 

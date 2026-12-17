@@ -41,7 +41,8 @@ fn the_song_heard_is_named_with_its_cover() {
 #[test]
 fn a_leap_past_the_end_is_the_next_song() {
     let status = heard();
-    let by = |seconds| leap(&status, &Wish::SeekBy(seconds));
+    let shown = shown(&status).unwrap();
+    let by = |seconds| leap(&shown, &Wish::SeekBy(seconds));
     assert_eq!(by(-100.0), Some(Leap::To(0.0)));
     assert_eq!(by(5.0), Some(Leap::To(95.0)));
     assert_eq!(by(15.0), Some(Leap::Next));
@@ -50,10 +51,11 @@ fn a_leap_past_the_end_is_the_next_song() {
 #[test]
 fn a_place_outside_the_song_or_in_another_is_ignored() {
     let status = heard();
-    let path = shown(&status).unwrap().path;
+    let shown = shown(&status).unwrap();
+    let path = shown.path.clone();
     let to = |track: &str, at_s| {
         let track = track.to_string();
-        leap(&status, &Wish::SeekTo { track, at_s })
+        leap(&shown, &Wish::SeekTo { track, at_s })
     };
     assert_eq!(to(&path, 12.0), Some(Leap::To(12.0)));
     assert_eq!(to(&path, -1.0), None);

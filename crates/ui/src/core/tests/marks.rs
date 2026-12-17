@@ -119,3 +119,95 @@ fn the_bus_pauses_skips_and_seeks() {
     core.player = None;
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// Waits until the player's status is as wanted.
+fn wait_status(core: &Core, ok: impl Fn(&klang_player::Status) -> bool) -> klang_player::Status {
+    let start = Instant::now();
+    loop {
+        let status = core.player.as_ref().unwrap().status();
+        if ok(&status) {
+            return status;
+        }
+        assert!(start.elapsed() < Duration::from_secs(20), "never came");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// A mode's voices over a queue nothing was ever put in: the keys leave them alone.
+#[test]
+fn the_bus_does_not_seek_or_skip_a_mode() {
+    let (mut core, dir) = demo_core("bus-scene");
+    let songs = core.library().unwrap().random(2).unwrap();
+    for song in &songs {
+        core.songs.insert(song.id.clone(), song.clone());
+    }
+    let parts: Vec<Value> = songs.iter().map(|song| json!({"id": song.id})).collect();
+    core.scene(&parts, 0.0);
+    let status = wait_status(&core, |s| s.song.is_some() && s.voices.len() == 2);
+    let now = super::super::remote::now(&status, 0.5, |_| String::new());
+    assert!(!now.can_seek && !now.can_skip);
+
+    core.grant(&Wish::SeekBy(40.0));
+    core.grant(&Wish::Next);
+    std::thread::sleep(Duration::from_millis(600));
+    let status = core.player.as_ref().unwrap().status();
+    assert_eq!(status.voices.len(), 2, "the scene ended");
+    assert!(status.position_s < 30.0, "a voice was moved");
+    core.player = None;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Silent, there is nothing to seek in: as the slider in the window.
+#[test]
+fn the_bus_does_not_seek_in_silence() {
+    let (mut core, dir) = demo_core("bus-silence");
+    let songs = core.library().unwrap().random(2).unwrap();
+    let ids: Vec<String> = songs.iter().map(|song| song.id.clone()).collect();
+    core.play_from(&ids, 0, After::Stop);
+    wait_status(&core, |s| s.song.is_some());
+    core.grant(&Wish::Stop);
+    let status = wait_status(&core, |s| s.song.is_none());
+    let now = super::super::remote::now(&status, 0.5, |_| String::new());
+    assert!(!now.can_seek, "offers a seek");
+
+    core.grant(&Wish::SeekBy(2000.0));
+    std::thread::sleep(Duration::from_millis(600));
+    let status = core.player.as_ref().unwrap().status();
+    assert_eq!(status.song, None, "music began");
+    core.player = None;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// "Connect" drops the player: the panel must not go on counting.
+#[test]
+fn the_bus_hears_that_the_player_is_gone() {
+    let (mut core, dir) = demo_core("bus-gone");
+    let (mpris, told) = crate::mpris::Mpris::unplugged();
+    core.mpris = Some(mpris);
+    core.connect();
+    let first = told.try_recv().expect("nothing told");
+    assert_eq!(first.track, None);
+    assert!(!first.can_play);
+    core.player = None;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// `loadSounds` takes the songs as klang remembers them, not as the server has them.
+#[test]
+fn songs_remembered_do_not_take_a_mark_back() {
+    let (mut core, dir) = demo_core("marks-sounds");
+    let song = core.library().unwrap().random(1).unwrap().remove(0);
+    core.songs.insert(song.id.clone(), song.clone());
+    core.mark("song", &song.id, Mark::Rated(4));
+    wait_marks(&mut core, &song.id, json!({"rating": 4}));
+    let start = Instant::now();
+    while core.library().unwrap().song(&song.id).unwrap().rating != 4 {
+        assert!(start.elapsed() < Duration::from_secs(5));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    core.poll();
+    core.load_sounds(std::slice::from_ref(&song.id));
+    let updates = poll_reports(&mut core, 1);
+    assert_eq!(marks_of(&updates), None);
+    let _ = std::fs::remove_dir_all(dir);
+}

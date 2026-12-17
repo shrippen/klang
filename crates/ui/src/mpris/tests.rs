@@ -86,6 +86,73 @@ fn a_client_reads_the_song_and_presses_the_keys() {
     });
 }
 
+/// A bus of the test's own; gone with it.
+struct Bus {
+    daemon: std::process::Child,
+    address: String,
+}
+
+impl Bus {
+    fn start() -> Bus {
+        use std::io::BufRead;
+        let mut daemon = std::process::Command::new("dbus-daemon")
+            .args(["--session", "--nofork", "--print-address=1"])
+            .arg(format!(
+                "--address=unix:abstract=klang-test-{}",
+                std::process::id()
+            ))
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("dbus-daemon runs");
+        let mut address = String::new();
+        let out = daemon.stdout.as_mut().unwrap();
+        std::io::BufReader::new(out)
+            .read_line(&mut address)
+            .unwrap();
+        Bus {
+            daemon,
+            address: address.trim().to_string(),
+        }
+    }
+}
+
+impl Drop for Bus {
+    fn drop(&mut self) {
+        let _ = self.daemon.kill();
+        let _ = self.daemon.wait();
+    }
+}
+
+/// The keys stay with the klang opened first.
+#[test]
+fn a_second_klang_leaves_the_first_its_name() {
+    let bus = Bus::start();
+    zbus::block_on(async {
+        let heard = Arc::new(Mutex::new(Heard::default()));
+        let (ask, _wishes) = channel();
+        let address = bus.address.clone();
+        let to = move || Builder::address(address.as_str().to_string().leak() as &'static str);
+        let first = join(&to, &heard, &ask).await.unwrap();
+        let second = join(&to, &heard, &ask).await.unwrap();
+
+        let names = Proxy::new(
+            &first,
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+        )
+        .await
+        .unwrap();
+        for (bus, name) in [
+            (&first, NAME.to_string()),
+            (&second, format!("{NAME}.instance{}", std::process::id())),
+        ] {
+            let owner: String = names.call("GetNameOwner", &(name.as_str())).await.unwrap();
+            assert_eq!(owner, bus.unique_name().unwrap().as_str(), "{name}");
+        }
+    });
+}
+
 /// The core tells ten times a second; the bus hears only what changed.
 #[test]
 fn only_changes_and_jumps_are_signalled() {

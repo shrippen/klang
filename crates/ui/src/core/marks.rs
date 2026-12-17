@@ -260,12 +260,12 @@ fn worker(results: Sender<Arrived>) -> Sender<Job> {
     jobs
 }
 
-/// Every song and album a load brought.
+/// Every song and album a load brought from the server. Not the catalog: `load_sounds` fills it
+/// with the songs as klang remembers them.
 fn said(loaded: &Loaded) -> Vec<Said> {
     let songs = |songs: &[Song]| songs.iter().map(Said::from).collect::<Vec<_>>();
     let albums = |albums: &[Album]| albums.iter().map(Said::from).collect::<Vec<_>>();
     match loaded {
-        Loaded::Catalog(Ok(sounds)) => sounds.iter().map(|one| Said::from(&one.song)).collect(),
         Loaded::Shelf(Ok(shelf)) => shelf
             .iter()
             .flat_map(|(album, tracks)| [vec![Said::from(album)], songs(tracks)].concat())

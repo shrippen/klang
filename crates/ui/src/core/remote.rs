@@ -20,9 +20,16 @@ struct Shown<'a> {
     length_s: f64,
 }
 
-/// A mode's voices sing over the waiting queue.
+/// A mode's voices sing, over a queue that waits or that nothing was ever put in. Whatever
+/// else plays stands in the queue.
 fn scene(status: &Status) -> bool {
-    status.song.is_some() && status.queue.waits().is_some()
+    let queue = &status.queue;
+    status.song.is_some() && (queue.waits().is_some() || queue.playing().is_none())
+}
+
+/// There is a song to seek in: one is heard, and it is the queue's.
+fn seekable(status: &Status) -> bool {
+    status.song.is_some() && !scene(status)
 }
 
 fn shown(status: &Status) -> Option<Shown<'_>> {
@@ -70,7 +77,7 @@ pub(super) fn now(status: &Status, volume: f64, cover: impl FnOnce(&str) -> Stri
         volume,
         can_play: shown.is_some() || !queue.entries().is_empty(),
         can_skip: alone && queue.playing().is_some(),
-        can_seek: alone && shown.is_some(),
+        can_seek: seekable(status),
         track: shown.map(|shown| Track {
             path: shown.path,
             title: shown.song.title.clone(),
@@ -89,8 +96,7 @@ enum Leap {
     Next,
 }
 
-fn leap(status: &Status, wish: &Wish) -> Option<Leap> {
-    let shown = shown(status).filter(|_| !scene(status))?;
+fn leap(shown: &Shown, wish: &Wish) -> Option<Leap> {
     match wish {
         Wish::SeekBy(by_s) => {
             let to_s = (shown.position_s + by_s).max(0.0);
@@ -118,11 +124,13 @@ fn act(player: &Player, wish: &Wish) {
         Wish::Stop => player.stop(),
         Wish::Next if !scene(&status) => player.skip(),
         Wish::Back if !scene(&status) => player.back(),
-        Wish::SeekBy(_) | Wish::SeekTo { .. } => match leap(&status, wish) {
-            Some(Leap::To(at_s)) => player.seek(at_s),
-            Some(Leap::Next) => player.skip(),
-            None => {}
-        },
+        Wish::SeekBy(_) | Wish::SeekTo { .. } if seekable(&status) => {
+            match shown(&status).and_then(|shown| leap(&shown, wish)) {
+                Some(Leap::To(at_s)) => player.seek(at_s),
+                Some(Leap::Next) => player.skip(),
+                None => {}
+            }
+        }
         _ => {}
     }
 }
@@ -135,6 +143,16 @@ impl Core {
         let covers = &mut self.covers;
         let volume = f64::from(self.settings.get().output.volume);
         mpris.tell(now(status, volume, |id| covers.ask(id, COVER_PIXELS)));
+    }
+
+    /// The player is gone, maybe for good: nothing plays and no key does anything.
+    pub(super) fn hush_bus(&self) {
+        if let Some(mpris) = &self.mpris {
+            mpris.tell(Now {
+                volume: f64::from(self.settings.get().output.volume),
+                ..Now::default()
+            });
+        }
     }
 
     /// Does what was asked for on the bus since the last time.

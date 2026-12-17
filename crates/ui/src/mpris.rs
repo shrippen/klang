@@ -100,6 +100,19 @@ impl Mpris {
         Mpris { nows, wishes }
     }
 
+    /// On no bus: what the core tells comes out at the other end.
+    #[cfg(all(test, feature = "demo"))]
+    pub(crate) fn unplugged() -> (Mpris, async_channel::Receiver<Now>) {
+        let (nows, told) = async_channel::unbounded();
+        (
+            Mpris {
+                nows,
+                wishes: channel().1,
+            },
+            told,
+        )
+    }
+
     pub(crate) fn tell(&self, now: Now) {
         // Fails only once the thread gave up, which it logged.
         let _ = self.nows.try_send(now);
@@ -112,15 +125,22 @@ impl Mpris {
 
 async fn serve(told: async_channel::Receiver<Now>, ask: Sender<Wish>) -> zbus::Result<()> {
     let heard = Arc::new(Mutex::new(Heard::default()));
+    let bus = join(Builder::session, &heard, &ask).await?;
+    tell_on(&bus, told, &heard).await
+}
+
+/// Takes klang's name on the bus `to` leads to.
+async fn join(
+    to: impl Fn() -> Builder<'static>,
+    heard: &Arc<Mutex<Heard>>,
+    ask: &Sender<Wish>,
+) -> zbus::Result<Connection> {
     // A second klang runs beside the first, under the name the spec gives it.
     let second = format!("{NAME}.instance{}", std::process::id());
-    let bus = match with_faces(Builder::session().name(NAME), &heard, &ask).await {
-        Err(zbus::Error::NameTaken) => {
-            with_faces(Builder::session().name(second), &heard, &ask).await?
-        }
-        bus => bus?,
-    };
-    tell_on(&bus, told, &heard).await
+    match with_faces(to().name(NAME), heard, ask).await {
+        Err(zbus::Error::NameTaken) => with_faces(to().name(second), heard, ask).await,
+        bus => bus,
+    }
 }
 
 async fn with_faces(
@@ -133,7 +153,10 @@ async fn with_faces(
         heard: heard.clone(),
         ask: ask.clone(),
     };
+    // As zbus has it, a newcomer would take the name from who holds it.
     builder
+        .allow_name_replacements(false)
+        .replace_existing_names(false)
         .serve_at(PATH, root)
         .serve_at(PATH, player)
         .build()
@@ -168,6 +191,20 @@ async fn signal(face: &InterfaceRef<PlayerFace>, before: &Heard, now: &Now) -> z
     if was.volume != now.volume {
         player.volume_changed(to).await?;
     }
+    signal_abilities(&player, to, was, now).await?;
+    if before.jumped(now) {
+        PlayerFace::seeked(to, us(now.position_s)).await?;
+    }
+    Ok(())
+}
+
+/// What the buttons in a panel may do.
+async fn signal_abilities(
+    player: &PlayerFace,
+    to: &SignalEmitter<'_>,
+    was: &Now,
+    now: &Now,
+) -> zbus::Result<()> {
     if was.can_play != now.can_play {
         player.can_play_changed(to).await?;
         player.can_pause_changed(to).await?;
@@ -178,9 +215,6 @@ async fn signal(face: &InterfaceRef<PlayerFace>, before: &Heard, now: &Now) -> z
     }
     if was.can_seek != now.can_seek {
         player.can_seek_changed(to).await?;
-    }
-    if before.jumped(now) {
-        PlayerFace::seeked(to, us(now.position_s)).await?;
     }
     Ok(())
 }

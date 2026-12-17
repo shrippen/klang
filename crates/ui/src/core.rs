@@ -227,6 +227,7 @@ impl Core {
         self.covers.reset();
         self.marks.reset();
         self.refreshed = None;
+        self.hush_bus();
         self.checks += 1;
         if self.origin != Origin::Servers {
             let opened = self.open(Muse::Ask);
