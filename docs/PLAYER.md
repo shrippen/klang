@@ -15,8 +15,8 @@ A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
 | `queueList(idsJson)` | What follows the song playing now; it plays on undisturbed. |
 | `fadeTo(id, fade)` | One song faded in; what follows sounds like it. |
 | `scene(json, fade)` | A mode's own scene: `[{id, gain, start, once, place: {x, y, z}, strip: {bass, mid, high, highpass, lowpass}}]`, all but `id` optional (a looping, flat voice at full level; pass `gain` explicitly); each song once (the first part counts). Levels glide over `fade` s; a song left out fades out. Call it as often as you like (Wetter: 4×/s); unchanged parts keep singing. Each part may play once (it leaves at its end), sound from a place around the listener (metres, +y ahead, +x right) and through its own strip (dB, Hz). Parts sounding keep playing and move. A part played once stays over while the mode keeps listing it; left out once and listed again, it plays anew. A scene replaces a song `play` or `fadeTo` started: it leaves, the parts begin as sources of their own (from their `start`); a part naming that song keeps it and plays on instead of restarting. |
-| `playFrom(idsJson, at, after)` | The songs are the queue, played from the one at index `at`, also out of a pause. |
-| `jump(key)`, `skip()`, `back()` | That entry of the queue, the next song, the one before (more than 3 s into a song: its start); all also out of a pause. |
+| `playFrom(idsJson, at, after)` | The songs are the queue, played from the one at index `at`, also out of a pause. If that song cannot be found, nothing changes and `trouble` says why. |
+| `jump(key)`, `skip()`, `back()` | That entry of the queue, the next song, the one before (more than 3 s into a song, or with none before: its start). A new song also ends a pause; going to the start does not. |
 | `queueAdd(idsJson, spot)`, `queueMove(key, before)`, `queueRemove(key)`, `queueClear()` | Change the queue while the song plays on. `spot`: `"next"` or `"end"`; `before`: the key it goes in front of, below 0 the end. The song playing cannot be removed; clearing takes out what is still to come. |
 | `pause()`, `resume()`, `stop()`, `seek(s)` | As named. `ModePage` already has pause/play and volume. |
 | `setSetting(key, value)` | One setting (`output.volume`, `mix.mode`, …), saved and handed to the player, which applies at once what changed: volume, sound, loudness, mix, haptics prefs (a new layout, servers, device and cache on the next start). `value` is JSON text: `JSON.stringify(0.8)`, `JSON.stringify("smart")`. |
@@ -29,8 +29,8 @@ There is one **queue**: every play command but `scene` fills it (`play`, `fadeTo
 `playList`, `playFrom`: the list; `queueList`: in place of what was still to come). A scene
 leaves it as it is. Once it is played to its end, the songs that sound alike join it one by one
 as they begin. A song that cannot be fetched or played is marked `broken` and passed over until
-the person jumps to it; after a few in a row the player waits for the song playing to end and
-tries once more.
+the person jumps to it or plays it anew; after a few in a row the player waits for the song
+playing to end and tries once more.
 
 Between songs the player mixes by itself: gapless, crossfade, or a beat-matched smart mix
 (AudioMuse plan or one made here, `mix.mode`). After a list come songs that sound alike

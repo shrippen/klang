@@ -2,7 +2,7 @@
 
 use klang_player::{Chooser, Edit, Pause, Radio, Shuffle, Silence, Song, Spot, Start};
 
-use super::Core;
+use super::{Core, Update};
 
 /// What follows a list that is played.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -34,18 +34,23 @@ impl Core {
         self.with_player(|player| player.play_list(songs, 0, then, start(fade), Pause::Keep));
     }
 
-    /// The list is the queue, played from the song at `at`, also out of a pause.
+    /// The list is the queue, played from the song at `at`, also out of a pause. Without
+    /// that song nothing changes and `trouble` says why.
     pub(crate) fn play_from(&mut self, ids: &[String], at: usize, after: After) {
-        let first = ids.get(at).and_then(|id| self.song(id));
-        let songs = self.known(ids);
-        // Songs the library does not know are left out, so the place may have moved.
-        let before = self.known(&ids[..at.min(ids.len())]).len();
-        if first.is_none() {
+        let Some(id) = ids.get(at) else {
+            return;
+        };
+        if let Err(why) = self.find(id) {
+            self.pending.push(Update::Trouble(why));
             return;
         }
+        // Songs the library does not know are left out, so the place may have moved.
+        let mut songs = self.known(&ids[..at]);
+        let first = songs.len();
+        songs.extend(self.known(&ids[at..]));
         let then = self.after(after);
         self.with_player(|player| {
-            player.play_list(songs, before, then, Start::Cut, Pause::End);
+            player.play_list(songs, first, then, Start::Cut, Pause::End);
         });
     }
 

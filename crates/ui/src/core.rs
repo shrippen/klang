@@ -421,12 +421,18 @@ impl Core {
 
     /// A song QML named: one it has seen, else asked of the library (blocking, rare).
     fn song(&mut self, id: &str) -> Option<Song> {
+        self.find(id).ok()
+    }
+
+    /// As `song`, with the reason when there is none.
+    fn find(&mut self, id: &str) -> Result<Song, String> {
         if let Some(song) = self.songs.get(id) {
-            return Some(song.clone());
+            return Ok(song.clone());
         }
-        let song = self.library()?.song(id).ok()?;
+        let library = self.library().ok_or(NO_PLAYER)?;
+        let song = library.song(id).map_err(|why| why.to_string())?;
         self.songs.insert(id.to_string(), song.clone());
-        Some(song)
+        Ok(song)
     }
 
     /// `parts`: [{id, gain, start, once, place: {x, y, z}, strip: {bass, mid, high,

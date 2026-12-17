@@ -63,12 +63,22 @@ impl Core {
         let queue = self.queue_mut();
         queue.mark(key, false);
         queue.go(key);
+        self.fetches.forgive(&song.id);
         self.wake = pause == Pause::End;
         self.start(song, how);
     }
 
     fn jump(&mut self, key: u32) {
         self.go(key, Start::Cut, Pause::End);
+    }
+
+    /// Nothing follows for now: the wish to go on is over, not a jump still on its way.
+    pub(super) fn run_dry(&mut self) {
+        self.skip = false;
+        self.wake &= self.coming();
+        if self.done() {
+            self.emit(Event::Idle);
+        }
     }
 
     /// The song before this one; well into a song, or with none before, this one anew.
@@ -98,7 +108,7 @@ impl Core {
             return self.jump(key);
         }
         self.skip = true;
-        if matches!(self.pick, Pick::None | Pick::Empty) {
+        if matches!(self.pick, Pick::None | Pick::Empty | Pick::Failed) {
             self.ask();
         }
     }
@@ -143,7 +153,7 @@ impl Core {
 
     /// What follows could not be fetched: reported. An entry of the queue is passed over
     /// for the one after it; the chooser is asked anew only while nothing plays. Both a
-    /// few times, then the player waits for the lead to end.
+    /// few times, then once more when the lead ends.
     pub(super) fn pick_failed(&mut self, ask: u64, song: Song, why: String) {
         self.emit(Event::Failed { song, why });
         if !matches!(self.pick, Pick::Asking(asked) if asked == ask) {
@@ -158,6 +168,7 @@ impl Core {
             self.failed_picks += 1;
             return self.ask();
         }
-        self.nothing_more(ask);
+        self.pick = Pick::Failed;
+        self.run_dry();
     }
 }

@@ -392,3 +392,96 @@ fn a_skip_into_nothing_does_not_end_a_later_pause() {
     run.step(Input::Choose(songs(&["c"])));
     assert!(!resumes(&run.picked("c", Transition::Gapless)));
 }
+
+#[test]
+fn a_jump_to_a_song_broken_when_fresh_tries_it_again() {
+    let mut run = Run::new();
+    run.list(&["a", "b"]);
+    let b = run.key("b");
+    run.step(Input::Jump(b));
+    // Its file fails, the fresh one from the server too.
+    for _ in 0..2 {
+        run.now += std::time::Duration::from_secs(1);
+        run.arrive("b");
+        let id = run.id_of("b");
+        let why = "bad".to_string();
+        run.engine(EngineEvent::Failed { id, why });
+    }
+    assert_eq!(run.order(), "a [b!]");
+
+    let effects = run.step(Input::Jump(b));
+    assert_eq!(fetched(&effects), ["b"]);
+}
+
+#[test]
+fn a_failed_jump_leaves_the_mark_on_the_song_playing() {
+    let mut run = Run::new();
+    run.list(&["a", "b", "c", "d"]);
+    let (a, c) = (run.key("a"), run.key("c"));
+    run.step(Input::Jump(c));
+    let effects = run.step(Input::FetchFailed {
+        song: song("c"),
+        why: "gone".into(),
+    });
+    assert_eq!(run.order(), "[a] b c! d");
+    assert_eq!(asked(&effects), Some("b"));
+    run.edit(Edit::Remove { key: a });
+    assert_eq!(run.order(), "[a] b c! d");
+}
+
+#[test]
+fn a_server_gone_to_the_end_of_the_queue_is_asked_again_when_the_song_ends() {
+    let mut run = Run::new();
+    run.list(&["a", "b", "c", "d", "e"]);
+    for id in ["b", "c", "d", "e"] {
+        run.pick_fails(id);
+    }
+    let a = run.id_of("a");
+    let effects = run.engine(EngineEvent::Ended { id: a });
+    assert_eq!(asked(&effects), Some("?"));
+
+    // Still gone: a few tries, then it ends and says so.
+    let mut last = Vec::new();
+    for _ in 0..=super::super::PICK_TRIES {
+        last = run.pick_fails("r");
+    }
+    assert!(emitted(&last).contains(&&Event::Idle), "{last:?}");
+}
+
+#[test]
+fn the_new_song_is_in_place_before_the_pause_ends() {
+    let mut run = Run::new();
+    run.list(&["a", "b"]);
+    let b = run.key("b");
+    run.step(Input::Jump(b));
+    let effects = run.local("b");
+    let at = |wanted: fn(&Effect) -> bool| effects.iter().position(wanted).unwrap();
+    assert!(at(|e| matches!(e, Effect::Scene(_))) < at(|e| matches!(e, Effect::Resume)));
+}
+
+#[test]
+fn a_skip_past_the_end_keeps_the_jump_on_its_way() {
+    let mut run = Run::new();
+    run.list(&["a", "b"]);
+    let b = run.key("b");
+    run.step(Input::Jump(b));
+    run.step(Input::Skip);
+    let ask = *run.asks.last().unwrap();
+    run.step(Input::NothingMore { ask });
+    assert!(resumes(&run.local("b")), "b waits in the pause");
+}
+
+#[test]
+fn songs_to_follow_play_after_the_music_ended() {
+    let mut run = Run::new();
+    run.list(&["a"]);
+    let ask = *run.asks.last().unwrap();
+    run.step(Input::NothingMore { ask });
+    let a = run.id_of("a");
+    run.engine(EngineEvent::Ended { id: a });
+    run.engine(EngineEvent::Idle);
+
+    run.step(Input::Choose(songs(&["b"])));
+    run.picked("b", Transition::Gapless);
+    assert_eq!(run.scene.as_ref().unwrap().sources[0].track.id, "b");
+}

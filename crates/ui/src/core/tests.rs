@@ -648,6 +648,12 @@ fn a_list_played_from_its_middle_reaches_the_page() {
     assert_eq!(entries[1]["song"]["id"], songs[1].id);
     assert_eq!(queue["playing"], entries[1]["key"]);
 
+    // The song asked for is not there: said, and the queue stays.
+    core.play_from(&ids, 1, After::Stop);
+    let updates = core.poll();
+    let said = |update: &Update| matches!(update, Update::Trouble(why) if !why.is_empty());
+    assert!(updates.iter().any(said), "nothing said");
+
     core.queue_add(&ids[..1], "next");
     let queue = poll_queue(&mut core, 3);
     assert_eq!(queue["entries"][2]["song"]["id"], ids[0]);

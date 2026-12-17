@@ -165,6 +165,8 @@ struct Lead {
     id: String,
     song: Song,
     path: PathBuf,
+    /// Its entry in the queue.
+    key: Option<u32>,
     /// The engine said it began.
     sounding: bool,
 }
@@ -177,6 +179,8 @@ enum Pick {
     Asking(u64),
     /// The chooser had nothing: the lead plays to its end and the music stops.
     Empty,
+    /// What follows could not be fetched: asked again when the lead ends.
+    Failed,
     Ready(Next),
 }
 
@@ -208,6 +212,8 @@ pub(crate) struct Core {
     follows: Option<u32>,
     /// The next song placed ends the pause.
     wake: bool,
+    /// It was placed: the pause ends once the scene is sent.
+    resume: bool,
     /// Go to what follows as soon as it is there.
     skip: bool,
     scene: Vec<Source>,
@@ -244,6 +250,7 @@ impl Core {
             queue: Arc::default(),
             follows: None,
             wake: false,
+            resume: false,
             skip: false,
             scene: Vec::new(),
             glide_s: 0.0,
@@ -273,6 +280,10 @@ impl Core {
                 glide_s: self.glide_s,
             };
             self.effects.push(Effect::Scene(scene));
+        }
+        // After the scene: before it, the old song would sound for a moment.
+        if std::mem::take(&mut self.resume) {
+            self.effects.push(Effect::Resume);
         }
         std::mem::take(&mut self.effects)
     }
@@ -339,7 +350,8 @@ impl Core {
     fn choose(&mut self, songs: Vec<Song>) {
         self.queue_mut().follow(songs);
         self.drop_next();
-        self.skip = !matches!(self.want, Want::Single(_));
+        let over = self.lead.is_none() && !self.coming();
+        self.skip = over || !matches!(self.want, Want::Single(_));
         // The parts sing on until then, but a part fetched late no longer joins them.
         if matches!(self.want, Want::Scene { .. }) {
             self.leave_scene();
@@ -405,6 +417,10 @@ impl Core {
         // The song before still plays: it stays the lead, and what follows it is asked.
         if let Some(lead) = self.lead.as_ref().filter(|lead| lead.sounding) {
             self.want = Want::Single(lead.song.clone());
+            // So does its mark in the queue, unless a new list took its place.
+            if let Some(key) = lead.key {
+                self.queue_mut().go(key);
+            }
             if matches!(self.pick, Pick::None) {
                 self.ask();
             }
@@ -452,11 +468,10 @@ impl Core {
             id,
             song,
             path,
+            key: self.queue.playing(),
             sounding: false,
         });
-        if std::mem::take(&mut self.wake) {
-            self.effects.push(Effect::Resume);
-        }
+        self.resume = std::mem::take(&mut self.wake);
     }
 
     /// Single songs sounding are cut away: the engine says nothing of them, so they are
@@ -507,9 +522,8 @@ impl Core {
         match self.pick {
             Pick::Ready(_) => self.take_next(),
             Pick::Asking(_) => self.skip = true,
-            // The chooser had nothing more; a queue that could not be fetched is tried again.
-            Pick::Empty if self.queue.next().is_none() => {}
-            Pick::None | Pick::Empty => {
+            Pick::Empty => {}
+            Pick::None | Pick::Failed => {
                 self.failed_picks = 0;
                 self.skip = true;
                 self.ask();
@@ -543,7 +557,7 @@ impl Core {
             Pick::Asking(ask) => *ask == next.ask,
             // The plan after the quick crossfade, for the same pick.
             Pick::Ready(ready) => ready.ask == next.ask && ready.song.id == next.song.id,
-            Pick::None | Pick::Empty => false,
+            Pick::None | Pick::Empty | Pick::Failed => false,
         };
         if !current {
             return;
@@ -570,11 +584,7 @@ impl Core {
             return;
         }
         self.pick = Pick::Empty;
-        self.skip = false;
-        self.wake = false;
-        if self.done() {
-            self.emit(Event::Idle);
-        }
+        self.run_dry();
     }
 
     /// A plan whose start has (nearly) passed the lead's position becomes a crossfade.

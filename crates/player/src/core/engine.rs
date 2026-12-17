@@ -48,6 +48,7 @@ impl Core {
                 id: next.id,
                 song: next.song,
                 path: next.path,
+                key: self.queue.playing(),
                 sounding: false,
             });
         }
@@ -62,7 +63,7 @@ impl Core {
         match self.pick {
             // Kept while the song was fetched again: it follows as before.
             Pick::Ready(_) => self.queue_next(),
-            Pick::Asking(_) | Pick::Empty => {}
+            Pick::Asking(_) | Pick::Empty | Pick::Failed => {}
             Pick::None => self.ask(),
         }
     }
