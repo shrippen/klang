@@ -160,15 +160,24 @@ Item {
                     Layout.alignment: Qt.AlignHCenter
                 }
                 KanteEmptyState {
-                    visible: page.song === null
+                    visible: page.song === null && rows.count === 0
                     Layout.fillWidth: true
                     title: page.t("Nichts aufgelegt", "Nothing on")
                     text: page.t("Leg ein Album auf oder öffne einen Modus.",
                                  "Put on an album, or open a mode.")
                 }
+                // Songs added while nothing was on wait below.
+                KanteButton {
+                    objectName: "begin"
+                    visible: page.song === null && rows.count > 0
+                    Layout.alignment: Qt.AlignHCenter
+                    emphasis: KanteButton.Emphasis.Primary
+                    text: page.t("Abspielen", "Play")
+                    onClicked: page.app.resume()
+                }
                 KanteButton {
                     objectName: "toAlbums"
-                    visible: page.song === null
+                    visible: page.song === null && rows.count === 0
                     Layout.alignment: Qt.AlignHCenter
                     text: page.t("Zu den Alben", "To the albums")
                     onClicked: page.albumsWanted()

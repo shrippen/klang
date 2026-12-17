@@ -19,10 +19,25 @@ TabPages {
             // The server has no more.
             property bool whole: false
 
+            // The next answer takes the place of the list.
+            property bool anew: false
+
             function ask() { load.request = tab.app.loadAlbums(orders[order], pageSize, albums.length) }
             function more() {
                 if (!whole && load.phase === "ok") {
                     ask()
+                }
+            }
+            // Plays change every order but the newest. Not while the person is further down.
+            function refresh() {
+                if (orders[order] !== "newest" && load.phase === "ok" && grid.atYBeginning) {
+                    anew = true
+                    load.request = tab.app.loadAlbums(orders[order], pageSize, 0)
+                }
+            }
+            onVisibleChanged: {
+                if (visible) {
+                    refresh()
                 }
             }
             function show(index) {
@@ -34,9 +49,10 @@ TabPages {
             // While the order shifts (a song was played meanwhile) an album may come twice.
             function take() {
                 var page = JSON.parse(tab.app.albums)
-                var known = albums.map(function (album) { return album.id })
+                var before = anew ? [] : albums
+                var known = before.map(function (album) { return album.id })
                 whole = page.length < pageSize
-                albums = albums.concat(page.filter(function (album) { return known.indexOf(album.id) < 0 }))
+                albums = before.concat(page.filter(function (album) { return known.indexOf(album.id) < 0 }))
             }
             Component.onCompleted: ask()
 
@@ -51,6 +67,7 @@ TabPages {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 AlbumGrid {
+                    id: grid
                     objectName: "albums"
                     anchors.fill: parent
                     app: tab.app
@@ -68,6 +85,7 @@ TabPages {
                         if (outcome === "ok") {
                             list.take()
                         }
+                        list.anew = false
                         list.whole = list.whole || outcome === "empty"
                     }
                 }

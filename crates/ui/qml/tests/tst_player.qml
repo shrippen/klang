@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import org.kde.kirigami as Kirigami
 import "probe.js" as Probe
 
 // The everyday player's tabs against the fake app: switching, the albums with their pages, the
@@ -14,6 +15,22 @@ Item {
         property string opened
         property var modes: [{ id: "jetzt", de: "Jetzt", en: "Now" }, { id: "wetter", de: "Wetter", en: "Weather" }]
         function openMode(id) { opened = id }
+    }
+
+    // The real window's page stack: the settings lie over the player there.
+    Component {
+        id: windowMaker
+        Kirigami.ApplicationWindow {
+            width: 460
+            height: 800
+            visible: true
+            property var modes: []
+            Component.onCompleted: pageStack.columnView.columnResizeMode = Kirigami.ColumnView.SingleColumn
+        }
+    }
+    Component {
+        id: overMaker
+        Kirigami.Page {}
     }
 
     TestCase {
@@ -248,6 +265,77 @@ Item {
             wait(50)
             mouseClick(find(t.hits.itemAtIndex(1), "hit"), 80, 10)
             compare(last(t.app), "artist ar")
+        }
+
+        // The modes are there at once; that the server is still asked, or failed, is said too.
+        function test_the_rest_of_the_search_is_accounted_for() {
+            var t = open()
+            t.page.tab = searchTab
+            find(t.page, "words").text = "we"
+            tryVerify(function () { return t.app.count("find") === 1 })
+            var note = find(t.page, "searchNote")
+            verify(note.visible)
+            t.app.end("find", "failed", "server gone")
+            verify(note.visible)
+            verify(note.text.indexOf("server gone") >= 0, note.text)
+            find(t.page, "words").text = "wet"
+            tryVerify(function () { return t.app.count("find") === 2 })
+            t.app.end("find", "empty")
+            verify(!note.visible)
+        }
+
+        // Ctrl+F leads to the field from anywhere, also from an album found before.
+        function test_ctrl_f_leads_to_the_field() {
+            var t = search("ada", { songs: [], albums: albumsFrom(0, 1), artists: [] })
+            mouseClick(find(t.hits.itemAtIndex(0), "hit"), 80, 10)
+            tryCompare(find(t.page, "pages"), "depth", 2)
+            tryCompare(find(t.page, "pages"), "busy", false)
+            keyClick(Qt.Key_F, Qt.ControlModifier)
+            compare(find(t.page, "pages").depth, 1)
+            tryVerify(function () { return find(t.page, "words").activeFocus })
+            find(t.page, "tabBar").forceActiveFocus()
+            keyClick(Qt.Key_F, Qt.ControlModifier)
+            tryVerify(function () { return find(t.page, "words").activeFocus })
+        }
+
+        // An album open in the player must not take the key from the page above it.
+        function test_back_belongs_to_the_page_on_top() {
+            var window = createTemporaryObject(windowMaker, root)
+            var app = createTemporaryObject(fakeMaker, root)
+            var page = window.pageStack.push(maker, { app: app, window: window })
+            page.tab = albumsTab
+            find(page, "pages").parent.openAlbum("al0")
+            window.pageStack.push(overMaker)
+            compare(window.pageStack.currentIndex, 1)
+            window.requestActivate()
+            tryCompare(window, "active", true)
+            wait(50)
+            keyClick(Qt.Key_Left, Qt.AltModifier)
+            tryCompare(window.pageStack, "currentIndex", 0)
+            compare(find(page, "pages").depth, 2)
+            wait(50)
+            keyClick(Qt.Key_Left, Qt.AltModifier)
+            compare(find(page, "pages").depth, 1)
+            // The other tests' keys go to their own window again.
+            window.close()
+            root.Window.window.requestActivate()
+            tryCompare(root.Window, "active", true)
+        }
+
+        // Plays change these orders; back at the list's top it is asked anew, quietly.
+        function test_recent_albums_are_asked_anew() {
+            var t = openAlbums(3)
+            find(t.page, "order").select(2)
+            t.app.albums = JSON.stringify(albumsFrom(0, 3))
+            t.app.end("albums", "ok")
+            t.page.tab = 0
+            t.page.tab = albumsTab
+            compare(last(t.app), "albums recent," + pageSize + ",0")
+            compare(t.grid.count, 3, "the old ones stay until then")
+            t.app.albums = JSON.stringify(albumsFrom(2, 1).concat(albumsFrom(0, 2)))
+            t.app.end("albums", "ok")
+            compare(t.grid.count, 3)
+            compare(t.grid.model.get(0).album.id, "al2")
         }
 
         // Asked once the hand rests, not at every letter.

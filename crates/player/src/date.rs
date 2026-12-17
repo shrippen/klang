@@ -30,7 +30,6 @@ pub(crate) fn civil_from_days(days: i64) -> (i64, i64, i64) {
 }
 
 /// Days from the front of an ISO date (`2026-11-20` or `2026-11-20T…`).
-#[cfg(any(test, feature = "demo"))]
 pub(crate) fn parse_day(iso: &str) -> Option<i64> {
     let mut parts = iso
         .get(..10)?

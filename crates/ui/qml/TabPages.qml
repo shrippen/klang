@@ -12,11 +12,14 @@ FocusScope {
     property var app
     /** The first page. */
     property Component first
+    /** The player is the page on top: only then the keys are its. */
+    property bool onTop: true
     /** Songs were put on. */
     signal played()
 
     readonly property int depth: stack.depth
 
+    function home() { stack.pop(null) }
     function back() {
         if (stack.depth > 1) {
             stack.pop()
@@ -53,7 +56,7 @@ FocusScope {
 
     Shortcut {
         sequences: [StandardKey.Back]
-        enabled: pages.visible && pages.depth > 1
+        enabled: pages.onTop && pages.visible && pages.depth > 1
         onActivated: pages.back()
     }
 }

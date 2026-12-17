@@ -17,6 +17,13 @@ TabPages {
 
     property string words: ""
 
+    /** Back to the search field, ready to type. */
+    function toField() {
+        home()
+        fieldWanted()
+    }
+    signal fieldWanted()
+
     QtObject {
         id: sizes
         readonly property real margin: KanteStyle.unit(20)
@@ -83,7 +90,12 @@ TabPages {
                 }
             }
 
+            Connections {
+                target: tab
+                function onFieldWanted() { field.forceActiveFocus() }
+            }
             KanteTextField {
+                id: field
                 objectName: "words"
                 Layout.fillWidth: true
                 Layout.leftMargin: sizes.margin
@@ -130,6 +142,16 @@ TabPages {
                     rightMargin: sizes.margin
                     QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
                     model: page.rows
+                    // Modes are found without the server: how the rest stands is said below them.
+                    footer: QQC2.Label {
+                        objectName: "searchNote"
+                        visible: page.rows.length > 0 && (search.phase === "loading" || search.phase === "failed")
+                        width: list.width - list.leftMargin - list.rightMargin
+                        topPadding: KanteStyle.unit(12)
+                        wrapMode: Text.Wrap
+                        color: KanteStyle.mutedTextColor
+                        text: search.phase === "failed" ? search.failedTitle + ": " + search.reason : search.loadingTitle
+                    }
                     delegate: ColumnLayout {
                         id: hit
                         required property int index

@@ -44,7 +44,11 @@ Kirigami.Page {
 
     Shortcut {
         sequences: [StandardKey.Find]
-        onActivated: page.tab = PlayerPage.Tab.Search
+        enabled: page.isCurrentPage
+        onActivated: {
+            page.tab = PlayerPage.Tab.Search
+            search.item.toField()
+        }
     }
 
     // What was put on is seen at once, from its cover on.
@@ -128,8 +132,10 @@ Kirigami.Page {
                 onAlbumsWanted: page.tab = PlayerPage.Tab.Albums
             }
             LateTab {
+                id: search
                 sourceComponent: SearchTab {
                     app: page.app
+                    onTop: page.isCurrentPage
                     modes: page.others
                     onPlayed: page.showNow()
                     onModePicked: function (id) { page.leaveFor(id) }
@@ -138,6 +144,7 @@ Kirigami.Page {
             LateTab {
                 sourceComponent: AlbumsTab {
                     app: page.app
+                    onTop: page.isCurrentPage
                     onPlayed: page.showNow()
                 }
             }

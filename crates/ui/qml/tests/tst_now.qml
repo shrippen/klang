@@ -225,6 +225,14 @@ Item {
             compare(wanted.count, 1)
         }
 
+        // Songs added while nothing is on: they wait to be played.
+        function test_a_queue_not_begun_is_played() {
+            var t = open({ status: JSON.stringify({ song: null }), queue: queueOf(["a", "b"], null) })
+            verify(!find(t.page, "toAlbums").visible)
+            mouseClick(find(t.page, "begin"))
+            compare(last(t.app), "resume ")
+        }
+
         function test_the_cover_comes_by_signal_and_only_its_own() {
             var t = open({ status: playing("a", 5), queue: queueOf(["a"], 1) })
             var asked = t.app.calls.filter(function (c) { return c.kind === "cover" })

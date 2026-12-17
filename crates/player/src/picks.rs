@@ -2,19 +2,22 @@
 
 use klang_navidrome::{Album, AlbumOrder};
 
+use crate::date::parse_day;
 use crate::library::{Error, Library};
 
 /// Albums looked at per list: enough for another choice every day.
 const LOOKED_AT: usize = 60;
 /// The share of the often played ones whose last play is longest ago.
 const LONG_AGO_SHARE: usize = 4;
+/// Days without a play until it is called long.
+const LONG_AGO_DAYS: i64 = 90;
 
 /// Why an album was picked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reason {
     /// Played often.
     Often,
-    /// Played often once, and not for long.
+    /// Played often once, and not for months.
     LongAgo,
     /// Hardly ever played.
     Barely,
@@ -46,6 +49,7 @@ fn pick(mut often: Vec<Album>, any: Vec<Album>, day: i64) -> Vec<(Reason, Album)
         count => (count / LONG_AGO_SHARE).max(1),
     };
     by_age.truncate(old);
+    by_age.retain(|album| rested(album, day));
     let long_ago = of_day(&by_age, day).map(|album| (*album).clone());
 
     let others: Vec<&Album> = often
@@ -66,6 +70,12 @@ fn pick(mut often: Vec<Album>, any: Vec<Album>, day: i64) -> Vec<(Reason, Album)
     picks
 }
 
+/// Its last play is long ago.
+fn rested(album: &Album, day: i64) -> bool {
+    let last = album.played.as_deref().and_then(parse_day);
+    last.is_some_and(|last| day - last >= LONG_AGO_DAYS)
+}
+
 fn of_day<T>(list: &[T], day: i64) -> Option<&T> {
     let at = day.checked_rem_euclid(list.len() as i64)?;
     list.get(at as usize)
@@ -75,7 +85,8 @@ fn of_day<T>(list: &[T], day: i64) -> Option<&T> {
 mod tests {
     use super::*;
 
-    const DAY: i64 = 20_000;
+    /// 2026-12-17.
+    const DAY: i64 = 20_804;
 
     fn album(id: &str, plays: u32, played: Option<&str>) -> Album {
         Album {
@@ -124,6 +135,18 @@ mod tests {
     fn no_album_comes_twice() {
         let only = || vec![album("a", 1, Some("2026-12-10"))];
         assert_eq!(ids(&pick(only(), only(), DAY)), [(Reason::Often, "a")]);
+    }
+
+    /// Played yesterday is not long ago, even if nothing was played before that.
+    #[test]
+    fn long_ago_takes_months() {
+        let day = parse_day("2026-12-17").unwrap();
+        let often = vec![
+            album("a", 10, Some("2026-12-16T20:00:00Z")),
+            album("b", 5, Some("2026-12-17T08:00:00Z")),
+        ];
+        let picks = pick(often, Vec::new(), day);
+        assert!(picks.iter().all(|(why, _)| *why != Reason::LongAgo));
     }
 
     /// A new library: nothing was played yet.
