@@ -33,6 +33,7 @@ mod parts;
 mod queue;
 
 use next::{settle, waiting};
+pub(crate) use queue::Kept;
 pub use queue::{Edit, Entry, Queue, Spot};
 
 /// A plan must start at least this far ahead of the lead's position to be taken.
@@ -76,6 +77,10 @@ pub(crate) enum Input {
     },
     /// The music was paused: a song on its way does not end that any more.
     Paused,
+    /// The pause ended, or there was none: a queue that waits goes on.
+    Resumed,
+    /// The queue of the last run; it waits.
+    Restore(Kept),
     Stop,
     Engine(EngineEvent),
     /// The settings changed: the decisions use the new values from now on.
@@ -167,6 +172,8 @@ struct Lead {
     path: PathBuf,
     /// Its entry in the queue.
     key: Option<u32>,
+    /// Where it is now (not the furthest second heard).
+    position_s: f64,
     /// The engine said it began.
     sounding: bool,
 }
@@ -205,6 +212,8 @@ pub(crate) struct Core {
     want: Want,
     /// How the wanted lead comes in, used when it is placed.
     how: Start,
+    /// The second the wanted lead starts at, used when it is placed.
+    from_s: f64,
     lead: Option<Lead>,
     pick: Pick,
     queue: Arc<Queue>,
@@ -245,6 +254,7 @@ impl Core {
             tuning,
             want: Want::Nothing,
             how: Start::Cut,
+            from_s: 0.0,
             lead: None,
             pick: Pick::None,
             queue: Arc::default(),
@@ -334,6 +344,7 @@ impl Core {
     }
 
     fn sing(&mut self, parts: Vec<Part>, fade_s: f32) {
+        self.park();
         self.drop_next();
         self.skip = false;
         self.wake = false;
@@ -361,6 +372,7 @@ impl Core {
     }
 
     fn stop(&mut self) {
+        self.park();
         self.log_cut();
         self.leave_scene();
         self.want = Want::Nothing;
@@ -408,6 +420,7 @@ impl Core {
         let waited = matches!(&self.want, Want::Single(wanted) if wanted.id == song.id)
             && !self.leads(&song.id);
         if waited {
+            self.from_s = 0.0;
             self.spoil(&song);
         }
         self.emit(Event::Failed { song, why });
@@ -421,8 +434,10 @@ impl Core {
             if let Some(key) = lead.key {
                 self.queue_mut().go(key);
             }
-            if matches!(self.pick, Pick::None) {
-                self.ask();
+            match self.pick {
+                Pick::None => self.ask(),
+                // Picked for the song that failed: another may follow this one.
+                _ => self.recheck(),
             }
             return;
         }
@@ -446,7 +461,9 @@ impl Core {
     /// what sounds (single songs lead out along a crossfade; voices glide out).
     fn place(&mut self, song: Song, path: PathBuf) {
         let id = self.name(&song);
-        let lead = self.source(&id, &song, &path);
+        let mut lead = self.source(&id, &song, &path);
+        lead.start_s = std::mem::take(&mut self.from_s);
+        let position_s = lead.start_s;
         let how = std::mem::replace(&mut self.how, Start::Cut);
         let voices = self.parts_sound();
         // The song takes over: the parts glide out and are parts no more.
@@ -469,6 +486,7 @@ impl Core {
             song,
             path,
             key: self.queue.playing(),
+            position_s,
             sounding: false,
         });
         self.resume = std::mem::take(&mut self.wake);

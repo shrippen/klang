@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use super::{Core, Edit, Effect, Input, Next, PICK_TRIES, Pause, Pick, Queue, Want};
+use super::{Core, Edit, Effect, Input, Kept, Next, PICK_TRIES, Pause, Pick, Queue, Want};
 use crate::{Event, Song, Start};
 
 /// Going back later than this into a song starts it over instead.
@@ -27,6 +27,8 @@ impl Core {
             Input::Skip => self.skip(),
             Input::Back { position_s } => self.back(position_s),
             Input::Paused => self.wake = false,
+            Input::Resumed => self.go_on(),
+            Input::Restore(kept) => self.restore(kept),
             Input::Stop => self.stop(),
             other => return Some(other),
         }
@@ -52,11 +54,11 @@ impl Core {
         self.queue_mut().replace(songs);
         let entries = self.queue.entries();
         let key = entries[at.min(entries.len() - 1)].key;
-        self.go(key, how, pause);
+        self.go(key, 0.0, how, pause);
     }
 
-    /// The entry plays as soon as its file is there.
-    fn go(&mut self, key: u32, how: Start, pause: Pause) {
+    /// The entry plays from second `from_s` as soon as its file is there.
+    fn go(&mut self, key: u32, from_s: f64, how: Start, pause: Pause) {
         let Some(song) = self.queue.song(key).cloned() else {
             return;
         };
@@ -65,17 +67,57 @@ impl Core {
         queue.go(key);
         self.fetches.forgive(&song.id);
         self.wake = pause == Pause::End;
+        self.from_s = from_s;
         self.start(song, how);
     }
 
+    /// A silent queue goes on: where it waits, or played to its end with its last song
+    /// anew. Not over a scene, nor while something is on its way.
+    fn go_on(&mut self) {
+        if matches!(self.want, Want::Scene { .. }) || !self.done() {
+            return;
+        }
+        if let Some(key) = self.queue.playing() {
+            let from_s = self.queue.waits().unwrap_or(0.0);
+            self.go(key, from_s, Start::Cut, Pause::End);
+        }
+    }
+
+    /// The queue of the last run, unless there is one already.
+    fn restore(&mut self, kept: Kept) {
+        if self.queue.entries().is_empty() {
+            self.queue_mut().restore(kept);
+        }
+    }
+
+    pub(crate) fn kept(&self) -> Kept {
+        self.queue.kept(self.position_s())
+    }
+
+    /// Where the queue's song is; 0 while it is still on its way.
+    fn position_s(&self) -> f64 {
+        let lead = self.lead.as_ref();
+        let playing = lead.filter(|lead| lead.key.is_some() && lead.key == self.queue.playing());
+        playing.map_or(0.0, |lead| lead.position_s)
+    }
+
+    /// The lead goes silent, by a stop or under a scene: its queue waits there.
+    pub(super) fn park(&mut self) {
+        if self.lead.is_none() {
+            return;
+        }
+        let position_s = self.position_s();
+        self.queue_mut().wait(position_s);
+    }
+
     fn jump(&mut self, key: u32) {
-        self.go(key, Start::Cut, Pause::End);
+        self.go(key, 0.0, Start::Cut, Pause::End);
     }
 
     /// Nothing follows for now: the wish to go on is over, not a jump still on its way.
     pub(super) fn run_dry(&mut self) {
         self.skip = false;
-        self.wake &= self.coming();
+        self.wake &= matches!(self.want, Want::Single(_)) && self.coming();
         if self.done() {
             self.emit(Event::Idle);
         }
@@ -120,7 +162,7 @@ impl Core {
 
     /// The queue changed: if another entry comes next now, the song picked before makes
     /// way for it.
-    fn recheck(&mut self) {
+    pub(super) fn recheck(&mut self) {
         let next = self.queue.next().map(|entry| entry.key);
         if next == self.follows || matches!(self.pick, Pick::None) {
             return;

@@ -51,18 +51,25 @@ impl Stage {
             .any(|device| device.id == SILENT);
         assert!(silent, "no {SILENT} device: scenes would be heard");
 
-        let library = Library::demo(Path::new(WORLD), &dir).unwrap();
+        Stage {
+            player: Stage::open(&dir),
+            dir,
+            events: Vec::new(),
+        }
+    }
+
+    /// Opens another player on the same folder; the old one closes as it is replaced.
+    fn reopen(&mut self) {
+        self.player = Stage::open(&self.dir);
+    }
+
+    fn open(dir: &Path) -> Player {
+        let library = Library::demo(Path::new(WORLD), dir).unwrap();
         let mut settings = Settings::default();
         // Silent: nobody hears a test run.
         settings.output.device = Some(SILENT.to_string());
         settings.output.volume = 1.0;
-        let player =
-            Player::with_library(SettingsCell::new(settings), library, dir.clone()).unwrap();
-        Stage {
-            player,
-            dir,
-            events: Vec::new(),
-        }
+        Player::with_library(SettingsCell::new(settings), library, dir.to_path_buf()).unwrap()
     }
 
     fn songs(&self, n: usize) -> Vec<Song> {
@@ -456,4 +463,34 @@ fn an_album_played_in_order_is_never_faded() {
         !joined(&third, &stage.player.status()),
         "gapless over a gap"
     );
+}
+
+/// Closed in the middle of a song and opened again: the queue is there, silent, and goes
+/// on where it was.
+#[test]
+fn the_queue_survives_a_restart() {
+    const SOMEWHERE_S: f64 = 30.0;
+    let mut stage = Stage::new("restart");
+    let songs = stage.songs(3);
+    stage.player.keep_queue(stage.dir.join("queue.yaml"));
+    stage
+        .player
+        .play_list(songs.clone(), 1, Box::new(Silence), Start::Cut, Pause::Keep);
+    assert!(stage.until(playing(&songs[1].id)), "the list never began");
+    stage.player.seek(SOMEWHERE_S);
+    let there = |status: &Status| status.position_s > SOMEWHERE_S;
+    assert!(stage.until(there), "the seek went nowhere");
+
+    stage.reopen();
+    stage.player.keep_queue(stage.dir.join("queue.yaml"));
+    let back = |status: &Status| status.queue.entries().len() == songs.len();
+    assert!(stage.until(back), "the queue is gone");
+    let status = stage.player.status();
+    let waits = status.queue.waits().expect("it does not wait");
+    assert!(waits > SOMEWHERE_S, "it waits at {waits}");
+    assert_eq!(status.song, None, "it plays by itself");
+
+    stage.player.resume();
+    let goes_on = |status: &Status| playing(&songs[1].id)(status) && status.position_s > waits;
+    assert!(stage.until(goes_on), "it does not go on");
 }

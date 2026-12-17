@@ -49,6 +49,7 @@ impl Core {
                 song: next.song,
                 path: next.path,
                 key: self.queue.playing(),
+                position_s: 0.0,
                 sounding: false,
             });
         }
@@ -167,6 +168,9 @@ impl Core {
     pub(super) fn position(&mut self, id: String, seconds: f64) {
         if !self.names.contains_key(&id) {
             return;
+        }
+        if let Some(lead) = self.lead.as_mut().filter(|lead| lead.id == id) {
+            lead.position_s = seconds;
         }
         let heard = self.heard.entry(id).or_insert(0.0);
         *heard = heard.max(seconds);

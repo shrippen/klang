@@ -15,7 +15,7 @@ A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
 | `queueList(idsJson)` | What follows the song playing now; it plays on undisturbed. |
 | `fadeTo(id, fade)` | One song faded in; what follows sounds like it. |
 | `scene(json, fade)` | A mode's own scene: `[{id, gain, start, once, place: {x, y, z}, strip: {bass, mid, high, highpass, lowpass}}]`, all but `id` optional (a looping, flat voice at full level; pass `gain` explicitly); each song once (the first part counts). Levels glide over `fade` s; a song left out fades out. Call it as often as you like (Wetter: 4×/s); unchanged parts keep singing. Each part may play once (it leaves at its end), sound from a place around the listener (metres, +y ahead, +x right) and through its own strip (dB, Hz). Parts sounding keep playing and move. A part played once stays over while the mode keeps listing it; left out once and listed again, it plays anew. A scene replaces a song `play` or `fadeTo` started: it leaves, the parts begin as sources of their own (from their `start`); a part naming that song keeps it and plays on instead of restarting. |
-| `playFrom(idsJson, at, after)` | The songs are the queue, played from the one at index `at`, also out of a pause. If that song cannot be found, nothing changes and `trouble` says why. |
+| `playFrom(idsJson, at, after)` | The songs are the queue, played from the one at index `at`, also out of a pause. If that song cannot be found, nothing changes and `trouble` says why. Before `ready` it does nothing. |
 | `jump(key)`, `skip()`, `back()` | That entry of the queue, the next song, the one before (more than 3 s into a song, or with none before: its start). A new song also ends a pause; going to the start does not. |
 | `queueAdd(idsJson, spot)`, `queueMove(key, before)`, `queueRemove(key)`, `queueClear()` | Change the queue while the song plays on. `spot`: `"next"` or `"end"`; `before`: the key it goes in front of, below 0 the end. The song playing cannot be removed; clearing takes out what is still to come. |
 | `pause()`, `resume()`, `stop()`, `seek(s)` | As named. `ModePage` already has pause/play and volume. |
@@ -32,6 +32,11 @@ as they begin. A song that cannot be fetched or played is marked `broken` and pa
 the person jumps to it or plays it anew; after a few in a row the player waits for the song
 playing to end and tries once more.
 
+The queue survives a restart (`queue.yaml` beside the listening log; not in the demo). It comes back silent:
+`status.song` is null, `waits` says at which second its song goes on, and `resume()` lets it.
+`stop()` and a scene make it wait the same way; after a restart alike songs follow it, also when
+it was to end in silence.
+
 Between songs the player mixes by itself: gapless, crossfade, or a beat-matched smart mix
 (AudioMuse plan or one made here, `mix.mode`). Songs that follow each other on their album
 (also over the end of a disc) always join gapless, whatever `mix.mode` says. After a list come songs that sound alike
@@ -43,7 +48,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 | Property | Content |
 |---|---|
 | `status` (JSON) | `{song, next: {song, made}, position, length, paused, mixing, layout, voices: [{id, level, heard}], haptik, devices}`. `song` null when idle; `next` null until the next song is chosen; `haptik` null without Intiface; `length` null when unknown; a voice's `level` is the gain it glides to, `heard` how loud it sounds now (after strip, curve and place fall-off; a peak, about 0.25 for a full-scale tone at level 1, released over ~0.3 s; 0 while it is silent); `mixing` 0..1 during a mix, else null. `{}` until the player is open (`ready`). `made.by`: gapless, crossfade (`why`), server (`style`: AudioMuse-AI's `beat_mix`, `beat_rise`, `percussion_mix`, `eq_blend`, `filter_rise`, `vocal_handoff`, `crossfade`, or `other` for a name not known; `tempoFrom`, `tempoTo`: beats per minute it measured, each null if it sent none), here. |
-| `queue` (JSON) | `{playing: key or null, entries: [{key, broken, song}]}` in playing order; before `playing` what was played. An entry keeps its `key` while the queue lives (a song may stand twice). `playing` moves at once on a jump, `status.song` when the song is heard. |
+| `queue` (JSON) | `{playing: key or null, waits: seconds or null, entries: [{key, broken, song}]}` in playing order; before `playing` what was played. An entry keeps its `key` while the queue lives (a song may stand twice). `playing` moves at once on a jump, `status.song` when the song is heard. |
 | `level`, `low`, `mid`, `high` | Loudness 0..~1 as it reaches the ear (device latency compensated). |
 | `beats` | +1 on every beat heard. |
 | `spectrum` (JSON) | 32 values 0..1, 30 Hz–16 kHz. |
@@ -104,7 +109,7 @@ AudioMuse-AI.
 
 `Player::start(song, chooser, Start::Cut|Fade(s))`,
 `play_list(songs, at, then, how, Pause::Keep|End)`, `follow(songs, then)`, `choose(chooser)`,
-`edit(Edit)`, `jump(key)`, `scene(Vec<Part>, fade)`, `skip`, `back`, `pause`, `resume`, `seek`, `stop`, `set(settings)`;
+`edit(Edit)`, `jump(key)`, `keep_queue(file)` (the app's: brings back and keeps the queue), `scene(Vec<Part>, fade)`, `skip`, `back`, `pause`, `resume`, `seek`, `stop`, `set(settings)`;
 `SettingsCell` (the one settings value: the app creates it and hands it to
 `Player::open(cell, Muse::Ask|Skip)`/`with_library`/`demo`; `get`, `set` (only while no
 player is open), `Player::set` writes the same cell and applies it, so the settings page works

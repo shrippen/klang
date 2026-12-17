@@ -19,7 +19,8 @@ pub mod qobject {
         #[qml_element]
         /// {song, next: {song, made}, position, length, paused, mixing, layout}; song is null when idle.
         #[qproperty(QString, status)]
-        /// {playing: key|null, entries: [{key, broken, song}]}: the songs played and to come.
+        /// {playing: key|null, waits: seconds|null, entries: [{key, broken, song}]}: the songs
+        /// played and to come; `waits` while the queue is silent, where it goes on.
         #[qproperty(QString, queue)]
         /// Loudness of the music now, 0 to about 1, as it reaches the ear.
         #[qproperty(f64, level)]
@@ -169,6 +170,7 @@ pub mod qobject {
 
         #[qinvokable]
         fn pause(self: Pin<&mut KlangApp>);
+        /// Ends the pause; a queue that waits goes on.
         #[qinvokable]
         fn resume(self: Pin<&mut KlangApp>);
         #[qinvokable]
@@ -268,7 +270,7 @@ use klang_player::Edit;
 use crate::core::{After, Core, Update};
 
 /// The queue before the player is open.
-const NO_QUEUE: &str = r#"{"playing":null,"entries":[]}"#;
+const NO_QUEUE: &str = r#"{"playing":null,"waits":null,"entries":[]}"#;
 
 pub struct KlangAppRust {
     status: QString,

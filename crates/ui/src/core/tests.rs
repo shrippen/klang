@@ -677,6 +677,27 @@ fn a_list_played_from_its_middle_reaches_the_page() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// The app closed and opened again: the page sees the queue waiting, nothing plays.
+#[cfg(feature = "demo")]
+#[test]
+fn the_queue_waits_after_a_restart() {
+    let (mut core, dir) = demo_core("keep");
+    let file = dir.join("queue.yaml");
+    core.queue_file = Some(file.clone());
+    core.connect();
+    let songs = core.library().unwrap().random(2).unwrap();
+    let ids: Vec<String> = songs.iter().map(|song| song.id.clone()).collect();
+    core.play_from(&ids, 1, After::Next);
+    poll_queue(&mut core, 2);
+
+    core.connect();
+    let queue = poll_queue(&mut core, 2);
+    assert_eq!(queue["playing"], queue["entries"][1]["key"]);
+    assert!(queue["waits"].is_number(), "{queue}");
+    core.player = None;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// Polls until the queue has `count` entries (a player that opens tells its empty one).
 #[cfg(feature = "demo")]
 fn poll_queue(core: &mut Core, count: usize) -> serde_json::Value {
@@ -694,4 +715,19 @@ fn poll_queue(core: &mut Core, count: usize) -> serde_json::Value {
         std::thread::sleep(Duration::from_millis(20));
     }
     panic!("the queue never had {count} entries");
+}
+
+/// Asked while the servers are still being checked, the player is not there yet, but that is
+/// no failure to report.
+#[test]
+fn a_list_before_the_player_is_open_is_no_trouble() {
+    let dir = temp_dir("early");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    core.play_from(&["a".to_string()], 0, After::Next);
+    let trouble = core
+        .poll()
+        .into_iter()
+        .any(|update| matches!(update, Update::Trouble(_)));
+    let _ = std::fs::remove_dir_all(dir);
+    assert!(!trouble);
 }
