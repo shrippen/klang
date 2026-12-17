@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use klang_player::{
-    Edit, Ending, Event, Library, Part, Pause, Place, Player, Settings, SettingsCell, Silence,
-    Song, Spot, Start, Status, Strip,
+    Edit, Ending, Event, Library, Made, Part, Pause, Place, Player, Settings, SettingsCell,
+    Silence, Song, Spot, Start, Status, Strip,
 };
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
@@ -424,4 +424,36 @@ fn the_player_shares_its_settings_cell() {
     let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(seen, VOLUME);
+}
+
+/// An album is one piece: its songs join without a fade whatever the mix settings say
+/// (the default is a smart mix). Out of order its songs mix as ever.
+#[test]
+fn an_album_played_in_order_is_never_faded() {
+    let mut stage = Stage::new("album");
+    let album = stage.songs(1)[0].album_id.clone();
+    let (_, songs) = stage.player.library().album(&album).unwrap();
+    let joined = |id: &str, status: &Status| {
+        let next = status.next.as_ref();
+        next.is_some_and(|(song, made)| song.id == id && *made == Made::Gapless)
+    };
+
+    stage.plays([&songs[0], &songs[1]]);
+    let second = songs[1].id.clone();
+    assert!(stage.until(|status| joined(&second, status)), "a fade");
+    // The plan that used to replace the first answer does not come either.
+    stage.hold(3.0);
+    assert!(joined(&second, &stage.player.status()), "faded later");
+
+    stage.plays([&songs[0], &songs[2]]);
+    let third = songs[2].id.clone();
+    let known = |status: &Status| {
+        let next = status.next.as_ref();
+        next.is_some_and(|(song, _)| song.id == third)
+    };
+    assert!(stage.until(known), "nothing follows");
+    assert!(
+        !joined(&third, &stage.player.status()),
+        "gapless over a gap"
+    );
 }

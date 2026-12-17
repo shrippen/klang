@@ -82,6 +82,7 @@ pub(crate) struct RawSong {
     duration: u32,
     suffix: String,
     track: Option<u32>,
+    disc_number: Option<u32>,
     year: Option<u32>,
     genre: Option<String>,
     bpm: Option<u32>,
@@ -132,6 +133,7 @@ impl From<RawSong> for Song {
             duration_s: raw.duration,
             suffix: raw.suffix,
             track: raw.track,
+            disc: raw.disc_number,
             year: raw.year,
             genre: raw.genre,
             // Servers write 0 for an unknown tempo.

@@ -140,6 +140,7 @@ fn album_tracks(data: AlbumData, played: &str) -> Vec<Track> {
             duration_s: track.length_s,
             suffix: SUFFIX.into(),
             track: Some(number),
+            disc: None,
             year: Some(data.year),
             genre: Some(data.genre.clone()),
             bpm: Some(track.bpm),
