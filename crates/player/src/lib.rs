@@ -82,6 +82,8 @@ pub enum Event {
 pub struct Status {
     pub song: Option<Song>,
     pub next: Option<(Song, Made)>,
+    /// A mode's own scene is on: what is heard is its voices, or soon will be.
+    pub scene: bool,
     /// The songs played and to come. A change makes a new one (`Arc::ptr_eq`).
     pub queue: Arc<Queue>,
     /// The queues laid aside, newest first; a change makes a new list too.

@@ -157,6 +157,29 @@ fn the_bus_does_not_seek_or_skip_a_mode() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// A queue played to its end does not wait, and still the mode over it is one.
+#[test]
+fn a_mode_over_a_queue_at_its_end_is_left_alone() {
+    let (mut core, dir) = demo_core("bus-scene-end");
+    let songs = core.library().unwrap().random(3).unwrap();
+    for song in &songs {
+        core.songs.insert(song.id.clone(), song.clone());
+    }
+    core.play_from(std::slice::from_ref(&songs[0].id), 0, After::Stop);
+    let status = wait_status(&core, |s| s.song.is_some() && s.length_s.is_some());
+    core.with_player(|player| player.seek(status.length_s.unwrap() - 0.5));
+    wait_status(&core, |s| s.song.is_none());
+
+    let parts: Vec<Value> = songs[1..].iter().map(|s| json!({"id": s.id})).collect();
+    core.scene(&parts, 0.0);
+    let status = wait_status(&core, |s| s.song.is_some() && s.voices.len() == 2);
+    assert_eq!(status.queue.waits(), None);
+    let now = super::super::remote::now(&status, 0.5, |_| String::new());
+    assert!(!now.can_seek && !now.can_skip);
+    core.player = None;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// Silent, there is nothing to seek in: as the slider in the window.
 #[test]
 fn the_bus_does_not_seek_in_silence() {

@@ -20,16 +20,9 @@ struct Shown<'a> {
     length_s: f64,
 }
 
-/// A mode's voices sing, over a queue that waits or that nothing was ever put in. Whatever
-/// else plays stands in the queue.
-fn scene(status: &Status) -> bool {
-    let queue = &status.queue;
-    status.song.is_some() && (queue.waits().is_some() || queue.playing().is_none())
-}
-
-/// There is a song to seek in: one is heard, and it is the queue's.
+/// There is a song to seek in: one is heard, and it is no voice of a mode.
 fn seekable(status: &Status) -> bool {
-    status.song.is_some() && !scene(status)
+    status.song.is_some() && !status.scene
 }
 
 fn shown(status: &Status) -> Option<Shown<'_>> {
@@ -45,7 +38,7 @@ fn shown(status: &Status) -> Option<Shown<'_>> {
         });
     };
 
-    let entry = entry.filter(|entry| !scene(status) && entry.song.id == song.id);
+    let entry = entry.filter(|entry| !status.scene && entry.song.id == song.id);
     Some(Shown {
         song,
         path: match entry {
@@ -66,7 +59,7 @@ fn hex(id: &str) -> String {
 pub(super) fn now(status: &Status, volume: f64, cover: impl FnOnce(&str) -> String) -> Now {
     let shown = shown(status);
     let queue = &status.queue;
-    let alone = !scene(status);
+    let alone = !status.scene;
     Now {
         playing: match (&status.song, status.paused) {
             (None, _) => Playing::No,
@@ -122,8 +115,8 @@ fn act(player: &Player, wish: &Wish) {
         Wish::PlayPause if !running => player.resume(),
         Wish::Pause | Wish::PlayPause => player.pause(),
         Wish::Stop => player.stop(),
-        Wish::Next if !scene(&status) => player.skip(),
-        Wish::Back if !scene(&status) => player.back(),
+        Wish::Next if !status.scene => player.skip(),
+        Wish::Back if !status.scene => player.back(),
         Wish::SeekBy(_) | Wish::SeekTo { .. } if seekable(&status) => {
             match shown(&status).and_then(|shown| leap(&shown, wish)) {
                 Some(Leap::To(at_s)) => player.seek(at_s),
