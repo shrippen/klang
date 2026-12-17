@@ -34,7 +34,8 @@ use crossbeam_channel::{Receiver, Sender};
 use klang_dsp::{Layout, Levels};
 
 pub use catalog::Sound;
-pub use chooser::{Chooser, Context, List, Path, Radio, Shuffle};
+pub use chooser::{Chooser, Context, Path, Radio, Shuffle, Silence};
+pub use core::{Edit, Entry, Pause, Queue, Spot};
 pub use date::{days_from_civil, today};
 pub use klang_audiomuse::FadeStyle;
 pub use klang_dsp::{Place, Position, Strip};
@@ -75,6 +76,8 @@ pub enum Event {
 pub struct Status {
     pub song: Option<Song>,
     pub next: Option<(Song, Made)>,
+    /// The songs played and to come. A change makes a new one (`Arc::ptr_eq`).
+    pub queue: Arc<Queue>,
     pub position_s: f64,
     pub length_s: Option<f64>,
     pub paused: bool,
@@ -111,9 +114,19 @@ impl std::error::Error for Error {}
 #[allow(clippy::large_enum_variant)]
 pub(crate) enum Command {
     Start(Song, Option<Box<dyn Chooser>>, Start),
+    List {
+        songs: Vec<Song>,
+        at: usize,
+        then: Box<dyn Chooser>,
+        how: Start,
+        pause: Pause,
+    },
     Scene(Vec<Part>, f32),
-    Choose(Box<dyn Chooser>),
+    Choose(Vec<Song>, Box<dyn Chooser>),
+    Edit(Edit),
+    Jump(u32),
     Skip,
+    Back,
     Pause,
     Resume,
     Seek(f64),
@@ -258,14 +271,33 @@ impl Player {
         &self.library
     }
 
-    /// Plays `song` now, cut. What follows still comes from the chooser.
+    /// Plays `song` now, cut; it is the whole queue. What follows comes from the chooser.
     pub fn play(&self, song: Song) {
         self.send(Command::Start(song, None, Start::Cut));
     }
 
-    /// Plays `song` now, the way `how` says, and lets `chooser` (if any) pick what follows.
+    /// Plays `song` now, the way `how` says; it is the whole queue. `chooser` (if any) picks
+    /// what follows.
     pub fn start(&self, song: Song, chooser: Option<Box<dyn Chooser>>, how: Start) {
         self.send(Command::Start(song, chooser, how));
+    }
+
+    /// `songs` are the new queue, played from the one at `at`; after the last, `then` picks.
+    pub fn play_list(
+        &self,
+        songs: Vec<Song>,
+        at: usize,
+        then: Box<dyn Chooser>,
+        how: Start,
+        pause: Pause,
+    ) {
+        self.send(Command::List {
+            songs,
+            at,
+            then,
+            how,
+            pause,
+        });
     }
 
     /// Plays `parts` at once, a mode's own scene, each at its level (0..1): it may loop or
@@ -277,14 +309,35 @@ impl Player {
         self.send(Command::Scene(parts, fade_s));
     }
 
-    /// Hands over what decides the songs to come. The queued next song is chosen anew.
+    /// Hands over what decides the songs to come, in place of those the queue still holds.
     pub fn choose(&self, chooser: impl Chooser + 'static) {
-        self.send(Command::Choose(Box::new(chooser)));
+        self.follow(Vec::new(), Box::new(chooser));
     }
 
-    /// Goes to the next song at once.
+    /// `songs` follow the one playing, in place of those the queue still holds; after the
+    /// last, `then` picks.
+    pub fn follow(&self, songs: Vec<Song>, then: Box<dyn Chooser>) {
+        self.send(Command::Choose(songs, then));
+    }
+
+    /// Changes the queue (`Status::queue`); the song playing goes on.
+    pub fn edit(&self, edit: Edit) {
+        self.send(Command::Edit(edit));
+    }
+
+    /// Plays the queue's entry with this key, also out of a pause.
+    pub fn jump(&self, key: u32) {
+        self.send(Command::Jump(key));
+    }
+
+    /// Goes to the next song at once, also out of a pause.
     pub fn skip(&self) {
         self.send(Command::Skip);
+    }
+
+    /// Goes to the song before, or well into a song to its start.
+    pub fn back(&self) {
+        self.send(Command::Back);
     }
 
     pub fn pause(&self) {

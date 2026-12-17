@@ -4,7 +4,7 @@
 //! an effect for the runner to carry out. So every path can be tested in a few lines.
 //!
 //! ```text
-//!  person: start, scene, choose, skip, stop ──┐
+//!  person: start, scene, queue, skip, stop ───┐
 //!  engine: started, mixing, ended, failed ────┼─▶ Core::step ─▶ effects: scene, fetch,
 //!  jobs:   file local, picked, nothing more ──┘        │        ask, emit, scrobble, listen
 //!                                                      └─ the scene, edited, sent when changed
@@ -14,6 +14,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Instant;
 
 use klang_dsp::Plan;
@@ -27,9 +28,12 @@ use crate::{Event, Part, Start};
 
 mod engine;
 mod next;
+mod order;
 mod parts;
+mod queue;
 
 use next::{settle, waiting};
+pub use queue::{Edit, Entry, Queue, Spot};
 
 /// A plan must start at least this far ahead of the lead's position to be taken.
 const PLAN_MARGIN_S: f64 = 2.0;
@@ -49,13 +53,29 @@ pub(crate) enum Input {
         song: Song,
         how: Start,
     },
+    /// A new queue, played from its entry `at`.
+    List {
+        songs: Vec<Song>,
+        at: usize,
+        how: Start,
+        pause: Pause,
+    },
     Scene {
         parts: Vec<Part>,
         fade_s: f32,
     },
-    /// The chooser changed: what follows is asked again.
-    Choose,
+    /// What follows changed: these songs, then the chooser's.
+    Choose(Vec<Song>),
+    Edit(Edit),
+    /// Plays the queue's entry with this key.
+    Jump(u32),
     Skip,
+    /// `position_s`: where the song playing is.
+    Back {
+        position_s: f64,
+    },
+    /// The music was paused: a song on its way does not end that any more.
+    Paused,
     Stop,
     Engine(EngineEvent),
     /// The settings changed: the decisions use the new values from now on.
@@ -99,16 +119,31 @@ pub(crate) enum Effect {
     Fetch(Song),
     /// Drop the song's file and fetch it anew.
     Refetch(Song),
-    /// Ask the chooser what follows `current`, then fetch it and plan the transition.
+    /// Fetch what follows `current` and plan the transition: `queued`, or without it what
+    /// the chooser says.
     Ask {
         ask: u64,
+        queued: Option<Song>,
         current: Option<(Song, PathBuf)>,
         history: Vec<Song>,
     },
     Emit(Event),
+    /// Jump to this second of the lead.
+    Seek(f64),
+    /// End the pause.
+    Resume,
     Scrobble(Song, Scrobble),
     /// A song left the scene after `seconds` heard: one line in the listening log.
     Listen(Song, f64),
+}
+
+/// What a pause is worth when a song is asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pause {
+    /// The song waits in it.
+    Keep,
+    /// The song ends it as it comes in.
+    End,
 }
 
 /// What should play.
@@ -168,6 +203,11 @@ pub(crate) struct Core {
     how: Start,
     lead: Option<Lead>,
     pick: Pick,
+    queue: Arc<Queue>,
+    /// The queue's entry the pick stands for; none: the chooser's.
+    follows: Option<u32>,
+    /// The next song placed ends the pause.
+    wake: bool,
     /// Go to what follows as soon as it is there.
     skip: bool,
     scene: Vec<Source>,
@@ -201,6 +241,9 @@ impl Core {
             how: Start::Cut,
             lead: None,
             pick: Pick::None,
+            queue: Arc::default(),
+            follows: None,
+            wake: false,
             skip: false,
             scene: Vec::new(),
             glide_s: 0.0,
@@ -219,22 +262,24 @@ impl Core {
         }
     }
 
-
     /// One input in, what to do about it out. `now` dates arrivals and failures.
     pub(crate) fn step(&mut self, input: Input, now: Instant) -> Vec<Effect> {
-        // The person chose anew: picks that failed before are forgotten.
-        if matches!(
-            input,
-            Input::Start { .. } | Input::Scene { .. } | Input::Choose | Input::Skip | Input::Stop
-        ) {
-            self.failed_picks = 0;
+        if let Some(fact) = self.person(input) {
+            self.fact(fact, now);
         }
+        if std::mem::take(&mut self.dirty) {
+            let scene = Scene {
+                sources: self.scene.clone(),
+                glide_s: self.glide_s,
+            };
+            self.effects.push(Effect::Scene(scene));
+        }
+        std::mem::take(&mut self.effects)
+    }
+
+    /// What the engine, the jobs and the settings say.
+    fn fact(&mut self, input: Input, now: Instant) {
         match input {
-            Input::Start { song, how } => self.start(song, how),
-            Input::Scene { parts, fade_s } => self.sing(parts, fade_s),
-            Input::Choose => self.choose(),
-            Input::Skip => self.skip(),
-            Input::Stop => self.stop(),
             Input::Engine(event) => self.engine(event, now),
             Input::Settings(tuning) => self.tune(tuning),
             Input::Local { song, path } => self.local(song, path, now),
@@ -261,15 +306,9 @@ impl Core {
             Input::PickFailed { ask, song, why } => self.pick_failed(ask, song, why),
             Input::NothingMore { ask } => self.nothing_more(ask),
             Input::Position { id, seconds } => self.position(id, seconds),
+            // The person's wishes went to `person`.
+            _ => {}
         }
-        if std::mem::take(&mut self.dirty) {
-            let scene = Scene {
-                sources: self.scene.clone(),
-                glide_s: self.glide_s,
-            };
-            self.effects.push(Effect::Scene(scene));
-        }
-        std::mem::take(&mut self.effects)
     }
 
     // ── the person ───────────────────────────────────────────────────────────────────
@@ -286,6 +325,7 @@ impl Core {
     fn sing(&mut self, parts: Vec<Part>, fade_s: f32) {
         self.drop_next();
         self.skip = false;
+        self.wake = false;
         let parts = self.still_to_play(parts);
         for part in &parts {
             self.fetch(&part.song);
@@ -294,9 +334,10 @@ impl Core {
         self.parts_scene();
     }
 
-    /// A new chooser: what follows is asked again. Over the voices or nothing, its first
-    /// song becomes the lead as soon as it is there.
-    fn choose(&mut self) {
+    /// What follows is new: `songs`, then the chooser's. Over the voices or nothing, the
+    /// first one becomes the lead as soon as it is there.
+    fn choose(&mut self, songs: Vec<Song>) {
+        self.queue_mut().follow(songs);
         self.drop_next();
         self.skip = !matches!(self.want, Want::Single(_));
         // The parts sing on until then, but a part fetched late no longer joins them.
@@ -307,16 +348,6 @@ impl Core {
         self.ask();
     }
 
-    fn skip(&mut self) {
-        if matches!(self.pick, Pick::Ready(_)) {
-            return self.take_next();
-        }
-        self.skip = true;
-        if matches!(self.pick, Pick::None | Pick::Empty) {
-            self.ask();
-        }
-    }
-
     fn stop(&mut self) {
         self.log_cut();
         self.leave_scene();
@@ -324,6 +355,7 @@ impl Core {
         self.lead = None;
         self.pick = Pick::None;
         self.skip = false;
+        self.wake = false;
         self.set_scene(Vec::new(), 0.0);
     }
 
@@ -363,6 +395,9 @@ impl Core {
         self.fetches.failed(&song.id);
         let waited = matches!(&self.want, Want::Single(wanted) if wanted.id == song.id)
             && !self.leads(&song.id);
+        if waited {
+            self.spoil(&song);
+        }
         self.emit(Event::Failed { song, why });
         if !waited {
             return;
@@ -419,6 +454,9 @@ impl Core {
             path,
             sounding: false,
         });
+        if std::mem::take(&mut self.wake) {
+            self.effects.push(Effect::Resume);
+        }
     }
 
     /// Single songs sounding are cut away: the engine says nothing of them, so they are
@@ -469,8 +507,10 @@ impl Core {
         match self.pick {
             Pick::Ready(_) => self.take_next(),
             Pick::Asking(_) => self.skip = true,
-            Pick::Empty => {}
-            Pick::None => {
+            // The chooser had nothing more; a queue that could not be fetched is tried again.
+            Pick::Empty if self.queue.next().is_none() => {}
+            Pick::None | Pick::Empty => {
+                self.failed_picks = 0;
                 self.skip = true;
                 self.ask();
             }
@@ -486,8 +526,11 @@ impl Core {
             .lead
             .as_ref()
             .map(|lead| (lead.song.clone(), lead.path.clone()));
+        let queued = self.queue.next();
+        self.follows = queued.map(|entry| entry.key);
         self.effects.push(Effect::Ask {
             ask: self.asks,
+            queued: queued.map(|entry| entry.song.clone()),
             current,
             history: self.history.clone(),
         });
@@ -522,24 +565,13 @@ impl Core {
         }
     }
 
-    /// The chooser's pick could not be fetched: reported. While nothing plays another
-    /// is asked for, a few times; otherwise when the lead ends.
-    fn pick_failed(&mut self, ask: u64, song: Song, why: String) {
-        self.emit(Event::Failed { song, why });
-        let asked = matches!(self.pick, Pick::Asking(asked) if asked == ask);
-        if asked && self.lead.is_none() && self.failed_picks < PICK_TRIES {
-            self.failed_picks += 1;
-            return self.ask();
-        }
-        self.nothing_more(ask);
-    }
-
     fn nothing_more(&mut self, ask: u64) {
         if !matches!(self.pick, Pick::Asking(asked) if asked == ask) {
             return;
         }
         self.pick = Pick::Empty;
         self.skip = false;
+        self.wake = false;
         if self.done() {
             self.emit(Event::Idle);
         }
@@ -567,6 +599,7 @@ impl Core {
             (Transition::Plan(plan), true) => Start::Fade(plan.length),
             (Transition::Gapless, true) => Start::Fade(GAPLESS_FADE_S),
         };
+        self.advance(&next);
         self.drop_next();
         self.want = Want::Single(next.song.clone());
         self.place(next.song, next.path);

@@ -140,16 +140,39 @@ impl Runner {
                 self.go();
                 self.step(Input::Start { song, how });
             }
+            Command::List {
+                songs,
+                at,
+                then,
+                how,
+                pause,
+            } => {
+                self.set_chooser(then);
+                self.go();
+                self.step(Input::List {
+                    songs,
+                    at,
+                    how,
+                    pause,
+                });
+            }
             Command::Scene(parts, fade_s) => {
                 self.go();
                 self.step(Input::Scene { parts, fade_s });
             }
-            Command::Choose(chooser) => {
+            Command::Choose(songs, chooser) => {
                 self.set_chooser(chooser);
-                self.step(Input::Choose);
+                self.step(Input::Choose(songs));
             }
+            Command::Edit(edit) => self.step(Input::Edit(edit)),
+            Command::Jump(key) => self.step(Input::Jump(key)),
             Command::Skip => self.step(Input::Skip),
+            Command::Back => {
+                let position_s = self.parts.engine.status().position_s;
+                self.step(Input::Back { position_s });
+            }
             Command::Pause => {
+                self.step(Input::Paused);
                 self.parts.engine.pause();
                 self.halt();
             }
@@ -182,9 +205,15 @@ impl Runner {
             Effect::Refetch(song) => self.fetch(song, Fetch::Again),
             Effect::Ask {
                 ask,
+                queued,
                 current,
                 history,
-            } => self.ask(ask, current, history),
+            } => self.ask(ask, queued, current, history),
+            Effect::Seek(seconds) => self.parts.engine.seek(seconds),
+            Effect::Resume => {
+                self.go();
+                self.parts.engine.resume();
+            }
             Effect::Emit(event) => {
                 let _ = self.wires.events.send(event);
             }
@@ -226,9 +255,16 @@ impl Runner {
         });
     }
 
-    fn ask(&self, ask: u64, current: Option<(Song, PathBuf)>, history: Vec<Song>) {
+    fn ask(
+        &self,
+        ask: u64,
+        queued: Option<Song>,
+        current: Option<(Song, PathBuf)>,
+        history: Vec<Song>,
+    ) {
         let job = NextJob {
             ask,
+            queued,
             library: self.parts.library.clone(),
             mixer: self.mixer.clone(),
             chooser: self.chooser.clone(),
@@ -291,6 +327,7 @@ impl Runner {
         *status = Status {
             song: self.core.playing(engine.playing.as_deref()),
             next: self.core.next(),
+            queue: self.core.queue(),
             position_s: engine.position_s,
             length_s: engine.length_s,
             paused: engine.paused,

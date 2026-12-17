@@ -9,7 +9,7 @@
 //! klang path <from> <to>        walk from one song to another in eight steps
 //! klang mix <file a> <file b>   smart mix of two local files, no server
 //! ```
-//! While playing: Enter shows the status, `p` pause, `r` resume, `n` next, `q` quit.
+//! While playing: Enter shows the status, `p` pause, `r` resume, `n` next, `b` back, `q` quit.
 
 // A command line tool talks on stdout.
 #![allow(clippy::print_stdout, clippy::print_stderr)]
@@ -18,7 +18,9 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use klang_player::connect::Check;
-use klang_player::{Event, KeyStore, Muse, Player, Radio, Settings, SettingsCell, Shuffle};
+use klang_player::{
+    Event, KeyStore, Muse, Pause, Player, Radio, Settings, SettingsCell, Shuffle, Silence, Start,
+};
 
 /// Seconds of B heard after a local mix.
 const MIX_AFTER_S: f64 = 20.0;
@@ -127,16 +129,14 @@ fn play(query: &str) -> Result<(), String> {
 
 fn describe(text: &str) -> Result<(), String> {
     let player = open()?;
-    let mut songs = player
+    let songs = player
         .library()
         .describe(text, DESCRIBE_COUNT)
         .map_err(|e| e.to_string())?;
     if songs.is_empty() {
         return Err(format!("nothing sounds like \"{text}\""));
     }
-    let first = songs.remove(0);
-    player.choose(klang_player::List::new(songs));
-    player.play(first);
+    player.play_list(songs, 0, Box::new(Silence), Start::Cut, Pause::Keep);
     listen(&player)
 }
 
@@ -189,6 +189,7 @@ fn listen(player: &Player) -> Result<(), String> {
             "p" => player.pause(),
             "r" => player.resume(),
             "n" => player.skip(),
+            "b" => player.back(),
             "q" => return Ok(()),
             _ => println!("{:?}", player.status()),
         }

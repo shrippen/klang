@@ -632,3 +632,43 @@ fn two_loads_of_one_kind_both_report() {
     ids.sort();
     assert_eq!(ids, [first, second]);
 }
+
+/// A page plays a list from its middle; an id the library does not know must not shift
+/// the song that plays.
+#[cfg(feature = "demo")]
+#[test]
+fn a_list_played_from_its_middle_reaches_the_page() {
+    let (mut core, dir) = demo_core("queue");
+    let songs = core.library().unwrap().random(2).unwrap();
+    let ids = [&songs[0].id, "nobody-knows-me", &songs[1].id].map(str::to_string);
+
+    core.play_from(&ids, 2, After::Stop);
+    let queue = poll_queue(&mut core, 2);
+    let entries = queue["entries"].as_array().unwrap();
+    assert_eq!(entries[1]["song"]["id"], songs[1].id);
+    assert_eq!(queue["playing"], entries[1]["key"]);
+
+    core.queue_add(&ids[..1], "next");
+    let queue = poll_queue(&mut core, 3);
+    assert_eq!(queue["entries"][2]["song"]["id"], ids[0]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Polls until the queue has `count` entries (a player that opens tells its empty one).
+#[cfg(feature = "demo")]
+fn poll_queue(core: &mut Core, count: usize) -> serde_json::Value {
+    const TIMEOUT: Duration = Duration::from_secs(10);
+    let start = Instant::now();
+    while start.elapsed() < TIMEOUT {
+        for update in core.poll() {
+            if let Update::Queue(json) = update {
+                let queue: serde_json::Value = serde_json::from_str(&json).unwrap();
+                if queue["entries"].as_array().unwrap().len() == count {
+                    return queue;
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    panic!("the queue never had {count} entries");
+}

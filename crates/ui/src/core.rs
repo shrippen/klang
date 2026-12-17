@@ -3,13 +3,14 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use klang_player::history::Heard;
 use klang_player::{
-    Album, AlbumOrder, Chooser, Event, KeyStore, Library, LibraryError, List, Muse, Part, Player,
-    Radio, Settings, SettingsCell, Shuffle, Song, Sound, Start, catalog,
+    Album, AlbumOrder, Event, KeyStore, Library, LibraryError, Muse, Part, Player, Queue, Settings,
+    SettingsCell, Song, Sound, catalog,
 };
 use serde_json::{Value, json};
 
@@ -18,8 +19,11 @@ use klang_player::connect::{self, Check, Checks};
 use crate::views;
 
 mod loads;
+mod queue;
 mod scene;
 mod settings;
+
+pub(crate) use queue::After;
 
 use loads::{Book, Kind, Outcome, Report, Ticket};
 use scene::part;
@@ -34,28 +38,11 @@ const NO_PLAYER: &str = "The player did not open";
 /// Said on every page while no Navidrome is set up.
 const NO_NAVIDROME_SET_UP: &str = "Navidrome is not set up; see the settings";
 
-/// What follows a list that `play_list` plays.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum After {
-    /// Songs that sound alike.
-    Next,
-    /// Nothing: the music ends with the list.
-    Stop,
-}
-
-impl After {
-    /// QML's word; anything but "stop" goes on.
-    pub(crate) fn parse(word: &str) -> After {
-        match word {
-            "stop" => After::Stop,
-            _ => After::Next,
-        }
-    }
-}
-
 /// What `poll` hands to the QObject.
 pub(crate) enum Update {
     Status(String),
+    /// The queue changed: see `views::queue`.
+    Queue(String),
     Levels {
         level: f64,
         low: f64,
@@ -121,6 +108,8 @@ pub(crate) struct Core {
     /// Ids of loads, and those asked for before the player opened.
     book: Book,
     last_status: Instant,
+    /// The queue QML was last told.
+    queue: Arc<Queue>,
 }
 
 impl Core {
@@ -155,6 +144,7 @@ impl Core {
             pending,
             book: Book::default(),
             last_status: Instant::now(),
+            queue: Arc::default(),
         }
     }
 
@@ -296,7 +286,12 @@ impl Core {
         }
         if self.last_status.elapsed() >= STATUS_EVERY {
             self.last_status = Instant::now();
-            let mut status = views::status(&player.status());
+            let now = player.status();
+            if !Arc::ptr_eq(&self.queue, &now.queue) {
+                self.queue = now.queue.clone();
+                updates.push(Update::Queue(views::queue(&now.queue).to_string()));
+            }
+            let mut status = views::status(&now);
             status["devices"] = views::devices(&player.devices());
             updates.push(Update::Status(status.to_string()));
         }
@@ -434,44 +429,6 @@ impl Core {
         Some(song)
     }
 
-    pub(crate) fn play_list(&mut self, ids: &[String], fade: f64, after: After) {
-        let mut songs: Vec<Song> = ids.iter().filter_map(|id| self.song(id)).collect();
-        if songs.is_empty() {
-            self.with_player(|player| player.stop());
-            return;
-        }
-        let first = songs.remove(0);
-        let list = List::new(songs);
-        // Next: after the list the music goes on with what sounds alike. Stop: it ends.
-        let chooser: Box<dyn Chooser> = match after {
-            After::Next => Box::new(list.then(self.carry_on())),
-            After::Stop => Box::new(list),
-        };
-        self.with_player(|player| player.start(first, Some(chooser), start(fade)));
-    }
-
-    pub(crate) fn queue_list(&mut self, ids: &[String]) {
-        let songs: Vec<Song> = ids.iter().filter_map(|id| self.song(id)).collect();
-        let carry_on = self.carry_on();
-        self.with_player(|player| player.choose(List::new(songs).then(carry_on)));
-    }
-
-    /// What plays when a mode's own choice runs out: alike songs, or any without AudioMuse.
-    fn carry_on(&self) -> Box<dyn Chooser> {
-        match self.has_muse() {
-            true => Box::new(Radio),
-            false => Box::new(Shuffle),
-        }
-    }
-
-    pub(crate) fn fade_to(&mut self, id: &str, fade: f64) {
-        let Some(song) = self.song(id) else {
-            return;
-        };
-        let chooser = self.carry_on();
-        self.with_player(|player| player.start(song, Some(chooser), start(fade)));
-    }
-
     /// `parts`: [{id, gain, start, once, place: {x, y, z}, strip: {bass, mid, high,
     /// highpass, lowpass}}] of catalog songs; all but `id` may be left out (a looping,
     /// flat voice at full level). Unknown ids are left out.
@@ -546,14 +503,6 @@ fn album_by_id(library: &Library, id: &str) -> Loaded {
         Err(LibraryError::NotFound) => Ok(Vec::new()),
         Err(e) => Err(e.to_string()),
     })
-}
-
-fn start(fade: f64) -> Start {
-    if fade > 0.0 {
-        Start::Fade(fade)
-    } else {
-        Start::Cut
-    }
 }
 
 fn album_order(order: &str) -> AlbumOrder {

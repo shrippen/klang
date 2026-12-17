@@ -1,5 +1,5 @@
-//! What comes next. This is where the modes differ: a list, a radio, a path, the weather,
-//! the clock. A mode hands the player a chooser; the player asks it whenever a song starts.
+//! What comes after the queue: a radio, a path, anything, nothing. A mode hands the player a
+//! chooser; the player asks it whenever a song starts and the queue holds no other.
 
 use klang_navidrome::Song;
 
@@ -25,33 +25,12 @@ pub trait Chooser: Send {
     fn next(&mut self, context: &Context) -> Option<Song>;
 }
 
-/// Plays a fixed list, then stops, or hands over to `then` (music that never ends).
-pub struct List {
-    songs: std::collections::VecDeque<Song>,
-    then: Option<Box<dyn Chooser>>,
-}
+/// Nothing: the music ends with the queue.
+pub struct Silence;
 
-impl List {
-    pub fn new(songs: Vec<Song>) -> List {
-        List {
-            songs: songs.into(),
-            then: None,
-        }
-    }
-
-    /// After the last song, `next` chooses.
-    pub fn then(mut self, next: Box<dyn Chooser>) -> List {
-        self.then = Some(next);
-        self
-    }
-}
-
-impl Chooser for List {
-    fn next(&mut self, context: &Context) -> Option<Song> {
-        if let Some(song) = self.songs.pop_front() {
-            return Some(song);
-        }
-        self.then.as_mut()?.next(context)
+impl Chooser for Silence {
+    fn next(&mut self, _context: &Context) -> Option<Song> {
+        None
     }
 }
 
@@ -124,35 +103,22 @@ mod tests {
     const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
 
     #[test]
-    fn a_list_hands_over_when_it_ends() {
-        let dir = std::env::temp_dir().join(format!("klang-list-{}", std::process::id()));
+    fn the_radio_finds_a_song_not_played_yet() {
+        let dir = std::env::temp_dir().join(format!("klang-radio-{}", std::process::id()));
         let library = Library::demo(std::path::Path::new(WORLD), &dir).unwrap();
-        let songs = library.random(2).unwrap();
-        let context = Context {
-            library: &library,
-            current: None,
-            history: &[],
-        };
-
-        let mut list = List::new(vec![songs[0].clone()]).then(Box::new(Shuffle));
-        assert_eq!(list.next(&context).map(|s| s.id), Some(songs[0].id.clone()));
-        assert!(list.next(&context).is_some(), "the list ended in silence");
-
-        let current = songs[0].clone();
-        let playing = Context {
+        let current = library.random(1).unwrap().remove(0);
+        let mut context = Context {
             library: &library,
             current: Some(&current),
             history: &[],
         };
-        let mut radio = List::new(Vec::new()).then(Box::new(Radio));
-        assert!(
-            radio.next(&playing).is_some(),
-            "radio after the list found nothing"
-        );
+        let first = Radio.next(&context).expect("the radio found nothing");
+        assert_ne!(first.id, current.id);
 
-        let mut alone = List::new(vec![songs[1].clone()]);
-        alone.next(&context);
-        assert!(alone.next(&context).is_none());
+        let played = [first.clone()];
+        context.history = &played;
+        let second = Radio.next(&context).expect("the radio found no second");
         let _ = std::fs::remove_dir_all(dir);
+        assert!(second.id != first.id && second.id != current.id);
     }
 }
