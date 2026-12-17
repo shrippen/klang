@@ -86,7 +86,8 @@ enum Loaded {
 /// What the background threads hand to `poll`.
 enum Arrived {
     Load(Ticket, Loaded),
-    Checked(Checks),
+    /// Of which `connect`, and what it found.
+    Checked(u32, Checks),
     Cover(covers::Done),
 }
 
@@ -117,6 +118,8 @@ pub(crate) struct Core {
     /// Ids of loads, and those asked for before the player opened.
     book: Book,
     covers: Covers,
+    /// Server checks started so far; only the newest counts.
+    checks: u32,
     last_status: Instant,
     /// The queue QML was last told.
     queue: Arc<Queue>,
@@ -152,6 +155,7 @@ impl Core {
             songs: HashMap::new(),
             sounds: Vec::new(),
             covers: Covers::new(loads.0.clone()),
+            checks: 0,
             loads,
             pending,
             book: Book::default(),
@@ -166,6 +170,7 @@ impl Core {
         self.player = None;
         self.book.hope();
         self.covers.reset();
+        self.checks += 1;
         if self.origin != Origin::Servers {
             let opened = self.open(Muse::Ask);
             if opened.is_ok() {
@@ -188,8 +193,9 @@ impl Core {
         });
 
         let (settings, results) = (self.settings.get(), self.loads.0.clone());
+        let check = self.checks;
         std::thread::spawn(move || {
-            let _ = results.send(Arrived::Checked(connect::check(&settings)));
+            let _ = results.send(Arrived::Checked(check, connect::check(&settings)));
         });
     }
 
@@ -317,8 +323,10 @@ impl Core {
     /// Keeps the songs of a finished load and turns it into updates.
     fn take(&mut self, arrived: Arrived) -> Vec<Update> {
         let (ticket, loaded) = match arrived {
-            Arrived::Checked(checks) => return self.checked(checks),
-            Arrived::Cover(done) => return vec![self.covers.arrived(done)],
+            // An earlier start asked; its answer may be about another address.
+            Arrived::Checked(check, _) if check != self.checks => return Vec::new(),
+            Arrived::Checked(_, checks) => return self.checked(checks),
+            Arrived::Cover(done) => return self.covers.arrived(done).into_iter().collect(),
             Arrived::Load(ticket, loaded) => (ticket, loaded),
         };
         let outcome = loaded.outcome();
@@ -439,7 +447,7 @@ impl Core {
 
     /// The URL of a cover picture if it is here, else "" and a load that reports once.
     pub(crate) fn cover(&mut self, id: &str, size: i32) -> String {
-        self.covers.ask(id, size.max(1) as u32)
+        self.covers.ask(id, size)
     }
 
     /// A song QML named: one it has seen, else asked of the library (blocking, rare).

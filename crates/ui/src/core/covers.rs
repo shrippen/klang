@@ -1,5 +1,5 @@
-//! Album covers for the pages: `ask` answers at once (a `file://` URL if the picture is
-//! already here, else "") and starts a load that reports once, how it ended.
+//! Album covers for the pages: `ask` answers at once (a `file://` URL if the picture was
+//! loaded in this session, else "") and starts a load that reports once, how it ended.
 //!
 //! ```text
 //!  GUI thread                          COVER_THREADS workers
@@ -9,11 +9,13 @@
 //!
 //! The GUI thread only touches its own maps: never a lock, a file download or the network.
 //! A failed cover is logged and not asked of the server again until `reset` (a new `start`).
+//! `reset` also leaves the loads of the server before behind: what was still open is asked
+//! of the new one, by new workers, and what the old ones still bring is dropped.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use klang_player::Library;
 
@@ -29,16 +31,25 @@ pub(super) struct Key {
     size: u32,
 }
 
-type Job = (Library, Key);
+/// From one `start` to the next; a load holds it weakly and is stale once it is gone.
+type Round = Weak<()>;
+
+struct Job {
+    library: Library,
+    key: Key,
+    round: Round,
+}
 
 /// How a load ended.
 pub(super) struct Done {
     key: Key,
+    round: Round,
     path: Result<PathBuf, String>,
 }
 
 pub(super) struct Covers {
     results: Sender<Arrived>,
+    round: Arc<()>,
     /// Set once the player is open and Navidrome answered.
     library: Option<Library>,
     /// Why no library will come: asks fail at once.
@@ -48,7 +59,7 @@ pub(super) struct Covers {
     /// Asked, no result yet (queued, running or waiting for the library).
     started: HashSet<Key>,
     failed: HashSet<Key>,
-    /// Asked before the library was there, in order.
+    /// Asked before the library was there.
     waiting: Vec<Key>,
     /// Starts with the first job.
     jobs: Option<Sender<Job>>,
@@ -60,6 +71,7 @@ impl Covers {
     pub(super) fn new(results: Sender<Arrived>) -> Covers {
         Covers {
             results,
+            round: Arc::default(),
             library: None,
             gone: None,
             done: HashMap::new(),
@@ -71,12 +83,13 @@ impl Covers {
         }
     }
 
-    /// The URL of the picture if it is local; else "" and a load starts (unless one runs
-    /// or it failed), which reports once.
-    pub(super) fn ask(&mut self, id: &str, size: u32) -> String {
-        if id.is_empty() {
-            return String::new();
-        }
+    /// The URL of the picture if this session loaded it; else "" and a load starts (unless
+    /// one runs or it failed), which reports once. No id or no size is no picture.
+    pub(super) fn ask(&mut self, id: &str, size: i32) -> String {
+        let size = match u32::try_from(size) {
+            Ok(size) if size > 0 && !id.is_empty() => size,
+            _ => return String::new(),
+        };
 
         let key = Key {
             id: id.to_string(),
@@ -119,8 +132,12 @@ impl Covers {
         }
     }
 
-    /// A new start: the library may change, failed covers may be asked again.
+    /// A new start: the library may change, failed covers may be asked again. What is still
+    /// loading from the old one waits for the new one.
     pub(super) fn reset(&mut self) {
+        self.round = Arc::default();
+        self.jobs = None;
+        self.waiting = self.started.iter().cloned().collect();
         self.library = None;
         self.gone = None;
         self.failed.clear();
@@ -130,30 +147,37 @@ impl Covers {
         std::mem::take(&mut self.out)
     }
 
-    /// A worker is done.
-    pub(super) fn arrived(&mut self, done: Done) -> Update {
-        let Done { key, path } = done;
+    /// A worker is done; None if it worked for an earlier start.
+    pub(super) fn arrived(&mut self, done: Done) -> Option<Update> {
+        let Done { key, round, path } = done;
+        if stale(&round) {
+            return None;
+        }
         self.started.remove(&key);
         let path = match path {
             Ok(path) => path,
             Err(why) => {
                 self.failed.insert(key.clone());
                 log::warn!("cover {} at {} px: {why}", key.id, key.size);
-                return report(&key, String::new());
+                return Some(report(&key, String::new()));
             }
         };
 
         let url = file_url(&path);
         self.done.insert(key.clone(), (path, url.clone()));
-        report(&key, url)
+        Some(report(&key, url))
     }
 
     fn dispatch(&mut self, library: Library, key: Key) {
         let results = &self.results;
         let jobs = self.jobs.get_or_insert_with(|| pool(results));
-        if let Err(lost) = jobs.send((library, key)) {
-            let key = lost.0.1;
-            self.fail(key, "no worker");
+        let job = Job {
+            library,
+            key,
+            round: Arc::downgrade(&self.round),
+        };
+        if let Err(lost) = jobs.send(job) {
+            self.fail(lost.0.key, "no worker");
         }
     }
 
@@ -164,6 +188,10 @@ impl Covers {
         self.out.push(report(&key, String::new()));
         self.failed.insert(key);
     }
+}
+
+fn stale(round: &Round) -> bool {
+    round.strong_count() == 0
 }
 
 fn report(key: &Key, url: String) -> Update {
@@ -190,12 +218,21 @@ fn work(queue: &Mutex<Receiver<Job>>, results: &Sender<Arrived>) {
     loop {
         // Only workers wait on this lock, and only while idle.
         let job = queue.lock().unwrap_or_else(PoisonError::into_inner).recv();
-        let Ok((library, key)) = job else {
+        let Ok(Job {
+            library,
+            key,
+            round,
+        }) = job
+        else {
             return;
         };
+        if stale(&round) {
+            continue;
+        }
 
         let path = library.cover(&key.id, key.size).map_err(|e| e.to_string());
-        if results.send(Arrived::Cover(Done { key, path })).is_err() {
+        let done = Done { key, round, path };
+        if results.send(Arrived::Cover(done)).is_err() {
             return;
         }
     }
@@ -228,6 +265,9 @@ mod tests {
 
     #[cfg(feature = "demo")]
     const TIMEOUT: Duration = Duration::from_secs(30);
+    /// Long enough for a load that should not have started to report.
+    #[cfg(feature = "demo")]
+    const QUIET: Duration = Duration::from_millis(100);
     #[cfg(feature = "demo")]
     const ALBUM: &str = "harbour-lights";
 
@@ -290,7 +330,8 @@ mod tests {
         core.connect();
         let found = poll_covers(&mut core, 1);
         let again = core.cover(ALBUM, 64);
-        let later = poll_covers(&mut core, 1);
+        std::thread::sleep(QUIET);
+        let later = covers_in(&core.poll());
         let _ = std::fs::remove_dir_all(dir);
 
         assert_eq!(found.len(), 1);
@@ -315,7 +356,8 @@ mod tests {
             core.cover(ALBUM, size);
         }
         let found = poll_covers(&mut core, COUNT as usize);
-        let extra = poll_covers(&mut core, 1);
+        std::thread::sleep(QUIET);
+        let extra = covers_in(&core.poll());
         let _ = std::fs::remove_dir_all(dir);
 
         let mut sizes: Vec<i32> = found.iter().map(|cover| cover.1 as i32).collect();
@@ -346,7 +388,7 @@ mod tests {
         assert!(!updates.iter().any(|u| matches!(u, Update::Trouble(_))));
 
         assert_eq!(core.cover("no-such-album", 64), "");
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(QUIET);
         assert!(covers_in(&core.poll()).is_empty(), "asked again in a loop");
 
         core.connect();
@@ -354,6 +396,64 @@ mod tests {
         let retried = poll_covers(&mut core, 1);
         let _ = std::fs::remove_dir_all(dir);
         assert_eq!(retried.len(), 1);
+    }
+
+    /// A server that takes connections and never answers, then a new start on one that does:
+    /// what was asked of the first comes from the second, at once and only once.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn a_new_start_leaves_a_hanging_server_behind() {
+        const COUNT: i32 = 8;
+        const SOON: Duration = Duration::from_secs(10);
+        let hangs = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let (mut core, dir) = core("hangs");
+        let mut settings = core.settings.get();
+        settings.navidrome.url = format!("http://{}", hangs.local_addr().unwrap());
+        settings.output.device = Some("alsa:null".to_string());
+        core.settings.set(settings);
+        core.open(klang_player::Muse::Skip).unwrap();
+        core.run_waiting();
+        for size in 1..=COUNT {
+            core.cover(ALBUM, size);
+        }
+
+        core.origin = crate::core::Origin::Demo;
+        core.connect();
+        core.cover(ALBUM, 1);
+        let start = Instant::now();
+        let found = poll_covers(&mut core, COUNT as usize);
+        let took = start.elapsed();
+        let _ = std::fs::remove_dir_all(dir);
+
+        assert!(took < SOON, "only after {took:?}: {found:?}");
+        assert!(found.iter().all(|cover| !cover.2.is_empty()), "{found:?}");
+    }
+
+    /// A failure from before a new start, picked up after it, does not bar the cover.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn a_late_failure_of_an_earlier_start_is_ignored() {
+        let (mut core, dir) = demo_core("late");
+        core.connect();
+        core.cover("no-such-album", 64);
+        let late = core.loads.1.recv_timeout(TIMEOUT).unwrap();
+
+        core.connect();
+        let found = covers_in(&core.take(late));
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    /// Before its layout a page has no width yet: that is no size to load.
+    #[test]
+    fn no_size_is_no_load() {
+        let (mut core, dir) = core("width");
+        core.covers.give_up("no player");
+        core.cover("a", 0);
+        core.cover("a", -1);
+        let found = covers_in(&core.poll());
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(found.is_empty(), "{found:?}");
     }
 
     /// With no player to come, a cover fails at once instead of waiting for ever.

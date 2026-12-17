@@ -54,8 +54,11 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 
 | Call on `app` | Result |
 |---|---|
-| `cover(id, size)` | The `file://` URL of the picture if it is here, else `""` and a background load. `id` is a song's or album's `cover` (JSON views: `cover`, the id or null; null means no picture). `size` is the width in pixels (the picture is square at most; ask the same sizes everywhere, each size is a file of its own). |
+| `cover(id, size)` | The `file://` URL of the picture if it was loaded since klang opened, else `""` and a background load; a file kept from an earlier session also comes with `coverReady`, only soon. `id` is a song's or album's `cover` (JSON views: `cover`, the id or null; null means no picture). `size` is the width in pixels (the picture is square at most; ask the same sizes everywhere, each size is a file of its own); below 1, e.g. a width before the layout, nothing loads. |
 | `coverReady(id, size, url)` | Fires once per load that `cover` started, after the picture is on disk; `url` is `""` when it failed. A failed cover is only logged, never `trouble`, and `cover` does not start it again (no loop) until the next `start()`. Asked while its load runs, `cover` starts nothing; the one signal serves all askers: match `id` and `size`. |
+
+A new `start()` asks the new server for what was still loading; the old one's answers are
+dropped.
 
 Asked before `ready`, a cover waits and loads once Navidrome answered; if none will (no
 Navidrome, no player), it fails at once. Hundreds at once are fine: four loads run, the rest

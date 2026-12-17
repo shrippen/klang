@@ -111,8 +111,9 @@ pub mod qobject {
     // Cover pictures.
     extern "RustQt" {
         /// The `file://` URL of the cover `id` (a song's or album's `cover`) at `size` pixels
-        /// if it is here, else "" and a background load that ends in `coverReady`, once per
-        /// load. A load asked for while it runs or after it failed starts nothing: a failed
+        /// if this session loaded it, else "" and a background load that ends in
+        /// `coverReady`, once per load (soon, if the file is kept from an earlier session).
+        /// A `size` below 1 (no layout yet) is no picture and loads nothing. A load asked for while it runs or after it failed starts nothing: a failed
         /// cover is asked of the server again after `start()`.
         #[qinvokable]
         fn cover(self: Pin<&mut KlangApp>, id: &QString, size: i32) -> QString;
