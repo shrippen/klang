@@ -125,6 +125,7 @@ fn album(data: &AlbumData, played: &str) -> Album {
         play_count: data.plays,
         played: Some(played.to_string()),
         starred: data.starred,
+        rating: 0,
         cover: Some(data.id.clone()),
     }
 }
@@ -149,6 +150,7 @@ fn album_tracks(data: AlbumData, played: &str) -> Vec<Track> {
             play_count: data.plays,
             played: Some(played.to_string()),
             starred: data.starred,
+            rating: 0,
             gain: None,
             cover: Some(data.id.clone()),
         };

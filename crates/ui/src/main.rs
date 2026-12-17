@@ -7,6 +7,7 @@
 
 mod app;
 mod core;
+mod mpris;
 mod views;
 
 #[cfg(test)]

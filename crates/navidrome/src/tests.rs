@@ -179,6 +179,7 @@ fn song_reads_opensubsonic_fields_and_replay_gain() {
     assert_eq!(song.play_count, 12);
     assert_eq!(song.played.as_deref(), Some("2026-11-01T18:22:10Z"));
     assert!(song.starred);
+    assert_eq!(song.rating, 4);
 
     let gain = song.gain.unwrap();
     assert_eq!(gain.track_db, Some(-7.3));
@@ -313,6 +314,29 @@ fn scrobble_tells_now_playing_from_played() {
     assert_eq!(fake.param("submission").as_deref(), Some("false"));
     client.scrobble("s-1", Scrobble::Played).unwrap();
     assert_eq!(fake.param("submission").as_deref(), Some("true"));
+}
+
+#[test]
+fn hearts_and_stars_go_to_the_server() {
+    let fake = ["star", "unstar", "setRating"]
+        .iter()
+        .fold(Fake::default(), |fake, endpoint| fake.json(endpoint, PING));
+    let client = fake.client();
+
+    client.mark(Markable::Song, "s-1", Mark::Starred).unwrap();
+    assert_eq!(fake.param("id").as_deref(), Some("s-1"));
+    client
+        .mark(Markable::Album, "al-1", Mark::Unstarred)
+        .unwrap();
+    assert_eq!(fake.param("albumId").as_deref(), Some("al-1"));
+    assert_eq!(fake.param("id"), None);
+    client
+        .mark(Markable::Album, "al-1", Mark::Rated(4))
+        .unwrap();
+    assert_eq!(fake.param("id").as_deref(), Some("al-1"));
+    assert_eq!(fake.param("rating").as_deref(), Some("4"));
+
+    assert_eq!(fake.endpoints(), ["star", "unstar", "setRating"]);
 }
 
 #[test]

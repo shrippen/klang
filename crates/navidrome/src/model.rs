@@ -32,6 +32,22 @@ pub enum Scrobble {
     Played,
 }
 
+/// What the person can mark on the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Markable {
+    Song,
+    Album,
+}
+
+/// How the person marks it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mark {
+    Starred,
+    Unstarred,
+    /// 1 to 5 stars; 0 takes them back.
+    Rated(u8),
+}
+
 /// OpenSubsonic `replayGain`, gains in dB, peaks linear.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
@@ -62,6 +78,8 @@ pub struct Song {
     /// ISO time of the last play.
     pub played: Option<String>,
     pub starred: bool,
+    /// The person's own 1 to 5; 0 is none.
+    pub rating: u8,
     pub gain: Option<ReplayGain>,
     /// Id for `Client::cover`.
     pub cover: Option<String>,
@@ -81,6 +99,8 @@ pub struct Album {
     pub play_count: u32,
     pub played: Option<String>,
     pub starred: bool,
+    /// The person's own 1 to 5; 0 is none.
+    pub rating: u8,
     /// Id for `Client::cover`.
     pub cover: Option<String>,
 }

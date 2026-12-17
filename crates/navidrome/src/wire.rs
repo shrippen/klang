@@ -90,6 +90,7 @@ pub(crate) struct RawSong {
     played: Option<String>,
     /// The time it was starred.
     starred: Option<String>,
+    user_rating: u8,
     replay_gain: Option<RawGain>,
     cover_art: Option<String>,
 }
@@ -108,6 +109,7 @@ pub(crate) struct RawAlbum {
     play_count: u32,
     played: Option<String>,
     starred: Option<String>,
+    user_rating: u8,
     cover_art: Option<String>,
     song: Vec<RawSong>,
 }
@@ -159,6 +161,7 @@ impl From<RawSong> for Song {
             play_count: raw.play_count,
             played: raw.played,
             starred: raw.starred.is_some(),
+            rating: raw.user_rating,
             gain: (gain != ReplayGain::default()).then_some(gain),
             cover: cover(raw.cover_art),
         }
@@ -179,6 +182,7 @@ impl From<RawAlbum> for Album {
             play_count: raw.play_count,
             played: raw.played,
             starred: raw.starred.is_some(),
+            rating: raw.user_rating,
             cover: cover(raw.cover_art),
         }
     }

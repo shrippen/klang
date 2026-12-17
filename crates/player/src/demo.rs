@@ -9,11 +9,12 @@ mod source;
 mod synth;
 mod world;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 
 use klang_audiomuse::{Neighbour, Score};
-use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Song};
+use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Mark, Markable, Song};
 
 use crate::catalog::{self, Sound};
 use crate::history::YearShare;
@@ -24,6 +25,8 @@ pub(crate) struct Demo {
     /// In album order, then track order.
     tracks: Vec<Track>,
     history: Vec<YearShare>,
+    /// Hearts and stars given in this run, in order.
+    marks: Mutex<HashMap<(Markable, String), Vec<Mark>>>,
 }
 
 impl Demo {
@@ -42,11 +45,46 @@ impl Demo {
             albums,
             tracks,
             history,
+            marks: Mutex::default(),
         })
     }
 
+    pub(crate) fn mark(&self, what: Markable, id: &str, mark: Mark) {
+        let mut marks = self.marks.lock().unwrap_or_else(PoisonError::into_inner);
+        marks.entry((what, id.to_string())).or_default().push(mark);
+    }
+
+    /// Lays the marks given in this run over what the world says.
+    fn marked(&self, what: Markable, id: &str, starred: &mut bool, rating: &mut u8) {
+        let marks = self.marks.lock().unwrap_or_else(PoisonError::into_inner);
+        for mark in marks.get(&(what, id.to_string())).into_iter().flatten() {
+            match mark {
+                Mark::Starred => *starred = true,
+                Mark::Unstarred => *starred = false,
+                Mark::Rated(stars) => *rating = *stars,
+            }
+        }
+    }
+
+    fn song_now(&self, song: &Song) -> Song {
+        let mut now = song.clone();
+        self.marked(Markable::Song, &song.id, &mut now.starred, &mut now.rating);
+        now
+    }
+
+    fn album_now(&self, album: &Album) -> Album {
+        let mut now = album.clone();
+        self.marked(
+            Markable::Album,
+            &album.id,
+            &mut now.starred,
+            &mut now.rating,
+        );
+        now
+    }
+
     pub(crate) fn song(&self, id: &str) -> Option<Song> {
-        self.track(id).map(|track| track.song.clone())
+        self.track(id).map(|track| self.song_now(&track.song))
     }
 
     /// Songs by title, artist or album, albums by name or artist, artists by name.
@@ -59,12 +97,12 @@ impl Demo {
             songs: songs
                 .filter(|song| hit(&song.title) || hit(&song.artist) || hit(&song.album))
                 .take(limit)
-                .cloned()
+                .map(|song| self.song_now(song))
                 .collect(),
             albums: albums
                 .filter(|album| hit(&album.name) || hit(&album.artist))
                 .take(limit)
-                .cloned()
+                .map(|album| self.album_now(album))
                 .collect(),
             artists: self
                 .artists()
@@ -84,7 +122,8 @@ impl Demo {
 
     pub(crate) fn artist(&self, id: &str) -> Option<(Artist, Vec<Album>)> {
         let of = |album: &&Album| album.artist_id == id;
-        let albums: Vec<Album> = self.albums.iter().filter(of).cloned().collect();
+        let albums = self.albums.iter().filter(of);
+        let albums: Vec<Album> = albums.map(|album| self.album_now(album)).collect();
         let first = albums.first()?;
         let artist = Artist {
             id: id.to_string(),
@@ -102,12 +141,12 @@ impl Demo {
         tracks
             .into_iter()
             .take(count)
-            .map(|track| track.song.clone())
+            .map(|track| self.song_now(&track.song))
             .collect()
     }
 
     pub(crate) fn albums(&self, order: AlbumOrder, count: usize, offset: usize) -> Vec<Album> {
-        let mut albums: Vec<Album> = self.albums.clone();
+        let mut albums: Vec<Album> = self.albums.iter().map(|a| self.album_now(a)).collect();
         match order {
             AlbumOrder::Newest => albums.sort_by_key(|album| std::cmp::Reverse(album.year)),
             AlbumOrder::Recent => albums.sort_by(|a, b| b.played.cmp(&a.played)),
@@ -128,9 +167,9 @@ impl Demo {
             .tracks
             .iter()
             .filter(|track| track.song.album_id == id)
-            .map(|track| track.song.clone())
+            .map(|track| self.song_now(&track.song))
             .collect();
-        Some((album.clone(), songs))
+        Some((self.album_now(album), songs))
     }
 
     /// The songs nearest in energy and valence, nearest first.
@@ -175,7 +214,7 @@ impl Demo {
         hits.sort_by_key(|(hits, _)| std::cmp::Reverse(*hits));
         hits.into_iter()
             .take(count)
-            .map(|(_, track)| track.song.clone())
+            .map(|(_, track)| self.song_now(&track.song))
             .collect()
     }
 

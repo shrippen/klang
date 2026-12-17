@@ -48,12 +48,12 @@ klang am 11.12.2026.
 - Radio ab einem Song (vorhanden)
 - Musik läuft nach der Liste weiter, außer im Modus Block (vorhanden)
 - Ähnlichkeit nach Klang statt Tags (vorhanden)
-- Favorit setzen
+- Favorit setzen (Song und Album vorhanden, Künstler fehlt)
 - Gehörtes an den Server melden (vorhanden)
-- Sterne vergeben
+- Sterne vergeben (Song und Album vorhanden, Künstler fehlt)
 - Farben aus dem Cover
 - Songtexte, mitlaufend
-- Medientasten und Plasma-Steuerung (MPRIS)
+- Medientasten und Plasma-Steuerung (MPRIS) (vorhanden)
 - Gehörtes lokal behalten (teilweise vorhanden)
 - Spielen, während noch geladen wird
 - Navidrome und OpenSubsonic (vorhanden)
@@ -196,7 +196,7 @@ Abgeglichen am 11.12.2026 mit der OpenSubsonic-Beschreibung und dem Quelltext vo
 | Album | Ausgabe, Art (Album, EP, Sammlung), Label, Erstausgabe, Titel der CDs | fehlt | Albumseite, Filter |
 | Cover | Album, CD, Künstler, Playlist, Sender | fehlt | überall |
 | Songtext | Zeile für Zeile, teils Wort für Wort, Übersetzung, Umschrift, mehrere Stimmen | fehlt | Klick auf das Cover |
-| Sterne und Favorit | Song, Album, Künstler | liest nur Favoriten (Song, Album) | Jetzt, Album, Künstler |
+| Sterne und Favorit | Song, Album, Künstler | liest und setzt beides (Song, Album) | Jetzt, Album, Künstler |
 | Datei | Format, Bitrate, Abtastrate, Bittiefe, Kanäle | nur die Dateiendung | Beiheft (Klangweg) |
 | Lautheit | Wert und Spitze für Song und Album | liest es | Beiheft (Klangweg) |
 | Künstler | Biografie, Bild, ähnliche Künstler, beliebte Songs, Rollen | fehlt | Künstlerseite |

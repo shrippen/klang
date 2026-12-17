@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::auth;
 use crate::error::Error;
 use crate::http::{Reply, Request, Transport, Ureq};
-use crate::model::{Album, AlbumOrder, Artist, Hits, Scrobble, Song};
+use crate::model::{Album, AlbumOrder, Artist, Hits, Mark, Markable, Scrobble, Song};
 use crate::wire::{self, RawAlbum, RawArtist, RawSong};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
@@ -187,6 +187,25 @@ impl Client {
         ];
 
         self.call("scrobble", &params).map(|_| ())
+    }
+
+    /// A heart or stars on a song or an album.
+    pub fn mark(&self, what: Markable, id: &str, mark: Mark) -> Result<(), Error> {
+        let star_key = match what {
+            Markable::Song => "id",
+            Markable::Album => "albumId",
+        };
+        let id = id.to_string();
+
+        let answer = match mark {
+            Mark::Starred => self.call("star", &[(star_key, id)]),
+            Mark::Unstarred => self.call("unstar", &[(star_key, id)]),
+            Mark::Rated(stars) => {
+                self.call("setRating", &[("id", id), ("rating", stars.to_string())])
+            }
+        };
+
+        answer.map(|_| ())
     }
 
     /// `download`, or `stream?format=raw` for a server without it.

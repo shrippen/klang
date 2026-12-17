@@ -26,6 +26,7 @@ QtObject {
     property string artist: '{"albums":[]}'
     property string picks: "[]"
     property string lately: '{"heard":[],"added":[]}'
+    property string marks: "{}"
     property string spectrum: "[]"
     property real level: 0
     property real low: 0
@@ -35,6 +36,8 @@ QtObject {
 
     signal loaded(int id, string kind, string outcome, string reason)
     signal coverReady(string id, int size, string url)
+    signal raiseAsked()
+    signal quitAsked()
 
     // test-only begin
     // Ids of songs a page does not know, put in front of every nearest-song answer: the
@@ -86,6 +89,10 @@ QtObject {
     function loadArtist(id) { return begin("artist", [id]) }
     function loadLately(n) { return begin("lately", [n]) }
     function loadPicks() { return begin("picks", []) }
+
+    function star(what, id) { record("star", [what, id]) }
+    function unstar(what, id) { record("unstar", [what, id]) }
+    function rate(what, id, stars) { record("rate", [what, id, stars]) }
 
     function cover(id, size) { record("cover", [id, size]); return "" }
 

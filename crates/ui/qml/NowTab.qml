@@ -9,7 +9,8 @@ import "comingqueue.js" as Coming
 // "Jetzt": on top the cover and the controls, below them what comes next. It scrolls.
 //
 //   ┌ cover ┐
-//   title, artist
+//   title, artist    ♥
+//   ★★★☆☆
 //   ──●────────
 //   |◀  ▶  ▶|
 //   Next: rows (drag, jump, remove)
@@ -146,10 +147,23 @@ Item {
                     pixels: sizes.coverPixels
                     cut: KanteStyle.chamfer * 2
                 }
-                NowLine {
+                RowLayout {
                     visible: page.song !== null
                     Layout.fillWidth: true
-                    status: ({ song: page.song })
+                    NowLine {
+                        Layout.fillWidth: true
+                        status: ({ song: page.song })
+                    }
+                    HeartButton {
+                        app: page.app
+                        item: page.song
+                    }
+                }
+                StarPicker {
+                    visible: page.song !== null
+                    Layout.leftMargin: -inset
+                    app: page.app
+                    item: page.song
                 }
                 Seek {
                     visible: page.song !== null

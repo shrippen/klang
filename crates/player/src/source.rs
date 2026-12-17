@@ -10,7 +10,7 @@
 use std::path::Path;
 
 use klang_audiomuse::{Neighbour, Score};
-use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Scrobble, Song};
+use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Mark, Markable, Scrobble, Song};
 
 use crate::connect;
 use crate::history::{self, YearShare};
@@ -45,6 +45,8 @@ pub(crate) trait Source: Send + Sync {
     fn artist(&self, id: &str) -> Result<(Artist, Vec<Album>), Error>;
 
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error>;
+
+    fn mark(&self, what: Markable, id: &str, mark: Mark) -> Result<(), Error>;
 
     fn similar(&self, id: &str, count: usize) -> Result<Vec<Neighbour>, Error>;
 
@@ -125,6 +127,10 @@ impl Source for Servers {
         self.navidrome.scrobble(id, kind).map_err(nd)
     }
 
+    fn mark(&self, what: Markable, id: &str, mark: Mark) -> Result<(), Error> {
+        self.navidrome.mark(what, id, mark).map_err(nd)
+    }
+
     fn similar(&self, id: &str, count: usize) -> Result<Vec<Neighbour>, Error> {
         self.muse()?.similar(id, count).map_err(am)
     }
@@ -194,6 +200,10 @@ impl Source for Unset {
     }
 
     fn scrobble(&self, _: &str, _: Scrobble) -> Result<(), Error> {
+        Err(self.0.clone())
+    }
+
+    fn mark(&self, _: Markable, _: &str, _: Mark) -> Result<(), Error> {
         Err(self.0.clone())
     }
 

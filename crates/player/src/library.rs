@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use klang_audiomuse::{Neighbour, Score};
-use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Scrobble, Song};
+use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Mark, Markable, Scrobble, Song};
 
 use crate::cache::AudioCache;
 use crate::catalog::{self, Sound};
@@ -140,6 +140,11 @@ impl Library {
 
     pub(crate) fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
         self.source.scrobble(id, kind)
+    }
+
+    /// A heart or stars on a song or an album, as the person set them.
+    pub fn mark(&self, what: Markable, id: &str, mark: Mark) -> Result<(), Error> {
+        self.source.mark(what, id, mark)
     }
 
     /// Songs that sound like `id`, nearest first.

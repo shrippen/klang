@@ -19,10 +19,16 @@ cxx-qt-lib = { version = "0.10.0", features = ["qt_gui", "qt_qml"] }
 serde_json.workspace = true
 log.workspace = true
 env_logger = "0.11"
+# klang on the session bus (media keys, Plasma's media controls); its own thread runs it.
+zbus = { version = "6", default-features = false, features = ["default-rt", "service"] }
+async-channel = "2"
 
 [features]
 # The made-up library and the screenshot switches. Never in a package.
 demo = ["klang-player/demo"]
+
+[dev-dependencies]
+zbus = { version = "6", default-features = false, features = ["default-rt", "service", "proxy", "p2p"] }
 
 [build-dependencies]
 cxx-qt-build = "0.10.0"

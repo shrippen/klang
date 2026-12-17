@@ -1,0 +1,167 @@
+//! What the session bus hears of the player, and what comes from there (`mpris.rs`): the
+//! same commands the everyday player has on its buttons.
+
+use klang_player::{Player, Song, Status};
+use serde_json::json;
+
+use super::{Bus, Core, Update};
+use crate::mpris::{Now, Playing, Track, Wish};
+
+/// The size the everyday player shows, so one picture serves both.
+const COVER_PIXELS: i32 = 600;
+const ENTRY_PATH: &str = "/org/shrippen/klang/entry/";
+const VOICE_PATH: &str = "/org/shrippen/klang/voice/";
+
+/// The song named on the bus: the one heard, else the one the silent queue waits at.
+struct Shown<'a> {
+    song: &'a Song,
+    path: String,
+    position_s: f64,
+    length_s: f64,
+}
+
+/// A mode's voices sing over the waiting queue.
+fn scene(status: &Status) -> bool {
+    status.song.is_some() && status.queue.waits().is_some()
+}
+
+fn shown(status: &Status) -> Option<Shown<'_>> {
+    let queue = &status.queue;
+    let at = queue.playing();
+    let entry = queue.entries().iter().find(|entry| Some(entry.key) == at);
+    let Some(song) = &status.song else {
+        return entry.map(|entry| Shown {
+            song: &entry.song,
+            path: format!("{ENTRY_PATH}{}", entry.key),
+            position_s: queue.waits().unwrap_or(0.0),
+            length_s: f64::from(entry.song.duration_s),
+        });
+    };
+
+    let entry = entry.filter(|entry| !scene(status) && entry.song.id == song.id);
+    Some(Shown {
+        song,
+        path: match entry {
+            Some(entry) => format!("{ENTRY_PATH}{}", entry.key),
+            // An object path takes no other letters than these.
+            None => format!("{VOICE_PATH}{}", hex(&song.id)),
+        },
+        position_s: status.position_s,
+        length_s: status.length_s.unwrap_or(f64::from(song.duration_s)),
+    })
+}
+
+fn hex(id: &str) -> String {
+    id.bytes().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// `cover` gives the picture's URL, "" while there is none.
+pub(super) fn now(status: &Status, volume: f64, cover: impl FnOnce(&str) -> String) -> Now {
+    let shown = shown(status);
+    let queue = &status.queue;
+    let alone = !scene(status);
+    Now {
+        playing: match (&status.song, status.paused) {
+            (None, _) => Playing::No,
+            (Some(_), true) => Playing::Paused,
+            (Some(_), false) => Playing::Yes,
+        },
+        position_s: shown.as_ref().map_or(0.0, |shown| shown.position_s),
+        volume,
+        can_play: shown.is_some() || !queue.entries().is_empty(),
+        can_skip: alone && queue.playing().is_some(),
+        can_seek: alone && shown.is_some(),
+        track: shown.map(|shown| Track {
+            path: shown.path,
+            title: shown.song.title.clone(),
+            artist: shown.song.artist.clone(),
+            album: shown.song.album.clone(),
+            length_s: shown.length_s,
+            cover: shown.song.cover.as_deref().map_or(String::new(), cover),
+        }),
+    }
+}
+
+/// Where a jump leads, if it is allowed: inside the song, or past its end to the next.
+#[derive(Debug, PartialEq)]
+enum Leap {
+    To(f64),
+    Next,
+}
+
+fn leap(status: &Status, wish: &Wish) -> Option<Leap> {
+    let shown = shown(status).filter(|_| !scene(status))?;
+    match wish {
+        Wish::SeekBy(by_s) => {
+            let to_s = (shown.position_s + by_s).max(0.0);
+            match shown.length_s > 0.0 && to_s > shown.length_s {
+                true => Some(Leap::Next),
+                false => Some(Leap::To(to_s)),
+            }
+        }
+        // The spec: another track's, or a place outside, is ignored.
+        Wish::SeekTo { track, at_s } => {
+            let inside = *at_s >= 0.0 && (shown.length_s <= 0.0 || *at_s <= shown.length_s);
+            (inside && *track == shown.path).then_some(Leap::To(*at_s))
+        }
+        _ => None,
+    }
+}
+
+fn act(player: &Player, wish: &Wish) {
+    let status = player.status();
+    let running = status.song.is_some() && !status.paused;
+    match wish {
+        Wish::Play => player.resume(),
+        Wish::PlayPause if !running => player.resume(),
+        Wish::Pause | Wish::PlayPause => player.pause(),
+        Wish::Stop => player.stop(),
+        Wish::Next if !scene(&status) => player.skip(),
+        Wish::Back if !scene(&status) => player.back(),
+        Wish::SeekBy(_) | Wish::SeekTo { .. } => match leap(&status, wish) {
+            Some(Leap::To(at_s)) => player.seek(at_s),
+            Some(Leap::Next) => player.skip(),
+            None => {}
+        },
+        _ => {}
+    }
+}
+
+impl Core {
+    pub(super) fn tell_bus(&mut self, status: &Status) {
+        let Some(mpris) = &self.mpris else {
+            return;
+        };
+        let covers = &mut self.covers;
+        let volume = f64::from(self.settings.get().output.volume);
+        mpris.tell(now(status, volume, |id| covers.ask(id, COVER_PIXELS)));
+    }
+
+    /// Does what was asked for on the bus since the last time.
+    pub(super) fn hear_bus(&mut self) -> Vec<Update> {
+        let wishes = self.mpris.as_ref().map(|mpris| mpris.wishes());
+        let wishes = wishes.unwrap_or_default().into_iter();
+        wishes.filter_map(|wish| self.grant(&wish)).collect()
+    }
+
+    pub(super) fn grant(&mut self, wish: &Wish) -> Option<Update> {
+        match wish {
+            Wish::Raise => Some(Update::Bus(Bus::Raise)),
+            Wish::Quit => Some(Update::Bus(Bus::Quit)),
+            Wish::Volume(volume) => {
+                let volume = json!(volume.clamp(0.0, 1.0)).to_string();
+                match self.set_setting("output.volume", &volume) {
+                    Ok(()) => Some(Update::Bus(Bus::Settings(self.settings_json()))),
+                    Err(why) => Some(Update::Trouble(why)),
+                }
+            }
+            _ => {
+                self.with_player(|player| act(player, wish));
+                None
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

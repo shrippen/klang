@@ -4,6 +4,8 @@ use super::*;
 use klang_player::{Ending, Place, Position};
 
 mod find;
+#[cfg(feature = "demo")]
+mod marks;
 
 #[test]
 fn a_setting_changed_keeps_the_secrets() {

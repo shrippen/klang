@@ -59,6 +59,23 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 | `trouble` | Last problem in words for the person, also a Navidrome that does not answer or is not set up (every mode shows it). Cleared by `start()`, by a `setSetting` that worked and when the person closes the message, not when music plays again. |
 | `ready`, `muse`, `connection` | Player open and Navidrome answered; AudioMuse there (only when `ready`); per-server state. |
 
+## Hearts and stars
+
+The server keeps them, for songs and albums: `what` is `"song"` or `"album"`.
+
+| Call on `app` | Result |
+|---|---|
+| `star(what, id)`, `unstar(what, id)` | The heart (favourite), given or taken back. |
+| `rate(what, id, stars)` | 1 to 5 stars; 0 takes them back. |
+
+Songs and albums carry `starred` and `rating` from when they were loaded. What changed since
+lies over them in the property `marks` (JSON): `{id: {starred, rating}}`, where a missing
+entry or field means "as the song says". A mark shows there at once and goes to the server in
+the background, one after the other; if the server refuses, `trouble` says why and the last
+word of the server comes back. The song the queue is at is asked anew once when it begins, so
+marks made in another program show too. In QML `HeartButton` and `StarPicker` (`app`, `what`,
+`item`) do all this; `marks.js` reads it.
+
 ## Covers
 
 | Call on `app` | Result |
@@ -133,11 +150,20 @@ A **chooser** decides what follows the queue (`Chooser::next(&Context) -> Option
 A new one goes in `crates/player/src/chooser.rs`.
 
 The **library** (`Player::library()`): `song`, `search`, `random`, `albums`, `album`, `artist`, `picks`,
-`shelf`, `similar`, `describe`, `path`, `scores`, `catalog`, `history`, `fetch`.
+`shelf`, `mark`, `similar`, `describe`, `path`, `scores`, `catalog`, `history`, `fetch`.
 
 **Sound** (all modes share it, settings page): ReplayGain, EQ, compressor, width,
 crossfeed, listen on speakers or headphones (binaural), upmix to 2.1–7.1, limiter. **Haptics**: buttplug.io via Intiface follows
 `level`/`beats`.
+
+## On the session bus
+
+klang is an MPRIS player (`org.mpris.MediaPlayer2.klang`; a second one
+`….instance<pid>`): media keys, Plasma's media controls and `playerctl` play, pause, skip, go
+back, stop, seek and set the volume. It tells title, artist, album, length and cover of the
+song heard, or of the one the silent queue waits at (then `Stopped`). While a mode's scene
+sings, its loudest voice is named and only play, pause, stop and volume work. Runs of
+`tools/headless.sh` stay off the owner's bus; `KLANG_BUS=<address>` puts them on another.
 
 ## When things fail
 

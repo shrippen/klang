@@ -124,6 +124,8 @@ fn main() {
         "qml/AlbumTile.qml",
         "qml/BackButton.qml",
         "qml/AddButton.qml",
+        "qml/HeartButton.qml",
+        "qml/StarPicker.qml",
         "qml/AlbumStrip.qml",
         "qml/StartView.qml",
         "qml/BegunList.qml",
@@ -141,6 +143,7 @@ fn main() {
         "qml/lang.js",
         "qml/comingqueue.js",
         "qml/albums.js",
+        "qml/marks.js",
     ]
     .map(String::from);
     CxxQtBuilder::new_qml_module(

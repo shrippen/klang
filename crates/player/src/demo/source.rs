@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use klang_audiomuse::{Neighbour, Score};
-use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Scrobble, Song};
+use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Mark, Markable, Scrobble, Song};
 
 use super::Demo;
 use crate::history::YearShare;
@@ -40,6 +40,11 @@ impl Source for Demo {
     }
 
     fn scrobble(&self, _id: &str, _kind: Scrobble) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn mark(&self, what: Markable, id: &str, mark: Mark) -> Result<(), Error> {
+        Demo::mark(self, what, id, mark);
         Ok(())
     }
 

@@ -45,7 +45,15 @@ Kirigami.ApplicationWindow {
     readonly property int styleKind: arg("--kind", "") !== "" ? Number(arg("--kind", "1")) : ui.style
     Binding { target: KanteStyle; property: "kind"; value: root.styleKind }
 
-    KlangApp { id: klang }
+    KlangApp {
+        id: klang
+        onRaiseAsked: {
+            root.show()
+            root.raise()
+            root.requestActivate()
+        }
+        onQuitAsked: Qt.quit()
+    }
 
     // The player's levels arrive about 43 times a second; polling at 30 Hz keeps up.
     Timer {
