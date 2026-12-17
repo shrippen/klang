@@ -118,6 +118,7 @@ impl Core {
         self.dirty = true;
         let lead = self.lead.as_ref().is_some_and(|lead| lead.id == id);
         if lead {
+            self.park();
             self.lead = None;
         }
         // What follows failed before it began: reported, and another is asked. With the
@@ -177,7 +178,9 @@ impl Core {
     }
 
     pub(super) fn listen(&mut self, id: &str, song: Song) {
-        let heard = self.heard.remove(id).unwrap_or(0.0);
+        let furthest = self.heard.remove(id).unwrap_or(0.0);
+        let begun = self.begun.remove(id).unwrap_or(0.0);
+        let heard = (furthest - begun).max(0.0);
         let length = f64::from(song.duration_s);
         if heard >= (length * PLAYED_SHARE).min(PLAYED_MAX_S) {
             self.effects

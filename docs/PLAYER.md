@@ -34,7 +34,8 @@ playing to end and tries once more.
 
 The queue survives a restart (`queue.yaml` beside the listening log; not in the demo). It comes back silent:
 `status.song` is null, `waits` says at which second its song goes on, and `resume()` lets it.
-`stop()` and a scene make it wait the same way; after a restart alike songs follow it, also when
+`waits` stays until that song is there. `stop()` and a scene whose parts sound make it wait the same
+way, and `resume()` lets it go on once the scene is ended (`[]`); after a restart alike songs follow it, also when
 it was to end in silence.
 
 Between songs the player mixes by itself: gapless, crossfade, or a beat-matched smart mix

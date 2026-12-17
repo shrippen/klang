@@ -62,7 +62,8 @@ pub struct Queue {
     /// Key of the entry playing (or asked for and on its way).
     at: Option<u32>,
     /// The queue is silent (kept from the last run, stopped, under a scene): the second its
-    /// song goes on at.
+    /// song goes on at. It holds until that song is in the scene, not only asked for, so
+    /// nothing that comes between loses it; another song takes it away.
     waits: Option<f64>,
     last_key: u32,
 }
@@ -84,6 +85,11 @@ impl Queue {
 
     pub(super) fn wait(&mut self, position_s: f64) {
         self.waits = self.at.map(|_| position_s);
+    }
+
+    /// The queue's song comes in: the second it begins at.
+    pub(super) fn sound(&mut self) -> f64 {
+        self.waits.take().unwrap_or(0.0)
     }
 
     pub(super) fn kept(&self, position_s: f64) -> Kept {

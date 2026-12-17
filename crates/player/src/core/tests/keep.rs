@@ -5,6 +5,7 @@ use klang_engine::Event as EngineEvent;
 use super::{Run, fetched, path, song, voice};
 use crate::core::{Effect, Input, Kept};
 use crate::mixer::{Made, Transition};
+use klang_navidrome::Scrobble;
 
 fn kept(ids: &[&str], at: usize, position_s: f64) -> Kept {
     Kept {
@@ -71,6 +72,7 @@ fn a_queue_stopped_or_under_a_scene_waits_where_it_was() {
         });
         run.step(Input::Position { id, seconds: 40.0 });
         run.step(input);
+        run.local("x");
         // Not the furthest second heard: the person had gone back.
         assert_eq!(run.core.queue().waits(), Some(40.0));
         assert_eq!(run.core.kept().position_s, 40.0);
@@ -156,4 +158,131 @@ fn play_after_the_end_plays_the_last_song_again() {
     assert_ne!(run.id_of("a"), a, "nothing was placed");
     assert_eq!(run.order(), "[a]");
     assert_eq!(run.starts_at(), 0.0);
+}
+
+/// A run whose queue `ids` waits at second 63 of its first song, which is being fetched.
+fn resuming(ids: &[&str]) -> Run {
+    let mut run = Run::new();
+    run.step(Input::Restore(kept(ids, 0, 63.0)));
+    run.step(Input::Resumed);
+    run
+}
+
+#[test]
+fn the_chooser_s_song_does_not_take_over_the_waiting_second() {
+    // Passed over while it was still on its way.
+    let mut run = resuming(&["a"]);
+    run.step(Input::Skip);
+    run.picked("b", Transition::Gapless);
+    assert_eq!(run.starts_at(), 0.0);
+
+    // Stopped, then something else follows.
+    let mut run = resuming(&["a"]);
+    run.step(Input::Stop);
+    run.step(Input::Choose(vec![song("c")]));
+    run.picked("c", Transition::Gapless);
+    assert_eq!(run.starts_at(), 0.0);
+}
+
+#[test]
+fn the_second_is_kept_until_the_song_is_there() {
+    let run = resuming(&["a"]);
+    assert_eq!(run.core.kept().position_s, 63.0, "closed while it loads");
+
+    let mut run = resuming(&["a"]);
+    run.step(Input::Stop);
+    assert_eq!(
+        run.core.queue().waits(),
+        Some(63.0),
+        "stopped while it loads"
+    );
+
+    // The server is away; later it is back.
+    let mut run = resuming(&["a"]);
+    run.step(Input::FetchFailed {
+        song: song("a"),
+        why: "away".into(),
+    });
+    let ask = *run.asks.last().unwrap();
+    run.step(Input::NothingMore { ask });
+    assert_eq!(run.core.kept().position_s, 63.0, "not fetched");
+    run.step(Input::Resumed);
+    run.local("a");
+    assert_eq!(run.starts_at(), 63.0);
+}
+
+#[test]
+fn a_spoiled_file_fetched_again_goes_on_where_it_waited() {
+    let mut run = resuming(&["a"]);
+    run.local("a");
+    let id = run.id_of("a");
+    run.engine(EngineEvent::Failed {
+        id,
+        why: "not a flac".into(),
+    });
+    run.local("a");
+    assert_eq!(run.starts_at(), 63.0);
+}
+
+#[test]
+fn the_queue_goes_on_after_a_scene_was_ended() {
+    let none = || Input::Scene {
+        parts: Vec::new(),
+        fade_s: 1.0,
+    };
+    let mut run = Run::new();
+    run.list(&["a"]);
+    let id = run.id_of("a");
+    run.step(Input::Position { id, seconds: 40.0 });
+    run.step(Input::Scene {
+        parts: vec![voice("x", 1.0)],
+        fade_s: 1.0,
+    });
+    run.local("x");
+    run.step(none());
+    run.step(Input::Resumed);
+    assert_eq!(run.core.playing(None), None);
+    assert_eq!(run.starts_at(), 40.0);
+
+    // No voice ever sounded: the song plays on, so nothing waits.
+    let mut run = Run::new();
+    run.list(&["a"]);
+    let id = run.id_of("a");
+    run.step(Input::Position {
+        id: id.clone(),
+        seconds: 40.0,
+    });
+    run.step(none());
+    assert_eq!(run.core.queue().waits(), None);
+    run.step(Input::Position { id, seconds: 90.0 });
+    assert_eq!(run.core.kept().position_s, 90.0);
+}
+
+#[test]
+fn a_song_gone_on_with_counts_only_what_is_heard_of_it_now() {
+    let mut run = Run::new();
+    run.list(&["a"]);
+    let heard = |effects: &[Effect]| {
+        effects.iter().find_map(|effect| match effect {
+            Effect::Listen(_, seconds) => Some(*seconds),
+            _ => None,
+        })
+    };
+    let played = |effects: &[Effect]| {
+        effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Scrobble(_, Scrobble::Played)))
+    };
+    let id = run.id_of("a");
+    run.step(Input::Position { id, seconds: 200.0 });
+    let effects = run.step(Input::Stop);
+    assert!(played(&effects));
+    assert_eq!(heard(&effects), Some(200.0));
+
+    run.step(Input::Resumed);
+    let id = run.id_of("a");
+    run.step(Input::Position { id, seconds: 201.0 });
+    let effects = run.step(Input::Stop);
+    assert!(!played(&effects), "counted twice");
+    assert_eq!(heard(&effects), Some(1.0));
 }

@@ -192,6 +192,8 @@ impl Runner {
             Command::Settings(settings) => self.settings(*settings),
             Command::Keep(file) => self.restore(file),
             Command::Quit => {
+                // The song cut off here is logged; the queue waits at its second.
+                self.step(Input::Stop);
                 self.keep();
                 return Flow::Quit;
             }
@@ -352,7 +354,7 @@ impl Runner {
                 seconds: engine.position_s,
             });
         }
-        let due = |keeper: &Keeper| keeper.due(&self.core.queue());
+        let due = |keeper: &Keeper| keeper.due(&self.core.queue(), self.core.kept_s());
         if self.keeper.as_ref().is_some_and(due) {
             self.keep();
         }

@@ -212,8 +212,6 @@ pub(crate) struct Core {
     want: Want,
     /// How the wanted lead comes in, used when it is placed.
     how: Start,
-    /// The second the wanted lead starts at, used when it is placed.
-    from_s: f64,
     lead: Option<Lead>,
     pick: Pick,
     queue: Arc<Queue>,
@@ -235,6 +233,8 @@ pub(crate) struct Core {
     history: Vec<Song>,
     /// The furthest position heard per source.
     heard: HashMap<String, f64>,
+    /// The second each lead placed began at: what lies before it was not heard.
+    begun: HashMap<String, f64>,
     /// The source ids the scene's parts sound under.
     parts: Vec<String>,
     /// Songs of parts that played once to their end, while the mode still lists them.
@@ -254,7 +254,6 @@ impl Core {
             tuning,
             want: Want::Nothing,
             how: Start::Cut,
-            from_s: 0.0,
             lead: None,
             pick: Pick::None,
             queue: Arc::default(),
@@ -269,6 +268,7 @@ impl Core {
             fetches: Fetches::default(),
             history: Vec::new(),
             heard: HashMap::new(),
+            begun: HashMap::new(),
             parts: Vec::new(),
             over: Vec::new(),
             loudest: None,
@@ -344,7 +344,6 @@ impl Core {
     }
 
     fn sing(&mut self, parts: Vec<Part>, fade_s: f32) {
-        self.park();
         self.drop_next();
         self.skip = false;
         self.wake = false;
@@ -420,7 +419,6 @@ impl Core {
         let waited = matches!(&self.want, Want::Single(wanted) if wanted.id == song.id)
             && !self.leads(&song.id);
         if waited {
-            self.from_s = 0.0;
             self.spoil(&song);
         }
         self.emit(Event::Failed { song, why });
@@ -462,8 +460,11 @@ impl Core {
     fn place(&mut self, song: Song, path: PathBuf) {
         let id = self.name(&song);
         let mut lead = self.source(&id, &song, &path);
-        lead.start_s = std::mem::take(&mut self.from_s);
+        if self.queue.waits().is_some() {
+            lead.start_s = self.queue_mut().sound();
+        }
         let position_s = lead.start_s;
+        self.begun.insert(id.clone(), position_s);
         let how = std::mem::replace(&mut self.how, Start::Cut);
         let voices = self.parts_sound();
         // The song takes over: the parts glide out and are parts no more.

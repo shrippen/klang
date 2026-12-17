@@ -54,32 +54,35 @@ impl Core {
         self.queue_mut().replace(songs);
         let entries = self.queue.entries();
         let key = entries[at.min(entries.len() - 1)].key;
-        self.go(key, 0.0, how, pause);
+        self.go(key, how, pause);
     }
 
-    /// The entry plays from second `from_s` as soon as its file is there.
-    fn go(&mut self, key: u32, from_s: f64, how: Start, pause: Pause) {
+    /// The entry plays from its start as soon as its file is there.
+    fn go(&mut self, key: u32, how: Start, pause: Pause) {
+        self.queue_mut().go(key);
+        self.call(key, how, pause);
+    }
+
+    /// The queue's current entry plays as soon as its file is there, from where it waits.
+    fn call(&mut self, key: u32, how: Start, pause: Pause) {
         let Some(song) = self.queue.song(key).cloned() else {
             return;
         };
-        let queue = self.queue_mut();
-        queue.mark(key, false);
-        queue.go(key);
+        self.queue_mut().mark(key, false);
         self.fetches.forgive(&song.id);
         self.wake = pause == Pause::End;
-        self.from_s = from_s;
         self.start(song, how);
     }
 
     /// A silent queue goes on: where it waits, or played to its end with its last song
-    /// anew. Not over a scene, nor while something is on its way.
+    /// anew. Not over a scene that has parts, nor while something is on its way.
     fn go_on(&mut self) {
-        if matches!(self.want, Want::Scene { .. }) || !self.done() {
+        let scene = matches!(&self.want, Want::Scene { parts, .. } if !parts.is_empty());
+        if scene || !self.done() {
             return;
         }
         if let Some(key) = self.queue.playing() {
-            let from_s = self.queue.waits().unwrap_or(0.0);
-            self.go(key, from_s, Start::Cut, Pause::End);
+            self.call(key, Start::Cut, Pause::End);
         }
     }
 
@@ -94,6 +97,11 @@ impl Core {
         self.queue.kept(self.position_s())
     }
 
+    /// The second to keep: where the queue waits, or its song is.
+    pub(crate) fn kept_s(&self) -> f64 {
+        self.queue.waits().unwrap_or_else(|| self.position_s())
+    }
+
     /// Where the queue's song is; 0 while it is still on its way.
     fn position_s(&self) -> f64 {
         let lead = self.lead.as_ref();
@@ -101,7 +109,8 @@ impl Core {
         playing.map_or(0.0, |lead| lead.position_s)
     }
 
-    /// The lead goes silent, by a stop or under a scene: its queue waits there.
+    /// The lead goes silent (a stop, a scene's parts, its file spoiled): its queue waits
+    /// there. Called before the lead is dropped.
     pub(super) fn park(&mut self) {
         if self.lead.is_none() {
             return;
@@ -111,7 +120,7 @@ impl Core {
     }
 
     fn jump(&mut self, key: u32) {
-        self.go(key, 0.0, Start::Cut, Pause::End);
+        self.go(key, Start::Cut, Pause::End);
     }
 
     /// Nothing follows for now: the wish to go on is over, not a jump still on its way.
