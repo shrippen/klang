@@ -63,23 +63,24 @@ const FIRST_TRACK: u32 = 1;
 const FIRST_DISC: u32 = 1;
 
 /// Whether `b` is the track right after `a` on their album, also over the end of a disc.
-/// An album is one piece: such songs are never faded into each other. Where the numbers do
-/// not say so (one missing, a track the library lacks), `listed` does: the album's songs in
-/// the library's order.
-pub(crate) fn album_goes_on(
+/// An album is one piece: such songs are never faded into each other.
+pub(crate) fn album_goes_on(a: &Song, b: &Song) -> bool {
+    same_album(a, b) && numbered_on(a, b)
+}
+
+/// The same where the numbers do not say so (one missing, a track the library lacks):
+/// `listed` gives the album's songs in the library's order.
+pub(crate) fn listed_on(
     a: &Song,
     b: &Song,
     listed: impl FnOnce(&str) -> Option<Vec<Song>>,
 ) -> bool {
-    if a.album_id.is_empty() || a.album_id != b.album_id {
-        return false;
-    }
-    numbered_on(a, b)
-        || listed(&a.album_id).is_some_and(|songs| {
-            songs
-                .windows(2)
-                .any(|pair| pair[0].id == a.id && pair[1].id == b.id)
-        })
+    let next_to = |pair: &[Song]| pair[0].id == a.id && pair[1].id == b.id;
+    same_album(a, b) && listed(&a.album_id).is_some_and(|songs| songs.windows(2).any(next_to))
+}
+
+fn same_album(a: &Song, b: &Song) -> bool {
+    !a.album_id.is_empty() && a.album_id == b.album_id
 }
 
 fn numbered_on(a: &Song, b: &Song) -> bool {
@@ -303,8 +304,7 @@ mod tests {
             ..Song::default()
         };
         let a = song("x", None, Some(3));
-        // The numbers say it: the library is not asked.
-        let goes_on = |a: &Song, b: &Song| album_goes_on(a, b, |_| None);
+        let goes_on = album_goes_on;
         assert!(goes_on(&a, &song("x", None, Some(4))));
         assert!(goes_on(&a, &song("x", Some(2), Some(1))), "next disc");
         let on = song("x", Some(2), Some(4));
@@ -341,7 +341,7 @@ mod tests {
             song("4", Some(4)),
             song("5", Some(5)),
         ];
-        let goes_on = |a: &Song, b: &Song| album_goes_on(a, b, |_| Some(album.to_vec()));
+        let goes_on = |a: &Song, b: &Song| listed_on(a, b, |_| Some(album.to_vec()));
         assert!(goes_on(&album[2], &album[3]), "a track the library lacks");
         assert!(goes_on(&album[0], &album[1]), "from one without a number");
         assert!(!goes_on(&album[1], &album[3]), "a track left out");

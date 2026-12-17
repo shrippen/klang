@@ -522,31 +522,6 @@ impl Core {
         self.set_scene(sources, 0.0);
     }
 
-    /// The song failed or ran out without a successor in place: what follows comes now.
-    fn move_on(&mut self) {
-        self.lead = None;
-        // What the person asked for is on its way: it comes, not the chooser's.
-        if self.coming() {
-            if matches!(
-                (&self.want, &self.owed),
-                (Want::Scene { .. }, Owed::Nothing)
-            ) {
-                self.owed = Owed::Next;
-            }
-            return;
-        }
-        match self.pick {
-            Pick::Ready(_) => self.take_next(),
-            Pick::Asking(_) => self.skip = true,
-            Pick::Empty => {}
-            Pick::None | Pick::Failed => {
-                self.failed_picks = 0;
-                self.skip = true;
-                self.ask();
-            }
-        }
-    }
-
     // ── what follows ─────────────────────────────────────────────────────────────────
 
     fn ask(&mut self) {
@@ -647,6 +622,11 @@ impl Core {
         source.start_s = start_s;
 
         self.scene.retain(|source| source.id != next_id);
+        let mut lead = self.scene.iter_mut().find(|source| source.id == lead_id);
+        // The way out of a transition planned before.
+        if let Some(lead) = &mut lead {
+            lead.ramps.retain(|ramp| ramp.side == Side::Incoming);
+        }
         if let Some(plan) = plan {
             let ramp = |side| Ramp {
                 plan: plan.clone(),
@@ -654,8 +634,7 @@ impl Core {
                 clock: next_id.clone(),
             };
             source.ramps.push(ramp(Side::Incoming));
-            if let Some(lead) = self.scene.iter_mut().find(|source| source.id == lead_id) {
-                lead.ramps.retain(|ramp| ramp.side == Side::Incoming);
+            if let Some(lead) = lead {
                 lead.ramps.push(ramp(Side::Outgoing));
             }
         }

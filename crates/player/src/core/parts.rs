@@ -3,15 +3,16 @@
 
 use klang_engine::Ending;
 
-use super::{Core, Want};
+use super::{Core, Pause, Want};
 use crate::{Event, Part};
 
 /// What a mode's scene kept from playing: it comes once the scene is over.
 pub(super) enum Owed {
     Nothing,
-    /// The queue's entry with this key was asked for and on its way.
-    Asked(u32),
-    /// The song before ended: what follows it.
+    /// The queue's entry with this key was asked for and on its way; what that was worth
+    /// against a pause.
+    Asked(u32, Pause),
+    /// The song before ended: what follows it. Already so before the scene came.
     Next,
 }
 
@@ -22,7 +23,11 @@ impl Core {
             && self.coming()
             && !self.leads(&song.id)
         {
-            self.owed = Owed::Asked(key);
+            let pause = match self.wake {
+                true => Pause::End,
+                false => Pause::Keep,
+            };
+            self.owed = Owed::Asked(key, pause);
         }
         self.drop_next();
         self.skip = false;
@@ -98,6 +103,14 @@ impl Core {
         self.parts.clear();
         self.loudest = None;
         self.set_scene(Vec::new(), fade_s);
+    }
+
+    /// The person paused: what was asked for before that waits in the pause.
+    pub(super) fn paused(&mut self) {
+        self.wake = false;
+        if let Owed::Asked(_, pause) = &mut self.owed {
+            *pause = Pause::Keep;
+        }
     }
 
     /// The scene is no longer wanted: a scene sent later starts afresh.

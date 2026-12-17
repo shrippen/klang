@@ -10,7 +10,7 @@ use klang_navidrome::Song;
 use crate::chooser::{Chooser, Context};
 use crate::core::Input;
 use crate::library::Library;
-use crate::mixer::{Made, Mixer, Transition, album_goes_on};
+use crate::mixer::{Made, Mixer, Transition, album_goes_on, listed_on};
 use crate::pool::Pool;
 
 /// Finding the next song and its transition, off the player's thread.
@@ -51,8 +51,7 @@ impl NextJob {
         };
 
         let current = self.current.as_ref().map(|(current, _)| current);
-        let listed = |id: &str| self.library.album(id).ok().map(|(_, songs)| songs);
-        if current.is_some_and(|current| album_goes_on(current, &song, listed)) {
+        if current.is_some_and(|current| album_goes_on(current, &song)) {
             let _ = self.facts.send(Input::Picked {
                 ask,
                 song,
@@ -80,13 +79,18 @@ impl NextJob {
             return;
         };
         let (mixer, mix, facts, latest) = (self.mixer, self.mix, self.facts, self.latest);
+        let library = self.library;
         self.plans.run(move || {
             // Asked anew while it waited: the plan would be for a song that no longer follows.
             if latest.load(Ordering::Acquire) != ask {
                 return;
             }
-            let (transition, made) =
-                mixer.transition((&current, &current_path), (&song, &path), &mix);
+            // Asks the server, which may take long: only now that something is queued.
+            let listed = |id: &str| library.album(id).ok().map(|(_, songs)| songs);
+            let (transition, made) = match listed_on(&current, &song, listed) {
+                true => (Transition::Gapless, Made::Gapless),
+                false => mixer.transition((&current, &current_path), (&song, &path), &mix),
+            };
             let _ = facts.send(Input::Picked {
                 ask,
                 song,

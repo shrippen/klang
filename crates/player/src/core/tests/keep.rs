@@ -511,7 +511,9 @@ fn the_radio_follows_the_last_song_that_ended_under_a_loading_scene() {
     run.step(sing_x());
     let id = run.id_of("a");
     run.engine(EngineEvent::Ended { id });
-    run.step(Input::ToQueue { fade_s: 1.5 });
+    let effects = run.step(Input::ToQueue { fade_s: 1.5 });
+    // The radio goes by the song that ended: without it, it finds nothing.
+    assert_eq!(played_before(&effects), Some("a".into()));
     run.picked("r", Transition::Gapless);
     assert_eq!(run.order(), "a [r]");
 }
@@ -530,4 +532,95 @@ fn what_was_asked_before_a_scene_gives_way_to_a_later_stop() {
     assert!(fetched(&effects).is_empty(), "{effects:?}");
     run.local("a");
     assert!(run.ids().is_empty());
+}
+
+/// The last song the chooser was told of.
+fn played_before(effects: &[Effect]) -> Option<String> {
+    effects.iter().find_map(|effect| match effect {
+        Effect::Ask { history, .. } => history.last().map(|song| song.id.clone()),
+        _ => None,
+    })
+}
+
+/// `a` plays, `b` was tapped and a scene of `parts` came before it was there; then `a` ends.
+fn tapped_under_a_scene(parts: Vec<crate::Part>) -> Run {
+    let mut run = Run::new();
+    run.list(&["a", "b", "c"]);
+    let b = run.key("b");
+    run.step(Input::Jump(b));
+    run.step(Input::Scene { parts, fade_s: 1.0 });
+    run.step(Input::FetchFailed {
+        song: song("x"),
+        why: "gone".into(),
+    });
+    let id = run.id_of("a");
+    run.engine(EngineEvent::Ended { id });
+    run
+}
+
+#[test]
+fn a_song_tapped_before_a_scene_without_voices_comes_next() {
+    for parts in [Vec::new(), vec![voice("x", 1.0)]] {
+        let mut run = tapped_under_a_scene(parts);
+        run.local("b");
+        assert_eq!(run.ids(), [run.id_of("b")]);
+        assert_eq!(run.order(), "a [b] c");
+    }
+}
+
+#[test]
+fn a_wish_fulfilled_does_not_come_again_after_a_later_scene() {
+    let mut run = tapped_under_a_scene(Vec::new());
+    run.local("b");
+    let id = run.id_of("b");
+    run.engine(EngineEvent::Started { id });
+    run.picked("c", Transition::Gapless);
+    let id = run.id_of("c");
+    run.engine(EngineEvent::Started { id });
+    run.step(Input::Scene {
+        parts: vec![voice("y", 1.0)],
+        fade_s: 1.0,
+    });
+    let effects = run.step(Input::ToQueue { fade_s: 1.5 });
+    assert!(fetched(&effects).is_empty(), "{effects:?}");
+    assert_eq!(run.order(), "a b [c]");
+    assert!(run.ids().contains(&run.id_of("c")));
+}
+
+#[test]
+fn an_album_put_on_out_of_a_pause_ends_it_after_the_scene_too() {
+    let put_on = |paused_again: bool| {
+        let mut run = Run::new();
+        run.step(Input::Paused);
+        run.step(Input::List {
+            songs: vec![song("a")],
+            at: 0,
+            how: crate::Start::Cut,
+            pause: crate::Pause::End,
+        });
+        run.step(sing_x());
+        if paused_again {
+            run.step(Input::Paused);
+        }
+        run.step(Input::ToQueue { fade_s: 1.5 });
+        let effects = run.local("a");
+        effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Resume))
+    };
+    assert!(put_on(false));
+    assert!(!put_on(true), "the person paused in the mode");
+}
+
+#[test]
+fn the_next_song_on_its_way_before_the_scene_still_comes() {
+    let mut run = Run::new();
+    run.list(&["a", "b"]);
+    let id = run.id_of("a");
+    run.engine(EngineEvent::Ended { id });
+    run.step(sing_x());
+    run.step(Input::ToQueue { fade_s: 1.5 });
+    run.local("b");
+    assert_eq!(run.order(), "a [b]");
+    assert_eq!(run.ids(), [run.id_of("b")]);
 }

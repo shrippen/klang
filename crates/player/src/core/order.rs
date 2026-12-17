@@ -27,7 +27,7 @@ impl Core {
             Input::Jump(key) => self.jump(key),
             Input::Skip => self.skip(),
             Input::Back { position_s } => self.back(position_s),
-            Input::Paused => self.wake = false,
+            Input::Paused => self.paused(),
             Input::Resumed => self.go_on(),
             Input::Restore(kept) => self.restore(kept),
             Input::Stop => self.stop(),
@@ -101,7 +101,7 @@ impl Core {
         let voices = self.parts_sound();
         let owed = std::mem::replace(&mut self.owed, Owed::Nothing);
         let key = match owed {
-            Owed::Asked(key) => Some(key),
+            Owed::Asked(key, _) => Some(key),
             Owed::Next => self.queue.next().map(|entry| entry.key),
             Owed::Nothing if voices => self.queue.waits().and(self.queue.playing()),
             Owed::Nothing => None,
@@ -119,7 +119,11 @@ impl Core {
                 true => Start::Fade(f64::from(fade_s)),
                 false => Start::Cut,
             };
-            return self.call(key, how, Pause::Keep);
+            let pause = match owed {
+                Owed::Asked(_, pause) => pause,
+                _ => Pause::Keep,
+            };
+            return self.call(key, how, pause);
         }
 
         self.leave_scene();
@@ -171,9 +175,46 @@ impl Core {
         self.go(key, Start::Cut, Pause::End);
     }
 
+    /// The song failed or ran out without a successor in place: what follows comes now.
+    pub(super) fn move_on(&mut self) {
+        // The chooser goes by it, also when asked later.
+        if let Some(old) = self.lead.take() {
+            self.history.push(old.song);
+        }
+        // What the person asked for is on its way: it comes, not the chooser's.
+        if self.coming() {
+            if matches!(
+                (&self.want, &self.owed),
+                (Want::Scene { .. }, Owed::Nothing)
+            ) {
+                self.owed = Owed::Next;
+            }
+            return;
+        }
+        // Tapped before a scene that has nothing to play: the song tapped comes.
+        if let Owed::Asked(key, pause) = self.owed
+            && self.queue.song(key).is_some()
+        {
+            return self.call(key, Start::Cut, pause);
+        }
+        match self.pick {
+            Pick::Ready(_) => return self.take_next(),
+            Pick::Asking(_) => self.skip = true,
+            Pick::Empty => return,
+            Pick::None | Pick::Failed => {
+                self.failed_picks = 0;
+                self.skip = true;
+                self.ask();
+            }
+        }
+        // A scene that comes before what follows is there takes its place meanwhile.
+        self.owed = Owed::Next;
+    }
+
     /// Nothing follows for now: the wish to go on is over, not a jump still on its way.
     pub(super) fn run_dry(&mut self) {
         self.skip = false;
+        self.owed = Owed::Nothing;
         self.wake &= matches!(self.want, Want::Single(_)) && self.coming();
         if self.done() {
             self.emit(Event::Idle);
@@ -233,6 +274,7 @@ impl Core {
     /// What follows begins: it is the queue's entry playing now. The chooser's song was
     /// not in the queue and joins it.
     pub(super) fn advance(&mut self, next: &Next) {
+        self.owed = Owed::Nothing;
         match self.follows.take() {
             Some(key) => self.queue_mut().go(key),
             None => self.queue_mut().go_new(next.song.clone()),
