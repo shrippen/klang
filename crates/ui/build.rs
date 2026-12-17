@@ -112,7 +112,18 @@ fn main() {
     let (modes_qrc, pages) = modes();
     let shell = [
         "qml/Main.qml",
-        "qml/NowPage.qml",
+        "qml/PlayerPage.qml",
+        "qml/NowTab.qml",
+        "qml/SearchTab.qml",
+        "qml/AlbumsTab.qml",
+        "qml/ModesTab.qml",
+        "qml/TabPages.qml",
+        "qml/AlbumView.qml",
+        "qml/ArtistView.qml",
+        "qml/AlbumGrid.qml",
+        "qml/AlbumTile.qml",
+        "qml/BackButton.qml",
+        "qml/AddButton.qml",
         "qml/Cover.qml",
         "qml/VolumeAction.qml",
         "qml/TroubleMessage.qml",
@@ -126,6 +137,7 @@ fn main() {
         "qml/modes/EcholotEmpty.qml",
         "qml/lang.js",
         "qml/comingqueue.js",
+        "qml/albums.js",
     ]
     .map(String::from);
     CxxQtBuilder::new_qml_module(

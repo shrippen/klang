@@ -15,11 +15,11 @@ A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
 | `queueList(idsJson)` | What follows the song playing now; it plays on undisturbed. |
 | `fadeTo(id, fade)` | One song faded in; what follows sounds like it. |
 | `scene(json, fade)` | A mode's own scene: `[{id, gain, start, once, place: {x, y, z}, strip: {bass, mid, high, highpass, lowpass}}]`, all but `id` optional (a looping, flat voice at full level; pass `gain` explicitly); each song once (the first part counts). Levels glide over `fade` s; a song left out fades out. Call it as often as you like (Wetter: 4×/s); unchanged parts keep singing. Each part may play once (it leaves at its end), sound from a place around the listener (metres, +y ahead, +x right) and through its own strip (dB, Hz). Parts sounding keep playing and move. A part played once stays over while the mode keeps listing it; left out once and listed again, it plays anew. A scene replaces a song `play` or `fadeTo` started: it leaves, the parts begin as sources of their own (from their `start`); a part naming that song keeps it and plays on instead of restarting. |
-| `toQueue(fade)` | Ends a mode's scene: over `fade` s its voices give way to the queue's song, from the second it waits at; a pause stays. Voices still loading never sing. A song asked for before the scene still comes (and ends a pause if it would have, unless paused again since), as does the one after a song that ended under it or just before. Else, if no voice sounded yet, what plays goes on and silence stays; a queue played to its end does not begin again. Nothing without a scene. `NowPage` calls it when it opens. |
+| `toQueue(fade)` | Ends a mode's scene: over `fade` s its voices give way to the queue's song, from the second it waits at; a pause stays. Voices still loading never sing. A song asked for before the scene still comes (and ends a pause if it would have, unless paused again since), as does the one after a song that ended under it or just before. Else, if no voice sounded yet, what plays goes on and silence stays; a queue played to its end does not begin again. Nothing without a scene. `PlayerPage` calls it when it opens. |
 | `playFrom(idsJson, at, after)` | The songs are the queue, played from the one at index `at`, also out of a pause. If that song cannot be found, nothing changes and `trouble` says why. Before `ready` it does nothing. |
 | `jump(key)`, `skip()`, `back()` | That entry of the queue, the next song, the one before (more than 3 s into a song, or with none before: its start). A new song also ends a pause; going to the start does not. |
 | `queueAdd(idsJson, spot)`, `queueMove(key, before)`, `queueRemove(key)`, `queueClear()` | Change the queue while the song plays on. `spot`: `"next"` or `"end"`; `before`: the key it goes in front of, below 0 the end. The song playing cannot be removed; clearing takes out what is still to come. |
-| `pause()`, `resume()`, `stop()`, `seek(s)` | As named. `ModePage` already has pause/play and volume, `NowPage` the everyday controls and the queue. |
+| `pause()`, `resume()`, `stop()`, `seek(s)` | As named. `ModePage` already has pause/play and volume, `NowTab` the everyday controls and the queue. |
 | `setSetting(key, value)` | One setting (`output.volume`, `mix.mode`, …), saved and handed to the player, which applies at once what changed: volume, sound, loudness, mix, haptics prefs (a new layout, servers, device and cache on the next start). `value` is JSON text: `JSON.stringify(0.8)`, `JSON.stringify("smart")`. |
 
 An id the app has not seen yet is looked up in the library first (blocking). Ids the
@@ -85,6 +85,7 @@ asking and waiting.
 | `find(text, n)` | `found`: `{songs, albums, artists}` for what was typed, up to `n` of each, best first; albums as in `albums`, an artist is `{id, name, count, cover}`. Ask at every letter: only the last one asked fills `found`. |
 | `loadAlbums(order, n, offset)` | `albums`: one page of albums without their songs (`songs` is `[]`), in one request; `order` as in `loadShelf` (`newest`, `frequent`, `recent`, `name`, `starred`, `random`). For lists that grow: ask with the next `offset`; fewer than `n` is the end. |
 | `loadArtist(id)` | `artist`: `{id, name, count, cover, albums}`; `id` is an album's `artistId` or an artist's `id`. |
+| `loadPicks()` | `picks`: up to three albums to put on today, as in `albums`, each with a `reason`: `often` (played), `longAgo` (often once, its last play among the oldest), `barely` (hardly played, from a random sample). The first two stay for the day while nothing else is played. |
 | `loadHistory()` | `history`: one row per year and album from klang's own listening log: `{year, albumId, hours, album, artist, state, reason, songs, trackIds}`. The albums come along (one request per album, not per row): `songs` best first (played ones by plays, then the tracks from the second on), `trackIds` in album order. `state` is `ok`, `gone` (the server no longer has the album) or `failed` (`reason` says why); both come with no name and no songs. |
 | `describe(text, n)` | `described`: songs matching a sentence (AudioMuse CLAP). |
 | `nearest(valence, energy, skipJson)` | id of the catalog song nearest a mood point. |
@@ -93,11 +94,11 @@ asking and waiting.
 | `bridgePath(from, to, steps)` | ids of stepping stones between two songs by sound. |
 | `fillPlan(seconds, arcJson)` | JSON `[{id, at, len, cut}]`: catalog songs whose lengths add up to `seconds`, laid along an energy arc (`arcJson`: wanted energies 0..1, evenly spaced over the span, interpolated). Each song once, nearest the arc first (mood near the middle breaks ties); a song that fits the time left wins, only if none does the last is `cut` to the time. Songs under 60 s or of unknown length are no candidates; under 45 s left, the plan ends. Fewer songs than time: it ends early. Plays nothing: hand the ids to `playList(ids, fade, "stop")`, and call `stop()` at `seconds` when the last is `cut`. Needs a loaded catalog. |
 
-Every `load…` call and `describe` returns an integer id. When that load ends, the signal
+Every `load…` call, `find` and `describe` return an integer id. When that load ends, the signal
 `loaded(id, kind, outcome, reason)` fires once, after the property is set. `kind` is `catalog`,
-`shelf`, `album`, `history`, `describe`, `find`, `albums` or `artist`. `outcome` is `ok`, `empty` (ok, nothing came),
+`shelf`, `album`, `history`, `describe`, `find`, `albums`, `artist` or `picks`. `outcome` is `ok`, `empty` (ok, nothing came),
 `failed` (`reason` is the error text) or `replaced` (a newer load of the same kind took its
-place while it still waited for the player; for `find`, `albums` and `artist` also while it ran). A load asked for before `ready` waits for the
+place while it still waited for the player; for `find`, `albums`, `artist` and `picks` also while it ran). A load asked for before `ready` waits for the
 server check and runs once the player is open and Navidrome answered. The player opens after
 the check whatever its outcome, but `ready` is true only when it is open and Navidrome answered
 (`muse` likewise): if Navidrome did not
@@ -128,7 +129,7 @@ A **chooser** decides what follows the queue (`Chooser::next(&Context) -> Option
 `Radio` (AudioMuse neighbours), `Path` (towards a goal), `Shuffle`, `Silence` (nothing).
 A new one goes in `crates/player/src/chooser.rs`.
 
-The **library** (`Player::library()`): `song`, `search`, `random`, `albums`, `album`,
+The **library** (`Player::library()`): `song`, `search`, `random`, `albums`, `album`, `artist`, `picks`,
 `shelf`, `similar`, `describe`, `path`, `scores`, `catalog`, `history`, `fetch`.
 
 **Sound** (all modes share it, settings page): ReplayGain, EQ, compressor, width,

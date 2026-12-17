@@ -33,7 +33,7 @@ Kirigami.ApplicationWindow {
 
     // The player first, then the modes in the drawer's order, from modes/modes.yaml (build.rs
     // makes modes.js). `file` is the page under modes/.
-    readonly property var modes: [{ id: "jetzt", file: "../NowPage", de: "Jetzt", en: "Now playing" }].concat(Modes.modes)
+    readonly property var modes: [{ id: "jetzt", file: "../PlayerPage", de: "Jetzt", en: "Now playing" }].concat(Modes.modes)
 
     Settings {
         id: ui

@@ -2,7 +2,9 @@
 
 use klang_player::connect::{Check, Checks, Problem};
 use klang_player::history::{Heard, Missing};
-use klang_player::{Album, Artist, Hits, Made, Queue, Song, Sound, Status, days_from_civil, today};
+use klang_player::{
+    Album, Artist, Hits, Made, Queue, Reason, Song, Sound, Status, days_from_civil, today,
+};
 use klang_player::{Device, HaptikStatus};
 use serde_json::{Value, json};
 
@@ -53,6 +55,20 @@ pub(crate) fn album(album: &Album, songs: &[Song]) -> Value {
 /// Albums as a list shows them: without their songs.
 pub(crate) fn albums(albums: &[Album]) -> Value {
     albums.iter().map(|one| album(one, &[])).collect()
+}
+
+/// Albums as in `albums`, each with its `reason`.
+pub(crate) fn picks(picks: &[(Reason, Album)]) -> Value {
+    let one = |(reason, picked): &(Reason, Album)| {
+        let mut value = album(picked, &[]);
+        value["reason"] = json!(match reason {
+            Reason::Often => "often",
+            Reason::LongAgo => "longAgo",
+            Reason::Barely => "barely",
+        });
+        value
+    };
+    picks.iter().map(one).collect()
 }
 
 /// {id, name, count, cover}; `count` is the number of albums.

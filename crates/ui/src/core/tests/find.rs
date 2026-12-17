@@ -18,7 +18,11 @@ fn an_older_answer_does_not_replace_a_newer_search() {
     ));
     let _ = std::fs::remove_dir_all(dir);
 
-    assert!(first.iter().any(|u| matches!(u, Update::Found(_))));
+    assert!(
+        first
+            .iter()
+            .any(|u| matches!(u, Update::Browse(Browse::Found(_))))
+    );
     let replaced = report(older.id, Kind::Find, Outcome::Replaced);
     for updates in [late, failed] {
         assert_eq!(updates.len(), 1, "only the report");
@@ -55,7 +59,7 @@ fn a_song_found_can_be_played_without_asking_again() {
 
     assert_eq!(reports(&updates), [report(id, Kind::Find, Outcome::Ok)]);
     let found = json_of(&updates, |u| match u {
-        Update::Found(json) => Some(json),
+        Update::Browse(Browse::Found(json)) => Some(json),
         _ => None,
     });
     let song = found["songs"][0]["id"].as_str().expect("a song");
@@ -82,7 +86,7 @@ fn albums_come_in_pages_and_lead_to_their_artist() {
         core.load_albums("name", PAGE, offset);
         let updates = poll_reports(&mut core, 1);
         let albums = json_of(&updates, |u| match u {
-            Update::Albums(json) => Some(json),
+            Update::Browse(Browse::Albums(json)) => Some(json),
             _ => None,
         });
         albums.as_array().unwrap().clone()
@@ -97,10 +101,32 @@ fn albums_come_in_pages_and_lead_to_their_artist() {
     let name = |album: &Value| album["name"].as_str().unwrap().to_lowercase();
     assert!(name(&first[PAGE - 1]) <= name(&second[0]));
     let of = json_of(&updates, |u| match u {
-        Update::Artist(json) => Some(json),
+        Update::Browse(Browse::Artist(json)) => Some(json),
         _ => None,
     });
     assert_eq!(of["name"], first[0]["artist"]);
     let theirs = of["albums"].as_array().unwrap();
     assert!(theirs.iter().any(|album| album["id"] == first[0]["id"]));
+}
+
+#[cfg(feature = "demo")]
+#[test]
+fn picks_come_with_their_reasons() {
+    let (mut core, dir) = demo_core("find-picks");
+    let id = core.load_picks();
+    let updates = poll_reports(&mut core, 1);
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_eq!(reports(&updates), [report(id, Kind::Picks, Outcome::Ok)]);
+    let picks = json_of(&updates, |u| match u {
+        Update::Browse(Browse::Picks(json)) => Some(json),
+        _ => None,
+    });
+    let reasons: Vec<&str> = picks
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|album| album["reason"].as_str().unwrap())
+        .collect();
+    assert_eq!(reasons, ["often", "longAgo", "barely"]);
 }

@@ -20,6 +20,7 @@ pub(crate) enum Kind {
     Find,
     Albums,
     Artist,
+    Picks,
 }
 
 impl Kind {
@@ -33,13 +34,14 @@ impl Kind {
             Kind::Find => "find",
             Kind::Albums => "albums",
             Kind::Artist => "artist",
+            Kind::Picks => "picks",
         }
     }
 
     /// Only the last one asked counts: a page asks anew at every letter typed, and an older
     /// answer may come in later. Of the others a mode may have several on their way.
     fn last_counts(self) -> bool {
-        matches!(self, Kind::Find | Kind::Albums | Kind::Artist)
+        matches!(self, Kind::Find | Kind::Albums | Kind::Artist | Kind::Picks)
     }
 }
 
@@ -107,13 +109,15 @@ impl Loaded {
             }
             Loaded::Albums(Ok(albums)) => filled(albums.len()),
             Loaded::Artist(Ok((_, albums))) => filled(albums.len()),
+            Loaded::Picks(Ok(picks)) => filled(picks.len()),
             Loaded::Catalog(Err(why))
             | Loaded::Shelf(Err(why))
             | Loaded::History(Err(why))
             | Loaded::Described(Err(why))
             | Loaded::Found(Err(why))
             | Loaded::Albums(Err(why))
-            | Loaded::Artist(Err(why)) => Outcome::Failed(why.clone()),
+            | Loaded::Artist(Err(why))
+            | Loaded::Picks(Err(why)) => Outcome::Failed(why.clone()),
         }
     }
 }

@@ -1,8 +1,7 @@
 import QtQuick
 import QtTest
-import "probe.js" as Probe
 
-// The everyday player against the fake app: what it shows of status and queue, and what its
+// The tab "Jetzt" against the fake app: what it shows of status and queue, and what its
 // controls ask of the player.
 Item {
     id: root
@@ -10,11 +9,13 @@ Item {
     height: 1400
 
     TestCase {
-        name: "NowPage"
+        name: "NowTab"
         when: windowShown
 
         property Component fakeMaker: Qt.createComponent(Qt.resolvedUrl("FakeApp.qml"))
-        property Component maker: Qt.createComponent(Qt.resolvedUrl("../NowPage.qml"))
+        property Component maker: Qt.createComponent(Qt.resolvedUrl("../NowTab.qml"))
+
+        property Component spyMaker: Component { SignalSpy {} }
 
         function song(id) {
             return { id: id, title: "Title " + id, artist: "Artist " + id, album: "Album", duration: 100, cover: "al-" + id }
@@ -208,47 +209,6 @@ Item {
             tryVerify(function () { return list.contentY > before }, 1000, "the page did not scroll")
         }
 
-        function test_albums_that_do_not_load_say_why() {
-            var t = open({ status: JSON.stringify({ song: null }) })
-            t.app.end("shelf", "failed", "server gone")
-            verify(Probe.states(t.page).some(function (s) { return s.text.indexOf("server gone") >= 0 }))
-            mouseClick(find(t.page, "others"))
-            t.app.end("shelf", "empty")
-            verify(Probe.states(t.page).some(function (s) { return /Keine Alben|No albums/.test(s.title) }))
-        }
-
-        function test_a_closed_message_does_not_hide_the_next() {
-            var t = open({ trouble: "one" })
-            var message = find(t.page, "trouble")
-            verify(message.visible)
-            // What its close button does.
-            message.visible = false
-            t.app.trouble = "two"
-            verify(message.visible)
-            t.app.trouble = ""
-            verify(!message.visible)
-        }
-
-        function test_a_closed_message_comes_back_with_the_same_words() {
-            var t = open({ trouble: "one" })
-            var message = find(t.page, "trouble")
-            // A page hidden and shown again keeps it: nobody closed it.
-            t.page.visible = false
-            t.page.visible = true
-            compare(t.app.trouble, "one")
-            verify(message.visible)
-            message.visible = false
-            t.app.trouble = "one"
-            verify(message.visible)
-        }
-
-        // Back from a mode: the player ends its scene, whether its voices sing or still load.
-        function test_opening_goes_back_to_the_queue() {
-            var t = open({ status: JSON.stringify({ song: null }) })
-            compare(last(t.app), "toQueue 1.5")
-            compare(t.app.count("toQueue"), 1)
-        }
-
         // While they glide out the page shows the queue's song, and can pause.
         function test_under_a_mode_s_voices_the_queue_is_shown() {
             var t = open({ status: playing("x", 5), queue: queueOf(["a", "b"], 1, 63) })
@@ -256,6 +216,13 @@ Item {
             compare(t.page.position, 63)
             t.page.toggle()
             compare(last(t.app), "pause ")
+        }
+
+        function test_with_nothing_on_it_leads_to_the_albums() {
+            var t = open({ status: JSON.stringify({ song: null }) })
+            var wanted = createTemporaryObject(spyMaker, root, { target: t.page, signalName: "albumsWanted" })
+            mouseClick(find(t.page, "toAlbums"))
+            compare(wanted.count, 1)
         }
 
         function test_the_cover_comes_by_signal_and_only_its_own() {
@@ -268,15 +235,6 @@ Item {
             compare(cover.url, "")
             t.app.coverReady("al-a", asked[0].args[1], "file:///a")
             compare(cover.url, "file:///a")
-        }
-
-        function test_an_album_is_put_on_from_its_first_song() {
-            var t = open({ status: JSON.stringify({ song: null }) })
-            compare(t.page.song, null)
-            t.app.shelf = JSON.stringify([{ id: "x", name: "X", artist: "Y", cover: null, songs: [song("a"), song("b")] }])
-            t.app.end("shelf", "ok")
-            mouseClick(find(t.page, "album"))
-            compare(last(t.app), 'playFrom ["a","b"],0,next')
         }
     }
 }

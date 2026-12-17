@@ -45,6 +45,9 @@ pub mod qobject {
         #[qproperty(QString, albums)]
         /// The artist of the last `loadArtist`: {id, name, count, cover, albums}.
         #[qproperty(QString, artist)]
+        /// The albums of the last `loadPicks`, as in `albums`, each with its `reason`: often,
+        /// longAgo, barely.
+        #[qproperty(QString, picks)]
         /// The last thing that went wrong, for the person; empty when all is well.
         #[qproperty(QString, trouble)]
         /// The player is open (servers and sound device).
@@ -116,8 +119,13 @@ pub mod qobject {
         #[cxx_name = "loadArtist"]
         fn load_artist(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
+        /// Up to three albums to put on today, into `picks`.
+        #[qinvokable]
+        #[cxx_name = "loadPicks"]
+        fn load_picks(self: Pin<&mut KlangApp>) -> i32;
+
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, describe, find,
-        /// albums, artist.
+        /// albums, artist, picks.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
@@ -294,7 +302,7 @@ use cxx_qt::CxxQtType;
 use cxx_qt_lib::QString;
 use klang_player::Edit;
 
-use crate::core::{After, Core, Update};
+use crate::core::{After, Browse, Core, Update};
 
 /// The queue before the player is open.
 const NO_QUEUE: &str = r#"{"playing":null,"waits":null,"entries":[]}"#;
@@ -315,6 +323,7 @@ pub struct KlangAppRust {
     found: QString,
     albums: QString,
     artist: QString,
+    picks: QString,
     trouble: QString,
     ready: bool,
     muse: bool,
@@ -343,6 +352,7 @@ impl Default for KlangAppRust {
             found: QString::from(r#"{"songs":[],"albums":[],"artists":[]}"#),
             albums: QString::from("[]"),
             artist: QString::from(r#"{"albums":[]}"#),
+            picks: QString::from("[]"),
             trouble: QString::default(),
             ready: false,
             muse: false,
@@ -414,9 +424,7 @@ impl qobject::KlangApp {
             Update::Shelf(json) => self.as_mut().set_shelf(QString::from(&json)),
             Update::History(json) => self.as_mut().set_history(QString::from(&json)),
             Update::Described(json) => self.as_mut().set_described(QString::from(&json)),
-            Update::Found(json) => self.as_mut().set_found(QString::from(&json)),
-            Update::Albums(json) => self.as_mut().set_albums(QString::from(&json)),
-            Update::Artist(json) => self.as_mut().set_artist(QString::from(&json)),
+            Update::Browse(found) => self.as_mut().browse(found),
             Update::Trouble(why) => self.as_mut().set_trouble(QString::from(&why)),
             Update::Loaded(report) => self.as_mut().loaded(
                 report.ticket.id,
@@ -433,6 +441,15 @@ impl qobject::KlangApp {
                 self.as_mut().set_ready(ready);
                 self.as_mut().set_muse(muse);
             }
+        }
+    }
+
+    fn browse(self: Pin<&mut Self>, found: Browse) {
+        match found {
+            Browse::Found(json) => self.set_found(QString::from(&json)),
+            Browse::Albums(json) => self.set_albums(QString::from(&json)),
+            Browse::Artist(json) => self.set_artist(QString::from(&json)),
+            Browse::Picks(json) => self.set_picks(QString::from(&json)),
         }
     }
 
@@ -472,6 +489,10 @@ impl qobject::KlangApp {
 
     fn load_artist(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.core().load_artist(&s(id))
+    }
+
+    fn load_picks(self: Pin<&mut Self>) -> i32 {
+        self.core().load_picks()
     }
 
     fn cover(self: Pin<&mut Self>, id: &QString, size: i32) -> QString {

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use klang_player::history::Heard;
 use klang_player::{
     Album, AlbumOrder, Artist, Event, Hits, KeyStore, Library, LibraryError, Muse, Part, Player,
-    Queue, Settings, SettingsCell, Song, Sound, catalog,
+    Queue, Reason, Settings, SettingsCell, Song, Sound, catalog, today,
 };
 use serde_json::{Value, json};
 
@@ -40,6 +40,14 @@ const NO_PLAYER: &str = "The player did not open";
 /// Said on every page while no Navidrome is set up.
 const NO_NAVIDROME_SET_UP: &str = "Navidrome is not set up; see the settings";
 
+/// What searching and browsing the library brought, as JSON.
+pub(crate) enum Browse {
+    Found(String),
+    Albums(String),
+    Artist(String),
+    Picks(String),
+}
+
 /// What `poll` hands to the QObject.
 pub(crate) enum Update {
     Status(String),
@@ -57,9 +65,7 @@ pub(crate) enum Update {
     Shelf(String),
     History(String),
     Described(String),
-    Found(String),
-    Albums(String),
-    Artist(String),
+    Browse(Browse),
     Trouble(String),
     /// How each server answered: see `views::checks`.
     Connection(String),
@@ -87,6 +93,7 @@ enum Loaded {
     Found(Result<Hits, String>),
     Albums(Result<Vec<Album>, String>),
     Artist(Result<(Artist, Vec<Album>), String>),
+    Picks(Result<Vec<(Reason, Album)>, String>),
 }
 
 /// What the background threads hand to `poll`.
@@ -378,11 +385,16 @@ impl Core {
             }
             Loaded::Found(Ok(hits)) => {
                 self.remember(hits.songs.iter());
-                Update::Found(views::hits(&hits).to_string())
+                Update::Browse(Browse::Found(views::hits(&hits).to_string()))
             }
-            Loaded::Albums(Ok(albums)) => Update::Albums(views::albums(&albums).to_string()),
-            Loaded::Artist(Ok((artist, albums))) => {
-                Update::Artist(views::artist_page(&artist, &albums).to_string())
+            Loaded::Albums(Ok(albums)) => {
+                Update::Browse(Browse::Albums(views::albums(&albums).to_string()))
+            }
+            Loaded::Artist(Ok((artist, albums))) => Update::Browse(Browse::Artist(
+                views::artist_page(&artist, &albums).to_string(),
+            )),
+            Loaded::Picks(Ok(picks)) => {
+                Update::Browse(Browse::Picks(views::picks(&picks).to_string()))
             }
             Loaded::Catalog(Err(why))
             | Loaded::Shelf(Err(why))
@@ -390,7 +402,8 @@ impl Core {
             | Loaded::Described(Err(why))
             | Loaded::Found(Err(why))
             | Loaded::Albums(Err(why))
-            | Loaded::Artist(Err(why)) => {
+            | Loaded::Artist(Err(why))
+            | Loaded::Picks(Err(why)) => {
                 return vec![Update::Trouble(why), Report::update(ticket, outcome)];
             }
         };
@@ -496,6 +509,13 @@ impl Core {
         let id = id.to_string();
         self.spawn(Kind::Artist, move |library| {
             Loaded::Artist(library.artist(&id).map_err(|e| e.to_string()))
+        })
+    }
+
+    /// Today's three albums to put on.
+    pub(crate) fn load_picks(&mut self) -> i32 {
+        self.spawn(Kind::Picks, move |library| {
+            Loaded::Picks(library.picks(today()).map_err(|e| e.to_string()))
         })
     }
 
