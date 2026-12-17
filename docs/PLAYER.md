@@ -15,7 +15,7 @@ A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
 | `queueList(idsJson)` | What follows the song playing now; it plays on undisturbed. |
 | `fadeTo(id, fade)` | One song faded in; what follows sounds like it. |
 | `scene(json, fade)` | A mode's own scene: `[{id, gain, start, once, place: {x, y, z}, strip: {bass, mid, high, highpass, lowpass}}]`, all but `id` optional (a looping, flat voice at full level; pass `gain` explicitly); each song once (the first part counts). Levels glide over `fade` s; a song left out fades out. Call it as often as you like (Wetter: 4×/s); unchanged parts keep singing. Each part may play once (it leaves at its end), sound from a place around the listener (metres, +y ahead, +x right) and through its own strip (dB, Hz). Parts sounding keep playing and move. A part played once stays over while the mode keeps listing it; left out once and listed again, it plays anew. A scene replaces a song `play` or `fadeTo` started: it leaves, the parts begin as sources of their own (from their `start`); a part naming that song keeps it and plays on instead of restarting. |
-| `toQueue(fade)` | Ends a mode's scene: over `fade` s its voices give way to the queue's song, from the second it waits at; a pause stays. Voices still loading never sing. If none sounded yet, what plays goes on and silence stays; a queue played to its end does not begin again. Nothing without a scene. `NowPage` calls it when it opens. |
+| `toQueue(fade)` | Ends a mode's scene: over `fade` s its voices give way to the queue's song, from the second it waits at; a pause stays. Voices still loading never sing. A song asked for before the scene still comes (and ends a pause if it would have, unless paused again since), as does the one after a song that ended under it or just before. Else, if no voice sounded yet, what plays goes on and silence stays; a queue played to its end does not begin again. Nothing without a scene. `NowPage` calls it when it opens. |
 | `playFrom(idsJson, at, after)` | The songs are the queue, played from the one at index `at`, also out of a pause. If that song cannot be found, nothing changes and `trouble` says why. Before `ready` it does nothing. |
 | `jump(key)`, `skip()`, `back()` | That entry of the queue, the next song, the one before (more than 3 s into a song, or with none before: its start). A new song also ends a pause; going to the start does not. |
 | `queueAdd(idsJson, spot)`, `queueMove(key, before)`, `queueRemove(key)`, `queueClear()` | Change the queue while the song plays on. `spot`: `"next"` or `"end"`; `before`: the key it goes in front of, below 0 the end. The song playing cannot be removed; clearing takes out what is still to come. |
@@ -41,7 +41,7 @@ it was to end in silence. If none of its songs had begun, `waits` is null and `r
 
 Between songs the player mixes by itself: gapless, crossfade, or a beat-matched smart mix
 (AudioMuse plan or one made here, `mix.mode`). Songs that follow each other on their album
-(also over the end of a disc) always join gapless, whatever `mix.mode` says. After a list come songs that sound alike
+(also over the end of a disc, or a gap in the track numbers where the library lists them one after the other) always join gapless, whatever `mix.mode` says. After a list come songs that sound alike
 (radio with AudioMuse, shuffle without). The music ends (`status.song` empty) only when
 the next song cannot be loaded or the radio has played all neighbours it knows.
 
@@ -54,7 +54,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 | `level`, `low`, `mid`, `high` | Loudness 0..~1 as it reaches the ear (device latency compensated). |
 | `beats` | +1 on every beat heard. |
 | `spectrum` (JSON) | 32 values 0..1, 30 Hz–16 kHz. |
-| `trouble` | Last problem in words for the person, also a Navidrome that does not answer or is not set up (every mode shows it). Cleared by `start()` and by a `setSetting` that worked, not when music plays again. |
+| `trouble` | Last problem in words for the person, also a Navidrome that does not answer or is not set up (every mode shows it). Cleared by `start()`, by a `setSetting` that worked and when the person closes the message, not when music plays again. |
 | `ready`, `muse`, `connection` | Player open and Navidrome answered; AudioMuse there (only when `ready`); per-server state. |
 
 ## Covers

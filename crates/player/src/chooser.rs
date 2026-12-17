@@ -14,6 +14,11 @@ pub struct Context<'a> {
 }
 
 impl Context<'_> {
+    /// The song to go by: the current one, or the last one if it has ended already.
+    pub fn last(&self) -> Option<&Song> {
+        self.current.or(self.history.last())
+    }
+
     pub fn played(&self, id: &str) -> bool {
         self.history.iter().any(|song| song.id == id)
             || self.current.is_some_and(|song| song.id == id)
@@ -42,7 +47,7 @@ const RADIO_POOL: usize = 40;
 
 impl Chooser for Radio {
     fn next(&mut self, context: &Context) -> Option<Song> {
-        let current = context.current?;
+        let current = context.last()?;
         let near = match context.library.similar(&current.id, RADIO_POOL) {
             Ok(near) => near,
             Err(why) => {
@@ -76,7 +81,7 @@ impl Path {
 impl Chooser for Path {
     fn next(&mut self, context: &Context) -> Option<Song> {
         if self.route.is_none() {
-            let from = context.current?;
+            let from = context.last()?;
             let route = context
                 .library
                 .path(&from.id, &self.goal, self.steps)
@@ -118,7 +123,14 @@ mod tests {
         let played = [first.clone()];
         context.history = &played;
         let second = Radio.next(&context).expect("the radio found no second");
-        let _ = std::fs::remove_dir_all(dir);
         assert!(second.id != first.id && second.id != current.id);
+
+        // The song ended before the radio was asked: it goes by the last one.
+        let played = [current.clone()];
+        context.current = None;
+        context.history = &played;
+        let after = Radio.next(&context).expect("nothing after the end");
+        let _ = std::fs::remove_dir_all(dir);
+        assert_ne!(after.id, current.id);
     }
 }

@@ -219,6 +219,19 @@ fn the_next_song_starting_becomes_the_lead_and_the_old_one_is_logged() {
     );
 }
 
+/// The library's answer comes after the quick crossfade: an album goes on without one.
+#[test]
+fn gapless_takes_the_place_of_a_crossfade_already_queued() {
+    let mut run = Run::new();
+    run.playing("a");
+    run.picked("b", Transition::Crossfade(4.0));
+    run.picked("b", Transition::Gapless);
+
+    let scene = run.scene.clone().unwrap();
+    assert_eq!(scene.sources.len(), 2);
+    assert!(scene.sources.iter().all(|source| source.ramps.is_empty()));
+}
+
 #[test]
 fn a_song_can_follow_itself() {
     let mut run = Run::new();
