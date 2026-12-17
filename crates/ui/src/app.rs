@@ -108,6 +108,23 @@ pub mod qobject {
         );
     }
 
+    // Cover pictures.
+    extern "RustQt" {
+        /// The `file://` URL of the cover `id` (a song's or album's `cover`) at `size` pixels
+        /// if this session loaded it, else "" and a background load that ends in
+        /// `coverReady`, once per load (soon, if the file is kept from an earlier session).
+        /// A `size` below 1 (no layout yet) is no picture and loads nothing. A load asked
+        /// for while it runs or after it failed starts nothing: a failed cover is asked of
+        /// the server again after `start()`.
+        #[qinvokable]
+        fn cover(self: Pin<&mut KlangApp>, id: &QString, size: i32) -> QString;
+
+        /// A cover load ended; `url` is "" when it failed (only logged, never `trouble`).
+        #[qsignal]
+        #[cxx_name = "coverReady"]
+        fn cover_ready(self: Pin<&mut KlangApp>, id: QString, size: i32, url: QString);
+    }
+
     // Planning a list to a length.
     extern "RustQt" {
         /// Catalog songs laid along an energy arc so that their lengths add up to `seconds`:
@@ -369,6 +386,10 @@ impl qobject::KlangApp {
                 QString::from(report.outcome.word()),
                 QString::from(report.outcome.reason()),
             ),
+            Update::Cover { id, size, url } => {
+                self.as_mut()
+                    .cover_ready(QString::from(&id), size as i32, QString::from(&url))
+            }
             Update::Connection(json) => self.as_mut().set_connection(QString::from(&json)),
             Update::Ready { ready, muse } => {
                 self.as_mut().set_ready(ready);
@@ -400,6 +421,10 @@ impl qobject::KlangApp {
 
     fn describe(self: Pin<&mut Self>, text: &QString, count: i32) -> i32 {
         self.core().describe(&s(text), count.max(1) as usize)
+    }
+
+    fn cover(self: Pin<&mut Self>, id: &QString, size: i32) -> QString {
+        QString::from(&self.core().cover(&s(id), size))
     }
 
     fn play(self: Pin<&mut Self>, id: &QString) {

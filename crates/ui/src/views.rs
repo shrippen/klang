@@ -19,6 +19,7 @@ pub(crate) fn song(song: &Song) -> Value {
         "bpm": song.bpm,
         "plays": song.play_count,
         "starred": song.starred,
+        "cover": song.cover,
     })
 }
 
@@ -41,6 +42,7 @@ pub(crate) fn album(album: &Album, songs: &[Song]) -> Value {
         "plays": album.play_count,
         "lastDays": album.played.as_deref().and_then(days_since),
         "starred": album.starred,
+        "cover": album.cover,
         "songs": songs.iter().map(song).collect::<Vec<_>>(),
     })
 }
@@ -275,5 +277,22 @@ mod tests {
             ..Status::default()
         };
         assert_eq!(super::status(&status)["binaural"], true);
+    }
+
+    /// A page asks `app.cover` with this id; none stays null, not an empty string.
+    #[test]
+    fn songs_and_albums_carry_their_cover_id() {
+        let with = Song {
+            cover: Some("al-1".into()),
+            ..Song::default()
+        };
+        assert_eq!(super::song(&with)["cover"], "al-1");
+        assert_eq!(super::song(&Song::default())["cover"], Value::Null);
+
+        let album = Album {
+            cover: Some("al-1".into()),
+            ..Album::default()
+        };
+        assert_eq!(super::album(&album, &[])["cover"], "al-1");
     }
 }

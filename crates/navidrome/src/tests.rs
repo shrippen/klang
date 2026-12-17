@@ -415,3 +415,53 @@ fn failed_download_leaves_nothing() {
 
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }
+
+#[test]
+fn cover_ids_read_and_empty_is_none() {
+    let song = Fake::default().json("getSong", SONG).client().song("s-1");
+    assert_eq!(song.unwrap().cover.as_deref(), Some("mf-s-1"));
+
+    let (album, songs) = Fake::default()
+        .json("getAlbum", ALBUM)
+        .client()
+        .album("al-1")
+        .unwrap();
+    assert_eq!(album.cover.as_deref(), Some("al-1"));
+    assert_eq!(songs[0].cover.as_deref(), Some("al-1"));
+    assert_eq!(songs[1].cover, None);
+}
+
+#[test]
+fn cover_writes_the_picture_atomically() {
+    let dir = tempfile::tempdir().unwrap();
+    let to = dir.path().join("al-1-300");
+    let fake = Fake::default().route("getCoverArt", 200, "image/jpeg", b"jpeg-bytes");
+    fake.client().cover("al-1", 300, &to).unwrap();
+
+    assert_eq!(std::fs::read(&to).unwrap(), b"jpeg-bytes");
+    assert_eq!(fake.endpoints(), ["getCoverArt"]);
+    assert_eq!(fake.param("id").as_deref(), Some("al-1"));
+    assert_eq!(fake.param("size").as_deref(), Some("300"));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn failed_cover_leaves_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let to = dir.path().join("al-1-300");
+
+    let none = Fake::default();
+    assert_eq!(
+        none.client().cover("al-1", 300, &to).err(),
+        Some(Error::NotFound)
+    );
+
+    // An error document behind a 200 is an error, not a picture.
+    let document = Fake::default().json("getCoverArt", FAILED_NOT_FOUND);
+    assert_eq!(
+        document.client().cover("al-1", 300, &to).err(),
+        Some(Error::NotFound)
+    );
+
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+}

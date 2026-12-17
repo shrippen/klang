@@ -18,6 +18,7 @@ use klang_player::connect::{self, Check, Checks};
 
 use crate::views;
 
+mod covers;
 mod loads;
 mod queue;
 mod scene;
@@ -25,6 +26,7 @@ mod settings;
 
 pub(crate) use queue::After;
 
+use covers::Covers;
 use loads::{Book, Kind, Outcome, Report, Ticket};
 use scene::part;
 use settings::settings_unread;
@@ -60,6 +62,12 @@ pub(crate) enum Update {
     Connection(String),
     /// A load ended: its one report.
     Loaded(Report),
+    /// A cover load ended: `url` is "" when it failed.
+    Cover {
+        id: String,
+        size: u32,
+        url: String,
+    },
     /// The player is open; AudioMuse-AI is part of it.
     Ready {
         ready: bool,
@@ -78,7 +86,9 @@ enum Loaded {
 /// What the background threads hand to `poll`.
 enum Arrived {
     Load(Ticket, Loaded),
-    Checked(Checks),
+    /// Of which `connect`, and what it found.
+    Checked(u32, Checks),
+    Cover(covers::Done),
 }
 
 /// Where the library comes from.
@@ -107,6 +117,9 @@ pub(crate) struct Core {
     pending: Vec<Update>,
     /// Ids of loads, and those asked for before the player opened.
     book: Book,
+    covers: Covers,
+    /// Server checks started so far; only the newest counts.
+    checks: u32,
     last_status: Instant,
     /// The queue QML was last told.
     queue: Arc<Queue>,
@@ -131,6 +144,7 @@ impl Core {
             #[cfg(feature = "demo")]
             Origin::Demo => Settings::default(),
         };
+        let loads = channel();
         Core {
             origin,
             settings: SettingsCell::new(settings),
@@ -140,7 +154,9 @@ impl Core {
             player: None,
             songs: HashMap::new(),
             sounds: Vec::new(),
-            loads: channel(),
+            covers: Covers::new(loads.0.clone()),
+            checks: 0,
+            loads,
             pending,
             book: Book::default(),
             last_status: Instant::now(),
@@ -153,6 +169,8 @@ impl Core {
     pub(crate) fn connect(&mut self) {
         self.player = None;
         self.book.hope();
+        self.covers.reset();
+        self.checks += 1;
         if self.origin != Origin::Servers {
             let opened = self.open(Muse::Ask);
             if opened.is_ok() {
@@ -175,8 +193,9 @@ impl Core {
         });
 
         let (settings, results) = (self.settings.get(), self.loads.0.clone());
+        let check = self.checks;
         std::thread::spawn(move || {
-            let _ = results.send(Arrived::Checked(connect::check(&settings)));
+            let _ = results.send(Arrived::Checked(check, connect::check(&settings)));
         });
     }
 
@@ -214,6 +233,7 @@ impl Core {
                 }
             };
             updates.extend(self.book.give_up(&why));
+            self.covers.give_up(&why);
             return updates;
         }
         self.run_waiting();
@@ -236,6 +256,7 @@ impl Core {
                     .push(Update::Trouble(format!("{NO_PLAYER}: {why}")));
                 let gave_up = self.book.give_up(&format!("{NO_PLAYER}: {why}"));
                 self.pending.extend(gave_up);
+                self.covers.give_up(&format!("{NO_PLAYER}: {why}"));
                 return Err(why);
             }
         };
@@ -267,6 +288,7 @@ impl Core {
 
     pub(crate) fn poll(&mut self) -> Vec<Update> {
         let mut updates = std::mem::take(&mut self.pending);
+        updates.extend(self.covers.take_updates());
         while let Ok(arrived) = self.loads.1.try_recv() {
             updates.extend(self.take(arrived));
         }
@@ -301,7 +323,10 @@ impl Core {
     /// Keeps the songs of a finished load and turns it into updates.
     fn take(&mut self, arrived: Arrived) -> Vec<Update> {
         let (ticket, loaded) = match arrived {
-            Arrived::Checked(checks) => return self.checked(checks),
+            // An earlier start asked; its answer may be about another address.
+            Arrived::Checked(check, _) if check != self.checks => return Vec::new(),
+            Arrived::Checked(_, checks) => return self.checked(checks),
+            Arrived::Cover(done) => return self.covers.arrived(done).into_iter().collect(),
             Arrived::Load(ticket, loaded) => (ticket, loaded),
         };
         let outcome = loaded.outcome();
@@ -370,6 +395,7 @@ impl Core {
         let Some(library) = self.library() else {
             return;
         };
+        self.covers.open(library.clone());
         for (ticket, load) in self.book.take_waiting() {
             let (library, results) = (library.clone(), self.loads.0.clone());
             std::thread::spawn(move || {
@@ -417,6 +443,11 @@ impl Core {
         self.spawn(Kind::Describe, move |library| {
             Loaded::Described(library.describe(&text, count).map_err(|e| e.to_string()))
         })
+    }
+
+    /// The URL of a cover picture if this session loaded it, else "" and a load that reports once.
+    pub(crate) fn cover(&mut self, id: &str, size: i32) -> String {
+        self.covers.ask(id, size)
     }
 
     /// A song QML named: one it has seen, else asked of the library (blocking, rare).

@@ -371,6 +371,23 @@ fn ready_needs_an_open_player_and_an_answering_navidrome() {
     assert_eq!(ready(&updates), Some(true));
 }
 
+/// The address was changed while the servers were still being checked: the answer of the
+/// old check says nothing about the new address.
+#[test]
+fn a_check_of_an_earlier_start_is_ignored() {
+    let dir = temp_dir("old-check");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    core.checks = 2;
+    let down = Checks {
+        navidrome: Check::Failed(connect::Problem::Unreachable),
+        audiomuse: Check::Off,
+    };
+    let updates = core.take(Arrived::Checked(1, down));
+    let _ = std::fs::remove_dir_all(dir);
+    assert!(updates.is_empty());
+    assert!(core.player.is_none());
+}
+
 /// A set through the player is what the app's settings page then reads.
 #[cfg(feature = "demo")]
 #[test]

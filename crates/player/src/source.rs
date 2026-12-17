@@ -59,6 +59,9 @@ pub(crate) trait Source: Send + Sync {
 
     /// Writes the audio file of `song` to `to`.
     fn download(&self, song: &Song, to: &Path) -> Result<(), Error>;
+
+    /// Writes the picture `id` (a song's or album's `cover`), `size` pixels wide, to `to`.
+    fn cover(&self, id: &str, size: u32, to: &Path) -> Result<(), Error>;
 }
 
 /// Navidrome for songs and files, AudioMuse-AI (if set up) for what sounds like what.
@@ -145,6 +148,10 @@ impl Source for Servers {
     fn download(&self, song: &Song, to: &Path) -> Result<(), Error> {
         self.navidrome.download(&song.id, to).map_err(nd)
     }
+
+    fn cover(&self, id: &str, size: u32, to: &Path) -> Result<(), Error> {
+        self.navidrome.cover(id, size, to).map_err(nd)
+    }
 }
 
 /// Stands in for servers that cannot be opened (no address, a bad one): every ask fails
@@ -205,6 +212,10 @@ impl Source for Unset {
     }
 
     fn download(&self, _: &Song, _: &Path) -> Result<(), Error> {
+        Err(self.0.clone())
+    }
+
+    fn cover(&self, _: &str, _: u32, _: &Path) -> Result<(), Error> {
         Err(self.0.clone())
     }
 }

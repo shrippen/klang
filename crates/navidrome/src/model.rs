@@ -58,6 +58,8 @@ pub struct Song {
     pub played: Option<String>,
     pub starred: bool,
     pub gain: Option<ReplayGain>,
+    /// Id for `Client::cover`.
+    pub cover: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -72,4 +74,6 @@ pub struct Album {
     pub play_count: u32,
     pub played: Option<String>,
     pub starred: bool,
+    /// Id for `Client::cover`.
+    pub cover: Option<String>,
 }

@@ -66,4 +66,8 @@ impl Source for Demo {
     fn download(&self, song: &Song, to: &Path) -> Result<(), Error> {
         self.render(song, to).map_err(Error::Cache)
     }
+
+    fn cover(&self, id: &str, size: u32, to: &Path) -> Result<(), Error> {
+        Demo::cover(self, id, size, to).map_err(Error::Cache)
+    }
 }

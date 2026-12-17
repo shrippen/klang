@@ -28,6 +28,7 @@ QtObject {
     property int beats: 0
 
     signal loaded(int id, string kind, string outcome, string reason)
+    signal coverReady(string id, int size, string url)
 
     // test-only begin
     // Ids of songs a page does not know, put in front of every nearest-song answer: the
@@ -73,6 +74,8 @@ QtObject {
     function loadAlbum(id) { return begin("album", [id]) }
     function loadHistory() { return begin("history", []) }
     function describe(text, n) { return begin("describe", [text, n]) }
+
+    function cover(id, size) { record("cover", [id, size]); return "" }
 
     function nearest(valence, energy, skip) { return unskipped(skip)[0] || "" }
     function byTempo(bpm, skip) { return unskipped(skip)[0] || "" }
