@@ -276,6 +276,7 @@ fn album_gives_its_songs() {
         songs.iter().map(|song| song.track).collect::<Vec<_>>(),
         [Some(3), Some(4)]
     );
+    assert_eq!((songs[0].disc, songs[1].disc), (None, Some(2)));
 }
 
 #[test]

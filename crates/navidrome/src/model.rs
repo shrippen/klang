@@ -49,6 +49,7 @@ pub struct Song {
     pub duration_s: u32,
     pub suffix: String,
     pub track: Option<u32>,
+    pub disc: Option<u32>,
     pub year: Option<u32>,
     pub genre: Option<String>,
     pub bpm: Option<u32>,

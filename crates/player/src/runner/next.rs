@@ -10,7 +10,7 @@ use klang_navidrome::Song;
 use crate::chooser::{Chooser, Context};
 use crate::core::Input;
 use crate::library::Library;
-use crate::mixer::{Made, Mixer, Transition};
+use crate::mixer::{Made, Mixer, Transition, album_goes_on};
 use crate::pool::Pool;
 
 /// Finding the next song and its transition, off the player's thread.
@@ -49,6 +49,18 @@ impl NextJob {
                 return;
             }
         };
+
+        let current = self.current.as_ref().map(|(current, _)| current);
+        if current.is_some_and(|current| album_goes_on(current, &song)) {
+            let _ = self.facts.send(Input::Picked {
+                ask,
+                song,
+                path,
+                transition: Transition::Gapless,
+                made: Made::Gapless,
+            });
+            return;
+        }
 
         // Something is queued at once; the plan, which may take a minute, replaces it.
         let fallback = Transition::Crossfade(self.mix.crossfade_s);

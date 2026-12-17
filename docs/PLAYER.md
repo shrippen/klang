@@ -33,7 +33,8 @@ the person jumps to it or plays it anew; after a few in a row the player waits f
 playing to end and tries once more.
 
 Between songs the player mixes by itself: gapless, crossfade, or a beat-matched smart mix
-(AudioMuse plan or one made here, `mix.mode`). After a list come songs that sound alike
+(AudioMuse plan or one made here, `mix.mode`). Songs that follow each other on their album
+(also over the end of a disc) always join gapless, whatever `mix.mode` says. After a list come songs that sound alike
 (radio with AudioMuse, shuffle without). The music ends (`status.song` empty) only when
 the next song cannot be loaded or the radio has played all neighbours it knows.
 

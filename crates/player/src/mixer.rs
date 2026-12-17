@@ -59,6 +59,26 @@ impl Transition {
     }
 }
 
+const FIRST_TRACK: u32 = 1;
+const FIRST_DISC: u32 = 1;
+
+/// Whether `b` is the track right after `a` on their album, also over the end of a disc.
+/// An album is one piece: such songs are never faded into each other.
+pub(crate) fn album_goes_on(a: &Song, b: &Song) -> bool {
+    if a.album_id.is_empty() || a.album_id != b.album_id {
+        return false;
+    }
+    let (Some(from), Some(to)) = (a.track, b.track) else {
+        return false;
+    };
+    // Albums of one disc often carry no disc number.
+    let disc = |song: &Song| song.disc.unwrap_or(FIRST_DISC);
+    match disc(a) == disc(b) {
+        true => to == from + 1,
+        false => disc(b) == disc(a) + 1 && to == FIRST_TRACK,
+    }
+}
+
 /// Who made the plan of a transition, for modes that show it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Made {
@@ -256,6 +276,33 @@ mod tests {
                 tempo_to: None,
             }
         );
+    }
+
+    #[test]
+    fn an_album_goes_on_with_its_next_track_only() {
+        let song = |album: &str, disc, track| Song {
+            album_id: album.into(),
+            disc,
+            track,
+            ..Song::default()
+        };
+        let a = song("x", None, Some(3));
+        assert!(album_goes_on(&a, &song("x", None, Some(4))));
+        assert!(album_goes_on(&a, &song("x", Some(2), Some(1))), "next disc");
+
+        for (other, why) in [
+            (song("x", None, Some(5)), "a track left out"),
+            (song("x", None, Some(2)), "backwards"),
+            (song("x", None, Some(3)), "itself"),
+            (song("x", Some(2), Some(4)), "into the next disc's middle"),
+            (song("x", Some(3), Some(1)), "a disc left out"),
+            (song("y", None, Some(4)), "another album"),
+            (song("x", None, None), "no number"),
+        ] {
+            assert!(!album_goes_on(&a, &other), "{why}");
+        }
+        let loose = song("", None, Some(1));
+        assert!(!album_goes_on(&loose, &song("", None, Some(2))), "no album");
     }
 
     #[test]
