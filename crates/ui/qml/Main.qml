@@ -7,8 +7,8 @@ import org.shrippen.klang
 import "lang.js" as Lang
 import "modes.js" as Modes
 
-// klang's window: one mode fills it, the drawer switches modes and opens the settings every
-// mode shares. None of the modes is a list of songs.
+// klang's window: the everyday player ("Jetzt") or one mode fills it, the drawer switches and
+// opens the settings they share. None of the modes is a list of songs.
 //
 // Screenshot mode, only in a build with the feature `demo` (klang.demoBuild):
 // --demo --shot out.png [--mode wetter] [--kind 0|1|2] [--width W --height H] [--wait ms]
@@ -31,14 +31,14 @@ Kirigami.ApplicationWindow {
     }
     function t(de, en) { return Lang.t(de, en) }
 
-    // The modes in the drawer's order, from modes/modes.yaml (build.rs makes modes.js).
-    // `file` is the page under modes/.
-    readonly property var modes: Modes.modes
+    // The player first, then the modes in the drawer's order, from modes/modes.yaml (build.rs
+    // makes modes.js). `file` is the page under modes/.
+    readonly property var modes: [{ id: "jetzt", file: "../NowPage", de: "Jetzt", en: "Now playing" }].concat(Modes.modes)
 
     Settings {
         id: ui
         category: "ui"
-        property string mode: "wetter"
+        property string mode: "jetzt"
         property int style: KanteStyle.Kind.Kante
     }
     property alias uiStyle: ui.style
@@ -127,25 +127,11 @@ Kirigami.ApplicationWindow {
         pageStack.push(Qt.resolvedUrl("SettingsPage.qml"), { app: klang, window: root })
     }
 
-    globalDrawer: Kirigami.GlobalDrawer {
-        title: "klang"
-        isMenu: false
-        modal: true
-        collapsible: false
-        actions: root.modes.map(function (mode) {
-            return drawerAction.createObject(root, { mode: mode })
-        }).concat([settingsAction])
-    }
-
-    Component {
-        id: drawerAction
-        Kirigami.Action {
-            property var mode
-            text: root.t(mode.de, mode.en)
-            checkable: true
-            checked: ui.mode === mode.id
-            onTriggered: root.openMode(mode.id)
-        }
+    globalDrawer: ModeDrawer {
+        modes: root.modes
+        current: ui.mode
+        more: [settingsAction]
+        onPicked: function (id) { root.openMode(id) }
     }
 
     Kirigami.Action {

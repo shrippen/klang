@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Measures every mode in the demo build on an invisible X server (tools/headless.sh):
+# Measures the player and every mode in the demo build on an invisible X server (tools/headless.sh):
 # frames per second, the longest frame, and the app's CPU use while it runs.
 #
 #   tools/perf.sh [seconds per mode] [mode ...]
@@ -13,8 +13,8 @@ SECONDS_PER_MODE="${1:-10}"
 shift || true
 MODES=("$@")
 if [ ${#MODES[@]} -eq 0 ]; then
-    # The ids in crates/ui/qml/modes/modes.yaml, in its order.
-    mapfile -t MODES < <(sed -n 's/^- {id: \([a-z]*\),.*/\1/p' crates/ui/qml/modes/modes.yaml)
+    # The player, then the ids in crates/ui/qml/modes/modes.yaml, in its order.
+    mapfile -t MODES < <(echo jetzt; sed -n 's/^- {id: \([a-z]*\),.*/\1/p' crates/ui/qml/modes/modes.yaml)
 fi
 
 TARGET="${CARGO_TARGET_DIR:-target}"

@@ -168,6 +168,11 @@ pub mod qobject {
         #[qinvokable]
         fn scene(self: Pin<&mut KlangApp>, parts: &QString, fade: f64);
 
+        /// Ends a mode's scene: its voices give way to the queue's song, where that waits.
+        #[qinvokable]
+        #[cxx_name = "toQueue"]
+        fn to_queue(self: Pin<&mut KlangApp>, fade: f64);
+
         #[qinvokable]
         fn pause(self: Pin<&mut KlangApp>);
         /// Ends the pause; a queue that waits goes on.
@@ -489,6 +494,11 @@ impl qobject::KlangApp {
     fn scene(self: Pin<&mut Self>, parts: &QString, fade: f64) {
         let parts: Vec<serde_json::Value> = serde_json::from_str(&s(parts)).unwrap_or_default();
         self.core().scene(&parts, fade as f32);
+    }
+
+    fn to_queue(self: Pin<&mut Self>, fade: f64) {
+        self.core()
+            .with_player(|player| player.to_queue(fade as f32));
     }
 
     fn pause(self: Pin<&mut Self>) {

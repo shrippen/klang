@@ -15,10 +15,11 @@ A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
 | `queueList(idsJson)` | What follows the song playing now; it plays on undisturbed. |
 | `fadeTo(id, fade)` | One song faded in; what follows sounds like it. |
 | `scene(json, fade)` | A mode's own scene: `[{id, gain, start, once, place: {x, y, z}, strip: {bass, mid, high, highpass, lowpass}}]`, all but `id` optional (a looping, flat voice at full level; pass `gain` explicitly); each song once (the first part counts). Levels glide over `fade` s; a song left out fades out. Call it as often as you like (Wetter: 4×/s); unchanged parts keep singing. Each part may play once (it leaves at its end), sound from a place around the listener (metres, +y ahead, +x right) and through its own strip (dB, Hz). Parts sounding keep playing and move. A part played once stays over while the mode keeps listing it; left out once and listed again, it plays anew. A scene replaces a song `play` or `fadeTo` started: it leaves, the parts begin as sources of their own (from their `start`); a part naming that song keeps it and plays on instead of restarting. |
+| `toQueue(fade)` | Ends a mode's scene: over `fade` s its voices give way to the queue's song, from the second it waits at; a pause stays. Voices still loading never sing. If none sounded yet, what plays goes on and silence stays; a queue played to its end does not begin again. Nothing without a scene. `NowPage` calls it when it opens. |
 | `playFrom(idsJson, at, after)` | The songs are the queue, played from the one at index `at`, also out of a pause. If that song cannot be found, nothing changes and `trouble` says why. Before `ready` it does nothing. |
 | `jump(key)`, `skip()`, `back()` | That entry of the queue, the next song, the one before (more than 3 s into a song, or with none before: its start). A new song also ends a pause; going to the start does not. |
 | `queueAdd(idsJson, spot)`, `queueMove(key, before)`, `queueRemove(key)`, `queueClear()` | Change the queue while the song plays on. `spot`: `"next"` or `"end"`; `before`: the key it goes in front of, below 0 the end. The song playing cannot be removed; clearing takes out what is still to come. |
-| `pause()`, `resume()`, `stop()`, `seek(s)` | As named. `ModePage` already has pause/play and volume. |
+| `pause()`, `resume()`, `stop()`, `seek(s)` | As named. `ModePage` already has pause/play and volume, `NowPage` the everyday controls and the queue. |
 | `setSetting(key, value)` | One setting (`output.volume`, `mix.mode`, …), saved and handed to the player, which applies at once what changed: volume, sound, loudness, mix, haptics prefs (a new layout, servers, device and cache on the next start). `value` is JSON text: `JSON.stringify(0.8)`, `JSON.stringify("smart")`. |
 
 An id the app has not seen yet is looked up in the library first (blocking). Ids the
@@ -70,7 +71,8 @@ Asked before `ready`, a cover waits and loads once Navidrome answered; if none w
 Navidrome, no player), it fails at once. Hundreds at once are fine: four loads run, the rest
 queue, and the GUI never waits. Pictures are kept in the cache folder `covers` (200 MB, the
 oldest go first). The demo draws abstract pictures from the album id (BMP), the same every
-run, no two albums alike. In Rust: `Library::cover(id, size)` (blocking).
+run, no two albums alike. In Rust: `Library::cover(id, size)` (blocking). In QML `Cover.qml` (`app`, `art`, `pixels`) does the
+asking and waiting.
 
 ## Find songs
 
@@ -110,7 +112,7 @@ AudioMuse-AI.
 
 `Player::start(song, chooser, Start::Cut|Fade(s))`,
 `play_list(songs, at, then, how, Pause::Keep|End)`, `follow(songs, then)`, `choose(chooser)`,
-`edit(Edit)`, `jump(key)`, `keep_queue(file)` (the app's: brings back and keeps the queue), `scene(Vec<Part>, fade)`, `skip`, `back`, `pause`, `resume`, `seek`, `stop`, `set(settings)`;
+`edit(Edit)`, `jump(key)`, `keep_queue(file)` (the app's: brings back and keeps the queue), `scene(Vec<Part>, fade)`, `to_queue(fade)`, `skip`, `back`, `pause`, `resume`, `seek`, `stop`, `set(settings)`;
 `SettingsCell` (the one settings value: the app creates it and hands it to
 `Player::open(cell, Muse::Ask|Skip)`/`with_library`/`demo`; `get`, `set` (only while no
 player is open), `Player::set` writes the same cell and applies it, so the settings page works

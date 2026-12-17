@@ -65,6 +65,10 @@ pub(crate) enum Input {
         parts: Vec<Part>,
         fade_s: f32,
     },
+    /// The mode's scene is over: back to the queue, over `fade_s`.
+    ToQueue {
+        fade_s: f32,
+    },
     /// What follows changed: these songs, then the chooser's.
     Choose(Vec<Song>),
     Edit(Edit),
