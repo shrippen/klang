@@ -5,12 +5,13 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::error::Error;
-use crate::model::{Album, Artist, ReplayGain, Song};
+use crate::model::{Album, Artist, Line, Lyrics, ReplayGain, Song};
 
 const OK: &str = "ok";
 const CODE_AUTH: u32 = 40;
 const CODE_TOKEN_UNSUPPORTED: u32 = 41;
 const CODE_NOT_FOUND: u32 = 70;
+const MS_PER_S: f64 = 1000.0;
 
 #[derive(Deserialize)]
 struct Envelope {
@@ -124,6 +125,23 @@ pub(crate) struct RawArtist {
     album: Vec<RawAlbum>,
 }
 
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub(crate) struct RawLyrics {
+    synced: bool,
+    /// Milliseconds the lines come earlier than their `start` says.
+    offset: f64,
+    line: Vec<RawLine>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct RawLine {
+    /// Milliseconds into the song.
+    start: Option<f64>,
+    value: String,
+}
+
 /// Servers write an empty id for no picture.
 fn cover(id: Option<String>) -> Option<String> {
     id.filter(|id| !id.is_empty())
@@ -220,4 +238,40 @@ impl RawAlbum {
 
         (Album::from(songs_taken), songs)
     }
+}
+
+impl RawLyrics {
+    fn has_words(&self) -> bool {
+        self.line.iter().any(|line| !line.value.trim().is_empty())
+    }
+
+    fn is_timed(&self) -> bool {
+        self.synced && self.line.iter().all(|line| line.start.is_some())
+    }
+}
+
+impl From<RawLyrics> for Lyrics {
+    fn from(raw: RawLyrics) -> Self {
+        let (timed, offset) = (raw.is_timed(), raw.offset);
+        let at = |start: f64| ((start - offset) / MS_PER_S).max(0.0);
+        let lines = raw.line.into_iter().map(|line| Line {
+            at_s: line.start.filter(|_| timed).map(at),
+            text: line.value,
+        });
+
+        Lyrics {
+            lines: lines.collect(),
+        }
+    }
+}
+
+/// The first timed text with words, else the first with words, else none.
+pub(crate) fn best_lyrics(mut raw: Vec<RawLyrics>) -> Lyrics {
+    raw.retain(RawLyrics::has_words);
+    let timed = raw.iter().position(RawLyrics::is_timed).unwrap_or(0);
+
+    raw.into_iter()
+        .nth(timed)
+        .map(Lyrics::from)
+        .unwrap_or_default()
 }

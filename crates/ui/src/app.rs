@@ -53,6 +53,9 @@ pub mod qobject {
         #[qproperty(QString, picks)]
         /// What the last `loadLately` brought: {heard, added}, albums as in `albums`.
         #[qproperty(QString, lately)]
+        /// The words of the last `loadLyrics`: {id, lines: [{at, text}]}; `id` is the song's,
+        /// `at` the second a line is sung at, null in a text without times.
+        #[qproperty(QString, lyrics)]
         /// {id: {starred, rating}}: hearts and stars that lie over what the songs and albums
         /// above say of themselves; what is missing here is as they say.
         #[qproperty(QString, marks)]
@@ -137,8 +140,13 @@ pub mod qobject {
         #[cxx_name = "loadLately"]
         fn load_lately(self: Pin<&mut KlangApp>, count: i32) -> i32;
 
+        /// The words of a song, into `lyrics`; `empty` if the server has none.
+        #[qinvokable]
+        #[cxx_name = "loadLyrics"]
+        fn load_lyrics(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, describe, find,
-        /// albums, artist, picks, lately.
+        /// albums, artist, picks, lately, lyrics.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
@@ -354,6 +362,8 @@ use crate::core::{After, Browse, Bus, Core, Update};
 
 /// What was heard and added lately before it is loaded.
 const NO_LATELY: &str = r#"{"heard":[],"added":[]}"#;
+/// No words loaded yet.
+const NO_LYRICS: &str = r#"{"id":"","lines":[]}"#;
 /// The queue before the player is open.
 const NO_QUEUE: &str = r#"{"playing":null,"waits":null,"entries":[]}"#;
 
@@ -376,6 +386,7 @@ pub struct KlangAppRust {
     artist: QString,
     picks: QString,
     lately: QString,
+    lyrics: QString,
     marks: QString,
     trouble: QString,
     ready: bool,
@@ -408,6 +419,7 @@ impl Default for KlangAppRust {
             artist: QString::from(r#"{"albums":[]}"#),
             picks: QString::from("[]"),
             lately: QString::from(NO_LATELY),
+            lyrics: QString::from(NO_LYRICS),
             marks: QString::from("{}"),
             trouble: QString::default(),
             ready: false,
@@ -509,6 +521,7 @@ impl qobject::KlangApp {
             Browse::Artist(json) => self.set_artist(QString::from(&json)),
             Browse::Picks(json) => self.set_picks(QString::from(&json)),
             Browse::Lately(json) => self.set_lately(QString::from(&json)),
+            Browse::Lyrics(json) => self.set_lyrics(QString::from(&json)),
             Browse::Marks(json) => self.set_marks(QString::from(&json)),
         }
     }
@@ -565,6 +578,10 @@ impl qobject::KlangApp {
 
     fn load_lately(self: Pin<&mut Self>, count: i32) -> i32 {
         self.core().load_lately(count.max(1) as usize)
+    }
+
+    fn load_lyrics(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.core().load_lyrics(&s(id))
     }
 
     fn star(self: Pin<&mut Self>, what: &QString, id: &QString) {

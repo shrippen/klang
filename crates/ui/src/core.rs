@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 use klang_player::history::Heard;
 use klang_player::{
-    Album, AlbumOrder, Artist, Begun, Event, Hits, KeyStore, Library, LibraryError, Muse, Part,
-    Player, Queue, Reason, Settings, SettingsCell, Song, Sound, catalog, today,
+    Album, AlbumOrder, Artist, Begun, Event, Hits, KeyStore, Library, LibraryError, Lyrics, Muse,
+    Part, Player, Queue, Reason, Settings, SettingsCell, Song, Sound, catalog, today,
 };
 use serde_json::{Value, json};
 
@@ -51,6 +51,7 @@ pub(crate) enum Browse {
     Artist(String),
     Picks(String),
     Lately(String),
+    Lyrics(String),
     /// Hearts and stars changed: see `Marks::take_update`.
     Marks(String),
 }
@@ -114,6 +115,8 @@ enum Loaded {
     Picks(Result<Vec<(Reason, Album)>, String>),
     /// The albums heard last and those added last.
     Lately(Result<(Vec<Album>, Vec<Album>), String>),
+    /// Of which song, and its words.
+    Lyrics(Result<(String, Lyrics), String>),
 }
 
 /// What the background threads hand to `poll`.
@@ -443,6 +446,9 @@ impl Core {
             Loaded::Lately(Ok((heard, added))) => {
                 Update::Browse(Browse::Lately(views::lately(&heard, &added).to_string()))
             }
+            Loaded::Lyrics(Ok((id, lyrics))) => {
+                Update::Browse(Browse::Lyrics(views::lyrics(&id, &lyrics).to_string()))
+            }
             Loaded::Catalog(Err(why))
             | Loaded::Shelf(Err(why))
             | Loaded::History(Err(why))
@@ -451,7 +457,8 @@ impl Core {
             | Loaded::Albums(Err(why))
             | Loaded::Artist(Err(why))
             | Loaded::Picks(Err(why))
-            | Loaded::Lately(Err(why)) => {
+            | Loaded::Lately(Err(why))
+            | Loaded::Lyrics(Err(why)) => {
                 return vec![Update::Trouble(why), Report::update(ticket, outcome)];
             }
         };
@@ -594,6 +601,14 @@ impl Core {
             let albums = |order| library.albums(order, count, 0).map_err(|e| e.to_string());
             let heard = albums(AlbumOrder::Recent);
             Loaded::Lately(heard.and_then(|heard| Ok((heard, albums(AlbumOrder::Newest)?))))
+        })
+    }
+
+    pub(crate) fn load_lyrics(&mut self, id: &str) -> i32 {
+        let id = id.to_string();
+        self.spawn(Kind::Lyrics, move |library| {
+            let lyrics = library.lyrics(&id).map_err(|e| e.to_string());
+            Loaded::Lyrics(lyrics.map(|lyrics| (id, lyrics)))
         })
     }
 

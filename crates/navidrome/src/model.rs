@@ -121,3 +121,18 @@ pub struct Hits {
     pub albums: Vec<Album>,
     pub artists: Vec<Artist>,
 }
+
+/// The words of a song; no lines: the server has none.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Lyrics {
+    /// Timed all or not at all.
+    pub lines: Vec<Line>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Line {
+    /// Second of the song it is sung at; none in a text without times.
+    pub at_s: Option<f64>,
+    /// Empty between verses, or while nobody sings.
+    pub text: String,
+}

@@ -114,6 +114,7 @@ fn main() {
         "qml/Main.qml",
         "qml/PlayerPage.qml",
         "qml/NowTab.qml",
+        "qml/LyricsView.qml",
         "qml/SearchTab.qml",
         "qml/AlbumsTab.qml",
         "qml/ModesTab.qml",

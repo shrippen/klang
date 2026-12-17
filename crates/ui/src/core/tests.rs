@@ -5,6 +5,8 @@ use klang_player::{Ending, Place, Position};
 
 mod find;
 #[cfg(feature = "demo")]
+mod lyrics;
+#[cfg(feature = "demo")]
 mod marks;
 
 #[test]
