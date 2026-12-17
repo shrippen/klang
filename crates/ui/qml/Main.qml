@@ -127,25 +127,11 @@ Kirigami.ApplicationWindow {
         pageStack.push(Qt.resolvedUrl("SettingsPage.qml"), { app: klang, window: root })
     }
 
-    globalDrawer: Kirigami.GlobalDrawer {
-        title: "klang"
-        isMenu: false
-        modal: true
-        collapsible: false
-        actions: root.modes.map(function (mode) {
-            return drawerAction.createObject(root, { mode: mode })
-        }).concat([settingsAction])
-    }
-
-    Component {
-        id: drawerAction
-        Kirigami.Action {
-            property var mode
-            text: root.t(mode.de, mode.en)
-            checkable: true
-            checked: ui.mode === mode.id
-            onTriggered: root.openMode(mode.id)
-        }
+    globalDrawer: ModeDrawer {
+        modes: root.modes
+        current: ui.mode
+        more: [settingsAction]
+        onPicked: function (id) { root.openMode(id) }
     }
 
     Kirigami.Action {

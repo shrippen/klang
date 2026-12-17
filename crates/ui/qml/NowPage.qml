@@ -27,9 +27,11 @@ Kirigami.Page {
     readonly property var settings: app ? JSON.parse(app.settings) : ({})
 
     readonly property var entry: Coming.current(queue)
+    /** A mode's voices still sing over the queue: it waits under them. */
+    readonly property bool scene: !!status.song && typeof queue.waits === "number"
     /** The song that plays, or the one the silent queue waits at. */
-    readonly property var song: status.song || (entry ? entry.song : null)
-    readonly property bool sounding: !!status.song
+    readonly property var song: sounding ? status.song : (entry ? entry.song : null)
+    readonly property bool sounding: !!status.song && !scene
     readonly property bool running: sounding && status.paused !== true
     readonly property real position: sounding ? status.position || 0 : queue.waits || 0
     readonly property real length: sounding && status.length ? status.length : (song ? song.duration || 0 : 0)
@@ -56,18 +58,46 @@ Kirigami.Page {
         return count + t(", bis ", ", until ") + Qt.formatTime(end, "hh:mm")
     }
 
+    // Opened over a mode's voices: they fade out, then the queue goes on where it waits, unless
+    // the person had paused. (The queue is the main window's; a mode may have set it aside.)
+    readonly property real fadeBackS: 1.5
+    Timer {
+        id: fadeBack
+        interval: page.fadeBackS * 1000
+        onTriggered: page.app.resume()
+    }
+    Component.onCompleted: {
+        if (!scene) {
+            return
+        }
+        var paused = status.paused === true
+        app.scene("[]", fadeBackS)
+        if (!paused) {
+            fadeBack.start()
+        }
+    }
+
+    // The app tells status and queue only ten times a second: what the hand has just done stays
+    // until its answer must be in.
+    component Settle: Timer { interval: 300 }
+
     // Rows move under the hand while one is dragged; the queue's own word comes after.
     property bool dragging: false
+    Settle {
+        id: rowsSettle
+        onTriggered: page.refresh()
+    }
     function refresh() {
-        if (!dragging) {
+        if (!dragging && !rowsSettle.running) {
             Coming.sync(rows, coming)
         }
     }
     onComingChanged: refresh()
-    onDraggingChanged: refresh()
+    onDraggingChanged: rowsSettle.restart()
 
     // One step of a drag, or of the arrow keys on the handle.
     function moveRow(from, to) {
+        rowsSettle.restart()
         rows.move(from, to, 1)
         var after = to + 1 < rows.count ? rows.get(to + 1).key : -1
         app.queueMove(rows.get(to).key, after)
@@ -107,6 +137,8 @@ Kirigami.Page {
         readonly property int albumColumns: 3
         // How much of the cover's colour the card takes on; text stays readable on white ones.
         readonly property real tint: 0.16
+        // How far an arrow key goes in the song.
+        readonly property real keySeconds: 5
     }
 
     ListModel { id: rows }
@@ -140,6 +172,10 @@ Kirigami.Page {
         QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
         clip: true
         model: rows
+        Kirigami.WheelHandler {
+            id: wheelHandler
+            target: list
+        }
         leftMargin: sizes.margin
         rightMargin: sizes.margin
         readonly property real inner: width - leftMargin - rightMargin
@@ -284,21 +320,41 @@ Kirigami.Page {
             Accessible.name: page.t("Stelle im Song", "Place in the song")
             KanteSliderSkin { control: slider }
 
+            function go(seconds) {
+                value = Math.max(from, Math.min(to, seconds))
+                settle.restart()
+                page.app.seek(value)
+            }
+
             // Follows the song, except while a hand is on it; the song follows on release.
+            Settle { id: settle }
             Binding on value {
-                when: !slider.pressed
+                when: !slider.pressed && !settle.running
                 value: page.position
                 restoreMode: Binding.RestoreNone
             }
             onPressedChanged: {
                 if (!pressed) {
-                    page.app.seek(value)
+                    go(value)
                 }
             }
-            // The arrow keys move it without a press.
-            onMoved: {
-                if (!pressed) {
-                    page.app.seek(value)
+            Keys.onLeftPressed: go(value - sizes.keySeconds)
+            Keys.onRightPressed: go(value + sizes.keySeconds)
+
+            // The wheel scrolls the page, over the slider too. Plasma's style takes it in the
+            // slider's background, whatever `wheelEnabled` says: it is caught above that.
+            wheelEnabled: false
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.NoButton
+                onWheel: function (wheel) {
+                    var notches = wheel.angleDelta.y / 120
+                    var pixels = wheel.pixelDelta.y || notches * wheelHandler.verticalStepSize
+                    if (pixels > 0) {
+                        wheelHandler.scrollUp(pixels)
+                    } else if (pixels < 0) {
+                        wheelHandler.scrollDown(-pixels)
+                    }
                 }
             }
         }
@@ -382,7 +438,8 @@ Kirigami.Page {
         Item {
             Layout.fillWidth: true
             Layout.preferredHeight: shelfLoad.implicitHeight
-            visible: shelfLoad.visible
+            // Not its `visible`: inside a hidden item that stays false.
+            visible: shelfLoad.shown !== "ok" && shelfLoad.shown !== "idle"
             LoadState {
                 id: shelfLoad
                 app: page.app
@@ -456,13 +513,5 @@ Kirigami.Page {
         }
     }
 
-    // A problem the person can act on (no server) shows over the card.
-    Kirigami.InlineMessage {
-        z: 10
-        anchors { left: parent.left; right: parent.right; top: parent.top; margins: Kirigami.Units.largeSpacing }
-        visible: page.app && page.app.trouble !== ""
-        type: Kirigami.MessageType.Warning
-        text: page.app ? page.app.trouble : ""
-        showCloseButton: true
-    }
+    TroubleMessage { app: page.app }
 }

@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "probe.js" as Probe
 
 // The everyday player against the fake app: what it shows of status and queue, and what its
 // controls ask of the player.
@@ -105,8 +106,11 @@ Item {
             compare(t.app.count("seek"), 0)
             mouseRelease(seek, seek.width * 0.75, seek.height / 2)
             compare(t.app.count("seek"), 1)
+            // The status from before the answer does not throw it back.
+            t.app.status = playing("a", 7)
+            verify(seek.value > 50, "thrown back to " + seek.value)
             t.app.status = playing("a", 80)
-            compare(seek.value, 80)
+            tryCompare(seek, "value", 80)
         }
 
         function test_a_row_jumps_and_its_button_removes() {
@@ -151,6 +155,10 @@ Item {
             compare(titles(t.page), moved)
             mouseRelease(handle)
             verify(!t.page.dragging)
+            // Nor the one from before the answer, right after letting go.
+            compare(titles(t.page), moved)
+            // What the player says in the end counts.
+            tryVerify(function () { return titles(t.page) === "b c d" })
         }
 
         // A new song takes its row away and leaves the list where it was scrolled to.
@@ -178,6 +186,65 @@ Item {
             var list = find(t.page, "coming")
             var cover = find(t.page, "cover")
             verify(cover.mapToItem(list, 0, 0).y >= 0, "cover at " + cover.mapToItem(list, 0, 0).y)
+        }
+
+        function test_the_arrow_keys_seek_by_seconds() {
+            var t = open({ status: playing("a", 50), queue: queueOf(["a"], 1) })
+            find(t.page, "seek").forceActiveFocus()
+            keyClick(Qt.Key_Right)
+            compare(last(t.app), "seek 55")
+        }
+
+        // Plasma's slider takes the wheel: scrolling past it must not move the song.
+        function test_the_wheel_does_not_seek() {
+            var t = open({ status: playing("a", 50), queue: queueOf(["a"], 1) })
+            var seek = find(t.page, "seek")
+            var list = find(t.page, "coming")
+            t.page.height = 500
+            waitForRendering(t.page)
+            var before = list.contentY
+            mouseWheel(seek, seek.width / 2, seek.height / 2, 0, -120)
+            compare(t.app.count("seek"), 0)
+            tryVerify(function () { return list.contentY > before }, 1000, "the page did not scroll")
+        }
+
+        function test_albums_that_do_not_load_say_why() {
+            var t = open({ status: JSON.stringify({ song: null }) })
+            t.app.end("shelf", "failed", "server gone")
+            verify(Probe.states(t.page).some(function (s) { return s.text.indexOf("server gone") >= 0 }))
+            mouseClick(find(t.page, "others"))
+            t.app.end("shelf", "empty")
+            verify(Probe.states(t.page).some(function (s) { return /Keine Alben|No albums/.test(s.title) }))
+        }
+
+        function test_a_closed_message_does_not_hide_the_next() {
+            var t = open({ trouble: "one" })
+            var message = find(t.page, "trouble")
+            verify(message.visible)
+            // What its close button does.
+            message.visible = false
+            t.app.trouble = "two"
+            verify(message.visible)
+            t.app.trouble = ""
+            verify(!message.visible)
+        }
+
+        // Back from a mode whose voices sing: they fade out, then the queue goes on.
+        function test_coming_from_a_mode_s_scene_the_queue_goes_on() {
+            var t = open({ status: playing("x", 5), queue: queueOf(["a", "b"], 1, 63) })
+            compare(t.page.song.id, "a")
+            compare(t.app.calls.filter(function (c) { return c.kind === "scene" })[0].args[0], "[]")
+            compare(t.app.count("resume"), 0)
+            t.app.status = JSON.stringify({ song: null })
+            tryVerify(function () { return t.app.count("resume") === 1 })
+        }
+
+        // Paused there, it stays silent.
+        function test_coming_from_a_paused_scene_nothing_begins() {
+            var t = open({ status: playing("x", 5, true), queue: queueOf(["a", "b"], 1, 63) })
+            compare(t.app.count("scene"), 1)
+            wait(t.page.fadeBackS * 1000 + 100)
+            compare(t.app.count("resume"), 0)
         }
 
         function test_the_cover_comes_by_signal_and_only_its_own() {

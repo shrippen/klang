@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opens every mode of crates/ui/qml/modes/modes.yaml in the demo build on an invisible X server
+# Opens the player and every mode of crates/ui/qml/modes/modes.yaml in the demo build on an invisible X server
 # (tools/headless.sh) and fails, naming each mode that does not load or takes no screenshot.
 #
 #   tools/modes-check.sh [mode ...]
@@ -18,8 +18,8 @@ mkdir -p "$WORK"
 
 MODES=("$@")
 if [ ${#MODES[@]} -eq 0 ]; then
-    # The ids in crates/ui/qml/modes/modes.yaml (helper files of a mode are no modes).
-    mapfile -t MODES < <(sed -n 's/^- {id: \([a-z]*\),.*/\1/p' crates/ui/qml/modes/modes.yaml)
+    # The player, then the ids in crates/ui/qml/modes/modes.yaml (helper files of a mode are no modes).
+    mapfile -t MODES < <(echo jetzt; sed -n 's/^- {id: \([a-z]*\),.*/\1/p' crates/ui/qml/modes/modes.yaml)
 fi
 
 export KLANG_DEVICE=alsa:null

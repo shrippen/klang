@@ -58,13 +58,5 @@ Kirigami.Page {
         needs: page.needs
     }
 
-    // A problem the person can act on (no server, nothing analysed) shows over the mode.
-    Kirigami.InlineMessage {
-        z: 10
-        anchors { left: parent.left; right: parent.right; top: parent.top; margins: Kirigami.Units.largeSpacing }
-        visible: page.app && page.app.trouble !== ""
-        type: Kirigami.MessageType.Warning
-        text: page.app ? page.app.trouble : ""
-        showCloseButton: true
-    }
+    TroubleMessage { app: page.app }
 }
