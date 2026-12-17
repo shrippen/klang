@@ -31,10 +31,15 @@ impl Core {
             Input::Resumed => self.go_on(),
             Input::Restore(kept) => self.restore(kept),
             Input::Stop => self.stop(),
-            other => return Some(other),
+            other => {
+                if let Some(fact) = self.own_queues(other) {
+                    return Some(fact);
+                }
+            }
         }
         // The person chose anew: picks that failed before are forgotten.
         self.failed_picks = 0;
+        self.aside.trim();
         None
     }
 
@@ -48,10 +53,11 @@ impl Core {
     }
 
     /// A new queue, played from its entry `at` (the last one if there are fewer).
-    fn play_list(&mut self, songs: Vec<Song>, at: usize, how: Start, pause: Pause) {
+    pub(super) fn play_list(&mut self, songs: Vec<Song>, at: usize, how: Start, pause: Pause) {
         if songs.is_empty() {
             return;
         }
+        self.lay_aside();
         self.queue_mut().replace(songs);
         let entries = self.queue.entries();
         let key = entries[at.min(entries.len() - 1)].key;
@@ -65,7 +71,7 @@ impl Core {
     }
 
     /// The queue's current entry plays as soon as its file is there, from where it waits.
-    fn call(&mut self, key: u32, how: Start, pause: Pause) {
+    pub(super) fn call(&mut self, key: u32, how: Start, pause: Pause) {
         let Some(song) = self.queue.song(key).cloned() else {
             return;
         };

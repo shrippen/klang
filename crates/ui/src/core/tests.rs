@@ -700,6 +700,51 @@ fn the_queue_waits_after_a_restart() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// What the person left for something else is told to the page, outlives a restart and goes
+/// on from its place.
+#[cfg(feature = "demo")]
+#[test]
+fn a_queue_left_can_be_taken_up_after_a_restart() {
+    let (mut core, dir) = demo_core("begun");
+    core.queue_file = Some(dir.join("queue.yaml"));
+    core.connect();
+    let songs = core.library().unwrap().random(3).unwrap();
+    let ids: Vec<String> = songs.iter().map(|song| song.id.clone()).collect();
+    core.play_from(&ids[..2], 0, After::Next);
+    let queue = poll_queue(&mut core, 2);
+    // Further than its first song: begun.
+    let second = queue["entries"][1]["key"].as_u64().unwrap() as u32;
+    core.with_player(|player| player.jump(second));
+    core.play_from(&ids[2..], 0, After::Next);
+    let begun = poll_begun(&mut core);
+    assert_eq!(begun[0]["song"]["id"], ids[1]);
+
+    core.connect();
+    let begun = poll_begun(&mut core);
+    assert_eq!(begun[0]["song"]["id"], ids[1]);
+    core.take_up(begun[0]["id"].as_u64().unwrap() as u32);
+    let queue = poll_queue(&mut core, 2);
+    assert_eq!(queue["playing"], queue["entries"][1]["key"]);
+    core.player = None;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Polls until a queue is laid aside.
+#[cfg(feature = "demo")]
+fn poll_begun(core: &mut Core) -> serde_json::Value {
+    const TIMEOUT: Duration = Duration::from_secs(10);
+    let start = Instant::now();
+    while start.elapsed() < TIMEOUT {
+        for update in core.poll() {
+            if let Update::Begun(json) = update {
+                return serde_json::from_str(&json).unwrap();
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    panic!("no queue was laid aside");
+}
+
 /// Polls until the queue has `count` entries (a player that opens tells its empty one).
 #[cfg(feature = "demo")]
 fn poll_queue(core: &mut Core, count: usize) -> serde_json::Value {

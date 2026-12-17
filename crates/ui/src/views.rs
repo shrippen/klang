@@ -3,7 +3,8 @@
 use klang_player::connect::{Check, Checks, Problem};
 use klang_player::history::{Heard, Missing};
 use klang_player::{
-    Album, Artist, Hits, Made, Queue, Reason, Song, Sound, Status, days_from_civil, today,
+    Album, Artist, Begun, Hits, Made, Queue, Reason, Song, Sound, Status, What, days_from_civil,
+    today,
 };
 use klang_player::{Device, HaptikStatus};
 use serde_json::{Value, json};
@@ -175,6 +176,28 @@ pub(crate) fn queue(queue: &Queue) -> Value {
         .map(|entry| json!({"key": entry.key, "broken": entry.broken, "song": song(&entry.song)}))
         .collect();
     json!({"playing": queue.playing(), "waits": queue.waits(), "entries": entries})
+}
+
+/// The queues laid aside: [{id, kind, count, named, song, position}]. `named` is the song its
+/// name comes from (one of the album, the radio's first), none for `songs`; `song` the one it
+/// waits at.
+pub(crate) fn begun(begun: &[Begun]) -> Value {
+    let one = |begun: &Begun| {
+        let (kind, named, count) = match begun.what() {
+            What::Album(of) => ("album", Some(of), None),
+            What::Radio(after) => ("radio", Some(after), None),
+            What::Songs(count) => ("songs", None, Some(count)),
+        };
+        json!({
+            "id": begun.id,
+            "kind": kind,
+            "count": count,
+            "named": named.map(song),
+            "song": begun.song().map(song),
+            "position": begun.position_s(),
+        })
+    };
+    begun.iter().map(one).collect()
 }
 
 fn haptik(status: &HaptikStatus) -> Value {

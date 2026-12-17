@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 use klang_player::history::Heard;
 use klang_player::{
-    Album, AlbumOrder, Artist, Event, Hits, KeyStore, Library, LibraryError, Muse, Part, Player,
-    Queue, Reason, Settings, SettingsCell, Song, Sound, catalog, today,
+    Album, AlbumOrder, Artist, Begun, Event, Hits, KeyStore, Library, LibraryError, Muse, Part,
+    Player, Queue, Reason, Settings, SettingsCell, Song, Sound, catalog, today,
 };
 use serde_json::{Value, json};
 
@@ -53,6 +53,8 @@ pub(crate) enum Update {
     Status(String),
     /// The queue changed: see `views::queue`.
     Queue(String),
+    /// The queues laid aside changed: see `views::begun`.
+    Begun(String),
     Levels {
         level: f64,
         low: f64,
@@ -138,6 +140,8 @@ pub(crate) struct Core {
     last_status: Instant,
     /// The queue QML was last told.
     queue: Arc<Queue>,
+    /// The queues laid aside QML was last told.
+    begun: Arc<Vec<Begun>>,
 }
 
 impl Core {
@@ -181,6 +185,7 @@ impl Core {
             book: Book::default(),
             last_status: Instant::now(),
             queue: Arc::default(),
+            begun: Arc::default(),
         }
     }
 
@@ -335,6 +340,10 @@ impl Core {
             if !Arc::ptr_eq(&self.queue, &now.queue) {
                 self.queue = now.queue.clone();
                 updates.push(Update::Queue(views::queue(&now.queue).to_string()));
+            }
+            if !Arc::ptr_eq(&self.begun, &now.begun) {
+                self.begun = now.begun.clone();
+                updates.push(Update::Begun(views::begun(&now.begun).to_string()));
             }
             let mut status = views::status(&now);
             status["devices"] = views::devices(&player.devices());

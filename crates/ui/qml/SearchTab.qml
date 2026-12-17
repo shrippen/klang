@@ -6,8 +6,8 @@ import Kante
 import "lang.js" as Lang
 import "comingqueue.js" as Coming
 
-// "Suchen": one field for songs, albums, artists and modes. While it is empty, three albums
-// to put on today, each with the reason.
+// "Suchen": one field for songs, albums, artists and modes. While it is empty, what was
+// begun and three albums to put on today, each with the reason.
 TabPages {
     id: tab
 
@@ -71,7 +71,7 @@ TabPages {
         case "artist": return openArtist(row.data.id)
         case "album": return openAlbum(row.data.id)
         }
-        app.play(row.data.id)
+        app.playFrom(JSON.stringify([row.data.id]), 0, "next")
         played()
     }
 
@@ -198,11 +198,28 @@ TabPages {
                         page.found = outcome === "ok" ? JSON.parse(tab.app.found) : page.none
                     }
                 }
-                Today {
+                Flickable {
+                    objectName: "start"
+                    anchors.fill: parent
                     visible: tab.words === ""
-                    anchors { left: parent.left; right: parent.right; top: parent.top }
-                    anchors.leftMargin: sizes.margin
-                    anchors.rightMargin: sizes.margin
+                    clip: true
+                    leftMargin: sizes.margin
+                    rightMargin: sizes.margin
+                    contentWidth: width - leftMargin - rightMargin
+                    contentHeight: start.implicitHeight
+                    flickableDirection: Flickable.VerticalFlick
+                    QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+                    ColumnLayout {
+                        id: start
+                        width: parent.width
+                        spacing: KanteStyle.unit(20)
+                        BegunList {
+                            Layout.fillWidth: true
+                            app: tab.app
+                            onPlayed: tab.played()
+                        }
+                        Today { Layout.fillWidth: true }
+                    }
                 }
             }
         }

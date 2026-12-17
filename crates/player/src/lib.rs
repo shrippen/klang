@@ -37,7 +37,7 @@ use klang_dsp::{Layout, Levels};
 
 pub use catalog::Sound;
 pub use chooser::{Chooser, Context, Path, Radio, Shuffle, Silence};
-pub use core::{Edit, Entry, Pause, Queue, Spot};
+pub use core::{Begun, Edit, Entry, Pause, Queue, Spot, What};
 pub use date::{days_from_civil, today};
 pub use keep::path as queue_path;
 pub use klang_audiomuse::FadeStyle;
@@ -84,6 +84,8 @@ pub struct Status {
     pub next: Option<(Song, Made)>,
     /// The songs played and to come. A change makes a new one (`Arc::ptr_eq`).
     pub queue: Arc<Queue>,
+    /// The queues laid aside, newest first; a change makes a new list too.
+    pub begun: Arc<Vec<Begun>>,
     pub position_s: f64,
     pub length_s: Option<f64>,
     pub paused: bool,
@@ -127,6 +129,12 @@ pub(crate) enum Command {
         how: Start,
         pause: Pause,
     },
+    PutOn {
+        songs: Vec<Song>,
+        at: usize,
+        then: Box<dyn Chooser>,
+    },
+    TakeUp(u32, Box<dyn Chooser>),
     Scene(Vec<Part>, f32),
     Choose(Vec<Song>, Box<dyn Chooser>),
     /// What only the core has to know.
@@ -306,6 +314,23 @@ impl Player {
         });
     }
 
+    /// The person puts on `songs`, played from the one at `at`, also out of a pause; after
+    /// the last, `then` picks. Left before its end for another queue, it is laid aside
+    /// (`Status::begun`); a queue from `play_list` or `start` is not.
+    pub fn put_on(&self, songs: Vec<Song>, at: usize, then: Box<dyn Chooser>) {
+        self.send(Command::PutOn { songs, at, then });
+    }
+
+    /// A queue laid aside plays on from its place, also out of a pause. `then` as in `put_on`.
+    pub fn take_up(&self, id: u32, then: Box<dyn Chooser>) {
+        self.send(Command::TakeUp(id, then));
+    }
+
+    /// Drops a queue laid aside.
+    pub fn forget(&self, id: u32) {
+        self.send(Command::Step(Input::Forget(id)));
+    }
+
     /// Plays `parts` at once, a mode's own scene, each at its level (0..1): it may loop or
     /// play once (it leaves the scene at its end), sound from a place around the listener
     /// and through its own strip. Parts sounding already keep playing and move, new ones
@@ -347,8 +372,8 @@ impl Player {
         self.send(Command::Step(Input::Skip));
     }
 
-    /// Brings back the queue kept in `file`, silent (`Queue::waits`), and keeps it there from
-    /// now on. `resume` lets it go on. For the app; a short run beside it must not write over
+    /// Brings back the queue kept in `file`, silent (`Queue::waits`), and those laid aside
+    /// (`begun.yaml` beside it), and keeps them there from now on. `resume` lets it go on. For the app; a short run beside it must not write over
     /// the person's queue (`queue_path`).
     pub fn keep_queue(&self, file: std::path::PathBuf) {
         self.send(Command::Keep(file));
