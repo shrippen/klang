@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use klang_audiomuse::{Neighbour, Score};
-use klang_navidrome::{Album, AlbumOrder, Scrobble, Song};
+use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Scrobble, Song};
 
 use super::Demo;
 use crate::history::YearShare;
@@ -19,7 +19,7 @@ impl Source for Demo {
         Demo::song(self, id).ok_or_else(|| Error::Navidrome("no such song".into()))
     }
 
-    fn search(&self, query: &str, limit: usize) -> Result<Vec<Song>, Error> {
+    fn search(&self, query: &str, limit: usize) -> Result<Hits, Error> {
         Ok(Demo::search(self, query, limit))
     }
 
@@ -33,6 +33,10 @@ impl Source for Demo {
 
     fn album(&self, id: &str) -> Result<(Album, Vec<Song>), Error> {
         Demo::album(self, id).ok_or(Error::NotFound)
+    }
+
+    fn artist(&self, id: &str) -> Result<(Artist, Vec<Album>), Error> {
+        Demo::artist(self, id).ok_or(Error::NotFound)
     }
 
     fn scrobble(&self, _id: &str, _kind: Scrobble) -> Result<(), Error> {

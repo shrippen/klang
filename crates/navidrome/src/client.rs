@@ -9,8 +9,8 @@ use serde_json::Value;
 use crate::auth;
 use crate::error::Error;
 use crate::http::{Reply, Request, Transport, Ureq};
-use crate::model::{Album, AlbumOrder, Scrobble, Song};
-use crate::wire::{self, RawAlbum, RawSong};
+use crate::model::{Album, AlbumOrder, Artist, Hits, Scrobble, Song};
+use crate::wire::{self, RawAlbum, RawArtist, RawSong};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
 const HTTP_OK_FIRST: u16 = 200;
@@ -82,16 +82,32 @@ impl Client {
         raw.map(Song::from).ok_or(Error::Malformed)
     }
 
-    pub fn search(&self, query: &str, limit: usize) -> Result<Vec<Song>, Error> {
+    /// Songs, albums and artists, up to `limit` of each.
+    pub fn search(&self, query: &str, limit: usize) -> Result<Hits, Error> {
         let params = [
             ("query", query.to_string()),
             ("songCount", limit.to_string()),
-            ("artistCount", "0".to_string()),
-            ("albumCount", "0".to_string()),
+            ("albumCount", limit.to_string()),
+            ("artistCount", limit.to_string()),
         ];
         let answer = self.call("search3", &params)?;
+        let found: Value = wire::field(&answer, "searchResult3")?;
+        let albums: Vec<RawAlbum> = wire::field(&found, "album")?;
+        let artists: Vec<RawArtist> = wire::field(&found, "artist")?;
 
-        songs_in(&answer, "searchResult3")
+        Ok(Hits {
+            songs: songs_in(&answer, "searchResult3")?,
+            albums: albums.into_iter().map(Album::from).collect(),
+            artists: artists.into_iter().map(Artist::from).collect(),
+        })
+    }
+
+    /// An artist with their albums.
+    pub fn artist(&self, id: &str) -> Result<(Artist, Vec<Album>), Error> {
+        let answer = self.call("getArtist", &[("id", id.to_string())])?;
+        let raw: Option<RawArtist> = wire::field(&answer, "artist")?;
+
+        raw.map(RawArtist::into_parts).ok_or(Error::Malformed)
     }
 
     pub fn random(&self, count: usize) -> Result<Vec<Song>, Error> {

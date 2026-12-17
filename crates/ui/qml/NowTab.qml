@@ -6,25 +6,23 @@ import Kante
 import "lang.js" as Lang
 import "comingqueue.js" as Coming
 
-// The everyday player: one narrow card that scrolls. On top the cover and the controls, below
-// them what comes next, at the end a few albums to put on.
+// "Jetzt": on top the cover and the controls, below them what comes next. It scrolls.
 //
 //   ┌ cover ┐
 //   title, artist
 //   ──●────────
 //   |◀  ▶  ▶|
 //   Next: rows (drag, jump, remove)
-//   Put on an album: 2 × 3 covers
-Kirigami.Page {
+Item {
     id: page
 
     /** The KlangApp object. */
     property var app
-    property var window
+    /** Nothing is on: the person wants an album. */
+    signal albumsWanted()
 
     readonly property var status: app ? JSON.parse(app.status) : ({})
     readonly property var queue: app ? JSON.parse(app.queue) : ({})
-    readonly property var settings: app ? JSON.parse(app.settings) : ({})
 
     readonly property var entry: Coming.current(queue)
     /** A mode's voices still sing over the queue: it waits under them. */
@@ -57,10 +55,6 @@ Kirigami.Page {
         var end = new Date(Date.now() + (length - position + comingSeconds) * 1000)
         return count + t(", bis ", ", until ") + Qt.formatTime(end, "hh:mm")
     }
-
-    // The queue is the main window's: what a mode sang over it gives way.
-    readonly property real fadeBackS: 1.5
-    Component.onCompleted: app.toQueue(fadeBackS)
 
     // The app tells status and queue only ten times a second: what the hand has just done stays
     // until its answer must be in.
@@ -100,60 +94,26 @@ Kirigami.Page {
         }
     }
 
-    title: t("Jetzt", "Now playing")
-    padding: 0
-    globalToolBarStyle: Kirigami.ApplicationHeaderStyle.ToolBar
-    background: Rectangle { color: KanteStyle.backgroundColor }
-    KanteScope { target: page }
-
-    actions: [
-        VolumeAction {
-            app: page.app
-            settings: page.settings
-        }
-    ]
+    /** The top of the page: what plays. */
+    function home() {
+        topDue = true
+        showTop()
+    }
 
     QtObject {
         id: sizes
-        readonly property real cardWidth: KanteStyle.unit(420)
         readonly property real margin: KanteStyle.unit(20)
         readonly property int coverPixels: 600
-        readonly property int albums: 6
-        readonly property int albumColumns: 3
-        // How much of the cover's colour the card takes on; text stays readable on white ones.
-        readonly property real tint: 0.16
         // How far an arrow key goes in the song.
         readonly property real keySeconds: 5
     }
 
     ListModel { id: rows }
 
-    // The card takes on some of the cover's colour.
-    property bool coloured: false
-    function takeColour(cover) {
-        coloured = cover.shown
-        if (cover.shown) {
-            colors.source = cover
-            colors.update()
-        }
-    }
-    Kirigami.ImageColors { id: colors }
-
-    // The card lies still behind the list.
-    KantePolygon {
-        id: card
-        anchors { top: parent.top; bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
-        anchors.margins: KanteStyle.unit(12)
-        width: Math.min(parent.width - KanteStyle.unit(24), sizes.cardWidth)
-        cutTopRight: KanteStyle.chamfer * 2
-        fillColor: page.coloured ? Qt.tint(KanteStyle.cardColor, Qt.alpha(colors.average, sizes.tint)) : KanteStyle.cardColor
-        Behavior on fillColor { ColorAnimation { duration: Kirigami.Units.longDuration } }
-    }
-
     ListView {
         id: list
         objectName: "coming"
-        anchors { fill: card; topMargin: KanteStyle.unit(16); bottomMargin: KanteStyle.unit(8) }
+        anchors.fill: parent
         QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
         clip: true
         model: rows
@@ -185,8 +145,6 @@ Kirigami.Page {
                     art: page.song ? page.song.cover || null : null
                     pixels: sizes.coverPixels
                     cut: KanteStyle.chamfer * 2
-                    onShownChanged: page.takeColour(cover)
-                    onUrlChanged: page.takeColour(cover)
                 }
                 NowLine {
                     visible: page.song !== null
@@ -202,11 +160,27 @@ Kirigami.Page {
                     Layout.alignment: Qt.AlignHCenter
                 }
                 KanteEmptyState {
-                    visible: page.song === null
+                    visible: page.song === null && rows.count === 0
                     Layout.fillWidth: true
                     title: page.t("Nichts aufgelegt", "Nothing on")
-                    text: page.t("Leg unten ein Album auf oder öffne einen Modus im Menü.",
-                                 "Put on an album below, or open a mode from the menu.")
+                    text: page.t("Leg ein Album auf oder öffne einen Modus.",
+                                 "Put on an album, or open a mode.")
+                }
+                // Songs added while nothing was on wait below.
+                KanteButton {
+                    objectName: "begin"
+                    visible: page.song === null && rows.count > 0
+                    Layout.alignment: Qt.AlignHCenter
+                    emphasis: KanteButton.Emphasis.Primary
+                    text: page.t("Abspielen", "Play")
+                    onClicked: page.app.resume()
+                }
+                KanteButton {
+                    objectName: "toAlbums"
+                    visible: page.song === null && rows.count === 0
+                    Layout.alignment: Qt.AlignHCenter
+                    text: page.t("Zu den Alben", "To the albums")
+                    onClicked: page.albumsWanted()
                 }
                 RowLayout {
                     visible: rows.count > 0
@@ -235,9 +209,8 @@ Kirigami.Page {
             }
         }
 
-        // [handle][song: a tap jumps to it][take out]. The buttons stand beside the
-        // KanteListRow: inside it a press on them is a tap on the row as well. The drag
-        // handle needs what it drags as a child of the delegate.
+        // [handle][song: a tap jumps to it][take out]. The drag handle needs what it drags
+        // as a child of the delegate.
         delegate: Item {
             id: slot
             width: list.inner
@@ -278,17 +251,6 @@ Kirigami.Page {
                     QQC2.ToolTip.visible: hovered
                     onClicked: page.app.queueRemove(slot.key)
                 }
-            }
-        }
-
-        footer: Item {
-            width: list.inner
-            height: shelf.implicitHeight + KanteStyle.unit(24)
-
-            Albums {
-                id: shelf
-                y: KanteStyle.unit(12)
-                width: parent.width
             }
         }
     }
@@ -393,110 +355,4 @@ Kirigami.Page {
             onClicked: page.app.skip()
         }
     }
-
-    // A few albums at random, until search and library have their own pages.
-    component Albums: ColumnLayout {
-        id: albums
-        property var found: []
-        spacing: KanteStyle.unit(10)
-
-        function load() { shelfLoad.request = page.app.loadShelf("random", sizes.albums) }
-        Component.onCompleted: load()
-
-        RowLayout {
-            Layout.fillWidth: true
-            KanteSectionLabel {
-                Layout.fillWidth: true
-                text: page.t("Album auflegen", "Put on an album")
-            }
-            KanteToolButton {
-                objectName: "others"
-                display: QQC2.AbstractButton.IconOnly
-                icon.name: "view-refresh"
-                enabled: !shelfLoad.running
-                text: page.t("Andere Alben", "Other albums")
-                QQC2.ToolTip.text: text
-                QQC2.ToolTip.visible: hovered
-                onClicked: albums.load()
-            }
-        }
-        Item {
-            Layout.fillWidth: true
-            Layout.preferredHeight: shelfLoad.implicitHeight
-            // Not its `visible`: inside a hidden item that stays false.
-            visible: shelfLoad.shown !== "ok" && shelfLoad.shown !== "idle"
-            LoadState {
-                id: shelfLoad
-                app: page.app
-                emptyTitle: page.t("Keine Alben", "No albums")
-                emptyText: page.t("Navidrome kennt noch keine.", "Navidrome knows none yet.")
-                onFinished: function (kind, outcome) {
-                    albums.found = outcome === "ok" ? JSON.parse(page.app.shelf) : []
-                }
-            }
-        }
-        GridLayout {
-            Layout.fillWidth: true
-            columns: sizes.albumColumns
-            columnSpacing: KanteStyle.unit(12)
-            rowSpacing: KanteStyle.unit(12)
-            uniformCellWidths: true
-            Repeater {
-                model: albums.found
-                delegate: AlbumButton {
-                    required property var modelData
-                    album: modelData
-                    Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
-                }
-            }
-        }
-    }
-
-    component AlbumButton: QQC2.AbstractButton {
-        id: button
-        property var album: ({})
-        objectName: "album"
-        implicitWidth: KanteStyle.unit(100)
-        text: album.name
-        Accessible.name: album.name + ", " + album.artist
-        QQC2.ToolTip.text: Accessible.name
-        QQC2.ToolTip.visible: hovered
-        onClicked: {
-            var ids = album.songs.map(function (song) { return song.id })
-            page.app.playFrom(JSON.stringify(ids), 0, "next")
-            page.topDue = true
-            page.showTop()
-        }
-        contentItem: ColumnLayout {
-            spacing: KanteStyle.unit(4)
-            Cover {
-                Layout.fillWidth: true
-                Layout.preferredHeight: width
-                app: page.app
-                art: button.album.cover || null
-                opacity: button.hovered || button.down ? KanteStyle.dimOpacity : 1
-            }
-            QQC2.Label {
-                Layout.fillWidth: true
-                text: button.album.name
-                elide: Text.ElideRight
-                color: KanteStyle.textColor
-            }
-            QQC2.Label {
-                Layout.fillWidth: true
-                text: button.album.artist
-                elide: Text.ElideRight
-                font: Kirigami.Theme.smallFont
-                color: KanteStyle.mutedTextColor
-            }
-        }
-        background: Rectangle {
-            color: "transparent"
-            border.width: button.visualFocus ? 2 : 0
-            border.color: KanteStyle.focusColor
-        }
-    }
-
-    TroubleMessage { app: page.app }
 }

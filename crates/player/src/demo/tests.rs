@@ -15,7 +15,7 @@ fn demo() -> Demo {
 }
 
 fn song(demo: &Demo, title: &str) -> Song {
-    let found = demo.search(title, usize::MAX);
+    let found = demo.search(title, usize::MAX).songs;
     found
         .into_iter()
         .find(|song| song.title == title)
@@ -46,13 +46,31 @@ fn the_world_loads() {
 #[test]
 fn search_ignores_case() {
     let demo = demo();
-    let found = demo.search("NEBELHORN", 50);
+    let found = demo.search("NEBELHORN", 50).songs;
     assert!(found.len() >= 2, "{found:?}");
     assert!(found.iter().all(|song| {
         let text = format!("{} {} {}", song.title, song.artist, song.album).to_lowercase();
         text.contains("nebelhorn")
     }));
-    assert_eq!(demo.search("nebelhorn", 1).len(), 1);
+    assert_eq!(demo.search("nebelhorn", 1).songs.len(), 1);
+}
+
+#[test]
+fn search_finds_albums_and_artists_too() {
+    let demo = demo();
+    let found = demo.search("lindqvist", 50);
+    assert!(
+        found
+            .albums
+            .iter()
+            .any(|album| album.id == "harbour-lights")
+    );
+    assert_eq!(found.artists.len(), 1, "{:?}", found.artists);
+
+    let (artist, albums) = demo.artist(&found.artists[0].id).expect("the artist found");
+    assert_eq!(artist.name, "Theo Lindqvist");
+    assert_eq!(artist.album_count as usize, albums.len());
+    assert!(albums.iter().all(|album| album.artist == artist.name));
 }
 
 #[test]

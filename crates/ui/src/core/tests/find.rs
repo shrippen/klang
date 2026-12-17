@@ -1,0 +1,132 @@
+//! Searching, lists of albums and artists, as the everyday player's tabs ask for them.
+
+use super::*;
+
+/// Typing asks at every letter; the answers come in any order.
+#[test]
+fn an_older_answer_does_not_replace_a_newer_search() {
+    let dir = temp_dir("find-overtaken");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let older = core.book.ticket(Kind::Find);
+    let newer = core.book.ticket(Kind::Find);
+    let found = || Loaded::Found(Ok(Hits::default()));
+    let first = core.take(Arrived::Load(newer, found()));
+    let late = core.take(Arrived::Load(older, found()));
+    let failed = core.take(Arrived::Load(
+        older,
+        Loaded::Found(Err("too late to matter".into())),
+    ));
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(
+        first
+            .iter()
+            .any(|u| matches!(u, Update::Browse(Browse::Found(_))))
+    );
+    let replaced = report(older.id, Kind::Find, Outcome::Replaced);
+    for updates in [late, failed] {
+        assert_eq!(updates.len(), 1, "only the report");
+        assert_eq!(reports(&updates), std::slice::from_ref(&replaced));
+    }
+}
+
+/// Several albums loaded at once each come in: a mode may ask for more than one.
+#[test]
+fn other_loads_do_not_overtake_each_other() {
+    let dir = temp_dir("find-others");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let older = core.book.ticket(Kind::Album);
+    core.book.ticket(Kind::Album);
+    let updates = core.take(Arrived::Load(older, Loaded::Shelf(Ok(Vec::new()))));
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(updates.iter().any(|u| matches!(u, Update::Shelf(_))));
+}
+
+#[cfg(feature = "demo")]
+fn json_of(updates: &[Update], pick: fn(&Update) -> Option<&String>) -> Value {
+    let text = updates.iter().find_map(pick).expect("the data came");
+    serde_json::from_str(text).unwrap()
+}
+
+#[cfg(feature = "demo")]
+#[test]
+fn a_song_found_can_be_played_without_asking_again() {
+    let (mut core, dir) = demo_core("find-play");
+    let id = core.load_found("nebelhorn", 5);
+    let updates = poll_reports(&mut core, 1);
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_eq!(reports(&updates), [report(id, Kind::Find, Outcome::Ok)]);
+    let found = json_of(&updates, |u| match u {
+        Update::Browse(Browse::Found(json)) => Some(json),
+        _ => None,
+    });
+    let song = found["songs"][0]["id"].as_str().expect("a song");
+    assert!(core.songs.contains_key(song));
+}
+
+#[cfg(feature = "demo")]
+#[test]
+fn nothing_found_is_empty() {
+    let (mut core, dir) = demo_core("find-nothing");
+    let id = core.load_found("no such thing anywhere", 5);
+    let updates = poll_reports(&mut core, 1);
+    let _ = std::fs::remove_dir_all(dir);
+    assert_eq!(reports(&updates), [report(id, Kind::Find, Outcome::Empty)]);
+}
+
+/// A list grows page by page: the second goes on where the first ended.
+#[cfg(feature = "demo")]
+#[test]
+fn albums_come_in_pages_and_lead_to_their_artist() {
+    const PAGE: usize = 4;
+    let (mut core, dir) = demo_core("find-pages");
+    let mut page = |offset| {
+        core.load_albums("name", PAGE, offset);
+        let updates = poll_reports(&mut core, 1);
+        let albums = json_of(&updates, |u| match u {
+            Update::Browse(Browse::Albums(json)) => Some(json),
+            _ => None,
+        });
+        albums.as_array().unwrap().clone()
+    };
+    let (first, second) = (page(0), page(PAGE));
+    let artist = first[0]["artistId"].as_str().unwrap().to_string();
+    core.load_artist(&artist);
+    let updates = poll_reports(&mut core, 1);
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_eq!((first.len(), second.len()), (PAGE, PAGE));
+    let name = |album: &Value| album["name"].as_str().unwrap().to_lowercase();
+    assert!(name(&first[PAGE - 1]) <= name(&second[0]));
+    let of = json_of(&updates, |u| match u {
+        Update::Browse(Browse::Artist(json)) => Some(json),
+        _ => None,
+    });
+    assert_eq!(of["name"], first[0]["artist"]);
+    let theirs = of["albums"].as_array().unwrap();
+    assert!(theirs.iter().any(|album| album["id"] == first[0]["id"]));
+}
+
+#[cfg(feature = "demo")]
+#[test]
+fn picks_come_with_their_reasons() {
+    let (mut core, dir) = demo_core("find-picks");
+    let id = core.load_picks();
+    let updates = poll_reports(&mut core, 1);
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_eq!(reports(&updates), [report(id, Kind::Picks, Outcome::Ok)]);
+    let picks = json_of(&updates, |u| match u {
+        Update::Browse(Browse::Picks(json)) => Some(json),
+        _ => None,
+    });
+    let reasons: Vec<&str> = picks
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|album| album["reason"].as_str().unwrap())
+        .collect();
+    assert_eq!(reasons, ["often", "longAgo", "barely"]);
+}

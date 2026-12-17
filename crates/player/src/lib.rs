@@ -22,6 +22,7 @@ mod keep;
 mod library;
 mod mixer;
 pub mod offline;
+mod picks;
 mod pool;
 mod runner;
 mod secrets;
@@ -43,9 +44,10 @@ pub use klang_audiomuse::FadeStyle;
 pub use klang_dsp::{Place, Position, Strip};
 pub use klang_engine::{Ending, OutputDevice, devices};
 pub use klang_haptik::{Device, Status as HaptikStatus};
-pub use klang_navidrome::{Album, AlbumOrder, Song};
+pub use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Song};
 pub use library::{Error as LibraryError, Library};
 pub use mixer::Made;
+pub use picks::Reason;
 pub use secrets::KeyStore;
 pub use settings::{
     AskServer, Loudness, Mix, MixMode, Settings, SettingsCell, cache_dir, path as settings_path,

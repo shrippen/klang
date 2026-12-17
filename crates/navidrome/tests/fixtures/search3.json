@@ -1,3 +1,6 @@
-{"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":{"song":[
+{"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":{"artist":[
+{"id":"ar-1","name":"Night Ferry","albumCount":3,"coverArt":"ar-1_0"},
+{"id":"ar-2","name":"Nightjar","coverArt":""}],"album":[
+{"id":"al-4","name":"Night Shift","artist":"Ada Quill","artistId":"ar-7","songCount":9,"duration":2100,"year":2021,"coverArt":"al-4_0"}],"song":[
 {"id":"s-1","title":"Night Drive","album":"Neon","artist":"Ada Quill","albumId":"al-1","duration":245,"suffix":"flac","track":3,"year":2019,"bpm":118},
 {"id":"s-2","title":"Night Walk","album":"Neon","artist":"Ada Quill","albumId":"al-1","duration":200,"suffix":"mp3","bpm":0}]}}}

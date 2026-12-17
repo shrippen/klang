@@ -2,7 +2,9 @@
 
 use klang_player::connect::{Check, Checks, Problem};
 use klang_player::history::{Heard, Missing};
-use klang_player::{Album, Made, Queue, Song, Sound, Status, days_from_civil, today};
+use klang_player::{
+    Album, Artist, Hits, Made, Queue, Reason, Song, Sound, Status, days_from_civil, today,
+};
 use klang_player::{Device, HaptikStatus};
 use serde_json::{Value, json};
 
@@ -16,6 +18,8 @@ pub(crate) fn song(song: &Song) -> Value {
         "year": song.year,
         "genre": song.genre,
         "duration": song.duration_s,
+        "track": song.track,
+        "disc": song.disc,
         "bpm": song.bpm,
         "plays": song.play_count,
         "starred": song.starred,
@@ -36,6 +40,7 @@ pub(crate) fn album(album: &Album, songs: &[Song]) -> Value {
         "id": album.id,
         "name": album.name,
         "artist": album.artist,
+        "artistId": album.artist_id,
         "year": album.year,
         "genre": album.genre,
         "duration": album.duration_s,
@@ -44,6 +49,51 @@ pub(crate) fn album(album: &Album, songs: &[Song]) -> Value {
         "starred": album.starred,
         "cover": album.cover,
         "songs": songs.iter().map(song).collect::<Vec<_>>(),
+    })
+}
+
+/// Albums as a list shows them: without their songs.
+pub(crate) fn albums(albums: &[Album]) -> Value {
+    albums.iter().map(|one| album(one, &[])).collect()
+}
+
+/// Albums as in `albums`, each with its `reason`.
+pub(crate) fn picks(picks: &[(Reason, Album)]) -> Value {
+    let one = |(reason, picked): &(Reason, Album)| {
+        let mut value = album(picked, &[]);
+        value["reason"] = json!(match reason {
+            Reason::Often => "often",
+            Reason::LongAgo => "longAgo",
+            Reason::Barely => "barely",
+        });
+        value
+    };
+    picks.iter().map(one).collect()
+}
+
+/// {id, name, count, cover}; `count` is the number of albums.
+fn artist(artist: &Artist) -> Value {
+    json!({
+        "id": artist.id,
+        "name": artist.name,
+        "count": artist.album_count,
+        "cover": artist.cover,
+    })
+}
+
+/// An artist with their `albums`.
+pub(crate) fn artist_page(of: &Artist, theirs: &[Album]) -> Value {
+    let mut value = artist(of);
+    value["albums"] = albums(theirs);
+    value
+}
+
+/// {songs, albums, artists}, each best first.
+pub(crate) fn hits(found: &Hits) -> Value {
+    json!({
+        "songs": found.songs.iter().map(song).collect::<Vec<_>>(),
+        "albums": albums(&found.albums),
+        "artists": found.artists.iter().map(artist).collect::<Vec<_>>(),
     })
 }
 

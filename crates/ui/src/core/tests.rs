@@ -3,6 +3,8 @@ use super::settings::apply;
 use super::*;
 use klang_player::{Ending, Place, Position};
 
+mod find;
+
 #[test]
 fn a_setting_changed_keeps_the_secrets() {
     let mut settings = Settings::default();

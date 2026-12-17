@@ -117,6 +117,7 @@ fn album(data: &AlbumData, played: &str) -> Album {
         id: data.id.clone(),
         name: data.title.clone(),
         artist: data.artist.clone(),
+        artist_id: data.artist.clone(),
         year: Some(data.year),
         genre: Some(data.genre.clone()),
         song_count: data.tracks.len() as u32,
