@@ -624,3 +624,52 @@ fn the_next_song_on_its_way_before_the_scene_still_comes() {
     assert_eq!(run.order(), "a [b]");
     assert_eq!(run.ids(), [run.id_of("b")]);
 }
+
+/// The chooser may take seconds: until it answers, what comes stays owed.
+#[test]
+fn the_radio_still_comes_after_a_second_scene() {
+    let mut run = Run::new();
+    run.list(&["a"]);
+    run.step(sing_x());
+    let id = run.id_of("a");
+    run.engine(EngineEvent::Ended { id });
+    run.step(Input::ToQueue { fade_s: 1.5 });
+    run.step(sing_x());
+    run.step(Input::ToQueue { fade_s: 1.5 });
+    run.picked("r", Transition::Gapless);
+    assert_eq!(run.ids(), [run.id_of("r")]);
+}
+
+#[test]
+fn nothing_more_to_come_does_not_drop_the_song_tapped() {
+    let mut run = Run::new();
+    run.step(Input::List {
+        songs: vec![song("a"), song("b")],
+        at: 0,
+        how: crate::Start::Cut,
+        pause: crate::Pause::End,
+    });
+    run.local("a");
+    let b = run.key("b");
+    run.step(Input::Jump(b));
+    run.step(sing_x());
+    let id = run.id_of("a");
+    run.engine(EngineEvent::Started { id });
+    let ask = *run.asks.last().unwrap();
+    run.step(Input::NothingMore { ask });
+    run.step(Input::ToQueue { fade_s: 1.5 });
+    run.local("b");
+    assert_eq!(run.ids(), [run.id_of("b")]);
+}
+
+#[test]
+fn skipping_the_last_song_before_a_scene_still_counts() {
+    let mut run = Run::new();
+    run.list(&["a"]);
+    run.step(Input::Skip);
+    run.step(sing_x());
+    run.step(Input::ToQueue { fade_s: 1.5 });
+    run.picked("r", Transition::Gapless);
+    assert_eq!(run.order(), "a [r]");
+    assert_eq!(run.ids(), [run.id_of("r")]);
+}

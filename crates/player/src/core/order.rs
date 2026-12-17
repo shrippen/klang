@@ -132,7 +132,9 @@ impl Core {
             .as_ref()
             .map_or(Want::Nothing, |lead| Want::Single(lead.song.clone()));
         // The queue is at its end: what the chooser finds follows the song that ended.
+        // It may take a while: another scene until then still owes it.
         self.skip = matches!(owed, Owed::Next);
+        self.owed = owed;
         if self.skip || self.lead.is_some() {
             self.ask();
         }
@@ -214,7 +216,9 @@ impl Core {
     /// Nothing follows for now: the wish to go on is over, not a jump still on its way.
     pub(super) fn run_dry(&mut self) {
         self.skip = false;
-        self.owed = Owed::Nothing;
+        if matches!(self.owed, Owed::Next) {
+            self.owed = Owed::Nothing;
+        }
         self.wake &= matches!(self.want, Want::Single(_)) && self.coming();
         if self.done() {
             self.emit(Event::Idle);
@@ -248,6 +252,7 @@ impl Core {
             return self.jump(key);
         }
         self.skip = true;
+        self.owed = Owed::Next;
         if matches!(self.pick, Pick::None | Pick::Empty | Pick::Failed) {
             self.ask();
         }
