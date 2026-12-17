@@ -19,6 +19,8 @@ pub mod qobject {
         #[qml_element]
         /// {song, next: {song, made}, position, length, paused, mixing, layout}; song is null when idle.
         #[qproperty(QString, status)]
+        /// {playing: key|null, entries: [{key, broken, song}]}: the songs played and to come.
+        #[qproperty(QString, queue)]
         /// Loudness of the music now, 0 to about 1, as it reaches the ear.
         #[qproperty(f64, level)]
         #[qproperty(f64, low)]
@@ -158,6 +160,47 @@ pub mod qobject {
         fn seek(self: Pin<&mut KlangApp>, seconds: f64);
     }
 
+    // The queue: entries are named by their `key` in the property `queue`.
+    extern "RustQt" {
+        /// The songs of `ids` (a JSON array) are the new queue, played from the one at index
+        /// `at`, also out of a pause; `after` as in `playList`.
+        #[qinvokable]
+        #[cxx_name = "playFrom"]
+        fn play_from(self: Pin<&mut KlangApp>, ids: &QString, at: i32, after: &QString);
+
+        /// Plays this entry, also out of a pause.
+        #[qinvokable]
+        fn jump(self: Pin<&mut KlangApp>, key: i32);
+
+        /// The next song, also out of a pause.
+        #[qinvokable]
+        fn skip(self: Pin<&mut KlangApp>);
+
+        /// The song before; more than three seconds into a song, its start.
+        #[qinvokable]
+        fn back(self: Pin<&mut KlangApp>);
+
+        /// Adds the songs of `ids` (a JSON array): `spot` "next" or "end".
+        #[qinvokable]
+        #[cxx_name = "queueAdd"]
+        fn queue_add(self: Pin<&mut KlangApp>, ids: &QString, spot: &QString);
+
+        /// Puts an entry in front of the entry `before`; below 0: at the end.
+        #[qinvokable]
+        #[cxx_name = "queueMove"]
+        fn queue_move(self: Pin<&mut KlangApp>, key: i32, before: i32);
+
+        /// Takes an entry out; the one playing stays.
+        #[qinvokable]
+        #[cxx_name = "queueRemove"]
+        fn queue_remove(self: Pin<&mut KlangApp>, key: i32);
+
+        /// Takes out everything still to come.
+        #[qinvokable]
+        #[cxx_name = "queueClear"]
+        fn queue_clear(self: Pin<&mut KlangApp>);
+    }
+
     // Finding songs in the catalog by sound.
     extern "RustQt" {
         /// The catalog song nearest to a point, not in `skip` (JSON array of ids); "" if none.
@@ -203,11 +246,16 @@ use std::pin::Pin;
 
 use cxx_qt::CxxQtType;
 use cxx_qt_lib::QString;
+use klang_player::Edit;
 
 use crate::core::{After, Core, Update};
 
+/// The queue before the player is open.
+const NO_QUEUE: &str = r#"{"playing":null,"entries":[]}"#;
+
 pub struct KlangAppRust {
     status: QString,
+    queue: QString,
     level: f64,
     low: f64,
     mid: f64,
@@ -232,6 +280,7 @@ impl Default for KlangAppRust {
         let core = Core::new();
         Self {
             status: QString::from("{}"),
+            queue: QString::from(NO_QUEUE),
             level: 0.0,
             low: 0.0,
             mid: 0.0,
@@ -292,6 +341,7 @@ impl qobject::KlangApp {
     fn apply(mut self: Pin<&mut Self>, update: Update) {
         match update {
             Update::Status(json) => self.as_mut().set_status(QString::from(&json)),
+            Update::Queue(json) => self.as_mut().set_queue(QString::from(&json)),
             Update::Levels {
                 level,
                 low,
@@ -364,6 +414,45 @@ impl qobject::KlangApp {
     fn queue_list(self: Pin<&mut Self>, ids: &QString) {
         let ids: Vec<String> = serde_json::from_str(&s(ids)).unwrap_or_default();
         self.core().queue_list(&ids);
+    }
+
+    fn play_from(self: Pin<&mut Self>, ids: &QString, at: i32, after: &QString) {
+        let ids: Vec<String> = serde_json::from_str(&s(ids)).unwrap_or_default();
+        let after = After::parse(&s(after));
+        self.core().play_from(&ids, at.max(0) as usize, after);
+    }
+
+    fn jump(self: Pin<&mut Self>, key: i32) {
+        self.core().with_player(|player| player.jump(key as u32));
+    }
+
+    fn skip(self: Pin<&mut Self>) {
+        self.core().with_player(|player| player.skip());
+    }
+
+    fn back(self: Pin<&mut Self>) {
+        self.core().with_player(|player| player.back());
+    }
+
+    fn queue_add(self: Pin<&mut Self>, ids: &QString, spot: &QString) {
+        let ids: Vec<String> = serde_json::from_str(&s(ids)).unwrap_or_default();
+        self.core().queue_add(&ids, &s(spot));
+    }
+
+    fn queue_move(self: Pin<&mut Self>, key: i32, before: i32) {
+        let before = u32::try_from(before).ok();
+        self.core().edit(Edit::Move {
+            key: key as u32,
+            before,
+        });
+    }
+
+    fn queue_remove(self: Pin<&mut Self>, key: i32) {
+        self.core().edit(Edit::Remove { key: key as u32 });
+    }
+
+    fn queue_clear(self: Pin<&mut Self>) {
+        self.core().edit(Edit::Clear);
     }
 
     fn fade_to(self: Pin<&mut Self>, id: &QString, fade: f64) {

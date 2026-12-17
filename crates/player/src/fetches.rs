@@ -50,6 +50,13 @@ impl Fetches {
         self.running.insert(id.to_string())
     }
 
+    /// The person asks for the song by name: a broken one gets another chance.
+    pub(crate) fn forgive(&mut self, id: &str) {
+        if self.broken.remove(id) {
+            self.retried.remove(id);
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn arrived(&mut self, id: String, path: PathBuf) {
         self.arrived_at(id, path, Instant::now());

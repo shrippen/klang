@@ -432,7 +432,7 @@ fn a_list_over_the_voices_takes_over_when_its_song_is_there() {
         fade_s: 1.0,
     });
     run.local("a");
-    run.step(Input::Choose);
+    run.step(Input::Choose(Vec::new()));
 
     // A voice arriving late does not join any more.
     run.local("b");
@@ -572,7 +572,7 @@ fn a_song_cut_away_is_logged_and_kept_in_the_history() {
             .any(|e| matches!(e, Effect::Scrobble(song, Scrobble::Played) if song.id == "a"))
     );
 
-    let effects = run.step(Input::Choose);
+    let effects = run.step(Input::Choose(Vec::new()));
     let history = effects.iter().find_map(|effect| match effect {
         Effect::Ask { history, .. } => Some(history.clone()),
         _ => None,
@@ -588,7 +588,7 @@ fn voices_singing_on_after_the_list_ran_dry_are_not_idle() {
         fade_s: 1.0,
     });
     run.local("a");
-    run.step(Input::Choose);
+    run.step(Input::Choose(Vec::new()));
     let ask = *run.asks.last().unwrap();
     let effects = run.step(Input::NothingMore { ask });
     assert!(emitted(&effects).is_empty(), "{effects:?}");
@@ -662,6 +662,7 @@ fn the_outgoing_song_failing_mid_mix_keeps_the_incoming_one() {
 }
 
 mod failures;
+mod queue;
 mod scene;
 
 fn gain_of(run: &Run, track: &str) -> f32 {

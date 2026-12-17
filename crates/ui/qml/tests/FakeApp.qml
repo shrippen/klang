@@ -14,6 +14,7 @@ QtObject {
     property string trouble: ""
     property string connection: "{}"
     property string status: "{}"
+    property string queue: '{"playing":null,"entries":[]}'
     property string settings: "{}"
     property string shelf: "[]"
     property string catalog: "[]"
@@ -97,6 +98,14 @@ QtObject {
 
     function playList(ids, fade, after) { record("playList", [ids]) }
     function queueList(ids) { record("queueList", [ids]) }
+    function playFrom(ids, at, after) { record("playFrom", [ids, at, after]) }
+    function jump(key) { record("jump", [key]) }
+    function skip() { record("skip", []) }
+    function back() { record("back", []) }
+    function queueAdd(ids, spot) { record("queueAdd", [ids, spot]) }
+    function queueMove(key, before) { record("queueMove", [key, before]) }
+    function queueRemove(key) { record("queueRemove", [key]) }
+    function queueClear() { record("queueClear", []) }
     function play(id) { record("play", [id]) }
     function scene(parts, fade) { record("scene", [parts, fade]) }
     function fadeTo(id, fade) { record("fadeTo", [id, fade]) }

@@ -42,11 +42,13 @@ impl Core {
             if let Some(old) = self.lead.take() {
                 self.history.push(old.song);
             }
+            self.advance(&next);
             self.want = Want::Single(next.song.clone());
             self.lead = Some(Lead {
                 id: next.id,
                 song: next.song,
                 path: next.path,
+                key: self.queue.playing(),
                 sounding: false,
             });
         }
@@ -61,7 +63,7 @@ impl Core {
         match self.pick {
             // Kept while the song was fetched again: it follows as before.
             Pick::Ready(_) => self.queue_next(),
-            Pick::Asking(_) | Pick::Empty => {}
+            Pick::Asking(_) | Pick::Empty | Pick::Failed => {}
             Pick::None => self.ask(),
         }
     }
@@ -121,6 +123,9 @@ impl Core {
         // lead already over that is the next lead.
         if matches!(&self.pick, Pick::Ready(next) if next.id == id) {
             self.pick = Pick::None;
+            if let Some(key) = self.follows.take() {
+                self.queue_mut().mark(key, true);
+            }
             self.emit(Event::Failed { song, why });
             let over = self
                 .lead
@@ -141,6 +146,9 @@ impl Core {
             Unplayable::Again => self.effects.push(Effect::Refetch(song)),
             Unplayable::Pending => {}
             Unplayable::Broken => {
+                if lead {
+                    self.spoil(&song);
+                }
                 self.emit(Event::Failed { song, why });
                 if lead {
                     self.move_on();

@@ -2,7 +2,7 @@
 
 use klang_player::connect::{Check, Checks, Problem};
 use klang_player::history::{Heard, Missing};
-use klang_player::{Album, Made, Song, Sound, Status, days_from_civil, today};
+use klang_player::{Album, Made, Queue, Song, Sound, Status, days_from_civil, today};
 use klang_player::{Device, HaptikStatus};
 use serde_json::{Value, json};
 
@@ -112,6 +112,16 @@ pub(crate) fn status(status: &Status) -> Value {
         "haptik": status.haptik.as_ref().map(haptik),
         "voices": status.voices.iter().map(|(id, level, heard)| json!({"id": id, "level": level, "heard": heard})).collect::<Vec<_>>(),
     })
+}
+
+/// {playing: key or null, entries: [{key, broken, song}]}, in playing order.
+pub(crate) fn queue(queue: &Queue) -> Value {
+    let entries: Vec<Value> = queue
+        .entries()
+        .iter()
+        .map(|entry| json!({"key": entry.key, "broken": entry.broken, "song": song(&entry.song)}))
+        .collect();
+    json!({"playing": queue.playing(), "entries": entries})
 }
 
 fn haptik(status: &HaptikStatus) -> Value {

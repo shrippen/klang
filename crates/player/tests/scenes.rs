@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use klang_player::{
-    Ending, Event, Library, List, Part, Place, Player, Settings, SettingsCell, Song, Start, Status,
-    Strip,
+    Edit, Ending, Event, Library, Part, Pause, Place, Player, Settings, SettingsCell, Silence,
+    Song, Spot, Start, Status, Strip,
 };
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
@@ -67,6 +67,13 @@ impl Stage {
 
     fn songs(&self, n: usize) -> Vec<Song> {
         self.player.library().random(n).unwrap()
+    }
+
+    /// The two songs as a list, nothing after them.
+    fn plays(&self, songs: [&Song; 2]) {
+        let songs = songs.into_iter().cloned().collect();
+        self.player
+            .play_list(songs, 0, Box::new(Silence), Start::Cut, Pause::Keep);
     }
 
     /// Puts a file that will not play where the song's download would be, as if the cache
@@ -156,7 +163,7 @@ fn a_stale_choir_does_not_return_after_a_list_takes_over() {
     assert!(stage.until(sings(&a.id)), "the choir never sang");
 
     stage.spoil(c);
-    stage.player.choose(List::new(vec![c.clone()]));
+    stage.player.follow(vec![c.clone()], Box::new(Silence));
     // Its position moves: the spoiled file is announced for a moment before it fails.
     let c_alone = |status: &Status| {
         playing(&c.id)(status)
@@ -182,10 +189,7 @@ fn a_list_without_a_follow_up_ends_in_silence() {
     let songs = stage.songs(2);
     let (first, last) = (&songs[0], &songs[1]);
 
-    let list = List::new(vec![last.clone()]);
-    stage
-        .player
-        .start(first.clone(), Some(Box::new(list)), Start::Cut);
+    stage.plays([first, last]);
     stage.player.skip();
     let known = |status: &Status| playing(&last.id)(status) && status.length_s.is_some();
     assert!(stage.until(known), "the list never reached its last song");
@@ -202,6 +206,46 @@ fn a_list_without_a_follow_up_ends_in_silence() {
         .count();
     assert_eq!(strangers, 0, "a song of its own followed the list");
     assert!(stage.events.contains(&Event::Idle), "no idle event");
+}
+
+/// The queue by hand: a jump out of a pause plays its song, back returns, and a song
+/// added next is the one that follows.
+#[test]
+fn the_queue_is_played_by_hand() {
+    let mut stage = Stage::new("queue");
+    let songs = stage.songs(4);
+    let (a, b, c, x) = (&songs[0], &songs[1], &songs[2], &songs[3]);
+    stage.player.play_list(
+        vec![a.clone(), b.clone(), c.clone()],
+        0,
+        Box::new(Silence),
+        Start::Cut,
+        Pause::Keep,
+    );
+    assert!(stage.until(playing(&a.id)), "the list never began");
+
+    stage.player.pause();
+    assert!(stage.until(|status| status.paused), "no pause");
+    let key = stage.player.status().queue.entries()[2].key;
+    stage.player.jump(key);
+    let heard = |id: &str, status: &Status| {
+        playing(id)(status) && !status.paused && status.position_s > 0.0
+    };
+    assert!(stage.until(|status| heard(&c.id, status)), "still paused");
+
+    stage.player.back();
+    assert!(stage.until(|status| heard(&b.id, status)), "no way back");
+
+    stage.player.edit(Edit::Add {
+        songs: vec![x.clone()],
+        spot: Spot::Next,
+    });
+    let follows = |status: &Status| {
+        let next = status.next.as_ref();
+        next.is_some_and(|(song, _)| song.id == x.id)
+    };
+    assert!(stage.until(follows), "the added song does not follow");
+    assert!(stage.failed().is_empty(), "reported: {:?}", stage.failed());
 }
 
 /// Puls tapping between two tempos: X, Y, X while X is still on its way. X plays.
@@ -227,10 +271,7 @@ fn a_started_song_with_a_spoiled_file_plays() {
     let (song, after) = (&songs[0], &songs[1]);
 
     stage.spoil(song);
-    let follow = List::new(vec![after.clone()]);
-    stage
-        .player
-        .start(song.clone(), Some(Box::new(follow)), Start::Cut);
+    stage.plays([song, after]);
     // Heard for a second: the fresh file plays (the spoiled one fails at once).
     let heard = |status: &Status| playing(&song.id)(status) && status.position_s > 1.0;
     assert!(stage.until(heard), "the song was skipped");
@@ -258,10 +299,7 @@ fn a_lost_song_is_reported_and_the_next_one_follows() {
     };
 
     stage.spoil(&lost);
-    let follow = List::new(vec![after.clone()]);
-    stage
-        .player
-        .start(lost.clone(), Some(Box::new(follow)), Start::Cut);
+    stage.plays([&lost, after]);
     assert!(stage.until(playing(&after.id)), "silence after a lost song");
     assert_eq!(stage.failed(), vec![lost.title.as_str()]);
 }

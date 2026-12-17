@@ -16,6 +16,8 @@ use crate::pool::Pool;
 /// Finding the next song and its transition, off the player's thread.
 pub(super) struct NextJob {
     pub(super) ask: u64,
+    /// The queue's next song; without it the chooser picks.
+    pub(super) queued: Option<Song>,
     pub(super) library: Library,
     pub(super) mixer: Arc<Mixer>,
     pub(super) chooser: Arc<Mutex<Box<dyn Chooser>>>,
@@ -83,6 +85,9 @@ impl NextJob {
     }
 
     fn choose(&self) -> Option<Song> {
+        if let Some(song) = &self.queued {
+            return Some(song.clone());
+        }
         let mut chooser = self.chooser.lock().ok()?;
         let current = self.current.as_ref().map(|(song, _)| song);
         let context = Context {
