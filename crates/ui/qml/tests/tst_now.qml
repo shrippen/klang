@@ -229,6 +229,19 @@ Item {
             verify(!message.visible)
         }
 
+        function test_a_closed_message_comes_back_with_the_same_words() {
+            var t = open({ trouble: "one" })
+            var message = find(t.page, "trouble")
+            // A page hidden and shown again keeps it: nobody closed it.
+            t.page.visible = false
+            t.page.visible = true
+            compare(t.app.trouble, "one")
+            verify(message.visible)
+            message.visible = false
+            t.app.trouble = "one"
+            verify(message.visible)
+        }
+
         // Back from a mode: the player ends its scene, whether its voices sing or still load.
         function test_opening_goes_back_to_the_queue() {
             var t = open({ status: JSON.stringify({ song: null }) })

@@ -33,6 +33,7 @@ mod parts;
 mod queue;
 
 use next::{settle, waiting};
+use parts::Owed;
 pub(crate) use queue::Kept;
 pub use queue::{Edit, Entry, Queue, Spot};
 
@@ -227,6 +228,7 @@ pub(crate) struct Core {
     resume: bool,
     /// Go to what follows as soon as it is there.
     skip: bool,
+    owed: Owed,
     scene: Vec<Source>,
     glide_s: f32,
     /// The scene changed since it was last sent.
@@ -269,6 +271,7 @@ impl Core {
             wake: false,
             resume: false,
             skip: false,
+            owed: Owed::Nothing,
             scene: Vec::new(),
             glide_s: 0.0,
             dirty: false,
@@ -345,6 +348,7 @@ impl Core {
     // ── the person ───────────────────────────────────────────────────────────────────
 
     fn start(&mut self, song: Song, how: Start) {
+        self.owed = Owed::Nothing;
         self.leave_scene();
         self.want = Want::Single(song.clone());
         self.how = how;
@@ -353,22 +357,11 @@ impl Core {
         self.place_or_fetch(song);
     }
 
-    fn sing(&mut self, parts: Vec<Part>, fade_s: f32) {
-        self.drop_next();
-        self.skip = false;
-        self.wake = false;
-        let parts = self.still_to_play(parts);
-        for part in &parts {
-            self.fetch(&part.song);
-        }
-        self.want = Want::Scene { parts, fade_s };
-        self.parts_scene();
-    }
-
     /// What follows is new: `songs`, then the chooser's. Over the voices or nothing, the
     /// first one becomes the lead as soon as it is there.
     fn choose(&mut self, songs: Vec<Song>) {
         self.queue_mut().follow(songs);
+        self.owed = Owed::Nothing;
         self.drop_next();
         let over = self.lead.is_none() && !self.coming();
         self.skip = over || !matches!(self.want, Want::Single(_));
@@ -384,6 +377,7 @@ impl Core {
         self.park();
         self.log_cut();
         self.leave_scene();
+        self.owed = Owed::Nothing;
         self.want = Want::Nothing;
         self.lead = None;
         self.pick = Pick::None;
@@ -528,25 +522,6 @@ impl Core {
         self.set_scene(sources, 0.0);
     }
 
-    /// The song failed or ran out without a successor in place: what follows comes now.
-    fn move_on(&mut self) {
-        self.lead = None;
-        // What the person asked for is on its way: it comes, not the chooser's.
-        if self.coming() {
-            return;
-        }
-        match self.pick {
-            Pick::Ready(_) => self.take_next(),
-            Pick::Asking(_) => self.skip = true,
-            Pick::Empty => {}
-            Pick::None | Pick::Failed => {
-                self.failed_picks = 0;
-                self.skip = true;
-                self.ask();
-            }
-        }
-    }
-
     // ── what follows ─────────────────────────────────────────────────────────────────
 
     fn ask(&mut self) {
@@ -647,6 +622,11 @@ impl Core {
         source.start_s = start_s;
 
         self.scene.retain(|source| source.id != next_id);
+        let mut lead = self.scene.iter_mut().find(|source| source.id == lead_id);
+        // The way out of a transition planned before.
+        if let Some(lead) = &mut lead {
+            lead.ramps.retain(|ramp| ramp.side == Side::Incoming);
+        }
         if let Some(plan) = plan {
             let ramp = |side| Ramp {
                 plan: plan.clone(),
@@ -654,8 +634,7 @@ impl Core {
                 clock: next_id.clone(),
             };
             source.ramps.push(ramp(Side::Incoming));
-            if let Some(lead) = self.scene.iter_mut().find(|source| source.id == lead_id) {
-                lead.ramps.retain(|ramp| ramp.side == Side::Incoming);
+            if let Some(lead) = lead {
                 lead.ramps.push(ramp(Side::Outgoing));
             }
         }

@@ -3,10 +3,43 @@
 
 use klang_engine::Ending;
 
-use super::{Core, Want};
+use super::{Core, Pause, Want};
 use crate::{Event, Part};
 
+/// What a mode's scene kept from playing: it comes once the scene is over.
+pub(super) enum Owed {
+    Nothing,
+    /// The queue's entry with this key was asked for and on its way; what that was worth
+    /// against a pause.
+    Asked(u32, Pause),
+    /// The song before ended: what follows it. Already so before the scene came.
+    Next,
+}
+
 impl Core {
+    /// The parts are wanted from now on; those not local yet join as they come.
+    pub(super) fn sing(&mut self, parts: Vec<Part>, fade_s: f32) {
+        if let (Want::Single(song), Some(key)) = (&self.want, self.queue.playing())
+            && self.coming()
+            && !self.leads(&song.id)
+        {
+            let pause = match self.wake {
+                true => Pause::End,
+                false => Pause::Keep,
+            };
+            self.owed = Owed::Asked(key, pause);
+        }
+        self.drop_next();
+        self.skip = false;
+        self.wake = false;
+        let parts = self.still_to_play(parts);
+        for part in &parts {
+            self.fetch(&part.song);
+        }
+        self.want = Want::Scene { parts, fade_s };
+        self.parts_scene();
+    }
+
     /// The parts whose files are local. A part already sounding as a source keeps it,
     /// so nothing restarts, and moves or changes there. None local yet: what sounds stays.
     /// None wanted any more (all over, or an empty list): the parts glide out.
@@ -70,6 +103,14 @@ impl Core {
         self.parts.clear();
         self.loudest = None;
         self.set_scene(Vec::new(), fade_s);
+    }
+
+    /// The person paused: what was asked for before that waits in the pause.
+    pub(super) fn paused(&mut self) {
+        self.wake = false;
+        if let Owed::Asked(_, pause) = &mut self.owed {
+            *pause = Pause::Keep;
+        }
     }
 
     /// The scene is no longer wanted: a scene sent later starts afresh.
