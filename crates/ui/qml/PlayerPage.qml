@@ -78,7 +78,9 @@ Kirigami.Page {
         tab = index
         if (index === PlayerPage.Tab.Search) {
             field.clear()
-            search.item.home()
+        }
+        if (index !== PlayerPage.Tab.Modes) {
+            [search, albums][stack.currentIndex].item.home()
         }
     }
 
@@ -199,10 +201,14 @@ Kirigami.Page {
                 }
             }
             onTextChanged: page.look(text.trim())
-            onAccepted: page.searching().accepted()
+            onAccepted: {
+                page.searching().home()
+                search.item.accepted()
+            }
             Keys.onEscapePressed: clear()
         }
         KanteTabBar {
+            id: sideBar
             objectName: "sideBar"
             visible: page.wide
             Layout.alignment: Qt.AlignHCenter
@@ -213,13 +219,18 @@ Kirigami.Page {
             model: [Lang.t("Start", "Start"), page.names[PlayerPage.Tab.Albums], page.names[PlayerPage.Tab.Modes]]
             icons: page.icons.slice(PlayerPage.Tab.Search)
             onActivated: function (index) { page.openSide(index + PlayerPage.Tab.Search) }
-            // While hits are shown no section is open: "Start" leads back from them.
+            // Over hits or an album's page no section is chosen, so a tap on it leads back.
+            readonly property bool away: {
+                var open = [search.item, albums.item][stack.currentIndex]
+                return !!open && (open.depth > 1 || (stack.currentIndex === 0 && field.text.trim() !== ""))
+            }
             Binding on currentIndex {
-                value: page.sideTab === PlayerPage.Tab.Search && field.text.trim() !== "" ? -1 : page.sideTab - PlayerPage.Tab.Search
+                value: sideBar.away ? -1 : stack.currentIndex
                 restoreMode: Binding.RestoreNone
             }
         }
         StackLayout {
+            id: stack
             Layout.fillWidth: true
             Layout.fillHeight: true
             currentIndex: page.sideTab - PlayerPage.Tab.Search
@@ -235,6 +246,7 @@ Kirigami.Page {
                 }
             }
             LateTab {
+                id: albums
                 sourceComponent: AlbumsTab {
                     app: page.app
                     onTop: page.isCurrentPage

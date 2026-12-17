@@ -51,7 +51,19 @@ Flickable {
         }
     }
 
-    // What was heard lately changes with every album played.
+    // What was heard lately changes with what plays. The server counts a song when the next one
+    // begins: asked a little later, it has.
+    readonly property int settleMs: 2000
+    readonly property string playing: {
+        var song = app ? JSON.parse(app.status).song : null
+        return song ? song.id : ""
+    }
+    onPlayingChanged: settle.restart()
+    Timer {
+        id: settle
+        interval: start.settleMs
+        onTriggered: start.refresh()
+    }
     function refresh() {
         if (visible && !recent.running) {
             recent.request = app.loadLately(sizes.strip)

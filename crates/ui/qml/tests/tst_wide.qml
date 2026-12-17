@@ -137,6 +137,41 @@ Item {
             verify(find(t, "start").visible)
         }
 
+        // The start stays in sight while music plays: what was heard lately follows it.
+        function test_the_start_follows_what_is_played() {
+            var t = open()
+            lately(t, 3)
+            compare(t.app.count("lately"), 1)
+            t.app.status = JSON.stringify({ song: { id: "s", title: "S", artist: "Ada" }, position: 1 })
+            tryVerify(function () { return t.app.count("lately") === 2 })
+            t.app.end("lately", "ok")
+            t.app.status = JSON.stringify({ song: { id: "s", title: "S", artist: "Ada" }, position: 2 })
+            wait(find(t, "start").settleMs * 1.5)
+            compare(t.app.count("lately"), 2, "the same song")
+        }
+
+        // An album opened hides the hits or the start: Return and the section lead back.
+        function test_return_and_the_section_lead_back_from_an_album() {
+            var t = open()
+            lately(t, 3)
+            var pages = find(t, "pages")
+            mouseClick(findChild(find(t, "heard"), "pick"))
+            tryCompare(pages, "busy", false)
+            compare(pages.depth, 2)
+            mouseClick(find(t, "sideBar").tabAt(0))
+            compare(pages.depth, 1)
+            compare(find(t, "sideBar").currentIndex, 0)
+
+            find(t, "words").text = "neon"
+            tryCompare(pages, "busy", false)
+            pages.push(Qt.createComponent(Qt.resolvedUrl("../AlbumView.qml")), { app: t.app, albumId: "x" })
+            tryCompare(pages, "busy", false)
+            compare(pages.depth, 2)
+            find(t, "words").forceActiveFocus()
+            keyClick(Qt.Key_Return)
+            compare(pages.depth, 1)
+        }
+
         function test_the_modes_stand_in_columns() {
             var t = open()
             find(t, "sideBar").select(2)
