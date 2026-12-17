@@ -197,19 +197,37 @@ impl Core {
         }
     }
 
-    pub(super) fn listen(&mut self, id: &str, song: Song) {
-        let furthest = self.heard.remove(id).unwrap_or(0.0);
-        let begun = self.begun.remove(id).unwrap_or(0.0);
-        let heard = (furthest - begun).max(0.0);
-        let length = f64::from(song.duration_s);
+    /// How far this source was heard, and how much of that since it began.
+    fn heard(&self, id: &str) -> (f64, f64) {
+        let furthest = self.heard.get(id).copied().unwrap_or(0.0);
+        let begun = self.begun.get(id).copied().unwrap_or(0.0);
+        (furthest, (furthest - begun).max(0.0))
+    }
+
+    /// Cut off now, this source counts as played.
+    pub(super) fn counts(&self, id: &str, song: &Song) -> bool {
+        let (furthest, heard) = self.heard(id);
         // Once counted, only the part heard now counts; else how far it was heard, part of it
         // perhaps in the run before.
-        let reached = match self.recounted.remove(id) {
+        let reached = match self.recounted.contains(id) {
             true => heard,
             false => furthest,
         };
-        if reached >= (length * PLAYED_SHARE).min(PLAYED_MAX_S) {
-            self.counted = self.queue.waits().and(self.queue.playing());
+        reached >= (f64::from(song.duration_s) * PLAYED_SHARE).min(PLAYED_MAX_S)
+    }
+
+    pub(super) fn listen(&mut self, id: &str, song: Song) {
+        let (_, heard) = self.heard(id);
+        let counts = self.counts(id, &song);
+        self.heard.remove(id);
+        self.begun.remove(id);
+        self.recounted.remove(id);
+        if counts {
+            self.aside.count(id);
+            // Only the song the queue waits at: another may end while that one is fetched.
+            let waiting = self.queue.waits().and(self.queue.playing());
+            let own = |key: &u32| self.queue.song(*key).is_some_and(|at| at.id == song.id);
+            self.counted = waiting.filter(own);
             self.effects
                 .push(Effect::Scrobble(song.clone(), Scrobble::Played));
         }

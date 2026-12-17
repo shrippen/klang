@@ -55,7 +55,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 | `level`, `low`, `mid`, `high` | Loudness 0..~1 as it reaches the ear (device latency compensated). |
 | `beats` | +1 on every beat heard. |
 | `spectrum` (JSON) | 32 values 0..1, 30 Hz–16 kHz. |
-| `begun` (JSON) | Up to five queues put on with `playFrom` (or taken up) and left before their end for another queue, newest first: `[{id, kind, count, named, song, position}]`. `kind`: `album` (`named`: a song of it), `radio` (`named`: the song it began after), `songs` (`count`). `song` is the one it waits at, `position` its second. Not there: what was left within 30 s of its first song, and an older place of the same songs. |
+| `begun` (JSON) | Up to five queues put on with `playFrom` (or taken up) and left before their end for another queue, or whose rest a mode replaced (`queueList`), newest first: `[{id, kind, count, named, song, position}]`. `kind`: `album` (`named`: a song of it), `radio` (`named`: the song it began after), `songs` (`count`). `song` is the one it waits at, `position` its second. Not there: what was left within 30 s of its first song, and an older place of the same songs. |
 | `trouble` | Last problem in words for the person, also a Navidrome that does not answer or is not set up (every mode shows it). Cleared by `start()`, by a `setSetting` that worked and when the person closes the message, not when music plays again. |
 | `ready`, `muse`, `connection` | Player open and Navidrome answered; AudioMuse there (only when `ready`); per-server state. |
 

@@ -8,6 +8,7 @@
 //! position-s: 63.2
 //! alike: [2, 3]       # joined because they sound alike
 //! by: person
+//! first: 0            # put on at this song
 //! songs: [{ id: …, title: …, … }, …]
 //! ```
 //!

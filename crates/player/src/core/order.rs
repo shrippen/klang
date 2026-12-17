@@ -154,7 +154,10 @@ impl Core {
     }
 
     pub(crate) fn kept(&self) -> Kept {
-        self.queue.kept(self.position_s())
+        Kept {
+            ended: !self.unfinished(),
+            ..self.queue.kept(self.position_s())
+        }
     }
 
     /// The second to keep: where the queue waits, or its song is.

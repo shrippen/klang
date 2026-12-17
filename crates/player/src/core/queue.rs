@@ -58,6 +58,12 @@ pub(crate) struct Kept {
     /// Indices of the songs that joined because they sound alike.
     pub(crate) alike: Vec<usize>,
     pub(crate) by: By,
+    /// Index of the song it was put on at.
+    pub(crate) first: Option<usize>,
+    /// It was played to its end: nothing waits.
+    pub(crate) ended: bool,
+    /// Laid aside: the song it waits at was counted as played.
+    pub(crate) counted: bool,
     pub(crate) songs: Vec<Song>,
 }
 
@@ -133,6 +139,9 @@ impl Queue {
                 .filter(|index| self.entries[*index].alike)
                 .collect(),
             by: self.by,
+            first: self.first.and_then(|key| self.index(key)),
+            ended: false,
+            counted: false,
             songs: self
                 .entries
                 .iter()
@@ -151,7 +160,11 @@ impl Queue {
             }
         }
         self.by = kept.by;
-        self.wait(kept.position_s);
+        let first = kept.first.and_then(|first| self.entries.get(first));
+        self.first = first.map(|entry| entry.key);
+        if !kept.ended {
+            self.wait(kept.position_s);
+        }
     }
 
     /// The next entry that is not broken.
@@ -193,8 +206,9 @@ impl Queue {
         self.by == By::Person && self.at.is_some() && (further || position_s >= least_s)
     }
 
-    /// `songs` in place of everything still to come.
+    /// A mode puts `songs` in place of everything still to come: the queue is the mode's.
     pub(super) fn follow(&mut self, songs: Vec<Song>) {
+        self.by = By::Mode;
         self.entries.truncate(self.coming());
         self.insert(self.entries.len(), songs);
     }

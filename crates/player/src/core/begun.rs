@@ -24,6 +24,8 @@ const LOOKED_INTO_S: f64 = 30.0;
 pub struct Begun {
     pub id: u32,
     kept: Kept,
+    /// The source its song still sounds under, until that is cut off.
+    source: Option<String>,
 }
 
 /// What a queue laid aside is, for its name.
@@ -77,12 +79,20 @@ pub(super) struct Aside {
 
 impl Aside {
     /// `kept` goes to the front, in place of the same songs laid aside before.
-    fn lay(&mut self, kept: Kept) {
+    fn lay(&mut self, kept: Kept, source: Option<String>) {
         self.drop_same(&kept);
         self.last_id += 1;
         let id = self.last_id;
         let list = Arc::make_mut(&mut self.list);
-        list.insert(0, Begun { id, kept });
+        list.insert(0, Begun { id, kept, source });
+    }
+
+    /// This source counted as played: the queue whose song it is need not count it again.
+    pub(super) fn count(&mut self, source: &str) {
+        let of = |begun: &Begun| begun.source.as_deref() == Some(source);
+        if let Some(index) = self.list.iter().position(of) {
+            Arc::make_mut(&mut self.list)[index].kept.counted = true;
+        }
     }
 
     /// Only once a command is done: putting the same songs on again lays aside and drops.
@@ -99,9 +109,9 @@ impl Aside {
         }
     }
 
-    fn take(&mut self, id: u32) -> Option<Kept> {
+    fn take(&mut self, id: u32) -> Option<Begun> {
         let index = self.list.iter().position(|begun| begun.id == id)?;
-        Some(Arc::make_mut(&mut self.list).remove(index).kept)
+        Some(Arc::make_mut(&mut self.list).remove(index))
     }
 }
 
@@ -124,8 +134,10 @@ impl Core {
 
     /// Those of the last run, newest first.
     fn lay_all(&mut self, kept: Vec<Kept>) {
-        for one in kept.into_iter().rev() {
-            self.aside.lay(one);
+        // A file changed by hand may name no song to wait at.
+        let whole = |one: &Kept| one.at.is_some_and(|at| at < one.songs.len());
+        for one in kept.into_iter().rev().filter(whole) {
+            self.aside.lay(one, None);
         }
     }
 
@@ -140,16 +152,24 @@ impl Core {
         self.aside.drop_same(&kept);
     }
 
-    /// Before another queue takes the place of this one.
+    /// Before other songs take the place of these.
     pub(super) fn lay_aside(&mut self) {
-        let kept = self.kept();
-        if self.unfinished() && self.queue.worth_keeping(kept.position_s, LOOKED_INTO_S) {
-            self.aside.lay(kept);
+        let mut kept = self.kept();
+        if kept.ended || !self.queue.worth_keeping(kept.position_s, LOOKED_INTO_S) {
+            return;
         }
+        let playing = self.queue.playing();
+        let lead = self.lead.as_ref().filter(|lead| lead.key == playing);
+        let source = lead.map(|lead| lead.id.clone());
+        kept.counted = match &source {
+            Some(source) => self.recounted.contains(source),
+            None => self.counted == playing,
+        };
+        self.aside.lay(kept, source);
     }
 
     /// The queue plays, waits, or goes on as soon as its next song is there.
-    fn unfinished(&self) -> bool {
+    pub(super) fn unfinished(&self) -> bool {
         let called = matches!(self.want, Want::Single(_)) && self.coming();
         let goes_on = self.skip || !matches!(self.owed, Owed::Nothing);
         self.queue.waits().is_some() || self.lead.is_some() || called || goes_on
@@ -158,12 +178,21 @@ impl Core {
     /// A queue laid aside plays on where it was, also out of a pause; the one now waits
     /// in its place.
     fn take_up(&mut self, id: u32) {
-        let Some(kept) = self.aside.take(id) else {
+        let Some(begun) = self.aside.take(id) else {
             return;
         };
         self.lay_aside();
-        self.queue_mut().restore(kept);
+        // Its song may sound still, the one to follow it not being there yet.
+        let lead = self.lead.as_ref();
+        let sounding = lead.filter(|lead| begun.source.as_ref() == Some(&lead.id));
+        let counts = sounding.is_some_and(|lead| self.counts(&lead.id, &lead.song));
+        let counted = begun.kept.counted || counts;
+
+        self.queue_mut().restore(begun.kept);
         if let Some(key) = self.queue.playing() {
+            if counted {
+                self.counted = Some(key);
+            }
             self.call(key, Start::Cut, Pause::End);
         }
     }

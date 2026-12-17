@@ -376,6 +376,7 @@ impl Core {
     /// What follows is new: `songs`, then the chooser's. Over the voices or nothing, the
     /// first one becomes the lead as soon as it is there.
     fn choose(&mut self, songs: Vec<Song>) {
+        self.lay_aside();
         self.queue_mut().follow(songs);
         self.owed = Owed::Nothing;
         self.drop_next();

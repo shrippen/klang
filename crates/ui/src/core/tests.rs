@@ -729,7 +729,7 @@ fn a_queue_left_can_be_taken_up_after_a_restart() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// Polls until a queue is laid aside.
+/// Polls until a queue is laid aside (a player that opens may tell its empty list first).
 #[cfg(feature = "demo")]
 fn poll_begun(core: &mut Core) -> serde_json::Value {
     const TIMEOUT: Duration = Duration::from_secs(10);
@@ -737,7 +737,10 @@ fn poll_begun(core: &mut Core) -> serde_json::Value {
     while start.elapsed() < TIMEOUT {
         for update in core.poll() {
             if let Update::Begun(json) = update {
-                return serde_json::from_str(&json).unwrap();
+                let begun: serde_json::Value = serde_json::from_str(&json).unwrap();
+                if !begun.as_array().unwrap().is_empty() {
+                    return begun;
+                }
             }
         }
         std::thread::sleep(Duration::from_millis(20));

@@ -1,11 +1,11 @@
 //! Queues the person left before their end: laid aside, taken up again, dropped.
 
 use klang_engine::Event as EngineEvent;
-use klang_navidrome::Song;
+use klang_navidrome::{Scrobble, Song};
 
 use super::{Run, fetched, song, voice};
 use crate::Start;
-use crate::core::{Begun, Input, Pause, What};
+use crate::core::{Begun, Effect, Input, Kept, Pause, What};
 use crate::mixer::Transition;
 
 impl Run {
@@ -200,6 +200,110 @@ fn a_queue_taken_up_ends_the_pause() {
     let effects = run.step(Input::TakeUp(id));
     let resumed = effects
         .iter()
-        .any(|effect| matches!(effect, crate::core::Effect::Resume));
+        .any(|effect| matches!(effect, Effect::Resume));
     assert!(resumed, "{effects:?}");
+}
+
+fn played(effects: &[Effect]) -> usize {
+    let played = |effect: &&Effect| matches!(effect, Effect::Scrobble(_, Scrobble::Played));
+    effects.iter().filter(played).count()
+}
+
+#[test]
+fn a_song_taken_up_is_not_counted_again() {
+    let mut run = Run::new();
+    run.put_on(&songs(&["a"]), 0, 160.0);
+    run.step(Input::PutOn {
+        songs: songs(&["x"]),
+        at: 0,
+    });
+    // Laid aside while it still sounds: it counts once the new song cuts it off.
+    let cut = run.local("x");
+    assert_eq!(played(&cut), 1);
+
+    let again = run.core.begun()[0].id;
+    run.step(Input::TakeUp(again));
+    let a = run.id_of("a");
+    run.step(Input::Position {
+        id: a,
+        seconds: 162.0,
+    });
+    let cut = run.step(Input::Stop);
+    assert_eq!(played(&cut), 0);
+}
+
+#[test]
+fn a_song_taken_up_before_the_other_came_counts_once() {
+    let mut run = Run::new();
+    run.put_on(&songs(&["a"]), 0, 160.0);
+    run.step(Input::PutOn {
+        songs: songs(&["x"]),
+        at: 0,
+    });
+    let a = run.core.begun()[0].id;
+    let mut count = played(&run.step(Input::TakeUp(a)));
+    let a = run.id_of("a");
+    run.step(Input::Position {
+        id: a,
+        seconds: 162.0,
+    });
+    count += played(&run.step(Input::Stop));
+    assert_eq!(count, 1);
+}
+
+#[test]
+fn the_rest_a_mode_replaces_is_laid_aside() {
+    let mut run = Run::new();
+    run.put_on(&songs(&["a", "b", "c"]), 0, 100.0);
+    run.step(Input::Choose(songs(&["m", "n"])));
+    assert_eq!(run.order(), "[a] m n");
+    assert_eq!(run.aside(), ["a 100"]);
+
+    run.put_on(&songs(&["x"]), 0, 0.0);
+    assert_eq!(run.aside(), ["a 100"], "the mode's list");
+    let id = run.core.begun()[0].id;
+    run.step(Input::TakeUp(id));
+    assert_eq!(run.order(), "[a] b c");
+}
+
+/// The run closed and begun again.
+fn restarted(mut run: Run) -> Run {
+    run.step(Input::Stop);
+    let mut next = Run::new();
+    next.step(Input::Restore(run.core.kept()));
+    next
+}
+
+#[test]
+fn a_restart_does_not_make_a_queue_begun() {
+    let mut run = Run::new();
+    run.put_on(&songs(&["a", "b"]), 0, 5.0);
+    let mut run = restarted(run);
+    run.put_on(&songs(&["x"]), 0, 0.0);
+    assert!(run.aside().is_empty(), "only looked into");
+
+    let mut run = Run::new();
+    run.put_on(&songs(&["a", "b"]), 0, 200.0);
+    run.picked("b", Transition::Gapless);
+    let id = run.id_of("b");
+    run.engine(EngineEvent::Started { id: id.clone() });
+    let ask = *run.asks.last().unwrap();
+    run.step(Input::NothingMore { ask });
+    run.engine(EngineEvent::Ended { id });
+    let mut run = restarted(run);
+    assert_eq!(run.order(), "a [b]");
+    run.put_on(&songs(&["x"]), 0, 0.0);
+    assert!(run.aside().is_empty(), "played to its end");
+}
+
+#[test]
+fn one_without_its_song_is_left_out() {
+    let mut run = Run::new();
+    let lost = |at| Kept {
+        at,
+        songs: songs(&["a"]),
+        ..Kept::default()
+    };
+    run.step(Input::LayAside(vec![lost(None), lost(Some(4))]));
+    assert!(run.core.begun().is_empty());
 }
