@@ -51,7 +51,8 @@ impl NextJob {
         };
 
         let current = self.current.as_ref().map(|(current, _)| current);
-        if current.is_some_and(|current| album_goes_on(current, &song)) {
+        let listed = |id: &str| self.library.album(id).ok().map(|(_, songs)| songs);
+        if current.is_some_and(|current| album_goes_on(current, &song, listed)) {
             let _ = self.facts.send(Input::Picked {
                 ask,
                 song,

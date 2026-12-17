@@ -63,11 +63,26 @@ const FIRST_TRACK: u32 = 1;
 const FIRST_DISC: u32 = 1;
 
 /// Whether `b` is the track right after `a` on their album, also over the end of a disc.
-/// An album is one piece: such songs are never faded into each other.
-pub(crate) fn album_goes_on(a: &Song, b: &Song) -> bool {
+/// An album is one piece: such songs are never faded into each other. Where the numbers do
+/// not say so (one missing, a track the library lacks), `listed` does: the album's songs in
+/// the library's order.
+pub(crate) fn album_goes_on(
+    a: &Song,
+    b: &Song,
+    listed: impl FnOnce(&str) -> Option<Vec<Song>>,
+) -> bool {
     if a.album_id.is_empty() || a.album_id != b.album_id {
         return false;
     }
+    numbered_on(a, b)
+        || listed(&a.album_id).is_some_and(|songs| {
+            songs
+                .windows(2)
+                .any(|pair| pair[0].id == a.id && pair[1].id == b.id)
+        })
+}
+
+fn numbered_on(a: &Song, b: &Song) -> bool {
     let (Some(from), Some(to)) = (a.track, b.track) else {
         return false;
     };
@@ -288,10 +303,12 @@ mod tests {
             ..Song::default()
         };
         let a = song("x", None, Some(3));
-        assert!(album_goes_on(&a, &song("x", None, Some(4))));
-        assert!(album_goes_on(&a, &song("x", Some(2), Some(1))), "next disc");
+        // The numbers say it: the library is not asked.
+        let goes_on = |a: &Song, b: &Song| album_goes_on(a, b, |_| None);
+        assert!(goes_on(&a, &song("x", None, Some(4))));
+        assert!(goes_on(&a, &song("x", Some(2), Some(1))), "next disc");
         let on = song("x", Some(2), Some(4));
-        assert!(album_goes_on(&a, &on), "next disc, counted on");
+        assert!(goes_on(&a, &on), "next disc, counted on");
 
         for (other, why) in [
             (song("x", None, Some(5)), "a track left out"),
@@ -302,10 +319,33 @@ mod tests {
             (song("y", None, Some(4)), "another album"),
             (song("x", None, None), "no number"),
         ] {
-            assert!(!album_goes_on(&a, &other), "{why}");
+            assert!(!goes_on(&a, &other), "{why}");
         }
         let loose = song("", None, Some(1));
-        assert!(!album_goes_on(&loose, &song("", None, Some(2))), "no album");
+        assert!(!goes_on(&loose, &song("", None, Some(2))), "no album");
+    }
+
+    #[test]
+    fn an_album_goes_on_over_a_gap_in_its_numbers() {
+        let song = |id: &str, track| Song {
+            id: id.into(),
+            album_id: "x".into(),
+            track,
+            ..Song::default()
+        };
+        // The library has no track 3, and one song without a number.
+        let album = [
+            song("loose", None),
+            song("1", Some(1)),
+            song("2", Some(2)),
+            song("4", Some(4)),
+            song("5", Some(5)),
+        ];
+        let goes_on = |a: &Song, b: &Song| album_goes_on(a, b, |_| Some(album.to_vec()));
+        assert!(goes_on(&album[2], &album[3]), "a track the library lacks");
+        assert!(goes_on(&album[0], &album[1]), "from one without a number");
+        assert!(!goes_on(&album[1], &album[3]), "a track left out");
+        assert!(!goes_on(&album[3], &album[2]), "backwards");
     }
 
     #[test]

@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use super::{Core, Edit, Effect, Input, Kept, Next, PICK_TRIES, Pause, Pick, Queue, Want};
+use super::{Core, Edit, Effect, Input, Kept, Next, Owed, PICK_TRIES, Pause, Pick, Queue, Want};
 use crate::{Event, Song, Start};
 
 /// Going back later than this into a song starts it over instead.
@@ -90,36 +90,48 @@ impl Core {
         }
     }
 
-    /// The mode's scene is over, what of it still loads never sounds. Voices that sound give
-    /// way to the queue's song where that waits. Without any, the song playing plays on, and
-    /// silence stays. A pause stays too.
+    /// The mode's scene is over, what of it still loads never sounds. What it kept from
+    /// playing comes now, else voices that sound give way to the queue's song where that
+    /// waits. Without any of it, the song playing plays on, and silence stays. A pause
+    /// stays too.
     fn give_way(&mut self, fade_s: f32) {
         if !matches!(self.want, Want::Scene { .. }) {
             return;
         }
-        if self.parts_sound() {
-            let waiting = self.queue.waits().and(self.queue.playing());
-            let song = waiting.and_then(|key| self.queue.song(key));
-            // Into a song still to be fetched nothing blends: it may never come.
-            if song.is_none_or(|song| self.fetches.path(&song.id).is_none()) {
-                self.sing(Vec::new(), fade_s);
+        let voices = self.parts_sound();
+        let owed = std::mem::replace(&mut self.owed, Owed::Nothing);
+        let key = match owed {
+            Owed::Asked(key) => Some(key),
+            Owed::Next => self.queue.next().map(|entry| entry.key),
+            Owed::Nothing if voices => self.queue.waits().and(self.queue.playing()),
+            Owed::Nothing => None,
+        };
+        let song = key.and_then(|key| self.queue.song(key));
+        // Into a song still to be fetched nothing blends: it may never come.
+        if voices && song.is_none_or(|song| self.fetches.path(&song.id).is_none()) {
+            self.sing(Vec::new(), fade_s);
+        }
+        if let Some(key) = key {
+            if matches!(owed, Owed::Next) {
+                self.queue_mut().go(key);
             }
-            if let Some(key) = waiting {
-                return self.call(key, Start::Fade(f64::from(fade_s)), Pause::Keep);
-            }
+            let how = match voices {
+                true => Start::Fade(f64::from(fade_s)),
+                false => Start::Cut,
+            };
+            return self.call(key, how, Pause::Keep);
         }
 
         self.leave_scene();
-        self.want = Want::Nothing;
-        let Some(lead) = &self.lead else {
-            return;
-        };
-        // Another song was asked for before the scene: it still comes.
-        if let Some(key) = self.queue.playing().filter(|key| lead.key != Some(*key)) {
-            return self.call(key, Start::Cut, Pause::Keep);
+        self.want = self
+            .lead
+            .as_ref()
+            .map_or(Want::Nothing, |lead| Want::Single(lead.song.clone()));
+        // The queue is at its end: what the chooser finds follows the song that ended.
+        self.skip = matches!(owed, Owed::Next);
+        if self.skip || self.lead.is_some() {
+            self.ask();
         }
-        self.want = Want::Single(lead.song.clone());
-        self.ask();
     }
 
     /// The queue of the last run, unless there is one already.

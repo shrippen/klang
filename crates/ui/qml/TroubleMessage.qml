@@ -20,5 +20,12 @@ Kirigami.InlineMessage {
     // later problem would show.
     visible: false
     onTroubleChanged: visible = trouble !== ""
+    // Closed by the person (the page itself still shows): it is seen to, so the same words
+    // later are a new problem.
+    onVisibleChanged: {
+        if (!visible && trouble !== "" && parent && parent.visible) {
+            app.trouble = ""
+        }
+    }
     Component.onCompleted: visible = trouble !== ""
 }

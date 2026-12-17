@@ -461,3 +461,73 @@ fn a_queue_played_to_its_end_does_not_begin_again() {
     run.step(Input::ToQueue { fade_s: 1.5 });
     assert!(run.ids().is_empty());
 }
+
+fn sing_x() -> Input {
+    Input::Scene {
+        parts: vec![voice("x", 1.0)],
+        fade_s: 1.0,
+    }
+}
+
+#[test]
+fn an_album_put_on_before_the_scene_still_comes() {
+    // Back before any voice sounds, or after: either way the album was asked for.
+    for voices in [false, true] {
+        let mut run = Run::new();
+        run.step(Input::List {
+            songs: vec![song("a"), song("b")],
+            at: 0,
+            how: crate::Start::Cut,
+            pause: crate::Pause::End,
+        });
+        // A mode sends its scene again and again.
+        run.step(sing_x());
+        run.step(sing_x());
+        if voices {
+            run.local("x");
+        }
+        run.step(Input::ToQueue { fade_s: 1.5 });
+        run.local("a");
+        assert!(run.ids().contains(&run.id_of("a")), "voices: {voices}");
+    }
+}
+
+#[test]
+fn the_next_song_follows_one_that_ended_under_a_loading_scene() {
+    let mut run = under_a_scene();
+    let id = run.id_of("a");
+    run.engine(EngineEvent::Ended { id });
+    let effects = run.step(Input::ToQueue { fade_s: 1.5 });
+    assert_eq!(fetched(&effects), ["b"]);
+    assert_eq!(run.order(), "a [b]");
+    run.local("b");
+    assert_eq!(run.starts_at(), 0.0);
+}
+
+#[test]
+fn the_radio_follows_the_last_song_that_ended_under_a_loading_scene() {
+    let mut run = Run::new();
+    run.list(&["a"]);
+    run.step(sing_x());
+    let id = run.id_of("a");
+    run.engine(EngineEvent::Ended { id });
+    run.step(Input::ToQueue { fade_s: 1.5 });
+    run.picked("r", Transition::Gapless);
+    assert_eq!(run.order(), "a [r]");
+}
+
+#[test]
+fn what_was_asked_before_a_scene_gives_way_to_a_later_stop() {
+    let mut run = Run::new();
+    run.step(Input::Start {
+        song: song("a"),
+        how: crate::Start::Cut,
+    });
+    run.step(sing_x());
+    run.step(Input::Stop);
+    run.step(sing_x());
+    let effects = run.step(Input::ToQueue { fade_s: 1.5 });
+    assert!(fetched(&effects).is_empty(), "{effects:?}");
+    run.local("a");
+    assert!(run.ids().is_empty());
+}
