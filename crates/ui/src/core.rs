@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 use klang_player::history::Heard;
 use klang_player::{
-    Album, AlbumOrder, Event, KeyStore, Library, LibraryError, Muse, Part, Player, Queue, Settings,
-    SettingsCell, Song, Sound, catalog,
+    Album, AlbumOrder, Artist, Event, Hits, KeyStore, Library, LibraryError, Muse, Part, Player,
+    Queue, Settings, SettingsCell, Song, Sound, catalog,
 };
 use serde_json::{Value, json};
 
@@ -57,6 +57,9 @@ pub(crate) enum Update {
     Shelf(String),
     History(String),
     Described(String),
+    Found(String),
+    Albums(String),
+    Artist(String),
     Trouble(String),
     /// How each server answered: see `views::checks`.
     Connection(String),
@@ -81,6 +84,9 @@ enum Loaded {
     Shelf(Result<Vec<(Album, Vec<Song>)>, String>),
     History(Result<Vec<Heard>, String>),
     Described(Result<Vec<Song>, String>),
+    Found(Result<Hits, String>),
+    Albums(Result<Vec<Album>, String>),
+    Artist(Result<(Artist, Vec<Album>), String>),
 }
 
 /// What the background threads hand to `poll`.
@@ -339,6 +345,9 @@ impl Core {
             Arrived::Cover(done) => return self.covers.arrived(done).into_iter().collect(),
             Arrived::Load(ticket, loaded) => (ticket, loaded),
         };
+        if self.book.overtaken(ticket) {
+            return vec![Report::update(ticket, Outcome::Replaced)];
+        }
         let outcome = loaded.outcome();
         let update = match loaded {
             Loaded::Catalog(Ok(sounds)) => {
@@ -367,10 +376,21 @@ impl Core {
                 let json = Value::from(songs.iter().map(views::song).collect::<Vec<_>>());
                 Update::Described(json.to_string())
             }
+            Loaded::Found(Ok(hits)) => {
+                self.remember(hits.songs.iter());
+                Update::Found(views::hits(&hits).to_string())
+            }
+            Loaded::Albums(Ok(albums)) => Update::Albums(views::albums(&albums).to_string()),
+            Loaded::Artist(Ok((artist, albums))) => {
+                Update::Artist(views::artist_page(&artist, &albums).to_string())
+            }
             Loaded::Catalog(Err(why))
             | Loaded::Shelf(Err(why))
             | Loaded::History(Err(why))
-            | Loaded::Described(Err(why)) => {
+            | Loaded::Described(Err(why))
+            | Loaded::Found(Err(why))
+            | Loaded::Albums(Err(why))
+            | Loaded::Artist(Err(why)) => {
                 return vec![Update::Trouble(why), Report::update(ticket, outcome)];
             }
         };
@@ -452,6 +472,30 @@ impl Core {
         let text = text.to_string();
         self.spawn(Kind::Describe, move |library| {
             Loaded::Described(library.describe(&text, count).map_err(|e| e.to_string()))
+        })
+    }
+
+    /// Songs, albums and artists for what was typed, up to `limit` of each.
+    pub(crate) fn load_found(&mut self, text: &str, limit: usize) -> i32 {
+        let text = text.to_string();
+        self.spawn(Kind::Find, move |library| {
+            Loaded::Found(library.search(&text, limit).map_err(|e| e.to_string()))
+        })
+    }
+
+    /// `count` albums from the one at `offset` on, without their songs.
+    pub(crate) fn load_albums(&mut self, order: &str, count: usize, offset: usize) -> i32 {
+        let order = album_order(order);
+        self.spawn(Kind::Albums, move |library| {
+            let albums = library.albums(order, count, offset);
+            Loaded::Albums(albums.map_err(|e| e.to_string()))
+        })
+    }
+
+    pub(crate) fn load_artist(&mut self, id: &str) -> i32 {
+        let id = id.to_string();
+        self.spawn(Kind::Artist, move |library| {
+            Loaded::Artist(library.artist(&id).map_err(|e| e.to_string()))
         })
     }
 

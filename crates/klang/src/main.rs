@@ -115,6 +115,7 @@ fn play(query: &str) -> Result<(), String> {
         .library()
         .search(query, 1)
         .map_err(|e| e.to_string())?
+        .songs
         .pop();
     let song = first.ok_or_else(|| format!("nothing found for \"{query}\""))?;
 
@@ -147,6 +148,7 @@ fn path(from: &str, to: &str) -> Result<(), String> {
             .library()
             .search(query, 1)
             .map_err(|e| e.to_string())?
+            .songs
             .pop();
         hit.ok_or_else(|| format!("nothing found for \"{query}\""))
     };

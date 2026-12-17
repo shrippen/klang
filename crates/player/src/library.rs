@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use klang_audiomuse::{Neighbour, Score};
-use klang_navidrome::{Album, AlbumOrder, Scrobble, Song};
+use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Scrobble, Song};
 
 use crate::cache::AudioCache;
 use crate::catalog::{self, Sound};
@@ -102,7 +102,8 @@ impl Library {
         self.source.song(id)
     }
 
-    pub fn search(&self, query: &str, limit: usize) -> Result<Vec<Song>, Error> {
+    /// Songs, albums and artists, up to `limit` of each.
+    pub fn search(&self, query: &str, limit: usize) -> Result<Hits, Error> {
         self.source.search(query, limit)
     }
 
@@ -121,6 +122,10 @@ impl Library {
 
     pub fn album(&self, id: &str) -> Result<(Album, Vec<Song>), Error> {
         self.source.album(id)
+    }
+
+    pub fn artist(&self, id: &str) -> Result<(Artist, Vec<Album>), Error> {
+        self.source.artist(id)
     }
 
     /// Albums with their songs, e.g. for a shelf, a garden or a street. Blocking: one

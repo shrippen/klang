@@ -18,6 +18,7 @@ const RANDOM: &str = include_str!("../tests/fixtures/random.json");
 const STARRED: &str = include_str!("../tests/fixtures/starred2.json");
 const ALBUMS: &str = include_str!("../tests/fixtures/albumlist2.json");
 const ALBUM: &str = include_str!("../tests/fixtures/album.json");
+const ARTIST: &str = include_str!("../tests/fixtures/artist.json");
 const FAILED_AUTH: &str = include_str!("../tests/fixtures/failed-auth.json");
 const FAILED_NOT_FOUND: &str = include_str!("../tests/fixtures/failed-notfound.json");
 const FAILED_OTHER: &str = include_str!("../tests/fixtures/failed-other.json");
@@ -189,7 +190,7 @@ fn song_reads_opensubsonic_fields_and_replay_gain() {
 #[test]
 fn missing_fields_become_defaults() {
     let fake = Fake::default().json("search3", SEARCH);
-    let songs = fake.client().search("night", 20).unwrap();
+    let songs = fake.client().search("night", 20).unwrap().songs;
 
     assert_eq!(songs.len(), 2);
     assert_eq!(songs[1].id, "s-2");
@@ -201,15 +202,39 @@ fn missing_fields_become_defaults() {
 }
 
 #[test]
-fn search_asks_for_songs_only() {
-    let fake = Fake::default().json("search3", SEARCH_EMPTY);
-    let songs = fake.client().search("zzz", 7).unwrap();
+fn search_finds_songs_albums_and_artists() {
+    let fake = Fake::default().json("search3", SEARCH);
+    let found = fake.client().search("night", 7).unwrap();
 
-    assert!(songs.is_empty());
-    assert_eq!(fake.param("query").as_deref(), Some("zzz"));
-    assert_eq!(fake.param("songCount").as_deref(), Some("7"));
-    assert_eq!(fake.param("albumCount").as_deref(), Some("0"));
-    assert_eq!(fake.param("artistCount").as_deref(), Some("0"));
+    assert_eq!(fake.param("query").as_deref(), Some("night"));
+    for count in ["songCount", "albumCount", "artistCount"] {
+        assert_eq!(fake.param(count).as_deref(), Some("7"), "{count}");
+    }
+    assert_eq!(found.songs.len(), 2);
+    assert_eq!(found.albums[0].name, "Night Shift");
+    assert_eq!(found.albums[0].artist_id, "ar-7");
+    assert_eq!(found.artists[0].name, "Night Ferry");
+    assert_eq!(found.artists[0].album_count, 3);
+    assert_eq!(found.artists[0].cover.as_deref(), Some("ar-1_0"));
+    assert_eq!(found.artists[1].cover, None);
+}
+
+#[test]
+fn a_search_without_hits_is_empty() {
+    let fake = Fake::default().json("search3", SEARCH_EMPTY);
+    assert_eq!(fake.client().search("zzz", 7), Ok(Hits::default()));
+}
+
+#[test]
+fn an_artist_comes_with_their_albums() {
+    let fake = Fake::default().json("getArtist", ARTIST);
+    let (artist, albums) = fake.client().artist("ar-7").unwrap();
+
+    assert_eq!(fake.param("id").as_deref(), Some("ar-7"));
+    assert_eq!(artist.name, "Ada Quill");
+    assert_eq!(artist.album_count, 2);
+    let names: Vec<&str> = albums.iter().map(|album| album.name.as_str()).collect();
+    assert_eq!(names, ["Neon", "Night Shift"]);
 }
 
 #[test]

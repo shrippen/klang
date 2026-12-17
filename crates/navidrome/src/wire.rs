@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::error::Error;
-use crate::model::{Album, ReplayGain, Song};
+use crate::model::{Album, Artist, ReplayGain, Song};
 
 const OK: &str = "ok";
 const CODE_AUTH: u32 = 40;
@@ -100,6 +100,7 @@ pub(crate) struct RawAlbum {
     id: String,
     name: String,
     artist: String,
+    artist_id: String,
     year: Option<u32>,
     genre: Option<String>,
     song_count: u32,
@@ -109,6 +110,16 @@ pub(crate) struct RawAlbum {
     starred: Option<String>,
     cover_art: Option<String>,
     song: Vec<RawSong>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct RawArtist {
+    id: String,
+    name: String,
+    album_count: u32,
+    cover_art: Option<String>,
+    album: Vec<RawAlbum>,
 }
 
 /// Servers write an empty id for no picture.
@@ -160,6 +171,7 @@ impl From<RawAlbum> for Album {
             id: raw.id,
             name: raw.name,
             artist: raw.artist,
+            artist_id: raw.artist_id,
             year: raw.year,
             genre: raw.genre,
             song_count: raw.song_count,
@@ -169,6 +181,28 @@ impl From<RawAlbum> for Album {
             starred: raw.starred.is_some(),
             cover: cover(raw.cover_art),
         }
+    }
+}
+
+impl From<RawArtist> for Artist {
+    fn from(raw: RawArtist) -> Self {
+        Artist {
+            id: raw.id,
+            name: raw.name,
+            album_count: raw.album_count,
+            cover: cover(raw.cover_art),
+        }
+    }
+}
+
+impl RawArtist {
+    pub fn into_parts(mut self) -> (Artist, Vec<Album>) {
+        let albums = std::mem::take(&mut self.album);
+
+        (
+            Artist::from(self),
+            albums.into_iter().map(Album::from).collect(),
+        )
     }
 }
 

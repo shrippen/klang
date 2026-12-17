@@ -10,7 +10,7 @@
 use std::path::Path;
 
 use klang_audiomuse::{Neighbour, Score};
-use klang_navidrome::{Album, AlbumOrder, Scrobble, Song};
+use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Scrobble, Song};
 
 use crate::connect;
 use crate::history::{self, YearShare};
@@ -34,13 +34,15 @@ pub(crate) trait Source: Send + Sync {
 
     fn song(&self, id: &str) -> Result<Song, Error>;
 
-    fn search(&self, query: &str, limit: usize) -> Result<Vec<Song>, Error>;
+    fn search(&self, query: &str, limit: usize) -> Result<Hits, Error>;
 
     fn random(&self, count: usize) -> Result<Vec<Song>, Error>;
 
     fn albums(&self, order: AlbumOrder, count: usize, offset: usize) -> Result<Vec<Album>, Error>;
 
     fn album(&self, id: &str) -> Result<(Album, Vec<Song>), Error>;
+
+    fn artist(&self, id: &str) -> Result<(Artist, Vec<Album>), Error>;
 
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error>;
 
@@ -99,7 +101,7 @@ impl Source for Servers {
         self.navidrome.song(id).map_err(nd)
     }
 
-    fn search(&self, query: &str, limit: usize) -> Result<Vec<Song>, Error> {
+    fn search(&self, query: &str, limit: usize) -> Result<Hits, Error> {
         self.navidrome.search(query, limit).map_err(nd)
     }
 
@@ -113,6 +115,10 @@ impl Source for Servers {
 
     fn album(&self, id: &str) -> Result<(Album, Vec<Song>), Error> {
         self.navidrome.album(id).map_err(nd)
+    }
+
+    fn artist(&self, id: &str) -> Result<(Artist, Vec<Album>), Error> {
+        self.navidrome.artist(id).map_err(nd)
     }
 
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
@@ -167,7 +173,7 @@ impl Source for Unset {
         Err(self.0.clone())
     }
 
-    fn search(&self, _: &str, _: usize) -> Result<Vec<Song>, Error> {
+    fn search(&self, _: &str, _: usize) -> Result<Hits, Error> {
         Err(self.0.clone())
     }
 
@@ -180,6 +186,10 @@ impl Source for Unset {
     }
 
     fn album(&self, _: &str) -> Result<(Album, Vec<Song>), Error> {
+        Err(self.0.clone())
+    }
+
+    fn artist(&self, _: &str) -> Result<(Artist, Vec<Album>), Error> {
         Err(self.0.clone())
     }
 

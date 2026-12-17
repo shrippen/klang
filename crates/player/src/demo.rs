@@ -9,10 +9,11 @@ mod source;
 mod synth;
 mod world;
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use klang_audiomuse::{Neighbour, Score};
-use klang_navidrome::{Album, AlbumOrder, Song};
+use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Song};
 
 use crate::catalog::{self, Sound};
 use crate::history::YearShare;
@@ -48,18 +49,50 @@ impl Demo {
         self.track(id).map(|track| track.song.clone())
     }
 
-    pub(crate) fn search(&self, query: &str, limit: usize) -> Vec<Song> {
+    /// Songs by title, artist or album, albums by name or artist, artists by name.
+    pub(crate) fn search(&self, query: &str, limit: usize) -> Hits {
         let query = query.to_lowercase();
         let hit = |text: &str| text.to_lowercase().contains(&query);
-        self.tracks
-            .iter()
-            .filter(|track| {
-                let song = &track.song;
-                hit(&song.title) || hit(&song.artist) || hit(&song.album)
-            })
-            .take(limit)
-            .map(|track| track.song.clone())
-            .collect()
+        let songs = self.tracks.iter().map(|track| &track.song);
+        let albums = self.albums.iter();
+        Hits {
+            songs: songs
+                .filter(|song| hit(&song.title) || hit(&song.artist) || hit(&song.album))
+                .take(limit)
+                .cloned()
+                .collect(),
+            albums: albums
+                .filter(|album| hit(&album.name) || hit(&album.artist))
+                .take(limit)
+                .cloned()
+                .collect(),
+            artists: self
+                .artists()
+                .filter(|artist| hit(&artist.name))
+                .take(limit)
+                .collect(),
+        }
+    }
+
+    /// Every artist of the albums once, with their name as id.
+    fn artists(&self) -> impl Iterator<Item = Artist> + '_ {
+        let names: BTreeSet<&str> = self.albums.iter().map(|album| &*album.artist).collect();
+        names
+            .into_iter()
+            .filter_map(|name| Some(self.artist(name)?.0))
+    }
+
+    pub(crate) fn artist(&self, id: &str) -> Option<(Artist, Vec<Album>)> {
+        let of = |album: &&Album| album.artist_id == id;
+        let albums: Vec<Album> = self.albums.iter().filter(of).cloned().collect();
+        let first = albums.first()?;
+        let artist = Artist {
+            id: id.to_string(),
+            name: first.artist.clone(),
+            album_count: albums.len() as u32,
+            cover: first.cover.clone(),
+        };
+        Some((artist, albums))
     }
 
     /// A fixed shuffle: the same songs in the same order on every run.

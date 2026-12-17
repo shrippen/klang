@@ -82,6 +82,9 @@ asking and waiting.
 | `loadSounds(idsJson)` | `catalog`: the same, for exactly the songs named (a JSON array of ids the app has seen, e.g. from `shelf`). |
 | `loadShelf(order, n)` | `shelf`: albums with their songs, plays, last played, starred. |
 | `loadAlbum(id)` | that album into `shelf`. |
+| `find(text, n)` | `found`: `{songs, albums, artists}` for what was typed, up to `n` of each, best first; albums as in `albums`, an artist is `{id, name, count, cover}`. Ask at every letter: only the last one asked fills `found`. |
+| `loadAlbums(order, n, offset)` | `albums`: one page of albums without their songs (`songs` is `[]`), in one request; `order` as in `loadShelf` (`newest`, `frequent`, `recent`, `name`, `starred`, `random`). For lists that grow: ask with the next `offset`; fewer than `n` is the end. |
+| `loadArtist(id)` | `artist`: `{id, name, count, cover, albums}`; `id` is an album's `artistId` or an artist's `id`. |
 | `loadHistory()` | `history`: one row per year and album from klang's own listening log: `{year, albumId, hours, album, artist, state, reason, songs, trackIds}`. The albums come along (one request per album, not per row): `songs` best first (played ones by plays, then the tracks from the second on), `trackIds` in album order. `state` is `ok`, `gone` (the server no longer has the album) or `failed` (`reason` says why); both come with no name and no songs. |
 | `describe(text, n)` | `described`: songs matching a sentence (AudioMuse CLAP). |
 | `nearest(valence, energy, skipJson)` | id of the catalog song nearest a mood point. |
@@ -92,9 +95,9 @@ asking and waiting.
 
 Every `load…` call and `describe` returns an integer id. When that load ends, the signal
 `loaded(id, kind, outcome, reason)` fires once, after the property is set. `kind` is `catalog`,
-`shelf`, `album`, `history` or `describe`. `outcome` is `ok`, `empty` (ok, nothing came),
+`shelf`, `album`, `history`, `describe`, `find`, `albums` or `artist`. `outcome` is `ok`, `empty` (ok, nothing came),
 `failed` (`reason` is the error text) or `replaced` (a newer load of the same kind took its
-place while it still waited for the player). A load asked for before `ready` waits for the
+place while it still waited for the player; for `find`, `albums` and `artist` also while it ran). A load asked for before `ready` waits for the
 server check and runs once the player is open and Navidrome answered. The player opens after
 the check whatever its outcome, but `ready` is true only when it is open and Navidrome answered
 (`muse` likewise): if Navidrome did not

@@ -1,5 +1,7 @@
 //! The bookkeeping of loads: each one gets an id and reports once, how it ended.
 
+use std::collections::HashMap;
+
 use klang_player::Library;
 
 use super::{Loaded, Update};
@@ -8,13 +10,16 @@ use super::{Loaded, Update};
 pub(super) type Waiting = Box<dyn FnOnce(Library) -> Loaded + Send>;
 
 /// What a load fetches, named as QML sees it (`loaded`'s `kind`).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(crate) enum Kind {
     Catalog,
     Shelf,
     Album,
     History,
     Describe,
+    Find,
+    Albums,
+    Artist,
 }
 
 impl Kind {
@@ -25,7 +30,16 @@ impl Kind {
             Kind::Album => "album",
             Kind::History => "history",
             Kind::Describe => "describe",
+            Kind::Find => "find",
+            Kind::Albums => "albums",
+            Kind::Artist => "artist",
         }
+    }
+
+    /// Only the last one asked counts: a page asks anew at every letter typed, and an older
+    /// answer may come in later. Of the others a mode may have several on their way.
+    fn last_counts(self) -> bool {
+        matches!(self, Kind::Find | Kind::Albums | Kind::Artist)
     }
 }
 
@@ -36,7 +50,7 @@ pub(crate) enum Outcome {
     /// Ok, but nothing came.
     Empty,
     Failed(String),
-    /// A newer load of the same kind took its place before it ran.
+    /// A newer load of the same kind took its place.
     Replaced,
 }
 
@@ -88,10 +102,18 @@ impl Loaded {
             Loaded::Shelf(Ok(rows)) => filled(rows.len()),
             Loaded::Described(Ok(rows)) => filled(rows.len()),
             Loaded::History(Ok(rows)) => filled(rows.len()),
+            Loaded::Found(Ok(hits)) => {
+                filled(hits.songs.len() + hits.albums.len() + hits.artists.len())
+            }
+            Loaded::Albums(Ok(albums)) => filled(albums.len()),
+            Loaded::Artist(Ok((_, albums))) => filled(albums.len()),
             Loaded::Catalog(Err(why))
             | Loaded::Shelf(Err(why))
             | Loaded::History(Err(why))
-            | Loaded::Described(Err(why)) => Outcome::Failed(why.clone()),
+            | Loaded::Described(Err(why))
+            | Loaded::Found(Err(why))
+            | Loaded::Albums(Err(why))
+            | Loaded::Artist(Err(why)) => Outcome::Failed(why.clone()),
         }
     }
 }
@@ -107,6 +129,8 @@ fn filled(rows: usize) -> Outcome {
 #[derive(Default)]
 pub(super) struct Book {
     last: i32,
+    /// The last load asked for, per kind.
+    newest: HashMap<Kind, i32>,
     waiting: Vec<(Ticket, Waiting)>,
     /// Why no player opens, once known: a load asked for now fails at once, and still waits
     /// in case one opens later (the server set up meanwhile).
@@ -116,10 +140,16 @@ pub(super) struct Book {
 impl Book {
     pub(super) fn ticket(&mut self, kind: Kind) -> Ticket {
         self.last += 1;
+        self.newest.insert(kind, self.last);
         Ticket {
             id: self.last,
             kind,
         }
+    }
+
+    /// A newer load was asked for while this one ran, and only the last one counts.
+    pub(super) fn overtaken(&self, ticket: Ticket) -> bool {
+        ticket.kind.last_counts() && self.newest.get(&ticket.kind) != Some(&ticket.id)
     }
 
     /// Queues a load for the player; the loads of its kind still waiting are replaced and

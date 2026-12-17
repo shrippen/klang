@@ -20,6 +20,9 @@ QtObject {
     property string catalog: "[]"
     property string history: "[]"
     property string described: "[]"
+    property string found: '{"songs":[],"albums":[],"artists":[]}'
+    property string albums: "[]"
+    property string artist: '{"albums":[]}'
     property string spectrum: "[]"
     property real level: 0
     property real low: 0
@@ -74,6 +77,10 @@ QtObject {
     function loadAlbum(id) { return begin("album", [id]) }
     function loadHistory() { return begin("history", []) }
     function describe(text, n) { return begin("describe", [text, n]) }
+
+    function find(text, n) { return begin("find", [text, n]) }
+    function loadAlbums(order, n, offset) { return begin("albums", [order, n, offset]) }
+    function loadArtist(id) { return begin("artist", [id]) }
 
     function cover(id, size) { record("cover", [id, size]); return "" }
 

@@ -72,6 +72,8 @@ pub struct Album {
     pub id: String,
     pub name: String,
     pub artist: String,
+    /// Id for `Client::artist`; empty if the server gives none.
+    pub artist_id: String,
     pub year: Option<u32>,
     pub genre: Option<String>,
     pub song_count: u32,
@@ -81,4 +83,21 @@ pub struct Album {
     pub starred: bool,
     /// Id for `Client::cover`.
     pub cover: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Artist {
+    pub id: String,
+    pub name: String,
+    pub album_count: u32,
+    /// Id for `Client::cover`.
+    pub cover: Option<String>,
+}
+
+/// What a search found, best first.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Hits {
+    pub songs: Vec<Song>,
+    pub albums: Vec<Album>,
+    pub artists: Vec<Artist>,
 }
