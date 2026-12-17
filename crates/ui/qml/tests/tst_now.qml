@@ -229,22 +229,20 @@ Item {
             verify(!message.visible)
         }
 
-        // Back from a mode whose voices sing: they fade out, then the queue goes on.
-        function test_coming_from_a_mode_s_scene_the_queue_goes_on() {
-            var t = open({ status: playing("x", 5), queue: queueOf(["a", "b"], 1, 63) })
-            compare(t.page.song.id, "a")
-            compare(t.app.calls.filter(function (c) { return c.kind === "scene" })[0].args[0], "[]")
-            compare(t.app.count("resume"), 0)
-            t.app.status = JSON.stringify({ song: null })
-            tryVerify(function () { return t.app.count("resume") === 1 })
+        // Back from a mode: the player ends its scene, whether its voices sing or still load.
+        function test_opening_goes_back_to_the_queue() {
+            var t = open({ status: JSON.stringify({ song: null }) })
+            compare(last(t.app), "toQueue 1.5")
+            compare(t.app.count("toQueue"), 1)
         }
 
-        // Paused there, it stays silent.
-        function test_coming_from_a_paused_scene_nothing_begins() {
-            var t = open({ status: playing("x", 5, true), queue: queueOf(["a", "b"], 1, 63) })
-            compare(t.app.count("scene"), 1)
-            wait(t.page.fadeBackS * 1000 + 100)
-            compare(t.app.count("resume"), 0)
+        // While they glide out the page shows the queue's song, and can pause.
+        function test_under_a_mode_s_voices_the_queue_is_shown() {
+            var t = open({ status: playing("x", 5), queue: queueOf(["a", "b"], 1, 63) })
+            compare(t.page.song.id, "a")
+            compare(t.page.position, 63)
+            t.page.toggle()
+            compare(last(t.app), "pause ")
         }
 
         function test_the_cover_comes_by_signal_and_only_its_own() {

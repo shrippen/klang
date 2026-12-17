@@ -111,6 +111,7 @@ QtObject {
     function queueClear() { record("queueClear", []) }
     function play(id) { record("play", [id]) }
     function scene(parts, fade) { record("scene", [parts, fade]) }
+    function toQueue(fade) { record("toQueue", [fade]) }
     function fadeTo(id, fade) { record("fadeTo", [id, fade]) }
     function seek(seconds) { record("seek", [seconds]) }
     function pause() { record("pause", []) }

@@ -32,7 +32,7 @@ Kirigami.Page {
     /** The song that plays, or the one the silent queue waits at. */
     readonly property var song: sounding ? status.song : (entry ? entry.song : null)
     readonly property bool sounding: !!status.song && !scene
-    readonly property bool running: sounding && status.paused !== true
+    readonly property bool running: !!status.song && status.paused !== true
     readonly property real position: sounding ? status.position || 0 : queue.waits || 0
     readonly property real length: sounding && status.length ? status.length : (song ? song.duration || 0 : 0)
     readonly property var coming: Coming.coming(queue)
@@ -58,24 +58,9 @@ Kirigami.Page {
         return count + t(", bis ", ", until ") + Qt.formatTime(end, "hh:mm")
     }
 
-    // Opened over a mode's voices: they fade out, then the queue goes on where it waits, unless
-    // the person had paused. (The queue is the main window's; a mode may have set it aside.)
+    // The queue is the main window's: what a mode sang over it gives way.
     readonly property real fadeBackS: 1.5
-    Timer {
-        id: fadeBack
-        interval: page.fadeBackS * 1000
-        onTriggered: page.app.resume()
-    }
-    Component.onCompleted: {
-        if (!scene) {
-            return
-        }
-        var paused = status.paused === true
-        app.scene("[]", fadeBackS)
-        if (!paused) {
-            fadeBack.start()
-        }
-    }
+    Component.onCompleted: app.toQueue(fadeBackS)
 
     // The app tells status and queue only ten times a second: what the hand has just done stays
     // until its answer must be in.

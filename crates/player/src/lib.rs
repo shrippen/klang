@@ -51,6 +51,8 @@ pub use settings::{
     AskServer, Loudness, Mix, MixMode, Settings, SettingsCell, cache_dir, path as settings_path,
 };
 
+use crate::core::Input;
+
 // One value per message; a box would only add a step for every reader.
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
@@ -125,9 +127,8 @@ pub(crate) enum Command {
     },
     Scene(Vec<Part>, f32),
     Choose(Vec<Song>, Box<dyn Chooser>),
-    Edit(Edit),
-    Jump(u32),
-    Skip,
+    /// What only the core has to know.
+    Step(Input),
     Back,
     Keep(std::path::PathBuf),
     Pause,
@@ -312,6 +313,12 @@ impl Player {
         self.send(Command::Scene(parts, fade_s));
     }
 
+    /// Ends a mode's scene: over `fade_s` its voices give way to the queue's song, where that
+    /// waits. Nothing without a scene.
+    pub fn to_queue(&self, fade_s: f32) {
+        self.send(Command::Step(Input::ToQueue { fade_s }));
+    }
+
     /// Hands over what decides the songs to come, in place of those the queue still holds.
     pub fn choose(&self, chooser: impl Chooser + 'static) {
         self.follow(Vec::new(), Box::new(chooser));
@@ -325,17 +332,17 @@ impl Player {
 
     /// Changes the queue (`Status::queue`); the song playing goes on.
     pub fn edit(&self, edit: Edit) {
-        self.send(Command::Edit(edit));
+        self.send(Command::Step(Input::Edit(edit)));
     }
 
     /// Plays the queue's entry with this key, also out of a pause.
     pub fn jump(&self, key: u32) {
-        self.send(Command::Jump(key));
+        self.send(Command::Step(Input::Jump(key)));
     }
 
     /// Goes to the next song at once, also out of a pause.
     pub fn skip(&self) {
-        self.send(Command::Skip);
+        self.send(Command::Step(Input::Skip));
     }
 
     /// Brings back the queue kept in `file`, silent (`Queue::waits`), and keeps it there from

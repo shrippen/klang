@@ -320,3 +320,88 @@ fn a_queue_nothing_of_was_played_yet_goes_on_with_its_first_song() {
     run.local("a");
     assert_eq!(run.order(), "[a] b");
 }
+
+/// The queue `a b`, its `a` at 40 s, and a mode that wants to sing `x`.
+fn under_a_scene() -> Run {
+    let mut run = Run::new();
+    run.list(&["a", "b"]);
+    let id = run.id_of("a");
+    run.step(Input::Position { id, seconds: 40.0 });
+    run.step(Input::Scene {
+        parts: vec![voice("x", 1.0)],
+        fade_s: 1.0,
+    });
+    run
+}
+
+#[test]
+fn back_to_the_queue_its_song_takes_over_from_the_voices() {
+    let mut run = under_a_scene();
+    run.local("x");
+    assert_eq!(run.core.queue().waits(), Some(40.0));
+
+    let effects = run.step(Input::ToQueue { fade_s: 1.5 });
+    assert_eq!(run.starts_at(), 40.0);
+    assert_eq!(run.scene.as_ref().unwrap().glide_s, 1.5);
+    assert_eq!(run.core.queue().waits(), None);
+    // A pause stays: only the person ends it.
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Resume))
+    );
+}
+
+#[test]
+fn back_to_the_queue_voices_still_loading_never_sing() {
+    let mut run = under_a_scene();
+    let a = run.id_of("a");
+    let asked = run.asks.len();
+    run.step(Input::ToQueue { fade_s: 1.5 });
+    run.local("x");
+    assert_eq!(run.ids(), [a]);
+    // Its song plays on, and the next one is prepared again.
+    assert_eq!(run.asks.len(), asked + 1);
+    assert_eq!(run.core.queue().waits(), None);
+}
+
+#[test]
+fn back_to_a_silent_queue_nothing_begins() {
+    let mut run = Run::new();
+    run.step(Input::Restore(kept(&["a", "b"], 0, 63.0)));
+    run.step(Input::Scene {
+        parts: vec![voice("x", 1.0)],
+        fade_s: 1.0,
+    });
+    run.step(Input::ToQueue { fade_s: 1.5 });
+    run.local("x");
+    assert!(run.scene.is_none());
+    run.step(Input::Resumed);
+    run.local("a");
+    assert_eq!(run.starts_at(), 63.0);
+}
+
+#[test]
+fn without_a_queue_the_voices_glide_out() {
+    let mut run = Run::new();
+    run.step(Input::Scene {
+        parts: vec![voice("x", 1.0)],
+        fade_s: 1.0,
+    });
+    run.local("x");
+    run.step(Input::ToQueue { fade_s: 1.5 });
+    assert!(run.ids().is_empty());
+}
+
+#[test]
+fn back_to_the_queue_means_nothing_without_a_scene() {
+    let mut run = Run::new();
+    run.step(Input::Start {
+        song: song("a"),
+        how: crate::Start::Cut,
+    });
+    // Still on its way: it comes all the same.
+    assert!(run.step(Input::ToQueue { fade_s: 1.5 }).is_empty());
+    run.local("a");
+    assert_eq!(run.starts_at(), 0.0);
+}

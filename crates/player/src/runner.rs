@@ -166,9 +166,7 @@ impl Runner {
                 self.set_chooser(chooser);
                 self.step(Input::Choose(songs));
             }
-            Command::Edit(edit) => self.step(Input::Edit(edit)),
-            Command::Jump(key) => self.step(Input::Jump(key)),
-            Command::Skip => self.step(Input::Skip),
+            Command::Step(input) => self.step(input),
             Command::Back => {
                 let position_s = self.parts.engine.status().position_s;
                 self.step(Input::Back { position_s });

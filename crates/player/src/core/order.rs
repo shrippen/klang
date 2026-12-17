@@ -21,6 +21,7 @@ impl Core {
                 pause,
             } => self.play_list(songs, at, how, pause),
             Input::Scene { parts, fade_s } => self.sing(parts, fade_s),
+            Input::ToQueue { fade_s } => self.give_way(fade_s),
             Input::Choose(songs) => self.choose(songs),
             Input::Edit(edit) => self.edit(edit),
             Input::Jump(key) => self.jump(key),
@@ -86,6 +87,27 @@ impl Core {
         }
         if let Some(key) = self.queue.next().map(|entry| entry.key) {
             self.go(key, Start::Cut, Pause::End);
+        }
+    }
+
+    /// The mode's scene is over, what of it still loads never sounds. Its voices glide out
+    /// into the queue's song where that waits; a song no voice took over from plays on; a
+    /// queue silent before stays so. A pause stays too.
+    fn give_way(&mut self, fade_s: f32) {
+        if !matches!(self.want, Want::Scene { .. }) {
+            return;
+        }
+        if self.parts_sound() {
+            if let Some(key) = self.queue.playing() {
+                return self.call(key, Start::Fade(f64::from(fade_s)), Pause::Keep);
+            }
+            self.sing(Vec::new(), fade_s);
+        }
+        self.leave_scene();
+        self.want = Want::Nothing;
+        if let Some(lead) = &self.lead {
+            self.want = Want::Single(lead.song.clone());
+            self.ask();
         }
     }
 
