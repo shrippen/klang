@@ -244,3 +244,24 @@ fn songs_and_albums_carry_the_album_id_as_cover() {
             .all(|t| t.song.cover.as_deref() == Some(&t.song.album_id))
     );
 }
+
+/// The demo stands in for a server: what the person marks is there when asked again.
+#[test]
+fn a_heart_and_stars_are_kept_for_the_run() {
+    let demo = demo();
+    let (album, songs) = demo
+        .albums(AlbumOrder::Newest, usize::MAX, 0)
+        .iter()
+        .find_map(|album| demo.album(&album.id).filter(|(album, _)| !album.starred))
+        .expect("an album without a heart");
+
+    demo.mark(Markable::Album, &album.id, Mark::Starred);
+    demo.mark(Markable::Song, &songs[0].id, Mark::Rated(3));
+    demo.mark(Markable::Song, &songs[0].id, Mark::Starred);
+    demo.mark(Markable::Song, &songs[0].id, Mark::Unstarred);
+
+    let starred = demo.albums(AlbumOrder::Starred, usize::MAX, 0);
+    assert!(starred.iter().any(|one| one.id == album.id));
+    let song = demo.song(&songs[0].id).unwrap();
+    assert_eq!((song.rating, song.starred), (3, false));
+}

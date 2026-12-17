@@ -16,11 +16,14 @@ use serde_json::{Value, json};
 
 use klang_player::connect::{self, Check, Checks};
 
+use crate::mpris::Mpris;
 use crate::views;
 
 mod covers;
 mod loads;
+mod marks;
 mod queue;
+mod remote;
 mod scene;
 mod settings;
 
@@ -28,6 +31,7 @@ pub(crate) use queue::After;
 
 use covers::Covers;
 use loads::{Book, Kind, Outcome, Report, Ticket};
+use marks::Marks;
 use scene::part;
 use settings::settings_unread;
 
@@ -47,6 +51,8 @@ pub(crate) enum Browse {
     Artist(String),
     Picks(String),
     Lately(String),
+    /// Hearts and stars changed: see `Marks::take_update`.
+    Marks(String),
 }
 
 /// What `poll` hands to the QObject.
@@ -85,6 +91,15 @@ pub(crate) enum Update {
         ready: bool,
         muse: bool,
     },
+    Bus(Bus),
+}
+
+/// What came over the session bus and concerns QML.
+pub(crate) enum Bus {
+    /// The settings as they are now.
+    Settings(String),
+    Raise,
+    Quit,
 }
 
 /// A load that finished in the background.
@@ -107,6 +122,9 @@ enum Arrived {
     /// Of which `connect`, and what it found.
     Checked(u32, Checks),
     Cover(covers::Done),
+    Marked(marks::Done),
+    /// Of which `connect`, the load's number, and the song playing as the server has it now.
+    Playing(u32, i32, Box<Song>),
 }
 
 /// Where the library comes from.
@@ -138,6 +156,11 @@ pub(crate) struct Core {
     /// Ids of loads, and those asked for before the player opened.
     book: Book,
     covers: Covers,
+    marks: Marks,
+    /// The song last asked anew for its marks.
+    refreshed: Option<String>,
+    /// The session bus; none in tests.
+    mpris: Option<Mpris>,
     /// Server checks started so far; only the newest counts.
     checks: u32,
     last_status: Instant,
@@ -150,6 +173,7 @@ pub(crate) struct Core {
 impl Core {
     pub(crate) fn new() -> Core {
         let mut core = Core::at(klang_player::settings_path(), KeyStore::System);
+        core.mpris = Some(Mpris::open());
         if core.origin == Origin::Servers {
             core.queue_file = Some(klang_player::queue_path());
         }
@@ -182,6 +206,9 @@ impl Core {
             songs: HashMap::new(),
             sounds: Vec::new(),
             covers: Covers::new(loads.0.clone()),
+            marks: Marks::new(loads.0.clone()),
+            refreshed: None,
+            mpris: None,
             checks: 0,
             loads,
             pending,
@@ -198,6 +225,9 @@ impl Core {
         self.player = None;
         self.book.hope();
         self.covers.reset();
+        self.marks.reset();
+        self.refreshed = None;
+        self.hush_bus();
         self.checks += 1;
         if self.origin != Origin::Servers {
             let opened = self.open(Muse::Ask);
@@ -323,6 +353,8 @@ impl Core {
         while let Ok(arrived) = self.loads.1.try_recv() {
             updates.extend(self.take(arrived));
         }
+        updates.extend(self.hear_bus());
+        updates.extend(self.marks.take_update());
         let Some(player) = &self.player else {
             return updates;
         };
@@ -351,6 +383,8 @@ impl Core {
             let mut status = views::status(&now);
             status["devices"] = views::devices(&player.devices());
             updates.push(Update::Status(status.to_string()));
+            self.refresh_playing();
+            self.tell_bus(&now);
         }
         updates
     }
@@ -358,15 +392,13 @@ impl Core {
     /// Keeps the songs of a finished load and turns it into updates.
     fn take(&mut self, arrived: Arrived) -> Vec<Update> {
         let (ticket, loaded) = match arrived {
-            // An earlier start asked; its answer may be about another address.
-            Arrived::Checked(check, _) if check != self.checks => return Vec::new(),
-            Arrived::Checked(_, checks) => return self.checked(checks),
-            Arrived::Cover(done) => return self.covers.arrived(done).into_iter().collect(),
             Arrived::Load(ticket, loaded) => (ticket, loaded),
+            other => return self.take_other(other),
         };
         if self.book.overtaken(ticket) {
             return vec![Report::update(ticket, Outcome::Replaced)];
         }
+        self.marks.loaded(ticket.id, &loaded);
         let outcome = loaded.outcome();
         let update = match loaded {
             Loaded::Catalog(Ok(sounds)) => {
@@ -424,6 +456,27 @@ impl Core {
             }
         };
         vec![update, Report::update(ticket, outcome)]
+    }
+
+    /// What is no load of a page: checks, covers, marks.
+    fn take_other(&mut self, arrived: Arrived) -> Vec<Update> {
+        match arrived {
+            // An earlier start asked; its answer may be about another address.
+            Arrived::Checked(check, _) if check != self.checks => Vec::new(),
+            Arrived::Checked(_, checks) => self.checked(checks),
+            Arrived::Cover(done) => self.covers.arrived(done).into_iter().collect(),
+            Arrived::Marked(done) => {
+                let refused = self.marks.done(done, self.book.last());
+                refused.into_iter().collect()
+            }
+            Arrived::Playing(check, asked, song) => {
+                if check == self.checks {
+                    self.marks.playing(asked, &song);
+                }
+                Vec::new()
+            }
+            Arrived::Load(..) => Vec::new(),
+        }
     }
 
     fn remember<'a>(&mut self, songs: impl Iterator<Item = &'a Song>) {

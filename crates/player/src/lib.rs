@@ -44,7 +44,7 @@ pub use klang_audiomuse::FadeStyle;
 pub use klang_dsp::{Place, Position, Strip};
 pub use klang_engine::{Ending, OutputDevice, devices};
 pub use klang_haptik::{Device, Status as HaptikStatus};
-pub use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Song};
+pub use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Mark, Markable, Song};
 pub use library::{Error as LibraryError, Library};
 pub use mixer::Made;
 pub use picks::Reason;
@@ -82,6 +82,8 @@ pub enum Event {
 pub struct Status {
     pub song: Option<Song>,
     pub next: Option<(Song, Made)>,
+    /// A mode's own scene is on: what is heard is its voices, or soon will be.
+    pub scene: bool,
     /// The songs played and to come. A change makes a new one (`Arc::ptr_eq`).
     pub queue: Arc<Queue>,
     /// The queues laid aside, newest first; a change makes a new list too.

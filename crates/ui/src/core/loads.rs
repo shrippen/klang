@@ -149,8 +149,19 @@ pub(super) struct Book {
 }
 
 impl Book {
-    pub(super) fn ticket(&mut self, kind: Kind) -> Ticket {
+    /// The number of the load asked for last.
+    pub(super) fn last(&self) -> i32 {
+        self.last
+    }
+
+    /// A number in the loads' order for an ask that makes no report.
+    pub(super) fn stamp(&mut self) -> i32 {
         self.last += 1;
+        self.last
+    }
+
+    pub(super) fn ticket(&mut self, kind: Kind) -> Ticket {
+        self.stamp();
         self.newest.insert(kind, self.last);
         Ticket {
             id: self.last,

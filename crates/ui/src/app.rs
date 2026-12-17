@@ -53,6 +53,9 @@ pub mod qobject {
         #[qproperty(QString, picks)]
         /// What the last `loadLately` brought: {heard, added}, albums as in `albums`.
         #[qproperty(QString, lately)]
+        /// {id: {starred, rating}}: hearts and stars that lie over what the songs and albums
+        /// above say of themselves; what is missing here is as they say.
+        #[qproperty(QString, marks)]
         /// The last thing that went wrong, for the person; empty when all is well.
         #[qproperty(QString, trouble)]
         /// The player is open (servers and sound device).
@@ -164,6 +167,31 @@ pub mod qobject {
         #[qsignal]
         #[cxx_name = "coverReady"]
         fn cover_ready(self: Pin<&mut KlangApp>, id: QString, size: i32, url: QString);
+    }
+
+    // Hearts and stars, kept by the server. `what`: "song" or "album".
+    extern "RustQt" {
+        #[qinvokable]
+        fn star(self: Pin<&mut KlangApp>, what: &QString, id: &QString);
+
+        #[qinvokable]
+        fn unstar(self: Pin<&mut KlangApp>, what: &QString, id: &QString);
+
+        /// 1 to 5 stars; 0 takes them back.
+        #[qinvokable]
+        fn rate(self: Pin<&mut KlangApp>, what: &QString, id: &QString, stars: i32);
+    }
+
+    // Asked for on the session bus, e.g. from Plasma's media controls.
+    extern "RustQt" {
+        /// The window should come to the front.
+        #[qsignal]
+        #[cxx_name = "raiseAsked"]
+        fn raise_asked(self: Pin<&mut KlangApp>);
+
+        #[qsignal]
+        #[cxx_name = "quitAsked"]
+        fn quit_asked(self: Pin<&mut KlangApp>);
     }
 
     // Planning a list to a length.
@@ -320,9 +348,9 @@ use std::pin::Pin;
 
 use cxx_qt::CxxQtType;
 use cxx_qt_lib::QString;
-use klang_player::Edit;
+use klang_player::{Edit, Mark};
 
-use crate::core::{After, Browse, Core, Update};
+use crate::core::{After, Browse, Bus, Core, Update};
 
 /// What was heard and added lately before it is loaded.
 const NO_LATELY: &str = r#"{"heard":[],"added":[]}"#;
@@ -348,6 +376,7 @@ pub struct KlangAppRust {
     artist: QString,
     picks: QString,
     lately: QString,
+    marks: QString,
     trouble: QString,
     ready: bool,
     muse: bool,
@@ -379,6 +408,7 @@ impl Default for KlangAppRust {
             artist: QString::from(r#"{"albums":[]}"#),
             picks: QString::from("[]"),
             lately: QString::from(NO_LATELY),
+            marks: QString::from("{}"),
             trouble: QString::default(),
             ready: false,
             muse: false,
@@ -468,6 +498,7 @@ impl qobject::KlangApp {
                 self.as_mut().set_ready(ready);
                 self.as_mut().set_muse(muse);
             }
+            Update::Bus(asked) => self.as_mut().bus(asked),
         }
     }
 
@@ -478,6 +509,15 @@ impl qobject::KlangApp {
             Browse::Artist(json) => self.set_artist(QString::from(&json)),
             Browse::Picks(json) => self.set_picks(QString::from(&json)),
             Browse::Lately(json) => self.set_lately(QString::from(&json)),
+            Browse::Marks(json) => self.set_marks(QString::from(&json)),
+        }
+    }
+
+    fn bus(self: Pin<&mut Self>, asked: Bus) {
+        match asked {
+            Bus::Settings(json) => self.set_settings(QString::from(&json)),
+            Bus::Raise => self.raise_asked(),
+            Bus::Quit => self.quit_asked(),
         }
     }
 
@@ -525,6 +565,19 @@ impl qobject::KlangApp {
 
     fn load_lately(self: Pin<&mut Self>, count: i32) -> i32 {
         self.core().load_lately(count.max(1) as usize)
+    }
+
+    fn star(self: Pin<&mut Self>, what: &QString, id: &QString) {
+        self.core().mark(&s(what), &s(id), Mark::Starred);
+    }
+
+    fn unstar(self: Pin<&mut Self>, what: &QString, id: &QString) {
+        self.core().mark(&s(what), &s(id), Mark::Unstarred);
+    }
+
+    fn rate(self: Pin<&mut Self>, what: &QString, id: &QString, stars: i32) {
+        let stars = u8::try_from(stars.max(0)).unwrap_or(u8::MAX);
+        self.core().mark(&s(what), &s(id), Mark::Rated(stars));
     }
 
     fn cover(self: Pin<&mut Self>, id: &QString, size: i32) -> QString {

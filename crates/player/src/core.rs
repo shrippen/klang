@@ -756,6 +756,10 @@ impl Core {
         })
     }
 
+    pub(crate) fn in_scene(&self) -> bool {
+        matches!(&self.want, Want::Scene { parts, .. } if !parts.is_empty())
+    }
+
     /// The voices the engine reports, each named by its song.
     pub(crate) fn voices(&self, engine: Vec<(String, f32, f32)>) -> Vec<(String, f32, f32)> {
         engine

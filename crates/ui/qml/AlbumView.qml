@@ -20,6 +20,8 @@ Item {
 
     property var album: ({ songs: [] })
     readonly property bool manyDiscs: Albums.discs(album.songs)
+    /** Room for the stars of each song beside its name. */
+    readonly property bool roomy: width >= sizes.roomyFrom
     readonly property bool loaded: album.songs.length > 0
 
     function playFrom(index) {
@@ -30,6 +32,7 @@ Item {
     QtObject {
         id: sizes
         readonly property real margin: KanteStyle.unit(20)
+        readonly property real roomyFrom: KanteStyle.unit(560)
         readonly property real cover: KanteStyle.unit(130)
         readonly property int coverPixels: 300
         // As wide as a track number of two digits.
@@ -72,9 +75,21 @@ Item {
                 subtitle: row.modelData.artist !== view.album.artist ? row.modelData.artist : ""
                 meta: Coming.clock(row.modelData.duration)
                 onClicked: view.playFrom(row.index)
-                trailing: AddButton {
-                    app: view.app
-                    songs: [row.modelData]
+                trailing: Row {
+                    StarPicker {
+                        visible: view.roomy
+                        anchors.verticalCenter: parent.verticalCenter
+                        app: view.app
+                        item: row.modelData
+                    }
+                    HeartButton {
+                        app: view.app
+                        item: row.modelData
+                    }
+                    AddButton {
+                        app: view.app
+                        songs: [row.modelData]
+                    }
                 }
             }
         }
@@ -139,6 +154,13 @@ Item {
                     text: Albums.facts(view.album)
                     color: KanteStyle.mutedTextColor
                 }
+                StarPicker {
+                    objectName: "albumStars"
+                    Layout.leftMargin: -inset
+                    app: view.app
+                    what: "album"
+                    item: view.album
+                }
             }
         }
         RowLayout {
@@ -155,6 +177,12 @@ Item {
                 objectName: "addAlbum"
                 app: view.app
                 songs: view.album.songs
+            }
+            HeartButton {
+                objectName: "albumHeart"
+                app: view.app
+                what: "album"
+                item: view.album
             }
         }
     }

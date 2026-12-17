@@ -87,7 +87,7 @@ impl Core {
     /// A silent queue goes on: where it waits, with its first song if none was played yet,
     /// or played to its end with its last song anew. Not over a scene that has parts, nor while something is on its way.
     fn go_on(&mut self) {
-        let scene = matches!(&self.want, Want::Scene { parts, .. } if !parts.is_empty());
+        let scene = self.in_scene();
         if scene || !self.done() {
             return;
         }

@@ -24,6 +24,7 @@ pub(crate) fn song(song: &Song) -> Value {
         "bpm": song.bpm,
         "plays": song.play_count,
         "starred": song.starred,
+        "rating": song.rating,
         "cover": song.cover,
     })
 }
@@ -48,6 +49,7 @@ pub(crate) fn album(album: &Album, songs: &[Song]) -> Value {
         "plays": album.play_count,
         "lastDays": album.played.as_deref().and_then(days_since),
         "starred": album.starred,
+        "rating": album.rating,
         "cover": album.cover,
         "songs": songs.iter().map(song).collect::<Vec<_>>(),
     })
