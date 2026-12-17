@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use klang_audiomuse::{Neighbour, Score};
-use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Mark, Markable, Scrobble, Song};
+use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Lyrics, Mark, Markable, Scrobble, Song};
 
 use super::Demo;
 use crate::history::YearShare;
@@ -46,6 +46,11 @@ impl Source for Demo {
     fn mark(&self, what: Markable, id: &str, mark: Mark) -> Result<(), Error> {
         Demo::mark(self, what, id, mark);
         Ok(())
+    }
+
+    /// The demo world has no lyrics.
+    fn lyrics(&self, _id: &str) -> Result<Lyrics, Error> {
+        Ok(Lyrics::default())
     }
 
     fn similar(&self, id: &str, count: usize) -> Result<Vec<Neighbour>, Error> {

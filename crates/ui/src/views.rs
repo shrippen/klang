@@ -3,8 +3,8 @@
 use klang_player::connect::{Check, Checks, Problem};
 use klang_player::history::{Heard, Missing};
 use klang_player::{
-    Album, Artist, Begun, Hits, Made, Queue, Reason, Song, Sound, Status, What, days_from_civil,
-    today,
+    Album, Artist, Begun, Hits, Lyrics, Made, Queue, Reason, Song, Sound, Status, What,
+    days_from_civil, today,
 };
 use klang_player::{Device, HaptikStatus};
 use serde_json::{Value, json};
@@ -63,6 +63,13 @@ pub(crate) fn albums(albums: &[Album]) -> Value {
 /// {heard, added}, each as in `albums`.
 pub(crate) fn lately(heard: &[Album], added: &[Album]) -> Value {
     json!({"heard": albums(heard), "added": albums(added)})
+}
+
+/// {id, lines: [{at, text}]}: the words of song `id`; `at` is null in a text without times.
+pub(crate) fn lyrics(id: &str, of: &Lyrics) -> Value {
+    let lines = of.lines.iter();
+    let lines = lines.map(|line| json!({"at": line.at_s, "text": line.text}));
+    json!({"id": id, "lines": lines.collect::<Vec<_>>()})
 }
 
 /// Albums as in `albums`, each with its `reason`.
@@ -281,6 +288,21 @@ mod tests {
     use klang_player::history::{Found, YearShare};
 
     use super::*;
+
+    #[test]
+    fn lyrics_name_their_song_and_keep_the_times() {
+        let line = |at_s, text: &str| klang_player::Line {
+            at_s,
+            text: text.into(),
+        };
+        let words = Lyrics {
+            lines: vec![line(Some(1.5), "One"), line(None, "")],
+        };
+        assert_eq!(
+            super::lyrics("a", &words),
+            json!({"id": "a", "lines": [{"at": 1.5, "text": "One"}, {"at": null, "text": ""}]})
+        );
+    }
 
     #[test]
     fn a_server_mix_reports_its_style_and_tempos() {

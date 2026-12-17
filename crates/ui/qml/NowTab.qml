@@ -8,8 +8,8 @@ import "comingqueue.js" as Coming
 
 // "Jetzt": on top the cover and the controls, below them what comes next. It scrolls.
 //
-//   ┌ cover ┐
-//   title, artist    ♥
+//   ┌ cover ┐  or the words of the song, by a tap on it
+//   title, artist  ≡ ♥
 //   ★★★☆☆
 //   ──●────────
 //   |◀  ▶  ▶|
@@ -36,6 +36,9 @@ Item {
     readonly property real length: sounding && status.length ? status.length : (song ? song.duration || 0 : 0)
     readonly property var coming: Coming.coming(queue)
     readonly property real comingSeconds: coming.reduce(function (sum, e) { return sum + (e.song.duration || 0) }, 0)
+
+    /** The words of the song stand where its cover was. */
+    property bool reading: false
 
     function t(de, en) { return Lang.t(de, en) }
 
@@ -139,13 +142,27 @@ Item {
                 Cover {
                     id: cover
                     objectName: "cover"
-                    visible: page.song !== null
+                    visible: page.song !== null && !page.reading
                     Layout.fillWidth: true
                     Layout.preferredHeight: width
                     app: page.app
                     art: page.song ? page.song.cover || null : null
                     pixels: sizes.coverPixels
                     cut: KanteStyle.chamfer * 2
+                    TapHandler { onTapped: page.reading = true }
+                }
+                Loader {
+                    active: page.song !== null && page.reading
+                    visible: active
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: width
+                    sourceComponent: LyricsView {
+                        objectName: "lyrics"
+                        app: page.app
+                        songId: page.song ? page.song.id : ""
+                        position: page.position
+                        playable: page.sounding
+                    }
                 }
                 RowLayout {
                     visible: page.song !== null
@@ -153,6 +170,15 @@ Item {
                     NowLine {
                         Layout.fillWidth: true
                         status: ({ song: page.song })
+                    }
+                    KanteToolButton {
+                        objectName: "read"
+                        display: QQC2.AbstractButton.IconOnly
+                        icon.name: page.reading ? "view-media-album-cover" : "view-media-lyrics"
+                        text: page.reading ? page.t("Cover zeigen", "Show the cover") : page.t("Songtext zeigen", "Show the lyrics")
+                        QQC2.ToolTip.text: text
+                        QQC2.ToolTip.visible: hovered
+                        onClicked: page.reading = !page.reading
                     }
                     HeartButton {
                         app: page.app

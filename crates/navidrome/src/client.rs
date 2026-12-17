@@ -9,8 +9,8 @@ use serde_json::Value;
 use crate::auth;
 use crate::error::Error;
 use crate::http::{Reply, Request, Transport, Ureq};
-use crate::model::{Album, AlbumOrder, Artist, Hits, Mark, Markable, Scrobble, Song};
-use crate::wire::{self, RawAlbum, RawArtist, RawSong};
+use crate::model::{Album, AlbumOrder, Artist, Hits, Lyrics, Mark, Markable, Scrobble, Song};
+use crate::wire::{self, RawAlbum, RawArtist, RawLyrics, RawSong};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
 const HTTP_OK_FIRST: u16 = 200;
@@ -145,6 +145,15 @@ impl Client {
         let answer = self.call("getStarred2", &[])?;
 
         songs_in(&answer, "starred2")
+    }
+
+    /// The words of a song: of several texts the first that is timed.
+    pub fn lyrics(&self, id: &str) -> Result<Lyrics, Error> {
+        let answer = self.call("getLyricsBySongId", &[("id", id.to_string())])?;
+        let list: Value = wire::field(&answer, "lyricsList")?;
+        let raw: Vec<RawLyrics> = wire::field(&list, "structuredLyrics")?;
+
+        Ok(wire::best_lyrics(raw))
     }
 
     /// The original file, not a transcode. Written beside `to` first, so a
