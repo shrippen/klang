@@ -405,3 +405,59 @@ fn back_to_the_queue_means_nothing_without_a_scene() {
     run.local("a");
     assert_eq!(run.starts_at(), 0.0);
 }
+
+#[test]
+fn the_voices_do_not_wait_for_a_song_that_cannot_load() {
+    let mut run = Run::new();
+    run.step(Input::Restore(kept(&["a"], 0, 63.0)));
+    run.step(Input::Scene {
+        parts: vec![voice("x", 1.0)],
+        fade_s: 1.0,
+    });
+    run.local("x");
+    let effects = run.step(Input::ToQueue { fade_s: 1.5 });
+    assert_eq!(fetched(&effects), ["a"]);
+    assert!(run.ids().is_empty());
+    run.step(Input::FetchFailed {
+        song: song("a"),
+        why: "no server".into(),
+    });
+    // The server is there again.
+    run.step(Input::Resumed);
+    run.local("a");
+    assert_eq!(run.starts_at(), 63.0);
+}
+
+#[test]
+fn a_song_asked_for_before_the_scene_still_comes() {
+    let mut run = Run::new();
+    run.list(&["a", "b", "c"]);
+    let b = run.key("b");
+    run.step(Input::Jump(b));
+    run.step(Input::Scene {
+        parts: vec![voice("x", 1.0)],
+        fade_s: 1.0,
+    });
+    run.step(Input::ToQueue { fade_s: 1.5 });
+    run.local("b");
+    let id = run.id_of("b");
+    run.engine(EngineEvent::Started { id });
+    assert_eq!(run.core.playing(None).map(|song| song.id), Some("b".into()));
+}
+
+#[test]
+fn a_queue_played_to_its_end_does_not_begin_again() {
+    let mut run = Run::new();
+    run.list(&["a"]);
+    let ask = *run.asks.last().unwrap();
+    run.step(Input::NothingMore { ask });
+    let id = run.id_of("a");
+    run.engine(EngineEvent::Ended { id });
+    run.step(Input::Scene {
+        parts: vec![voice("x", 1.0)],
+        fade_s: 1.0,
+    });
+    run.local("x");
+    run.step(Input::ToQueue { fade_s: 1.5 });
+    assert!(run.ids().is_empty());
+}

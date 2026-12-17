@@ -90,25 +90,36 @@ impl Core {
         }
     }
 
-    /// The mode's scene is over, what of it still loads never sounds. Its voices glide out
-    /// into the queue's song where that waits; a song no voice took over from plays on; a
-    /// queue silent before stays so. A pause stays too.
+    /// The mode's scene is over, what of it still loads never sounds. Voices that sound give
+    /// way to the queue's song where that waits. Without any, the song playing plays on, and
+    /// silence stays. A pause stays too.
     fn give_way(&mut self, fade_s: f32) {
         if !matches!(self.want, Want::Scene { .. }) {
             return;
         }
         if self.parts_sound() {
-            if let Some(key) = self.queue.playing() {
+            let waiting = self.queue.waits().and(self.queue.playing());
+            let song = waiting.and_then(|key| self.queue.song(key));
+            // Into a song still to be fetched nothing blends: it may never come.
+            if song.is_none_or(|song| self.fetches.path(&song.id).is_none()) {
+                self.sing(Vec::new(), fade_s);
+            }
+            if let Some(key) = waiting {
                 return self.call(key, Start::Fade(f64::from(fade_s)), Pause::Keep);
             }
-            self.sing(Vec::new(), fade_s);
         }
+
         self.leave_scene();
         self.want = Want::Nothing;
-        if let Some(lead) = &self.lead {
-            self.want = Want::Single(lead.song.clone());
-            self.ask();
+        let Some(lead) = &self.lead else {
+            return;
+        };
+        // Another song was asked for before the scene: it still comes.
+        if let Some(key) = self.queue.playing().filter(|key| lead.key != Some(*key)) {
+            return self.call(key, Start::Cut, Pause::Keep);
         }
+        self.want = Want::Single(lead.song.clone());
+        self.ask();
     }
 
     /// The queue of the last run, unless there is one already.
