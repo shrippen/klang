@@ -18,7 +18,7 @@ A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
 | `playFrom(idsJson, at, after)` | The songs are the queue, played from the one at index `at`, also out of a pause. If that song cannot be found, nothing changes and `trouble` says why. Before `ready` it does nothing. |
 | `jump(key)`, `skip()`, `back()` | That entry of the queue, the next song, the one before (more than 3 s into a song, or with none before: its start). A new song also ends a pause; going to the start does not. |
 | `queueAdd(idsJson, spot)`, `queueMove(key, before)`, `queueRemove(key)`, `queueClear()` | Change the queue while the song plays on. `spot`: `"next"` or `"end"`; `before`: the key it goes in front of, below 0 the end. The song playing cannot be removed; clearing takes out what is still to come. |
-| `pause()`, `resume()`, `stop()`, `seek(s)` | As named. `ModePage` already has pause/play and volume. |
+| `pause()`, `resume()`, `stop()`, `seek(s)` | As named. `ModePage` already has pause/play and volume, `NowPage` the everyday controls and the queue. |
 | `setSetting(key, value)` | One setting (`output.volume`, `mix.mode`, …), saved and handed to the player, which applies at once what changed: volume, sound, loudness, mix, haptics prefs (a new layout, servers, device and cache on the next start). `value` is JSON text: `JSON.stringify(0.8)`, `JSON.stringify("smart")`. |
 
 An id the app has not seen yet is looked up in the library first (blocking). Ids the
@@ -70,7 +70,8 @@ Asked before `ready`, a cover waits and loads once Navidrome answered; if none w
 Navidrome, no player), it fails at once. Hundreds at once are fine: four loads run, the rest
 queue, and the GUI never waits. Pictures are kept in the cache folder `covers` (200 MB, the
 oldest go first). The demo draws abstract pictures from the album id (BMP), the same every
-run, no two albums alike. In Rust: `Library::cover(id, size)` (blocking).
+run, no two albums alike. In Rust: `Library::cover(id, size)` (blocking). In QML `Cover.qml` (`app`, `art`, `pixels`) does the
+asking and waiting.
 
 ## Find songs
 

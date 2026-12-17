@@ -40,18 +40,9 @@ Kirigami.Page {
             enabled: page.song !== null
             onTriggered: page.paused ? page.app.resume() : page.app.pause()
         },
-        Kirigami.Action {
-            text: page.t("Lautstärke", "Volume")
-            displayComponent: QQC2.Slider {
-                implicitWidth: Kirigami.Units.gridUnit * 7
-                from: 0
-                to: 1
-                value: page.settings.output ? page.settings.output.volume : 0.8
-                onMoved: page.app.setSetting("output.volume", JSON.stringify(value))
-                Accessible.name: page.t("Lautstärke", "Volume")
-                QQC2.ToolTip.visible: hovered || pressed
-                QQC2.ToolTip.text: Math.round(value * 100) + " %"
-            }
+        VolumeAction {
+            app: page.app
+            settings: page.settings
         },
         Kirigami.Action {
             text: page.t("Gedanke", "The idea")

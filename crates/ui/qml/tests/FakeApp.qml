@@ -112,9 +112,9 @@ QtObject {
     function play(id) { record("play", [id]) }
     function scene(parts, fade) { record("scene", [parts, fade]) }
     function fadeTo(id, fade) { record("fadeTo", [id, fade]) }
-    function seek(seconds) {}
-    function pause() {}
-    function resume() {}
+    function seek(seconds) { record("seek", [seconds]) }
+    function pause() { record("pause", []) }
+    function resume() { record("resume", []) }
     function stop() { record("stop", []) }
     function setSetting(key, value) {}
     function connectHaptik() {}

@@ -112,6 +112,9 @@ fn main() {
     let (modes_qrc, pages) = modes();
     let shell = [
         "qml/Main.qml",
+        "qml/NowPage.qml",
+        "qml/Cover.qml",
+        "qml/VolumeAction.qml",
         "qml/ModePage.qml",
         "qml/LoadState.qml",
         "qml/SettingsPage.qml",
@@ -120,6 +123,7 @@ fn main() {
         "qml/modes/EcholotTimeline.qml",
         "qml/modes/EcholotEmpty.qml",
         "qml/lang.js",
+        "qml/comingqueue.js",
     ]
     .map(String::from);
     CxxQtBuilder::new_qml_module(
