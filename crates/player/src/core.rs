@@ -26,12 +26,15 @@ use crate::mixer::{Made, Transition};
 use crate::settings::Loudness;
 use crate::{Event, Part, Start};
 
+mod begun;
 mod engine;
 mod next;
 mod order;
 mod parts;
 mod queue;
 
+use begun::Aside;
+pub use begun::{Begun, What};
 use next::{settle, waiting};
 use parts::Owed;
 pub(crate) use queue::Kept;
@@ -86,6 +89,17 @@ pub(crate) enum Input {
     Resumed,
     /// The queue of the last run; it waits.
     Restore(Kept),
+    /// The queues laid aside in the last run, newest first.
+    LayAside(Vec<Kept>),
+    /// The person puts on these songs, from the one at `at`.
+    PutOn {
+        songs: Vec<Song>,
+        at: usize,
+    },
+    /// The queue laid aside under this id plays on.
+    TakeUp(u32),
+    /// The queue laid aside under this id is not wanted any more.
+    Forget(u32),
     Stop,
     Engine(EngineEvent),
     /// The settings changed: the decisions use the new values from now on.
@@ -220,6 +234,7 @@ pub(crate) struct Core {
     lead: Option<Lead>,
     pick: Pick,
     queue: Arc<Queue>,
+    aside: Aside,
     /// The queue's entry the pick stands for; none: the chooser's.
     follows: Option<u32>,
     /// The next song placed ends the pause.
@@ -267,6 +282,7 @@ impl Core {
             lead: None,
             pick: Pick::None,
             queue: Arc::default(),
+            aside: Aside::default(),
             follows: None,
             wake: false,
             resume: false,
@@ -360,6 +376,8 @@ impl Core {
     /// What follows is new: `songs`, then the chooser's. Over the voices or nothing, the
     /// first one becomes the lead as soon as it is there.
     fn choose(&mut self, songs: Vec<Song>) {
+        // However short it was heard: the person did not leave it.
+        self.lay_aside(0.0);
         self.queue_mut().follow(songs);
         self.owed = Owed::Nothing;
         self.drop_next();

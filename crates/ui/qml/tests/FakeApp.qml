@@ -15,6 +15,7 @@ QtObject {
     property string connection: "{}"
     property string status: "{}"
     property string queue: '{"playing":null,"waits":null,"entries":[]}'
+    property string begun: "[]"
     property string settings: "{}"
     property string shelf: "[]"
     property string catalog: "[]"
@@ -111,6 +112,8 @@ QtObject {
     function playList(ids, fade, after) { record("playList", [ids]) }
     function queueList(ids) { record("queueList", [ids]) }
     function playFrom(ids, at, after) { record("playFrom", [ids, at, after]) }
+    function takeUp(id) { record("takeUp", [id]) }
+    function forget(id) { record("forget", [id]) }
     function jump(key) { record("jump", [key]) }
     function skip() { record("skip", []) }
     function back() { record("back", []) }

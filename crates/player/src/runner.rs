@@ -158,6 +158,16 @@ impl Runner {
                     pause,
                 });
             }
+            Command::PutOn { songs, at, then } => {
+                self.set_chooser(then);
+                self.go();
+                self.step(Input::PutOn { songs, at });
+            }
+            Command::TakeUp(id, then) => {
+                self.set_chooser(then);
+                self.go();
+                self.step(Input::TakeUp(id));
+            }
             Command::Scene(parts, fade_s) => {
                 self.go();
                 self.step(Input::Scene { parts, fade_s });
@@ -198,20 +208,22 @@ impl Runner {
     }
 
     /// The song cut off here is logged; the queue waits at its second. The server is not told:
-    /// the app ends before an answer, and the next run counts the song at its end.
+    /// the app ends before an answer, and the next run counts the song at its end. So what is
+    /// written is how things stand before the cut, the song not counted.
     fn close(&mut self) {
+        self.keep();
         for effect in self.core.step(Input::Stop, Instant::now()) {
             if matches!(effect, Effect::Listen(..)) {
                 self.effect(effect);
             }
         }
-        self.keep();
     }
 
     fn restore(&mut self, file: PathBuf) {
-        let (kept, keeper) = Keeper::open(file, self.core.queue());
+        let (left, keeper) = Keeper::open(file, self.core.queue());
         self.keeper = Some(keeper);
-        let Some(kept) = kept else {
+        self.step(Input::LayAside(left.begun));
+        let Some(kept) = left.queue else {
             return;
         };
         // After the queue come alike songs, as after any list.
@@ -225,6 +237,7 @@ impl Runner {
     fn keep(&mut self) {
         if let Some(keeper) = &mut self.keeper {
             keeper.write(self.core.queue(), &self.core.kept());
+            keeper.write_begun(self.core.begun());
         }
     }
 
@@ -365,6 +378,9 @@ impl Runner {
         if self.keeper.as_ref().is_some_and(due) {
             self.keep();
         }
+        if let Some(keeper) = &mut self.keeper {
+            keeper.write_begun(self.core.begun());
+        }
 
         let Ok(mut status) = self.wires.status.lock() else {
             return;
@@ -373,6 +389,7 @@ impl Runner {
             song: self.core.playing(engine.playing.as_deref()),
             next: self.core.next(),
             queue: self.core.queue(),
+            begun: self.core.begun(),
             position_s: engine.position_s,
             length_s: engine.length_s,
             paused: engine.paused,

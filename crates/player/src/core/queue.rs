@@ -16,6 +16,8 @@ pub struct Entry {
     pub song: Song,
     /// It could not be fetched or played: passed over until the person asks for it.
     pub broken: bool,
+    /// It joined after the queue's end because it sounds alike.
+    alike: bool,
 }
 
 /// Where added songs go.
@@ -53,7 +55,61 @@ pub(crate) struct Kept {
     /// Index of the song playing.
     pub(crate) at: Option<usize>,
     pub(crate) position_s: f64,
+    /// Indices of the songs that joined because they sound alike.
+    pub(crate) alike: Vec<usize>,
+    pub(crate) by: By,
+    /// Index of the song it was put on at.
+    pub(crate) first: Option<usize>,
+    /// It was played to its end: nothing waits.
+    pub(crate) ended: bool,
+    /// The song it waits at was counted as played.
+    pub(crate) counted: bool,
     pub(crate) songs: Vec<Song>,
+}
+
+/// Who put the queue on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum By {
+    #[default]
+    Mode,
+    Person,
+}
+
+impl Kept {
+    /// The songs put on, without those that joined later.
+    pub(super) fn own(&self) -> Vec<&Song> {
+        let own = |index: &usize| !self.alike.contains(index);
+        let indices = (0..self.songs.len()).filter(own);
+        indices.map(|index| &self.songs[index]).collect()
+    }
+
+    /// The person put it on, heard at least its first `least_s` seconds and left it before
+    /// its end.
+    pub(super) fn begun(&self, least_s: f64) -> bool {
+        let far = self.at != self.first || self.position_s >= least_s;
+        self.by == By::Person && self.at.is_some() && !self.ended && far
+    }
+
+    /// The song at `at` ended and nothing followed: it waits at the one after it, if any.
+    pub(super) fn went_silent(&mut self) {
+        let after = self.at.map(|at| at + 1);
+        match after.filter(|after| *after < self.songs.len()) {
+            Some(after) => {
+                self.at = Some(after);
+                self.position_s = 0.0;
+                self.counted = false;
+            }
+            None => self.ended = true,
+        }
+    }
+
+    /// The same songs were put on.
+    pub(super) fn same(&self, other: &Kept) -> bool {
+        let (mine, others) = (self.own(), other.own());
+        let ids = others.iter().map(|song| &song.id);
+        mine.iter().map(|song| &song.id).eq(ids)
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -65,6 +121,11 @@ pub struct Queue {
     /// song goes on at. It holds until that song is in the scene, not only asked for, so
     /// nothing that comes between loses it; another song takes it away.
     waits: Option<f64>,
+    by: By,
+    /// Key of the entry it was put on at.
+    first: Option<u32>,
+    /// Key of the entry last heard to its end.
+    over: Option<u32>,
     last_key: u32,
 }
 
@@ -96,6 +157,13 @@ impl Queue {
         Kept {
             at: self.at.and_then(|key| self.index(key)),
             position_s: self.waits.unwrap_or(position_s),
+            alike: (0..self.entries.len())
+                .filter(|index| self.entries[*index].alike)
+                .collect(),
+            by: self.by,
+            first: self.first.and_then(|key| self.index(key)),
+            ended: false,
+            counted: false,
             songs: self
                 .entries
                 .iter()
@@ -108,6 +176,18 @@ impl Queue {
         self.replace(kept.songs);
         let at = kept.at.and_then(|at| self.entries.get(at));
         self.at = at.map(|entry| entry.key);
+        for index in kept.alike {
+            if let Some(entry) = self.entries.get_mut(index) {
+                entry.alike = true;
+            }
+        }
+        self.by = kept.by;
+        let first = kept.first.and_then(|first| self.entries.get(first));
+        self.first = first.map(|entry| entry.key);
+        if kept.ended {
+            self.over = self.at;
+            return;
+        }
         self.wait(kept.position_s);
     }
 
@@ -133,11 +213,31 @@ impl Queue {
         self.entries.clear();
         self.at = None;
         self.waits = None;
+        self.by = By::Mode;
+        self.first = None;
+        self.over = None;
         self.insert(0, songs);
     }
 
-    /// `songs` in place of everything still to come.
+    /// The entry playing was heard to its end.
+    pub(super) fn end(&mut self) {
+        self.over = self.at;
+    }
+
+    /// Whether that is so.
+    pub(super) fn heard_out(&self) -> bool {
+        self.at.is_none() || self.over == self.at
+    }
+
+    /// The person put it on, at the entry playing now.
+    pub(super) fn own(&mut self) {
+        self.by = By::Person;
+        self.first = self.at;
+    }
+
+    /// A mode puts `songs` in place of everything still to come: the queue is the mode's.
     pub(super) fn follow(&mut self, songs: Vec<Song>) {
+        self.by = By::Mode;
         self.entries.truncate(self.coming());
         self.insert(self.entries.len(), songs);
     }
@@ -154,6 +254,9 @@ impl Queue {
     pub(super) fn go_new(&mut self, song: Song) {
         self.insert(self.entries.len(), vec![song]);
         self.at = Some(self.last_key);
+        if let Some(entry) = self.entries.last_mut() {
+            entry.alike = true;
+        }
         self.waits = None;
     }
 
@@ -208,6 +311,7 @@ impl Queue {
             key,
             song,
             broken: false,
+            alike: false,
         });
         self.entries.splice(index..index, entries);
     }

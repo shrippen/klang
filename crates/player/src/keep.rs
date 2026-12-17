@@ -1,19 +1,28 @@
-//! The queue kept over a restart: one YAML file, rewritten whole when the queue changes, the
+//! The queue kept over a restart, and those laid aside: a YAML file each. The queue's is
+//! rewritten whole when the queue changes, the
 //! music pauses or the player closes, and now and then for the position. A file that cannot be
 //! read is set aside (`queue.yaml.unreadable`), not written over.
 //!
 //! ```yaml
 //! at: 1
 //! position-s: 63.2
+//! alike: [2, 3]       # joined because they sound alike
+//! by: person
+//! first: 0            # put on at this song
 //! songs: [{ id: …, title: …, … }, …]
 //! ```
+//!
+//! `begun.yaml` beside it is a list of the same, newest first.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::core::{Kept, Queue};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+use crate::core::{Begun, Kept, Queue};
 use crate::{history, settings};
 
 /// How often the position is written while the music plays: what a crash costs.
@@ -21,6 +30,9 @@ const EVERY: Duration = Duration::from_secs(30);
 
 /// Ending a file gets that cannot be read.
 const ASIDE: &str = "yaml.unreadable";
+
+/// The file of the queues laid aside, beside the queue's.
+const BEGUN_FILE: &str = "begun.yaml";
 
 /// Where the app keeps the person's queue: beside the listening log.
 pub fn path() -> PathBuf {
@@ -33,23 +45,33 @@ pub(crate) struct Keeper {
     queue: Arc<Queue>,
     position_s: f64,
     last: Instant,
+    /// The queues laid aside, as last written.
+    begun: Arc<Vec<Begun>>,
+}
+
+/// What the last run left.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Left {
+    pub(crate) queue: Option<Kept>,
+    /// Newest first.
+    pub(crate) begun: Vec<Kept>,
 }
 
 impl Keeper {
-    /// The queue of the last run, if one can be read, and who writes it from now on.
-    pub(crate) fn open(file: PathBuf, queue: Arc<Queue>) -> (Option<Kept>, Keeper) {
-        let kept = read(&file).unwrap_or_else(|why| {
-            log::warn!("queue {} not readable: {why}", file.display());
-            let _ = std::fs::rename(&file, file.with_extension(ASIDE));
-            None
-        });
+    /// The queues of the last run, as far as they can be read, and who writes them from now on.
+    pub(crate) fn open(file: PathBuf, queue: Arc<Queue>) -> (Left, Keeper) {
+        let left = Left {
+            queue: read(&file),
+            begun: read(&file.with_file_name(BEGUN_FILE)).unwrap_or_default(),
+        };
         let keeper = Keeper {
             file,
             queue,
             position_s: 0.0,
             last: Instant::now(),
+            begun: Arc::default(),
         };
-        (kept, keeper)
+        (left, keeper)
     }
 
     /// Whether there is something to write: another queue at once, the position now and then.
@@ -63,17 +85,39 @@ impl Keeper {
         self.queue = queue;
         self.position_s = kept.position_s;
         self.last = Instant::now();
-        let written = serde_norway::to_string(kept)
-            .map_err(|why| why.to_string())
-            .and_then(|text| settings::put(&self.file, &text).map_err(|why| why.to_string()));
-        if let Err(why) = written {
-            log::warn!("queue {}: {why}", self.file.display());
+        write(&self.file, kept);
+    }
+
+    /// The queues laid aside, if they are others than last written.
+    pub(crate) fn write_begun(&mut self, begun: Arc<Vec<Begun>>) {
+        if Arc::ptr_eq(&self.begun, &begun) {
+            return;
         }
+        let kept: Vec<&Kept> = begun.iter().map(Begun::kept).collect();
+        write(&self.file.with_file_name(BEGUN_FILE), &kept);
+        self.begun = begun;
     }
 }
 
-/// None: nothing was kept yet.
-fn read(file: &Path) -> Result<Option<Kept>, String> {
+fn write(file: &Path, value: &impl Serialize) {
+    let written = serde_norway::to_string(value)
+        .map_err(|why| why.to_string())
+        .and_then(|text| settings::put(file, &text).map_err(|why| why.to_string()));
+    if let Err(why) = written {
+        log::warn!("queue {}: {why}", file.display());
+    }
+}
+
+/// None: nothing was kept yet, or it cannot be read and is set aside.
+fn read<T: DeserializeOwned>(file: &Path) -> Option<T> {
+    parse(file).unwrap_or_else(|why| {
+        log::warn!("queue {} not readable: {why}", file.display());
+        let _ = std::fs::rename(file, file.with_extension(ASIDE));
+        None
+    })
+}
+
+fn parse<T: DeserializeOwned>(file: &Path) -> Result<Option<T>, String> {
     match std::fs::read_to_string(file) {
         Ok(text) => serde_norway::from_str(&text).map_err(|why| why.to_string()),
         Err(why) if why.kind() == ErrorKind::NotFound => Ok(None),
@@ -85,6 +129,7 @@ fn read(file: &Path) -> Result<Option<Kept>, String> {
 mod tests {
     use super::*;
     use crate::Song;
+    use crate::core::Input;
 
     fn file(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("klang-keep-{name}-{}", std::process::id()));
@@ -97,7 +142,7 @@ mod tests {
         let file = file("round");
         let queue = Arc::new(Queue::default());
         let (none, mut keeper) = Keeper::open(file.clone(), queue.clone());
-        assert_eq!(none, None);
+        assert_eq!(none, Left::default());
 
         let song = Song {
             id: "a".into(),
@@ -109,12 +154,37 @@ mod tests {
         let kept = Kept {
             at: Some(0),
             position_s: 63.5,
+            alike: vec![0],
             songs: vec![song],
+            ..Kept::default()
         };
         keeper.write(queue.clone(), &kept);
         let (back, _) = Keeper::open(file.clone(), queue);
         let _ = std::fs::remove_dir_all(file.parent().unwrap());
-        assert_eq!(back, Some(kept));
+        assert_eq!(back.queue, Some(kept));
+    }
+
+    #[test]
+    fn queues_laid_aside_come_back_too() {
+        let file = file("begun");
+        let (_, mut keeper) = Keeper::open(file.clone(), Arc::default());
+        let mut core = crate::core::Core::new(crate::core::Tuning {
+            loudness: crate::Loudness::Off,
+            crossfade_s: 0.0,
+        });
+        let kept = Kept {
+            at: Some(0),
+            position_s: 63.5,
+            songs: vec![Song::default()],
+            ..Kept::default()
+        };
+        core.step(Input::LayAside(vec![kept.clone()]), Instant::now());
+        keeper.write_begun(core.begun());
+
+        let (left, _) = Keeper::open(file.clone(), Arc::default());
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+        assert_eq!(left.begun, [kept]);
+        assert_eq!(left.queue, None);
     }
 
     #[test]
@@ -124,7 +194,7 @@ mod tests {
         std::fs::write(&file, "at: [not, a, number").unwrap();
         let (kept, _) = Keeper::open(file.clone(), Arc::default());
         let _ = std::fs::remove_dir_all(file.parent().unwrap());
-        assert_eq!(kept, None);
+        assert_eq!(kept.queue, None);
     }
 
     #[test]
@@ -149,7 +219,7 @@ mod tests {
         keeper.write(Arc::default(), &Kept::default());
         let aside = std::fs::read(file.with_extension(ASIDE));
         let _ = std::fs::remove_dir_all(file.parent().unwrap());
-        assert_eq!(kept, None);
+        assert_eq!(kept.queue, None);
         assert_eq!(aside.unwrap(), [0xff, 0xfe]);
     }
 }

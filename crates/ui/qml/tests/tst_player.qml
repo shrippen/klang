@@ -259,7 +259,7 @@ Item {
             mouseClick(find(t.hits.itemAtIndex(3), "add"))
             compare(last(t.app), 'queueAdd ["a"],end')
             mouseClick(find(t.hits.itemAtIndex(3), "hit"), 80, 10)
-            compare(last(t.app), "play a")
+            compare(last(t.app), 'playFrom ["a"],0,next')
             compare(t.page.tab, 0)
             t.page.tab = searchTab
             wait(50)
@@ -380,6 +380,39 @@ Item {
             verify(/oft gehört|played often/.test(pick.caption), pick.caption)
             mouseClick(pick)
             compare(last(t.app), "album al0")
+        }
+
+        function rowsNamed(item, name) {
+            var own = item.objectName === name ? [item] : []
+            return Array.from(item.children).reduce(function (rows, child) {
+                return rows.concat(rowsNamed(child, name))
+            }, own)
+        }
+
+        function test_what_was_begun_goes_on() {
+            var t = open()
+            t.page.tab = searchTab
+            compare(rowsNamed(t.page, "begun").length, 0)
+            var one = song("a", 1, 1)
+            one.album = "Album one"
+            t.app.begun = JSON.stringify([
+                { id: 7, kind: "radio", count: null, named: one, song: song("b", 1, 1), position: 63.5 },
+                { id: 8, kind: "album", count: null, named: one, song: song("b", 1, 1), position: 5 },
+                { id: 9, kind: "songs", count: 4, named: null, song: song("c", 1, 1), position: 5 }])
+            wait(50)
+            var rows = rowsNamed(t.page, "begun")
+            verify(/Title a/.test(rows[0].text), rows[0].text)
+            compare(rows[0].subtitle, "Title b")
+            compare(rows[0].meta, "1:03")
+            compare(rows[1].text, "Album one")
+            verify(/4 Songs/i.test(rows[2].text), rows[2].text)
+
+            mouseClick(find(rows[1], "forget"))
+            compare(last(t.app), "forget 8")
+            compare(t.app.count("takeUp"), 0)
+            mouseClick(rows[0], 80, 10)
+            compare(last(t.app), "takeUp 7")
+            compare(t.page.tab, 0)
         }
 
         function test_a_mode_is_opened() {

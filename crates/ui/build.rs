@@ -124,6 +124,7 @@ fn main() {
         "qml/AlbumTile.qml",
         "qml/BackButton.qml",
         "qml/AddButton.qml",
+        "qml/BegunList.qml",
         "qml/Cover.qml",
         "qml/VolumeAction.qml",
         "qml/TroubleMessage.qml",

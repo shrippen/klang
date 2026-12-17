@@ -95,6 +95,9 @@ impl Core {
         if let Some(song) = self.song(id) {
             self.listen(id, song);
         }
+        if self.own_lead().is_some_and(|lead| lead.id == id) {
+            self.queue_mut().end();
+        }
         // What follows is in place and begins on its own (gapless: right after this).
         let queued = matches!(&self.pick, Pick::Ready(next)
             if self.scene.iter().any(|source| source.id == next.id));
@@ -197,19 +200,41 @@ impl Core {
         }
     }
 
-    pub(super) fn listen(&mut self, id: &str, song: Song) {
-        let furthest = self.heard.remove(id).unwrap_or(0.0);
-        let begun = self.begun.remove(id).unwrap_or(0.0);
-        let heard = (furthest - begun).max(0.0);
-        let length = f64::from(song.duration_s);
+    /// How far this source was heard, and how much of that since it began.
+    fn heard(&self, id: &str) -> (f64, f64) {
+        let furthest = self.heard.get(id).copied().unwrap_or(0.0);
+        let begun = self.begun.get(id).copied().unwrap_or(0.0);
+        (furthest, (furthest - begun).max(0.0))
+    }
+
+    /// Cut off now, this source counts as played.
+    pub(super) fn counts(&self, id: &str, song: &Song) -> bool {
+        let (furthest, heard) = self.heard(id);
         // Once counted, only the part heard now counts; else how far it was heard, part of it
         // perhaps in the run before.
-        let reached = match self.recounted.remove(id) {
+        let reached = match self.recounted.contains(id) {
             true => heard,
             false => furthest,
         };
-        if reached >= (length * PLAYED_SHARE).min(PLAYED_MAX_S) {
-            self.counted = self.queue.waits().and(self.queue.playing());
+        reached >= (f64::from(song.duration_s) * PLAYED_SHARE).min(PLAYED_MAX_S)
+    }
+
+    pub(super) fn listen(&mut self, id: &str, song: Song) {
+        let (_, heard) = self.heard(id);
+        let counts = self.counts(id, &song);
+        self.heard.remove(id);
+        self.begun.remove(id);
+        let before = self.recounted.remove(id);
+        if counts || before {
+            let waiting = self.queue.waits().and(self.queue.playing());
+            let at = waiting.and_then(|key| self.queue.song(key));
+            // Another song ending while the waiting one is fetched says nothing of that one.
+            if at.is_none_or(|at| at.id == song.id) {
+                self.counted = waiting;
+            }
+        }
+        if counts {
+            self.aside.count(id);
             self.effects
                 .push(Effect::Scrobble(song.clone(), Scrobble::Played));
         }

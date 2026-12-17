@@ -12,6 +12,7 @@ fn kept(ids: &[&str], at: usize, position_s: f64) -> Kept {
         songs: ids.iter().map(|id| song(id)).collect(),
         at: Some(at),
         position_s,
+        ..Kept::default()
     }
 }
 

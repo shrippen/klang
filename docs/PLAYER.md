@@ -16,7 +16,8 @@ A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
 | `fadeTo(id, fade)` | One song faded in; what follows sounds like it. |
 | `scene(json, fade)` | A mode's own scene: `[{id, gain, start, once, place: {x, y, z}, strip: {bass, mid, high, highpass, lowpass}}]`, all but `id` optional (a looping, flat voice at full level; pass `gain` explicitly); each song once (the first part counts). Levels glide over `fade` s; a song left out fades out. Call it as often as you like (Wetter: 4×/s); unchanged parts keep singing. Each part may play once (it leaves at its end), sound from a place around the listener (metres, +y ahead, +x right) and through its own strip (dB, Hz). Parts sounding keep playing and move. A part played once stays over while the mode keeps listing it; left out once and listed again, it plays anew. A scene replaces a song `play` or `fadeTo` started: it leaves, the parts begin as sources of their own (from their `start`); a part naming that song keeps it and plays on instead of restarting. |
 | `toQueue(fade)` | Ends a mode's scene: over `fade` s its voices give way to the queue's song, from the second it waits at; a pause stays. Voices still loading never sing. A song asked for before the scene still comes (and ends a pause if it would have, unless paused again since), as does the one after a song that ended under it or just before. Else, if no voice sounded yet, what plays goes on and silence stays; a queue played to its end does not begin again. Nothing without a scene. `PlayerPage` calls it when it opens. |
-| `playFrom(idsJson, at, after)` | The songs are the queue, played from the one at index `at`, also out of a pause. If that song cannot be found, nothing changes and `trouble` says why. Before `ready` it does nothing. |
+| `playFrom(idsJson, at, after)` | The songs are the queue, played from the one at index `at`, also out of a pause. If that song cannot be found, nothing changes and `trouble` says why. Before `ready` it does nothing. For what the person puts on: left before its end, it goes to `begun`. A mode's own lists use `playList`. |
+| `takeUp(id)`, `forget(id)` | A queue of `begun` plays on from its place, also out of a pause, and the one playing goes to `begun` in turn; or it is dropped. |
 | `jump(key)`, `skip()`, `back()` | That entry of the queue, the next song, the one before (more than 3 s into a song, or with none before: its start). A new song also ends a pause; going to the start does not. |
 | `queueAdd(idsJson, spot)`, `queueMove(key, before)`, `queueRemove(key)`, `queueClear()` | Change the queue while the song plays on. `spot`: `"next"` or `"end"`; `before`: the key it goes in front of, below 0 the end. The song playing cannot be removed; clearing takes out what is still to come. |
 | `pause()`, `resume()`, `stop()`, `seek(s)` | As named. `ModePage` already has pause/play and volume, `NowTab` the everyday controls and the queue. |
@@ -33,7 +34,7 @@ as they begin. A song that cannot be fetched or played is marked `broken` and pa
 the person jumps to it or plays it anew; after a few in a row the player waits for the song
 playing to end and tries once more.
 
-The queue survives a restart (`queue.yaml` beside the listening log; not in the demo). It comes back silent:
+The queue survives a restart (`queue.yaml` beside the listening log; not in the demo), and so do those in `begun` (`begun.yaml`). It comes back silent:
 `status.song` is null, `waits` says at which second its song goes on, and `resume()` lets it.
 `waits` stays until that song is there. `stop()` and a scene whose parts sound make it wait the same
 way, and `resume()` lets it go on once the scene is ended (`[]`); after a restart alike songs follow it, also when
@@ -54,6 +55,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 | `level`, `low`, `mid`, `high` | Loudness 0..~1 as it reaches the ear (device latency compensated). |
 | `beats` | +1 on every beat heard. |
 | `spectrum` (JSON) | 32 values 0..1, 30 Hz–16 kHz. |
+| `begun` (JSON) | Up to five queues put on with `playFrom` (or taken up) and left before their end for another queue, or whose rest a mode replaced (`queueList`), newest first: `[{id, kind, count, named, song, position}]`. `kind`: `album` (`named`: a song of it), `radio` (`named`: the song it began after), `songs` (`count`). `song` is the one it waits at, `position` its second. Not there: what the person left within 30 s of its first song, what was played to its end, and an older place of the same songs. |
 | `trouble` | Last problem in words for the person, also a Navidrome that does not answer or is not set up (every mode shows it). Cleared by `start()`, by a `setSetting` that worked and when the person closes the message, not when music plays again. |
 | `ready`, `muse`, `connection` | Player open and Navidrome answered; AudioMuse there (only when `ready`); per-server state. |
 
@@ -115,8 +117,8 @@ AudioMuse-AI.
 ## In Rust (`klang-player`)
 
 `Player::start(song, chooser, Start::Cut|Fade(s))`,
-`play_list(songs, at, then, how, Pause::Keep|End)`, `follow(songs, then)`, `choose(chooser)`,
-`edit(Edit)`, `jump(key)`, `keep_queue(file)` (the app's: brings back and keeps the queue), `scene(Vec<Part>, fade)`, `to_queue(fade)`, `skip`, `back`, `pause`, `resume`, `seek`, `stop`, `set(settings)`;
+`play_list(songs, at, then, how, Pause::Keep|End)`, `put_on(songs, at, then)`, `take_up(id, then)`, `forget(id)`, `follow(songs, then)`, `choose(chooser)`,
+`edit(Edit)`, `jump(key)`, `keep_queue(file)` (the app's: brings back and keeps the queue and those laid aside), `scene(Vec<Part>, fade)`, `to_queue(fade)`, `skip`, `back`, `pause`, `resume`, `seek`, `stop`, `set(settings)`;
 `SettingsCell` (the one settings value: the app creates it and hands it to
 `Player::open(cell, Muse::Ask|Skip)`/`with_library`/`demo`; `get`, `set` (only while no
 player is open), `Player::set` writes the same cell and applies it, so the settings page works

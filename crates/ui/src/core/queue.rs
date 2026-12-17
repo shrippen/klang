@@ -34,7 +34,7 @@ impl Core {
         self.with_player(|player| player.play_list(songs, 0, then, start(fade), Pause::Keep));
     }
 
-    /// The list is the queue, played from the song at `at`, also out of a pause. Without
+    /// The person puts the list on: it is the queue, played from the song at `at`, also out of a pause. Without
     /// that song nothing changes and `trouble` says why; before the player is open nothing
     /// happens.
     pub(crate) fn play_from(&mut self, ids: &[String], at: usize, after: After) {
@@ -53,9 +53,13 @@ impl Core {
         let first = songs.len();
         songs.extend(self.known(&ids[at..]));
         let then = self.after(after);
-        self.with_player(|player| {
-            player.play_list(songs, first, then, Start::Cut, Pause::End);
-        });
+        self.with_player(|player| player.put_on(songs, first, then));
+    }
+
+    /// A queue laid aside plays on; after it come alike songs, as after any list.
+    pub(crate) fn take_up(&self, id: u32) {
+        let then = self.after(After::Next);
+        self.with_player(|player| player.take_up(id, then));
     }
 
     pub(crate) fn queue_list(&mut self, ids: &[String]) {

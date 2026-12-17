@@ -22,6 +22,9 @@ pub mod qobject {
         /// {playing: key|null, waits: seconds|null, entries: [{key, broken, song}]}: the songs
         /// played and to come; `waits` while the queue is silent, where it goes on.
         #[qproperty(QString, queue)]
+        /// Queues put on with `playFrom` and left before their end, newest first:
+        /// [{id, kind: "album"|"radio"|"songs", count, named, song, position}].
+        #[qproperty(QString, begun)]
         /// Loudness of the music now, 0 to about 1, as it reaches the ear.
         #[qproperty(f64, level)]
         #[qproperty(f64, low)]
@@ -217,10 +220,20 @@ pub mod qobject {
     // The queue: entries are named by their `key` in the property `queue`.
     extern "RustQt" {
         /// The songs of `ids` (a JSON array) are the new queue, played from the one at index
-        /// `at`, also out of a pause; `after` as in `playList`.
+        /// `at`, also out of a pause; `after` as in `playList`. For what the person puts on:
+        /// left before its end it goes to `begun`.
         #[qinvokable]
         #[cxx_name = "playFrom"]
         fn play_from(self: Pin<&mut KlangApp>, ids: &QString, at: i32, after: &QString);
+
+        /// The queue of `begun` with this id plays on from its place, also out of a pause.
+        #[qinvokable]
+        #[cxx_name = "takeUp"]
+        fn take_up(self: Pin<&mut KlangApp>, id: i32);
+
+        /// Takes this one out of `begun`.
+        #[qinvokable]
+        fn forget(self: Pin<&mut KlangApp>, id: i32);
 
         /// Plays this entry, also out of a pause.
         #[qinvokable]
@@ -310,6 +323,7 @@ const NO_QUEUE: &str = r#"{"playing":null,"waits":null,"entries":[]}"#;
 pub struct KlangAppRust {
     status: QString,
     queue: QString,
+    begun: QString,
     level: f64,
     low: f64,
     mid: f64,
@@ -339,6 +353,7 @@ impl Default for KlangAppRust {
         Self {
             status: QString::from("{}"),
             queue: QString::from(NO_QUEUE),
+            begun: QString::from("[]"),
             level: 0.0,
             low: 0.0,
             mid: 0.0,
@@ -404,6 +419,7 @@ impl qobject::KlangApp {
         match update {
             Update::Status(json) => self.as_mut().set_status(QString::from(&json)),
             Update::Queue(json) => self.as_mut().set_queue(QString::from(&json)),
+            Update::Begun(json) => self.as_mut().set_begun(QString::from(&json)),
             Update::Levels {
                 level,
                 low,
@@ -517,6 +533,14 @@ impl qobject::KlangApp {
         let ids: Vec<String> = serde_json::from_str(&s(ids)).unwrap_or_default();
         let after = After::parse(&s(after));
         self.core().play_from(&ids, at.max(0) as usize, after);
+    }
+
+    fn take_up(self: Pin<&mut Self>, id: i32) {
+        self.core().take_up(id as u32);
+    }
+
+    fn forget(self: Pin<&mut Self>, id: i32) {
+        self.core().with_player(|player| player.forget(id as u32));
     }
 
     fn jump(self: Pin<&mut Self>, key: i32) {
