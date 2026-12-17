@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 use klang_player::history::Heard;
 use klang_player::{
-    Album, AlbumOrder, Artist, Begun, Event, Hits, KeyStore, Library, LibraryError, Lyrics,
-    Muse, Part, Player, Queue, Reason, Settings, SettingsCell, Song, Sound, catalog, today,
+    Album, AlbumOrder, Artist, Begun, Event, Hits, KeyStore, Library, LibraryError, Lyrics, Muse,
+    Part, Player, Queue, Reason, Settings, SettingsCell, Song, Sound, catalog, today,
 };
 use serde_json::{Value, json};
 

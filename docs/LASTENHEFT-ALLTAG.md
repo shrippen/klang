@@ -52,7 +52,7 @@ klang am 11.12.2026.
 - Gehörtes an den Server melden (vorhanden)
 - Sterne vergeben (Song und Album vorhanden, Künstler fehlt)
 - Farben aus dem Cover
-- Songtexte, mitlaufend
+- Songtexte, mitlaufend (vorhanden)
 - Medientasten und Plasma-Steuerung (MPRIS) (vorhanden)
 - Gehörtes lokal behalten (teilweise vorhanden)
 - Spielen, während noch geladen wird
