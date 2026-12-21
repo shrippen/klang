@@ -200,7 +200,8 @@ sings, its loudest voice is named and only play, pause, stop and volume work. Ru
   `--shot` and `--perf` (demo builds only). `tools/perf.sh` measures fps and CPU per mode.
   `tools/modes-check.sh` opens every mode and fails, naming the ones that do not load
   (a QML error shows on the page, in the log, and ends `--shot`/`--perf` runs with exit 1).
-- Never a visible window, never audible output (`KLANG_DEVICE=alsa:null`).
+- Never a visible window, never audible output (`KLANG_DEVICE=alsa:null`). The app's core opens
+  every player of a test build on `alsa:null`, whatever the test says.
 
 ## The engine's scene
 

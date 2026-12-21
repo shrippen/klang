@@ -222,9 +222,8 @@ impl Player {
         let library = Library::demo(&world, &cache).map_err(Error::Library)?;
         // Test runs play into a silent device: KLANG_DEVICE=alsa:null.
         settings.edit(|settings| {
-            settings.output.device = std::env::var("KLANG_DEVICE")
-                .ok()
-                .or(settings.output.device.take());
+            let named = settings.output.device.take();
+            settings.output.device = demo_device(named, std::env::var("KLANG_DEVICE").ok());
         });
         Player::with_library(settings.clone(), library, cache)
     }
@@ -480,5 +479,24 @@ impl Drop for Player {
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
+    }
+}
+
+/// The demo's output: the one the settings name, else `KLANG_DEVICE` (headless runs).
+#[cfg(feature = "demo")]
+fn demo_device(named: Option<String>, env: Option<String>) -> Option<String> {
+    named.or(env)
+}
+
+#[cfg(all(test, feature = "demo"))]
+mod demo_device_tests {
+    /// A device the settings name wins: a test build's silent one stays, whatever the
+    /// environment says.
+    #[test]
+    fn the_named_device_wins_over_the_environment() {
+        let named = Some("alsa:null".to_string());
+        let chosen = super::demo_device(named, Some("alsa:hw:0".to_string()));
+        assert_eq!(chosen.as_deref(), Some("alsa:null"));
+        assert_eq!(super::demo_device(None, Some("x".into())).as_deref(), Some("x"));
     }
 }

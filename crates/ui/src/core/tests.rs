@@ -210,6 +210,23 @@ fn a_load_waits_for_the_player() {
     assert!(answered, "the catalog never came");
 }
 
+/// Every player a test opens plays into the silent device, unasked: nobody hears a test
+/// run. The servers' player, as `KLANG_DEVICE` reaches only the demo's.
+#[test]
+fn a_test_never_plays_on_the_sound_card() {
+    let dir = temp_dir("sound-card");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let checks = Checks {
+        navidrome: Check::Failed(connect::Problem::Missing),
+        audiomuse: Check::Off,
+    };
+    core.checked(checks);
+    let device = core.settings.get().output.device;
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_eq!(device.as_deref(), Some(super::SILENT_DEVICE));
+}
+
 /// Servers that do not answer are named where every mode shows trouble, not only in the
 /// settings: a mode waiting for its load would otherwise say "loading" without a reason.
 #[test]
@@ -291,7 +308,6 @@ fn an_unreadable_settings_file_keeps_its_message() {
     let file = dir.join("settings.yaml");
     std::fs::write(&file, "navidrome: [not, a, map").unwrap();
     let mut core = Core::at(file, KeyStore::Memory);
-    silence(&core);
     let checks = Checks {
         navidrome: Check::Off,
         audiomuse: Check::Off,
@@ -302,24 +318,12 @@ fn an_unreadable_settings_file_keeps_its_message() {
     assert!(!updates.iter().any(|u| matches!(u, Update::Trouble(_))));
 }
 
-/// The output that plays to nowhere.
-const SILENT: &str = "alsa:null";
-
-/// A player the core opens plays into the silent device: nobody hears a test run, and
-/// the test does not depend on the machine's sound card.
-fn silence(core: &Core) {
-    let mut settings = core.settings.get();
-    settings.output.device = Some(SILENT.to_string());
-    core.settings.set(settings);
-}
-
 /// With Navidrome away the player opens (into the silent device), the settings page reads
 /// and writes the one value, and the app is not ready.
 #[test]
 fn the_settings_stay_editable_while_navidrome_is_away() {
     let dir = temp_dir("not-opened");
     let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
-    silence(&core);
     let checks = Checks {
         navidrome: Check::Failed(connect::Problem::Missing),
         audiomuse: Check::Off,
@@ -352,7 +356,6 @@ fn ready_needs_an_open_player_and_an_answering_navidrome() {
     let dir = temp_dir("ready");
     let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
     core.origin = Origin::Demo;
-    silence(&core);
     let ready = |updates: &[Update]| {
         updates.iter().find_map(|u| match u {
             Update::Ready { ready, .. } => Some(*ready),
@@ -401,7 +404,6 @@ fn a_set_through_the_player_reaches_the_settings_page() {
     let dir = temp_dir("one-cell");
     let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
     core.origin = Origin::Demo;
-    silence(&core);
     core.connect();
     assert!(core.player.is_some(), "the demo player did not open");
 
