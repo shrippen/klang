@@ -97,6 +97,20 @@ Item {
             verify(texts[1] === "Danach" || texts[1] === "Later", texts[1])
         }
 
+        // After going back: a comes again before x and y, without a heading of its own.
+        function test_a_song_coming_again_before_the_marked_has_no_heading() {
+            var entries = ["z", "a", "x", "y", "b"].map(function (id, i) {
+                return { key: i + 1, broken: false, next: id === "x" || id === "y", song: song(id) }
+            })
+            var queue = JSON.stringify({ playing: 1, waits: null, entries: entries })
+            var t = open({ status: playing("z", 5), queue: queue })
+            compare(titles(t.page), "a x y b")
+            var texts = headings(t.page)
+            compare(texts.length, 2)
+            verify(texts[0] === "Als Nächstes" || texts[0] === "Up next", texts[0])
+            verify(texts[1] === "Danach" || texts[1] === "Later", texts[1])
+        }
+
         function test_without_marked_songs_there_is_no_heading() {
             var t = open({ status: playing("a", 5), queue: queueOf(["a", "b", "c"], 1) })
             verify(!t.page.hasNext)

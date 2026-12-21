@@ -6,6 +6,8 @@
 //! ```
 //! Pure data. `order.rs` decides what its changes mean for what plays.
 
+use std::ops::Range;
+
 use klang_navidrome::Song;
 use serde::{Deserialize, Serialize};
 
@@ -285,7 +287,7 @@ impl Queue {
         match edit {
             Edit::Add { songs, spot } => {
                 let index = match spot {
-                    Spot::Next => self.coming() + self.block(),
+                    Spot::Next => self.block().end,
                     Spot::End => self.entries.len(),
                 };
                 let count = songs.len();
@@ -316,19 +318,23 @@ impl Queue {
         self.tidy();
     }
 
-    /// How many marked entries follow the song playing without a gap.
-    fn block(&self) -> usize {
-        let coming = self.entries[self.coming()..].iter();
-        coming.take_while(|entry| entry.next).count()
+    /// The first run of marked entries still to come; without marks, the empty run right
+    /// after the song playing. After going back, songs heard already may come before it:
+    /// `z [a] x y b`, back to z: `[z] a x y b`, the run is still x y.
+    fn block(&self) -> Range<usize> {
+        let coming = self.coming();
+        let first = self.entries[coming..].iter().position(|entry| entry.next);
+        let start = first.map_or(coming, |first| coming + first);
+        let run = self.entries[start..].iter().take_while(|entry| entry.next);
+        start..start + run.count()
     }
 
-    /// Marks hold only inside the block after the song playing: played entries and those a
-    /// move parted from it lose theirs.
+    /// Marks hold only inside that run: played entries and those a move parted from it lose
+    /// theirs.
     fn tidy(&mut self) {
-        let start = self.coming();
-        let end = start + self.block();
+        let block = self.block();
         for (index, entry) in self.entries.iter_mut().enumerate() {
-            entry.next &= (start..end).contains(&index);
+            entry.next &= block.contains(&index);
         }
     }
 

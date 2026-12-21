@@ -625,11 +625,8 @@ fn a_moved_song_keeps_its_mark_only_inside_the_block() {
         key: c,
         before: Some(x),
     });
-    assert_eq!(
-        marked(&queue),
-        [] as [&str; 0],
-        "c in front splits the block off"
-    );
+    assert_eq!(ids(&queue), ["a", "c", "x", "b", "y"]);
+    assert_eq!(marked(&queue), ["x"], "c in front: x still waits as added");
 }
 
 #[test]
@@ -651,4 +648,22 @@ fn marks_are_kept_over_a_restart() {
     let mut back = Queue::default();
     back.restore(kept);
     assert_eq!(marked(&back), ["x", "y"]);
+}
+
+#[test]
+fn going_back_keeps_the_marks_of_songs_not_yet_played() {
+    let mut queue = abc();
+    queue.go(queue.entries()[1].key);
+    next(&mut queue, "x");
+    next(&mut queue, "y");
+    assert_eq!(ids(&queue), ["a", "b", "x", "y", "c"]);
+
+    // Back to a: b comes again, then x and y, still waiting as added.
+    queue.go(queue.entries()[0].key);
+    assert_eq!(marked(&queue), ["x", "y"]);
+
+    // A new song added next joins them, behind y.
+    next(&mut queue, "w");
+    assert_eq!(ids(&queue), ["a", "b", "x", "y", "w", "c"]);
+    assert_eq!(marked(&queue), ["x", "y", "w"]);
 }

@@ -18,6 +18,7 @@ function coming(queue) {
 // Brings the ListModel in line with `entries`, touching only rows that differ: a new model
 // would throw the list back to its top with every song.
 function sync(model, entries) {
+    var groups = grouped(entries)
     var keys = entries.map(function (entry) { return entry.key })
     for (var i = model.count - 1; i >= 0; i--) {
         if (keys.indexOf(model.get(i).key) < 0) {
@@ -30,24 +31,32 @@ function sync(model, entries) {
             from++
         }
         if (from === model.count) {
-            model.insert(at, row(entry))
+            model.insert(at, row(entry, groups[at]))
             return
         }
         if (from !== at) {
             model.move(from, at, 1)
         }
         model.setProperty(at, "broken", entry.broken)
-        model.setProperty(at, "group", group(entry))
+        model.setProperty(at, "group", groups[at])
     })
 }
 
-// The group an entry is listed in: marked "next" or the rest.
-function group(entry) {
-    return entry.next === true ? "next" : "later"
+// The group each entry is listed in: the marked ones "next", those after them "later".
+// After going back, songs before the marked ones are "again", listed without a heading:
+// [z] a x y b  ->  again, next, next, later.
+function grouped(entries) {
+    var first = entries.findIndex(function (entry) { return entry.next === true })
+    return entries.map(function (entry, at) {
+        if (entry.next === true) {
+            return "next"
+        }
+        return first >= 0 && at < first ? "again" : "later"
+    })
 }
 
-function row(entry) {
-    return { key: entry.key, broken: entry.broken, group: group(entry), title: entry.song.title,
+function row(entry, group) {
+    return { key: entry.key, broken: entry.broken, group: group, title: entry.song.title,
              artist: entry.song.artist, duration: entry.song.duration || 0 }
 }
 

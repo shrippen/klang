@@ -140,14 +140,16 @@ Item {
         QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
         clip: true
         model: rows
-        // "Als Nächstes" (added as next) above "Danach"; no heading while nothing is marked.
+        // "Als Nächstes" (added as next) above "Danach"; no heading while nothing is marked,
+        // nor over songs that come again before the marked ones (after going back).
         section.property: "group"
         section.delegate: Item {
             required property string section
+            readonly property bool shown: page.hasNext && section !== "again"
             objectName: "group"
             width: list.inner
-            height: page.hasNext ? heading.implicitHeight + KanteStyle.unit(8) : 0
-            visible: page.hasNext
+            height: shown ? heading.implicitHeight + KanteStyle.unit(8) : 0
+            visible: shown
             KanteSectionLabel {
                 id: heading
                 width: parent.width
