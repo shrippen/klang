@@ -19,6 +19,8 @@ const THERE: f32 = 0.05;
 const WHOLE: usize = 2400;
 /// Frames the onset search moves by.
 const STEP: usize = 32;
+/// The largest step between two frames a full-volume tone has, with room (about 0.0144).
+const MAX_STEP: f32 = 0.02;
 
 fn engine() -> Engine {
     let config = Config {
@@ -731,6 +733,32 @@ fn a_header_longer_than_the_first_bytes_is_waited_for_not_failed() {
         "silence once the header is in"
     );
     assert!(at(&playing, B_HZ, 0.5) < THERE / 2.0, "a wrong pitch");
+}
+
+#[test]
+fn a_volume_change_glides_without_a_jump() {
+    let dir = crate::testwav::dir("volume");
+    let a = tone_at(&dir, "a", 2, A_HZ);
+    let engine = engine();
+
+    engine.set_volume(0.04);
+    solo(&engine, track(&a, "a"));
+    let low = render(&engine, 0.3);
+    engine.set_volume(1.0);
+    let high = render(&engine, 0.3);
+    let _ = std::fs::remove_dir_all(dir);
+
+    // The tone's own steepest step at full volume is about 0.0144; a jump of the gain
+    // adds up to 0.24 to one step.
+    let settled = frames(0.1) * 2;
+    let out = [&low[settled..], &high[..]].concat();
+    let left: Vec<f32> = out.iter().step_by(2).copied().collect();
+    let step = left
+        .windows(2)
+        .map(|pair| (pair[1] - pair[0]).abs())
+        .fold(0.0, f32::max);
+    assert!(step < MAX_STEP, "a step of {step} between two frames");
+    assert!(at(&high, A_HZ, 0.25) > THERE, "silence after the change");
 }
 
 mod handover;

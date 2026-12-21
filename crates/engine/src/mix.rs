@@ -20,6 +20,9 @@ use crate::{Command, Config, Event, Status};
 pub(crate) const BLOCK: usize = 512;
 /// Seconds a pause or resume fades.
 const PAUSE_FADE_S: f32 = 0.02;
+/// Seconds a full-scale volume change takes: long enough that a jump (0.04 to 1.0 is
+/// 28 dB) does not click, short enough to feel direct.
+const VOLUME_GLIDE_S: f32 = 0.05;
 
 #[derive(PartialEq)]
 pub(crate) enum Flow {
@@ -33,7 +36,9 @@ pub(crate) struct Mixer {
     events: Sender<Event>,
     chain: Chain,
     analyzer: Analyzer,
+    /// Volume ramp: the gain now and where it heads.
     volume: f32,
+    volume_target: f32,
     /// Pause ramp: the gain now and where it heads.
     pause_gain: f32,
     pause_target: f32,
@@ -63,6 +68,7 @@ impl Mixer {
             chain: Chain::new(opener.rate, layout, &config.dsp),
             analyzer: Analyzer::new(opener.rate),
             volume: config.volume,
+            volume_target: config.volume,
             pause_gain: 1.0,
             pause_target: 1.0,
             mix: vec![0.0; BLOCK * 2],
@@ -106,7 +112,7 @@ impl Mixer {
                 self.stage.cut();
                 self.emit(Event::Idle);
             }
-            Command::Volume(volume) => self.volume = volume,
+            Command::Volume(volume) => self.volume_target = volume,
             Command::Dsp(settings) => {
                 self.stage.hear(settings.hearing);
                 self.chain.update(&settings);
@@ -143,15 +149,21 @@ impl Mixer {
         &self.rendered
     }
 
-    /// Volume and the pause ramp, per frame so a pause does not click.
+    /// Volume and the pause ramp, per frame so neither clicks.
     fn apply_gain(&mut self) {
         let channels = self.layout.channels();
-        let step = 1.0 / (PAUSE_FADE_S * self.opener.rate as f32);
+        let rate = self.opener.rate as f32;
+        let step = 1.0 / (PAUSE_FADE_S * rate);
+        let volume_step = 1.0 / (VOLUME_GLIDE_S * rate);
 
         for frame in self.rendered.chunks_exact_mut(channels) {
             self.pause_gain = match self.pause_gain < self.pause_target {
                 true => (self.pause_gain + step).min(self.pause_target),
                 false => (self.pause_gain - step).max(self.pause_target),
+            };
+            self.volume = match self.volume < self.volume_target {
+                true => (self.volume + volume_step).min(self.volume_target),
+                false => (self.volume - volume_step).max(self.volume_target),
             };
             let gain = self.volume * self.pause_gain;
             frame.iter_mut().for_each(|sample| *sample *= gain);
