@@ -15,7 +15,9 @@ use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, Sender};
 use klang_audiomuse::{Neighbour, Score};
-use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Lyrics, Mark, Markable, Scrobble, Song};
+use klang_navidrome::{
+    Album, AlbumOrder, Artist, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
+};
 
 use super::Library;
 use crate::demo::Demo;
@@ -94,6 +96,14 @@ impl Source for Held {
 
     fn artist(&self, id: &str) -> Result<(Artist, Vec<Album>), Error> {
         Source::artist(&self.demo, id)
+    }
+
+    fn playlists(&self) -> Result<Vec<Playlist>, Error> {
+        Source::playlists(&self.demo)
+    }
+
+    fn playlist(&self, id: &str) -> Result<(Playlist, Vec<Song>), Error> {
+        Source::playlist(&self.demo, id)
     }
 
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
