@@ -424,6 +424,14 @@ impl Core {
         }
         self.marks.loaded(ticket.id, &loaded);
         let outcome = loaded.outcome();
+        if let Outcome::Failed(why) = &outcome {
+            let trouble = Update::Trouble(why.clone());
+            return vec![trouble, Report::update(ticket, outcome)];
+        }
+
+        if let Some(browse) = browsed(&loaded) {
+            return vec![Update::Browse(browse), Report::update(ticket, outcome)];
+        }
         let update = match loaded {
             Loaded::Catalog(Ok(sounds)) => {
                 self.remember(sounds.iter().map(|sound| &sound.song));
@@ -455,44 +463,13 @@ impl Core {
                 self.remember(hits.songs.iter());
                 Update::Browse(Browse::Found(views::hits(&hits).to_string()))
             }
-            Loaded::Albums(Ok(albums)) => {
-                Update::Browse(Browse::Albums(views::albums(&albums).to_string()))
-            }
-            Loaded::Artist(Ok((artist, albums))) => Update::Browse(Browse::Artist(
-                views::artist_page(&artist, &albums).to_string(),
-            )),
-            Loaded::Playlists(Ok(lists)) => {
-                Update::Browse(Browse::Playlists(views::playlists(&lists).to_string()))
-            }
             Loaded::Playlist(Ok((list, songs))) => self.playlist_update(&list, &songs),
-            Loaded::Picks(Ok(picks)) => {
-                Update::Browse(Browse::Picks(views::picks(&picks).to_string()))
-            }
-            Loaded::Lately(Ok((heard, added))) => {
-                Update::Browse(Browse::Lately(views::lately(&heard, &added).to_string()))
-            }
-            Loaded::Lyrics(Ok((id, lyrics))) => {
-                Update::Browse(Browse::Lyrics(views::lyrics(&id, &lyrics).to_string()))
-            }
             Loaded::Seeds(Ok(seeds)) => {
                 self.start_radio(&seeds);
                 return vec![Report::update(ticket, outcome)];
             }
-            Loaded::Catalog(Err(why))
-            | Loaded::Shelf(Err(why))
-            | Loaded::History(Err(why))
-            | Loaded::Described(Err(why))
-            | Loaded::Found(Err(why))
-            | Loaded::Albums(Err(why))
-            | Loaded::Artist(Err(why))
-            | Loaded::Playlists(Err(why))
-            | Loaded::Playlist(Err(why))
-            | Loaded::Picks(Err(why))
-            | Loaded::Lately(Err(why))
-            | Loaded::Seeds(Err(why))
-            | Loaded::Lyrics(Err(why)) => {
-                return vec![Update::Trouble(why), Report::update(ticket, outcome)];
-            }
+            // Failures went above.
+            _ => return vec![Report::update(ticket, outcome)],
         };
         vec![update, Report::update(ticket, outcome)]
     }
@@ -694,6 +671,24 @@ impl Core {
             .collect();
         self.with_player(|player| player.scene(parts, fade_s));
     }
+}
+
+/// A page's answer that only becomes a view; None for anything else.
+fn browsed(loaded: &Loaded) -> Option<Browse> {
+    let browse = match loaded {
+        Loaded::Albums(Ok(albums)) => Browse::Albums(views::albums(albums).to_string()),
+        Loaded::Artist(Ok((artist, albums))) => {
+            Browse::Artist(views::artist_page(artist, albums).to_string())
+        }
+        Loaded::Playlists(Ok(lists)) => Browse::Playlists(views::playlists(lists).to_string()),
+        Loaded::Picks(Ok(picks)) => Browse::Picks(views::picks(picks).to_string()),
+        Loaded::Lately(Ok((heard, added))) => {
+            Browse::Lately(views::lately(heard, added).to_string())
+        }
+        Loaded::Lyrics(Ok((id, lyrics))) => Browse::Lyrics(views::lyrics(id, lyrics).to_string()),
+        _ => return None,
+    };
+    Some(browse)
 }
 
 /// An album from the library by its id, whatever its place in any list.
