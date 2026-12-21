@@ -31,7 +31,7 @@ pub struct Excerpt {
 /// for a tail.
 pub fn excerpt(path: &Path, end: End, seconds: f32) -> Result<Excerpt, Error> {
     let fail = |why: String| Error::Decode(why);
-    let mut format = open_file(path).map_err(fail)?;
+    let mut format = open_file(path, Default::default(), None).map_err(fail)?;
     let track = format
         .first_track(TrackType::Audio)
         .ok_or_else(|| fail("no audio track".into()))?;

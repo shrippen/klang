@@ -5,6 +5,8 @@
 //! ```
 
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use rubato::{FftFixedIn, Resampler};
 use symphonia::core::audio::GenericAudioBufferRef;
@@ -17,6 +19,8 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::Time;
 
+use crate::growing::{Gate, Growing, State, Tracked};
+
 /// Input frames per resampler call.
 const CHUNK: usize = 1024;
 /// rubato's FFT resampler splits a chunk into this many parts.
@@ -27,6 +31,8 @@ const SIDE_SHARE: f32 = std::f32::consts::FRAC_1_SQRT_2;
 pub(crate) enum Step {
     More,
     End,
+    /// A growing file has not got far enough: nothing was decoded, come back later.
+    Wait,
 }
 
 pub(crate) struct Decoder {
@@ -41,12 +47,19 @@ pub(crate) struct Decoder {
     interleaved: Vec<f32>,
     /// Seconds before which decoded frames are dropped (a coarse seek lands early).
     skip_until: f64,
+    /// A growing file, and how many bytes of it were read so far.
+    growing: Option<(Growing, Arc<AtomicU64>)>,
     /// Seconds of the file, when the container says.
     pub(crate) length_s: Option<f64>,
 }
 
-pub(crate) fn open_file(path: &Path) -> Result<Box<dyn FormatReader>, String> {
+pub(crate) fn open_file(
+    path: &Path,
+    read: Arc<AtomicU64>,
+    growing: Option<Growing>,
+) -> Result<Box<dyn FormatReader>, String> {
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let file = Tracked::new(file, read, growing);
     let mut hint = Hint::new();
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         hint.with_extension(ext);
@@ -76,9 +89,44 @@ pub(crate) fn audio_decoder(
 }
 
 impl Decoder {
+    /// Like `open`, but a growing file that is not ready yet (or whose header is not all
+    /// written) gives `None`: ask again later.
+    pub(crate) fn try_open(
+        path: &Path,
+        rate_out: u32,
+        start_s: f64,
+        growing: Option<&Growing>,
+    ) -> Result<Option<Decoder>, String> {
+        if let Some(growing) = growing {
+            match growing.before_open(start_s) {
+                Gate::Wait => return Ok(None),
+                Gate::Failed(why) => return Err(why),
+                Gate::Go => {}
+            }
+        }
+        let was_done = growing.is_none_or(|growing| growing.state() == State::Done);
+        match Decoder::open(path, rate_out, start_s, growing.cloned()) {
+            Ok(decoder) => Ok(Some(decoder)),
+            // The header (cover art, tags) may reach past what is written: try again later.
+            Err(_) if !was_done => {
+                if let Some(growing) = growing {
+                    growing.missed_open();
+                }
+                Ok(None)
+            }
+            Err(why) => Err(why),
+        }
+    }
+
     /// Opens `path` at `start_s` seconds, producing frames at `rate_out`.
-    pub(crate) fn open(path: &Path, rate_out: u32, start_s: f64) -> Result<Decoder, String> {
-        let mut format = open_file(path)?;
+    fn open(
+        path: &Path,
+        rate_out: u32,
+        start_s: f64,
+        growing: Option<Growing>,
+    ) -> Result<Decoder, String> {
+        let read = Arc::new(AtomicU64::new(0));
+        let mut format = open_file(path, read.clone(), growing.clone())?;
         let track = format
             .first_track(TrackType::Audio)
             .ok_or("no audio track")?;
@@ -127,12 +175,20 @@ impl Decoder {
             pending: [Vec::new(), Vec::new()],
             interleaved: Vec::new(),
             skip_until: start_s,
+            growing: growing.map(|growing| (growing, read)),
             length_s,
         })
     }
 
     /// Decodes the next packet and appends its frames (interleaved stereo) to `out`.
     pub(crate) fn next(&mut self, out: &mut Vec<f32>) -> Result<Step, String> {
+        if let Some((growing, read)) = &self.growing {
+            match growing.before_packet(read.load(Ordering::Acquire)) {
+                Gate::Wait => return Ok(Step::Wait),
+                Gate::Failed(why) => return Err(why),
+                Gate::Go => {}
+            }
+        }
         let packet = match self.format.next_packet() {
             Ok(Some(packet)) => packet,
             Ok(None) => return self.flush(out),

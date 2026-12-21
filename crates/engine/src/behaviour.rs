@@ -6,7 +6,7 @@ use std::path::Path;
 use klang_dsp::Plan;
 
 use crate::testwav::{RATE, heard, tone_at};
-use crate::{Begin, Config, Ending, Engine, Event, Ramp, Scene, Side, Source, Track};
+use crate::{Begin, Config, Ending, Engine, Event, Growing, Ramp, Scene, Side, Source, Track};
 
 const A_HZ: f32 = 440.0;
 const B_HZ: f32 = 660.0;
@@ -34,6 +34,7 @@ fn track(path: &Path, id: &str) -> Track {
         path: path.into(),
         gain_db: 0.0,
         length_s: None,
+        growing: None,
     }
 }
 
@@ -542,6 +543,194 @@ fn one_track_plays_twice_in_one_scene() {
     assert!(started.contains(&Event::Started {
         id: "second".into()
     }));
+}
+
+/// Seconds of tone in a growing file: long enough that the decoder's lead of about 1 MiB
+/// leaves a good part to play.
+const GROWING_S: u32 = 20;
+
+/// A file that is written in pieces: its finished bytes, the path being filled, and the
+/// handle the engine watches.
+struct Download {
+    whole: Vec<u8>,
+    path: std::path::PathBuf,
+    growing: Growing,
+}
+
+impl Download {
+    fn new(dir: &Path) -> Download {
+        Download::with_junk(dir, 0)
+    }
+
+    /// A file whose header holds `junk` bytes of an unknown chunk before the audio, like
+    /// the cover art in a tag.
+    fn with_junk(dir: &Path, junk: usize) -> Download {
+        const DATA_AT: usize = 36;
+        let mut whole = std::fs::read(tone_at(dir, "whole", GROWING_S, A_HZ)).unwrap();
+        if junk > 0 {
+            let mut chunk = b"JUNK".to_vec();
+            chunk.extend_from_slice(&(junk as u32).to_le_bytes());
+            chunk.resize(8 + junk, 0);
+            whole.splice(DATA_AT..DATA_AT, chunk);
+            let riff = (whole.len() - 8) as u32;
+            whole[4..8].copy_from_slice(&riff.to_le_bytes());
+        }
+        let path = dir.join("growing.wav");
+        std::fs::write(&path, b"").unwrap();
+        Download {
+            whole,
+            path,
+            growing: Growing::new(),
+        }
+    }
+
+    /// The file holds its first `bytes` bytes.
+    fn write_to(&self, bytes: usize) {
+        let have = std::fs::metadata(&self.path).unwrap().len() as usize;
+        let mut file = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&self.path)
+            .unwrap();
+        std::io::Write::write_all(&mut file, &self.whole[have..bytes]).unwrap();
+        self.growing.grew(bytes as u64);
+    }
+
+    fn finish(&self) {
+        self.write_to(self.whole.len());
+        self.growing.done();
+    }
+
+    fn track(&self) -> Track {
+        Track {
+            growing: Some(self.growing.clone()),
+            ..track(&self.path, "g")
+        }
+    }
+}
+
+fn failures(engine: &Engine) -> Vec<String> {
+    events(engine)
+        .into_iter()
+        .filter_map(|event| match event {
+            Event::Failed { why, .. } => Some(why),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_half_written_file_plays_what_is_there_waits_and_plays_on() {
+    let dir = crate::testwav::dir("growing-half");
+    let download = Download::new(&dir);
+    let engine = engine();
+    download.write_to(download.whole.len() / 2);
+
+    solo(&engine, download.track());
+    let first = render(&engine, 2.0);
+    // Past what was written less the decoder's lead: silence, no failure.
+    let dry = render(&engine, 8.0);
+    let waiting = failures(&engine);
+    download.finish();
+    let last = render(&engine, 2.0);
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(at(&first, A_HZ, 1.0) > THERE, "silence at the start");
+    assert!(at(&first, B_HZ, 1.0) < THERE / 2.0, "a wrong pitch");
+    assert!(
+        at(&dry, A_HZ, 7.0) < THERE / 2.0,
+        "sound past the written part"
+    );
+    assert!(waiting.is_empty(), "failed while waiting: {waiting:?}");
+    assert!(at(&last, A_HZ, 1.0) > THERE, "silence after the file grew");
+}
+
+#[test]
+fn a_file_below_the_first_bytes_is_silent_until_done() {
+    let dir = crate::testwav::dir("growing-few");
+    let download = Download::new(&dir);
+    let engine = engine();
+    download.write_to(100_000);
+
+    solo(&engine, download.track());
+    let waiting = render(&engine, 0.5);
+    let failed = failures(&engine);
+    download.finish();
+    let playing = render(&engine, 0.5);
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(peak(&waiting, 0, frames(0.5)) < 1e-6, "sound before done");
+    assert!(failed.is_empty(), "failed while waiting: {failed:?}");
+    assert!(at(&playing, A_HZ, 0.2) > THERE, "silence after done");
+}
+
+#[test]
+fn a_failed_download_fails_the_source_with_its_text() {
+    let dir = crate::testwav::dir("growing-failed");
+    let download = Download::new(&dir);
+    let engine = engine();
+    download.write_to(300_000);
+
+    solo(&engine, download.track());
+    let _ = render(&engine, 0.2);
+    download.growing.failed("connection lost");
+    let _ = render(&engine, 0.2);
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_eq!(failures(&engine), vec!["connection lost".to_string()]);
+}
+
+#[test]
+fn a_start_point_in_a_growing_file_waits_for_all_of_it() {
+    const START_S: f64 = 5.0;
+    let dir = crate::testwav::dir("growing-seek");
+    let download = Download::new(&dir);
+    let engine = engine();
+    download.write_to(download.whole.len() * 3 / 4);
+
+    let source = Source {
+        start_s: START_S,
+        ..Source::new("g", download.track())
+    };
+    sing(&engine, vec![source], 0.0);
+    let waiting = render(&engine, 1.0);
+    let failed = failures(&engine);
+    download.finish();
+    let playing = render(&engine, 1.0);
+    let position = engine.status().position_s;
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(peak(&waiting, 0, frames(1.0)) < 1e-6, "sound before done");
+    assert!(failed.is_empty(), "failed while waiting: {failed:?}");
+    assert!(at(&playing, A_HZ, 0.5) > THERE, "silence after done");
+    assert!((position - (START_S + 1.0)).abs() < 0.1, "at {position}");
+}
+
+#[test]
+fn a_header_longer_than_the_first_bytes_is_waited_for_not_failed() {
+    const JUNK: usize = 600 * 1024;
+    let dir = crate::testwav::dir("growing-header");
+    let download = Download::with_junk(&dir, JUNK);
+    let engine = engine();
+    // Past the first bytes, not past the header.
+    download.write_to(300_000);
+
+    solo(&engine, download.track());
+    let waiting = render(&engine, 0.5);
+    let failed = failures(&engine);
+    download.write_to(JUNK + 1_500_000);
+    let playing = render(&engine, 1.0);
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(failed.is_empty(), "failed in the header: {failed:?}");
+    assert!(
+        peak(&waiting, 0, frames(0.5)) < 1e-6,
+        "sound before the audio"
+    );
+    assert!(
+        at(&playing, A_HZ, 0.5) > THERE,
+        "silence once the header is in"
+    );
+    assert!(at(&playing, B_HZ, 0.5) < THERE / 2.0, "a wrong pitch");
 }
 
 mod handover;

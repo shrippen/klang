@@ -709,6 +709,7 @@ impl Core {
             path: path.to_path_buf(),
             gain_db: gain_db(song, self.tuning.loudness),
             length_s: None,
+            growing: None,
         };
         Source::new(id, track)
     }

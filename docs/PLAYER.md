@@ -210,6 +210,10 @@ scenes; each song it places gets a source id of its own (`<song>#<n>`), so a son
 follow itself. Up to 255 sources; one the listener cannot hear (below -60 dB, curves
 included) gives up its decoder and only keeps its time, and takes one again when raised.
 A few decode threads (`decoders.rs`) feed all decks; a loop's rounds join without a seam.
+A track may be a file still being written (`Track::growing`): it starts once the first
+bytes are there, waits (silent) when decoding catches up with the download, and seeks only
+once the file is complete: a start point above 0 (also a smart mix's entry) waits for all of
+it.
 
 ## Coming (rework, `ARCHITECTURE.md`)
 
