@@ -2,9 +2,10 @@
 
 use std::collections::HashMap;
 
-use klang_player::Library;
+use klang_player::{Library, Playlist, Song};
 
-use super::{Loaded, Update};
+use super::{Browse, Core, Loaded, Update};
+use crate::views;
 
 /// A load that waits for the player to open.
 pub(super) type Waiting = Box<dyn FnOnce(Library) -> Loaded + Send>;
@@ -20,6 +21,8 @@ pub(crate) enum Kind {
     Find,
     Albums,
     Artist,
+    Playlists,
+    Playlist,
     Picks,
     Lately,
     Lyrics,
@@ -36,6 +39,8 @@ impl Kind {
             Kind::Find => "find",
             Kind::Albums => "albums",
             Kind::Artist => "artist",
+            Kind::Playlists => "playlists",
+            Kind::Playlist => "playlist",
             Kind::Picks => "picks",
             Kind::Lately => "lately",
             Kind::Lyrics => "lyrics",
@@ -47,7 +52,14 @@ impl Kind {
     fn last_counts(self) -> bool {
         matches!(
             self,
-            Kind::Find | Kind::Albums | Kind::Artist | Kind::Picks | Kind::Lately | Kind::Lyrics
+            Kind::Find
+                | Kind::Albums
+                | Kind::Artist
+                | Kind::Playlists
+                | Kind::Playlist
+                | Kind::Picks
+                | Kind::Lately
+                | Kind::Lyrics
         )
     }
 }
@@ -103,6 +115,16 @@ impl Report {
     }
 }
 
+impl Core {
+    /// A playlist's page; its songs are remembered for the player to find.
+    pub(super) fn playlist_update(&mut self, list: &Playlist, songs: &[Song]) -> Update {
+        self.remember(songs.iter());
+        Update::Browse(Browse::Playlist(
+            views::playlist_page(list, songs).to_string(),
+        ))
+    }
+}
+
 impl Loaded {
     /// Failed, empty or ok, by what arrived.
     pub(super) fn outcome(&self) -> Outcome {
@@ -116,6 +138,8 @@ impl Loaded {
             }
             Loaded::Albums(Ok(albums)) => filled(albums.len()),
             Loaded::Artist(Ok((_, albums))) => filled(albums.len()),
+            Loaded::Playlists(Ok(lists)) => filled(lists.len()),
+            Loaded::Playlist(Ok((_, songs))) => filled(songs.len()),
             Loaded::Picks(Ok(picks)) => filled(picks.len()),
             Loaded::Lately(Ok((heard, added))) => filled(heard.len() + added.len()),
             Loaded::Lyrics(Ok((_, lyrics))) => filled(lyrics.lines.len()),
@@ -126,6 +150,8 @@ impl Loaded {
             | Loaded::Found(Err(why))
             | Loaded::Albums(Err(why))
             | Loaded::Artist(Err(why))
+            | Loaded::Playlists(Err(why))
+            | Loaded::Playlist(Err(why))
             | Loaded::Picks(Err(why))
             | Loaded::Lately(Err(why))
             | Loaded::Lyrics(Err(why)) => Outcome::Failed(why.clone()),

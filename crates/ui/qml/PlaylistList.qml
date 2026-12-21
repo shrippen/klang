@@ -1,0 +1,66 @@
+import QtQuick
+import QtQuick.Layouts
+import Kante
+import "lang.js" as Lang
+import "albums.js" as Albums
+
+// "Playlists": the server's lists, smart ones too, one row each. A tap opens one. Empty, or
+// while the server does not answer, it is not there: the start says that elsewhere.
+ColumnLayout {
+    id: list
+
+    /** The KlangApp object. */
+    property var app
+    signal picked(string id)
+
+    property var lists: []
+    readonly property real thumb: KanteStyle.unit(36)
+
+    visible: lists.length > 0
+    spacing: 0
+
+    function factsOf(one) {
+        var songs = Lang.t("%1 Songs", "%1 songs").arg(one.count)
+        return one.duration > 0 ? songs + ", " + Albums.spell(one.duration) : songs
+    }
+
+    // In an item of its own: a layout does not take anchors.
+    Item {
+        Layout.preferredHeight: 0
+        LoadState {
+            id: load
+            app: list.app
+            display: false
+            onFinished: function (kind, outcome) {
+                list.lists = outcome === "ok" ? JSON.parse(list.app.playlists) : []
+            }
+        }
+    }
+    Component.onCompleted: load.request = app.loadPlaylists()
+
+    KanteSectionLabel {
+        Layout.fillWidth: true
+        Layout.bottomMargin: KanteStyle.unit(4)
+        text: Lang.t("Playlists", "Playlists")
+    }
+    Repeater {
+        model: list.lists
+        delegate: KanteListRow {
+            id: row
+            required property var modelData
+            objectName: "playlist"
+            Layout.fillWidth: true
+            text: modelData.name
+            subtitle: modelData.comment
+            meta: list.factsOf(modelData)
+            onClicked: list.picked(modelData.id)
+            marker: Cover {
+                implicitWidth: list.thumb
+                implicitHeight: list.thumb
+                app: list.app
+                art: row.modelData.cover || null
+                cut: KanteStyle.chamferSmall
+            }
+        }
+    }
+}

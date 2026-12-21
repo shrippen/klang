@@ -153,6 +153,21 @@ pub struct Artist {
     pub rating: u8,
 }
 
+/// A list of songs the server keeps; a smart one fills itself by rules.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Playlist {
+    pub id: String,
+    pub name: String,
+    pub comment: String,
+    pub owner: String,
+    pub song_count: u32,
+    pub duration_s: u32,
+    /// Id for `Client::cover`.
+    pub cover: Option<String>,
+    /// The person may not change it (a smart playlist, or somebody else's).
+    pub readonly: bool,
+}
+
 /// What a search found, best first.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Hits {
