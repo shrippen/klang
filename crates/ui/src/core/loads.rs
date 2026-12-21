@@ -23,6 +23,7 @@ pub(crate) enum Kind {
     Picks,
     Lately,
     Lyrics,
+    Radio,
 }
 
 impl Kind {
@@ -39,6 +40,7 @@ impl Kind {
             Kind::Picks => "picks",
             Kind::Lately => "lately",
             Kind::Lyrics => "lyrics",
+            Kind::Radio => "radio",
         }
     }
 
@@ -47,7 +49,7 @@ impl Kind {
     fn last_counts(self) -> bool {
         matches!(
             self,
-            Kind::Find | Kind::Albums | Kind::Artist | Kind::Picks | Kind::Lately | Kind::Lyrics
+            Kind::Find | Kind::Albums | Kind::Artist | Kind::Picks | Kind::Lately | Kind::Lyrics | Kind::Radio
         )
     }
 }
@@ -119,6 +121,7 @@ impl Loaded {
             Loaded::Picks(Ok(picks)) => filled(picks.len()),
             Loaded::Lately(Ok((heard, added))) => filled(heard.len() + added.len()),
             Loaded::Lyrics(Ok((_, lyrics))) => filled(lyrics.lines.len()),
+            Loaded::Seeds(Ok(songs)) => filled(songs.len()),
             Loaded::Catalog(Err(why))
             | Loaded::Shelf(Err(why))
             | Loaded::History(Err(why))
@@ -128,6 +131,7 @@ impl Loaded {
             | Loaded::Artist(Err(why))
             | Loaded::Picks(Err(why))
             | Loaded::Lately(Err(why))
+            | Loaded::Seeds(Err(why))
             | Loaded::Lyrics(Err(why)) => Outcome::Failed(why.clone()),
         }
     }

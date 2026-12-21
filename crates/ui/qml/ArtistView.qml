@@ -12,6 +12,7 @@ ColumnLayout {
     property string artistId
     signal back()
     signal albumPicked(string id)
+    signal played()
 
     property var artist: ({ albums: [] })
     spacing: KanteStyle.unit(12)
@@ -41,6 +42,14 @@ ColumnLayout {
             app: view.app
             what: "artist"
             item: view.artist
+        }
+        RadioButton {
+            objectName: "artistRadio"
+            enabled: !!view.artist.id
+            app: view.app
+            what: "artist"
+            itemId: view.artistId
+            onStarted: view.played()
         }
         HeartButton {
             objectName: "artistHeart"

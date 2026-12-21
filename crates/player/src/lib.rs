@@ -36,7 +36,7 @@ use crossbeam_channel::{Receiver, Sender};
 use klang_dsp::{Layout, Levels};
 
 pub use catalog::Sound;
-pub use chooser::{Chooser, Context, Path, Radio, Shuffle, Silence};
+pub use chooser::{Chooser, Context, Path, Radio, Seeded, Shuffle, Silence};
 pub use core::{Begun, Edit, Entry, Pause, Queue, Spot, What};
 pub use date::{days_from_civil, today};
 pub use keep::path as queue_path;

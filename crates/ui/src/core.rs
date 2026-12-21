@@ -23,6 +23,7 @@ mod covers;
 mod loads;
 mod marks;
 mod queue;
+mod radio;
 mod remote;
 mod scene;
 mod settings;
@@ -117,6 +118,8 @@ enum Loaded {
     Lately(Result<(Vec<Album>, Vec<Album>), String>),
     /// Of which song, and its words.
     Lyrics(Result<(String, Lyrics), String>),
+    /// The songs a radio starts from.
+    Seeds(Result<Vec<Song>, String>),
 }
 
 /// What the background threads hand to `poll`.
@@ -462,6 +465,10 @@ impl Core {
             Loaded::Lyrics(Ok((id, lyrics))) => {
                 Update::Browse(Browse::Lyrics(views::lyrics(&id, &lyrics).to_string()))
             }
+            Loaded::Seeds(Ok(seeds)) => {
+                self.start_radio(&seeds);
+                return vec![Report::update(ticket, outcome)];
+            }
             Loaded::Catalog(Err(why))
             | Loaded::Shelf(Err(why))
             | Loaded::History(Err(why))
@@ -471,6 +478,7 @@ impl Core {
             | Loaded::Artist(Err(why))
             | Loaded::Picks(Err(why))
             | Loaded::Lately(Err(why))
+            | Loaded::Seeds(Err(why))
             | Loaded::Lyrics(Err(why)) => {
                 return vec![Update::Trouble(why), Report::update(ticket, outcome)];
             }
