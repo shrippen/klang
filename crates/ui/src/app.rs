@@ -48,6 +48,11 @@ pub mod qobject {
         #[qproperty(QString, albums)]
         /// The artist of the last `loadArtist`: {id, name, count, cover, albums}.
         #[qproperty(QString, artist)]
+        /// The playlists of the last `loadPlaylists`: [{id, name, comment, owner, count,
+        /// duration, cover, readonly}].
+        #[qproperty(QString, playlists)]
+        /// The playlist of the last `loadPlaylist`: as above, plus `songs` as in `catalog`.
+        #[qproperty(QString, playlist)]
         /// The albums of the last `loadPicks`, as in `albums`, each with its `reason`: often,
         /// longAgo, barely.
         #[qproperty(QString, picks)]
@@ -129,6 +134,16 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "loadArtist"]
         fn load_artist(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+
+        /// The person's playlists, into `playlists`.
+        #[qinvokable]
+        #[cxx_name = "loadPlaylists"]
+        fn load_playlists(self: Pin<&mut KlangApp>) -> i32;
+
+        /// A playlist with its songs, into `playlist`.
+        #[qinvokable]
+        #[cxx_name = "loadPlaylist"]
+        fn load_playlist(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// Up to three albums to put on today, into `picks`.
         #[qinvokable]
@@ -384,6 +399,8 @@ pub struct KlangAppRust {
     found: QString,
     albums: QString,
     artist: QString,
+    playlists: QString,
+    playlist: QString,
     picks: QString,
     lately: QString,
     lyrics: QString,
@@ -417,6 +434,8 @@ impl Default for KlangAppRust {
             found: QString::from(r#"{"songs":[],"albums":[],"artists":[]}"#),
             albums: QString::from("[]"),
             artist: QString::from(r#"{"albums":[]}"#),
+            playlists: QString::from("[]"),
+            playlist: QString::from(r#"{"songs":[]}"#),
             picks: QString::from("[]"),
             lately: QString::from(NO_LATELY),
             lyrics: QString::from(NO_LYRICS),
@@ -519,6 +538,8 @@ impl qobject::KlangApp {
             Browse::Found(json) => self.set_found(QString::from(&json)),
             Browse::Albums(json) => self.set_albums(QString::from(&json)),
             Browse::Artist(json) => self.set_artist(QString::from(&json)),
+            Browse::Playlists(json) => self.set_playlists(QString::from(&json)),
+            Browse::Playlist(json) => self.set_playlist(QString::from(&json)),
             Browse::Picks(json) => self.set_picks(QString::from(&json)),
             Browse::Lately(json) => self.set_lately(QString::from(&json)),
             Browse::Lyrics(json) => self.set_lyrics(QString::from(&json)),
@@ -570,6 +591,14 @@ impl qobject::KlangApp {
 
     fn load_artist(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.core().load_artist(&s(id))
+    }
+
+    fn load_playlists(self: Pin<&mut Self>) -> i32 {
+        self.core().load_playlists()
+    }
+
+    fn load_playlist(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.core().load_playlist(&s(id))
     }
 
     fn load_picks(self: Pin<&mut Self>) -> i32 {

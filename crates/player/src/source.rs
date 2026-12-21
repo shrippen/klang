@@ -10,7 +10,9 @@
 use std::path::Path;
 
 use klang_audiomuse::{Neighbour, Score};
-use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Lyrics, Mark, Markable, Scrobble, Song};
+use klang_navidrome::{
+    Album, AlbumOrder, Artist, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
+};
 
 use crate::connect;
 use crate::history::{self, YearShare};
@@ -43,6 +45,10 @@ pub(crate) trait Source: Send + Sync {
     fn album(&self, id: &str) -> Result<(Album, Vec<Song>), Error>;
 
     fn artist(&self, id: &str) -> Result<(Artist, Vec<Album>), Error>;
+
+    fn playlists(&self) -> Result<Vec<Playlist>, Error>;
+
+    fn playlist(&self, id: &str) -> Result<(Playlist, Vec<Song>), Error>;
 
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error>;
 
@@ -125,6 +131,14 @@ impl Source for Servers {
         self.navidrome.artist(id).map_err(nd)
     }
 
+    fn playlists(&self) -> Result<Vec<Playlist>, Error> {
+        self.navidrome.playlists().map_err(nd)
+    }
+
+    fn playlist(&self, id: &str) -> Result<(Playlist, Vec<Song>), Error> {
+        self.navidrome.playlist(id).map_err(nd)
+    }
+
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
         self.navidrome.scrobble(id, kind).map_err(nd)
     }
@@ -202,6 +216,14 @@ impl Source for Unset {
     }
 
     fn artist(&self, _: &str) -> Result<(Artist, Vec<Album>), Error> {
+        Err(self.0.clone())
+    }
+
+    fn playlists(&self) -> Result<Vec<Playlist>, Error> {
+        Err(self.0.clone())
+    }
+
+    fn playlist(&self, _: &str) -> Result<(Playlist, Vec<Song>), Error> {
         Err(self.0.clone())
     }
 

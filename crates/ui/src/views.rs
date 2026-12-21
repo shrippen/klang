@@ -3,8 +3,8 @@
 use klang_player::connect::{Check, Checks, Problem};
 use klang_player::history::{Heard, Missing};
 use klang_player::{
-    Album, Artist, Begun, Hits, Lyrics, Made, Person, Queue, Reason, Song, Sound, Status, What,
-    days_from_civil, today,
+    Album, Artist, Begun, Hits, Lyrics, Made, Person, Playlist, Queue, Reason, Song, Sound, Status,
+    What, days_from_civil, today,
 };
 use klang_player::{Device, HaptikStatus};
 use serde_json::{Value, json};
@@ -116,6 +116,31 @@ fn artist(artist: &Artist) -> Value {
 pub(crate) fn artist_page(of: &Artist, theirs: &[Album]) -> Value {
     let mut value = artist(of);
     value["albums"] = albums(theirs);
+    value
+}
+
+/// {id, name, comment, owner, count, duration, cover, readonly}; `count` is the number of songs.
+fn playlist(list: &Playlist) -> Value {
+    json!({
+        "id": list.id,
+        "name": list.name,
+        "comment": list.comment,
+        "owner": list.owner,
+        "count": list.song_count,
+        "duration": list.duration_s,
+        "cover": list.cover,
+        "readonly": list.readonly,
+    })
+}
+
+pub(crate) fn playlists(lists: &[Playlist]) -> Value {
+    lists.iter().map(playlist).collect()
+}
+
+/// A playlist with its `songs`.
+pub(crate) fn playlist_page(of: &Playlist, songs_of: &[Song]) -> Value {
+    let mut value = playlist(of);
+    value["songs"] = songs_of.iter().map(song).collect();
     value
 }
 

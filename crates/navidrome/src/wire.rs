@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::error::Error;
-use crate::model::{Album, Artist, Contributor, Line, Lyrics, Person, ReplayGain, Song};
+use crate::model::{Album, Artist, Contributor, Line, Lyrics, Person, Playlist, ReplayGain, Song};
 
 const OK: &str = "ok";
 const CODE_AUTH: u32 = 40;
@@ -146,6 +146,20 @@ pub(crate) struct RawArtist {
 }
 
 #[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct RawPlaylist {
+    id: String,
+    name: String,
+    comment: String,
+    owner: String,
+    song_count: u32,
+    duration: u32,
+    cover_art: Option<String>,
+    readonly: bool,
+    entry: Vec<RawSong>,
+}
+
+#[derive(Deserialize, Default)]
 #[serde(default)]
 pub(crate) struct RawLyrics {
     synced: bool,
@@ -258,6 +272,32 @@ impl RawArtist {
         (
             Artist::from(self),
             albums.into_iter().map(Album::from).collect(),
+        )
+    }
+}
+
+impl From<RawPlaylist> for Playlist {
+    fn from(raw: RawPlaylist) -> Self {
+        Playlist {
+            id: raw.id,
+            name: raw.name,
+            comment: raw.comment,
+            owner: raw.owner,
+            song_count: raw.song_count,
+            duration_s: raw.duration,
+            cover: cover(raw.cover_art),
+            readonly: raw.readonly,
+        }
+    }
+}
+
+impl RawPlaylist {
+    pub fn into_parts(mut self) -> (Playlist, Vec<Song>) {
+        let songs = std::mem::take(&mut self.entry);
+
+        (
+            Playlist::from(self),
+            songs.into_iter().map(Song::from).collect(),
         )
     }
 }
