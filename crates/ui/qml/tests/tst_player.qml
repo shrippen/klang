@@ -328,6 +328,17 @@ Item {
             compare(last(t.app), "skip ")
         }
 
+        // Held down, a key acts once; only the volume keeps stepping.
+        function test_held_keys_act_once() {
+            var t = open(playing(false))
+            var names = ["Space", "Ctrl+Right", "Ctrl+Left", "Ctrl+Up", "Ctrl+Down", "Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4"]
+            names.forEach(function (name) {
+                var key = findChild(t.page, "key " + name)
+                verify(key, name)
+                compare(key.autoRepeat, name === "Ctrl+Up" || name === "Ctrl+Down", name)
+            })
+        }
+
         function test_ctrl_keys_skip_back_and_set_the_volume() {
             var t = open(playing(false))
             t.page.forceActiveFocus()

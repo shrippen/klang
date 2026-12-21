@@ -66,7 +66,10 @@ Kirigami.Page {
     readonly property real volumeStep: 0.05
     readonly property real volumeDefault: 0.8
     component Key: Shortcut {
+        objectName: "key " + sequence
         enabled: page.isCurrentPage
+        // Held down, it acts once: Space would pause and play on and on.
+        autoRepeat: false
     }
     function louder(change) {
         var now = settings.output ? settings.output.volume : volumeDefault
@@ -89,8 +92,8 @@ Kirigami.Page {
     }
     Key { sequence: "Ctrl+Right"; onActivated: app.skip() }
     Key { sequence: "Ctrl+Left"; onActivated: app.back() }
-    Key { sequence: "Ctrl+Up"; onActivated: page.louder(page.volumeStep) }
-    Key { sequence: "Ctrl+Down"; onActivated: page.louder(-page.volumeStep) }
+    Key { sequence: "Ctrl+Up"; autoRepeat: true; onActivated: page.louder(page.volumeStep) }
+    Key { sequence: "Ctrl+Down"; autoRepeat: true; onActivated: page.louder(-page.volumeStep) }
     Key { sequence: "Ctrl+1"; onActivated: page.goTo(PlayerPage.Tab.Now) }
     Key { sequence: "Ctrl+2"; onActivated: page.goTo(PlayerPage.Tab.Search) }
     Key { sequence: "Ctrl+3"; onActivated: page.goTo(PlayerPage.Tab.Albums) }
