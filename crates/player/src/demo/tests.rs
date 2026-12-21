@@ -44,6 +44,23 @@ fn the_world_loads() {
 }
 
 #[test]
+fn the_demo_has_playlists_made_of_its_songs() {
+    let demo = demo();
+    let lists = demo.playlists();
+
+    assert_eq!(lists.len(), 3);
+    assert!(lists.iter().any(|list| list.readonly));
+    for list in &lists {
+        let (again, songs) = demo.playlist(&list.id).expect("its own id");
+        assert_eq!(&again, list);
+        assert!(!songs.is_empty());
+        assert_eq!(songs.len() as u32, list.song_count);
+        assert!(list.cover.is_some());
+    }
+    assert!(demo.playlist("nope").is_none());
+}
+
+#[test]
 fn search_ignores_case() {
     let demo = demo();
     let found = demo.search("NEBELHORN", 50).songs;

@@ -76,6 +76,33 @@ fn nothing_found_is_empty() {
     assert_eq!(reports(&updates), [report(id, Kind::Find, Outcome::Empty)]);
 }
 
+/// The playlists come as a list; one opens with its songs in order.
+#[cfg(feature = "demo")]
+#[test]
+fn playlists_list_and_open_with_their_songs() {
+    let (mut core, dir) = demo_core("find-playlists");
+    core.load_playlists();
+    let updates = poll_reports(&mut core, 1);
+    let lists = json_of(&updates, |u| match u {
+        Update::Browse(Browse::Playlists(json)) => Some(json),
+        _ => None,
+    });
+    let first = lists[0]["id"].as_str().unwrap().to_string();
+    let count = lists[0]["count"].as_u64().unwrap();
+    core.load_playlist(&first);
+    let opened = poll_reports(&mut core, 1);
+    let one = json_of(&opened, |u| match u {
+        Update::Browse(Browse::Playlist(json)) => Some(json),
+        _ => None,
+    });
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(!lists.as_array().unwrap().is_empty());
+    assert_eq!(one["id"], lists[0]["id"]);
+    assert_eq!(one["songs"].as_array().unwrap().len() as u64, count);
+    assert_eq!(reports(&opened), [report(2, Kind::Playlist, Outcome::Ok)]);
+}
+
 /// A list grows page by page: the second goes on where the first ended.
 #[cfg(feature = "demo")]
 #[test]

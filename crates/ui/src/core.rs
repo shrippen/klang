@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use klang_player::history::Heard;
 use klang_player::{
     Album, AlbumOrder, Artist, Begun, Event, Hits, KeyStore, Library, LibraryError, Lyrics, Muse,
-    Part, Player, Queue, Reason, Settings, SettingsCell, Song, Sound, catalog, today,
+    Part, Player, Playlist, Queue, Reason, Settings, SettingsCell, Song, Sound, catalog, today,
 };
 use serde_json::{Value, json};
 
@@ -49,6 +49,8 @@ pub(crate) enum Browse {
     Found(String),
     Albums(String),
     Artist(String),
+    Playlists(String),
+    Playlist(String),
     Picks(String),
     Lately(String),
     Lyrics(String),
@@ -112,6 +114,8 @@ enum Loaded {
     Found(Result<Hits, String>),
     Albums(Result<Vec<Album>, String>),
     Artist(Result<(Artist, Vec<Album>), String>),
+    Playlists(Result<Vec<Playlist>, String>),
+    Playlist(Result<(Playlist, Vec<Song>), String>),
     Picks(Result<Vec<(Reason, Album)>, String>),
     /// The albums heard last and those added last.
     Lately(Result<(Vec<Album>, Vec<Album>), String>),
@@ -440,6 +444,10 @@ impl Core {
             Loaded::Artist(Ok((artist, albums))) => Update::Browse(Browse::Artist(
                 views::artist_page(&artist, &albums).to_string(),
             )),
+            Loaded::Playlists(Ok(lists)) => {
+                Update::Browse(Browse::Playlists(views::playlists(&lists).to_string()))
+            }
+            Loaded::Playlist(Ok((list, songs))) => self.playlist_update(&list, &songs),
             Loaded::Picks(Ok(picks)) => {
                 Update::Browse(Browse::Picks(views::picks(&picks).to_string()))
             }
@@ -456,6 +464,8 @@ impl Core {
             | Loaded::Found(Err(why))
             | Loaded::Albums(Err(why))
             | Loaded::Artist(Err(why))
+            | Loaded::Playlists(Err(why))
+            | Loaded::Playlist(Err(why))
             | Loaded::Picks(Err(why))
             | Loaded::Lately(Err(why))
             | Loaded::Lyrics(Err(why)) => {
@@ -585,6 +595,20 @@ impl Core {
         let id = id.to_string();
         self.spawn(Kind::Artist, move |library| {
             Loaded::Artist(library.artist(&id).map_err(|e| e.to_string()))
+        })
+    }
+
+    /// The person's playlists, smart ones too.
+    pub(crate) fn load_playlists(&mut self) -> i32 {
+        self.spawn(Kind::Playlists, move |library| {
+            Loaded::Playlists(library.playlists().map_err(|e| e.to_string()))
+        })
+    }
+
+    pub(crate) fn load_playlist(&mut self, id: &str) -> i32 {
+        let id = id.to_string();
+        self.spawn(Kind::Playlist, move |library| {
+            Loaded::Playlist(library.playlist(&id).map_err(|e| e.to_string()))
         })
     }
 

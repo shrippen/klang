@@ -14,11 +14,53 @@ use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
 use klang_audiomuse::{Neighbour, Score};
-use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Mark, Markable, Song};
+use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Mark, Markable, Playlist, Song};
 
 use crate::catalog::{self, Sound};
 use crate::history::YearShare;
 use world::{Loaded, Track};
+
+const PLAYLIST_LEN: usize = 8;
+const DEMO_OWNER: &str = "studio";
+const CALM_ENERGY: f32 = 0.4;
+const BRIGHT_VALENCE: f32 = 0.6;
+
+/// A playlist the demo makes from its songs: which it takes and in what order.
+struct MadePlaylist {
+    id: &'static str,
+    name: &'static str,
+    comment: &'static str,
+    readonly: bool,
+    takes: fn(&Track) -> bool,
+    order: fn(&Track, &Track) -> std::cmp::Ordering,
+}
+
+const PLAYLISTS: [MadePlaylist; 3] = [
+    MadePlaylist {
+        id: "late-night",
+        name: "Late night",
+        comment: "Quiet songs for the end of the day",
+        readonly: false,
+        takes: |track| track.energy < CALM_ENERGY,
+        order: |a, b| a.energy.total_cmp(&b.energy),
+    },
+    MadePlaylist {
+        id: "bright-morning",
+        name: "Bright morning",
+        comment: "",
+        readonly: false,
+        takes: |track| track.valence > BRIGHT_VALENCE,
+        order: |a, b| b.valence.total_cmp(&a.valence),
+    },
+    MadePlaylist {
+        id: "most-played",
+        name: "Most played",
+        comment: "Fills itself from the play counts",
+        readonly: true,
+        takes: |_| true,
+        order: |a, b| b.song.play_count.cmp(&a.song.play_count),
+    },
+];
 
 pub(crate) struct Demo {
     albums: Vec<Album>,
@@ -136,6 +178,38 @@ impl Demo {
         let (starred, rating) = (&mut artist.starred, &mut artist.rating);
         self.marked(Markable::Artist, id, starred, rating);
         Some((artist, albums))
+    }
+
+    /// Three playlists made of the world's songs: calm, bright and (smart, read-only) the
+    /// most played.
+    pub(crate) fn playlists(&self) -> Vec<Playlist> {
+        PLAYLISTS
+            .iter()
+            .filter_map(|made| self.playlist(made.id))
+            .map(|(playlist, _)| playlist)
+            .collect()
+    }
+
+    pub(crate) fn playlist(&self, id: &str) -> Option<(Playlist, Vec<Song>)> {
+        let made = PLAYLISTS.iter().find(|made| made.id == id)?;
+        let mut tracks: Vec<&Track> = self.tracks.iter().filter(|t| (made.takes)(t)).collect();
+        tracks.sort_by(|a, b| (made.order)(a, b).then_with(|| a.song.id.cmp(&b.song.id)));
+        let songs: Vec<Song> = tracks
+            .into_iter()
+            .take(PLAYLIST_LEN)
+            .map(|track| self.song_now(&track.song))
+            .collect();
+        let playlist = Playlist {
+            id: made.id.to_string(),
+            name: made.name.to_string(),
+            comment: made.comment.to_string(),
+            owner: DEMO_OWNER.to_string(),
+            song_count: songs.len() as u32,
+            duration_s: songs.iter().map(|song| song.duration_s).sum(),
+            cover: songs.first().and_then(|song| song.cover.clone()),
+            readonly: made.readonly,
+        };
+        Some((playlist, songs))
     }
 
     /// A fixed shuffle: the same songs in the same order on every run.

@@ -45,7 +45,8 @@ pub use klang_dsp::{Place, Position, Strip};
 pub use klang_engine::{Ending, OutputDevice, devices};
 pub use klang_haptik::{Device, Status as HaptikStatus};
 pub use klang_navidrome::{
-    Album, AlbumOrder, Artist, Contributor, Hits, Line, Lyrics, Mark, Markable, Person, Song,
+    Album, AlbumOrder, Artist, Contributor, Hits, Line, Lyrics, Mark, Markable, Person, Playlist,
+    Song,
 };
 pub use library::{Error as LibraryError, Library};
 pub use mixer::Made;

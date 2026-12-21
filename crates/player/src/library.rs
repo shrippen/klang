@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use klang_audiomuse::{Neighbour, Score};
-use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Lyrics, Mark, Markable, Scrobble, Song};
+use klang_navidrome::{
+    Album, AlbumOrder, Artist, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
+};
 
 use crate::cache::AudioCache;
 use crate::catalog::{self, Sound};
@@ -126,6 +128,16 @@ impl Library {
 
     pub fn artist(&self, id: &str) -> Result<(Artist, Vec<Album>), Error> {
         self.source.artist(id)
+    }
+
+    /// The person's playlists, smart ones too.
+    pub fn playlists(&self) -> Result<Vec<Playlist>, Error> {
+        self.source.playlists()
+    }
+
+    /// A playlist with its songs in order.
+    pub fn playlist(&self, id: &str) -> Result<(Playlist, Vec<Song>), Error> {
+        self.source.playlist(id)
     }
 
     /// Albums with their songs, e.g. for a shelf, a garden or a street. Blocking: one

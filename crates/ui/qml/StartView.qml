@@ -5,7 +5,7 @@ import Kante
 import "lang.js" as Lang
 
 // Where nothing is looked for: what was begun, three albums to put on today, each with the
-// reason, and what was heard and added lately.
+// reason, what was heard and added lately, and the playlists.
 //
 //   broad:  Weiterhören │ Für heute      narrow: one below the other
 //           Zuletzt gehört
@@ -18,6 +18,7 @@ Flickable {
     /** Songs were put on. */
     signal played()
     signal albumPicked(string id)
+    signal playlistPicked(string id)
 
     property var picks: []
     property var lately: ({ heard: [], added: [] })
@@ -146,6 +147,12 @@ Flickable {
             title: Lang.t("Neu dabei", "New here")
             albums: start.lately.added
             onPicked: function (id) { start.albumPicked(id) }
+        }
+        PlaylistList {
+            Layout.columnSpan: blocks.columns
+            Layout.fillWidth: true
+            app: start.app
+            onPicked: function (id) { start.playlistPicked(id) }
         }
     }
 }

@@ -19,6 +19,8 @@ const STARRED: &str = include_str!("../tests/fixtures/starred2.json");
 const ALBUMS: &str = include_str!("../tests/fixtures/albumlist2.json");
 const ALBUM: &str = include_str!("../tests/fixtures/album.json");
 const ARTIST: &str = include_str!("../tests/fixtures/artist.json");
+const PLAYLISTS: &str = include_str!("../tests/fixtures/playlists.json");
+const PLAYLIST: &str = include_str!("../tests/fixtures/playlist.json");
 const LYRICS: &str = include_str!("../tests/fixtures/lyrics.json");
 const LYRICS_EMPTY: &str = include_str!("../tests/fixtures/lyrics-empty.json");
 const FAILED_AUTH: &str = include_str!("../tests/fixtures/failed-auth.json");
@@ -290,6 +292,40 @@ fn an_artist_comes_with_their_albums() {
     assert_eq!((artist.starred, artist.rating), (true, 3));
     let names: Vec<&str> = albums.iter().map(|album| album.name.as_str()).collect();
     assert_eq!(names, ["Neon", "Night Shift"]);
+}
+
+#[test]
+fn playlists_give_their_facts() {
+    let fake = Fake::default().json("getPlaylists", PLAYLISTS);
+    let lists = fake.client().playlists().unwrap();
+
+    assert_eq!(lists.len(), 2);
+    assert_eq!(lists[0].name, "Night drives");
+    assert_eq!(lists[0].comment, "For the road");
+    assert_eq!(lists[0].owner, "ada");
+    assert_eq!((lists[0].song_count, lists[0].duration_s), (2, 445));
+    assert_eq!(lists[0].cover.as_deref(), Some("pl-1"));
+    assert!(!lists[0].readonly);
+    assert!(lists[1].readonly);
+    assert_eq!(lists[1].cover, None);
+}
+
+#[test]
+fn no_playlists_is_an_empty_list() {
+    let fake = Fake::default().json("getPlaylists", PING);
+
+    assert!(fake.client().playlists().unwrap().is_empty());
+}
+
+#[test]
+fn a_playlist_comes_with_its_songs_in_order() {
+    let fake = Fake::default().json("getPlaylist", PLAYLIST);
+    let (list, songs) = fake.client().playlist("pl-1").unwrap();
+
+    assert_eq!(fake.param("id").as_deref(), Some("pl-1"));
+    assert_eq!(list.name, "Night drives");
+    let ids: Vec<&str> = songs.iter().map(|song| song.id.as_str()).collect();
+    assert_eq!(ids, ["s-2", "s-1"]);
 }
 
 #[test]

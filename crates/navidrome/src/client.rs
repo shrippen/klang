@@ -9,8 +9,10 @@ use serde_json::Value;
 use crate::auth;
 use crate::error::Error;
 use crate::http::{Reply, Request, Transport, Ureq};
-use crate::model::{Album, AlbumOrder, Artist, Hits, Lyrics, Mark, Markable, Scrobble, Song};
-use crate::wire::{self, RawAlbum, RawArtist, RawLyrics, RawSong};
+use crate::model::{
+    Album, AlbumOrder, Artist, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
+};
+use crate::wire::{self, RawAlbum, RawArtist, RawLyrics, RawPlaylist, RawSong};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
 const HTTP_OK_FIRST: u16 = 200;
@@ -108,6 +110,23 @@ impl Client {
         let raw: Option<RawArtist> = wire::field(&answer, "artist")?;
 
         raw.map(RawArtist::into_parts).ok_or(Error::Malformed)
+    }
+
+    /// The playlists the person may see, smart ones too.
+    pub fn playlists(&self) -> Result<Vec<Playlist>, Error> {
+        let answer = self.call("getPlaylists", &[])?;
+        let list: Value = wire::field(&answer, "playlists")?;
+        let raw: Vec<RawPlaylist> = wire::field(&list, "playlist")?;
+
+        Ok(raw.into_iter().map(Playlist::from).collect())
+    }
+
+    /// A playlist with its songs in order.
+    pub fn playlist(&self, id: &str) -> Result<(Playlist, Vec<Song>), Error> {
+        let answer = self.call("getPlaylist", &[("id", id.to_string())])?;
+        let raw: Option<RawPlaylist> = wire::field(&answer, "playlist")?;
+
+        raw.map(RawPlaylist::into_parts).ok_or(Error::Malformed)
     }
 
     pub fn random(&self, count: usize) -> Result<Vec<Song>, Error> {
