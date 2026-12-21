@@ -136,3 +136,17 @@ fn a_new_start_forgets_the_marks_and_late_answers() {
     assert!(bench.answered(Err("old server"), 1).is_none());
     assert_eq!(bench.marks.json(), json!({}));
 }
+
+/// An artist's page, or a search, corrects a mark like a song's.
+#[test]
+fn a_loaded_artist_corrects_its_mark() {
+    let mut bench = Bench::new("artist");
+    bench.set(Mark::Starred);
+    bench.answered(Ok(()), 1);
+    let artist = Artist {
+        id: ID.into(),
+        ..Artist::default()
+    };
+    bench.marks.loaded(2, &Loaded::Artist(Ok((artist, Vec::new()))));
+    assert_eq!(bench.shown(), json!({"starred": false}));
+}

@@ -37,6 +37,7 @@ pub enum Scrobble {
 pub enum Markable {
     Song,
     Album,
+    Artist,
 }
 
 /// How the person marks it.
@@ -112,6 +113,9 @@ pub struct Artist {
     pub album_count: u32,
     /// Id for `Client::cover`.
     pub cover: Option<String>,
+    pub starred: bool,
+    /// 0 to 5 stars.
+    pub rating: u8,
 }
 
 /// What a search found, best first.

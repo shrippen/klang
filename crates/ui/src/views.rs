@@ -86,13 +86,15 @@ pub(crate) fn picks(picks: &[(Reason, Album)]) -> Value {
     picks.iter().map(one).collect()
 }
 
-/// {id, name, count, cover}; `count` is the number of albums.
+/// {id, name, count, cover, starred, rating}; `count` is the number of albums.
 fn artist(artist: &Artist) -> Value {
     json!({
         "id": artist.id,
         "name": artist.name,
         "count": artist.album_count,
         "cover": artist.cover,
+        "starred": artist.starred,
+        "rating": artist.rating,
     })
 }
 

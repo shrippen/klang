@@ -22,15 +22,33 @@ ColumnLayout {
         Layout.leftMargin: view.margin
         onClicked: view.back()
     }
-    KanteHeading {
-        objectName: "name"
+    RowLayout {
         Layout.fillWidth: true
         Layout.leftMargin: view.margin
         Layout.rightMargin: view.margin
-        level: 2
-        wrapMode: Text.Wrap
-        text: view.artist.name || ""
-        visible: text !== ""
+        spacing: KanteStyle.unit(8)
+        KanteHeading {
+            objectName: "name"
+            Layout.fillWidth: true
+            level: 2
+            wrapMode: Text.Wrap
+            text: view.artist.name || ""
+            visible: text !== ""
+        }
+        StarPicker {
+            objectName: "artistStars"
+            visible: !!view.artist.id
+            app: view.app
+            what: "artist"
+            item: view.artist
+        }
+        HeartButton {
+            objectName: "artistHeart"
+            visible: !!view.artist.id
+            app: view.app
+            what: "artist"
+            item: view.artist
+        }
     }
     Item {
         Layout.fillWidth: true

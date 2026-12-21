@@ -4,13 +4,13 @@ import Kante
 import "lang.js" as Lang
 import "marks.js" as Marks
 
-// A heart for a song or an album: outlined, filled once given.
+// A heart for a song, an album or an artist: outlined, filled once given.
 KanteToolButton {
     id: button
 
     /** The KlangApp object. */
     property var app
-    /** "song" or "album", and which: {id, starred}. */
+    /** "song", "album" or "artist", and which: {id, starred}. */
     property string what: "song"
     property var item
 

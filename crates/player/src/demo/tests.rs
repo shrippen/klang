@@ -259,9 +259,12 @@ fn a_heart_and_stars_are_kept_for_the_run() {
     demo.mark(Markable::Song, &songs[0].id, Mark::Rated(3));
     demo.mark(Markable::Song, &songs[0].id, Mark::Starred);
     demo.mark(Markable::Song, &songs[0].id, Mark::Unstarred);
+    demo.mark(Markable::Artist, &album.artist_id, Mark::Rated(4));
 
     let starred = demo.albums(AlbumOrder::Starred, usize::MAX, 0);
     assert!(starred.iter().any(|one| one.id == album.id));
     let song = demo.song(&songs[0].id).unwrap();
     assert_eq!((song.rating, song.starred), (3, false));
+    let (artist, _) = demo.artist(&album.artist_id).unwrap();
+    assert_eq!((artist.rating, artist.starred), (4, false));
 }
