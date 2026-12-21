@@ -96,3 +96,8 @@ fn the_seeds_of_many_albums_are_spread() {
     assert_eq!(seeds.len(), SEED_CAP);
     assert_eq!(ids[..5], ["0-0", "1-0", "2-0", "0-1", "2-1"]);
 }
+
+#[test]
+fn a_radio_without_songs_is_a_failure() {
+    assert!(playable(Vec::new()).is_err());
+}

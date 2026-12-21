@@ -468,8 +468,20 @@ impl Core {
                 self.start_radio(&seeds);
                 return vec![Report::update(ticket, outcome)];
             }
-            // Failures went above.
-            _ => return vec![Report::update(ticket, outcome)],
+            // Failures went above, views through `browsed`; named so a new kind must be placed.
+            Loaded::Albums(_)
+            | Loaded::Artist(_)
+            | Loaded::Playlists(_)
+            | Loaded::Picks(_)
+            | Loaded::Lately(_)
+            | Loaded::Lyrics(_)
+            | Loaded::Catalog(Err(_))
+            | Loaded::Shelf(Err(_))
+            | Loaded::History(Err(_))
+            | Loaded::Described(Err(_))
+            | Loaded::Found(Err(_))
+            | Loaded::Playlist(Err(_))
+            | Loaded::Seeds(Err(_)) => return vec![Report::update(ticket, outcome)],
         };
         vec![update, Report::update(ticket, outcome)]
     }

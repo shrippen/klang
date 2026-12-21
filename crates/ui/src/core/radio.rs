@@ -45,7 +45,7 @@ impl Core {
 fn seeds(library: &Library, origin: Origin, id: &str) -> Result<Vec<Song>, String> {
     let fail = |why: LibraryError| why.to_string();
     let albums = match origin {
-        Origin::Album => return Ok(cut(library.album(id).map_err(fail)?.1)),
+        Origin::Album => return playable(cut(library.album(id).map_err(fail)?.1)),
         Origin::Artist => library.artist(id).map_err(fail)?.1,
     };
 
@@ -53,7 +53,16 @@ fn seeds(library: &Library, origin: Origin, id: &str) -> Result<Vec<Song>, Strin
     for album in albums.iter().take(SEED_CAP) {
         shelves.push(library.album(&album.id).map_err(fail)?.1);
     }
-    Ok(spread(shelves))
+    playable(spread(shelves))
+}
+
+/// Seeds to start a radio with; none is a failure the person is told about, since the
+/// button has already shown the player.
+fn playable(songs: Vec<Song>) -> Result<Vec<Song>, String> {
+    if songs.is_empty() {
+        return Err("nothing to play for this radio".into());
+    }
+    Ok(songs)
 }
 
 /// One song of each album in turn, up to `SEED_CAP`: 12 albums of 10 songs give 2 of each.
