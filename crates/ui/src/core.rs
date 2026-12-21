@@ -19,7 +19,6 @@ use klang_player::connect::{self, Check, Checks};
 use crate::mpris::Mpris;
 use crate::views;
 
-mod sounds;
 mod covers;
 mod loads;
 mod marks;
@@ -27,6 +26,7 @@ mod queue;
 mod remote;
 mod scene;
 mod settings;
+mod sounds;
 
 pub(crate) use queue::After;
 
