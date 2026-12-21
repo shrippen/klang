@@ -123,6 +123,15 @@ Kirigami.Page {
         }
     }
 
+    // The booklet opens on the side card: over the albums if they are open, else over the search.
+    function openBooklet(song) {
+        if (tab !== PlayerPage.Tab.Albums) {
+            tab = PlayerPage.Tab.Search
+        }
+        var pages = tab === PlayerPage.Tab.Albums ? albums : search
+        pages.item.openBooklet(song)
+    }
+
     // What was put on is seen at once, from its cover on.
     function showNow() {
         if (!wide) {
@@ -212,7 +221,9 @@ Kirigami.Page {
         anchors { fill: card; topMargin: sizes.top; bottomMargin: page.wide ? 0 : bar.height + sizes.barGap }
         visible: page.wide || page.tab === PlayerPage.Tab.Now
         app: page.app
+        wide: page.wide
         onAlbumsWanted: page.tab = PlayerPage.Tab.Albums
+        onBookletWanted: function (song) { page.openBooklet(song) }
     }
 
     // Everything but "Jetzt": in its place, or beside it.

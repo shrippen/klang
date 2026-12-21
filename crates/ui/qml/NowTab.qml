@@ -21,6 +21,10 @@ Item {
     property var app
     /** Nothing is on: the person wants an album. */
     signal albumsWanted()
+    /** The booklet of this song is asked for. */
+    signal bookletWanted(var song)
+    /** Room beside the card: only then there is a place for the booklet. */
+    property bool wide: false
 
     readonly property var status: app ? JSON.parse(app.status) : ({})
     readonly property var queue: app ? JSON.parse(app.queue) : ({})
@@ -179,6 +183,16 @@ Item {
                         QQC2.ToolTip.text: text
                         QQC2.ToolTip.visible: hovered
                         onClicked: page.reading = !page.reading
+                    }
+                    KanteToolButton {
+                        objectName: "booklet"
+                        visible: page.wide && page.song !== null
+                        display: QQC2.AbstractButton.IconOnly
+                        icon.name: "documentinfo"
+                        text: page.t("Beiheft", "Booklet")
+                        QQC2.ToolTip.text: text
+                        QQC2.ToolTip.visible: hovered
+                        onClicked: page.bookletWanted(page.song)
                     }
                     HeartButton {
                         app: page.app

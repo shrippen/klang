@@ -191,6 +191,57 @@ fn song_reads_opensubsonic_fields_and_replay_gain() {
 }
 
 #[test]
+fn song_reads_people_and_genres() {
+    let fake = Fake::default().json("getSong", SONG);
+    let song = fake.client().song("s-1").unwrap();
+
+    assert_eq!(song.genres, ["Synthwave", "Electronic"]);
+    let names: Vec<&str> = song.artists.iter().map(|a| a.name.as_str()).collect();
+    assert_eq!(names, ["Ada Quill", "Bo Vale"]);
+    assert_eq!(song.artists[1].id, "ar-9");
+    assert_eq!(song.album_artists.len(), 1);
+    assert_eq!(song.contributors.len(), 2);
+    assert_eq!(song.contributors[0].role, "producer");
+    assert_eq!(song.contributors[0].sub_role, None);
+    assert_eq!(song.contributors[0].person.id, "ar-5");
+    assert_eq!(song.contributors[1].sub_role.as_deref(), Some("synth"));
+    assert_eq!(song.contributors[1].person.name, "Ada Quill");
+}
+
+#[test]
+fn a_server_without_people_gives_empty_lists() {
+    let fake = Fake::default().json("search3", SEARCH);
+    let songs = fake.client().search("night", 20).unwrap().songs;
+
+    assert!(songs[1].genres.is_empty());
+    assert!(songs[1].artists.is_empty());
+    assert!(songs[1].album_artists.is_empty());
+    assert!(songs[1].contributors.is_empty());
+}
+
+#[test]
+fn a_song_kept_before_people_still_loads() {
+    let old = r#"{"id":"a","title":"Old","artist":"Ada","album-id":"al","track":3}"#;
+    let song: Song = serde_json::from_str(old).unwrap();
+
+    assert_eq!(song.title, "Old");
+    assert!(song.artists.is_empty());
+    assert!(song.contributors.is_empty());
+}
+
+#[test]
+fn years_order_sends_the_span() {
+    let fake = Fake::default().json("getAlbumList2", ALBUMS);
+    fake.client()
+        .albums(AlbumOrder::Years(1990, 1999), 5, 0)
+        .unwrap();
+
+    assert_eq!(fake.param("type").as_deref(), Some("byYear"));
+    assert_eq!(fake.param("fromYear").as_deref(), Some("1990"));
+    assert_eq!(fake.param("toYear").as_deref(), Some("1999"));
+}
+
+#[test]
 fn missing_fields_become_defaults() {
     let fake = Fake::default().json("search3", SEARCH);
     let songs = fake.client().search("night", 20).unwrap().songs;

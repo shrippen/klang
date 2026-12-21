@@ -3,11 +3,16 @@
 use klang_player::connect::{Check, Checks, Problem};
 use klang_player::history::{Heard, Missing};
 use klang_player::{
-    Album, Artist, Begun, Hits, Lyrics, Made, Queue, Reason, Song, Sound, Status, What,
+    Album, Artist, Begun, Hits, Lyrics, Made, Person, Queue, Reason, Song, Sound, Status, What,
     days_from_civil, today,
 };
 use klang_player::{Device, HaptikStatus};
 use serde_json::{Value, json};
+
+fn people(people: &[Person]) -> Vec<Value> {
+    let named = |p: &Person| json!({"id": p.id, "name": p.name});
+    people.iter().map(named).collect()
+}
 
 pub(crate) fn song(song: &Song) -> Value {
     json!({
@@ -18,6 +23,15 @@ pub(crate) fn song(song: &Song) -> Value {
         "albumId": song.album_id,
         "year": song.year,
         "genre": song.genre,
+        "genres": song.genres,
+        "artists": people(&song.artists),
+        "albumArtists": people(&song.album_artists),
+        "contributors": song.contributors.iter().map(|c| json!({
+            "role": c.role,
+            "subRole": c.sub_role,
+            "id": c.person.id,
+            "name": c.person.name,
+        })).collect::<Vec<_>>(),
         "duration": song.duration_s,
         "track": song.track,
         "disc": song.disc,
@@ -286,8 +300,8 @@ fn days_since(iso: &str) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
-    use klang_player::FadeStyle;
     use klang_player::history::{Found, YearShare};
+    use klang_player::{Contributor, FadeStyle};
 
     use super::*;
 
@@ -373,6 +387,35 @@ mod tests {
         assert_eq!(rows[1]["state"], "failed");
         assert_eq!(rows[1]["reason"], "timed out");
         assert_eq!(rows[1]["songs"], json!([]));
+    }
+
+    /// A page links each person by id and shows the instrument after the name.
+    #[test]
+    fn songs_carry_people_and_genres() {
+        let who = |id: &str, name: &str| Person {
+            id: id.into(),
+            name: name.into(),
+        };
+        let song = Song {
+            genres: vec!["Pop".into()],
+            artists: vec![who("a1", "Ann")],
+            album_artists: vec![who("a2", "Bo")],
+            contributors: vec![Contributor {
+                role: "performer".into(),
+                sub_role: Some("synth".into()),
+                person: who("a3", "Cy"),
+            }],
+            ..Song::default()
+        };
+        let value = super::song(&song);
+
+        assert_eq!(value["genres"], json!(["Pop"]));
+        assert_eq!(value["artists"], json!([{"id": "a1", "name": "Ann"}]));
+        assert_eq!(value["albumArtists"][0]["name"], "Bo");
+        assert_eq!(
+            value["contributors"][0],
+            json!({"role": "performer", "subRole": "synth", "id": "a3", "name": "Cy"})
+        );
     }
 
     #[test]

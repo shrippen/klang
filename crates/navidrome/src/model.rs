@@ -10,6 +10,8 @@ pub enum AlbumOrder {
     Random,
     Starred,
     AlphabeticalByName,
+    /// Albums released from the first year to the second, both included.
+    Years(u32, u32),
 }
 
 impl AlbumOrder {
@@ -22,6 +24,17 @@ impl AlbumOrder {
             AlbumOrder::Random => "random",
             AlbumOrder::Starred => "starred",
             AlbumOrder::AlphabeticalByName => "alphabeticalByName",
+            AlbumOrder::Years(..) => "byYear",
+        }
+    }
+
+    /// The extra parameters of getAlbumList2 this order needs.
+    pub(crate) fn extra(self) -> Vec<(&'static str, String)> {
+        match self {
+            AlbumOrder::Years(from, to) => {
+                vec![("fromYear", from.to_string()), ("toYear", to.to_string())]
+            }
+            _ => Vec::new(),
         }
     }
 }
@@ -59,6 +72,23 @@ pub struct ReplayGain {
     pub album_peak: Option<f32>,
 }
 
+/// A person or group the server knows by id.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct Person {
+    pub id: String,
+    pub name: String,
+}
+
+/// Who did what on a song: the role (`producer`) and, for some, the sub role (the instrument).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct Contributor {
+    pub role: String,
+    pub sub_role: Option<String>,
+    pub person: Person,
+}
+
 /// Written as it is into the player's kept queue.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
@@ -74,6 +104,11 @@ pub struct Song {
     pub disc: Option<u32>,
     pub year: Option<u32>,
     pub genre: Option<String>,
+    /// All genres; empty if the server sends only `genre`.
+    pub genres: Vec<String>,
+    pub artists: Vec<Person>,
+    pub album_artists: Vec<Person>,
+    pub contributors: Vec<Contributor>,
     pub bpm: Option<u32>,
     pub play_count: u32,
     /// ISO time of the last play.

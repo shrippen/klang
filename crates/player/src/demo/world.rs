@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use klang_navidrome::{Album, Song};
+use klang_navidrome::{Album, Person, Song};
 use serde::Deserialize;
 
 use crate::date::{civil_from_days, parse_day};
@@ -134,6 +134,10 @@ fn album_tracks(data: AlbumData, played: &str) -> Vec<Track> {
     let mut out = Vec::new();
     for (index, track) in data.tracks.into_iter().enumerate() {
         let number = index as u32 + 1;
+        let person = Person {
+            id: data.artist.clone(),
+            name: data.artist.clone(),
+        };
         let song = Song {
             id: format!("{}-{number:02}", data.id),
             title: track.title,
@@ -146,6 +150,10 @@ fn album_tracks(data: AlbumData, played: &str) -> Vec<Track> {
             disc: None,
             year: Some(data.year),
             genre: Some(data.genre.clone()),
+            genres: vec![data.genre.clone()],
+            artists: vec![person.clone()],
+            album_artists: vec![person],
+            contributors: Vec::new(),
             bpm: Some(track.bpm),
             play_count: data.plays,
             played: Some(played.to_string()),

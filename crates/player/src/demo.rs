@@ -161,6 +161,10 @@ impl Demo {
                 albums.sort_by_key(|album| album.name.to_lowercase());
             }
             AlbumOrder::AlphabeticalByName => albums.sort_by_key(|album| album.name.to_lowercase()),
+            AlbumOrder::Years(from, to) => {
+                albums.retain(|album| album.year.is_some_and(|year| (from..=to).contains(&year)));
+                albums.sort_by_key(|album| album.year);
+            }
         }
         albums.into_iter().skip(offset).take(count).collect()
     }

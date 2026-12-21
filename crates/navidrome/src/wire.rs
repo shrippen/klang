@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::error::Error;
-use crate::model::{Album, Artist, Line, Lyrics, ReplayGain, Song};
+use crate::model::{Album, Artist, Contributor, Line, Lyrics, Person, ReplayGain, Song};
 
 const OK: &str = "ok";
 const CODE_AUTH: u32 = 40;
@@ -73,6 +73,20 @@ struct RawGain {
 }
 
 #[derive(Deserialize, Default)]
+#[serde(default)]
+struct RawGenre {
+    name: String,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+struct RawContributor {
+    role: String,
+    sub_role: Option<String>,
+    artist: Person,
+}
+
+#[derive(Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct RawSong {
     id: String,
@@ -86,6 +100,10 @@ pub(crate) struct RawSong {
     disc_number: Option<u32>,
     year: Option<u32>,
     genre: Option<String>,
+    genres: Vec<RawGenre>,
+    artists: Vec<Person>,
+    album_artists: Vec<Person>,
+    contributors: Vec<RawContributor>,
     bpm: Option<u32>,
     play_count: u32,
     played: Option<String>,
@@ -176,6 +194,18 @@ impl From<RawSong> for Song {
             disc: raw.disc_number,
             year: raw.year,
             genre: raw.genre,
+            genres: raw.genres.into_iter().map(|genre| genre.name).collect(),
+            artists: raw.artists,
+            album_artists: raw.album_artists,
+            contributors: raw
+                .contributors
+                .into_iter()
+                .map(|c| Contributor {
+                    role: c.role,
+                    sub_role: c.sub_role.filter(|role| !role.is_empty()),
+                    person: c.artist,
+                })
+                .collect(),
             // Servers write 0 for an unknown tempo.
             bpm: raw.bpm.filter(|bpm| *bpm > 0),
             play_count: raw.play_count,
