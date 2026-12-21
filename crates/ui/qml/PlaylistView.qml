@@ -7,7 +7,7 @@ import "albums.js" as Albums
 import "comingqueue.js" as Coming
 
 // A playlist: cover, name, comment and its songs in order. A tap on a song plays the list from
-// there. The person cannot change it here; a smart one is said to fill itself.
+// there. The person cannot change it here.
 Item {
     id: view
 
