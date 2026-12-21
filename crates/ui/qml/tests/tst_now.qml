@@ -244,5 +244,33 @@ Item {
             t.app.coverReady("al-a", asked[0].args[1], "file:///a")
             compare(cover.url, "file:///a")
         }
+
+        function sleeping(kind, left) {
+            return JSON.stringify({ song: song("a"), next: null, position: 5, length: 100, paused: false,
+                                    sleep: { kind: kind, left: left } })
+        }
+
+        function test_the_sleep_menu_sets_the_timer() {
+            var t = open({ status: playing("a", 5), queue: queueOf(["a", "b"], 1) })
+            verify(!find(t.page, "sleepText").visible)
+            mouseClick(find(t.page, "sleep"))
+            find(t.page, "sleep45").triggered()
+            compare(last(t.app), "sleep after,45")
+            find(t.page, "sleepSong").triggered()
+            compare(last(t.app), "sleep song,0")
+            find(t.page, "sleepOff").triggered()
+            compare(last(t.app), "sleep off,0")
+        }
+
+        function test_the_sleep_timer_shows_what_is_left() {
+            var t = open({ status: sleeping("after", 754.2), queue: queueOf(["a", "b"], 1) })
+            verify(find(t.page, "sleepText").visible)
+            verify(find(t.page, "sleepText").text.indexOf("12:35") >= 0, find(t.page, "sleepText").text)
+            t.app.status = sleeping("song", null)
+            var text = find(t.page, "sleepText").text
+            verify(text.indexOf("Songende") >= 0 || text.indexOf("song ends") >= 0, text)
+            t.app.status = sleeping("off", null)
+            verify(!find(t.page, "sleepText").visible)
+        }
     }
 }

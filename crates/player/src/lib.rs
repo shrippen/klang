@@ -37,7 +37,7 @@ use klang_dsp::{Layout, Levels};
 
 pub use catalog::Sound;
 pub use chooser::{Chooser, Context, Path, Radio, Shuffle, Silence};
-pub use core::{Begun, Edit, Entry, Pause, Queue, Spot, What};
+pub use core::{Begun, Edit, Entry, Pause, Queue, Rest, Sleep, Spot, What};
 pub use date::{days_from_civil, today};
 pub use keep::path as queue_path;
 pub use klang_audiomuse::FadeStyle;
@@ -94,6 +94,8 @@ pub struct Status {
     pub position_s: f64,
     pub length_s: Option<f64>,
     pub paused: bool,
+    /// The sleep timer.
+    pub sleep: Rest,
     /// 0 to 1 while a mix runs.
     pub mixing: Option<f32>,
     pub layout: Layout,
@@ -395,6 +397,12 @@ impl Player {
     /// Ends the pause; a queue that waits goes on.
     pub fn resume(&self) {
         self.send(Command::Resume);
+    }
+
+    /// Sets the sleep timer: off, a fade-out and pause after a while, or a pause at the end
+    /// of the song playing. It turns itself off once it has paused the music.
+    pub fn sleep(&self, wish: Sleep) {
+        self.send(Command::Step(Input::Sleep(wish)));
     }
 
     pub fn seek(&self, seconds: f64) {

@@ -141,6 +141,7 @@ QtObject {
     function toQueue(fade) { record("toQueue", [fade]) }
     function fadeTo(id, fade) { record("fadeTo", [id, fade]) }
     function seek(seconds) { record("seek", [seconds]) }
+    function sleep(kind, minutes) { record("sleep", [kind, minutes]) }
     function pause() { record("pause", []) }
     function resume() { record("resume", []) }
     function stop() { record("stop", []) }

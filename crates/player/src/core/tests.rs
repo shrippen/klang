@@ -705,6 +705,7 @@ mod failures;
 mod keep;
 mod queue;
 mod scene;
+mod sleep;
 
 fn gain_of(run: &Run, track: &str) -> f32 {
     let scene = run.scene.as_ref().expect("a scene was set");

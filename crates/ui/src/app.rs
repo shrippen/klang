@@ -17,7 +17,7 @@ pub mod qobject {
     extern "RustQt" {
         #[qobject]
         #[qml_element]
-        /// {song, next: {song, made}, position, length, paused, mixing, layout}; song is null when idle.
+        /// {song, next: {song, made}, position, length, paused, sleep, mixing, layout}; song is null when idle.
         #[qproperty(QString, status)]
         /// {playing: key|null, waits: seconds|null, entries: [{key, broken, song}]}: the songs
         /// played and to come; `waits` while the queue is silent, where it goes on.
@@ -263,6 +263,11 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "toQueue"]
         fn to_queue(self: Pin<&mut KlangApp>, fade: f64);
+
+        /// The sleep timer: `kind` "off", "after" (`minutes` of music, then a fade and a
+        /// pause) or "song" (a pause at the end of the song playing). Shown in `status.sleep`.
+        #[qinvokable]
+        fn sleep(self: Pin<&mut KlangApp>, kind: &QString, minutes: f64);
 
         #[qinvokable]
         fn pause(self: Pin<&mut KlangApp>);
@@ -703,6 +708,10 @@ impl qobject::KlangApp {
     fn to_queue(self: Pin<&mut Self>, fade: f64) {
         self.core()
             .with_player(|player| player.to_queue(fade as f32));
+    }
+
+    fn sleep(self: Pin<&mut Self>, kind: &QString, minutes: f64) {
+        self.core().sleep(&s(kind), minutes);
     }
 
     fn pause(self: Pin<&mut Self>) {
