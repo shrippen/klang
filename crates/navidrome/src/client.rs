@@ -122,11 +122,12 @@ impl Client {
         count: usize,
         offset: usize,
     ) -> Result<Vec<Album>, Error> {
-        let params = [
+        let mut params = vec![
             ("type", order.wire().to_string()),
             ("size", count.to_string()),
             ("offset", offset.to_string()),
         ];
+        params.extend(order.extra());
         let answer = self.call("getAlbumList2", &params)?;
         let list: Value = wire::field(&answer, "albumList2")?;
         let raw: Vec<RawAlbum> = wire::field(&list, "album")?;

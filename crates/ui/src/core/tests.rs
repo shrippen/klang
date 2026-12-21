@@ -785,3 +785,14 @@ fn a_list_before_the_player_is_open_is_no_trouble() {
     let _ = std::fs::remove_dir_all(dir);
     assert!(!trouble);
 }
+
+/// `years:1990:1999` is a span; a broken one falls back to the default order.
+#[test]
+fn an_album_order_may_be_a_span_of_years() {
+    assert_eq!(
+        album_order("years:1990:1999"),
+        AlbumOrder::Years(1990, 1999)
+    );
+    assert_eq!(album_order("years:x:1999"), AlbumOrder::Frequent);
+    assert_eq!(album_order("newest"), AlbumOrder::Newest);
+}

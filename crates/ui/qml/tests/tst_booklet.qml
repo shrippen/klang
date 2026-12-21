@@ -1,0 +1,145 @@
+import QtQuick
+import QtTest
+
+// The booklet of a song: its rows, where a tap leads, and that it is only beside the player.
+Item {
+    id: root
+    width: 1100
+    height: 760
+
+    QtObject {
+        id: fakeWindow
+        property var modes: [{ id: "jetzt", de: "Jetzt", en: "Now" }]
+        function openMode(id) {}
+    }
+
+    TestCase {
+        name: "Booklet"
+        when: windowShown
+
+        readonly property int narrow: 460
+        readonly property var song: {
+            "id": "s-1", "title": "Night Drive", "artist": "Ada Quill", "album": "Neon", "albumId": "al-1",
+            "year": 2019, "genre": "Synthwave", "genres": ["Synthwave", "Electronic"],
+            "artists": [{ id: "ar-1", name: "Ada Quill" }, { id: "ar-9", name: "Bo Vale" }],
+            "albumArtists": [{ id: "ar-1", name: "Ada Quill" }],
+            "contributors": [
+                { role: "producer", subRole: null, id: "ar-5", name: "Cy Moss" },
+                { role: "performer", subRole: "synth", id: "ar-1", name: "Ada Quill" },
+                { role: "foley", subRole: null, id: "", name: "Di Noise" }
+            ]
+        }
+
+        property Component fakeMaker: Qt.createComponent(Qt.resolvedUrl("FakeApp.qml"))
+        property Component bookletMaker: Qt.createComponent(Qt.resolvedUrl("../Booklet.qml"))
+        property Component pagesMaker: Qt.createComponent(Qt.resolvedUrl("../TabPages.qml"))
+        property Component playerMaker: Qt.createComponent(Qt.resolvedUrl("../PlayerPage.qml"))
+
+        function booklet(data) {
+            var app = createTemporaryObject(fakeMaker, root)
+            var view = createTemporaryObject(bookletMaker, root, { app: app, song: data, width: 600, height: 700 })
+            verify(view, bookletMaker.errorString())
+            return view
+        }
+        function child(view, name) {
+            var item = findChild(view, name)
+            verify(item, name)
+            return item
+        }
+
+        function test_the_rows_show_what_the_song_has() {
+            var view = booklet(song)
+            compare(child(view, "title").text, "Night Drive")
+            child(view, "row artists")
+            child(view, "row album")
+            child(view, "row albumArtists")
+            child(view, "row role producer")
+            child(view, "row role performer")
+            child(view, "row year")
+            child(view, "row genres")
+            child(view, "link artist ar-9")
+            compare(child(view, "link artist ar-1").text, "Ada Quill")
+        }
+
+        function test_the_instrument_stands_after_the_name() {
+            var view = booklet(song)
+            var performer = child(view, "row role performer")
+            compare(findChild(performer, "link artist ar-1").text, "Ada Quill (synth)")
+        }
+
+        function test_an_unknown_role_is_shown_as_sent_and_without_id_is_no_link() {
+            var view = booklet(song)
+            var foley = child(view, "row role foley")
+            var who = findChild(foley, "link  ")
+            verify(who)
+            verify(!who.enabled)
+        }
+
+        function test_what_is_empty_is_not_shown() {
+            var view = booklet({ id: "s", title: "Bare", artist: "Ada" })
+            compare(child(view, "title").text, "Bare")
+            compare(findChild(view, "row artists"), null)
+            compare(findChild(view, "row year"), null)
+            compare(findChild(view, "row genres"), null)
+        }
+
+        function test_a_single_genre_is_shown_when_the_server_sends_no_list() {
+            var view = booklet({ id: "s", title: "T", genre: "Pop" })
+            verify(child(view, "row genres"))
+        }
+
+        function test_a_tap_leads_to_artist_album_and_decade() {
+            var view = booklet(song)
+            var got = []
+            view.artistPicked.connect(function (id) { got.push("artist " + id) })
+            view.albumPicked.connect(function (id) { got.push("album " + id) })
+            view.decadePicked.connect(function (from) { got.push("decade " + from) })
+            mouseClick(child(view, "link artist ar-9"))
+            mouseClick(child(view, "link album al-1"))
+            mouseClick(child(view, "link decade 2010"))
+            compare(got, ["artist ar-9", "album al-1", "decade 2010"])
+        }
+
+        function test_the_decade_asks_for_its_albums() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var pages = createTemporaryObject(pagesMaker, root, {
+                app: app, width: 600, height: 700, first: Qt.createComponent(Qt.resolvedUrl("../ModesTab.qml"))
+            })
+            verify(pages)
+            pages.openBooklet(song)
+            wait(600)
+            mouseClick(findChild(pages, "link decade 2010"))
+            wait(50)
+            compare(app.calls[app.calls.length - 1].kind, "albums")
+            compare(app.calls[app.calls.length - 1].args[0], "years:2010:2019")
+            compare(pages.depth, 3)
+        }
+
+        function player(width, song) {
+            var app = createTemporaryObject(fakeMaker, root, { status: JSON.stringify({ song: song }) })
+            var page = createTemporaryObject(playerMaker, root, { app: app, window: fakeWindow, width: width, height: root.height })
+            verify(page, playerMaker.errorString())
+            wait(50)
+            return page
+        }
+
+        function test_beside_the_player_the_button_opens_the_booklet() {
+            var page = player(root.width, song)
+            var button = child(page, "booklet")
+            verify(button.visible)
+            mouseClick(button)
+            wait(50)
+            compare(child(page, "title").text, "Night Drive")
+        }
+
+        function test_narrow_there_is_no_booklet_button() {
+            var page = player(narrow, song)
+            verify(!child(page, "booklet").visible)
+        }
+
+        function test_nothing_on_there_is_no_booklet_button() {
+            var page = player(root.width, null)
+            verify(!child(page, "booklet").visible)
+        }
+    }
+}

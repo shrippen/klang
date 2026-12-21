@@ -102,7 +102,8 @@ asking and waiting.
 | `loadShelf(order, n)` | `shelf`: albums with their songs, plays, last played, starred. |
 | `loadAlbum(id)` | that album into `shelf`. |
 | `find(text, n)` | `found`: `{songs, albums, artists}` for what was typed, up to `n` of each, best first; albums as in `albums`, an artist is `{id, name, count, cover, starred, rating}`. Ask at every letter: only the last one asked fills `found`. |
-| `loadAlbums(order, n, offset)` | `albums`: one page of albums without their songs (`songs` is `[]`), in one request; `order` as in `loadShelf` (`newest`, `frequent`, `recent`, `name`, `starred`, `random`). For lists that grow: ask with the next `offset`; fewer than `n` is the end. |
+| `loadAlbums(order, n, offset)` | `albums`: one page of albums without their songs (`songs` is `[]`), in one request; `order` as in `loadShelf` (`newest`, `frequent`, `recent`, `name`, `starred`, `random`), or `years:1990:1999` for the albums of those years (both included, the server's `byYear`). For lists that grow: ask with the next `offset`; fewer than `n` is the end. |
+| (a song) | Every song in the views is `{id, title, artist, album, albumId, year, genre, genres, artists, albumArtists, contributors, duration, track, disc, bpm, plays, starred, rating, cover}`. `artists` and `albumArtists` are `[{id, name}]`, `contributors` `[{role, subRole, id, name}]` (`subRole` the instrument, or null), `genres` names; all empty from a server without OpenSubsonic. A person's `id` is the one for `loadArtist`. |
 | `loadArtist(id)` | `artist`: `{id, name, count, cover, starred, rating, albums}`; `id` is an album's `artistId` or an artist's `id`. |
 | `loadPicks()` | `picks`: up to three albums to put on today, as in `albums`, each with a `reason`: `often` (played), `longAgo` (often once, not for 90 days), `barely` (hardly played, from a random sample). The first two stay for the day while nothing else is played. |
 | `loadLately(n)` | `lately`: `{heard, added}`, up to `n` albums each, heard last and added last, as in `albums`. |
@@ -219,3 +220,10 @@ it.
 
 What is still open stands under "Known deviations" in `ARCHITECTURE.md`. Update this
 file with each step.
+
+## Booklet
+
+In the wide window, "Now playing" has a "Booklet" button for the song on (`Booklet.qml`): its
+artists, album, album artists, contributors by role, year and decade, genres. Every name with an
+id leads on in the side card (`ArtistView`, `AlbumView`; the decade: `DecadeView`, which loads
+`years:1990:1999`). Narrow, there is no booklet. Test: `tst_booklet.qml`.

@@ -121,6 +121,8 @@ fn main() {
         "qml/TabPages.qml",
         "qml/AlbumView.qml",
         "qml/ArtistView.qml",
+        "qml/Booklet.qml",
+        "qml/DecadeView.qml",
         "qml/AlbumGrid.qml",
         "qml/AlbumTile.qml",
         "qml/BackButton.qml",
@@ -144,6 +146,7 @@ fn main() {
         "qml/lang.js",
         "qml/comingqueue.js",
         "qml/albums.js",
+        "qml/booklet.js",
         "qml/marks.js",
     ]
     .map(String::from);

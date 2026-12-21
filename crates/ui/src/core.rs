@@ -714,7 +714,16 @@ fn album_by_id(library: &Library, id: &str) -> Loaded {
     })
 }
 
+/// `years:1990:1999` is the albums of that span, else a name as below.
 fn album_order(order: &str) -> AlbumOrder {
+    if let Some(span) = order.strip_prefix("years:") {
+        let years = span.split_once(':');
+        let years = years.and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)));
+        if let Some((from, to)) = years {
+            return AlbumOrder::Years(from, to);
+        }
+    }
+
     match order {
         "recent" => AlbumOrder::Recent,
         "newest" => AlbumOrder::Newest,

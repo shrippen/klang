@@ -61,7 +61,7 @@ klang am 11.12.2026.
 - Laufenden Song in einen Modus mitnehmen (teilweise vorhanden)
 - Zurück zur wartenden Warteschlange
 - Weiterlaufen ohne Fenster
-- Mitwirkende, alles verlinkt
+- Mitwirkende, alles verlinkt (vorhanden)
 - Milkdrop im Cover
 
 ## Soll
@@ -189,10 +189,10 @@ Abgeglichen am 11.12.2026 mit der OpenSubsonic-Beschreibung und dem Quelltext vo
 | Inhalt | Liefert | klang heute | Wo zu sehen |
 |---|---|---|---|
 | Song | Titel, Album, Nummer, Jahr, Dauer, Tempo, wie oft und wann gehört | liest es | überall |
-| Mehrere Künstler | Künstler und Albumkünstler einzeln, mit Id | nur ein Name als Text | jeder Name ein Verweis |
-| Mitwirkende | Rolle, Instrument, Person | fehlt | Beiheft, Albumseite, Personenseite |
+| Mehrere Künstler | Künstler und Albumkünstler einzeln, mit Id | liest es; Verweise im Beiheft | jeder Name ein Verweis |
+| Mitwirkende | Rolle, Instrument, Person | liest es; nur im Beiheft | Beiheft, Albumseite, Personenseite |
 | Klassik | Werk, Satz, Komponist | fehlt | Albumseite, Beiheft |
-| Genres, Stimmungen | jeweils mehrere | nur ein Genre | Genres, Albumseite, Filter |
+| Genres, Stimmungen | jeweils mehrere | Genres lesen es, Stimmungen fehlen; im Beiheft | Genres, Albumseite, Filter |
 | Album | Ausgabe, Art (Album, EP, Sammlung), Label, Erstausgabe, Titel der CDs | fehlt | Albumseite, Filter |
 | Cover | Album, CD, Künstler, Playlist, Sender | fehlt | überall |
 | Songtext | Zeile für Zeile, teils Wort für Wort, Übersetzung, Umschrift, mehrere Stimmen | zeigt einen Text Zeile für Zeile | Klick auf das Cover |
