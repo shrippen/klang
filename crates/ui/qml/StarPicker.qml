@@ -5,14 +5,14 @@ import Kante
 import "lang.js" as Lang
 import "marks.js" as Marks
 
-// One to five stars for a song or an album. A tap on the star given last takes them back;
+// One to five stars for a song, an album or an artist. A tap on the star given last takes them back;
 // with the keyboard Left and Right.
 Row {
     id: picker
 
     /** The KlangApp object. */
     property var app
-    /** "song" or "album", and which: {id, rating}. */
+    /** "song", "album" or "artist", and which: {id, rating}. */
     property string what: "song"
     property var item
 

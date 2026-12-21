@@ -64,7 +64,7 @@ pub(super) struct Done {
     answer: Result<(), String>,
 }
 
-/// What a load says of a song or an album.
+/// What a load says of a song, an album or an artist.
 #[derive(Clone)]
 pub(super) struct Said {
     id: String,
