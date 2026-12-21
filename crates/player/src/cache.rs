@@ -3,6 +3,9 @@
 //! asked for again counts as newest so trimming takes others first; a file that would not play
 //! is forgotten and downloaded again next time.
 //!
+//! While a file is written, an empty marker `<file>.loading` lies beside it: such a file is
+//! not complete, trimming leaves it alone, and one found at start (a crash) is deleted.
+//!
 //! ```text
 //!  voices ──┐
 //!  play  ───┼──▶ get(song) ── one flight per song ──▶ <dir>/<id>.<suffix>
@@ -10,9 +13,25 @@
 //! ```
 
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
+
+/// Ending of the marker that says a file is still being written.
+const MARKER_SUFFIX: &str = ".loading";
+
+/// Whether `path` is a marker or a file with one.
+fn is_loading(path: &Path) -> bool {
+    path.to_string_lossy().ends_with(MARKER_SUFFIX) || marker_of(path).exists()
+}
+
+/// The marker of `file`, beside it.
+fn marker_of(file: &Path) -> PathBuf {
+    let mut name = OsString::from(file.as_os_str());
+    name.push(MARKER_SUFFIX);
+    PathBuf::from(name)
+}
 
 #[derive(Clone)]
 pub(crate) struct AudioCache {
@@ -25,10 +44,41 @@ pub(crate) struct AudioCache {
 
 impl AudioCache {
     pub(crate) fn new(dir: PathBuf, bytes: u64) -> AudioCache {
+        AudioCache::sweep(&dir);
         AudioCache {
             dir,
             bytes,
             flights: Arc::default(),
+        }
+    }
+
+    /// The whole file `<key>.<suffix>` if it is there, after waiting for a download of it
+    /// that runs. Never starts one.
+    pub(crate) fn find(&self, key: &str, suffix: &str) -> Option<PathBuf> {
+        let path = self.dir.join(format!("{key}.{suffix}"));
+        let flight = self.flight(key);
+        let whole = {
+            let _waits = flight.lock().unwrap_or_else(PoisonError::into_inner);
+            path.exists() && !marker_of(&path).exists()
+        };
+        self.land(key, flight);
+
+        whole.then_some(path)
+    }
+
+    /// Deletes what a crash left: files with a marker, and the markers.
+    fn sweep(dir: &Path) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let marker = entry.path();
+            let name = marker.to_string_lossy();
+            let Some(file) = name.strip_suffix(MARKER_SUFFIX) else {
+                continue;
+            };
+            let _ = std::fs::remove_file(file);
+            let _ = std::fs::remove_file(&marker);
         }
     }
 
@@ -64,7 +114,15 @@ impl AudioCache {
                 .and_then(|file| file.set_modified(SystemTime::now()));
             return Ok(path);
         }
-        make(&path)?;
+        // The marker lies there while `make` writes: until it is gone the file is not whole.
+        let marker = marker_of(&path);
+        let _ = std::fs::File::create(&marker);
+        let made = make(&path);
+        let _ = std::fs::remove_file(&marker);
+        if let Err(error) = made {
+            let _ = std::fs::remove_file(&path);
+            return Err(error);
+        }
         self.trim(&path);
         Ok(path)
     }
@@ -90,13 +148,15 @@ impl AudioCache {
         }
     }
 
-    /// Drops the oldest files until the cache fits its size again; `keep` stays.
+    /// Drops the oldest files until the cache fits its size again; `keep` stays, and so does
+    /// every file still being written (with its marker).
     fn trim(&self, keep: &Path) {
         let Ok(entries) = std::fs::read_dir(&self.dir) else {
             return;
         };
         let mut files: Vec<(SystemTime, u64, PathBuf)> = entries
             .filter_map(Result::ok)
+            .filter(|entry| !is_loading(&entry.path()))
             .filter_map(|entry| {
                 let meta = entry.metadata().ok()?;
                 Some((meta.modified().ok()?, meta.len(), entry.path()))
@@ -200,6 +260,89 @@ mod tests {
         cache.get("a", "flac", slow(&made, 10)).unwrap();
         let _ = std::fs::remove_dir_all(dir);
         assert_eq!(made.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_marker_lies_beside_a_file_while_it_is_written() {
+        let (dir, cache) = cache("marker", u64::MAX);
+        let file = dir.join("a.flac");
+        let seen = cache
+            .get("a", "flac", |path| {
+                assert_eq!(path, file);
+                std::fs::write(path, b"half").unwrap();
+                assert!(marker_of(path).exists());
+                Ok::<_, String>(())
+            })
+            .map(|_| marker_of(&file).exists());
+        let kept = file.exists();
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(seen, Ok(false), "marker stayed after success");
+        assert!(kept);
+    }
+
+    #[test]
+    fn a_failed_download_leaves_neither_file_nor_marker() {
+        let (dir, cache) = cache("failed", u64::MAX);
+        let failed = cache.get("a", "flac", |path| {
+            std::fs::write(path, b"half").unwrap();
+            Err("cut off")
+        });
+        let left = std::fs::read_dir(&dir).unwrap().count();
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(failed, Err("cut off"));
+        assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn find_waits_for_a_download_and_never_starts_one() {
+        let (dir, cache) = cache("find", u64::MAX);
+        assert_eq!(cache.find("a", "flac"), None);
+
+        let made = AtomicUsize::new(0);
+        let found = std::thread::scope(|scope| {
+            scope.spawn(|| cache.get("a", "flac", slow(&made, 10)).unwrap());
+            // Let the download take its flight first.
+            std::thread::sleep(Duration::from_millis(30));
+            cache.find("a", "flac")
+        });
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(found.is_some(), "did not wait for the download");
+        assert_eq!(made.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_crash_leftover_is_deleted_at_start() {
+        let (dir, _) = cache("sweep", u64::MAX);
+        std::fs::write(dir.join("a.flac"), b"half").unwrap();
+        std::fs::write(dir.join("a.flac.loading"), b"").unwrap();
+        std::fs::write(dir.join("b.flac"), b"whole").unwrap();
+
+        let cache = AudioCache::new(dir.clone(), u64::MAX);
+        let made = AtomicUsize::new(0);
+        cache.get("a", "flac", slow(&made, 10)).unwrap();
+        let (b, gone) = (dir.join("b.flac").exists(), made.load(Ordering::SeqCst));
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(b, "a whole file was swept");
+        assert_eq!(gone, 1, "the half file counted as there");
+    }
+
+    #[test]
+    fn trimming_leaves_a_file_being_written() {
+        let (dir, cache) = cache("busy", 15);
+        let made = AtomicUsize::new(0);
+        let mut alive = false;
+        cache
+            .get("busy", "flac", |path| {
+                std::fs::write(path, vec![1u8; 10]).unwrap();
+                // Other songs land meanwhile and the cache is over its size.
+                cache.get("other", "flac", slow(&made, 10)).unwrap();
+                cache.get("third", "flac", slow(&made, 10)).unwrap();
+                alive = path.exists();
+                Ok::<_, String>(())
+            })
+            .unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(alive, "trimmed while it was written");
     }
 
     #[test]

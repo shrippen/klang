@@ -19,6 +19,8 @@ const STARRED: &str = include_str!("../tests/fixtures/starred2.json");
 const ALBUMS: &str = include_str!("../tests/fixtures/albumlist2.json");
 const ALBUM: &str = include_str!("../tests/fixtures/album.json");
 const ARTIST: &str = include_str!("../tests/fixtures/artist.json");
+const PLAYLISTS: &str = include_str!("../tests/fixtures/playlists.json");
+const PLAYLIST: &str = include_str!("../tests/fixtures/playlist.json");
 const LYRICS: &str = include_str!("../tests/fixtures/lyrics.json");
 const LYRICS_EMPTY: &str = include_str!("../tests/fixtures/lyrics-empty.json");
 const FAILED_AUTH: &str = include_str!("../tests/fixtures/failed-auth.json");
@@ -293,6 +295,40 @@ fn an_artist_comes_with_their_albums() {
 }
 
 #[test]
+fn playlists_give_their_facts() {
+    let fake = Fake::default().json("getPlaylists", PLAYLISTS);
+    let lists = fake.client().playlists().unwrap();
+
+    assert_eq!(lists.len(), 2);
+    assert_eq!(lists[0].name, "Night drives");
+    assert_eq!(lists[0].comment, "For the road");
+    assert_eq!(lists[0].owner, "ada");
+    assert_eq!((lists[0].song_count, lists[0].duration_s), (2, 445));
+    assert_eq!(lists[0].cover.as_deref(), Some("pl-1"));
+    assert!(!lists[0].readonly);
+    assert!(lists[1].readonly);
+    assert_eq!(lists[1].cover, None);
+}
+
+#[test]
+fn no_playlists_is_an_empty_list() {
+    let fake = Fake::default().json("getPlaylists", PING);
+
+    assert!(fake.client().playlists().unwrap().is_empty());
+}
+
+#[test]
+fn a_playlist_comes_with_its_songs_in_order() {
+    let fake = Fake::default().json("getPlaylist", PLAYLIST);
+    let (list, songs) = fake.client().playlist("pl-1").unwrap();
+
+    assert_eq!(fake.param("id").as_deref(), Some("pl-1"));
+    assert_eq!(list.name, "Night drives");
+    let ids: Vec<&str> = songs.iter().map(|song| song.id.as_str()).collect();
+    assert_eq!(ids, ["s-2", "s-1"]);
+}
+
+#[test]
 fn random_and_starred_give_songs() {
     let fake = Fake::default()
         .json("getRandomSongs", RANDOM)
@@ -486,15 +522,34 @@ fn no_error_text_carries_secrets() {
 }
 
 #[test]
-fn download_writes_the_file_atomically() {
+fn download_writes_the_file_and_reports_its_size() {
     let dir = tempfile::tempdir().unwrap();
     let to = dir.path().join("night.flac");
     let fake = Fake::default().route("download", 200, "audio/flac", b"fLaC-bytes");
-    fake.client().download("s-1", &to).unwrap();
+    let mut seen = Vec::new();
+    fake.client()
+        .download_to("s-1", &to, &mut |bytes| seen.push(bytes))
+        .unwrap();
 
     assert_eq!(std::fs::read(&to).unwrap(), b"fLaC-bytes");
+    assert_eq!(seen, [10], "total bytes after the chunk");
     assert_eq!(fake.endpoints(), ["download"]);
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn a_long_download_reports_after_every_chunk() {
+    let dir = tempfile::tempdir().unwrap();
+    let to = dir.path().join("night.flac");
+    let body = vec![7u8; 150 * 1024];
+    let fake = Fake::default().route("download", 200, "audio/flac", &body);
+    let mut seen = Vec::new();
+    fake.client()
+        .download_to("s-1", &to, &mut |bytes| seen.push(bytes))
+        .unwrap();
+
+    assert_eq!(seen, [64 * 1024, 128 * 1024, 150 * 1024]);
+    assert_eq!(std::fs::read(&to).unwrap(), body);
 }
 
 #[test]
@@ -502,7 +557,7 @@ fn download_falls_back_to_raw_stream() {
     let dir = tempfile::tempdir().unwrap();
     let to = dir.path().join("night.flac");
     let fake = Fake::default().route("stream", 200, "audio/flac", b"raw");
-    fake.client().download("s-1", &to).unwrap();
+    fake.client().download_to("s-1", &to, &mut |_| {}).unwrap();
 
     assert_eq!(std::fs::read(&to).unwrap(), b"raw");
     assert_eq!(fake.endpoints(), ["download", "stream"]);
@@ -516,14 +571,14 @@ fn failed_download_leaves_nothing() {
 
     let none = Fake::default();
     assert_eq!(
-        none.client().download("s-1", &to).err(),
+        none.client().download_to("s-1", &to, &mut |_| {}).err(),
         Some(Error::NotFound)
     );
 
     // An error document behind a 200 is an error, not a file.
     let document = Fake::default().json("download", FAILED_AUTH);
     assert_eq!(
-        document.client().download("s-1", &to).err(),
+        document.client().download_to("s-1", &to, &mut |_| {}).err(),
         Some(Error::Auth)
     );
 

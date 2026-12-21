@@ -8,6 +8,7 @@
 //! ```
 //! The runner decides nothing about what plays; it owns the clock, the threads and I/O.
 
+use std::cell::Cell;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -294,14 +295,29 @@ impl Runner {
             if how == Fetch::Again {
                 library.forget(&song.id);
             }
-            let fact = match library.fetch(&song) {
-                Ok(path) => Input::Local { song, path },
-                Err(why) => Input::FetchFailed {
-                    song,
-                    why: why.to_string(),
-                },
+            // The song starts as soon as the download has begun; this thread goes on
+            // downloading to the end.
+            let began = Cell::new(false);
+            let (early, song_early) = (facts.clone(), song.clone());
+            let ready = |path, growing| {
+                began.set(true);
+                let _ = early.send(Input::Local {
+                    song: song_early,
+                    path,
+                    growing,
+                });
             };
-            let _ = facts.send(fact);
+            let Err(why) = library.fetch_early(&song, ready) else {
+                return;
+            };
+            // Begun: the engine reports the failed source, and the core decides from that.
+            if began.get() {
+                return;
+            }
+            let _ = facts.send(Input::FetchFailed {
+                song,
+                why: why.to_string(),
+            });
         });
     }
 
@@ -309,7 +325,7 @@ impl Runner {
         &self,
         ask: u64,
         queued: Option<Song>,
-        current: Option<(Song, PathBuf)>,
+        current: Option<Song>,
         history: Vec<Song>,
     ) {
         let job = NextJob {

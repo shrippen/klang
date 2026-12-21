@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use klang_dsp::Plan;
-use klang_engine::{Event as EngineEvent, Ramp, Scene, Side, Source, Track};
+use klang_engine::{Event as EngineEvent, Growing, Ramp, Scene, Side, Source};
 use klang_navidrome::{Scrobble, Song};
 
 use crate::fetches::Fetches;
@@ -104,9 +104,11 @@ pub(crate) enum Input {
     Engine(EngineEvent),
     /// The settings changed: the decisions use the new values from now on.
     Settings(Tuning),
+    /// The file of `song` is there; `growing` while it is still being downloaded.
     Local {
         song: Song,
         path: PathBuf,
+        growing: Option<Growing>,
     },
     FetchFailed {
         song: Song,
@@ -148,7 +150,7 @@ pub(crate) enum Effect {
     Ask {
         ask: u64,
         queued: Option<Song>,
-        current: Option<(Song, PathBuf)>,
+        current: Option<Song>,
         history: Vec<Song>,
     },
     Emit(Event),
@@ -188,7 +190,6 @@ enum Want {
 struct Lead {
     id: String,
     song: Song,
-    path: PathBuf,
     /// Its entry in the queue.
     key: Option<u32>,
     /// Where it is now (not the furthest second heard).
@@ -332,7 +333,11 @@ impl Core {
         match input {
             Input::Engine(event) => self.engine(event, now),
             Input::Settings(tuning) => self.tune(tuning),
-            Input::Local { song, path } => self.local(song, path, now),
+            Input::Local {
+                song,
+                path,
+                growing,
+            } => self.local(song, path, growing, now),
             Input::FetchFailed { song, why } => self.fetch_failed(song, why),
             Input::Picked {
                 ask,
@@ -420,8 +425,9 @@ impl Core {
         }
     }
 
-    fn local(&mut self, song: Song, path: PathBuf, now: Instant) {
-        self.fetches.arrived_at(song.id.clone(), path.clone(), now);
+    fn local(&mut self, song: Song, path: PathBuf, growing: Option<Growing>, now: Instant) {
+        self.fetches
+            .arrived_at(song.id.clone(), path.clone(), growing, now);
         match &self.want {
             Want::Scene { .. } => self.parts_scene(),
             Want::Single(wanted) if wanted.id == song.id && !self.leads(&song.id) => {
@@ -510,7 +516,6 @@ impl Core {
         self.lead = Some(Lead {
             id,
             song,
-            path,
             key: self.queue.playing(),
             position_s,
             sounding: false,
@@ -542,13 +547,13 @@ impl Core {
 
     // ── what follows ─────────────────────────────────────────────────────────────────
 
+    /// What follows is asked for as a complete file (no handle, whatever the song playing
+    /// now has): a smart mix enters it somewhere inside, and a start point above 0 would
+    /// wait for the whole download.
     fn ask(&mut self) {
         self.asks += 1;
         self.pick = Pick::Asking(self.asks);
-        let current = self
-            .lead
-            .as_ref()
-            .map(|lead| (lead.song.clone(), lead.path.clone()));
+        let current = self.lead.as_ref().map(|lead| lead.song.clone());
         let queued = self.queue.next();
         self.follows = queued.map(|entry| entry.key);
         self.effects.push(Effect::Ask {
@@ -561,7 +566,7 @@ impl Core {
 
     fn picked(&mut self, mut next: Next, now: Instant) {
         self.fetches
-            .arrived_at(next.song.id.clone(), next.path.clone(), now);
+            .arrived_at(next.song.id.clone(), next.path.clone(), None, now);
         let current = match &self.pick {
             Pick::Asking(ask) => *ask == next.ask,
             // The plan after the quick crossfade, for the same pick.
@@ -701,17 +706,6 @@ impl Core {
         let id = format!("{}#{}", song.id, self.takes);
         self.names.insert(id.clone(), song.clone());
         id
-    }
-
-    fn source(&self, id: &str, song: &Song, path: &std::path::Path) -> Source {
-        let track = Track {
-            id: song.id.clone(),
-            path: path.to_path_buf(),
-            gain_db: gain_db(song, self.tuning.loudness),
-            length_s: None,
-            growing: None,
-        };
-        Source::new(id, track)
     }
 
     /// The id of a source in the scene playing `song`, if one sounds.

@@ -9,8 +9,10 @@ use serde_json::Value;
 use crate::auth;
 use crate::error::Error;
 use crate::http::{Reply, Request, Transport, Ureq};
-use crate::model::{Album, AlbumOrder, Artist, Hits, Lyrics, Mark, Markable, Scrobble, Song};
-use crate::wire::{self, RawAlbum, RawArtist, RawLyrics, RawSong};
+use crate::model::{
+    Album, AlbumOrder, Artist, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
+};
+use crate::wire::{self, RawAlbum, RawArtist, RawLyrics, RawPlaylist, RawSong};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
 const HTTP_OK_FIRST: u16 = 200;
@@ -20,6 +22,8 @@ const HTTP_FORBIDDEN: u16 = 403;
 const HTTP_NOT_FOUND: u16 = 404;
 /// Largest answer of a call that is not a download.
 const MAX_ANSWER: u64 = 16 * 1024 * 1024;
+/// Bytes read from a download before they are written and reported.
+const CHUNK_BYTES: usize = 64 * 1024;
 const REDACTED: &str = "***";
 
 pub struct Config {
@@ -110,6 +114,23 @@ impl Client {
         raw.map(RawArtist::into_parts).ok_or(Error::Malformed)
     }
 
+    /// The playlists the person may see, smart ones too.
+    pub fn playlists(&self) -> Result<Vec<Playlist>, Error> {
+        let answer = self.call("getPlaylists", &[])?;
+        let list: Value = wire::field(&answer, "playlists")?;
+        let raw: Vec<RawPlaylist> = wire::field(&list, "playlist")?;
+
+        Ok(raw.into_iter().map(Playlist::from).collect())
+    }
+
+    /// A playlist with its songs in order.
+    pub fn playlist(&self, id: &str) -> Result<(Playlist, Vec<Song>), Error> {
+        let answer = self.call("getPlaylist", &[("id", id.to_string())])?;
+        let raw: Option<RawPlaylist> = wire::field(&answer, "playlist")?;
+
+        raw.map(RawPlaylist::into_parts).ok_or(Error::Malformed)
+    }
+
     pub fn random(&self, count: usize) -> Result<Vec<Song>, Error> {
         let answer = self.call("getRandomSongs", &[("size", count.to_string())])?;
 
@@ -157,13 +178,33 @@ impl Client {
         Ok(wire::best_lyrics(raw))
     }
 
-    /// The original file, not a transcode. Written beside `to` first, so a
-    /// failed download never leaves a broken file at `to`.
-    pub fn download(&self, id: &str, to: &Path) -> Result<(), Error> {
-        self.store(self.fetch(id), to)
+    /// The original file, not a transcode, written straight into `to` so a player can read
+    /// it while it grows. `progress` gets the bytes written so far after every chunk. A
+    /// failed download may leave a part of the file: the caller removes it.
+    pub fn download_to(
+        &self,
+        id: &str,
+        to: &Path,
+        progress: &mut dyn FnMut(u64),
+    ) -> Result<(), Error> {
+        let mut body = self.fetch(id)?;
+        let mut file = File::create(to)?;
+        let mut chunk = vec![0u8; CHUNK_BYTES];
+        let mut total = 0u64;
+
+        loop {
+            let read = body.read(&mut chunk)?;
+            if read == 0 {
+                return Ok(());
+            }
+            file.write_all(&chunk[..read])?;
+            file.flush()?;
+            total += read as u64;
+            progress(total);
+        }
     }
 
-    /// The cover picture scaled to `size_px`, stored like `download`.
+    /// The cover picture scaled to `size_px`, saved through a part file.
     pub fn cover(&self, id: &str, size_px: u32, to: &Path) -> Result<(), Error> {
         let params = [("id", id.to_string()), ("size", size_px.to_string())];
         let reply = self.send("getCoverArt", &params, Kind::File);

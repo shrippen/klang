@@ -10,7 +10,9 @@
 use std::path::Path;
 
 use klang_audiomuse::{Neighbour, Score};
-use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Lyrics, Mark, Markable, Scrobble, Song};
+use klang_navidrome::{
+    Album, AlbumOrder, Artist, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
+};
 
 use crate::connect;
 use crate::history::{self, YearShare};
@@ -44,6 +46,10 @@ pub(crate) trait Source: Send + Sync {
 
     fn artist(&self, id: &str) -> Result<(Artist, Vec<Album>), Error>;
 
+    fn playlists(&self) -> Result<Vec<Playlist>, Error>;
+
+    fn playlist(&self, id: &str) -> Result<(Playlist, Vec<Song>), Error>;
+
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error>;
 
     fn mark(&self, what: Markable, id: &str, mark: Mark) -> Result<(), Error>;
@@ -63,8 +69,9 @@ pub(crate) trait Source: Send + Sync {
     /// Hours heard per year and album; `log` is klang's own history file.
     fn history(&self, log: &Path) -> Result<Vec<YearShare>, String>;
 
-    /// Writes the audio file of `song` to `to`.
-    fn download(&self, song: &Song, to: &Path) -> Result<(), Error>;
+    /// Writes the audio file of `song` to `to`, growing; `progress` gets the bytes written
+    /// so far (flushed) after each chunk. A failure may leave a part of the file.
+    fn download(&self, song: &Song, to: &Path, progress: &mut dyn FnMut(u64)) -> Result<(), Error>;
 
     /// Writes the picture `id` (a song's or album's `cover`), `size` pixels wide, to `to`.
     fn cover(&self, id: &str, size: u32, to: &Path) -> Result<(), Error>;
@@ -125,6 +132,14 @@ impl Source for Servers {
         self.navidrome.artist(id).map_err(nd)
     }
 
+    fn playlists(&self) -> Result<Vec<Playlist>, Error> {
+        self.navidrome.playlists().map_err(nd)
+    }
+
+    fn playlist(&self, id: &str) -> Result<(Playlist, Vec<Song>), Error> {
+        self.navidrome.playlist(id).map_err(nd)
+    }
+
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
         self.navidrome.scrobble(id, kind).map_err(nd)
     }
@@ -163,8 +178,10 @@ impl Source for Servers {
         history::read(log).map(|log| history::shares(&log))
     }
 
-    fn download(&self, song: &Song, to: &Path) -> Result<(), Error> {
-        self.navidrome.download(&song.id, to).map_err(nd)
+    fn download(&self, song: &Song, to: &Path, progress: &mut dyn FnMut(u64)) -> Result<(), Error> {
+        self.navidrome
+            .download_to(&song.id, to, progress)
+            .map_err(nd)
     }
 
     fn cover(&self, id: &str, size: u32, to: &Path) -> Result<(), Error> {
@@ -205,6 +222,14 @@ impl Source for Unset {
         Err(self.0.clone())
     }
 
+    fn playlists(&self) -> Result<Vec<Playlist>, Error> {
+        Err(self.0.clone())
+    }
+
+    fn playlist(&self, _: &str) -> Result<(Playlist, Vec<Song>), Error> {
+        Err(self.0.clone())
+    }
+
     fn scrobble(&self, _: &str, _: Scrobble) -> Result<(), Error> {
         Err(self.0.clone())
     }
@@ -241,7 +266,7 @@ impl Source for Unset {
         history::read(log).map(|log| history::shares(&log))
     }
 
-    fn download(&self, _: &Song, _: &Path) -> Result<(), Error> {
+    fn download(&self, _: &Song, _: &Path, _: &mut dyn FnMut(u64)) -> Result<(), Error> {
         Err(self.0.clone())
     }
 

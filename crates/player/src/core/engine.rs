@@ -47,7 +47,6 @@ impl Core {
             self.lead = Some(Lead {
                 id: next.id,
                 song: next.song,
-                path: next.path,
                 key: self.queue.playing(),
                 position_s: 0.0,
                 sounding: false,

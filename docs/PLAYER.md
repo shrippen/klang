@@ -41,6 +41,11 @@ The queue survives a restart (`queue.yaml` beside the listening log; not in the 
 way, and `resume()` lets it go on once the scene is ended (`[]`); after a restart alike songs follow it, also when
 it was to end in silence. If none of its songs had begun, `waits` is null and `resume()` starts the first.
 
+A song played now (`play`, `playFrom`, `jump`, `skip`, ...) begins while it is still downloading,
+as soon as its first 256 KiB are there; it waits silently if playing catches up with the
+download. Jumping inside it (`seek`, a resumed place) waits until the file is complete. What
+follows is fetched whole first, so a smart mix may enter it anywhere.
+
 Between songs the player mixes by itself: gapless, crossfade, or a beat-matched smart mix
 (AudioMuse plan or one made here, `mix.mode`). Songs that follow each other on their album
 (also over the end of a disc, or a gap in the track numbers where the library lists them one after the other) always join gapless, whatever `mix.mode` says. After a list come songs that sound alike
@@ -106,6 +111,8 @@ asking and waiting.
 | `loadAlbums(order, n, offset)` | `albums`: one page of albums without their songs (`songs` is `[]`), in one request; `order` as in `loadShelf` (`newest`, `frequent`, `recent`, `name`, `starred`, `random`), or `years:1990:1999` for the albums of those years (both included, the server's `byYear`). For lists that grow: ask with the next `offset`; fewer than `n` is the end. |
 | (a song) | Every song in the views is `{id, title, artist, album, albumId, year, genre, genres, artists, albumArtists, contributors, duration, track, disc, bpm, plays, starred, rating, cover}`. `artists` and `albumArtists` are `[{id, name}]`, `contributors` `[{role, subRole, id, name}]` (`subRole` the instrument, or null), `genres` names; all empty from a server without OpenSubsonic. A person's `id` is the one for `loadArtist`. |
 | `loadArtist(id)` | `artist`: `{id, name, count, cover, starred, rating, albums}`; `id` is an album's `artistId` or an artist's `id`. |
+| `loadPlaylists()` | `playlists`: the server's playlists, smart ones too, `[{id, name, comment, owner, count, duration, cover, readonly}]` (`count` songs, `duration` seconds, `readonly` for a smart list or another person's). `empty` if there are none. |
+| `loadPlaylist(id)` | `playlist`: one of them as above, plus `songs` (as in the catalog's songs) in the server's order. Only the last one asked fills it. In QML `PlaylistList` (a section of `StartView`, hidden when empty) lists them; a tap opens `PlaylistView` in the tab's stack: name, comment, songs (a row plays the list from there with `playFrom`), "Play". Test: `tst_playlists.qml`. The demo world makes three of its own songs. |
 | `loadPicks()` | `picks`: up to three albums to put on today, as in `albums`, each with a `reason`: `often` (played), `longAgo` (often once, not for 90 days), `barely` (hardly played, from a random sample). The first two stay for the day while nothing else is played. |
 | `loadLately(n)` | `lately`: `{heard, added}`, up to `n` albums each, heard last and added last, as in `albums`. |
 | `loadLyrics(id)` | `lyrics`: the words of a song, `{id, lines: [{at, text}]}`. `at` is the second a line is sung at, null in all lines of a text without times; an empty `text` is a gap between verses, or nobody singing. Of several texts the first timed one; `empty` if the server has none. Match `id`: the song may have changed. In QML `LyricsView` (`app`, `songId`, `position`, `playable`) does all this. |
@@ -171,7 +178,11 @@ sings, its loudest voice is named and only play, pause, stop and volume work. Ru
 ## When things fail
 
 - A song that cannot be downloaded or played is reported in `trouble` (event `Failed`).
-- Each song is downloaded once however many ask (`crates/player/src/cache.rs`).
+- Each song is downloaded once however many ask (`crates/player/src/cache.rs`). A file
+  being written has a marker `<file>.loading` beside it: trimming leaves it, one found at
+  start (a crash) is deleted, a failed download leaves neither.
+- A download that breaks after the song began (see Play) fails that song like one that
+  cannot be played; the cache drops the half file.
 - A voice whose cached file will not play is fetched again quietly; fresh and still
   unplayable it is reported and left out.
 

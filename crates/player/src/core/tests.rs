@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use klang_dsp::Plan;
-use klang_engine::{Begin, Ending, Event as EngineEvent, Scene, Side};
+use klang_engine::{Begin, Ending, Event as EngineEvent, Growing, Scene, Side};
 use klang_navidrome::{ReplayGain, Scrobble, Song};
 
 use super::{Core, Effect, Input, Tuning};
@@ -70,6 +70,7 @@ impl Run {
         self.step(Input::Local {
             song: song(id),
             path: path(id),
+            growing: None,
         })
     }
 
@@ -143,6 +144,31 @@ fn voice(id: &str, gain: f32) -> Part {
         place: Place::Flat,
         strip: Strip::default(),
     }
+}
+
+#[test]
+fn a_song_still_downloading_plays_with_its_handle_and_the_next_does_not() {
+    let mut run = Run::new();
+    run.step(Input::Start {
+        song: song("a"),
+        how: Start::Cut,
+    });
+    let growing = Growing::new();
+    run.step(Input::Local {
+        song: song("a"),
+        path: path("a"),
+        growing: Some(growing.clone()),
+    });
+    let scene = run.scene.as_ref().expect("a scene was set");
+    assert_eq!(scene.sources[0].track.growing, Some(growing));
+
+    // What follows comes whole: a mix may enter it at once.
+    let id = run.id_of("a");
+    run.engine(EngineEvent::Started { id });
+    run.picked("b", Transition::Gapless);
+    let scene = run.scene.as_ref().expect("a scene was set");
+    let next = scene.sources.iter().find(|source| source.track.id == "b");
+    assert_eq!(next.expect("b is queued").track.growing, None);
 }
 
 #[test]
@@ -704,6 +730,7 @@ fn a_loudness_change_levels_what_plays_at_once() {
     run.step(Input::Local {
         song: leveled,
         path: path("a"),
+        growing: None,
     });
     assert_eq!(gain_of(&run, "a"), 0.0, "loudness is off");
 

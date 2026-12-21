@@ -55,7 +55,7 @@ klang am 11.12.2026.
 - Songtexte, mitlaufend (vorhanden)
 - Medientasten und Plasma-Steuerung (MPRIS) (vorhanden)
 - Gehörtes lokal behalten (teilweise vorhanden)
-- Spielen, während noch geladen wird
+- Spielen, während noch geladen wird (vorhanden)
 - Navidrome und OpenSubsonic (vorhanden)
 - Experimentelle Modi (vorhanden)
 - Laufenden Song in einen Modus mitnehmen (teilweise vorhanden)
@@ -85,7 +85,7 @@ klang am 11.12.2026.
 - Filtern und mehrstufig sortieren
 - Radio ab Album oder Künstler (vorhanden)
 - Radio nach Stimmung oder Jahrzehnt (teilweise vorhanden)
-- Playlists abspielen
+- Playlists abspielen (vorhanden)
 - Hörstatistik (teilweise vorhanden)
 - Intelligente Playlists
 - Wellenform als Suchleiste
@@ -201,7 +201,7 @@ Abgeglichen am 11.12.2026 mit der OpenSubsonic-Beschreibung und dem Quelltext vo
 | Lautheit | Wert und Spitze für Song und Album | liest es | Beiheft (Klangweg) |
 | Künstler | Biografie, Bild, ähnliche Künstler, beliebte Songs, Rollen | fehlt | Künstlerseite |
 | Albumtext | Beschreibung | fehlt | Albumseite |
-| Playlists | auch intelligente, Besitzer, Beschreibung, schreibgeschützt | fehlt | Playlists |
+| Playlists | auch intelligente, Besitzer, Beschreibung, schreibgeschützt | liest sie mit Besitzer, Beschreibung und Schreibschutz; Verwalten fehlt | Playlists |
 | Warteschlange | gespeichert mit Stelle | fehlt | Abgleich mit dem Server |
 | Lesezeichen | Stelle in einem Song | fehlt | Weiterhören |
 | Internetradio | Name, Adresse, Webseite, Cover | fehlt | unter den Sendern (6), als eigene Gruppe |

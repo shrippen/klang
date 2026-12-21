@@ -133,6 +133,8 @@ fn main() {
         "qml/AlbumStrip.qml",
         "qml/StartView.qml",
         "qml/BegunList.qml",
+        "qml/PlaylistList.qml",
+        "qml/PlaylistView.qml",
         "qml/Cover.qml",
         "qml/VolumeAction.qml",
         "qml/TroubleMessage.qml",

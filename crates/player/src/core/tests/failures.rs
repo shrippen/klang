@@ -126,7 +126,7 @@ fn a_started_song_that_cannot_be_fetched_leaves_the_old_one_playing() {
         Effect::Ask { current, .. } => Some(current.clone()),
         _ => None,
     });
-    assert_eq!(current.flatten().map(|(song, _)| song.id), Some("a".into()));
+    assert_eq!(current.flatten().map(|song| song.id), Some("a".into()));
     let ask = *run.asks.last().unwrap();
     let effects = run.step(Input::NothingMore { ask });
     assert!(emitted(&effects).is_empty(), "{effects:?}");
