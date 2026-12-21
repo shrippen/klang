@@ -136,6 +136,7 @@ QtObject {
     function queueMove(key, before) { record("queueMove", [key, before]) }
     function queueRemove(key) { record("queueRemove", [key]) }
     function queueClear() { record("queueClear", []) }
+    function radio(what, id) { record("radio", [what, id]); return 0 }
     function play(id) { record("play", [id]) }
     function scene(parts, fade) { record("scene", [parts, fade]) }
     function toQueue(fade) { record("toQueue", [fade]) }

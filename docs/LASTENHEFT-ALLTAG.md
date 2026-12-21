@@ -83,7 +83,7 @@ klang am 11.12.2026.
 - Künstlerseite
 - Lange nicht gehört (teilweise vorhanden)
 - Filtern und mehrstufig sortieren
-- Radio ab Album oder Künstler
+- Radio ab Album oder Künstler (vorhanden)
 - Radio nach Stimmung oder Jahrzehnt (teilweise vorhanden)
 - Playlists abspielen (vorhanden)
 - Hörstatistik (teilweise vorhanden)

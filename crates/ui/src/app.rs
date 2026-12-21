@@ -233,6 +233,13 @@ pub mod qobject {
         #[qinvokable]
         fn play(self: Pin<&mut KlangApp>, id: &QString);
 
+        /// A radio that stays near an album (`what` "album") or an artist ("artist"): the
+        /// first song of the album, or of the artist's first album, plays now; the songs
+        /// after it sound like the songs of that album or artist, in turn. Returns the id of
+        /// the load (`loaded`, kind "radio"). Without AudioMuse-AI the songs after are random.
+        #[qinvokable]
+        fn radio(self: Pin<&mut KlangApp>, what: &QString, id: &QString) -> i32;
+
         /// Plays the songs of `ids` (a JSON array) in order, the first faded in over `fade`
         /// seconds (0 cuts), then `after`: "next" songs that sound alike, "stop" nothing (the
         /// last song plays to its end). An empty array stops.
@@ -632,6 +639,10 @@ impl qobject::KlangApp {
 
     fn play(self: Pin<&mut Self>, id: &QString) {
         self.core().play_list(&[s(id)], 0.0, After::Next);
+    }
+
+    fn radio(self: Pin<&mut Self>, what: &QString, id: &QString) -> i32 {
+        self.core().radio(&s(what), &s(id))
     }
 
     fn play_list(self: Pin<&mut Self>, ids: &QString, fade: f64, after: &QString) {

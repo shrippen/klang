@@ -61,6 +61,44 @@ impl Chooser for Radio {
     }
 }
 
+/// Songs near a set of seeds, so a radio from an album or an artist stays with it.
+pub struct Seeded {
+    seeds: Vec<String>,
+    /// The seed asked next.
+    turn: usize,
+}
+
+impl Seeded {
+    pub fn new(seeds: Vec<String>) -> Seeded {
+        Seeded { seeds, turn: 0 }
+    }
+}
+
+impl Chooser for Seeded {
+    /// Each seed in turn gives its nearest song not played; one with none gives way to the next.
+    fn next(&mut self, context: &Context) -> Option<Song> {
+        for step in 0..self.seeds.len() {
+            let at = (self.turn + step) % self.seeds.len();
+            let near = match context.library.similar(&self.seeds[at], RADIO_POOL) {
+                Ok(near) => near,
+                Err(why) => {
+                    log::warn!("seeded radio: {why}");
+                    return context.library.random(1).ok()?.pop();
+                }
+            };
+            let found = near
+                .iter()
+                .filter(|neighbour| !context.played(&neighbour.id))
+                .find_map(|neighbour| context.library.song(&neighbour.id).ok());
+            if found.is_some() {
+                self.turn = at + 1;
+                return found;
+            }
+        }
+        context.library.random(1).ok()?.pop()
+    }
+}
+
 /// From the current song toward a goal in a few steps, then stops on it.
 pub struct Path {
     goal: String,
@@ -132,5 +170,52 @@ mod tests {
         let after = Radio.next(&context).expect("nothing after the end");
         let _ = std::fs::remove_dir_all(dir);
         assert_ne!(after.id, current.id);
+    }
+
+    #[test]
+    fn a_seeded_radio_turns_through_its_seeds() {
+        let dir = std::env::temp_dir().join(format!("klang-seeded-{}", std::process::id()));
+        let library = Library::demo(std::path::Path::new(WORLD), &dir).unwrap();
+        let seeds = library.random(2).unwrap();
+        let ids: Vec<String> = seeds.iter().map(|seed| seed.id.clone()).collect();
+        let mut chooser = Seeded::new(ids.clone());
+        let mut history: Vec<Song> = Vec::new();
+        let near = |id: &str| -> Vec<String> {
+            let near = library.similar(id, RADIO_POOL).unwrap();
+            near.into_iter().map(|n| n.id).collect()
+        };
+        let (first_near, second_near) = (near(&ids[0]), near(&ids[1]));
+
+        for turn in 0..2 {
+            let context = Context {
+                library: &library,
+                current: None,
+                history: &history,
+            };
+            let song = chooser.next(&context).expect("the radio found nothing");
+            let wanted = if turn == 0 { &first_near } else { &second_near };
+            assert!(
+                wanted.contains(&song.id),
+                "turn {turn}: {} is no neighbour",
+                song.id
+            );
+            assert!(!history.iter().any(|played| played.id == song.id));
+            history.push(song);
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_seeded_radio_without_seeds_plays_anything() {
+        let dir = std::env::temp_dir().join(format!("klang-seedless-{}", std::process::id()));
+        let library = Library::demo(std::path::Path::new(WORLD), &dir).unwrap();
+        let context = Context {
+            library: &library,
+            current: None,
+            history: &[],
+        };
+        let song = Seeded::new(Vec::new()).next(&context);
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(song.is_some());
     }
 }
