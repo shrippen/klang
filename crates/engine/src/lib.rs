@@ -19,6 +19,7 @@ mod deck;
 mod decode;
 mod decoders;
 mod excerpt;
+mod growing;
 mod mix;
 mod offline;
 mod output;
@@ -38,6 +39,7 @@ use crossbeam_channel::{Receiver, Sender};
 use klang_dsp::{DspSettings, Layout, Levels};
 
 pub use excerpt::{Excerpt, excerpt};
+pub use growing::{Growing, State as GrowingState};
 pub use output::{OutputDevice, devices};
 pub use scene::{Begin, Ending, Ramp, Scene, Side, Source};
 
@@ -51,6 +53,10 @@ pub struct Track {
     pub gain_db: f32,
     /// Seconds, when the caller knows better than the file.
     pub length_s: Option<f64>,
+    /// The file is still being written (a download): it starts once its first bytes are
+    /// there, waits silently when decoding catches up, and seeks only once complete.
+    /// `None`: the file is complete.
+    pub growing: Option<Growing>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
