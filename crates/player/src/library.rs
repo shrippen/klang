@@ -248,6 +248,12 @@ impl Library {
         result
     }
 
+    /// The whole local file of `song`, once a download of it that runs has ended; `None` if
+    /// it is not there (or broke off). Never starts a download.
+    pub(crate) fn wait_whole(&self, song: &Song) -> Option<PathBuf> {
+        self.audio.find(&song.id, &song.suffix)
+    }
+
     /// The local picture `id` (a song's or album's `cover`) at `size` pixels, downloading it
     /// first if needed. Blocking; asked for the same picture at once, it downloads once and
     /// the others wait.

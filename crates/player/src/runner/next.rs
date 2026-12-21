@@ -38,6 +38,13 @@ impl NextJob {
             let _ = self.facts.send(Input::NothingMore { ask });
             return;
         };
+        // The song playing now may still be downloading (it began early): the plan needs its
+        // whole file, and two downloads would share the line. Wait for it first; one that
+        // broke off or was trimmed is not fetched again here, the plan is left out.
+        let current_path = self
+            .current
+            .as_ref()
+            .and_then(|(current, _)| self.library.wait_whole(current));
         let path = match self.library.fetch(&song) {
             Ok(path) => path,
             Err(why) => {
@@ -75,7 +82,7 @@ impl NextJob {
             made: quick,
         });
 
-        let Some((current, _)) = self.current else {
+        let (Some((current, _)), Some(current_path)) = (self.current, current_path) else {
             return;
         };
         let (mixer, mix, facts, latest) = (self.mixer, self.mix, self.facts, self.latest);
@@ -86,11 +93,6 @@ impl NextJob {
                 return;
             }
             // Asks the server, which may take long: only now that something is queued.
-            // The song playing now may still be downloading (it began early): the analysis
-            // needs the whole file, so wait for it. It was fetched whole already if not.
-            let Ok(current_path) = library.fetch(&current) else {
-                return;
-            };
             let listed = |id: &str| library.album(id).ok().map(|(_, songs)| songs);
             let (transition, made) = match listed_on(&current, &song, listed) {
                 true => (Transition::Gapless, Made::Gapless),

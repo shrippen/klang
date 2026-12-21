@@ -52,6 +52,20 @@ impl AudioCache {
         }
     }
 
+    /// The whole file `<key>.<suffix>` if it is there, after waiting for a download of it
+    /// that runs. Never starts one.
+    pub(crate) fn find(&self, key: &str, suffix: &str) -> Option<PathBuf> {
+        let path = self.dir.join(format!("{key}.{suffix}"));
+        let flight = self.flight(key);
+        let whole = {
+            let _waits = flight.lock().unwrap_or_else(PoisonError::into_inner);
+            path.exists() && !marker_of(&path).exists()
+        };
+        self.land(key, flight);
+
+        whole.then_some(path)
+    }
+
     /// Deletes what a crash left: files with a marker, and the markers.
     fn sweep(dir: &Path) {
         let Ok(entries) = std::fs::read_dir(dir) else {
@@ -277,6 +291,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
         assert_eq!(failed, Err("cut off"));
         assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn find_waits_for_a_download_and_never_starts_one() {
+        let (dir, cache) = cache("find", u64::MAX);
+        assert_eq!(cache.find("a", "flac"), None);
+
+        let made = AtomicUsize::new(0);
+        let found = std::thread::scope(|scope| {
+            scope.spawn(|| cache.get("a", "flac", slow(&made, 10)).unwrap());
+            // Let the download take its flight first.
+            std::thread::sleep(Duration::from_millis(30));
+            cache.find("a", "flac")
+        });
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(found.is_some(), "did not wait for the download");
+        assert_eq!(made.load(Ordering::SeqCst), 1);
     }
 
     #[test]

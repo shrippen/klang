@@ -6,8 +6,11 @@
 //!  test: start(song) ─▶ sounds, position moves ───────────┘ then release, plays on
 //! ```
 
+use std::fs::File;
+use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, Sender};
@@ -26,28 +29,40 @@ const SILENT: &str = "alsa:null";
 const PATIENCE: Duration = Duration::from_secs(20);
 /// Seconds into the song that show it really plays.
 const MOVED_S: f64 = 0.5;
+/// Long enough for another download of a demo song, rendered in a debug build.
+const SETTLE_S: u64 = 12;
 
-/// The demo world, but its downloads stop halfway until released.
+/// The demo world, but its downloads stop halfway until released; with `aborts` they
+/// then break off instead of finishing.
 struct Held {
     demo: Demo,
     half: Sender<()>,
     release: Receiver<()>,
+    aborts: bool,
+    downloads: Arc<AtomicUsize>,
 }
 
 impl Source for Held {
     fn download(&self, song: &Song, to: &Path, progress: &mut dyn FnMut(u64)) -> Result<(), Error> {
+        self.downloads.fetch_add(1, Ordering::SeqCst);
         let whole = to.with_extension("whole");
         self.demo.render(song, &whole).map_err(Error::Cache)?;
         let bytes = std::fs::read(&whole).map_err(|why| Error::Cache(why.to_string()))?;
         let _ = std::fs::remove_file(&whole);
 
+        // Written like a real download: one file, growing.
+        let cache = |why: std::io::Error| Error::Cache(why.to_string());
+        let mut file = File::create(to).map_err(cache)?;
         let half = bytes.len() / 2;
-        std::fs::write(to, &bytes[..half]).map_err(|why| Error::Cache(why.to_string()))?;
+        file.write_all(&bytes[..half]).map_err(cache)?;
         progress(half as u64);
         let _ = self.half.send(());
         let _ = self.release.recv_timeout(PATIENCE);
+        if self.aborts {
+            return Err(Error::Cache("connection lost".into()));
+        }
 
-        std::fs::write(to, &bytes).map_err(|why| Error::Cache(why.to_string()))?;
+        file.write_all(&bytes[half..]).map_err(cache)?;
         progress(bytes.len() as u64);
 
         Ok(())
@@ -134,21 +149,34 @@ fn until(player: &Player, held: impl Fn(&crate::Status) -> bool) -> bool {
     false
 }
 
-#[test]
-fn a_song_plays_while_its_download_is_held_halfway() {
+/// A player over a held library in its own folder; the song to play, the signal that its
+/// download began, the way to release it, and how often it was downloaded.
+struct Stage {
+    player: Player,
+    dir: std::path::PathBuf,
+    song: Song,
+    half: Receiver<()>,
+    release: Sender<()>,
+    downloads: Arc<AtomicUsize>,
+}
+
+fn stage(name: &str, aborts: bool) -> Stage {
     let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, Into::into);
-    let dir = base.join(format!("klang-stream-{}", std::process::id()));
+    let dir = base.join(format!("klang-stream-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
 
-    let (half, half_rx) = crossbeam_channel::bounded(1);
-    let (release_tx, release) = crossbeam_channel::bounded(1);
+    let (half, half_rx) = crossbeam_channel::unbounded();
+    let (release_tx, release) = crossbeam_channel::unbounded();
     let demo = Demo::load(Path::new(WORLD)).unwrap();
     let song = Source::random(&demo, 1).unwrap().remove(0);
+    let downloads = Arc::new(AtomicUsize::new(0));
     let held = Held {
         demo,
         half,
         release,
+        aborts,
+        downloads: downloads.clone(),
     };
     let library = Library::with(Arc::new(held), &dir, u64::MAX, dir.join("history.yaml")).unwrap();
 
@@ -157,6 +185,66 @@ fn a_song_plays_while_its_download_is_held_halfway() {
     settings.output.device = Some(SILENT.to_string());
     let player = Player::with_library(SettingsCell::new(settings), library, dir.clone()).unwrap();
     player.start(song.clone(), Some(Box::new(Silence)), Start::Cut);
+
+    Stage {
+        player,
+        dir,
+        song,
+        half: half_rx,
+        release: release_tx,
+        downloads,
+    }
+}
+
+#[test]
+fn a_download_that_breaks_after_the_song_began_is_fetched_once_more_then_reported_once() {
+    let Stage {
+        player,
+        dir,
+        song,
+        half,
+        release,
+        downloads,
+    } = stage("abort", true);
+
+    // Both tries are released at once; each breaks off halfway.
+    let _ = release.send(());
+    let _ = release.send(());
+    half.recv_timeout(PATIENCE).expect("the download began");
+    let mut failures = 0;
+    let count = |player: &Player| {
+        player
+            .events()
+            .try_iter()
+            .filter(|e| matches!(e, Event::Failed { .. }))
+            .count()
+    };
+    let end = Instant::now() + PATIENCE;
+    while failures == 0 && Instant::now() < end {
+        failures += count(&player);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // Time for a wrong second report or a third download (a demo render is slow).
+    std::thread::sleep(Duration::from_secs(SETTLE_S));
+    failures += count(&player);
+    let tries = downloads.load(Ordering::SeqCst);
+    drop(player);
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_eq!(tries, 2, "{}: downloaded {tries} times", song.id);
+    assert_eq!(failures, 1, "reported {failures} times");
+}
+
+#[test]
+fn a_song_plays_while_its_download_is_held_halfway() {
+    let Stage {
+        player,
+        dir,
+        song,
+        half: half_rx,
+        release: release_tx,
+        ..
+    } = stage("held", false);
 
     half_rx.recv_timeout(PATIENCE).expect("the download began");
     let plays = until(&player, |status| {
