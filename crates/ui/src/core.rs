@@ -173,6 +173,10 @@ pub(crate) struct Core {
     begun: Arc<Vec<Begun>>,
 }
 
+/// The output that plays to nowhere.
+#[cfg(test)]
+const SILENT_DEVICE: &str = "alsa:null";
+
 impl Core {
     pub(crate) fn new() -> Core {
         let mut core = Core::at(klang_player::settings_path(), KeyStore::System);
@@ -303,6 +307,15 @@ impl Core {
 
     /// Opens the player over the one settings value; the servers are not asked here.
     fn open(&mut self, muse: Muse) -> Result<(), String> {
+        // A test run plays into the silent device, whatever the test says: never on the
+        // machine's sound card.
+        #[cfg(test)]
+        {
+            let mut settings = self.settings.get();
+            settings.output.device = Some(SILENT_DEVICE.to_string());
+            self.settings.set(settings);
+        }
+
         let player = match self.origin {
             Origin::Servers => Player::open(self.settings.clone(), muse),
             #[cfg(feature = "demo")]

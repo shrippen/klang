@@ -210,6 +210,30 @@ fn a_load_waits_for_the_player() {
     assert!(answered, "the catalog never came");
 }
 
+/// Every player a test opens plays into the silent device, also where the test does not
+/// say so: nobody hears a test run on the machine's sound card.
+#[cfg(feature = "demo")]
+#[test]
+fn a_test_never_plays_on_the_sound_card() {
+    const TIMEOUT: Duration = Duration::from_secs(30);
+    let dir = temp_dir("sound-card");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    core.origin = Origin::Demo;
+    core.load_catalog(1);
+    core.connect();
+    let start = Instant::now();
+    let mut open = false;
+    while !open && start.elapsed() < TIMEOUT {
+        open = core.poll().iter().any(|u| matches!(u, Update::Catalog(_)));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let device = core.settings.get().output.device;
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(open, "the player never opened");
+    assert_eq!(device.as_deref(), Some(SILENT));
+}
+
 /// Servers that do not answer are named where every mode shows trouble, not only in the
 /// settings: a mode waiting for its load would otherwise say "loading" without a reason.
 #[test]
