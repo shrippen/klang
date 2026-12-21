@@ -522,15 +522,34 @@ fn no_error_text_carries_secrets() {
 }
 
 #[test]
-fn download_writes_the_file_atomically() {
+fn download_writes_the_file_and_reports_its_size() {
     let dir = tempfile::tempdir().unwrap();
     let to = dir.path().join("night.flac");
     let fake = Fake::default().route("download", 200, "audio/flac", b"fLaC-bytes");
-    fake.client().download("s-1", &to).unwrap();
+    let mut seen = Vec::new();
+    fake.client()
+        .download_to("s-1", &to, &mut |bytes| seen.push(bytes))
+        .unwrap();
 
     assert_eq!(std::fs::read(&to).unwrap(), b"fLaC-bytes");
+    assert_eq!(seen, [10], "total bytes after the chunk");
     assert_eq!(fake.endpoints(), ["download"]);
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn a_long_download_reports_after_every_chunk() {
+    let dir = tempfile::tempdir().unwrap();
+    let to = dir.path().join("night.flac");
+    let body = vec![7u8; 150 * 1024];
+    let fake = Fake::default().route("download", 200, "audio/flac", &body);
+    let mut seen = Vec::new();
+    fake.client()
+        .download_to("s-1", &to, &mut |bytes| seen.push(bytes))
+        .unwrap();
+
+    assert_eq!(seen, [64 * 1024, 128 * 1024, 150 * 1024]);
+    assert_eq!(std::fs::read(&to).unwrap(), body);
 }
 
 #[test]
@@ -538,7 +557,7 @@ fn download_falls_back_to_raw_stream() {
     let dir = tempfile::tempdir().unwrap();
     let to = dir.path().join("night.flac");
     let fake = Fake::default().route("stream", 200, "audio/flac", b"raw");
-    fake.client().download("s-1", &to).unwrap();
+    fake.client().download_to("s-1", &to, &mut |_| {}).unwrap();
 
     assert_eq!(std::fs::read(&to).unwrap(), b"raw");
     assert_eq!(fake.endpoints(), ["download", "stream"]);
@@ -552,14 +571,14 @@ fn failed_download_leaves_nothing() {
 
     let none = Fake::default();
     assert_eq!(
-        none.client().download("s-1", &to).err(),
+        none.client().download_to("s-1", &to, &mut |_| {}).err(),
         Some(Error::NotFound)
     );
 
     // An error document behind a 200 is an error, not a file.
     let document = Fake::default().json("download", FAILED_AUTH);
     assert_eq!(
-        document.client().download("s-1", &to).err(),
+        document.client().download_to("s-1", &to, &mut |_| {}).err(),
         Some(Error::Auth)
     );
 

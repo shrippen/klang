@@ -6,6 +6,8 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use klang_engine::Growing;
+
 /// A file that fails this soon after its fresh download arrived is broken; later it was likely
 /// trimmed away again.
 const FRESH: Duration = Duration::from_secs(120);
@@ -24,6 +26,8 @@ pub(crate) enum Unplayable {
 #[derive(Default)]
 pub(crate) struct Fetches {
     local: HashMap<String, PathBuf>,
+    /// Songs whose local file may still be written (a download the person plays already).
+    growing: HashMap<String, Growing>,
     running: HashSet<String>,
     /// Songs fetched again because their file would not play: when the fresh file
     /// arrived, or `None` while it is on its way.
@@ -35,6 +39,11 @@ pub(crate) struct Fetches {
 impl Fetches {
     pub(crate) fn path(&self, id: &str) -> Option<&PathBuf> {
         self.local.get(id)
+    }
+
+    /// The handle on the file of `id` while it may still be written.
+    pub(crate) fn growing(&self, id: &str) -> Option<Growing> {
+        self.growing.get(id).cloned()
     }
 
     /// Whether `id` is on its way: fetched, or fetched again after it would not play.
@@ -59,12 +68,23 @@ impl Fetches {
 
     #[cfg(test)]
     pub(crate) fn arrived(&mut self, id: String, path: PathBuf) {
-        self.arrived_at(id, path, Instant::now());
+        self.arrived_at(id, path, None, Instant::now());
     }
 
-    /// As `arrived`, at `now`. A song fetched again after a failure is fresh from here.
-    pub(crate) fn arrived_at(&mut self, id: String, path: PathBuf, now: Instant) {
+    /// As `arrived`, at `now`, `growing` if its file is still being written. A song fetched
+    /// again after a failure is fresh from here.
+    pub(crate) fn arrived_at(
+        &mut self,
+        id: String,
+        path: PathBuf,
+        growing: Option<Growing>,
+        now: Instant,
+    ) {
         self.running.remove(&id);
+        match growing {
+            Some(growing) => self.growing.insert(id.clone(), growing),
+            None => self.growing.remove(&id),
+        };
         if let Some(at) = self.retried.get_mut(&id) {
             *at = Some(now);
         }
@@ -74,6 +94,7 @@ impl Fetches {
     /// The song's file would not play.
     pub(crate) fn unplayable(&mut self, id: &str, now: Instant) -> Unplayable {
         self.local.remove(id);
+        self.growing.remove(id);
         match self.retried.get(id) {
             Some(None) => Unplayable::Pending,
             Some(Some(at)) if now.duration_since(*at) < FRESH => {
@@ -90,6 +111,7 @@ impl Fetches {
     /// A download that failed may be tried again; it is no longer on its way.
     pub(crate) fn failed(&mut self, id: &str) {
         self.running.remove(id);
+        self.growing.remove(id);
         if matches!(self.retried.get(id), Some(None)) {
             self.retried.remove(id);
         }
@@ -157,7 +179,7 @@ mod tests {
         let start = Instant::now();
         assert_eq!(fetches.unplayable("a", start), Unplayable::Again);
         let arrived = start + Duration::from_secs(600);
-        fetches.arrived_at("a".into(), PathBuf::from("a.flac"), arrived);
+        fetches.arrived_at("a".into(), PathBuf::from("a.flac"), None, arrived);
         assert_eq!(
             fetches.unplayable("a", arrived + Duration::from_secs(1)),
             Unplayable::Broken,

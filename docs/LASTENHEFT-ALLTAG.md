@@ -55,7 +55,7 @@ klang am 11.12.2026.
 - Songtexte, mitlaufend (vorhanden)
 - Medientasten und Plasma-Steuerung (MPRIS) (vorhanden)
 - Gehörtes lokal behalten (teilweise vorhanden)
-- Spielen, während noch geladen wird
+- Spielen, während noch geladen wird (vorhanden)
 - Navidrome und OpenSubsonic (vorhanden)
 - Experimentelle Modi (vorhanden)
 - Laufenden Song in einen Modus mitnehmen (teilweise vorhanden)

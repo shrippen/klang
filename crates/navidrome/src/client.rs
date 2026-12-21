@@ -22,6 +22,8 @@ const HTTP_FORBIDDEN: u16 = 403;
 const HTTP_NOT_FOUND: u16 = 404;
 /// Largest answer of a call that is not a download.
 const MAX_ANSWER: u64 = 16 * 1024 * 1024;
+/// Bytes read from a download before they are written and reported.
+const CHUNK_BYTES: usize = 64 * 1024;
 const REDACTED: &str = "***";
 
 pub struct Config {
@@ -176,13 +178,33 @@ impl Client {
         Ok(wire::best_lyrics(raw))
     }
 
-    /// The original file, not a transcode. Written beside `to` first, so a
-    /// failed download never leaves a broken file at `to`.
-    pub fn download(&self, id: &str, to: &Path) -> Result<(), Error> {
-        self.store(self.fetch(id), to)
+    /// The original file, not a transcode, written straight into `to` so a player can read
+    /// it while it grows. `progress` gets the bytes written so far after every chunk. A
+    /// failed download may leave a part of the file: the caller removes it.
+    pub fn download_to(
+        &self,
+        id: &str,
+        to: &Path,
+        progress: &mut dyn FnMut(u64),
+    ) -> Result<(), Error> {
+        let mut body = self.fetch(id)?;
+        let mut file = File::create(to)?;
+        let mut chunk = vec![0u8; CHUNK_BYTES];
+        let mut total = 0u64;
+
+        loop {
+            let read = body.read(&mut chunk)?;
+            if read == 0 {
+                return Ok(());
+            }
+            file.write_all(&chunk[..read])?;
+            file.flush()?;
+            total += read as u64;
+            progress(total);
+        }
     }
 
-    /// The cover picture scaled to `size_px`, stored like `download`.
+    /// The cover picture scaled to `size_px`, saved through a part file.
     pub fn cover(&self, id: &str, size_px: u32, to: &Path) -> Result<(), Error> {
         let params = [("id", id.to_string()), ("size", size_px.to_string())];
         let reply = self.send("getCoverArt", &params, Kind::File);

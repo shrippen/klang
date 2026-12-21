@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use klang_audiomuse::{Neighbour, Score};
+use klang_engine::Growing;
 use klang_navidrome::{
     Album, AlbumOrder, Artist, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
 };
@@ -224,8 +225,45 @@ impl Library {
     /// same song at once, it downloads once and the others wait.
     pub fn fetch(&self, song: &Song) -> Result<PathBuf, Error> {
         self.audio.get(&song.id, &song.suffix, |path| {
-            self.source.download(song, path)
+            self.source.download(song, path, &mut |_| {})
         })
+    }
+
+    /// As `fetch`, for a song to play now. `ready` is called once: right after the download
+    /// has begun with the path and a handle on the growing file, or with `None` once the
+    /// file is whole (it was there, or another caller made it). The call returns when the
+    /// file is complete or the download failed; the handle says so too.
+    pub fn fetch_early(
+        &self,
+        song: &Song,
+        ready: impl FnOnce(PathBuf, Option<Growing>),
+    ) -> Result<PathBuf, Error> {
+        let growing = Growing::new();
+        let mut ready = Some(ready);
+        let result = self.audio.get(&song.id, &song.suffix, |path| {
+            self.source.download(song, path, &mut |bytes| {
+                growing.grew(bytes);
+                if let Some(ready) = ready.take() {
+                    ready(path.to_path_buf(), Some(growing.clone()));
+                }
+            })
+        });
+
+        match (&result, ready) {
+            // Never reported (or not made here): whole already.
+            (Ok(path), Some(ready)) => ready(path.clone(), None),
+            (Ok(_), None) => growing.done(),
+            (Err(why), None) => growing.failed(why.to_string()),
+            (Err(_), Some(_)) => {}
+        }
+
+        result
+    }
+
+    /// The whole local file of `song`, once a download of it that runs has ended; `None` if
+    /// it is not there (or broke off). Never starts a download.
+    pub(crate) fn wait_whole(&self, song: &Song) -> Option<PathBuf> {
+        self.audio.find(&song.id, &song.suffix)
     }
 
     /// The local picture `id` (a song's or album's `cover`) at `size` pixels, downloading it
@@ -328,3 +366,6 @@ mod tests {
         assert_eq!(files, 2, "one file per size, no part files left");
     }
 }
+
+#[cfg(all(test, feature = "demo"))]
+mod stream_tests;
