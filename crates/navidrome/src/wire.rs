@@ -122,6 +122,8 @@ pub(crate) struct RawArtist {
     name: String,
     album_count: u32,
     cover_art: Option<String>,
+    starred: Option<String>,
+    user_rating: u8,
     album: Vec<RawAlbum>,
 }
 
@@ -213,6 +215,8 @@ impl From<RawArtist> for Artist {
             name: raw.name,
             album_count: raw.album_count,
             cover: cover(raw.cover_art),
+            starred: raw.starred.is_some(),
+            rating: raw.user_rating,
         }
     }
 }

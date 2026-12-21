@@ -236,6 +236,7 @@ fn an_artist_comes_with_their_albums() {
     assert_eq!(fake.param("id").as_deref(), Some("ar-7"));
     assert_eq!(artist.name, "Ada Quill");
     assert_eq!(artist.album_count, 2);
+    assert_eq!((artist.starred, artist.rating), (true, 3));
     let names: Vec<&str> = albums.iter().map(|album| album.name.as_str()).collect();
     assert_eq!(names, ["Neon", "Night Shift"]);
 }
@@ -337,8 +338,19 @@ fn hearts_and_stars_go_to_the_server() {
         .unwrap();
     assert_eq!(fake.param("id").as_deref(), Some("al-1"));
     assert_eq!(fake.param("rating").as_deref(), Some("4"));
+    client
+        .mark(Markable::Artist, "ar-7", Mark::Starred)
+        .unwrap();
+    assert_eq!(fake.param("artistId").as_deref(), Some("ar-7"));
+    client
+        .mark(Markable::Artist, "ar-7", Mark::Rated(2))
+        .unwrap();
+    assert_eq!(fake.param("id").as_deref(), Some("ar-7"));
 
-    assert_eq!(fake.endpoints(), ["star", "unstar", "setRating"]);
+    assert_eq!(
+        fake.endpoints(),
+        ["star", "unstar", "setRating", "star", "setRating"]
+    );
 }
 
 #[test]

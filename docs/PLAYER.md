@@ -61,14 +61,14 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 
 ## Hearts and stars
 
-The server keeps them, for songs and albums: `what` is `"song"` or `"album"`.
+The server keeps them, for songs, albums and artists: `what` is `"song"`, `"album"` or `"artist"`.
 
 | Call on `app` | Result |
 |---|---|
 | `star(what, id)`, `unstar(what, id)` | The heart (favourite), given or taken back. |
 | `rate(what, id, stars)` | 1 to 5 stars; 0 takes them back. |
 
-Songs and albums carry `starred` and `rating` from when they were loaded. What changed since
+Songs, albums and artists carry `starred` and `rating` from when they were loaded. What changed since
 lies over them in the property `marks` (JSON): `{id: {starred, rating}}`, where a missing
 entry or field means "as the song says". A mark shows there at once and goes to the server in
 the background, one after the other; if the server refuses, `trouble` says why and the last
@@ -101,9 +101,9 @@ asking and waiting.
 | `loadSounds(idsJson)` | `catalog`: the same, for exactly the songs named (a JSON array of ids the app has seen, e.g. from `shelf`). |
 | `loadShelf(order, n)` | `shelf`: albums with their songs, plays, last played, starred. |
 | `loadAlbum(id)` | that album into `shelf`. |
-| `find(text, n)` | `found`: `{songs, albums, artists}` for what was typed, up to `n` of each, best first; albums as in `albums`, an artist is `{id, name, count, cover}`. Ask at every letter: only the last one asked fills `found`. |
+| `find(text, n)` | `found`: `{songs, albums, artists}` for what was typed, up to `n` of each, best first; albums as in `albums`, an artist is `{id, name, count, cover, starred, rating}`. Ask at every letter: only the last one asked fills `found`. |
 | `loadAlbums(order, n, offset)` | `albums`: one page of albums without their songs (`songs` is `[]`), in one request; `order` as in `loadShelf` (`newest`, `frequent`, `recent`, `name`, `starred`, `random`). For lists that grow: ask with the next `offset`; fewer than `n` is the end. |
-| `loadArtist(id)` | `artist`: `{id, name, count, cover, albums}`; `id` is an album's `artistId` or an artist's `id`. |
+| `loadArtist(id)` | `artist`: `{id, name, count, cover, starred, rating, albums}`; `id` is an album's `artistId` or an artist's `id`. |
 | `loadPicks()` | `picks`: up to three albums to put on today, as in `albums`, each with a `reason`: `often` (played), `longAgo` (often once, not for 90 days), `barely` (hardly played, from a random sample). The first two stay for the day while nothing else is played. |
 | `loadLately(n)` | `lately`: `{heard, added}`, up to `n` albums each, heard last and added last, as in `albums`. |
 | `loadLyrics(id)` | `lyrics`: the words of a song, `{id, lines: [{at, text}]}`. `at` is the second a line is sung at, null in all lines of a text without times; an empty `text` is a gap between verses, or nobody singing. Of several texts the first timed one; `empty` if the server has none. Match `id`: the song may have changed. In QML `LyricsView` (`app`, `songId`, `position`, `playable`) does all this. |

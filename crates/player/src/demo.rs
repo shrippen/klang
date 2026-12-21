@@ -125,12 +125,16 @@ impl Demo {
         let albums = self.albums.iter().filter(of);
         let albums: Vec<Album> = albums.map(|album| self.album_now(album)).collect();
         let first = albums.first()?;
-        let artist = Artist {
+        let mut artist = Artist {
             id: id.to_string(),
             name: first.artist.clone(),
             album_count: albums.len() as u32,
             cover: first.cover.clone(),
+            starred: false,
+            rating: 0,
         };
+        let (starred, rating) = (&mut artist.starred, &mut artist.rating);
+        self.marked(Markable::Artist, id, starred, rating);
         Some((artist, albums))
     }
 

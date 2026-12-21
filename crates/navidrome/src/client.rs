@@ -198,11 +198,12 @@ impl Client {
         self.call("scrobble", &params).map(|_| ())
     }
 
-    /// A heart or stars on a song or an album.
+    /// A heart or stars on a song, an album or an artist.
     pub fn mark(&self, what: Markable, id: &str, mark: Mark) -> Result<(), Error> {
         let star_key = match what {
             Markable::Song => "id",
             Markable::Album => "albumId",
+            Markable::Artist => "artistId",
         };
         let id = id.to_string();
 

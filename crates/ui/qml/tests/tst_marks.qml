@@ -15,6 +15,7 @@ Item {
         property Component heartMaker: Qt.createComponent(Qt.resolvedUrl("../HeartButton.qml"))
         property Component starsMaker: Qt.createComponent(Qt.resolvedUrl("../StarPicker.qml"))
         property Component albumMaker: Qt.createComponent(Qt.resolvedUrl("../AlbumView.qml"))
+        property Component artistMaker: Qt.createComponent(Qt.resolvedUrl("../ArtistView.qml"))
 
         function make(maker, properties) {
             var app = createTemporaryObject(fakeMaker, root)
@@ -91,6 +92,18 @@ Item {
             t.item.width = 400
             verify(!findChild(row, "stars").visible, "no room for the name")
             verify(findChild(row, "heart").visible)
+        }
+
+        function test_the_artist_page_marks_the_artist() {
+            var t = make(artistMaker, { artistId: "ar", width: 700, height: 600 })
+            verify(!findChild(t.item, "artistHeart").visible, "not loaded yet")
+            t.app.artist = JSON.stringify({ id: "ar", name: "Ada", count: 0, cover: null, starred: false, rating: 0, albums: [] })
+            t.app.end("artist", "ok")
+            wait(50)
+            mouseClick(findChild(t.item, "artistHeart"))
+            compare(last(t.app), "star artist ar")
+            mouseClick(star(findChild(t.item, "artistStars"), 4))
+            compare(last(t.app), "rate artist ar 4")
         }
     }
 }

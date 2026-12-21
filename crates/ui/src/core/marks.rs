@@ -7,13 +7,13 @@
 //!            └── known (what the server has) ◀── done
 //! ```
 //!
-//! The pages hold songs and albums as they were when loaded. What was marked since, and what
-//! a later load says about it, lies over them by id (the property `marks`).
+//! The pages hold songs, albums and artists as they were when loaded. What was marked since,
+//! and what a later load says about it, lies over them by id (the property `marks`).
 
 use std::collections::HashMap;
 use std::sync::mpsc::{Sender, channel};
 
-use klang_player::{Album, Library, Mark, Markable, Song};
+use klang_player::{Album, Artist, Library, Mark, Markable, Song};
 use serde_json::{Map, Value, json};
 
 use super::{Arrived, Browse, Core, Loaded, Update};
@@ -88,6 +88,16 @@ impl From<&Album> for Said {
             id: album.id.clone(),
             starred: album.starred,
             rating: album.rating,
+        }
+    }
+}
+
+impl From<&Artist> for Said {
+    fn from(artist: &Artist) -> Said {
+        Said {
+            id: artist.id.clone(),
+            starred: artist.starred,
+            rating: artist.rating,
         }
     }
 }
@@ -260,19 +270,26 @@ fn worker(results: Sender<Arrived>) -> Sender<Job> {
     jobs
 }
 
-/// Every song and album a load brought from the server. Not the catalog: `load_sounds` fills it
-/// with the songs as klang remembers them.
+/// Every song, album and artist a load brought from the server. Not the catalog: `load_sounds`
+/// fills it with the songs as klang remembers them.
 fn said(loaded: &Loaded) -> Vec<Said> {
     let songs = |songs: &[Song]| songs.iter().map(Said::from).collect::<Vec<_>>();
     let albums = |albums: &[Album]| albums.iter().map(Said::from).collect::<Vec<_>>();
+    let artists = |artists: &[Artist]| artists.iter().map(Said::from).collect::<Vec<_>>();
     match loaded {
         Loaded::Shelf(Ok(shelf)) => shelf
             .iter()
             .flat_map(|(album, tracks)| [vec![Said::from(album)], songs(tracks)].concat())
             .collect(),
         Loaded::Described(Ok(found)) => songs(found),
-        Loaded::Found(Ok(hits)) => [songs(&hits.songs), albums(&hits.albums)].concat(),
-        Loaded::Albums(Ok(list)) | Loaded::Artist(Ok((_, list))) => albums(list),
+        Loaded::Found(Ok(hits)) => [
+            songs(&hits.songs),
+            albums(&hits.albums),
+            artists(&hits.artists),
+        ]
+        .concat(),
+        Loaded::Albums(Ok(list)) => albums(list),
+        Loaded::Artist(Ok((artist, list))) => [vec![Said::from(artist)], albums(list)].concat(),
         Loaded::Picks(Ok(picks)) => picks.iter().map(|(_, album)| Said::from(album)).collect(),
         Loaded::Lately(Ok((heard, added))) => [albums(heard), albums(added)].concat(),
         _ => Vec::new(),
@@ -280,10 +297,11 @@ fn said(loaded: &Loaded) -> Vec<Said> {
 }
 
 impl Core {
-    /// Marks a song ("song") or an album ("album") for the person.
+    /// Marks a song ("song"), an album ("album") or an artist ("artist") for the person.
     pub(crate) fn mark(&mut self, what: &str, id: &str, mark: Mark) {
         let what = match what {
             "album" => Markable::Album,
+            "artist" => Markable::Artist,
             _ => Markable::Song,
         };
         let mark = match mark {
