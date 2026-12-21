@@ -167,10 +167,10 @@ impl Runner {
                 self.go();
                 self.step(Input::PutOn { songs, at });
             }
-            Command::TakeUp(id, then) => {
+            Command::Again(input, then) => {
                 self.set_chooser(then);
                 self.go();
-                self.step(Input::TakeUp(id));
+                self.step(input);
             }
             Command::Scene(parts, fade_s) => {
                 self.go();
@@ -422,6 +422,7 @@ impl Runner {
             next: self.core.next(),
             queue: self.core.queue(),
             begun: self.core.begun(),
+            undo: self.core.undoable(Instant::now()),
             position_s: engine.position_s,
             length_s: engine.length_s,
             paused: engine.paused,

@@ -62,6 +62,12 @@ impl Core {
         self.with_player(|player| player.take_up(id, then));
     }
 
+    /// The queue the last put on replaced plays again; after it come alike songs.
+    pub(crate) fn undo(&self) {
+        let then = self.after(After::Next);
+        self.with_player(|player| player.undo(then));
+    }
+
     pub(crate) fn queue_list(&mut self, ids: &[String]) {
         let songs = self.known(ids);
         let then = self.after(After::Next);

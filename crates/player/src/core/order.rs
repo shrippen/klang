@@ -2,6 +2,7 @@
 //! when the queue changes under it.
 
 use std::sync::Arc;
+use std::time::Instant;
 
 use super::begun::LOOKED_INTO_S;
 use super::{
@@ -14,7 +15,7 @@ const RESTART_S: f64 = 3.0;
 
 impl Core {
     /// Does what the person wants; any other input comes back.
-    pub(super) fn person(&mut self, input: Input) -> Option<Input> {
+    pub(super) fn person(&mut self, input: Input, now: Instant) -> Option<Input> {
         match input {
             Input::Start { song, how } => self.play_list(vec![song], 0, how, Pause::Keep),
             Input::List {
@@ -35,7 +36,7 @@ impl Core {
             Input::Restore(kept) => self.restore(kept),
             Input::Stop => self.stop(),
             other => {
-                if let Some(fact) = self.own_queues(other) {
+                if let Some(fact) = self.own_queues(other, now) {
                     return Some(fact);
                 }
             }

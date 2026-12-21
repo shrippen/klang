@@ -37,7 +37,7 @@ use klang_dsp::{Layout, Levels};
 
 pub use catalog::Sound;
 pub use chooser::{Chooser, Context, Path, Radio, Seeded, Shuffle, Silence};
-pub use core::{Begun, Edit, Entry, Pause, Queue, Rest, Sleep, Spot, What};
+pub use core::{Begun, Edit, Entry, Pause, Queue, Rest, Sleep, Spot, Undo, What};
 pub use date::{days_from_civil, today};
 pub use keep::path as queue_path;
 pub use klang_audiomuse::FadeStyle;
@@ -91,6 +91,8 @@ pub struct Status {
     pub queue: Arc<Queue>,
     /// The queues laid aside, newest first; a change makes a new list too.
     pub begun: Arc<Vec<Begun>>,
+    /// The queue the last put on replaced, while it can still come back.
+    pub undo: Option<Arc<Undo>>,
     pub position_s: f64,
     pub length_s: Option<f64>,
     pub paused: bool,
@@ -141,7 +143,8 @@ pub(crate) enum Command {
         at: usize,
         then: Box<dyn Chooser>,
     },
-    TakeUp(u32, Box<dyn Chooser>),
+    /// A queue comes back (`TakeUp`, `Undo`), `then` after it.
+    Again(Input, Box<dyn Chooser>),
     Scene(Vec<Part>, f32),
     Choose(Vec<Song>, Box<dyn Chooser>),
     /// What only the core has to know.
@@ -329,7 +332,14 @@ impl Player {
 
     /// A queue laid aside plays on from its place, also out of a pause. `then` as in `put_on`.
     pub fn take_up(&self, id: u32, then: Box<dyn Chooser>) {
-        self.send(Command::TakeUp(id, then));
+        self.send(Command::Again(Input::TakeUp(id), then));
+    }
+
+    /// The queue the last `put_on` replaced plays again from its place, also out of a pause,
+    /// and the one that replaced it is dropped. Only for 30 s, and until the next put on,
+    /// take up or scene (`Status::undo`). `then` as in `put_on`.
+    pub fn undo(&self, then: Box<dyn Chooser>) {
+        self.send(Command::Again(Input::Undo, then));
     }
 
     /// Drops a queue laid aside.

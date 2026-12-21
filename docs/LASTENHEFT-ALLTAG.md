@@ -67,7 +67,7 @@ klang am 11.12.2026.
 ## Soll
 
 - „Als Nächstes“ getrennt vom Rest
-- Ersetzen rückgängig machen
+- Ersetzen rückgängig machen (vorhanden)
 - Mischen und Wiederholen (teilweise vorhanden)
 - Schlafzeit, auch bis Songende (vorhanden)
 - Warteschlange mit dem Server abgleichen

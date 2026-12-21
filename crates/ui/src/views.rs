@@ -3,8 +3,8 @@
 use klang_player::connect::{Check, Checks, Problem};
 use klang_player::history::{Heard, Missing};
 use klang_player::{
-    Album, Artist, Begun, Hits, Lyrics, Made, Person, Playlist, Queue, Reason, Rest, Song, Sound, Status,
-    What, days_from_civil, today,
+    Album, Artist, Begun, Hits, Lyrics, Made, Person, Playlist, Queue, Reason, Rest, Song, Sound,
+    Status, Undo, What, days_from_civil, today,
 };
 use klang_player::{Device, HaptikStatus};
 use serde_json::{Value, json};
@@ -224,6 +224,7 @@ pub(crate) fn status(status: &Status) -> Value {
         "length": status.length_s,
         "paused": status.paused,
         "sleep": sleep(status.sleep),
+        "undo": undo(status.undo.as_deref()),
         "mixing": status.mixing,
         "layout": serde_json::to_value(status.layout).unwrap_or(Value::Null),
         "binaural": status.binaural,
@@ -243,16 +244,30 @@ pub(crate) fn queue(queue: &Queue) -> Value {
     json!({"playing": queue.playing(), "waits": queue.waits(), "entries": entries})
 }
 
+/// What a queue is: its kind, the song it is named after, how many songs (`songs` only).
+fn named(what: What<'_>) -> (&'static str, Option<&Song>, Option<usize>) {
+    match what {
+        What::Album(of) => ("album", Some(of), None),
+        What::Radio(after) => ("radio", Some(after), None),
+        What::Songs(count) => ("songs", None, Some(count)),
+    }
+}
+
+/// {kind, count, named} of the queue an undo brings back, or null.
+fn undo(undo: Option<&Undo>) -> Value {
+    let Some(undo) = undo else {
+        return Value::Null;
+    };
+    let (kind, named, count) = named(undo.what());
+    json!({"kind": kind, "count": count, "named": named.map(song)})
+}
+
 /// The queues laid aside: [{id, kind, count, named, song, position}]. `named` is the song its
 /// name comes from (one of the album, the radio's first), none for `songs`; `song` the one it
 /// waits at.
 pub(crate) fn begun(begun: &[Begun]) -> Value {
     let one = |begun: &Begun| {
-        let (kind, named, count) = match begun.what() {
-            What::Album(of) => ("album", Some(of), None),
-            What::Radio(after) => ("radio", Some(after), None),
-            What::Songs(count) => ("songs", None, Some(count)),
-        };
+        let (kind, named, count) = named(begun.what());
         json!({
             "id": begun.id,
             "kind": kind,
