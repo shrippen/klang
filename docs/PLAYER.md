@@ -40,6 +40,11 @@ The queue survives a restart (`queue.yaml` beside the listening log; not in the 
 way, and `resume()` lets it go on once the scene is ended (`[]`); after a restart alike songs follow it, also when
 it was to end in silence. If none of its songs had begun, `waits` is null and `resume()` starts the first.
 
+A song played now (`play`, `playFrom`, `jump`, `skip`, ...) begins while it is still downloading,
+as soon as its first 256 KiB are there; it waits silently if playing catches up with the
+download. Jumping inside it (`seek`, a resumed place) waits until the file is complete. What
+follows is fetched whole first, so a smart mix may enter it anywhere.
+
 Between songs the player mixes by itself: gapless, crossfade, or a beat-matched smart mix
 (AudioMuse plan or one made here, `mix.mode`). Songs that follow each other on their album
 (also over the end of a disc, or a gap in the track numbers where the library lists them one after the other) always join gapless, whatever `mix.mode` says. After a list come songs that sound alike
@@ -170,7 +175,11 @@ sings, its loudest voice is named and only play, pause, stop and volume work. Ru
 ## When things fail
 
 - A song that cannot be downloaded or played is reported in `trouble` (event `Failed`).
-- Each song is downloaded once however many ask (`crates/player/src/cache.rs`).
+- Each song is downloaded once however many ask (`crates/player/src/cache.rs`). A file
+  being written has a marker `<file>.loading` beside it: trimming leaves it, one found at
+  start (a crash) is deleted, a failed download leaves neither.
+- A download that breaks after the song began (see Play) fails that song like one that
+  cannot be played; the cache drops the half file.
 - A voice whose cached file will not play is fetched again quietly; fresh and still
   unplayable it is reported and left out.
 

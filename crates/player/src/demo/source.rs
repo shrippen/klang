@@ -77,8 +77,13 @@ impl Source for Demo {
         Ok(Demo::history(self))
     }
 
-    fn download(&self, song: &Song, to: &Path) -> Result<(), Error> {
-        self.render(song, to).map_err(Error::Cache)
+    fn download(&self, song: &Song, to: &Path, progress: &mut dyn FnMut(u64)) -> Result<(), Error> {
+        self.render(song, to).map_err(Error::Cache)?;
+        // Rendered whole: one report at the end.
+        let bytes = std::fs::metadata(to).map_err(|why| Error::Cache(why.to_string()))?;
+        progress(bytes.len());
+
+        Ok(())
     }
 
     fn cover(&self, id: &str, size: u32, to: &Path) -> Result<(), Error> {

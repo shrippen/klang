@@ -1,9 +1,10 @@
 //! A mode's own scene: several songs at once, each at its level, looping or once, flat or
 //! at a place, through its own strip. Voices are parts that loop, flat.
 
-use klang_engine::Ending;
+use klang_engine::{Ending, Source, Track};
+use klang_navidrome::Song;
 
-use super::{Core, Pause, Want};
+use super::{Core, Pause, Want, gain_db};
 use crate::{Event, Part};
 
 /// What a mode's scene kept from playing: it comes once the scene is over.
@@ -38,6 +39,18 @@ impl Core {
         }
         self.want = Want::Scene { parts, fade_s };
         self.parts_scene();
+    }
+
+    /// A source of `song`'s file; a file still being downloaded comes with its handle.
+    pub(super) fn source(&self, id: &str, song: &Song, path: &std::path::Path) -> Source {
+        let track = Track {
+            id: song.id.clone(),
+            path: path.to_path_buf(),
+            gain_db: gain_db(song, self.tuning.loudness),
+            length_s: None,
+            growing: self.fetches.growing(&song.id),
+        };
+        Source::new(id, track)
     }
 
     /// The parts whose files are local. A part already sounding as a source keeps it,

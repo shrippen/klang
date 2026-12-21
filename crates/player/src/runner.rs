@@ -294,14 +294,24 @@ impl Runner {
             if how == Fetch::Again {
                 library.forget(&song.id);
             }
-            let fact = match library.fetch(&song) {
-                Ok(path) => Input::Local { song, path },
-                Err(why) => Input::FetchFailed {
+            // The song starts as soon as the download has begun; this thread goes on
+            // downloading to the end.
+            let (early, song_early) = (facts.clone(), song.clone());
+            let ready = move |path, growing| {
+                let song = song_early;
+                let _ = early.send(Input::Local {
                     song,
-                    why: why.to_string(),
-                },
+                    path,
+                    growing,
+                });
             };
-            let _ = facts.send(fact);
+            let Err(why) = library.fetch_early(&song, ready) else {
+                return;
+            };
+            let _ = facts.send(Input::FetchFailed {
+                song,
+                why: why.to_string(),
+            });
         });
     }
 

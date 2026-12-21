@@ -75,7 +75,7 @@ impl NextJob {
             made: quick,
         });
 
-        let Some((current, current_path)) = self.current else {
+        let Some((current, _)) = self.current else {
             return;
         };
         let (mixer, mix, facts, latest) = (self.mixer, self.mix, self.facts, self.latest);
@@ -86,6 +86,11 @@ impl NextJob {
                 return;
             }
             // Asks the server, which may take long: only now that something is queued.
+            // The song playing now may still be downloading (it began early): the analysis
+            // needs the whole file, so wait for it. It was fetched whole already if not.
+            let Ok(current_path) = library.fetch(&current) else {
+                return;
+            };
             let listed = |id: &str| library.album(id).ok().map(|(_, songs)| songs);
             let (transition, made) = match listed_on(&current, &song, listed) {
                 true => (Transition::Gapless, Made::Gapless),
