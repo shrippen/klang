@@ -178,6 +178,13 @@ Item {
                 app: view.app
                 songs: view.album.songs
             }
+            RadioButton {
+                objectName: "albumRadio"
+                app: view.app
+                what: "album"
+                itemId: view.albumId
+                onStarted: view.played()
+            }
             HeartButton {
                 objectName: "albumHeart"
                 app: view.app

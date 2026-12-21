@@ -54,6 +54,7 @@ FocusScope {
         ArtistView {
             app: pages.app
             onBack: pages.back()
+            onPlayed: pages.played()
             onAlbumPicked: function (id) { pages.openAlbum(id) }
         }
     }

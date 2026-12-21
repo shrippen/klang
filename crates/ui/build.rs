@@ -127,6 +127,7 @@ fn main() {
         "qml/AlbumTile.qml",
         "qml/BackButton.qml",
         "qml/AddButton.qml",
+        "qml/RadioButton.qml",
         "qml/HeartButton.qml",
         "qml/StarPicker.qml",
         "qml/AlbumStrip.qml",

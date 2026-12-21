@@ -10,6 +10,7 @@ A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
 
 | Call on `app` | What is heard |
 |---|---|
+| `radio(what, id)` | A radio that stays near an album (`what` `"album"`) or an artist (`"artist"`). Returns a load id (`loaded`, kind `radio`; `empty` and `failed` as for any load). The first song of the album (of the artist: of their first album) plays now, cut, and goes to `begun` like what the person puts on (kind `radio`). After it come songs near the seeds, one seed after the other: the album's songs, or one song of each album in turn, up to 24. Without AudioMuse-AI the songs after are random. A radio taken up again from `begun` goes on after its song as `play(id)` does (the seeds are not kept). |
 | `play(id)` | That song now, cut. Then songs that sound alike. |
 | `playList(idsJson, fade, after)` | The songs in order, the first faded in over `fade` s (0 cuts). `after` is `"next"` (then alike songs) or `"stop"` (the last song plays to its own end, no transition, then silence). `[]` stops. |
 | `queueList(idsJson)` | What follows the song playing now; it plays on undisturbed. |
@@ -126,9 +127,9 @@ asking and waiting.
 
 Every `load…` call, `find` and `describe` return an integer id. When that load ends, the signal
 `loaded(id, kind, outcome, reason)` fires once, after the property is set. `kind` is `catalog`,
-`shelf`, `album`, `history`, `describe`, `find`, `albums`, `artist`, `picks`, `lately` or `lyrics`. `outcome` is `ok`, `empty` (ok, nothing came),
+`shelf`, `album`, `history`, `describe`, `find`, `albums`, `artist`, `picks`, `lately`, `lyrics` or `radio`. `outcome` is `ok`, `empty` (ok, nothing came),
 `failed` (`reason` is the error text) or `replaced` (a newer load of the same kind took its
-place while it still waited for the player; for `find`, `albums`, `artist`, `picks`, `lately` and `lyrics` also while it ran). A load asked for before `ready` waits for the
+place while it still waited for the player; for `find`, `albums`, `artist`, `playlists`, `playlist`, `picks`, `lately`, `lyrics` and `radio` also while it ran). A load asked for before `ready` waits for the
 server check and runs once the player is open and Navidrome answered. The player opens after
 the check whatever its outcome, but `ready` is true only when it is open and Navidrome answered
 (`muse` likewise): if Navidrome did not
@@ -156,7 +157,7 @@ not valid give a library whose every ask fails with that reason, the player stil
 `status()`, `library()`, `devices()`, `connect_haptik(url)`.
 
 A **chooser** decides what follows the queue (`Chooser::next(&Context) -> Option<Song>`):
-`Radio` (AudioMuse neighbours), `Path` (towards a goal), `Shuffle`, `Silence` (nothing).
+`Radio` (AudioMuse neighbours), `Seeded` (neighbours of a set of seed songs in turn: radio from an album or artist), `Path` (towards a goal), `Shuffle`, `Silence` (nothing).
 A new one goes in `crates/player/src/chooser.rs`.
 
 The **library** (`Player::library()`): `song`, `search`, `random`, `albums`, `album`, `artist`, `picks`,
