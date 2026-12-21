@@ -8,9 +8,11 @@
 //! A mode's queues are not kept: only what the person put on.
 
 use std::sync::Arc;
+use std::time::Instant;
 
 use klang_navidrome::Song;
 
+use super::undo::Undo;
 use super::{Core, Input, Kept, Owed, Pause, Want};
 use crate::Start;
 
@@ -40,13 +42,7 @@ pub enum What<'a> {
 
 impl Begun {
     pub fn what(&self) -> What<'_> {
-        let own = self.kept.own();
-        let beyond = self.kept.at.is_some_and(|at| self.kept.alike.contains(&at));
-        match own[..] {
-            [.., last] if beyond || own.len() == 1 => What::Radio(last),
-            [first, ..] if one_album(&own) => What::Album(first),
-            _ => What::Songs(own.len()),
-        }
+        self.kept.what()
     }
 
     /// The song it waits at.
@@ -64,6 +60,18 @@ impl Begun {
     }
 }
 
+impl Kept {
+    pub(super) fn what(&self) -> What<'_> {
+        let own = self.own();
+        let beyond = self.at.is_some_and(|at| self.alike.contains(&at));
+        match own[..] {
+            [.., last] if beyond || own.len() == 1 => What::Radio(last),
+            [first, ..] if one_album(&own) => What::Album(first),
+            _ => What::Songs(own.len()),
+        }
+    }
+}
+
 fn one_album(songs: &[&Song]) -> bool {
     let album = &songs[0].album_id;
     !album.is_empty() && songs.iter().all(|song| &song.album_id == album)
@@ -75,6 +83,8 @@ pub(super) struct Aside {
     /// A change makes a new one (`Arc::ptr_eq`).
     list: Arc<Vec<Begun>>,
     last_id: u32,
+    /// The queue the last put on replaced, until when it may come back.
+    pub(super) undo: Option<(Arc<Undo>, Instant)>,
 }
 
 impl Aside {
@@ -103,7 +113,7 @@ impl Aside {
     }
 
     /// The same songs put on again: the old place is of no more use.
-    fn drop_same(&mut self, kept: &Kept) {
+    pub(super) fn drop_same(&mut self, kept: &Kept) {
         if self.list.iter().any(|begun| begun.kept.same(kept)) {
             Arc::make_mut(&mut self.list).retain(|begun| !begun.kept.same(kept));
         }
@@ -121,9 +131,10 @@ impl Core {
     }
 
     /// What the person does with queues of their own; any other input comes back.
-    pub(super) fn own_queues(&mut self, input: Input) -> Option<Input> {
+    pub(super) fn own_queues(&mut self, input: Input, now: Instant) -> Option<Input> {
         match input {
-            Input::PutOn { songs, at } => self.put_on(songs, at),
+            Input::PutOn { songs, at } => self.put_on(songs, at, now),
+            Input::Undo => self.undo(now),
             Input::TakeUp(id) => self.take_up(id),
             Input::Forget(id) => self.forget(id),
             Input::LayAside(kept) => self.lay_all(kept),
@@ -142,11 +153,13 @@ impl Core {
     }
 
     /// The person puts on `songs`, played from the one at `at`, also out of a pause.
-    fn put_on(&mut self, songs: Vec<Song>, at: usize) {
+    fn put_on(&mut self, songs: Vec<Song>, at: usize, now: Instant) {
         if songs.is_empty() {
             return;
         }
+        let replaced = self.kept();
         self.play_list(songs, at, Start::Cut, Pause::End);
+        self.replaced_by_put_on(replaced, now);
         self.queue_mut().own();
         let kept = self.kept();
         self.aside.drop_same(&kept);
@@ -175,6 +188,7 @@ impl Core {
         let Some(begun) = self.aside.take(id) else {
             return;
         };
+        self.aside.undo = None;
         self.lay_aside(LOOKED_INTO_S);
         // Its song may sound still, the one to follow it not being there yet.
         let lead = self.lead.as_ref();

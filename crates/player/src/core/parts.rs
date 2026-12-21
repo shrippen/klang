@@ -23,6 +23,7 @@ pub(super) enum Owed {
 impl Core {
     /// The parts are wanted from now on; those not local yet join as they come.
     pub(super) fn sing(&mut self, parts: Vec<Part>, fade_s: f32) {
+        self.aside.undo = None;
         if let (Want::Single(song), Some(key)) = (&self.want, self.queue.playing())
             && self.coming()
             && !self.leads(&song.id)

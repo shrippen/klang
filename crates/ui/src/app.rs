@@ -17,7 +17,7 @@ pub mod qobject {
     extern "RustQt" {
         #[qobject]
         #[qml_element]
-        /// {song, next: {song, made}, position, length, paused, sleep, mixing, layout}; song is null when idle.
+        /// {song, next: {song, made}, position, length, paused, sleep, undo, mixing, layout}; song is null when idle.
         #[qproperty(QString, status)]
         /// {playing: key|null, waits: seconds|null, entries: [{key, broken, song}]}: the songs
         /// played and to come; `waits` while the queue is silent, where it goes on.
@@ -301,6 +301,10 @@ pub mod qobject {
         #[cxx_name = "takeUp"]
         fn take_up(self: Pin<&mut KlangApp>, id: i32);
 
+        /// The queue the last `playFrom` replaced plays again; see `status.undo`.
+        #[qinvokable]
+        fn undo(self: Pin<&mut KlangApp>);
+
         /// Takes this one out of `begun`.
         #[qinvokable]
         fn forget(self: Pin<&mut KlangApp>, id: i32);
@@ -386,6 +390,8 @@ use cxx_qt_lib::QString;
 use klang_player::{Edit, Mark};
 
 use crate::core::{After, Browse, Bus, Core, Update};
+
+mod sounds;
 
 /// What was heard and added lately before it is loaded.
 const NO_LATELY: &str = r#"{"heard":[],"added":[]}"#;
@@ -670,6 +676,10 @@ impl qobject::KlangApp {
         self.core().take_up(id as u32);
     }
 
+    fn undo(self: Pin<&mut Self>) {
+        self.core().undo();
+    }
+
     fn forget(self: Pin<&mut Self>, id: i32) {
         self.core().with_player(|player| player.forget(id as u32));
     }
@@ -739,48 +749,6 @@ impl qobject::KlangApp {
 
     fn seek(self: Pin<&mut Self>, seconds: f64) {
         self.core().with_player(|player| player.seek(seconds));
-    }
-
-    fn nearest(self: Pin<&mut Self>, valence: f64, energy: f64, skip: &QString) -> QString {
-        let skip: Vec<String> = serde_json::from_str(&s(skip)).unwrap_or_default();
-        QString::from(&self.core().nearest(valence as f32, energy as f32, &skip))
-    }
-
-    fn nearest_many(
-        self: Pin<&mut Self>,
-        valence: f64,
-        energy: f64,
-        bpm: f64,
-        count: i32,
-        skip: &QString,
-    ) -> QString {
-        let skip: Vec<String> = serde_json::from_str(&s(skip)).unwrap_or_default();
-        let count = count.max(0) as usize;
-        QString::from(&self.core().nearest_many(
-            valence as f32,
-            energy as f32,
-            bpm as f32,
-            count,
-            &skip,
-        ))
-    }
-
-    fn by_tempo(self: Pin<&mut Self>, bpm: f64, skip: &QString) -> QString {
-        let skip: Vec<String> = serde_json::from_str(&s(skip)).unwrap_or_default();
-        QString::from(&self.core().by_tempo(bpm as f32, &skip))
-    }
-
-    fn bridge_path(self: Pin<&mut Self>, from: &QString, to: &QString, steps: i32) -> QString {
-        QString::from(
-            &self
-                .core()
-                .bridge_path(&s(from), &s(to), steps.max(0) as usize),
-        )
-    }
-
-    fn fill_plan(self: Pin<&mut Self>, seconds: f64, arc: &QString) -> QString {
-        let arc: Vec<f32> = serde_json::from_str(&s(arc)).unwrap_or_default();
-        QString::from(&self.core().fill_plan(seconds as f32, &arc))
     }
 
     fn set_setting(mut self: Pin<&mut Self>, key: &QString, value: &QString) {

@@ -338,5 +338,15 @@ Kirigami.Page {
         Component.onCompleted: active = due
     }
 
+    UndoToast {
+        app: page.app
+        anchors {
+            bottom: card.bottom
+            bottomMargin: (bar.visible ? bar.height : 0) + 2 * sizes.barGap
+            horizontalCenter: card.horizontalCenter
+        }
+        width: Math.min(implicitWidth, card.width - 2 * sizes.edge)
+    }
+
     TroubleMessage { app: page.app }
 }

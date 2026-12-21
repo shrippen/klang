@@ -138,6 +138,7 @@ fn main() {
         "qml/Cover.qml",
         "qml/VolumeAction.qml",
         "qml/TroubleMessage.qml",
+        "qml/UndoToast.qml",
         "qml/ModePage.qml",
         "qml/ModeDrawer.qml",
         "qml/LoadState.qml",

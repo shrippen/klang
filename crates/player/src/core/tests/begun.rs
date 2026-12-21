@@ -1,5 +1,7 @@
 //! Queues the person left before their end: laid aside, taken up again, dropped.
 
+use std::time::Duration;
+
 use klang_engine::Event as EngineEvent;
 use klang_navidrome::{Scrobble, Song};
 
@@ -440,4 +442,112 @@ fn a_song_taken_up_stays_counted_over_a_stop() {
     run.step(Input::Resumed);
     run.hear("a", 200.0);
     assert_eq!(played(&run.step(Input::Stop)), 0);
+}
+
+/// The song the scene plays, and the second it begins at.
+fn plays(run: &Run) -> (String, f64) {
+    let scene = run.scene.as_ref().expect("a scene");
+    let source = scene.sources.first().expect("a song");
+    (source.track.id.clone(), source.start_s)
+}
+
+fn undoable(run: &Run) -> bool {
+    run.core.undoable(run.now).is_some()
+}
+
+#[test]
+fn an_undo_brings_back_the_song_and_second() {
+    let mut run = Run::new();
+    run.put_on(&songs(&["a", "b", "c"]), 1, 63.0);
+    run.put_on(&songs(&["x", "y"]), 0, 40.0);
+    assert!(undoable(&run));
+
+    run.step(Input::Undo);
+    assert_eq!(plays(&run), ("b".to_string(), 63.0));
+    let ids: Vec<_> = run
+        .core
+        .queue()
+        .entries()
+        .iter()
+        .map(|e| e.song.id.clone())
+        .collect();
+    assert_eq!(ids, ["a", "b", "c"], "the new queue is dropped");
+    assert!(run.aside().is_empty(), "the new queue is not laid aside");
+    assert!(!undoable(&run), "once");
+}
+
+#[test]
+fn a_queue_only_looked_into_can_be_undone() {
+    let mut run = Run::new();
+    run.put_on(&songs(&["a", "b"]), 0, 5.0);
+    run.put_on(&songs(&["x"]), 0, 0.0);
+    assert!(run.aside().is_empty());
+
+    run.step(Input::Undo);
+    assert_eq!(plays(&run), ("a".to_string(), 5.0));
+}
+
+#[test]
+fn an_undo_leaves_no_copy_under_begun() {
+    let mut run = Run::new();
+    run.put_on(&songs(&["a", "b"]), 0, 63.0);
+    run.put_on(&songs(&["x"]), 0, 40.0);
+    assert_eq!(run.aside(), ["a 63"]);
+
+    run.step(Input::Undo);
+    assert!(run.aside().is_empty());
+}
+
+#[test]
+fn an_undo_after_its_time_does_nothing() {
+    let mut run = Run::new();
+    run.put_on(&songs(&["a"]), 0, 63.0);
+    run.put_on(&songs(&["x"]), 0, 40.0);
+    run.now += Duration::from_secs(31);
+    assert!(!undoable(&run));
+
+    run.step(Input::Undo);
+    assert_eq!(plays(&run).0, "x");
+}
+
+#[test]
+fn a_later_put_on_or_take_up_or_scene_ends_the_undo() {
+    let mut run = Run::new();
+    run.put_on(&songs(&["a"]), 0, 63.0);
+    run.put_on(&songs(&["x"]), 0, 40.0);
+    run.put_on(&songs(&["y"]), 0, 40.0);
+    run.step(Input::Undo);
+    assert_eq!(plays(&run).0, "x", "the undo is of the last put on only");
+
+    let mut run = Run::new();
+    run.put_on(&songs(&["a"]), 0, 63.0);
+    run.put_on(&songs(&["x"]), 0, 40.0);
+    let id = run.core.begun()[0].id;
+    run.step(Input::TakeUp(id));
+    assert!(!undoable(&run));
+
+    let mut run = Run::new();
+    run.put_on(&songs(&["a"]), 0, 63.0);
+    run.put_on(&songs(&["x"]), 0, 40.0);
+    run.step(Input::Scene {
+        parts: Vec::new(),
+        fade_s: 0.0,
+    });
+    assert!(!undoable(&run));
+}
+
+#[test]
+fn nothing_replaced_is_nothing_to_undo() {
+    let mut run = Run::new();
+    run.put_on(&songs(&["a"]), 0, 63.0);
+    assert!(!undoable(&run));
+}
+
+#[test]
+fn the_undo_names_what_comes_back() {
+    let mut run = Run::new();
+    run.put_on(&album("al", &["a", "b"]), 0, 63.0);
+    run.put_on(&songs(&["x"]), 0, 40.0);
+    let undo = run.core.undoable(run.now).expect("undoable");
+    assert!(matches!(undo.what(), What::Album(_)));
 }

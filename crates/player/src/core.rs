@@ -33,6 +33,7 @@ mod order;
 mod parts;
 mod queue;
 mod sleep;
+mod undo;
 
 use begun::Aside;
 pub use begun::{Begun, What};
@@ -40,8 +41,9 @@ use next::{settle, waiting};
 use parts::{Owed, gain_db};
 pub(crate) use queue::Kept;
 pub use queue::{Edit, Entry, Queue, Spot};
-pub use sleep::{Rest, Sleep};
 use sleep::Timer;
+pub use sleep::{Rest, Sleep};
+pub use undo::Undo;
 
 /// A plan must start at least this far ahead of the lead's position to be taken.
 const PLAN_MARGIN_S: f64 = 2.0;
@@ -99,6 +101,8 @@ pub(crate) enum Input {
         songs: Vec<Song>,
         at: usize,
     },
+    /// The queue the last `PutOn` replaced plays again.
+    Undo,
     /// The queue laid aside under this id plays on.
     TakeUp(u32),
     /// The queue laid aside under this id is not wanted any more.
@@ -323,7 +327,7 @@ impl Core {
 
     /// One input in, what to do about it out. `now` dates arrivals and failures.
     pub(crate) fn step(&mut self, input: Input, now: Instant) -> Vec<Effect> {
-        if let Some(fact) = self.person(input) {
+        if let Some(fact) = self.person(input, now) {
             self.fact(fact, now);
         }
         if std::mem::take(&mut self.dirty) {
