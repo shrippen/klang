@@ -27,6 +27,7 @@ mod radio;
 mod remote;
 mod scene;
 mod settings;
+mod sleep;
 mod sounds;
 
 pub(crate) use queue::After;

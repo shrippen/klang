@@ -6,7 +6,8 @@
 use klang_engine::{Ending, Source, Track};
 use klang_navidrome::Song;
 
-use super::{Core, Pause, Want, gain_db};
+use super::{Core, Pause, Want};
+use crate::settings::Loudness;
 use crate::{Event, Part};
 
 /// What a mode's scene kept from playing: it comes once the scene is over.
@@ -184,4 +185,17 @@ impl Core {
         self.loudest = Some(song.id.clone());
         self.emit(Event::Playing(song));
     }
+}
+
+/// The ReplayGain correction for `song`; album gain falls back to track gain and back.
+pub(super) fn gain_db(song: &Song, loudness: Loudness) -> f32 {
+    let Some(gain) = song.gain.as_ref() else {
+        return 0.0;
+    };
+    let chosen = match loudness {
+        Loudness::Off => return 0.0,
+        Loudness::Track => gain.track_db.or(gain.album_db),
+        Loudness::Album => gain.album_db.or(gain.track_db),
+    };
+    chosen.unwrap_or(0.0)
 }

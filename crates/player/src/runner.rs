@@ -58,6 +58,8 @@ struct Runner {
     applied: Settings,
     wires: Wires,
     core: Core,
+    /// The share of the volume the sleep timer leaves.
+    hush: f32,
     /// Writes the queue for the next run, if the app wants it kept.
     keeper: Option<Keeper>,
     pool: Pool,
@@ -86,6 +88,7 @@ pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
         applied,
         wires,
         core: Core::new(tuning),
+        hush: 1.0,
         keeper: None,
         pool: Pool::new(Lane::Downloads),
         plans: Pool::new(Lane::Plans),
@@ -182,16 +185,10 @@ impl Runner {
                 let position_s = self.parts.engine.status().position_s;
                 self.step(Input::Back { position_s });
             }
-            Command::Pause => {
-                self.step(Input::Paused);
-                self.parts.engine.pause();
-                self.halt();
-                self.keep();
-            }
+            Command::Pause => self.pause(),
             Command::Resume => {
                 self.step(Input::Resumed);
-                self.go();
-                self.parts.engine.resume();
+                self.awake();
             }
             Command::Seek(seconds) => self.parts.engine.seek(seconds),
             Command::Stop => {
@@ -218,6 +215,21 @@ impl Runner {
                 self.effect(effect);
             }
         }
+    }
+
+    fn pause(&mut self) {
+        self.step(Input::Paused);
+        self.parts.engine.pause();
+        self.halt();
+        self.keep();
+    }
+
+    /// Music again: the volume the sleep timer took comes back before the sound does.
+    fn awake(&mut self) {
+        self.go();
+        self.hush = 1.0;
+        self.parts.engine.set_volume(self.applied.output.volume);
+        self.parts.engine.resume();
     }
 
     fn restore(&mut self, file: PathBuf) {
@@ -261,9 +273,11 @@ impl Runner {
                 history,
             } => self.ask(ask, queued, current, history),
             Effect::Seek(seconds) => self.parts.engine.seek(seconds),
-            Effect::Resume => {
-                self.go();
-                self.parts.engine.resume();
+            Effect::Resume => self.awake(),
+            Effect::Pause => self.pause(),
+            Effect::Hush(share) => {
+                self.hush = share;
+                self.parts.engine.set_volume(self.applied.output.volume * share);
             }
             Effect::Emit(event) => {
                 let _ = self.wires.events.send(event);
@@ -359,7 +373,7 @@ impl Runner {
     fn settings(&mut self, new: Settings) {
         let old = std::mem::replace(&mut self.applied, new.clone());
         if new.output.volume != old.output.volume {
-            self.parts.engine.set_volume(new.output.volume);
+            self.parts.engine.set_volume(new.output.volume * self.hush);
         }
         if new.dsp != old.dsp {
             self.parts.engine.set_dsp(&new.dsp);
@@ -383,6 +397,7 @@ impl Runner {
 
     /// The engine's position to the core, then the status for the mode.
     fn tick(&mut self) {
+        self.step(Input::Tick);
         let engine = self.parts.engine.status();
         if let Some(id) = engine.playing.clone() {
             self.step(Input::Position {
@@ -410,6 +425,7 @@ impl Runner {
             position_s: engine.position_s,
             length_s: engine.length_s,
             paused: engine.paused,
+            sleep: self.core.rest(Instant::now()),
             mixing: engine.mixing,
             layout: engine.layout,
             binaural: engine.binaural,

@@ -3,7 +3,7 @@
 use klang_player::connect::{Check, Checks, Problem};
 use klang_player::history::{Heard, Missing};
 use klang_player::{
-    Album, Artist, Begun, Hits, Lyrics, Made, Person, Playlist, Queue, Reason, Song, Sound, Status,
+    Album, Artist, Begun, Hits, Lyrics, Made, Person, Playlist, Queue, Reason, Rest, Song, Sound, Status,
     What, days_from_civil, today,
 };
 use klang_player::{Device, HaptikStatus};
@@ -207,6 +207,15 @@ fn made(made: &Made) -> Value {
     }
 }
 
+/// {kind: "off" | "after" | "song", left: seconds until the fade or null}.
+fn sleep(rest: Rest) -> Value {
+    match rest {
+        Rest::Off => json!({"kind": "off", "left": null}),
+        Rest::Left(left) => json!({"kind": "after", "left": left}),
+        Rest::SongEnd => json!({"kind": "song", "left": null}),
+    }
+}
+
 pub(crate) fn status(status: &Status) -> Value {
     json!({
         "song": status.song.as_ref().map(song),
@@ -214,6 +223,7 @@ pub(crate) fn status(status: &Status) -> Value {
         "position": status.position_s,
         "length": status.length_s,
         "paused": status.paused,
+        "sleep": sleep(status.sleep),
         "mixing": status.mixing,
         "layout": serde_json::to_value(status.layout).unwrap_or(Value::Null),
         "binaural": status.binaural,

@@ -28,6 +28,8 @@ Item {
 
     readonly property var status: app ? JSON.parse(app.status) : ({})
     readonly property var queue: app ? JSON.parse(app.queue) : ({})
+    /** The sleep timer: {kind: "off" | "after" | "song", left: seconds or null}. */
+    readonly property var sleep: status.sleep || ({ kind: "off", left: null })
 
     readonly property var entry: Coming.current(queue)
     /** A mode's voices still sing over the queue: it waits under them. */
@@ -45,6 +47,17 @@ Item {
     property bool reading: false
 
     function t(de, en) { return Lang.t(de, en) }
+
+    // What the timer waits for: "Sleep in 12:30", "until the song ends"; empty when off.
+    function sleepText() {
+        if (sleep.kind === "song") {
+            return t("Schlafzeit: bis Songende", "Sleep timer: until song ends")
+        }
+        if (sleep.kind === "after") {
+            return t("Schlafzeit: noch ", "Sleep timer: ") + Coming.clock(Math.ceil(sleep.left || 0))
+        }
+        return ""
+    }
 
     function toggle() {
         if (running) {
@@ -194,6 +207,58 @@ Item {
                         QQC2.ToolTip.visible: hovered
                         onClicked: page.bookletWanted(page.song)
                     }
+                    KanteToolButton {
+                        id: sleepButton
+                        objectName: "sleep"
+                        visible: page.song !== null
+                        display: QQC2.AbstractButton.IconOnly
+                        icon.name: "chronometer"
+                        text: page.t("Schlafzeit", "Sleep timer")
+                        QQC2.ToolTip.text: text
+                        QQC2.ToolTip.visible: hovered && !sleepMenu.visible
+                        onClicked: sleepMenu.open()
+
+                        QQC2.Menu {
+                            id: sleepMenu
+                            y: sleepButton.height
+                            KantePopupSkin { popup: sleepMenu }
+                            SleepItem {
+                                objectName: "sleepOff"
+                                kind: "off"
+                                text: page.t("Aus", "Off")
+                            }
+                            SleepItem {
+                                objectName: "sleep15"
+                                kind: "after"
+                                minutes: 15
+                            }
+                            SleepItem {
+                                objectName: "sleep30"
+                                kind: "after"
+                                minutes: 30
+                            }
+                            SleepItem {
+                                objectName: "sleep45"
+                                kind: "after"
+                                minutes: 45
+                            }
+                            SleepItem {
+                                objectName: "sleep60"
+                                kind: "after"
+                                minutes: 60
+                            }
+                            SleepItem {
+                                objectName: "sleep90"
+                                kind: "after"
+                                minutes: 90
+                            }
+                            SleepItem {
+                                objectName: "sleepSong"
+                                kind: "song"
+                                text: page.t("Bis Songende", "Until the song ends")
+                            }
+                        }
+                    }
                     HeartButton {
                         app: page.app
                         item: page.song
@@ -212,6 +277,14 @@ Item {
                 Controls {
                     visible: page.song !== null
                     Layout.alignment: Qt.AlignHCenter
+                }
+                QQC2.Label {
+                    objectName: "sleepText"
+                    visible: page.song !== null && page.sleep.kind !== "off"
+                    Layout.alignment: Qt.AlignHCenter
+                    text: page.sleepText()
+                    font: KanteStyle.labelFont()
+                    color: KanteStyle.mutedTextColor
                 }
                 KanteEmptyState {
                     visible: page.song === null && rows.count === 0
@@ -374,6 +447,19 @@ Item {
                 color: KanteStyle.mutedTextColor
             }
         }
+    }
+
+    // One choice of the sleep timer's menu; the one set is ticked.
+    component SleepItem: KanteMenuItem {
+        /** "off", "after" (with `minutes`) or "song". */
+        property string kind: "off"
+        property int minutes: 0
+        // The minutes chosen are not kept: the label shows what is left.
+        readonly property bool current: kind !== "after" && page.sleep.kind === kind
+        iconRoom: true
+        icon.name: current ? "dialog-ok" : ""
+        text: minutes > 0 ? page.t("%1 Minuten", "%1 minutes").arg(minutes) : ""
+        onTriggered: page.app.sleep(kind, minutes)
     }
 
     component Control: KanteToolButton {

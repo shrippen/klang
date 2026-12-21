@@ -69,7 +69,7 @@ klang am 11.12.2026.
 - „Als Nächstes“ getrennt vom Rest
 - Ersetzen rückgängig machen
 - Mischen und Wiederholen (teilweise vorhanden)
-- Schlafzeit, auch bis Songende (teilweise vorhanden)
+- Schlafzeit, auch bis Songende (vorhanden)
 - Warteschlange mit dem Server abgleichen
 - Ausgabegerät wählen (teilweise vorhanden)
 - Überblenden (vorhanden)

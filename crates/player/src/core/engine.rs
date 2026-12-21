@@ -101,7 +101,10 @@ impl Core {
         let queued = matches!(&self.pick, Pick::Ready(next)
             if self.scene.iter().any(|source| source.id == next.id));
         if self.lead.as_ref().is_some_and(|lead| lead.id == id) && !queued {
-            self.move_on();
+            match self.ends_here() {
+                true => self.rest_here(),
+                false => self.move_on(),
+            }
         }
     }
 

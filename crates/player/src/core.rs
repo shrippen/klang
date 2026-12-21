@@ -32,13 +32,16 @@ mod next;
 mod order;
 mod parts;
 mod queue;
+mod sleep;
 
 use begun::Aside;
 pub use begun::{Begun, What};
 use next::{settle, waiting};
-use parts::Owed;
+use parts::{Owed, gain_db};
 pub(crate) use queue::Kept;
 pub use queue::{Edit, Entry, Queue, Spot};
+pub use sleep::{Rest, Sleep};
+use sleep::Timer;
 
 /// A plan must start at least this far ahead of the lead's position to be taken.
 const PLAN_MARGIN_S: f64 = 2.0;
@@ -101,6 +104,9 @@ pub(crate) enum Input {
     /// The queue laid aside under this id is not wanted any more.
     Forget(u32),
     Stop,
+    Sleep(Sleep),
+    /// Time passed; the sleep timer counts on it.
+    Tick,
     Engine(EngineEvent),
     /// The settings changed: the decisions use the new values from now on.
     Settings(Tuning),
@@ -158,6 +164,10 @@ pub(crate) enum Effect {
     Seek(f64),
     /// End the pause.
     Resume,
+    /// Pause the music (the sleep timer ran out).
+    Pause,
+    /// Fade the volume to this share, 1 as set; ends with the next resume.
+    Hush(f32),
     Scrobble(Song, Scrobble),
     /// A song left the scene after `seconds` heard: one line in the listening log.
     Listen(Song, f64),
@@ -245,6 +255,7 @@ pub(crate) struct Core {
     /// Go to what follows as soon as it is there.
     skip: bool,
     owed: Owed,
+    sleep: Timer,
     scene: Vec<Source>,
     glide_s: f32,
     /// The scene changed since it was last sent.
@@ -289,6 +300,7 @@ impl Core {
             resume: false,
             skip: false,
             owed: Owed::Nothing,
+            sleep: Timer::Off,
             scene: Vec::new(),
             glide_s: 0.0,
             dirty: false,
@@ -333,6 +345,8 @@ impl Core {
         match input {
             Input::Engine(event) => self.engine(event, now),
             Input::Settings(tuning) => self.tune(tuning),
+            Input::Sleep(wish) => self.set_sleep(wish, now),
+            Input::Tick => self.tick(now),
             Input::Local {
                 song,
                 path,
@@ -632,6 +646,9 @@ impl Core {
     /// Puts what follows into the scene after the lead, as its transition says. A plan
     /// whose start has (nearly) passed becomes a crossfade.
     fn queue_next(&mut self) {
+        if self.ends_here() {
+            return;
+        }
         let (Some(lead), Pick::Ready(next)) = (self.lead.as_ref(), &mut self.pick) else {
             return;
         };
@@ -773,19 +790,6 @@ impl Core {
             _ => None,
         }
     }
-}
-
-/// The ReplayGain correction for `song`; album gain falls back to track gain and back.
-fn gain_db(song: &Song, loudness: Loudness) -> f32 {
-    let Some(gain) = song.gain.as_ref() else {
-        return 0.0;
-    };
-    let chosen = match loudness {
-        Loudness::Off => return 0.0,
-        Loudness::Track => gain.track_db.or(gain.album_db),
-        Loudness::Album => gain.album_db.or(gain.track_db),
-    };
-    chosen.unwrap_or(0.0)
 }
 
 #[cfg(test)]
