@@ -37,11 +37,17 @@ function sync(model, entries) {
             model.move(from, at, 1)
         }
         model.setProperty(at, "broken", entry.broken)
+        model.setProperty(at, "group", group(entry))
     })
 }
 
+// The group an entry is listed in: marked "next" or the rest.
+function group(entry) {
+    return entry.next === true ? "next" : "later"
+}
+
 function row(entry) {
-    return { key: entry.key, broken: entry.broken, title: entry.song.title,
+    return { key: entry.key, broken: entry.broken, group: group(entry), title: entry.song.title,
              artist: entry.song.artist, duration: entry.song.duration || 0 }
 }
 

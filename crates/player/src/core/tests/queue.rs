@@ -3,7 +3,7 @@
 use klang_engine::Event as EngineEvent;
 
 use super::{Run, emitted, fetched, path, song};
-use crate::core::{Edit, Effect, Input, Pause, Spot};
+use crate::core::{Edit, Effect, Input, Pause, Queue, Spot};
 use crate::mixer::{Made, Transition};
 use crate::{Event, Song, Start};
 
@@ -538,4 +538,117 @@ fn a_skip_into_nothing_over_a_loading_scene_is_forgotten_too() {
     run.step(Input::NothingMore { ask });
     run.step(Input::Choose(songs(&["c"])));
     assert!(!resumes(&run.picked("c", Transition::Gapless)));
+}
+
+/// Ids of the entries that carry the "next" mark.
+fn marked(queue: &Queue) -> Vec<&str> {
+    let entries = queue.entries().iter().filter(|entry| entry.next);
+    entries.map(|entry| entry.song.id.as_str()).collect()
+}
+
+fn ids(queue: &Queue) -> Vec<&str> {
+    queue.entries().iter().map(|e| e.song.id.as_str()).collect()
+}
+
+/// A queue of a, b, c at its first song.
+fn abc() -> Queue {
+    let mut queue = Queue::default();
+    queue.replace(songs(&["a", "b", "c"]));
+    queue.go(1);
+    queue
+}
+
+fn next(queue: &mut Queue, id: &str) {
+    queue.edit(Edit::Add {
+        songs: songs(&[id]),
+        spot: Spot::Next,
+    });
+}
+
+#[test]
+fn songs_added_next_keep_the_order_they_came_in() {
+    let mut queue = abc();
+    next(&mut queue, "x");
+    next(&mut queue, "y");
+    assert_eq!(ids(&queue), ["a", "x", "y", "b", "c"]);
+    assert_eq!(marked(&queue), ["x", "y"]);
+
+    queue.edit(Edit::Add {
+        songs: songs(&["z"]),
+        spot: Spot::End,
+    });
+    assert_eq!(marked(&queue), ["x", "y"]);
+}
+
+#[test]
+fn a_mark_goes_once_the_song_has_played() {
+    let mut queue = abc();
+    next(&mut queue, "x");
+    next(&mut queue, "y");
+    queue.go(queue.entries()[1].key);
+    assert_eq!(
+        marked(&queue),
+        ["y"],
+        "x plays now, so it is no longer waiting"
+    );
+
+    queue.go(queue.entries()[3].key);
+    assert!(marked(&queue).is_empty());
+}
+
+#[test]
+fn a_moved_song_keeps_its_mark_only_inside_the_block() {
+    let mut queue = abc();
+    next(&mut queue, "x");
+    next(&mut queue, "y");
+    let (x, y, c) = (
+        queue.entries()[1].key,
+        queue.entries()[2].key,
+        queue.entries()[4].key,
+    );
+
+    queue.edit(Edit::Move {
+        key: y,
+        before: Some(x),
+    });
+    assert_eq!(ids(&queue), ["a", "y", "x", "b", "c"]);
+    assert_eq!(marked(&queue), ["y", "x"]);
+
+    queue.edit(Edit::Move {
+        key: y,
+        before: None,
+    });
+    assert_eq!(ids(&queue), ["a", "x", "b", "c", "y"]);
+    assert_eq!(marked(&queue), ["x"]);
+
+    queue.edit(Edit::Move {
+        key: c,
+        before: Some(x),
+    });
+    assert_eq!(
+        marked(&queue),
+        [] as [&str; 0],
+        "c in front splits the block off"
+    );
+}
+
+#[test]
+fn a_put_on_list_carries_no_marks() {
+    let mut queue = abc();
+    next(&mut queue, "x");
+    queue.replace(songs(&["p", "q"]));
+    assert!(marked(&queue).is_empty());
+}
+
+#[test]
+fn marks_are_kept_over_a_restart() {
+    let mut queue = abc();
+    next(&mut queue, "x");
+    next(&mut queue, "y");
+    let kept = queue.kept(0.0);
+    assert_eq!(kept.next, [1, 2]);
+
+    let mut back = Queue::default();
+    back.restore(kept);
+    assert_eq!(marked(&back), ["x", "y"]);
 }
