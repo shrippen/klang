@@ -20,7 +20,7 @@ A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
 | `takeUp(id)`, `forget(id)` | A queue of `begun` plays on from its place, also out of a pause, and the one playing goes to `begun` in turn; or it is dropped. |
 | `jump(key)`, `skip()`, `back()` | That entry of the queue, the next song, the one before (more than 3 s into a song, or with none before: its start). A new song also ends a pause; going to the start does not. |
 | `queueAdd(idsJson, spot)`, `queueMove(key, before)`, `queueRemove(key)`, `queueClear()` | Change the queue while the song plays on. `spot`: `"next"` or `"end"`; `before`: the key it goes in front of, below 0 the end. The song playing cannot be removed; clearing takes out what is still to come. |
-| `pause()`, `resume()`, `stop()`, `seek(s)` | As named. `ModePage` already has pause/play and volume, `NowTab` the everyday controls and the queue. |
+| `pause()`, `resume()`, `stop()`, `seek(s)` | As named. `ModePage` already has pause/play and volume, `NowTab` the everyday controls and the queue. `PlayerPage` has keys while it is on top: Space play/pause (not in a text field), Ctrl+Right/Left next/back, Ctrl+Up/Down volume by 5 %, Ctrl+1 to 4 the tabs. |
 | `setSetting(key, value)` | One setting (`output.volume`, `mix.mode`, …), saved and handed to the player, which applies at once what changed: volume, sound, loudness, mix, haptics prefs (a new layout, servers, device and cache on the next start). `value` is JSON text: `JSON.stringify(0.8)`, `JSON.stringify("smart")`. |
 
 An id the app has not seen yet is looked up in the library first (blocking). Ids the

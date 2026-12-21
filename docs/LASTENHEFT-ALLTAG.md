@@ -94,7 +94,7 @@ klang am 11.12.2026.
 - Eigene Visualizer im Cover
 - Wellenform gegen andere Anzeigen tauschen
 - Kleines Fenster
-- Tastenkürzel im Fenster
+- Tastenkürzel im Fenster (vorhanden)
 
 ## Kann
 

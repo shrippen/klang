@@ -140,7 +140,7 @@ QtObject {
     function pause() { record("pause", []) }
     function resume() { record("resume", []) }
     function stop() { record("stop", []) }
-    function setSetting(key, value) {}
+    function setSetting(key, value) { record("setSetting", [key, value]) }
     function connectHaptik() {}
     function bridgePath(from, to, steps) { return "[]" }
 }

@@ -363,12 +363,14 @@ Item {
     }
 
     component Control: KanteToolButton {
+        /** The window's key for it, named in the tooltip. */
+        property string key
         display: QQC2.AbstractButton.IconOnly
         icon.width: Kirigami.Units.iconSizes.medium
         icon.height: Kirigami.Units.iconSizes.medium
         implicitWidth: KanteStyle.heightLarge
         implicitHeight: KanteStyle.heightLarge
-        QQC2.ToolTip.text: text
+        QQC2.ToolTip.text: key ? text + " (" + key + ")" : text
         QQC2.ToolTip.visible: hovered
     }
 
@@ -380,18 +382,21 @@ Item {
             objectName: "back"
             icon.name: "media-skip-backward"
             text: page.t("Zurück", "Back")
+            key: page.t("Strg+Links", "Ctrl+Left")
             onClicked: page.app.back()
         }
         Control {
             objectName: "play"
             icon.name: page.running ? "media-playback-pause" : "media-playback-start"
             text: page.running ? page.t("Pause", "Pause") : page.t("Abspielen", "Play")
+            key: page.t("Leertaste", "Space")
             onClicked: page.toggle()
         }
         Control {
             objectName: "skip"
             icon.name: "media-skip-forward"
             text: page.t("Nächster Song", "Next song")
+            key: page.t("Strg+Rechts", "Ctrl+Right")
             onClicked: page.app.skip()
         }
     }

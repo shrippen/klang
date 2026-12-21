@@ -298,6 +298,90 @@ Item {
             tryVerify(function () { return find(t.page, "words").activeFocus })
         }
 
+        function playing(paused) {
+            return { status: JSON.stringify({ song: { id: "s", title: "T", artist: "A" }, paused: paused }),
+                     settings: JSON.stringify({ output: { volume: 0.5 } }) }
+        }
+
+        function test_space_toggles_and_the_search_field_keeps_it() {
+            var t = open(playing(false))
+            t.page.forceActiveFocus()
+            keyClick(Qt.Key_Space)
+            compare(last(t.app), "pause ")
+            t.app.status = playing(true).status
+            keyClick(Qt.Key_Space)
+            compare(last(t.app), "resume ")
+
+            t.page.tab = searchTab
+            var field = find(t.page, "words")
+            tryVerify(function () { return field.activeFocus })
+            var before = t.app.calls.length
+            keyClick(Qt.Key_Space)
+            compare(field.text, " ")
+            compare(t.app.calls.length, before)
+
+            // A focused button takes Space for itself.
+            t.page.tab = 0
+            var skip = find(t.page, "skip")
+            skip.forceActiveFocus()
+            keyClick(Qt.Key_Space)
+            compare(last(t.app), "skip ")
+        }
+
+        // Held down, a key acts once; only the volume keeps stepping.
+        function test_held_keys_act_once() {
+            var t = open(playing(false))
+            var names = ["Space", "Ctrl+Right", "Ctrl+Left", "Ctrl+Up", "Ctrl+Down", "Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4"]
+            names.forEach(function (name) {
+                var key = findChild(t.page, "key " + name)
+                verify(key, name)
+                compare(key.autoRepeat, name === "Ctrl+Up" || name === "Ctrl+Down", name)
+            })
+        }
+
+        function test_ctrl_keys_skip_back_and_set_the_volume() {
+            var t = open(playing(false))
+            t.page.forceActiveFocus()
+            keyClick(Qt.Key_Right, Qt.ControlModifier)
+            compare(last(t.app), "skip ")
+            keyClick(Qt.Key_Left, Qt.ControlModifier)
+            compare(last(t.app), "back ")
+            keyClick(Qt.Key_Up, Qt.ControlModifier)
+            compare(last(t.app), "setSetting output.volume,0.55")
+            keyClick(Qt.Key_Down, Qt.ControlModifier)
+            compare(last(t.app), "setSetting output.volume,0.45")
+            t.app.settings = JSON.stringify({ output: { volume: 1 } })
+            keyClick(Qt.Key_Up, Qt.ControlModifier)
+            compare(last(t.app), "setSetting output.volume,1")
+            t.app.settings = JSON.stringify({ output: { volume: 0.02 } })
+            keyClick(Qt.Key_Down, Qt.ControlModifier)
+            compare(last(t.app), "setSetting output.volume,0")
+        }
+
+        function test_ctrl_digits_open_the_tabs() {
+            var t = open()
+            t.page.forceActiveFocus()
+            keyClick(Qt.Key_3, Qt.ControlModifier)
+            compare(t.page.tab, albumsTab)
+            keyClick(Qt.Key_4, Qt.ControlModifier)
+            compare(t.page.tab, modesTab)
+            keyClick(Qt.Key_2, Qt.ControlModifier)
+            compare(t.page.tab, searchTab)
+            keyClick(Qt.Key_1, Qt.ControlModifier)
+            compare(t.page.tab, 0)
+        }
+
+        function test_ctrl_one_leaves_the_side_card_when_wide() {
+            var t = open()
+            t.page.width = 900
+            tryVerify(function () { return t.page.wide })
+            t.page.forceActiveFocus()
+            keyClick(Qt.Key_3, Qt.ControlModifier)
+            compare(t.page.tab, albumsTab)
+            keyClick(Qt.Key_1, Qt.ControlModifier)
+            compare(t.page.tab, albumsTab)
+        }
+
         // An album open in the player must not take the key from the page above it.
         function test_back_belongs_to_the_page_on_top() {
             var window = createTemporaryObject(windowMaker, root)

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Templates as T
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import Kante
@@ -59,6 +60,44 @@ Kirigami.Page {
             field.selectAll()
         }
     }
+
+    // The window's keys. Space stays a space in a text field (the field takes it first) and
+    // presses a focused button.
+    readonly property real volumeStep: 0.05
+    readonly property real volumeDefault: 0.8
+    component Key: Shortcut {
+        objectName: "key " + sequence
+        enabled: page.isCurrentPage
+        // Held down, it acts once: Space would pause and play on and on.
+        autoRepeat: false
+    }
+    function louder(change) {
+        var now = settings.output ? settings.output.volume : volumeDefault
+        app.setSetting("output.volume", JSON.stringify(Math.max(0, Math.min(1, now + change))))
+    }
+    // Beside the player "Jetzt" is always there: its key leaves the side card alone.
+    function goTo(index) {
+        if (!wide) {
+            tab = index
+            return
+        }
+        if (index !== PlayerPage.Tab.Now) {
+            openSide(index)
+        }
+    }
+    Key {
+        sequence: "Space"
+        enabled: page.isCurrentPage && !(page.Window.activeFocusItem instanceof T.AbstractButton)
+        onActivated: now.toggle()
+    }
+    Key { sequence: "Ctrl+Right"; onActivated: app.skip() }
+    Key { sequence: "Ctrl+Left"; onActivated: app.back() }
+    Key { sequence: "Ctrl+Up"; autoRepeat: true; onActivated: page.louder(page.volumeStep) }
+    Key { sequence: "Ctrl+Down"; autoRepeat: true; onActivated: page.louder(-page.volumeStep) }
+    Key { sequence: "Ctrl+1"; onActivated: page.goTo(PlayerPage.Tab.Now) }
+    Key { sequence: "Ctrl+2"; onActivated: page.goTo(PlayerPage.Tab.Search) }
+    Key { sequence: "Ctrl+3"; onActivated: page.goTo(PlayerPage.Tab.Albums) }
+    Key { sequence: "Ctrl+4"; onActivated: page.goTo(PlayerPage.Tab.Modes) }
 
     // The search tab, opened: it is built by that.
     function searching() {
