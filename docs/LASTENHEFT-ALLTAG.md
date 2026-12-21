@@ -61,7 +61,7 @@ klang am 11.12.2026.
 - Laufenden Song in einen Modus mitnehmen (teilweise vorhanden)
 - Zurück zur wartenden Warteschlange
 - Weiterlaufen ohne Fenster
-- Mitwirkende, alles verlinkt (vorhanden)
+- Mitwirkende, alles verlinkt (teilweise vorhanden)
 - Milkdrop im Cover
 
 ## Soll

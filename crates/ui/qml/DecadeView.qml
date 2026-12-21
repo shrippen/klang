@@ -16,11 +16,21 @@ ColumnLayout {
     signal albumPicked(string id)
 
     property var albums: []
+    // The server has no more.
+    property bool whole: false
     readonly property int pageSize: 100
     readonly property int span: Rows.DECADE - 1
     spacing: KanteStyle.unit(12)
 
     readonly property real margin: KanteStyle.unit(20)
+
+    // One page after the other, from where the list ends.
+    function ask() { load.request = app.loadAlbums("years:" + from + ":" + (from + span), pageSize, albums.length) }
+    function more() {
+        if (!whole && load.phase === "ok") {
+            ask()
+        }
+    }
 
     BackButton {
         Layout.leftMargin: view.margin
@@ -44,6 +54,7 @@ ColumnLayout {
             albums: view.albums
             captionOf: function (album) { return album.year ? String(album.year) : album.artist }
             onPicked: function (id) { view.albumPicked(id) }
+            onEndNear: view.more()
         }
         LoadState {
             id: load
@@ -51,10 +62,16 @@ ColumnLayout {
             emptyTitle: Lang.t("Keine Alben", "No albums")
             onFinished: function (kind, outcome) {
                 if (outcome === "ok") {
-                    view.albums = JSON.parse(view.app.albums)
+                    var page = JSON.parse(view.app.albums)
+                    view.whole = page.length < view.pageSize
+                    view.albums = view.albums.concat(page)
+                    return
+                }
+                if (outcome === "empty") {
+                    view.whole = true
                 }
             }
         }
     }
-    Component.onCompleted: load.request = app.loadAlbums("years:" + from + ":" + (from + span), pageSize, 0)
+    Component.onCompleted: ask()
 }

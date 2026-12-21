@@ -115,6 +115,36 @@ Item {
             compare(pages.depth, 3)
         }
 
+        // More albums than a page: the list asks for the next page near its end, and stops
+        // when a page comes short.
+        function test_the_decade_pages_on() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var view = createTemporaryObject(Qt.createComponent(Qt.resolvedUrl("../DecadeView.qml")), root,
+                { app: app, from: 1990, width: 600, height: 700 })
+            verify(view)
+            var page = function (first, count) {
+                var albums = []
+                for (var i = 0; i < count; i++) {
+                    albums.push({ id: "al-" + (first + i), name: "A" + (first + i), artist: "X", year: 1995, cover: null, songs: [] })
+                }
+                return JSON.stringify(albums)
+            }
+            app.albums = page(0, view.pageSize)
+            app.end("albums", "ok")
+            wait(50)
+            findChild(view, "albums").endNear()
+            var call = app.calls[app.calls.length - 1]
+            compare(call.args, ["years:1990:1999", view.pageSize, view.pageSize])
+
+            app.albums = page(view.pageSize, 3)
+            app.end("albums", "ok")
+            wait(50)
+            compare(view.albums.length, view.pageSize + 3)
+            var asked = app.calls.length
+            findChild(view, "albums").endNear()
+            compare(app.calls.length, asked, "asked past the end")
+        }
+
         function player(width, song) {
             var app = createTemporaryObject(fakeMaker, root, { status: JSON.stringify({ song: song }) })
             var page = createTemporaryObject(playerMaker, root, { app: app, window: fakeWindow, width: width, height: root.height })
