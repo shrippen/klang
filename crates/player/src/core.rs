@@ -150,7 +150,7 @@ pub(crate) enum Effect {
     Ask {
         ask: u64,
         queued: Option<Song>,
-        current: Option<(Song, PathBuf)>,
+        current: Option<Song>,
         history: Vec<Song>,
     },
     Emit(Event),
@@ -190,7 +190,6 @@ enum Want {
 struct Lead {
     id: String,
     song: Song,
-    path: PathBuf,
     /// Its entry in the queue.
     key: Option<u32>,
     /// Where it is now (not the furthest second heard).
@@ -517,7 +516,6 @@ impl Core {
         self.lead = Some(Lead {
             id,
             song,
-            path,
             key: self.queue.playing(),
             position_s,
             sounding: false,
@@ -555,10 +553,7 @@ impl Core {
     fn ask(&mut self) {
         self.asks += 1;
         self.pick = Pick::Asking(self.asks);
-        let current = self
-            .lead
-            .as_ref()
-            .map(|lead| (lead.song.clone(), lead.path.clone()));
+        let current = self.lead.as_ref().map(|lead| lead.song.clone());
         let queued = self.queue.next();
         self.follows = queued.map(|entry| entry.key);
         self.effects.push(Effect::Ask {

@@ -325,7 +325,7 @@ impl Runner {
         &self,
         ask: u64,
         queued: Option<Song>,
-        current: Option<(Song, PathBuf)>,
+        current: Option<Song>,
         history: Vec<Song>,
     ) {
         let job = NextJob {

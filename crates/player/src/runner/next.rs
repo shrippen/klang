@@ -1,6 +1,5 @@
 //! The job that picks the next song and plans how it follows, off the player's thread.
 
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -22,7 +21,7 @@ pub(super) struct NextJob {
     pub(super) mixer: Arc<Mixer>,
     pub(super) chooser: Arc<Mutex<Box<dyn Chooser>>>,
     pub(super) history: Vec<Song>,
-    pub(super) current: Option<(Song, PathBuf)>,
+    pub(super) current: Option<Song>,
     pub(super) mix: crate::settings::Mix,
     pub(super) facts: Sender<Input>,
     /// The latest ask: an older one does not plan, which may take a minute.
@@ -44,7 +43,7 @@ impl NextJob {
         let current_path = self
             .current
             .as_ref()
-            .and_then(|(current, _)| self.library.wait_whole(current));
+            .and_then(|current| self.library.wait_whole(current));
         let path = match self.library.fetch(&song) {
             Ok(path) => path,
             Err(why) => {
@@ -57,7 +56,7 @@ impl NextJob {
             }
         };
 
-        let current = self.current.as_ref().map(|(current, _)| current);
+        let current = self.current.as_ref();
         if current.is_some_and(|current| album_goes_on(current, &song)) {
             let _ = self.facts.send(Input::Picked {
                 ask,
@@ -82,7 +81,7 @@ impl NextJob {
             made: quick,
         });
 
-        let (Some((current, _)), Some(current_path)) = (self.current, current_path) else {
+        let (Some(current), Some(current_path)) = (self.current, current_path) else {
             return;
         };
         let (mixer, mix, facts, latest) = (self.mixer, self.mix, self.facts, self.latest);
@@ -113,7 +112,7 @@ impl NextJob {
             return Some(song.clone());
         }
         let mut chooser = self.chooser.lock().ok()?;
-        let current = self.current.as_ref().map(|(song, _)| song);
+        let current = self.current.as_ref();
         let context = Context {
             library: &self.library,
             current,

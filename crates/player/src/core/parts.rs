@@ -1,5 +1,7 @@
-//! A mode's own scene: several songs at once, each at its level, looping or once, flat or
-//! at a place, through its own strip. Voices are parts that loop, flat.
+//! The engine's sources of songs: the one source a song gets (`Core::source`, also for the
+//! song playing and what follows), and a mode's own scene: several songs at once, each at
+//! its level, looping or once, flat or at a place, through its own strip. Voices are parts
+//! that loop, flat.
 
 use klang_engine::{Ending, Source, Track};
 use klang_navidrome::Song;
