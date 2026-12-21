@@ -409,7 +409,6 @@ mod tests {
         let (mut core, dir) = core("hangs");
         let mut settings = core.settings.get();
         settings.navidrome.url = format!("http://{}", hangs.local_addr().unwrap());
-        settings.output.device = Some("alsa:null".to_string());
         core.settings.set(settings);
         core.open(klang_player::Muse::Skip).unwrap();
         core.run_waiting();
