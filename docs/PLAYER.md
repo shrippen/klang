@@ -212,7 +212,8 @@ included) gives up its decoder and only keeps its time, and takes one again when
 A few decode threads (`decoders.rs`) feed all decks; a loop's rounds join without a seam.
 A track may be a file still being written (`Track::growing`): it starts once the first
 bytes are there, waits (silent) when decoding catches up with the download, and seeks only
-once the file is complete.
+once the file is complete: a start point above 0 (also a smart mix's entry) waits for all of
+it.
 
 ## Coming (rework, `ARCHITECTURE.md`)
 

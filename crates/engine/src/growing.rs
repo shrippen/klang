@@ -32,6 +32,8 @@ pub enum State {
 #[derive(Debug, Default)]
 struct Inner {
     written: AtomicU64,
+    /// What was written when opening last failed: the next try waits for more.
+    missed: AtomicU64,
     state: AtomicU8,
     why: Mutex<Option<String>>,
 }
@@ -88,6 +90,11 @@ impl Growing {
         }
     }
 
+    /// Opening failed with what is written now: wait for more.
+    pub(crate) fn missed_open(&self) {
+        self.0.missed.store(self.written(), Ordering::Release);
+    }
+
     fn why(&self) -> String {
         let slot = self.0.why.lock().ok().and_then(|slot| slot.clone());
         slot.unwrap_or_else(|| "the download failed".into())
@@ -99,6 +106,10 @@ impl Growing {
             State::Failed => Gate::Failed(self.why()),
             State::Done => Gate::Go,
             State::Growing if start_s > 0.0 || self.written() < OPEN_BYTES => Gate::Wait,
+            // Every probe reads all that is written: none again before more came.
+            State::Growing if self.written() <= self.0.missed.load(Ordering::Acquire) => {
+                Gate::Wait
+            }
             State::Growing => Gate::Go,
         }
     }
@@ -169,5 +180,27 @@ impl MediaSource for Tracked {
             return None;
         }
         self.file.metadata().ok().map(|meta| meta.len())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn opens(growing: &Growing) -> bool {
+        matches!(growing.before_open(0.0), Gate::Go)
+    }
+
+    /// A header longer than what is there is probed again only once more came.
+    #[test]
+    fn a_missed_open_waits_for_more_bytes() {
+        let growing = Growing::new();
+        growing.grew(OPEN_BYTES);
+        assert!(opens(&growing));
+
+        growing.missed_open();
+        assert!(!opens(&growing), "probed again without new bytes");
+        growing.grew(OPEN_BYTES + 1);
+        assert!(opens(&growing));
     }
 }

@@ -108,7 +108,12 @@ impl Decoder {
         match Decoder::open(path, rate_out, start_s, growing.cloned()) {
             Ok(decoder) => Ok(Some(decoder)),
             // The header (cover art, tags) may reach past what is written: try again later.
-            Err(_) if !was_done => Ok(None),
+            Err(_) if !was_done => {
+                if let Some(growing) = growing {
+                    growing.missed_open();
+                }
+                Ok(None)
+            }
             Err(why) => Err(why),
         }
     }
