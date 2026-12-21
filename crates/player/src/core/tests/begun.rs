@@ -551,3 +551,91 @@ fn the_undo_names_what_comes_back() {
     let undo = run.core.undoable(run.now).expect("undoable");
     assert!(matches!(undo.what(), What::Album(_)));
 }
+
+#[test]
+fn a_song_undone_after_it_was_cut_is_not_counted_again() {
+    let mut run = Run::new();
+    run.put_on(&songs(&["a"]), 0, 160.0);
+    run.step(Input::PutOn {
+        songs: songs(&["x"]),
+        at: 0,
+    });
+    let cut = run.local("x");
+    let mut count = played(&cut);
+    count += played(&run.step(Input::Undo));
+    let a = run.id_of("a");
+    run.step(Input::Position {
+        id: a,
+        seconds: 162.0,
+    });
+    count += played(&run.step(Input::Stop));
+    assert_eq!(count, 1, "a counted once, at the cut");
+}
+
+#[test]
+fn a_song_undone_before_the_other_came_counts_once() {
+    let mut run = Run::new();
+    run.put_on(&songs(&["a"]), 0, 160.0);
+    run.step(Input::PutOn {
+        songs: songs(&["x"]),
+        at: 0,
+    });
+    let mut count = played(&run.step(Input::Undo));
+    let a = run.id_of("a");
+    run.step(Input::Position {
+        id: a,
+        seconds: 162.0,
+    });
+    count += played(&run.step(Input::Stop));
+    assert_eq!(count, 1, "a counted once");
+}
+
+#[test]
+fn a_song_heard_on_past_its_count_and_undone_counts_once() {
+    let mut run = Run::new();
+    run.put_on(&songs(&["a"]), 0, 60.0);
+    run.step(Input::PutOn {
+        songs: songs(&["x"]),
+        at: 0,
+    });
+    let a = run.id_of("a");
+    run.step(Input::Position {
+        id: a,
+        seconds: 160.0,
+    });
+    let mut count = played(&run.step(Input::Undo));
+    assert_eq!(plays(&run), ("a".into(), 160.0));
+    let a = run.id_of("a");
+    run.step(Input::Position {
+        id: a,
+        seconds: 165.0,
+    });
+    count += played(&run.step(Input::Stop));
+    assert_eq!(count, 1, "a counted once");
+}
+
+#[test]
+fn a_song_heard_on_past_its_count_and_taken_up_counts_once() {
+    let mut run = Run::new();
+    run.put_on(&songs(&["a"]), 0, 60.0);
+    run.step(Input::PutOn {
+        songs: songs(&["x"]),
+        at: 0,
+    });
+    let a = run.id_of("a");
+    run.step(Input::Position {
+        id: a,
+        seconds: 160.0,
+    });
+    let again = run.core.begun()[0].id;
+    let mut count = played(&run.step(Input::TakeUp(again)));
+    // It goes on where it sounded, not back where x was put on.
+    assert_eq!(plays(&run), ("a".into(), 160.0));
+    let a = run.id_of("a");
+    run.step(Input::Position {
+        id: a,
+        seconds: 165.0,
+    });
+    count += played(&run.step(Input::Stop));
+    assert_eq!(count, 1, "a counted once");
+}

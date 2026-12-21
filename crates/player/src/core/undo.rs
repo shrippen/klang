@@ -20,7 +20,9 @@ const WITHIN: Duration = Duration::from_secs(30);
 /// A queue a put on replaced.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Undo {
-    kept: Kept,
+    pub(super) kept: Kept,
+    /// The source its song sounds under, until that is cut off (as `Begun`'s).
+    pub(super) source: Option<String>,
 }
 
 impl Undo {
@@ -32,9 +34,14 @@ impl Undo {
 
 impl Core {
     /// A put on replaced `replaced` at `now`: only what the person played can come back.
-    pub(super) fn replaced_by_put_on(&mut self, replaced: Kept, now: Instant) {
+    pub(super) fn replaced_by_put_on(
+        &mut self,
+        replaced: Kept,
+        source: Option<String>,
+        now: Instant,
+    ) {
         let kept = replaced.begun(0.0).then_some(replaced);
-        self.aside.undo = kept.map(|kept| (Arc::new(Undo { kept }), now));
+        self.aside.undo = kept.map(|kept| (Arc::new(Undo { kept, source }), now));
     }
 
     /// What an undo would bring back at `now`.
@@ -52,7 +59,8 @@ impl Core {
         self.aside.undo = None;
         // It may lie under Weiterhören too: it plays now.
         self.aside.drop_same(&undo.kept);
-        self.bring_back(undo.kept.clone());
+        let kept = self.again(undo.kept.clone(), undo.source.as_ref());
+        self.bring_back(kept);
         if let Some(key) = self.queue.playing() {
             self.call(key, Start::Cut, Pause::End);
         }

@@ -103,6 +103,11 @@ impl Aside {
         if let Some(index) = self.list.iter().position(of) {
             Arc::make_mut(&mut self.list)[index].kept.counted = true;
         }
+        // The queue an undo would bring back holds the same song.
+        let undo = self.undo.as_mut().map(|(undo, _)| undo);
+        if let Some(undo) = undo.filter(|undo| undo.source.as_deref() == Some(source)) {
+            Arc::make_mut(undo).kept.counted = true;
+        }
     }
 
     /// Only once a command is done: putting the same songs on again lays aside and drops.
@@ -158,8 +163,9 @@ impl Core {
             return;
         }
         let replaced = self.kept();
+        let source = self.own_lead().map(|lead| lead.id.clone());
         self.play_list(songs, at, Start::Cut, Pause::End);
-        self.replaced_by_put_on(replaced, now);
+        self.replaced_by_put_on(replaced, source, now);
         self.queue_mut().own();
         let kept = self.kept();
         self.aside.drop_same(&kept);
@@ -190,18 +196,25 @@ impl Core {
         };
         self.aside.undo = None;
         self.lay_aside(LOOKED_INTO_S);
-        // Its song may sound still, the one to follow it not being there yet.
-        let lead = self.lead.as_ref();
-        let sounding = lead.filter(|lead| begun.source.as_ref() == Some(&lead.id));
-        let counts = sounding.is_some_and(|lead| self.counts(&lead.id, &lead.song));
-        let counted = begun.kept.counted || counts;
-
-        self.bring_back(Kept {
-            counted,
-            ..begun.kept
-        });
+        let kept = self.again(begun.kept, begun.source.as_ref());
+        self.bring_back(kept);
         if let Some(key) = self.queue.playing() {
             self.call(key, Start::Cut, Pause::End);
+        }
+    }
+
+    /// `kept` as it comes back. Its song may sound still under `source`, the one to follow
+    /// it not being there yet: then it goes on from where it sounds (not back to where it
+    /// was replaced) and counts as played if it reached that meanwhile.
+    pub(super) fn again(&self, kept: Kept, source: Option<&String>) -> Kept {
+        let lead = self.lead.as_ref();
+        let Some(lead) = lead.filter(|lead| source == Some(&lead.id)) else {
+            return kept;
+        };
+        Kept {
+            counted: kept.counted || self.counts(&lead.id, &lead.song),
+            position_s: lead.position_s,
+            ..kept
         }
     }
 
