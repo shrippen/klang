@@ -86,10 +86,9 @@ function levelling(settings, loud) {
     return known(gain) ? name + " " + db(gain) : name
 }
 
-// What the player does to the sound now, in the order of its chain.
-function klangText(settings, status, loud) {
-    var dsp = settings.dsp || {}
-    var parts = [levelling(settings, loud)]
+// The chain's shaping of the tone: preamp, equalizer, compressor, width.
+function toneParts(dsp) {
+    var parts = []
     if (dsp.preamp_db) {
         parts.push(Lang.t("Vorverstärkung ", "Preamp ") + db(dsp.preamp_db))
     }
@@ -102,6 +101,12 @@ function klangText(settings, status, loud) {
     if (known(dsp.width) && dsp.width !== 1) {
         parts.push(Lang.t("Breite ", "Width ") + Math.round(dsp.width * PERCENT) + " %")
     }
+    return parts
+}
+
+// The chain's placing of the sound: crossfeed, headphones, upmix, limiter.
+function roomParts(dsp, status) {
+    var parts = []
     if (dsp.crossfeed && dsp.crossfeed !== "off") {
         parts.push(Lang.t("Crossfeed ", "Crossfeed ") + dsp.crossfeed)
     }
@@ -115,6 +120,13 @@ function klangText(settings, status, loud) {
     if (dsp.limiter && dsp.limiter.enabled) {
         parts.push(Lang.t("Limiter", "Limiter"))
     }
+    return parts
+}
+
+// What the player does to the sound now, in the order of its chain.
+function klangText(settings, status, loud) {
+    var dsp = settings.dsp || {}
+    var parts = [levelling(settings, loud)].concat(toneParts(dsp), roomParts(dsp, status))
     var volume = settings.output ? settings.output.volume : null
     if (known(volume)) {
         parts.push(Lang.t("Lautstärke ", "Volume ") + Math.round(volume * PERCENT) + " %")
