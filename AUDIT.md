@@ -119,6 +119,8 @@ Aufwand: mittel. Es entsteht ein neuer Baustein, der auch in `ARCHITECTURE.md` g
 Beleg: Fehler `crates/navidrome/src/http.rs:117-123` und `crates/audiomuse/src/http.rs:55-61`; Adresse `crates/navidrome/src/client.rs:66-69` und `crates/audiomuse/src/client.rs:60-63`; Umleitung nur in `crates/navidrome/src/http.rs:49-50`, `106-114`, `131-144`; AudioMuse mit Inhalt `crates/audiomuse/src/http.rs:43-51`, `81-95` und `crates/audiomuse/src/client.rs:98-104`
 
 ### 10. Songtitel ohne Überlappung zu setzen ist zweimal gebaut, mitten in sehr langen Zeichenblöcken
+Behoben: #130
+
 Klangkarte und Sternbild kürzen Titel, probieren Plätze um den Punkt herum und prüfen auf Überschneidung, mit fast gleichem Code. Bonsai hat eine einfachere dritte Fassung. Der Code steckt in Zeichenblöcken von 147 (Klangkarte), 111 (Sternbild) und 91 Zeilen (Bonsai); auch Fahrzeit hat einen mit 84. Die Grenze liegt bei 80 Zeilen je Funktion. Die Strukturprüfung meldet trotzdem null Verstöße, diese Blöcke misst sie also offenbar nicht.
 
 **Was es teurer macht:** Eine Verbesserung an der Beschriftung muss zwei- bis dreimal gemacht werden. Wer an der Karte etwas zeichnen will, muss den ganzen Block lesen.

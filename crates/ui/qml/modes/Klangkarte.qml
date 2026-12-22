@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import ".."
+import "labels.js" as Labels
 
 // Klangkarte: the collection as a landscape, 24 x 24 m. Calm below, wild above, sad to the
 // left, bright to the right. The person walks; nothing is searched.
@@ -49,6 +50,19 @@ ModePage {
     // Pointer distance in px within which a dot answers the hover.
     readonly property real hoverReach: Kirigami.Units.gridUnit
     readonly property real arriveM: 0.05
+    // Where a title is tried: above, below, beside, then up to six rows further up or down.
+    // From `tiedFrom` on it is away from its dot and tied to it.
+    readonly property var titleSpots: {
+        var spots = [[0, -1], [0, 1], [1, 0], [-1, 0]]
+        for (var row = 1; row <= 6; row++) {
+            spots.push([0, -1 - row], [0, 1 + row])
+        }
+        return spots
+    }
+    readonly property int tiedFrom: 4
+    // A title's room around its text, and its distance to the dot, in px.
+    readonly property int titlePad: 6
+    readonly property int titleGap: 9
     readonly property string hearingHint: t(
         "Mit Kopfhörern hörst du auch hinten und oben: Einstellungen, „Hören über“.",
         "On headphones you also hear behind and above: settings, “Listen on”.")
@@ -222,19 +236,9 @@ ModePage {
             onWidthChanged: requestPaint()
             onHeightChanged: requestPaint()
 
-            onPaint: {
-                var g = getContext("2d")
-                g.reset()
-                var ink = KanteStyle.textColor
-                var accent = Kirigami.Theme.highlightColor
-                var gridColor = Qt.alpha(ink, 0.12)
-                var dim = Qt.alpha(ink, 0.45)
-                var s = field.zoom
-                var font = Kirigami.Theme.defaultFont.pixelSize > 0
-                    ? Kirigami.Theme.defaultFont.pixelSize : Kirigami.Units.gridUnit * 0.6
-
-                // Grid every 2 m.
-                g.strokeStyle = gridColor
+            // Grid every 2 m.
+            function drawGrid(g) {
+                g.strokeStyle = Qt.alpha(KanteStyle.textColor, 0.12)
                 g.lineWidth = 1
                 g.beginPath()
                 for (var v = -page.halfM; v <= page.halfM; v += 2) {
@@ -244,8 +248,10 @@ ModePage {
                     g.lineTo(field.px(page.halfM), field.py(v))
                 }
                 g.stroke()
+            }
 
-                // Axis words at the ends.
+            // Axis words at the ends.
+            function drawAxes(g, dim, font) {
                 g.fillStyle = dim
                 g.font = font + "px sans-serif"
                 g.textAlign = "center"
@@ -261,22 +267,28 @@ ModePage {
                 g.rotate(Math.PI / 2)
                 g.fillText(page.t("Stimmung · hell →", "Mood · bright →"), 0, 0)
                 g.restore()
+            }
 
-                // What is in earshot: out to the farthest sounding song.
+            // What is in earshot: out to the farthest sounding song.
+            function drawReach(g, accent) {
                 var reach = 1
-                var on = {}
                 for (var n = 0; n < page.near.length; n++) {
-                    on[page.near[n].song.id] = true
                     reach = Math.max(reach, page.near[n].d)
                 }
                 g.fillStyle = Qt.alpha(accent, 0.08)
                 g.strokeStyle = Qt.alpha(accent, 0.5)
                 g.beginPath()
-                g.arc(field.px(page.meX), field.py(page.meY), reach * s, 0, Math.PI * 2)
+                g.arc(field.px(page.meX), field.py(page.meY), reach * field.zoom, 0, Math.PI * 2)
                 g.fill()
                 g.stroke()
+            }
 
-                // Songs: all as dots, the sounding ones larger and named.
+            // Songs: all as dots, the sounding ones larger.
+            function drawSongs(g, ink, dim) {
+                var on = {}
+                for (var n = 0; n < page.near.length; n++) {
+                    on[page.near[n].song.id] = true
+                }
                 g.textAlign = "center"
                 for (var i = 0; i < page.songs.length; i++) {
                     var song = page.songs[i]
@@ -287,15 +299,17 @@ ModePage {
                     g.arc(field.px(song.x), field.py(song.y), lit ? 4 + level * 6 : 2.5, 0, Math.PI * 2)
                     g.fill()
                 }
+            }
 
-                // Titles of the sounding songs, nearest first. Each takes the first spot
-                // that touches no other title, sounding dot or the listener: above, below, beside,
-                // then further up or down. A title that moved away is tied to its dot.
-                //
-                //      Title B
-                //   ·──┘          ● dot of B, its title pushed up off Title A
-                //     Title A
-                //     ● dot of A
+            // Titles of the sounding songs, nearest first. Each takes the first spot that
+            // touches no other title, sounding dot or the listener. A title that moved away is
+            // tied to its dot.
+            //
+            //      Title B
+            //   ·──┘          ● dot of B, its title pushed up off Title A
+            //     Title A
+            //     ● dot of A
+            function drawTitles(g, font, ink, dim) {
                 var lx = field.px(page.meX)
                 var ly = field.py(page.meY)
                 var taken = [{ x: lx - 10, y: ly - 14, w: 20, h: 24 }]
@@ -303,52 +317,33 @@ ModePage {
                 for (var d = 0; d < page.near.length; d++) {
                     taken.push({ x: field.px(page.near[d].song.x) - 8, y: field.py(page.near[d].song.y) - 8, w: 16, h: 16 })
                 }
-                var boxH = font + 6
-                var gap = 9
+                // Inside the map, so the axis words stay clear.
+                var rule = {
+                    spots: page.titleSpots, h: font + page.titlePad, gapX: page.titleGap, gapY: page.titleGap,
+                    left: field.px(-page.halfM), right: field.px(page.halfM),
+                    top: field.py(page.halfM), bottom: field.py(-page.halfM), full: Labels.Full.Last
+                }
                 g.textBaseline = "middle"
                 for (var k = 0; k < page.near.length; k++) {
                     var named = page.near[k].song
-                    var dx = field.px(named.x)
-                    var dy = field.py(named.y)
-                    var text = named.title
-                    while (text.length > 1 && g.measureText(text).width > field.titleMax) {
-                        text = text.slice(0, -2) + "…"
+                    var dot = { x: field.px(named.x), y: field.py(named.y) }
+                    var text = Labels.shorten(g, named.title, field.titleMax)
+                    var box = Labels.place(dot, g.measureText(text).width + page.titlePad, rule, taken)
+                    if (box.spot >= page.tiedFrom) {
+                        g.strokeStyle = dim
+                        g.beginPath()
+                        g.moveTo(dot.x, dot.y)
+                        g.lineTo(box.cx, box.cy + (box.cy < dot.y ? box.h / 2 : -box.h / 2))
+                        g.stroke()
                     }
-                    var boxW = g.measureText(text).width + 6
-                    var spots = [[0, -1], [0, 1], [1, 0], [-1, 0]]
-                    for (var step = 1; step <= 6; step++) {
-                        spots.push([0, -1 - step], [0, 1 + step])
-                    }
-                    for (var c = 0; c < spots.length; c++) {
-                        var cx = dx + spots[c][0] * (boxW / 2 + gap)
-                        var rows = spots[c][1]
-                        var cy = dy + (rows === 0 ? 0 : Math.sign(rows) * (boxH / 2 + gap + (Math.abs(rows) - 1) * boxH))
-                        // Inside the map, so the axis words stay clear.
-                        cx = Math.max(field.px(-page.halfM) + boxW / 2, Math.min(field.px(page.halfM) - boxW / 2, cx))
-                        cy = Math.max(field.py(page.halfM) + boxH / 2, Math.min(field.py(-page.halfM) - boxH / 2, cy))
-                        var box = { x: cx - boxW / 2, y: cy - boxH / 2, w: boxW, h: boxH }
-                        var clash = taken.some(function (o) {
-                            return box.x < o.x + o.w && o.x < box.x + box.w && box.y < o.y + o.h && o.y < box.y + box.h
-                        })
-                        if (clash && c < spots.length - 1) {
-                            continue
-                        }
-                        taken.push(box)
-                        if (c >= 4) {
-                            g.strokeStyle = dim
-                            g.beginPath()
-                            g.moveTo(dx, dy)
-                            g.lineTo(cx, cy + (cy < dy ? boxH / 2 : -boxH / 2))
-                            g.stroke()
-                        }
-                        g.fillStyle = ink
-                        g.fillText(text, cx, cy)
-                        break
-                    }
+                    g.fillStyle = ink
+                    g.fillText(text, box.cx, box.cy)
                 }
                 g.textBaseline = "alphabetic"
+            }
 
-                // The walk: a dashed line to the goal, the listener (facing north) on top.
+            // The walk: a dashed line to the goal, the listener (facing north) on top.
+            function drawWalk(g, accent) {
                 g.strokeStyle = accent
                 g.setLineDash([3, 4])
                 g.beginPath()
@@ -368,6 +363,23 @@ ModePage {
                 g.lineTo(mx - 7, my + 7)
                 g.closePath()
                 g.fill()
+            }
+
+            onPaint: {
+                var g = getContext("2d")
+                g.reset()
+                var ink = KanteStyle.textColor
+                var accent = Kirigami.Theme.highlightColor
+                var dim = Qt.alpha(ink, 0.45)
+                var font = Kirigami.Theme.defaultFont.pixelSize > 0
+                    ? Kirigami.Theme.defaultFont.pixelSize : Kirigami.Units.gridUnit * 0.6
+
+                drawGrid(g)
+                drawAxes(g, dim, font)
+                drawReach(g, accent)
+                drawSongs(g, ink, dim)
+                drawTitles(g, font, ink, dim)
+                drawWalk(g, accent)
             }
         }
 

@@ -159,6 +159,7 @@ fn main() {
         "qml/marks.js",
         "qml/playlists.js",
         "qml/soundpath.js",
+        "qml/modes/labels.js",
     ]
     .map(String::from);
     CxxQtBuilder::new_qml_module(

@@ -5,6 +5,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import ".."
+import "labels.js" as Labels
 
 // Bonsai: a song is the root. From every leaf three songs that sound like it grow as
 // branches; a branch is as long as the songs differ. Two tools:
@@ -51,6 +52,10 @@ ModePage {
     readonly property real fadeS: 2
     readonly property int namedRecent: 3
     readonly property int nameChars: 18
+    // A name's one spot, above its disc; its room around the text and its row, in px.
+    readonly property var nameSpots: [[0, -1]]
+    readonly property int namePad: 4
+    readonly property int nameRow: 14
 
     readonly property string act: window ? window.arg("--act", "") : ""
     readonly property var songs: app && load.phase === "ok" ? JSON.parse(app.catalog) : []
@@ -446,18 +451,7 @@ ModePage {
                     return order
                 }
 
-                onPaint: {
-                    var g = getContext("2d")
-                    g.reset()
-                    if (page.nodes.length === 0) {
-                        return
-                    }
-                    var pos = page.spots.pos
-                    var live = page.liveNodes()
-                    var root = pos[0]
-                    g.lineCap = "round"
-
-                    // The pot.
+                function drawPot(g, root) {
                     var potW = KanteStyle.unit(70)
                     var potH = KanteStyle.unit(34)
                     g.fillStyle = stage.dim
@@ -470,8 +464,10 @@ ModePage {
                     g.closePath()
                     g.fill()
                     g.globalAlpha = 1
+                }
 
-                    // Branches, thinner upward.
+                // Branches, thinner upward.
+                function drawBranches(g, pos, live) {
                     g.strokeStyle = stage.ink
                     g.globalAlpha = 0.7
                     live.forEach(function (i) {
@@ -488,8 +484,10 @@ ModePage {
                         g.stroke()
                     })
                     g.globalAlpha = 1
+                }
 
-                    // Songs: a disc by mood; leaves a little larger.
+                // Songs: a disc by mood; leaves a little larger.
+                function drawSongs(g, pos, live) {
                     live.forEach(function (i) {
                         var r = KanteStyle.unit(page.isLeaf(i) ? 9 : 7)
                         g.fillStyle = page.moodColor(page.nodes[i].song)
@@ -504,38 +502,57 @@ ModePage {
                             g.stroke()
                         }
                     })
+                }
 
-                    // The selection: a dashed ring in the tool's colour.
-                    if (page.sel >= 0 && pos[page.sel]) {
-                        g.strokeStyle = page.shears ? stage.accent : KanteStyle.stageLabelColor("green")
-                        g.lineWidth = 2
-                        g.setLineDash([4, 3])
-                        g.beginPath()
-                        g.arc(pos[page.sel].x, pos[page.sel].y, KanteStyle.unit(16), 0, Math.PI * 2)
-                        g.stroke()
-                        g.setLineDash([])
+                // The selection: a dashed ring in the tool's colour.
+                function drawSelection(g, pos) {
+                    if (page.sel < 0 || !pos[page.sel]) {
+                        return
                     }
+                    g.strokeStyle = page.shears ? stage.accent : KanteStyle.stageLabelColor("green")
+                    g.lineWidth = 2
+                    g.setLineDash([4, 3])
+                    g.beginPath()
+                    g.arc(pos[page.sel].x, pos[page.sel].y, KanteStyle.unit(16), 0, Math.PI * 2)
+                    g.stroke()
+                    g.setLineDash([])
+                }
 
-                    // Names.
+                function drawNames(g, pos) {
                     g.font = Math.max(12, Kirigami.Units.gridUnit * 0.75) + "px sans-serif"
                     g.textAlign = "center"
                     g.fillStyle = stage.ink
-                    var boxes = []
+                    var rule = {
+                        spots: page.nameSpots, h: page.nameRow, gapX: 0,
+                        gapY: KanteStyle.unit(20) - page.nameRow / 2,
+                        left: 0, right: width, top: -Infinity, bottom: Infinity, full: Labels.Full.Drop
+                    }
+                    var taken = []
                     named().forEach(function (i) {
                         var s = page.nodes[i].song.title
                         s = s.length > page.nameChars ? s.slice(0, page.nameChars - 1) + "…" : s
-                        var w = g.measureText(s).width
-                        var x = Math.max(w / 2 + 2, Math.min(width - w / 2 - 2, pos[i].x))
-                        var y = pos[i].y - KanteStyle.unit(20)
-                        var clash = boxes.some(function (b) {
-                            return Math.abs(b.x - x) < (b.w + w) / 2 + 4 && Math.abs(b.y - y) < 14
-                        })
-                        if (clash) {
-                            return
+                        var box = Labels.place(pos[i], g.measureText(s).width + page.namePad, rule, taken)
+                        if (box) {
+                            g.fillText(s, box.cx, box.cy)
                         }
-                        boxes.push({ x: x, y: y, w: w })
-                        g.fillText(s, x, y)
                     })
+                }
+
+                onPaint: {
+                    var g = getContext("2d")
+                    g.reset()
+                    if (page.nodes.length === 0) {
+                        return
+                    }
+                    var pos = page.spots.pos
+                    var live = page.liveNodes()
+                    g.lineCap = "round"
+
+                    drawPot(g, pos[0])
+                    drawBranches(g, pos, live)
+                    drawSongs(g, pos, live)
+                    drawSelection(g, pos)
+                    drawNames(g, pos)
                 }
             }
 
