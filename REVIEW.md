@@ -24,8 +24,9 @@ is the second reader.
 ## What to check in particular
 
 - A bug fix comes with a test that failed before it.
-- Layers: modes talk only to `KlangApp`; the app only to `klang-player`; nothing above
-  the player calls a server client or the engine directly.
+- Layers: modes talk only to `KlangApp`; `KlangApp` only over the wire (`klang-wire`) to the
+  service and never names the player; the service and the CLI only to `klang-player`;
+  nothing above the player calls a server client or the engine directly.
 
 ## Skip
 
