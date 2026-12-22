@@ -86,6 +86,12 @@ ModePage {
     // The plan: the player's songs along the arc, each used once, the last one cut to the time.
     function build() {
         pointedAt = -1
+        // No songs shown, no plan: the player may still hold a catalog from before, whose
+        // songs this page does not know.
+        if (songs.length === 0) {
+            plan = []
+            return
+        }
         var points = []
         for (var i = 0; i < arcPoints; i++) {
             points.push(arc.at(i / (arcPoints - 1)))

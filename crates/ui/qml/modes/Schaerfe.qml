@@ -312,7 +312,7 @@ ModePage {
         }
         // The focus plane, dashed.
         Repeater {
-            model: Math.ceil((stage.width - page.axisW) / (page.dashPx * 2))
+            model: Math.max(0, Math.ceil((stage.width - page.axisW) / (page.dashPx * 2)))
             delegate: Rectangle {
                 required property int index
                 x: page.axisW + index * page.dashPx * 2

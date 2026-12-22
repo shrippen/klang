@@ -203,6 +203,18 @@ Item {
     }
 
     ModeCase {
+        name: "Schaerfe"
+        host: root
+
+        // The old fault: the dashes of the focus plane counted below 0 before the page had a
+        // width.
+        function test_no_width_yet_gives_no_warning() {
+            failOnWarning(/Model size of -\d+ is less than 0/)
+            open("Schaerfe")
+        }
+    }
+
+    ModeCase {
         name: "Pendel"
         host: root
 

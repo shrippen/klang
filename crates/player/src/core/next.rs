@@ -1,6 +1,5 @@
 //! What comes after the lead: asked for, picked, joined to the scene, dropped.
 
-use std::collections::HashMap;
 use std::time::Instant;
 
 use klang_engine::{Begin, Ramp, Side, Source};
@@ -106,7 +105,7 @@ impl Core {
             return;
         }
         let lead = self.lead.as_ref();
-        settle(&mut next, lead, &self.heard, self.tuning.crossfade_s);
+        settle(&mut next, lead, self.tuning.crossfade_s);
         self.failed_picks = 0;
         next.id = match &self.pick {
             Pick::Ready(ready) => ready.id.clone(),
@@ -158,7 +157,7 @@ impl Core {
         let (Some(lead), Pick::Ready(next)) = (self.lead.as_ref(), &mut self.pick) else {
             return;
         };
-        settle(next, Some(lead), &self.heard, self.tuning.crossfade_s);
+        settle(next, Some(lead), self.tuning.crossfade_s);
         let (lead_id, next_id) = (lead.id.clone(), next.id.clone());
         let (begin, plan, start_s) = next.transition.follow(&lead_id);
         let (song, path) = (next.song.clone(), next.path.clone());
@@ -203,14 +202,11 @@ impl Core {
 
 /// A plan starting before the lead's position plus a margin becomes a crossfade of
 /// `crossfade_s`.
-fn settle(next: &mut Next, lead: Option<&Lead>, heard: &HashMap<String, f64>, crossfade_s: f64) {
+fn settle(next: &mut Next, lead: Option<&Lead>, crossfade_s: f64) {
     let Transition::Plan(plan) = &next.transition else {
         return;
     };
-    let position = lead
-        .and_then(|lead| heard.get(&lead.id))
-        .copied()
-        .unwrap_or(0.0);
+    let position = lead.map_or(0.0, |lead| lead.position_s);
     if plan.start >= position + PLAN_MARGIN_S {
         return;
     }
