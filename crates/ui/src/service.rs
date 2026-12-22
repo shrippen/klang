@@ -197,7 +197,7 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
                 return vec![wire::Update::Cover { id, size, url }];
             }
         }
-        Command::Mark { what, id, mark } => core.mark(what.word(), &id, marked(mark)),
+        Command::Mark { what, id, mark } => core.mark(what, &id, marked(mark)),
         // Told at once: an older list may still wait in the window.
         Command::NoteLater { id } => {
             core.note_later(&id);
@@ -222,7 +222,7 @@ fn play(core: &mut Core, wanted: Play) {
         Play::FadeTo { id, fade } => core.fade_to(&id, fade),
         Play::Scene { parts, fade } => core.scene(&parts, fade as f32),
         Play::ToQueue { fade } => core.with_player(|player| player.to_queue(fade as f32)),
-        Play::Sleep { kind, minutes } => core.sleep(kind.word(), minutes),
+        Play::Sleep { kind, minutes } => core.sleep(kind, minutes),
     }
 }
 
@@ -244,8 +244,8 @@ fn transport(core: &mut Core, button: Transport) {
 fn queue(core: &mut Core, change: Change) {
     match change {
         Change::Shuffle => core.shuffle(),
-        Change::Repeat(mode) => core.repeat(mode.word()),
-        Change::Add { ids, spot } => core.queue_add(&ids, spot.word()),
+        Change::Repeat(mode) => core.repeat(mode),
+        Change::Add { ids, spot } => core.queue_add(&ids, spot),
         Change::Move { key, before } => core.edit(Edit::Move { key, before }),
         Change::Remove { key } => core.edit(Edit::Remove { key }),
         Change::Clear => core.edit(Edit::Clear),
@@ -314,7 +314,7 @@ fn load(core: &mut Core, wanted: Load) -> i32 {
         Load::Playlist { id } => core.load_playlist(&id),
         Load::Lyrics { id } => core.load_lyrics(&id),
         Load::Wave { id } => core.load_wave(&id),
-        Load::Radio { what, id } => core.radio(what.word(), &id),
+        Load::Radio { what, id } => core.radio(what, &id),
         Load::Albums(wanted) => albums(core, wanted),
         Load::Write(wanted) => write(core, wanted),
     }

@@ -1,6 +1,7 @@
 //! Playing lists and changing the queue, as QML asks for it: ids in, songs to the player.
 
 use klang_player::{Chooser, Edit, Pause, Radio, Shuffle, Silence, Song, Spot, Start};
+use klang_wire as wire;
 pub(crate) use klang_wire::After;
 
 use super::{Core, Update};
@@ -64,12 +65,12 @@ impl Core {
         self.with_player(|player| player.start(song, Some(then), start(fade)));
     }
 
-    /// `spot`: "next" right after the song playing, anything else at the end.
-    pub(crate) fn queue_add(&mut self, ids: &[String], spot: &str) {
+    /// `spot`: right after the song playing, or at the end.
+    pub(crate) fn queue_add(&mut self, ids: &[String], spot: wire::Spot) {
         let songs = self.known(ids);
         let spot = match spot {
-            "next" => Spot::Next,
-            _ => Spot::End,
+            wire::Spot::Next => Spot::Next,
+            wire::Spot::End => Spot::End,
         };
         self.edit(Edit::Add { songs, spot });
     }
@@ -99,3 +100,6 @@ fn start(fade: f64) -> Start {
         Start::Cut
     }
 }
+
+#[cfg(all(test, feature = "demo"))]
+mod tests;

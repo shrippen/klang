@@ -1,6 +1,7 @@
 //! A radio from an album or an artist: its songs are the seeds, the first one plays.
 
 use klang_player::{Library, LibraryError, Seeded, Song};
+use klang_wire::What;
 
 use super::loads::Kind;
 use super::{Core, Loaded};
@@ -15,14 +16,16 @@ enum Origin {
 }
 
 impl Core {
-    /// `what`: "album" or "artist"; anything else loads nothing. The seeds load in the
+    /// `what`: album or artist; a song loads nothing. The seeds load in the
     /// background; the first one plays when they arrive (`start_radio`).
-    pub(crate) fn radio(&mut self, what: &str, id: &str) -> i32 {
+    pub(crate) fn radio(&mut self, what: What, id: &str) -> i32 {
         let id = id.to_string();
         let origin = match what {
-            "album" => Origin::Album,
-            "artist" => Origin::Artist,
-            _ => return self.spawn(Kind::Radio, |_| Loaded::Seeds(Err("no such radio".into()))),
+            What::Album => Origin::Album,
+            What::Artist => Origin::Artist,
+            What::Song => {
+                return self.spawn(Kind::Radio, |_| Loaded::Seeds(Err("no such radio".into())));
+            }
         };
         self.spawn(Kind::Radio, move |library| {
             Loaded::Seeds(seeds(&library, origin, &id))

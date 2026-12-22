@@ -36,13 +36,6 @@ impl Spot {
             _ => Spot::End,
         }
     }
-
-    pub fn word(self) -> &'static str {
-        match self {
-            Spot::Next => "next",
-            Spot::End => "end",
-        }
-    }
 }
 
 /// What a mark or a radio is about.
@@ -60,14 +53,6 @@ impl What {
             "album" => What::Album,
             "artist" => What::Artist,
             _ => What::Song,
-        }
-    }
-
-    pub fn word(self) -> &'static str {
-        match self {
-            What::Song => "song",
-            What::Album => "album",
-            What::Artist => "artist",
         }
     }
 }
@@ -97,14 +82,6 @@ impl SleepKind {
             _ => SleepKind::Off,
         }
     }
-
-    pub fn word(self) -> &'static str {
-        match self {
-            SleepKind::Off => "off",
-            SleepKind::After => "after",
-            SleepKind::Song => "song",
-        }
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -121,14 +98,6 @@ impl Repeat {
             "one" => Repeat::One,
             "all" => Repeat::All,
             _ => Repeat::Off,
-        }
-    }
-
-    pub fn word(self) -> &'static str {
-        match self {
-            Repeat::Off => "off",
-            Repeat::One => "one",
-            Repeat::All => "all",
         }
     }
 }

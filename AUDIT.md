@@ -27,6 +27,8 @@ Nachgeprüft vom Overseer: Auch die Dateiendung kommt roh vom Server. Ein bösar
 Beleg: Regel `crates/player/src/names.rs:3-16`; benutzt in `crates/player/src/library.rs:484` und `crates/player/src/waveform.rs:13`; umgangen in `library.rs:472-480` und `crates/player/src/mixer.rs:182-184`
 
 ### 2. Fünf Auswahlwörter werden zweimal gedeutet
+Behoben: #132
+
 Einschlafzeit, Wiederholen, Platz in der Warteschlange, Herz-Ziel und Radio-Ziel kommen als Wort aus der Oberfläche. Seit der neuen Leitung wird das Wort zuerst in eine feste Auswahl übersetzt, dann vom Dienst wieder in ein Wort und vom Kern ein zweites Mal gedeutet. Beide Deutungen haben ein stilles „alles andere heißt …“; nur beim Radio-Ziel meldet die zweite einen Fehler.
 
 **Was es teurer macht:** Wer eine neue Wahl hinzufügt, zum Beispiel eine weitere Art der Einschlafzeit, muss sie an beiden Stellen eintragen. Vergisst er die zweite, tut der Knopf ohne Meldung etwas anderes (beim Radio: er meldet „no such radio“).

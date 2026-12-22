@@ -341,3 +341,55 @@ fn half_a_line_is_cut_off() {
     );
     assert_eq!(lines.read::<ToService>(), Err(FrameError::Cut));
 }
+
+/// QML's words for the choices and what each means; a word nobody knows falls to the last
+/// arm of its `parse`, and case counts.
+#[test]
+fn each_word_means_one_choice() {
+    fn read<T: PartialEq + std::fmt::Debug>(parse: fn(&str) -> T, table: &[(&str, T)]) {
+        for (word, meant) in table {
+            assert_eq!(parse(word), *meant, "{word:?}");
+        }
+    }
+
+    read(
+        SleepKind::parse,
+        &[
+            ("after", SleepKind::After),
+            ("song", SleepKind::Song),
+            ("off", SleepKind::Off),
+            ("", SleepKind::Off),
+            ("Song", SleepKind::Off),
+        ],
+    );
+    read(
+        Repeat::parse,
+        &[
+            ("one", Repeat::One),
+            ("all", Repeat::All),
+            ("off", Repeat::Off),
+            ("", Repeat::Off),
+            ("All", Repeat::Off),
+        ],
+    );
+    read(
+        Spot::parse,
+        &[
+            ("next", Spot::Next),
+            ("end", Spot::End),
+            ("", Spot::End),
+            ("Next", Spot::End),
+        ],
+    );
+    // A mark takes an unknown word for a song; a radio has none to start from a song.
+    read(
+        What::parse,
+        &[
+            ("song", What::Song),
+            ("album", What::Album),
+            ("artist", What::Artist),
+            ("", What::Song),
+            ("Album", What::Song),
+        ],
+    );
+}

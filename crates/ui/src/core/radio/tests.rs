@@ -55,7 +55,7 @@ fn an_album_radio_starts_with_the_album() {
         .remove(0);
     let (_, songs) = library.album(&album.id).unwrap();
 
-    core.radio("album", &album.id);
+    core.radio(What::Album, &album.id);
     let report = reported(&mut core);
     let first = playing(&core);
     core.player = None;
@@ -100,4 +100,17 @@ fn the_seeds_of_many_albums_are_spread() {
 #[test]
 fn a_radio_without_songs_is_a_failure() {
     assert!(playable(Vec::new()).is_err());
+}
+
+#[test]
+fn a_radio_from_a_song_is_no_radio() {
+    let (mut core, dir) = demo_core("song");
+
+    core.radio(What::Song, "any");
+    let report = reported(&mut core);
+    core.player = None;
+    let _ = std::fs::remove_dir_all(dir);
+
+    let failed = Outcome::Failed("no such radio".into());
+    assert_eq!(report, Some((Kind::Radio, failed)));
 }
