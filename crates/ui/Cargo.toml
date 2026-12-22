@@ -20,7 +20,7 @@ serde_json.workspace = true
 log.workspace = true
 env_logger = "0.11"
 # klang on the session bus (media keys, Plasma's media controls); its own thread runs it.
-zbus = { version = "6", default-features = false, features = ["default-rt", "service"] }
+zbus = { version = "6", default-features = false, features = ["default-rt", "proxy", "service"] }
 async-channel = "2"
 
 [features]
@@ -28,7 +28,8 @@ async-channel = "2"
 demo = ["klang-player/demo"]
 
 [dev-dependencies]
-zbus = { version = "6", default-features = false, features = ["default-rt", "service", "proxy", "p2p"] }
+# Only what the tests need beside the app: a feature missing above does not show in a test.
+zbus = { version = "6", default-features = false, features = ["p2p"] }
 
 [build-dependencies]
 cxx-qt-build = "0.10.0"
