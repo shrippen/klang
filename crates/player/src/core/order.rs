@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use super::begun::LOOKED_INTO_S;
 use super::{
-    Core, Edit, Effect, Input, Kept, Lead, Next, Owed, PICK_TRIES, Pause, Pick, Queue, Repeat, Want,
+    Core, Edit, Effect, Input, Kept, Lead, Next, Owed, PICK_TRIES, Pause, Pick, Queue, Want,
 };
 use crate::{Event, Song, Start};
 
@@ -280,7 +280,9 @@ impl Core {
 
     fn skip(&mut self) {
         self.wake = true;
-        if matches!(self.pick, Pick::Ready(_)) {
+        // A song lined up behind itself (repeat) is not what a skip goes to.
+        let again = self.follows.is_some() && self.follows == self.queue.playing();
+        if matches!(self.pick, Pick::Ready(_)) && !again {
             return self.take_next();
         }
         // Straight to the next entry: pressed again, it goes one further.
@@ -295,41 +297,14 @@ impl Core {
     }
 
     fn edit(&mut self, edit: Edit) {
-        let was = self.queue.repeat();
         self.queue_mut().edit(edit);
-        let (one_was, one_is) = (was == Repeat::One, self.queue.repeat() == Repeat::One);
-        // Into "one" nothing mixes into what follows; out of it, that is allowed again.
-        match (one_was, one_is) {
-            (false, true) => self.keep_next_out(),
-            _ => self.recheck(),
-        }
-        if one_was && !one_is {
-            self.mix_into_next();
-        }
-    }
-
-    /// The song playing ended and plays again, if repeating one: whether it does.
-    pub(super) fn replay(&mut self) -> bool {
-        if !self.repeats_one() || !matches!(self.want, Want::Single(_)) {
-            return false;
-        }
-        let Some(key) = self.own_lead().and_then(|lead| lead.key) else {
-            return false;
-        };
-        self.queue_mut().replay();
-        self.call(key, Start::Cut, Pause::Keep);
-        true
-    }
-
-    /// Whether the song playing is to play again: nothing may mix into what follows.
-    pub(super) fn repeats_one(&self) -> bool {
-        self.queue.repeat() == Repeat::One
+        self.recheck();
     }
 
     /// The queue changed: if another entry comes next now, the song picked before makes
     /// way for it.
     pub(super) fn recheck(&mut self) {
-        let next = self.queue.next().map(|entry| entry.key);
+        let next = self.queue.after().map(|entry| entry.key);
         if next == self.follows || matches!(self.pick, Pick::None) {
             return;
         }

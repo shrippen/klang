@@ -25,9 +25,9 @@ mod marks;
 mod queue;
 mod radio;
 mod remote;
+mod repeat;
 mod scene;
 mod settings;
-mod repeat;
 mod sleep;
 mod sounds;
 

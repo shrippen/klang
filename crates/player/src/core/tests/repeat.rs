@@ -82,28 +82,6 @@ fn a_shuffle_that_changes_the_next_song_takes_the_picked_one_out_of_the_scene() 
 }
 
 #[test]
-fn repeat_one_plays_the_song_again_when_it_ends() {
-    let mut run = Run::new();
-    run.list(&["a", "b"]);
-    let first = run.id_of("a");
-    run.repeat(Repeat::One);
-
-    run.picked("b", Transition::Gapless);
-    assert_eq!(
-        run.ids(),
-        std::slice::from_ref(&first),
-        "nothing mixes into b"
-    );
-
-    run.engine(EngineEvent::Ended { id: first.clone() });
-    assert_eq!(run.order(), "[a] b");
-    let ids = run.ids();
-    assert_eq!(ids.len(), 1);
-    assert_ne!(ids[0], first, "a new source plays it");
-    assert!(!run.core.queue().heard_out());
-}
-
-#[test]
 fn a_skip_with_repeat_one_goes_on_to_the_next_song() {
     let mut run = Run::new();
     run.list(&["a", "b"]);
@@ -172,4 +150,53 @@ fn repeat_is_kept_over_a_restart() {
     let mut next = Run::new();
     next.step(Input::Restore(kept));
     assert_eq!(next.core.queue().repeat(), Repeat::All);
+}
+
+#[test]
+fn repeat_one_lines_the_song_up_behind_itself_before_it_ends() {
+    let mut run = Run::new();
+    run.list(&["a", "b"]);
+    let effects = run.repeat(Repeat::One);
+    assert_eq!(asked(&effects), Some("a"));
+    run.picked("a", Transition::Gapless);
+    let ids = run.ids();
+    assert_eq!(ids.len(), 2, "a second source of a waits behind it");
+
+    // The second source begins by itself: the queue stays at a.
+    run.engine(EngineEvent::Ended { id: ids[0].clone() });
+    run.engine(EngineEvent::Started { id: ids[1].clone() });
+    assert_eq!(run.order(), "[a] b");
+}
+
+#[test]
+fn a_skip_goes_by_the_song_lined_up_behind_itself() {
+    let mut run = Run::new();
+    run.list(&["a", "b"]);
+    run.repeat(Repeat::One);
+    run.picked("a", Transition::Gapless);
+    run.step(Input::Skip);
+    assert_eq!(run.order(), "a [b]");
+}
+
+#[test]
+fn the_sleep_timer_pauses_at_the_end_of_a_song_lined_up_to_repeat() {
+    let mut run = Run::new();
+    run.list(&["a", "b"]);
+    run.repeat(Repeat::One);
+    run.picked("a", Transition::Gapless);
+    run.step(Input::Sleep(Sleep::SongEnd));
+    assert_eq!(run.ids().len(), 1, "it no longer mixes into itself");
+    let effects = run.ends("a");
+    assert!(effects.iter().any(|e| matches!(e, Effect::Pause)));
+}
+
+#[test]
+fn repeat_off_takes_the_song_lined_up_behind_itself_away() {
+    let mut run = Run::new();
+    run.list(&["a", "b"]);
+    run.repeat(Repeat::One);
+    run.picked("a", Transition::Gapless);
+    let effects = run.repeat(Repeat::Off);
+    assert_eq!(run.ids().len(), 1);
+    assert_eq!(asked(&effects), Some("b"));
 }

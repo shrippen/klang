@@ -240,11 +240,6 @@ impl Queue {
         self.repeat
     }
 
-    /// The song playing was heard to its end and plays again.
-    pub(super) fn replay(&mut self) {
-        self.over = None;
-    }
-
     /// The next entry that is not broken; with `Repeat::All` after the last, the first.
     pub(super) fn next(&self) -> Option<&Entry> {
         let after = self.entries[self.coming()..]
@@ -254,6 +249,17 @@ impl Queue {
             return after;
         }
         self.entries.iter().find(|entry| !entry.broken)
+    }
+
+    /// What is lined up behind the song playing: with `Repeat::One` the song itself,
+    /// gapless like any next song; else `next()`. A skip goes by `next()`.
+    pub(super) fn after(&self) -> Option<&Entry> {
+        let playing = self.at.and_then(|key| self.index(key));
+        let own = playing.map(|index| &self.entries[index]);
+        match own.filter(|entry| self.repeat == Repeat::One && !entry.broken) {
+            Some(entry) => Some(entry),
+            None => self.next(),
+        }
     }
 
     /// The last entry before the one playing that is not broken.

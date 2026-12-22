@@ -67,7 +67,7 @@ impl Core {
     }
 
     /// What follows is asked for anew and stays out of the scene: no mix into it.
-    pub(super) fn keep_next_out(&mut self) {
+    fn keep_next_out(&mut self) {
         if matches!(self.pick, Pick::None) {
             return;
         }
@@ -78,7 +78,7 @@ impl Core {
     }
 
     /// The song's end is not the stop any more: what follows joins the scene again.
-    pub(super) fn mix_into_next(&mut self) {
+    fn mix_into_next(&mut self) {
         let sounding = self.lead.as_ref().is_some_and(|lead| lead.sounding);
         if sounding && matches!(self.pick, Pick::Ready(_)) {
             self.queue_next();

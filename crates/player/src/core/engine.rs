@@ -103,7 +103,6 @@ impl Core {
         if self.lead.as_ref().is_some_and(|lead| lead.id == id) && !queued {
             match self.ends_here() {
                 true => self.rest_here(),
-                false if self.replay() => {}
                 false => self.move_on(),
             }
         }
