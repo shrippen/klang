@@ -23,7 +23,7 @@ mod build_test;
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 
 fn main() {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    klang_player::logging::start();
     let mut app = QGuiApplication::new();
     // QML's Settings store under these names (mode, style, per-mode state).
     if let Some(mut app) = app.as_mut() {

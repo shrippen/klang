@@ -22,6 +22,7 @@ serde_json.workspace = true
 serde_norway.workspace = true
 crossbeam-channel.workspace = true
 log.workspace = true
+env_logger = "0.11"
 # Passwords and tokens live in the system's key store (Secret Service; KWallet serves it).
 keyring = { version = "3.6", features = ["sync-secret-service", "crypto-rust"] }
 
