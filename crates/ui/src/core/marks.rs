@@ -299,6 +299,7 @@ fn said(loaded: &Loaded) -> Vec<Said> {
         Loaded::Picks(Ok(picks)) => picks.iter().map(|(_, album)| Said::from(album)).collect(),
         Loaded::Lately(Ok((heard, added))) => [albums(heard), albums(added)].concat(),
         Loaded::Later(Ok(list)) => albums(list),
+        Loaded::Playlist(Ok((_, tracks))) => songs(tracks),
         _ => Vec::new(),
     }
 }
