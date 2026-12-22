@@ -312,9 +312,13 @@ impl Queue {
         let Some(from) = self.index(key).filter(|_| known && before != Some(key)) else {
             return;
         };
-        let entry = self.entries.remove(from);
+        let mut entry = self.entries.remove(from);
         let to = before.and_then(|before| self.index(before));
-        self.entries.insert(to.unwrap_or(self.entries.len()), entry);
+        let to = to.unwrap_or(self.entries.len());
+        // A marked song keeps its mark only where it joins the block, at its ends or inside.
+        let block = self.block();
+        entry.next &= (block.start..=block.end).contains(&to);
+        self.entries.insert(to, entry);
         self.tidy();
     }
 

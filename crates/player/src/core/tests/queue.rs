@@ -667,3 +667,28 @@ fn going_back_keeps_the_marks_of_songs_not_yet_played() {
     assert_eq!(ids(&queue), ["a", "b", "x", "y", "w", "c"]);
     assert_eq!(marked(&queue), ["x", "y", "w"]);
 }
+
+#[test]
+fn a_marked_song_moved_away_from_the_block_loses_its_mark() {
+    let mut queue = abc();
+    next(&mut queue, "x");
+    next(&mut queue, "y");
+    let (x, y, b) = (
+        queue.entries()[1].key,
+        queue.entries()[2].key,
+        queue.entries()[3].key,
+    );
+    queue.edit(Edit::Move {
+        key: b,
+        before: Some(x),
+    });
+    assert_eq!(ids(&queue), ["a", "b", "x", "y", "c"]);
+
+    // y goes in front of b, away from x: x still waits as added, y is moved out.
+    queue.edit(Edit::Move {
+        key: y,
+        before: Some(b),
+    });
+    assert_eq!(ids(&queue), ["a", "y", "b", "x", "c"]);
+    assert_eq!(marked(&queue), ["x"]);
+}
