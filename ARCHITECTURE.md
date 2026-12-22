@@ -27,7 +27,7 @@ and one engine.
 | `crates/ui/src/mpris.rs` | klang on the session bus (MPRIS): media keys and Plasma's media controls read what plays and ask for the commands QML also has. Knows D-Bus, not the player; `core/remote.rs` joins the two. Only while the window is open. |
 | `crates/ui/src/notify.rs` | A desktop notification for a new song (`org.freedesktop.Notifications`). Knows D-Bus, not the player; `core/herald.rs` decides and joins the two. |
 | `crates/ui/qml` | The shell: window, menu (`ModeDrawer`), the everyday player (`PlayerPage`: one card with the tabs `NowTab`, `SearchTab`, `AlbumsTab`, `ModesTab`; drawn wide, `NowTab` beside the others, with the song's `Booklet` opening in the side card), `PlaylistView`, `ModePage`, `LoadState`, `Cover`, settings page. Uses Kante as it is. |
-| `crates/ui/qml/modes`, `shaders` | One page per mode and its shaders. A mode may leave Kante (`agent.md`). |
+| `crates/ui/qml/modes`, `shaders` | One page per mode and its shaders; what several modes share lies beside them (`labels.js`: a free spot for each song title). A mode may leave Kante (`agent.md`). |
 | `crates/ui/qml/Kante` | Synced copy of Kante (`tools/sync-kante.sh`). Never edited here. |
 | `crates/klang` | Command line front end for trying player and engine. |
 | `demo/`, `crates/player/src/demo` | The made-up library for screenshots and tests, only with the feature `demo`. |
