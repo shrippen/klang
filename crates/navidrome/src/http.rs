@@ -2,7 +2,7 @@
 //! and body", so the rest is tested without a server.
 
 use std::io::Read;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ureq::http::Uri;
 use ureq::http::uri::Scheme;
@@ -21,7 +21,7 @@ pub(crate) struct Request {
     pub url: String,
     /// The parameters, sent as the body: a long song list does not fit in an address.
     pub form: Vec<(String, String)>,
-    /// Whole call; none waits as long as the body keeps arriving.
+    /// Whole call, redirects included; none waits as long as the body keeps arriving.
     pub timeout: Option<Duration>,
 }
 
@@ -54,15 +54,23 @@ impl Ureq {
         Ureq { agent }
     }
 
-    /// One POST of the form to `url`; redirects come back as they are.
+    /// One POST of the form to `url`, in what is left until `end`; redirects come back as
+    /// they are.
     fn post(
         &self,
         url: &str,
         request: &Request,
+        end: Option<Instant>,
     ) -> Result<ureq::http::Response<ureq::Body>, Error> {
         let config = self.agent.post(url).config();
-        let config = match request.timeout {
-            Some(limit) => config.timeout_global(Some(limit)),
+        let config = match end {
+            Some(end) => {
+                let left = end.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return Err(Error::TimedOut);
+                }
+                config.timeout_global(Some(left))
+            }
             None => config.timeout_per_read(Some(IDLE_TIMEOUT)),
         };
 
@@ -73,16 +81,31 @@ impl Ureq {
     }
 }
 
+/// `location` in full. What it leaves out comes from the address it answered: `//host/path`
+/// lacks the scheme, `/path` the host too, `name` stands beside the path asked.
+fn absolute(from: &Uri, location: &str) -> Option<String> {
+    let scheme = from.scheme()?;
+    let authority = from.authority()?;
+    if location.starts_with("//") {
+        return Some(format!("{scheme}:{location}"));
+    }
+    if location.starts_with('/') {
+        return Some(format!("{scheme}://{authority}{location}"));
+    }
+    if location.contains("://") {
+        return Some(location.to_string());
+    }
+
+    let folder = from.path().rsplit_once('/')?.0;
+    Some(format!("{scheme}://{authority}{folder}/{location}"))
+}
+
 /// Where a redirected POST may be sent again, body and all. Only the same host, and never
 /// from https down to http: the body holds the login. Example: `http://navi.lan/rest/ping`
 /// with `https://navi.lan/rest/ping` in `Location`.
 fn redirect_target(from: &str, location: &str) -> Option<String> {
     let from: Uri = from.parse().ok()?;
-    // A path alone stays on the server it came from.
-    let location = match location.starts_with('/') && !location.starts_with("//") {
-        true => format!("{}://{}{location}", from.scheme()?, from.authority()?),
-        false => location.to_string(),
-    };
+    let location = absolute(&from, location)?;
     let to: Uri = location.parse().ok()?;
     let same_host = from.host()?.eq_ignore_ascii_case(to.host()?);
     let safe_scheme = to.scheme() == Some(&Scheme::HTTPS) || to.scheme() == from.scheme();
@@ -101,8 +124,9 @@ fn failure(error: ureq::Error) -> Error {
 
 impl Transport for Ureq {
     fn send(&self, request: &Request) -> Result<Reply, Error> {
+        let end = request.timeout.map(|limit| Instant::now() + limit);
         let mut url = request.url.clone();
-        let mut reply = self.post(&url, request)?;
+        let mut reply = self.post(&url, request, end)?;
 
         // A redirect that may not be followed stays the answer: the caller reports it.
         for _ in 0..MAX_REDIRECTS {
@@ -116,7 +140,7 @@ impl Transport for Ureq {
             };
 
             url = next;
-            reply = self.post(&url, request)?;
+            reply = self.post(&url, request, end)?;
         }
 
         let content_type = reply

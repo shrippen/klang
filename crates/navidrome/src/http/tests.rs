@@ -4,8 +4,9 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
+use std::time::Duration;
 
-use super::redirect_target;
+use super::{Request, Transport, Ureq, redirect_target};
 use crate::*;
 
 const PING: &str = include_str!("../../tests/fixtures/ping.json");
@@ -21,6 +22,11 @@ struct Seen {
 /// A server on 127.0.0.1 that answers one request per entry of `replies`, in order:
 /// status line and extra headers, then the body. Gives its port and what it saw.
 fn server(replies: Vec<(String, &'static str)>) -> (u16, Receiver<Seen>) {
+    slow_server(Duration::ZERO, replies)
+}
+
+/// The same, `wait` before each answer.
+fn slow_server(wait: Duration, replies: Vec<(String, &'static str)>) -> (u16, Receiver<Seen>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let (tx, rx) = mpsc::channel();
@@ -34,7 +40,9 @@ fn server(replies: Vec<(String, &'static str)>) -> (u16, Receiver<Seen>) {
                  Connection: close\r\n\r\n{body}",
                 body.len()
             );
-            stream.write_all(reply.as_bytes()).unwrap();
+            thread::sleep(wait);
+            // The asker may have given up by now.
+            let _ = stream.write_all(reply.as_bytes());
         }
     });
 
@@ -110,6 +118,42 @@ fn a_redirect_to_another_host_is_an_error_and_gets_nothing() {
 
     assert_eq!(answer, Err(Error::Status(301)));
     assert!(unseen.try_recv().is_err());
+}
+
+#[test]
+fn the_error_for_another_host_says_what_to_do() {
+    let text = Error::Status(301).to_string();
+    assert!(text.contains("address in the settings"), "{text}");
+}
+
+/// Two waits, each below the limit, together above it.
+#[test]
+fn the_limit_holds_over_redirects() {
+    const LIMIT: Duration = Duration::from_millis(1000);
+    const WAIT: Duration = Duration::from_millis(700);
+    let (port, _seen) = slow_server(WAIT, vec![redirect(302, "/rest/ping"), ok()]);
+    let request = Request {
+        url: format!("http://127.0.0.1:{port}/rest/ping"),
+        form: Vec::new(),
+        timeout: Some(LIMIT),
+    };
+
+    let answer = Ureq::new().send(&request).map(|reply| reply.status);
+
+    assert_eq!(answer, Err(Error::TimedOut));
+}
+
+#[test]
+fn a_redirect_without_a_host_stays_on_the_server() {
+    let to = |location| redirect_target("https://navi.lan/music/rest/ping?x=/1", location);
+
+    let beside = to("pong");
+    assert_eq!(beside.as_deref(), Some("https://navi.lan/music/rest/pong"));
+    let root = to("/rest/ping");
+    assert_eq!(root.as_deref(), Some("https://navi.lan/rest/ping"));
+    let same = to("//navi.lan/rest/ping");
+    assert_eq!(same.as_deref(), Some("https://navi.lan/rest/ping"));
+    assert_eq!(to("//other.lan/rest/ping"), None);
 }
 
 #[test]

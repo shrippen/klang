@@ -1,7 +1,7 @@
 //! Against a real Navidrome: the local one of `tools/navidrome.sh`, which also runs these
-//! (`tools/navidrome.sh test`). Each test undoes what it changes, and no two tests change
-//! the same thing: hearts, stars and plays each have an album of their own, playlists a
-//! name of their own.
+//! (`tools/navidrome.sh test`). Each test undoes what it changes, except the plays it
+//! counts, and no two tests change the same thing: hearts, stars and plays each have an
+//! album of their own, playlists a name of their own.
 
 use std::collections::HashMap;
 use std::fs;
@@ -121,7 +121,7 @@ fn the_other_reads_answer() {
     assert_eq!(client.random(3).unwrap().len(), 3);
     assert_eq!(client.genres().unwrap().len(), 3);
 
-    // Parameters only some orders have, with a space in the value.
+    // Parameters only some orders have.
     let years = client.albums(AlbumOrder::Years(2001, 2004), 10, 0).unwrap();
     assert_eq!(years.len(), 2);
     let folk = client
