@@ -288,7 +288,7 @@ fn said(loaded: &Loaded) -> Vec<Said> {
             artists(&hits.artists),
         ]
         .concat(),
-        Loaded::Albums(Ok(list)) => albums(list),
+        Loaded::Albums(Ok(list)) | Loaded::Unheard(Ok(list)) => albums(list),
         Loaded::Artist(Ok(page)) => [
             vec![Said::from(&page.artist)],
             albums(&page.albums),

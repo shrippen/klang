@@ -11,6 +11,12 @@ const LOOKED_AT: usize = 60;
 const LONG_AGO_SHARE: usize = 4;
 /// Days without a play until it is called long.
 const LONG_AGO_DAYS: i64 = 90;
+/// Days without a play until an often played album counts as "not heard for long".
+const UNHEARD_DAYS: i64 = 180;
+/// Albums per page asked of the server for `unheard`.
+const PAGE: usize = 100;
+/// Pages of most played albums looked through for `unheard`.
+const PAGES: usize = 2;
 
 /// Why an album was picked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +37,30 @@ impl Library {
         let any = self.albums(AlbumOrder::Random, LOOKED_AT, 0)?;
         Ok(pick(often, any, day))
     }
+
+    /// Up to `count` of the most played albums (the first 200) that were last played at
+    /// least `UNHEARD_DAYS` before `day`, most played first.
+    pub fn unheard(&self, day: i64, count: usize) -> Result<Vec<Album>, Error> {
+        let mut often = Vec::new();
+        for page in 0..PAGES {
+            let got = self.albums(AlbumOrder::Frequent, PAGE, page * PAGE)?;
+            let last = got.len() < PAGE;
+            often.extend(got);
+            if last {
+                break;
+            }
+        }
+        Ok(unheard_of(often, day, count))
+    }
+}
+
+/// The played albums of `often` whose last play is long ago, most played first.
+fn unheard_of(mut often: Vec<Album>, day: i64, count: usize) -> Vec<Album> {
+    often.retain(|album| album.play_count > 0 && rested(album, day, UNHEARD_DAYS));
+    // Stable: albums with equally many plays stay in the server's order.
+    often.sort_by_key(|album| std::cmp::Reverse(album.play_count));
+    often.truncate(count);
+    often
 }
 
 /// `often`: most played first. `any`: a sample of the whole library.
@@ -49,7 +79,7 @@ fn pick(mut often: Vec<Album>, any: Vec<Album>, day: i64) -> Vec<(Reason, Album)
         count => (count / LONG_AGO_SHARE).max(1),
     };
     by_age.truncate(old);
-    by_age.retain(|album| rested(album, day));
+    by_age.retain(|album| rested(album, day, LONG_AGO_DAYS));
     let long_ago = of_day(&by_age, day).map(|album| (*album).clone());
 
     let others: Vec<&Album> = often
@@ -70,10 +100,10 @@ fn pick(mut often: Vec<Album>, any: Vec<Album>, day: i64) -> Vec<(Reason, Album)
     picks
 }
 
-/// Its last play is long ago.
-fn rested(album: &Album, day: i64) -> bool {
+/// Its last play is at least `days` ago.
+fn rested(album: &Album, day: i64, days: i64) -> bool {
     let last = album.played.as_deref().and_then(parse_day);
-    last.is_some_and(|last| day - last >= LONG_AGO_DAYS)
+    last.is_some_and(|last| day - last >= days)
 }
 
 fn of_day<T>(list: &[T], day: i64) -> Option<&T> {
@@ -135,6 +165,23 @@ mod tests {
     fn no_album_comes_twice() {
         let only = || vec![album("a", 1, Some("2026-12-10"))];
         assert_eq!(ids(&pick(only(), only(), DAY)), [(Reason::Often, "a")]);
+    }
+
+    #[test]
+    fn unheard_keeps_old_and_often_played() {
+        let often = vec![
+            album("recent", 90, Some("2026-12-10")),
+            album("old", 50, Some("2026-01-01")),
+            album("older", 70, Some("2024-02-01")),
+            album("edge", 60, Some("2026-06-20")),
+            album("unknown", 80, None),
+            album("never", 0, Some("2020-01-01")),
+        ];
+        let got = unheard_of(often.clone(), DAY, 10);
+        let ids: Vec<&str> = got.iter().map(|album| album.id.as_str()).collect();
+        // 2026-06-20 is 180 days before DAY.
+        assert_eq!(ids, ["older", "edge", "old"]);
+        assert_eq!(unheard_of(often, DAY, 2).len(), 2);
     }
 
     /// Played yesterday is not long ago, even if nothing was played before that.

@@ -76,6 +76,10 @@ impl qobject::KlangApp {
         self.core().load_picks()
     }
 
+    pub(super) fn load_unheard(self: Pin<&mut Self>, count: i32) -> i32 {
+        self.core().load_unheard(count.max(1) as usize)
+    }
+
     pub(super) fn load_lately(self: Pin<&mut Self>, count: i32) -> i32 {
         self.core().load_lately(count.max(1) as usize)
     }

@@ -118,6 +118,31 @@ Item {
             compare(t.app.calls[t.app.calls.length - 1].kind, "album")
         }
 
+        // Often heard albums not heard for long: a row of its own, with when they were last heard.
+        function test_the_start_shows_what_was_not_heard_for_long() {
+            var t = open()
+            verify(!find(t, "unheard").visible, "nothing yet")
+            var list = albums("u", 3)
+            list[0].lastDays = 250
+            list[1].lastDays = 400
+            list[2].lastDays = 900
+            t.app.unheard = JSON.stringify(list)
+            t.app.end("unheard", "ok")
+            wait(50)
+            var row = find(t, "unheard")
+            verify(row.visible)
+            var caption = findChild(row, "pick").caption
+            verify(/^Ada · (vor 8 Monaten|8 months ago)$/.test(caption), caption)
+            mouseClick(findChild(row, "pick"))
+            compare(t.app.count("album"), 1)
+            compare(t.app.calls[t.app.calls.length - 1].args[0], "u0")
+
+            t.app.unheard = "[]"
+            t.app.end("unheard", "empty")
+            wait(50)
+            verify(!find(t, "unheard").visible)
+        }
+
         // Words typed lead to the hits from anywhere, "Start" leads back from them.
         function test_the_field_searches_from_anywhere() {
             var t = open()
