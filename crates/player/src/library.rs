@@ -3,6 +3,7 @@
 //!
 //! ```text
 //!  Library ──▶ dyn Source   (`source.rs`: the servers, or the demo with feature "demo")
+//!          └─▶ why not      (servers not usable: what needs one fails with that)
 //! ```
 
 use std::collections::HashMap;
@@ -23,7 +24,7 @@ use crate::keep;
 use crate::later::{Later, Noted};
 use crate::names::safe;
 use crate::settings::Settings;
-use crate::source::{Servers, Source, Unset};
+use crate::source::{Servers, Source, own_history};
 use crate::waveform;
 
 const GB: f64 = 1024.0 * 1024.0 * 1024.0;
@@ -61,7 +62,8 @@ impl std::error::Error for Error {}
 /// Cheap to clone; every clone talks to the same servers and cache.
 #[derive(Clone)]
 pub struct Library {
-    source: Arc<dyn Source>,
+    /// Where songs come from, or why there is nowhere.
+    source: Result<Arc<dyn Source>, Error>,
     audio: AudioCache,
     covers: AudioCache,
     waves: Arc<PathBuf>,
@@ -78,10 +80,7 @@ impl Library {
     /// Servers that are not set up or not valid give a library that fails every ask with
     /// that reason; only the cache folder can make this fail.
     pub fn open(settings: &Settings, cache: &Path, history: PathBuf) -> Result<Library, Error> {
-        let source: Arc<dyn Source> = match Servers::open(settings) {
-            Ok(servers) => Arc::new(servers),
-            Err(why) => Arc::new(Unset(why)),
-        };
+        let source = Servers::open(settings).map(|servers| Arc::new(servers) as Arc<dyn Source>);
 
         let cache_bytes = (settings.cache.audio_gb * GB) as u64;
         let library = Library::with(source, cache, cache_bytes, history)?;
@@ -95,11 +94,16 @@ impl Library {
     #[cfg(feature = "demo")]
     pub fn demo(world: &Path, cache: &Path) -> Result<Library, Error> {
         let demo = crate::demo::Demo::load(world).map_err(Error::Cache)?;
-        Library::with(Arc::new(demo), cache, u64::MAX, cache.join("history.yaml"))
+        Library::with(
+            Ok(Arc::new(demo)),
+            cache,
+            u64::MAX,
+            cache.join("history.yaml"),
+        )
     }
 
     fn with(
-        source: Arc<dyn Source>,
+        source: Result<Arc<dyn Source>, Error>,
         cache: &Path,
         cache_bytes: u64,
         history: PathBuf,
@@ -121,6 +125,11 @@ impl Library {
             delivery: Arc::default(),
             fetched: Arc::default(),
         })
+    }
+
+    /// The source, or why there is none.
+    fn source(&self) -> Result<&dyn Source, Error> {
+        self.source.as_deref().map_err(Error::clone)
     }
 
     /// How songs fetched from now on come from the server; files already kept stay.
@@ -151,20 +160,20 @@ impl Library {
     }
 
     pub fn has_audiomuse(&self) -> bool {
-        self.source.has_audiomuse()
+        self.source().is_ok_and(|source| source.has_audiomuse())
     }
 
     pub fn song(&self, id: &str) -> Result<Song, Error> {
-        self.source.song(id)
+        self.source()?.song(id)
     }
 
     /// Songs, albums and artists, up to `limit` of each.
     pub fn search(&self, query: &str, limit: usize) -> Result<Hits, Error> {
-        self.source.search(query, limit)
+        self.source()?.search(query, limit)
     }
 
     pub fn random(&self, count: usize) -> Result<Vec<Song>, Error> {
-        self.source.random(count)
+        self.source()?.random(count)
     }
 
     pub fn albums(
@@ -173,59 +182,59 @@ impl Library {
         count: usize,
         offset: usize,
     ) -> Result<Vec<Album>, Error> {
-        self.source.albums(order, count, offset)
+        self.source()?.albums(order, count, offset)
     }
 
     /// The genres with their album counts, for filtering `albums`.
     pub fn genres(&self) -> Result<Vec<Genre>, Error> {
-        self.source.genres()
+        self.source()?.genres()
     }
 
     pub fn album(&self, id: &str) -> Result<(Album, Vec<Song>), Error> {
-        self.source.album(id)
+        self.source()?.album(id)
     }
 
     pub fn artist(&self, id: &str) -> Result<(Artist, Vec<Album>), Error> {
-        self.source.artist(id)
+        self.source()?.artist(id)
     }
 
     /// An artist's biography and similar artists.
     pub fn artist_info(&self, id: &str) -> Result<ArtistInfo, Error> {
-        self.source.artist_info(id)
+        self.source()?.artist_info(id)
     }
 
     /// The songs of the artist called `name` heard most, up to `count`.
     pub fn top_songs(&self, name: &str, count: usize) -> Result<Vec<Song>, Error> {
-        self.source.top_songs(name, count)
+        self.source()?.top_songs(name, count)
     }
 
     /// The person's playlists, smart ones too.
     pub fn playlists(&self) -> Result<Vec<Playlist>, Error> {
-        self.source.playlists()
+        self.source()?.playlists()
     }
 
     /// A playlist with its songs in order.
     pub fn playlist(&self, id: &str) -> Result<(Playlist, Vec<Song>), Error> {
-        self.source.playlist(id)
+        self.source()?.playlist(id)
     }
 
     /// Makes a playlist of `song_ids`. The library keeps no playlist cache, so the next
     /// `playlists` call sees it.
     pub fn create_playlist(&self, name: &str, song_ids: &[String]) -> Result<Playlist, Error> {
-        self.source.create_playlist(name, song_ids)
+        self.source()?.create_playlist(name, song_ids)
     }
 
     /// Appends `song_ids` to a playlist.
     pub fn add_to_playlist(&self, id: &str, song_ids: &[String]) -> Result<(), Error> {
-        self.source.add_to_playlist(id, song_ids)
+        self.source()?.add_to_playlist(id, song_ids)
     }
 
     pub fn rename_playlist(&self, id: &str, name: &str) -> Result<(), Error> {
-        self.source.rename_playlist(id, name)
+        self.source()?.rename_playlist(id, name)
     }
 
     pub fn delete_playlist(&self, id: &str) -> Result<(), Error> {
-        self.source.delete_playlist(id)
+        self.source()?.delete_playlist(id)
     }
 
     /// Takes the song `song_id` at place `index` (from 0) out of a playlist. Refused with
@@ -233,7 +242,7 @@ impl Library {
     pub fn remove_from_playlist(&self, id: &str, index: usize, song_id: &str) -> Result<(), Error> {
         self.ids_with(id, index, song_id)?;
 
-        self.source.remove_from_playlist(id, index)
+        self.source()?.remove_from_playlist(id, index)
     }
 
     /// Moves the song `song_id` at place `from` to place `to` of a playlist (as the list
@@ -253,12 +262,12 @@ impl Library {
         let moved = ids.remove(from);
         ids.insert(to, moved);
 
-        self.source.set_playlist_songs(id, &ids)
+        self.source()?.set_playlist_songs(id, &ids)
     }
 
     /// The song ids of a playlist, if `song_id` is at place `at`.
     fn ids_with(&self, id: &str, at: usize, song_id: &str) -> Result<Vec<String>, Error> {
-        let (_, songs) = self.source.playlist(id)?;
+        let (_, songs) = self.source()?.playlist(id)?;
         let ids: Vec<String> = songs.into_iter().map(|song| song.id).collect();
         if ids.get(at).map(String::as_str) != Some(song_id) {
             return Err(Error::PlaylistChanged);
@@ -278,37 +287,37 @@ impl Library {
     }
 
     pub(crate) fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
-        self.source.scrobble(id, kind)
+        self.source()?.scrobble(id, kind)
     }
 
     /// A heart or stars on a song or an album, as the person set them.
     pub fn mark(&self, what: Markable, id: &str, mark: Mark) -> Result<(), Error> {
-        self.source.mark(what, id, mark)
+        self.source()?.mark(what, id, mark)
     }
 
     /// The words of a song; no lines if the server has none.
     pub fn lyrics(&self, id: &str) -> Result<Lyrics, Error> {
-        self.source.lyrics(id)
+        self.source()?.lyrics(id)
     }
 
     /// Songs that sound like `id`, nearest first.
     pub fn similar(&self, id: &str, count: usize) -> Result<Vec<Neighbour>, Error> {
-        self.source.similar(id, count)
+        self.source()?.similar(id, count)
     }
 
     /// Songs that match a description, e.g. "rain on a tin roof".
     pub fn describe(&self, text: &str, count: usize) -> Result<Vec<Song>, Error> {
-        self.source.describe(text, count)
+        self.source()?.describe(text, count)
     }
 
     /// Stepping stones from one song to another, ending on `to`.
     pub fn path(&self, from: &str, to: &str, steps: usize) -> Result<Vec<Song>, Error> {
-        self.source.path(from, to, steps)
+        self.source()?.path(from, to, steps)
     }
 
     /// Tempo, energy, key, moods and genres as AudioMuse-AI hears them.
     pub fn scores(&self, ids: &[String]) -> Result<Vec<Score>, Error> {
-        self.source.scores(ids)
+        self.source()?.scores(ids)
     }
 
     /// Up to `count` songs placed by how they sound. Blocking: one score request per song.
@@ -326,7 +335,11 @@ impl Library {
 
     /// Hours heard per year and album, from klang's own log (and the demo's past).
     pub fn history(&self) -> Result<Vec<YearShare>, String> {
-        self.source.history(&self.history)
+        // klang's own log is read without a server too.
+        match self.source() {
+            Ok(source) => source.history(&self.history),
+            Err(_) => own_history(&self.history),
+        }
     }
 
     /// The history with each album and its songs, best first. Blocking: one request per
@@ -377,7 +390,7 @@ impl Library {
         from: &str,
         to: &str,
     ) -> Result<klang_audiomuse::ServerPlan, Error> {
-        self.source.plan(from, to)
+        self.source()?.plan(from, to)
     }
 
     /// The local file of `song`, downloading it first if needed. Blocking; asked for the
@@ -387,7 +400,7 @@ impl Library {
         let (key, suffix) = file_name(&song.id, &song.suffix, delivery);
 
         self.audio.get(&key, &suffix, |path| {
-            self.source.download(song, delivery, path, &mut |_| {})
+            self.source()?.download(song, delivery, path, &mut |_| {})
         })
     }
 
@@ -419,7 +432,7 @@ impl Library {
         let delivery = self.note_fetch(&song.id);
         let (key, suffix) = file_name(&song.id, &song.suffix, delivery);
         let result = self.audio.get(&key, &suffix, |path| {
-            self.source.download(song, delivery, path, &mut |bytes| {
+            self.source()?.download(song, delivery, path, &mut |bytes| {
                 growing.grew(bytes);
                 if let Some(ready) = ready.take() {
                     ready(path.to_path_buf(), Some(growing.clone()));
@@ -451,8 +464,9 @@ impl Library {
     /// the others wait.
     pub fn cover(&self, id: &str, size: u32) -> Result<PathBuf, Error> {
         let key = cover_key(id, size);
-        self.covers
-            .get(&key, COVER_SUFFIX, |path| self.source.cover(id, size, path))
+        self.covers.get(&key, COVER_SUFFIX, |path| {
+            self.source()?.cover(id, size, path)
+        })
     }
 
     /// The local picture if it is on disk already; never downloads, never waits.
@@ -695,3 +709,6 @@ mod tests {
 
 #[cfg(all(test, feature = "demo"))]
 mod stream_tests;
+
+#[cfg(test)]
+mod no_server_tests;
