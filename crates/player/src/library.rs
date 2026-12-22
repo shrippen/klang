@@ -5,6 +5,7 @@
 //!  Library ──▶ dyn Source   (`source.rs`: the servers, or the demo with feature "demo")
 //! ```
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -61,6 +62,9 @@ pub struct Library {
     history: Arc<PathBuf>,
     /// How files are fetched from now on; shared by every clone.
     delivery: Arc<Mutex<Delivery>>,
+    /// The delivery each song was last fetched with: its file is looked up under that key
+    /// even after a switch.
+    fetched: Arc<Mutex<HashMap<String, Delivery>>>,
 }
 
 impl Library {
@@ -107,6 +111,7 @@ impl Library {
             waves: Arc::new(wave_dir),
             history: Arc::new(history),
             delivery: Arc::default(),
+            fetched: Arc::default(),
         })
     }
 
@@ -117,6 +122,24 @@ impl Library {
 
     fn delivery(&self) -> Delivery {
         *self.delivery.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The delivery now, and noted as the one of song `id`.
+    fn note_fetch(&self, id: &str) -> Delivery {
+        let delivery = self.delivery();
+        self.fetched
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id.to_string(), delivery);
+
+        delivery
+    }
+
+    /// What song `id` was fetched with; the delivery now if it never was.
+    fn delivery_of(&self, id: &str) -> Delivery {
+        let fetched = self.fetched.lock().unwrap_or_else(PoisonError::into_inner);
+
+        fetched.get(id).copied().unwrap_or_else(|| self.delivery())
     }
 
     pub fn has_audiomuse(&self) -> bool {
@@ -272,7 +295,7 @@ impl Library {
     /// The local file of `song`, downloading it first if needed. Blocking; asked for the
     /// same song at once, it downloads once and the others wait.
     pub fn fetch(&self, song: &Song) -> Result<PathBuf, Error> {
-        let delivery = self.delivery();
+        let delivery = self.note_fetch(&song.id);
         let (key, suffix) = file_name(&song.id, &song.suffix, delivery);
 
         self.audio.get(&key, &suffix, |path| {
@@ -305,7 +328,7 @@ impl Library {
     ) -> Result<PathBuf, Error> {
         let growing = Growing::new();
         let mut ready = Some(ready);
-        let delivery = self.delivery();
+        let delivery = self.note_fetch(&song.id);
         let (key, suffix) = file_name(&song.id, &song.suffix, delivery);
         let result = self.audio.get(&key, &suffix, |path| {
             self.source.download(song, delivery, path, &mut |bytes| {
@@ -330,7 +353,7 @@ impl Library {
     /// The whole local file of `song`, once a download of it that runs has ended; `None` if
     /// it is not there (or broke off). Never starts a download.
     pub(crate) fn wait_whole(&self, song: &Song) -> Option<PathBuf> {
-        let (key, suffix) = file_name(&song.id, &song.suffix, self.delivery());
+        let (key, suffix) = file_name(&song.id, &song.suffix, self.delivery_of(&song.id));
 
         self.audio.find(&key, &suffix)
     }
@@ -352,7 +375,7 @@ impl Library {
     /// Drops the local file of song `id` (it would not play); the next fetch downloads it
     /// again. Blocking while that song is being downloaded.
     pub fn forget(&self, id: &str) {
-        let (key, _) = file_name(id, "", self.delivery());
+        let (key, _) = file_name(id, "", self.delivery_of(id));
         self.audio.forget(&key);
     }
 }
@@ -446,16 +469,40 @@ mod tests {
             codec: klang_navidrome::Codec::Opus,
             max_kbps: 128,
         });
-        let before = library.wait_whole(&song);
         let opus = library.fetch(&song).unwrap();
-        library.set_delivery(Delivery::Original);
-        let again = library.wait_whole(&song);
         let _ = std::fs::remove_dir_all(&dir);
 
-        assert_eq!(before, None, "the original is not served as an opus");
         assert_ne!(original, opus);
         assert_eq!(opus.extension().and_then(|e| e.to_str()), Some("opus"));
-        assert_eq!(again, Some(original));
+    }
+
+    /// A song is looked up and dropped under the key it was fetched with, not under the
+    /// delivery set since.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn a_fetched_song_keeps_its_key_over_a_switch() {
+        let world = Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../demo/world.json"
+        ));
+        let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+        let dir = base.join(format!("klang-keeps-key-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let library = Library::demo(world, &dir).unwrap();
+        let song = library.random(1).unwrap().remove(0);
+
+        let original = library.fetch(&song).unwrap();
+        library.set_delivery(Delivery::Transcoded {
+            codec: klang_navidrome::Codec::Opus,
+            max_kbps: 128,
+        });
+        let found = library.wait_whole(&song);
+        library.forget(&song.id);
+        let gone = !original.exists();
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert_eq!(found, Some(original));
+        assert!(gone, "forget removed the file that was fetched");
     }
 
     #[test]

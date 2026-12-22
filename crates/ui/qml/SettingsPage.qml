@@ -94,16 +94,19 @@ Kirigami.ScrollablePage {
         { format: "mp3", kbps: 320, label: "MP3 320" }
     ]
 
-    /** The index in `transfers` of the saved setting; 0 (original) if it matches none. */
+    /** The index in `transfers` of the saved setting; -1 (none chosen) if it matches none. */
     function transferIndex() {
         var format = get("transcode.format", "original")
         var kbps = get("transcode.kbps", 128)
+        if (format === "original") {
+            return 0
+        }
         for (var i = 1; i < transfers.length; i++) {
             if (transfers[i].format === format && transfers[i].kbps === kbps) {
                 return i
             }
         }
-        return 0
+        return -1
     }
 
     // Two columns once each can hold a setting with its title beside the control.

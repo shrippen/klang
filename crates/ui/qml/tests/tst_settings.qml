@@ -45,6 +45,11 @@ Item {
             compare(find(t.page, "transfer").currentIndex, 3)
         }
 
+        function test_a_transcode_not_offered_shows_no_choice() {
+            var t = make({ transcode: { format: "opus", kbps: 96 } })
+            compare(find(t.page, "transfer").currentIndex, -1)
+        }
+
         function test_a_choice_sets_the_transcode() {
             var t = make({})
             find(t.page, "transfer").select(2)
