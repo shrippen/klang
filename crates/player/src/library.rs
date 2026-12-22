@@ -6,13 +6,13 @@
 //! ```
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_engine::Growing;
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, ArtistInfo, Genre, Hits, Lyrics, Mark, Markable, Playlist, Scrobble,
-    Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, Lyrics, Mark, Markable, Playlist,
+    Scrobble, Song,
 };
 
 use crate::cache::AudioCache;
@@ -59,6 +59,8 @@ pub struct Library {
     covers: AudioCache,
     waves: Arc<PathBuf>,
     history: Arc<PathBuf>,
+    /// How files are fetched from now on; shared by every clone.
+    delivery: Arc<Mutex<Delivery>>,
 }
 
 impl Library {
@@ -71,7 +73,10 @@ impl Library {
         };
 
         let cache_bytes = (settings.cache.audio_gb * GB) as u64;
-        Library::with(source, cache, cache_bytes, history::path())
+        let library = Library::with(source, cache, cache_bytes, history::path())?;
+        library.set_delivery(settings.transcode.delivery());
+
+        Ok(library)
     }
 
     /// The made-up library of the demo world in `world` (world.json); nothing leaves this
@@ -101,7 +106,17 @@ impl Library {
             covers: AudioCache::new(cover_dir, COVER_CACHE_BYTES),
             waves: Arc::new(wave_dir),
             history: Arc::new(history),
+            delivery: Arc::default(),
         })
+    }
+
+    /// How songs fetched from now on come from the server; files already kept stay.
+    pub(crate) fn set_delivery(&self, delivery: Delivery) {
+        *self.delivery.lock().unwrap_or_else(PoisonError::into_inner) = delivery;
+    }
+
+    fn delivery(&self) -> Delivery {
+        *self.delivery.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn has_audiomuse(&self) -> bool {
@@ -257,8 +272,11 @@ impl Library {
     /// The local file of `song`, downloading it first if needed. Blocking; asked for the
     /// same song at once, it downloads once and the others wait.
     pub fn fetch(&self, song: &Song) -> Result<PathBuf, Error> {
-        self.audio.get(&song.id, &song.suffix, |path| {
-            self.source.download(song, path, &mut |_| {})
+        let delivery = self.delivery();
+        let (key, suffix) = file_name(&song.id, &song.suffix, delivery);
+
+        self.audio.get(&key, &suffix, |path| {
+            self.source.download(song, delivery, path, &mut |_| {})
         })
     }
 
@@ -287,8 +305,10 @@ impl Library {
     ) -> Result<PathBuf, Error> {
         let growing = Growing::new();
         let mut ready = Some(ready);
-        let result = self.audio.get(&song.id, &song.suffix, |path| {
-            self.source.download(song, path, &mut |bytes| {
+        let delivery = self.delivery();
+        let (key, suffix) = file_name(&song.id, &song.suffix, delivery);
+        let result = self.audio.get(&key, &suffix, |path| {
+            self.source.download(song, delivery, path, &mut |bytes| {
                 growing.grew(bytes);
                 if let Some(ready) = ready.take() {
                     ready(path.to_path_buf(), Some(growing.clone()));
@@ -310,7 +330,9 @@ impl Library {
     /// The whole local file of `song`, once a download of it that runs has ended; `None` if
     /// it is not there (or broke off). Never starts a download.
     pub(crate) fn wait_whole(&self, song: &Song) -> Option<PathBuf> {
-        self.audio.find(&song.id, &song.suffix)
+        let (key, suffix) = file_name(&song.id, &song.suffix, self.delivery());
+
+        self.audio.find(&key, &suffix)
     }
 
     /// The local picture `id` (a song's or album's `cover`) at `size` pixels, downloading it
@@ -330,7 +352,20 @@ impl Library {
     /// Drops the local file of song `id` (it would not play); the next fetch downloads it
     /// again. Blocking while that song is being downloaded.
     pub fn forget(&self, id: &str) {
-        self.audio.forget(id);
+        let (key, _) = file_name(id, "", self.delivery());
+        self.audio.forget(&key);
+    }
+}
+
+/// Cache key and file ending of a song: a transcode has its own, so it is never mistaken
+/// for the original (`abc` as flac, `abc~opus128` as opus).
+fn file_name(id: &str, suffix: &str, delivery: Delivery) -> (String, String) {
+    match delivery {
+        Delivery::Original => (id.to_string(), suffix.to_string()),
+        Delivery::Transcoded { codec, max_kbps } => (
+            format!("{id}~{}{max_kbps}", codec.name()),
+            codec.name().to_string(),
+        ),
     }
 }
 
@@ -360,6 +395,67 @@ mod tests {
             let path = dir.join(format!("{key}.{COVER_SUFFIX}"));
             assert_eq!(path.parent(), Some(dir), "{id:?} -> {path:?}");
         }
+    }
+
+    #[test]
+    fn a_transcode_has_its_own_key_and_ending() {
+        let opus = Delivery::Transcoded {
+            codec: klang_navidrome::Codec::Opus,
+            max_kbps: 128,
+        };
+        let mp3 = Delivery::Transcoded {
+            codec: klang_navidrome::Codec::Mp3,
+            max_kbps: 128,
+        };
+        let names = [
+            file_name("a", "flac", Delivery::Original),
+            file_name("a", "flac", opus),
+            file_name("a", "flac", mp3),
+            file_name(
+                "a",
+                "flac",
+                Delivery::Transcoded {
+                    codec: klang_navidrome::Codec::Opus,
+                    max_kbps: 192,
+                },
+            ),
+        ];
+        for (index, name) in names.iter().enumerate() {
+            assert!(!names[..index].contains(name), "{name:?} twice");
+        }
+        assert_eq!(names[0], ("a".to_string(), "flac".to_string()));
+    }
+
+    /// Switching the delivery fetches the other kind's file; switching back finds the
+    /// first one again, unchanged.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn switching_does_not_serve_the_other_kinds_file() {
+        let world = Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../demo/world.json"
+        ));
+        let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+        let dir = base.join(format!("klang-delivery-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let library = Library::demo(world, &dir).unwrap();
+        let song = library.random(1).unwrap().remove(0);
+
+        let original = library.fetch(&song).unwrap();
+        library.set_delivery(Delivery::Transcoded {
+            codec: klang_navidrome::Codec::Opus,
+            max_kbps: 128,
+        });
+        let before = library.wait_whole(&song);
+        let opus = library.fetch(&song).unwrap();
+        library.set_delivery(Delivery::Original);
+        let again = library.wait_whole(&song);
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert_eq!(before, None, "the original is not served as an opus");
+        assert_ne!(original, opus);
+        assert_eq!(opus.extension().and_then(|e| e.to_str()), Some("opus"));
+        assert_eq!(again, Some(original));
     }
 
     #[test]

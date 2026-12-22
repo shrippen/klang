@@ -86,6 +86,25 @@ Kirigami.ScrollablePage {
     readonly property var hearings: ["speakers", "headphones"]
     readonly property var mixModes: ["gapless", "crossfade", "smart"]
     readonly property var loudnesses: ["off", "track", "album"]
+    // How song files come from the server: the setting `transcode` and its label.
+    readonly property var transfers: [
+        { format: "original", kbps: 128, label: "Original" },
+        { format: "opus", kbps: 128, label: "Opus 128" },
+        { format: "opus", kbps: 192, label: "Opus 192" },
+        { format: "mp3", kbps: 320, label: "MP3 320" }
+    ]
+
+    /** The index in `transfers` of the saved setting; 0 (original) if it matches none. */
+    function transferIndex() {
+        var format = get("transcode.format", "original")
+        var kbps = get("transcode.kbps", 128)
+        for (var i = 1; i < transfers.length; i++) {
+            if (transfers[i].format === format && transfers[i].kbps === kbps) {
+                return i
+            }
+        }
+        return 0
+    }
 
     // Two columns once each can hold a setting with its title beside the control.
     GridLayout {
@@ -162,6 +181,20 @@ Kirigami.ScrollablePage {
                 QQC2.Label {
                     text: page.failed(page.connection.audiomuse) ? "✕" : (page.connection.audiomuse && page.connection.audiomuse.state === "ok" ? "✓" : "")
                     color: page.failed(page.connection.audiomuse) ? KanteStyle.negativeTextColor : KanteStyle.positiveTextColor
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Übertragung", "Transfer")
+                hint: page.t("Für langsame Verbindungen: der Server wandelt um. Gilt für Songs, die danach geladen werden.", "For slow connections: the server converts. Applies to songs loaded after the change.")
+                KanteSegmented {
+                    objectName: "transfer"
+                    model: page.transfers.map(function (choice) { return choice.label })
+                    currentIndex: page.transferIndex()
+                    onActivated: function (index) {
+                        var choice = page.transfers[index]
+                        page.set("transcode", { "format": choice.format, "kbps": choice.kbps })
+                    }
                 }
             }
             KanteSettingRow {

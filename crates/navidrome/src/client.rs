@@ -10,8 +10,8 @@ use crate::auth;
 use crate::error::Error;
 use crate::http::{Reply, Request, Transport, Ureq};
 use crate::model::{
-    Album, AlbumOrder, Artist, ArtistInfo, Genre, Hits, Lyrics, Mark, Markable, Playlist, Scrobble,
-    Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, Lyrics, Mark, Markable, Playlist,
+    Scrobble, Song,
 };
 use crate::wire::{
     self, RawAlbum, RawArtist, RawArtistInfo, RawLibraryGenre, RawLyrics, RawPlaylist, RawSong,
@@ -225,16 +225,17 @@ impl Client {
         Ok(wire::best_lyrics(raw))
     }
 
-    /// The original file, not a transcode, written straight into `to` so a player can read
-    /// it while it grows. `progress` gets the bytes written so far after every chunk. A
+    /// The file as `delivery` says, written straight into `to` so a player can read it
+    /// while it grows. `progress` gets the bytes written so far after every chunk. A
     /// failed download may leave a part of the file: the caller removes it.
     pub fn download_to(
         &self,
         id: &str,
+        delivery: Delivery,
         to: &Path,
         progress: &mut dyn FnMut(u64),
     ) -> Result<(), Error> {
-        let mut body = self.fetch(id)?;
+        let mut body = self.fetch(id, delivery)?;
         let mut file = File::create(to)?;
         let mut chunk = vec![0u8; CHUNK_BYTES];
         let mut total = 0u64;
@@ -307,8 +308,21 @@ impl Client {
         answer.map(|_| ())
     }
 
-    /// `download`, or `stream?format=raw` for a server without it.
-    fn fetch(&self, id: &str) -> Result<Box<dyn Read + Send>, Error> {
+    /// The original: `download`, or `stream?format=raw` for a server without it. A
+    /// transcode: `stream` with `format` and `maxBitRate`.
+    fn fetch(&self, id: &str, delivery: Delivery) -> Result<Box<dyn Read + Send>, Error> {
+        if let Delivery::Transcoded { codec, max_kbps } = delivery {
+            let params = [
+                ("id", id.to_string()),
+                ("format", codec.name().to_string()),
+                ("maxBitRate", max_kbps.to_string()),
+            ];
+
+            return self
+                .send("stream", &params, Kind::File)
+                .map(|reply| reply.body);
+        }
+
         let params = [("id", id.to_string())];
         let first = self.send("download", &params, Kind::File);
         let fallback = [("id", id.to_string()), ("format", "raw".to_string())];

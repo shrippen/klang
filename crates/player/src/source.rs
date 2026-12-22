@@ -11,8 +11,8 @@ use std::path::Path;
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, ArtistInfo, Genre, Hits, Lyrics, Mark, Markable, Playlist, Scrobble,
-    Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, Lyrics, Mark, Markable, Playlist,
+    Scrobble, Song,
 };
 
 use crate::connect;
@@ -83,9 +83,16 @@ pub(crate) trait Source: Send + Sync {
     /// Hours heard per year and album; `log` is klang's own history file.
     fn history(&self, log: &Path) -> Result<Vec<YearShare>, String>;
 
-    /// Writes the audio file of `song` to `to`, growing; `progress` gets the bytes written
-    /// so far (flushed) after each chunk. A failure may leave a part of the file.
-    fn download(&self, song: &Song, to: &Path, progress: &mut dyn FnMut(u64)) -> Result<(), Error>;
+    /// Writes the audio file of `song` as `delivery` says to `to`, growing; `progress` gets
+    /// the bytes written so far (flushed) after each chunk. A failure may leave a part of
+    /// the file.
+    fn download(
+        &self,
+        song: &Song,
+        delivery: Delivery,
+        to: &Path,
+        progress: &mut dyn FnMut(u64),
+    ) -> Result<(), Error>;
 
     /// Writes the picture `id` (a song's or album's `cover`), `size` pixels wide, to `to`.
     fn cover(&self, id: &str, size: u32, to: &Path) -> Result<(), Error>;
@@ -212,9 +219,15 @@ impl Source for Servers {
         history::read(log).map(|log| history::shares(&log))
     }
 
-    fn download(&self, song: &Song, to: &Path, progress: &mut dyn FnMut(u64)) -> Result<(), Error> {
+    fn download(
+        &self,
+        song: &Song,
+        delivery: Delivery,
+        to: &Path,
+        progress: &mut dyn FnMut(u64),
+    ) -> Result<(), Error> {
         self.navidrome
-            .download_to(&song.id, to, progress)
+            .download_to(&song.id, delivery, to, progress)
             .map_err(nd)
     }
 
@@ -320,7 +333,13 @@ impl Source for Unset {
         history::read(log).map(|log| history::shares(&log))
     }
 
-    fn download(&self, _: &Song, _: &Path, _: &mut dyn FnMut(u64)) -> Result<(), Error> {
+    fn download(
+        &self,
+        _: &Song,
+        _: Delivery,
+        _: &Path,
+        _: &mut dyn FnMut(u64),
+    ) -> Result<(), Error> {
         Err(self.0.clone())
     }
 

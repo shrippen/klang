@@ -1,0 +1,57 @@
+import QtQuick
+import QtTest
+
+// The settings page: the transfer row sets `transcode`.
+Item {
+    id: root
+    width: 900
+    height: 700
+
+    TestCase {
+        name: "Settings"
+        when: windowShown
+
+        property Component fakeMaker: Qt.createComponent(Qt.resolvedUrl("FakeApp.qml"))
+        property Component pageMaker: Qt.createComponent(Qt.resolvedUrl("../SettingsPage.qml"))
+
+        function make(settings) {
+            var app = createTemporaryObject(fakeMaker, root)
+            app.settings = JSON.stringify(settings)
+            var page = createTemporaryObject(pageMaker, root, { app: app })
+            verify(page, pageMaker.errorString())
+            return { app: app, page: page }
+        }
+        function find(item, name) {
+            if (item.objectName === name) {
+                return item
+            }
+            var kids = item.children || []
+            for (var i = 0; i < kids.length; i++) {
+                var found = find(kids[i], name)
+                if (found) {
+                    return found
+                }
+            }
+            return null
+        }
+
+        function test_a_missing_transcode_shows_original() {
+            var t = make({})
+            compare(find(t.page, "transfer").currentIndex, 0)
+        }
+
+        function test_the_saved_transcode_is_shown() {
+            var t = make({ transcode: { format: "mp3", kbps: 320 } })
+            compare(find(t.page, "transfer").currentIndex, 3)
+        }
+
+        function test_a_choice_sets_the_transcode() {
+            var t = make({})
+            find(t.page, "transfer").select(2)
+            var call = t.app.calls[t.app.calls.length - 1]
+            compare(call.kind, "setSetting")
+            compare(call.args[0], "transcode")
+            compare(JSON.parse(call.args[1]), { format: "opus", kbps: 192 })
+        }
+    }
+}
