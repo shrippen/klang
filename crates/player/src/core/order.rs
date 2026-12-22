@@ -6,7 +6,8 @@ use std::time::Instant;
 
 use super::begun::LOOKED_INTO_S;
 use super::{
-    Core, Edit, Effect, Input, Kept, Lead, Next, Owed, PICK_TRIES, Pause, Pick, Queue, Repeat, Want,
+    Core, Edit, Effect, Entry, Input, Kept, Lead, Next, Owed, PICK_TRIES, Pause, Pick, Queue,
+    Repeat, Want,
 };
 use crate::{Event, Song, Start};
 
@@ -322,8 +323,17 @@ impl Core {
 
     /// The queue changed: if another entry comes next now, the song picked before makes
     /// way for it.
+    /// The entry to line up behind the song playing: the song itself with repeat one,
+    /// except while the person skips, who wants what really comes next.
+    pub(super) fn lined_up(&self) -> Option<&Entry> {
+        match self.skip {
+            true => self.queue.next(),
+            false => self.queue.after(),
+        }
+    }
+
     pub(super) fn recheck(&mut self) {
-        let next = self.queue.after().map(|entry| entry.key);
+        let next = self.lined_up().map(|entry| entry.key);
         if next == self.follows || matches!(self.pick, Pick::None) {
             return;
         }

@@ -569,8 +569,7 @@ impl Core {
     /// now has): a smart mix enters it somewhere inside, and a start point above 0 would
     /// wait for the whole download.
     fn ask(&mut self) {
-        let after = self.queue.after();
-        let queued = after.map(|entry| (entry.key, entry.song.clone()));
+        let queued = self.lined_up().map(|entry| (entry.key, entry.song.clone()));
         self.ask_about(queued);
     }
 

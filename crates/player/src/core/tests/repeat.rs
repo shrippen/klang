@@ -227,3 +227,21 @@ fn a_failed_copy_ends_the_repeat_without_marking_the_song_playing() {
     assert_eq!(run.core.queue().repeat(), Repeat::Off);
     assert_eq!(asked(&effects), Some("b"));
 }
+
+#[test]
+fn a_song_added_while_a_skip_waits_is_what_the_skip_plays() {
+    let mut run = Run::new();
+    run.list(&["a"]);
+    run.repeat(Repeat::One);
+    run.picked("a", Transition::Gapless);
+    run.step(Input::Skip);
+
+    // b joins while the chooser is still asked: the skip goes to b, not to a again.
+    let effects = run.edit(Edit::Add {
+        songs: vec![song("b")],
+        spot: Spot::End,
+    });
+    assert_eq!(asked(&effects), Some("b"));
+    run.picked("b", Transition::Gapless);
+    assert_eq!(run.order(), "a [b]");
+}
