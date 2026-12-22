@@ -142,6 +142,18 @@ Item {
             compare(last(t.app), "queueClear ")
         }
 
+        function test_the_volume_stands_below_the_controls_of_a_song() {
+            var t = open({ status: playing("a", 5), queue: queueOf(["a"], 1) })
+            var row = find(t.page, "volumeRow")
+            var play = find(t.page, "play")
+            verify(row.visible)
+            verify(row.mapToItem(t.page, 0, 0).y >= play.mapToItem(t.page, 0, play.height).y)
+            verify(row.width < find(t.page, "coming").inner)
+            t.app.status = JSON.stringify({ song: null })
+            t.app.queue = queueOf([], null)
+            verify(!row.visible)
+        }
+
         function test_save_queue_is_off_for_an_empty_queue() {
             var t = open({})
             compare(find(t.page, "saveQueue").enabled, false)
