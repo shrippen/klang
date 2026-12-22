@@ -252,7 +252,7 @@ impl Queue {
     }
 
     /// What is lined up behind the song playing: with `Repeat::One` the song itself,
-    /// gapless like any next song; else `next()`. A skip goes by `next()`.
+    /// lined up like any next song (same transition); else `next()`. A skip goes by `next()`.
     pub(super) fn after(&self) -> Option<&Entry> {
         let playing = self.at.and_then(|key| self.index(key));
         let own = playing.map(|index| &self.entries[index]);

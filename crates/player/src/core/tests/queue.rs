@@ -54,7 +54,7 @@ impl Run {
         self.step(Input::Edit(edit))
     }
 
-    fn pick_fails(&mut self, id: &str) -> Vec<Effect> {
+    pub(super) fn pick_fails(&mut self, id: &str) -> Vec<Effect> {
         let ask = *self.asks.last().unwrap();
         self.step(Input::PickFailed {
             ask,

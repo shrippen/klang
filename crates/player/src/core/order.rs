@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use super::begun::LOOKED_INTO_S;
 use super::{
-    Core, Edit, Effect, Input, Kept, Lead, Next, Owed, PICK_TRIES, Pause, Pick, Queue, Want,
+    Core, Edit, Effect, Input, Kept, Lead, Next, Owed, PICK_TRIES, Pause, Pick, Queue, Repeat, Want,
 };
 use crate::{Event, Song, Start};
 
@@ -291,9 +291,28 @@ impl Core {
         }
         self.skip = true;
         self.owed = Owed::Next;
+        // At the queue's end the copy of itself goes: the chooser's song comes at once.
+        if again {
+            self.drop_next();
+            return self.ask_about(None);
+        }
         if matches!(self.pick, Pick::None | Pick::Empty | Pick::Failed) {
             self.ask();
         }
+    }
+
+    /// Asks what follows: the queue's entry `queued` (key, song), or the chooser's song.
+    pub(super) fn ask_about(&mut self, queued: Option<(u32, Song)>) {
+        self.asks += 1;
+        self.pick = Pick::Asking(self.asks);
+        let current = self.lead.as_ref().map(|lead| lead.song.clone());
+        self.follows = queued.as_ref().map(|(key, _)| *key);
+        self.effects.push(Effect::Ask {
+            ask: self.asks,
+            queued: queued.map(|(_, song)| song),
+            current,
+            history: self.history.clone(),
+        });
     }
 
     fn edit(&mut self, edit: Edit) {
@@ -344,6 +363,11 @@ impl Core {
             return;
         }
         let queued = self.follows.take();
+        // The copy of the song playing failed: the repeat ends, the song is fine.
+        if queued.is_some() && queued == self.queue.playing() {
+            self.queue_mut().edit(Edit::Repeat(Repeat::Off));
+            return self.ask();
+        }
         if let Some(key) = queued {
             self.queue_mut().mark(key, true);
         }

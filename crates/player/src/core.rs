@@ -569,17 +569,9 @@ impl Core {
     /// now has): a smart mix enters it somewhere inside, and a start point above 0 would
     /// wait for the whole download.
     fn ask(&mut self) {
-        self.asks += 1;
-        self.pick = Pick::Asking(self.asks);
-        let current = self.lead.as_ref().map(|lead| lead.song.clone());
-        let queued = self.queue.after();
-        self.follows = queued.map(|entry| entry.key);
-        self.effects.push(Effect::Ask {
-            ask: self.asks,
-            queued: queued.map(|entry| entry.song.clone()),
-            current,
-            history: self.history.clone(),
-        });
+        let after = self.queue.after();
+        let queued = after.map(|entry| (entry.key, entry.song.clone()));
+        self.ask_about(queued);
     }
 
     fn picked(&mut self, mut next: Next, now: Instant) {

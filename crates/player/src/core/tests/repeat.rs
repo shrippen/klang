@@ -200,3 +200,30 @@ fn repeat_off_takes_the_song_lined_up_behind_itself_away() {
     assert_eq!(run.ids().len(), 1);
     assert_eq!(asked(&effects), Some("b"));
 }
+
+#[test]
+fn a_skip_at_the_end_with_repeat_one_asks_the_chooser_and_cuts_nothing_later() {
+    let mut run = Run::new();
+    run.list(&["a"]);
+    run.repeat(Repeat::One);
+    run.picked("a", Transition::Gapless);
+    let effects = run.step(Input::Skip);
+    assert_eq!(asked(&effects), Some("?"), "what follows the queue");
+    assert_eq!(run.ids().len(), 1, "the copy is out of the scene");
+
+    // The chooser's song comes and plays; nothing cuts it later.
+    run.picked("z", Transition::Gapless);
+    assert_eq!(run.order(), "a [z]");
+}
+
+#[test]
+fn a_failed_copy_ends_the_repeat_without_marking_the_song_playing() {
+    let mut run = Run::new();
+    run.list(&["a", "b"]);
+    let effects = run.repeat(Repeat::One);
+    assert_eq!(asked(&effects), Some("a"));
+    let effects = run.pick_fails("a");
+    assert_eq!(run.order(), "[a] b");
+    assert_eq!(run.core.queue().repeat(), Repeat::Off);
+    assert_eq!(asked(&effects), Some("b"));
+}
