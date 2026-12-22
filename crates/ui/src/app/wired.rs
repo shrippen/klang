@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use klang_wire::{BUSY_EXIT, FrameError, Lines, Query, Reply, ToWindow, World};
 
-use crate::link::{Link, Served};
+use crate::link::Link;
 
 #[cfg(test)]
 mod tests;
@@ -29,8 +29,6 @@ const DEMO_SWITCH: &str = "--demo";
 /// For klangd to take the connection.
 const CONNECT_WAIT: Duration = Duration::from_secs(20);
 const RETRY: Duration = Duration::from_millis(50);
-/// For klangd to end once its window is gone: it writes the queue.
-const END_WAIT: Duration = Duration::from_secs(15);
 /// The greeting and the first answer may wait for the key store to be unlocked.
 const OPENING_WAIT: Duration = Duration::from_secs(300);
 
@@ -62,22 +60,6 @@ enum Greeting {
     Ended,
 }
 
-/// The klangd this window started, if it did.
-struct Daemon(Option<Child>);
-
-impl Served for Daemon {
-    /// Waits, so the queue is written before this process ends. Never kills.
-    fn wait(self: Box<Self>) {
-        let Some(mut child) = self.0 else {
-            return;
-        };
-        let until = Instant::now() + END_WAIT;
-        while matches!(child.try_wait(), Ok(None)) && Instant::now() < until {
-            std::thread::sleep(RETRY);
-        }
-    }
-}
-
 pub(crate) fn meet() -> Meeting {
     let world = match std::env::args().any(|arg| arg == DEMO_SWITCH) {
         true => World::Demo,
@@ -107,7 +89,7 @@ fn reach(socket: &Path, service: &Path, world: World) -> io::Result<Reached> {
         match UnixStream::connect(socket) {
             Ok(stream) => match greet(&stream)? {
                 Greeting::Welcome(lines) => {
-                    let link = Link::welcomed(stream, lines, Daemon(started))?;
+                    let link = Link::welcomed(stream, lines)?;
                     return Ok(Reached::Link(Box::new(link)));
                 }
                 Greeting::Taken => return Ok(Reached::Taken),
@@ -157,8 +139,8 @@ fn nobody_there(why: &io::Error) -> bool {
     )
 }
 
-/// Starts klangd in a process group of its own: Ctrl+C in the terminal reaches the window,
-/// and the service ends with that.
+/// Starts klangd in a process group of its own: Ctrl+C in the terminal reaches the window
+/// only, and the music plays on as if it had been closed.
 fn start(service: &Path, world: World) -> io::Result<Child> {
     let mut command = Command::new(service);
     if world == World::Demo {

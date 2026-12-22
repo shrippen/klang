@@ -113,6 +113,7 @@ fn main() {
     let shell = [
         "qml/Main.qml",
         "qml/PlayerPage.qml",
+        "qml/QuitKey.qml",
         "qml/NowTab.qml",
         "qml/LyricsView.qml",
         "qml/Waveform.qml",

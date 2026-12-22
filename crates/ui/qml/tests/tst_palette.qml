@@ -13,9 +13,11 @@ Item {
         id: fakeWindow
         property string opened
         property int settingsOpened: 0
+        property int quits: 0
         property var modes: [{ id: "jetzt", de: "Jetzt", en: "Now" }, { id: "wetter", de: "Wetter", en: "Weather" }]
         function openMode(id) { opened = id }
         function openSettings() { settingsOpened++ }
+        function quit() { quits++ }
     }
 
     TestCase {
@@ -91,7 +93,7 @@ Item {
                 "Schlafzeit aus", "Schlafzeit: 15 Minuten", "Schlafzeit: 30 Minuten", "Schlafzeit: 45 Minuten",
                 "Schlafzeit: 60 Minuten", "Schlafzeit: 90 Minuten", "Schlafzeit: bis Songende",
                 "Gehe zu: Jetzt [Strg+1]", "Gehe zu: Suchen [Strg+2]", "Gehe zu: Alben [Strg+3]", "Gehe zu: Modi [Strg+4]",
-                "Einstellungen öffnen"])
+                "Einstellungen öffnen", "Beenden [Strg+Q]"])
             compare(shown("en"), [
                 "Play / pause [Space]", "Next song [Ctrl+Right]", "Previous song [Ctrl+Left]",
                 "Louder [Ctrl+Up]", "Quieter [Ctrl+Down]", "Shuffle the queue",
@@ -99,12 +101,13 @@ Item {
                 "Sleep timer off", "Sleep timer: 15 minutes", "Sleep timer: 30 minutes", "Sleep timer: 45 minutes",
                 "Sleep timer: 60 minutes", "Sleep timer: 90 minutes", "Sleep timer: until the song ends",
                 "Go to: Now playing [Ctrl+1]", "Go to: Search [Ctrl+2]", "Go to: Albums [Ctrl+3]", "Go to: Modes [Ctrl+4]",
-                "Open settings"])
+                "Open settings", "Quit [Ctrl+Q]"])
         }
 
         function test_every_shortcut_shown_works() {
             var t = playing()
-            var keyed = Commands.commands({}, "en").filter(function (c) { return !!c.keys })
+            // Ctrl+Q is the window's key, not the page's: tst_quit.qml.
+            var keyed = Commands.commands({}, "en").filter(function (c) { return !!c.keys && c.id !== "quit" })
             var effects = {
                 "Play / pause": function () { return t.app.count("pause") },
                 "Next song": function () { return t.app.count("skip") },
@@ -142,6 +145,15 @@ Item {
                 tryCompare(t.page, "tab", tab)
                 tryVerify(function () { return !popup(t).visible })
             })
+        }
+
+        function test_the_quit_entry_asks_the_window_to_quit() {
+            var t = open()
+            var before = fakeWindow.quits
+            openPalette(t)
+            field(t).text = "quit"
+            keyClick(Qt.Key_Return)
+            tryCompare(fakeWindow, "quits", before + 1)
         }
 
         function test_the_tooltips_name_the_shortcuts() {

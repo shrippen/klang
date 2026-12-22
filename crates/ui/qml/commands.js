@@ -18,7 +18,8 @@ var KEYS = {
     skip: { de: "Strg+Rechts", en: "Ctrl+Right" },
     back: { de: "Strg+Links", en: "Ctrl+Left" },
     louder: { de: "Strg+Hoch", en: "Ctrl+Up" },
-    quieter: { de: "Strg+Runter", en: "Ctrl+Down" }
+    quieter: { de: "Strg+Runter", en: "Ctrl+Down" },
+    quit: { de: "Strg+Q", en: "Ctrl+Q" }
 }
 TABS.forEach(function (tab) {
     KEYS["tab:" + tab.name] = { de: "Strg+" + tab.digit, en: "Ctrl+" + tab.digit }
@@ -83,6 +84,7 @@ function entries(context) {
     ;((context && context.modes) || []).forEach(function (mode) {
         list.push(entry("mode:" + mode.id, "Modus: " + mode.de, "Mode: " + mode.en))
     })
+    list.push(entry("quit", "Beenden", "Quit"))
     return list
 }
 
@@ -121,6 +123,7 @@ var RUNNERS = {
     tab: function (page, parts) { page.goTo(parts[1]) },
     // Opening a mode or the settings removes the page: later, as `leaveFor` does.
     settings: function (page) { Qt.callLater(page.window.openSettings) },
+    quit: function (page) { page.window.quit() },
     mode: function (page, parts) { page.leaveFor(parts[1]) }
 }
 

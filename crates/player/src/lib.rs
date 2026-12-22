@@ -157,12 +157,18 @@ pub(crate) enum Command {
     Step(Input),
     Back,
     Keep(std::path::PathBuf),
+    Transport(Transport),
+    Settings(Box<Settings>),
+    Haptics(Haptics),
+    Quit,
+}
+
+/// What becomes of the music that is on.
+pub(crate) enum Transport {
     Pause,
     Resume,
     Seek(f64),
     Stop,
-    Settings(Box<Settings>),
-    Quit,
 }
 
 /// How a song started by [`Player::start`] comes in.
@@ -189,6 +195,14 @@ pub struct Part {
 
 /// The haptics, replaceable while playing (a new Intiface address).
 pub(crate) type HaptikSlot = Arc<Mutex<Option<Arc<klang_haptik::Haptik>>>>;
+
+/// Whether the haptics follow the music.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Haptics {
+    Follow,
+    /// The devices stand still, whatever plays.
+    Rest,
+}
 
 /// Levels kept for a mode that falls behind, about 1.5 s.
 const LEVELS_KEPT: usize = 64;
@@ -424,12 +438,12 @@ impl Player {
     }
 
     pub fn pause(&self) {
-        self.send(Command::Pause);
+        self.send(Command::Transport(Transport::Pause));
     }
 
     /// Ends the pause; a queue that waits goes on.
     pub fn resume(&self) {
-        self.send(Command::Resume);
+        self.send(Command::Transport(Transport::Resume));
     }
 
     /// Sets the sleep timer: off, a fade-out and pause after a while, or a pause at the end
@@ -439,11 +453,11 @@ impl Player {
     }
 
     pub fn seek(&self, seconds: f64) {
-        self.send(Command::Seek(seconds));
+        self.send(Command::Transport(Transport::Seek(seconds)));
     }
 
     pub fn stop(&self) {
-        self.send(Command::Stop);
+        self.send(Command::Transport(Transport::Stop));
     }
 
     /// New settings, the whole set, kept in the shared cell at once: what changed is
@@ -473,6 +487,12 @@ impl Player {
 
     fn haptik(&self) -> Option<Arc<klang_haptik::Haptik>> {
         self.haptik.lock().ok().and_then(|haptik| haptik.clone())
+    }
+
+    /// Whether the haptics follow the music from now on, also those connected later. A new
+    /// player's do.
+    pub fn haptics(&self, haptics: Haptics) {
+        self.send(Command::Haptics(haptics));
     }
 
     /// The devices Intiface lists; none while the haptics are off.

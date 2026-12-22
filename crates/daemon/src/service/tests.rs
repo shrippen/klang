@@ -23,7 +23,7 @@ fn temp_dir(name: &str) -> PathBuf {
 fn served(dir: &Path) -> (UnixStream, std::thread::JoinHandle<()>) {
     let (window, theirs) = UnixStream::pair().unwrap();
     let dir = dir.to_path_buf();
-    let service = serve(move || Core::scratch(&dir, Scratch::Servers)).unwrap();
+    let service = serve(move || Core::scratch(&dir, Scratch::Servers), |_| {}).unwrap();
     service.attach(theirs).unwrap();
     (window, service.close())
 }
@@ -145,7 +145,7 @@ fn the_ids_put_aside_come_right_after_what_they_belong_to() {
     let dir = temp_dir("order");
     let (mut window, theirs) = UnixStream::pair().unwrap();
     let scratch = dir.clone();
-    let service = serve(move || Core::scratch(&scratch, Scratch::Demo)).unwrap();
+    let service = serve(move || Core::scratch(&scratch, Scratch::Demo), |_| {}).unwrap();
     service.attach(theirs).unwrap();
     let service = service.close();
     window.set_read_timeout(Some(TIMEOUT)).unwrap();

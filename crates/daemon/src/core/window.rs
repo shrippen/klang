@@ -1,6 +1,6 @@
 //! What a window's asking, coming and going mean for the core.
 
-use klang_player::Player;
+use klang_player::{Haptics, Player};
 
 use super::herald::Window;
 use super::{Core, Update};
@@ -43,11 +43,19 @@ impl Core {
     /// for pictures that failed.
     pub(crate) fn window_came(&mut self) {
         self.beats = 0;
+        self.set_haptics(Haptics::Follow);
         self.covers.retry_failed();
+    }
+
+    /// Without a window nobody could stop a device.
+    fn set_haptics(&mut self, haptics: Haptics) {
+        self.haptics = haptics;
+        self.with_player(|player| player.haptics(haptics));
     }
 
     /// What was the window's ends with it; the queue plays on.
     pub(crate) fn window_left(&mut self) {
+        self.set_haptics(Haptics::Rest);
         // Does nothing without a scene. The status would not do to ask: it lags behind a
         // scene asked for just now.
         self.with_player(|player| player.to_queue(SCENE_FADE_S));

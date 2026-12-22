@@ -48,7 +48,8 @@ Kirigami.ApplicationWindow {
     KlangApp {
         id: klang
         onRaiseAsked: {
-            // Closed and about to end: a klang started just now has to open instead.
+            // Closed, this program is about to end: unanswered, klangd gives its place to the
+            // klang started just now.
             if (!root.visible) {
                 return
             }
@@ -58,6 +59,17 @@ Kirigami.ApplicationWindow {
             root.requestActivate()
         }
         onQuitAsked: Qt.quit()
+    }
+
+    // Ends klang with its service; closing the window alone lets the music play on.
+    function quit() {
+        klang.quit()
+        Qt.quit()
+    }
+
+    QuitKey {
+        window: root
+        onActivated: root.quit()
     }
 
     // The player's levels arrive about 43 times a second; polling at 30 Hz keeps up.
@@ -145,6 +157,7 @@ Kirigami.ApplicationWindow {
         current: ui.mode
         more: [settingsAction]
         onPicked: function (id) { root.openMode(id) }
+        onQuitPicked: root.quit()
     }
 
     Kirigami.Action {

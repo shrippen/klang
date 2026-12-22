@@ -29,8 +29,8 @@ commands, receives updates, and keeps no player state of its own.
   replies, `loaded` and covers are never dropped. Beats travel as a running total.
 - A window that is served is welcomed first. While one is, another waits: the open one is
   asked to come to the front, and once it says it has, the other is told it is taken and ends.
-  A window that is closing says nothing; its end ends the other's stream too, which then
-  tries again and gets a klangd of its own. One that hangs counts as open after 5 s.
+  A window that is closing says nothing; once it is gone, the first one waiting takes its
+  place. One that hangs counts as open after 5 s.
 - State is replayed to a window that attaches, before anything else: of each kind of state the
   last message (`ledger.rs`: the player's properties, the ids put aside, ready, the haptic
   answer), and the last trouble if no window was there for it. What a load brought is not.
@@ -40,6 +40,18 @@ commands, receives updates, and keeps no player state of its own.
   except of a change to a playlist that failed.
 - `start` connects only if that has not happened and no song is heard; `reconnect` always does.
 
+## The end
+
+`host.rs` decides it. The window never waits for klangd.
+
+- A window that leaves is not the end. With no window and no song heard for 15 minutes, the
+  service ends; the time counts from the later of the two. No first window within 30 s: too.
+  `KLANG_LINGER_S` sets the seconds; `0` ends with the window, playing or not (test runs).
+- "Quit" (drawer, Ctrl+Q, command palette, MPRIS): an open window is told to close and waited
+  for, at most 5 s; newcomers meanwhile are not served, they start a klangd anew.
+- "Raise" on the session bus without a window: klangd starts the `klang-ui` beside it.
+- A signal ends it at once.
+
 ## Steps
 
 Each leaves a working player.
@@ -47,9 +59,11 @@ Each leaves a working player.
 1. **The wire inside one process.** Done: the core on its own thread behind a socket pair.
 2. **Attaching is not connecting.** Done: the service outlives a window (the app still has one).
 3. **Two processes.** Done: `klangd` from `crates/daemon`, one instance per socket (file lock),
-   ends on SIGTERM, when its window leaves or when none comes; a crash on either side; a second
-   window raises the first. Each test run has its own socket. Closing the window still ends the
-   service.
-4. **The symbol in the panel; closing the window keeps playing.** The idle end.
+   ends on SIGTERM or when no window comes; a crash on either side; a second window raises the
+   first. Each test run has its own socket.
+4. **Closing the window keeps playing.**
+   - 4a. Done: the idle end, "Quit", "Raise" without a window.
+   - 4b. The symbol in the panel.
 5. **A new build replaces the running service**, the music goes on after a short gap.
-6. **Haptics pause without a window.**
+6. **Haptics pause without a window.** Done with 4a: `window_left` lets them rest, the next
+   window lets them follow again.

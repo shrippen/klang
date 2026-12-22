@@ -16,6 +16,7 @@ Item {
             height: 900
             visible: true
             property string pickedId
+            property int quits: 0
             globalDrawer: ModeDrawer {
                 modes: {
                     var list = []
@@ -26,6 +27,7 @@ Item {
                 }
                 current: "m0"
                 onPicked: function (id) { window.pickedId = id }
+                onQuitPicked: window.quits++
             }
         }
     }
@@ -76,6 +78,13 @@ Item {
             var window = createTemporaryObject(windowComponent, parent)
             window.globalDrawer.actions[3].trigger()
             compare(window.pickedId, "m3")
+        }
+
+        function test_the_last_entry_quits() {
+            var window = createTemporaryObject(windowComponent, parent)
+            var entries = window.globalDrawer.actions
+            entries[entries.length - 1].trigger()
+            compare(window.quits, 1)
         }
     }
 }

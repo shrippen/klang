@@ -108,6 +108,10 @@ pub mod qobject {
         #[qinvokable]
         fn raised(self: Pin<&mut KlangApp>);
 
+        /// Ends klang, the service too: without it the music plays on after the window.
+        #[qinvokable]
+        fn quit(self: Pin<&mut KlangApp>);
+
         /// Connects the haptics to the Intiface address in the settings (empty: off).
         #[qinvokable]
         #[cxx_name = "connectHaptik"]
@@ -630,6 +634,10 @@ impl qobject::KlangApp {
 
     fn raised(self: Pin<&mut Self>) {
         self.link().raised();
+    }
+
+    fn quit(self: Pin<&mut Self>) {
+        self.tell(Command::Quit);
     }
 
     fn reconnect(mut self: Pin<&mut Self>) {

@@ -3,17 +3,18 @@
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
+use klang_wire::{Command, Lines, Query, Reply, ToService, ToWindow, Update, send};
 #[cfg(feature = "demo")]
-use klang_wire::{Command, Found, Live, Load, Play, Property, Shelves, What};
-use klang_wire::{Lines, Query, Reply, ToService, ToWindow, Update, send};
+use klang_wire::{Found, Live, Load, Play, Property, Shelves, What};
 
 #[cfg(feature = "demo")]
 use super::window_gone;
 use super::{served, temp_dir};
 use crate::core::{Core, Scratch};
-use crate::service::{Service, serve};
+use crate::service::{Notice, Service, serve};
 
 /// Generous: a loaded machine.
 const TIMEOUT: Duration = Duration::from_secs(60);
@@ -69,14 +70,14 @@ impl Window {
 
 fn demo(dir: &std::path::Path) -> Service {
     let dir: PathBuf = dir.to_path_buf();
-    serve(move || {
+    let open = move || {
         #[cfg(feature = "demo")]
         let library = Scratch::Demo;
         #[cfg(not(feature = "demo"))]
         let library = Scratch::Servers;
         Core::scratch(&dir, library)
-    })
-    .unwrap()
+    };
+    serve(open, |_| {}).unwrap()
 }
 
 fn troubles(updates: &[Update]) -> Vec<&str> {
@@ -313,7 +314,7 @@ fn a_trouble_said_without_a_window_reaches_the_next_once() {
     let dir = temp_dir("trouble");
     std::fs::write(dir.join("settings.yaml"), "output: [").unwrap();
     let files = dir.clone();
-    let service = serve(move || Core::scratch(&files, Scratch::Servers)).unwrap();
+    let service = serve(move || Core::scratch(&files, Scratch::Servers), |_| {}).unwrap();
     std::thread::sleep(UNWATCHED);
 
     let mut first = Window::open(&service);
@@ -424,11 +425,57 @@ fn a_second_stream_waits_for_the_first_to_end() {
 
 #[test]
 fn a_core_that_panics_ends_the_stream() {
-    let service = serve(|| panic!("no core, on purpose")).unwrap();
+    let (tell, heard) = channel();
+    let tell = move |notice| {
+        let _ = tell.send(notice);
+    };
+    let service = serve(|| panic!("no core, on purpose"), tell).unwrap();
+    assert_eq!(heard.recv_timeout(TIMEOUT), Ok(Notice::Gone));
     let mut window = Window::open(&service);
     assert_eq!(window.from.read::<ToWindow>(), Ok(None));
     let start = Instant::now();
     let mut late = Window::open(&service);
     assert_eq!(late.from.read::<ToWindow>(), Ok(None));
     assert!(start.elapsed() < TIMEOUT);
+}
+
+/// A service whose notices the test hears.
+fn hosted(dir: &std::path::Path, owed: Vec<Update>) -> (Service, Receiver<Notice>) {
+    let dir = dir.to_path_buf();
+    let open = move || {
+        let mut core = Core::scratch(&dir, Scratch::Servers);
+        owed.into_iter().for_each(|update| core.owe(update));
+        core
+    };
+    let (tell, heard) = channel();
+    let tell = move |notice| {
+        let _ = tell.send(notice);
+    };
+    (serve(open, tell).unwrap(), heard)
+}
+
+/// As the session bus asks without a window: the host has to act, no window can.
+#[test]
+fn a_raise_and_a_quit_without_a_window_reach_the_host() {
+    let dir = temp_dir("bus");
+    let (service, heard) = hosted(&dir, vec![Update::Raise, Update::Quit]);
+    let notices = [(); 2].map(|()| heard.recv_timeout(TIMEOUT));
+    drop(service);
+    let _ = std::fs::remove_dir_all(dir);
+    assert_eq!(notices, [Ok(Notice::Raise), Ok(Notice::Quit)]);
+}
+
+#[test]
+fn a_windows_quit_is_told_to_it_and_to_the_host() {
+    let dir = temp_dir("quit");
+    let (service, heard) = hosted(&dir, Vec::new());
+    let mut window = Window::open(&service);
+    send(&mut window.to, &ToService::Do(Command::Quit)).unwrap();
+    let told = window.settled();
+    window.leave();
+    let notice = heard.recv_timeout(TIMEOUT);
+    drop(service);
+    let _ = std::fs::remove_dir_all(dir);
+    assert!(told.contains(&Update::Quit), "{told:?}");
+    assert_eq!(notice, Ok(Notice::Quit));
 }
