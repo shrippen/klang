@@ -21,6 +21,7 @@ use crate::views::{self, ArtistPage};
 
 mod albums;
 mod covers;
+mod herald;
 mod loads;
 mod marks;
 mod playlists;
@@ -37,6 +38,8 @@ pub(crate) use queue::After;
 
 use albums::album_order;
 use covers::Covers;
+pub(crate) use herald::Window;
+use herald::Herald;
 use loads::{Book, Kind, Outcome, Report, Ticket};
 use marks::Marks;
 use scene::part;
@@ -186,6 +189,7 @@ pub(crate) struct Core {
     refreshed: Option<String>,
     /// The session bus; none in tests.
     mpris: Option<Mpris>,
+    herald: Herald,
     /// Server checks started so far; only the newest counts.
     checks: u32,
     last_status: Instant,
@@ -203,6 +207,7 @@ impl Core {
     pub(crate) fn new() -> Core {
         let mut core = Core::at(klang_player::settings_path(), KeyStore::System);
         core.mpris = Some(Mpris::open());
+        core.herald = Herald::open();
         if core.origin == Origin::Servers {
             core.queue_file = Some(klang_player::queue_path());
         }
@@ -238,6 +243,7 @@ impl Core {
             marks: Marks::new(loads.0.clone()),
             refreshed: None,
             mpris: None,
+            herald: Herald::default(),
             checks: 0,
             loads,
             pending,
@@ -423,6 +429,7 @@ impl Core {
             updates.push(Update::Status(status.to_string()));
             self.refresh_playing();
             self.tell_bus(&now);
+            self.herald(&now);
         }
         updates
     }

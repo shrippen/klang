@@ -215,6 +215,93 @@ fn the_bus_hears_that_the_player_is_gone() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// A song that begins behind another window reaches the notifier; in front, it does not.
+#[test]
+fn a_new_song_behind_the_window_is_shown() {
+    let (mut core, dir) = demo_core("notify-new");
+    let (notifier, told) = crate::notify::Notifier::unplugged();
+    core.herald.notifier = Some(notifier);
+    let songs = core.library().unwrap().random(2).unwrap();
+    let ids: Vec<String> = songs.iter().map(|song| song.id.clone()).collect();
+
+    core.play_from(&ids[..1], 0, After::Stop);
+    let status = wait_status(&core, |s| s.song.is_some());
+    core.herald(&status);
+    assert!(told.try_recv().is_err(), "told while in front");
+
+    core.set_window(super::super::Window::Inactive);
+    core.play_from(&ids[1..], 0, After::Stop);
+    let status = wait_status(&core, |s| s.song.as_ref().is_some_and(|s| s.id == ids[1]));
+    core.herald(&status);
+    let message = told.try_recv().expect("nothing shown");
+    assert_eq!(message.title, songs[1].title);
+    core.herald(&status);
+    assert!(told.try_recv().is_err(), "shown twice");
+    core.player = None;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A skip tells the new song once, when it sounds. (In the demo the next song is lined up,
+/// so the moment the queue is ahead of the sound does not occur here; the decision no longer
+/// looks at the queue's entry.)
+#[test]
+fn a_skip_tells_the_new_song_only() {
+    let (mut core, dir) = demo_core("notify-skip");
+    let (notifier, told) = crate::notify::Notifier::unplugged();
+    core.herald.notifier = Some(notifier);
+    core.set_window(super::super::Window::Inactive);
+    let songs = core.library().unwrap().random(3).unwrap();
+    let ids: Vec<String> = songs.iter().map(|song| song.id.clone()).collect();
+
+    core.play_from(&ids, 0, After::Stop);
+    let status = wait_status(&core, |s| s.song.is_some());
+    core.herald(&status);
+    let first = told.try_recv().expect("nothing shown for the first song");
+    assert_eq!(first.title, songs[0].title);
+
+    core.with_player(|player| player.skip());
+    let start = Instant::now();
+    loop {
+        let status = core.player.as_ref().unwrap().status();
+        core.herald(&status);
+        let sounds = status.song.as_ref().is_some_and(|s| s.id == ids[1]);
+        assert!(start.elapsed() < Duration::from_secs(10), "no skip");
+        if sounds {
+            break;
+        }
+    }
+    let titles: Vec<String> = std::iter::from_fn(|| told.try_recv().ok())
+        .map(|message| message.title)
+        .collect();
+    assert_eq!(titles, vec![songs[1].title.clone()]);
+    core.player = None;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A list laid over the song playing gives its entry a new key: same song, no new notice.
+#[test]
+fn a_list_over_the_same_song_tells_nothing() {
+    let (mut core, dir) = demo_core("notify-over");
+    let (notifier, told) = crate::notify::Notifier::unplugged();
+    core.herald.notifier = Some(notifier);
+    core.set_window(super::super::Window::Inactive);
+    let songs = core.library().unwrap().random(2).unwrap();
+    let ids: Vec<String> = songs.iter().map(|song| song.id.clone()).collect();
+
+    core.play_from(&ids, 0, After::Stop);
+    let status = wait_status(&core, |s| s.song.is_some());
+    core.herald(&status);
+    assert!(told.try_recv().is_ok(), "nothing shown for the first song");
+
+    core.play_from(&ids, 0, After::Stop);
+    let first = status.queue.playing();
+    let status = wait_status(&core, |s| s.song.is_some() && s.queue.playing() != first);
+    core.herald(&status);
+    assert!(told.try_recv().is_err(), "the song playing was told again");
+    core.player = None;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// `loadSounds` takes the songs as klang remembers them, not as the server has them.
 #[test]
 fn songs_remembered_do_not_take_a_mark_back() {

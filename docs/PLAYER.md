@@ -26,6 +26,7 @@ A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
 | `sleep(kind, minutes)` | The sleep timer. `kind`: `"off"`; `"after"` (`minutes` > 0): then the volume falls over 10 s and the music pauses; `"song"`: the song playing plays to its end and the music pauses there, no mix into the next one, which waits in the queue (`waits` is 0 there) and goes on with `resume()`. Once it has paused the music the timer is off; a new choice replaces it, a skip keeps it for the song then playing. At the song's end with nothing yet to follow (empty queue, or the chooser still asking), `resume()` plays the ended song again. `status.sleep` is `{kind: "off" \| "after" \| "song", left: seconds until the fade or null}`. `NowTab` has the menu (clock button) and shows what is left. |
 | `shuffle()` | Puts the songs still to come in random order (Fisher–Yates, seeded from the clock). The song playing and the "Als Nächstes" block stay where they are; a next song already picked makes way for the new one. |
 | `repeat(mode)` | `"off"`, `"one"` (the song is lined up behind itself like any next song (same transition); a skip still goes on to the next entry; the sleep timer's song end wins and pauses) or `"all"` (after the last entry the queue goes on at its first, not the chooser). If the song's copy cannot be fetched (with `"one"`, or `"all"` on a one-song queue), the repeat turns off and what follows comes; the failure is reported. Kept over a restart with the queue. `status.repeat` is the mode. `NowTab` has both buttons beside the playback controls (repeat goes off, all, one). |
+| `setWindowActive(active)` | `Main.qml` tells whether the window is the active one (`onActiveChanged`). While it is not, a new song gives a desktop notification (see Notification below). Until told, the window counts as active. |
 | `setSetting(key, value)` | One setting (`output.volume`, `mix.mode`, …), saved and handed to the player, which applies at once what changed: volume, sound, loudness, mix, haptics prefs (a new layout, servers, device and cache on the next start). `value` is JSON text: `JSON.stringify(0.8)`, `JSON.stringify("smart")`. |
 
 An id the app has not seen yet is looked up in the library first (blocking). Ids the
@@ -100,7 +101,7 @@ Asked before `ready`, a cover waits and loads once Navidrome answered; if none w
 Navidrome, no player), it fails at once. Hundreds at once are fine: four loads run, the rest
 queue, and the GUI never waits. Pictures are kept in the cache folder `covers` (200 MB, the
 oldest go first). The demo draws abstract pictures from the album id (BMP), the same every
-run, no two albums alike. In Rust: `Library::cover(id, size)` (blocking). In QML `Cover.qml` (`app`, `art`, `pixels`) does the
+run, no two albums alike. In Rust: `Library::cover(id, size)` (blocking), `Library::cover_on_disk(id, size)` (the file if it is there, never loads). In QML `Cover.qml` (`app`, `art`, `pixels`) does the
 asking and waiting.
 
 ## Find songs
@@ -168,7 +169,7 @@ A **chooser** decides what follows the queue (`Chooser::next(&Context) -> Option
 A new one goes in `crates/player/src/chooser.rs`.
 
 The **library** (`Player::library()`): `song`, `search`, `random`, `albums`, `album`, `artist`, `picks`,
-`shelf`, `mark`, `similar`, `describe`, `path`, `scores`, `catalog`, `history`, `fetch`.
+`shelf`, `mark`, `similar`, `describe`, `path`, `scores`, `catalog`, `history`, `fetch`, `cover`, `cover_on_disk`.
 
 **Sound** (all modes share it, settings page): ReplayGain, EQ, compressor, width,
 crossfeed, listen on speakers or headphones (binaural), upmix to 2.1–7.1, limiter. **Haptics**: buttplug.io via Intiface follows
@@ -182,6 +183,17 @@ back, stop, seek and set the volume. It tells title, artist, album, length and c
 song heard, or of the one the silent queue waits at (then `Stopped`, and nothing to seek in). While a mode's scene
 sings, its loudest voice is named and only play, pause, stop and volume work. Runs of
 `tools/headless.sh` stay off the owner's bus; `KLANG_BUS=<address>` puts them on another.
+
+### Notification
+
+When a new song of the queue begins while the window is not the active one
+(`setWindowActive`), klang calls `org.freedesktop.Notifications.Notify` (app name `klang`,
+5 s, the previous notice replaced): title, then "artist · album", the cover as icon if its
+file is on disk (never downloaded for this). Not on a seek, pause, resume or a repeat-one
+replay, nor when the same song follows itself; yes on another song and on a song after a stop
+(it is the song that sounds that counts, not the queue entry, which moves earlier). Not for a mode's voices. Setting `notify` (default `true`, "Meldung bei neuem Song"
+on the settings page). No bus or no notification server: nothing, quietly. No desktop file
+exists yet, so no `desktop-entry` hint.
 
 ## When things fail
 

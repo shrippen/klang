@@ -156,6 +156,7 @@ QtObject {
     function resume() { record("resume", []) }
     function stop() { record("stop", []) }
     function setSetting(key, value) { record("setSetting", [key, value]) }
+    function setWindowActive(active) { record("setWindowActive", [active]) }
     function connectHaptik() {}
     function bridgePath(from, to, steps) { return "[]" }
 }

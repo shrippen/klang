@@ -8,6 +8,7 @@
 mod app;
 mod core;
 mod mpris;
+mod notify;
 mod views;
 
 #[cfg(test)]
