@@ -21,6 +21,7 @@ pub mod history;
 mod keep;
 mod library;
 mod mixer;
+mod names;
 pub mod offline;
 mod picks;
 mod pool;

@@ -312,20 +312,9 @@ impl Library {
     }
 }
 
-/// The file name of a cover. A server's id is no trusted name: everything but letters,
-/// digits and `_-` becomes `%XX`, so `../x` cannot leave the folder, and two ids never
-/// share a name (`%` is escaped too).
+/// The file name of a cover.
 fn cover_key(id: &str, size: u32) -> String {
-    let mut key = String::with_capacity(id.len());
-    for byte in id.bytes() {
-        if byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-' {
-            key.push(char::from(byte));
-            continue;
-        }
-        key.push_str(&format!("%{byte:02X}"));
-    }
-
-    format!("{key}-{size}")
+    format!("{}-{size}", crate::names::safe(id))
 }
 
 #[cfg(test)]

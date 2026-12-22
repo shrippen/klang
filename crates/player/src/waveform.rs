@@ -8,17 +8,9 @@ pub(crate) const POINTS: usize = 300;
 /// Digits kept after the point: a bar is some hundred pixels tall at most.
 const ROUND: f32 = 100.0;
 
-/// The file of song `id`. A server's id is no trusted name: only letters, digits and `_-`
-/// stay, the rest becomes `%XX`.
+/// The file of song `id`.
 fn file(dir: &Path, id: &str) -> PathBuf {
-    let mut name = String::with_capacity(id.len());
-    for byte in id.bytes() {
-        match byte {
-            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_' | b'-' => name.push(byte as char),
-            _ => name.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    dir.join(format!("{name}.yaml"))
+    dir.join(format!("{}.yaml", crate::names::safe(id)))
 }
 
 /// The kept values of song `id`; `None` if there are none or they are not `POINTS` long.

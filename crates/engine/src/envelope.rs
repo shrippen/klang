@@ -16,12 +16,10 @@ use crate::decode::{audio_decoder, open_file};
 
 /// Frames per chunk: fine enough for any sensible number of points.
 const CHUNK_FRAMES: usize = 1024;
-/// Share of the frames the container announces that must be decoded: less is a file
-/// that is still growing or broke off.
-const WHOLE_SHARE: f64 = 0.98;
 
 /// `points` values from 0 to 1 (the loudest is 1) for the file at `path`. Blocking: decodes
-/// the whole file, which must be complete; a short one gives an error, it is not waited for.
+/// the whole file, which must be complete: a header's length may be an estimate, so what
+/// decodes counts, and the caller hands only whole files.
 pub fn envelope(path: &Path, points: usize) -> Result<Vec<f32>, Error> {
     let fail = |why: String| Error::Decode(why);
     let mut format = open_file(path, Default::default(), None).map_err(fail)?;
@@ -29,7 +27,6 @@ pub fn envelope(path: &Path, points: usize) -> Result<Vec<f32>, Error> {
         .first_track(TrackType::Audio)
         .ok_or_else(|| fail("no audio track".into()))?;
     let track_id = track.id;
-    let announced = track.num_frames;
     let params = track
         .codec_params
         .as_ref()
@@ -61,10 +58,6 @@ pub fn envelope(path: &Path, points: usize) -> Result<Vec<f32>, Error> {
 
     if chunks.frames == 0 {
         return Err(fail("the file holds no audio".into()));
-    }
-    let short = announced.is_some_and(|n| (chunks.frames as f64) < n as f64 * WHOLE_SHARE);
-    if short {
-        return Err(fail("the file is not whole".into()));
     }
     Ok(chunks.into_points(points))
 }
@@ -146,8 +139,10 @@ mod tests {
         assert!(points[35] < 0.01, "{}", points[35]);
     }
 
+    /// A header may only estimate the length (an MP3 without a Xing header): what decodes
+    /// is the song. Here the header promises twice the frames the file holds.
     #[test]
-    fn a_file_cut_short_is_an_error() {
+    fn a_file_shorter_than_its_header_says_still_has_a_waveform() {
         let dir = testwav::dir("envelope-cut");
         let path = testwav::tone_at(&dir, "c", 4, 440.0);
         let bytes = std::fs::read(&path).unwrap();
@@ -155,6 +150,6 @@ mod tests {
         let result = envelope(&path, 30);
         let _ = std::fs::remove_dir_all(dir);
 
-        assert!(result.is_err(), "{result:?}");
+        assert_eq!(result.map(|points| points.len()).ok(), Some(30));
     }
 }
