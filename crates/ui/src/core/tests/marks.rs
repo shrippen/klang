@@ -321,3 +321,36 @@ fn songs_remembered_do_not_take_a_mark_back() {
     assert_eq!(marks_of(&updates), None);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// A heart given in klang and taken back in another program: the playlist loaded after it
+/// shows none.
+#[test]
+fn a_playlist_takes_a_heart_back() {
+    let (mut core, dir) = demo_core("marks-playlist");
+    let library = core.library().unwrap();
+    let song = library.random(1).unwrap().remove(0);
+    let list = library
+        .create_playlist("Test", std::slice::from_ref(&song.id))
+        .unwrap();
+    core.mark("song", &song.id, Mark::Starred);
+    wait_marks(&mut core, &song.id, json!({"starred": true}));
+    let start = Instant::now();
+    while !library.song(&song.id).unwrap().starred {
+        assert!(start.elapsed() < Duration::from_secs(5));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    library
+        .mark(klang_player::Markable::Song, &song.id, Mark::Unstarred)
+        .unwrap();
+    // A load asked for before the core has settled the heart does not count: ask again.
+    let start = Instant::now();
+    let mut heart = Value::Null;
+    while heart != json!({"starred": false}) && start.elapsed() < Duration::from_secs(5) {
+        core.load_playlist(&list.id);
+        let updates = poll_reports(&mut core, 1);
+        heart = marks_of(&updates).map_or(heart, |marks| marks[&song.id].clone());
+    }
+    assert_eq!(heart, json!({"starred": false}));
+    let _ = std::fs::remove_dir_all(dir);
+}

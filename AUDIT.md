@@ -148,6 +148,8 @@ Aufwand: mittel, wegen der vielen Stellen, aber in Schritten möglich. Risiko: s
 Beleg: `crates/player/src/library.rs:548`, `575`, `618`, `648`; `chooser.rs:150`, `177`, `210`; `settings.rs:410`, `666`, `681`; `history.rs:268`, `291`; `later.rs:143`, `160`; `cache.rs:213`; `keep.rs:149`; `waveform.rs:38`; `lib.rs:537`; `library/stream_tests.rs:217`; `demo/tests.rs:26`; `demo/cover.rs:181` (alle unter `crates/player/src/`); `crates/player/tests/scenes.rs:42`, `385`; `crates/engine/src/testwav.rs:10`
 
 ### Fehler, beim Audit aufgefallen
+Behoben: #124
+
 Herzen in einer neu geladenen Playlist: Nimmt die Person ein in klang gegebenes Herz in einer anderen App zurück, zeigt klang es dort weiter an. Am Code gelesen, nicht nachgestellt. Gehört zu Fund 4.
 Beleg: `crates/ui/src/core/marks.rs:273-303`, `crates/ui/qml/marks.js:6-9`, `crates/ui/qml/PlaylistView.qml:75`.
 
