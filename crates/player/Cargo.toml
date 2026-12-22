@@ -34,6 +34,3 @@ demo = []
 [[test]]
 name = "scenes"
 required-features = ["demo"]
-
-[dev-dependencies]
-klang-http = { workspace = true, features = ["testing"] }
