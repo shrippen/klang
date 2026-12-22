@@ -179,9 +179,7 @@ impl Mixer {
 
     /// One end's beats, from the cache or analysed now and cached.
     fn beats(&self, (song, path): (&Song, &Path), end: End) -> Result<EndBeats, String> {
-        let file = self
-            .beats_dir
-            .join(format!("{}-{}.yaml", song.id, end_name(end)));
+        let file = self.beats_dir.join(beats_file(&song.id, end));
         let cached = std::fs::read_to_string(&file)
             .ok()
             .and_then(|text| serde_norway::from_str::<Analysed>(&text).ok());
@@ -201,6 +199,11 @@ impl Mixer {
             Analysed::Untrusted(why) => Err(why),
         }
     }
+}
+
+/// The file name of one end's beats.
+fn beats_file(id: &str, end: End) -> String {
+    format!("{}-{}.yaml", crate::names::safe(id), end_name(end))
 }
 
 /// A smart mix of two local files, analysed fresh, without server or cache.
@@ -274,6 +277,18 @@ fn analyse(song: &Song, path: &Path, end: End) -> Result<Analysed, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn beats_cannot_leave_their_folder() {
+        for id in ["../../etc/x", "a/b", "/etc/x"] {
+            let name = beats_file(id, End::Tail);
+            assert!(!name.contains(['/', '\\']), "{id:?} -> {name}");
+        }
+        assert_eq!(
+            beats_file("aB3_-", End::Tail),
+            format!("aB3_--{}.yaml", end_name(End::Tail))
+        );
+    }
 
     #[test]
     fn the_servers_style_and_tempos_reach_the_report() {
