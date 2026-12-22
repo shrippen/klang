@@ -704,6 +704,7 @@ mod begun;
 mod failures;
 mod keep;
 mod queue;
+mod repeat;
 mod scene;
 mod sleep;
 

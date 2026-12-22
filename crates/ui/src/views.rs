@@ -261,6 +261,7 @@ pub(crate) fn status(status: &Status) -> Value {
         "length": status.length_s,
         "paused": status.paused,
         "sleep": sleep(status.sleep),
+        "repeat": status.queue.repeat().name(),
         "undo": undo(status.undo.as_deref()),
         "mixing": status.mixing,
         "layout": serde_json::to_value(status.layout).unwrap_or(Value::Null),

@@ -68,7 +68,7 @@ klang am 11.12.2026.
 
 - „Als Nächstes“ getrennt vom Rest (vorhanden)
 - Ersetzen rückgängig machen (vorhanden)
-- Mischen und Wiederholen (teilweise vorhanden)
+- Mischen und Wiederholen (vorhanden)
 - Schlafzeit, auch bis Songende (vorhanden)
 - Warteschlange mit dem Server abgleichen
 - Ausgabegerät wählen (teilweise vorhanden)

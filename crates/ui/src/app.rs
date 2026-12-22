@@ -17,7 +17,7 @@ pub mod qobject {
     extern "RustQt" {
         #[qobject]
         #[qml_element]
-        /// {song, next: {song, made}, position, length, paused, sleep, undo, mixing, layout}; song is null when idle.
+        /// {song, next: {song, made}, position, length, paused, sleep, repeat, undo, mixing, layout}; song is null when idle.
         #[qproperty(QString, status)]
         /// {playing: key|null, waits: seconds|null, entries: [{key, broken, song}]}: the songs
         /// played and to come; `waits` while the queue is silent, where it goes on.
@@ -276,6 +276,15 @@ pub mod qobject {
         /// pause) or "song" (a pause at the end of the song playing). Shown in `status.sleep`.
         #[qinvokable]
         fn sleep(self: Pin<&mut KlangApp>, kind: &QString, minutes: f64);
+
+        /// Puts the songs after the "next" block in random order.
+        #[qinvokable]
+        fn shuffle(self: Pin<&mut KlangApp>);
+
+        /// `mode` "off", "one" (the song plays again) or "all" (the queue starts over after
+        /// its last song). Shown in `status.repeat`.
+        #[qinvokable]
+        fn repeat(self: Pin<&mut KlangApp>, mode: &QString);
 
         #[qinvokable]
         fn pause(self: Pin<&mut KlangApp>);
@@ -734,6 +743,14 @@ impl qobject::KlangApp {
 
     fn sleep(self: Pin<&mut Self>, kind: &QString, minutes: f64) {
         self.core().sleep(&s(kind), minutes);
+    }
+
+    fn shuffle(self: Pin<&mut Self>) {
+        self.core().shuffle();
+    }
+
+    fn repeat(self: Pin<&mut Self>, mode: &QString) {
+        self.core().repeat(&s(mode));
     }
 
     fn pause(self: Pin<&mut Self>) {
