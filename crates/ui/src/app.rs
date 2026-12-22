@@ -499,6 +499,8 @@ mod sounds;
 mod updates;
 mod wired;
 
+pub(crate) use wired::{Meeting, meet};
+
 /// What was heard and added lately before it is loaded.
 const NO_LATELY: &str = r#"{"heard":[],"added":[]}"#;
 /// No words loaded yet.

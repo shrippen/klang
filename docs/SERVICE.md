@@ -18,18 +18,21 @@ commands, receives updates, and keeps no player state of its own.
 
 ## The wire
 
-- One Unix socket, `$XDG_RUNTIME_DIR/klang/klang.sock` (folder 0700), or `KLANG_SOCKET`. Not
-  D-Bus: the settings carry the password and the token, and the session bus can be watched.
+- One Unix socket, `$XDG_RUNTIME_DIR/klang/klang.sock` (folder 0700), or `KLANG_SOCKET`; the
+  demo has `demo.sock`, so it opens beside the person's klang. Not D-Bus: the settings carry
+  the password and the token, and the session bus can be watched.
 - One JSON message per line. Requests with an id get one reply; the rest are one-way.
 - One ordered stream to the window: `loaded` comes after its property, and an update that
   arrives while the window waits for a reply is kept for the next `poll()`. No signal is
   emitted from inside a call.
 - The service never waits for the window. Of levels and status only the newest is kept;
   replies, `loaded` and covers are never dropped. Beats travel as a running total.
+- A window that is served is welcomed first; while one is, another is told it is taken and
+  ends, and the open one is raised.
 - State is replayed to a window that attaches, before anything else: of each kind of state the
   last message (`ledger.rs`: the player's properties, the ids put aside, ready, the haptic
   answer), and the last trouble if no window was there for it. What a load brought is not.
-- One window at a time; the next waits for the end of the stream before it.
+- Inside the service, attached streams are served one after another.
 - A window that leaves takes with it its mode's scene (back to the queue), and its loads: those
   that wait for a server are forgotten, those under way do their work and nobody hears of them,
   except of a change to a playlist that failed.
@@ -41,9 +44,10 @@ Each leaves a working player.
 
 1. **The wire inside one process.** Done: the core on its own thread behind a socket pair.
 2. **Attaching is not connecting.** Done: the service outlives a window (the app still has one).
-3. **Two processes.** `klangd` from `crates/daemon` (the crate is there, as a library), one instance (file lock), SIGTERM, a crash on either
-   side, a second window raises the first. `headless.sh` gets its own socket and data folder,
-   or a test run steers the person's music. Closing the window still ends the service.
+3. **Two processes.** Done: `klangd` from `crates/daemon`, one instance per socket (file lock),
+   ends on SIGTERM, when its window leaves or when none comes; a crash on either side; a second
+   window raises the first. Each test run has its own socket. Closing the window still ends the
+   service.
 4. **The symbol in the panel; closing the window keeps playing.** The idle end.
 5. **A new build replaces the running service**, the music goes on after a short gap.
 6. **Haptics pause without a window.**

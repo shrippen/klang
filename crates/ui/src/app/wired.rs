@@ -1,26 +1,189 @@
-//! The wire inside one process: the service on a thread of its own, a socket pair between.
+//! The window's way to its service: `klangd` found on the socket or started, then the link.
+//!
+//! ```text
+//!   connect ── nobody there ─▶ start klangd (once) ─▶ connect again ..
+//!      │
+//!      ├── Welcome ─▶ the link
+//!      ├── Taken ───▶ another window is open: this program ends
+//!      └── the end of the stream (a klangd on its way out) ─▶ connect again
+//! ```
 
+use std::cell::RefCell;
 use std::io;
 use std::os::unix::net::UnixStream;
-use std::time::Duration;
+use std::os::unix::process::CommandExt;
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 
-use klang_wire::{Query, Reply};
+use klang_wire::{FrameError, Lines, Query, Reply, ToWindow, World};
 
-use crate::link::Link;
+use crate::link::{Link, Served};
 
-/// The first answer may wait for the key store to be unlocked.
+#[cfg(test)]
+mod tests;
+
+/// The service's program, beside this one.
+const SERVICE: &str = "klangd";
+const DEMO_SWITCH: &str = "--demo";
+/// For klangd to take the connection.
+const CONNECT_WAIT: Duration = Duration::from_secs(20);
+const RETRY: Duration = Duration::from_millis(50);
+/// For klangd to end once its window is gone: it writes the queue.
+const END_WAIT: Duration = Duration::from_secs(15);
+/// The greeting and the first answer may wait for the key store to be unlocked.
 const OPENING_WAIT: Duration = Duration::from_secs(300);
 
-pub(super) fn open() -> Link {
-    start().unwrap_or_else(|why| Link::dead(&why.to_string()))
+thread_local! {
+    /// The link met before Qt started, for the `KlangApp` that QML makes on the same thread.
+    static MET: RefCell<Option<Link>> = const { RefCell::new(None) };
 }
 
-fn start() -> io::Result<Link> {
-    let (window, served) = UnixStream::pair()?;
-    let service = klang_daemon::serve()?;
-    service.attach(served)?;
-    // One window: the service ends with its stream, which the link ends when dropped.
-    Link::over(window, service.close())
+/// How meeting the service went.
+#[derive(PartialEq)]
+pub(crate) enum Meeting {
+    /// This window goes on, also if the service cannot be reached: it says why.
+    Served,
+    /// Another window is open.
+    Taken,
+}
+
+/// What the socket led to.
+enum Reached {
+    Link(Box<Link>),
+    Taken,
+}
+
+/// The first message of a service.
+enum Greeting {
+    Welcome(Lines<UnixStream>),
+    Taken,
+    /// It ended before it said anything.
+    Ended,
+}
+
+/// The klangd this window started, if it did.
+struct Daemon(Option<Child>);
+
+impl Served for Daemon {
+    /// Waits, so the queue is written before this process ends. Never kills.
+    fn wait(self: Box<Self>) {
+        let Some(mut child) = self.0 else {
+            return;
+        };
+        let until = Instant::now() + END_WAIT;
+        while matches!(child.try_wait(), Ok(None)) && Instant::now() < until {
+            std::thread::sleep(RETRY);
+        }
+    }
+}
+
+pub(crate) fn meet() -> Meeting {
+    let world = match std::env::args().any(|arg| arg == DEMO_SWITCH) {
+        true => World::Demo,
+        false => World::Person,
+    };
+    let reached = klang_wire::socket(world).and_then(|socket| {
+        let service = std::env::current_exe()?.with_file_name(SERVICE);
+        reach(&socket, &service, world)
+    });
+    let link = match reached {
+        Ok(Reached::Link(link)) => *link,
+        Ok(Reached::Taken) => return Meeting::Taken,
+        Err(why) => {
+            log::error!("no service: {why}");
+            Link::dead(&why.to_string())
+        }
+    };
+    MET.set(Some(link));
+    Meeting::Served
+}
+
+/// Connects to the service at `socket`, starting `service` if nobody is there.
+fn reach(socket: &Path, service: &Path, world: World) -> io::Result<Reached> {
+    let mut started: Option<Child> = None;
+    let until = Instant::now() + CONNECT_WAIT;
+    loop {
+        match UnixStream::connect(socket) {
+            Ok(stream) => match greet(&stream)? {
+                Greeting::Welcome(lines) => {
+                    let link = Link::welcomed(stream, lines, Daemon(started))?;
+                    return Ok(Reached::Link(Box::new(link)));
+                }
+                Greeting::Taken => return Ok(Reached::Taken),
+                Greeting::Ended => {}
+            },
+            Err(why) if nobody_there(&why) => {
+                if started.is_none() {
+                    started = Some(start(service, world)?);
+                }
+            }
+            Err(why) => return Err(why),
+        }
+
+        let status = started.as_mut().map(Child::try_wait).transpose()?;
+        match status.flatten() {
+            None => {}
+            // It left the place to another. Should that one end now, start one again.
+            Some(status) if status.success() => started = None,
+            Some(status) => {
+                return Err(io::Error::other(format!("{SERVICE} ended with {status}")));
+            }
+        }
+        if Instant::now() >= until {
+            return Err(io::Error::other(format!("{SERVICE} did not answer")));
+        }
+        std::thread::sleep(RETRY);
+    }
+}
+
+fn nobody_there(why: &io::Error) -> bool {
+    matches!(
+        why.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+    )
+}
+
+/// Starts klangd in a process group of its own: Ctrl+C in the terminal reaches the window,
+/// and the service ends with that.
+fn start(service: &Path, world: World) -> io::Result<Child> {
+    let mut command = Command::new(service);
+    if world == World::Demo {
+        command.arg(DEMO_SWITCH);
+    }
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::inherit())
+        .process_group(0)
+        .spawn()
+        .map_err(|why| {
+            let path = service.display();
+            io::Error::new(why.kind(), format!("{path} does not start: {why}"))
+        })
+}
+
+fn greet(stream: &UnixStream) -> io::Result<Greeting> {
+    stream.set_read_timeout(Some(OPENING_WAIT))?;
+    let mut lines = Lines::new(stream.try_clone()?);
+    let greeting = match lines.read::<ToWindow>() {
+        Ok(Some(ToWindow::Welcome)) => Greeting::Welcome(lines),
+        Ok(Some(ToWindow::Taken)) => Greeting::Taken,
+        Ok(None) | Err(FrameError::Cut | FrameError::Io(io::ErrorKind::ConnectionReset)) => {
+            Greeting::Ended
+        }
+        // Never quoted: it may be anything.
+        Ok(Some(_)) => return Err(io::Error::other("the socket does not greet as klang does")),
+        Err(why) => return Err(io::Error::other(why)),
+    };
+    stream.set_read_timeout(None)?;
+    Ok(greeting)
+}
+
+/// The link `meet` left for this window.
+pub(super) fn open() -> Link {
+    MET.take()
+        .unwrap_or_else(|| Link::dead("it was not looked for"))
 }
 
 /// The settings as they are when the window opens: QML reads them at once.

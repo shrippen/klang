@@ -1,8 +1,9 @@
 //! klang's service: the core with the player, MPRIS and notifications. A window talks to it
-//! over the wire; it knows nothing of Qt. It becomes `klangd` (docs/SERVICE.md).
+//! over the wire; it knows nothing of Qt. The program is `klangd` (`main.rs`, `listen.rs`).
 
 mod core;
 mod ledger;
+mod listen;
 mod mpris;
 mod notify;
 mod service;
@@ -12,6 +13,7 @@ use std::io;
 
 /// The log of a program that runs the service.
 pub use klang_player::logging;
+pub use listen::listen;
 pub use service::Service;
 
 #[cfg(feature = "testing")]

@@ -41,7 +41,14 @@ pub enum ToService {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ToWindow {
-    Reply { id: u32, reply: Reply },
+    /// The first message to a window that is served, before how things are.
+    Welcome,
+    /// Another window is open and was raised: this one ends.
+    Taken,
+    Reply {
+        id: u32,
+        reply: Reply,
+    },
     Update(Update),
 }
 

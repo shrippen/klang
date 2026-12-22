@@ -22,6 +22,17 @@ const GONE: &str = "klang's player stopped; start klang again";
 /// Said when a reply did not come in time.
 const SILENT: &str = "klang's player does not answer";
 
+/// What serves the other end: waited for once the stream is ended.
+pub(crate) trait Served {
+    fn wait(self: Box<Self>);
+}
+
+impl Served for JoinHandle<()> {
+    fn wait(self: Box<Self>) {
+        let _ = self.join();
+    }
+}
+
 /// A cover the service was asked for.
 enum Picture {
     /// Not there yet, or failed: not asked again before the next `start` or `reconnect`.
@@ -42,15 +53,26 @@ pub(crate) struct Link {
     /// service's count up from 1.
     last_lost: i32,
     covers: HashMap<(String, i32), Picture>,
-    /// The service's thread, joined when the link goes.
-    service: Option<JoinHandle<()>>,
+    /// Waited for when the link goes.
+    service: Option<Box<dyn Served>>,
 }
 
 impl Link {
     /// A link over `stream`; `service` serves its other end.
-    pub(crate) fn over(stream: UnixStream, service: JoinHandle<()>) -> io::Result<Link> {
+    #[cfg(test)]
+    pub(crate) fn over(stream: UnixStream, service: impl Served + 'static) -> io::Result<Link> {
+        let lines = Lines::new(stream.try_clone()?);
+        Link::welcomed(stream, lines, service)
+    }
+
+    /// As `over`, with `lines` that have read from `stream` already.
+    pub(crate) fn welcomed(
+        stream: UnixStream,
+        lines: Lines<UnixStream>,
+        service: impl Served + 'static,
+    ) -> io::Result<Link> {
         stream.set_write_timeout(Some(ASK_WAIT))?;
-        let from = read(stream.try_clone()?)?;
+        let from = read(lines)?;
         Ok(Link {
             to: Some(stream),
             gone: GONE.to_string(),
@@ -59,7 +81,7 @@ impl Link {
             last_ask: 0,
             last_lost: i32::MAX,
             covers: HashMap::new(),
-            service: Some(service),
+            service: Some(Box::new(service)),
         })
     }
 
@@ -165,7 +187,7 @@ impl Link {
         std::iter::from_fn(|| self.held.pop())
             .filter_map(|message| match message {
                 ToWindow::Update(update) => Some(update),
-                ToWindow::Reply { .. } => None,
+                _ => None,
             })
             .collect()
     }
@@ -212,8 +234,8 @@ impl Link {
             }
             // The service started anew: what failed may be asked for again.
             ToWindow::Update(Update::Ready { .. }) => self.forget_failed(),
-            // A reply nobody waits for any more.
-            ToWindow::Reply { .. } => return,
+            // A reply nobody waits for any more; the greeting is read before the link is.
+            ToWindow::Reply { .. } | ToWindow::Welcome | ToWindow::Taken => return,
             _ => {}
         }
         self.held.push(message);
@@ -252,18 +274,17 @@ impl Drop for Link {
             let _ = to.shutdown(Shutdown::Both);
         }
         if let Some(service) = self.service.take() {
-            let _ = service.join();
+            service.wait();
         }
     }
 }
 
 /// The messages as they arrive; disconnected at the end of the stream or a broken line.
-fn read(stream: UnixStream) -> io::Result<Receiver<ToWindow>> {
+fn read(mut lines: Lines<UnixStream>) -> io::Result<Receiver<ToWindow>> {
     let (messages, arrived) = channel();
     std::thread::Builder::new()
         .name("link-read".into())
         .spawn(move || {
-            let mut lines = Lines::new(stream);
             loop {
                 let message = match lines.read() {
                     Ok(Some(message)) => message,

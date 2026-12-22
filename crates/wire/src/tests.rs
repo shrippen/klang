@@ -290,6 +290,7 @@ fn every_reply_and_update_comes_through() {
         Update::Quit,
     ];
     messages.extend(updates.into_iter().map(ToWindow::Update));
+    messages.extend([ToWindow::Welcome, ToWindow::Taken]);
     round(&messages);
 }
 

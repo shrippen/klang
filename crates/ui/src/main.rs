@@ -1,9 +1,11 @@
 //! klang's app: the modes as Qt Quick / Kirigami pages over the shared player, with the GUI
 //! from Kante.
 //!
-//!   cargo run -p klang-ui                                   # your Navidrome, from the settings
-//!   cargo run -p klang-ui --features demo -- --demo         # the demo library (screenshots)
-//!   cargo run -p klang-ui --features demo -- --demo --shot out.png --mode wetter
+//! The service, `klangd`, is a program of its own beside this one; `start.sh` builds both:
+//!
+//!   ./start.sh                                 # your Navidrome, from the settings
+//!   ./start.sh demo                            # the demo library (screenshots)
+//!   ./start.sh demo --shot out.png --mode wetter
 
 mod app;
 mod link;
@@ -17,7 +19,14 @@ mod fakeapp_test;
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 
 fn main() {
-    klang_daemon::logging::start();
+    let log = env_logger::Env::default().default_filter_or("info");
+    env_logger::Builder::from_env(log).init();
+    // Before anything of Qt: a second window shows nothing.
+    if app::meet() == app::Meeting::Taken {
+        log::info!("klang is open already");
+        return;
+    }
+
     let mut app = QGuiApplication::new();
     // QML's Settings store under these names (mode, style, per-mode state).
     if let Some(mut app) = app.as_mut() {
@@ -33,7 +42,7 @@ fn main() {
     let code = app.as_mut().map_or(0, |app| app.exec());
 
     // QML's Qt.exit(code) (a mode that does not load) becomes the process's exit code,
-    // after the QML engine and the player are dropped (settings written, output closed).
+    // after the QML engine is dropped and klangd has ended (queue written, output closed).
     drop(engine);
     drop(app);
     std::process::exit(code);

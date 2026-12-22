@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Measures the player and every mode in the demo build on an invisible X server (tools/headless.sh):
-# frames per second, the longest frame, and the app's CPU use while it runs.
+# frames per second, the longest frame, and the CPU use of app and klangd while it runs.
 #
 #   tools/perf.sh [seconds per mode] [mode ...]
 #   e.g. tools/perf.sh 10 wetter feuer
 #
-# Needs the release demo build: cargo build --release -p klang-ui --features demo
+# Needs the release demo build: cargo build --release -p klang-ui -p klang-daemon --features demo
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -19,11 +19,15 @@ fi
 
 TARGET="${CARGO_TARGET_DIR:-target}"
 APP="$TARGET/release/klang-ui"
+if [ ! -x "$TARGET/release/klangd" ]; then
+    echo "no $TARGET/release/klangd: build the release demo of both first" >&2
+    exit 1
+fi
 WORK="${HOME}/.cache/claude/klang-perf"
 mkdir -p "$WORK"
 TICKS=$(getconf CLK_TCK)
 
-# CPU ticks of the app's threads, without cpal's output loop: on the silent ALSA device
+# CPU ticks of a process's threads, without cpal's output loop: on the silent ALSA device
 # `null` (no sound card to wait for) that loop spins at full speed; on real hardware it
 # waits for the card. Field 2 of a task's stat is its name in parentheses.
 app_ticks() {
@@ -37,6 +41,17 @@ app_ticks() {
         set -- $rest
         total=$((total + ${12} + ${13}))
     done
+    echo "$total"
+}
+
+# Of the app and the klangd it started (found as its child, not by name alone).
+both_ticks() {
+    local total service
+    total=$(app_ticks "$1")
+    service=$(pgrep -P "$1" -x klangd || true)
+    if [ -n "$service" ]; then
+        total=$((total + $(app_ticks "$service")))
+    fi
     echo "$total"
 }
 
@@ -62,12 +77,12 @@ for mode in "${MODES[@]}"; do
     sleep 3
     start=0
     if [ -n "$pid" ] && [ -e "/proc/$pid/stat" ]; then
-        start=$(app_ticks "$pid")
+        start=$(both_ticks "$pid")
     fi
     sleep "$SECONDS_PER_MODE"
     end=$start
     if [ -n "$pid" ] && [ -e "/proc/$pid/stat" ]; then
-        end=$(app_ticks "$pid")
+        end=$(both_ticks "$pid")
     fi
     wait "$runner" || true
 
