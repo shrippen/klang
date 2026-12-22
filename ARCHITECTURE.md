@@ -18,7 +18,7 @@ and one engine.
 | `crates/engine` | Plays one **scene**: a list of sources, each with its own id (not the track's), gain, speed, effects strip, place (flat or at a position), begin (now, at a time, after another source ends) and automation curves. `set(scene)` reconciles by source id. Knows nothing of songs, servers or modes. |
 | `crates/navidrome` | Subsonic client: songs, albums, files, scrobbles. |
 | `crates/audiomuse` | AudioMuse-AI client: similar songs, text search, paths, scores, server mix plans. |
-| `crates/http` | How a server is asked: address check, time limits, redirects (only to the same host and port, or there from http to https). Knows no server and no answer's meaning. |
+| `crates/http` | How a server is asked: address check, time limits, redirects (only to the same host and port; from http to https on that host the port may change). Knows no server and no answer's meaning. |
 | `crates/smartmix` | Plans a beat-matched transition from the analysed ends of two tracks. Pure. |
 | `crates/haptik` | Drives buttplug.io devices through Intiface Central, following the levels. |
 | `crates/player` | Decides what is heard: settings, library, what comes next, the transition, scrobbles, haptics. The only crate that knows servers and engine together. Passwords and tokens only in the system's key store, through `secrets.rs`. |

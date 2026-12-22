@@ -235,8 +235,9 @@ fn port(address: &Uri) -> Option<u16> {
 }
 
 /// Where a redirected request may be sent again, login and all: to the same host and port,
-/// or from http to https on it, never back. Another port is another service. Example:
-/// `http://navi.lan/rest/ping` with `https://navi.lan/rest/ping` in `Location`.
+/// since another port is another service, or from http to https on that host, whatever the
+/// port; never back. Example: `http://navi.lan/rest/ping` with
+/// `https://navi.lan/rest/ping` in `Location`.
 fn redirect_target(from: &str, location: &str) -> Option<String> {
     let from: Uri = from.parse().ok()?;
     let location = absolute(&from, location)?;
