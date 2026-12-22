@@ -89,6 +89,8 @@ Zehn Modi prüfen jeder für sich, ob Kopfhörer gewählt sind und ob das Gerät
 - Lautheit: `Dirigent.qml:88-95`, `Echolot.qml:118-125`, `Flur.qml:90-97`, `Klangkarte.qml:81-88`, `Lauschen.qml:127-134`, `Ouija.qml:91-98`, `Treppenhaus.qml:68-75`, `Warp.qml:109-116`, `Wetter.qml:94-101`
 
 ### 6. „Kein Server eingerichtet“ ist als komplette zweite Bibliothek ausgeschrieben
+Behoben: #128
+
 Die Bibliothek kann 29 Dinge, etwa suchen, Playlists ändern oder laden. Für den Fall ohne Server ist jedes davon noch einmal geschrieben, und 27 davon geben nur denselben Fehler zurück. Auch ein Test, der nur das Laden anders haben will, reicht alle übrigen einzeln durch. Jede neue Fähigkeit muss deshalb an sechs Stellen eingetragen werden: Beschreibung, echter Server, kein Server, Demo, Bibliothek und Test. Die Beschreibung der Bibliothek wurde seit dem letzten Audit in 11 bis 12 Commits geändert.
 Vorschlag: Die Bibliothek merkt sich entweder die Quelle oder den Grund, warum es keine gibt, und die zweite Ausführung entfällt; Hörverlauf und die Auskunft „AudioMuse vorhanden“ müssen dabei weiter ohne Server gehen.
 Aufwand: klein bis mittel. Risiko: gering, Demo, Bibliothek und Laden haben Tests.

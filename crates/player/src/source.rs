@@ -3,7 +3,6 @@
 //!
 //! ```text
 //!  Library ──▶ dyn Source ──▶ Servers { Navidrome, AudioMuse-AI? }   the real thing
-//!                         ├─▶ Unset(why)                             servers not usable
 //!                         └─▶ Demo (feature "demo")                  for screenshots
 //! ```
 
@@ -29,6 +28,11 @@ fn nd(error: klang_navidrome::Error) -> Error {
 
 fn am(error: klang_audiomuse::Error) -> Error {
     Error::AudioMuse(error.to_string())
+}
+
+/// The hours per year and album in klang's own history file.
+pub(crate) fn own_history(log: &Path) -> Result<Vec<YearShare>, String> {
+    history::read(log).map(|log| history::shares(&log))
 }
 
 /// What `Library` asks of its songs' origin. Blocking.
@@ -244,7 +248,7 @@ impl Source for Servers {
     }
 
     fn history(&self, log: &Path) -> Result<Vec<YearShare>, String> {
-        history::read(log).map(|log| history::shares(&log))
+        own_history(log)
     }
 
     fn download(
@@ -261,134 +265,6 @@ impl Source for Servers {
 
     fn cover(&self, id: &str, size: u32, to: &Path) -> Result<(), Error> {
         self.navidrome.cover(id, size, to).map_err(nd)
-    }
-}
-
-/// Stands in for servers that cannot be opened (no address, a bad one): every ask fails
-/// with the same reason, so the player still opens and the settings can be fixed.
-pub(crate) struct Unset(pub(crate) Error);
-
-impl Source for Unset {
-    fn has_audiomuse(&self) -> bool {
-        false
-    }
-
-    fn song(&self, _: &str) -> Result<Song, Error> {
-        Err(self.0.clone())
-    }
-
-    fn search(&self, _: &str, _: usize) -> Result<Hits, Error> {
-        Err(self.0.clone())
-    }
-
-    fn random(&self, _: usize) -> Result<Vec<Song>, Error> {
-        Err(self.0.clone())
-    }
-
-    fn albums(&self, _: AlbumOrder, _: usize, _: usize) -> Result<Vec<Album>, Error> {
-        Err(self.0.clone())
-    }
-
-    fn genres(&self) -> Result<Vec<Genre>, Error> {
-        Err(self.0.clone())
-    }
-
-    fn album(&self, _: &str) -> Result<(Album, Vec<Song>), Error> {
-        Err(self.0.clone())
-    }
-
-    fn artist(&self, _: &str) -> Result<(Artist, Vec<Album>), Error> {
-        Err(self.0.clone())
-    }
-
-    fn artist_info(&self, _: &str) -> Result<ArtistInfo, Error> {
-        Err(self.0.clone())
-    }
-
-    fn top_songs(&self, _: &str, _: usize) -> Result<Vec<Song>, Error> {
-        Err(self.0.clone())
-    }
-
-    fn playlists(&self) -> Result<Vec<Playlist>, Error> {
-        Err(self.0.clone())
-    }
-
-    fn playlist(&self, _: &str) -> Result<(Playlist, Vec<Song>), Error> {
-        Err(self.0.clone())
-    }
-
-    fn create_playlist(&self, _: &str, _: &[String]) -> Result<Playlist, Error> {
-        Err(self.0.clone())
-    }
-
-    fn add_to_playlist(&self, _: &str, _: &[String]) -> Result<(), Error> {
-        Err(self.0.clone())
-    }
-
-    fn rename_playlist(&self, _: &str, _: &str) -> Result<(), Error> {
-        Err(self.0.clone())
-    }
-
-    fn delete_playlist(&self, _: &str) -> Result<(), Error> {
-        Err(self.0.clone())
-    }
-
-    fn remove_from_playlist(&self, _: &str, _: usize) -> Result<(), Error> {
-        Err(self.0.clone())
-    }
-
-    fn set_playlist_songs(&self, _: &str, _: &[String]) -> Result<(), Error> {
-        Err(self.0.clone())
-    }
-
-    fn scrobble(&self, _: &str, _: Scrobble) -> Result<(), Error> {
-        Err(self.0.clone())
-    }
-
-    fn mark(&self, _: Markable, _: &str, _: Mark) -> Result<(), Error> {
-        Err(self.0.clone())
-    }
-
-    fn lyrics(&self, _: &str) -> Result<Lyrics, Error> {
-        Err(self.0.clone())
-    }
-
-    fn similar(&self, _: &str, _: usize) -> Result<Vec<Neighbour>, Error> {
-        Err(self.0.clone())
-    }
-
-    fn describe(&self, _: &str, _: usize) -> Result<Vec<Song>, Error> {
-        Err(self.0.clone())
-    }
-
-    fn path(&self, _: &str, _: &str, _: usize) -> Result<Vec<Song>, Error> {
-        Err(self.0.clone())
-    }
-
-    fn scores(&self, _: &[String]) -> Result<Vec<Score>, Error> {
-        Err(self.0.clone())
-    }
-
-    fn plan(&self, _: &str, _: &str) -> Result<klang_audiomuse::ServerPlan, Error> {
-        Err(self.0.clone())
-    }
-
-    fn history(&self, log: &Path) -> Result<Vec<YearShare>, String> {
-        history::read(log).map(|log| history::shares(&log))
-    }
-
-    fn download(
-        &self,
-        _: &Song,
-        _: Delivery,
-        _: &Path,
-        _: &mut dyn FnMut(u64),
-    ) -> Result<(), Error> {
-        Err(self.0.clone())
-    }
-
-    fn cover(&self, _: &str, _: u32, _: &Path) -> Result<(), Error> {
-        Err(self.0.clone())
     }
 }
 

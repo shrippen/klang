@@ -231,7 +231,8 @@ fn stage(name: &str, aborts: bool) -> Stage {
         aborts,
         downloads: downloads.clone(),
     };
-    let library = Library::with(Arc::new(held), &dir, u64::MAX, dir.join("history.yaml")).unwrap();
+    let library =
+        Library::with(Ok(Arc::new(held)), &dir, u64::MAX, dir.join("history.yaml")).unwrap();
 
     // Silent: nobody hears a test run. Without the null device the engine would fall back
     // to a real one.
