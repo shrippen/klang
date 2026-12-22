@@ -102,6 +102,10 @@ QtObject {
     function loadPlaylist(id) { return begin("playlist", [id]) }
     function addToPlaylist(id, ids) { begin("toPlaylist", [id, ids]); record("addToPlaylist", [id, ids]); return lastId }
     function newPlaylist(name, ids) { begin("toPlaylist", [name, ids]); record("newPlaylist", [name, ids]); return lastId }
+    function renamePlaylist(id, name) { begin("toPlaylist", [id, name]); record("renamePlaylist", [id, name]); return lastId }
+    function deletePlaylist(id) { begin("toPlaylist", [id]); record("deletePlaylist", [id]); return lastId }
+    function removeFromPlaylist(id, index) { begin("toPlaylist", [id, index]); record("removeFromPlaylist", [id, index]); return lastId }
+    function movePlaylistSong(id, from, to) { begin("toPlaylist", [id, from, to]); record("movePlaylistSong", [id, from, to]); return lastId }
     function loadPicks() { return begin("picks", []) }
 
     function star(what, id) { record("star", [what, id]) }

@@ -7,7 +7,9 @@ import "albums.js" as Albums
 import "comingqueue.js" as Coming
 
 // A playlist: cover, name, comment and its songs in order. A tap on a song plays the list from
-// there. The person cannot change it here.
+// there. One that is not read-only can be renamed, deleted (after a question) and edited per
+// song: moved up or down, taken out. Moving is a step up or down in a menu, not a drag: the
+// server rewrites the list either way, and a step needs no row that follows the hand.
 Item {
     id: view
 
@@ -19,6 +21,16 @@ Item {
 
     property var playlist: ({ songs: [] })
     readonly property bool loaded: playlist.songs.length > 0
+    // Smart and foreign lists say `readonly`; the server refuses edits to them anyway.
+    readonly property bool editable: playlist.readonly === false
+    // The write that is waited for: a rename, move or removal reloads, a deletion goes back.
+    property int writeRequest: 0
+    property bool deleting: false
+
+    function send(request, deleted) {
+        deleting = deleted
+        writeRequest = request
+    }
 
     function playFrom(index) {
         app.playFrom(Albums.ids(playlist.songs), index, "next")
@@ -67,6 +79,42 @@ Item {
                     app: view.app
                     songs: [row.modelData]
                 }
+                KanteToolButton {
+                    objectName: "songMenuButton"
+                    visible: view.editable
+                    display: QQC2.AbstractButton.IconOnly
+                    icon.name: "overflow-menu"
+                    text: Lang.t("Mehr", "More")
+                    QQC2.ToolTip.text: text
+                    QQC2.ToolTip.visible: hovered && !songMenu.visible
+                    onClicked: songMenu.open()
+                    QQC2.Menu {
+                        id: songMenu
+                        objectName: "songMenu"
+                        y: parent.height
+                        KantePopupSkin { popup: songMenu }
+                        KanteMenuItem {
+                            objectName: "moveUp"
+                            icon.name: "go-up"
+                            enabled: row.index > 0
+                            text: Lang.t("Nach oben", "Move up")
+                            onTriggered: view.send(view.app.movePlaylistSong(view.playlistId, row.index, row.index - 1), false)
+                        }
+                        KanteMenuItem {
+                            objectName: "moveDown"
+                            icon.name: "go-down"
+                            enabled: row.index < view.playlist.songs.length - 1
+                            text: Lang.t("Nach unten", "Move down")
+                            onTriggered: view.send(view.app.movePlaylistSong(view.playlistId, row.index, row.index + 1), false)
+                        }
+                        KanteMenuItem {
+                            objectName: "removeSong"
+                            icon.name: "list-remove"
+                            text: Lang.t("Aus Playlist entfernen", "Remove from playlist")
+                            onTriggered: view.send(view.app.removeFromPlaylist(view.playlistId, row.index), false)
+                        }
+                    }
+                }
             }
         }
     }
@@ -77,9 +125,50 @@ Item {
         emptyTitle: Lang.t("Die Playlist ist leer", "The playlist is empty")
         emptyText: Lang.t("Es sind keine Songs darin.", "There are no songs in it.")
         onFinished: function (kind, outcome) {
-            if (outcome === "ok") {
+            // An emptied playlist is `empty`, and its page is still the new one.
+            if (outcome === "ok" || outcome === "empty") {
                 view.playlist = JSON.parse(view.app.playlist)
             }
+        }
+    }
+
+    Connections {
+        target: view.app
+        function onLoaded(id, kind, outcome, why) {
+            if (id !== view.writeRequest || outcome !== "ok") {
+                return
+            }
+            view.writeRequest = 0
+            if (view.deleting) {
+                view.back()
+                return
+            }
+            load.request = view.app.loadPlaylist(view.playlistId)
+        }
+    }
+
+    PlaylistNaming {
+        id: renaming
+        title: Lang.t("Playlist umbenennen", "Rename playlist")
+        acceptText: Lang.t("Umbenennen", "Rename")
+        onNamed: function (name) { view.send(view.app.renamePlaylist(view.playlistId, name), false) }
+    }
+
+    KanteDialog {
+        id: deletion
+        objectName: "deleteDialog"
+        title: Lang.t("Playlist löschen?", "Delete playlist?")
+        size: KanteDialog.Size.Small
+        destructive: true
+        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
+        acceptText: Lang.t("Löschen", "Delete")
+        rejectText: Lang.t("Behalten", "Keep")
+        onAccepted: view.send(view.app.deletePlaylist(view.playlistId), true)
+        QQC2.Label {
+            width: parent ? parent.width : implicitWidth
+            wrapMode: Text.Wrap
+            text: Lang.t("„%1“ wird vom Server gelöscht.", "“%1” is deleted from the server.")
+                .arg(view.playlist.name || "")
         }
     }
     Component.onCompleted: load.request = app.loadPlaylist(playlistId)
@@ -128,6 +217,20 @@ Item {
                         .filter(function (fact) { return !!fact }).join(", ")
                     color: KanteStyle.mutedTextColor
                 }
+            }
+        }
+        RowLayout {
+            visible: view.editable
+            spacing: KanteStyle.unit(8)
+            KanteButton {
+                objectName: "rename"
+                text: Lang.t("Umbenennen", "Rename")
+                onClicked: renaming.ask(view.playlist.name || "")
+            }
+            KanteButton {
+                objectName: "delete"
+                text: Lang.t("Löschen", "Delete")
+                onClicked: deletion.open()
             }
         }
         RowLayout {

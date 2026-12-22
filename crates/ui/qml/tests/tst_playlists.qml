@@ -114,6 +114,112 @@ Item {
             verify(!findChild(view, "playAll").visible)
         }
 
+        // The row's menu entry `name`: the menu is opened through its button.
+        function rowEntry(t, index, name) {
+            var list = findChild(t.view, "songs")
+            tryVerify(function () { return list.itemAtIndex(index) !== null })
+            var button = findChild(list.itemAtIndex(index), "songMenuButton")
+            button.clicked()
+            var menu = findChild(list.itemAtIndex(index), "songMenu")
+            for (var i = 0; i < menu.count; i++) {
+                if (menu.itemAt(i).objectName === name) {
+                    return menu.itemAt(i)
+                }
+            }
+            return null
+        }
+
+        function test_rename_asks_a_name_and_sends_it() {
+            var t = opened()
+            findChild(t.view, "rename").clicked()
+            var naming = findChild(t.view, "playlistNaming")
+            tryCompare(naming, "visible", true)
+            var field = findChild(naming, "playlistName")
+            compare(field.text, "Night drives")
+            field.text = "  Mornings "
+            naming.accept()
+            compare(last(t.app), 'renamePlaylist p1 Mornings')
+            // Done: the page asks for the list again.
+            t.app.end("toPlaylist", "ok")
+            compare(t.app.count("playlist"), 2)
+        }
+
+        function test_delete_asks_first_then_deletes_and_goes_back() {
+            var t = opened()
+            var went = 0
+            t.view.back.connect(function () { went++ })
+            findChild(t.view, "delete").clicked()
+            var dialog = findChild(t.view, "deleteDialog")
+            tryCompare(dialog, "visible", true)
+            compare(t.app.count("deletePlaylist"), 0)
+
+            dialog.accept()
+            compare(last(t.app), "deletePlaylist p1")
+            compare(went, 0)
+            t.app.end("toPlaylist", "ok")
+            compare(went, 1)
+        }
+
+        function test_keeping_the_playlist_sends_nothing() {
+            var t = opened()
+            findChild(t.view, "delete").clicked()
+            var dialog = findChild(t.view, "deleteDialog")
+            tryCompare(dialog, "visible", true)
+            dialog.reject()
+            compare(t.app.count("deletePlaylist"), 0)
+        }
+
+        function test_a_failed_delete_stays() {
+            var t = opened()
+            var went = 0
+            t.view.back.connect(function () { went++ })
+            findChild(t.view, "delete").clicked()
+            findChild(t.view, "deleteDialog").accept()
+            t.app.end("toPlaylist", "failed", "no")
+            compare(went, 0)
+        }
+
+        function test_a_song_is_removed_by_its_place() {
+            var t = opened()
+            rowEntry(t, 1, "removeSong").triggered()
+            compare(last(t.app), "removeFromPlaylist p1 1")
+            t.app.end("toPlaylist", "ok")
+            compare(t.app.count("playlist"), 2)
+        }
+
+        function test_a_song_moves_a_step_and_the_ends_cannot_leave() {
+            var t = opened()
+            rowEntry(t, 1, "moveUp").triggered()
+            compare(last(t.app), "movePlaylistSong p1 1 0")
+            rowEntry(t, 1, "moveDown").triggered()
+            compare(last(t.app), "movePlaylistSong p1 1 2")
+            verify(!rowEntry(t, 0, "moveUp").enabled)
+            verify(!rowEntry(t, 2, "moveDown").enabled)
+        }
+
+        function test_a_read_only_playlist_cannot_be_edited() {
+            var app = createTemporaryObject(fakeMaker, root, { status: JSON.stringify({ song: null }) })
+            var view = createTemporaryObject(viewMaker, root, { app: app, playlistId: "p2", width: root.width, height: root.height })
+            var smart = lists()[1]
+            smart.songs = [song("a")]
+            app.playlist = JSON.stringify(smart)
+            app.end("playlist", "ok")
+            verify(!findChild(view, "rename").visible)
+            verify(!findChild(view, "delete").visible)
+            var list = findChild(view, "songs")
+            tryVerify(function () { return list.itemAtIndex(0) !== null })
+            verify(!findChild(list.itemAtIndex(0), "songMenuButton").visible)
+        }
+
+        function test_an_emptied_playlist_can_still_be_deleted() {
+            var t = opened()
+            var emptied = lists()[0]
+            emptied.songs = []
+            t.app.playlist = JSON.stringify(emptied)
+            t.app.end("playlist", "empty")
+            verify(findChild(t.view, "delete").visible)
+        }
+
         function test_a_tap_on_the_start_opens_the_page() {
             var app = createTemporaryObject(fakeMaker, root, { status: JSON.stringify({ song: null }) })
             var pages = createTemporaryObject(pagesMaker, root, { app: app, first: blank, width: root.width, height: root.height })

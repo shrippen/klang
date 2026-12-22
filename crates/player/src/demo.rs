@@ -74,8 +74,17 @@ pub(crate) struct Demo {
     marks: Mutex<HashMap<(Markable, String), Vec<Mark>>>,
     /// Playlists made in this run: id and name.
     made: Mutex<Vec<(String, String)>>,
-    /// Song ids put into playlists in this run, by playlist id, in order.
-    added: Mutex<HashMap<String, Vec<String>>>,
+    /// What this run changed in playlists, by playlist id.
+    edits: Mutex<HashMap<String, Edit>>,
+}
+
+/// A playlist's changes: its new name, its songs as a whole (once any was added, removed or
+/// moved) and whether it is deleted.
+#[derive(Default)]
+struct Edit {
+    name: Option<String>,
+    songs: Option<Vec<String>>,
+    gone: bool,
 }
 
 impl Demo {
@@ -96,7 +105,7 @@ impl Demo {
             history,
             marks: Mutex::default(),
             made: Mutex::default(),
-            added: Mutex::default(),
+            edits: Mutex::default(),
         })
     }
 
@@ -231,6 +240,15 @@ impl Demo {
     }
 
     pub(crate) fn playlist(&self, id: &str) -> Option<(Playlist, Vec<Song>)> {
+        let edit = {
+            let edits = self.edits.lock().unwrap_or_else(PoisonError::into_inner);
+            edits
+                .get(id)
+                .map(|edit| (edit.gone, edit.name.clone(), edit.songs.clone()))
+        };
+        if matches!(edit, Some((true, _, _))) {
+            return None;
+        }
         let (name, comment, readonly, mut songs) = match PLAYLISTS.iter().find(|m| m.id == id) {
             Some(made) => (
                 made.name.to_string(),
@@ -244,9 +262,16 @@ impl Demo {
                 (name.clone(), "", false, Vec::new())
             }
         };
-        let added = self.added.lock().unwrap_or_else(PoisonError::into_inner);
-        let more = added.get(id).into_iter().flatten();
-        songs.extend(more.filter_map(|song_id| self.song(song_id)));
+        let name = match &edit {
+            Some((_, Some(renamed), _)) => renamed.clone(),
+            _ => name,
+        };
+        if let Some((_, _, Some(ids))) = &edit {
+            songs = ids
+                .iter()
+                .filter_map(|song_id| self.song(song_id))
+                .collect();
+        }
         let playlist = Playlist {
             id: id.to_string(),
             name,
@@ -287,15 +312,61 @@ impl Demo {
 
     /// Appends `song_ids` to a playlist; `None` if it is unknown or read-only.
     pub(crate) fn add_to_playlist(&self, id: &str, song_ids: &[String]) -> Option<()> {
-        let (playlist, _) = self.playlist(id)?;
+        self.change_songs(id, |ids| ids.extend(song_ids.iter().cloned()))
+    }
+
+    /// Takes the song at `index` out; `None` if there is none, or as `add_to_playlist`.
+    pub(crate) fn remove_from_playlist(&self, id: &str, index: usize) -> Option<()> {
+        let mut found = false;
+        self.change_songs(id, |ids| {
+            found = index < ids.len();
+            if found {
+                ids.remove(index);
+            }
+        })?;
+
+        found.then_some(())
+    }
+
+    /// Writes the songs of a playlist anew; `None` as for `add_to_playlist`.
+    pub(crate) fn set_playlist_songs(&self, id: &str, song_ids: &[String]) -> Option<()> {
+        self.change_songs(id, |ids| *ids = song_ids.to_vec())
+    }
+
+    /// Renames a playlist; `None` if it is unknown or read-only.
+    pub(crate) fn rename_playlist(&self, id: &str, name: &str) -> Option<()> {
+        self.writable(id)?;
+        let mut edits = self.edits.lock().unwrap_or_else(PoisonError::into_inner);
+        edits.entry(id.to_string()).or_default().name = Some(name.to_string());
+
+        Some(())
+    }
+
+    /// Deletes a playlist; `None` if it is unknown or read-only.
+    pub(crate) fn delete_playlist(&self, id: &str) -> Option<()> {
+        self.writable(id)?;
+        let mut edits = self.edits.lock().unwrap_or_else(PoisonError::into_inner);
+        edits.entry(id.to_string()).or_default().gone = true;
+
+        Some(())
+    }
+
+    /// The song ids of a playlist that may be written.
+    fn writable(&self, id: &str) -> Option<Vec<String>> {
+        let (playlist, songs) = self.playlist(id)?;
         if playlist.readonly {
             return None;
         }
-        let mut added = self.added.lock().unwrap_or_else(PoisonError::into_inner);
-        added
-            .entry(id.to_string())
-            .or_default()
-            .extend(song_ids.iter().cloned());
+
+        Some(songs.into_iter().map(|song| song.id).collect())
+    }
+
+    /// Lets `change` edit the song ids of a playlist that may be written.
+    fn change_songs(&self, id: &str, change: impl FnOnce(&mut Vec<String>)) -> Option<()> {
+        let mut ids = self.writable(id)?;
+        change(&mut ids);
+        let mut edits = self.edits.lock().unwrap_or_else(PoisonError::into_inner);
+        edits.entry(id.to_string()).or_default().songs = Some(ids);
 
         Some(())
     }

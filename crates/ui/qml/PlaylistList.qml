@@ -38,6 +38,16 @@ ColumnLayout {
     }
     Component.onCompleted: load.request = app.loadPlaylists()
 
+    // A playlist made, renamed or deleted, or with songs added, changes this list.
+    Connections {
+        target: list.app
+        function onLoaded(id, kind, outcome, why) {
+            if (kind === "toPlaylist" && outcome === "ok") {
+                load.request = list.app.loadPlaylists()
+            }
+        }
+    }
+
     KanteSectionLabel {
         Layout.fillWidth: true
         Layout.bottomMargin: KanteStyle.unit(4)

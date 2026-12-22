@@ -212,6 +212,33 @@ impl Library {
         self.source.add_to_playlist(id, song_ids)
     }
 
+    pub fn rename_playlist(&self, id: &str, name: &str) -> Result<(), Error> {
+        self.source.rename_playlist(id, name)
+    }
+
+    pub fn delete_playlist(&self, id: &str) -> Result<(), Error> {
+        self.source.delete_playlist(id)
+    }
+
+    /// Takes the song at place `index` (from 0) out of a playlist.
+    pub fn remove_from_playlist(&self, id: &str, index: usize) -> Result<(), Error> {
+        self.source.remove_from_playlist(id, index)
+    }
+
+    /// Moves the song at place `from` to place `to` of a playlist (as the list stands
+    /// after the move). Reads the list first: the server has no move.
+    pub fn move_in_playlist(&self, id: &str, from: usize, to: usize) -> Result<(), Error> {
+        let (_, songs) = self.source.playlist(id)?;
+        let mut ids: Vec<String> = songs.into_iter().map(|song| song.id).collect();
+        if from >= ids.len() || to >= ids.len() {
+            return Err(Error::NotFound);
+        }
+        let moved = ids.remove(from);
+        ids.insert(to, moved);
+
+        self.source.set_playlist_songs(id, &ids)
+    }
+
     /// Albums with their songs, e.g. for a shelf, a garden or a street. Blocking: one
     /// request per album.
     pub fn shelf(&self, order: AlbumOrder, count: usize) -> Result<Vec<(Album, Vec<Song>)>, Error> {

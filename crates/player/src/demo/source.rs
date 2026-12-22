@@ -70,6 +70,22 @@ impl Source for Demo {
         Demo::add_to_playlist(self, id, song_ids).ok_or(Error::NotFound)
     }
 
+    fn rename_playlist(&self, id: &str, name: &str) -> Result<(), Error> {
+        Demo::rename_playlist(self, id, name).ok_or(Error::NotFound)
+    }
+
+    fn delete_playlist(&self, id: &str) -> Result<(), Error> {
+        Demo::delete_playlist(self, id).ok_or(Error::NotFound)
+    }
+
+    fn remove_from_playlist(&self, id: &str, index: usize) -> Result<(), Error> {
+        Demo::remove_from_playlist(self, id, index).ok_or(Error::NotFound)
+    }
+
+    fn set_playlist_songs(&self, id: &str, song_ids: &[String]) -> Result<(), Error> {
+        Demo::set_playlist_songs(self, id, song_ids).ok_or(Error::NotFound)
+    }
+
     fn scrobble(&self, _id: &str, _kind: Scrobble) -> Result<(), Error> {
         Ok(())
     }

@@ -72,6 +72,29 @@ impl qobject::KlangApp {
         self.core().new_playlist(&s(name), ids)
     }
 
+    pub(super) fn rename_playlist(self: Pin<&mut Self>, id: &QString, name: &QString) -> i32 {
+        self.core().rename_playlist(&s(id), &s(name))
+    }
+
+    pub(super) fn delete_playlist(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.core().delete_playlist(&s(id))
+    }
+
+    pub(super) fn remove_from_playlist(self: Pin<&mut Self>, id: &QString, index: i32) -> i32 {
+        self.core()
+            .remove_from_playlist(&s(id), index.max(0) as usize)
+    }
+
+    pub(super) fn move_playlist_song(
+        self: Pin<&mut Self>,
+        id: &QString,
+        from: i32,
+        to: i32,
+    ) -> i32 {
+        let (from, to) = (from.max(0) as usize, to.max(0) as usize);
+        self.core().move_in_playlist(&s(id), from, to)
+    }
+
     pub(super) fn load_picks(self: Pin<&mut Self>) -> i32 {
         self.core().load_picks()
     }
