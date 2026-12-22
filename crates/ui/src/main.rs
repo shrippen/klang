@@ -13,6 +13,8 @@ mod views;
 
 #[cfg(test)]
 mod fakeapp_test;
+#[cfg(test)]
+mod build_test;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 
