@@ -267,3 +267,31 @@ fn what_was_heard_and_added_lately_comes_in_one_load() {
     assert_eq!(lately["heard"].as_array().unwrap().len(), EACH);
     assert_eq!(lately["added"].as_array().unwrap().len(), EACH);
 }
+
+#[cfg(feature = "demo")]
+#[test]
+fn unheard_albums_are_often_played_and_old() {
+    const UNHEARD_COUNT: usize = 4;
+    let (mut core, dir) = demo_core("find-unheard");
+    let id = core.load_unheard(UNHEARD_COUNT);
+    let updates = poll_reports(&mut core, 1);
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_eq!(reports(&updates), [report(id, Kind::Unheard, Outcome::Ok)]);
+    let albums = json_of(&updates, |u| match u {
+        Update::Browse(Browse::Unheard(json)) => Some(json),
+        _ => None,
+    });
+    let albums = albums.as_array().unwrap();
+    assert!(!albums.is_empty() && albums.len() <= UNHEARD_COUNT);
+    let days: Vec<i64> = albums
+        .iter()
+        .map(|album| album["lastDays"].as_i64().unwrap())
+        .collect();
+    assert!(days.iter().all(|days| *days >= 180), "{days:?}");
+    let plays: Vec<i64> = albums
+        .iter()
+        .map(|album| album["plays"].as_i64().unwrap())
+        .collect();
+    assert!(plays.windows(2).all(|pair| pair[0] >= pair[1]), "{plays:?}");
+}

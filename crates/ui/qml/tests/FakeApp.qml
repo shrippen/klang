@@ -29,6 +29,7 @@ QtObject {
     property string playlist: '{"songs":[]}'
     property string picks: "[]"
     property string lately: '{"heard":[],"added":[]}'
+    property string unheard: "[]"
     property string lyrics: '{"id":"","lines":[]}'
     property string wave: '{"id":"","points":[]}'
     property string marks: "{}"
@@ -94,6 +95,7 @@ QtObject {
     function loadGenres() { return begin("genres", []) }
     function loadArtist(id) { return begin("artist", [id]) }
     function loadLately(n) { return begin("lately", [n]) }
+    function loadUnheard(n) { return begin("unheard", [n]) }
     function loadLyrics(id) { return begin("lyrics", [id]) }
     function loadWave(id) { return begin("wave", [id]) }
     function loadPlaylists() { return begin("playlists", []) }

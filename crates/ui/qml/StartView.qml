@@ -5,11 +5,13 @@ import Kante
 import "lang.js" as Lang
 
 // Where nothing is looked for: what was begun, three albums to put on today, each with the
-// reason, what was heard and added lately, and the playlists.
+// reason, what was heard and added lately, often heard albums not heard for long, and the
+// playlists.
 //
 //   broad:  Weiterhören │ Für heute      narrow: one below the other
 //           Zuletzt gehört
 //           Neu dabei
+//           Lange nicht gehört
 Flickable {
     id: start
 
@@ -22,6 +24,7 @@ Flickable {
 
     property var picks: []
     property var lately: ({ heard: [], added: [] })
+    property var unheard: []
 
     QtObject {
         id: sizes
@@ -31,6 +34,8 @@ Flickable {
         readonly property real todayWidth: KanteStyle.unit(380)
         /** Albums asked for per strip: as many as a very wide window shows. */
         readonly property int strip: 12
+        readonly property int daysPerMonth: 30
+        readonly property int monthsPerYear: 12
     }
     readonly property bool broad: contentWidth >= sizes.broad
 
@@ -50,6 +55,22 @@ Flickable {
         case "longAgo": return Lang.t("lange her", "long ago")
         default: return Lang.t("kaum bekannt", "hardly known")
         }
+    }
+
+    // "Artist · 8 months ago": how long ago an album was last heard, from its `lastDays`.
+    function agoOf(album) {
+        var months = Math.floor(album.lastDays / sizes.daysPerMonth)
+        var years = Math.floor(months / sizes.monthsPerYear)
+        var ago
+        if (years > 0) {
+            ago = years === 1 ? Lang.t("vor 1 Jahr", "1 year ago")
+                              : Lang.t("vor " + years + " Jahren", years + " years ago")
+        } else if (months === 1) {
+            ago = Lang.t("vor 1 Monat", "1 month ago")
+        } else {
+            ago = Lang.t("vor " + months + " Monaten", months + " months ago")
+        }
+        return album.artist ? album.artist + " · " + ago : ago
     }
 
     // What was heard lately changes with what plays. The server counts a song when the next one
@@ -73,6 +94,7 @@ Flickable {
     onVisibleChanged: refresh()
     Component.onCompleted: {
         today.request = app.loadPicks()
+        old.request = app.loadUnheard(sizes.strip)
         refresh()
     }
 
@@ -85,6 +107,16 @@ Flickable {
             if (outcome === "ok") {
                 start.lately = JSON.parse(start.app.lately)
             }
+        }
+    }
+
+    LoadState {
+        id: old
+        app: start.app
+        // A row of its own: it says nothing when there is nothing or the server fails.
+        display: false
+        onFinished: function (kind, outcome) {
+            start.unheard = outcome === "ok" ? JSON.parse(start.app.unheard) : []
         }
     }
 
@@ -146,6 +178,16 @@ Flickable {
             app: start.app
             title: Lang.t("Neu dabei", "New here")
             albums: start.lately.added
+            onPicked: function (id) { start.albumPicked(id) }
+        }
+        AlbumStrip {
+            objectName: "unheard"
+            Layout.columnSpan: blocks.columns
+            Layout.fillWidth: true
+            app: start.app
+            title: Lang.t("Lange nicht gehört", "Not heard for long")
+            albums: start.unheard
+            captionOf: start.agoOf
             onPicked: function (id) { start.albumPicked(id) }
         }
         PlaylistList {

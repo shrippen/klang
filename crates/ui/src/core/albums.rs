@@ -1,6 +1,6 @@
 //! The album lists: which order or filter a page asks for, and the genres to filter by.
 
-use klang_player::AlbumOrder;
+use klang_player::{AlbumOrder, today};
 
 use super::{Core, Kind, Loaded};
 
@@ -11,6 +11,14 @@ impl Core {
         self.spawn(Kind::Albums, move |library| {
             let albums = library.albums(order, count, offset);
             Loaded::Albums(albums.map_err(|e| e.to_string()))
+        })
+    }
+
+    /// Up to `count` often played albums not played for long, most played first.
+    pub(crate) fn load_unheard(&mut self, count: usize) -> i32 {
+        self.spawn(Kind::Unheard, move |library| {
+            let albums = library.unheard(today(), count);
+            Loaded::Unheard(albums.map_err(|e| e.to_string()))
         })
     }
 

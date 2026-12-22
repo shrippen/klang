@@ -61,6 +61,8 @@ pub mod qobject {
         #[qproperty(QString, picks)]
         /// What the last `loadLately` brought: {heard, added}, albums as in `albums`.
         #[qproperty(QString, lately)]
+        /// The albums of the last `loadUnheard`, as in `albums`: often played, not for long.
+        #[qproperty(QString, unheard)]
         /// The words of the last `loadLyrics`: {id, lines: [{at, text}]}; `id` is the song's,
         /// `at` the second a line is sung at, null in a text without times.
         #[qproperty(QString, lyrics)]
@@ -178,6 +180,12 @@ pub mod qobject {
         #[cxx_name = "loadLately"]
         fn load_lately(self: Pin<&mut KlangApp>, count: i32) -> i32;
 
+        /// Up to `count` often played albums not played for 180 days, most played first, into
+        /// `unheard`.
+        #[qinvokable]
+        #[cxx_name = "loadUnheard"]
+        fn load_unheard(self: Pin<&mut KlangApp>, count: i32) -> i32;
+
         /// The words of a song, into `lyrics`; `empty` if the server has none.
         #[qinvokable]
         #[cxx_name = "loadLyrics"]
@@ -190,7 +198,7 @@ pub mod qobject {
         fn load_wave(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, describe, find,
-        /// albums, genres, artist, playlists, playlist, toPlaylist, picks, lately, lyrics, wave, radio.
+        /// albums, genres, artist, playlists, playlist, toPlaylist, picks, lately, unheard, lyrics, wave, radio.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
@@ -463,6 +471,7 @@ pub struct KlangAppRust {
     playlist: QString,
     picks: QString,
     lately: QString,
+    unheard: QString,
     lyrics: QString,
     wave: QString,
     marks: QString,
@@ -500,6 +509,7 @@ impl Default for KlangAppRust {
             playlist: QString::from(r#"{"songs":[]}"#),
             picks: QString::from("[]"),
             lately: QString::from(NO_LATELY),
+            unheard: QString::from("[]"),
             lyrics: QString::from(NO_LYRICS),
             wave: QString::from(NO_WAVE),
             marks: QString::from("{}"),
@@ -606,6 +616,7 @@ impl qobject::KlangApp {
             Browse::Playlist(json) => self.set_playlist(QString::from(&json)),
             Browse::Picks(json) => self.set_picks(QString::from(&json)),
             Browse::Lately(json) => self.set_lately(QString::from(&json)),
+            Browse::Unheard(json) => self.set_unheard(QString::from(&json)),
             Browse::Lyrics(json) => self.set_lyrics(QString::from(&json)),
             Browse::Wave(json) => self.set_wave(QString::from(&json)),
             Browse::Marks(json) => self.set_marks(QString::from(&json)),
