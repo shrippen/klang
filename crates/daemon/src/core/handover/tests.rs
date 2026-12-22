@@ -3,8 +3,6 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use klang_player::Status;
-
 use super::*;
 use crate::core::{After, Scratch};
 
@@ -104,4 +102,37 @@ fn a_paused_song_leaves_no_note_and_stays_silent() {
     drop(core);
     let _ = std::fs::remove_dir_all(dir);
     assert!(now.song.is_none() || now.paused, "{now:?}");
+}
+
+/// A song heard, as the status tells it.
+fn heard(dir: &Path) -> Status {
+    let mut core = Core::scratch(dir, Scratch::Demo);
+    core.start();
+    let song = core.library().unwrap().random(1).unwrap().remove(0);
+    Status {
+        song: Some(song),
+        ..Status::default()
+    }
+}
+
+/// The status may still show a mode's voice when its window has just left. Nothing follows
+/// it if no song of the queue waits.
+#[test]
+fn a_mode_over_a_finished_queue_leaves_no_note() {
+    let dir = folder("mode");
+    let mut status = heard(&dir);
+    let _ = std::fs::remove_dir_all(dir);
+    assert!(note_of(&status).is_some());
+    status.scene = true;
+    assert_eq!(note_of(&status), None);
+}
+
+/// Taken up again it would be loud once more.
+#[test]
+fn a_song_fading_to_sleep_leaves_no_note() {
+    let dir = folder("fading");
+    let mut status = heard(&dir);
+    let _ = std::fs::remove_dir_all(dir);
+    status.sleep = Rest::Left(0.0);
+    assert_eq!(note_of(&status), None);
 }

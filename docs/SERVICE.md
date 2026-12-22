@@ -49,12 +49,13 @@ commands, receives updates, and keeps no player state of its own.
   `KLANG_LINGER_S` sets the seconds; `0` ends with the window, playing or not (test runs).
 - A new build: klangd notes its program file at its start (path, device, inode, time, length).
   A window that comes while none is open, after that file changed, is not welcomed: klangd
-  ends, the window starts the one beside it. With a window open nothing is replaced. No
-  version goes over the wire: two builds never have to understand each other.
+  ends, the window starts the one beside it. No version goes over the wire: klangd decides
+  before a word is said. With a window open nothing is replaced; then a further window of the
+  new build only has to understand the old one's `Taken`.
 - The music goes on: a replaced klangd that was heard leaves `<socket>.next` (`playing`, the
   sleep timer). The next one reads and deletes it, and takes it only if it is this user's
   plain file, younger than 30 s. Queue and second come from the queue's file, so the demo,
-  which keeps none, stays silent.
+  which keeps none, stays silent. No note while the sleep timer fades the song out.
 - A click on "Raise" while the window is closing: if it leaves within 5 s without saying it
   came, and none waits to take its place, klangd starts a `klang-ui` with that click's token.
 - "Quit" (drawer, Ctrl+Q, command palette, MPRIS, symbol): an open window is told to close and waited
