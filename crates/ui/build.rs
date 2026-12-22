@@ -128,6 +128,7 @@ fn main() {
         "qml/AlbumTile.qml",
         "qml/BackButton.qml",
         "qml/AddButton.qml",
+        "qml/LaterButton.qml",
         "qml/PlaylistButton.qml",
         "qml/PlaylistNaming.qml",
         "qml/RadioButton.qml",
@@ -156,6 +157,8 @@ fn main() {
         "qml/albums.js",
         "qml/booklet.js",
         "qml/marks.js",
+        "qml/playlists.js",
+        "qml/soundpath.js",
     ]
     .map(String::from);
     CxxQtBuilder::new_qml_module(

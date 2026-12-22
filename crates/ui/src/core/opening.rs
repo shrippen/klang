@@ -26,3 +26,30 @@ impl Core {
         Player::demo(&self.settings)
     }
 }
+
+/// Which library a test's core has.
+#[cfg(test)]
+pub(crate) enum Scratch {
+    /// The servers, none set up: settings are saved, nothing plays.
+    Servers,
+    /// The made-up library, into the silent device.
+    #[cfg(feature = "demo")]
+    Demo,
+}
+
+#[cfg(test)]
+impl Core {
+    /// A core for a test of the wire: its files in `dir`, the queue kept there, secrets in
+    /// memory, on no bus.
+    pub(crate) fn scratch(dir: &std::path::Path, library: Scratch) -> Core {
+        let settings = dir.join("settings.yaml");
+        let mut core = Core::at(settings, klang_player::KeyStore::Memory);
+        core.queue_file = Some(dir.join("queue.yaml"));
+        core.origin = match library {
+            Scratch::Servers => super::Origin::Servers,
+            #[cfg(feature = "demo")]
+            Scratch::Demo => super::Origin::Demo,
+        };
+        core
+    }
+}

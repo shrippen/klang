@@ -3,9 +3,11 @@
 //! catalog) runs in the background and arrives through `poll`.
 //!
 //! ```text
-//!   QML ──invokables──▶ KlangApp ──▶ Core (Player, loaded songs) ──▶ klang-player
-//!   QML ◀──properties── KlangApp ◀── poll(): levels, events, finished loads
+//!   QML ──invokables──▶ KlangApp ══ Link ══▶ service: Core ──▶ klang-player
+//!   QML ◀──properties── KlangApp ◀══ poll(): levels, events, finished loads
 //! ```
+//!
+//! `══` is the wire of `klang-wire`, a socket pair; the service runs on its own thread.
 
 #[cxx_qt::bridge]
 pub mod qobject {
@@ -479,13 +481,18 @@ use std::pin::Pin;
 
 use cxx_qt::CxxQtType;
 use cxx_qt_lib::QString;
+use klang_wire::{
+    After, Change, Command, Play, Query, Repeat, Reply, SleepKind, Transport, What, Window,
+};
 
-use crate::core::{After, Browse, Bus, Core, Update, Window};
+use crate::link::Link;
 
 mod loads;
 mod marks;
 mod queue;
 mod sounds;
+mod updates;
+mod wired;
 
 /// What was heard and added lately before it is loaded.
 const NO_LATELY: &str = r#"{"heard":[],"added":[]}"#;
@@ -530,12 +537,13 @@ pub struct KlangAppRust {
     demo_build: bool,
     settings: QString,
     connection: QString,
-    core: Core,
+    link: Link,
 }
 
 impl Default for KlangAppRust {
     fn default() -> Self {
-        let core = Core::new();
+        let mut link = wired::open();
+        let settings = wired::settings(&mut link);
         Self {
             status: QString::from("{}"),
             queue: QString::from(NO_QUEUE),
@@ -568,9 +576,9 @@ impl Default for KlangAppRust {
             ready: false,
             muse: false,
             demo_build: cfg!(feature = "demo"),
-            settings: QString::from(&core.settings_json()),
+            settings: QString::from(&settings),
             connection: QString::from("{}"),
-            core,
+            link,
         }
     }
 }
@@ -579,220 +587,153 @@ fn s(text: &QString) -> String {
     text.to_string()
 }
 
+/// A JSON array from QML; empty if it is none.
+fn list(json: &QString) -> Vec<String> {
+    serde_json::from_str(&s(json)).unwrap_or_default()
+}
+
 impl qobject::KlangApp {
-    fn core(self: Pin<&mut Self>) -> &mut Core {
-        &mut self.rust_mut().get_mut().core
+    fn link(self: Pin<&mut Self>) -> &mut Link {
+        &mut self.rust_mut().get_mut().link
+    }
+
+    fn tell(self: Pin<&mut Self>, command: Command) {
+        self.link().send(command);
+    }
+
+    /// The text of the reply; `none` if no reply comes.
+    fn ask(self: Pin<&mut Self>, query: Query, none: &str) -> QString {
+        match self.link().ask(query) {
+            Some(Reply::Text(text)) => QString::from(&text),
+            Some(Reply::Json(json)) => QString::from(json.text()),
+            _ => QString::from(none),
+        }
     }
 
     fn start(mut self: Pin<&mut Self>) {
         self.as_mut().set_trouble(QString::default());
-        self.as_mut().core().connect();
-        self.poll();
+        self.tell(Command::Start);
     }
 
-    fn connect_haptik(mut self: Pin<&mut Self>) {
-        let problem = self.as_mut().core().connect_haptik();
-        let mut connection: serde_json::Value =
-            serde_json::from_str(&self.connection().to_string()).unwrap_or_default();
-        connection["haptik"] = match problem {
-            Some(why) => {
-                serde_json::json!({"state": "failed", "problem": "bad-address", "detail": why})
-            }
-            None => serde_json::json!({"state": "asked"}),
-        };
-        self.as_mut()
-            .set_connection(QString::from(&connection.to_string()));
-    }
-
-    fn poll(mut self: Pin<&mut Self>) {
-        let updates = self.as_mut().core().poll();
-        for update in updates {
-            self.as_mut().apply(update);
-        }
-    }
-
-    fn apply(mut self: Pin<&mut Self>, update: Update) {
-        match update {
-            Update::Status(json) => self.as_mut().set_status(QString::from(&json)),
-            Update::Queue(json) => self.as_mut().set_queue(QString::from(&json)),
-            Update::Begun(json) => self.as_mut().set_begun(QString::from(&json)),
-            Update::Levels {
-                level,
-                low,
-                mid,
-                high,
-                beats,
-                spectrum,
-            } => {
-                self.as_mut().set_level(level);
-                self.as_mut().set_low(low);
-                self.as_mut().set_mid(mid);
-                self.as_mut().set_high(high);
-                let total = self.beats() + beats;
-                self.as_mut().set_beats(total);
-                self.as_mut().set_spectrum(QString::from(&spectrum));
-            }
-            Update::Catalog(json) => self.as_mut().set_catalog(QString::from(&json)),
-            Update::Shelf(json) => self.as_mut().set_shelf(QString::from(&json)),
-            Update::History(json) => self.as_mut().set_history(QString::from(&json)),
-            Update::Described(json) => self.as_mut().set_described(QString::from(&json)),
-            Update::Browse(found) => self.as_mut().browse(found),
-            Update::Trouble(why) => self.as_mut().set_trouble(QString::from(&why)),
-            Update::Loaded(report) => self.as_mut().loaded(
-                report.ticket.id,
-                QString::from(report.ticket.kind.name()),
-                QString::from(report.outcome.word()),
-                QString::from(report.outcome.reason()),
-            ),
-            Update::Cover { id, size, url } => {
-                self.as_mut()
-                    .cover_ready(QString::from(&id), size as i32, QString::from(&url))
-            }
-            Update::Connection(json) => self.as_mut().set_connection(QString::from(&json)),
-            Update::Ready { ready, muse } => {
-                self.as_mut().set_ready(ready);
-                self.as_mut().refresh_later_ids();
-                self.as_mut().set_muse(muse);
-            }
-            Update::Bus(asked) => self.as_mut().bus(asked),
-        }
-    }
-
-    fn browse(mut self: Pin<&mut Self>, found: Browse) {
-        match found {
-            Browse::Found(json) => self.set_found(QString::from(&json)),
-            Browse::Albums(json) => self.set_albums(QString::from(&json)),
-            Browse::Genres(json) => self.set_genres(QString::from(&json)),
-            Browse::Artist(json) => self.set_artist(QString::from(&json)),
-            Browse::Playlists(json) => self.set_playlists(QString::from(&json)),
-            Browse::Playlist(json) => self.set_playlist(QString::from(&json)),
-            Browse::Picks(json) => self.set_picks(QString::from(&json)),
-            Browse::Lately(json) => self.set_lately(QString::from(&json)),
-            Browse::Later(json) => {
-                self.as_mut().set_later(QString::from(&json));
-                self.refresh_later_ids();
-            }
-            Browse::Unheard(json) => self.set_unheard(QString::from(&json)),
-            Browse::Lyrics(json) => self.set_lyrics(QString::from(&json)),
-            Browse::Wave(json) => self.set_wave(QString::from(&json)),
-            Browse::Marks(json) => self.set_marks(QString::from(&json)),
-        }
-    }
-
-    fn bus(self: Pin<&mut Self>, asked: Bus) {
-        match asked {
-            Bus::Settings(json) => self.set_settings(QString::from(&json)),
-            Bus::Raise => self.raise_asked(),
-            Bus::Quit => self.quit_asked(),
-        }
+    fn connect_haptik(self: Pin<&mut Self>) {
+        self.tell(Command::ConnectHaptik);
     }
 
     fn cover(self: Pin<&mut Self>, id: &QString, size: i32) -> QString {
-        QString::from(&self.core().cover(&s(id), size))
+        QString::from(&self.link().cover(&s(id), size))
     }
 
     fn play(self: Pin<&mut Self>, id: &QString) {
-        self.core().play_list(&[s(id)], 0.0, After::Next);
+        self.tell(Command::Play(Play::List {
+            ids: vec![s(id)],
+            fade: 0.0,
+            after: After::Next,
+        }));
     }
 
     fn radio(self: Pin<&mut Self>, what: &QString, id: &QString) -> i32 {
-        self.core().radio(&s(what), &s(id))
+        let what = What::parse(&s(what));
+        self.id_of(klang_wire::Load::Radio { what, id: s(id) })
     }
 
     fn play_list(self: Pin<&mut Self>, ids: &QString, fade: f64, after: &QString) {
-        let ids: Vec<String> = serde_json::from_str(&s(ids)).unwrap_or_default();
-        self.core().play_list(&ids, fade, After::parse(&s(after)));
+        self.tell(Command::Play(Play::List {
+            ids: list(ids),
+            fade,
+            after: After::parse(&s(after)),
+        }));
     }
 
     fn queue_list(self: Pin<&mut Self>, ids: &QString) {
-        let ids: Vec<String> = serde_json::from_str(&s(ids)).unwrap_or_default();
-        self.core().queue_list(&ids);
+        self.tell(Command::Play(Play::Follow { ids: list(ids) }));
     }
 
     fn play_from(self: Pin<&mut Self>, ids: &QString, at: i32, after: &QString) {
-        let ids: Vec<String> = serde_json::from_str(&s(ids)).unwrap_or_default();
-        let after = After::parse(&s(after));
-        self.core().play_from(&ids, at.max(0) as usize, after);
+        self.tell(Command::Play(Play::From {
+            ids: list(ids),
+            at: at.max(0) as usize,
+            after: After::parse(&s(after)),
+        }));
     }
 
     fn take_up(self: Pin<&mut Self>, id: i32) {
-        self.core().take_up(id as u32);
+        self.tell(Command::Transport(Transport::TakeUp { id: id as u32 }));
     }
 
     fn undo(self: Pin<&mut Self>) {
-        self.core().undo();
+        self.tell(Command::Transport(Transport::Undo));
     }
 
     fn forget(self: Pin<&mut Self>, id: i32) {
-        self.core().with_player(|player| player.forget(id as u32));
+        self.tell(Command::Transport(Transport::Forget { id: id as u32 }));
     }
 
     fn jump(self: Pin<&mut Self>, key: i32) {
-        self.core().with_player(|player| player.jump(key as u32));
+        self.tell(Command::Transport(Transport::Jump { key: key as u32 }));
     }
 
     fn skip(self: Pin<&mut Self>) {
-        self.core().with_player(|player| player.skip());
+        self.tell(Command::Transport(Transport::Skip));
     }
 
     fn back(self: Pin<&mut Self>) {
-        self.core().with_player(|player| player.back());
+        self.tell(Command::Transport(Transport::Back));
     }
 
     fn fade_to(self: Pin<&mut Self>, id: &QString, fade: f64) {
-        self.core().fade_to(&s(id), fade);
+        self.tell(Command::Play(Play::FadeTo { id: s(id), fade }));
     }
 
     fn scene(self: Pin<&mut Self>, parts: &QString, fade: f64) {
-        let parts: Vec<serde_json::Value> = serde_json::from_str(&s(parts)).unwrap_or_default();
-        self.core().scene(&parts, fade as f32);
+        self.tell(Command::Play(Play::Scene {
+            parts: serde_json::from_str(&s(parts)).unwrap_or_default(),
+            fade,
+        }));
     }
 
     fn to_queue(self: Pin<&mut Self>, fade: f64) {
-        self.core()
-            .with_player(|player| player.to_queue(fade as f32));
+        self.tell(Command::Play(Play::ToQueue { fade }));
     }
 
     fn sleep(self: Pin<&mut Self>, kind: &QString, minutes: f64) {
-        self.core().sleep(&s(kind), minutes);
+        let kind = SleepKind::parse(&s(kind));
+        self.tell(Command::Play(Play::Sleep { kind, minutes }));
     }
 
     fn shuffle(self: Pin<&mut Self>) {
-        self.core().shuffle();
+        self.tell(Command::Queue(Change::Shuffle));
     }
 
     fn repeat(self: Pin<&mut Self>, mode: &QString) {
-        self.core().repeat(&s(mode));
+        self.tell(Command::Queue(Change::Repeat(Repeat::parse(&s(mode)))));
     }
 
     fn pause(self: Pin<&mut Self>) {
-        self.core().with_player(|player| player.pause());
+        self.tell(Command::Transport(Transport::Pause));
     }
 
     fn resume(self: Pin<&mut Self>) {
-        self.core().with_player(|player| player.resume());
+        self.tell(Command::Transport(Transport::Resume));
     }
 
     fn stop(self: Pin<&mut Self>) {
-        self.core().with_player(|player| player.stop());
+        self.tell(Command::Transport(Transport::Stop));
     }
 
     fn seek(self: Pin<&mut Self>, seconds: f64) {
-        self.core().with_player(|player| player.seek(seconds));
+        self.tell(Command::Transport(Transport::Seek { seconds }));
     }
 
     fn set_window_active(self: Pin<&mut Self>, active: bool) {
-        self.core().set_window(match active {
+        self.tell(Command::SetWindow(match active {
             true => Window::Active,
             false => Window::Inactive,
-        });
+        }));
     }
 
     fn set_setting(mut self: Pin<&mut Self>, key: &QString, value: &QString) {
-        let result = self.as_mut().core().set_setting(&s(key), &s(value));
-        let json = self.as_mut().core().settings_json();
-        self.as_mut().set_settings(QString::from(&json));
-        self.as_mut()
-            .set_trouble(QString::from(&result.err().unwrap_or_default()));
+        if let Some(Reply::Json(json)) = self.as_mut().link().set_setting(s(key), s(value)) {
+            self.set_settings(QString::from(json.text()));
+        }
     }
 }
