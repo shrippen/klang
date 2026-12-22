@@ -88,7 +88,7 @@ klang am 11.12.2026.
 - Playlists abspielen (vorhanden)
 - Hörstatistik (teilweise vorhanden)
 - Intelligente Playlists
-- Wellenform als Suchleiste
+- Wellenform als Suchleiste (vorhanden)
 - Wort für Wort, Übersetzung, Umschrift
 - Visualisierungen als Modi (vorhanden)
 - Eigene Visualizer im Cover

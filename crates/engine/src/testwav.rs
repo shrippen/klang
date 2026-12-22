@@ -23,6 +23,20 @@ pub(crate) fn tone_at(dir: &Path, name: &str, seconds: u32, hz: f32) -> PathBuf 
     path
 }
 
+/// `<dir>/<name>.wav`: a 440 Hz tone of `tone` seconds, then `silence` seconds.
+pub(crate) fn tone_then_silence(dir: &Path, name: &str, tone: u32, silence: u32) -> PathBuf {
+    let path = dir.join(format!("{name}.wav"));
+    let loud = RATE * tone;
+    write(&path, tone + silence, |frame| match frame < loud {
+        true => {
+            let t = frame as f32 / RATE as f32;
+            ((t * 440.0 * std::f32::consts::TAU).sin() * TONE_LEVEL * f32::from(i16::MAX)) as i16
+        }
+        false => 0,
+    });
+    path
+}
+
 /// The amplitude of `hz` in the left channel of `samples` (interleaved, `channels`) from
 /// frame `from` for `frames` frames: Goertzel, about 0.25 for a full tone of this file.
 pub(crate) fn heard(samples: &[f32], channels: usize, hz: f32, from: usize, frames: usize) -> f32 {

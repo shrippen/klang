@@ -21,6 +21,7 @@ pub mod history;
 mod keep;
 mod library;
 mod mixer;
+mod names;
 pub mod offline;
 mod picks;
 mod pool;
@@ -28,6 +29,7 @@ mod runner;
 mod secrets;
 mod settings;
 mod source;
+mod waveform;
 
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;

@@ -60,6 +60,7 @@ pub(crate) enum Browse {
     Picks(String),
     Lately(String),
     Lyrics(String),
+    Wave(String),
     /// Hearts and stars changed: see `Marks::take_update`.
     Marks(String),
 }
@@ -127,6 +128,8 @@ enum Loaded {
     Lately(Result<(Vec<Album>, Vec<Album>), String>),
     /// Of which song, and its words.
     Lyrics(Result<(String, Lyrics), String>),
+    /// Of which song, and its loudness over time.
+    Wave(Result<(String, Vec<f32>), String>),
     /// The songs a radio starts from.
     Seeds(Result<Vec<Song>, String>),
 }
@@ -479,6 +482,7 @@ impl Core {
             | Loaded::Picks(_)
             | Loaded::Lately(_)
             | Loaded::Lyrics(_)
+            | Loaded::Wave(_)
             | Loaded::Catalog(Err(_))
             | Loaded::Shelf(Err(_))
             | Loaded::History(Err(_))
@@ -643,14 +647,6 @@ impl Core {
         })
     }
 
-    pub(crate) fn load_lyrics(&mut self, id: &str) -> i32 {
-        let id = id.to_string();
-        self.spawn(Kind::Lyrics, move |library| {
-            let lyrics = library.lyrics(&id).map_err(|e| e.to_string());
-            Loaded::Lyrics(lyrics.map(|lyrics| (id, lyrics)))
-        })
-    }
-
     /// The URL of a cover picture if this session loaded it, else "" and a load that reports once.
     pub(crate) fn cover(&mut self, id: &str, size: i32) -> String {
         self.covers.ask(id, size)
@@ -721,6 +717,7 @@ fn browsed(loaded: &Loaded) -> Option<Browse> {
             Browse::Lately(views::lately(heard, added).to_string())
         }
         Loaded::Lyrics(Ok((id, lyrics))) => Browse::Lyrics(views::lyrics(id, lyrics).to_string()),
+        Loaded::Wave(Ok((id, points))) => Browse::Wave(views::wave(id, points).to_string()),
         _ => return None,
     };
     Some(browse)

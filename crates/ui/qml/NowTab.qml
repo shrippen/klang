@@ -407,6 +407,15 @@ Item {
 
     component Seek: ColumnLayout {
         spacing: 0
+        Waveform {
+            Layout.fillWidth: true
+            Layout.bottomMargin: KanteStyle.unit(4)
+            app: page.app
+            songId: page.sounding && page.song ? page.song.id : ""
+            position: page.position
+            length: page.length
+            playable: page.sounding
+        }
         QQC2.Slider {
             id: slider
             objectName: "seek"
