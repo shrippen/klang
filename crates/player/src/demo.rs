@@ -15,7 +15,7 @@ use std::sync::{Mutex, PoisonError};
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, ArtistInfo, Hits, Mark, Markable, Playlist, Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Genre, Hits, Mark, Markable, Playlist, Song,
 };
 
 use crate::catalog::{self, Sound};
@@ -323,12 +323,51 @@ impl Demo {
                 albums.sort_by_key(|album| album.name.to_lowercase());
             }
             AlbumOrder::AlphabeticalByName => albums.sort_by_key(|album| album.name.to_lowercase()),
+            AlbumOrder::AlphabeticalByArtist => {
+                albums
+                    .sort_by_key(|album| (album.artist.to_lowercase(), album.name.to_lowercase()));
+            }
+            // The person's stars, best first; unrated albums by name.
+            AlbumOrder::Highest => albums
+                .sort_by_key(|album| (std::cmp::Reverse(album.rating), album.name.to_lowercase())),
+            // Like the server: the later year first means newest first.
             AlbumOrder::Years(from, to) => {
-                albums.retain(|album| album.year.is_some_and(|year| (from..=to).contains(&year)));
+                let (low, high) = (from.min(to), from.max(to));
+                albums.retain(|album| album.year.is_some_and(|year| (low..=high).contains(&year)));
                 albums.sort_by_key(|album| album.year);
+                if from > to {
+                    albums.reverse();
+                }
+            }
+            AlbumOrder::Genre(name) => {
+                let is = |album: &Album| {
+                    album
+                        .genre
+                        .as_ref()
+                        .is_some_and(|g| g.eq_ignore_ascii_case(&name))
+                };
+                albums.retain(is);
+                albums.sort_by_key(|album| album.name.to_lowercase());
             }
         }
         albums.into_iter().skip(offset).take(count).collect()
+    }
+
+    /// The genres of the albums by name, with their counts.
+    pub(crate) fn genres(&self) -> Vec<Genre> {
+        let mut found: std::collections::BTreeMap<&str, Genre> = std::collections::BTreeMap::new();
+        for album in &self.albums {
+            let Some(name) = album.genre.as_deref() else {
+                continue;
+            };
+            let genre = found.entry(name).or_insert_with(|| Genre {
+                name: name.to_string(),
+                ..Genre::default()
+            });
+            genre.album_count += 1;
+            genre.song_count += album.song_count;
+        }
+        found.into_values().collect()
     }
 
     pub(crate) fn album(&self, id: &str) -> Option<(Album, Vec<Song>)> {

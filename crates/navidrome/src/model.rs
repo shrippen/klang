@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AlbumOrder {
     Newest,
     Recent,
@@ -10,13 +10,19 @@ pub enum AlbumOrder {
     Random,
     Starred,
     AlphabeticalByName,
-    /// Albums released from the first year to the second, both included.
+    AlphabeticalByArtist,
+    /// Best rated first.
+    Highest,
+    /// Albums released from the first year to the second, both included; newest first
+    /// if the first year is the later one.
     Years(u32, u32),
+    /// The albums of one genre, by its name.
+    Genre(String),
 }
 
 impl AlbumOrder {
     /// The `type` parameter of getAlbumList2.
-    pub(crate) fn wire(self) -> &'static str {
+    pub(crate) fn wire(&self) -> &'static str {
         match self {
             AlbumOrder::Newest => "newest",
             AlbumOrder::Recent => "recent",
@@ -24,19 +30,31 @@ impl AlbumOrder {
             AlbumOrder::Random => "random",
             AlbumOrder::Starred => "starred",
             AlbumOrder::AlphabeticalByName => "alphabeticalByName",
+            AlbumOrder::AlphabeticalByArtist => "alphabeticalByArtist",
+            AlbumOrder::Highest => "highest",
             AlbumOrder::Years(..) => "byYear",
+            AlbumOrder::Genre(_) => "byGenre",
         }
     }
 
     /// The extra parameters of getAlbumList2 this order needs.
-    pub(crate) fn extra(self) -> Vec<(&'static str, String)> {
+    pub(crate) fn extra(&self) -> Vec<(&'static str, String)> {
         match self {
             AlbumOrder::Years(from, to) => {
                 vec![("fromYear", from.to_string()), ("toYear", to.to_string())]
             }
+            AlbumOrder::Genre(name) => vec![("genre", name.clone())],
             _ => Vec::new(),
         }
     }
+}
+
+/// A genre of the library with what it holds.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Genre {
+    pub name: String,
+    pub album_count: u32,
+    pub song_count: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

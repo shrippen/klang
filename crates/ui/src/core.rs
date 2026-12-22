@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 use klang_player::history::Heard;
 use klang_player::{
-    Album, AlbumOrder, Begun, Event, Hits, KeyStore, Library, LibraryError, Lyrics, Muse, Part,
-    Player, Playlist, Queue, Reason, Settings, SettingsCell, Song, Sound, today,
+    Album, AlbumOrder, Begun, Event, Genre, Hits, KeyStore, Library, LibraryError, Lyrics, Muse,
+    Part, Player, Playlist, Queue, Reason, Settings, SettingsCell, Song, Sound, today,
 };
 use serde_json::{Value, json};
 
@@ -19,6 +19,7 @@ use klang_player::connect::{self, Check, Checks};
 use crate::mpris::Mpris;
 use crate::views::{self, ArtistPage};
 
+mod albums;
 mod covers;
 mod loads;
 mod marks;
@@ -34,6 +35,7 @@ mod sounds;
 
 pub(crate) use queue::After;
 
+use albums::album_order;
 use covers::Covers;
 use loads::{Book, Kind, Outcome, Report, Ticket};
 use marks::Marks;
@@ -55,6 +57,7 @@ const NO_NAVIDROME_SET_UP: &str = "Navidrome is not set up; see the settings";
 pub(crate) enum Browse {
     Found(String),
     Albums(String),
+    Genres(String),
     Artist(String),
     Playlists(String),
     Playlist(String),
@@ -121,6 +124,7 @@ enum Loaded {
     Described(Result<Vec<Song>, String>),
     Found(Result<Hits, String>),
     Albums(Result<Vec<Album>, String>),
+    Genres(Result<Vec<Genre>, String>),
     Artist(Result<ArtistPage, String>),
     Playlists(Result<Vec<Playlist>, String>),
     Playlist(Result<(Playlist, Vec<Song>), String>),
@@ -480,6 +484,7 @@ impl Core {
             }
             // Failures went above, views through `browsed`; named so a new kind must be placed.
             Loaded::Albums(_)
+            | Loaded::Genres(_)
             | Loaded::Artist(_)
             | Loaded::Playlists(_)
             | Loaded::Picks(_)
@@ -605,15 +610,6 @@ impl Core {
         })
     }
 
-    /// `count` albums from the one at `offset` on, without their songs.
-    pub(crate) fn load_albums(&mut self, order: &str, count: usize, offset: usize) -> i32 {
-        let order = album_order(order);
-        self.spawn(Kind::Albums, move |library| {
-            let albums = library.albums(order, count, offset);
-            Loaded::Albums(albums.map_err(|e| e.to_string()))
-        })
-    }
-
     pub(crate) fn load_artist(&mut self, id: &str) -> i32 {
         let id = id.to_string();
         self.spawn(Kind::Artist, move |library| {
@@ -714,6 +710,7 @@ fn artist_page(library: &Library, id: &str) -> Result<ArtistPage, String> {
 fn browsed(loaded: &Loaded) -> Option<Browse> {
     let browse = match loaded {
         Loaded::Albums(Ok(albums)) => Browse::Albums(views::albums(albums).to_string()),
+        Loaded::Genres(Ok(genres)) => Browse::Genres(views::genres(genres).to_string()),
         Loaded::Artist(Ok(page)) => Browse::Artist(views::artist_page(page).to_string()),
         Loaded::Playlists(Ok(lists)) => Browse::Playlists(views::playlists(lists).to_string()),
         Loaded::Picks(Ok(picks)) => Browse::Picks(views::picks(picks).to_string()),
@@ -735,26 +732,6 @@ fn album_by_id(library: &Library, id: &str) -> Loaded {
         Err(LibraryError::NotFound) => Ok(Vec::new()),
         Err(e) => Err(e.to_string()),
     })
-}
-
-/// `years:1990:1999` is the albums of that span, else a name as below.
-fn album_order(order: &str) -> AlbumOrder {
-    if let Some(span) = order.strip_prefix("years:") {
-        let years = span.split_once(':');
-        let years = years.and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)));
-        if let Some((from, to)) = years {
-            return AlbumOrder::Years(from, to);
-        }
-    }
-
-    match order {
-        "recent" => AlbumOrder::Recent,
-        "newest" => AlbumOrder::Newest,
-        "random" => AlbumOrder::Random,
-        "starred" => AlbumOrder::Starred,
-        "name" => AlbumOrder::AlphabeticalByName,
-        _ => AlbumOrder::Frequent,
-    }
 }
 
 /// The latest levels since the last poll, and how many beats came with them.

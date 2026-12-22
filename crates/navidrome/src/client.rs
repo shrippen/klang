@@ -10,9 +10,12 @@ use crate::auth;
 use crate::error::Error;
 use crate::http::{Reply, Request, Transport, Ureq};
 use crate::model::{
-    Album, AlbumOrder, Artist, ArtistInfo, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Genre, Hits, Lyrics, Mark, Markable, Playlist, Scrobble,
+    Song,
 };
-use crate::wire::{self, RawAlbum, RawArtist, RawArtistInfo, RawLyrics, RawPlaylist, RawSong};
+use crate::wire::{
+    self, RawAlbum, RawArtist, RawArtistInfo, RawLibraryGenre, RawLyrics, RawPlaylist, RawSong,
+};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
 const HTTP_OK_FIRST: u16 = 200;
@@ -189,6 +192,15 @@ impl Client {
         let raw: Vec<RawAlbum> = wire::field(&list, "album")?;
 
         Ok(raw.into_iter().map(Album::from).collect())
+    }
+
+    /// The genres of the library, as the server counts them.
+    pub fn genres(&self) -> Result<Vec<Genre>, Error> {
+        let answer = self.call("getGenres", &[])?;
+        let list: Value = wire::field(&answer, "genres")?;
+        let raw: Vec<RawLibraryGenre> = wire::field(&list, "genre")?;
+
+        Ok(raw.into_iter().map(Genre::from).collect())
     }
 
     pub fn album(&self, id: &str) -> Result<(Album, Vec<Song>), Error> {

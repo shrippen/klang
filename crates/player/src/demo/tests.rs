@@ -147,6 +147,45 @@ fn an_artist_has_a_bio_similar_artists_and_top_songs() {
 }
 
 #[test]
+fn albums_by_artist_rating_year_and_genre() {
+    let demo = demo();
+    let all = |order| demo.albums(order, usize::MAX, 0);
+
+    let artists: Vec<String> = all(AlbumOrder::AlphabeticalByArtist)
+        .iter()
+        .map(|a| a.artist.to_lowercase())
+        .collect();
+    assert!(artists.windows(2).all(|pair| pair[0] <= pair[1]));
+
+    let stars: Vec<u8> = all(AlbumOrder::Highest).iter().map(|a| a.rating).collect();
+    assert!(stars.windows(2).all(|pair| pair[0] >= pair[1]));
+
+    let (low, high) = (1990, 2030);
+    let up: Vec<Option<u32>> = all(AlbumOrder::Years(low, high))
+        .iter()
+        .map(|a| a.year)
+        .collect();
+    let down: Vec<Option<u32>> = all(AlbumOrder::Years(high, low))
+        .iter()
+        .map(|a| a.year)
+        .collect();
+    assert!(!up.is_empty());
+    assert!(up.windows(2).all(|pair| pair[0] <= pair[1]));
+    assert_eq!(down, up.iter().rev().cloned().collect::<Vec<_>>());
+
+    let genres = demo.genres();
+    assert!(!genres.is_empty());
+    let first = &genres[0];
+    let of = all(AlbumOrder::Genre(first.name.to_lowercase()));
+    assert_eq!(of.len() as u32, first.album_count);
+    assert!(
+        of.iter()
+            .all(|a| a.genre.as_deref() == Some(first.name.as_str()))
+    );
+    assert!(all(AlbumOrder::Genre("no such genre".into())).is_empty());
+}
+
+#[test]
 fn albums_come_in_the_asked_order() {
     let demo = demo();
     let all = |order| demo.albums(order, usize::MAX, 0);

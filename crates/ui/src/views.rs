@@ -3,8 +3,8 @@
 use klang_player::connect::{Check, Checks, Problem};
 use klang_player::history::{Heard, Missing};
 use klang_player::{
-    Album, Artist, ArtistInfo, Begun, Hits, Lyrics, Made, Person, Playlist, Queue, Reason, Rest,
-    Song, Sound, Status, Undo, What, days_from_civil, today,
+    Album, Artist, ArtistInfo, Begun, Genre, Hits, Lyrics, Made, Person, Playlist, Queue, Reason,
+    Rest, Song, Sound, Status, Undo, What, days_from_civil, today,
 };
 use klang_player::{Device, HaptikStatus};
 use serde_json::{Value, json};
@@ -85,6 +85,14 @@ pub(crate) fn album(album: &Album, songs: &[Song]) -> Value {
 /// Albums as a list shows them: without their songs.
 pub(crate) fn albums(albums: &[Album]) -> Value {
     albums.iter().map(|one| album(one, &[])).collect()
+}
+
+/// The genres by name: [{name, albums}], `albums` being how many albums the genre has.
+pub(crate) fn genres(genres: &[Genre]) -> Value {
+    genres
+        .iter()
+        .map(|one| json!({"name": one.name, "albums": one.album_count}))
+        .collect()
 }
 
 /// {heard, added}, each as in `albums`.

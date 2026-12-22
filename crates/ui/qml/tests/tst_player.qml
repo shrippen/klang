@@ -158,6 +158,76 @@ Item {
             compare(t.grid.count, 1)
         }
 
+        function test_every_sort_asks_its_key() {
+            var t = openAlbums(3)
+            var keys = ["newest", "frequent", "recent", "name", "artist", "highest", "random", "starred"]
+            for (var i = 0; i < keys.length; i++) {
+                find(t.page, "order").select(i)
+                compare(last(t.app), "albums " + keys[i] + "," + pageSize + ",0")
+            }
+        }
+
+        // The decade's newest album leads: the server runs from the later year to the earlier.
+        function test_a_decade_asks_its_years() {
+            var t = openAlbums(3)
+            find(t.page, "decade").select(2)
+            compare(last(t.app), "albums years:2019:2010," + pageSize + ",0")
+            compare(find(t.page, "decade").currentText, "2010er")
+            find(t.page, "decade").select(1)
+            compare(last(t.app), "albums years:2029:2020," + pageSize + ",0")
+        }
+
+        function test_a_genre_asks_its_name() {
+            var t = openAlbums(3)
+            compare(t.app.count("genres"), 1)
+            compare(find(t.page, "genre").count, 1)
+            t.app.genres = JSON.stringify([{ name: "Jazz", albums: 2 }, { name: "Drum & Bass", albums: 1 }])
+            t.app.end("genres", "ok")
+            compare(find(t.page, "genre").count, 3)
+            find(t.page, "genre").select(2)
+            compare(last(t.app), "albums genre:Drum & Bass," + pageSize + ",0")
+        }
+
+        // The server has one `type`: a filter takes the sort's place and says so; the sort comes back.
+        function test_a_filter_replaces_the_sort() {
+            var t = openAlbums(3)
+            t.app.genres = JSON.stringify([{ name: "Jazz", albums: 2 }])
+            t.app.end("genres", "ok")
+            find(t.page, "order").select(5)
+            compare(last(t.app), "albums highest," + pageSize + ",0")
+            verify(find(t.page, "order").enabled)
+            verify(!find(t.page, "filterHint").visible)
+
+            find(t.page, "decade").select(2)
+            verify(!find(t.page, "order").enabled)
+            verify(find(t.page, "filterHint").visible)
+
+            // The other filter takes over; there is one at a time.
+            find(t.page, "genre").select(1)
+            compare(last(t.app), "albums genre:Jazz," + pageSize + ",0")
+            compare(find(t.page, "decade").currentIndex, 0)
+            verify(!find(t.page, "order").enabled)
+            find(t.page, "decade").select(3)
+            compare(find(t.page, "genre").currentIndex, 0)
+
+            find(t.page, "decade").select(0)
+            compare(last(t.app), "albums highest," + pageSize + ",0")
+            verify(find(t.page, "order").enabled)
+            compare(find(t.page, "order").currentIndex, 5)
+            verify(!find(t.page, "filterHint").visible)
+        }
+
+        // A filtered list pages like any other.
+        function test_a_filtered_list_grows() {
+            var t = openAlbums(3)
+            find(t.page, "decade").select(2)
+            t.app.albums = JSON.stringify(albumsFrom(0, pageSize))
+            t.app.end("albums", "ok")
+            t.grid.positionViewAtEnd()
+            tryVerify(function () { return t.app.count("albums") === 3 })
+            compare(last(t.app), "albums years:2019:2010," + pageSize + "," + pageSize)
+        }
+
         // Page by page, until one comes that is not full. An album that moved comes once.
         function test_the_list_grows_as_it_is_scrolled() {
             var t = openAlbums(pageSize)
@@ -420,6 +490,19 @@ Item {
             t.app.end("albums", "ok")
             compare(t.grid.count, 3)
             compare(t.grid.model.get(0).album.id, "al2")
+        }
+
+        // A rating changes the order by rating: back on the tab it is asked anew too.
+        function test_rated_albums_are_asked_anew() {
+            var t = openAlbums(3)
+            find(t.page, "order").select(5)
+            t.app.albums = JSON.stringify(albumsFrom(0, 3))
+            t.app.end("albums", "ok")
+            var asked = t.app.count("albums")
+            t.page.tab = 0
+            t.page.tab = albumsTab
+            compare(t.app.count("albums"), asked + 1)
+            compare(last(t.app), "albums highest," + pageSize + ",0")
         }
 
         // Asked once the hand rests, not at every letter.

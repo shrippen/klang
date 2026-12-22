@@ -6,6 +6,8 @@ use crate::auth;
 use crate::http::{Reply, Request, Transport};
 use crate::*;
 
+mod albums;
+
 const PASSWORD: &str = "hunter2-secret";
 const USER: &str = "ada";
 const JSON: &str = "application/json";

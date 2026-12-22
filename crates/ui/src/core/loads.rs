@@ -20,6 +20,7 @@ pub(crate) enum Kind {
     Describe,
     Find,
     Albums,
+    Genres,
     Artist,
     Playlists,
     Playlist,
@@ -32,7 +33,7 @@ pub(crate) enum Kind {
 }
 
 /// Every kind with its name as QML sees it.
-const NAMES: [(Kind, &str); 16] = [
+const NAMES: [(Kind, &str); 17] = [
     (Kind::Catalog, "catalog"),
     (Kind::Shelf, "shelf"),
     (Kind::Album, "album"),
@@ -40,6 +41,7 @@ const NAMES: [(Kind, &str); 16] = [
     (Kind::Describe, "describe"),
     (Kind::Find, "find"),
     (Kind::Albums, "albums"),
+    (Kind::Genres, "genres"),
     (Kind::Artist, "artist"),
     (Kind::Playlists, "playlists"),
     (Kind::Playlist, "playlist"),
@@ -64,6 +66,7 @@ impl Kind {
             self,
             Kind::Find
                 | Kind::Albums
+                | Kind::Genres
                 | Kind::Artist
                 | Kind::Playlists
                 | Kind::Playlist
@@ -165,6 +168,7 @@ impl Loaded {
                 filled(hits.songs.len() + hits.albums.len() + hits.artists.len())
             }
             Loaded::Albums(Ok(albums)) => filled(albums.len()),
+            Loaded::Genres(Ok(genres)) => filled(genres.len()),
             Loaded::Artist(Ok(page)) => filled(page.shown()),
             Loaded::Playlists(Ok(lists)) => filled(lists.len()),
             Loaded::Catalog(Err(why))
@@ -173,6 +177,7 @@ impl Loaded {
             | Loaded::Described(Err(why))
             | Loaded::Found(Err(why))
             | Loaded::Albums(Err(why))
+            | Loaded::Genres(Err(why))
             | Loaded::Artist(Err(why))
             | Loaded::Playlists(Err(why))
             | Loaded::Playlist(Err(why))
@@ -203,6 +208,7 @@ impl Loaded {
             | Loaded::Described(_)
             | Loaded::Found(_)
             | Loaded::Albums(_)
+            | Loaded::Genres(_)
             | Loaded::Artist(_)
             | Loaded::Playlists(_)
             | Loaded::Playlist(Err(_))
@@ -328,6 +334,7 @@ mod tests {
             | Kind::Describe
             | Kind::Find
             | Kind::Albums
+            | Kind::Genres
             | Kind::Artist
             | Kind::Playlists
             | Kind::Playlist
@@ -346,6 +353,7 @@ mod tests {
             Kind::Describe,
             Kind::Find,
             Kind::Albums,
+            Kind::Genres,
             Kind::Artist,
             Kind::Playlists,
             Kind::Playlist,
