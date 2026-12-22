@@ -93,6 +93,8 @@ Aufwand: klein. Risiko: gering bis mittel. Die Wellenform ist an echten Dateien 
 Beleg: `crates/engine/src/excerpt.rs:32-76`, `crates/engine/src/envelope.rs:23-63`, `crates/engine/src/decode.rs:130-147`
 
 ### 8. Tasten, Einschlafzeiten und Reiternamen des Players stehen in Befehlssuche und Player getrennt
+Behoben: #127
+
 Die Befehlssuche (Strg+K) hat eigene Listen der Einschlafzeiten (15 bis 90 Minuten), der Reiter und der Tastenkürzel. Das Einschlafmenü, die Reiterleiste und die echten Tasten stehen woanders noch einmal. Einige Tastennamen stehen sogar dreimal da, weil auch die Knöpfe sie im Tooltip zeigen. Kein Test vergleicht die Listen.
 
 **Was es teurer macht:** eine Taste umlegen, eine Zeit ergänzen, einen Reiter einfügen oder umbenennen. Wird eine Stelle vergessen, zeigt die Befehlssuche eine falsche Taste oder öffnet den falschen Reiter, denn sie zählt die Reiter nach ihrer Nummer.
