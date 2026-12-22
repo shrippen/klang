@@ -82,7 +82,7 @@ klang am 11.12.2026.
 - Kleine Startseite
 - Künstlerseite (teilweise vorhanden)
 - Lange nicht gehört (teilweise vorhanden)
-- Filtern und mehrstufig sortieren
+- Filtern und mehrstufig sortieren (teilweise vorhanden: filtern nach Jahrzehnt und Genre, sortieren nach einem Schlüssel des Servers)
 - Radio ab Album oder Künstler (vorhanden)
 - Radio nach Stimmung oder Jahrzehnt (teilweise vorhanden)
 - Playlists abspielen (vorhanden)

@@ -11,7 +11,8 @@ use std::sync::Arc;
 use klang_audiomuse::{Neighbour, Score};
 use klang_engine::Growing;
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, ArtistInfo, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Genre, Hits, Lyrics, Mark, Markable, Playlist, Scrobble,
+    Song,
 };
 
 use crate::cache::AudioCache;
@@ -127,6 +128,11 @@ impl Library {
         offset: usize,
     ) -> Result<Vec<Album>, Error> {
         self.source.albums(order, count, offset)
+    }
+
+    /// The genres with their album counts, for filtering `albums`.
+    pub fn genres(&self) -> Result<Vec<Genre>, Error> {
+        self.source.genres()
     }
 
     pub fn album(&self, id: &str) -> Result<(Album, Vec<Song>), Error> {

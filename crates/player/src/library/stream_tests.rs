@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::{Receiver, Sender};
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
+    Album, AlbumOrder, Artist, Genre, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
 };
 
 use super::Library;
@@ -88,6 +88,10 @@ impl Source for Held {
 
     fn albums(&self, order: AlbumOrder, count: usize, offset: usize) -> Result<Vec<Album>, Error> {
         Source::albums(&self.demo, order, count, offset)
+    }
+
+    fn genres(&self) -> Result<Vec<Genre>, Error> {
+        Source::genres(&self.demo)
     }
 
     fn album(&self, id: &str) -> Result<(Album, Vec<Song>), Error> {
