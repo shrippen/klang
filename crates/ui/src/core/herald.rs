@@ -15,6 +15,13 @@ pub(crate) enum Window {
     Inactive,
 }
 
+/// Whether the queue plays: a moment without a song while it does is no stop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Halt {
+    Playing,
+    Stopped,
+}
+
 /// The setting "notify".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Switch {
@@ -50,10 +57,25 @@ impl Herald {
         if status.scene {
             return None;
         }
-        let Some(song) = &status.song else {
-            self.seen = None;
-            return None;
+        let halt = match status.queue.playing() {
+            Some(_) => Halt::Playing,
+            None => Halt::Stopped,
         };
+        self.decide(status.song.as_ref(), halt, switch)
+    }
+
+    /// `due` without the status: the song that sounds, if any, and whether the queue plays.
+    fn decide<'a>(
+        &mut self,
+        song: Option<&'a Song>,
+        halt: Halt,
+        switch: Switch,
+    ) -> Option<&'a Song> {
+        // Only a stop forgets the song: between two scenes "no song" lasts a moment.
+        if song.is_none() && halt == Halt::Stopped {
+            self.seen = None;
+        }
+        let song = song?;
 
         if self.seen.as_ref() == Some(&song.id) {
             return None;
@@ -159,6 +181,36 @@ mod tests {
         assert!(due(&mut herald, &playing("a"), Window::Inactive));
         assert!(!due(&mut herald, &Status::default(), Window::Inactive));
         assert!(due(&mut herald, &playing("a"), Window::Inactive));
+    }
+
+    /// Between two scenes the player may say "no song" for a moment while its queue plays
+    /// on: that is no stop, and the song that sounds on is not told again.
+    #[test]
+    fn a_moment_without_a_song_is_no_stop() {
+        let mut herald = Herald {
+            window: Window::Inactive,
+            ..Herald::default()
+        };
+        let a = playing("a").song;
+        assert!(
+            herald
+                .decide(a.as_ref(), Halt::Playing, Switch::On)
+                .is_some()
+        );
+        assert!(herald.decide(None, Halt::Playing, Switch::On).is_none());
+        assert!(
+            herald
+                .decide(a.as_ref(), Halt::Playing, Switch::On)
+                .is_none()
+        );
+
+        // A real stop forgets it.
+        assert!(herald.decide(None, Halt::Stopped, Switch::On).is_none());
+        assert!(
+            herald
+                .decide(a.as_ref(), Halt::Playing, Switch::On)
+                .is_some()
+        );
     }
 
     #[test]

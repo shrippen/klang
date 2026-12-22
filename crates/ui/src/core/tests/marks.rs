@@ -241,8 +241,9 @@ fn a_new_song_behind_the_window_is_shown() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// A skip moves the queue at once, the song heard follows with its file: no notice for the
-/// old song again in between, one for the new song when it sounds.
+/// A skip tells the new song once, when it sounds. (In the demo the next song is lined up,
+/// so the moment the queue is ahead of the sound does not occur here; the decision no longer
+/// looks at the queue's entry.)
 #[test]
 fn a_skip_tells_the_new_song_only() {
     let (mut core, dir) = demo_core("notify-skip");
