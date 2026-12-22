@@ -153,6 +153,15 @@ pub struct Artist {
     pub rating: u8,
 }
 
+/// What the server knows about an artist beyond their albums.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ArtistInfo {
+    /// Plain text; empty if the server has none.
+    pub biography: String,
+    /// Artists that sound alike, as the server's sources (Last.fm) see it.
+    pub similar: Vec<Artist>,
+}
+
 /// A list of songs the server keeps; a smart one fills itself by rules.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Playlist {

@@ -140,7 +140,7 @@ impl Loaded {
                 filled(hits.songs.len() + hits.albums.len() + hits.artists.len())
             }
             Loaded::Albums(Ok(albums)) => filled(albums.len()),
-            Loaded::Artist(Ok((_, albums))) => filled(albums.len()),
+            Loaded::Artist(Ok(page)) => filled(page.albums.len()),
             Loaded::Playlists(Ok(lists)) => filled(lists.len()),
             Loaded::Playlist(Ok((_, songs))) => filled(songs.len()),
             Loaded::Picks(Ok(picks)) => filled(picks.len()),

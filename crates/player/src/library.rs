@@ -11,7 +11,7 @@ use std::sync::Arc;
 use klang_audiomuse::{Neighbour, Score};
 use klang_engine::Growing;
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
 };
 
 use crate::cache::AudioCache;
@@ -129,6 +129,16 @@ impl Library {
 
     pub fn artist(&self, id: &str) -> Result<(Artist, Vec<Album>), Error> {
         self.source.artist(id)
+    }
+
+    /// An artist's biography and similar artists.
+    pub fn artist_info(&self, id: &str) -> Result<ArtistInfo, Error> {
+        self.source.artist_info(id)
+    }
+
+    /// The songs of the artist called `name` heard most, up to `count`.
+    pub fn top_songs(&self, name: &str, count: usize) -> Result<Vec<Song>, Error> {
+        self.source.top_songs(name, count)
     }
 
     /// The person's playlists, smart ones too.

@@ -56,6 +56,7 @@ FocusScope {
             onBack: pages.back()
             onPlayed: pages.played()
             onAlbumPicked: function (id) { pages.openAlbum(id) }
+            onArtistPicked: function (id) { pages.openArtist(id) }
         }
     }
 

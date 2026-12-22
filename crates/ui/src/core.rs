@@ -9,15 +9,15 @@ use std::time::{Duration, Instant};
 
 use klang_player::history::Heard;
 use klang_player::{
-    Album, AlbumOrder, Artist, Begun, Event, Hits, KeyStore, Library, LibraryError, Lyrics, Muse,
-    Part, Player, Playlist, Queue, Reason, Settings, SettingsCell, Song, Sound, today,
+    Album, AlbumOrder, Begun, Event, Hits, KeyStore, Library, LibraryError, Lyrics, Muse, Part,
+    Player, Playlist, Queue, Reason, Settings, SettingsCell, Song, Sound, today,
 };
 use serde_json::{Value, json};
 
 use klang_player::connect::{self, Check, Checks};
 
 use crate::mpris::Mpris;
-use crate::views;
+use crate::views::{self, ArtistPage};
 
 mod covers;
 mod loads;
@@ -38,6 +38,8 @@ use marks::Marks;
 use scene::part;
 use settings::settings_unread;
 
+/// Songs on an artist's page under "popular".
+const TOP_SONGS: usize = 10;
 /// How often the status goes to QML.
 const STATUS_EVERY: Duration = Duration::from_millis(100);
 /// Said on every page while Navidrome does not answer; the settings name the reason.
@@ -116,7 +118,7 @@ enum Loaded {
     Described(Result<Vec<Song>, String>),
     Found(Result<Hits, String>),
     Albums(Result<Vec<Album>, String>),
-    Artist(Result<(Artist, Vec<Album>), String>),
+    Artist(Result<ArtistPage, String>),
     Playlists(Result<Vec<Playlist>, String>),
     Playlist(Result<(Playlist, Vec<Song>), String>),
     Picks(Result<Vec<(Reason, Album)>, String>),
@@ -606,7 +608,7 @@ impl Core {
     pub(crate) fn load_artist(&mut self, id: &str) -> i32 {
         let id = id.to_string();
         self.spawn(Kind::Artist, move |library| {
-            Loaded::Artist(library.artist(&id).map_err(|e| e.to_string()))
+            Loaded::Artist(artist_page(&library, &id))
         })
     }
 
@@ -686,13 +688,28 @@ impl Core {
     }
 }
 
+/// An artist with albums; the info and top songs are extras: a server that lacks them, or is
+/// slow to fetch them from elsewhere, must not fail the page.
+fn artist_page(library: &Library, id: &str) -> Result<ArtistPage, String> {
+    let (artist, albums) = library.artist(id).map_err(|e| e.to_string())?;
+    let info = library.artist_info(id).unwrap_or_default();
+    let top = library
+        .top_songs(&artist.name, TOP_SONGS)
+        .unwrap_or_default();
+
+    Ok(ArtistPage {
+        artist,
+        albums,
+        info,
+        top,
+    })
+}
+
 /// A page's answer that only becomes a view; None for anything else.
 fn browsed(loaded: &Loaded) -> Option<Browse> {
     let browse = match loaded {
         Loaded::Albums(Ok(albums)) => Browse::Albums(views::albums(albums).to_string()),
-        Loaded::Artist(Ok((artist, albums))) => {
-            Browse::Artist(views::artist_page(artist, albums).to_string())
-        }
+        Loaded::Artist(Ok(page)) => Browse::Artist(views::artist_page(page).to_string()),
         Loaded::Playlists(Ok(lists)) => Browse::Playlists(views::playlists(lists).to_string()),
         Loaded::Picks(Ok(picks)) => Browse::Picks(views::picks(picks).to_string()),
         Loaded::Lately(Ok((heard, added))) => {

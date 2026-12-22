@@ -289,7 +289,13 @@ fn said(loaded: &Loaded) -> Vec<Said> {
         ]
         .concat(),
         Loaded::Albums(Ok(list)) => albums(list),
-        Loaded::Artist(Ok((artist, list))) => [vec![Said::from(artist)], albums(list)].concat(),
+        Loaded::Artist(Ok(page)) => [
+            vec![Said::from(&page.artist)],
+            albums(&page.albums),
+            songs(&page.top),
+            artists(&page.info.similar),
+        ]
+        .concat(),
         Loaded::Picks(Ok(picks)) => picks.iter().map(|(_, album)| Said::from(album)).collect(),
         Loaded::Lately(Ok((heard, added))) => [albums(heard), albums(added)].concat(),
         _ => Vec::new(),

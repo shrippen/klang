@@ -98,6 +98,14 @@ impl Source for Held {
         Source::artist(&self.demo, id)
     }
 
+    fn artist_info(&self, id: &str) -> Result<klang_navidrome::ArtistInfo, Error> {
+        Source::artist_info(&self.demo, id)
+    }
+
+    fn top_songs(&self, name: &str, count: usize) -> Result<Vec<Song>, Error> {
+        Source::top_songs(&self.demo, name, count)
+    }
+
     fn playlists(&self) -> Result<Vec<Playlist>, Error> {
         Source::playlists(&self.demo)
     }
