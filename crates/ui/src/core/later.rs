@@ -4,13 +4,14 @@
 use klang_player::today;
 use serde_json::Value;
 
-use super::{Core, Kind, Loaded};
+use super::{Brought, Core, Kind};
 
 impl Core {
     /// The albums put aside, newest first, with their data from the library.
     pub(crate) fn load_later(&mut self) -> i32 {
         self.spawn(Kind::Later, move |library| {
-            Loaded::Later(library.later_albums().map_err(|e| e.to_string()))
+            let albums = library.later_albums().map(Brought::later);
+            albums.map_err(|e| e.to_string())
         })
     }
 

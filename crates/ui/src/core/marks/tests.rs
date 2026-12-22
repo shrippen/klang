@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use klang_player::KeyStore;
 
-use super::super::Origin;
+use super::super::{Brought, Origin};
 use super::*;
 use crate::views::ArtistPage;
 
@@ -156,7 +156,7 @@ fn a_loaded_artist_corrects_its_mark() {
         artist,
         ..ArtistPage::default()
     };
-    bench.marks.loaded(2, &Loaded::Artist(Ok(page)));
+    bench.marks.loaded(2, &Brought::artist(page).said);
     assert_eq!(bench.shown(), json!({"starred": false}));
 }
 

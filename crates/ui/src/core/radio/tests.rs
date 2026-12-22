@@ -23,8 +23,8 @@ fn reported(core: &mut Core) -> Option<(Kind, Outcome)> {
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(30) {
         for update in core.poll() {
-            if let Update::Loaded(report) = update {
-                return Some((report.ticket.kind, report.outcome));
+            if let Update::Loaded { kind, outcome, .. } = update {
+                return Some((kind, outcome));
             }
         }
         std::thread::sleep(Duration::from_millis(20));

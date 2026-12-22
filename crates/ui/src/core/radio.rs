@@ -4,7 +4,7 @@ use klang_player::{Library, LibraryError, Seeded, Song};
 use klang_wire::What;
 
 use super::loads::Kind;
-use super::{Core, Loaded};
+use super::{Brought, Core};
 
 /// Seeds kept: enough to stay with the album or artist, few enough to be asked in turn.
 const SEED_CAP: usize = 24;
@@ -24,17 +24,16 @@ impl Core {
             What::Album => Origin::Album,
             What::Artist => Origin::Artist,
             What::Song => {
-                return self.spawn(Kind::Radio, |_| Loaded::Seeds(Err("no such radio".into())));
+                return self.spawn(Kind::Radio, |_| Err("no such radio".into()));
             }
         };
         self.spawn(Kind::Radio, move |library| {
-            Loaded::Seeds(seeds(&library, origin, &id))
+            seeds(&library, origin, &id).map(Brought::seeds)
         })
     }
 
     /// The first seed plays and is put on like any list the person starts; the seeds go on.
     pub(super) fn start_radio(&mut self, seeds: &[Song]) {
-        self.remember(seeds.iter());
         let Some(first) = seeds.first() else {
             return;
         };

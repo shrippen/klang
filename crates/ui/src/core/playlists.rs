@@ -3,25 +3,19 @@
 
 use klang_player::{Library, LibraryError};
 
-use super::{Arrived, Core, Kind, Loaded, NO_PLAYER, Outcome, Report, Update};
+use super::{Arrived, Brought, Core, Kind, Loaded, NO_PLAYER, Outcome, Update, tell};
 
 impl Core {
     /// Appends `ids` to the playlist `id`. Returns the id its report carries.
     pub(crate) fn add_to_playlist(&mut self, id: &str, ids: Vec<String>) -> i32 {
         let id = id.to_string();
-        self.write(move |library| {
-            let done = library.add_to_playlist(&id, &ids);
-            Loaded::Added(done.map_err(|why| why.to_string()))
-        })
+        self.write(move |library| reported(library.add_to_playlist(&id, &ids)))
     }
 
     /// Makes a playlist called `name` of `ids`. Returns the id its report carries.
     pub(crate) fn new_playlist(&mut self, name: &str, ids: Vec<String>) -> i32 {
         let name = name.to_string();
-        self.write(move |library| {
-            let done = library.create_playlist(&name, &ids);
-            Loaded::Added(done.map(|_| ()).map_err(|why| why.to_string()))
-        })
+        self.write(move |library| reported(library.create_playlist(&name, &ids).map(|_| ())))
     }
 
     /// Renames the playlist `id`.
@@ -56,7 +50,7 @@ impl Core {
             let why = self.book.no_player().unwrap_or(NO_PLAYER).to_string();
             self.pending.push(Update::Trouble(why.clone()));
             self.pending
-                .push(Report::update(ticket, Outcome::Failed(why)));
+                .push(tell::loaded(ticket, Outcome::Failed(why)));
             return ticket.id;
         };
         let results = self.loads.0.clone();
@@ -68,5 +62,6 @@ impl Core {
 }
 
 fn reported(done: Result<(), LibraryError>) -> Loaded {
-    Loaded::Added(done.map_err(|why| why.to_string()))
+    done.map(|()| Brought::added())
+        .map_err(|why| why.to_string())
 }

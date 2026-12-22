@@ -143,9 +143,9 @@ asking and waiting.
 
 Every `load…` call, `find` and `describe` return an integer id. When that load ends, the signal
 `loaded(id, kind, outcome, reason)` fires once, after the property is set. `kind` is `catalog`,
-`shelf`, `album`, `history`, `describe`, `find`, `albums`, `artist`, `playlists`, `playlist`, `toPlaylist`, `picks`, `lately`, `later`, `unheard`, `lyrics`, `wave` or `radio`. `outcome` is `ok`, `empty` (ok, nothing came),
+`shelf`, `album`, `history`, `describe`, `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `toPlaylist`, `picks`, `lately`, `later`, `unheard`, `lyrics`, `wave` or `radio`. `outcome` is `ok`, `empty` (ok, nothing came),
 `failed` (`reason` is the error text) or `replaced` (a newer load of the same kind took its
-place while it still waited for the player; for `find`, `albums`, `artist`, `playlists`, `playlist`, `picks`, `lately`, `later`, `unheard`, `lyrics`, `wave` and `radio` also while it ran). A load asked for before `ready` waits for the
+place while it still waited for the player; for `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `picks`, `lately`, `later`, `unheard`, `lyrics`, `wave` and `radio` also while it ran). A load asked for before `ready` waits for the
 server check and runs once the player is open and Navidrome answered. The player opens after
 the check whatever its outcome, but `ready` is true only when it is open and Navidrome answered
 (`muse` likewise): if Navidrome did not

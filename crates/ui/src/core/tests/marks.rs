@@ -3,13 +3,11 @@
 use super::*;
 use crate::mpris::Wish;
 use klang_player::Mark;
-use klang_wire::What;
+use klang_wire::{Live, Property, What};
 
 fn marks_of(updates: &[Update]) -> Option<Value> {
-    let last = updates.iter().rev().find_map(|update| match update {
-        Update::Browse(Browse::Marks(json)) => Some(json),
-        _ => None,
-    })?;
+    let marks = Property::Player(Live::Marks);
+    let last = updates.iter().rev().find_map(|u| value_of(u, marks))?;
     serde_json::from_str(last).ok()
 }
 
@@ -69,10 +67,9 @@ fn the_song_playing_is_asked_anew() {
 fn a_volume_from_the_bus_reaches_the_settings() {
     let (mut core, dir) = demo_core("bus-volume");
     let update = core.grant(&Wish::Volume(1.7));
-    let Some(Update::Bus(Bus::Settings(json))) = update else {
-        panic!("settings not told");
-    };
-    let settings: Value = serde_json::from_str(&json).unwrap();
+    let update = update.expect("settings not told");
+    let json = value_of(&update, Property::Player(Live::Settings)).expect("settings not told");
+    let settings: Value = serde_json::from_str(json).unwrap();
     assert_eq!(settings["output"]["volume"], 1.0);
     let _ = std::fs::remove_dir_all(dir);
 }

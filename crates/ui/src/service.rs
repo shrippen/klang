@@ -18,12 +18,12 @@ use std::time::Duration;
 use klang_player::{Edit, Mark};
 use klang_wire as wire;
 use klang_wire::{
-    Change, Command, Found, Json, Lines, Live, Load, Page, Play, Property, Query, Reply, Shelves,
-    ToService, ToWindow, Transport, Write,
+    Change, Command, Json, Lines, Live, Load, Play, Query, Reply, Shelves, ToService, ToWindow,
+    Transport, Write,
 };
 use serde_json::json;
 
-use crate::core::{Browse, Bus, Core, Update};
+use crate::core::{Core, live};
 use crate::outbox::Outbox;
 
 #[cfg(test)]
@@ -60,7 +60,6 @@ impl Drop for Hangup {
 }
 
 fn run(mut core: Core, requests: &Receiver<ToService>, outgoing: &Writer) {
-    let mut beats = 0;
     loop {
         match requests.recv_timeout(WAIT) {
             Ok(ToService::Do(command)) => {
@@ -77,9 +76,7 @@ fn run(mut core: Core, requests: &Receiver<ToService>, outgoing: &Writer) {
             Err(RecvTimeoutError::Disconnected) => return,
         }
         for update in core.poll() {
-            for told in translate(&core, update, &mut beats) {
-                outgoing.push(ToWindow::Update(told));
-            }
+            outgoing.push(ToWindow::Update(update));
         }
     }
 }
@@ -169,13 +166,6 @@ impl Drop for Writer {
     }
 }
 
-fn set(property: Property, json: String) -> wire::Update {
-    wire::Update::Set {
-        property,
-        value: Json::new(json),
-    }
-}
-
 /// Carries out a command; what it changes at once. The rest comes from `core.poll`.
 fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
     match command {
@@ -201,11 +191,11 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         // Told at once: an older list may still wait in the window.
         Command::NoteLater { id } => {
             core.note_later(&id);
-            return vec![later_ids(core)];
+            return vec![core.told_later_ids()];
         }
         Command::UnnoteLater { id } => {
             core.unnote_later(&id);
-            return vec![later_ids(core)];
+            return vec![core.told_later_ids()];
         }
         Command::Play(wanted) => play(core, wanted),
         Command::Transport(button) => transport(core, button),
@@ -345,94 +335,4 @@ fn write(core: &mut Core, wanted: Write) -> i32 {
         Write::Remove { id, index, song } => core.remove_from_playlist(&id, index, &song),
         Write::Move { id, from, to, song } => core.move_in_playlist(&id, from, to, &song),
     }
-}
-
-/// The core's update as messages. `beats`: the running total.
-fn translate(core: &Core, update: Update, beats: &mut i32) -> Vec<wire::Update> {
-    let told = match update {
-        Update::Status(json) => live(Live::Status, json),
-        Update::Queue(json) => live(Live::Queue, json),
-        Update::Begun(json) => live(Live::Begun, json),
-        Update::Levels {
-            level,
-            low,
-            mid,
-            high,
-            beats: heard,
-            spectrum,
-        } => {
-            *beats = beats.wrapping_add(heard);
-            wire::Update::Levels(wire::Levels {
-                level,
-                low,
-                mid,
-                high,
-                beats: *beats,
-                spectrum: Json::new(spectrum),
-            })
-        }
-        Update::Catalog(json) => found(Found::Catalog, json),
-        Update::Shelf(json) => found(Found::Shelf, json),
-        Update::History(json) => found(Found::History, json),
-        Update::Described(json) => found(Found::Described, json),
-        Update::Browse(brought) => return browsed(core, brought),
-        Update::Trouble(why) => wire::Update::Trouble(why),
-        Update::Loaded(report) => wire::Update::Loaded {
-            id: report.ticket.id,
-            kind: report.ticket.kind,
-            outcome: report.outcome,
-        },
-        Update::Cover { id, size, url } => wire::Update::Cover { id, size, url },
-        Update::Connection(json) => live(Live::Connection, json),
-        // And when the player opens.
-        Update::Ready { ready, muse } => {
-            return vec![wire::Update::Ready { ready, muse }, later_ids(core)];
-        }
-        Update::Bus(asked) => bus(asked),
-    };
-    vec![told]
-}
-
-fn bus(asked: Bus) -> wire::Update {
-    match asked {
-        Bus::Settings(json) => live(Live::Settings, json),
-        Bus::Raise => wire::Update::Raise,
-        Bus::Quit => wire::Update::Quit,
-    }
-}
-
-fn live(property: Live, json: String) -> wire::Update {
-    set(Property::Player(property), json)
-}
-
-fn found(property: Found, json: String) -> wire::Update {
-    set(Property::Library(property), json)
-}
-
-fn page(property: Page, json: String) -> wire::Update {
-    set(Property::Page(property), json)
-}
-
-fn later_ids(core: &Core) -> wire::Update {
-    page(Page::LaterIds, core.later_ids())
-}
-
-fn browsed(core: &Core, brought: Browse) -> Vec<wire::Update> {
-    let told = match brought {
-        Browse::Found(json) => found(Found::Found, json),
-        Browse::Albums(json) => found(Found::Albums, json),
-        Browse::Genres(json) => found(Found::Genres, json),
-        Browse::Artist(json) => found(Found::Artist, json),
-        Browse::Playlists(json) => page(Page::Playlists, json),
-        Browse::Playlist(json) => page(Page::Playlist, json),
-        Browse::Picks(json) => page(Page::Picks, json),
-        Browse::Lately(json) => page(Page::Lately, json),
-        // The ids put aside are read anew with their albums.
-        Browse::Later(json) => return vec![page(Page::Later, json), later_ids(core)],
-        Browse::Unheard(json) => page(Page::Unheard, json),
-        Browse::Lyrics(json) => page(Page::Lyrics, json),
-        Browse::Wave(json) => page(Page::Wave, json),
-        Browse::Marks(json) => live(Live::Marks, json),
-    };
-    vec![told]
 }

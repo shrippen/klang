@@ -4,7 +4,9 @@
 use klang_player::{Player, Song, Status};
 use serde_json::json;
 
-use super::{Bus, Core, Update};
+use klang_wire::Live;
+
+use super::{Core, Update, live};
 use crate::mpris::{Now, Playing, Track, Wish};
 
 /// The size the everyday player shows, so one picture serves both.
@@ -157,12 +159,12 @@ impl Core {
 
     pub(super) fn grant(&mut self, wish: &Wish) -> Option<Update> {
         match wish {
-            Wish::Raise => Some(Update::Bus(Bus::Raise)),
-            Wish::Quit => Some(Update::Bus(Bus::Quit)),
+            Wish::Raise => Some(Update::Raise),
+            Wish::Quit => Some(Update::Quit),
             Wish::Volume(volume) => {
                 let volume = json!(volume.clamp(0.0, 1.0)).to_string();
                 match self.set_setting("output.volume", &volume) {
-                    Ok(()) => Some(Update::Bus(Bus::Settings(self.settings_json()))),
+                    Ok(()) => Some(live(Live::Settings, self.settings_json())),
                     Err(why) => Some(Update::Trouble(why)),
                 }
             }

@@ -14,10 +14,10 @@ use std::collections::HashMap;
 use std::sync::mpsc::{Sender, channel};
 
 use klang_player::{Album, Artist, Library, Mark, Markable, Song};
-use klang_wire::What;
+use klang_wire::{Live, What};
 use serde_json::{Map, Value, json};
 
-use super::{Arrived, Browse, Core, Loaded, Update};
+use super::{Arrived, Core, Update, live};
 
 const MAX_STARS: u8 = 5;
 
@@ -204,12 +204,13 @@ impl Marks {
         }
     }
 
-    pub(super) fn loaded(&mut self, asked: i32, loaded: &Loaded) {
+    /// What the `asked`th load said, see `Brought::said`.
+    pub(super) fn loaded(&mut self, asked: i32, said: &[Said]) {
         if self.kept.is_empty() {
             return;
         }
-        for said in said(loaded) {
-            self.heard(asked, &said);
+        for one in said {
+            self.heard(asked, one);
         }
     }
 
@@ -234,7 +235,7 @@ impl Marks {
         if !std::mem::take(&mut self.changed) {
             return None;
         }
-        Some(Update::Browse(Browse::Marks(self.json().to_string())))
+        Some(live(Live::Marks, self.json().to_string()))
     }
 
     fn json(&self) -> Value {
@@ -269,40 +270,6 @@ fn worker(results: Sender<Arrived>) -> Sender<Job> {
         }
     });
     jobs
-}
-
-/// Every song, album and artist a load brought from the server. Not the catalog: `load_sounds`
-/// fills it with the songs as klang remembers them.
-fn said(loaded: &Loaded) -> Vec<Said> {
-    let songs = |songs: &[Song]| songs.iter().map(Said::from).collect::<Vec<_>>();
-    let albums = |albums: &[Album]| albums.iter().map(Said::from).collect::<Vec<_>>();
-    let artists = |artists: &[Artist]| artists.iter().map(Said::from).collect::<Vec<_>>();
-    match loaded {
-        Loaded::Shelf(Ok(shelf)) => shelf
-            .iter()
-            .flat_map(|(album, tracks)| [vec![Said::from(album)], songs(tracks)].concat())
-            .collect(),
-        Loaded::Described(Ok(found)) => songs(found),
-        Loaded::Found(Ok(hits)) => [
-            songs(&hits.songs),
-            albums(&hits.albums),
-            artists(&hits.artists),
-        ]
-        .concat(),
-        Loaded::Albums(Ok(list)) | Loaded::Unheard(Ok(list)) => albums(list),
-        Loaded::Artist(Ok(page)) => [
-            vec![Said::from(&page.artist)],
-            albums(&page.albums),
-            songs(&page.top),
-            artists(&page.info.similar),
-        ]
-        .concat(),
-        Loaded::Picks(Ok(picks)) => picks.iter().map(|(_, album)| Said::from(album)).collect(),
-        Loaded::Lately(Ok((heard, added))) => [albums(heard), albums(added)].concat(),
-        Loaded::Later(Ok(list)) => albums(list),
-        Loaded::Playlist(Ok((_, tracks))) => songs(tracks),
-        _ => Vec::new(),
-    }
 }
 
 impl Core {

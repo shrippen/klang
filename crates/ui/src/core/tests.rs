@@ -2,12 +2,17 @@ use super::scene::{place, strip};
 use super::settings::apply;
 use super::*;
 use klang_player::{Ending, Place, Position};
+#[cfg(feature = "demo")]
+use klang_wire::{Found, Property};
 
 mod find;
 #[cfg(feature = "demo")]
 mod lyrics;
 #[cfg(feature = "demo")]
 mod marks;
+mod told;
+
+use told::*;
 
 #[test]
 fn a_setting_changed_keeps_the_secrets() {
@@ -144,6 +149,13 @@ fn every_key_of_the_pages_is_a_setting() {
     assert!(missing.is_empty(), "no such setting: {missing:?}");
 }
 
+#[cfg(feature = "demo")]
+fn shelf_told(brought: Brought) -> Value {
+    let told = brought.told.expect("no shelf told");
+    let json = value_of(&told, Property::Library(Found::Shelf)).expect("no shelf");
+    serde_json::from_str(json).unwrap()
+}
+
 /// An album far down the library is found by its id, not by a page of the list.
 #[cfg(feature = "demo")]
 #[test]
@@ -164,12 +176,10 @@ fn an_album_is_loaded_by_its_id() {
     let loaded = album_by_id(&library, &last);
     let _ = std::fs::remove_dir_all(dir);
 
-    let Loaded::Shelf(Ok(shelf)) = loaded else {
-        panic!("album not loaded");
-    };
-    assert_eq!(shelf.len(), 1);
-    assert_eq!(shelf[0].0.id, last);
-    assert!(!shelf[0].1.is_empty());
+    let shelf = shelf_told(loaded.expect("album not loaded"));
+    assert_eq!(shelf.as_array().unwrap().len(), 1);
+    assert_eq!(shelf[0]["id"], last);
+    assert!(!shelf[0]["songs"].as_array().unwrap().is_empty());
 }
 
 #[cfg(feature = "demo")]
@@ -182,10 +192,7 @@ fn an_unknown_album_loads_as_an_empty_shelf() {
     let loaded = album_by_id(&library, "no-such-album");
     let _ = std::fs::remove_dir_all(dir);
 
-    let Loaded::Shelf(Ok(shelf)) = loaded else {
-        panic!("a missing album must load as an empty shelf");
-    };
-    assert!(shelf.is_empty());
+    assert_eq!(shelf_told(loaded.expect("gone failed")), json!([]));
 }
 
 /// A load asked for before the player is open is answered once it opens.
@@ -197,13 +204,13 @@ fn a_load_waits_for_the_player() {
     let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
     core.origin = Origin::Demo;
     core.load_catalog(1);
-    assert!(!core.poll().iter().any(|u| matches!(u, Update::Catalog(_))));
+    assert!(!core.poll().iter().any(|u| value_of(u, CATALOG).is_some()));
 
     core.connect();
     let start = Instant::now();
     let mut answered = false;
     while !answered && start.elapsed() < TIMEOUT {
-        answered = core.poll().iter().any(|u| matches!(u, Update::Catalog(_)));
+        answered = core.poll().iter().any(|u| value_of(u, CATALOG).is_some());
         std::thread::sleep(Duration::from_millis(20));
     }
     let _ = std::fs::remove_dir_all(dir);
@@ -259,18 +266,20 @@ fn only_the_newest_waiting_load_of_a_kind_runs() {
     let start = Instant::now();
     let mut catalogs = Vec::new();
     while start.elapsed() < TIMEOUT && catalogs.is_empty() {
-        catalogs.extend(core.poll().into_iter().filter_map(|u| match u {
-            Update::Catalog(json) => Some(json),
-            _ => None,
-        }));
+        catalogs.extend(
+            core.poll()
+                .into_iter()
+                .filter_map(|u| value_of(&u, CATALOG).map(str::to_string)),
+        );
         std::thread::sleep(Duration::from_millis(20));
     }
     // A second answer, if any, would come right after the first.
     std::thread::sleep(Duration::from_millis(500));
-    catalogs.extend(core.poll().into_iter().filter_map(|u| match u {
-        Update::Catalog(json) => Some(json),
-        _ => None,
-    }));
+    catalogs.extend(
+        core.poll()
+            .into_iter()
+            .filter_map(|u| value_of(&u, CATALOG).map(str::to_string)),
+    );
     let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(catalogs.len(), 1, "both waiting loads ran");
@@ -427,24 +436,6 @@ fn only_stop_ends_the_music_with_the_list() {
     assert!(matches!(After::parse("Stop"), After::Next));
 }
 
-/// What the loads in `updates` reported.
-fn reports(updates: &[Update]) -> Vec<Report> {
-    updates
-        .iter()
-        .filter_map(|update| match update {
-            Update::Loaded(report) => Some(report.clone()),
-            _ => None,
-        })
-        .collect()
-}
-
-fn report(id: i32, kind: Kind, outcome: Outcome) -> Report {
-    Report {
-        ticket: Ticket { id, kind },
-        outcome,
-    }
-}
-
 /// A core with the demo's player open.
 #[cfg(feature = "demo")]
 fn demo_core(name: &str) -> (Core, PathBuf) {
@@ -479,11 +470,11 @@ fn a_load_reports_ok_after_its_data() {
     assert_eq!(reports(&updates), [report(id, Kind::Catalog, Outcome::Ok)]);
     let data = updates
         .iter()
-        .position(|u| matches!(u, Update::Catalog(_)))
+        .position(|u| value_of(u, CATALOG).is_some())
         .expect("no catalog");
     let said = updates
         .iter()
-        .position(|u| matches!(u, Update::Loaded(_)))
+        .position(|u| matches!(u, Update::Loaded { .. }))
         .unwrap();
     assert!(data < said, "reported before the data was set");
 }
@@ -507,10 +498,7 @@ fn a_load_that_went_wrong_reports_why() {
     let dir = temp_dir("report-failed");
     let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
     let ticket = core.book.ticket(Kind::History);
-    let updates = core.take(Arrived::Load(
-        ticket,
-        Loaded::History(Err("no history".into())),
-    ));
+    let updates = core.take(Arrived::Load(ticket, Err("no history".into())));
     let _ = std::fs::remove_dir_all(dir);
 
     let outcome = Outcome::Failed("no history".into());
@@ -742,8 +730,8 @@ fn poll_begun(core: &mut Core) -> serde_json::Value {
     let start = Instant::now();
     while start.elapsed() < TIMEOUT {
         for update in core.poll() {
-            if let Update::Begun(json) = update {
-                let begun: serde_json::Value = serde_json::from_str(&json).unwrap();
+            if let Some(json) = value_of(&update, BEGUN) {
+                let begun: serde_json::Value = serde_json::from_str(json).unwrap();
                 if !begun.as_array().unwrap().is_empty() {
                     return begun;
                 }
@@ -761,8 +749,8 @@ fn poll_queue(core: &mut Core, count: usize) -> serde_json::Value {
     let start = Instant::now();
     while start.elapsed() < TIMEOUT {
         for update in core.poll() {
-            if let Update::Queue(json) = update {
-                let queue: serde_json::Value = serde_json::from_str(&json).unwrap();
+            if let Some(json) = value_of(&update, QUEUE) {
+                let queue: serde_json::Value = serde_json::from_str(json).unwrap();
                 if queue["entries"].as_array().unwrap().len() == count {
                     return queue;
                 }

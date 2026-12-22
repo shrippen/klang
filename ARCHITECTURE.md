@@ -85,6 +85,7 @@ and one engine.
 | Change | Touch |
 |---|---|
 | A new mode | `crates/ui/qml/modes/<Name>.qml` (a `ModePage`) and one line in `crates/ui/qml/modes/modes.yaml` (id, file, names); the build, `Main.qml`, `tools/perf.sh` and `tools/modes-check.sh` read that file. Data it lacks: a command or property on `KlangApp` (`app.rs`, `core.rs`, `views.rs`; a scene's part: `core/scene.rs`). Loading, empty and failed: `LoadState`, never a copy. |
+| A new kind of load | In `crates/wire`: its `Kind`, its property, its `Load`. In the core (`crates/ui/src/core`): whether only the last one counts (`last_counts`, `loads.rs`), one constructor in `brought.rs`, its loader, called from `service.rs`. In the window: the command and property on `KlangApp` (`app.rs`, `app/loads.rs`, `app/updates.rs`), both also in `qml/tests/FakeApp.qml`. Its name in the two lists of `docs/PLAYER.md`. |
 | A change to the queue | Its data `crates/player/src/core/queue.rs`, what it means for what plays `core/order.rs`, for what comes next `core/next.rs`, queues laid aside `core/begun.rs`, how it is kept over a restart `keep.rs`. |
 | A new chooser (what comes after the queue) | `crates/player/src/chooser.rs`, exported in the player's `lib.rs`. Picking by sound (energy, mood, tempo): `catalog.rs`. |
 | A new DSP effect | `crates/dsp/src/<effect>.rs`, its place in `chain.rs`, its values in `dsp/src/settings.rs`. Per source: also the effects strip of the scene. |
