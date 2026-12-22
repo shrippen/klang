@@ -1501,7 +1501,9 @@ dependencies = [
  "klang-wire",
  "ksni",
  "log",
+ "serde",
  "serde_json",
+ "serde_norway",
  "signal-hook",
  "zbus 6.6.0",
 ]

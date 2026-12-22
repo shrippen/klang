@@ -17,12 +17,14 @@ use serde_json::{Value, json};
 use klang_player::connect::{self, Check, Checks};
 
 use crate::mpris::Mpris;
+use crate::note::Note;
 use crate::panel::Panel;
 use crate::views::{self, ArtistPage};
 
 mod albums;
 mod brought;
 mod covers;
+mod handover;
 mod herald;
 mod later;
 mod loads;
@@ -124,6 +126,8 @@ pub(crate) struct Core {
     last_status: Instant,
     /// Whether a song was heard when the status was last read.
     sounding: bool,
+    /// The note of the klangd this one replaced, until the first player opens.
+    handover: Option<Note>,
     /// At rest without a window; told to each player that opens.
     haptics: Haptics,
     /// Beats heard so far: the window is told the running total.
@@ -186,6 +190,7 @@ impl Core {
             book: Book::default(),
             last_status: Instant::now(),
             sounding: false,
+            handover: None,
             haptics: Haptics::Rest,
             beats: 0,
             queue: Arc::default(),
@@ -286,6 +291,8 @@ impl Core {
     /// Opens the player over the one settings value; the servers are not asked here.
     fn open(&mut self, muse: Muse) -> Result<(), String> {
         self.silence();
+        // Only the first opening counts: after a failed one there is no music hours later.
+        let handover = self.handover.take();
         let player = match self.origin {
             Origin::Servers => self.open_servers(muse),
             #[cfg(feature = "demo")]
@@ -308,6 +315,9 @@ impl Core {
             player.keep_queue(file.clone());
         }
         player.haptics(self.haptics);
+        if let Some(note) = handover {
+            handover::carry_on(&player, note);
+        }
         self.player = Some(player);
         Ok(())
     }

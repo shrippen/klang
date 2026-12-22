@@ -17,6 +17,9 @@ workspace = true
 [dependencies]
 klang-player.workspace = true
 klang-wire.workspace = true
+serde.workspace = true
+# The note a replaced klangd leaves for the next.
+serde_norway.workspace = true
 serde_json.workspace = true
 log.workspace = true
 # klang on the session bus (media keys, Plasma's media controls); its own thread runs it.

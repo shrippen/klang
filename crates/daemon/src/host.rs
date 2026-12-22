@@ -8,7 +8,9 @@
 //!                                          └─▶ starts klang-ui (Raise without a window)
 //! ```
 //!
-//! It ends on "Quit", or once no window is open and no song was heard for the linger.
+//! It ends on "Quit", or once no window is open and no song was heard for the linger. It
+//! also ends for a new build: a window that comes while none is open, after klangd's program
+//! file changed, is not welcomed; its stream ends and it starts the new one.
 
 use std::collections::VecDeque;
 use std::io;
@@ -20,6 +22,7 @@ use std::time::{Duration, Instant};
 
 use klang_wire::{TOKEN_VAR, ToWindow, World, send};
 
+use crate::program::Program;
 use crate::service::{Notice, Seat, Seated, Service, Sounding};
 
 #[cfg(test)]
@@ -114,17 +117,31 @@ impl Clock {
     }
 }
 
+/// Why the host is done.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum End {
+    /// Nothing is left to do.
+    Done,
+    /// A new build takes this one's place.
+    Replaced,
+}
+
 /// Whether the host goes on.
-#[derive(PartialEq)]
+#[derive(Debug, PartialEq)]
 enum Next {
     Serve,
-    End,
+    End(End),
 }
 
 struct Host<'a> {
     service: &'a Service,
     events: &'a Sender<Event>,
-    world: World,
+    /// Starts the window's program, with the activation token.
+    start: Box<dyn Fn(Option<String>) + 'a>,
+    /// klangd's own; none: it is never taken for replaced.
+    program: Option<Program>,
+    /// The open window was asked for, with this token, and has not said it came.
+    asked: Option<(Option<String>, Instant)>,
     window: Option<Seat>,
     /// Windows that came while one is seated, and until when that one may answer. It may be
     /// closing: then it says nothing, leaves, and the first of them takes its place.
@@ -135,27 +152,43 @@ struct Host<'a> {
 }
 
 /// Seats one window after another until the end is due. The window that is still seated, if
-/// any.
+/// any, and why it ended.
 pub(crate) fn host(
     service: &Service,
     heard: &Receiver<Event>,
     events: &Sender<Event>,
     world: World,
-) -> Option<Seat> {
-    let mut host = Host {
-        service,
-        events,
-        world,
-        window: None,
-        waiting: VecDeque::new(),
-        clock: Clock::new(linger(), Instant::now()),
-        quitting: None,
-    };
-    while host.step(heard) == Next::Serve {}
-    host.window
+    program: Option<Program>,
+) -> (Option<Seat>, End) {
+    let start = move |token| start_window(world, token);
+    let mut host = Host::new(service, events, program, Box::new(start));
+    loop {
+        if let Next::End(end) = host.step(heard) {
+            return (host.window, end);
+        }
+    }
 }
 
-impl Host<'_> {
+impl<'a> Host<'a> {
+    fn new(
+        service: &'a Service,
+        events: &'a Sender<Event>,
+        program: Option<Program>,
+        start: Box<dyn Fn(Option<String>) + 'a>,
+    ) -> Host<'a> {
+        Host {
+            service,
+            events,
+            start,
+            program,
+            asked: None,
+            window: None,
+            waiting: VecDeque::new(),
+            clock: Clock::new(linger(), Instant::now()),
+            quitting: None,
+        }
+    }
+
     /// Waits for the next event or deadline.
     fn step(&mut self, heard: &Receiver<Event>) -> Next {
         let wait = self.deadline().map_or(Duration::MAX, |until| {
@@ -163,14 +196,13 @@ impl Host<'_> {
         });
         match heard.recv_timeout(wait) {
             Ok(Event::Arrived(stream)) => self.arrived(stream),
-            Ok(Event::Seated(what)) => return self.seated(what),
-            Ok(Event::Told(notice)) => return self.told(notice),
-            Ok(Event::Signal) => return Next::End,
-            Err(RecvTimeoutError::Timeout) => return self.due(),
+            Ok(Event::Seated(what)) => self.seated(what),
+            Ok(Event::Told(notice)) => self.told(notice),
+            Ok(Event::Signal) => Next::End(End::Done),
+            Err(RecvTimeoutError::Timeout) => self.due(),
             // Not while `events` is held.
-            Err(RecvTimeoutError::Disconnected) => return Next::End,
+            Err(RecvTimeoutError::Disconnected) => Next::End(End::Done),
         }
-        Next::Serve
     }
 
     fn deadline(&self) -> Option<Instant> {
@@ -185,11 +217,11 @@ impl Host<'_> {
 
     fn due(&mut self) -> Next {
         if self.quitting.is_some() {
-            return Next::End;
+            return Next::End(End::Done);
         }
         if self.window.is_none() {
             log::info!("no window and nothing to hear: the service ends");
-            return Next::End;
+            return Next::End(End::Done);
         }
         // The open window hangs, but it is there.
         if let Some((stream, _)) = self.waiting.pop_front() {
@@ -198,20 +230,39 @@ impl Host<'_> {
         Next::Serve
     }
 
-    fn arrived(&mut self, stream: UnixStream) {
+    fn arrived(&mut self, stream: UnixStream) -> Next {
         // On the way out: left waiting, so its stream ends and it starts a klangd anew.
         if self.quitting.is_some() {
-            return self.waiting.push_back((stream, Instant::now()));
+            self.waiting.push_back((stream, Instant::now()));
+            return Next::Serve;
         }
         let Some(served) = &self.window else {
-            return self.seat(stream);
+            // Dropped without a welcome: it tries again, and starts the new klangd.
+            if self.replaced() {
+                return Next::End(End::Replaced);
+            }
+            self.seat(stream);
+            return Next::Serve;
         };
         self.waiting
             .push_back((stream, Instant::now() + ANSWER_WAIT));
         served.raise();
+        Next::Serve
+    }
+
+    /// Asked only while no window is seated.
+    fn replaced(&self) -> bool {
+        let replaced = self.program.as_ref().is_some_and(Program::changed);
+        if replaced {
+            log::info!("klangd was built anew: the service ends for the new one");
+        }
+        replaced
     }
 
     fn seated(&mut self, what: Seated) -> Next {
+        if let Seated::Raised = what {
+            self.asked = None;
+        }
         match what {
             Seated::Raised if self.quitting.is_none() => {
                 let waiting = self.waiting.drain(..);
@@ -227,10 +278,10 @@ impl Host<'_> {
     fn told(&mut self, notice: Notice) -> Next {
         match notice {
             Notice::Sound(sounding) => self.clock.sound(sounding, Instant::now()),
-            Notice::Raise(token) if self.window.is_none() => start_window(self.world, token),
-            Notice::Raise(_) => {}
+            Notice::Raise(token) if self.window.is_none() => (self.start)(token),
+            Notice::Raise(token) => self.asked = Some((token, Instant::now())),
             Notice::Quit => return self.quit(),
-            Notice::Gone => return Next::End,
+            Notice::Gone => return Next::End(End::Done),
         }
         Next::Serve
     }
@@ -238,7 +289,7 @@ impl Host<'_> {
     /// The window that is open has been told to close.
     fn quit(&mut self) -> Next {
         if self.window.is_none() {
-            return Next::End;
+            return Next::End(End::Done);
         }
         self.quitting.get_or_insert(Instant::now() + ANSWER_WAIT);
         Next::Serve
@@ -248,11 +299,16 @@ impl Host<'_> {
     fn left(&mut self) -> Next {
         self.window = None;
         if self.quitting.is_some() {
-            return Next::End;
+            return Next::End(End::Done);
         }
         self.clock.left(Instant::now());
+        let asked = self.asked.take();
+        if !self.waiting.is_empty() && self.replaced() {
+            return Next::End(End::Replaced);
+        }
         while self.window.is_none() {
             let Some((stream, _)) = self.waiting.pop_front() else {
+                self.start_owed(asked);
                 return Next::Serve;
             };
             self.seat(stream);
@@ -265,6 +321,15 @@ impl Host<'_> {
             served.raise();
         }
         Next::Serve
+    }
+
+    /// A click while the window was closing, which it never answered: another one is started.
+    fn start_owed(&self, asked: Option<(Option<String>, Instant)>) {
+        if let Some((token, at)) = asked
+            && at.elapsed() < ANSWER_WAIT
+        {
+            (self.start)(token);
+        }
     }
 
     fn seat(&mut self, stream: UnixStream) {

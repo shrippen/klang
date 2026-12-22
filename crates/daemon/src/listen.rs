@@ -5,6 +5,8 @@
 //!   lock ─▶ bind ─▶ accept ──┐
 //!                 signals ───┴─▶ host ─▶ remove the socket ─▶ the window's end ─▶ the core's
 //! ```
+//!
+//! A klangd that ends for a new build leaves a note (`note.rs`), before it lets the lock go.
 
 use std::fs::{File, Permissions, TryLockError};
 use std::io;
@@ -18,8 +20,13 @@ use klang_wire::World;
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 
-use crate::host::{Event, host};
+use crate::host::{End, Event, host};
+use crate::note;
+use crate::program::Program;
 
+/// Beside the socket.
+const LOCK_ENDING: &str = ".lock";
+const NOTE_ENDING: &str = ".next";
 /// Socket and lock: the user only.
 const OWNER_MODE: u32 = 0o600;
 /// How long to wait for another klangd to end: it may still write its queue.
@@ -29,6 +36,8 @@ const LOCK_RETRY: Duration = Duration::from_millis(50);
 /// `klangd`: serves windows on the socket until `host` or a signal ends it. Returns once the
 /// core is gone.
 pub fn listen(world: World) -> io::Result<()> {
+    // First: a build may write another one at any time.
+    let program = Program::running();
     let socket = klang_wire::socket(world)?;
     // Held until the process ends.
     let Some(_lock) = lock(&socket)? else {
@@ -36,17 +45,20 @@ pub fn listen(world: World) -> io::Result<()> {
         return Ok(());
     };
 
+    let note_file = beside(&socket, NOTE_ENDING);
+    let note = note::take(&note_file);
+
     let (events, heard) = channel();
     watch_signals(events.clone())?;
     let listener = bind(&socket)?;
     let teller = events.clone();
-    let service = crate::serve(move |notice| {
+    let service = crate::serve(note, move |notice| {
         // Fails only once nobody hosts any more.
         let _ = teller.send(Event::Told(notice));
     })?;
     accept(listener, events.clone())?;
 
-    let window = host(&service, &heard, &events, world);
+    let (window, end) = host(&service, &heard, &events, world, program);
 
     // No more windows: who is not welcomed yet sees the end of its stream and tries again.
     drop(heard);
@@ -56,23 +68,30 @@ pub fn listen(world: World) -> io::Result<()> {
     if let Some(window) = window {
         window.hang_up();
     }
+    if end == End::Replaced {
+        service.leave_note(note_file);
+    }
     service
         .close()
         .join()
         .map_err(|_| io::Error::other("the service stopped with a fault"))
 }
 
+fn beside(socket: &Path, ending: &str) -> PathBuf {
+    let mut path = socket.as_os_str().to_owned();
+    path.push(ending);
+    PathBuf::from(path)
+}
+
 /// The lock file beside the socket, held by the one klangd of that socket. Never deleted.
 /// None if that one serves: one on its way out has removed the socket, and is waited for.
 fn lock(socket: &Path) -> io::Result<Option<File>> {
-    let mut path = socket.as_os_str().to_owned();
-    path.push(".lock");
     let file = File::options()
         .create(true)
         .truncate(false)
         .write(true)
         .mode(OWNER_MODE)
-        .open(PathBuf::from(path))?;
+        .open(beside(socket, LOCK_ENDING))?;
 
     let until = Instant::now() + LOCK_WAIT;
     loop {

@@ -1,4 +1,9 @@
+use std::cell::RefCell;
+use std::sync::mpsc::channel;
+
 use super::*;
+use crate::core::{Core, Scratch};
+use crate::service::serve;
 
 const LINGER_TEST: Duration = Duration::from_secs(100);
 
@@ -69,4 +74,72 @@ fn the_window_gets_the_token_of_the_click_or_none() {
     };
     assert_eq!(token(Some("t1")), Some(Some("t1".to_string())));
     assert_eq!(token(None), Some(None), "an inherited one stays");
+}
+
+/// Seats a window, lets `during` happen, and lets it leave: the tokens a window was started
+/// with, and what the host does next.
+fn closing(name: &str, during: impl FnOnce(&mut Host)) -> (Vec<Option<String>>, Next) {
+    let dir = std::env::temp_dir().join(format!("klang-host-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let scratch = dir.clone();
+    let service = serve(move || Core::scratch(&scratch, Scratch::Servers), |_| {}).unwrap();
+    let (events, _heard) = channel();
+    let started = RefCell::new(Vec::new());
+    let start = |token| started.borrow_mut().push(token);
+    let mut host = Host::new(&service, &events, None, Box::new(start));
+
+    let (_window, theirs) = UnixStream::pair().unwrap();
+    assert_eq!(host.arrived(theirs), Next::Serve);
+    during(&mut host);
+    let next = host.seated(Seated::Left);
+    drop(host);
+    drop(service);
+    let _ = std::fs::remove_dir_all(dir);
+    (started.into_inner(), next)
+}
+
+fn click(host: &mut Host) {
+    host.told(Notice::Raise(Some("t1".into())));
+}
+
+#[test]
+fn a_click_the_closing_window_never_answered_starts_another() {
+    let (started, _) = closing("owed", click);
+    assert_eq!(started, [Some("t1".to_string())]);
+}
+
+#[test]
+fn a_click_the_window_answered_starts_none() {
+    let (started, _) = closing("answered", |host| {
+        click(host);
+        host.seated(Seated::Raised);
+    });
+    assert_eq!(started, []);
+}
+
+#[test]
+fn an_old_click_starts_none() {
+    let (started, _) = closing("old", |host| {
+        host.asked = Some((None, Instant::now() - ANSWER_WAIT));
+    });
+    assert_eq!(started, []);
+}
+
+#[test]
+fn a_window_that_quits_is_not_started_again() {
+    let (started, next) = closing("quit", |host| {
+        click(host);
+        host.seated(Seated::Quit);
+    });
+    assert_eq!((started, next), (Vec::new(), Next::End(End::Done)));
+}
+
+#[test]
+fn a_window_that_waits_takes_the_place_of_one_that_was_clicked() {
+    let (_waiting, theirs) = UnixStream::pair().unwrap();
+    let (started, _) = closing("waits", |host| {
+        click(host);
+        host.arrived(theirs);
+    });
+    assert_eq!(started, []);
 }

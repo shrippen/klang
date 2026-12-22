@@ -14,7 +14,8 @@ use klang_wire::{Found, Live, Load, Play, Property, Shelves, What};
 use super::window_gone;
 use super::{served, temp_dir};
 use crate::core::{Core, Scratch};
-use crate::service::{Notice, Service, serve};
+use crate::ledger::Ledger;
+use crate::service::{Attached, Hangup, Notice, Service, Sounding, Teller, Writer, serve};
 
 /// Generous: a loaded machine.
 const TIMEOUT: Duration = Duration::from_secs(60);
@@ -484,4 +485,34 @@ fn a_windows_quit_is_told_to_it_and_to_the_host() {
     let _ = std::fs::remove_dir_all(dir);
     assert!(told.contains(&Update::Quit), "{told:?}");
     assert_eq!(notice, Ok(Notice::Quit));
+}
+
+/// The open window may be closing: the host must know it was asked for.
+#[test]
+fn a_raise_with_a_window_is_told_to_it_and_to_the_host() {
+    let dir = temp_dir("raise");
+    let (tell, heard) = channel();
+    let mut teller = Teller {
+        tell: Box::new(move |notice| {
+            let _ = tell.send(notice);
+        }),
+        sounding: Sounding::Off,
+    };
+    let (window, theirs) = UnixStream::pair().unwrap();
+    let outgoing = Writer::start(theirs.try_clone().unwrap()).unwrap();
+    let attached = Attached {
+        requests: channel().1,
+        outgoing,
+        _hangup: Hangup(theirs),
+    };
+    let raise = Update::Raise {
+        token: Some("t1".into()),
+    };
+
+    super::super::tell(&mut Ledger::default(), &attached, &teller, raise.clone());
+    teller.tell = Box::new(|_| {});
+    let mut window = Window::over(window);
+    let _ = std::fs::remove_dir_all(dir);
+    assert_eq!(window.read(), ToWindow::Update(raise));
+    assert_eq!(heard.try_recv(), Ok(Notice::Raise(Some("t1".into()))));
 }

@@ -5,8 +5,7 @@
 #   ./start.sh demo     the made-up demo library, no server needed
 #   ./start.sh demo --mode feuer      further switches go to the app
 #
-# A klangd that still runs (music on, or silent for less than 15 minutes) is not replaced:
-# choose "Quit" in klang first to hear a new build.
+# A klangd that still runs is replaced by the new build once no window is open.
 set -euo pipefail
 cd "$(dirname "$0")"
 
