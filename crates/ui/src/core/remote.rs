@@ -8,7 +8,7 @@ use super::{Bus, Core, Update};
 use crate::mpris::{Now, Playing, Track, Wish};
 
 /// The size the everyday player shows, so one picture serves both.
-const COVER_PIXELS: i32 = 600;
+pub(super) const COVER_PIXELS: i32 = 600;
 const ENTRY_PATH: &str = "/org/shrippen/klang/entry/";
 const VOICE_PATH: &str = "/org/shrippen/klang/voice/";
 

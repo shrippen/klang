@@ -406,6 +406,11 @@ pub mod qobject {
             steps: i32,
         ) -> QString;
 
+        /// Whether the window is the active one; no notice for a new song while it is.
+        #[qinvokable]
+        #[cxx_name = "setWindowActive"]
+        fn set_window_active(self: Pin<&mut KlangApp>, active: bool);
+
         /// Changes one setting (`key` like "output.volume", "mix.mode") and saves the file.
         #[qinvokable]
         #[cxx_name = "setSetting"]
@@ -419,7 +424,7 @@ use cxx_qt::CxxQtType;
 use cxx_qt_lib::QString;
 use klang_player::{Edit, Mark};
 
-use crate::core::{After, Browse, Bus, Core, Update};
+use crate::core::{After, Browse, Bus, Core, Update, Window};
 
 mod loads;
 mod sounds;
@@ -735,6 +740,13 @@ impl qobject::KlangApp {
 
     fn seek(self: Pin<&mut Self>, seconds: f64) {
         self.core().with_player(|player| player.seek(seconds));
+    }
+
+    fn set_window_active(self: Pin<&mut Self>, active: bool) {
+        self.core().set_window(match active {
+            true => Window::Active,
+            false => Window::Inactive,
+        });
     }
 
     fn set_setting(mut self: Pin<&mut Self>, key: &QString, value: &QString) {

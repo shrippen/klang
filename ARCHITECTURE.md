@@ -23,6 +23,7 @@ and one engine.
 | `crates/player` | Decides what is heard: settings, library, what comes next, the transition, scrobbles, haptics. The only crate that knows servers and engine together. Passwords and tokens only in the system's key store, through `secrets.rs`. |
 | `crates/ui/src` | `KlangApp`: the player as one object for QML (commands in, JSON properties out). |
 | `crates/ui/src/mpris.rs` | klang on the session bus (MPRIS): media keys and Plasma's media controls read what plays and ask for the commands QML also has. Knows D-Bus, not the player; `core/remote.rs` joins the two. Only while the window is open. |
+| `crates/ui/src/notify.rs` | A desktop notification for a new song (`org.freedesktop.Notifications`). Knows D-Bus, not the player; `core/herald.rs` decides and joins the two. |
 | `crates/ui/qml` | The shell: window, menu (`ModeDrawer`), the everyday player (`PlayerPage`: one card with the tabs `NowTab`, `SearchTab`, `AlbumsTab`, `ModesTab`; drawn wide, `NowTab` beside the others, with the song's `Booklet` opening in the side card), `PlaylistView`, `ModePage`, `LoadState`, `Cover`, settings page. Uses Kante as it is. |
 | `crates/ui/qml/modes`, `shaders` | One page per mode and its shaders. A mode may leave Kante (`agent.md`). |
 | `crates/ui/qml/Kante` | Synced copy of Kante (`tools/sync-kante.sh`). Never edited here. |
