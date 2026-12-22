@@ -99,7 +99,7 @@ klang am 11.12.2026.
 ## Kann
 
 - Verlauf in der Warteschlange (teilweise vorhanden)
-- Warteschlange als Playlist sichern (vorhanden)
+- Warteschlange als Playlist sichern (teilweise vorhanden: nur solange noch etwas kommt)
 - Tempo ändern (teilweise vorhanden)
 - Kompressor für leises Hören (vorhanden)
 - Kopfhörer: Crossfeed und räumlich (vorhanden)
