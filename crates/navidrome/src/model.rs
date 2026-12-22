@@ -100,6 +100,11 @@ pub struct Song {
     pub album_id: String,
     pub duration_s: u32,
     pub suffix: String,
+    /// kbit/s, Hz, bits and channels of the file; OpenSubsonic, so plain Subsonic leaves them out.
+    pub bit_rate: Option<u32>,
+    pub sampling_rate: Option<u32>,
+    pub bit_depth: Option<u32>,
+    pub channels: Option<u32>,
     pub track: Option<u32>,
     pub disc: Option<u32>,
     pub year: Option<u32>,

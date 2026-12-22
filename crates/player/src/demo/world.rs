@@ -18,6 +18,11 @@ use crate::history::YearShare;
 const PLAYED_AT: &str = "12:00:00Z";
 const RELATIVE_DAY: &str = "@date";
 const SUFFIX: &str = "wav";
+// What a 16 bit, 44.1 kHz stereo wav file says about itself.
+const DEMO_RATE_HZ: u32 = 44_100;
+const DEMO_DEPTH_BITS: u32 = 16;
+const DEMO_CHANNELS: u32 = 2;
+const DEMO_KBIT_S: u32 = 1411;
 
 #[derive(Deserialize)]
 struct File {
@@ -146,6 +151,10 @@ fn album_tracks(data: AlbumData, played: &str) -> Vec<Track> {
             album_id: data.id.clone(),
             duration_s: track.length_s,
             suffix: SUFFIX.into(),
+            bit_rate: Some(DEMO_KBIT_S),
+            sampling_rate: Some(DEMO_RATE_HZ),
+            bit_depth: Some(DEMO_DEPTH_BITS),
+            channels: Some(DEMO_CHANNELS),
             track: Some(number),
             disc: None,
             year: Some(data.year),

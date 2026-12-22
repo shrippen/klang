@@ -30,6 +30,12 @@ Item {
             ]
         }
 
+        readonly property var heard: {
+            "id": "s-1", "title": "Night Drive",
+            "file": { format: "flac", bitrate: 900, rate: 44100, depth: 16, channels: 2 },
+            "loudness": { trackGain: -7.3, trackPeak: 0.98, albumGain: null, albumPeak: null }
+        }
+
         property Component fakeMaker: Qt.createComponent(Qt.resolvedUrl("FakeApp.qml"))
         property Component bookletMaker: Qt.createComponent(Qt.resolvedUrl("../Booklet.qml"))
         property Component pagesMaker: Qt.createComponent(Qt.resolvedUrl("../TabPages.qml"))
@@ -86,6 +92,92 @@ Item {
         function test_a_single_genre_is_shown_when_the_server_sends_no_list() {
             var view = booklet({ id: "s", title: "T", genre: "Pop" })
             verify(child(view, "row genres"))
+        }
+
+        function soundBooklet(data, status, settings) {
+            var app = createTemporaryObject(fakeMaker, root, {
+                status: JSON.stringify(status || {}), settings: JSON.stringify(settings || {}) })
+            var view = createTemporaryObject(bookletMaker, root, { app: app, song: data, width: 600, height: 700 })
+            verify(view, bookletMaker.errorString())
+            return view
+        }
+        function stepText(view, key) {
+            var step = findChild(view, "step " + key)
+            return step ? findChild(step, "text").text : null
+        }
+
+        function test_the_sound_path_shows_the_file_and_the_loudness() {
+            var view = soundBooklet(heard)
+            var file = stepText(view, "file")
+            verify(file.indexOf("FLAC") >= 0, file)
+            verify(file.indexOf("16 bit / 44") >= 0, file)
+            verify(file.indexOf("kHz") >= 0, file)
+            verify(file.indexOf("900 kbit/s") >= 0, file)
+            var loud = stepText(view, "loudness")
+            verify(loud.indexOf("7") >= 0 && loud.indexOf("dB") >= 0, loud)
+            verify(loud.indexOf("Album") < 0, "the unknown album values are hidden: " + loud)
+        }
+
+        function test_unknown_file_values_are_hidden() {
+            var view = soundBooklet({ id: "s", title: "T", file: { format: "mp3", bitrate: null, rate: null, depth: null, channels: null }, loudness: null })
+            compare(stepText(view, "file"), "MP3")
+            compare(stepText(view, "loudness"), null)
+            var bare = soundBooklet({ id: "s", title: "T", file: { format: null, bitrate: null, rate: null, depth: null, channels: null }, loudness: null })
+            compare(findChild(bare, "step file"), null)
+            verify(!child(bare, "soundPath").visible)
+        }
+
+        function test_only_the_song_playing_has_the_steps_of_the_player() {
+            var settings = { output: { volume: 0.5, device: "alsa:null" }, loudness: "track",
+                dsp: { eq: { enabled: true }, limiter: { enabled: true } } }
+            var other = soundBooklet(heard, { song: { id: "s-2" } }, settings)
+            compare(findChild(other, "step klang"), null)
+            compare(findChild(other, "step out"), null)
+            verify(findChild(other, "step file"))
+
+            var view = soundBooklet(heard, { song: { id: "s-1" }, layout: "surround51" }, settings)
+            var klang = stepText(view, "klang")
+            verify(klang.indexOf("Equalizer") >= 0, klang)
+            verify(klang.indexOf("Limiter") >= 0, klang)
+            verify(klang.indexOf("Upmix 5.1") >= 0, klang)
+            verify(klang.indexOf("50 %") >= 0, klang)
+            var out = stepText(view, "out")
+            verify(out.indexOf("5.1") >= 0 && out.indexOf("alsa:null") >= 0, out)
+        }
+
+        // The engine upmixes by the output layout, not by dsp.upmix.layout.
+        function test_upmix_follows_the_output_layout() {
+            var wide = soundBooklet(heard, { song: { id: "s-1" }, layout: "surround51" }, {})
+            verify(stepText(wide, "klang").indexOf("Upmix 5.1") >= 0)
+            var stereo = soundBooklet(heard, { song: { id: "s-1" }, layout: "stereo" },
+                { dsp: { upmix: { layout: "surround51" } } })
+            var text = stepText(stereo, "klang")
+            verify(text === null || text.indexOf("Upmix") < 0, text)
+        }
+
+        // A song is flat: headphone hearing acts on placed sources only.
+        function test_headphones_are_not_listed_for_a_song() {
+            var view = soundBooklet(heard, { song: { id: "s-1" }, binaural: true },
+                { dsp: { hearing: "headphones", eq: { enabled: true } } })
+            var text = stepText(view, "klang")
+            verify(text.indexOf("binaural") < 0 && text.indexOf("HRTF") < 0, text)
+        }
+
+        function test_the_other_gain_levels_when_the_chosen_one_is_missing() {
+            var song = { id: "s-1", title: "T", loudness: { trackGain: null, albumGain: -6.2, trackPeak: null, albumPeak: null } }
+            var view = soundBooklet(song, { song: { id: "s-1" } }, { loudness: "track" })
+            var text = stepText(view, "klang")
+            verify(text.indexOf("Album") === 0 && text.indexOf("6,2") + text.indexOf("6.2") > -2, text)
+            var none = soundBooklet(song, { song: { id: "s-1" } }, { loudness: "off" })
+            verify(stepText(none, "klang") === null)
+        }
+
+        function test_the_steps_stay_when_the_status_changes_but_the_path_does_not() {
+            var view = soundBooklet(heard, { song: { id: "s-1" }, position: 1 }, {})
+            var before = child(view, "step file")
+            view.app.status = JSON.stringify({ song: { id: "s-1" }, position: 2 })
+            wait(20)
+            compare(child(view, "step file"), before)
         }
 
         function test_a_tap_leads_to_artist_album_and_decade() {

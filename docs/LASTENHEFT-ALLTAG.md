@@ -77,7 +77,7 @@ klang am 11.12.2026.
 - Equalizer (teilweise vorhanden)
 - Exklusivmodus
 - Transkodieren, Bitrate wählen
-- Signalweg anzeigen
+- Signalweg anzeigen (teilweise vorhanden)
 - Befehlspalette
 - Kleine Startseite
 - Künstlerseite (teilweise vorhanden)
@@ -197,8 +197,8 @@ Abgeglichen am 11.12.2026 mit der OpenSubsonic-Beschreibung und dem Quelltext vo
 | Cover | Album, CD, Künstler, Playlist, Sender | fehlt | überall |
 | Songtext | Zeile für Zeile, teils Wort für Wort, Übersetzung, Umschrift, mehrere Stimmen | zeigt einen Text Zeile für Zeile | Klick auf das Cover |
 | Sterne und Favorit | Song, Album, Künstler | liest und setzt beides | Jetzt, Album, Künstler |
-| Datei | Format, Bitrate, Abtastrate, Bittiefe, Kanäle | nur die Dateiendung | Beiheft (Klangweg) |
-| Lautheit | Wert und Spitze für Song und Album | liest es | Beiheft (Klangweg) |
+| Datei | Format, Bitrate, Abtastrate, Bittiefe, Kanäle | liest es (OpenSubsonic) | Beiheft (Klangweg) |
+| Lautheit | Wert und Spitze für Song und Album | liest und zeigt es | Beiheft (Klangweg) |
 | Künstler | Biografie, Bild, ähnliche Künstler, beliebte Songs, Rollen | liest Biografie, Bild, ähnliche Künstler und beliebte Songs; Rollen fehlen | Künstlerseite |
 | Albumtext | Beschreibung | fehlt | Albumseite |
 | Playlists | auch intelligente, Besitzer, Beschreibung, schreibgeschützt | liest sie mit Besitzer, Beschreibung und Schreibschutz; Verwalten fehlt | Playlists |

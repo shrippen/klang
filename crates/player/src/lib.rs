@@ -46,7 +46,7 @@ pub use klang_engine::{Ending, OutputDevice, devices};
 pub use klang_haptik::{Device, Status as HaptikStatus};
 pub use klang_navidrome::{
     Album, AlbumOrder, Artist, ArtistInfo, Contributor, Hits, Line, Lyrics, Mark, Markable, Person,
-    Playlist, Song,
+    Playlist, ReplayGain, Song,
 };
 pub use library::{Error as LibraryError, Library};
 pub use mixer::Made;

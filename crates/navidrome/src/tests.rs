@@ -178,6 +178,10 @@ fn song_reads_opensubsonic_fields_and_replay_gain() {
     assert_eq!(song.album_id, "al-1");
     assert_eq!(song.duration_s, 245);
     assert_eq!(song.suffix, "flac");
+    assert_eq!(song.bit_rate, Some(900));
+    assert_eq!(song.sampling_rate, Some(44100));
+    assert_eq!(song.bit_depth, Some(16));
+    assert_eq!(song.channels, Some(2));
     assert_eq!(song.track, Some(3));
     assert_eq!(song.year, Some(2019));
     assert_eq!(song.genre.as_deref(), Some("Synthwave"));
@@ -255,6 +259,10 @@ fn missing_fields_become_defaults() {
     assert_eq!(songs[1].gain, None);
     assert_eq!(songs[1].year, None);
     assert_eq!(songs[1].bpm, None);
+    assert_eq!(songs[1].bit_rate, None);
+    assert_eq!(songs[1].sampling_rate, None);
+    assert_eq!(songs[1].bit_depth, None);
+    assert_eq!(songs[1].channels, None);
     assert_eq!(songs[1].play_count, 0);
     assert!(!songs[1].starred);
 }
