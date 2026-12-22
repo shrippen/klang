@@ -40,6 +40,19 @@ pub(crate) fn song(song: &Song) -> Value {
         "starred": song.starred,
         "rating": song.rating,
         "cover": song.cover,
+        "file": json!({
+            "format": (!song.suffix.is_empty()).then_some(&song.suffix),
+            "bitrate": song.bit_rate,
+            "rate": song.sampling_rate,
+            "depth": song.bit_depth,
+            "channels": song.channels,
+        }),
+        "loudness": song.gain.map(|gain| json!({
+            "trackGain": gain.track_db,
+            "trackPeak": gain.track_peak,
+            "albumGain": gain.album_db,
+            "albumPeak": gain.album_peak,
+        })),
     })
 }
 
@@ -375,7 +388,7 @@ fn days_since(iso: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use klang_player::history::{Found, YearShare};
-    use klang_player::{Contributor, FadeStyle};
+    use klang_player::{Contributor, FadeStyle, ReplayGain};
 
     use super::*;
 
@@ -529,6 +542,41 @@ mod tests {
     }
 
     /// A page asks `app.cover` with this id; none stays null, not an empty string.
+    #[test]
+    fn a_song_carries_its_file_and_loudness() {
+        let bare = super::song(&Song::default());
+        assert_eq!(bare["file"]["format"], Value::Null);
+        assert_eq!(bare["file"]["rate"], Value::Null);
+        assert_eq!(bare["loudness"], Value::Null);
+
+        let full = Song {
+            suffix: "flac".into(),
+            bit_rate: Some(900),
+            sampling_rate: Some(44100),
+            bit_depth: Some(16),
+            channels: Some(2),
+            gain: Some(ReplayGain {
+                track_db: Some(-7.3),
+                track_peak: Some(0.98),
+                ..ReplayGain::default()
+            }),
+            ..Song::default()
+        };
+        let value = super::song(&full);
+        assert_eq!(value["file"]["format"], "flac");
+        assert_eq!(value["file"]["bitrate"], 900);
+        assert_eq!(value["file"]["rate"], 44100);
+        assert_eq!(value["file"]["depth"], 16);
+        assert_eq!(value["file"]["channels"], 2);
+        assert_eq!(
+            value["loudness"]["trackPeak"]
+                .as_f64()
+                .map(|p| (p * 100.0).round()),
+            Some(98.0)
+        );
+        assert_eq!(value["loudness"]["albumGain"], Value::Null);
+    }
+
     #[test]
     fn songs_and_albums_carry_their_cover_id() {
         let with = Song {

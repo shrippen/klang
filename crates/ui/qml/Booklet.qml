@@ -4,6 +4,8 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import "booklet.js" as Rows
+import "soundpath.js" as Sound
+import "lang.js" as Lang
 
 // The booklet of a song: who made it, every name a link to more of theirs.
 //
@@ -13,6 +15,7 @@ import "booklet.js" as Rows
 //   ALBUM        Neon
 //   PRODUCER     Cy Moss
 //   YEAR         2019  2010s
+//   SOUND PATH   file, loudness and, for the song playing, what klang does and where it goes
 Item {
     id: view
 
@@ -26,6 +29,9 @@ Item {
     signal decadePicked(int from)
 
     readonly property var rows: Rows.rows(song)
+    readonly property var playingNow: app ? (JSON.parse(app.status).song || null) : null
+    readonly property var path: Sound.path(song, app ? JSON.parse(app.settings) : {},
+        app ? JSON.parse(app.status) : {}, !!playingNow && !!song && playingNow.id === song.id)
 
     function open(item) {
         if (item.kind === "artist") {
@@ -88,6 +94,35 @@ Item {
                                 onClicked: view.open(modelData)
                             }
                         }
+                    }
+                }
+            }
+            KanteSectionLabel {
+                objectName: "soundPath"
+                Layout.fillWidth: true
+                Layout.topMargin: KanteStyle.unit(8)
+                visible: view.path.length > 0
+                text: Lang.t("Klangweg", "Sound path")
+                rule: true
+            }
+            Repeater {
+                model: view.path
+                delegate: ColumnLayout {
+                    id: step
+                    required property var modelData
+                    objectName: "step " + modelData.key
+                    Layout.fillWidth: true
+                    spacing: KanteStyle.unit(2)
+
+                    KanteSectionLabel {
+                        Layout.fillWidth: true
+                        text: step.modelData.label
+                    }
+                    QQC2.Label {
+                        objectName: "text"
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: step.modelData.text
                     }
                 }
             }
