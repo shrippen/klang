@@ -210,7 +210,10 @@ fn stage(name: &str, aborts: bool) -> Stage {
     };
     let library = Library::with(Arc::new(held), &dir, u64::MAX, dir.join("history.yaml")).unwrap();
 
-    // Silent: nobody hears a test run.
+    // Silent: nobody hears a test run. Without the null device the engine would fall back
+    // to a real one.
+    let silent = crate::devices().iter().any(|device| device.id == SILENT);
+    assert!(silent, "no {SILENT} device: streams would be heard");
     let mut settings = Settings::default();
     settings.output.device = Some(SILENT.to_string());
     let player = Player::with_library(SettingsCell::new(settings), library, dir.clone()).unwrap();
