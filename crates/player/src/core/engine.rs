@@ -240,6 +240,9 @@ impl Core {
             self.effects
                 .push(Effect::Scrobble(song.clone(), Scrobble::Played));
         }
-        self.effects.push(Effect::Listen(song, heard));
+        // Cut before a moment of it was heard: nobody listened to it.
+        if heard > 0.0 {
+            self.effects.push(Effect::Listen(song, heard));
+        }
     }
 }

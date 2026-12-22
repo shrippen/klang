@@ -9,7 +9,7 @@
 //!
 //! The service's thread only touches its own maps: never a lock, a file download or the network.
 //! A failed cover is logged and not asked of the server again until `reset` (a new connect)
-//! or `retry_failed` (a window left). `reset` also leaves the loads of the server before
+//! or `retry_failed` (a new window). `reset` also leaves the loads of the server before
 //! behind: what was still open is asked of the new one, by new workers, and what the old ones
 //! still bring is dropped.
 

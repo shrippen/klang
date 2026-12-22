@@ -133,8 +133,10 @@ fn a_failed_cover_is_asked_again_by_the_next_window() {
     let report =
         |_: &Core, updates: &[Update]| updates.iter().any(|u| matches!(u, Update::Cover { .. }));
     core.cover("no-such-album", 64);
-    poll_until(&mut core, report);
+    // It fails after its window is gone, so nobody asked for it since.
     core.window_left();
+    poll_until(&mut core, report);
+    core.window_came();
     core.cover("no-such-album", 64);
     poll_until(&mut core, report);
     let _ = std::fs::remove_dir_all(dir);
@@ -152,7 +154,11 @@ fn a_start_leaves_a_song_heard_alone() {
     core.window_left();
     // As if the last check had found no Navidrome.
     core.reach = Reach::No;
+    core.book.give_up("Navidrome is away");
     core.start();
+    let told = core.poll();
     let _ = std::fs::remove_dir_all(dir);
     assert_eq!(core.checks, 1);
+    let why = crate::core::Update::Trouble("Navidrome is away".into());
+    assert!(told.contains(&why), "the new window is not told: {told:?}");
 }

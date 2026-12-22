@@ -233,6 +233,8 @@ fn the_next_song_starting_becomes_the_lead_and_the_old_one_is_logged() {
     assert_eq!(run.core.playing(None), Some(song("b")));
     assert_eq!(run.asks.len(), 2, "what follows b was not asked");
 
+    let (id, seconds) = (a.clone(), 1.0);
+    run.step(Input::Position { id, seconds });
     let effects = run.engine(EngineEvent::Ended { id: a });
     assert!(
         effects
