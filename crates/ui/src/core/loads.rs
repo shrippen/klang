@@ -140,7 +140,7 @@ impl Loaded {
                 filled(hits.songs.len() + hits.albums.len() + hits.artists.len())
             }
             Loaded::Albums(Ok(albums)) => filled(albums.len()),
-            Loaded::Artist(Ok((_, albums))) => filled(albums.len()),
+            Loaded::Artist(Ok(page)) => filled(page.shown()),
             Loaded::Playlists(Ok(lists)) => filled(lists.len()),
             Loaded::Playlist(Ok((_, songs))) => filled(songs.len()),
             Loaded::Picks(Ok(picks)) => filled(picks.len()),
@@ -240,5 +240,25 @@ impl Book {
             .iter()
             .map(|(ticket, _)| Report::update(*ticket, Outcome::Failed(why.to_string())))
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use klang_player::{Artist, ArtistInfo};
+
+    use super::{Loaded, Outcome};
+    use crate::views::ArtistPage;
+
+    /// An artist only on others' albums still has a page: its popular songs.
+    #[test]
+    fn an_artist_without_albums_but_with_songs_is_no_empty_page() {
+        let page = ArtistPage {
+            artist: Artist::default(),
+            albums: Vec::new(),
+            info: ArtistInfo::default(),
+            top: vec![klang_player::Song::default()],
+        };
+        assert_eq!(Loaded::Artist(Ok(page)).outcome(), Outcome::Ok);
     }
 }

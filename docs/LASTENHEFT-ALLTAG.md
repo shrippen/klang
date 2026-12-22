@@ -80,7 +80,7 @@ klang am 11.12.2026.
 - Signalweg anzeigen
 - Befehlspalette
 - Kleine Startseite
-- Künstlerseite
+- Künstlerseite (teilweise vorhanden)
 - Lange nicht gehört (teilweise vorhanden)
 - Filtern und mehrstufig sortieren
 - Radio ab Album oder Künstler (vorhanden)
@@ -199,7 +199,7 @@ Abgeglichen am 11.12.2026 mit der OpenSubsonic-Beschreibung und dem Quelltext vo
 | Sterne und Favorit | Song, Album, Künstler | liest und setzt beides | Jetzt, Album, Künstler |
 | Datei | Format, Bitrate, Abtastrate, Bittiefe, Kanäle | nur die Dateiendung | Beiheft (Klangweg) |
 | Lautheit | Wert und Spitze für Song und Album | liest es | Beiheft (Klangweg) |
-| Künstler | Biografie, Bild, ähnliche Künstler, beliebte Songs, Rollen | fehlt | Künstlerseite |
+| Künstler | Biografie, Bild, ähnliche Künstler, beliebte Songs, Rollen | liest Biografie, Bild, ähnliche Künstler und beliebte Songs; Rollen fehlen | Künstlerseite |
 | Albumtext | Beschreibung | fehlt | Albumseite |
 | Playlists | auch intelligente, Besitzer, Beschreibung, schreibgeschützt | liest sie mit Besitzer, Beschreibung und Schreibschutz; Verwalten fehlt | Playlists |
 | Warteschlange | gespeichert mit Stelle | fehlt | Abgleich mit dem Server |

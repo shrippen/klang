@@ -11,7 +11,7 @@ use std::path::Path;
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
 };
 
 use crate::connect;
@@ -45,6 +45,11 @@ pub(crate) trait Source: Send + Sync {
     fn album(&self, id: &str) -> Result<(Album, Vec<Song>), Error>;
 
     fn artist(&self, id: &str) -> Result<(Artist, Vec<Album>), Error>;
+
+    fn artist_info(&self, id: &str) -> Result<ArtistInfo, Error>;
+
+    /// The songs of the artist called `name` heard most, up to `count`.
+    fn top_songs(&self, name: &str, count: usize) -> Result<Vec<Song>, Error>;
 
     fn playlists(&self) -> Result<Vec<Playlist>, Error>;
 
@@ -130,6 +135,14 @@ impl Source for Servers {
 
     fn artist(&self, id: &str) -> Result<(Artist, Vec<Album>), Error> {
         self.navidrome.artist(id).map_err(nd)
+    }
+
+    fn artist_info(&self, id: &str) -> Result<ArtistInfo, Error> {
+        self.navidrome.artist_info(id).map_err(nd)
+    }
+
+    fn top_songs(&self, name: &str, count: usize) -> Result<Vec<Song>, Error> {
+        self.navidrome.top_songs(name, count).map_err(nd)
     }
 
     fn playlists(&self) -> Result<Vec<Playlist>, Error> {
@@ -219,6 +232,14 @@ impl Source for Unset {
     }
 
     fn artist(&self, _: &str) -> Result<(Artist, Vec<Album>), Error> {
+        Err(self.0.clone())
+    }
+
+    fn artist_info(&self, _: &str) -> Result<ArtistInfo, Error> {
+        Err(self.0.clone())
+    }
+
+    fn top_songs(&self, _: &str, _: usize) -> Result<Vec<Song>, Error> {
         Err(self.0.clone())
     }
 

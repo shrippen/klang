@@ -10,9 +10,9 @@ use crate::auth;
 use crate::error::Error;
 use crate::http::{Reply, Request, Transport, Ureq};
 use crate::model::{
-    Album, AlbumOrder, Artist, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
 };
-use crate::wire::{self, RawAlbum, RawArtist, RawLyrics, RawPlaylist, RawSong};
+use crate::wire::{self, RawAlbum, RawArtist, RawArtistInfo, RawLyrics, RawPlaylist, RawSong};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
 const HTTP_OK_FIRST: u16 = 200;
@@ -112,6 +112,23 @@ impl Client {
         let raw: Option<RawArtist> = wire::field(&answer, "artist")?;
 
         raw.map(RawArtist::into_parts).ok_or(Error::Malformed)
+    }
+
+    /// Biography and similar artists; the server may fetch them from elsewhere, so it can
+    /// be slow.
+    pub fn artist_info(&self, id: &str) -> Result<ArtistInfo, Error> {
+        let answer = self.call("getArtistInfo2", &[("id", id.to_string())])?;
+        let raw: RawArtistInfo = wire::field(&answer, "artistInfo2")?;
+
+        Ok(ArtistInfo::from(raw))
+    }
+
+    /// The songs of the artist called `name` that are heard most, up to `count`.
+    pub fn top_songs(&self, name: &str, count: usize) -> Result<Vec<Song>, Error> {
+        let params = [("artist", name.to_string()), ("count", count.to_string())];
+        let answer = self.call("getTopSongs", &params)?;
+
+        songs_in(&answer, "topSongs")
     }
 
     /// The playlists the person may see, smart ones too.

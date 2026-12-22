@@ -4,7 +4,7 @@ use std::path::Path;
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
 };
 
 use super::Demo;
@@ -39,6 +39,14 @@ impl Source for Demo {
 
     fn artist(&self, id: &str) -> Result<(Artist, Vec<Album>), Error> {
         Demo::artist(self, id).ok_or(Error::NotFound)
+    }
+
+    fn artist_info(&self, id: &str) -> Result<ArtistInfo, Error> {
+        Demo::artist_info(self, id).ok_or(Error::NotFound)
+    }
+
+    fn top_songs(&self, name: &str, count: usize) -> Result<Vec<Song>, Error> {
+        Ok(Demo::top_songs(self, name, count))
     }
 
     fn playlists(&self) -> Result<Vec<Playlist>, Error> {

@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 
 use super::*;
+use crate::views::ArtistPage;
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
 const ID: &str = "a-song";
@@ -147,6 +148,10 @@ fn a_loaded_artist_corrects_its_mark() {
         id: ID.into(),
         ..Artist::default()
     };
-    bench.marks.loaded(2, &Loaded::Artist(Ok((artist, Vec::new()))));
+    let page = ArtistPage {
+        artist,
+        ..ArtistPage::default()
+    };
+    bench.marks.loaded(2, &Loaded::Artist(Ok(page)));
     assert_eq!(bench.shown(), json!({"starred": false}));
 }
