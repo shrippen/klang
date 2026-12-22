@@ -2,8 +2,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
+use klang_http::Agent;
+
 use crate::error::Error;
-use crate::http::{Method, Reply, Request, Transport, Ureq};
+use crate::http::{Method, Reply, Request, Transport};
 use crate::wire::{self, Neighbour, ServerPlan, Score};
 
 /// Quick lookups.
@@ -49,7 +51,7 @@ fn pair(key: &str, value: &str) -> (String, String) {
 impl Client {
     /// An empty token sends no bearer header.
     pub fn new(url: &str, token: &str) -> Result<Client, Error> {
-        Client::with_transport(url, token, Box::new(Ureq::new()))
+        Client::with_transport(url, token, Box::new(Agent::new()))
     }
 
     pub(crate) fn with_transport(
@@ -57,14 +59,9 @@ impl Client {
         token: &str,
         transport: Box<dyn Transport>,
     ) -> Result<Client, Error> {
-        let url = url.trim();
-        if !(url.starts_with("http://") || url.starts_with("https://")) {
-            return Err(Error::BadUrl);
-        }
-
         Ok(Client {
             inner: Arc::new(Inner {
-                base: url.trim_end_matches('/').to_string(),
+                base: klang_http::base(url)?,
                 token: token.trim().to_string(),
                 transport,
             }),

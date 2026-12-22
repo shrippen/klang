@@ -1,7 +1,7 @@
 //! Navidrome client: the Subsonic / OpenSubsonic API with token authentication.
 //!
 //! ```text
-//!  Client ──▶ wire (JSON ⇄ types) ──▶ http::Transport ──▶ ureq
+//!  Client ──▶ wire (JSON ⇄ types) ──▶ http::Transport ──▶ klang-http
 //!     └─▶ auth (token, salt)
 //! ```
 //! Blocking; the player calls it from background threads.

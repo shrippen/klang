@@ -1446,10 +1446,10 @@ name = "klang-audiomuse"
 version = "0.1.0"
 dependencies = [
  "klang-dsp",
+ "klang-http",
  "log",
  "serde",
  "serde_json",
- "ureq",
 ]
 
 [[package]]
@@ -1487,16 +1487,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "klang-http"
+version = "0.1.0"
+dependencies = [
+ "klang-http",
+ "ureq",
+]
+
+[[package]]
 name = "klang-navidrome"
 version = "0.1.0"
 dependencies = [
  "hex",
+ "klang-http",
  "log",
  "md-5",
  "serde",
  "serde_json",
  "tempfile",
- "ureq",
 ]
 
 [[package]]

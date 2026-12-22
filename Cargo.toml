@@ -15,6 +15,7 @@ print_stderr = "deny"
 [workspace.dependencies]
 klang-dsp = { path = "crates/dsp" }
 klang-engine = { path = "crates/engine" }
+klang-http = { path = "crates/http" }
 klang-navidrome = { path = "crates/navidrome" }
 klang-audiomuse = { path = "crates/audiomuse" }
 klang-smartmix = { path = "crates/smartmix" }

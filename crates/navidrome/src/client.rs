@@ -4,11 +4,12 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use klang_http::Agent;
 use serde_json::Value;
 
 use crate::auth;
 use crate::error::Error;
-use crate::http::{Reply, Request, Transport, Ureq};
+use crate::http::{Reply, Request, Transport};
 use crate::model::{
     Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, Lyrics, Mark, Markable, Playlist,
     Scrobble, Song,
@@ -56,21 +57,16 @@ enum Kind {
 
 impl Client {
     pub fn new(config: &Config) -> Result<Client, Error> {
-        Client::with_transport(config, Box::new(Ureq::new()))
+        Client::with_transport(config, Box::new(Agent::new()))
     }
 
     pub(crate) fn with_transport(
         config: &Config,
         transport: Box<dyn Transport>,
     ) -> Result<Client, Error> {
-        let url = config.url.trim();
-        if !(url.starts_with("http://") || url.starts_with("https://")) {
-            return Err(Error::BadUrl);
-        }
-
         Ok(Client {
             inner: Arc::new(Inner {
-                base: url.trim_end_matches('/').to_string(),
+                base: klang_http::base(&config.url)?,
                 user: config.user.clone(),
                 password: config.password.clone(),
                 transport,

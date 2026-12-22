@@ -1,7 +1,7 @@
 //! AudioMuse-AI client: similar songs, song paths, text search, scores, transitions.
 //!
 //! ```text
-//!  Client ──▶ wire (JSON ⇄ types) ──▶ http::Transport ──▶ ureq
+//!  Client ──▶ wire (JSON ⇄ types) ──▶ http::Transport ──▶ klang-http
 //! ```
 //! Blocking; the player calls it from background threads. Song ids are the
 //! media server's (Navidrome's) song ids.

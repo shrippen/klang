@@ -115,6 +115,8 @@ Die Befehlssuche (Strg+K) hat eigene Listen der Einschlafzeiten (15 bis 90 Minut
 - Tasten: `commands.js:48-52`, `PlayerPage.qml:89-103`, `NowTab.qml:550`, `NowTab.qml:557`, `NowTab.qml:564`
 
 ### 9. Die Verbindung zu Navidrome und die zu AudioMuse behandeln dasselbe getrennt und laufen auseinander
+Behoben: #131
+
 Beide prüfen die Adresse gleich und übersetzen Verbindungsfehler mit demselben Code. Leitet ein Server auf eine andere Adresse um, schickt die Navidrome-Seite die Anfrage vollständig neu, weil die benutzte Bibliothek laut Kommentar sonst den Inhalt verliert. AudioMuse verschickt auch Anfragen mit Inhalt, hat diese Behandlung aber nicht. Jede Verbesserung an der Verbindung muss man also zweimal machen, und hier ist das einmal nicht geschehen.
 Vorschlag: Ein kleiner gemeinsamer Baustein übernimmt Adressprüfung, Fehler und Umleitung für beide.
 Aufwand: mittel. Es entsteht ein neuer Baustein, der auch in `ARCHITECTURE.md` gehört. Risiko: mittel. Beide Seiten haben Tests, aber mit nachgestellter Verbindung, die echte Übertragung prüfen sie so nicht.

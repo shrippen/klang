@@ -1,5 +1,7 @@
 use std::fmt;
 
+use klang_http::Failure;
+
 /// Display texts never carry the address or the token.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
@@ -24,6 +26,13 @@ impl fmt::Display for Error {
             Error::Unreachable => "AudioMuse-AI did not answer",
             Error::TimedOut => "AudioMuse-AI took too long to answer",
             Error::Rejected => "AudioMuse-AI did not accept the API token",
+            // A redirect klang may not follow, see `klang-http`.
+            Error::Status(status @ 300..=399) => {
+                return write!(
+                    f,
+                    "AudioMuse-AI redirects to an address klang does not follow (HTTP {status}); check the address in the settings"
+                );
+            }
             Error::Status(status) => {
                 return write!(f, "AudioMuse-AI answered with an error (HTTP {status})");
             }
@@ -38,3 +47,13 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+impl From<Failure> for Error {
+    fn from(failure: Failure) -> Self {
+        match failure {
+            Failure::Unreachable => Error::Unreachable,
+            Failure::TimedOut => Error::TimedOut,
+            Failure::BadUrl => Error::BadUrl,
+        }
+    }
+}
