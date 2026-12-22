@@ -68,6 +68,7 @@ count() { grep -c . <<<"$1"; }
 one_window() { [ "$(count "$(windows)")" -eq 1 ]; }
 no_window() { [ -z "$(windows)" ]; }
 gone() { ! kill -0 "$1" 2>/dev/null; }
+no_program() { [ -z "$(ours klang-ui)" ]; }
 no_service() { [ -z "$(ours klangd)" ]; }
 
 # Waits up to $1 seconds until the command after it succeeds.
@@ -173,7 +174,8 @@ click() {
 
 clicks() {
     close_window
-    until_true $WAIT_S no_window && click || return 1
+    # Until then the click would go to the window that closes.
+    until_true $WAIT_S no_program && click || return 1
     until_true $WAIT_S one_window || return 1
     click || return 1
     sleep 1

@@ -47,7 +47,7 @@ commands, receives updates, and keeps no player state of its own.
 - A window that leaves is not the end. With no window and no song heard for 15 minutes, the
   service ends; the time counts from the later of the two. No first window within 30 s: too.
   `KLANG_LINGER_S` sets the seconds; `0` ends with the window, playing or not (test runs).
-- "Quit" (drawer, Ctrl+Q, command palette, MPRIS): an open window is told to close and waited
+- "Quit" (drawer, Ctrl+Q, command palette, MPRIS, symbol): an open window is told to close and waited
   for, at most 5 s; newcomers meanwhile are not served, they start a klangd anew.
 - "Raise" on the session bus or from the symbol, without a window: klangd starts the
   `klang-ui` beside it. A click on the symbol brings Wayland's activation token
