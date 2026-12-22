@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
+import "commands.js" as Commands
 
 // The everyday player: one narrow card with tabs, in some of the cover's colour. Drawn wider,
 // "Jetzt" stays on the card and the other tabs open beside it.
@@ -109,12 +110,15 @@ Kirigami.Page {
         field.forceActiveFocus()
     }
 
-    CommandPalette {
+    KanteCommandPalette {
         id: palette
         objectName: "palette"
-        app: page.app
-        page: page
-        modes: page.others
+        commands: Commands.commands({ modes: page.others }, Lang.t("de", "en"))
+        fallback: Commands.fallback(query, Lang.t("de", "en"))
+        placeholderText: Lang.t("Befehl suchen …", "Search commands …")
+        emptyText: Lang.t("Keine Treffer", "No matches")
+        accessibleName: Lang.t("Befehle", "Commands")
+        onTriggered: function (id) { Commands.run(page, id, query) }
     }
 
     // The search tab, opened: it is built by that.

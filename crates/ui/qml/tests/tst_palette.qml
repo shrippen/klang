@@ -24,7 +24,7 @@ Item {
         property Component fakeMaker: Qt.createComponent(Qt.resolvedUrl("FakeApp.qml"))
         property Component maker: Qt.createComponent(Qt.resolvedUrl("../PlayerPage.qml"))
 
-        readonly property var sample: Commands.commands({ modes: [{ id: "wetter", de: "Wetter", en: "Weather" }] })
+        readonly property var modes: [{ id: "wetter", de: "Wetter", en: "Weather" }]
 
         function ids(list) { return list.map(function (e) { return e.id }) }
 
@@ -38,68 +38,64 @@ Item {
             return { app: app, page: page }
         }
 
-        function palette(t) {
-            return findChild(findChild(t.page, "palette").contentItem, "paletteField")
+        function popup(t) { return findChild(t.page, "palette") }
+        // The palette's text field is the first thing in its content.
+        function field(t) { return popup(t).contentItem.children[0] }
+
+        function openPalette(t) {
+            keyClick(Qt.Key_K, Qt.ControlModifier)
+            tryVerify(function () { return field(t).activeFocus })
         }
 
-        function test_filter_needs_every_word_in_any_case() {
-            compare(ids(Commands.matches(sample, "SCHLAF 15", "de")), ["sleep:after:15"])
-            compare(ids(Commands.matches(sample, "next", "de")), ["skip"])
-            compare(ids(Commands.matches(sample, "nächster", "en")), ["skip"])
+        function test_each_language_shows_its_names_and_finds_the_other() {
+            var de = Commands.commands({ modes: modes }, "de")
+            var skip = de.filter(function (c) { return c.id === "skip" })[0]
+            compare(skip.text, "Nächster Song")
+            compare(skip.also, "Next song")
+            compare(skip.keys, "Strg+Rechts")
+            var en = Commands.commands({ modes: modes }, "en")
+            var wetter = en.filter(function (c) { return c.id === "mode:wetter" })[0]
+            compare(wetter.text, "Mode: Weather")
+            compare(wetter.also, "Modus: Wetter")
+            compare(en.filter(function (c) { return c.id === "toggle" })[0].keys, "Space")
+            compare(de.filter(function (c) { return c.id === "toggle" })[0].keys, "Leertaste")
         }
 
-        function test_empty_text_lists_all() {
-            compare(Commands.matches(sample, "", "de").length, sample.length)
-        }
-
-        function test_names_in_both_languages_match() {
-            verify(ids(Commands.matches(sample, "weather", "de")).indexOf("mode:wetter") >= 0)
-            verify(ids(Commands.matches(sample, "wetter", "en")).indexOf("mode:wetter") >= 0)
-        }
-
-        function test_unknown_text_offers_a_search() {
-            var hits = Commands.matches(sample, "  qqq xyz ", "en")
-            compare(hits.length, 1)
-            compare(Commands.searchText(hits[0].id), "qqq xyz")
+        function test_fallback_names_the_text() {
+            compare(Commands.fallback(" qq ", "de").text, "Suchen nach „qq“")
+            compare(Commands.fallback("qq", "en").text, "Search for “qq”")
         }
 
         function test_ctrl_k_opens_and_escape_closes() {
             var t = open()
-            keyClick(Qt.Key_K, Qt.ControlModifier)
-            var field = palette(t)
-            verify(field)
-            tryVerify(function () { return field.activeFocus })
+            openPalette(t)
             keyClick(Qt.Key_Escape)
-            tryVerify(function () { return !findChild(t.page, "palette").visible })
+            tryVerify(function () { return !popup(t).visible })
         }
 
         function test_ctrl_shift_p_opens() {
             var t = open()
             keyClick(Qt.Key_P, Qt.ControlModifier | Qt.ShiftModifier)
-            var field = palette(t)
-            tryVerify(function () { return palette(t).activeFocus })
+            tryVerify(function () { return field(t).activeFocus })
             keyClick(Qt.Key_Escape)
         }
 
-        function test_typing_filters_and_enter_runs() {
+        function test_typing_filters_in_both_languages_and_enter_runs() {
             var t = open()
-            keyClick(Qt.Key_K, Qt.ControlModifier)
-            var field = palette(t)
-            tryVerify(function () { return field.activeFocus })
-            palette(t).text = "next"
-            var list = findChild(findChild(t.page, "palette").contentItem, "paletteList")
-            compare(list.count, 1)
+            openPalette(t)
+            field(t).text = "next"
+            compare(ids(popup(t).entries), ["skip"])
+            field(t).text = "nächster"
+            compare(ids(popup(t).entries), ["skip"])
             keyClick(Qt.Key_Return)
             compare(t.app.count("skip"), 1)
-            tryVerify(function () { return !findChild(t.page, "palette").visible })
+            tryVerify(function () { return !popup(t).visible })
         }
 
         function test_arrows_move() {
             var t = open()
-            keyClick(Qt.Key_K, Qt.ControlModifier)
-            var field = palette(t)
-            tryVerify(function () { return field.activeFocus })
-            palette(t).text = "sleep"
+            openPalette(t)
+            field(t).text = "sleep"
             keyClick(Qt.Key_Down)
             keyClick(Qt.Key_Return)
             compare(t.app.calls[t.app.calls.length - 1].kind, "sleep")
@@ -108,24 +104,22 @@ Item {
 
         function test_settings_and_modes() {
             var t = open()
-            keyClick(Qt.Key_K, Qt.ControlModifier)
-            tryVerify(function () { return palette(t).activeFocus })
-            palette(t).text = "einstellungen"
+            openPalette(t)
+            field(t).text = "settings"
             keyClick(Qt.Key_Return)
             tryCompare(fakeWindow, "settingsOpened", 1)
 
-            keyClick(Qt.Key_K, Qt.ControlModifier)
-            tryVerify(function () { return palette(t).activeFocus })
-            palette(t).text = "weather"
+            openPalette(t)
+            field(t).text = "weather"
             keyClick(Qt.Key_Return)
             tryCompare(fakeWindow, "opened", "wetter")
         }
 
-        function test_unknown_text_searches() {
+        function test_no_hit_offers_the_search() {
             var t = open()
-            keyClick(Qt.Key_K, Qt.ControlModifier)
-            tryVerify(function () { return palette(t).activeFocus })
-            palette(t).text = "qqqzzz"
+            openPalette(t)
+            field(t).text = "qqqzzz"
+            compare(ids(popup(t).entries), ["search"])
             keyClick(Qt.Key_Return)
             tryCompare(t.page, "tab", 1)
             compare(findChild(t.page, "words").text, "qqqzzz")
