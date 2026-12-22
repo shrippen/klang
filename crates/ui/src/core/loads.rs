@@ -297,9 +297,11 @@ impl Book {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use klang_player::{Artist, ArtistInfo};
 
-    use super::{Loaded, Outcome};
+    use super::{Kind, Loaded, Outcome};
     use crate::views::ArtistPage;
 
     /// An artist only on others' albums still has a page: its popular songs.
@@ -312,5 +314,52 @@ mod tests {
             top: vec![klang_player::Song::default()],
         };
         assert_eq!(Loaded::Artist(Ok(page)).outcome(), Outcome::Ok);
+    }
+
+    /// QML tells loads apart by name: every kind needs one of its own. A new kind breaks
+    /// this match: add it here and to `NAMES`.
+    #[test]
+    fn every_kind_has_a_name_of_its_own() {
+        let listed = |kind: Kind| match kind {
+            Kind::Catalog
+            | Kind::Shelf
+            | Kind::Album
+            | Kind::History
+            | Kind::Describe
+            | Kind::Find
+            | Kind::Albums
+            | Kind::Artist
+            | Kind::Playlists
+            | Kind::Playlist
+            | Kind::ToPlaylist
+            | Kind::Picks
+            | Kind::Lately
+            | Kind::Lyrics
+            | Kind::Wave
+            | Kind::Radio => kind,
+        };
+        let kinds = [
+            Kind::Catalog,
+            Kind::Shelf,
+            Kind::Album,
+            Kind::History,
+            Kind::Describe,
+            Kind::Find,
+            Kind::Albums,
+            Kind::Artist,
+            Kind::Playlists,
+            Kind::Playlist,
+            Kind::ToPlaylist,
+            Kind::Picks,
+            Kind::Lately,
+            Kind::Lyrics,
+            Kind::Wave,
+            Kind::Radio,
+        ]
+        .map(listed);
+
+        let names: HashSet<&str> = kinds.iter().map(|kind| kind.name()).collect();
+        assert!(!names.contains(""), "a kind without a name");
+        assert_eq!(names.len(), kinds.len(), "two kinds share a name");
     }
 }
