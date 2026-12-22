@@ -80,6 +80,17 @@ Item {
             compare(set(t.app), 0.3)
         }
 
+        // Muted loud, turned up softly by hand, turned down: what was heard last counts.
+        function test_a_volume_set_by_hand_forgets_the_one_of_before() {
+            var t = open(0.9)
+            mouseClick(t.button)
+            t.app.settings = at(0)
+            t.app.settings = at(0.1)
+            t.app.settings = at(0)
+            mouseClick(t.button)
+            compare(set(t.app), 0.3)
+        }
+
         // The service keeps an f32: four steps down from 0.2 must not leave a rest that is
         // shown as silent but muted as if it were heard.
         function test_steps_down_end_in_silence() {
@@ -115,6 +126,7 @@ Item {
             list.contentY = 10
             mouseWheel(list, 150, 25, 0, 120)
             compare(app.count("setSetting"), 0)
+            verify(list.contentY < 10, list.contentY)
             // The list comes to rest first.
             tryCompare(list, "moving", false)
             wait(500)

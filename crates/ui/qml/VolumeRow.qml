@@ -21,6 +21,15 @@ Item {
     implicitWidth: parts.implicitWidth
     implicitHeight: parts.implicitHeight
 
+    // Heard again by whatever way: what was muted before that is past.
+    function forget() {
+        if (volume > 0) {
+            Volume.muted = 0
+        }
+    }
+    onVolumeChanged: forget()
+    Component.onCompleted: forget()
+
     function write(value) {
         app.setSetting("output.volume", JSON.stringify(value))
     }
@@ -90,13 +99,20 @@ Item {
         readonly property int notch: 120
         property int turned: 0
 
+        // By hand: refused, the wheel would go to Plasma's slider below, not to the list.
+        function scroll(notches) {
+            var top = row.within.originY - row.within.topMargin
+            var end = Math.max(top, row.within.originY + row.within.contentHeight - row.within.height)
+            row.within.contentY = Math.max(top, Math.min(end, row.within.contentY - notches * KanteStyle.unit(60)))
+        }
+
         anchors.fill: parent
         acceptedButtons: Qt.NoButton
         onWheel: function (wheel) {
             // The list brought the row under the pointer; at its end it may stand still.
             if (scrolling.running) {
                 scrolling.restart()
-                wheel.accepted = false
+                scroll(wheel.angleDelta.y / notch)
                 return
             }
             turned += wheel.angleDelta.y
