@@ -19,6 +19,7 @@ use crate::catalog::{self, Sound};
 use crate::history::{self, Heard, YearShare};
 use crate::settings::Settings;
 use crate::source::{Servers, Source, Unset};
+use crate::waveform;
 
 const GB: f64 = 1024.0 * 1024.0 * 1024.0;
 const COVER_CACHE_BYTES: u64 = 200 * 1024 * 1024;
@@ -55,6 +56,7 @@ pub struct Library {
     source: Arc<dyn Source>,
     audio: AudioCache,
     covers: AudioCache,
+    waves: Arc<PathBuf>,
     history: Arc<PathBuf>,
 }
 
@@ -89,10 +91,14 @@ impl Library {
         std::fs::create_dir_all(&audio_dir).map_err(|e| Error::Cache(e.to_string()))?;
         let cover_dir = cache.join("covers");
         std::fs::create_dir_all(&cover_dir).map_err(|e| Error::Cache(e.to_string()))?;
+        let wave_dir = cache.join("waves");
+        // Without the folder waveforms are just not kept.
+        let _ = std::fs::create_dir_all(&wave_dir);
         Ok(Library {
             source,
             audio: AudioCache::new(audio_dir, cache_bytes),
             covers: AudioCache::new(cover_dir, COVER_CACHE_BYTES),
+            waves: Arc::new(wave_dir),
             history: Arc::new(history),
         })
     }
@@ -239,6 +245,20 @@ impl Library {
         })
     }
 
+    /// The loudness of `song` over its length, `waveform::POINTS` values from 0 to 1. Kept
+    /// on disk; else the whole file is fetched (a download that runs is joined, not made
+    /// twice) and analysed. Blocking.
+    pub fn waveform(&self, song: &Song) -> Result<Vec<f32>, Error> {
+        if let Some(points) = waveform::read(&self.waves, &song.id) {
+            return Ok(points);
+        }
+
+        let path = self.fetch(song)?;
+        let points = klang_engine::envelope(&path, waveform::POINTS)
+            .map_err(|why| Error::Cache(why.to_string()))?;
+        Ok(waveform::write(&self.waves, &song.id, &points))
+    }
+
     /// As `fetch`, for a song to play now. `ready` is called once: right after the download
     /// has begun with the path and a handle on the growing file, or with `None` once the
     /// file is whole (it was there, or another caller made it). The call returns when the
@@ -374,6 +394,32 @@ mod tests {
         assert_ne!(other, paths[0]);
         assert!(missing.is_err());
         assert_eq!(files, 2, "one file per size, no part files left");
+    }
+
+    /// The demo's song has a waveform; the second ask is answered from disk alone.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn a_waveform_is_kept_after_the_first_ask() {
+        let world = Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../demo/world.json"
+        ));
+        let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+        let dir = base.join(format!("klang-waves-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let library = Library::demo(world, &dir).unwrap();
+        let song = library.search("", 1).unwrap().songs.remove(0);
+
+        let first = library.waveform(&song).unwrap();
+        library.forget(&song.id);
+        let again = library.waveform(&song).unwrap();
+        let files = std::fs::read_dir(dir.join("waves")).unwrap().count();
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert_eq!(first.len(), waveform::POINTS);
+        assert!(first.iter().all(|p| (0.0..=1.0).contains(p)));
+        assert_eq!(first, again, "from the kept file, the audio being gone");
+        assert_eq!(files, 1);
     }
 }
 

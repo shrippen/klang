@@ -120,6 +120,7 @@ asking and waiting.
 | `loadPicks()` | `picks`: up to three albums to put on today, as in `albums`, each with a `reason`: `often` (played), `longAgo` (often once, not for 90 days), `barely` (hardly played, from a random sample). The first two stay for the day while nothing else is played. |
 | `loadLately(n)` | `lately`: `{heard, added}`, up to `n` albums each, heard last and added last, as in `albums`. |
 | `loadLyrics(id)` | `lyrics`: the words of a song, `{id, lines: [{at, text}]}`. `at` is the second a line is sung at, null in all lines of a text without times; an empty `text` is a gap between verses, or nobody singing. Of several texts the first timed one; `empty` if the server has none. Match `id`: the song may have changed. In QML `LyricsView` (`app`, `songId`, `position`, `playable`) does all this. |
+| `loadWave(id)` | `wave`: the loudness of a song over its length, `{id, points: [0..1]}`, 300 RMS values scaled so the loudest is 1. Needs the whole file: it joins a download that runs (never a second one) and then decodes it, so it can take as long as the download; kept in the cache folder `waves/` (YAML, two digits) and answered from there next time. `failed` if the file does not decode. Match `id`. In QML `Waveform` (`app`, `songId`, `position`, `length`, `playable`) draws it over the seek slider of `NowTab`; a click or drag goes there; without data only the slider shows. |
 | `loadHistory()` | `history`: one row per year and album from klang's own listening log: `{year, albumId, hours, album, artist, state, reason, songs, trackIds}`. The albums come along (one request per album, not per row): `songs` best first (played ones by plays, then the tracks from the second on), `trackIds` in album order. `state` is `ok`, `gone` (the server no longer has the album) or `failed` (`reason` says why); both come with no name and no songs. |
 | `describe(text, n)` | `described`: songs matching a sentence (AudioMuse CLAP). |
 | `nearest(valence, energy, skipJson)` | id of the catalog song nearest a mood point. |
@@ -130,9 +131,9 @@ asking and waiting.
 
 Every `load…` call, `find` and `describe` return an integer id. When that load ends, the signal
 `loaded(id, kind, outcome, reason)` fires once, after the property is set. `kind` is `catalog`,
-`shelf`, `album`, `history`, `describe`, `find`, `albums`, `artist`, `picks`, `lately`, `lyrics` or `radio`. `outcome` is `ok`, `empty` (ok, nothing came),
+`shelf`, `album`, `history`, `describe`, `find`, `albums`, `artist`, `picks`, `lately`, `lyrics`, `wave` or `radio`. `outcome` is `ok`, `empty` (ok, nothing came),
 `failed` (`reason` is the error text) or `replaced` (a newer load of the same kind took its
-place while it still waited for the player; for `find`, `albums`, `artist`, `playlists`, `playlist`, `picks`, `lately`, `lyrics` and `radio` also while it ran). A load asked for before `ready` waits for the
+place while it still waited for the player; for `find`, `albums`, `artist`, `playlists`, `playlist`, `picks`, `lately`, `lyrics`, `wave` and `radio` also while it ran). A load asked for before `ready` waits for the
 server check and runs once the player is open and Navidrome answered. The player opens after
 the check whatever its outcome, but `ready` is true only when it is open and Navidrome answered
 (`muse` likewise): if Navidrome did not

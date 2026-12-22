@@ -28,6 +28,7 @@ mod runner;
 mod secrets;
 mod settings;
 mod source;
+mod waveform;
 
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;

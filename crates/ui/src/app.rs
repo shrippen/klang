@@ -62,6 +62,8 @@ pub mod qobject {
         /// The words of the last `loadLyrics`: {id, lines: [{at, text}]}; `id` is the song's,
         /// `at` the second a line is sung at, null in a text without times.
         #[qproperty(QString, lyrics)]
+        /// The loudness of the last `loadWave`: {id, points: [0..1]}; `id` is the song's.
+        #[qproperty(QString, wave)]
         /// {id: {starred, rating}}: hearts and stars that lie over what the songs and albums
         /// above say of themselves; what is missing here is as they say.
         #[qproperty(QString, marks)]
@@ -161,8 +163,14 @@ pub mod qobject {
         #[cxx_name = "loadLyrics"]
         fn load_lyrics(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
+        /// The waveform of a song, into `wave`: needs the whole file, so it can take as long
+        /// as a download; `failed` if the file does not decode.
+        #[qinvokable]
+        #[cxx_name = "loadWave"]
+        fn load_wave(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, describe, find,
-        /// albums, artist, picks, lately, lyrics.
+        /// albums, artist, picks, lately, lyrics, wave.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
@@ -407,6 +415,8 @@ mod sounds;
 const NO_LATELY: &str = r#"{"heard":[],"added":[]}"#;
 /// No words loaded yet.
 const NO_LYRICS: &str = r#"{"id":"","lines":[]}"#;
+/// No waveform loaded yet.
+const NO_WAVE: &str = r#"{"id":"","points":[]}"#;
 /// The queue before the player is open.
 const NO_QUEUE: &str = r#"{"playing":null,"waits":null,"entries":[]}"#;
 
@@ -432,6 +442,7 @@ pub struct KlangAppRust {
     picks: QString,
     lately: QString,
     lyrics: QString,
+    wave: QString,
     marks: QString,
     trouble: QString,
     ready: bool,
@@ -467,6 +478,7 @@ impl Default for KlangAppRust {
             picks: QString::from("[]"),
             lately: QString::from(NO_LATELY),
             lyrics: QString::from(NO_LYRICS),
+            wave: QString::from(NO_WAVE),
             marks: QString::from("{}"),
             trouble: QString::default(),
             ready: false,
@@ -571,6 +583,7 @@ impl qobject::KlangApp {
             Browse::Picks(json) => self.set_picks(QString::from(&json)),
             Browse::Lately(json) => self.set_lately(QString::from(&json)),
             Browse::Lyrics(json) => self.set_lyrics(QString::from(&json)),
+            Browse::Wave(json) => self.set_wave(QString::from(&json)),
             Browse::Marks(json) => self.set_marks(QString::from(&json)),
         }
     }
@@ -639,6 +652,10 @@ impl qobject::KlangApp {
 
     fn load_lyrics(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.core().load_lyrics(&s(id))
+    }
+
+    fn load_wave(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.core().load_wave(&s(id))
     }
 
     fn star(self: Pin<&mut Self>, what: &QString, id: &QString) {
