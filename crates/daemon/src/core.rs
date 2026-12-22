@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 use klang_player::connect::{self, Check, Checks};
 
+use crate::icons;
 use crate::mpris::Mpris;
 use crate::note::Note;
 use crate::panel::Panel;
@@ -143,7 +144,7 @@ impl Core {
         let mut core = Core::at(klang_player::settings_path(), KeyStore::System);
         core.whose = Whose::Person;
         core.mpris = Some(Mpris::open());
-        core.panel = Some(Panel::open());
+        core.panel = Some(Panel::open(icons::write(&core.cache_dir())));
         core.herald = Herald::open();
         if core.origin == Origin::Servers {
             core.queue_file = Some(klang_player::queue_path());
@@ -392,6 +393,7 @@ impl Core {
             self.refresh_playing();
             self.tell_bus(&now);
             self.herald(&now);
+            self.plays_on(&now, Instant::now());
         }
         updates
     }

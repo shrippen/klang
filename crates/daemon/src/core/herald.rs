@@ -1,11 +1,19 @@
-//! Tells the desktop when a new song begins and the window is not the one in front.
+//! Tells the desktop when a new song begins and the window is not the one in front, and once
+//! that klang plays on after its window was closed.
+
+use std::time::{Duration, Instant};
 
 use klang_player::{Song, Status};
 pub(crate) use klang_wire::Window;
 
 use super::Core;
 use super::remote::COVER_PIXELS;
-use crate::notify::{self, Message, Notifier};
+use crate::lang::Lang;
+use crate::notify::{self, About, Message, Notifier};
+
+/// From the window's leaving to the look at what is heard: longer than a scene's blend back
+/// (`SCENE_FADE_S`), for the status lags. A window taking its place comes sooner.
+pub(super) const SETTLE: Duration = Duration::from_secs(2);
 
 /// Whether the queue plays: a moment without a song while it does is no stop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,6 +29,16 @@ pub(super) enum Switch {
     Off,
 }
 
+/// Where the notice that klang plays on stands; told once per run.
+#[derive(Debug, Clone, Copy, Default)]
+enum Parting {
+    #[default]
+    Unsaid,
+    /// The window left; looked at from then on.
+    Due(Instant),
+    Said,
+}
+
 /// Desktop notices for songs that begin. `seen` is the id of the song that sounds. A seek,
 /// a pause, a resume, a repeat-one replay and the same song again right after itself (from
 /// another entry) keep it and get no notice; another song, or a song after a stop, does.
@@ -30,6 +48,8 @@ pub(super) struct Herald {
     seen: Option<String>,
     /// Whether the window is the active one.
     window: Window,
+    parting: Parting,
+    pub(super) lang: Lang,
     /// The desktop; none in tests.
     pub(super) notifier: Option<Notifier>,
 }
@@ -39,7 +59,20 @@ impl Herald {
     pub(super) fn open() -> Herald {
         Herald {
             notifier: Some(Notifier::open()),
+            lang: Lang::from_env(),
             ..Herald::default()
+        }
+    }
+
+    pub(super) fn window_gone(&mut self, now: Instant) {
+        if !matches!(self.parting, Parting::Said) {
+            self.parting = Parting::Due(now + SETTLE);
+        }
+    }
+
+    pub(super) fn window_back(&mut self) {
+        if matches!(self.parting, Parting::Due(_)) {
+            self.parting = Parting::Unsaid;
         }
     }
 
@@ -83,6 +116,26 @@ impl Core {
         self.herald.window = window;
     }
 
+    /// Says once that klang plays on, if a song is heard after the window left.
+    pub(super) fn plays_on(&mut self, status: &Status, now: Instant) {
+        let Parting::Due(from) = self.herald.parting else {
+            return;
+        };
+        if now < from || unsettled(status) {
+            return;
+        }
+        let heard = status.song.is_some() && !status.paused;
+        if !heard || !self.settings.get().notify {
+            self.herald.parting = Parting::Unsaid;
+            return;
+        }
+
+        self.herald.parting = Parting::Said;
+        if let Some(notifier) = &self.herald.notifier {
+            notifier.show(plays_on_message(self.herald.lang));
+        }
+    }
+
     /// Shows the song that began since the last time, if the rules say so.
     pub(super) fn herald(&mut self, status: &Status) {
         let switch = match self.settings.get().notify {
@@ -102,7 +155,33 @@ impl Core {
             library.cover_on_disk(id, COVER_PIXELS as u32)
         });
         let (title, body) = notify::text(&song.title, &song.artist, &song.album);
-        notifier.show(Message { title, body, cover });
+        notifier.show(Message {
+            about: About::Song,
+            title,
+            body,
+            cover,
+        });
+    }
+}
+
+/// A mode's scene still on its way out, or the queue's song not there yet.
+fn unsettled(status: &Status) -> bool {
+    let queue = &status.queue;
+    let loading = status.song.is_none() && queue.playing().is_some() && queue.waits().is_none();
+    status.scene || loading
+}
+
+/// Without a picture: a notice does not recolour the panel's dark icon.
+fn plays_on_message(lang: Lang) -> Message {
+    let body = lang.t(
+        "Das Symbol in der Leiste öffnet das Fenster wieder, über sein Menü beendest du klang.",
+        "The symbol in the panel opens the window again; its menu quits klang.",
+    );
+    Message {
+        about: About::Klang,
+        title: lang.t("klang spielt weiter", "klang plays on").into(),
+        body: body.into(),
+        cover: None,
     }
 }
 

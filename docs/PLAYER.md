@@ -201,12 +201,19 @@ sings, its loudest voice is named and only play, pause, stop and volume work. Ru
 
 When a new song of the queue begins while the window is not the active one
 (`setWindowActive`), klang calls `org.freedesktop.Notifications.Notify` (app name `klang`,
-5 s, the previous notice replaced): title, then "artist · album", the cover as icon if its
+5 s, the hint `transient`, so songs do not fill the history; the previous song's notice is
+closed first and the new one replaces none, since Plasma updates an expired notice silently): title, then "artist · album", the cover as icon if its
 file is on disk (never downloaded for this). Not on a seek, pause, resume or a repeat-one
 replay, nor when the same song follows itself; yes on another song and on a song after a stop
 (it is the song that sounds that counts, not the queue entry, which moves earlier). Not for a mode's voices. Setting `notify` (default `true`, "Meldung bei neuem Song"
 on the settings page). No bus or no notification server: nothing, quietly. No desktop file
 exists yet, so no `desktop-entry` hint.
+
+Once per run of `klangd`, 2 s after the window was closed, if a song is heard then (a mode's
+scene has blended back to the queue by then): "klang plays on" / "klang spielt weiter" and that
+the symbol in the panel opens the window and quits klang; German or English by the locale, no
+picture, no song's notice closes it. Not while paused or silent, not if a window came back
+within the 2 s, not on "Quit"; `notify` switches it off too.
 
 ## When things fail
 
@@ -231,7 +238,8 @@ After a new build, the next window opened while none is open replaces the runnin
 a song that was heard goes on after a short gap, with its sleep timer (not in the demo, which
 keeps no queue).
 
-While klang runs it has a symbol in the panel: its tooltip names the song; a left click opens
+While klang runs it has a symbol in the panel (klang's own icons, playing and paused, written at
+`klangd`'s start to `icons` in the cache folder; the theme's if that fails): its tooltip names the song; a left click opens
 the window or brings it to the front, a middle click plays or pauses. Its menu, German or
 English by the locale: the song, open the window, pause or play, next, previous, quit.
 Without a panel klang runs as ever.

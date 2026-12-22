@@ -1,11 +1,16 @@
 //! Which player a core opens, and where a test run keeps its files.
 
-use klang_player::{Muse, Player};
+use std::path::PathBuf;
 
-use super::Core;
+use klang_player::{Muse, Player, cache_dir};
+
+use super::{Core, Origin};
 
 /// The output that plays to nowhere.
 pub(super) const SILENT_DEVICE: &str = "alsa:null";
+/// The demo's cache folder, beside klang's own, as `Player::demo` has it.
+#[cfg(feature = "demo")]
+const DEMO_CACHE: &str = "klang-demo";
 
 /// Whose sound card and folders a core uses. A core is a test's unless `Core::new` made it:
 /// how the program was built decides nothing.
@@ -17,6 +22,18 @@ pub(super) enum Whose {
 }
 
 impl Core {
+    /// Where klangd keeps files of its own; a test's beside its settings.
+    pub(super) fn cache_dir(&self) -> PathBuf {
+        if self.whose == Whose::Test {
+            return self.settings_file.with_file_name("cache");
+        }
+        match self.origin {
+            Origin::Servers => cache_dir(),
+            #[cfg(feature = "demo")]
+            Origin::Demo => cache_dir().with_file_name(DEMO_CACHE),
+        }
+    }
+
     /// A test's core plays into the silent device, whatever the test says: never on the
     /// machine's sound card.
     pub(super) fn silence(&self) {

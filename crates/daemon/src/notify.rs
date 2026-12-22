@@ -2,7 +2,7 @@
 //! D-Bus and nothing of the player.
 //!
 //! ```text
-//!   Core ── show(Message) ──▶ thread "notify" ──▶ Notify call, replacing the last one
+//!   Core ── show(Message) ──▶ thread "notify" ──▶ close the last song's, then Notify
 //! ```
 //!
 //! Without a session bus or a notification server nothing is shown, quietly.
@@ -18,9 +18,18 @@ const PATH: &str = "/org/freedesktop/Notifications";
 /// How long the notice stays, in milliseconds.
 const EXPIRE_MS: i32 = 5000;
 
+/// What a message is about: of the songs' notices only one stays, none in the history; one
+/// about klang itself is left alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum About {
+    Song,
+    Klang,
+}
+
 /// What to show.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Message {
+    pub(crate) about: About,
     pub(crate) title: String,
     pub(crate) body: String,
     /// A picture file; none: the server's default.
@@ -37,7 +46,8 @@ impl Notifier {
     pub(crate) fn open() -> Notifier {
         let (messages, told) = async_channel::unbounded();
         let run = move || {
-            if let Err(why) = zbus::block_on(serve(told)) {
+            let served = async { serve(Connection::session().await?, told).await };
+            if let Err(why) = zbus::block_on(served) {
                 log::warn!("no notifications: {why}");
             }
         };
@@ -69,26 +79,46 @@ pub(crate) fn text(title: &str, artist: &str, album: &str) -> (String, String) {
     (title.to_string(), parts.join(" · "))
 }
 
-async fn serve(told: async_channel::Receiver<Message>) -> zbus::Result<()> {
-    let bus = Connection::session().await?;
+async fn serve(bus: Connection, told: async_channel::Receiver<Message>) -> zbus::Result<()> {
     let server = Proxy::new(&bus, SERVICE, PATH, SERVICE).await?;
-    // The id of the last notice: the next one takes its place, so only one stays.
-    let mut last = 0u32;
+    // The last song's notice, closed before the next: Plasma updates a replaced one that
+    // has expired silently, with no popup and the old picture.
+    let mut last_song = None;
     while let Ok(message) = told.recv().await {
-        match notify(&server, last, message).await {
-            Ok(id) => last = id,
+        let about = message.about;
+        if about == About::Song
+            && let Some(id) = last_song.take()
+        {
+            close(&server, id).await;
+        }
+        match notify(&server, message).await {
+            Ok(id) if about == About::Song => last_song = Some(id),
+            Ok(_) => {}
             Err(why) => log::warn!("notification not shown: {why}"),
         }
     }
     Ok(())
 }
 
-async fn notify(server: &Proxy<'_>, replaces: u32, message: Message) -> zbus::Result<u32> {
+async fn close(server: &Proxy<'_>, id: u32) {
+    // An error is normal: the notice may be gone already.
+    let closed: zbus::Result<()> = server.call("CloseNotification", &id).await;
+    if let Err(why) = closed {
+        log::debug!("notification {id} not closed: {why}");
+    }
+}
+
+async fn notify(server: &Proxy<'_>, message: Message) -> zbus::Result<u32> {
     let icon = message
         .cover
         .map_or(String::new(), |path| path.to_string_lossy().into_owned());
     let actions: Vec<&str> = Vec::new();
-    let hints: HashMap<&str, Variant<'_>> = HashMap::new();
+    let mut hints: HashMap<&str, Variant<'_>> = HashMap::new();
+    if message.about == About::Song {
+        hints.insert("transient", Variant::from(true));
+    }
+    // Never replaces one: see `serve`.
+    let replaces = 0u32;
     server
         .call(
             "Notify",
@@ -108,7 +138,111 @@ async fn notify(server: &Proxy<'_>, replaces: u32, message: Message) -> zbus::Re
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::net::UnixStream;
+    use std::sync::{Arc, Mutex};
+
+    use zbus::connection::Builder;
+    use zbus::{Guid, OwnedVariant, fdo, interface};
+
     use super::*;
+
+    /// What the fake server was asked.
+    #[derive(Debug, PartialEq)]
+    enum Call {
+        /// The id to replace, and whether the hint `transient` is set.
+        Notify(u32, bool),
+        Close(u32),
+    }
+
+    #[derive(Clone, Default)]
+    struct Server {
+        calls: Arc<Mutex<Vec<Call>>>,
+        last: Arc<Mutex<u32>>,
+    }
+
+    #[interface(name = "org.freedesktop.Notifications")]
+    impl Server {
+        #[allow(clippy::too_many_arguments)]
+        fn notify(
+            &self,
+            _app: String,
+            replaces: u32,
+            _icon: String,
+            _summary: String,
+            _body: String,
+            _actions: Vec<String>,
+            hints: HashMap<String, OwnedVariant>,
+            _expire: i32,
+        ) -> u32 {
+            let transient = hints.get("transient") == Some(&OwnedVariant::from(true));
+            let call = Call::Notify(replaces, transient);
+            self.calls.lock().unwrap().push(call);
+            let mut last = self.last.lock().unwrap();
+            *last += 1;
+            *last
+        }
+
+        /// Fails, as for a notice that is gone already.
+        fn close_notification(&self, id: u32) -> fdo::Result<()> {
+            self.calls.lock().unwrap().push(Call::Close(id));
+            Err(fdo::Error::Failed("no such notice".into()))
+        }
+    }
+
+    /// What the server hears of these messages, over a pair of sockets instead of the bus.
+    fn calls(messages: Vec<Message>) -> Vec<Call> {
+        let server = Server::default();
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        let fake = server.clone();
+        let far = std::thread::spawn(move || {
+            let build = Builder::unix_stream(theirs)
+                .server(Guid::generate())
+                .p2p()
+                .serve_at(PATH, fake)
+                .build();
+            zbus::block_on(build).unwrap()
+        });
+        let bus = zbus::block_on(Builder::unix_stream(ours).p2p().build()).unwrap();
+        let _far = far.join().unwrap();
+
+        let (send, told) = async_channel::unbounded();
+        for message in messages {
+            send.try_send(message).unwrap();
+        }
+        drop(send);
+        zbus::block_on(serve(bus, told)).unwrap();
+        std::mem::take(&mut server.calls.lock().unwrap())
+    }
+
+    fn message(about: About, title: &str) -> Message {
+        Message {
+            about,
+            title: title.into(),
+            body: String::new(),
+            cover: None,
+        }
+    }
+
+    /// Plasma updates a notice it replaces silently once it expired: close, then a new one.
+    #[test]
+    fn the_next_song_closes_the_last_and_is_new() {
+        let asked = calls(vec![message(About::Song, "a"), message(About::Song, "b")]);
+        let wanted = [Call::Notify(0, true), Call::Close(1), Call::Notify(0, true)];
+        assert_eq!(asked, wanted);
+    }
+
+    #[test]
+    fn a_notice_about_klang_is_not_closed_by_a_song() {
+        let messages = [(About::Song, "a"), (About::Klang, "k"), (About::Song, "b")];
+        let asked = calls(messages.map(|(about, title)| message(about, title)).into());
+        let wanted = [
+            Call::Notify(0, true),
+            Call::Notify(0, false),
+            Call::Close(1),
+            Call::Notify(0, true),
+        ];
+        assert_eq!(asked, wanted);
+    }
 
     #[test]
     fn the_text_is_title_over_artist_and_album() {

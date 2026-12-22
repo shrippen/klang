@@ -10,6 +10,8 @@ mod find;
 mod lyrics;
 #[cfg(feature = "demo")]
 mod marks;
+#[cfg(feature = "demo")]
+mod parting;
 mod told;
 
 use told::*;
