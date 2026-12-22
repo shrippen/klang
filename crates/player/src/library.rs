@@ -21,6 +21,7 @@ use crate::catalog::{self, Sound};
 use crate::history::{self, Heard, YearShare};
 use crate::keep;
 use crate::later::{Later, Noted};
+use crate::names::safe;
 use crate::settings::Settings;
 use crate::source::{Servers, Source, Unset};
 use crate::waveform;
@@ -469,9 +470,11 @@ impl Library {
 
 /// Cache key and file ending of a song: a transcode has its own, so it is never mistaken
 /// for the original (`abc` as flac, `abc~opus128` as opus).
+/// Id and ending come from the server, so both are made safe.
 fn file_name(id: &str, suffix: &str, delivery: Delivery) -> (String, String) {
+    let id = safe(id);
     match delivery {
-        Delivery::Original => (id.to_string(), suffix.to_string()),
+        Delivery::Original => (id, safe(suffix)),
         Delivery::Transcoded { codec, max_kbps } => (
             format!("{id}~{}{max_kbps}", codec.name()),
             codec.name().to_string(),
@@ -481,7 +484,7 @@ fn file_name(id: &str, suffix: &str, delivery: Delivery) -> (String, String) {
 
 /// The file name of a cover.
 fn cover_key(id: &str, size: u32) -> String {
-    format!("{}-{size}", crate::names::safe(id))
+    format!("{}-{size}", safe(id))
 }
 
 #[cfg(test)]
@@ -504,6 +507,32 @@ mod tests {
             let dir = Path::new("/cache/covers");
             let path = dir.join(format!("{key}.{COVER_SUFFIX}"));
             assert_eq!(path.parent(), Some(dir), "{id:?} -> {path:?}");
+        }
+    }
+
+    /// Id and ending both come from the server: neither leaves the folder.
+    #[test]
+    fn a_song_cannot_leave_its_folder() {
+        let opus = Delivery::Transcoded {
+            codec: klang_navidrome::Codec::Opus,
+            max_kbps: 128,
+        };
+        let songs = [
+            ("../../etc/x", "flac"),
+            ("a/b", "flac"),
+            ("..", "flac"),
+            ("", "/../../x"),
+            ("a", "flac/../../x"),
+            ("a", "../x"),
+        ];
+        let dir = Path::new("/cache/audio");
+        for (id, suffix) in songs {
+            for delivery in [Delivery::Original, opus] {
+                let (key, ending) = file_name(id, suffix, delivery);
+                let name = format!("{key}.{ending}");
+                let inside = !name.contains(['/', '\\']) && dir.join(&name).parent() == Some(dir);
+                assert!(inside, "{id:?} {suffix:?} -> {name}");
+            }
         }
     }
 

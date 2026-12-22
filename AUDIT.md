@@ -18,6 +18,8 @@ Vier Zeichenblöcke in Modi sind länger, bis 147 Zeilen (Fund 10).
 ## Funde
 
 ### 1. Die Regel für sichere Dateinamen gilt nur in zwei von vier Ablagen
+Behoben: #123
+
 Eine Funktion macht aus der Kennung eines Lieds einen sicheren Dateinamen, weil man Kennungen vom Server nicht trauen soll. Cover und Wellenformen benutzen sie, Audiodateien und Beat-Analysen setzen die Kennung roh ein. Wer eine Ablage hinzufügt oder einen Server mit anderen Kennungen anbindet, findet zwei Vorbilder, und eines davon ist falsch.
 Vorschlag: Alle vier Ablagen bilden den Dateinamen über diese eine Funktion, die Kennung wie die Endung.
 Aufwand: klein. Risiko: gering. Die Namen von Audiodateien und Covern haben Tests, die der Beat-Analysen nicht. Vor der Änderung prüfen, dass vorhandene Dateien ihren Namen behalten.
