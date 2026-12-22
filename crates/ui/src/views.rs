@@ -249,13 +249,13 @@ pub(crate) fn status(status: &Status) -> Value {
     })
 }
 
-/// {playing: key or null, waits: seconds or null, entries: [{key, broken, song}]}, in
+/// {playing: key or null, waits: seconds or null, entries: [{key, broken, next, song}]}, in
 /// playing order.
 pub(crate) fn queue(queue: &Queue) -> Value {
     let entries: Vec<Value> = queue
         .entries()
         .iter()
-        .map(|entry| json!({"key": entry.key, "broken": entry.broken, "song": song(&entry.song)}))
+        .map(|entry| json!({"key": entry.key, "broken": entry.broken, "next": entry.next, "song": song(&entry.song)}))
         .collect();
     json!({"playing": queue.playing(), "waits": queue.waits(), "entries": entries})
 }

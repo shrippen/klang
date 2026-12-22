@@ -41,6 +41,8 @@ Item {
     readonly property real position: sounding ? status.position || 0 : queue.waits || 0
     readonly property real length: sounding && status.length ? status.length : (song ? song.duration || 0 : 0)
     readonly property var coming: Coming.coming(queue)
+    /** Some of what comes was added as "next": the list shows two groups. */
+    readonly property bool hasNext: coming.some(function (e) { return e.next === true })
     readonly property real comingSeconds: coming.reduce(function (sum, e) { return sum + (e.song.duration || 0) }, 0)
 
     /** The words of the song stand where its cover was. */
@@ -138,6 +140,22 @@ Item {
         QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
         clip: true
         model: rows
+        // "Als Nächstes" (added as next) above "Danach"; no heading while nothing is marked,
+        // nor over songs that come again before the marked ones (after going back).
+        section.property: "group"
+        section.delegate: Item {
+            required property string section
+            readonly property bool shown: page.hasNext && section !== "again"
+            objectName: "group"
+            width: list.inner
+            height: shown ? heading.implicitHeight + KanteStyle.unit(8) : 0
+            visible: shown
+            KanteSectionLabel {
+                id: heading
+                width: parent.width
+                text: section === "next" ? page.t("Als Nächstes", "Up next") : page.t("Danach", "Later")
+            }
+        }
         Kirigami.WheelHandler {
             id: wheelHandler
             target: list
@@ -315,7 +333,7 @@ Item {
                     Layout.topMargin: KanteStyle.unit(8)
                     KanteSectionLabel {
                         Layout.fillWidth: true
-                        text: page.t("Als Nächstes", "Next")
+                        text: page.hasNext ? page.t("Warteschlange", "Queue") : page.t("Als Nächstes", "Next")
                     }
                     QQC2.Label {
                         objectName: "comingText"
