@@ -322,6 +322,11 @@ impl Library {
             .get(&key, COVER_SUFFIX, |path| self.source.cover(id, size, path))
     }
 
+    /// The local picture if it is on disk already; never downloads, never waits.
+    pub fn cover_on_disk(&self, id: &str, size: u32) -> Option<PathBuf> {
+        self.covers.peek(&cover_key(id, size), COVER_SUFFIX)
+    }
+
     /// Drops the local file of song `id` (it would not play); the next fetch downloads it
     /// again. Blocking while that song is being downloaded.
     pub fn forget(&self, id: &str) {

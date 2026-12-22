@@ -114,7 +114,7 @@ klang am 11.12.2026.
 - Song in Playlist legen (vorhanden)
 - Playlists verwalten
 - Eigene Farbthemen (teilweise vorhanden)
-- Meldung bei neuem Song
+- Meldung bei neuem Song (vorhanden)
 - Fernsteuerung
 - DLNA und Sonos
 - Gemeinsam hören

@@ -149,6 +149,9 @@ Kirigami.ApplicationWindow {
         onTriggered: root.openSettings()
     }
 
+    // The core tells a new song on the desktop only while this window is not in front.
+    onActiveChanged: klang.setWindowActive(active)
+
     Component.onCompleted: {
         pageStack.columnView.columnResizeMode = Kirigami.ColumnView.SingleColumn
         pageStack.interactive = false

@@ -8,6 +8,7 @@
 //! loudness: track
 //! mix: { mode: smart, crossfade-s: 6, audiomuse: ask }
 //! haptik: { url: ws://127.0.0.1:12345 }
+//! notify: true
 //! ```
 //! The Navidrome password and the AudioMuse-AI token live in the system's key store
 //! (`secrets.rs`), never in the file. One typed into the file moves there on load.
@@ -20,7 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::secrets::{self, KeyStore, Secret};
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Settings {
     pub navidrome: Navidrome,
@@ -31,9 +32,28 @@ pub struct Settings {
     pub mix: Mix,
     pub haptik: Haptik,
     pub cache: Cache,
+    /// A desktop notification when a new song begins and the window is not the active one.
+    pub notify: bool,
     /// The secrets as the key store has them, so a save leaves an unchanged one alone.
     #[serde(skip)]
     kept: Kept,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            navidrome: Navidrome::default(),
+            audiomuse: AudioMuse::default(),
+            output: Output::default(),
+            loudness: Loudness::default(),
+            dsp: DspSettings::default(),
+            mix: Mix::default(),
+            haptik: Haptik::default(),
+            cache: Cache::default(),
+            notify: true,
+            kept: Kept::default(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -342,6 +362,19 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("klang-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir.join("settings.yaml")
+    }
+
+    #[test]
+    fn notify_is_on_unless_the_file_says_off() {
+        assert!(Settings::default().notify);
+        let file = file("notify");
+        std::fs::write(&file, "output: { volume: 0.5 }\n").unwrap();
+        let kept = Settings::load(&file, KeyStore::Memory).unwrap();
+        std::fs::write(&file, "notify: false\n").unwrap();
+        let off = Settings::load(&file, KeyStore::Memory).unwrap();
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+        assert!(kept.notify);
+        assert!(!off.notify);
     }
 
     #[test]

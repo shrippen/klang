@@ -66,6 +66,12 @@ impl AudioCache {
         whole.then_some(path)
     }
 
+    /// Like `find`, but never waits: a file still being downloaded is not there yet.
+    pub(crate) fn peek(&self, key: &str, suffix: &str) -> Option<PathBuf> {
+        let path = self.dir.join(format!("{key}.{suffix}"));
+        (path.exists() && !marker_of(&path).exists()).then_some(path)
+    }
+
     /// Deletes what a crash left: files with a marker, and the markers.
     fn sweep(dir: &Path) {
         let Ok(entries) = std::fs::read_dir(dir) else {
