@@ -63,14 +63,8 @@ ModePage {
 
     readonly property string act: window ? window.arg("--act", "") : ""
     readonly property var songs: app && load.phase === "ok" ? JSON.parse(app.catalog) : []
-    readonly property string hearing: settings.dsp ? settings.dsp.hearing : "speakers"
-    readonly property string hearingLine: hearing !== "headphones"
-        ? t("Mit Kopfhörern kommen die Lieder wirklich von links und rechts. Einstellungen, „Hören über“.",
-            "With headphones the songs really come from left and right. Settings, “Listen on”.")
-        : status.binaural === false
-            ? t("Dieses Ausgabegerät kann nicht binaural: Orte kommen über die Lautsprecher. Einstellungen, „Hören über“.",
-                "This output device cannot do binaural: places come through the speakers. Settings, “Listen on”.")
-            : ""
+    withoutPhones: t("Mit Kopfhörern kommen die Lieder wirklich von links und rechts. Einstellungen, „Hören über“.",
+        "With headphones the songs really come from left and right. Settings, “Listen on”.")
 
     // [{song, muted}], whether the wave swings, when it began (ms), its time (s).
     property var swingers: []
@@ -307,8 +301,8 @@ ModePage {
             }
             QQC2.Label {
                 Layout.fillWidth: true
-                visible: page.hearingLine !== ""
-                text: page.hearingLine
+                visible: page.earsHint !== ""
+                text: page.earsHint
                 color: KanteStyle.mutedTextColor
                 wrapMode: Text.WordWrap
             }

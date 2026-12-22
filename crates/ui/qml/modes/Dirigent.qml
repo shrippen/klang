@@ -69,7 +69,6 @@ ModePage {
 
     readonly property string act: window ? window.arg("--act", "") : ""
     readonly property var songs: app && load.phase === "ok" ? JSON.parse(app.catalog) : []
-    readonly property bool headphones: settings.dsp ? settings.dsp.hearing === "headphones" : false
 
     // The seats: [{song, x, y (m), angle (rad), start (s)}], their levels, the chosen seat.
     property var seats: []
@@ -84,27 +83,10 @@ ModePage {
 
     readonly property real conductedBpm: refBpm * tempoRate
 
-    // How loud each song id sounds now, from the engine (after strip and place).
-    readonly property var heard: {
-        var result = {}
-        var voices = status.voices || []
-        for (var i = 0; i < voices.length; i++) {
-            result[voices[i].id] = voices[i].heard
-        }
-        return result
-    }
+    readonly property var heard: loudBySong()
 
-    readonly property string hearingNote: {
-        if (!headphones) {
-            return t("Mit Kopfhörern hörst du die Stücke im Halbkreis vor dir verteilt: Einstellungen, „Hören über“.",
-                     "With headphones you hear the songs spread out in a half circle in front of you: settings, “Listen on”.")
-        }
-        if (status.binaural === false) {
-            return t("Kopfhörer gewählt, aber dieses Ausgabegerät kann nicht binaural (Einstellungen, „Hören über“): Orte kommen über die Lautsprecher.",
-                     "Headphones chosen, but this output device cannot do binaural (settings, “Listen on”): places come through the speakers.")
-        }
-        return ""
-    }
+    withoutPhones: t("Mit Kopfhörern hörst du die Stücke im Halbkreis vor dir verteilt: Einstellungen, „Hören über“.",
+        "With headphones you hear the songs spread out in a half circle in front of you: settings, “Listen on”.")
 
     function clamp(v, low, high) { return Math.max(low, Math.min(high, v)) }
 
@@ -259,13 +241,13 @@ ModePage {
 
         Rectangle {
             Layout.fillWidth: true
-            visible: page.hearingNote !== ""
+            visible: page.earsHint !== ""
             implicitHeight: note.implicitHeight + Kirigami.Units.largeSpacing
             color: KanteStyle.backgroundColor
             QQC2.Label {
                 id: note
                 anchors { fill: parent; leftMargin: Kirigami.Units.largeSpacing; rightMargin: Kirigami.Units.largeSpacing; topMargin: Kirigami.Units.smallSpacing; bottomMargin: Kirigami.Units.smallSpacing }
-                text: page.hearingNote
+                text: page.earsHint
                 wrapMode: Text.WordWrap
                 color: KanteStyle.mutedTextColor
                 font: Kirigami.Theme.smallFont

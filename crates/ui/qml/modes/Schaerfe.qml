@@ -69,7 +69,8 @@ ModePage {
     property var lineup: []
     property bool started: false
     readonly property real zone: Math.max(minAperture, aperture * apertureScale)
-    readonly property bool headphones: settings.dsp ? settings.dsp.hearing === "headphones" : false
+    withoutPhones: t("Mit Kopfhörern hörst du die Tiefe wirklich: Einstellungen, „Hören über“.",
+        "With headphones you really hear the depth: settings, “Listen on”.")
     readonly property var sharpNames: lineup.filter(function (s) { return sharpOf(s) > namedAt })
         .map(function (s) { return s.title })
 
@@ -425,12 +426,8 @@ ModePage {
         QQC2.Label {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
-            visible: !page.headphones || page.status.binaural === false
-            text: !page.headphones
-                ? page.t("Mit Kopfhörern hörst du die Tiefe wirklich: Einstellungen, „Hören über“.",
-                         "With headphones you really hear the depth: settings, “Listen on”.")
-                : page.t("Dieses Ausgabegerät kann nicht binaural: die Tiefe klingt nur leiser und dumpfer.",
-                         "This output cannot do binaural: depth sounds only quieter and duller.")
+            visible: page.earsHint !== ""
+            text: page.earsHint
             color: KanteStyle.mutedTextColor
             font: KanteStyle.smallFont
             wrapMode: Text.WordWrap

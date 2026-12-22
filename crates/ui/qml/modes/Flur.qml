@@ -85,16 +85,9 @@ ModePage {
         Object.keys(best).forEach(function (id) { years[best[id]] = true })
         return years
     }
-    readonly property bool headphones: settings.dsp ? settings.dsp.hearing === "headphones" : false
-    // How loud each song id sounds now, from the engine (after strip and place).
-    readonly property var heard: {
-        var levels = {}
-        var voices = status.voices || []
-        for (var i = 0; i < voices.length; i++) {
-            levels[voices[i].id] = voices[i].heard
-        }
-        return levels
-    }
+    withoutPhones: t("Mit Kopfhörern hörst du auch hinten: Einstellungen, „Hören über“.",
+        "With headphones you also hear behind you: settings, “Listen on”.")
+    readonly property var heard: loudBySong()
 
     function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)) }
 
@@ -465,12 +458,8 @@ ModePage {
         QQC2.Label {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
-            visible: !page.headphones || page.status.binaural === false
-            text: !page.headphones
-                ? page.t("Mit Kopfhörern hörst du auch hinten: Einstellungen, „Hören über“.",
-                         "With headphones you also hear behind you: settings, “Listen on”.")
-                : page.t("Dieses Ausgabegerät kann nicht binaural: die Jahre hinter dir klingen nur gedämpft, nicht von hinten.",
-                         "This output cannot do binaural: the years behind you sound only dull, not from behind.")
+            visible: page.earsHint !== ""
+            text: page.earsHint
             color: KanteStyle.mutedTextColor
             font: KanteStyle.smallFont
             wrapMode: Text.WordWrap

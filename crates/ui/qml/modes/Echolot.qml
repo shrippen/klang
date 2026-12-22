@@ -114,15 +114,9 @@ ModePage {
     readonly property real yearM: timeSpanM / Math.max(1, span)
     readonly property int answered: songs.filter(function (s) { return shownOf(s) > 0 }).length
     readonly property var picked: songById(pickId)
-    readonly property bool headphones: settings.dsp ? settings.dsp.hearing === "headphones" : false
-    readonly property var heard: {
-        var levels = {}
-        var voices = status.voices || []
-        for (var i = 0; i < voices.length; i++) {
-            levels[voices[i].id] = voices[i].heard
-        }
-        return levels
-    }
+    withoutPhones: t("Mit Kopfhörern hörst du auch oben, unten und hinten: Einstellungen, „Hören über“.",
+        "With headphones you also hear above, below and behind: settings, “Listen on”.")
+    readonly property var heard: loudBySong()
 
     readonly property var legendModel: [
         { color: KanteStyle.focusColor, text: page.t("Lied; blasser = anderes Jahr", "Song; paler = another year") },
@@ -718,12 +712,8 @@ ModePage {
         QQC2.Label {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
-            visible: !page.headphones || page.status.binaural === false
-            text: !page.headphones
-                ? page.t("Mit Kopfhörern hörst du auch oben, unten und hinten: Einstellungen, „Hören über“.",
-                         "With headphones you also hear above, below and behind: settings, “Listen on”.")
-                : page.t("Dieses Ausgabegerät kann nicht binaural: oben, unten und hinten klingen nur nach links und rechts.",
-                         "This output cannot do binaural: above, below and behind sound only left and right.")
+            visible: page.earsHint !== ""
+            text: page.earsHint
             color: KanteStyle.mutedTextColor
             font: KanteStyle.smallFont
             wrapMode: Text.WordWrap

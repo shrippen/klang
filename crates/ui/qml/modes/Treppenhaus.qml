@@ -64,15 +64,7 @@ ModePage {
     property bool started: false
     // Loads run one after the other: the shelf, then the sounds of its songs for the energy.
 
-    // How loud each song id sounds now, from the engine (after strip and place).
-    readonly property var heard: {
-        var levels = {}
-        var voices = status.voices || []
-        for (var i = 0; i < voices.length; i++) {
-            levels[voices[i].id] = voices[i].heard
-        }
-        return levels
-    }
+    readonly property var heard: loudBySong()
 
     readonly property var opened: {
         for (var i = 0; i < flats.length; i++) {
@@ -82,14 +74,8 @@ ModePage {
         }
         return null
     }
-    readonly property string hearing: settings.dsp ? settings.dsp.hearing : "speakers"
-    readonly property string hearingLine: hearing !== "headphones"
-        ? t("Mit Kopfhörern hörst du auch oben und unten. Einstellungen, „Hören über“.",
-            "With headphones you also hear above and below. Settings, “Listen on”.")
-        : status.binaural === false
-            ? t("Dieses Ausgabegerät kann nicht binaural: oben und unten klingen wie nebenan. Einstellungen, „Hören über“.",
-                "This output device cannot do binaural: above and below sound like next door. Settings, “Listen on”.")
-            : ""
+    withoutPhones: t("Mit Kopfhörern hörst du auch oben und unten. Einstellungen, „Hören über“.",
+        "With headphones you also hear above and below. Settings, “Listen on”.")
 
     function mix(a, b, share) {
         return Qt.rgba(a.r + (b.r - a.r) * share, a.g + (b.g - a.g) * share, a.b + (b.b - a.b) * share, 1)
@@ -382,8 +368,8 @@ ModePage {
             }
             QQC2.Label {
                 Layout.fillWidth: true
-                visible: page.hearingLine !== ""
-                text: page.hearingLine
+                visible: page.earsHint !== ""
+                text: page.earsHint
                 color: KanteStyle.mutedTextColor
                 wrapMode: Text.WordWrap
             }
