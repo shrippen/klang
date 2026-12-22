@@ -67,17 +67,6 @@ impl Core {
         }
     }
 
-    /// `song` could not be fetched or played. Only the queue's current entry is marked: the
-    /// song before may fail while the one asked for is still on its way.
-    pub(super) fn spoil(&mut self, song: &Song) {
-        let Some(key) = self.queue.playing() else {
-            return;
-        };
-        if self.queue.song(key).is_some_and(|at| at.id == song.id) {
-            self.queue_mut().mark(key, true);
-        }
-    }
-
     /// What follows could not be fetched: reported. An entry of the queue is passed over
     /// for the one after it; the chooser is asked anew only while nothing plays. Both a
     /// few times, then once more when the lead ends.

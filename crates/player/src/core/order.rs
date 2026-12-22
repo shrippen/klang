@@ -302,4 +302,15 @@ impl Core {
         self.queue_mut().edit(edit);
         self.recheck();
     }
+
+    /// `song` could not be fetched or played. Only the queue's current entry is marked: the
+    /// song before may fail while the one asked for is still on its way.
+    pub(super) fn spoil(&mut self, song: &Song) {
+        let Some(key) = self.queue.playing() else {
+            return;
+        };
+        if self.queue.song(key).is_some_and(|at| at.id == song.id) {
+            self.queue_mut().mark(key, true);
+        }
+    }
 }
