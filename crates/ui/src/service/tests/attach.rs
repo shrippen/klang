@@ -1,0 +1,434 @@
+//! One window after another on a service that plays on.
+
+use std::net::Shutdown;
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+#[cfg(feature = "demo")]
+use klang_wire::{Command, Found, Live, Load, Play, Property, Shelves, What};
+use klang_wire::{Lines, Query, Reply, ToService, ToWindow, Update, send};
+
+#[cfg(feature = "demo")]
+use super::window_gone;
+use super::{served, temp_dir};
+use crate::core::{Core, Scratch};
+use crate::service::{Service, serve};
+
+/// Generous: a loaded machine.
+const TIMEOUT: Duration = Duration::from_secs(60);
+
+/// A window's end.
+struct Window {
+    to: UnixStream,
+    from: Lines<UnixStream>,
+    last: u32,
+}
+
+impl Window {
+    fn open(service: &Service) -> Window {
+        let (to, theirs) = UnixStream::pair().unwrap();
+        service.attach(theirs).unwrap();
+        Window::over(to)
+    }
+
+    fn over(to: UnixStream) -> Window {
+        to.set_read_timeout(Some(TIMEOUT)).unwrap();
+        let from = Lines::new(to.try_clone().unwrap());
+        Window { to, from, last: 0 }
+    }
+
+    fn read(&mut self) -> ToWindow {
+        self.from.read().unwrap().expect("the stream ended")
+    }
+
+    /// The reply to `query`, and the updates that came before it.
+    fn ask(&mut self, query: Query) -> (Vec<Update>, Reply) {
+        self.last += 1;
+        let id = self.last;
+        send(&mut self.to, &ToService::Ask { id, query }).unwrap();
+        let mut before = Vec::new();
+        loop {
+            match self.read() {
+                ToWindow::Update(update) => before.push(update),
+                ToWindow::Reply { id: got, reply } if got == id => return (before, reply),
+                ToWindow::Reply { .. } => {}
+            }
+        }
+    }
+
+    /// The updates up to now: all that was sent has been carried out.
+    fn settled(&mut self) -> Vec<Update> {
+        self.ask(Query::Settings).0
+    }
+
+    fn leave(self) {
+        self.to.shutdown(Shutdown::Both).unwrap();
+    }
+}
+
+fn demo(dir: &std::path::Path) -> Service {
+    let dir: PathBuf = dir.to_path_buf();
+    serve(move || {
+        #[cfg(feature = "demo")]
+        let library = Scratch::Demo;
+        #[cfg(not(feature = "demo"))]
+        let library = Scratch::Servers;
+        Core::scratch(&dir, library)
+    })
+    .unwrap()
+}
+
+fn troubles(updates: &[Update]) -> Vec<&str> {
+    updates
+        .iter()
+        .filter_map(|update| match update {
+            Update::Trouble(why) if !why.is_empty() => Some(why.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[cfg(feature = "demo")]
+const STATUS: Property = Property::Player(Live::Status);
+
+/// What `update` sets `property` to.
+#[cfg(feature = "demo")]
+fn value(update: &Update, property: Property) -> Option<serde_json::Value> {
+    match update {
+        Update::Set { property: p, value } if *p == property => {
+            serde_json::from_str(value.text()).ok()
+        }
+        _ => None,
+    }
+}
+
+#[cfg(feature = "demo")]
+impl Window {
+    fn send(&mut self, command: Command) {
+        send(&mut self.to, &ToService::Do(command)).unwrap();
+    }
+
+    /// The first status that is `wanted`.
+    fn status(&mut self, wanted: impl Fn(&serde_json::Value) -> bool) -> serde_json::Value {
+        let start = Instant::now();
+        while start.elapsed() < TIMEOUT {
+            let ToWindow::Update(update) = self.read() else {
+                continue;
+            };
+            if let Some(status) = value(&update, STATUS).filter(&wanted) {
+                return status;
+            }
+        }
+        panic!("no such status");
+    }
+
+    /// Starts, and puts on the first of two songs; both ids.
+    fn put_on(&mut self) -> (String, String) {
+        self.send(Command::Start);
+        self.ask(Query::Load(Load::Catalog { count: 3 }));
+        let catalog = loop {
+            let ToWindow::Update(update) = self.read() else {
+                continue;
+            };
+            if let Some(songs) = value(&update, Property::Library(Found::Catalog)) {
+                break songs;
+            }
+        };
+        let id = |at: usize| catalog[at]["id"].as_str().unwrap().to_string();
+        self.send(Command::Play(Play::List {
+            ids: vec![id(0)],
+            fade: 0.0,
+            after: klang_wire::After::Stop,
+        }));
+        self.status(|status| status["song"]["id"] == id(0).as_str());
+        (id(0), id(1))
+    }
+}
+
+/// How far into the song, in seconds, before the window leaves.
+#[cfg(feature = "demo")]
+const HEARD_S: f64 = 0.5;
+
+/// The second window is told how things are, without asking the servers, and the same
+/// player plays on.
+#[cfg(feature = "demo")]
+#[test]
+fn a_second_window_gets_the_state_and_the_music_goes_on() {
+    let dir = temp_dir("second");
+    let service = demo(&dir);
+    let mut first = Window::open(&service);
+    let (a, _) = first.put_on();
+    let heard = first.status(|status| status["position"].as_f64() > Some(HEARD_S));
+    first.leave();
+
+    let mut second = Window::open(&service);
+    let told = second.settled();
+    let of = |property| told.iter().find_map(|update| value(update, property));
+    let queue = of(Property::Player(Live::Queue)).expect("no queue");
+    assert_eq!(queue["entries"][0]["song"]["id"], a.as_str());
+    assert_eq!(of(STATUS).expect("no status")["song"]["id"], a.as_str());
+    assert!(of(Property::Player(Live::Connection)).is_some());
+    let ready = |update: &Update| matches!(update, Update::Ready { ready: true, .. });
+    assert!(told.iter().any(ready), "{told:?}");
+
+    second.send(Command::Start);
+    let after = second.settled();
+    let anew = |update: &Update| {
+        matches!(update, Update::Ready { .. })
+            || value(update, Property::Player(Live::Connection)).is_some()
+    };
+    assert!(!after.iter().any(anew), "{after:?}");
+    let before = heard["position"].as_f64().unwrap();
+    second.status(|status| {
+        status["song"]["id"] == a.as_str() && status["position"].as_f64() > Some(before + HEARD_S)
+    });
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[cfg(feature = "demo")]
+#[test]
+fn a_start_does_not_connect_again_and_a_reconnect_does() {
+    let dir = temp_dir("again");
+    let service = demo(&dir);
+    let mut first = Window::open(&service);
+    first.send(Command::Start);
+    first.settled();
+    first.leave();
+
+    let mut second = Window::open(&service);
+    second.settled();
+    let connection = |updates: &[Update]| {
+        let property = Property::Player(Live::Connection);
+        updates.iter().any(|u| value(u, property).is_some())
+    };
+    second.send(Command::Start);
+    assert!(!connection(&second.settled()), "a start connected again");
+    second.send(Command::Reconnect);
+    assert!(connection(&second.settled()), "a reconnect did not connect");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[cfg(feature = "demo")]
+fn scene(part: &str) -> Command {
+    Command::Play(Play::Scene {
+        parts: vec![serde_json::json!({ "id": part })],
+        fade: 0.0,
+    })
+}
+
+/// The mode's scene ends with its window: the queue's song comes back.
+#[cfg(feature = "demo")]
+#[test]
+fn the_end_of_the_stream_ends_a_scene() {
+    let dir = temp_dir("scene");
+    let service = demo(&dir);
+    let mut first = Window::open(&service);
+    let (a, b) = first.put_on();
+    first.send(scene(&b));
+    first.status(|status| status["song"]["id"] == b.as_str());
+    first.leave();
+
+    let mut second = Window::open(&service);
+    second.status(|status| status["song"]["id"] == a.as_str());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Long enough for a scene asked for to sound.
+#[cfg(feature = "demo")]
+const SCENE_SOUNDS: Duration = Duration::from_secs(4);
+
+/// The window goes before the player has even said that the scene is on.
+#[cfg(feature = "demo")]
+#[test]
+fn a_scene_asked_for_at_the_very_end_ends_too() {
+    let dir = temp_dir("last-scene");
+    let service = demo(&dir);
+    let mut first = Window::open(&service);
+    let (a, b) = first.put_on();
+    first.send(scene(&b));
+    first.leave();
+
+    let mut second = Window::open(&service);
+    std::thread::sleep(SCENE_SOUNDS);
+    let told = second.settled();
+    let status = told.iter().rev().find_map(|u| value(u, STATUS));
+    assert_eq!(status.expect("no status")["song"]["id"], a.as_str());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Loads under way when their window leaves run for nobody: no report, no property, not even
+/// "replaced". The radio among them starts all the same.
+#[cfg(feature = "demo")]
+#[test]
+fn what_a_gone_window_loaded_is_not_told_to_the_next() {
+    let dir = temp_dir("loads");
+    let service = demo(&dir);
+    let mut first = Window::open(&service);
+    first.send(Command::Start);
+    first.ask(Query::Load(Load::History));
+    first.ask(Query::Load(Load::Genres));
+    first.ask(Query::Load(Load::Radio {
+        what: What::Album,
+        id: "harbour-lights".into(),
+    }));
+    first.leave();
+
+    let mut second = Window::open(&service);
+    let mut told = second.ask(Query::Load(Load::Genres)).0;
+    let own = second.last;
+    let (mut radio, mut reported) = (false, false);
+    while !(radio && reported) {
+        let ToWindow::Update(update) = second.read() else {
+            continue;
+        };
+        radio |= value(&update, STATUS).is_some_and(|status| !status["song"].is_null());
+        reported |=
+            matches!(&update, Update::Loaded { kind, .. } if *kind == klang_wire::Kind::Genres);
+        told.push(update);
+    }
+    let (rest, _) = second.ask(Query::Load(Load::Albums(Shelves::Picks)));
+    told.extend(rest);
+
+    let reports: Vec<_> = told
+        .iter()
+        .filter_map(|update| match update {
+            Update::Loaded { kind, .. } => Some(*kind),
+            _ => None,
+        })
+        .collect();
+    let history = Property::Library(Found::History);
+    let brought = told.iter().any(|u| value(u, history).is_some());
+    let _ = std::fs::remove_dir_all(dir);
+    assert_eq!(reports, [klang_wire::Kind::Genres], "asked: {own}");
+    assert!(!brought, "history of a gone window");
+}
+
+/// Long enough for the service to have looked at its core without a window.
+const UNWATCHED: Duration = Duration::from_millis(500);
+
+/// A trouble nobody saw is told to the next window, and only to that one.
+#[test]
+fn a_trouble_said_without_a_window_reaches_the_next_once() {
+    let dir = temp_dir("trouble");
+    std::fs::write(dir.join("settings.yaml"), "output: [").unwrap();
+    let files = dir.clone();
+    let service = serve(move || Core::scratch(&files, Scratch::Servers)).unwrap();
+    std::thread::sleep(UNWATCHED);
+
+    let mut first = Window::open(&service);
+    let told = first.settled();
+    first.leave();
+    let mut second = Window::open(&service);
+    let again = second.settled();
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_eq!(troubles(&told).len(), 1, "{told:?}");
+    assert!(troubles(&again).is_empty(), "{again:?}");
+}
+
+/// Once closed, the service stays for the window it has, then ends and keeps the queue.
+#[cfg(feature = "demo")]
+#[test]
+fn closing_the_handle_ends_the_service_after_its_last_window() {
+    let dir = temp_dir("closed");
+    let service = demo(&dir);
+    let mut window = Window::open(&service);
+    let thread = service.close();
+    let (a, _) = window.put_on();
+    window.leave();
+    window_gone(thread);
+    let kept = std::fs::read_to_string(dir.join("queue.yaml"));
+    let _ = std::fs::remove_dir_all(dir);
+    assert!(kept.is_ok_and(|kept| kept.contains(&a)));
+}
+
+/// Quitting during a scene keeps the second the queue's song waits at.
+#[cfg(feature = "demo")]
+#[test]
+fn a_quit_during_a_scene_keeps_the_queues_second() {
+    const KEPT_S: f64 = 2.0;
+    let dir = temp_dir("quit-scene");
+    let service = demo(&dir);
+    let mut window = Window::open(&service);
+    let thread = service.close();
+    let (_, b) = window.put_on();
+    window.status(|status| status["position"].as_f64() > Some(KEPT_S));
+    window.send(scene(&b));
+    window.status(|status| status["song"]["id"] == b.as_str());
+    window.leave();
+    window_gone(thread);
+
+    let kept = std::fs::read_to_string(dir.join("queue.yaml")).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+    let second = kept
+        .lines()
+        .find_map(|line| line.strip_prefix("position-s: "));
+    let second: f64 = second.expect("no second").parse().unwrap();
+    assert!(second >= KEPT_S, "kept at {second}");
+}
+
+/// A window that never reads holds up the next only until it ends its own stream.
+#[test]
+fn a_hung_window_does_not_hold_up_its_successor() {
+    const ASKS: u32 = 2000;
+    let dir = temp_dir("hung");
+    let (mut hung, thread) = served(&dir);
+    for id in 1..=ASKS {
+        let query = Query::Settings;
+        send(&mut hung, &ToService::Ask { id, query }).unwrap();
+    }
+    hung.shutdown(Shutdown::Write).unwrap();
+    super::window_gone(thread);
+
+    let service = demo(&dir);
+    let mut first = Window::open(&service);
+    for _ in 0..ASKS {
+        send(
+            &mut first.to,
+            &ToService::Ask {
+                id: 0,
+                query: Query::Settings,
+            },
+        )
+        .unwrap();
+    }
+    let mut second = Window::open(&service);
+    first.to.shutdown(Shutdown::Write).unwrap();
+    second.settled();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A second window waits its turn.
+#[test]
+fn a_second_stream_waits_for_the_first_to_end() {
+    const SOON: Duration = Duration::from_millis(300);
+    let dir = temp_dir("turns");
+    let service = demo(&dir);
+    let mut first = Window::open(&service);
+    first.settled();
+    let mut second = Window::open(&service);
+    let query = Query::Settings;
+    send(&mut second.to, &ToService::Ask { id: 1, query }).unwrap();
+    second.to.set_read_timeout(Some(SOON)).unwrap();
+    assert!(
+        second.from.read::<ToWindow>().is_err(),
+        "served beside the first"
+    );
+
+    first.leave();
+    second.to.set_read_timeout(Some(TIMEOUT)).unwrap();
+    while !matches!(second.read(), ToWindow::Reply { .. }) {}
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_core_that_panics_ends_the_stream() {
+    let service = serve(|| panic!("no core, on purpose")).unwrap();
+    let mut window = Window::open(&service);
+    assert_eq!(window.from.read::<ToWindow>(), Ok(None));
+    let start = Instant::now();
+    let mut late = Window::open(&service);
+    assert_eq!(late.from.read::<ToWindow>(), Ok(None));
+    assert!(start.elapsed() < TIMEOUT);
+}

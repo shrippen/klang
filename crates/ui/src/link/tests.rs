@@ -247,8 +247,9 @@ fn closing_the_link_ends_the_service_and_keeps_the_queue() {
     std::fs::create_dir_all(&dir).unwrap();
     let (window, theirs) = UnixStream::pair().unwrap();
     let theirs_dir = dir.clone();
-    let service = serve(theirs, move || Core::scratch(&theirs_dir, Scratch::Demo)).unwrap();
-    let mut link = Link::over(window, service).unwrap();
+    let service = serve(move || Core::scratch(&theirs_dir, Scratch::Demo)).unwrap();
+    service.attach(theirs).unwrap();
+    let mut link = Link::over(window, service.close()).unwrap();
 
     link.send(Command::Start);
     let loaded = link.ask(Query::Load(Load::Catalog { count: 3 }));
@@ -303,8 +304,9 @@ fn a_setting_is_there_when_the_call_returns() {
     std::fs::create_dir_all(&dir).unwrap();
     let (window, theirs) = UnixStream::pair().unwrap();
     let files = dir.clone();
-    let service = serve(theirs, move || Core::scratch(&files, Scratch::Servers)).unwrap();
-    let mut link = Link::over(window, service).unwrap();
+    let service = serve(move || Core::scratch(&files, Scratch::Servers)).unwrap();
+    service.attach(theirs).unwrap();
+    let mut link = Link::over(window, service.close()).unwrap();
 
     let set = |link: &mut Link, to: &str| match link.set_setting("output.volume".into(), to.into())
     {

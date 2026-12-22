@@ -24,7 +24,7 @@ const SILENT: &str = "klang's player does not answer";
 
 /// A cover the service was asked for.
 enum Picture {
-    /// Not there yet, or failed: not asked again before the next `start`.
+    /// Not there yet, or failed: not asked again before the next `start` or `reconnect`.
     Asked,
     Loaded(String),
 }
@@ -80,7 +80,7 @@ impl Link {
     }
 
     pub(crate) fn send(&mut self, command: Command) {
-        if command == Command::Start {
+        if matches!(command, Command::Start | Command::Reconnect) {
             self.forget_failed();
             // The person asks anew: the reason may have been put away.
             if self.to.is_none() {

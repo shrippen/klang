@@ -9,6 +9,8 @@ use klang_wire::{Load, Shelves};
 use super::serve;
 use crate::core::{Core, Scratch};
 
+mod attach;
+
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 fn temp_dir(name: &str) -> PathBuf {
@@ -21,8 +23,9 @@ fn temp_dir(name: &str) -> PathBuf {
 fn served(dir: &Path) -> (UnixStream, std::thread::JoinHandle<()>) {
     let (window, theirs) = UnixStream::pair().unwrap();
     let dir = dir.to_path_buf();
-    let service = serve(theirs, move || Core::scratch(&dir, Scratch::Servers)).unwrap();
-    (window, service)
+    let service = serve(move || Core::scratch(&dir, Scratch::Servers)).unwrap();
+    service.attach(theirs).unwrap();
+    (window, service.close())
 }
 
 /// A window that reads nothing: replies pile up far beyond the socket's buffer, the loop
@@ -142,7 +145,9 @@ fn the_ids_put_aside_come_right_after_what_they_belong_to() {
     let dir = temp_dir("order");
     let (mut window, theirs) = UnixStream::pair().unwrap();
     let scratch = dir.clone();
-    let service = serve(theirs, move || Core::scratch(&scratch, Scratch::Demo)).unwrap();
+    let service = serve(move || Core::scratch(&scratch, Scratch::Demo)).unwrap();
+    service.attach(theirs).unwrap();
+    let service = service.close();
     window.set_read_timeout(Some(TIMEOUT)).unwrap();
     let mut lines = Lines::new(window.try_clone().unwrap());
     send(&mut window, &ToService::Do(Command::Start)).unwrap();

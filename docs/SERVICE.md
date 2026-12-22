@@ -26,17 +26,21 @@ commands, receives updates, and keeps no player state of its own.
   emitted from inside a call.
 - The service never waits for the window. Of levels and status only the newest is kept;
   replies, `loaded` and covers are never dropped. Beats travel as a running total.
-- State is replayed to a window that attaches: of each kind of state the last message. What a
-  load brought is not.
+- State is replayed to a window that attaches, before anything else: of each kind of state the
+  last message (`ledger.rs`: the player's properties, the ids put aside, ready, the haptic
+  answer), and the last trouble if no window was there for it. What a load brought is not.
+- One window at a time; the next waits for the end of the stream before it.
+- A window that leaves takes with it its mode's scene (back to the queue), and its loads: those
+  that wait for a server are forgotten, those under way do their work and nobody hears of them,
+  except of a change to a playlist that failed.
+- `start` connects only if that has not happened and no song is heard; `reconnect` always does.
 
 ## Steps
 
 Each leaves a working player.
 
-1. **The wire inside one process.** The core on its own thread behind a socket pair.
-   Stop and rethink if frame rate or worst frame of the modes gets clearly worse.
-2. **Attaching is not connecting.** A new window gets the state, the music goes on; the end of
-   the stream ends a scene.
+1. **The wire inside one process.** Done: the core on its own thread behind a socket pair.
+2. **Attaching is not connecting.** Done: the service outlives a window (the app still has one).
 3. **Two processes.** `crates/daemon`, one instance (file lock), SIGTERM, a crash on either
    side, a second window raises the first. `headless.sh` gets its own socket and data folder,
    or a test run steers the person's music. Closing the window still ends the service.

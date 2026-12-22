@@ -126,6 +126,18 @@ mod tests {
         herald.due(status, Switch::On).is_some()
     }
 
+    /// A window that left is not in front: its song's successor is told on the desktop.
+    #[test]
+    fn a_window_that_left_is_behind() {
+        let dir = std::env::temp_dir().join(format!("klang-herald-left-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut core = Core::scratch(&dir, crate::core::Scratch::Servers);
+        core.set_window(Window::Active);
+        core.window_left();
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(core.herald.window, Window::Inactive);
+    }
+
     #[test]
     fn a_new_song_in_a_window_behind_is_told() {
         let mut herald = Herald::default();

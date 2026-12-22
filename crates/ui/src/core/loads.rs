@@ -66,6 +66,8 @@ impl Core {
 #[derive(Default)]
 pub(super) struct Book {
     last: i32,
+    /// Loads asked up to here belong to a window that is gone.
+    disowned: i32,
     /// The last load asked for, per kind.
     newest: HashMap<Kind, i32>,
     waiting: Vec<(Ticket, Waiting)>,
@@ -78,6 +80,17 @@ impl Book {
     /// The number of the load asked for last.
     pub(super) fn last(&self) -> i32 {
         self.last
+    }
+
+    /// The window is gone, and with it everybody who waits for a load asked so far. Those not
+    /// begun are forgotten: a radio must not start hours later, once a server answers.
+    pub(super) fn disown(&mut self) {
+        self.disowned = self.last;
+        self.waiting.clear();
+    }
+
+    pub(super) fn disowned(&self, ticket: Ticket) -> bool {
+        ticket.id <= self.disowned
     }
 
     /// A number in the loads' order for an ask that makes no report.

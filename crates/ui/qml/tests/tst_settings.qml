@@ -1,7 +1,7 @@
 import QtQuick
 import QtTest
 
-// The settings page: the transfer row sets `transcode`.
+// The settings page: the transfer row sets `transcode`, the connect button connects anew.
 Item {
     id: root
     width: 900
@@ -33,6 +33,28 @@ Item {
                 }
             }
             return null
+        }
+
+        function connectButton(item) {
+            if (item.busy !== undefined && (item.text === "Connect" || item.text === "Verbinden")) {
+                return item
+            }
+            var kids = item.children || []
+            for (var i = 0; i < kids.length; i++) {
+                var found = connectButton(kids[i])
+                if (found) {
+                    return found
+                }
+            }
+            return null
+        }
+
+        function test_connect_connects_anew() {
+            var t = make({})
+            var button = connectButton(t.page)
+            verify(button)
+            button.clicked()
+            compare(t.app.count("reconnect"), 1)
         }
 
         function test_a_missing_transcode_shows_original() {

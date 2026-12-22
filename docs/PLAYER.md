@@ -6,9 +6,14 @@ For agents building a mode or changing playback. Where things live and who may c
 A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
 `crates/ui/src/app.rs`). `KlangApp` talks only over the wire (`crates/wire`) to the core, which
 talks to `klang_player::Player`. Nothing else. What a call without a return value changes (also
-`start()`, `connectHaptik`: `ready`, `connection`, `trouble`) is in the properties after a next
+`start()`, `reconnect()`, `connectHaptik`: `ready`, `connection`, `trouble`) is in the properties after a next
 `poll()`, not when the call returns. Only `setSetting` has `settings` ready at once, except for
 the password and the token, which may wait for the key store.
+
+`start()` (each window as it opens) asks the servers and opens the player, unless that is done
+or under way, or a song is heard. `reconnect()` (the settings page's button) always does, and
+what plays stops. When a window goes, its mode's scene blends back to the queue and the queue
+plays on (`docs/SERVICE.md`).
 
 ## Play
 
@@ -71,7 +76,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 | `beats` | +1 on every beat heard. |
 | `spectrum` (JSON) | 32 values 0..1, 30 Hz–16 kHz. |
 | `begun` (JSON) | Up to five queues put on with `playFrom` (or taken up) and left before their end for another queue, or whose rest a mode replaced (`queueList`), newest first: `[{id, kind, count, named, song, position}]`. `kind`: `album` (`named`: a song of it), `radio` (`named`: the song it began after), `songs` (`count`). `song` is the one it waits at, `position` its second. Not there: what the person left within 30 s of its first song, what was played to its end, and an older place of the same songs. |
-| `trouble` | Last problem in words for the person, also a Navidrome that does not answer or is not set up (every mode shows it). Cleared by `start()`, by a `setSetting` that worked and when the person closes the message, not when music plays again. |
+| `trouble` | Last problem in words for the person, also a Navidrome that does not answer or is not set up (every mode shows it). Cleared by `start()`, `reconnect()`, by a `setSetting` that worked and when the person closes the message, not when music plays again. |
 | `ready`, `muse`, `connection` | Player open and Navidrome answered; AudioMuse there (only when `ready`); per-server state. |
 
 ## Hearts and stars
@@ -96,9 +101,9 @@ marks made in another program show too. In QML `HeartButton` and `StarPicker` (`
 | Call on `app` | Result |
 |---|---|
 | `cover(id, size)` | The `file://` URL of the picture if it was loaded since klang opened, else `""` and a background load; a file kept from an earlier session also comes with `coverReady`, only soon. `id` is a song's or album's `cover` (JSON views: `cover`, the id or null; null means no picture). `size` is the width in pixels (the picture is square at most; ask the same sizes everywhere, each size is a file of its own); below 1, e.g. a width before the layout, nothing loads. |
-| `coverReady(id, size, url)` | Fires once per load that `cover` started, after the picture is on disk; `url` is `""` when it failed. A failed cover is only logged, never `trouble`, and `cover` does not start it again (no loop) until the next `start()`. Asked while its load runs, `cover` starts nothing; the one signal serves all askers: match `id` and `size`. |
+| `coverReady(id, size, url)` | Fires once per load that `cover` started, after the picture is on disk; `url` is `""` when it failed. A failed cover is only logged, never `trouble`, and `cover` does not start it again (no loop) until the next `reconnect()` or window. Asked while its load runs, `cover` starts nothing; the one signal serves all askers: match `id` and `size`. |
 
-A new `start()` asks the new server for what was still loading; the old one's answers are
+A new connect asks the new server for what was still loading; the old one's answers are
 dropped.
 
 Asked before `ready`, a cover waits and loads once Navidrome answered; if none will (no

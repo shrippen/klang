@@ -35,6 +35,7 @@ fn commands() -> Vec<Command> {
     let id = text;
     [
         Command::Start,
+        Command::Reconnect,
         Command::ConnectHaptik,
         Command::SetSetting {
             key: id(),
