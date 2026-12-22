@@ -170,5 +170,8 @@ fn main() {
     .qrc("qml/kante.qrc")
     .qrc(shaders)
     .file("src/app.rs")
+    // What QML may load (`src/offline.rs`).
+    .qt_module("Network")
+    .cpp_file("src/offline.cpp")
     .build();
 }

@@ -10,6 +10,7 @@ mod core;
 mod link;
 mod mpris;
 mod notify;
+mod offline;
 mod outbox;
 mod service;
 mod views;
@@ -31,7 +32,8 @@ fn main() {
         app.as_mut().set_application_name(&QString::from("klang"));
     }
     let mut engine = QQmlApplicationEngine::new();
-    if let Some(engine) = engine.as_mut() {
+    if let Some(mut engine) = engine.as_mut() {
+        offline::keep(engine.as_mut());
         engine.load(&QUrl::from("qrc:/qt/qml/org/shrippen/klang/qml/Main.qml"));
     }
     let code = app.as_mut().map_or(0, |app| app.exec());
