@@ -1,5 +1,6 @@
 //! The service's end of the wire: the core on a thread of its own, requests in, updates out.
-//! It knows the core and the wire, nothing of Qt. It becomes `klangd` (docs/SERVICE.md).
+//! It knows the core and the wire, nothing of Qt. `klangd` puts a socket in front of it
+//! (`listen.rs`).
 //!
 //! ```text
 //!   attach(stream) ─▶ windows, one after another
@@ -53,21 +54,64 @@ struct Attached {
 impl Service {
     /// Serves the window at the other end of `stream`, after those attached before it.
     pub fn attach(&self, stream: UnixStream) -> io::Result<()> {
+        self.seat(stream, |_| {}).map(drop)
+    }
+
+    /// As `attach`; `tell` hears at once what concerns the window's place, also while the
+    /// core is busy.
+    pub(crate) fn seat(
+        &self,
+        stream: UnixStream,
+        tell: impl Fn(Seated) + Send + 'static,
+    ) -> io::Result<Seat> {
         // First: also an error below shuts the stream.
         let hangup = Hangup(stream);
+        let ours = hangup.0.try_clone()?;
+        let outgoing = Writer::start(hangup.0.try_clone()?)?;
+        let outbox = outgoing.0.clone();
         let window = Attached {
-            requests: read(hangup.0.try_clone()?)?,
-            outgoing: Writer::start(hangup.0.try_clone()?)?,
+            requests: read(hangup.0.try_clone()?, tell)?,
+            outgoing,
             _hangup: hangup,
         };
         // Fails only if the service is gone: the drop ends the window's stream.
         let _ = self.windows.send(window);
-        Ok(())
+        Ok(Seat {
+            stream: ours,
+            outbox,
+        })
     }
 
     /// No more windows: the thread ends with the last one, the core is dropped before it.
     pub fn close(self) -> JoinHandle<()> {
         self.thread
+    }
+}
+
+/// What a window that has a seat does with it.
+pub(crate) enum Seated {
+    /// It is open and has come to the front, as asked.
+    Raised,
+    /// Its stream has ended.
+    Left,
+}
+
+/// What may be done to an attached window from outside the service's loop.
+pub(crate) struct Seat {
+    stream: UnixStream,
+    outbox: Arc<Shared>,
+}
+
+impl Seat {
+    /// Asks the window to come to the front: an event, the ledger never hears of it.
+    pub(crate) fn raise(&self) {
+        self.outbox.raise();
+    }
+
+    /// Ends the window's stream: the service lets the window go.
+    pub(crate) fn hang_up(&self) {
+        // Fails only if it is shut already.
+        let _ = self.stream.shutdown(Shutdown::Both);
     }
 }
 
@@ -116,6 +160,7 @@ fn tell(ledger: &mut Ledger, window: &Attached, update: wire::Update) {
 
 /// Serves one window until its stream ends: first how things are, then what it asks.
 fn attend(core: &mut Core, ledger: &mut Ledger, window: &Attached) {
+    window.outgoing.welcome();
     unwatched(core, ledger);
     core.window_came();
     for update in ledger.replay() {
@@ -133,7 +178,8 @@ fn attend(core: &mut Core, ledger: &mut Ledger, window: &Attached) {
                 let reply = answer(core, query);
                 window.outgoing.push(ToWindow::Reply { id, reply });
             }
-            Err(RecvTimeoutError::Timeout) => {}
+            // Heard already, by whoever seated the window.
+            Ok(ToService::Raised) | Err(RecvTimeoutError::Timeout) => {}
             // All that was sent is carried out: the window is gone.
             Err(RecvTimeoutError::Disconnected) => break,
         }
@@ -145,24 +191,35 @@ fn attend(core: &mut Core, ledger: &mut Ledger, window: &Attached) {
 }
 
 /// The requests as they arrive; disconnected at the end of the stream or a broken line.
-fn read(stream: UnixStream) -> io::Result<Receiver<ToService>> {
+fn read(
+    stream: UnixStream,
+    tell: impl Fn(Seated) + Send + 'static,
+) -> io::Result<Receiver<ToService>> {
     let (requests, arrived) = channel();
     std::thread::Builder::new()
         .name("service-read".into())
         .spawn(move || {
-            let mut lines = Lines::new(stream);
-            loop {
-                let request = match lines.read() {
-                    Ok(Some(request)) => request,
-                    Ok(None) => return,
-                    Err(why) => return log::warn!("the window's stream: {why}"),
-                };
-                if requests.send(request).is_err() {
-                    return;
-                }
-            }
+            forward(stream, requests, &tell);
+            tell(Seated::Left);
         })?;
     Ok(arrived)
+}
+
+fn forward(stream: UnixStream, requests: Sender<ToService>, tell: &impl Fn(Seated)) {
+    let mut lines = Lines::new(stream);
+    loop {
+        let request = match lines.read() {
+            Ok(Some(request)) => request,
+            Ok(None) => return,
+            Err(why) => return log::warn!("the window's stream: {why}"),
+        };
+        if request == ToService::Raised {
+            tell(Seated::Raised);
+        }
+        if requests.send(request).is_err() {
+            return;
+        }
+    }
 }
 
 /// The outbox and the thread that writes it out; only that thread waits for the window.
@@ -178,11 +235,40 @@ struct Shared {
 struct Held {
     outbox: Outbox,
     closed: bool,
+    welcomed: bool,
+    /// Asked to come to the front before the welcome, which has to be first.
+    raise_due: bool,
 }
 
 impl Shared {
     fn lock(&self) -> MutexGuard<'_, Held> {
         self.held.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn push(&self, message: ToWindow) {
+        self.lock().outbox.push(message);
+        self.more.notify_one();
+    }
+
+    fn welcome(&self) {
+        let mut held = self.lock();
+        held.welcomed = true;
+        held.outbox.push(ToWindow::Welcome);
+        if std::mem::take(&mut held.raise_due) {
+            held.outbox.push(ToWindow::Update(wire::Update::Raise));
+        }
+        drop(held);
+        self.more.notify_one();
+    }
+
+    fn raise(&self) {
+        let mut held = self.lock();
+        if !held.welcomed {
+            held.raise_due = true;
+            return;
+        }
+        drop(held);
+        self.push(ToWindow::Update(wire::Update::Raise));
     }
 
     /// The next message, waiting for one; None once the writer is closed.
@@ -217,8 +303,11 @@ impl Writer {
     }
 
     fn push(&self, message: ToWindow) {
-        self.0.lock().outbox.push(message);
-        self.0.more.notify_one();
+        self.0.push(message);
+    }
+
+    fn welcome(&self) {
+        self.0.welcome();
     }
 }
 

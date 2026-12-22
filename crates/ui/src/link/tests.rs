@@ -268,9 +268,10 @@ fn closing_the_link_ends_the_service_and_keeps_the_queue() {
     assert!(kept.is_ok_and(|kept| kept.contains(&id)));
 }
 
-/// The daemon is an ordinary dependency here, without `cfg(test)`: its guards must hold by
-/// the feature `testing`, or a test run plays on the sound card and writes the person's cache.
-/// The device named has no output, so the lost guard would show in the settings.
+/// The daemon is built here without its `cfg(test)`: whose sound card and folders its core
+/// uses hangs on who made it (`Whose` in `crates/daemon/src/core/opening.rs`), or a test run
+/// plays on the sound card and writes the person's cache. The device named has no output, so
+/// a lost guard would show in the settings.
 #[cfg(feature = "demo")]
 #[test]
 fn a_scratch_service_keeps_to_the_silent_device_and_its_folder() {

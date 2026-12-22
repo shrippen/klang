@@ -219,6 +219,11 @@ exists yet, so no `desktop-entry` hint.
 - A voice whose cached file will not play is fetched again quietly; fresh and still
   unplayable it is reported and left out.
 
+## One window
+
+klang opens once: starting it again raises the open window and ends. The demo counts for itself. The player runs in
+`klangd`, which the window starts and which ends with it (`docs/SERVICE.md`).
+
 ## Test it
 
 - **Decisions:** the player's core takes inputs (a command, an engine event, a download
@@ -239,6 +244,9 @@ exists yet, so no `desktop-entry` hint.
   `--shot` and `--perf` (demo builds only). `tools/perf.sh` measures fps and CPU per mode.
   `tools/modes-check.sh` opens every mode and fails, naming the ones that do not load
   (a QML error shows on the page, in the log, and ends `--shot`/`--perf` runs with exit 1).
+- **Service:** `crates/daemon/tests/process.rs` starts the real `klangd` (feature `demo`):
+  `cargo test -p klang-daemon --features demo --test process`. A `klangd` or `klang-ui`
+  started by hand for a test takes `--demo` and a `KLANG_SOCKET` of its own.
 - Never a visible window, never audible output (`KLANG_DEVICE=alsa:null`). The service's
   core opens its player on `alsa:null`, whatever the test says, and keeps cache and history
   beside its settings (`Player::open_in`, `Player::demo_in`), unless `Core::new` made it: that

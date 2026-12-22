@@ -112,7 +112,7 @@ fn an_album_put_aside_is_told_before_the_next_reply() {
             ToWindow::Update(klang_wire::Update::Set { property, .. }) => {
                 told |= property == Property::Page(klang_wire::Page::LaterIds);
             }
-            ToWindow::Update(_) => {}
+            ToWindow::Update(_) | ToWindow::Welcome | ToWindow::Taken => {}
         }
     }
     drop((lines, window));

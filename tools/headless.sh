@@ -26,5 +26,15 @@ export DBUS_SESSION_BUS_ADDRESS="${KLANG_BUS:-disabled:}"
 runs="${HOME}/.cache/claude/klang-headless"
 export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$runs/config}"
 export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$runs/cache}"
+export XDG_DATA_HOME="${XDG_DATA_HOME:-$runs/data}"
+# A socket of this run's own, whatever the caller has set: a test run must not reach the
+# owner's running klang, nor be reached by it. mktemp makes the folder for the user alone.
+mkdir -p "$runs"
+own=$(mktemp -d "$runs/run.XXXXXX")
+trap 'rm -rf "$own"' EXIT
+# bash runs the line above only at an exit of its own, not when `timeout` ends it.
+trap 'exit 143' TERM
+export KLANG_SOCKET="$own/klang.sock"
 
-exec xvfb-run --auto-servernum --server-args="-screen 0 1920x1200x24" "$@"
+# Not `exec`: the folder goes afterwards; the exit code stays the command's.
+xvfb-run --auto-servernum --server-args="-screen 0 1920x1200x24" "$@"

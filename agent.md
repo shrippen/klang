@@ -22,6 +22,6 @@ to test it). A PR that changes what the player offers updates that file.
 - No CI for now (owner, 30.11.2026): a PR merges after its review without a CI status.
   Run clippy, the tests and `tools/structure-check.py` locally before asking for review.
 - Before every review (owner, 22.12.2026) also build the app without the tests' features,
-  `cargo build -p klang-ui`, then the release demo, and open every mode once with
-  `tools/modes-check.sh`. The tests switch features on and load QML from its folder: a
-  break of the app alone they do not see (#119). One such run at a time.
+  `cargo build -p klang-ui -p klang-daemon`, then the release demo of both, and open every
+  mode once with `tools/modes-check.sh`. The tests switch features on and load QML from its
+  folder: a break of the app alone they do not see (#119). One such run at a time.

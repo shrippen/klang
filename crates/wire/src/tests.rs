@@ -242,6 +242,7 @@ fn every_request_comes_through() {
     let mut messages: Vec<ToService> = commands().into_iter().map(ToService::Do).collect();
     let asks = queries().into_iter().zip(1..);
     messages.extend(asks.map(|(query, id)| ToService::Ask { id, query }));
+    messages.push(ToService::Raised);
     round(&messages);
 }
 
@@ -290,6 +291,7 @@ fn every_reply_and_update_comes_through() {
         Update::Quit,
     ];
     messages.extend(updates.into_iter().map(ToWindow::Update));
+    messages.extend([ToWindow::Welcome, ToWindow::Taken]);
     round(&messages);
 }
 

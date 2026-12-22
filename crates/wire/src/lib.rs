@@ -3,12 +3,13 @@
 //!
 //! ```text
 //!   window ── ToService: Do(command) | Ask{id, query} ──▶ service
-//!   window ◀── ToWindow: Reply{id, reply} | Update ─────  service
+//!   window ◀── ToWindow: Welcome | Taken | Reply{id, reply} | Update ─────  service
 //! ```
 
 mod frame;
 mod message;
 mod outbox;
+mod place;
 mod word;
 
 pub use frame::{FrameError, Lines, send};
@@ -17,6 +18,7 @@ pub use message::{
     ToService, ToWindow, Transport, Update, Write,
 };
 pub use outbox::Outbox;
+pub use place::{BUSY_EXIT, World, socket};
 pub use word::{After, Kind, Mark, Outcome, Repeat, SleepKind, Spot, What, Window};
 
 /// The setting path of the Navidrome password.

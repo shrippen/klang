@@ -23,8 +23,8 @@ and one engine.
 | `crates/haptik` | Drives buttplug.io devices through Intiface Central, following the levels. |
 | `crates/player` | Decides what is heard: settings, library, what comes next, the transition, scrobbles, haptics. The only crate that knows servers and engine together. Passwords and tokens only in the system's key store, through `secrets.rs`, and never in the log: a program that holds the player starts it with `logging.rs`. |
 | `crates/wire` | What window and service say to each other: requests, replies, updates, and their framing on a Unix socket, and the outbox of messages that wait to be read (both ends use it). No player, no Qt. |
-| `crates/daemon` | `klangd`, the service: holds the one player, serves one window, keeps playing without it. Its `core` turns requests into player commands and what happens into updates. Design and steps: `docs/SERVICE.md`. |
-| `crates/ui/src` | `KlangApp`: the service as one object for QML (commands in, JSON properties out). Finds or starts `klangd`; keeps no player state of its own. |
+| `crates/daemon` | `klangd`, the service, a program of its own: holds the one player and serves one window at a time on its socket (`listen.rs`: one instance, when it ends), keeps playing without it. Its `core` turns requests into player commands and what happens into updates. Design and steps: `docs/SERVICE.md`. |
+| `crates/ui/src` | `KlangApp`: the service as one object for QML (commands in, JSON properties out). Finds or starts `klangd` (`app/wired.rs`); keeps no player state of its own. |
 | `crates/daemon/src/mpris.rs` | klang on the session bus (MPRIS): media keys and Plasma's media controls read what plays and ask for the commands QML also has. Knows D-Bus, not the player; `core/remote.rs` joins the two. Only while the window is open. |
 | `crates/daemon/src/notify.rs` | A desktop notification for a new song (`org.freedesktop.Notifications`). Knows D-Bus, not the player; `core/herald.rs` decides and joins the two. |
 | `crates/ui/src/offline.rs`, `offline.cpp` | QML loads nothing over the network: texts and pictures come from the service, pictures as files. The only C++ here. |
@@ -99,10 +99,6 @@ and one engine.
 | A new CLI command | `crates/klang/src/main.rs`, through `klang-player` only. |
 
 ## Known deviations
-
-- `klangd` is not its own process yet: `crates/daemon` is a library, and the service runs on
-  a thread in the window's process, so `klang-ui` depends on `klang-daemon`. Steps:
-  `docs/SERVICE.md`.
 
 Numbers are findings of the audit of 30.11.2026 (`AUDIT.md`). Steps: 1 offline engine,
 2 player seams, 3 scene in engine, 4 player core, 5 scale, 6 place, 7 audionimbus. No PR
