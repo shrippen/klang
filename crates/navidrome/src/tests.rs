@@ -32,7 +32,7 @@ const FAILED_AUTH: &str = include_str!("../tests/fixtures/failed-auth.json");
 const FAILED_NOT_FOUND: &str = include_str!("../tests/fixtures/failed-notfound.json");
 const FAILED_OTHER: &str = include_str!("../tests/fixtures/failed-other.json");
 
-/// Endpoint and query of a request.
+/// Endpoint and parameters of a request.
 type Sent = (String, Vec<(String, String)>);
 
 /// What a fake server answers for an endpoint.
@@ -88,7 +88,7 @@ impl Fake {
             .collect()
     }
 
-    /// All values of a query parameter of the last request, in order.
+    /// All values of a parameter of the last request, in order.
     fn params(&self, key: &str) -> Vec<String> {
         let sent = self.sent.lock().unwrap();
         let Some(last) = sent.last() else {
@@ -102,26 +102,25 @@ impl Fake {
             .collect()
     }
 
-    /// The value of a query parameter of the last request.
+    /// The value of a parameter of the last request.
     fn param(&self, key: &str) -> Option<String> {
         let sent = self.sent.lock().unwrap();
-        let query = &sent.last()?.1;
+        let form = &sent.last()?.1;
 
-        query
-            .iter()
+        form.iter()
             .find(|pair| pair.0 == key)
             .map(|pair| pair.1.clone())
     }
 }
 
 impl Transport for Fake {
-    fn get(&self, request: &Request) -> Result<Reply, Error> {
+    fn send(&self, request: &Request) -> Result<Reply, Error> {
         if let Some(error) = &self.down {
             return Err(error.clone());
         }
 
         let endpoint = request.url.rsplit('/').next().unwrap().to_string();
-        let sent = (endpoint.clone(), request.query.clone());
+        let sent = (endpoint.clone(), request.form.clone());
         self.sent.lock().unwrap().push(sent);
         let routes = self.routes.lock().unwrap();
         let Some(answer) = routes.get(&endpoint) else {

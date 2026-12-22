@@ -388,8 +388,8 @@ impl Client {
     /// text back got an error document: that is read as one.
     fn send(&self, endpoint: &str, params: &[(&str, String)], kind: Kind) -> Result<Reply, Error> {
         let inner = &self.inner;
-        let mut query = auth::params(&inner.user, &inner.password, &auth::salt());
-        query.extend(
+        let mut form = auth::params(&inner.user, &inner.password, &auth::salt());
+        form.extend(
             params
                 .iter()
                 .map(|(key, value)| (key.to_string(), value.clone())),
@@ -400,10 +400,10 @@ impl Client {
         };
         let request = Request {
             url: format!("{}/rest/{endpoint}", inner.base),
-            query,
+            form,
             timeout,
         };
-        let reply = inner.transport.get(&request)?;
+        let reply = inner.transport.send(&request)?;
 
         match reply.status {
             HTTP_UNAUTHORIZED | HTTP_FORBIDDEN => return Err(Error::Auth),
