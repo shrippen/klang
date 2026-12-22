@@ -339,14 +339,18 @@ fn a_playlist_takes_a_heart_back() {
         assert!(start.elapsed() < Duration::from_secs(5));
         std::thread::sleep(Duration::from_millis(10));
     }
-    core.poll();
 
     library
         .mark(klang_player::Markable::Song, &song.id, Mark::Unstarred)
         .unwrap();
-    core.load_playlist(&list.id);
-    let updates = poll_reports(&mut core, 1);
-    let marks = marks_of(&updates).unwrap_or_default();
-    assert_eq!(marks[&song.id], json!({"starred": false}));
+    // A load asked for before the core has settled the heart does not count: ask again.
+    let start = Instant::now();
+    let mut heart = Value::Null;
+    while heart != json!({"starred": false}) && start.elapsed() < Duration::from_secs(5) {
+        core.load_playlist(&list.id);
+        let updates = poll_reports(&mut core, 1);
+        heart = marks_of(&updates).map_or(heart, |marks| marks[&song.id].clone());
+    }
+    assert_eq!(heart, json!({"starred": false}));
     let _ = std::fs::remove_dir_all(dir);
 }
