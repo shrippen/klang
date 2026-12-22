@@ -19,7 +19,6 @@ cxx-qt = "0.10.0"
 cxx-qt-lib = { version = "0.10.0", features = ["qt_gui", "qt_qml"] }
 serde_json.workspace = true
 log.workspace = true
-env_logger = "0.11"
 # klang on the session bus (media keys, Plasma's media controls); its own thread runs it.
 zbus = { version = "6", default-features = false, features = ["default-rt", "proxy", "service"] }
 async-channel = "2"

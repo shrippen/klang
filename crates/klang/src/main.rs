@@ -30,7 +30,7 @@ const DESCRIBE_COUNT: usize = 20;
 const EVENT_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
 
 fn main() -> ExitCode {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    klang_player::logging::start();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(command) = args.first() else {
         println!("{}", USAGE);

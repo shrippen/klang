@@ -21,7 +21,7 @@ and one engine.
 | `crates/http` | How a server is asked: address check, time limits, redirects (only to the same host and port; from http to https on that host the port may change). Knows no server and no answer's meaning. |
 | `crates/smartmix` | Plans a beat-matched transition from the analysed ends of two tracks. Pure. |
 | `crates/haptik` | Drives buttplug.io devices through Intiface Central, following the levels. |
-| `crates/player` | Decides what is heard: settings, library, what comes next, the transition, scrobbles, haptics. The only crate that knows servers and engine together. Passwords and tokens only in the system's key store, through `secrets.rs`. |
+| `crates/player` | Decides what is heard: settings, library, what comes next, the transition, scrobbles, haptics. The only crate that knows servers and engine together. Passwords and tokens only in the system's key store, through `secrets.rs`, and never in the log: every program starts it with `logging.rs`. |
 | `crates/wire` | What window and service say to each other: requests, replies, updates, and their framing on a Unix socket. No player, no Qt. |
 | `crates/daemon` | `klangd`, the service: holds the one player, serves one window, keeps playing without it. Its `core` turns requests into player commands and what happens into updates. Design and steps: `docs/SERVICE.md`. |
 | `crates/ui/src` | `KlangApp`: the service as one object for QML (commands in, JSON properties out). Finds or starts `klangd`; keeps no player state of its own. |
