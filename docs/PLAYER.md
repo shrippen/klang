@@ -228,7 +228,8 @@ exists yet, so no `desktop-entry` hint.
   `tools/modes-check.sh` opens every mode and fails, naming the ones that do not load
   (a QML error shows on the page, in the log, and ends `--shot`/`--perf` runs with exit 1).
 - Never a visible window, never audible output (`KLANG_DEVICE=alsa:null`). The app's core opens
-  every player of a test build on `alsa:null`, whatever the test says.
+  every player of a test build on `alsa:null`, whatever the test says, and keeps its cache and
+  history beside the test's settings (`Player::open_in`, `Player::demo_in`).
 
 ## The engine's scene
 

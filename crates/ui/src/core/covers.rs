@@ -398,7 +398,7 @@ mod tests {
         assert_eq!(retried.len(), 1);
     }
 
-    /// A test's player over the servers keeps its cache and history in the test's folder.
+    /// A test's player over the servers keeps its cache in the test's folder.
     #[test]
     fn the_servers_player_caches_in_the_tests_folder() {
         let (mut core, dir) = core("folders");
