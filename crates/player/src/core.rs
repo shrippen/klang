@@ -37,7 +37,7 @@ mod undo;
 
 use begun::Aside;
 pub use begun::{Begun, What};
-use next::{settle, waiting};
+use next::waiting;
 use parts::{Owed, gain_db};
 pub(crate) use queue::Kept;
 pub use queue::{Edit, Entry, Queue, Repeat, Spot};
@@ -561,133 +561,6 @@ impl Core {
         lead.ramps.push(ramp(Side::Incoming));
         sources.push(lead);
         self.set_scene(sources, 0.0);
-    }
-
-    // ── what follows ─────────────────────────────────────────────────────────────────
-
-    /// What follows is asked for as a complete file (no handle, whatever the song playing
-    /// now has): a smart mix enters it somewhere inside, and a start point above 0 would
-    /// wait for the whole download.
-    fn ask(&mut self) {
-        let queued = self.lined_up().map(|entry| (entry.key, entry.song.clone()));
-        self.ask_about(queued);
-    }
-
-    fn picked(&mut self, mut next: Next, now: Instant) {
-        self.fetches
-            .arrived_at(next.song.id.clone(), next.path.clone(), None, now);
-        let current = match &self.pick {
-            Pick::Asking(ask) => *ask == next.ask,
-            // The plan after the quick crossfade, for the same pick.
-            Pick::Ready(ready) => ready.ask == next.ask && ready.song.id == next.song.id,
-            Pick::None | Pick::Empty | Pick::Failed => false,
-        };
-        if !current {
-            return;
-        }
-        self.settle(&mut next);
-        self.failed_picks = 0;
-        next.id = match &self.pick {
-            Pick::Ready(ready) => ready.id.clone(),
-            _ => self.name(&next.song),
-        };
-        self.emit(Event::Next(next.song.clone(), next.made.clone()));
-        self.pick = Pick::Ready(next);
-
-        if std::mem::take(&mut self.skip) {
-            return self.take_next();
-        }
-        if self.lead.as_ref().is_some_and(|lead| lead.sounding) {
-            self.queue_next();
-        }
-    }
-
-    fn nothing_more(&mut self, ask: u64) {
-        if !matches!(self.pick, Pick::Asking(asked) if asked == ask) {
-            return;
-        }
-        self.pick = Pick::Empty;
-        self.run_dry();
-    }
-
-    /// A plan whose start has (nearly) passed the lead's position becomes a crossfade.
-    fn settle(&self, next: &mut Next) {
-        let lead = self.lead.as_ref().map(|lead| lead.id.as_str());
-        let position = lead
-            .and_then(|id| self.heard.get(id))
-            .copied()
-            .unwrap_or(0.0);
-        settle(next, position, self.tuning.crossfade_s);
-    }
-
-    /// What follows becomes the lead now: cut in, or over the voices as its transition says.
-    fn take_next(&mut self) {
-        let Pick::Ready(next) = std::mem::replace(&mut self.pick, Pick::None) else {
-            return;
-        };
-        let voices = self.parts_sound();
-        self.how = match (&next.transition, voices) {
-            (_, false) => Start::Cut,
-            (Transition::Crossfade(seconds), true) => Start::Fade(*seconds),
-            (Transition::Plan(plan), true) => Start::Fade(plan.length),
-            (Transition::Gapless, true) => Start::Fade(GAPLESS_FADE_S),
-        };
-        self.advance(&next);
-        self.drop_next();
-        self.want = Want::Single(next.song.clone());
-        self.place(next.song, next.path);
-    }
-
-    /// Puts what follows into the scene after the lead, as its transition says. A plan
-    /// whose start has (nearly) passed becomes a crossfade.
-    fn queue_next(&mut self) {
-        if self.ends_here() {
-            return;
-        }
-        let (Some(lead), Pick::Ready(next)) = (self.lead.as_ref(), &mut self.pick) else {
-            return;
-        };
-        let position = self.heard.get(&lead.id).copied().unwrap_or(0.0);
-        settle(next, position, self.tuning.crossfade_s);
-        let (lead_id, next_id) = (lead.id.clone(), next.id.clone());
-        let (begin, plan, start_s) = next.transition.follow(&lead_id);
-        let (song, path) = (next.song.clone(), next.path.clone());
-        let mut source = self.source(&next_id, &song, &path);
-        source.begin = begin;
-        source.start_s = start_s;
-
-        self.scene.retain(|source| source.id != next_id);
-        let mut lead = self.scene.iter_mut().find(|source| source.id == lead_id);
-        // The way out of a transition planned before.
-        if let Some(lead) = &mut lead {
-            lead.ramps.retain(|ramp| ramp.side == Side::Incoming);
-        }
-        if let Some(plan) = plan {
-            let ramp = |side| Ramp {
-                plan: plan.clone(),
-                side,
-                clock: next_id.clone(),
-            };
-            source.ramps.push(ramp(Side::Incoming));
-            if let Some(lead) = lead {
-                lead.ramps.push(ramp(Side::Outgoing));
-            }
-        }
-        self.scene.push(source);
-        self.dirty = true;
-    }
-
-    /// Takes what follows out of the scene; the pick itself is dropped too.
-    fn drop_next(&mut self) {
-        if let Pick::Ready(next) = &self.pick {
-            let id = next.id.clone();
-            self.scene.retain(|source| source.id != id);
-            for source in &mut self.scene {
-                source.ramps.retain(|ramp| ramp.clock != id);
-            }
-            self.dirty = true;
-        }
-        self.pick = Pick::None;
     }
 
     /// New settings: what sounds is leveled anew; the rest is used as it comes.

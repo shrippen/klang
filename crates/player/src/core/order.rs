@@ -1,14 +1,10 @@
-//! The queue and what plays: jumping, going back, and keeping the picked next song true
-//! when the queue changes under it.
+//! The queue and what plays: jumping and going back.
 
 use std::sync::Arc;
 use std::time::Instant;
 
 use super::begun::LOOKED_INTO_S;
-use super::{
-    Core, Edit, Effect, Entry, Input, Kept, Lead, Next, Owed, PICK_TRIES, Pause, Pick, Queue,
-    Repeat, Want,
-};
+use super::{Core, Edit, Effect, Input, Kept, Lead, Owed, Pause, Pick, Queue, Want};
 use crate::{Event, Song, Start};
 
 /// Going back later than this into a song starts it over instead.
@@ -302,91 +298,8 @@ impl Core {
         }
     }
 
-    /// Asks what follows: the queue's entry `queued` (key, song), or the chooser's song.
-    pub(super) fn ask_about(&mut self, queued: Option<(u32, Song)>) {
-        self.asks += 1;
-        self.pick = Pick::Asking(self.asks);
-        let current = self.lead.as_ref().map(|lead| lead.song.clone());
-        self.follows = queued.as_ref().map(|(key, _)| *key);
-        self.effects.push(Effect::Ask {
-            ask: self.asks,
-            queued: queued.map(|(_, song)| song),
-            current,
-            history: self.history.clone(),
-        });
-    }
-
     fn edit(&mut self, edit: Edit) {
         self.queue_mut().edit(edit);
         self.recheck();
-    }
-
-    /// The queue changed: if another entry comes next now, the song picked before makes
-    /// way for it.
-    /// The entry to line up behind the song playing: the song itself with repeat one,
-    /// except while the person skips, who wants what really comes next.
-    pub(super) fn lined_up(&self) -> Option<&Entry> {
-        match self.skip {
-            true => self.queue.next(),
-            false => self.queue.after(),
-        }
-    }
-
-    pub(super) fn recheck(&mut self) {
-        let next = self.lined_up().map(|entry| entry.key);
-        if next == self.follows || matches!(self.pick, Pick::None) {
-            return;
-        }
-        self.drop_next();
-        if self.lead.is_some() || self.skip {
-            self.ask();
-        }
-    }
-
-    /// What follows begins: it is the queue's entry playing now. The chooser's song was
-    /// not in the queue and joins it.
-    pub(super) fn advance(&mut self, next: &Next) {
-        self.owed = Owed::Nothing;
-        match self.follows.take() {
-            Some(key) => self.queue_mut().go(key),
-            None => self.queue_mut().go_new(next.song.clone()),
-        }
-    }
-
-    /// `song` could not be fetched or played. Only the queue's current entry is marked: the
-    /// song before may fail while the one asked for is still on its way.
-    pub(super) fn spoil(&mut self, song: &Song) {
-        let Some(key) = self.queue.playing() else {
-            return;
-        };
-        if self.queue.song(key).is_some_and(|at| at.id == song.id) {
-            self.queue_mut().mark(key, true);
-        }
-    }
-
-    /// What follows could not be fetched: reported. An entry of the queue is passed over
-    /// for the one after it; the chooser is asked anew only while nothing plays. Both a
-    /// few times, then once more when the lead ends.
-    pub(super) fn pick_failed(&mut self, ask: u64, song: Song, why: String) {
-        self.emit(Event::Failed { song, why });
-        if !matches!(self.pick, Pick::Asking(asked) if asked == ask) {
-            return;
-        }
-        let queued = self.follows.take();
-        // The copy of the song playing failed: the repeat ends, the song is fine.
-        if queued.is_some() && queued == self.queue.playing() {
-            self.queue_mut().edit(Edit::Repeat(Repeat::Off));
-            return self.ask();
-        }
-        if let Some(key) = queued {
-            self.queue_mut().mark(key, true);
-        }
-        let again = queued.is_some() || self.lead.is_none();
-        if again && self.failed_picks < PICK_TRIES {
-            self.failed_picks += 1;
-            return self.ask();
-        }
-        self.pick = Pick::Failed;
-        self.run_dry();
     }
 }
