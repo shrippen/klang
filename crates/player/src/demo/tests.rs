@@ -91,6 +91,22 @@ fn search_finds_albums_and_artists_too() {
 }
 
 #[test]
+fn an_artist_has_a_bio_similar_artists_and_top_songs() {
+    let demo = demo();
+    let id = "Theo Lindqvist";
+    let info = demo.artist_info(id).expect("a known artist");
+
+    assert!(info.biography.contains(id));
+    assert!(!info.similar.is_empty());
+    assert!(info.similar.iter().all(|other| other.id != id));
+    assert!(demo.artist_info("nobody").is_none());
+
+    let top = demo.top_songs(id, 3);
+    assert!(!top.is_empty() && top.len() <= 3);
+    assert!(top.iter().all(|song| song.artist == id));
+}
+
+#[test]
 fn albums_come_in_the_asked_order() {
     let demo = demo();
     let all = |order| demo.albums(order, usize::MAX, 0);

@@ -14,13 +14,16 @@ use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
 use klang_audiomuse::{Neighbour, Score};
-use klang_navidrome::{Album, AlbumOrder, Artist, Hits, Mark, Markable, Playlist, Song};
+use klang_navidrome::{
+    Album, AlbumOrder, Artist, ArtistInfo, Hits, Mark, Markable, Playlist, Song,
+};
 
 use crate::catalog::{self, Sound};
 use crate::history::YearShare;
 use world::{Loaded, Track};
 
 const PLAYLIST_LEN: usize = 8;
+const DEMO_SIMILAR: usize = 4;
 const DEMO_OWNER: &str = "studio";
 const CALM_ENERGY: f32 = 0.4;
 const BRIGHT_VALENCE: f32 = 0.6;
@@ -178,6 +181,32 @@ impl Demo {
         let (starred, rating) = (&mut artist.starred, &mut artist.rating);
         self.marked(Markable::Artist, id, starred, rating);
         Some((artist, albums))
+    }
+
+    /// A made-up biography; the other artists of the world as the similar ones.
+    pub(crate) fn artist_info(&self, id: &str) -> Option<ArtistInfo> {
+        let (artist, _) = self.artist(id)?;
+        let similar = self.artists().filter(|other| other.id != id);
+
+        Some(ArtistInfo {
+            biography: format!(
+                "{} is an artist of the demo world. The biography is made up, like the songs: \
+                 it only shows where a real one would stand.",
+                artist.name
+            ),
+            similar: similar.take(DEMO_SIMILAR).collect(),
+        })
+    }
+
+    /// The first `count` songs of the artist called `name`.
+    pub(crate) fn top_songs(&self, name: &str, count: usize) -> Vec<Song> {
+        let songs = self.tracks.iter().map(|track| &track.song);
+
+        songs
+            .filter(|song| song.artist == name)
+            .take(count)
+            .map(|song| self.song_now(song))
+            .collect()
     }
 
     /// Three playlists made of the world's songs: calm, bright and (smart, read-only) the

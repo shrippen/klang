@@ -19,6 +19,8 @@ const STARRED: &str = include_str!("../tests/fixtures/starred2.json");
 const ALBUMS: &str = include_str!("../tests/fixtures/albumlist2.json");
 const ALBUM: &str = include_str!("../tests/fixtures/album.json");
 const ARTIST: &str = include_str!("../tests/fixtures/artist.json");
+const ARTIST_INFO: &str = include_str!("../tests/fixtures/artistinfo2.json");
+const TOP_SONGS: &str = include_str!("../tests/fixtures/topsongs.json");
 const PLAYLISTS: &str = include_str!("../tests/fixtures/playlists.json");
 const PLAYLIST: &str = include_str!("../tests/fixtures/playlist.json");
 const LYRICS: &str = include_str!("../tests/fixtures/lyrics.json");
@@ -292,6 +294,38 @@ fn an_artist_comes_with_their_albums() {
     assert_eq!((artist.starred, artist.rating), (true, 3));
     let names: Vec<&str> = albums.iter().map(|album| album.name.as_str()).collect();
     assert_eq!(names, ["Neon", "Night Shift"]);
+}
+
+#[test]
+fn artist_info_gives_plain_text_and_similar_artists() {
+    let fake = Fake::default().json("getArtistInfo2", ARTIST_INFO);
+    let info = fake.client().artist_info("ar-7").unwrap();
+
+    assert_eq!(fake.param("id").as_deref(), Some("ar-7"));
+    assert_eq!(info.biography, "Ada Quill is a synth player.");
+    let names: Vec<&str> = info.similar.iter().map(|a| a.name.as_str()).collect();
+    assert_eq!(names, ["Bo Vale", "Cy Dune"]);
+    assert_eq!(info.similar[0].id, "ar-9");
+    assert_eq!(info.similar[0].album_count, 3);
+    assert_eq!(info.similar[0].cover.as_deref(), Some("ar-9_0"));
+    assert_eq!(info.similar[1].cover, None);
+}
+
+#[test]
+fn an_artist_without_info_has_none() {
+    let fake = Fake::default().json("getArtistInfo2", PING);
+    assert_eq!(fake.client().artist_info("ar-7"), Ok(Default::default()));
+}
+
+#[test]
+fn top_songs_ask_by_name() {
+    let fake = Fake::default().json("getTopSongs", TOP_SONGS);
+    let songs = fake.client().top_songs("Ada Quill", 10).unwrap();
+
+    assert_eq!(fake.param("artist").as_deref(), Some("Ada Quill"));
+    assert_eq!(fake.param("count").as_deref(), Some("10"));
+    let ids: Vec<&str> = songs.iter().map(|song| song.id.as_str()).collect();
+    assert_eq!(ids, ["s-1", "s-8"]);
 }
 
 #[test]

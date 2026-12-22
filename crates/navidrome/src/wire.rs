@@ -5,7 +5,10 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::error::Error;
-use crate::model::{Album, Artist, Contributor, Line, Lyrics, Person, Playlist, ReplayGain, Song};
+use crate::html;
+use crate::model::{
+    Album, Artist, ArtistInfo, Contributor, Line, Lyrics, Person, Playlist, ReplayGain, Song,
+};
 
 const OK: &str = "ok";
 const CODE_AUTH: u32 = 40;
@@ -147,6 +150,13 @@ pub(crate) struct RawArtist {
 
 #[derive(Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
+pub(crate) struct RawArtistInfo {
+    biography: String,
+    similar_artist: Vec<RawArtist>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
 pub(crate) struct RawPlaylist {
     id: String,
     name: String,
@@ -261,6 +271,15 @@ impl From<RawArtist> for Artist {
             cover: cover(raw.cover_art),
             starred: raw.starred.is_some(),
             rating: raw.user_rating,
+        }
+    }
+}
+
+impl From<RawArtistInfo> for ArtistInfo {
+    fn from(raw: RawArtistInfo) -> Self {
+        ArtistInfo {
+            biography: html::plain(&raw.biography),
+            similar: raw.similar_artist.into_iter().map(Artist::from).collect(),
         }
     }
 }

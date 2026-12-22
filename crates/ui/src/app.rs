@@ -46,7 +46,8 @@ pub mod qobject {
         #[qproperty(QString, found)]
         /// The last page of `loadAlbums`: albums as in `shelf`, their `songs` empty.
         #[qproperty(QString, albums)]
-        /// The artist of the last `loadArtist`: {id, name, count, cover, albums}.
+        /// The artist of the last `loadArtist`: {id, name, count, cover, albums, bio,
+        /// similar: [{id, name, cover}], top: [song]}.
         #[qproperty(QString, artist)]
         /// The playlists of the last `loadPlaylists`: [{id, name, comment, owner, count,
         /// duration, cover, readonly}].
@@ -460,7 +461,7 @@ impl Default for KlangAppRust {
             described: QString::from("[]"),
             found: QString::from(r#"{"songs":[],"albums":[],"artists":[]}"#),
             albums: QString::from("[]"),
-            artist: QString::from(r#"{"albums":[]}"#),
+            artist: QString::from(r#"{"albums":[],"similar":[],"top":[]}"#),
             playlists: QString::from("[]"),
             playlist: QString::from(r#"{"songs":[]}"#),
             picks: QString::from("[]"),

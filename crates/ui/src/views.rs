@@ -3,8 +3,8 @@
 use klang_player::connect::{Check, Checks, Problem};
 use klang_player::history::{Heard, Missing};
 use klang_player::{
-    Album, Artist, Begun, Hits, Lyrics, Made, Person, Playlist, Queue, Reason, Rest, Song, Sound,
-    Status, Undo, What, days_from_civil, today,
+    Album, Artist, ArtistInfo, Begun, Hits, Lyrics, Made, Person, Playlist, Queue, Reason, Rest,
+    Song, Sound, Status, Undo, What, days_from_civil, today,
 };
 use klang_player::{Device, HaptikStatus};
 use serde_json::{Value, json};
@@ -112,10 +112,34 @@ fn artist(artist: &Artist) -> Value {
     })
 }
 
-/// An artist with their `albums`.
-pub(crate) fn artist_page(of: &Artist, theirs: &[Album]) -> Value {
-    let mut value = artist(of);
-    value["albums"] = albums(theirs);
+/// What an artist's page shows; the info and the top songs stay empty if the server has none.
+#[derive(Default)]
+pub(crate) struct ArtistPage {
+    pub(crate) artist: Artist,
+    pub(crate) albums: Vec<Album>,
+    pub(crate) info: ArtistInfo,
+    pub(crate) top: Vec<Song>,
+}
+
+impl ArtistPage {
+    /// How much the page has to show: an artist only on others' albums still has songs.
+    pub(crate) fn shown(&self) -> usize {
+        let bio = usize::from(!self.info.biography.is_empty());
+        self.albums.len() + self.top.len() + self.info.similar.len() + bio
+    }
+}
+
+/// An artist with their `albums`, `bio` (plain text), `similar` ([{id, name, cover}]) and
+/// `top` songs. The picture is `cover`.
+pub(crate) fn artist_page(page: &ArtistPage) -> Value {
+    let mut value = artist(&page.artist);
+    let similar = page.info.similar.iter();
+    value["albums"] = albums(&page.albums);
+    value["bio"] = json!(page.info.biography);
+    value["similar"] = similar
+        .map(|one| json!({"id": one.id, "name": one.name, "cover": one.cover}))
+        .collect();
+    value["top"] = page.top.iter().map(song).collect();
     value
 }
 
@@ -476,6 +500,33 @@ mod tests {
             ..Status::default()
         };
         assert_eq!(super::status(&status)["binaural"], true);
+    }
+
+    /// The artist page carries what the info and the top songs add.
+    #[test]
+    fn an_artist_page_carries_bio_similar_and_top_songs() {
+        let page = ArtistPage {
+            info: ArtistInfo {
+                biography: "Bio".into(),
+                similar: vec![Artist {
+                    id: "a2".into(),
+                    name: "Bo".into(),
+                    ..Artist::default()
+                }],
+            },
+            top: vec![Song {
+                id: "s1".into(),
+                ..Song::default()
+            }],
+            ..ArtistPage::default()
+        };
+        let value = super::artist_page(&page);
+
+        assert_eq!(value["bio"], "Bio");
+        assert_eq!(value["similar"][0]["name"], "Bo");
+        assert_eq!(value["similar"][0]["cover"], Value::Null);
+        assert_eq!(value["top"][0]["id"], "s1");
+        assert_eq!(value["albums"], json!([]));
     }
 
     /// A page asks `app.cover` with this id; none stays null, not an empty string.

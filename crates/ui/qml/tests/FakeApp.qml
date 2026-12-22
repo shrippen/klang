@@ -23,7 +23,7 @@ QtObject {
     property string described: "[]"
     property string found: '{"songs":[],"albums":[],"artists":[]}'
     property string albums: "[]"
-    property string artist: '{"albums":[]}'
+    property string artist: '{"albums":[],"similar":[],"top":[]}'
     property string playlists: "[]"
     property string playlist: '{"songs":[]}'
     property string picks: "[]"
