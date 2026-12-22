@@ -24,6 +24,7 @@ Flickable {
 
     property var picks: []
     property var lately: ({ heard: [], added: [] })
+    property var later: []
     property var unheard: []
 
     QtObject {
@@ -90,6 +91,9 @@ Flickable {
         if (visible && !recent.running) {
             recent.request = app.loadLately(sizes.strip)
         }
+        if (visible && !laterLoad.running) {
+            laterLoad.request = app.loadLater()
+        }
     }
     onVisibleChanged: refresh()
     Component.onCompleted: {
@@ -107,6 +111,15 @@ Flickable {
             if (outcome === "ok") {
                 start.lately = JSON.parse(start.app.lately)
             }
+        }
+    }
+
+    LoadState {
+        id: laterLoad
+        app: start.app
+        display: false
+        onFinished: function (kind, outcome) {
+            start.later = outcome === "ok" ? JSON.parse(start.app.later) : []
         }
     }
 
@@ -161,6 +174,15 @@ Flickable {
                     }
                 }
             }
+        }
+        AlbumStrip {
+            objectName: "later"
+            Layout.columnSpan: blocks.columns
+            Layout.fillWidth: true
+            app: start.app
+            title: Lang.t("Später hören", "Listen later")
+            albums: start.later
+            onPicked: function (id) { start.albumPicked(id) }
         }
         AlbumStrip {
             objectName: "heard"

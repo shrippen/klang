@@ -19,6 +19,8 @@ use klang_navidrome::{
 use crate::cache::AudioCache;
 use crate::catalog::{self, Sound};
 use crate::history::{self, Heard, YearShare};
+use crate::keep;
+use crate::later::{Later, Noted};
 use crate::settings::Settings;
 use crate::source::{Servers, Source, Unset};
 use crate::waveform;
@@ -60,6 +62,7 @@ pub struct Library {
     covers: AudioCache,
     waves: Arc<PathBuf>,
     history: Arc<PathBuf>,
+    later: Arc<Later>,
     /// How files are fetched from now on; shared by every clone.
     delivery: Arc<Mutex<Delivery>>,
     /// The delivery each song was last fetched with: its file is looked up under that key
@@ -109,6 +112,7 @@ impl Library {
             audio: AudioCache::new(audio_dir, cache_bytes),
             covers: AudioCache::new(cover_dir, COVER_CACHE_BYTES),
             waves: Arc::new(wave_dir),
+            later: Arc::new(Later::open(history.with_file_name(keep::LATER_FILE))),
             history: Arc::new(history),
             delivery: Arc::default(),
             fetched: Arc::default(),
@@ -305,6 +309,39 @@ impl Library {
     /// album heard.
     pub fn heard(&self) -> Result<Vec<Heard>, String> {
         Ok(history::heard(self.history()?, |id| self.album(id)))
+    }
+
+    /// Puts an album aside to hear later, on `day`; newest first.
+    pub fn note_later(&self, album_id: &str, day: i64) {
+        self.later.note(album_id, day);
+    }
+
+    pub fn unnote_later(&self, album_id: &str) {
+        self.later.unnote(album_id);
+    }
+
+    /// The albums put aside, newest first.
+    pub fn noted_later(&self) -> Vec<Noted> {
+        self.later.noted()
+    }
+
+    /// The albums put aside, newest first; one the server no longer has is left out.
+    /// Blocking: one request per album.
+    pub fn later_albums(&self) -> Result<Vec<Album>, Error> {
+        let mut albums = Vec::new();
+        for noted in self.later.noted() {
+            match self.album(&noted.album_id) {
+                Ok((album, _)) => albums.push(album),
+                Err(Error::NotFound) => {}
+                Err(why) => return Err(why),
+            }
+        }
+        Ok(albums)
+    }
+
+    /// A song of `album_id` was heard for `seconds`: a real part takes the album off the list.
+    pub(crate) fn heard_later(&self, album_id: &str, seconds: f64) {
+        self.later.heard(album_id, seconds);
     }
 
     pub(crate) fn history_file(&self) -> &Path {

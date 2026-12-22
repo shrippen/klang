@@ -102,6 +102,22 @@ Item {
             verify(find(t, "now").visible)
         }
 
+        // "Später hören" is there only with albums, above the others, and a tap opens the album.
+        function test_the_start_shows_the_albums_put_aside() {
+            var t = open()
+            compare(t.app.count("later"), 1)
+            verify(!find(t, "later").visible)
+            t.app.later = JSON.stringify(albums("l", 2))
+            t.app.end("later", "ok")
+            wait(50)
+            var later = find(t, "later")
+            verify(later.visible)
+            verify(later.y < find(t, "heard").y || !find(t, "heard").visible)
+            mouseClick(findChild(later, "pick"))
+            compare(t.app.calls[t.app.calls.length - 1].args[0], "l0")
+            compare(t.app.calls[t.app.calls.length - 1].kind, "album")
+        }
+
         // Often heard albums not heard for long: a row of its own, with when they were last heard.
         function test_the_start_shows_what_was_not_heard_for_long() {
             var t = open()

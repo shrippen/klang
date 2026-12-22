@@ -61,6 +61,11 @@ pub mod qobject {
         #[qproperty(QString, picks)]
         /// What the last `loadLately` brought: {heard, added}, albums as in `albums`.
         #[qproperty(QString, lately)]
+        /// The albums of the last `loadLater` (put aside to hear later, newest first), as in
+        /// `albums`.
+        #[qproperty(QString, later)]
+        /// The ids of all albums put aside, newest first: [id].
+        #[qproperty(QString, later_ids, cxx_name = "laterIds")]
         /// The albums of the last `loadUnheard`, as in `albums`: often played, not for long.
         #[qproperty(QString, unheard)]
         /// The words of the last `loadLyrics`: {id, lines: [{at, text}]}; `id` is the song's,
@@ -195,6 +200,20 @@ pub mod qobject {
         #[cxx_name = "loadLately"]
         fn load_lately(self: Pin<&mut KlangApp>, count: i32) -> i32;
 
+        /// The albums put aside to hear later, into `later` (and `laterIds`).
+        #[qinvokable]
+        #[cxx_name = "loadLater"]
+        fn load_later(self: Pin<&mut KlangApp>) -> i32;
+
+        /// Puts an album aside to hear later; `laterIds` follows at once.
+        #[qinvokable]
+        #[cxx_name = "noteLater"]
+        fn note_later(self: Pin<&mut KlangApp>, id: &QString);
+
+        /// Takes an album off the list to hear later.
+        #[qinvokable]
+        #[cxx_name = "unnoteLater"]
+        fn unnote_later(self: Pin<&mut KlangApp>, id: &QString);
         /// Up to `count` often played albums not played for 180 days, most played first, into
         /// `unheard`.
         #[qinvokable]
@@ -213,7 +232,7 @@ pub mod qobject {
         fn load_wave(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, describe, find,
-        /// albums, genres, artist, playlists, playlist, toPlaylist, picks, lately, unheard, lyrics, wave, radio.
+        /// albums, genres, artist, playlists, playlist, toPlaylist, picks, lately, later, unheard, lyrics, wave, radio.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
@@ -453,11 +472,12 @@ use std::pin::Pin;
 
 use cxx_qt::CxxQtType;
 use cxx_qt_lib::QString;
-use klang_player::{Edit, Mark};
+use klang_player::Mark;
 
 use crate::core::{After, Browse, Bus, Core, Update, Window};
 
 mod loads;
+mod queue;
 mod sounds;
 
 /// What was heard and added lately before it is loaded.
@@ -491,6 +511,8 @@ pub struct KlangAppRust {
     playlist: QString,
     picks: QString,
     lately: QString,
+    later: QString,
+    later_ids: QString,
     unheard: QString,
     lyrics: QString,
     wave: QString,
@@ -529,6 +551,8 @@ impl Default for KlangAppRust {
             playlist: QString::from(r#"{"songs":[]}"#),
             picks: QString::from("[]"),
             lately: QString::from(NO_LATELY),
+            later: QString::from("[]"),
+            later_ids: QString::from("[]"),
             unheard: QString::from("[]"),
             lyrics: QString::from(NO_LYRICS),
             wave: QString::from(NO_WAVE),
@@ -620,13 +644,14 @@ impl qobject::KlangApp {
             Update::Connection(json) => self.as_mut().set_connection(QString::from(&json)),
             Update::Ready { ready, muse } => {
                 self.as_mut().set_ready(ready);
+                self.as_mut().refresh_later_ids();
                 self.as_mut().set_muse(muse);
             }
             Update::Bus(asked) => self.as_mut().bus(asked),
         }
     }
 
-    fn browse(self: Pin<&mut Self>, found: Browse) {
+    fn browse(mut self: Pin<&mut Self>, found: Browse) {
         match found {
             Browse::Found(json) => self.set_found(QString::from(&json)),
             Browse::Albums(json) => self.set_albums(QString::from(&json)),
@@ -636,6 +661,10 @@ impl qobject::KlangApp {
             Browse::Playlist(json) => self.set_playlist(QString::from(&json)),
             Browse::Picks(json) => self.set_picks(QString::from(&json)),
             Browse::Lately(json) => self.set_lately(QString::from(&json)),
+            Browse::Later(json) => {
+                self.as_mut().set_later(QString::from(&json));
+                self.refresh_later_ids();
+            }
             Browse::Unheard(json) => self.set_unheard(QString::from(&json)),
             Browse::Lyrics(json) => self.set_lyrics(QString::from(&json)),
             Browse::Wave(json) => self.set_wave(QString::from(&json)),
@@ -714,27 +743,6 @@ impl qobject::KlangApp {
 
     fn back(self: Pin<&mut Self>) {
         self.core().with_player(|player| player.back());
-    }
-
-    fn queue_add(self: Pin<&mut Self>, ids: &QString, spot: &QString) {
-        let ids: Vec<String> = serde_json::from_str(&s(ids)).unwrap_or_default();
-        self.core().queue_add(&ids, &s(spot));
-    }
-
-    fn queue_move(self: Pin<&mut Self>, key: i32, before: i32) {
-        let before = u32::try_from(before).ok();
-        self.core().edit(Edit::Move {
-            key: key as u32,
-            before,
-        });
-    }
-
-    fn queue_remove(self: Pin<&mut Self>, key: i32) {
-        self.core().edit(Edit::Remove { key: key as u32 });
-    }
-
-    fn queue_clear(self: Pin<&mut Self>) {
-        self.core().edit(Edit::Clear);
     }
 
     fn fade_to(self: Pin<&mut Self>, id: &QString, fade: f64) {
