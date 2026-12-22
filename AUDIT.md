@@ -3,7 +3,7 @@
 Zwei Prüfer haben das Repo geteilt gelesen: einer `crates/ui`, einer alles Übrige.
 
 ## Urteil
-klang ist wartbar: Die Bausteine kennen nur, was sie kennen dürfen, nichts liegt über einer Grenze, und alle vier Funde des letzten Audits sind behoben. Neu ist, dass eine weitere Fähigkeit der Bibliothek an vielen Stellen eingetragen werden muss, im Player wie in der Oberfläche. Deshalb stehen beide Kerndateien wieder kurz vor der Größengrenze. Die übrigen Funde sind kleine Doppelungen.
+klang ist wartbar: Die Bausteine kennen nur, was sie kennen dürfen, die Strukturprüfung meldet keinen Verstoß (vier lange Zeichenblöcke misst sie nicht, Fund 10), und alle vier Funde des letzten Audits sind behoben. Neu ist, dass eine weitere Fähigkeit der Bibliothek an vielen Stellen eingetragen werden muss, im Player wie in der Oberfläche. Beide Kerndateien stehen wieder kurz vor der Größengrenze, die der Oberfläche deswegen (Fund 4), die des Players wegen Warteschlange und Einschlafzeit (Fund 3). Die übrigen Funde sind kleine Doppelungen.
 
 ## Kennzahlen
 | | letztes Audit | jetzt |
