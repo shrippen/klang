@@ -35,6 +35,8 @@ mod tests;
 
 /// How long the loop waits for a request, or for a window, before it looks at the player again.
 const WAIT: Duration = Duration::from_millis(20);
+/// The host's own wish: nobody clicked, so there is no activation token.
+const RAISE: wire::Update = wire::Update::Raise { token: None };
 
 /// Windows are handed to the service here. It ends once this is closed (or dropped) and no
 /// window is left.
@@ -103,8 +105,8 @@ pub(crate) enum Seated {
 pub(crate) enum Notice {
     /// Only on a change.
     Sound(Sounding),
-    /// A window is asked for while none is served.
-    Raise,
+    /// A window is asked for while none is served; with the activation token, if one came.
+    Raise(Option<String>),
     /// "Quit" was asked for.
     Quit,
     /// The thread ends, also by a panic.
@@ -212,7 +214,7 @@ fn unwatched(core: &mut Core, ledger: &mut Ledger, teller: &mut Teller) -> Optio
     let mut quit = None;
     for update in core.poll() {
         match update {
-            wire::Update::Raise => teller.tell(Notice::Raise),
+            wire::Update::Raise { token } => teller.tell(Notice::Raise(token)),
             wire::Update::Quit => {
                 teller.tell(Notice::Quit);
                 quit = Some(wire::Update::Quit);
@@ -334,7 +336,7 @@ impl Shared {
         held.welcomed = true;
         held.outbox.push(ToWindow::Welcome);
         if std::mem::take(&mut held.raise_due) {
-            held.outbox.push(ToWindow::Update(wire::Update::Raise));
+            held.outbox.push(ToWindow::Update(RAISE));
         }
         drop(held);
         self.more.notify_one();
@@ -347,7 +349,7 @@ impl Shared {
             return;
         }
         drop(held);
-        self.push(ToWindow::Update(wire::Update::Raise));
+        self.push(ToWindow::Update(RAISE));
     }
 
     /// The next message, waiting for one; None once the writer is closed.

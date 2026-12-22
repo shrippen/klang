@@ -3,7 +3,7 @@
 use std::pin::Pin;
 
 use cxx_qt_lib::QString;
-use klang_wire::{Found, Levels, Live, Page, Property, Update};
+use klang_wire::{Found, Levels, Live, Page, Property, TOKEN_VAR, Update};
 
 use super::qobject;
 
@@ -34,7 +34,10 @@ impl qobject::KlangApp {
                 self.as_mut().set_ready(ready);
                 self.set_muse(muse);
             }
-            Update::Raise => self.raise_asked(),
+            Update::Raise { token } => {
+                activate_with(klang_wire::usable_token(token));
+                self.raise_asked();
+            }
             Update::Quit => self.quit_asked(),
         }
     }
@@ -101,4 +104,16 @@ impl qobject::KlangApp {
         connection["haptik"] = serde_json::from_str(said).unwrap_or_default();
         self.set_connection(QString::from(&connection.to_string()));
     }
+}
+
+/// Puts the activation token where Qt looks for it, in `requestActivate`, which also
+/// clears it: on Wayland only with one does the window come to the front.
+fn activate_with(token: Option<String>) {
+    let Some(token) = token else {
+        return;
+    };
+    // SAFETY: called from `poll` on Qt's main thread, the thread that reads the variable.
+    // The one other thread of ours in the window, `link-read`, reads its socket and never
+    // the environment.
+    unsafe { std::env::set_var(TOKEN_VAR, token) };
 }

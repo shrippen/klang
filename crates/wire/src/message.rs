@@ -416,8 +416,11 @@ pub enum Update {
         ready: bool,
         muse: bool,
     },
-    /// The window should come to the front.
-    Raise,
+    /// The window should come to the front; with Wayland's activation token, if the click
+    /// that asks for it brought one.
+    Raise {
+        token: Option<String>,
+    },
     Quit,
 }
 

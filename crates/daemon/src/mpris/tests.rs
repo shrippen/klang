@@ -80,7 +80,7 @@ fn a_client_reads_the_song_and_presses_the_keys() {
                 Wish::Back,
                 Wish::SeekBy(-5.0),
                 Wish::Volume(0.3),
-                Wish::Raise
+                Wish::Raise(None)
             ]
         );
     });

@@ -138,7 +138,8 @@ impl Window {
 
     /// Reads on until asked to come to the front.
     fn asked_to_raise(&mut self) {
-        while self.read().expect("the stream ended") != ToWindow::Update(Update::Raise) {}
+        let raise = ToWindow::Update(Update::Raise { token: None });
+        while self.read().expect("the stream ended") != raise {}
     }
 
     /// As the open window does it: asked to come to the front, it says that it has.

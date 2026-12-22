@@ -88,7 +88,7 @@ fn what_loads_and_moments_bring_is_not_told_again() {
             size: 1,
             url: String::new(),
         },
-        Update::Raise,
+        Update::Raise { token: None },
         Update::Quit,
     ];
     assert_eq!(ledger(&updates, Audience::Nobody).replay(), []);

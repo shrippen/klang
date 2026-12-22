@@ -164,6 +164,22 @@ raises() {
     until_true $WAIT_S one_window
 }
 
+# A click on klang's symbol in the panel. No panel runs here, so it is found by its name.
+click() {
+    busctl --address="$DBUS_SESSION_BUS_ADDRESS" call \
+        "org.kde.StatusNotifierItem-$(ours klangd)-1" /StatusNotifierItem \
+        org.kde.StatusNotifierItem Activate ii 0 0 >/dev/null
+}
+
+clicks() {
+    close_window
+    until_true $WAIT_S no_window && click || return 1
+    until_true $WAIT_S one_window || return 1
+    click || return 1
+    sleep 1
+    one_window
+}
+
 quits() {
     ask Quit || return 1
     until_true $WAIT_S no_window && until_true $WAIT_S no_service
@@ -188,5 +204,6 @@ step "closed and started at once: one window, one klangd" reopens
 step "a further klang ends, one window stays" turns_away
 step "klangd ends by itself after the silence" ends
 step "Raise on the bus opens a window" raises
+step "a click on the panel symbol opens one window" clicks
 step "Quit on the bus ends window and klangd" quits
 exit $failed

@@ -18,7 +18,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
-use klang_wire::{ToWindow, World, send};
+use klang_wire::{TOKEN_VAR, ToWindow, World, send};
 
 use crate::service::{Notice, Seat, Seated, Service, Sounding};
 
@@ -227,8 +227,8 @@ impl Host<'_> {
     fn told(&mut self, notice: Notice) -> Next {
         match notice {
             Notice::Sound(sounding) => self.clock.sound(sounding, Instant::now()),
-            Notice::Raise if self.window.is_none() => start_window(self.world),
-            Notice::Raise => {}
+            Notice::Raise(token) if self.window.is_none() => start_window(self.world, token),
+            Notice::Raise(_) => {}
             Notice::Quit => return self.quit(),
             Notice::Gone => return Next::End,
         }
@@ -291,21 +291,30 @@ fn turn_away(mut stream: UnixStream) {
     }
 }
 
+/// The window's arguments, and the activation token in its environment: the one of this
+/// click, never an older one klangd inherited.
+fn window_command(mut command: Command, world: World, token: Option<String>) -> Command {
+    if world == World::Demo {
+        command.arg(DEMO_SWITCH);
+    }
+    match token {
+        Some(token) => command.env(TOKEN_VAR, token),
+        None => command.env_remove(TOKEN_VAR),
+    };
+    command
+}
+
 /// Starts the window's program in a process group of its own. Two at once do no harm: the
 /// second is told it is taken.
-fn start_window(world: World) {
-    if let Err(why) = spawn_window(world) {
+fn start_window(world: World, token: Option<String>) {
+    if let Err(why) = spawn_window(world, token) {
         log::error!("{WINDOW_PROGRAM} does not start: {why}");
     }
 }
 
-fn spawn_window(world: World) -> io::Result<()> {
+fn spawn_window(world: World, token: Option<String>) -> io::Result<()> {
     let program = std::env::current_exe()?.with_file_name(WINDOW_PROGRAM);
-    let mut command = Command::new(program);
-    if world == World::Demo {
-        command.arg(DEMO_SWITCH);
-    }
-    let mut child = command
+    let mut child = window_command(Command::new(program), world, token)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::inherit())
