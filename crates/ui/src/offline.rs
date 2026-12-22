@@ -51,7 +51,7 @@ mod tests {
     }
 
     /// The page asks a listener on this machine three ways, then quits: 0 when its picture
-    /// from a `data:` address is there.
+    /// from a `data:` address is there and the one from the listener failed, 1 after 20 s.
     #[test]
     fn a_page_asks_no_server() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -64,11 +64,16 @@ mod tests {
 import QtQuick.Window
 Window {{
     visible: true; width: 200; height: 200
-    Image {{ source: "{there}/image.png" }}
+    id: page
+    // Texts do not say when their pictures failed: they get `grace` after the rest is done.
+    readonly property bool done: dot.status === Image.Ready && far.status === Image.Error
+    onDoneChanged: grace.start()
+    Image {{ id: far; source: "{there}/image.png" }}
     Text {{ text: "Song <img src='{there}/title.png'>" }}
     Text {{ textFormat: Text.StyledText; text: "Song <img src='{there}/styled.png'>" }}
     Image {{ id: dot; source: "{DOT}" }}
-    Timer {{ interval: 1000; running: true; onTriggered: Qt.exit(dot.status === Image.Ready ? 0 : 1) }}
+    Timer {{ id: grace; interval: 500; onTriggered: Qt.exit(0) }}
+    Timer {{ interval: 20000; running: true; onTriggered: Qt.exit(1) }}
 }}"#
         );
         std::fs::write(&page, qml).unwrap();
@@ -84,6 +89,6 @@ Window {{
         let _ = std::fs::remove_file(&page);
 
         assert_eq!(asked(&listener), Vec::<String>::new(), "the page asked");
-        assert_eq!(code, 0, "the picture inside the page is missing");
+        assert_eq!(code, 0, "a picture did not settle");
     }
 }
