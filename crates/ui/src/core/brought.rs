@@ -1,0 +1,246 @@
+//! What a load brought, ready to tell: one constructor per kind of load, built in the
+//! background. Each names all the core needs, the hearts and stars too.
+
+use klang_player::history::Heard;
+use klang_player::{Album, Genre, Hits, Lyrics, Playlist, Reason, Song, Sound};
+use serde_json::Value;
+
+use super::marks::Said;
+use super::{Browse, Outcome, Update};
+use crate::views::{self, ArtistPage};
+
+/// A load that finished in the background: what it brought, or why not.
+pub(super) type Loaded = Result<Brought, String>;
+
+pub(super) struct Brought {
+    /// Where the window shows it, and what; none: it only reports how it ended.
+    pub(super) told: Option<Update>,
+    pub(super) outcome: Outcome,
+    /// Songs to remember, so that they can be played by id.
+    pub(super) songs: Vec<Song>,
+    /// Hearts and stars the server said with it.
+    pub(super) said: Vec<Said>,
+    pub(super) then: Then,
+}
+
+/// What the core does with a load besides telling it.
+pub(super) enum Then {
+    Nothing,
+    KeepSounds(Vec<Sound>),
+    StartRadio(Vec<Song>),
+}
+
+impl Brought {
+    pub(super) fn catalog(sounds: Vec<Sound>) -> Brought {
+        let json = Value::from(sounds.iter().map(views::sound).collect::<Vec<_>>());
+        Brought {
+            told: Some(Update::Catalog(json.to_string())),
+            outcome: filled(sounds.len()),
+            songs: sounds.iter().map(|sound| sound.song.clone()).collect(),
+            // None: the catalog holds the songs as klang remembers them.
+            said: Vec::new(),
+            then: Then::KeepSounds(sounds),
+        }
+    }
+
+    pub(super) fn shelf(shelf: Vec<(Album, Vec<Song>)>) -> Brought {
+        let json = shelf
+            .iter()
+            .map(|(album, songs)| views::album(album, songs))
+            .collect::<Vec<_>>();
+        let said = shelf.iter().flat_map(|(album, tracks)| {
+            std::iter::once(Said::from(album)).chain(tracks.iter().map(Said::from))
+        });
+        Brought {
+            told: Some(Update::Shelf(Value::from(json).to_string())),
+            outcome: filled(shelf.len()),
+            said: said.collect(),
+            songs: shelf.into_iter().flat_map(|(_, songs)| songs).collect(),
+            then: Then::Nothing,
+        }
+    }
+
+    pub(super) fn history(rows: Vec<Heard>) -> Brought {
+        let found = rows.iter().filter_map(|row| row.album.as_ref().ok());
+        Brought {
+            told: Some(Update::History(views::history(&rows).to_string())),
+            outcome: filled(rows.len()),
+            songs: found.flat_map(|found| found.tracks.clone()).collect(),
+            // None: the history's modes show no hearts.
+            said: Vec::new(),
+            then: Then::Nothing,
+        }
+    }
+
+    pub(super) fn described(songs: Vec<Song>) -> Brought {
+        let json = Value::from(songs.iter().map(views::song).collect::<Vec<_>>());
+        Brought {
+            told: Some(Update::Described(json.to_string())),
+            outcome: filled(songs.len()),
+            said: songs.iter().map(Said::from).collect(),
+            songs,
+            then: Then::Nothing,
+        }
+    }
+
+    pub(super) fn found(hits: Hits) -> Brought {
+        let songs = hits.songs.iter().map(Said::from);
+        let albums = hits.albums.iter().map(Said::from);
+        let artists = hits.artists.iter().map(Said::from);
+        Brought {
+            told: browse(Browse::Found, views::hits(&hits)),
+            outcome: filled(hits.songs.len() + hits.albums.len() + hits.artists.len()),
+            said: songs.chain(albums).chain(artists).collect(),
+            songs: hits.songs,
+            then: Then::Nothing,
+        }
+    }
+
+    pub(super) fn albums(list: Vec<Album>) -> Brought {
+        Brought::album_list(Browse::Albums, list)
+    }
+
+    /// The albums put aside to hear later, newest first.
+    pub(super) fn later(list: Vec<Album>) -> Brought {
+        Brought::album_list(Browse::Later, list)
+    }
+
+    /// Often played albums not played for long.
+    pub(super) fn unheard(list: Vec<Album>) -> Brought {
+        Brought::album_list(Browse::Unheard, list)
+    }
+
+    fn album_list(page: fn(String) -> Browse, list: Vec<Album>) -> Brought {
+        Brought {
+            told: browse(page, views::albums(&list)),
+            outcome: filled(list.len()),
+            songs: Vec::new(),
+            said: list.iter().map(Said::from).collect(),
+            then: Then::Nothing,
+        }
+    }
+
+    pub(super) fn genres(genres: Vec<Genre>) -> Brought {
+        Brought {
+            told: browse(Browse::Genres, views::genres(&genres)),
+            outcome: filled(genres.len()),
+            songs: Vec::new(),
+            said: Vec::new(),
+            then: Then::Nothing,
+        }
+    }
+
+    pub(super) fn artist(page: ArtistPage) -> Brought {
+        let artist = std::iter::once(Said::from(&page.artist));
+        let albums = page.albums.iter().map(Said::from);
+        let top = page.top.iter().map(Said::from);
+        let similar = page.info.similar.iter().map(Said::from);
+        Brought {
+            told: browse(Browse::Artist, views::artist_page(&page)),
+            outcome: filled(page.shown()),
+            songs: Vec::new(),
+            said: artist.chain(albums).chain(top).chain(similar).collect(),
+            then: Then::Nothing,
+        }
+    }
+
+    pub(super) fn playlists(lists: Vec<Playlist>) -> Brought {
+        Brought {
+            told: browse(Browse::Playlists, views::playlists(&lists)),
+            outcome: filled(lists.len()),
+            songs: Vec::new(),
+            said: Vec::new(),
+            then: Then::Nothing,
+        }
+    }
+
+    pub(super) fn playlist((list, songs): (Playlist, Vec<Song>)) -> Brought {
+        Brought {
+            told: browse(Browse::Playlist, views::playlist_page(&list, &songs)),
+            outcome: filled(songs.len()),
+            said: songs.iter().map(Said::from).collect(),
+            songs,
+            then: Then::Nothing,
+        }
+    }
+
+    pub(super) fn picks(picks: Vec<(Reason, Album)>) -> Brought {
+        Brought {
+            told: browse(Browse::Picks, views::picks(&picks)),
+            outcome: filled(picks.len()),
+            songs: Vec::new(),
+            said: picks.iter().map(|(_, album)| Said::from(album)).collect(),
+            then: Then::Nothing,
+        }
+    }
+
+    /// The albums heard last and those added last.
+    pub(super) fn lately((heard, added): (Vec<Album>, Vec<Album>)) -> Brought {
+        Brought {
+            told: browse(Browse::Lately, views::lately(&heard, &added)),
+            outcome: filled(heard.len() + added.len()),
+            songs: Vec::new(),
+            said: heard.iter().chain(&added).map(Said::from).collect(),
+            then: Then::Nothing,
+        }
+    }
+
+    /// Of which song, and its words.
+    pub(super) fn lyrics((id, lyrics): (String, Lyrics)) -> Brought {
+        Brought {
+            told: browse(Browse::Lyrics, views::lyrics(&id, &lyrics)),
+            outcome: filled(lyrics.lines.len()),
+            songs: Vec::new(),
+            said: Vec::new(),
+            then: Then::Nothing,
+        }
+    }
+
+    /// Of which song, and its loudness over time.
+    pub(super) fn wave((id, points): (String, Vec<f32>)) -> Brought {
+        Brought {
+            told: browse(Browse::Wave, views::wave(&id, &points)),
+            outcome: filled(points.len()),
+            songs: Vec::new(),
+            said: Vec::new(),
+            then: Then::Nothing,
+        }
+    }
+
+    /// Songs put into a playlist, or another edit of one: no rows to be empty.
+    pub(super) fn added() -> Brought {
+        Brought {
+            told: None,
+            outcome: Outcome::Ok,
+            songs: Vec::new(),
+            said: Vec::new(),
+            then: Then::Nothing,
+        }
+    }
+
+    /// The songs a radio starts from.
+    pub(super) fn seeds(seeds: Vec<Song>) -> Brought {
+        Brought {
+            told: None,
+            outcome: filled(seeds.len()),
+            songs: seeds.clone(),
+            // None: the song playing is asked anew.
+            said: Vec::new(),
+            then: Then::StartRadio(seeds),
+        }
+    }
+}
+
+fn browse(page: fn(String) -> Browse, json: Value) -> Option<Update> {
+    Some(Update::Browse(page(json.to_string())))
+}
+
+fn filled(rows: usize) -> Outcome {
+    match rows {
+        0 => Outcome::Empty,
+        _ => Outcome::Ok,
+    }
+}
+
+#[cfg(test)]
+mod tests;

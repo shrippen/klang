@@ -144,6 +144,14 @@ fn every_key_of_the_pages_is_a_setting() {
     assert!(missing.is_empty(), "no such setting: {missing:?}");
 }
 
+#[cfg(feature = "demo")]
+fn shelf_told(brought: Brought) -> Value {
+    let Some(Update::Shelf(json)) = brought.told else {
+        panic!("no shelf told");
+    };
+    serde_json::from_str(&json).unwrap()
+}
+
 /// An album far down the library is found by its id, not by a page of the list.
 #[cfg(feature = "demo")]
 #[test]
@@ -164,12 +172,10 @@ fn an_album_is_loaded_by_its_id() {
     let loaded = album_by_id(&library, &last);
     let _ = std::fs::remove_dir_all(dir);
 
-    let Loaded::Shelf(Ok(shelf)) = loaded else {
-        panic!("album not loaded");
-    };
-    assert_eq!(shelf.len(), 1);
-    assert_eq!(shelf[0].0.id, last);
-    assert!(!shelf[0].1.is_empty());
+    let shelf = shelf_told(loaded.expect("album not loaded"));
+    assert_eq!(shelf.as_array().unwrap().len(), 1);
+    assert_eq!(shelf[0]["id"], last);
+    assert!(!shelf[0]["songs"].as_array().unwrap().is_empty());
 }
 
 #[cfg(feature = "demo")]
@@ -182,10 +188,7 @@ fn an_unknown_album_loads_as_an_empty_shelf() {
     let loaded = album_by_id(&library, "no-such-album");
     let _ = std::fs::remove_dir_all(dir);
 
-    let Loaded::Shelf(Ok(shelf)) = loaded else {
-        panic!("a missing album must load as an empty shelf");
-    };
-    assert!(shelf.is_empty());
+    assert_eq!(shelf_told(loaded.expect("gone failed")), json!([]));
 }
 
 /// A load asked for before the player is open is answered once it opens.
@@ -507,10 +510,7 @@ fn a_load_that_went_wrong_reports_why() {
     let dir = temp_dir("report-failed");
     let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
     let ticket = core.book.ticket(Kind::History);
-    let updates = core.take(Arrived::Load(
-        ticket,
-        Loaded::History(Err("no history".into())),
-    ));
+    let updates = core.take(Arrived::Load(ticket, Err("no history".into())));
     let _ = std::fs::remove_dir_all(dir);
 
     let outcome = Outcome::Failed("no history".into());

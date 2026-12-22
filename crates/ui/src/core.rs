@@ -7,10 +7,9 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
-use klang_player::history::Heard;
 use klang_player::{
-    Album, AlbumOrder, Begun, Event, Genre, Hits, KeyStore, Library, LibraryError, Lyrics, Muse,
-    Part, Player, Playlist, Queue, Reason, Settings, SettingsCell, Song, Sound, today,
+    AlbumOrder, Begun, Event, KeyStore, Library, LibraryError, Muse, Part, Player, Queue, Settings,
+    SettingsCell, Song, Sound, today,
 };
 use serde_json::{Value, json};
 
@@ -20,6 +19,7 @@ use crate::mpris::Mpris;
 use crate::views::{self, ArtistPage};
 
 mod albums;
+mod brought;
 mod covers;
 mod herald;
 mod later;
@@ -37,6 +37,7 @@ mod sleep;
 mod sounds;
 
 use albums::album_order;
+use brought::{Brought, Loaded, Then};
 use covers::Covers;
 use herald::Herald;
 #[cfg(all(test, feature = "demo"))]
@@ -123,35 +124,6 @@ pub(crate) enum Bus {
     Settings(String),
     Raise,
     Quit,
-}
-
-/// A load that finished in the background.
-enum Loaded {
-    Catalog(Result<Vec<Sound>, String>),
-    Shelf(Result<Vec<(Album, Vec<Song>)>, String>),
-    History(Result<Vec<Heard>, String>),
-    Described(Result<Vec<Song>, String>),
-    Found(Result<Hits, String>),
-    Albums(Result<Vec<Album>, String>),
-    Genres(Result<Vec<Genre>, String>),
-    Artist(Result<ArtistPage, String>),
-    Playlists(Result<Vec<Playlist>, String>),
-    Playlist(Result<(Playlist, Vec<Song>), String>),
-    Picks(Result<Vec<(Reason, Album)>, String>),
-    /// The albums heard last and those added last.
-    Lately(Result<(Vec<Album>, Vec<Album>), String>),
-    /// The albums put aside to hear later, newest first.
-    Later(Result<Vec<Album>, String>),
-    /// Often played albums not played for long.
-    Unheard(Result<Vec<Album>, String>),
-    /// Of which song, and its words.
-    Lyrics(Result<(String, Lyrics), String>),
-    /// Songs put into a playlist.
-    Added(Result<(), String>),
-    /// Of which song, and its loudness over time.
-    Wave(Result<(String, Vec<f32>), String>),
-    /// The songs a radio starts from.
-    Seeds(Result<Vec<Song>, String>),
 }
 
 /// What the background threads hand to `poll`.
@@ -444,7 +416,7 @@ impl Core {
         updates
     }
 
-    /// Keeps the songs of a finished load and turns it into updates.
+    /// Keeps what a finished load brought and turns it into updates.
     fn take(&mut self, arrived: Arrived) -> Vec<Update> {
         let (ticket, loaded) = match arrived {
             Arrived::Load(ticket, loaded) => (ticket, loaded),
@@ -453,73 +425,24 @@ impl Core {
         if self.book.overtaken(ticket) {
             return vec![Report::update(ticket, Outcome::Replaced)];
         }
-        self.marks.loaded(ticket.id, &loaded);
-        let outcome = loaded.outcome();
-        if let Outcome::Failed(why) = &outcome {
-            let trouble = Update::Trouble(why.clone());
-            return vec![trouble, Report::update(ticket, outcome)];
-        }
-
-        if let Some(browse) = browsed(&loaded) {
-            return vec![Update::Browse(browse), Report::update(ticket, outcome)];
-        }
-        let update = match loaded {
-            Loaded::Catalog(Ok(sounds)) => {
-                self.remember(sounds.iter().map(|sound| &sound.song));
-                let json = Value::from(sounds.iter().map(views::sound).collect::<Vec<_>>());
-                self.sounds = sounds;
-                Update::Catalog(json.to_string())
+        let brought = match loaded {
+            Ok(brought) => brought,
+            Err(why) => {
+                let trouble = Update::Trouble(why.clone());
+                return vec![trouble, Report::update(ticket, Outcome::Failed(why))];
             }
-            Loaded::Shelf(Ok(shelf)) => {
-                self.remember(shelf.iter().flat_map(|(_, songs)| songs));
-                let json = Value::from(
-                    shelf
-                        .iter()
-                        .map(|(album, songs)| views::album(album, songs))
-                        .collect::<Vec<_>>(),
-                );
-                Update::Shelf(json.to_string())
-            }
-            Loaded::History(Ok(rows)) => {
-                let songs = rows.iter().filter_map(|row| row.album.as_ref().ok());
-                self.remember(songs.flat_map(|found| found.tracks.iter()));
-                Update::History(views::history(&rows).to_string())
-            }
-            Loaded::Described(Ok(songs)) => {
-                self.remember(songs.iter());
-                let json = Value::from(songs.iter().map(views::song).collect::<Vec<_>>());
-                Update::Described(json.to_string())
-            }
-            Loaded::Found(Ok(hits)) => {
-                self.remember(hits.songs.iter());
-                Update::Browse(Browse::Found(views::hits(&hits).to_string()))
-            }
-            Loaded::Playlist(Ok((list, songs))) => self.playlist_update(&list, &songs),
-            Loaded::Seeds(Ok(seeds)) => {
-                self.start_radio(&seeds);
-                return vec![Report::update(ticket, outcome)];
-            }
-            // Failures went above, views through `browsed`; named so a new kind must be placed.
-            Loaded::Albums(_)
-            | Loaded::Genres(_)
-            | Loaded::Artist(_)
-            | Loaded::Playlists(_)
-            | Loaded::Picks(_)
-            | Loaded::Lately(_)
-            | Loaded::Later(_)
-            | Loaded::Unheard(_)
-            | Loaded::Lyrics(_)
-            | Loaded::Wave(_)
-            | Loaded::Catalog(Err(_))
-            | Loaded::Shelf(Err(_))
-            | Loaded::History(Err(_))
-            | Loaded::Described(Err(_))
-            | Loaded::Found(Err(_))
-            | Loaded::Playlist(Err(_))
-            | Loaded::Added(_)
-            | Loaded::Seeds(Err(_)) => return vec![Report::update(ticket, outcome)],
         };
-        vec![update, Report::update(ticket, outcome)]
+
+        self.marks.loaded(ticket.id, &brought.said);
+        self.remember_all(brought.songs);
+        match brought.then {
+            Then::Nothing => {}
+            Then::KeepSounds(sounds) => self.sounds = sounds,
+            Then::StartRadio(seeds) => self.start_radio(&seeds),
+        }
+        let mut updates: Vec<Update> = brought.told.into_iter().collect();
+        updates.push(Report::update(ticket, brought.outcome));
+        updates
     }
 
     /// What is no load of a page: checks, covers, marks.
@@ -543,9 +466,9 @@ impl Core {
         }
     }
 
-    fn remember<'a>(&mut self, songs: impl Iterator<Item = &'a Song>) {
+    fn remember_all(&mut self, songs: Vec<Song>) {
         for song in songs {
-            self.songs.insert(song.id.clone(), song.clone());
+            self.songs.insert(song.id.clone(), song);
         }
     }
 
@@ -582,7 +505,8 @@ impl Core {
 
     pub(crate) fn load_catalog(&mut self, count: usize) -> i32 {
         self.spawn(Kind::Catalog, move |library| {
-            Loaded::Catalog(library.catalog(count).map_err(|e| e.to_string()))
+            let catalog = library.catalog(count).map(Brought::catalog);
+            catalog.map_err(|e| e.to_string())
         })
     }
 
@@ -593,14 +517,16 @@ impl Core {
             .filter_map(|id| self.songs.get(id).cloned())
             .collect();
         self.spawn(Kind::Catalog, move |library| {
-            Loaded::Catalog(library.sounds(songs).map_err(|e| e.to_string()))
+            let sounds = library.sounds(songs).map(Brought::catalog);
+            sounds.map_err(|e| e.to_string())
         })
     }
 
     pub(crate) fn load_shelf(&mut self, order: &str, count: usize) -> i32 {
         let order = album_order(order);
         self.spawn(Kind::Shelf, move |library| {
-            Loaded::Shelf(library.shelf(order, count).map_err(|e| e.to_string()))
+            let shelf = library.shelf(order, count).map(Brought::shelf);
+            shelf.map_err(|e| e.to_string())
         })
     }
 
@@ -611,13 +537,16 @@ impl Core {
     }
 
     pub(crate) fn load_history(&mut self) -> i32 {
-        self.spawn(Kind::History, |library| Loaded::History(library.heard()))
+        self.spawn(Kind::History, |library| {
+            library.heard().map(Brought::history)
+        })
     }
 
     pub(crate) fn describe(&mut self, text: &str, count: usize) -> i32 {
         let text = text.to_string();
         self.spawn(Kind::Describe, move |library| {
-            Loaded::Described(library.describe(&text, count).map_err(|e| e.to_string()))
+            let songs = library.describe(&text, count).map(Brought::described);
+            songs.map_err(|e| e.to_string())
         })
     }
 
@@ -625,35 +554,39 @@ impl Core {
     pub(crate) fn load_found(&mut self, text: &str, limit: usize) -> i32 {
         let text = text.to_string();
         self.spawn(Kind::Find, move |library| {
-            Loaded::Found(library.search(&text, limit).map_err(|e| e.to_string()))
+            let hits = library.search(&text, limit).map(Brought::found);
+            hits.map_err(|e| e.to_string())
         })
     }
 
     pub(crate) fn load_artist(&mut self, id: &str) -> i32 {
         let id = id.to_string();
         self.spawn(Kind::Artist, move |library| {
-            Loaded::Artist(artist_page(&library, &id))
+            artist_page(&library, &id).map(Brought::artist)
         })
     }
 
     /// The person's playlists, smart ones too.
     pub(crate) fn load_playlists(&mut self) -> i32 {
         self.spawn(Kind::Playlists, move |library| {
-            Loaded::Playlists(library.playlists().map_err(|e| e.to_string()))
+            let lists = library.playlists().map(Brought::playlists);
+            lists.map_err(|e| e.to_string())
         })
     }
 
     pub(crate) fn load_playlist(&mut self, id: &str) -> i32 {
         let id = id.to_string();
         self.spawn(Kind::Playlist, move |library| {
-            Loaded::Playlist(library.playlist(&id).map_err(|e| e.to_string()))
+            let page = library.playlist(&id).map(Brought::playlist);
+            page.map_err(|e| e.to_string())
         })
     }
 
     /// Today's three albums to put on.
     pub(crate) fn load_picks(&mut self) -> i32 {
         self.spawn(Kind::Picks, move |library| {
-            Loaded::Picks(library.picks(today()).map_err(|e| e.to_string()))
+            let picks = library.picks(today()).map(Brought::picks);
+            picks.map_err(|e| e.to_string())
         })
     }
 
@@ -662,7 +595,8 @@ impl Core {
         self.spawn(Kind::Lately, move |library| {
             let albums = |order| library.albums(order, count, 0).map_err(|e| e.to_string());
             let heard = albums(AlbumOrder::Recent);
-            Loaded::Lately(heard.and_then(|heard| Ok((heard, albums(AlbumOrder::Newest)?))))
+            let both = heard.and_then(|heard| Ok((heard, albums(AlbumOrder::Newest)?)));
+            both.map(Brought::lately)
         })
     }
 
@@ -725,34 +659,14 @@ fn artist_page(library: &Library, id: &str) -> Result<ArtistPage, String> {
     })
 }
 
-/// A page's answer that only becomes a view; None for anything else.
-fn browsed(loaded: &Loaded) -> Option<Browse> {
-    let browse = match loaded {
-        Loaded::Albums(Ok(albums)) => Browse::Albums(views::albums(albums).to_string()),
-        Loaded::Genres(Ok(genres)) => Browse::Genres(views::genres(genres).to_string()),
-        Loaded::Artist(Ok(page)) => Browse::Artist(views::artist_page(page).to_string()),
-        Loaded::Playlists(Ok(lists)) => Browse::Playlists(views::playlists(lists).to_string()),
-        Loaded::Picks(Ok(picks)) => Browse::Picks(views::picks(picks).to_string()),
-        Loaded::Lately(Ok((heard, added))) => {
-            Browse::Lately(views::lately(heard, added).to_string())
-        }
-        Loaded::Later(Ok(albums)) => Browse::Later(views::albums(albums).to_string()),
-        Loaded::Unheard(Ok(albums)) => Browse::Unheard(views::albums(albums).to_string()),
-        Loaded::Lyrics(Ok((id, lyrics))) => Browse::Lyrics(views::lyrics(id, lyrics).to_string()),
-        Loaded::Wave(Ok((id, points))) => Browse::Wave(views::wave(id, points).to_string()),
-        _ => return None,
-    };
-    Some(browse)
-}
-
 /// An album from the library by its id, whatever its place in any list.
 /// An album the server no longer has is an empty shelf, not a failure: the mode says "gone".
 fn album_by_id(library: &Library, id: &str) -> Loaded {
-    Loaded::Shelf(match library.album(id) {
-        Ok(album) => Ok(vec![album]),
-        Err(LibraryError::NotFound) => Ok(Vec::new()),
+    match library.album(id) {
+        Ok(album) => Ok(Brought::shelf(vec![album])),
+        Err(LibraryError::NotFound) => Ok(Brought::shelf(Vec::new())),
         Err(e) => Err(e.to_string()),
-    })
+    }
 }
 
 /// The latest levels since the last poll, and how many beats came with them.

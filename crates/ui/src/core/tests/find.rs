@@ -1,6 +1,7 @@
 //! Searching, lists of albums and artists, as the everyday player's tabs ask for them.
 
 use super::*;
+use klang_player::Hits;
 
 /// Typing asks at every letter; the answers come in any order.
 #[test]
@@ -9,13 +10,10 @@ fn an_older_answer_does_not_replace_a_newer_search() {
     let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
     let older = core.book.ticket(Kind::Find);
     let newer = core.book.ticket(Kind::Find);
-    let found = || Loaded::Found(Ok(Hits::default()));
+    let found = || Ok(Brought::found(Hits::default()));
     let first = core.take(Arrived::Load(newer, found()));
     let late = core.take(Arrived::Load(older, found()));
-    let failed = core.take(Arrived::Load(
-        older,
-        Loaded::Found(Err("too late to matter".into())),
-    ));
+    let failed = core.take(Arrived::Load(older, Err("too late to matter".into())));
     let _ = std::fs::remove_dir_all(dir);
 
     assert!(
@@ -37,7 +35,7 @@ fn other_loads_do_not_overtake_each_other() {
     let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
     let older = core.book.ticket(Kind::Album);
     core.book.ticket(Kind::Album);
-    let updates = core.take(Arrived::Load(older, Loaded::Shelf(Ok(Vec::new()))));
+    let updates = core.take(Arrived::Load(older, Ok(Brought::shelf(Vec::new()))));
     let _ = std::fs::remove_dir_all(dir);
 
     assert!(updates.iter().any(|u| matches!(u, Update::Shelf(_))));

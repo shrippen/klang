@@ -1,0 +1,491 @@
+//! Every kind of load: what it tells, how it ends, the songs it keeps, the hearts it takes.
+
+use std::collections::BTreeSet;
+
+use klang_player::history::{Found, Heard, Missing, YearShare};
+use klang_player::{
+    Album, Artist, ArtistInfo, Genre, Hits, KeyStore, Line, Lyrics, Playlist, Reason, Song, Sound,
+};
+use serde_json::Value;
+
+use super::super::{Arrived, Browse, Core, Kind, Outcome, Update};
+use super::{Brought, Loaded};
+use crate::views::{self, ArtistPage};
+
+const WHY: &str = "no such luck";
+const SONGS: [&str; 2] = ["s1", "s2"];
+/// Every id the cases name; each is kept without a heart before a load.
+const IDS: [&str; 6] = ["al1", "al2", "ar1", "ar2", "s1", "s2"];
+
+fn song(id: &str) -> Song {
+    Song {
+        id: id.into(),
+        title: format!("title of {id}"),
+        starred: true,
+        ..Song::default()
+    }
+}
+
+fn album(id: &str) -> Album {
+    Album {
+        id: id.into(),
+        starred: true,
+        ..Album::default()
+    }
+}
+
+fn artist(id: &str) -> Artist {
+    Artist {
+        id: id.into(),
+        starred: true,
+        ..Artist::default()
+    }
+}
+
+/// One load that brings something, one that brings nothing.
+struct Case {
+    kind: Kind,
+    full: Loaded,
+    empty: Loaded,
+    /// What `full` and `empty` tell; none: only the report.
+    told: Option<(String, String)>,
+    /// Ids of the songs `full` leaves to be played.
+    songs: &'static [&'static str],
+    /// Ids `full` brings a heart for.
+    hearts: &'static [&'static str],
+}
+
+/// An update as its name and JSON.
+fn shown(update: &Update) -> String {
+    let (name, json) = match update {
+        Update::Catalog(json) => ("catalog", json),
+        Update::Shelf(json) => ("shelf", json),
+        Update::History(json) => ("history", json),
+        Update::Described(json) => ("described", json),
+        Update::Trouble(why) => ("trouble", why),
+        Update::Browse(browse) => match browse {
+            Browse::Found(json) => ("found", json),
+            Browse::Albums(json) => ("albums", json),
+            Browse::Genres(json) => ("genres", json),
+            Browse::Artist(json) => ("artist", json),
+            Browse::Playlists(json) => ("playlists", json),
+            Browse::Playlist(json) => ("playlist", json),
+            Browse::Picks(json) => ("picks", json),
+            Browse::Lately(json) => ("lately", json),
+            Browse::Later(json) => ("later", json),
+            Browse::Unheard(json) => ("unheard", json),
+            Browse::Lyrics(json) => ("lyrics", json),
+            Browse::Wave(json) => ("wave", json),
+            Browse::Marks(json) => ("marks", json),
+        },
+        Update::Loaded(report) => return format!("loaded {:?}", report.outcome),
+        _ => panic!("no update of a load"),
+    };
+    format!("{name} {json}")
+}
+
+fn told(name: &str, full: Value, empty: Value) -> Option<(String, String)> {
+    Some((format!("{name} {full}"), format!("{name} {empty}")))
+}
+
+fn case(kind: Kind, full: Loaded, empty: Loaded, told: Option<(String, String)>) -> Case {
+    Case {
+        kind,
+        full,
+        empty,
+        told,
+        songs: &[],
+        hearts: &[],
+    }
+}
+
+fn sounds() -> Vec<Sound> {
+    let sound = |id| Sound {
+        song: song(id),
+        energy: 0.5,
+        valence: 0.5,
+        bpm: 90.0,
+    };
+    SONGS.map(sound).to_vec()
+}
+
+fn catalog_case() -> Case {
+    let json = Value::from(sounds().iter().map(views::sound).collect::<Vec<_>>());
+    let full = Ok(Brought::catalog(sounds()));
+    let empty = Ok(Brought::catalog(Vec::new()));
+    let told = told("catalog", json, Value::Array(Vec::new()));
+    Case {
+        songs: &SONGS,
+        ..case(Kind::Catalog, full, empty, told)
+    }
+}
+
+fn shelf_case(kind: Kind) -> Case {
+    let shelf = vec![(album("al1"), vec![song("s1")])];
+    let json = Value::from(vec![views::album(&shelf[0].0, &shelf[0].1)]);
+    let full = Ok(Brought::shelf(shelf));
+    let empty = Ok(Brought::shelf(Vec::new()));
+    let told = told("shelf", json, Value::Array(Vec::new()));
+    Case {
+        songs: &["s1"],
+        hearts: &["al1", "s1"],
+        ..case(kind, full, empty, told)
+    }
+}
+
+fn history_case() -> Case {
+    let row = |album| Heard {
+        share: YearShare {
+            year: 2025,
+            album_id: "al1".into(),
+            hours: 1.0,
+        },
+        album,
+    };
+    let found = Found {
+        album: album("al1"),
+        best: vec![song("s1")],
+        tracks: vec![song("s1"), song("s2")],
+    };
+    let rows = vec![row(Ok(found)), row(Err(Missing::Gone))];
+    let json = views::history(&rows);
+    let full = Ok(Brought::history(rows));
+    let empty = Ok(Brought::history(Vec::new()));
+    let told = told("history", json, views::history(&[]));
+    Case {
+        songs: &SONGS,
+        ..case(Kind::History, full, empty, told)
+    }
+}
+
+fn described_case() -> Case {
+    let songs = vec![song("s1"), song("s2")];
+    let json = Value::from(songs.iter().map(views::song).collect::<Vec<_>>());
+    let full = Ok(Brought::described(songs));
+    let empty = Ok(Brought::described(Vec::new()));
+    let told = told("described", json, Value::Array(Vec::new()));
+    Case {
+        songs: &SONGS,
+        hearts: &SONGS,
+        ..case(Kind::Describe, full, empty, told)
+    }
+}
+
+fn found_case() -> Case {
+    let hits = Hits {
+        songs: vec![song("s1")],
+        albums: vec![album("al1")],
+        artists: vec![artist("ar1")],
+    };
+    let json = views::hits(&hits);
+    let full = Ok(Brought::found(hits));
+    let empty = Ok(Brought::found(Hits::default()));
+    let told = told("found", json, views::hits(&Hits::default()));
+    Case {
+        songs: &["s1"],
+        hearts: &["al1", "ar1", "s1"],
+        ..case(Kind::Find, full, empty, told)
+    }
+}
+
+fn albums_cases() -> [Case; 3] {
+    let list = || vec![album("al1"), album("al2")];
+    let json = |name| told(name, views::albums(&list()), views::albums(&[]));
+    let cases = [
+        case(
+            Kind::Albums,
+            Ok(Brought::albums(list())),
+            Ok(Brought::albums(Vec::new())),
+            json("albums"),
+        ),
+        case(
+            Kind::Later,
+            Ok(Brought::later(list())),
+            Ok(Brought::later(Vec::new())),
+            json("later"),
+        ),
+        case(
+            Kind::Unheard,
+            Ok(Brought::unheard(list())),
+            Ok(Brought::unheard(Vec::new())),
+            json("unheard"),
+        ),
+    ];
+    cases.map(|one| Case {
+        hearts: &["al1", "al2"],
+        ..one
+    })
+}
+
+fn genres_case() -> Case {
+    let genres = vec![Genre {
+        name: "Jazz".into(),
+        ..Genre::default()
+    }];
+    let json = views::genres(&genres);
+    let full = Ok(Brought::genres(genres));
+    let empty = Ok(Brought::genres(Vec::new()));
+    let told = told("genres", json, views::genres(&[]));
+    case(Kind::Genres, full, empty, told)
+}
+
+fn artist_case() -> Case {
+    let page = ArtistPage {
+        artist: artist("ar1"),
+        albums: vec![album("al1")],
+        info: ArtistInfo {
+            similar: vec![artist("ar2")],
+            ..ArtistInfo::default()
+        },
+        top: vec![song("s1")],
+    };
+    let json = views::artist_page(&page);
+    let full = Ok(Brought::artist(page));
+    let empty = Ok(Brought::artist(ArtistPage::default()));
+    let told = told("artist", json, views::artist_page(&ArtistPage::default()));
+    // The top songs are not kept: playing one asks the library.
+    Case {
+        hearts: &["al1", "ar1", "ar2", "s1"],
+        ..case(Kind::Artist, full, empty, told)
+    }
+}
+
+fn playlists_cases() -> [Case; 2] {
+    let list = || Playlist {
+        id: "p1".into(),
+        ..Playlist::default()
+    };
+    let json = views::playlists(&[list()]);
+    let lists = case(
+        Kind::Playlists,
+        Ok(Brought::playlists(vec![list()])),
+        Ok(Brought::playlists(Vec::new())),
+        told("playlists", json, views::playlists(&[])),
+    );
+
+    let songs = vec![song("s1"), song("s2")];
+    let json = views::playlist_page(&list(), &songs);
+    let one = case(
+        Kind::Playlist,
+        Ok(Brought::playlist((list(), songs))),
+        Ok(Brought::playlist((list(), Vec::new()))),
+        told("playlist", json, views::playlist_page(&list(), &[])),
+    );
+    let one = Case {
+        songs: &SONGS,
+        hearts: &SONGS,
+        ..one
+    };
+    [lists, one]
+}
+
+fn picks_case() -> Case {
+    let picks = vec![(Reason::Often, album("al1"))];
+    let json = views::picks(&picks);
+    let full = Ok(Brought::picks(picks));
+    let empty = Ok(Brought::picks(Vec::new()));
+    let told = told("picks", json, views::picks(&[]));
+    Case {
+        hearts: &["al1"],
+        ..case(Kind::Picks, full, empty, told)
+    }
+}
+
+fn lately_case() -> Case {
+    let (heard, added) = (vec![album("al1")], vec![album("al2")]);
+    let json = views::lately(&heard, &added);
+    let full = Ok(Brought::lately((heard, added)));
+    let empty = Ok(Brought::lately((Vec::new(), Vec::new())));
+    let told = told("lately", json, views::lately(&[], &[]));
+    Case {
+        hearts: &["al1", "al2"],
+        ..case(Kind::Lately, full, empty, told)
+    }
+}
+
+fn lyrics_case() -> Case {
+    let lyrics = Lyrics {
+        lines: vec![Line {
+            at_s: Some(1.0),
+            text: "la".into(),
+        }],
+    };
+    let json = views::lyrics("s1", &lyrics);
+    let full = Ok(Brought::lyrics(("s1".into(), lyrics)));
+    let empty = Ok(Brought::lyrics(("s1".into(), Lyrics::default())));
+    let told = told("lyrics", json, views::lyrics("s1", &Lyrics::default()));
+    case(Kind::Lyrics, full, empty, told)
+}
+
+fn wave_case() -> Case {
+    let json = views::wave("s1", &[0.5]);
+    let full = Ok(Brought::wave(("s1".into(), vec![0.5])));
+    let empty = Ok(Brought::wave(("s1".into(), Vec::new())));
+    let told = told("wave", json, views::wave("s1", &[]));
+    case(Kind::Wave, full, empty, told)
+}
+
+fn radio_case() -> Case {
+    let full = Ok(Brought::seeds(vec![song("s1"), song("s2")]));
+    let empty = Ok(Brought::seeds(Vec::new()));
+    Case {
+        songs: &SONGS,
+        ..case(Kind::Radio, full, empty, None)
+    }
+}
+
+fn cases() -> Vec<Case> {
+    let mut cases = vec![
+        catalog_case(),
+        shelf_case(Kind::Shelf),
+        shelf_case(Kind::Album),
+        history_case(),
+        described_case(),
+        found_case(),
+        genres_case(),
+        artist_case(),
+        picks_case(),
+        lately_case(),
+        lyrics_case(),
+        wave_case(),
+        radio_case(),
+    ];
+    cases.extend(albums_cases());
+    cases.extend(playlists_cases());
+    cases
+}
+
+/// A core without a player that keeps a mark, "no heart", on every id of the cases.
+fn core(name: &str) -> (Core, std::path::PathBuf) {
+    let dir = std::env::temp_dir().join(format!("klang-brought-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    for id in IDS {
+        let song = Song {
+            id: id.into(),
+            ..Song::default()
+        };
+        core.marks.playing(1, &song);
+    }
+    core.marks.take_update();
+    core.pending.clear();
+    (core, dir)
+}
+
+fn arrive(core: &mut Core, kind: Kind, loaded: Loaded) -> Vec<String> {
+    let ticket = core.book.ticket(kind);
+    let updates = core.take(Arrived::Load(ticket, loaded));
+    updates.iter().map(shown).collect()
+}
+
+/// The ids a heart is shown for since the last ask.
+fn hearts(core: &mut Core) -> BTreeSet<String> {
+    let Some(Update::Browse(Browse::Marks(json))) = core.marks.take_update() else {
+        return BTreeSet::new();
+    };
+    let marks: Value = serde_json::from_str(&json).unwrap();
+    let marks = marks.as_object().unwrap().iter();
+    let hearted = marks.filter(|(_, mark)| mark["starred"] == true);
+    hearted.map(|(id, _)| id.clone()).collect()
+}
+
+fn set(ids: &[&str]) -> BTreeSet<String> {
+    ids.iter().map(|id| id.to_string()).collect()
+}
+
+fn report(outcome: Outcome) -> String {
+    format!("loaded {outcome:?}")
+}
+
+#[test]
+fn every_kind_tells_then_reports_and_keeps_songs_and_hearts() {
+    for one in cases() {
+        let kind = one.kind;
+        let (mut core, dir) = core(kind.name());
+        let updates = arrive(&mut core, kind, one.full);
+        let _ = std::fs::remove_dir_all(dir);
+
+        let mut wanted: Vec<String> = one.told.into_iter().map(|(full, _)| full).collect();
+        wanted.push(report(Outcome::Ok));
+        assert_eq!(updates, wanted, "{kind:?}");
+        let songs: BTreeSet<String> = core.songs.keys().cloned().collect();
+        assert_eq!(songs, set(one.songs), "{kind:?}");
+        assert_eq!(hearts(&mut core), set(one.hearts), "{kind:?}");
+    }
+}
+
+#[test]
+fn every_kind_with_nothing_reports_empty() {
+    for one in cases() {
+        let kind = one.kind;
+        let (mut core, dir) = core(&format!("empty-{}", kind.name()));
+        let updates = arrive(&mut core, kind, one.empty);
+        let _ = std::fs::remove_dir_all(dir);
+
+        let mut wanted: Vec<String> = one.told.into_iter().map(|(_, empty)| empty).collect();
+        wanted.push(report(Outcome::Empty));
+        assert_eq!(updates, wanted, "{kind:?}");
+    }
+}
+
+#[test]
+fn songs_put_into_a_playlist_are_always_ok() {
+    let (mut core, dir) = core("added");
+    let updates = arrive(&mut core, Kind::ToPlaylist, Ok(Brought::added()));
+    let _ = std::fs::remove_dir_all(dir);
+    assert_eq!(updates, [report(Outcome::Ok)]);
+}
+
+fn failures() -> Vec<(Kind, Loaded)> {
+    let why = || WHY.to_string();
+    vec![
+        (Kind::Catalog, Err(why())),
+        (Kind::Shelf, Err(why())),
+        (Kind::History, Err(why())),
+        (Kind::Describe, Err(why())),
+        (Kind::Find, Err(why())),
+        (Kind::Albums, Err(why())),
+        (Kind::Genres, Err(why())),
+        (Kind::Artist, Err(why())),
+        (Kind::Playlists, Err(why())),
+        (Kind::Playlist, Err(why())),
+        (Kind::Picks, Err(why())),
+        (Kind::Lately, Err(why())),
+        (Kind::Later, Err(why())),
+        (Kind::Unheard, Err(why())),
+        (Kind::Lyrics, Err(why())),
+        (Kind::ToPlaylist, Err(why())),
+        (Kind::Wave, Err(why())),
+        (Kind::Radio, Err(why())),
+    ]
+}
+
+#[test]
+fn every_kind_that_failed_says_why() {
+    for (kind, loaded) in failures() {
+        let (mut core, dir) = core(&format!("failed-{}", kind.name()));
+        let updates = arrive(&mut core, kind, loaded);
+        let _ = std::fs::remove_dir_all(dir);
+
+        let failed = report(Outcome::Failed(WHY.into()));
+        assert_eq!(updates, [format!("trouble {WHY}"), failed], "{kind:?}");
+    }
+}
+
+#[test]
+fn the_catalog_keeps_the_sounds() {
+    let (mut core, dir) = core("sounds");
+    arrive(&mut core, Kind::Catalog, Ok(Brought::catalog(sounds())));
+    let _ = std::fs::remove_dir_all(dir);
+    assert_eq!(core.sounds, sounds());
+}
+
+/// An artist only on others' albums still has a page: its popular songs.
+#[test]
+fn an_artist_without_albums_but_with_songs_is_no_empty_page() {
+    let page = ArtistPage {
+        top: vec![Song::default()],
+        ..ArtistPage::default()
+    };
+    assert_eq!(Brought::artist(page).outcome, Outcome::Ok);
+}

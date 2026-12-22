@@ -2,30 +2,31 @@
 
 use klang_player::{AlbumOrder, today};
 
-use super::{Core, Kind, Loaded};
+use super::{Brought, Core, Kind};
 
 impl Core {
     /// `count` albums from the one at `offset` on, without their songs.
     pub(crate) fn load_albums(&mut self, order: &str, count: usize, offset: usize) -> i32 {
         let order = album_order(order);
         self.spawn(Kind::Albums, move |library| {
-            let albums = library.albums(order, count, offset);
-            Loaded::Albums(albums.map_err(|e| e.to_string()))
+            let albums = library.albums(order, count, offset).map(Brought::albums);
+            albums.map_err(|e| e.to_string())
         })
     }
 
     /// Up to `count` often played albums not played for long, most played first.
     pub(crate) fn load_unheard(&mut self, count: usize) -> i32 {
         self.spawn(Kind::Unheard, move |library| {
-            let albums = library.unheard(today(), count);
-            Loaded::Unheard(albums.map_err(|e| e.to_string()))
+            let albums = library.unheard(today(), count).map(Brought::unheard);
+            albums.map_err(|e| e.to_string())
         })
     }
 
     /// The genres of the library with their album counts.
     pub(crate) fn load_genres(&mut self) -> i32 {
         self.spawn(Kind::Genres, move |library| {
-            Loaded::Genres(library.genres().map_err(|e| e.to_string()))
+            let genres = library.genres().map(Brought::genres);
+            genres.map_err(|e| e.to_string())
         })
     }
 }
