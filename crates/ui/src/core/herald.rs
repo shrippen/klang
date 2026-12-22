@@ -22,13 +22,13 @@ pub(super) enum Switch {
     Off,
 }
 
-/// Desktop notices for songs that begin. `seen` is the song that began last: the queue
-/// entry and the song. A seek, a pause or a resume keeps
-/// both; so does a repeat-one replay (same entry), which gets no notice. Another entry of
-/// the same song, or a song after a stop, does.
+/// Desktop notices for songs that begin. `seen` is the id of the song that sounds. A seek,
+/// a pause, a resume, a repeat-one replay and the same song again right after itself (from
+/// another entry) keep it and get no notice; another song, or a song after a stop, does.
+/// The queue entry is no part of it: it moves before the new song sounds.
 #[derive(Default)]
 pub(super) struct Herald {
-    seen: Option<(Option<u32>, String)>,
+    seen: Option<String>,
     /// Whether the window is the active one.
     window: Window,
     /// The desktop; none in tests.
@@ -55,11 +55,10 @@ impl Herald {
             return None;
         };
 
-        let now = (status.queue.playing(), song.id.clone());
-        if self.seen.as_ref() == Some(&now) {
+        if self.seen.as_ref() == Some(&song.id) {
             return None;
         }
-        self.seen = Some(now);
+        self.seen = Some(song.id.clone());
 
         (self.window == Window::Inactive && switch == Switch::On).then_some(song)
     }
