@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
+import "volume.js" as Volume
 
 // The settings every mode shares: library, output, sound, mixing, haptics, look.
 // Sound and mixing apply at once; library, device and layout after "Connect".
@@ -224,7 +225,7 @@ Kirigami.ScrollablePage {
                 title: page.t("Lautstärke", "Volume")
                 QQC2.Slider {
                     from: 0; to: 1
-                    value: page.get("output.volume", 0.8)
+                    value: page.get("output.volume", Volume.DEFAULT)
                     onMoved: page.set("output.volume", value)
                 }
             }

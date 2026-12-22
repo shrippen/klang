@@ -5,12 +5,18 @@
 var DEFAULT = 0.8
 // What a key press or a notch of the wheel changes.
 var STEP = 0.05
+// What unmute brings when nobody knows the volume of before: better too soft than too loud.
+var SOFT = 0.3
+
+// What mute silenced; 0 while there is none. Kept here, for a page built anew.
+var muted = 0
 
 // Of the parsed settings, e.g. {output: {volume: 0.5}}.
 function of(settings) {
     return settings.output ? settings.output.volume : DEFAULT
 }
 
+// In whole percents: the service's f32 would leave a rest above silence.
 function stepped(volume, change) {
-    return Math.max(0, Math.min(1, volume + change))
+    return Math.max(0, Math.min(1, Math.round((volume + change) * 100) / 100))
 }

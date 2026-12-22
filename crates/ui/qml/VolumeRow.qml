@@ -15,8 +15,8 @@ Item {
     readonly property var settings: app ? JSON.parse(app.settings) : ({})
     readonly property real volume: Volume.of(settings)
     readonly property string percent: Math.round(volume * 100) + " %"
-    /** What mute silenced; 0 while there is none. */
-    property real before: 0
+    /** The list it stands in, if any: while that scrolls the wheel is the list's. */
+    property Flickable within: null
 
     implicitWidth: parts.implicitWidth
     implicitHeight: parts.implicitHeight
@@ -27,11 +27,12 @@ Item {
 
     function mute() {
         if (volume > 0) {
-            before = volume
+            Volume.muted = volume
             write(0)
             return
         }
-        write(before || Volume.DEFAULT)
+        write(Volume.muted || Volume.SOFT)
+        Volume.muted = 0
     }
 
     function icon() {
@@ -77,6 +78,12 @@ Item {
         }
     }
 
+    Timer { id: scrolling; interval: 400 }
+    Connections {
+        target: row.within
+        function onContentYChanged() { scrolling.restart() }
+    }
+
     // Above the parts: Plasma's slider takes the wheel by itself.
     MouseArea {
         // Eighths of a degree in one notch of a wheel; touchpads send less at a time.
@@ -86,6 +93,12 @@ Item {
         anchors.fill: parent
         acceptedButtons: Qt.NoButton
         onWheel: function (wheel) {
+            // The list brought the row under the pointer; at its end it may stand still.
+            if (scrolling.running) {
+                scrolling.restart()
+                wheel.accepted = false
+                return
+            }
             turned += wheel.angleDelta.y
             var notches = Math.trunc(turned / notch)
             if (notches === 0) {

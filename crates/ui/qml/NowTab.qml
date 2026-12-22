@@ -291,6 +291,7 @@ Item {
                     Layout.alignment: Qt.AlignHCenter
                     Layout.preferredWidth: list.inner * sizes.volumeShare
                     app: page.app
+                    within: list
                 }
                 QQC2.Label {
                     objectName: "sleepText"

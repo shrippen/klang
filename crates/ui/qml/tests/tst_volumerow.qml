@@ -65,10 +65,61 @@ Item {
             compare(set(t.app), 0.6)
         }
 
-        function test_silent_without_a_volume_of_before_goes_to_the_default() {
+        // A mode in between builds the card anew.
+        function test_a_row_built_anew_still_knows_the_volume_of_before() {
+            mouseClick(open(0.2).button)
             var t = open(0)
             mouseClick(t.button)
-            compare(set(t.app), 0.8)
+            compare(set(t.app), 0.2)
+        }
+
+        // Not the default: that may be far louder than what was heard.
+        function test_silent_without_a_volume_of_before_comes_back_softly() {
+            var t = open(0)
+            mouseClick(t.button)
+            compare(set(t.app), 0.3)
+        }
+
+        // The service keeps an f32: four steps down from 0.2 must not leave a rest that is
+        // shown as silent but muted as if it were heard.
+        function test_steps_down_end_in_silence() {
+            var t = open(Math.fround(0.2))
+            for (var i = 0; i < 4; i++) {
+                mouseWheel(t.slider, t.slider.width / 2, t.slider.height / 2, 0, -120)
+                t.app.settings = at(Math.fround(set(t.app)))
+            }
+            compare(set(t.app), 0)
+            compare(t.button.icon.name, "audio-volume-muted")
+        }
+
+        Component {
+            id: scroller
+            Flickable {
+                property var app
+                property alias row: inner
+                width: 300; height: 100; contentHeight: 400
+                Loader {
+                    id: inner
+                    y: 20
+                    width: 280
+                    Component.onCompleted: setSource("../VolumeRow.qml", { app: parent.parent.app, within: parent.parent })
+                }
+            }
+        }
+
+        // Scrolling a list brings the row under the pointer: the wheel goes on with the list.
+        function test_the_wheel_stays_with_a_list_that_scrolls() {
+            var app = createTemporaryObject(fakeMaker, root, { settings: at(0.5) })
+            var list = createTemporaryObject(scroller, root, { app: app })
+            waitForRendering(list)
+            list.contentY = 10
+            mouseWheel(list, 150, 25, 0, 120)
+            compare(app.count("setSetting"), 0)
+            // The list comes to rest first.
+            tryCompare(list, "moving", false)
+            wait(500)
+            mouseWheel(list, 150, 25, 0, 120)
+            compare(app.count("setSetting"), 1)
         }
 
         function test_the_wheel_steps_as_the_keys_do() {
