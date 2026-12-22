@@ -36,16 +36,16 @@ impl Core {
         self.write(move |library| reported(library.delete_playlist(&id)))
     }
 
-    /// Takes the song at place `index` out of the playlist `id`.
-    pub(crate) fn remove_from_playlist(&mut self, id: &str, index: usize) -> i32 {
-        let id = id.to_string();
-        self.write(move |library| reported(library.remove_from_playlist(&id, index)))
+    /// Takes the song `song` at place `index` out of the playlist `id`.
+    pub(crate) fn remove_from_playlist(&mut self, id: &str, index: usize, song: &str) -> i32 {
+        let (id, song) = (id.to_string(), song.to_string());
+        self.write(move |library| reported(library.remove_from_playlist(&id, index, &song)))
     }
 
-    /// Moves a song of the playlist `id` from place `from` to place `to`.
-    pub(crate) fn move_in_playlist(&mut self, id: &str, from: usize, to: usize) -> i32 {
-        let id = id.to_string();
-        self.write(move |library| reported(library.move_in_playlist(&id, from, to)))
+    /// Moves the song `song` of the playlist `id` from place `from` to place `to`.
+    pub(crate) fn move_in_playlist(&mut self, id: &str, from: usize, to: usize, song: &str) -> i32 {
+        let (id, song) = (id.to_string(), song.to_string());
+        self.write(move |library| reported(library.move_in_playlist(&id, from, to, &song)))
     }
 
     /// Runs `write` at once. Unlike a load it never waits for the player: one that opens

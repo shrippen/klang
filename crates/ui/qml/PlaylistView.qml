@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import Kante
 import "lang.js" as Lang
 import "albums.js" as Albums
+import "playlists.js" as Lists
 import "comingqueue.js" as Coming
 
 // A playlist: cover, name, comment and its songs in order. A tap on a song plays the list from
@@ -21,10 +22,13 @@ Item {
 
     property var playlist: ({ songs: [] })
     readonly property bool loaded: playlist.songs.length > 0
-    // Smart and foreign lists say `readonly`; the server refuses edits to them anyway.
-    readonly property bool editable: playlist.readonly === false
+    // Smart and foreign lists are not edited, as they take no songs from `PlaylistButton`.
+    readonly property bool editable: playlist.id !== undefined
+        && Lists.writable(playlist, Lists.userOf(app))
     // The write that is waited for: a rename, move or removal reloads, a deletion goes back.
+    // Until it ends the edits are off: places and the list shown must not drift apart.
     property int writeRequest: 0
+    readonly property bool idle: writeRequest === 0
     property bool deleting: false
 
     function send(request, deleted) {
@@ -96,22 +100,23 @@ Item {
                         KanteMenuItem {
                             objectName: "moveUp"
                             icon.name: "go-up"
-                            enabled: row.index > 0
+                            enabled: view.idle && row.index > 0
                             text: Lang.t("Nach oben", "Move up")
-                            onTriggered: view.send(view.app.movePlaylistSong(view.playlistId, row.index, row.index - 1), false)
+                            onTriggered: view.send(view.app.movePlaylistSong(view.playlistId, row.index, row.index - 1, row.modelData.id), false)
                         }
                         KanteMenuItem {
                             objectName: "moveDown"
                             icon.name: "go-down"
-                            enabled: row.index < view.playlist.songs.length - 1
+                            enabled: view.idle && row.index < view.playlist.songs.length - 1
                             text: Lang.t("Nach unten", "Move down")
-                            onTriggered: view.send(view.app.movePlaylistSong(view.playlistId, row.index, row.index + 1), false)
+                            onTriggered: view.send(view.app.movePlaylistSong(view.playlistId, row.index, row.index + 1, row.modelData.id), false)
                         }
                         KanteMenuItem {
                             objectName: "removeSong"
+                            enabled: view.idle
                             icon.name: "list-remove"
                             text: Lang.t("Aus Playlist entfernen", "Remove from playlist")
-                            onTriggered: view.send(view.app.removeFromPlaylist(view.playlistId, row.index), false)
+                            onTriggered: view.send(view.app.removeFromPlaylist(view.playlistId, row.index, row.modelData.id), false)
                         }
                     }
                 }
@@ -135,10 +140,15 @@ Item {
     Connections {
         target: view.app
         function onLoaded(id, kind, outcome, why) {
-            if (id !== view.writeRequest || outcome !== "ok") {
+            if (id !== view.writeRequest) {
                 return
             }
             view.writeRequest = 0
+            // A refused edit (the list changed under it) shows the list as it is now.
+            if (outcome !== "ok") {
+                load.request = view.app.loadPlaylist(view.playlistId)
+                return
+            }
             if (view.deleting) {
                 view.back()
                 return
@@ -224,11 +234,13 @@ Item {
             spacing: KanteStyle.unit(8)
             KanteButton {
                 objectName: "rename"
+                enabled: view.idle
                 text: Lang.t("Umbenennen", "Rename")
                 onClicked: renaming.ask(view.playlist.name || "")
             }
             KanteButton {
                 objectName: "delete"
+                enabled: view.idle
                 text: Lang.t("Löschen", "Delete")
                 onClicked: deletion.open()
             }

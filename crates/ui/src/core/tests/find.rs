@@ -375,14 +375,14 @@ mod edits {
         let before = song_ids(&core, "late-night");
         assert!(before.len() >= 3);
 
-        let id = core.move_in_playlist("late-night", 0, 2);
+        let id = core.move_in_playlist("late-night", 0, 2, &before[0]);
         assert_eq!(finish(&mut core, id), Outcome::Ok);
         let mut moved = before.clone();
         let first = moved.remove(0);
         moved.insert(2, first);
         assert_eq!(song_ids(&core, "late-night"), moved);
 
-        let id = core.remove_from_playlist("late-night", 0);
+        let id = core.remove_from_playlist("late-night", 0, &moved[0]);
         assert_eq!(finish(&mut core, id), Outcome::Ok);
         moved.remove(0);
         assert_eq!(song_ids(&core, "late-night"), moved);
@@ -402,7 +402,7 @@ mod edits {
     #[test]
     fn an_edit_that_cannot_be_done_fails_with_a_reason() {
         let (mut core, dir) = quiet_core("playlist-edit-failed");
-        let id = core.move_in_playlist("late-night", 0, 99);
+        let id = core.move_in_playlist("late-night", 0, 99, "x");
         let moved = finish(&mut core, id);
         let id = core.delete_playlist("most-played");
         let deleted = finish(&mut core, id);
@@ -423,5 +423,25 @@ mod edits {
 
         let found = reports(&updates).into_iter().find(|r| r.ticket.id == id);
         assert!(matches!(found.map(|r| r.outcome), Some(Outcome::Failed(_))));
+    }
+
+    /// A place that no longer holds the song the person saw is refused, and nothing changes.
+    #[test]
+    fn an_edit_of_a_stale_place_is_refused() {
+        let (mut core, dir) = quiet_core("playlist-edit-stale");
+        let before = song_ids(&core, "late-night");
+
+        let id = core.remove_from_playlist("late-night", 1, &before[0]);
+        let removed = finish(&mut core, id);
+        let id = core.move_in_playlist("late-night", 0, 1, &before[1]);
+        let moved = finish(&mut core, id);
+        let after = song_ids(&core, "late-night");
+        drop(core);
+        let _ = std::fs::remove_dir_all(dir);
+
+        let changed = Outcome::Failed("the playlist changed; reloaded".into());
+        assert_eq!(removed, changed);
+        assert_eq!(moved, changed);
+        assert_eq!(after, before);
     }
 }

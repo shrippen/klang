@@ -182,7 +182,7 @@ Item {
         function test_a_song_is_removed_by_its_place() {
             var t = opened()
             rowEntry(t, 1, "removeSong").triggered()
-            compare(last(t.app), "removeFromPlaylist p1 1")
+            compare(last(t.app), "removeFromPlaylist p1 1 b")
             t.app.end("toPlaylist", "ok")
             compare(t.app.count("playlist"), 2)
         }
@@ -190,11 +190,59 @@ Item {
         function test_a_song_moves_a_step_and_the_ends_cannot_leave() {
             var t = opened()
             rowEntry(t, 1, "moveUp").triggered()
-            compare(last(t.app), "movePlaylistSong p1 1 0")
+            compare(last(t.app), "movePlaylistSong p1 1 0 b")
+            t.app.end("toPlaylist", "ok")
             rowEntry(t, 1, "moveDown").triggered()
-            compare(last(t.app), "movePlaylistSong p1 1 2")
+            compare(last(t.app), "movePlaylistSong p1 1 2 b")
+            t.app.end("toPlaylist", "ok")
             verify(!rowEntry(t, 0, "moveUp").enabled)
             verify(!rowEntry(t, 2, "moveDown").enabled)
+        }
+
+        function test_edits_are_off_while_a_write_waits() {
+            var t = opened()
+            verify(rowEntry(t, 1, "removeSong").enabled)
+            verify(findChild(t.view, "rename").enabled)
+            rowEntry(t, 1, "removeSong").triggered()
+
+            verify(!rowEntry(t, 0, "removeSong").enabled)
+            verify(!rowEntry(t, 1, "moveDown").enabled)
+            verify(!rowEntry(t, 1, "moveUp").enabled)
+            verify(!findChild(t.view, "rename").enabled)
+            verify(!findChild(t.view, "delete").enabled)
+
+            t.app.end("toPlaylist", "ok")
+            verify(rowEntry(t, 0, "removeSong").enabled)
+            verify(findChild(t.view, "delete").enabled)
+        }
+
+        function test_a_refused_edit_reloads_the_list_and_frees_the_menus() {
+            var t = opened()
+            rowEntry(t, 1, "removeSong").triggered()
+            var loads = t.app.count("playlist")
+            t.app.end("toPlaylist", "failed", "the playlist changed; reloaded")
+            compare(t.app.count("playlist"), loads + 1)
+            verify(rowEntry(t, 1, "removeSong").enabled)
+        }
+
+        function test_someone_elses_playlist_shows_no_editing() {
+            var app = createTemporaryObject(fakeMaker, root, { status: JSON.stringify({ song: null }), settings: JSON.stringify({ navidrome: { user: "ada" } }) })
+            var view = createTemporaryObject(viewMaker, root, { app: app, playlistId: "p1", width: root.width, height: root.height })
+            var theirs = lists()[0]
+            theirs.owner = "bob"
+            theirs.songs = [song("a")]
+            app.playlist = JSON.stringify(theirs)
+            app.end("playlist", "ok")
+            verify(!findChild(view, "rename").visible)
+            verify(!findChild(view, "delete").visible)
+            var list = findChild(view, "songs")
+            tryVerify(function () { return list.itemAtIndex(0) !== null })
+            verify(!findChild(list.itemAtIndex(0), "songMenuButton").visible)
+
+            theirs.owner = "ada"
+            app.playlist = JSON.stringify(theirs)
+            app.end("playlist", "ok")
+            verify(findChild(view, "rename").visible)
         }
 
         function test_a_read_only_playlist_cannot_be_edited() {

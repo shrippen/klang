@@ -176,7 +176,8 @@ pub mod qobject {
         fn new_playlist(self: Pin<&mut KlangApp>, name: &QString, ids: &QString) -> i32;
 
         // Edit a playlist; each ends like `addToPlaylist` (`loaded`, kind `toPlaylist`).
-        // `index`, `from`, `to`: places in the playlist from 0, `to` as after the move.
+        // `at`, `from`, `to`: places in the playlist from 0, `to` as after the move; `sid`
+        // is the id of the song at `at`/`from`: a changed list refuses (`failed`).
         #[qinvokable]
         #[cxx_name = "renamePlaylist"]
         fn rename_playlist(self: Pin<&mut KlangApp>, id: &QString, name: &QString) -> i32;
@@ -185,10 +186,16 @@ pub mod qobject {
         fn delete_playlist(self: Pin<&mut KlangApp>, id: &QString) -> i32;
         #[qinvokable]
         #[cxx_name = "removeFromPlaylist"]
-        fn remove_from_playlist(self: Pin<&mut KlangApp>, id: &QString, index: i32) -> i32;
+        fn pl_remove(self: Pin<&mut KlangApp>, id: &QString, at: i32, sid: &QString) -> i32;
         #[qinvokable]
         #[cxx_name = "movePlaylistSong"]
-        fn move_playlist_song(self: Pin<&mut KlangApp>, id: &QString, from: i32, to: i32) -> i32;
+        fn pl_move(
+            self: Pin<&mut KlangApp>,
+            id: &QString,
+            from: i32,
+            to: i32,
+            sid: &QString,
+        ) -> i32;
 
         /// Up to three albums to put on today, into `picks`.
         #[qinvokable]
