@@ -24,6 +24,28 @@ Kirigami.Page {
 
     function t(de, en) { return Lang.t(de, en) }
 
+    /** Whether "Listen on" is set to headphones. */
+    readonly property bool headphones: settings.dsp ? settings.dsp.hearing === "headphones" : false
+    /** What one misses without headphones; a mode with places in space sets it. */
+    property string withoutPhones: ""
+    /** The line such a mode shows: what is missed, or why binaural is off, else "". */
+    readonly property string earsHint: !headphones ? withoutPhones
+        : status.binaural === false
+            ? t("Kopfhörer gewählt, aber binaurales Hören geht auf diesem Ausgabegerät nicht (meist weder 44,1 noch 48 kHz).",
+                "Headphones chosen, but binaural hearing does not work on this output device (mostly neither 44.1 nor 48 kHz).")
+            : ""
+
+    // How loud each song id sounds now, from the engine (after strip and place). A mode binds
+    // `heard` to it; a function, so that the others do not pay for it at every status.
+    function loudBySong() {
+        var levels = {}
+        var voices = status.voices || []
+        for (var i = 0; i < voices.length; i++) {
+            levels[voices[i].id] = voices[i].heard
+        }
+        return levels
+    }
+
     padding: 0
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.ToolBar
     background: Rectangle { color: KanteStyle.backgroundColor }

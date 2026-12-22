@@ -86,16 +86,9 @@ ModePage {
     readonly property bool hasMuse: app.muse === true
     // A question may start only when none runs.
     readonly property bool idle: !askLoad.running
-    readonly property bool headphones: settings.dsp ? settings.dsp.hearing === "headphones" : false
-    // How loud each song id sounds now, from the engine.
-    readonly property var heard: {
-        var levels = {}
-        var voices = status.voices || []
-        for (var i = 0; i < voices.length; i++) {
-            levels[voices[i].id] = voices[i].heard
-        }
-        return levels
-    }
+    withoutPhones: t("Mit Kopfhörern kommen die Stimmen von hinten und von oben: Einstellungen, „Hören über“.",
+        "With headphones the voices come from behind and above: settings, “Listen on”.")
+    readonly property var heard: loudBySong()
 
     function seatName(i) {
         return [t("hinter dir links", "behind you, left"), t("hinter dir", "behind you"),
@@ -561,12 +554,8 @@ ModePage {
         QQC2.Label {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
-            visible: !page.headphones || page.status.binaural === false
-            text: !page.headphones
-                ? page.t("Mit Kopfhörern kommen die Stimmen von hinten und von oben: Einstellungen, „Hören über“.",
-                         "With headphones the voices come from behind and above: settings, “Listen on”.")
-                : page.t("Dieses Ausgabegerät kann nicht binaural: die Stimmen klingen nur dumpf, nicht von hinten.",
-                         "This output cannot do binaural: the voices sound only dull, not from behind.")
+            visible: page.earsHint !== ""
+            text: page.earsHint
             color: KanteStyle.mutedTextColor
             font: KanteStyle.smallFont
             wrapMode: Text.WordWrap

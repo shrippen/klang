@@ -71,7 +71,6 @@ ModePage {
 
     readonly property string act: window ? window.arg("--act", "") : ""
     readonly property var songs: app && load.phase === "ok" ? JSON.parse(app.catalog) : []
-    readonly property bool headphones: settings.dsp ? settings.dsp.hearing === "headphones" : false
 
     // The circle: [{song, x, y (room, m), start (s)}], the head's gaze (rad, 0 = first song),
     // its place in the room (m) and whether it has stepped towards a song.
@@ -123,27 +122,10 @@ ModePage {
     }
     readonly property var front: frontIndex >= 0 ? view[frontIndex].song : null
 
-    // How loud each song id sounds now, from the engine (after strip and place).
-    readonly property var heard: {
-        var levels = {}
-        var voices = status.voices || []
-        for (var i = 0; i < voices.length; i++) {
-            levels[voices[i].id] = voices[i].heard
-        }
-        return levels
-    }
+    readonly property var heard: loudBySong()
 
-    readonly property string hearingNote: {
-        if (!headphones) {
-            return t("Mit Kopfhörern hörst du auch hinten und oben: Einstellungen, „Hören über“.",
-                     "With headphones you also hear behind and above: settings, “Listen on”.")
-        }
-        if (status.binaural === false) {
-            return t("Kopfhörer gewählt, aber dieses Ausgabegerät kann nicht binaural (Einstellungen, „Hören über“): Orte kommen über die Lautsprecher.",
-                     "Headphones chosen, but this output device cannot do binaural (settings, “Listen on”): places come through the speakers.")
-        }
-        return ""
-    }
+    withoutPhones: t("Mit Kopfhörern hörst du auch hinten und oben: Einstellungen, „Hören über“.",
+        "With headphones you also hear behind and above: settings, “Listen on”.")
 
     // A circle of `seed` and its nearest songs by mood (valence x energy), none of the
     // songs in `avoid`. The seed sits at angle 0, the rest evenly round.
@@ -261,13 +243,13 @@ ModePage {
         // The hearing line has a row of its own above the drawing.
         Rectangle {
             Layout.fillWidth: true
-            visible: page.hearingNote !== ""
+            visible: page.earsHint !== ""
             implicitHeight: note.implicitHeight + Kirigami.Units.largeSpacing
             color: KanteStyle.backgroundColor
             QQC2.Label {
                 id: note
                 anchors { fill: parent; leftMargin: Kirigami.Units.largeSpacing; rightMargin: Kirigami.Units.largeSpacing; topMargin: Kirigami.Units.smallSpacing; bottomMargin: Kirigami.Units.smallSpacing }
-                text: page.hearingNote
+                text: page.earsHint
                 wrapMode: Text.WordWrap
                 color: KanteStyle.mutedTextColor
                 font: Kirigami.Theme.smallFont

@@ -72,6 +72,8 @@ Bei der dritten fehlen heute Playlisten, Radio und Hörgeschichte, obwohl der Ko
 - Wegweiser: `ARCHITECTURE.md:83`
 
 ### 5. Zehn Modi bauen den Kopfhörer-Hinweis selbst, neun rechnen selbst aus, welches Lied wie laut klingt
+Behoben: #129
+
 Zehn Modi prüfen jeder für sich, ob Kopfhörer gewählt sind und ob das Gerät räumliches Hören kann, und zeigen dazu einen eigenen Hinweis. Für denselben Fall gibt es schon mehrere Fassungen: Nur die Klangkarte nennt die vermutliche Ursache (Abtastrate). Dirigent, Lauschen und Warp haben denselben langen Satz wortgleich kopiert. Dazu steht die kleine Rechnung „Lautheit je Lied“ achtmal gleich da, in Wetter mit einem anderen Wert.
 
 **Was es teurer macht:** Ändert sich der Name der Einstellung, der Grund oder die Form der Statusmeldung, müssen neun oder zehn Dateien geändert werden. Ein neuer räumlicher Modus kopiert alles noch einmal.

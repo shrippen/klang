@@ -90,7 +90,8 @@ ModePage {
     property var gusts: []
     property real clock: 0
     property var pointed: null
-    // Level heard per song id, from the engine.
+    // Gain per song id, from the engine. Not the page's `loudBySong` (loudness of the signal):
+    // a cloud glows evenly through quiet passages.
     readonly property var heard: {
         var levels = {}
         var voices = status.voices || []

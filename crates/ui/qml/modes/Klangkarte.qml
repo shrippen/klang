@@ -63,12 +63,9 @@ ModePage {
     // A title's room around its text, and its distance to the dot, in px.
     readonly property int titlePad: 6
     readonly property int titleGap: 9
-    readonly property string hearingHint: t(
+    withoutPhones: t(
         "Mit Kopfhörern hörst du auch hinten und oben: Einstellungen, „Hören über“.",
         "On headphones you also hear behind and above: settings, “Listen on”.")
-    readonly property string binauralHint: t(
-        "Kopfhörer gewählt, aber binaurales Hören geht auf diesem Ausgabegerät nicht (meist weder 44,1 noch 48 kHz).",
-        "Headphones chosen, but binaural hearing does not work on this output device (mostly neither 44.1 nor 48 kHz).")
 
     readonly property string act: window ? window.arg("--act", "") : ""
     readonly property var songs: {
@@ -91,20 +88,8 @@ ModePage {
     property var near: []
     property var pointed: null
     property bool dirty: true
-    // How loud each song id sounds now, from the engine (after strip and place).
-    readonly property var heard: {
-        var levels = {}
-        var voices = status.voices || []
-        for (var i = 0; i < voices.length; i++) {
-            levels[voices[i].id] = voices[i].heard
-        }
-        return levels
-    }
+    readonly property var heard: loudBySong()
     onHeardChanged: dirty = true
-
-    readonly property string hearing: settings.dsp ? settings.dsp.hearing : "speakers"
-    readonly property string hint: hearing !== "headphones" ? hearingHint
-        : status.binaural === false ? binauralHint : ""
 
     function limit(v) { return Math.max(-halfM, Math.min(halfM, v)) }
 
@@ -427,11 +412,11 @@ ModePage {
 
         // The headphones line: what the person misses on speakers.
         QQC2.Label {
-            visible: page.hint !== ""
+            visible: page.earsHint !== ""
             anchors { top: parent.top; left: parent.left; right: parent.right; margins: Kirigami.Units.largeSpacing }
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            text: page.hint
+            text: page.earsHint
             color: KanteStyle.textColor
             opacity: KanteStyle.dimOpacity
         }

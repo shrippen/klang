@@ -85,7 +85,6 @@ ModePage {
 
     readonly property string act: window ? window.arg("--act", "") : ""
     readonly property var songs: app && catalogLoad.phase === "ok" ? JSON.parse(app.catalog) : []
-    readonly property bool headphones: settings.dsp ? settings.dsp.hearing === "headphones" : false
 
     // The route: the songs in flying order, the first
     // where the ship starts. `leg` is the position along it (in rings), `speedNow` the rings
@@ -105,26 +104,9 @@ ModePage {
     readonly property var nearStop: nearIndex >= 0 ? stops[nearIndex] : null
     readonly property real nearBpm: nearStop && nearStop.bpm > 0 ? nearStop.bpm : defaultBpm
     readonly property var stars: makeStars()
-    // How loud each song id sounds now, from the engine (after strip and place).
-    readonly property var heard: {
-        var levels = {}
-        var voices = status.voices || []
-        for (var i = 0; i < voices.length; i++) {
-            levels[voices[i].id] = voices[i].heard
-        }
-        return levels
-    }
-    readonly property string hearingNote: {
-        if (!headphones) {
-            return t("Mit Kopfhörern hörst du die Ringe auch hinter und über dir: Einstellungen, „Hören über“.",
-                     "With headphones you hear the rings behind and above you too: settings, “Listen on”.")
-        }
-        if (status.binaural === false) {
-            return t("Kopfhörer gewählt, aber dieses Ausgabegerät kann nicht binaural (Einstellungen, „Hören über“): Orte kommen über die Lautsprecher.",
-                     "Headphones chosen, but this output device cannot do binaural (settings, “Listen on”): places come through the speakers.")
-        }
-        return ""
-    }
+    readonly property var heard: loudBySong()
+    withoutPhones: t("Mit Kopfhörern hörst du die Ringe auch hinter und über dir: Einstellungen, „Hören über“.",
+        "With headphones you hear the rings behind and above you too: settings, “Listen on”.")
 
     function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)) }
 
@@ -577,8 +559,8 @@ ModePage {
         QQC2.Label {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
-            visible: page.hearingNote !== ""
-            text: page.hearingNote
+            visible: page.earsHint !== ""
+            text: page.earsHint
             color: KanteStyle.mutedTextColor
             font: KanteStyle.smallFont
             wrapMode: Text.WordWrap
