@@ -83,30 +83,12 @@ KanteToolButton {
             objectName: "playlistNew"
             icon.name: "list-add"
             text: Lang.t("Neue Playlist…", "New playlist…")
-            onTriggered: {
-                name.text = ""
-                naming.open()
-                name.forceActiveFocus()
-            }
+            onTriggered: naming.ask("")
         }
     }
 
-    KanteDialog {
+    PlaylistNaming {
         id: naming
-        objectName: "playlistNaming"
-        title: Lang.t("Neue Playlist", "New playlist")
-        size: KanteDialog.Size.Small
-        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-        acceptText: Lang.t("Anlegen", "Create")
-        acceptEnabled: name.text.trim() !== ""
-        onAccepted: button.makeNew(name.text.trim())
-
-        KanteTextField {
-            id: name
-            objectName: "playlistName"
-            width: parent ? parent.width : implicitWidth
-            placeholderText: Lang.t("Name", "Name")
-            onAccepted: if (naming.acceptEnabled) { naming.accept() }
-        }
+        onNamed: function (name) { button.makeNew(name) }
     }
 }
