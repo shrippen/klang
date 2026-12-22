@@ -135,3 +135,31 @@ fn the_ids_put_aside_follow_the_player() {
     };
     assert_eq!(told.get(1), Some(&ids));
 }
+
+/// An older list may still wait in the window: a fresh one goes out before the window's own
+/// question is answered, so the older cannot come back over it.
+#[test]
+fn an_album_put_aside_is_told_before_the_next_reply() {
+    let dir = temp_dir("aside");
+    let (mut window, service) = served(&dir);
+    let note = Command::NoteLater { id: "a".into() };
+    send(&mut window, &ToService::Do(note)).unwrap();
+    let query = Query::LaterIds;
+    send(&mut window, &ToService::Ask { id: 1, query }).unwrap();
+
+    let mut lines = Lines::new(window.try_clone().unwrap());
+    let mut told = false;
+    while let Some(message) = lines.read::<ToWindow>().unwrap() {
+        match message {
+            ToWindow::Reply { .. } => break,
+            ToWindow::Update(klang_wire::Update::Set { property, .. }) => {
+                told |= property == Property::Page(klang_wire::Page::LaterIds);
+            }
+            ToWindow::Update(_) => {}
+        }
+    }
+    drop((lines, window));
+    let _ = service.join();
+    let _ = std::fs::remove_dir_all(dir);
+    assert!(told, "only the reply");
+}

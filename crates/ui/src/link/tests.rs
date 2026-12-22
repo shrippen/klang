@@ -3,7 +3,8 @@ use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
 use klang_wire::{
-    Command, Lines, Live, Property, Query, Reply, ToService, ToWindow, Transport, Update, send,
+    Command, Kind, Lines, Live, Load, Outcome, Property, Query, Reply, ToService, ToWindow,
+    Transport, Update, Write as Change, send,
 };
 
 use super::Link;
@@ -92,6 +93,48 @@ fn the_end_of_the_stream_ends_an_ask() {
     assert!(link.poll().is_empty(), "said twice");
 }
 
+/// The person closes the message or presses "Connect": the reason comes again.
+#[test]
+fn a_start_on_a_dead_link_says_why_again() {
+    let (mut link, theirs) = linked();
+    drop(theirs);
+    assert_eq!(trouble(&next(&mut link)), 1);
+
+    link.send(Command::Start);
+    assert_eq!(trouble(&link.poll()), 1);
+}
+
+/// A page that loads must not stay empty without a word: its load fails, with the reason.
+#[test]
+fn a_load_on_a_dead_link_fails_with_the_reason() {
+    let (mut link, theirs) = linked();
+    drop(theirs);
+    next(&mut link);
+
+    let first = link.load(Load::History);
+    let second = link.load(Load::Write(Change::Delete { id: "p".into() }));
+    assert!(first > 0 && second > 0 && first != second);
+
+    let ends: Vec<_> = link
+        .poll()
+        .into_iter()
+        .filter_map(|update| match update {
+            Update::Loaded {
+                id,
+                kind,
+                outcome: Outcome::Failed(why),
+            } => Some((id, kind, why)),
+            _ => None,
+        })
+        .collect();
+    let why = super::GONE.to_string();
+    let expected = [
+        (first, Kind::History, why.clone()),
+        (second, Kind::ToPlaylist, why),
+    ];
+    assert_eq!(ends, expected);
+}
+
 #[test]
 fn a_broken_line_ends_the_link() {
     let (mut link, mut theirs) = linked();
@@ -176,10 +219,7 @@ fn a_failed_cover_waits_for_a_new_start() {
 #[cfg(feature = "demo")]
 #[test]
 fn closing_the_link_ends_the_service_and_keeps_the_queue() {
-    use klang_wire::{After, Found, Load, Play, Property};
-
-    use crate::core::{Core, Scratch};
-    use crate::service::serve;
+    use klang_wire::{After, Found, Play};
 
     let dir = std::env::temp_dir().join(format!("klang-link-queue-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

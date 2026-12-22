@@ -3,17 +3,14 @@
 use std::pin::Pin;
 
 use cxx_qt_lib::QString;
-use klang_wire::{Command, Load, Query, Reply, Shelves, Write};
+use klang_wire::{Command, Load, Query, Shelves, Write};
 
 use super::{list, qobject, s};
 
 impl qobject::KlangApp {
-    /// The id of the report; 0, which no report carries, if the service is gone.
+    /// The id of the report.
     pub(super) fn id_of(self: Pin<&mut Self>, load: Load) -> i32 {
-        match self.link().ask(Query::Load(load)) {
-            Some(Reply::Id(id)) => id,
-            _ => 0,
-        }
+        self.link().load(load)
     }
 
     pub(super) fn load_catalog(self: Pin<&mut Self>, count: i32) -> i32 {

@@ -169,6 +169,41 @@ pub enum Load {
     Write(Write),
 }
 
+impl Load {
+    /// The kind its report carries.
+    pub fn kind(&self) -> Kind {
+        match self {
+            Load::Catalog { .. } | Load::Sounds { .. } => Kind::Catalog,
+            Load::History => Kind::History,
+            Load::Describe { .. } => Kind::Describe,
+            Load::Find { .. } => Kind::Find,
+            Load::Genres => Kind::Genres,
+            Load::Artist { .. } => Kind::Artist,
+            Load::Playlists => Kind::Playlists,
+            Load::Playlist { .. } => Kind::Playlist,
+            Load::Lyrics { .. } => Kind::Lyrics,
+            Load::Wave { .. } => Kind::Wave,
+            Load::Radio { .. } => Kind::Radio,
+            Load::Albums(shelves) => shelves.kind(),
+            Load::Write(_) => Kind::ToPlaylist,
+        }
+    }
+}
+
+impl Shelves {
+    fn kind(&self) -> Kind {
+        match self {
+            Shelves::Shelf { .. } => Kind::Shelf,
+            Shelves::One { .. } => Kind::Album,
+            Shelves::Page { .. } => Kind::Albums,
+            Shelves::Picks => Kind::Picks,
+            Shelves::Unheard { .. } => Kind::Unheard,
+            Shelves::Lately { .. } => Kind::Lately,
+            Shelves::Later => Kind::Later,
+        }
+    }
+}
+
 /// The loads that bring albums.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Shelves {

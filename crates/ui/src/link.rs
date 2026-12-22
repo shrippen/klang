@@ -11,7 +11,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use klang_wire as wire;
-use klang_wire::{Command, Lines, Query, Reply, ToService, ToWindow, Update};
+use klang_wire::{Command, Lines, Load, Outcome, Query, Reply, ToService, ToWindow, Update};
 
 use crate::outbox::Outbox;
 
@@ -36,6 +36,9 @@ pub(crate) struct Link {
     /// Updates for the next poll.
     held: Outbox,
     last_ask: u32,
+    /// The id of the last load that got no reply; they count down from the top, the
+    /// service's count up from 1.
+    last_lost: i32,
     covers: HashMap<(String, i32), Picture>,
     /// The service's thread, joined when the link goes.
     service: Option<JoinHandle<()>>,
@@ -51,6 +54,7 @@ impl Link {
             from,
             held: Outbox::default(),
             last_ask: 0,
+            last_lost: i32::MAX,
             covers: HashMap::new(),
             service: Some(service),
         })
@@ -63,6 +67,7 @@ impl Link {
             from: channel().1,
             held: Outbox::default(),
             last_ask: 0,
+            last_lost: i32::MAX,
             covers: HashMap::new(),
             service: None,
         };
@@ -73,6 +78,10 @@ impl Link {
     pub(crate) fn send(&mut self, command: Command) {
         if command == Command::Start {
             self.forget_failed();
+            // The person asks anew: the reason may have been put away.
+            if self.to.is_none() {
+                self.trouble(GONE);
+            }
         }
         self.write(&ToService::Do(command));
     }
@@ -103,9 +112,30 @@ impl Link {
         None
     }
 
+    /// Asks for a load; the id its report carries. Without a reply it ends as failed with
+    /// the next poll, so no page waits for it or stays empty without a word.
+    pub(crate) fn load(&mut self, load: Load) -> i32 {
+        let kind = load.kind();
+        if let Some(Reply::Id(id)) = self.ask(Query::Load(load)) {
+            return id;
+        }
+        self.last_lost -= 1;
+        let why = match self.to {
+            Some(_) => SILENT,
+            None => GONE,
+        };
+        self.held.push(ToWindow::Update(Update::Loaded {
+            id: self.last_lost,
+            kind,
+            outcome: Outcome::Failed(why.to_string()),
+        }));
+        self.last_lost
+    }
+
     /// Changes a setting; the settings after it, for a slider reads them back at each step.
-    /// None for a secret: the key store may ask the person first, and the window must not
-    /// wait for that. Its settings come with a later poll.
+    /// None for a secret: the key store may ask the person first. This call does not wait
+    /// for that; the next question does, for the service works in order. The settings come
+    /// with a later poll.
     pub(crate) fn set_setting(&mut self, key: String, value: String) -> Option<Reply> {
         let secret = wire::SECRETS.contains(&key.as_str());
         self.send(Command::SetSetting { key, value });

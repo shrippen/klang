@@ -198,8 +198,15 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
             }
         }
         Command::Mark { what, id, mark } => core.mark(what.word(), &id, marked(mark)),
-        Command::NoteLater { id } => core.note_later(&id),
-        Command::UnnoteLater { id } => core.unnote_later(&id),
+        // Told at once: an older list may still wait in the window.
+        Command::NoteLater { id } => {
+            core.note_later(&id);
+            return vec![later_ids(core)];
+        }
+        Command::UnnoteLater { id } => {
+            core.unnote_later(&id);
+            return vec![later_ids(core)];
+        }
         Command::Play(wanted) => play(core, wanted),
         Command::Transport(button) => transport(core, button),
         Command::Queue(change) => queue(core, change),
