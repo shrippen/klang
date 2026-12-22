@@ -472,11 +472,11 @@ use std::pin::Pin;
 
 use cxx_qt::CxxQtType;
 use cxx_qt_lib::QString;
-use klang_player::Mark;
 
 use crate::core::{After, Browse, Bus, Core, Update, Window};
 
 mod loads;
+mod marks;
 mod queue;
 mod sounds;
 
@@ -678,19 +678,6 @@ impl qobject::KlangApp {
             Bus::Raise => self.raise_asked(),
             Bus::Quit => self.quit_asked(),
         }
-    }
-
-    fn star(self: Pin<&mut Self>, what: &QString, id: &QString) {
-        self.core().mark(&s(what), &s(id), Mark::Starred);
-    }
-
-    fn unstar(self: Pin<&mut Self>, what: &QString, id: &QString) {
-        self.core().mark(&s(what), &s(id), Mark::Unstarred);
-    }
-
-    fn rate(self: Pin<&mut Self>, what: &QString, id: &QString, stars: i32) {
-        let stars = u8::try_from(stars.max(0)).unwrap_or(u8::MAX);
-        self.core().mark(&s(what), &s(id), Mark::Rated(stars));
     }
 
     fn cover(self: Pin<&mut Self>, id: &QString, size: i32) -> QString {
