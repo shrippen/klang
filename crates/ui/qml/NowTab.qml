@@ -31,6 +31,11 @@ Item {
     /** The sleep timer: {kind: "off" | "after" | "song", left: seconds or null}. */
     readonly property var sleep: status.sleep || ({ kind: "off", left: null })
 
+    /** What happens at the end: "off", "one" (the song again) or "all" (the queue again). */
+    readonly property string repeat: status.repeat || "off"
+    /** The next mode in the repeat button's round. */
+    readonly property string repeatNext: repeat === "off" ? "all" : (repeat === "all" ? "one" : "off")
+
     readonly property var entry: Coming.current(queue)
     /** A mode's voices still sing over the queue: it waits under them. */
     readonly property bool scene: !!status.song && typeof queue.waits === "number"
@@ -402,6 +407,15 @@ Item {
 
     component Seek: ColumnLayout {
         spacing: 0
+        Waveform {
+            Layout.fillWidth: true
+            Layout.bottomMargin: KanteStyle.unit(4)
+            app: page.app
+            songId: page.sounding && page.song ? page.song.id : ""
+            position: page.position
+            length: page.length
+            playable: page.sounding
+        }
         QQC2.Slider {
             id: slider
             objectName: "seek"
@@ -497,6 +511,12 @@ Item {
         // Along time, not along the reading direction.
         LayoutMirroring.enabled: false
         Control {
+            objectName: "shuffle"
+            icon.name: "media-playlist-shuffle"
+            text: page.t("Mischen", "Shuffle")
+            onClicked: page.app.shuffle()
+        }
+        Control {
             objectName: "back"
             icon.name: "media-skip-backward"
             text: page.t("Zurück", "Back")
@@ -516,6 +536,15 @@ Item {
             text: page.t("Nächster Song", "Next song")
             key: page.t("Strg+Rechts", "Ctrl+Right")
             onClicked: page.app.skip()
+        }
+        Control {
+            objectName: "repeat"
+            icon.name: page.repeat === "one" ? "media-repeat-single" : "media-playlist-repeat"
+            checked: page.repeat !== "off"
+            text: page.repeat === "one" ? page.t("Song wiederholen", "Repeating the song")
+                : (page.repeat === "all" ? page.t("Alles wiederholen", "Repeating all")
+                : page.t("Nicht wiederholen", "Not repeating"))
+            onClicked: page.app.repeat(page.repeatNext)
         }
     }
 }

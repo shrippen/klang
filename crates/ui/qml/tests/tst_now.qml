@@ -318,5 +318,34 @@ Item {
             t.app.status = sleeping("off", null)
             verify(!find(t.page, "sleepText").visible)
         }
+
+        function test_the_shuffle_button_asks_for_a_shuffle() {
+            var t = open({ status: playing("a", 5), queue: queueOf(["a", "b"], 1) })
+            mouseClick(find(t.page, "shuffle"))
+            compare(last(t.app), "shuffle ")
+        }
+
+        function test_the_repeat_button_goes_off_all_one_off() {
+            var t = open({ status: playing("a", 5), queue: queueOf(["a", "b"], 1) })
+            var button = find(t.page, "repeat")
+            verify(!button.checked)
+            mouseClick(button)
+            compare(last(t.app), "repeat all")
+
+            var status = JSON.parse(playing("a", 5))
+            status.repeat = "all"
+            t.app.status = JSON.stringify(status)
+            verify(button.checked)
+            compare(button.icon.name, "media-playlist-repeat")
+            mouseClick(button)
+            compare(last(t.app), "repeat one")
+
+            status.repeat = "one"
+            t.app.status = JSON.stringify(status)
+            verify(button.checked)
+            compare(button.icon.name, "media-repeat-single")
+            mouseClick(button)
+            compare(last(t.app), "repeat off")
+        }
     }
 }

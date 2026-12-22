@@ -99,6 +99,11 @@ pub(crate) fn lyrics(id: &str, of: &Lyrics) -> Value {
     json!({"id": id, "lines": lines.collect::<Vec<_>>()})
 }
 
+/// {id, points: [0..1]}: the loudness of song `id` over its length.
+pub(crate) fn wave(id: &str, points: &[f32]) -> Value {
+    json!({"id": id, "points": points})
+}
+
 /// Albums as in `albums`, each with its `reason`.
 pub(crate) fn picks(picks: &[(Reason, Album)]) -> Value {
     let one = |(reason, picked): &(Reason, Album)| {
@@ -261,6 +266,7 @@ pub(crate) fn status(status: &Status) -> Value {
         "length": status.length_s,
         "paused": status.paused,
         "sleep": sleep(status.sleep),
+        "repeat": status.queue.repeat().name(),
         "undo": undo(status.undo.as_deref()),
         "mixing": status.mixing,
         "layout": serde_json::to_value(status.layout).unwrap_or(Value::Null),
@@ -404,6 +410,14 @@ mod tests {
         assert_eq!(
             super::lyrics("a", &words),
             json!({"id": "a", "lines": [{"at": 1.5, "text": "One"}, {"at": null, "text": ""}]})
+        );
+    }
+
+    #[test]
+    fn a_wave_names_its_song() {
+        assert_eq!(
+            super::wave("a", &[0.5, 1.0]),
+            json!({"id": "a", "points": [0.5, 1.0]})
         );
     }
 

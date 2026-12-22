@@ -27,6 +27,7 @@ pub(crate) enum Kind {
     Picks,
     Lately,
     Lyrics,
+    Wave,
     Radio,
 }
 
@@ -47,6 +48,7 @@ impl Kind {
             Kind::Picks => "picks",
             Kind::Lately => "lately",
             Kind::Lyrics => "lyrics",
+            Kind::Wave => "wave",
             Kind::Radio => "radio",
         }
     }
@@ -64,6 +66,7 @@ impl Kind {
                 | Kind::Picks
                 | Kind::Lately
                 | Kind::Lyrics
+                | Kind::Wave
                 | Kind::Radio
         )
     }
@@ -121,6 +124,22 @@ impl Report {
 }
 
 impl Core {
+    pub(crate) fn load_lyrics(&mut self, id: &str) -> i32 {
+        let id = id.to_string();
+        self.spawn(Kind::Lyrics, move |library| {
+            let lyrics = library.lyrics(&id).map_err(|e| e.to_string());
+            Loaded::Lyrics(lyrics.map(|lyrics| (id, lyrics)))
+        })
+    }
+
+    pub(crate) fn load_wave(&mut self, id: &str) -> i32 {
+        let id = id.to_string();
+        self.spawn(Kind::Wave, move |library| {
+            let wave = library.song(&id).and_then(|song| library.waveform(&song));
+            Loaded::Wave(wave.map(|points| (id, points)).map_err(|e| e.to_string()))
+        })
+    }
+
     /// A playlist's page; its songs are remembered for the player to find.
     pub(super) fn playlist_update(&mut self, list: &Playlist, songs: &[Song]) -> Update {
         self.remember(songs.iter());
@@ -148,6 +167,7 @@ impl Loaded {
             Loaded::Picks(Ok(picks)) => filled(picks.len()),
             Loaded::Lately(Ok((heard, added))) => filled(heard.len() + added.len()),
             Loaded::Lyrics(Ok((_, lyrics))) => filled(lyrics.lines.len()),
+            Loaded::Wave(Ok((_, points))) => filled(points.len()),
             Loaded::Seeds(Ok(songs)) => filled(songs.len()),
             Loaded::Added(Ok(())) => Outcome::Ok,
             Loaded::Catalog(Err(why))
@@ -163,6 +183,7 @@ impl Loaded {
             | Loaded::Lately(Err(why))
             | Loaded::Added(Err(why))
             | Loaded::Seeds(Err(why))
+            | Loaded::Wave(Err(why))
             | Loaded::Lyrics(Err(why)) => Outcome::Failed(why.clone()),
         }
     }

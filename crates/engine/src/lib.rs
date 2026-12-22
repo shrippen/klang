@@ -18,6 +18,7 @@ mod behaviour;
 mod deck;
 mod decode;
 mod decoders;
+mod envelope;
 mod excerpt;
 mod growing;
 mod mix;
@@ -38,6 +39,7 @@ use std::thread::JoinHandle;
 use crossbeam_channel::{Receiver, Sender};
 use klang_dsp::{DspSettings, Layout, Levels};
 
+pub use envelope::envelope;
 pub use excerpt::{Excerpt, excerpt};
 pub use growing::{Growing, State as GrowingState};
 pub use output::{OutputDevice, devices};

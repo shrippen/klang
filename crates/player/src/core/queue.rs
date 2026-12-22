@@ -50,6 +50,33 @@ pub enum Edit {
     },
     /// Takes out everything still to come.
     Clear,
+    /// Puts the songs after the "next" block in an order drawn from `seed`.
+    Shuffle {
+        seed: u64,
+    },
+    Repeat(Repeat),
+}
+
+/// What happens when the song playing, or the queue, ends.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Repeat {
+    #[default]
+    Off,
+    /// The song plays again.
+    One,
+    /// After the last entry the queue goes on at its first.
+    All,
+}
+
+impl Repeat {
+    pub fn name(self) -> &'static str {
+        match self {
+            Repeat::Off => "off",
+            Repeat::One => "one",
+            Repeat::All => "all",
+        }
+    }
 }
 
 /// The queue as it is kept over a restart.
@@ -64,6 +91,7 @@ pub(crate) struct Kept {
     /// Indices of the songs added as "next" that still wait.
     pub(crate) next: Vec<usize>,
     pub(crate) by: By,
+    pub(crate) repeat: Repeat,
     /// Index of the song it was put on at.
     pub(crate) first: Option<usize>,
     /// It was played to its end: nothing waits.
@@ -128,6 +156,7 @@ pub struct Queue {
     /// nothing that comes between loses it; another song takes it away.
     waits: Option<f64>,
     by: By,
+    repeat: Repeat,
     /// Key of the entry it was put on at.
     first: Option<u32>,
     /// Key of the entry last heard to its end.
@@ -170,6 +199,7 @@ impl Queue {
                 .filter(|index| self.entries[*index].next)
                 .collect(),
             by: self.by,
+            repeat: self.repeat,
             first: self.first.and_then(|key| self.index(key)),
             ended: false,
             counted: false,
@@ -206,11 +236,30 @@ impl Queue {
         self.wait(kept.position_s);
     }
 
-    /// The next entry that is not broken.
+    pub fn repeat(&self) -> Repeat {
+        self.repeat
+    }
+
+    /// The next entry that is not broken; with `Repeat::All` after the last, the first.
     pub(super) fn next(&self) -> Option<&Entry> {
-        self.entries[self.coming()..]
+        let after = self.entries[self.coming()..]
             .iter()
-            .find(|entry| !entry.broken)
+            .find(|entry| !entry.broken);
+        if after.is_some() || self.repeat != Repeat::All {
+            return after;
+        }
+        self.entries.iter().find(|entry| !entry.broken)
+    }
+
+    /// What is lined up behind the song playing: with `Repeat::One` the song itself,
+    /// lined up like any next song (same transition); else `next()`. A skip goes by `next()`.
+    pub(super) fn after(&self) -> Option<&Entry> {
+        let playing = self.at.and_then(|key| self.index(key));
+        let own = playing.map(|index| &self.entries[index]);
+        match own.filter(|entry| self.repeat == Repeat::One && !entry.broken) {
+            Some(entry) => Some(entry),
+            None => self.next(),
+        }
     }
 
     /// The last entry before the one playing that is not broken.
@@ -304,6 +353,11 @@ impl Queue {
             }
             Edit::Remove { .. } => {}
             Edit::Clear => self.entries.truncate(self.coming()),
+            Edit::Shuffle { seed } => {
+                let from = self.block().end;
+                shuffle(&mut self.entries[from..], seed);
+            }
+            Edit::Repeat(repeat) => self.repeat = repeat,
         }
     }
 
@@ -363,5 +417,21 @@ impl Queue {
             next: false,
         });
         self.entries.splice(index..index, entries);
+    }
+}
+
+/// Fisher–Yates with a splitmix64 stream: the same seed gives the same order.
+fn shuffle<T>(items: &mut [T], seed: u64) {
+    let mut state = seed;
+    let mut draw = || {
+        state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    };
+    for last in (1..items.len()).rev() {
+        let other = (draw() % (last as u64 + 1)) as usize;
+        items.swap(last, other);
     }
 }

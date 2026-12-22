@@ -6,7 +6,8 @@ use std::time::Instant;
 
 use super::begun::LOOKED_INTO_S;
 use super::{
-    Core, Edit, Effect, Input, Kept, Lead, Next, Owed, PICK_TRIES, Pause, Pick, Queue, Want,
+    Core, Edit, Effect, Entry, Input, Kept, Lead, Next, Owed, PICK_TRIES, Pause, Pick, Queue,
+    Repeat, Want,
 };
 use crate::{Event, Song, Start};
 
@@ -153,6 +154,7 @@ impl Core {
     /// The queue of the last run, unless there is one already.
     fn restore(&mut self, kept: Kept) {
         if self.queue.entries().is_empty() {
+            self.queue_mut().edit(Edit::Repeat(kept.repeat));
             self.bring_back(kept);
         }
     }
@@ -279,7 +281,9 @@ impl Core {
 
     fn skip(&mut self) {
         self.wake = true;
-        if matches!(self.pick, Pick::Ready(_)) {
+        // A song lined up behind itself (repeat) is not what a skip goes to.
+        let again = self.follows.is_some() && self.follows == self.queue.playing();
+        if matches!(self.pick, Pick::Ready(_)) && !again {
             return self.take_next();
         }
         // Straight to the next entry: pressed again, it goes one further.
@@ -288,9 +292,28 @@ impl Core {
         }
         self.skip = true;
         self.owed = Owed::Next;
+        // At the queue's end the copy of itself goes: the chooser's song comes at once.
+        if again {
+            self.drop_next();
+            return self.ask_about(None);
+        }
         if matches!(self.pick, Pick::None | Pick::Empty | Pick::Failed) {
             self.ask();
         }
+    }
+
+    /// Asks what follows: the queue's entry `queued` (key, song), or the chooser's song.
+    pub(super) fn ask_about(&mut self, queued: Option<(u32, Song)>) {
+        self.asks += 1;
+        self.pick = Pick::Asking(self.asks);
+        let current = self.lead.as_ref().map(|lead| lead.song.clone());
+        self.follows = queued.as_ref().map(|(key, _)| *key);
+        self.effects.push(Effect::Ask {
+            ask: self.asks,
+            queued: queued.map(|(_, song)| song),
+            current,
+            history: self.history.clone(),
+        });
     }
 
     fn edit(&mut self, edit: Edit) {
@@ -300,8 +323,17 @@ impl Core {
 
     /// The queue changed: if another entry comes next now, the song picked before makes
     /// way for it.
+    /// The entry to line up behind the song playing: the song itself with repeat one,
+    /// except while the person skips, who wants what really comes next.
+    pub(super) fn lined_up(&self) -> Option<&Entry> {
+        match self.skip {
+            true => self.queue.next(),
+            false => self.queue.after(),
+        }
+    }
+
     pub(super) fn recheck(&mut self) {
-        let next = self.queue.next().map(|entry| entry.key);
+        let next = self.lined_up().map(|entry| entry.key);
         if next == self.follows || matches!(self.pick, Pick::None) {
             return;
         }
@@ -341,6 +373,11 @@ impl Core {
             return;
         }
         let queued = self.follows.take();
+        // The copy of the song playing failed: the repeat ends, the song is fine.
+        if queued.is_some() && queued == self.queue.playing() {
+            self.queue_mut().edit(Edit::Repeat(Repeat::Off));
+            return self.ask();
+        }
         if let Some(key) = queued {
             self.queue_mut().mark(key, true);
         }
