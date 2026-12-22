@@ -5,6 +5,7 @@ import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
 import "comingqueue.js" as Coming
+import "commands.js" as Commands
 
 // "Jetzt": on top the cover and the controls, below them what comes next. It scrolls.
 //
@@ -248,40 +249,17 @@ Item {
                             id: sleepMenu
                             y: sleepButton.height
                             KantePopupSkin { popup: sleepMenu }
-                            SleepItem {
-                                objectName: "sleepOff"
-                                kind: "off"
-                                text: page.t("Aus", "Off")
-                            }
-                            SleepItem {
-                                objectName: "sleep15"
-                                kind: "after"
-                                minutes: 15
-                            }
-                            SleepItem {
-                                objectName: "sleep30"
-                                kind: "after"
-                                minutes: 30
-                            }
-                            SleepItem {
-                                objectName: "sleep45"
-                                kind: "after"
-                                minutes: 45
-                            }
-                            SleepItem {
-                                objectName: "sleep60"
-                                kind: "after"
-                                minutes: 60
-                            }
-                            SleepItem {
-                                objectName: "sleep90"
-                                kind: "after"
-                                minutes: 90
-                            }
-                            SleepItem {
-                                objectName: "sleepSong"
-                                kind: "song"
-                                text: page.t("Bis Songende", "Until the song ends")
+                            Instantiator {
+                                model: Commands.SLEEPS
+                                delegate: SleepItem {
+                                    required property var modelData
+                                    objectName: kind === "after" ? "sleep" + minutes : (kind === "off" ? "sleepOff" : "sleepSong")
+                                    kind: modelData.kind
+                                    minutes: modelData.minutes
+                                    text: page.t(modelData.de, modelData.en)
+                                }
+                                onObjectAdded: function (index, item) { sleepMenu.insertItem(index, item) }
+                                onObjectRemoved: function (index, item) { sleepMenu.removeItem(item) }
                             }
                         }
                     }
@@ -517,7 +495,6 @@ Item {
         readonly property bool current: kind !== "after" && page.sleep.kind === kind
         iconRoom: true
         icon.name: current ? "dialog-ok" : ""
-        text: minutes > 0 ? page.t("%1 Minuten", "%1 minutes").arg(minutes) : ""
         onTriggered: page.app.sleep(kind, minutes)
     }
 
@@ -547,21 +524,21 @@ Item {
             objectName: "back"
             icon.name: "media-skip-backward"
             text: page.t("Zurück", "Back")
-            key: page.t("Strg+Links", "Ctrl+Left")
+            key: Commands.keys("back", page.t("de", "en"))
             onClicked: page.app.back()
         }
         Control {
             objectName: "play"
             icon.name: page.running ? "media-playback-pause" : "media-playback-start"
             text: page.running ? page.t("Pause", "Pause") : page.t("Abspielen", "Play")
-            key: page.t("Leertaste", "Space")
+            key: Commands.keys("toggle", page.t("de", "en"))
             onClicked: page.toggle()
         }
         Control {
             objectName: "skip"
             icon.name: "media-skip-forward"
             text: page.t("Nächster Song", "Next song")
-            key: page.t("Strg+Rechts", "Ctrl+Right")
+            key: Commands.keys("skip", page.t("de", "en"))
             onClicked: page.app.skip()
         }
         Control {

@@ -4,13 +4,44 @@
 // key of the player does, through the same calls; `run` carries it out by `id`.
 
 var FALLBACK = "search"
-var SLEEP_MINUTES = [15, 30, 45, 60, 90]
+// The player's tabs, in the bar's order (PlayerPage.Tab).
 var TABS = [
-    { de: "Jetzt", en: "Now playing", keys: "1" },
-    { de: "Suchen", en: "Search", keys: "2" },
-    { de: "Alben", en: "Albums", keys: "3" },
-    { de: "Modi", en: "Modes", keys: "4" }
+    { name: "now", de: "Jetzt", en: "Now playing", digit: 1 },
+    { name: "search", de: "Suchen", en: "Search", digit: 2 },
+    { name: "albums", de: "Alben", en: "Albums", digit: 3 },
+    { name: "modes", de: "Modi", en: "Modes", digit: 4 }
 ]
+
+// The window's keys by command id: `en` is what Qt takes and English shows.
+var KEYS = {
+    toggle: { de: "Leertaste", en: "Space" },
+    skip: { de: "Strg+Rechts", en: "Ctrl+Right" },
+    back: { de: "Strg+Links", en: "Ctrl+Left" },
+    louder: { de: "Strg+Hoch", en: "Ctrl+Up" },
+    quieter: { de: "Strg+Runter", en: "Ctrl+Down" }
+}
+TABS.forEach(function (tab) {
+    KEYS["tab:" + tab.name] = { de: "Strg+" + tab.digit, en: "Ctrl+" + tab.digit }
+})
+
+// The sleep timer's choices: `de`, `en` in its menu, `longDe`, `longEn` in the palette.
+var SLEEPS = [{ kind: "off", minutes: 0, de: "Aus", en: "Off", longDe: "Schlafzeit aus", longEn: "Sleep timer off" }]
+    .concat([15, 30, 45, 60, 90].map(function (m) {
+        return { kind: "after", minutes: m, de: m + " Minuten", en: m + " minutes",
+                 longDe: "Schlafzeit: " + m + " Minuten", longEn: "Sleep timer: " + m + " minutes" }
+    }), [{ kind: "song", minutes: 0, de: "Bis Songende", en: "Until the song ends",
+           longDe: "Schlafzeit: bis Songende", longEn: "Sleep timer: until the song ends" }])
+
+/** The shortcut of the command `id` as shown in `lang`; "" for none. */
+function keys(id, lang) {
+    return KEYS[id] ? KEYS[id][lang] : ""
+}
+
+/** The position of the tab `name` in the bar; -1 for none. */
+function tabIndex(name) {
+    return TABS.map(function (tab) { return tab.name }).indexOf(name)
+}
+
 var REPEATS = [
     { id: "off", de: "Nicht wiederholen", en: "Repeat off" },
     { id: "all", de: "Alles wiederholen", en: "Repeat all" },
@@ -18,33 +49,30 @@ var REPEATS = [
 ]
 
 // `keysDe`, `keysEn`: the shortcut as shown in each language, "" for none.
-function entry(id, de, en, keysDe, keysEn) {
-    return { id: id, de: de, en: en, keysDe: keysDe || "", keysEn: keysEn || "" }
+function entry(id, de, en) {
+    return { id: id, de: de, en: en, keysDe: keys(id, "de"), keysEn: keys(id, "en") }
 }
 
 function sleepEntries() {
-    var list = [entry("sleep:off:0", "Schlafzeit aus", "Sleep timer off")]
-    SLEEP_MINUTES.forEach(function (m) {
-        list.push(entry("sleep:after:" + m, "Schlafzeit: " + m + " Minuten", "Sleep timer: " + m + " minutes"))
+    return SLEEPS.map(function (s) {
+        return entry("sleep:" + s.kind + ":" + s.minutes, s.longDe, s.longEn)
     })
-    list.push(entry("sleep:song:0", "Schlafzeit: bis Songende", "Sleep timer: until the song ends"))
-    return list
 }
 
 function tabEntries() {
-    return TABS.map(function (tab, index) {
-        return entry("tab:" + index, "Gehe zu: " + tab.de, "Go to: " + tab.en, "Strg+" + tab.keys, "Ctrl+" + tab.keys)
+    return TABS.map(function (tab) {
+        return entry("tab:" + tab.name, "Gehe zu: " + tab.de, "Go to: " + tab.en)
     })
 }
 
 /** All commands. `context.modes`: [{id, de, en}], the modes the page can open. */
 function entries(context) {
     var list = [
-        entry("toggle", "Abspielen / Pause", "Play / pause", "Leertaste", "Space"),
-        entry("skip", "Nächster Song", "Next song", "Strg+Rechts", "Ctrl+Right"),
-        entry("back", "Vorheriger Song", "Previous song", "Strg+Links", "Ctrl+Left"),
-        entry("louder", "Lauter", "Louder", "Strg+Hoch", "Ctrl+Up"),
-        entry("quieter", "Leiser", "Quieter", "Strg+Runter", "Ctrl+Down"),
+        entry("toggle", "Abspielen / Pause", "Play / pause"),
+        entry("skip", "Nächster Song", "Next song"),
+        entry("back", "Vorheriger Song", "Previous song"),
+        entry("louder", "Lauter", "Louder"),
+        entry("quieter", "Leiser", "Quieter"),
         entry("shuffle", "Warteschlange mischen", "Shuffle the queue")
     ]
     REPEATS.forEach(function (r) {
@@ -90,7 +118,7 @@ var RUNNERS = {
     shuffle: function (page) { page.app.shuffle() },
     repeat: function (page, parts) { page.app.repeat(parts[1]) },
     sleep: function (page, parts) { page.app.sleep(parts[1], parseInt(parts[2])) },
-    tab: function (page, parts) { page.goTo(parseInt(parts[1])) },
+    tab: function (page, parts) { page.goTo(parts[1]) },
     // Opening a mode or the settings removes the page: later, as `leaveFor` does.
     settings: function (page) { Qt.callLater(page.window.openSettings) },
     mode: function (page, parts) { page.leaveFor(parts[1]) }
