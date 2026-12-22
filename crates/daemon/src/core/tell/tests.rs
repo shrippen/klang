@@ -2,7 +2,7 @@ use klang_wire::{Json, Levels, Page, Property, ToWindow, Update};
 
 use super::counted;
 use crate::core::{Core, Scratch};
-use crate::outbox::Outbox;
+use klang_wire::Outbox;
 
 /// Levels left out on the way lose no beat: each carries all beats so far.
 #[test]

@@ -21,14 +21,13 @@ use std::time::Duration;
 use klang_player::{Edit, Mark};
 use klang_wire as wire;
 use klang_wire::{
-    Change, Command, Json, Lines, Live, Load, Play, Query, Reply, Shelves, ToService, ToWindow,
-    Transport, Write,
+    Change, Command, Json, Lines, Live, Load, Outbox, Play, Query, Reply, Shelves, ToService,
+    ToWindow, Transport, Write,
 };
 use serde_json::json;
 
 use crate::core::{Core, live};
 use crate::ledger::{Audience, Ledger};
-use crate::outbox::Outbox;
 
 #[cfg(test)]
 mod tests;
@@ -38,7 +37,7 @@ const WAIT: Duration = Duration::from_millis(20);
 
 /// Windows are handed to the service here. It ends once this is closed (or dropped) and no
 /// window is left.
-pub(crate) struct Service {
+pub struct Service {
     windows: Sender<Attached>,
     thread: JoinHandle<()>,
 }
@@ -53,7 +52,7 @@ struct Attached {
 
 impl Service {
     /// Serves the window at the other end of `stream`, after those attached before it.
-    pub(crate) fn attach(&self, stream: UnixStream) -> io::Result<()> {
+    pub fn attach(&self, stream: UnixStream) -> io::Result<()> {
         // First: also an error below shuts the stream.
         let hangup = Hangup(stream);
         let window = Attached {
@@ -67,7 +66,7 @@ impl Service {
     }
 
     /// No more windows: the thread ends with the last one, the core is dropped before it.
-    pub(crate) fn close(self) -> JoinHandle<()> {
+    pub fn close(self) -> JoinHandle<()> {
         self.thread
     }
 }

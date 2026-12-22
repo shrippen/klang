@@ -1452,6 +1452,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "klang-daemon"
+version = "0.1.0"
+dependencies = [
+ "async-channel",
+ "klang-player",
+ "klang-wire",
+ "log",
+ "serde_json",
+ "zbus 6.6.0",
+]
+
+[[package]]
 name = "klang-dsp"
 version = "0.1.0"
 dependencies = [
@@ -1539,17 +1551,15 @@ dependencies = [
 name = "klang-ui"
 version = "0.1.0"
 dependencies = [
- "async-channel",
  "cxx",
  "cxx-qt",
  "cxx-qt-build",
  "cxx-qt-lib",
- "klang-player",
+ "klang-daemon",
  "klang-wire",
  "log",
  "serde_json",
  "serde_norway",
- "zbus 6.6.0",
 ]
 
 [[package]]

@@ -41,7 +41,7 @@ Each leaves a working player.
 
 1. **The wire inside one process.** Done: the core on its own thread behind a socket pair.
 2. **Attaching is not connecting.** Done: the service outlives a window (the app still has one).
-3. **Two processes.** `crates/daemon`, one instance (file lock), SIGTERM, a crash on either
+3. **Two processes.** `klangd` from `crates/daemon` (the crate is there, as a library), one instance (file lock), SIGTERM, a crash on either
    side, a second window raises the first. `headless.sh` gets its own socket and data folder,
    or a test run steers the person's music. Closing the window still ends the service.
 4. **The symbol in the panel; closing the window keeps playing.** The idle end.

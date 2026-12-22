@@ -47,12 +47,14 @@ use herald::Herald;
 pub(crate) use herald::Window;
 use loads::{Book, Kind, Outcome, Ticket};
 use marks::Marks;
+#[cfg(any(test, feature = "testing"))]
+pub use opening::Scratch;
+#[cfg(test)]
+pub(crate) use queue::After;
 use scene::part;
 use settings::settings_unread;
 pub(crate) use tell::live;
 use window::Reach;
-#[cfg(test)]
-pub(crate) use {opening::Scratch, queue::After};
 
 /// Songs on an artist's page under "popular".
 const TOP_SONGS: usize = 10;
@@ -124,7 +126,7 @@ pub(crate) struct Core {
 }
 
 /// The output that plays to nowhere.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 const SILENT_DEVICE: &str = "alsa:null";
 
 impl Core {
@@ -274,7 +276,7 @@ impl Core {
     fn open(&mut self, muse: Muse) -> Result<(), String> {
         // A test run plays into the silent device, whatever the test says: never on the
         // machine's sound card.
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         {
             let mut settings = self.settings.get();
             settings.output.device = Some(SILENT_DEVICE.to_string());

@@ -6,9 +6,7 @@ use std::time::Duration;
 
 use klang_wire::{Query, Reply};
 
-use crate::core::Core;
 use crate::link::Link;
-use crate::service;
 
 /// The first answer may wait for the key store to be unlocked.
 const OPENING_WAIT: Duration = Duration::from_secs(300);
@@ -19,7 +17,7 @@ pub(super) fn open() -> Link {
 
 fn start() -> io::Result<Link> {
     let (window, served) = UnixStream::pair()?;
-    let service = service::serve(Core::new)?;
+    let service = klang_daemon::serve()?;
     service.attach(served)?;
     // One window: the service ends with its stream, which the link ends when dropped.
     Link::over(window, service.close())

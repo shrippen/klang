@@ -8,6 +8,7 @@
 
 mod frame;
 mod message;
+mod outbox;
 mod word;
 
 pub use frame::{FrameError, Lines, send};
@@ -15,6 +16,7 @@ pub use message::{
     Change, Command, Found, Json, Levels, Live, Load, Page, Play, Property, Query, Reply, Shelves,
     ToService, ToWindow, Transport, Update, Write,
 };
+pub use outbox::Outbox;
 pub use word::{After, Kind, Mark, Outcome, Repeat, SleepKind, Spot, What, Window};
 
 /// The setting path of the Navidrome password.
