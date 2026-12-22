@@ -1,0 +1,21 @@
+[package]
+name = "klang-http"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "How klang asks its servers: address check, time limits, redirects."
+
+[lints]
+workspace = true
+
+[features]
+# A server on this machine that says what it was asked, for the tests of the clients.
+testing = []
+
+[dependencies]
+ureq.workspace = true
+
+[dev-dependencies]
+klang-http = { path = ".", features = ["testing"] }

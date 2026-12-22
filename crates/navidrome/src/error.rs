@@ -1,5 +1,7 @@
 use std::fmt;
 
+use klang_http::Failure;
+
 /// Display texts never carry the address, password, token or salt.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
@@ -23,7 +25,7 @@ impl fmt::Display for Error {
             Error::Server { code, message } => {
                 write!(f, "Navidrome reported an error ({code}): {message}")
             }
-            // A redirect the client may not follow, see `http.rs`.
+            // A redirect the client may not follow, see `klang-http`.
             Error::Status(status @ 300..=399) => write!(
                 f,
                 "Navidrome redirects to an address klang does not follow (HTTP {status}); check the address in the settings"
@@ -44,5 +46,15 @@ impl std::error::Error for Error {}
 impl From<std::io::Error> for Error {
     fn from(error: std::io::Error) -> Self {
         Error::Io(error.to_string())
+    }
+}
+
+impl From<Failure> for Error {
+    fn from(failure: Failure) -> Self {
+        match failure {
+            Failure::Unreachable => Error::Unreachable,
+            Failure::TimedOut => Error::TimedOut,
+            Failure::BadUrl => Error::BadUrl,
+        }
     }
 }
