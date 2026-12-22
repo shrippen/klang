@@ -6,6 +6,8 @@ what sounds like what. No mode is the usual list; every mode is its own idea of 
 
 How it is built: `ARCHITECTURE.md`. What the player offers a mode: `docs/PLAYER.md`.
 
+The player page needs Kirigami 6.33 or newer (with 6.32 it does not load).
+
 The first build downloads Steam Audio (about 180 MB, for binaural hearing; needs `curl`
 or `wget` and Clang) and links its `libphonon.so`. `cargo run`, `cargo test` and
 `start.sh` find it; a binary started directly needs it on `LD_LIBRARY_PATH`, as
