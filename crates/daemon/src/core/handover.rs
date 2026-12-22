@@ -1,0 +1,62 @@
+//! What a replaced klangd hands to the next: its note, made of how things stand, and taken
+//! up by the first player that opens. The queue and its second are kept as always.
+
+use std::time::Duration;
+
+use klang_player::{Player, Rest, Sleep, Status};
+
+use super::Core;
+use crate::note::{Note, Timer};
+
+impl Core {
+    /// The note to leave. None: no song is heard, or none would be in a moment.
+    pub(crate) fn note(&self) -> Option<Note> {
+        note_of(&self.player.as_ref()?.status())
+    }
+
+    /// The note of the klangd before, before the player opens.
+    pub(crate) fn take_note(&mut self, note: Option<Note>) {
+        self.handover = note;
+    }
+}
+
+fn note_of(status: &Status) -> Option<Note> {
+    if status.song.is_none() || status.paused {
+        return None;
+    }
+    // A mode's scene ends with its window; after it only a song of the queue that waits is
+    // heard.
+    if status.scene && status.queue.waits().is_none() {
+        return None;
+    }
+    let sleep = match status.sleep {
+        // It fades out already: taken up again it would be loud once more.
+        Rest::Left(seconds) if seconds <= 0.0 => return None,
+        Rest::Off => Timer::Off,
+        Rest::Left(seconds) => Timer::Left(seconds),
+        Rest::SongEnd => Timer::SongEnd,
+    };
+    Some(Note {
+        playing: true,
+        sleep,
+    })
+}
+
+/// The music of the klangd before goes on, with its sleep timer.
+pub(super) fn carry_on(player: &Player, note: Note) {
+    if note.playing {
+        player.resume();
+    }
+    let wish = match note.sleep {
+        Timer::Off => return,
+        Timer::Left(seconds) => match Duration::try_from_secs_f64(seconds) {
+            Ok(left) => Sleep::After(left),
+            Err(why) => return log::warn!("the note's sleep timer: {why}"),
+        },
+        Timer::SongEnd => Sleep::SongEnd,
+    };
+    player.sleep(wish);
+}
+
+#[cfg(all(test, feature = "demo"))]
+mod tests;

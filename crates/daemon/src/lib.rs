@@ -8,8 +8,10 @@ mod host;
 mod ledger;
 mod listen;
 mod mpris;
+mod note;
 mod notify;
 mod panel;
+mod program;
 mod service;
 mod views;
 
@@ -23,9 +25,18 @@ pub use service::Service;
 #[cfg(feature = "testing")]
 pub use crate::core::Scratch;
 
-/// Starts the service on a thread of its own, with the person's settings and library.
-fn serve(tell: impl Fn(service::Notice) + Send + 'static) -> io::Result<Service> {
-    service::serve(core::Core::new, tell)
+/// Starts the service on a thread of its own, with the person's settings and library, and
+/// the note of the klangd it replaces.
+fn serve(
+    note: Option<note::Note>,
+    tell: impl Fn(service::Notice) + Send + 'static,
+) -> io::Result<Service> {
+    let open = move || {
+        let mut core = core::Core::new();
+        core.take_note(note);
+        core
+    };
+    service::serve(open, tell)
 }
 
 /// As `serve`, for a test of a window: its files in `dir`, into the silent device, secrets

@@ -47,6 +47,17 @@ commands, receives updates, and keeps no player state of its own.
 - A window that leaves is not the end. With no window and no song heard for 15 minutes, the
   service ends; the time counts from the later of the two. No first window within 30 s: too.
   `KLANG_LINGER_S` sets the seconds; `0` ends with the window, playing or not (test runs).
+- A new build: klangd notes its program file at its start (path, device, inode, time, length).
+  A window that comes while none is open, after that file changed, is not welcomed: klangd
+  ends, the window starts the one beside it. No version goes over the wire: klangd decides
+  before a word is said. With a window open nothing is replaced; then a further window of the
+  new build only has to understand the old one's `Taken`.
+- The music goes on: a replaced klangd that was heard leaves `<socket>.next` (`playing`, the
+  sleep timer). The next one reads and deletes it, and takes it only if it is this user's
+  plain file, younger than 30 s. Queue and second come from the queue's file, so the demo,
+  which keeps none, stays silent. No note while the sleep timer fades the song out.
+- A click on "Raise" while the window is closing: if it leaves within 5 s without saying it
+  came, and none waits to take its place, klangd starts a `klang-ui` with that click's token.
 - "Quit" (drawer, Ctrl+Q, command palette, MPRIS, symbol): an open window is told to close and waited
   for, at most 5 s; newcomers meanwhile are not served, they start a klangd anew.
 - "Raise" on the session bus or from the symbol, without a window: klangd starts the
@@ -67,6 +78,6 @@ Each leaves a working player.
    - 4a. Done: the idle end, "Quit", "Raise" without a window.
    - 4b. Done: the symbol in the panel (`panel.rs`, StatusNotifierItem): a click opens the
      window, a middle click pauses, its menu skips and quits.
-5. **A new build replaces the running service**, the music goes on after a short gap.
+5. Done: **a new build replaces the running service**, the music goes on after a short gap.
 6. **Haptics pause without a window.** Done with 4a: `window_left` lets them rest, the next
    window lets them follow again.

@@ -14,8 +14,9 @@
 use std::io;
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -29,6 +30,7 @@ use serde_json::json;
 
 use crate::core::{Core, live};
 use crate::ledger::{Audience, Ledger};
+use crate::note;
 
 #[cfg(test)]
 mod tests;
@@ -43,6 +45,8 @@ const RAISE: wire::Update = wire::Update::Raise { token: None };
 pub struct Service {
     windows: Sender<Attached>,
     thread: JoinHandle<()>,
+    /// Where to leave the note for the next klangd; none: this one is not replaced.
+    farewell: Arc<OnceLock<PathBuf>>,
 }
 
 /// One window's stream, ready to be served. Dropped in this order.
@@ -84,6 +88,12 @@ impl Service {
         })
     }
 
+    /// At its end the core leaves a note at `path`, if a song is heard. Before `close`.
+    pub(crate) fn leave_note(&self, path: PathBuf) {
+        // Fails only if asked twice.
+        let _ = self.farewell.set(path);
+    }
+
     /// No more windows: the thread ends with the last one, the core is dropped before it.
     pub fn close(self) -> JoinHandle<()> {
         self.thread
@@ -105,7 +115,8 @@ pub(crate) enum Seated {
 pub(crate) enum Notice {
     /// Only on a change.
     Sound(Sounding),
-    /// A window is asked for while none is served; with the activation token, if one came.
+    /// A window is asked for, by the session bus or the symbol; with the activation token,
+    /// if one came. Also while one is served: that one may be closing.
     Raise(Option<String>),
     /// "Quit" was asked for.
     Quit,
@@ -178,10 +189,21 @@ pub(crate) fn serve(
         tell: Box::new(tell),
         sounding: Sounding::Off,
     };
+    let farewell = Arc::new(OnceLock::<PathBuf>::new());
+    let wanted = farewell.clone();
     let thread = std::thread::Builder::new()
         .name("service".into())
-        .spawn(move || run(open(), &arriving, &mut teller))?;
-    Ok(Service { windows, thread })
+        .spawn(move || {
+            let core = run(open(), &arriving, &mut teller);
+            if let Some((path, note)) = wanted.get().zip(core.note()) {
+                note::leave(path, &note);
+            }
+        })?;
+    Ok(Service {
+        windows,
+        thread,
+        farewell,
+    })
 }
 
 /// Shuts the stream when dropped.
@@ -194,7 +216,8 @@ impl Drop for Hangup {
     }
 }
 
-fn run(mut core: Core, windows: &Receiver<Attached>, teller: &mut Teller) {
+/// The core once no window is left and none can come.
+fn run(mut core: Core, windows: &Receiver<Attached>, teller: &mut Teller) -> Core {
     let mut ledger = Ledger::default();
     loop {
         match windows.recv_timeout(WAIT) {
@@ -203,7 +226,7 @@ fn run(mut core: Core, windows: &Receiver<Attached>, teller: &mut Teller) {
                 unwatched(&mut core, &mut ledger, teller);
             }
             // Closed, and every window is served.
-            Err(RecvTimeoutError::Disconnected) => return,
+            Err(RecvTimeoutError::Disconnected) => return core,
         }
     }
 }
@@ -227,9 +250,12 @@ fn unwatched(core: &mut Core, ledger: &mut Ledger, teller: &mut Teller) -> Optio
 }
 
 fn tell(ledger: &mut Ledger, window: &Attached, teller: &Teller, update: wire::Update) {
-    // Before the window hears it: the host must know why it then leaves.
-    if update == wire::Update::Quit {
-        teller.tell(Notice::Quit);
+    // Before the window hears it: the host must know why it then leaves, and that it was
+    // asked for before it can say it has come.
+    match &update {
+        wire::Update::Quit => teller.tell(Notice::Quit),
+        wire::Update::Raise { token } => teller.tell(Notice::Raise(token.clone())),
+        _ => {}
     }
     ledger.note(&update, Audience::Window);
     window.outgoing.push(ToWindow::Update(update));

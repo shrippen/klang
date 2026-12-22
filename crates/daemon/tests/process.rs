@@ -5,7 +5,7 @@
 
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
@@ -46,7 +46,28 @@ impl Folder {
 
     /// The one way a klangd is started here: nothing of the person's is within its reach.
     fn klangd(&self, linger: &str) -> Klangd {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_klangd"));
+        self.klangd_at(Path::new(env!("CARGO_BIN_EXE_klangd")), linger)
+    }
+
+    /// A copy of klangd at `name` in this folder. `cp` writes it in a process of its own:
+    /// Linux runs no file some process still holds open for writing.
+    fn copy(&self, name: &str) -> PathBuf {
+        let path = self.0.join(name);
+        let copied = Command::new("cp")
+            .arg(env!("CARGO_BIN_EXE_klangd"))
+            .arg(&path)
+            .status();
+        assert!(copied.unwrap().success());
+        path
+    }
+
+    /// As a new build does it: another file takes the program's place.
+    fn replace(&self, program: &Path) {
+        std::fs::rename(self.copy("klangd.new"), program).unwrap();
+    }
+
+    fn klangd_at(&self, program: &Path, linger: &str) -> Klangd {
+        let mut command = Command::new(program);
         command
             .arg("--demo")
             .env_clear()
@@ -440,4 +461,82 @@ fn the_socket_is_the_users_alone() {
         .permissions()
         .mode();
     assert_eq!(mode & 0o777, 0o600);
+}
+
+/// A window that comes to a klangd whose program file was replaced gets no welcome: it
+/// starts the new one.
+#[test]
+fn a_new_build_ends_it_when_a_window_comes() {
+    let folder = Folder::new("new");
+    let program = folder.copy("klangd");
+    let mut klangd = folder.klangd_at(&program, STAYS);
+    let mut first = folder.window();
+    first.welcomed();
+    first.served();
+    drop(first);
+
+    folder.replace(&program);
+    assert_eq!(folder.window().read(), None, "the old one welcomed it");
+    assert_eq!(klangd.end().code(), Some(0));
+    assert!(!folder.socket().exists(), "the socket is left");
+
+    let _next = folder.klangd_at(&program, STAYS);
+    folder.window().welcomed();
+}
+
+#[test]
+fn a_replaced_klangd_leaves_a_note_for_the_next() {
+    let folder = Folder::new("note");
+    let program = folder.copy("klangd");
+    let mut klangd = folder.klangd_at(&program, STAYS);
+    let mut window = folder.window();
+    window.welcomed();
+    window.play();
+    drop(window);
+
+    folder.replace(&program);
+    assert_eq!(folder.window().read(), None);
+    assert_eq!(klangd.end().code(), Some(0));
+    let note = folder.0.join("r/k.sock.next");
+    let found = std::fs::metadata(&note).expect("no note");
+    assert_eq!(found.permissions().mode() & 0o777, 0o600);
+    let text = std::fs::read_to_string(&note).unwrap();
+    assert!(text.contains("playing: true"), "{text}");
+
+    let _next = folder.klangd_at(&program, STAYS);
+    folder.window().welcomed();
+    assert!(!note.exists(), "the note is left");
+}
+
+#[test]
+fn an_untouched_program_serves_the_next_window() {
+    let folder = Folder::new("same");
+    let program = folder.copy("klangd");
+    let mut klangd = folder.klangd_at(&program, STAYS);
+    let mut first = folder.window();
+    first.welcomed();
+    drop(first);
+
+    let mut second = folder.window();
+    second.welcomed();
+    second.served();
+    assert!(klangd.ended().is_none());
+}
+
+/// With a window open nothing is replaced.
+#[test]
+fn a_new_build_waits_while_a_window_is_open() {
+    let folder = Folder::new("held");
+    let program = folder.copy("klangd");
+    let mut klangd = folder.klangd_at(&program, STAYS);
+    let mut first = folder.window();
+    first.welcomed();
+    first.served();
+
+    folder.replace(&program);
+    let mut second = folder.window();
+    first.raised();
+    assert_eq!(second.read(), Some(ToWindow::Taken));
+    first.served();
+    assert!(klangd.ended().is_none());
 }

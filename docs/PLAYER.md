@@ -227,6 +227,10 @@ playing. klang ends on "Quit" (`quit()`: the drawer's last entry, Ctrl+Q, the co
 palette, the desktop's media controls, the symbol in the panel) or after 15 minutes of
 silence with no window open.
 
+After a new build, the next window opened while none is open replaces the running `klangd`:
+a song that was heard goes on after a short gap, with its sleep timer (not in the demo, which
+keeps no queue).
+
 While klang runs it has a symbol in the panel: its tooltip names the song; a left click opens
 the window or brings it to the front, a middle click plays or pauses. Its menu, German or
 English by the locale: the song, open the window, pause or play, next, previous, quit.
