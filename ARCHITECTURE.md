@@ -29,7 +29,7 @@ and one engine.
 | `crates/ui/qml/Kante` | Synced copy of Kante (`tools/sync-kante.sh`). Never edited here. |
 | `crates/klang` | Command line front end for trying player and engine. |
 | `demo/`, `crates/player/src/demo` | The made-up library for screenshots and tests, only with the feature `demo`. |
-| `skizzen/`, `tools/` | Finished HTML sketches of the modes; scripts for sync, checks and measuring. |
+| `skizzen/`, `tools/` | Finished HTML sketches of the modes; scripts for sync, checks, measuring and a local Navidrome. |
 
 ## Layers
 
