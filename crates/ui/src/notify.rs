@@ -47,8 +47,8 @@ impl Notifier {
         Notifier { messages }
     }
 
-    /// On no bus: what the core shows comes out at the other end.
-    #[cfg(test)]
+    /// On no bus: what the core shows comes out at the other end. Only demo tests ask for it.
+    #[cfg(all(test, feature = "demo"))]
     pub(crate) fn unplugged() -> (Notifier, async_channel::Receiver<Message>) {
         let (messages, told) = async_channel::unbounded();
         (Notifier { messages }, told)

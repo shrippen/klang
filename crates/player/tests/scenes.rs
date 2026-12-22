@@ -389,7 +389,7 @@ fn offline_player(name: &str, url: &str) -> (Player, SettingsCell, PathBuf) {
     settings.output.device = Some(SILENT.to_string());
     settings.navidrome.url = url.to_string();
     let cell = SettingsCell::new(settings.clone());
-    let library = Library::open(&settings, &dir).unwrap();
+    let library = Library::open(&settings, &dir, dir.join("history.yaml")).unwrap();
     let player = Player::with_library(cell.clone(), library, dir.clone()).unwrap();
     (player, cell, dir)
 }

@@ -215,13 +215,23 @@ impl Player {
     /// not set up or not valid do not stop it: the library then fails every load, saying why.
     /// `Muse::Skip` leaves AudioMuse-AI out, e.g. when the server check found it away.
     pub fn open(settings: SettingsCell, muse: Muse) -> Result<Player, Error> {
-        let cache = cache_dir();
+        Player::open_in(settings, muse, cache_dir(), history::path())
+    }
+
+    /// As `open`, with the cache and the play history in the given places: a test's own
+    /// folder, never the person's.
+    pub fn open_in(
+        settings: SettingsCell,
+        muse: Muse,
+        cache: std::path::PathBuf,
+        history: std::path::PathBuf,
+    ) -> Result<Player, Error> {
         let mut wanted = settings.get();
         if muse == Muse::Skip {
             wanted.audiomuse.url.clear();
         }
 
-        let library = Library::open(&wanted, &cache).map_err(Error::Library)?;
+        let library = Library::open(&wanted, &cache, history).map_err(Error::Library)?;
         Player::with_library(settings, library, cache)
     }
 

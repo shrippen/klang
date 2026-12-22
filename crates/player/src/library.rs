@@ -76,14 +76,14 @@ pub struct Library {
 impl Library {
     /// Servers that are not set up or not valid give a library that fails every ask with
     /// that reason; only the cache folder can make this fail.
-    pub fn open(settings: &Settings, cache: &Path) -> Result<Library, Error> {
+    pub fn open(settings: &Settings, cache: &Path, history: PathBuf) -> Result<Library, Error> {
         let source: Arc<dyn Source> = match Servers::open(settings) {
             Ok(servers) => Arc::new(servers),
             Err(why) => Arc::new(Unset(why)),
         };
 
         let cache_bytes = (settings.cache.audio_gb * GB) as u64;
-        let library = Library::with(source, cache, cache_bytes, history::path())?;
+        let library = Library::with(source, cache, cache_bytes, history)?;
         library.set_delivery(settings.transcode.delivery());
 
         Ok(library)
