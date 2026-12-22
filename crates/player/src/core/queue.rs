@@ -6,6 +6,8 @@
 //! ```
 //! Pure data. `order.rs` decides what its changes mean for what plays.
 
+use std::ops::Range;
+
 use klang_navidrome::Song;
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +20,8 @@ pub struct Entry {
     pub broken: bool,
     /// It joined after the queue's end because it sounds alike.
     alike: bool,
+    /// Added with `Spot::Next` and not yet played: stays in the block after the song playing.
+    pub next: bool,
 }
 
 /// Where added songs go.
@@ -57,6 +61,8 @@ pub(crate) struct Kept {
     pub(crate) position_s: f64,
     /// Indices of the songs that joined because they sound alike.
     pub(crate) alike: Vec<usize>,
+    /// Indices of the songs added as "next" that still wait.
+    pub(crate) next: Vec<usize>,
     pub(crate) by: By,
     /// Index of the song it was put on at.
     pub(crate) first: Option<usize>,
@@ -160,6 +166,9 @@ impl Queue {
             alike: (0..self.entries.len())
                 .filter(|index| self.entries[*index].alike)
                 .collect(),
+            next: (0..self.entries.len())
+                .filter(|index| self.entries[*index].next)
+                .collect(),
             by: self.by,
             first: self.first.and_then(|key| self.index(key)),
             ended: false,
@@ -181,6 +190,12 @@ impl Queue {
                 entry.alike = true;
             }
         }
+        for index in kept.next {
+            if let Some(entry) = self.entries.get_mut(index) {
+                entry.next = true;
+            }
+        }
+        self.tidy();
         self.by = kept.by;
         let first = kept.first.and_then(|first| self.entries.get(first));
         self.first = first.map(|entry| entry.key);
@@ -247,6 +262,7 @@ impl Queue {
         if self.index(key).is_some() {
             self.at = Some(key);
             self.waits = None;
+            self.tidy();
         }
     }
 
@@ -258,6 +274,7 @@ impl Queue {
             entry.alike = true;
         }
         self.waits = None;
+        self.tidy();
     }
 
     pub(super) fn mark(&mut self, key: u32, broken: bool) {
@@ -270,10 +287,16 @@ impl Queue {
         match edit {
             Edit::Add { songs, spot } => {
                 let index = match spot {
-                    Spot::Next => self.coming(),
+                    Spot::Next => self.block().end,
                     Spot::End => self.entries.len(),
                 };
+                let count = songs.len();
                 self.insert(index, songs);
+                if spot == Spot::Next {
+                    self.entries[index..index + count]
+                        .iter_mut()
+                        .for_each(|entry| entry.next = true);
+                }
             }
             Edit::Move { key, before } => self.shift(key, before),
             Edit::Remove { key } if self.at != Some(key) => {
@@ -289,9 +312,34 @@ impl Queue {
         let Some(from) = self.index(key).filter(|_| known && before != Some(key)) else {
             return;
         };
-        let entry = self.entries.remove(from);
+        let mut entry = self.entries.remove(from);
         let to = before.and_then(|before| self.index(before));
-        self.entries.insert(to.unwrap_or(self.entries.len()), entry);
+        let to = to.unwrap_or(self.entries.len());
+        // A marked song keeps its mark only where it joins the block, at its ends or inside.
+        let block = self.block();
+        entry.next &= (block.start..=block.end).contains(&to);
+        self.entries.insert(to, entry);
+        self.tidy();
+    }
+
+    /// The first run of marked entries still to come; without marks, the empty run right
+    /// after the song playing. After going back, songs heard already may come before it:
+    /// `z [a] x y b`, back to z: `[z] a x y b`, the run is still x y.
+    fn block(&self) -> Range<usize> {
+        let coming = self.coming();
+        let first = self.entries[coming..].iter().position(|entry| entry.next);
+        let start = first.map_or(coming, |first| coming + first);
+        let run = self.entries[start..].iter().take_while(|entry| entry.next);
+        start..start + run.count()
+    }
+
+    /// Marks hold only inside that run: played entries and those a move parted from it lose
+    /// theirs.
+    fn tidy(&mut self) {
+        let block = self.block();
+        for (index, entry) in self.entries.iter_mut().enumerate() {
+            entry.next &= block.contains(&index);
+        }
     }
 
     /// Index of the first entry still to come.
@@ -312,6 +360,7 @@ impl Queue {
             song,
             broken: false,
             alike: false,
+            next: false,
         });
         self.entries.splice(index..index, entries);
     }
