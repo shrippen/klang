@@ -688,14 +688,18 @@ impl Core {
     }
 }
 
-/// An artist with albums; the info and top songs are extras: a server that lacks them, or is
-/// slow to fetch them from elsewhere, must not fail the page.
+/// An artist with albums; the info and top songs are extras: a server that lacks them must
+/// not fail the page. They are asked side by side, since Navidrome may fetch the info from
+/// Last.fm first: the page waits for the slower of the two, at most one call's time-out.
 fn artist_page(library: &Library, id: &str) -> Result<ArtistPage, String> {
     let (artist, albums) = library.artist(id).map_err(|e| e.to_string())?;
-    let info = library.artist_info(id).unwrap_or_default();
-    let top = library
-        .top_songs(&artist.name, TOP_SONGS)
-        .unwrap_or_default();
+    let (info, top) = std::thread::scope(|scope| {
+        let info = scope.spawn(|| library.artist_info(id).unwrap_or_default());
+        let top = library
+            .top_songs(&artist.name, TOP_SONGS)
+            .unwrap_or_default();
+        (info.join().unwrap_or_default(), top)
+    });
 
     Ok(ArtistPage {
         artist,

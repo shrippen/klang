@@ -121,6 +121,14 @@ pub(crate) struct ArtistPage {
     pub(crate) top: Vec<Song>,
 }
 
+impl ArtistPage {
+    /// How much the page has to show: an artist only on others' albums still has songs.
+    pub(crate) fn shown(&self) -> usize {
+        let bio = usize::from(!self.info.biography.is_empty());
+        self.albums.len() + self.top.len() + self.info.similar.len() + bio
+    }
+}
+
 /// An artist with their `albums`, `bio` (plain text), `similar` ([{id, name, cover}]) and
 /// `top` songs. The picture is `cover`.
 pub(crate) fn artist_page(page: &ArtistPage) -> Value {
@@ -493,7 +501,6 @@ mod tests {
         assert_eq!(super::status(&status)["binaural"], true);
     }
 
-    /// A page asks `app.cover` with this id; none stays null, not an empty string.
     /// The artist page carries what the info and the top songs add.
     #[test]
     fn an_artist_page_carries_bio_similar_and_top_songs() {
@@ -521,6 +528,7 @@ mod tests {
         assert_eq!(value["albums"], json!([]));
     }
 
+    /// A page asks `app.cover` with this id; none stays null, not an empty string.
     #[test]
     fn songs_and_albums_carry_their_cover_id() {
         let with = Song {
