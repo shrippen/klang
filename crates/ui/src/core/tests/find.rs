@@ -402,7 +402,8 @@ mod edits {
     #[test]
     fn an_edit_that_cannot_be_done_fails_with_a_reason() {
         let (mut core, dir) = quiet_core("playlist-edit-failed");
-        let id = core.move_in_playlist("late-night", 0, 99, "x");
+        let first = song_ids(&core, "late-night").remove(0);
+        let id = core.move_in_playlist("late-night", 0, 99, &first);
         let moved = finish(&mut core, id);
         let id = core.delete_playlist("most-played");
         let deleted = finish(&mut core, id);

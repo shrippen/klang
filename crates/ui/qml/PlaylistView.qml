@@ -26,9 +26,10 @@ Item {
     readonly property bool editable: playlist.id !== undefined
         && Lists.writable(playlist, Lists.userOf(app))
     // The write that is waited for: a rename, move or removal reloads, a deletion goes back.
-    // Until it ends the edits are off: places and the list shown must not drift apart.
+    // Until it ends, and the list it changed is shown again, the edits are off: places and
+    // the list shown must not drift apart.
     property int writeRequest: 0
-    readonly property bool idle: writeRequest === 0
+    readonly property bool idle: writeRequest === 0 && !load.running
     property bool deleting: false
 
     function send(request, deleted) {

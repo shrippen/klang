@@ -211,7 +211,12 @@ Item {
             verify(!findChild(t.view, "rename").enabled)
             verify(!findChild(t.view, "delete").enabled)
 
+            // The write is done, but the list shown is the old one until the reload ends.
             t.app.end("toPlaylist", "ok")
+            verify(!rowEntry(t, 0, "removeSong").enabled)
+            verify(!findChild(t.view, "delete").enabled)
+
+            t.app.end("playlist", "ok")
             verify(rowEntry(t, 0, "removeSong").enabled)
             verify(findChild(t.view, "delete").enabled)
         }
@@ -222,6 +227,7 @@ Item {
             var loads = t.app.count("playlist")
             t.app.end("toPlaylist", "failed", "the playlist changed; reloaded")
             compare(t.app.count("playlist"), loads + 1)
+            t.app.end("playlist", "ok")
             verify(rowEntry(t, 1, "removeSong").enabled)
         }
 
