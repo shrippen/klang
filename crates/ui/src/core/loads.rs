@@ -31,26 +31,30 @@ pub(crate) enum Kind {
     Radio,
 }
 
+/// Every kind with its name as QML sees it.
+const NAMES: [(Kind, &str); 16] = [
+    (Kind::Catalog, "catalog"),
+    (Kind::Shelf, "shelf"),
+    (Kind::Album, "album"),
+    (Kind::History, "history"),
+    (Kind::Describe, "describe"),
+    (Kind::Find, "find"),
+    (Kind::Albums, "albums"),
+    (Kind::Artist, "artist"),
+    (Kind::Playlists, "playlists"),
+    (Kind::Playlist, "playlist"),
+    (Kind::ToPlaylist, "toPlaylist"),
+    (Kind::Picks, "picks"),
+    (Kind::Lately, "lately"),
+    (Kind::Lyrics, "lyrics"),
+    (Kind::Wave, "wave"),
+    (Kind::Radio, "radio"),
+];
+
 impl Kind {
     pub(crate) fn name(self) -> &'static str {
-        match self {
-            Kind::Catalog => "catalog",
-            Kind::Shelf => "shelf",
-            Kind::Album => "album",
-            Kind::History => "history",
-            Kind::Describe => "describe",
-            Kind::Find => "find",
-            Kind::Albums => "albums",
-            Kind::Artist => "artist",
-            Kind::Playlists => "playlists",
-            Kind::Playlist => "playlist",
-            Kind::ToPlaylist => "toPlaylist",
-            Kind::Picks => "picks",
-            Kind::Lately => "lately",
-            Kind::Lyrics => "lyrics",
-            Kind::Wave => "wave",
-            Kind::Radio => "radio",
-        }
+        let named = NAMES.iter().find(|(kind, _)| *kind == self);
+        named.map_or("", |(_, name)| name)
     }
 
     /// Only the last one asked counts: a page asks anew at every letter typed, and an older
@@ -163,13 +167,6 @@ impl Loaded {
             Loaded::Albums(Ok(albums)) => filled(albums.len()),
             Loaded::Artist(Ok(page)) => filled(page.shown()),
             Loaded::Playlists(Ok(lists)) => filled(lists.len()),
-            Loaded::Playlist(Ok((_, songs))) => filled(songs.len()),
-            Loaded::Picks(Ok(picks)) => filled(picks.len()),
-            Loaded::Lately(Ok((heard, added))) => filled(heard.len() + added.len()),
-            Loaded::Lyrics(Ok((_, lyrics))) => filled(lyrics.lines.len()),
-            Loaded::Wave(Ok((_, points))) => filled(points.len()),
-            Loaded::Seeds(Ok(songs)) => filled(songs.len()),
-            Loaded::Added(Ok(())) => Outcome::Ok,
             Loaded::Catalog(Err(why))
             | Loaded::Shelf(Err(why))
             | Loaded::History(Err(why))
@@ -185,6 +182,36 @@ impl Loaded {
             | Loaded::Seeds(Err(why))
             | Loaded::Wave(Err(why))
             | Loaded::Lyrics(Err(why)) => Outcome::Failed(why.clone()),
+            other => other.outcome_rest(),
+        }
+    }
+
+    /// The second half of `outcome`, split to keep each match small.
+    fn outcome_rest(&self) -> Outcome {
+        match self {
+            Loaded::Playlist(Ok((_, songs))) => filled(songs.len()),
+            Loaded::Picks(Ok(picks)) => filled(picks.len()),
+            Loaded::Lately(Ok((heard, added))) => filled(heard.len() + added.len()),
+            Loaded::Lyrics(Ok((_, lyrics))) => filled(lyrics.lines.len()),
+            Loaded::Wave(Ok((_, points))) => filled(points.len()),
+            Loaded::Seeds(Ok(songs)) => filled(songs.len()),
+            Loaded::Added(Ok(())) => Outcome::Ok,
+            // `outcome` took these.
+            Loaded::Catalog(_)
+            | Loaded::Shelf(_)
+            | Loaded::History(_)
+            | Loaded::Described(_)
+            | Loaded::Found(_)
+            | Loaded::Albums(_)
+            | Loaded::Artist(_)
+            | Loaded::Playlists(_)
+            | Loaded::Playlist(Err(_))
+            | Loaded::Picks(Err(_))
+            | Loaded::Lately(Err(_))
+            | Loaded::Added(Err(_))
+            | Loaded::Seeds(Err(_))
+            | Loaded::Wave(Err(_))
+            | Loaded::Lyrics(Err(_)) => unreachable!("placed in `outcome`"),
         }
     }
 }

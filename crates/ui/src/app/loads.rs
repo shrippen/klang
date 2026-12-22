@@ -1,0 +1,86 @@
+//! The loads QML asks for: each hands its job to the core and returns the id of its report.
+
+use std::pin::Pin;
+
+use cxx_qt_lib::QString;
+
+use super::{qobject, s};
+
+impl qobject::KlangApp {
+    pub(super) fn load_catalog(self: Pin<&mut Self>, count: i32) -> i32 {
+        self.core().load_catalog(count.max(1) as usize)
+    }
+
+    pub(super) fn load_sounds(self: Pin<&mut Self>, ids: &QString) -> i32 {
+        let ids: Vec<String> = serde_json::from_str(&s(ids)).unwrap_or_default();
+        self.core().load_sounds(&ids)
+    }
+
+    pub(super) fn load_shelf(self: Pin<&mut Self>, order: &QString, count: i32) -> i32 {
+        self.core().load_shelf(&s(order), count.max(1) as usize)
+    }
+
+    pub(super) fn load_album(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.core().load_album(&s(id))
+    }
+
+    pub(super) fn load_history(self: Pin<&mut Self>) -> i32 {
+        self.core().load_history()
+    }
+
+    pub(super) fn describe(self: Pin<&mut Self>, text: &QString, count: i32) -> i32 {
+        self.core().describe(&s(text), count.max(1) as usize)
+    }
+
+    pub(super) fn find(self: Pin<&mut Self>, text: &QString, count: i32) -> i32 {
+        self.core().load_found(&s(text), count.max(1) as usize)
+    }
+
+    pub(super) fn load_albums(
+        self: Pin<&mut Self>,
+        order: &QString,
+        count: i32,
+        offset: i32,
+    ) -> i32 {
+        let (count, offset) = (count.max(1) as usize, offset.max(0) as usize);
+        self.core().load_albums(&s(order), count, offset)
+    }
+
+    pub(super) fn load_artist(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.core().load_artist(&s(id))
+    }
+
+    pub(super) fn load_playlists(self: Pin<&mut Self>) -> i32 {
+        self.core().load_playlists()
+    }
+
+    pub(super) fn load_playlist(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.core().load_playlist(&s(id))
+    }
+
+    pub(super) fn add_to_playlist(self: Pin<&mut Self>, id: &QString, ids: &QString) -> i32 {
+        let ids: Vec<String> = serde_json::from_str(&s(ids)).unwrap_or_default();
+        self.core().add_to_playlist(&s(id), ids)
+    }
+
+    pub(super) fn new_playlist(self: Pin<&mut Self>, name: &QString, ids: &QString) -> i32 {
+        let ids: Vec<String> = serde_json::from_str(&s(ids)).unwrap_or_default();
+        self.core().new_playlist(&s(name), ids)
+    }
+
+    pub(super) fn load_picks(self: Pin<&mut Self>) -> i32 {
+        self.core().load_picks()
+    }
+
+    pub(super) fn load_lately(self: Pin<&mut Self>, count: i32) -> i32 {
+        self.core().load_lately(count.max(1) as usize)
+    }
+
+    pub(super) fn load_lyrics(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.core().load_lyrics(&s(id))
+    }
+
+    pub(super) fn load_wave(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.core().load_wave(&s(id))
+    }
+}
