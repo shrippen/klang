@@ -129,7 +129,7 @@ Item {
 
         function test_only_the_song_playing_has_the_steps_of_the_player() {
             var settings = { output: { volume: 0.5, device: "alsa:null" }, loudness: "track",
-                dsp: { eq: { enabled: true }, limiter: { enabled: true }, upmix: { layout: "surround51" } } }
+                dsp: { eq: { enabled: true }, limiter: { enabled: true } } }
             var other = soundBooklet(heard, { song: { id: "s-2" } }, settings)
             compare(findChild(other, "step klang"), null)
             compare(findChild(other, "step out"), null)
@@ -139,10 +139,45 @@ Item {
             var klang = stepText(view, "klang")
             verify(klang.indexOf("Equalizer") >= 0, klang)
             verify(klang.indexOf("Limiter") >= 0, klang)
-            verify(klang.indexOf("5.1") >= 0, klang)
+            verify(klang.indexOf("Upmix 5.1") >= 0, klang)
             verify(klang.indexOf("50 %") >= 0, klang)
             var out = stepText(view, "out")
             verify(out.indexOf("5.1") >= 0 && out.indexOf("alsa:null") >= 0, out)
+        }
+
+        // The engine upmixes by the output layout, not by dsp.upmix.layout.
+        function test_upmix_follows_the_output_layout() {
+            var wide = soundBooklet(heard, { song: { id: "s-1" }, layout: "surround51" }, {})
+            verify(stepText(wide, "klang").indexOf("Upmix 5.1") >= 0)
+            var stereo = soundBooklet(heard, { song: { id: "s-1" }, layout: "stereo" },
+                { dsp: { upmix: { layout: "surround51" } } })
+            var text = stepText(stereo, "klang")
+            verify(text === null || text.indexOf("Upmix") < 0, text)
+        }
+
+        // A song is flat: headphone hearing acts on placed sources only.
+        function test_headphones_are_not_listed_for_a_song() {
+            var view = soundBooklet(heard, { song: { id: "s-1" }, binaural: true },
+                { dsp: { hearing: "headphones", eq: { enabled: true } } })
+            var text = stepText(view, "klang")
+            verify(text.indexOf("binaural") < 0 && text.indexOf("HRTF") < 0, text)
+        }
+
+        function test_the_other_gain_levels_when_the_chosen_one_is_missing() {
+            var song = { id: "s-1", title: "T", loudness: { trackGain: null, albumGain: -6.2, trackPeak: null, albumPeak: null } }
+            var view = soundBooklet(song, { song: { id: "s-1" } }, { loudness: "track" })
+            var text = stepText(view, "klang")
+            verify(text.indexOf("Album") === 0 && text.indexOf("6,2") + text.indexOf("6.2") > -2, text)
+            var none = soundBooklet(song, { song: { id: "s-1" } }, { loudness: "off" })
+            verify(stepText(none, "klang") === null)
+        }
+
+        function test_the_steps_stay_when_the_status_changes_but_the_path_does_not() {
+            var view = soundBooklet(heard, { song: { id: "s-1" }, position: 1 }, {})
+            var before = child(view, "step file")
+            view.app.status = JSON.stringify({ song: { id: "s-1" }, position: 2 })
+            wait(20)
+            compare(child(view, "step file"), before)
         }
 
         function test_a_tap_leads_to_artist_album_and_decade() {

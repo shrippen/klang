@@ -541,7 +541,6 @@ mod tests {
         assert_eq!(value["albums"], json!([]));
     }
 
-    /// A page asks `app.cover` with this id; none stays null, not an empty string.
     #[test]
     fn a_song_carries_its_file_and_loudness() {
         let bare = super::song(&Song::default());
@@ -577,6 +576,7 @@ mod tests {
         assert_eq!(value["loudness"]["albumGain"], Value::Null);
     }
 
+    /// A page asks `app.cover` with this id; none stays null, not an empty string.
     #[test]
     fn songs_and_albums_carry_their_cover_id() {
         let with = Song {

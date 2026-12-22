@@ -29,9 +29,27 @@ Item {
     signal decadePicked(int from)
 
     readonly property var rows: Rows.rows(song)
-    readonly property var playingNow: app ? (JSON.parse(app.status).song || null) : null
-    readonly property var path: Sound.path(song, app ? JSON.parse(app.settings) : {},
-        app ? JSON.parse(app.status) : {}, !!playingNow && !!song && playingNow.id === song.id)
+    // The sound path, set only when it changes: the status comes ten times a second and a new
+    // list would rebuild the steps.
+    property var path: []
+
+    function refresh() {
+        var status = app ? JSON.parse(app.status) : {}
+        var settings = app ? JSON.parse(app.settings) : {}
+        var playing = !!status.song && !!song && status.song.id === song.id
+        var next = Sound.path(song, settings, status, playing)
+        if (JSON.stringify(next) !== JSON.stringify(path)) {
+            path = next
+        }
+    }
+    onSongChanged: refresh()
+    onAppChanged: refresh()
+    Component.onCompleted: refresh()
+    Connections {
+        target: view.app
+        function onStatusChanged() { view.refresh() }
+        function onSettingsChanged() { view.refresh() }
+    }
 
     function open(item) {
         if (item.kind === "artist") {

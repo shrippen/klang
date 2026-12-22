@@ -7,8 +7,8 @@
 //
 //   file      FLAC · 16 bit / 44.1 kHz · 2 channels · 900 kbit/s
 //   loudness  Track -7.3 dB, peak -0.2 dBFS · Album -6.8 dB, peak 0.0 dBFS
-//   klang     Levelled to track · Equalizer · Limiter · Volume 80 %
-//   out       5.1 · alsa:default
+//   klang     Track level -7.3 dB · Equalizer · Limiter · Volume 80 % (setting)
+//   out       5.1 · alsa:default (setting)
 var SEP = " · "
 var KILO = 1000
 var PERCENT = 100
@@ -76,18 +76,24 @@ function loudnessText(loud) {
         .filter(function (part) { return part !== "" }).join(SEP)
 }
 
+// The ReplayGain value the player applies: the chosen one, else the other (core/parts.rs).
 function levelling(settings, loud) {
     var mode = settings.loudness
-    if (!mode || mode === "off") {
+    if (!loud || !mode || mode === "off") {
         return ""
     }
-    var gain = loud ? (mode === "album" ? loud.albumGain : loud.trackGain) : null
-    var name = mode === "album" ? Lang.t("Album-Pegel", "Album level") : Lang.t("Titel-Pegel", "Track level")
-    return known(gain) ? name + " " + db(gain) : name
+    var own = mode === "album" ? "albumGain" : "trackGain"
+    var other = mode === "album" ? "trackGain" : "albumGain"
+    var from = known(loud[own]) ? own : other
+    if (!known(loud[from])) {
+        return ""
+    }
+    var name = from === "albumGain" ? Lang.t("Album-Pegel", "Album level") : Lang.t("Titel-Pegel", "Track level")
+    return name + " " + db(loud[from])
 }
 
-// The chain's shaping of the tone: preamp, equalizer, compressor, width.
-function toneParts(dsp) {
+// The chain (dsp/src/chain.rs) in order: preamp, equalizer, width, crossfeed.
+function frontParts(dsp) {
     var parts = []
     if (dsp.preamp_db) {
         parts.push(Lang.t("Vorverstärkung ", "Preamp ") + db(dsp.preamp_db))
@@ -95,27 +101,25 @@ function toneParts(dsp) {
     if (dsp.eq && dsp.eq.enabled) {
         parts.push(Lang.t("Equalizer", "Equalizer"))
     }
-    if (dsp.compressor && dsp.compressor.enabled) {
-        parts.push(Lang.t("Kompressor", "Compressor"))
-    }
     if (known(dsp.width) && dsp.width !== 1) {
         parts.push(Lang.t("Breite ", "Width ") + Math.round(dsp.width * PERCENT) + " %")
+    }
+    if (dsp.crossfeed && dsp.crossfeed !== "off") {
+        parts.push("Crossfeed " + dsp.crossfeed)
     }
     return parts
 }
 
-// The chain's placing of the sound: crossfeed, headphones, upmix, limiter.
-function roomParts(dsp, status) {
+// The rest of the chain: compressor, upmix, limiter. The engine upmixes exactly when the
+// output layout is not stereo, whatever `dsp.upmix.layout` says (dsp/src/chain.rs). Headphone
+// hearing is left out: it acts only on sources placed at a point, which a song is not.
+function backParts(dsp, status) {
     var parts = []
-    if (dsp.crossfeed && dsp.crossfeed !== "off") {
-        parts.push(Lang.t("Crossfeed ", "Crossfeed ") + dsp.crossfeed)
+    if (dsp.compressor && dsp.compressor.enabled) {
+        parts.push(Lang.t("Kompressor", "Compressor"))
     }
-    if (dsp.hearing === "headphones") {
-        parts.push(status.binaural === false ? Lang.t("Kopfhörer (ohne HRTF)", "Headphones (no HRTF)")
-                                             : Lang.t("Kopfhörer, binaural", "Headphones, binaural"))
-    }
-    if (dsp.upmix && dsp.upmix.layout && dsp.upmix.layout !== "stereo") {
-        parts.push("Upmix " + (LAYOUT_NAMES[dsp.upmix.layout] || dsp.upmix.layout))
+    if (status.layout && status.layout !== "stereo") {
+        parts.push("Upmix " + (LAYOUT_NAMES[status.layout] || status.layout))
     }
     if (dsp.limiter && dsp.limiter.enabled) {
         parts.push(Lang.t("Limiter", "Limiter"))
@@ -123,13 +127,14 @@ function roomParts(dsp, status) {
     return parts
 }
 
-// What the player does to the sound now, in the order of its chain.
+// What the player does to the sound now, in the order of its chain. The volume is the setting:
+// a sleep timer's fade lowers what plays.
 function klangText(settings, status, loud) {
     var dsp = settings.dsp || {}
-    var parts = [levelling(settings, loud)].concat(toneParts(dsp), roomParts(dsp, status))
+    var parts = [levelling(settings, loud)].concat(frontParts(dsp), backParts(dsp, status))
     var volume = settings.output ? settings.output.volume : null
     if (known(volume)) {
-        parts.push(Lang.t("Lautstärke ", "Volume ") + Math.round(volume * PERCENT) + " %")
+        parts.push(Lang.t("Lautstärke ", "Volume ") + Math.round(volume * PERCENT) + " %" + Lang.t(" (Einstellung)", " (setting)"))
     }
     return parts.filter(function (part) { return part !== "" }).join(SEP)
 }
@@ -141,7 +146,8 @@ function outText(settings, status) {
     if (layout) {
         parts.push(LAYOUT_NAMES[layout] || layout)
     }
-    parts.push(out.device || Lang.t("Standardgerät", "Default device"))
+    // The device is the setting: a new one applies after the next connect.
+    parts.push((out.device || Lang.t("Standardgerät", "Default device")) + Lang.t(" (Einstellung)", " (setting)"))
     return parts.join(SEP)
 }
 
