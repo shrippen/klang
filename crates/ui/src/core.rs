@@ -66,6 +66,7 @@ pub(crate) enum Browse {
     Playlist(String),
     Picks(String),
     Lately(String),
+    Unheard(String),
     Lyrics(String),
     Wave(String),
     /// Hearts and stars changed: see `Marks::take_update`.
@@ -134,6 +135,8 @@ enum Loaded {
     Picks(Result<Vec<(Reason, Album)>, String>),
     /// The albums heard last and those added last.
     Lately(Result<(Vec<Album>, Vec<Album>), String>),
+    /// Often played albums not played for long.
+    Unheard(Result<Vec<Album>, String>),
     /// Of which song, and its words.
     Lyrics(Result<(String, Lyrics), String>),
     /// Songs put into a playlist.
@@ -496,6 +499,7 @@ impl Core {
             | Loaded::Playlists(_)
             | Loaded::Picks(_)
             | Loaded::Lately(_)
+            | Loaded::Unheard(_)
             | Loaded::Lyrics(_)
             | Loaded::Wave(_)
             | Loaded::Catalog(Err(_))
@@ -724,6 +728,7 @@ fn browsed(loaded: &Loaded) -> Option<Browse> {
         Loaded::Lately(Ok((heard, added))) => {
             Browse::Lately(views::lately(heard, added).to_string())
         }
+        Loaded::Unheard(Ok(albums)) => Browse::Unheard(views::albums(albums).to_string()),
         Loaded::Lyrics(Ok((id, lyrics))) => Browse::Lyrics(views::lyrics(id, lyrics).to_string()),
         Loaded::Wave(Ok((id, points))) => Browse::Wave(views::wave(id, points).to_string()),
         _ => return None,
