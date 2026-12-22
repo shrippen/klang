@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use std::sync::mpsc::{Sender, channel};
 
 use klang_player::{Album, Artist, Library, Mark, Markable, Song};
+use klang_wire::What;
 use serde_json::{Map, Value, json};
 
 use super::{Arrived, Browse, Core, Loaded, Update};
@@ -305,12 +306,12 @@ fn said(loaded: &Loaded) -> Vec<Said> {
 }
 
 impl Core {
-    /// Marks a song ("song"), an album ("album") or an artist ("artist") for the person.
-    pub(crate) fn mark(&mut self, what: &str, id: &str, mark: Mark) {
+    /// Marks a song, an album or an artist for the person.
+    pub(crate) fn mark(&mut self, what: What, id: &str, mark: Mark) {
         let what = match what {
-            "album" => Markable::Album,
-            "artist" => Markable::Artist,
-            _ => Markable::Song,
+            What::Song => Markable::Song,
+            What::Album => Markable::Album,
+            What::Artist => Markable::Artist,
         };
         let mark = match mark {
             Mark::Rated(stars) => Mark::Rated(stars.min(MAX_STARS)),

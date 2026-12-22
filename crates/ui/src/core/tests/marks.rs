@@ -3,6 +3,7 @@
 use super::*;
 use crate::mpris::Wish;
 use klang_player::Mark;
+use klang_wire::What;
 
 fn marks_of(updates: &[Update]) -> Option<Value> {
     let last = updates.iter().rev().find_map(|update| match update {
@@ -34,7 +35,7 @@ fn wait_marks(core: &mut Core, id: &str, wanted: Value) {
 fn a_mark_reaches_the_library() {
     let (mut core, dir) = demo_core("marks");
     let song = core.library().unwrap().random(1).unwrap().remove(0);
-    core.mark("song", &song.id, Mark::Rated(9));
+    core.mark(What::Song, &song.id, Mark::Rated(9));
     wait_marks(&mut core, &song.id, json!({"rating": 5}));
 
     let start = Instant::now();
@@ -308,7 +309,7 @@ fn songs_remembered_do_not_take_a_mark_back() {
     let (mut core, dir) = demo_core("marks-sounds");
     let song = core.library().unwrap().random(1).unwrap().remove(0);
     core.songs.insert(song.id.clone(), song.clone());
-    core.mark("song", &song.id, Mark::Rated(4));
+    core.mark(What::Song, &song.id, Mark::Rated(4));
     wait_marks(&mut core, &song.id, json!({"rating": 4}));
     let start = Instant::now();
     while core.library().unwrap().song(&song.id).unwrap().rating != 4 {
@@ -332,7 +333,7 @@ fn a_playlist_takes_a_heart_back() {
     let list = library
         .create_playlist("Test", std::slice::from_ref(&song.id))
         .unwrap();
-    core.mark("song", &song.id, Mark::Starred);
+    core.mark(What::Song, &song.id, Mark::Starred);
     wait_marks(&mut core, &song.id, json!({"starred": true}));
     let start = Instant::now();
     while !library.song(&song.id).unwrap().starred {

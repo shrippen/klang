@@ -679,7 +679,7 @@ fn a_list_played_from_its_middle_reaches_the_page() {
     let said = |update: &Update| matches!(update, Update::Trouble(why) if !why.is_empty());
     assert!(updates.iter().any(said), "nothing said");
 
-    core.queue_add(&ids[..1], "next");
+    core.queue_add(&ids[..1], klang_wire::Spot::Next);
     let queue = poll_queue(&mut core, 3);
     assert_eq!(queue["entries"][2]["song"]["id"], ids[0]);
     let _ = std::fs::remove_dir_all(dir);

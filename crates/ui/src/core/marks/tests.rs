@@ -1,6 +1,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
+use std::time::{Duration, Instant};
 
+use klang_player::KeyStore;
+
+use super::super::Origin;
 use super::*;
 use crate::views::ArtistPage;
 
@@ -154,4 +158,34 @@ fn a_loaded_artist_corrects_its_mark() {
     };
     bench.marks.loaded(2, &Loaded::Artist(Ok(page)));
     assert_eq!(bench.shown(), json!({"starred": false}));
+}
+
+/// A mark lands on the album or the artist it names, not on a song.
+#[test]
+fn an_album_and_an_artist_take_a_heart() {
+    let dir = std::env::temp_dir().join(format!("klang-mark-what-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    core.origin = Origin::Demo;
+    core.connect();
+    let library = core.library().unwrap();
+    let album = library.random(1).unwrap().remove(0).album_id;
+    let artist = library.album(&album).unwrap().0.artist_id;
+
+    core.mark(What::Album, &album, Mark::Starred);
+    core.mark(What::Artist, &artist, Mark::Starred);
+    let hearts = || {
+        let album = library.album(&album).unwrap().0.starred;
+        (album, library.artist(&artist).unwrap().0.starred)
+    };
+    let start = Instant::now();
+    while hearts() != (true, true) && start.elapsed() < Duration::from_secs(10) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let marked = hearts();
+    core.player = None;
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_eq!(marked, (true, true));
 }
