@@ -161,9 +161,10 @@ Item {
             objectName: "group"
             width: list.inner
             height: shown ? heading.implicitHeight + KanteStyle.unit(8) : 0
-            visible: shown
+            // Not on this item: the list shows its section items whatever they say.
             KanteSectionLabel {
                 id: heading
+                visible: parent.shown
                 width: parent.width
                 text: section === "next" ? page.t("Als Nächstes", "Up next") : page.t("Danach", "Later")
             }
