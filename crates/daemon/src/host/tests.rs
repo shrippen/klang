@@ -58,3 +58,15 @@ fn what_is_no_number_leaves_the_linger() {
     assert_eq!(seconds("0"), Duration::ZERO);
     assert_eq!(seconds("soon"), LINGER);
 }
+
+#[test]
+fn the_window_gets_the_token_of_the_click_or_none() {
+    let token = |token: Option<&str>| {
+        let command = Command::new(WINDOW_PROGRAM);
+        let command = window_command(command, World::Demo, token.map(String::from));
+        let set = command.get_envs().find(|(name, _)| *name == TOKEN_VAR);
+        set.map(|(_, value)| value.map(|value| value.to_string_lossy().into_owned()))
+    };
+    assert_eq!(token(Some("t1")), Some(Some("t1".to_string())));
+    assert_eq!(token(None), Some(None), "an inherited one stays");
+}

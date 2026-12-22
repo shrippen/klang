@@ -46,7 +46,7 @@ fn trouble(updates: &[Update]) -> usize {
 #[test]
 fn an_update_during_an_ask_comes_with_the_next_poll_and_once() {
     let (mut link, mut theirs) = linked();
-    tell(&mut theirs, Update::Raise);
+    tell(&mut theirs, Update::Raise { token: None });
     answer(&mut theirs, 1, Reply::Id(7));
     tell(&mut theirs, Update::Quit);
 
@@ -55,7 +55,7 @@ fn an_update_during_an_ask_comes_with_the_next_poll_and_once() {
     while updates.len() < 2 {
         updates.extend(next(&mut link));
     }
-    assert_eq!(updates, [Update::Raise, Update::Quit]);
+    assert_eq!(updates, [Update::Raise { token: None }, Update::Quit]);
     assert!(link.poll().is_empty(), "told twice");
 }
 

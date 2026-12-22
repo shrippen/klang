@@ -224,7 +224,13 @@ exists yet, so no `desktop-entry` hint.
 klang opens once: starting it again raises the open window and ends. The demo counts for itself. The player runs in
 `klangd`, which the window starts (`docs/SERVICE.md`). Closing the window keeps the music
 playing. klang ends on "Quit" (`quit()`: the drawer's last entry, Ctrl+Q, the command
-palette, the desktop's media controls) or after 15 minutes of silence with no window open.
+palette, the desktop's media controls, the symbol in the panel) or after 15 minutes of
+silence with no window open.
+
+While klang runs it has a symbol in the panel: its tooltip names the song; a left click opens
+the window or brings it to the front, a middle click plays or pauses. Its menu, German or
+English by the locale: the song, open the window, pause or play, next, previous, quit.
+Without a panel klang runs as ever.
 
 ## Test it
 

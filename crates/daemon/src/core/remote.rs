@@ -1,5 +1,5 @@
-//! What the session bus hears of the player, and what comes from there (`mpris.rs`): the
-//! same commands the everyday player has on its buttons.
+//! What the session bus hears of the player, and what comes from there (`mpris.rs`, and the
+//! symbol in the panel, `panel.rs`): the same commands the everyday player has on its buttons.
 
 use klang_player::{Player, Song, Status};
 use serde_json::json;
@@ -7,7 +7,8 @@ use serde_json::json;
 use klang_wire::Live;
 
 use super::{Core, Update, live};
-use crate::mpris::{Now, Playing, Track, Wish};
+use crate::mpris::{Mpris, Now, Playing, Track, Wish};
+use crate::panel::Panel;
 
 /// The size the everyday player shows, so one picture serves both.
 pub(super) const COVER_PIXELS: i32 = 600;
@@ -132,34 +133,45 @@ fn act(player: &Player, wish: &Wish) {
 
 impl Core {
     pub(super) fn tell_bus(&mut self, status: &Status) {
-        let Some(mpris) = &self.mpris else {
+        if self.mpris.is_none() && self.panel.is_none() {
             return;
-        };
+        }
         let covers = &mut self.covers;
         let volume = f64::from(self.settings.get().output.volume);
-        mpris.tell(now(status, volume, |id| covers.ask(id, COVER_PIXELS)));
+        let now = now(status, volume, |id| covers.ask(id, COVER_PIXELS));
+        self.tell_faces(now);
     }
 
     /// The player is gone, maybe for good: nothing plays and no key does anything.
-    pub(super) fn hush_bus(&self) {
+    pub(super) fn hush_bus(&mut self) {
+        self.tell_faces(Now {
+            volume: f64::from(self.settings.get().output.volume),
+            ..Now::default()
+        });
+    }
+
+    fn tell_faces(&mut self, now: Now) {
+        if let Some(panel) = &mut self.panel {
+            panel.tell(&now);
+        }
         if let Some(mpris) = &self.mpris {
-            mpris.tell(Now {
-                volume: f64::from(self.settings.get().output.volume),
-                ..Now::default()
-            });
+            mpris.tell(now);
         }
     }
 
     /// Does what was asked for on the bus since the last time.
     pub(super) fn hear_bus(&mut self) -> Vec<Update> {
-        let wishes = self.mpris.as_ref().map(|mpris| mpris.wishes());
-        let wishes = wishes.unwrap_or_default().into_iter();
+        let mut wishes = self.mpris.as_ref().map_or_else(Vec::new, Mpris::wishes);
+        wishes.extend(self.panel.as_ref().map_or_else(Vec::new, Panel::wishes));
+        let wishes = wishes.into_iter();
         wishes.filter_map(|wish| self.grant(&wish)).collect()
     }
 
     pub(super) fn grant(&mut self, wish: &Wish) -> Option<Update> {
         match wish {
-            Wish::Raise => Some(Update::Raise),
+            Wish::Raise(token) => Some(Update::Raise {
+                token: token.clone(),
+            }),
             Wish::Quit => Some(Update::Quit),
             Wish::Volume(volume) => {
                 let volume = json!(volume.clamp(0.0, 1.0)).to_string();

@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use klang_player::connect::{self, Check, Checks};
 
 use crate::mpris::Mpris;
+use crate::panel::Panel;
 use crate::views::{self, ArtistPage};
 
 mod albums;
@@ -114,6 +115,8 @@ pub(crate) struct Core {
     refreshed: Option<String>,
     /// The session bus; none in tests.
     mpris: Option<Mpris>,
+    /// The symbol in the panel; none in tests.
+    panel: Option<Panel>,
     herald: Herald,
     /// Server checks started so far; only the newest counts.
     checks: u32,
@@ -136,6 +139,7 @@ impl Core {
         let mut core = Core::at(klang_player::settings_path(), KeyStore::System);
         core.whose = Whose::Person;
         core.mpris = Some(Mpris::open());
+        core.panel = Some(Panel::open());
         core.herald = Herald::open();
         if core.origin == Origin::Servers {
             core.queue_file = Some(klang_player::queue_path());
@@ -173,6 +177,7 @@ impl Core {
             marks: Marks::new(loads.0.clone()),
             refreshed: None,
             mpris: None,
+            panel: None,
             herald: Herald::default(),
             checks: 0,
             reach: Reach::No,

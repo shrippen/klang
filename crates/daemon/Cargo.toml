@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "klang's service: the core with the player, MPRIS and notifications, behind the wire."
+description = "klang's service: the core with the player, MPRIS, notifications and the panel symbol, behind the wire."
 
 [[bin]]
 name = "klangd"
@@ -22,6 +22,8 @@ log.workspace = true
 # klang on the session bus (media keys, Plasma's media controls); its own thread runs it.
 zbus = { version = "6", default-features = false, features = ["default-rt", "proxy", "service"] }
 async-channel = "2"
+# The symbol in the panel (StatusNotifierItem) with its menu; its own thread runs it.
+ksni = { version = "0.3.7", default-features = false, features = ["async-io", "blocking"] }
 # SIGTERM, SIGINT and SIGHUP end the service in order.
 signal-hook = "0.4"
 

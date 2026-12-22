@@ -28,7 +28,8 @@ const JUMP_S: f64 = 1.0;
 /// What somebody on the bus asks for.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Wish {
-    Raise,
+    /// With Wayland's activation token, where the asker has one.
+    Raise(Option<String>),
     Quit,
     Play,
     Pause,
@@ -276,7 +277,7 @@ struct RootFace {
 #[interface(name = "org.mpris.MediaPlayer2")]
 impl RootFace {
     fn raise(&self) {
-        let _ = self.ask.send(Wish::Raise);
+        let _ = self.ask.send(Wish::Raise(None));
     }
 
     fn quit(&self) {

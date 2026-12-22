@@ -28,5 +28,16 @@ pub const TOKEN: &str = "audiomuse.token";
 /// The settings that lie in the key store, not in the file.
 pub const SECRETS: [&str; 2] = [PASSWORD, TOKEN];
 
+/// Where Wayland's activation token is handed on: with it a window may come to the front.
+pub const TOKEN_VAR: &str = "XDG_ACTIVATION_TOKEN";
+/// Bytes; a longer one is no token.
+const TOKEN_MAX: usize = 1024;
+
+/// `token` if the environment can take it, which a NUL in it would not allow. It is no
+/// secret, yet not to be logged.
+pub fn usable_token(token: Option<String>) -> Option<String> {
+    token.filter(|token| !token.is_empty() && token.len() <= TOKEN_MAX && !token.contains('\0'))
+}
+
 #[cfg(test)]
 mod tests;

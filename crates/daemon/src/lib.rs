@@ -1,4 +1,5 @@
-//! klang's service: the core with the player, MPRIS and notifications. A window talks to it
+//! klang's service: the core with the player, MPRIS, notifications and the symbol in the
+//! panel. A window talks to it
 //! over the wire; it knows nothing of Qt. The program is `klangd` (`main.rs`, `listen.rs`,
 //! `host.rs`).
 
@@ -8,6 +9,7 @@ mod ledger;
 mod listen;
 mod mpris;
 mod notify;
+mod panel;
 mod service;
 mod views;
 

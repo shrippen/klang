@@ -288,7 +288,10 @@ fn every_reply_and_update_comes_through() {
             ready: true,
             muse: false,
         },
-        Update::Raise,
+        Update::Raise {
+            token: Some(text()),
+        },
+        Update::Raise { token: None },
         Update::Quit,
     ];
     messages.extend(updates.into_iter().map(ToWindow::Update));
@@ -396,4 +399,14 @@ fn each_word_means_one_choice() {
             ("Album", What::Song),
         ],
     );
+}
+
+#[test]
+fn a_token_that_is_too_long_or_holds_a_nul_is_dropped() {
+    let longest = "t".repeat(TOKEN_MAX);
+    assert_eq!(usable_token(Some(longest.clone())), Some(longest.clone()));
+    assert_eq!(usable_token(Some(longest + "t")), None);
+    assert_eq!(usable_token(Some("a\0b".into())), None);
+    assert_eq!(usable_token(Some(String::new())), None);
+    assert_eq!(usable_token(None), None);
 }

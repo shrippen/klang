@@ -1,8 +1,8 @@
 //! The service's end is played by the test; no real klangd starts.
 
-use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 use klang_wire::{ToWindow, Update, World, send};
@@ -24,6 +24,20 @@ impl Folder {
 
     fn socket(&self) -> PathBuf {
         self.0.join("k.sock")
+    }
+
+    /// A klangd that is a shell script. Another process writes it: a program some test starts
+    /// at that moment would inherit our open file, and Linux runs no file open for writing.
+    fn script(&self, body: &str) -> PathBuf {
+        let path = self.0.join("klangd");
+        let write = "printf '#!/bin/sh\\n%s\\n' \"$1\" > \"$0\" && chmod 700 \"$0\"";
+        let written = Command::new("sh")
+            .args(["-c", write])
+            .arg(&path)
+            .arg(body)
+            .status();
+        assert!(written.unwrap().success());
+        path
     }
 
     fn reach(&self) -> std::io::Result<Reached> {
@@ -97,9 +111,8 @@ fn a_missing_service_is_named() {
 #[test]
 fn a_service_that_gave_up_is_started_again() {
     let folder = Folder::new("gave-up");
-    let (script, runs) = (folder.0.join("klangd"), folder.0.join("klangd.runs"));
-    std::fs::write(&script, "#!/bin/sh\necho run >> \"$0.runs\"\n").unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let script = folder.script("echo run >> \"$0.runs\"");
+    let runs = script.with_extension("runs");
     let socket = folder.socket();
     let service = std::thread::spawn(move || {
         let start = Instant::now();
@@ -117,16 +130,15 @@ fn a_service_that_gave_up_is_started_again() {
 
     let reached = folder.reach();
     let served = service.join().unwrap();
-    assert!(served.is_some(), "started only once");
+    let why = reached.as_ref().err();
+    assert!(served.is_some(), "not started twice: {why:?}");
     assert!(matches!(reached, Ok(Reached::Link(_))), "not served");
 }
 
 #[test]
 fn a_service_that_does_not_end_is_named() {
     let folder = Folder::new("busy");
-    let script = folder.0.join("klangd");
-    std::fs::write(&script, "#!/bin/sh\nexit 75\n").unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
+    folder.script("exit 75");
     let Err(why) = folder.reach() else {
         panic!("reached something");
     };

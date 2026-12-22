@@ -458,11 +458,17 @@ fn hosted(dir: &std::path::Path, owed: Vec<Update>) -> (Service, Receiver<Notice
 #[test]
 fn a_raise_and_a_quit_without_a_window_reach_the_host() {
     let dir = temp_dir("bus");
-    let (service, heard) = hosted(&dir, vec![Update::Raise, Update::Quit]);
+    let raise = Update::Raise {
+        token: Some("t1".into()),
+    };
+    let (service, heard) = hosted(&dir, vec![raise, Update::Quit]);
     let notices = [(); 2].map(|()| heard.recv_timeout(TIMEOUT));
     drop(service);
     let _ = std::fs::remove_dir_all(dir);
-    assert_eq!(notices, [Ok(Notice::Raise), Ok(Notice::Quit)]);
+    assert_eq!(
+        notices,
+        [Ok(Notice::Raise(Some("t1".into()))), Ok(Notice::Quit)]
+    );
 }
 
 #[test]

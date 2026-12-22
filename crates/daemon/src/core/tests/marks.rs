@@ -199,6 +199,28 @@ fn the_bus_does_not_seek_in_silence() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// The symbol in the panel is told as the bus is, and its clicks count as the bus's keys.
+#[test]
+fn the_symbol_in_the_panel_is_told_and_heard() {
+    let (mut core, dir) = demo_core("symbol");
+    let (panel, told, ask) = crate::panel::Panel::unplugged();
+    core.panel = Some(panel);
+    core.connect();
+    ask.send(Wish::Raise(Some("t1".into()))).unwrap();
+    let raise = Update::Raise {
+        token: Some("t1".into()),
+    };
+    assert!(core.poll().contains(&raise));
+
+    let songs = core.library().unwrap().random(1).unwrap();
+    core.play_from(std::slice::from_ref(&songs[0].id), 0, After::Stop);
+    let status = wait_status(&core, |s| s.song.is_some());
+    core.tell_bus(&status);
+    assert!(told.try_iter().next().is_some(), "nothing told");
+    core.player = None;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// "Connect" drops the player: the panel must not go on counting.
 #[test]
 fn the_bus_hears_that_the_player_is_gone() {
