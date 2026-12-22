@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import QtQuick.Controls as QQC2
 import "../commands.js" as Commands
 
 // The command palette: its filter (pure), and Ctrl+K over the player with FakeApp.
@@ -59,6 +60,122 @@ Item {
             compare(wetter.also, "Modus: Wetter")
             compare(en.filter(function (c) { return c.id === "toggle" })[0].keys, "Space")
             compare(de.filter(function (c) { return c.id === "toggle" })[0].keys, "Leertaste")
+        }
+
+        readonly property bool german: Qt.locale().name.substring(0, 2) === "de"
+        function t2(de, en) { return german ? de : en }
+
+        // Clicks the shortcut as the English palette shows it, e.g. "Ctrl+Right".
+        function press(shown) {
+            var parts = shown.split("+")
+            var name = parts.pop()
+            var modifiers = parts.indexOf("Ctrl") >= 0 ? Qt.ControlModifier : Qt.NoModifier
+            keyClick(Qt["Key_" + name], modifiers)
+        }
+
+        function playing() {
+            var t = open()
+            t.app.status = JSON.stringify({ song: { id: "a", title: "A", artist: "B", duration: 100 }, position: 1, length: 100 })
+            return t
+        }
+
+        // What the palette shows, in order: text and keys, German and English.
+        function test_the_list_as_shown() {
+            var shown = function (lang) {
+                return Commands.commands({}, lang).map(function (c) { return c.text + (c.keys ? " [" + c.keys + "]" : "") })
+            }
+            compare(shown("de"), [
+                "Abspielen / Pause [Leertaste]", "Nächster Song [Strg+Rechts]", "Vorheriger Song [Strg+Links]",
+                "Lauter [Strg+Hoch]", "Leiser [Strg+Runter]", "Warteschlange mischen",
+                "Nicht wiederholen", "Alles wiederholen", "Song wiederholen",
+                "Schlafzeit aus", "Schlafzeit: 15 Minuten", "Schlafzeit: 30 Minuten", "Schlafzeit: 45 Minuten",
+                "Schlafzeit: 60 Minuten", "Schlafzeit: 90 Minuten", "Schlafzeit: bis Songende",
+                "Gehe zu: Jetzt [Strg+1]", "Gehe zu: Suchen [Strg+2]", "Gehe zu: Alben [Strg+3]", "Gehe zu: Modi [Strg+4]",
+                "Einstellungen öffnen"])
+            compare(shown("en"), [
+                "Play / pause [Space]", "Next song [Ctrl+Right]", "Previous song [Ctrl+Left]",
+                "Louder [Ctrl+Up]", "Quieter [Ctrl+Down]", "Shuffle the queue",
+                "Repeat off", "Repeat all", "Repeat song",
+                "Sleep timer off", "Sleep timer: 15 minutes", "Sleep timer: 30 minutes", "Sleep timer: 45 minutes",
+                "Sleep timer: 60 minutes", "Sleep timer: 90 minutes", "Sleep timer: until the song ends",
+                "Go to: Now playing [Ctrl+1]", "Go to: Search [Ctrl+2]", "Go to: Albums [Ctrl+3]", "Go to: Modes [Ctrl+4]",
+                "Open settings"])
+        }
+
+        function test_every_shortcut_shown_works() {
+            var t = playing()
+            var keyed = Commands.commands({}, "en").filter(function (c) { return !!c.keys })
+            var effects = {
+                "Play / pause": function () { return t.app.count("pause") },
+                "Next song": function () { return t.app.count("skip") },
+                "Previous song": function () { return t.app.count("back") },
+                "Louder": function () { return t.app.count("setSetting") },
+                "Quieter": function () { return t.app.count("setSetting") }
+            }
+            var tabs = ["Go to: Now playing", "Go to: Search", "Go to: Albums", "Go to: Modes"]
+            compare(keyed.map(function (c) { return c.text }), Object.keys(effects).concat(tabs))
+            keyed.forEach(function (c) {
+                var tab = tabs.indexOf(c.text)
+                if (tab >= 0) {
+                    t.page.tab = (tab + 1) % tabs.length
+                    t.page.forceActiveFocus()
+                    press(c.keys)
+                    compare(t.page.tab, tab, c.keys)
+                    return
+                }
+                var before = effects[c.text]()
+                press(c.keys)
+                compare(effects[c.text](), before + 1, c.keys)
+            })
+        }
+
+        function test_each_tab_entry_opens_its_tab() {
+            var t = open()
+            var names = ["Now playing", "Search", "Albums", "Modes"]
+            names.forEach(function (name, tab) {
+                t.page.tab = (tab + 1) % names.length
+                t.page.forceActiveFocus()
+                openPalette(t)
+                field(t).text = "go to: " + name
+                compare(popup(t).entries.length, 1, name)
+                keyClick(Qt.Key_Return)
+                tryCompare(t.page, "tab", tab)
+                tryVerify(function () { return !popup(t).visible })
+            })
+        }
+
+        function test_the_tooltips_name_the_shortcuts() {
+            var t = playing()
+            var tip = function (name) { return findChild(t.page, name).QQC2.ToolTip.text }
+            compare(tip("back"), t2("Zurück (Strg+Links)", "Back (Ctrl+Left)"))
+            compare(tip("play"), t2("Pause (Leertaste)", "Pause (Space)"))
+            compare(tip("skip"), t2("Nächster Song (Strg+Rechts)", "Next song (Ctrl+Right)"))
+            compare(tip("shuffle"), t2("Mischen", "Shuffle"))
+        }
+
+        function test_the_sleep_menu_offers_the_times_in_order() {
+            var t = playing()
+            var sleep = findChild(t.page, "sleep")
+            sleep.clicked()
+            var names = ["sleepOff", "sleep15", "sleep30", "sleep45", "sleep60", "sleep90", "sleepSong"]
+            var texts = [t2("Aus", "Off")].concat([15, 30, 45, 60, 90].map(function (m) {
+                return t2(m + " Minuten", m + " minutes")
+            }), [t2("Bis Songende", "Until the song ends")])
+            var items = names.map(function (name) {
+                var item = findChild(t.page, name)
+                verify(item, name)
+                return item
+            })
+            compare(items.map(function (i) { return i.text }), texts)
+            tryVerify(function () { return items[6].visible && items[6].y > items[0].y })
+            var tops = items.map(function (i) { return i.y })
+            compare(tops, tops.slice().sort(function (a, b) { return a - b }))
+        }
+
+        function test_the_tab_bar_names_the_tabs() {
+            var t = open()
+            compare(findChild(t.page, "tabBar").model,
+                    german ? ["Jetzt", "Suchen", "Alben", "Modi"] : ["Now playing", "Search", "Albums", "Modes"])
         }
 
         function test_fallback_names_the_text() {

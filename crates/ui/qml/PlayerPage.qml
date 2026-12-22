@@ -36,12 +36,7 @@ Kirigami.Page {
     readonly property int sideTab: tab === PlayerPage.Tab.Now ? PlayerPage.Tab.Search : tab
 
     readonly property var settings: app ? JSON.parse(app.settings) : ({})
-    readonly property var names: [
-        Lang.t("Jetzt", "Now playing"),
-        Lang.t("Suchen", "Search"),
-        Lang.t("Alben", "Albums"),
-        Lang.t("Modi", "Modes")
-    ]
+    readonly property var names: Commands.TABS.map(function (tab) { return Lang.t(tab.de, tab.en) })
 
     readonly property var icons: ["media-playback-start", "search", "view-media-album-cover", "view-grid"]
 
@@ -77,7 +72,8 @@ Kirigami.Page {
         app.setSetting("output.volume", JSON.stringify(Math.max(0, Math.min(1, now + change))))
     }
     // Beside the player "Jetzt" is always there: its key leaves the side card alone.
-    function goTo(index) {
+    function goTo(name) {
+        var index = Commands.tabIndex(name)
         if (!wide) {
             tab = index
             return
@@ -87,20 +83,20 @@ Kirigami.Page {
         }
     }
     Key {
-        sequence: "Space"
+        sequence: Commands.keys("toggle", "en")
         enabled: page.isCurrentPage && !(page.Window.activeFocusItem instanceof T.AbstractButton)
         onActivated: now.toggle()
     }
-    Key { sequence: "Ctrl+Right"; onActivated: app.skip() }
-    Key { sequence: "Ctrl+Left"; onActivated: app.back() }
-    Key { sequence: "Ctrl+Up"; autoRepeat: true; onActivated: page.louder(page.volumeStep) }
-    Key { sequence: "Ctrl+Down"; autoRepeat: true; onActivated: page.louder(-page.volumeStep) }
+    Key { sequence: Commands.keys("skip", "en"); onActivated: app.skip() }
+    Key { sequence: Commands.keys("back", "en"); onActivated: app.back() }
+    Key { sequence: Commands.keys("louder", "en"); autoRepeat: true; onActivated: page.louder(page.volumeStep) }
+    Key { sequence: Commands.keys("quieter", "en"); autoRepeat: true; onActivated: page.louder(-page.volumeStep) }
     Key { sequence: "Ctrl+K"; enabled: page.isCurrentPage && !palette.opened; onActivated: palette.open() }
     Key { sequence: "Ctrl+Shift+P"; enabled: page.isCurrentPage && !palette.opened; onActivated: palette.open() }
-    Key { sequence: "Ctrl+1"; onActivated: page.goTo(PlayerPage.Tab.Now) }
-    Key { sequence: "Ctrl+2"; onActivated: page.goTo(PlayerPage.Tab.Search) }
-    Key { sequence: "Ctrl+3"; onActivated: page.goTo(PlayerPage.Tab.Albums) }
-    Key { sequence: "Ctrl+4"; onActivated: page.goTo(PlayerPage.Tab.Modes) }
+    Key { sequence: Commands.keys("tab:now", "en"); onActivated: page.goTo("now") }
+    Key { sequence: Commands.keys("tab:search", "en"); onActivated: page.goTo("search") }
+    Key { sequence: Commands.keys("tab:albums", "en"); onActivated: page.goTo("albums") }
+    Key { sequence: Commands.keys("tab:modes", "en"); onActivated: page.goTo("modes") }
 
     function playPause() { now.toggle() }
     // The search tab with these words typed in.
