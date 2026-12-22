@@ -44,6 +44,8 @@ KanteToolButton {
     QQC2.ToolTip.text: text
     QQC2.ToolTip.visible: hovered && !menu.visible
     onClicked: {
+        // What an earlier open found may be out of date, and a failed load must not show it.
+        lists = []
         listRequest = app.loadPlaylists()
         menu.open()
     }

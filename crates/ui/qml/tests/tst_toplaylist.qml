@@ -69,6 +69,19 @@ Item {
             compare(entries(m.menu, "playlistNew").length, 1)
         }
 
+        function test_a_second_open_that_brings_nothing_shows_no_old_playlists() {
+            var m = opened()
+            compare(entries(m.menu, "playlistItem").length, 2)
+            m.button.clicked()
+            m.app.playlists = "[]"
+            m.app.end("playlists", "empty")
+            compare(entries(m.menu, "playlistItem").length, 0)
+
+            m.button.clicked()
+            m.app.end("playlists", "failed", "no answer")
+            compare(entries(m.menu, "playlistItem").length, 0)
+        }
+
         function test_a_choice_sends_the_songs() {
             var m = opened()
             entries(m.menu, "playlistItem")[1].triggered()
