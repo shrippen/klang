@@ -179,3 +179,17 @@ fn build(
         .build_output_stream(*config, data, error, None)
         .map_err(|e| Error::Device(e.to_string()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The tests play into `alsa:null`. Were it not found, `find` would take the default
+    /// output: the real speakers. Looks the device up only; opens no stream.
+    #[test]
+    fn the_silent_test_device_is_found() {
+        const SILENT: &str = "alsa:null";
+        let device = find(Some(SILENT)).expect("an output");
+        assert_eq!(device.id().unwrap().to_string(), SILENT);
+    }
+}
