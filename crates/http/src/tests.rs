@@ -124,3 +124,29 @@ fn a_server_that_is_not_there_is_unreachable() {
 
     assert_eq!(post(port, None), Err(Failure::Unreachable));
 }
+
+/// Another port is another service; only the way from http to https needs one.
+#[test]
+fn a_redirect_stays_on_the_port() {
+    let to = |from, location| redirect_target(from, location).is_some();
+
+    assert!(!to("http://nas:8000/api", "http://nas:9000/api"));
+    assert!(!to("https://nas/api", "https://nas:8443/api"));
+    assert!(to("http://nas/api", "http://nas:80/api"));
+    assert!(to("http://nas:8000/api", "https://nas:8443/api"));
+    assert!(to("http://nas:8000/api", "https://nas/api"));
+}
+
+#[test]
+fn dots_in_a_redirect_are_resolved() {
+    let to = |location| redirect_target("http://nas/api/similar", location).unwrap();
+
+    assert_eq!(
+        to("../muse/api/similar?n=../3"),
+        "http://nas/muse/api/similar?n=../3"
+    );
+    assert_eq!(to("./near"), "http://nas/api/near");
+    assert_eq!(to("/a/b/../../../c/"), "http://nas/c/");
+    assert_eq!(to("http://nas/x/../y"), "http://nas/y");
+    assert_eq!(to("?n=3"), "http://nas/api/similar?n=3");
+}

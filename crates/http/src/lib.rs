@@ -26,6 +26,8 @@ const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 /// Redirects that keep a request alive: moved, found, and their method-keeping forms.
 const REDIRECTS: [u16; 4] = [301, 302, 307, 308];
 const MAX_REDIRECTS: usize = 3;
+const HTTP_PORT: u16 = 80;
+const HTTPS_PORT: u16 = 443;
 
 /// Why there is no answer. Never the address: it may be private.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -174,33 +176,75 @@ fn prepared<B>(
 }
 
 /// `location` in full. What it leaves out comes from the address it answered: `//host/path`
-/// lacks the scheme, `/path` the host too, `name` stands beside the path asked.
+/// lacks the scheme, `/path` the host too, `?query` the path, `name` stands beside the path
+/// asked.
 fn absolute(from: &Uri, location: &str) -> Option<String> {
+    if location.contains("://") && !location.starts_with(['/', '?', '.']) {
+        return tidied(location);
+    }
+
     let scheme = from.scheme()?;
-    let authority = from.authority()?;
     if location.starts_with("//") {
-        return Some(format!("{scheme}:{location}"));
+        return tidied(&format!("{scheme}:{location}"));
     }
+
+    let server = format!("{scheme}://{}", from.authority()?);
     if location.starts_with('/') {
-        return Some(format!("{scheme}://{authority}{location}"));
+        return tidied(&format!("{server}{location}"));
     }
-    if location.contains("://") {
-        return Some(location.to_string());
+    if location.starts_with('?') {
+        return Some(format!("{server}{}{location}", from.path()));
     }
 
     let folder = from.path().rsplit_once('/')?.0;
-    Some(format!("{scheme}://{authority}{folder}/{location}"))
+    tidied(&format!("{server}{folder}/{location}"))
 }
 
-/// Where a redirected request may be sent again, login and all. Only the same host, and
-/// never from https down to http. Example: `http://navi.lan/rest/ping` with
-/// `https://navi.lan/rest/ping` in `Location`.
+/// The address with `.` and `..` in its path worked out, which a server need not do.
+/// Example: `http://nas/api/../muse/x?n=1` is `http://nas/muse/x?n=1`.
+fn tidied(address: &str) -> Option<String> {
+    let (scheme, rest) = address.split_once("://")?;
+    let (rest, query) = rest.split_at(rest.find(['?', '#']).unwrap_or(rest.len()));
+    let (server, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+
+    let mut kept: Vec<&str> = Vec::new();
+    for step in path.split('/').skip(1) {
+        match step {
+            "." => {}
+            ".." => {
+                kept.pop();
+            }
+            _ => kept.push(step),
+        }
+    }
+    // `a/..` names the folder: its slash stays.
+    if path.ends_with("/.") || path.ends_with("/..") {
+        kept.push("");
+    }
+
+    Some(format!("{scheme}://{server}/{}{query}", kept.join("/")))
+}
+
+fn port(address: &Uri) -> Option<u16> {
+    let usual = match address.scheme()? {
+        scheme if *scheme == Scheme::HTTPS => HTTPS_PORT,
+        _ => HTTP_PORT,
+    };
+
+    Some(address.port_u16().unwrap_or(usual))
+}
+
+/// Where a redirected request may be sent again, login and all: to the same host and port,
+/// or from http to https on it, never back. Another port is another service. Example:
+/// `http://navi.lan/rest/ping` with `https://navi.lan/rest/ping` in `Location`.
 fn redirect_target(from: &str, location: &str) -> Option<String> {
     let from: Uri = from.parse().ok()?;
     let location = absolute(&from, location)?;
     let to: Uri = location.parse().ok()?;
-    let same_host = from.host()?.eq_ignore_ascii_case(to.host()?);
-    let safe_scheme = to.scheme() == Some(&Scheme::HTTPS) || to.scheme() == from.scheme();
 
-    (same_host && safe_scheme).then_some(location)
+    let same_host = from.host()?.eq_ignore_ascii_case(to.host()?);
+    let same_door = to.scheme() == from.scheme() && port(&to) == port(&from);
+    let safer = from.scheme() == Some(&Scheme::HTTP) && to.scheme() == Some(&Scheme::HTTPS);
+
+    (same_host && (same_door || safer)).then_some(location)
 }
