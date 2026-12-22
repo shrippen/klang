@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::error::Error;
 use crate::html;
 use crate::model::{
-    Album, Artist, ArtistInfo, Contributor, Line, Lyrics, Person, Playlist, ReplayGain, Song,
+    Album, Artist, ArtistInfo, Contributor, Genre, Line, Lyrics, Person, Playlist, ReplayGain, Song,
 };
 
 const OK: &str = "ok";
@@ -73,6 +73,25 @@ struct RawGain {
     album_gain: Option<f32>,
     track_peak: Option<f32>,
     album_peak: Option<f32>,
+}
+
+/// A genre of getGenres; its name is the `value`.
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct RawLibraryGenre {
+    value: String,
+    album_count: u32,
+    song_count: u32,
+}
+
+impl From<RawLibraryGenre> for Genre {
+    fn from(raw: RawLibraryGenre) -> Self {
+        Genre {
+            name: raw.value,
+            album_count: raw.album_count,
+            song_count: raw.song_count,
+        }
+    }
 }
 
 #[derive(Deserialize, Default)]

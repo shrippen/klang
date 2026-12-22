@@ -11,7 +11,8 @@ use std::path::Path;
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, ArtistInfo, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Genre, Hits, Lyrics, Mark, Markable, Playlist, Scrobble,
+    Song,
 };
 
 use crate::connect;
@@ -41,6 +42,8 @@ pub(crate) trait Source: Send + Sync {
     fn random(&self, count: usize) -> Result<Vec<Song>, Error>;
 
     fn albums(&self, order: AlbumOrder, count: usize, offset: usize) -> Result<Vec<Album>, Error>;
+
+    fn genres(&self) -> Result<Vec<Genre>, Error>;
 
     fn album(&self, id: &str) -> Result<(Album, Vec<Song>), Error>;
 
@@ -133,6 +136,10 @@ impl Source for Servers {
 
     fn albums(&self, order: AlbumOrder, count: usize, offset: usize) -> Result<Vec<Album>, Error> {
         self.navidrome.albums(order, count, offset).map_err(nd)
+    }
+
+    fn genres(&self) -> Result<Vec<Genre>, Error> {
+        self.navidrome.genres().map_err(nd)
     }
 
     fn album(&self, id: &str) -> Result<(Album, Vec<Song>), Error> {
@@ -238,6 +245,10 @@ impl Source for Unset {
     }
 
     fn albums(&self, _: AlbumOrder, _: usize, _: usize) -> Result<Vec<Album>, Error> {
+        Err(self.0.clone())
+    }
+
+    fn genres(&self) -> Result<Vec<Genre>, Error> {
         Err(self.0.clone())
     }
 

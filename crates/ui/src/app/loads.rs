@@ -46,6 +46,10 @@ impl qobject::KlangApp {
         self.core().load_albums(&s(order), count, offset)
     }
 
+    pub(super) fn load_genres(self: Pin<&mut Self>) -> i32 {
+        self.core().load_genres()
+    }
+
     pub(super) fn load_artist(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.core().load_artist(&s(id))
     }

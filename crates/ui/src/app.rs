@@ -46,6 +46,8 @@ pub mod qobject {
         #[qproperty(QString, found)]
         /// The last page of `loadAlbums`: albums as in `shelf`, their `songs` empty.
         #[qproperty(QString, albums)]
+        /// The genres of the last `loadGenres`: [{name, albums}], `albums` their album count.
+        #[qproperty(QString, genres)]
         /// The artist of the last `loadArtist`: {id, name, count, cover, albums, bio,
         /// similar: [{id, name, cover}], top: [song]}.
         #[qproperty(QString, artist)]
@@ -127,8 +129,9 @@ pub mod qobject {
         #[qinvokable]
         fn find(self: Pin<&mut KlangApp>, text: &QString, count: i32) -> i32;
 
-        /// `count` albums in `order` (as in `loadShelf`) from the one at `offset` on, into
-        /// `albums`: one request, for lists that grow as they are scrolled.
+        /// `count` albums in `order` (as in `loadShelf`, or `artist`, `highest`, `genre:<name>`,
+        /// `years:<from>:<to>`, newest first if `from` is the later) from the one at `offset`
+        /// on, into `albums`: one request, for lists that grow as they are scrolled.
         #[qinvokable]
         #[cxx_name = "loadAlbums"]
         fn load_albums(self: Pin<&mut KlangApp>, order: &QString, count: i32, offset: i32) -> i32;
@@ -137,6 +140,11 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "loadArtist"]
         fn load_artist(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+
+        /// The library's genres, into `genres`; to filter `loadAlbums` by.
+        #[qinvokable]
+        #[cxx_name = "loadGenres"]
+        fn load_genres(self: Pin<&mut KlangApp>) -> i32;
 
         /// The person's playlists, into `playlists`.
         #[qinvokable]
@@ -182,7 +190,7 @@ pub mod qobject {
         fn load_wave(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, describe, find,
-        /// albums, artist, playlists, playlist, toPlaylist, picks, lately, lyrics, wave, radio.
+        /// albums, genres, artist, playlists, playlist, toPlaylist, picks, lately, lyrics, wave, radio.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
@@ -455,6 +463,7 @@ pub struct KlangAppRust {
     found: QString,
     albums: QString,
     artist: QString,
+    genres: QString,
     playlists: QString,
     playlist: QString,
     picks: QString,
@@ -491,6 +500,7 @@ impl Default for KlangAppRust {
             found: QString::from(r#"{"songs":[],"albums":[],"artists":[]}"#),
             albums: QString::from("[]"),
             artist: QString::from(r#"{"albums":[],"similar":[],"top":[]}"#),
+            genres: QString::from("[]"),
             playlists: QString::from("[]"),
             playlist: QString::from(r#"{"songs":[]}"#),
             picks: QString::from("[]"),
@@ -595,6 +605,7 @@ impl qobject::KlangApp {
         match found {
             Browse::Found(json) => self.set_found(QString::from(&json)),
             Browse::Albums(json) => self.set_albums(QString::from(&json)),
+            Browse::Genres(json) => self.set_genres(QString::from(&json)),
             Browse::Artist(json) => self.set_artist(QString::from(&json)),
             Browse::Playlists(json) => self.set_playlists(QString::from(&json)),
             Browse::Playlist(json) => self.set_playlist(QString::from(&json)),

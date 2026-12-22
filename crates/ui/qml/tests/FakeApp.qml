@@ -23,6 +23,7 @@ QtObject {
     property string described: "[]"
     property string found: '{"songs":[],"albums":[],"artists":[]}'
     property string albums: "[]"
+    property string genres: "[]"
     property string artist: '{"albums":[],"similar":[],"top":[]}'
     property string playlists: "[]"
     property string playlist: '{"songs":[]}'
@@ -90,6 +91,7 @@ QtObject {
 
     function find(text, n) { return begin("find", [text, n]) }
     function loadAlbums(order, n, offset) { return begin("albums", [order, n, offset]) }
+    function loadGenres() { return begin("genres", []) }
     function loadArtist(id) { return begin("artist", [id]) }
     function loadLately(n) { return begin("lately", [n]) }
     function loadLyrics(id) { return begin("lyrics", [id]) }
