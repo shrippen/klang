@@ -11,6 +11,9 @@ use klang_wire::{Kind, What};
 use super::Reach;
 use crate::core::{Core, Scratch};
 
+#[cfg(feature = "demo")]
+mod haptics;
+
 /// Generous: a loaded machine.
 const TIMEOUT: Duration = Duration::from_secs(60);
 

@@ -28,7 +28,7 @@ use crate::library::Library;
 use crate::mixer::Mixer;
 use crate::pool::{Lane, Pool};
 use crate::settings::{Settings, SettingsCell};
-use crate::{Command, Event, Status};
+use crate::{Command, Event, Haptics, Status, Transport};
 
 mod next;
 
@@ -54,6 +54,8 @@ pub(crate) struct Parts {
 
 struct Runner {
     parts: Parts,
+    /// At rest no level reaches a device, also not one connected meanwhile.
+    haptics: Haptics,
     /// What the engine and the core were last set to, to tell what changed.
     applied: Settings,
     wires: Wires,
@@ -85,6 +87,7 @@ pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
     let tuning = tuning(&applied);
     let runner = Runner {
         parts,
+        haptics: Haptics::Follow,
         applied,
         wires,
         core: Core::new(tuning),
@@ -185,17 +188,9 @@ impl Runner {
                 let position_s = self.parts.engine.status().position_s;
                 self.step(Input::Back { position_s });
             }
-            Command::Pause => self.pause(),
-            Command::Resume => {
-                self.step(Input::Resumed);
-                self.awake();
-            }
-            Command::Seek(seconds) => self.parts.engine.seek(seconds),
-            Command::Stop => {
-                self.halt();
-                self.step(Input::Stop);
-            }
+            Command::Transport(wanted) => self.transport(wanted),
             Command::Settings(settings) => self.settings(*settings),
+            Command::Haptics(haptics) => self.haptics(haptics),
             Command::Keep(file) => self.restore(file),
             Command::Quit => {
                 self.close();
@@ -203,6 +198,21 @@ impl Runner {
             }
         }
         Flow::Go
+    }
+
+    fn transport(&mut self, wanted: Transport) {
+        match wanted {
+            Transport::Pause => self.pause(),
+            Transport::Resume => {
+                self.step(Input::Resumed);
+                self.awake();
+            }
+            Transport::Seek(seconds) => self.parts.engine.seek(seconds),
+            Transport::Stop => {
+                self.halt();
+                self.step(Input::Stop);
+            }
+        }
     }
 
     /// The song cut off here is logged; the queue waits at its second. The server is not told:
@@ -440,11 +450,20 @@ impl Runner {
     }
 
     fn level(&self, level: Levels) {
-        if let Some(haptik) = self.haptik() {
+        let follow = self.haptics == Haptics::Follow;
+        if let Some(haptik) = self.haptik().filter(|_| follow) {
             haptik.feed(&[level]);
         }
         // A mode that does not read levels just misses them.
         let _ = self.wires.levels.try_send(level);
+    }
+
+    fn haptics(&mut self, haptics: Haptics) {
+        self.haptics = haptics;
+        match haptics {
+            Haptics::Follow => self.go(),
+            Haptics::Rest => self.halt(),
+        }
     }
 
     /// Music again after a pause or stop: the haptics follow it again.

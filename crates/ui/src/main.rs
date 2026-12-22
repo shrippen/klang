@@ -42,7 +42,7 @@ fn main() {
     let code = app.as_mut().map_or(0, |app| app.exec());
 
     // QML's Qt.exit(code) (a mode that does not load) becomes the process's exit code,
-    // after the QML engine is dropped and klangd has ended (queue written, output closed).
+    // after the QML engine is dropped: that ends the stream to klangd.
     drop(engine);
     drop(app);
     std::process::exit(code);

@@ -65,4 +65,5 @@ Each leaves a working player.
    - 4a. Done: the idle end, "Quit", "Raise" without a window.
    - 4b. The symbol in the panel.
 5. **A new build replaces the running service**, the music goes on after a short gap.
-6. **Haptics pause without a window.**
+6. **Haptics pause without a window.** Done with 4a: `window_left` lets them rest, the next
+   window lets them follow again.

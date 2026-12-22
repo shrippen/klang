@@ -139,8 +139,8 @@ fn nobody_there(why: &io::Error) -> bool {
     )
 }
 
-/// Starts klangd in a process group of its own: Ctrl+C in the terminal reaches the window,
-/// and the service ends with that.
+/// Starts klangd in a process group of its own: Ctrl+C in the terminal reaches the window
+/// only, and the music plays on as if it had been closed.
 fn start(service: &Path, world: World) -> io::Result<Child> {
     let mut command = Command::new(service);
     if world == World::Demo {

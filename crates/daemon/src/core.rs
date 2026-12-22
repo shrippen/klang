@@ -8,7 +8,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use klang_player::{
-    AlbumOrder, Begun, Event, KeyStore, Library, LibraryError, Muse, Part, Player, Queue, Settings,
+    AlbumOrder, Begun, Event, Haptics, KeyStore, Library, LibraryError, Muse, Part, Player, Queue, Settings,
     SettingsCell, Song, Sound, today,
 };
 use klang_wire::{Json, Levels, Live, Update};
@@ -121,6 +121,8 @@ pub(crate) struct Core {
     last_status: Instant,
     /// Whether a song was heard when the status was last read.
     sounding: bool,
+    /// At rest without a window; told to each player that opens.
+    haptics: Haptics,
     /// Beats heard so far: the window is told the running total.
     beats: i32,
     /// The queue QML was last told.
@@ -179,6 +181,7 @@ impl Core {
             book: Book::default(),
             last_status: Instant::now(),
             sounding: false,
+            haptics: Haptics::Rest,
             beats: 0,
             queue: Arc::default(),
             begun: Arc::default(),
@@ -299,6 +302,7 @@ impl Core {
         if let Some(file) = &self.queue_file {
             player.keep_queue(file.clone());
         }
+        player.haptics(self.haptics);
         self.player = Some(player);
         Ok(())
     }

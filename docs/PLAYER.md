@@ -175,7 +175,7 @@ player is open), `Player::set` writes the same cell and applies it, so the setti
 with or without a player; `Muse::Skip` leaves AudioMuse-AI out; servers that are not set up or
 not valid give a library whose every ask fails with that reason, the player still opens);
 `events()` (`Playing`, `Next`, `Mixing`, `Failed`, `Idle`, `Trouble`), `levels()`,
-`status()`, `library()`, `devices()`, `connect_haptik(url)`.
+`status()`, `library()`, `devices()`, `connect_haptik(url)`, `haptics(Follow or Rest)` (at rest no device moves, whatever plays).
 
 A **chooser** decides what follows the queue (`Chooser::next(&Context) -> Option<Song>`):
 `Radio` (AudioMuse neighbours), `Seeded` (neighbours of a set of seed songs in turn: radio from an album or artist), `Path` (towards a goal), `Shuffle`, `Silence` (nothing).
