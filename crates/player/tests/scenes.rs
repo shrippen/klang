@@ -19,8 +19,9 @@ use klang_player::{
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
 
-/// Long enough for a download (a demo render), a deck to open and a fade to settle.
-const PATIENCE: Duration = Duration::from_secs(20);
+/// Long enough for a download (a demo render), a deck to open and a fade to settle, on a
+/// busy machine too: only a failing test waits it out.
+const PATIENCE: Duration = Duration::from_secs(60);
 
 /// The device scenes play into: nobody hears them.
 const SILENT: &str = "alsa:null";

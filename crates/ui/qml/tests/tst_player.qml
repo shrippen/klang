@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import org.kde.kirigami as Kirigami
+import "../lang.js" as Lang
 import "probe.js" as Probe
 
 // The everyday player's tabs against the fake app: switching, the albums with their pages, the
@@ -172,7 +173,7 @@ Item {
             var t = openAlbums(3)
             find(t.page, "decade").select(2)
             compare(last(t.app), "albums years:2019:2010," + pageSize + ",0")
-            compare(find(t.page, "decade").currentText, "2010er")
+            compare(find(t.page, "decade").currentText, Lang.t("2010er", "2010s"))
             find(t.page, "decade").select(1)
             compare(last(t.app), "albums years:2029:2020," + pageSize + ",0")
         }
