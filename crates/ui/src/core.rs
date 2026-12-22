@@ -355,7 +355,7 @@ impl Core {
         let player = match self.origin {
             Origin::Servers => Player::open(self.settings.clone(), muse),
             #[cfg(feature = "demo")]
-            Origin::Demo => Player::demo(&self.settings),
+            Origin::Demo => self.open_demo(),
         };
         let player = match player {
             Ok(player) => player,
@@ -375,6 +375,15 @@ impl Core {
         }
         self.player = Some(player);
         Ok(())
+    }
+
+    /// The demo's player; a test run keeps its files beside its settings, not in the real cache.
+    #[cfg(feature = "demo")]
+    fn open_demo(&self) -> Result<Player, klang_player::Error> {
+        #[cfg(test)]
+        return Player::demo_in(&self.settings, &self.settings_file.with_file_name("demo"));
+        #[cfg(not(test))]
+        Player::demo(&self.settings)
     }
 
     /// Connects the haptics to the address in the settings; the answer is the problem, if any.

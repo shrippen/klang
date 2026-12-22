@@ -43,7 +43,6 @@ pub use chooser::{Chooser, Context, Path, Radio, Seeded, Shuffle, Silence};
 pub use core::{Begun, Edit, Entry, Pause, Queue, Repeat, Rest, Sleep, Spot, Undo, What};
 pub use date::{days_from_civil, today};
 pub use keep::path as queue_path;
-pub use later::Noted;
 pub use klang_audiomuse::FadeStyle;
 pub use klang_dsp::{Place, Position, Strip};
 pub use klang_engine::{Ending, OutputDevice, devices};
@@ -52,6 +51,7 @@ pub use klang_navidrome::{
     Album, AlbumOrder, Artist, ArtistInfo, Contributor, Genre, Hits, Line, Lyrics, Mark, Markable,
     Person, Playlist, ReplayGain, Song,
 };
+pub use later::Noted;
 pub use library::{Error as LibraryError, Library};
 pub use mixer::Made;
 pub use picks::Reason;
@@ -227,8 +227,15 @@ impl Player {
     /// A player over the demo library from the synced world, with its own cache.
     #[cfg(feature = "demo")]
     pub fn demo(settings: &SettingsCell) -> Result<Player, Error> {
+        Player::demo_in(settings, &cache_dir().with_file_name("klang-demo"))
+    }
+
+    /// As `demo`, with the cache (and the lists and log beside it) in `cache`: a test's own
+    /// folder, never the person's.
+    #[cfg(feature = "demo")]
+    pub fn demo_in(settings: &SettingsCell, cache: &std::path::Path) -> Result<Player, Error> {
         let world = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../demo/world.json");
-        let cache = cache_dir().with_file_name("klang-demo");
+        let cache = cache.to_path_buf();
         let library = Library::demo(&world, &cache).map_err(Error::Library)?;
         // Test runs play into a silent device: KLANG_DEVICE=alsa:null.
         settings.edit(|settings| {
@@ -513,6 +520,22 @@ fn demo_device(named: Option<String>, env: Option<String>) -> Option<String> {
 
 #[cfg(all(test, feature = "demo"))]
 mod demo_device_tests {
+    /// The demo's lists and log live in the folder it is opened in, not beside the real cache.
+    #[test]
+    fn the_demo_keeps_its_files_in_the_folder_given() {
+        let dir = std::env::temp_dir().join(format!("klang-demo-in-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // Silent whatever the environment says: the named device wins.
+        let mut silent = super::Settings::default();
+        silent.output.device = Some("alsa:null".to_string());
+        let settings = super::SettingsCell::new(silent);
+        let player = super::Player::demo_in(&settings, &dir).unwrap();
+        player.library().note_later("a", 1);
+        let kept = dir.join("later.yaml").exists();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(kept);
+    }
+
     /// A device the settings name wins: a test build's silent one stays, whatever the
     /// environment says.
     #[test]

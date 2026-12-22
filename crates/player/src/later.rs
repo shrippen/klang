@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::keep;
 
-/// A song heard this long counts as listening to its album.
+/// A song of the album played up to this second counts as listening to it. It is the
+/// furthest point reached, so a seek past it counts too.
 const HEARD_S: f64 = 30.0;
 
 /// An album put aside, and the day (days since 1970-01-01) it was.
@@ -48,27 +49,29 @@ pub(crate) fn heard(list: &mut Vec<Noted>, album_id: &str, seconds: f64) -> bool
     seconds >= HEARD_S && unnote(list, album_id)
 }
 
-/// The list in memory and its file.
+/// The list in memory and its file. The file is read on first use, not when this is built:
+/// a library that is only built (a test, a failing server) touches no file.
 pub(crate) struct Later {
     file: PathBuf,
-    list: Mutex<Vec<Noted>>,
+    list: Mutex<Option<Vec<Noted>>>,
 }
 
 impl Later {
-    /// What the last run left; a file that cannot be read is set aside, not written over.
     pub(crate) fn open(file: PathBuf) -> Later {
-        let list = keep::read_list(&file);
         Later {
             file,
-            list: Mutex::new(list),
+            list: Mutex::new(None),
         }
     }
 
+    /// What the last run left, with what was changed since; a file that cannot be read is
+    /// set aside, not written over.
     pub(crate) fn noted(&self) -> Vec<Noted> {
-        self.list
-            .lock()
-            .map(|list| list.clone())
-            .unwrap_or_default()
+        let Ok(mut list) = self.list.lock() else {
+            return Vec::new();
+        };
+        list.get_or_insert_with(|| keep::read_list(&self.file))
+            .clone()
     }
 
     pub(crate) fn note(&self, album_id: &str, day: i64) {
@@ -91,8 +94,9 @@ impl Later {
         let Ok(mut list) = self.list.lock() else {
             return;
         };
-        if edit(&mut list) {
-            keep::write_list(&self.file, &list);
+        let list = list.get_or_insert_with(|| keep::read_list(&self.file));
+        if edit(list) {
+            keep::write_list(&self.file, list);
         }
     }
 }
@@ -132,6 +136,23 @@ mod tests {
         assert!(!heard(&mut list, "b", 600.0), "another album");
         assert!(heard(&mut list, "a", HEARD_S));
         assert!(list.is_empty());
+    }
+
+    #[test]
+    fn opening_touches_no_file() {
+        let dir = std::env::temp_dir().join(format!("klang-later-lazy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("later.yaml");
+        std::fs::write(&file, "- [not, a, noted").unwrap();
+
+        let later = Later::open(file.clone());
+        let kept = file.exists() && !file.with_extension("yaml.unreadable").exists();
+        let _ = later.noted();
+        let aside = file.with_extension("yaml.unreadable").exists();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(kept, "set aside by opening");
+        assert!(aside, "set aside when first used");
     }
 
     #[test]
