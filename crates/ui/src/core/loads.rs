@@ -134,60 +134,65 @@ impl Book {
     }
 }
 
+/// All kinds, for the tests. A new kind breaks the match: add it to both lists here and to
+/// `NAMES` in the wire.
+#[cfg(test)]
+pub(super) fn every_kind() -> [Kind; 19] {
+    let listed = |kind: Kind| match kind {
+        Kind::Catalog
+        | Kind::Shelf
+        | Kind::Album
+        | Kind::History
+        | Kind::Describe
+        | Kind::Find
+        | Kind::Albums
+        | Kind::Genres
+        | Kind::Artist
+        | Kind::Playlists
+        | Kind::Playlist
+        | Kind::ToPlaylist
+        | Kind::Picks
+        | Kind::Lately
+        | Kind::Later
+        | Kind::Unheard
+        | Kind::Lyrics
+        | Kind::Wave
+        | Kind::Radio => kind,
+    };
+    [
+        Kind::Catalog,
+        Kind::Shelf,
+        Kind::Album,
+        Kind::History,
+        Kind::Describe,
+        Kind::Find,
+        Kind::Albums,
+        Kind::Genres,
+        Kind::Artist,
+        Kind::Playlists,
+        Kind::Playlist,
+        Kind::ToPlaylist,
+        Kind::Picks,
+        Kind::Lately,
+        Kind::Later,
+        Kind::Unheard,
+        Kind::Lyrics,
+        Kind::Wave,
+        Kind::Radio,
+    ]
+    .map(listed)
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
 
-    use super::Kind;
+    use super::every_kind;
 
-    /// QML tells loads apart by name: every kind needs one of its own. A new kind breaks
-    /// this match: add it here and to `NAMES`.
+    /// QML tells loads apart by name: every kind needs one of its own.
     #[test]
     fn every_kind_has_a_name_of_its_own() {
-        let listed = |kind: Kind| match kind {
-            Kind::Catalog
-            | Kind::Shelf
-            | Kind::Album
-            | Kind::History
-            | Kind::Describe
-            | Kind::Find
-            | Kind::Albums
-            | Kind::Genres
-            | Kind::Artist
-            | Kind::Playlists
-            | Kind::Playlist
-            | Kind::ToPlaylist
-            | Kind::Picks
-            | Kind::Lately
-            | Kind::Later
-            | Kind::Unheard
-            | Kind::Lyrics
-            | Kind::Wave
-            | Kind::Radio => kind,
-        };
-        let kinds = [
-            Kind::Catalog,
-            Kind::Shelf,
-            Kind::Album,
-            Kind::History,
-            Kind::Describe,
-            Kind::Find,
-            Kind::Albums,
-            Kind::Genres,
-            Kind::Artist,
-            Kind::Playlists,
-            Kind::Playlist,
-            Kind::ToPlaylist,
-            Kind::Picks,
-            Kind::Lately,
-            Kind::Later,
-            Kind::Unheard,
-            Kind::Lyrics,
-            Kind::Wave,
-            Kind::Radio,
-        ]
-        .map(listed);
-
+        let kinds = every_kind();
         let names: HashSet<&str> = kinds.iter().map(|kind| kind.name()).collect();
         assert!(!names.contains(""), "a kind without a name");
         assert_eq!(names.len(), kinds.len(), "two kinds share a name");

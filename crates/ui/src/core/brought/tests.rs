@@ -9,6 +9,7 @@ use klang_player::{
 use klang_wire::{Live, Property};
 use serde_json::Value;
 
+use super::super::loads::every_kind;
 use super::super::{Arrived, Core, Kind, Outcome, Update};
 use super::{Brought, Loaded};
 use crate::views::{self, ArtistPage};
@@ -426,35 +427,20 @@ fn songs_put_into_a_playlist_are_always_ok() {
     assert_eq!(updates, [report(Outcome::Ok)]);
 }
 
-fn failures() -> Vec<(Kind, Loaded)> {
-    let why = || WHY.to_string();
-    vec![
-        (Kind::Catalog, Err(why())),
-        (Kind::Shelf, Err(why())),
-        (Kind::History, Err(why())),
-        (Kind::Describe, Err(why())),
-        (Kind::Find, Err(why())),
-        (Kind::Albums, Err(why())),
-        (Kind::Genres, Err(why())),
-        (Kind::Artist, Err(why())),
-        (Kind::Playlists, Err(why())),
-        (Kind::Playlist, Err(why())),
-        (Kind::Picks, Err(why())),
-        (Kind::Lately, Err(why())),
-        (Kind::Later, Err(why())),
-        (Kind::Unheard, Err(why())),
-        (Kind::Lyrics, Err(why())),
-        (Kind::ToPlaylist, Err(why())),
-        (Kind::Wave, Err(why())),
-        (Kind::Radio, Err(why())),
-    ]
+/// `ToPlaylist` has its own test: it brings no rows.
+#[test]
+fn no_kind_is_left_out() {
+    let tried = cases().into_iter().map(|one| one.kind.name());
+    let tried: BTreeSet<&str> = tried.chain([Kind::ToPlaylist.name()]).collect();
+    let all: BTreeSet<&str> = every_kind().iter().map(|kind| kind.name()).collect();
+    assert_eq!(tried, all);
 }
 
 #[test]
 fn every_kind_that_failed_says_why() {
-    for (kind, loaded) in failures() {
+    for kind in every_kind() {
         let (mut core, dir) = core(&format!("failed-{}", kind.name()));
-        let updates = arrive(&mut core, kind, loaded);
+        let updates = arrive(&mut core, kind, Err(WHY.into()));
         let _ = std::fs::remove_dir_all(dir);
 
         let failed = report(Outcome::Failed(WHY.into()));
