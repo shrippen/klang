@@ -61,6 +61,11 @@ pub mod qobject {
         #[qproperty(QString, picks)]
         /// What the last `loadLately` brought: {heard, added}, albums as in `albums`.
         #[qproperty(QString, lately)]
+        /// The albums of the last `loadLater` (put aside to hear later, newest first), as in
+        /// `albums`.
+        #[qproperty(QString, later)]
+        /// The ids of all albums put aside, newest first: [id].
+        #[qproperty(QString, later_ids, cxx_name = "laterIds")]
         /// The words of the last `loadLyrics`: {id, lines: [{at, text}]}; `id` is the song's,
         /// `at` the second a line is sung at, null in a text without times.
         #[qproperty(QString, lyrics)]
@@ -178,6 +183,21 @@ pub mod qobject {
         #[cxx_name = "loadLately"]
         fn load_lately(self: Pin<&mut KlangApp>, count: i32) -> i32;
 
+        /// The albums put aside to hear later, into `later` (and `laterIds`).
+        #[qinvokable]
+        #[cxx_name = "loadLater"]
+        fn load_later(self: Pin<&mut KlangApp>) -> i32;
+
+        /// Puts an album aside to hear later; `laterIds` follows at once.
+        #[qinvokable]
+        #[cxx_name = "noteLater"]
+        fn note_later(self: Pin<&mut KlangApp>, id: &QString);
+
+        /// Takes an album off the list to hear later.
+        #[qinvokable]
+        #[cxx_name = "unnoteLater"]
+        fn unnote_later(self: Pin<&mut KlangApp>, id: &QString);
+
         /// The words of a song, into `lyrics`; `empty` if the server has none.
         #[qinvokable]
         #[cxx_name = "loadLyrics"]
@@ -190,7 +210,7 @@ pub mod qobject {
         fn load_wave(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, describe, find,
-        /// albums, genres, artist, playlists, playlist, toPlaylist, picks, lately, lyrics, wave, radio.
+        /// albums, genres, artist, playlists, playlist, toPlaylist, picks, lately, later, lyrics, wave, radio.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
@@ -468,6 +488,8 @@ pub struct KlangAppRust {
     playlist: QString,
     picks: QString,
     lately: QString,
+    later: QString,
+    later_ids: QString,
     lyrics: QString,
     wave: QString,
     marks: QString,
@@ -505,6 +527,8 @@ impl Default for KlangAppRust {
             playlist: QString::from(r#"{"songs":[]}"#),
             picks: QString::from("[]"),
             lately: QString::from(NO_LATELY),
+            later: QString::from("[]"),
+            later_ids: QString::from("[]"),
             lyrics: QString::from(NO_LYRICS),
             wave: QString::from(NO_WAVE),
             marks: QString::from("{}"),
@@ -595,13 +619,14 @@ impl qobject::KlangApp {
             Update::Connection(json) => self.as_mut().set_connection(QString::from(&json)),
             Update::Ready { ready, muse } => {
                 self.as_mut().set_ready(ready);
+                self.as_mut().refresh_later_ids();
                 self.as_mut().set_muse(muse);
             }
             Update::Bus(asked) => self.as_mut().bus(asked),
         }
     }
 
-    fn browse(self: Pin<&mut Self>, found: Browse) {
+    fn browse(mut self: Pin<&mut Self>, found: Browse) {
         match found {
             Browse::Found(json) => self.set_found(QString::from(&json)),
             Browse::Albums(json) => self.set_albums(QString::from(&json)),
@@ -611,6 +636,10 @@ impl qobject::KlangApp {
             Browse::Playlist(json) => self.set_playlist(QString::from(&json)),
             Browse::Picks(json) => self.set_picks(QString::from(&json)),
             Browse::Lately(json) => self.set_lately(QString::from(&json)),
+            Browse::Later(json) => {
+                self.as_mut().set_later(QString::from(&json));
+                self.refresh_later_ids();
+            }
             Browse::Lyrics(json) => self.set_lyrics(QString::from(&json)),
             Browse::Wave(json) => self.set_wave(QString::from(&json)),
             Browse::Marks(json) => self.set_marks(QString::from(&json)),

@@ -80,6 +80,26 @@ impl qobject::KlangApp {
         self.core().load_lately(count.max(1) as usize)
     }
 
+    pub(super) fn load_later(self: Pin<&mut Self>) -> i32 {
+        self.core().load_later()
+    }
+
+    pub(super) fn note_later(mut self: Pin<&mut Self>, id: &QString) {
+        self.as_mut().core().note_later(&s(id));
+        self.refresh_later_ids();
+    }
+
+    pub(super) fn unnote_later(mut self: Pin<&mut Self>, id: &QString) {
+        self.as_mut().core().unnote_later(&s(id));
+        self.refresh_later_ids();
+    }
+
+    /// `laterIds` as the list is now.
+    pub(super) fn refresh_later_ids(mut self: Pin<&mut Self>) {
+        let ids = self.as_mut().core().later_ids();
+        self.set_later_ids(QString::from(&ids));
+    }
+
     pub(super) fn load_lyrics(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.core().load_lyrics(&s(id))
     }

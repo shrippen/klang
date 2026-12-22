@@ -24,6 +24,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::core::{Begun, Kept, Queue};
+use crate::later::Noted;
 use crate::{history, settings};
 
 /// How often the position is written while the music plays: what a crash costs.
@@ -34,6 +35,9 @@ const ASIDE: &str = "yaml.unreadable";
 
 /// The file of the queues laid aside, beside the queue's.
 const BEGUN_FILE: &str = "begun.yaml";
+
+/// The albums put aside for later, beside the queue's file.
+pub(crate) const LATER_FILE: &str = "later.yaml";
 
 /// Where the app keeps the person's queue: beside the listening log.
 pub fn path() -> PathBuf {
@@ -98,6 +102,15 @@ impl Keeper {
         write(&self.file.with_file_name(BEGUN_FILE), &kept);
         self.begun = begun;
     }
+}
+
+/// The list of `later.yaml`; none kept yet is empty.
+pub(crate) fn read_list(file: &Path) -> Vec<Noted> {
+    read(file).unwrap_or_default()
+}
+
+pub(crate) fn write_list(file: &Path, list: &[Noted]) {
+    write(file, &list);
 }
 
 fn write(file: &Path, value: &impl Serialize) {

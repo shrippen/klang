@@ -29,6 +29,8 @@ QtObject {
     property string playlist: '{"songs":[]}'
     property string picks: "[]"
     property string lately: '{"heard":[],"added":[]}'
+    property string later: "[]"
+    property string laterIds: "[]"
     property string lyrics: '{"id":"","lines":[]}'
     property string wave: '{"id":"","points":[]}'
     property string marks: "{}"
@@ -101,6 +103,9 @@ QtObject {
     function addToPlaylist(id, ids) { begin("toPlaylist", [id, ids]); record("addToPlaylist", [id, ids]); return lastId }
     function newPlaylist(name, ids) { begin("toPlaylist", [name, ids]); record("newPlaylist", [name, ids]); return lastId }
     function loadPicks() { return begin("picks", []) }
+    function loadLater() { return begin("later", []) }
+    function noteLater(id) { record("noteLater", [id]) }
+    function unnoteLater(id) { record("unnoteLater", [id]) }
 
     function star(what, id) { record("star", [what, id]) }
     function unstar(what, id) { record("unstar", [what, id]) }

@@ -291,6 +291,7 @@ impl Runner {
                 });
             }
             Effect::Listen(song, seconds) => {
+                self.parts.library.heard_later(&song.album_id, seconds);
                 let listen = Listen {
                     year: history::this_year(),
                     album_id: song.album_id,

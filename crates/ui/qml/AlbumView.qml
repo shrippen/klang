@@ -187,6 +187,11 @@ Item {
                 app: view.app
                 songs: view.album.songs
             }
+            LaterButton {
+                objectName: "laterAlbum"
+                app: view.app
+                albumId: view.albumId
+            }
             RadioButton {
                 objectName: "albumRadio"
                 app: view.app

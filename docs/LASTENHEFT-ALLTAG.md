@@ -106,7 +106,7 @@ klang am 11.12.2026.
 - Hochmischen auf 2.1 bis 7.1 (vorhanden)
 - Genres
 - Filter merken und wieder abrufen
-- Merkliste „später hören“
+- Merkliste „später hören“ (vorhanden)
 - Klangpfad zwischen zwei Songs (vorhanden)
 - Mix aus mehreren Songs oder Künstlern
 - DJ, der Passendes einstreut
