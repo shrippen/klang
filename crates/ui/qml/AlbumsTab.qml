@@ -16,8 +16,8 @@ TabPages {
 
             // Sorts by one key of the server, in the order of the chooser.
             readonly property var sorts: ["newest", "frequent", "recent", "name", "artist", "highest", "random", "starred"]
-            // Plays change these; the others stay as they are while the list is open.
-            readonly property var playOrders: ["frequent", "recent"]
+            // Plays and ratings change these; the others stay as they are while the list is open.
+            readonly property var playOrders: ["frequent", "recent", "highest"]
             readonly property int pageSize: 60
             readonly property int decade: 10
             readonly property int firstDecade: 1950

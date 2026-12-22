@@ -492,6 +492,19 @@ Item {
             compare(t.grid.model.get(0).album.id, "al2")
         }
 
+        // A rating changes the order by rating: back on the tab it is asked anew too.
+        function test_rated_albums_are_asked_anew() {
+            var t = openAlbums(3)
+            find(t.page, "order").select(5)
+            t.app.albums = JSON.stringify(albumsFrom(0, 3))
+            t.app.end("albums", "ok")
+            var asked = t.app.count("albums")
+            t.page.tab = 0
+            t.page.tab = albumsTab
+            compare(t.app.count("albums"), asked + 1)
+            compare(last(t.app), "albums highest," + pageSize + ",0")
+        }
+
         // Asked once the hand rests, not at every letter.
         function test_typing_asks_once() {
             var t = open()
