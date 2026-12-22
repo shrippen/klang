@@ -1,27 +1,9 @@
 //! Playing lists and changing the queue, as QML asks for it: ids in, songs to the player.
 
 use klang_player::{Chooser, Edit, Pause, Radio, Shuffle, Silence, Song, Spot, Start};
+pub(crate) use klang_wire::After;
 
 use super::{Core, Update};
-
-/// What follows a list that is played.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum After {
-    /// Songs that sound alike.
-    Next,
-    /// Nothing: the music ends with the list.
-    Stop,
-}
-
-impl After {
-    /// QML's word; anything but "stop" goes on.
-    pub(crate) fn parse(word: &str) -> After {
-        match word {
-            "stop" => After::Stop,
-            _ => After::Next,
-        }
-    }
-}
 
 impl Core {
     pub(crate) fn play_list(&mut self, ids: &[String], fade: f64, after: After) {

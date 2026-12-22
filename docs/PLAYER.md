@@ -4,7 +4,11 @@ For agents building a mode or changing playback. Where things live and who may c
 `ARCHITECTURE.md`. Keep this file true in every PR that changes what the player offers.
 
 A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
-`crates/ui/src/app.rs`). `KlangApp` talks to `klang_player::Player`. Nothing else.
+`crates/ui/src/app.rs`). `KlangApp` talks only over the wire (`crates/wire`) to the core, which
+talks to `klang_player::Player`. Nothing else. What a call without a return value changes (also
+`start()`, `connectHaptik`: `ready`, `connection`, `trouble`) is in the properties after a next
+`poll()`, not when the call returns. Only `setSetting` has `settings` ready at once, except for
+the password and the token, which may wait for the key store.
 
 ## Play
 

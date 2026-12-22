@@ -7,8 +7,11 @@
 
 mod app;
 mod core;
+mod link;
 mod mpris;
 mod notify;
+mod outbox;
+mod service;
 mod views;
 
 #[cfg(test)]

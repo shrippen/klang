@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use klang_player::{Library, Playlist, Song};
+pub(crate) use klang_wire::{Kind, Outcome};
 
 use super::{Browse, Core, Loaded, Update};
 use crate::views;
@@ -10,110 +11,25 @@ use crate::views;
 /// A load that waits for the player to open.
 pub(super) type Waiting = Box<dyn FnOnce(Library) -> Loaded + Send>;
 
-/// What a load fetches, named as QML sees it (`loaded`'s `kind`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub(crate) enum Kind {
-    Catalog,
-    Shelf,
-    Album,
-    History,
-    Describe,
-    Find,
-    Albums,
-    Genres,
-    Artist,
-    Playlists,
-    Playlist,
-    ToPlaylist,
-    Picks,
-    Lately,
-    Later,
-    Unheard,
-    Lyrics,
-    Wave,
-    Radio,
-}
-
-/// Every kind with its name as QML sees it.
-const NAMES: [(Kind, &str); 19] = [
-    (Kind::Catalog, "catalog"),
-    (Kind::Shelf, "shelf"),
-    (Kind::Album, "album"),
-    (Kind::History, "history"),
-    (Kind::Describe, "describe"),
-    (Kind::Find, "find"),
-    (Kind::Albums, "albums"),
-    (Kind::Genres, "genres"),
-    (Kind::Artist, "artist"),
-    (Kind::Playlists, "playlists"),
-    (Kind::Playlist, "playlist"),
-    (Kind::ToPlaylist, "toPlaylist"),
-    (Kind::Picks, "picks"),
-    (Kind::Lately, "lately"),
-    (Kind::Later, "later"),
-    (Kind::Unheard, "unheard"),
-    (Kind::Lyrics, "lyrics"),
-    (Kind::Wave, "wave"),
-    (Kind::Radio, "radio"),
-];
-
-impl Kind {
-    pub(crate) fn name(self) -> &'static str {
-        let named = NAMES.iter().find(|(kind, _)| *kind == self);
-        named.map_or("", |(_, name)| name)
-    }
-
-    /// Only the last one asked counts: a page asks anew at every letter typed, and an older
-    /// answer may come in later. Of the others a mode may have several on their way.
-    fn last_counts(self) -> bool {
-        matches!(
-            self,
-            Kind::Find
-                | Kind::Albums
-                | Kind::Genres
-                | Kind::Artist
-                | Kind::Playlists
-                | Kind::Playlist
-                | Kind::Picks
-                | Kind::Lately
-                | Kind::Later
-                | Kind::Unheard
-                | Kind::Lyrics
-                | Kind::Wave
-                | Kind::Radio
-        )
-    }
-}
-
-/// How a load ended.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub(crate) enum Outcome {
-    Ok,
-    /// Ok, but nothing came.
-    Empty,
-    Failed(String),
-    /// A newer load of the same kind took its place.
-    Replaced,
-}
-
-impl Outcome {
-    /// QML's word for it.
-    pub(crate) fn word(&self) -> &'static str {
-        match self {
-            Outcome::Ok => "ok",
-            Outcome::Empty => "empty",
-            Outcome::Failed(_) => "failed",
-            Outcome::Replaced => "replaced",
-        }
-    }
-
-    /// The error text of a failure; empty otherwise.
-    pub(crate) fn reason(&self) -> &str {
-        match self {
-            Outcome::Failed(why) => why,
-            _ => "",
-        }
-    }
+/// Only the last one asked counts: a page asks anew at every letter typed, and an older
+/// answer may come in later. Of the others a mode may have several on their way.
+fn last_counts(kind: Kind) -> bool {
+    matches!(
+        kind,
+        Kind::Find
+            | Kind::Albums
+            | Kind::Genres
+            | Kind::Artist
+            | Kind::Playlists
+            | Kind::Playlist
+            | Kind::Picks
+            | Kind::Lately
+            | Kind::Later
+            | Kind::Unheard
+            | Kind::Lyrics
+            | Kind::Wave
+            | Kind::Radio
+    )
 }
 
 /// The id of one load and what it fetches.
@@ -276,7 +192,7 @@ impl Book {
 
     /// A newer load was asked for while this one ran, and only the last one counts.
     pub(super) fn overtaken(&self, ticket: Ticket) -> bool {
-        ticket.kind.last_counts() && self.newest.get(&ticket.kind) != Some(&ticket.id)
+        last_counts(ticket.kind) && self.newest.get(&ticket.kind) != Some(&ticket.id)
     }
 
     /// Queues a load for the player; the loads of its kind still waiting are replaced and

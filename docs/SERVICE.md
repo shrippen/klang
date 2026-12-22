@@ -1,0 +1,45 @@
+# klang as a service
+
+Closing the window must not stop the music (LASTENHEFT-ALLTAG). The owner chose a service of
+its own over one process that hides its window, and confirmed on 22.12.2026: the layers in
+`ARCHITECTURE.md`, and the behaviour below.
+
+| Question | Decided |
+|---|---|
+| When does the service end? | On "Quit", or after 15 minutes of silence with no window open. It starts with the window, not at login. |
+| The window closes during a mode with its own scene | Blend back to the queue; without one, fade to silence (`to_queue(fade)`). |
+| Haptics without a window | Pause, and go on when a window is back. |
+
+## The cut
+
+Between `KlangApp` and its core. The service (`klangd`) holds the core with the player, MPRIS,
+notifications, haptics, the key store and the symbol in the panel. The window forwards
+commands, receives updates, and keeps no player state of its own.
+
+## The wire
+
+- One Unix socket, `$XDG_RUNTIME_DIR/klang/klang.sock` (folder 0700), or `KLANG_SOCKET`. Not
+  D-Bus: the settings carry the password and the token, and the session bus can be watched.
+- One JSON message per line. Requests with an id get one reply; the rest are one-way.
+- One ordered stream to the window: `loaded` comes after its property, and an update that
+  arrives while the window waits for a reply is kept for the next `poll()`. No signal is
+  emitted from inside a call.
+- The service never waits for the window. Of levels and status only the newest is kept;
+  replies, `loaded` and covers are never dropped. Beats travel as a running total.
+- State is replayed to a window that attaches: of each kind of state the last message. What a
+  load brought is not.
+
+## Steps
+
+Each leaves a working player.
+
+1. **The wire inside one process.** The core on its own thread behind a socket pair.
+   Stop and rethink if frame rate or worst frame of the modes gets clearly worse.
+2. **Attaching is not connecting.** A new window gets the state, the music goes on; the end of
+   the stream ends a scene.
+3. **Two processes.** `crates/daemon`, one instance (file lock), SIGTERM, a crash on either
+   side, a second window raises the first. `headless.sh` gets its own socket and data folder,
+   or a test run steers the person's music. Closing the window still ends the service.
+4. **The symbol in the panel; closing the window keeps playing.** The idle end.
+5. **A new build replaces the running service**, the music goes on after a short gap.
+6. **Haptics pause without a window.**

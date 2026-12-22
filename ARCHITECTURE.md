@@ -21,7 +21,9 @@ and one engine.
 | `crates/smartmix` | Plans a beat-matched transition from the analysed ends of two tracks. Pure. |
 | `crates/haptik` | Drives buttplug.io devices through Intiface Central, following the levels. |
 | `crates/player` | Decides what is heard: settings, library, what comes next, the transition, scrobbles, haptics. The only crate that knows servers and engine together. Passwords and tokens only in the system's key store, through `secrets.rs`. |
-| `crates/ui/src` | `KlangApp`: the player as one object for QML (commands in, JSON properties out). |
+| `crates/wire` | What window and service say to each other: requests, replies, updates, and their framing on a Unix socket. No player, no Qt. |
+| `crates/daemon` | `klangd`, the service: holds the one player, serves one window, keeps playing without it. Its `core` turns requests into player commands and what happens into updates. Design and steps: `docs/SERVICE.md`. |
+| `crates/ui/src` | `KlangApp`: the service as one object for QML (commands in, JSON properties out). Finds or starts `klangd`; keeps no player state of its own. |
 | `crates/ui/src/mpris.rs` | klang on the session bus (MPRIS): media keys and Plasma's media controls read what plays and ask for the commands QML also has. Knows D-Bus, not the player; `core/remote.rs` joins the two. Only while the window is open. |
 | `crates/ui/src/notify.rs` | A desktop notification for a new song (`org.freedesktop.Notifications`). Knows D-Bus, not the player; `core/herald.rs` decides and joins the two. |
 | `crates/ui/qml` | The shell: window, menu (`ModeDrawer`), the everyday player (`PlayerPage`: one card with the tabs `NowTab`, `SearchTab`, `AlbumsTab`, `ModesTab`; drawn wide, `NowTab` beside the others, with the song's `Booklet` opening in the side card), `PlaylistView`, `ModePage`, `LoadState`, `Cover`, settings page. Uses Kante as it is. |
@@ -36,8 +38,10 @@ and one engine.
 ```text
  modes, shell (QML)        talk only to KlangApp
         │
- KlangApp (ui/src)         klang (CLI) stands beside it, under the same rule
-        │
+ KlangApp (ui/src)         the window's process; ends with the window
+        │  klang-wire: a Unix socket, one ordered stream each way
+ klangd (daemon)           the service's process: core, MPRIS, notifications, symbol
+        │                  klang (CLI) stands beside it, under the same rule
  klang-player   API:   start / choose / scene, events, status, levels
    runner:      one thread, a bounded job pool, the clock; carries out effects
    core:        step(input) -> effects. Wanted + facts -> scene + job requests. Pure.
@@ -56,8 +60,11 @@ and one engine.
 ```
 
 - Each layer talks only to the one directly below. QML never reaches past `KlangApp`;
-  `KlangApp` and the CLI never name a server client, the engine or the haptics.
-- The app sees the library only as the player hands it out; it never builds one.
+  `KlangApp` never names the player; the service and the CLI never name a server client, the
+  engine or the haptics.
+- What must go on without a window lives in the service. The service never waits for the window.
+- Passwords and tokens cross only the socket, never the session bus.
+- The service sees the library only as the player hands it out; it never builds one.
 - The player re-exports the value types a mode needs (song, album, levels, devices),
   never a whole crate.
 - Server clients, smartmix and haptik know neither each other, nor engine, nor player.
@@ -87,6 +94,10 @@ and one engine.
 | A new CLI command | `crates/klang/src/main.rs`, through `klang-player` only. |
 
 ## Known deviations
+
+- `klangd` is not its own process yet: `core`, `views`, `mpris.rs` and `notify.rs` lie in
+  `crates/ui/src` and run on a thread there, so the window's crate still depends on the
+  player. Steps: `docs/SERVICE.md`.
 
 Numbers are findings of the audit of 30.11.2026 (`AUDIT.md`). Steps: 1 offline engine,
 2 player seams, 3 scene in engine, 4 player core, 5 scale, 6 place, 7 audionimbus. No PR

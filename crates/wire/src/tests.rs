@@ -1,0 +1,343 @@
+use std::io::Cursor;
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::json;
+
+use super::*;
+
+fn round<T: Serialize + DeserializeOwned + PartialEq + std::fmt::Debug>(messages: &[T]) {
+    let mut wire = Vec::new();
+    for message in messages {
+        send(&mut wire, message).unwrap();
+    }
+    assert_eq!(
+        wire.iter().filter(|byte| **byte == b'\n').count(),
+        messages.len()
+    );
+
+    let mut lines = Lines::new(Cursor::new(wire));
+    for message in messages {
+        assert_eq!(lines.read::<T>().unwrap().as_ref(), Some(message));
+    }
+    assert_eq!(lines.read::<T>(), Ok(None));
+}
+
+fn text() -> String {
+    "a\n\"b\"".into()
+}
+
+fn ids() -> Vec<String> {
+    vec![text(), "c".into()]
+}
+
+fn commands() -> Vec<Command> {
+    let id = text;
+    [
+        Command::Start,
+        Command::ConnectHaptik,
+        Command::SetSetting {
+            key: id(),
+            value: "0.5".into(),
+        },
+        Command::SetWindow(Window::Inactive),
+        Command::Cover { id: id(), size: 64 },
+        Command::Mark {
+            what: What::Artist,
+            id: id(),
+            mark: Mark::Rated(3),
+        },
+        Command::NoteLater { id: id() },
+        Command::UnnoteLater { id: id() },
+        Command::Play(Play::Follow { ids: ids() }),
+        Command::Transport(Transport::Pause),
+        Command::Queue(Change::Clear),
+    ]
+    .into_iter()
+    .chain(plays().into_iter().map(Command::Play))
+    .chain(transports().into_iter().map(Command::Transport))
+    .chain(changes().into_iter().map(Command::Queue))
+    .collect()
+}
+
+fn plays() -> Vec<Play> {
+    let id = text;
+    vec![
+        Play::List {
+            ids: ids(),
+            fade: 1.5,
+            after: After::Stop,
+        },
+        Play::From {
+            ids: ids(),
+            at: 1,
+            after: After::Next,
+        },
+        Play::FadeTo {
+            id: id(),
+            fade: 0.0,
+        },
+        Play::Scene {
+            parts: vec![json!({"id": "a", "gain": 0.5})],
+            fade: 2.0,
+        },
+        Play::ToQueue { fade: 1.0 },
+        Play::Sleep {
+            kind: SleepKind::After,
+            minutes: 15.0,
+        },
+    ]
+}
+
+fn transports() -> Vec<Transport> {
+    vec![
+        Transport::Resume,
+        Transport::Stop,
+        Transport::Seek { seconds: 12.5 },
+        Transport::TakeUp { id: 1 },
+        Transport::Undo,
+        Transport::Forget { id: 2 },
+        Transport::Jump { key: 3 },
+        Transport::Skip,
+        Transport::Back,
+    ]
+}
+
+fn changes() -> Vec<Change> {
+    vec![
+        Change::Shuffle,
+        Change::Repeat(Repeat::All),
+        Change::Add {
+            ids: ids(),
+            spot: Spot::Next,
+        },
+        Change::Move {
+            key: 1,
+            before: None,
+        },
+        Change::Remove { key: 1 },
+    ]
+}
+
+fn loads() -> Vec<Load> {
+    let id = text;
+    let albums = shelves().into_iter().map(Load::Albums);
+    let writes = writes().into_iter().map(Load::Write);
+    [
+        Load::Catalog { count: 3 },
+        Load::Sounds { ids: ids() },
+        Load::History,
+        Load::Describe {
+            text: id(),
+            count: 2,
+        },
+        Load::Find {
+            text: id(),
+            count: 2,
+        },
+        Load::Genres,
+        Load::Artist { id: id() },
+        Load::Playlists,
+        Load::Playlist { id: id() },
+        Load::Lyrics { id: id() },
+        Load::Wave { id: id() },
+        Load::Radio {
+            what: What::Album,
+            id: id(),
+        },
+    ]
+    .into_iter()
+    .chain(albums)
+    .chain(writes)
+    .collect()
+}
+
+fn shelves() -> Vec<Shelves> {
+    let id = text;
+    vec![
+        Shelves::Shelf {
+            order: id(),
+            count: 1,
+        },
+        Shelves::One { id: id() },
+        Shelves::Page {
+            order: id(),
+            count: 2,
+            offset: 4,
+        },
+        Shelves::Picks,
+        Shelves::Unheard { count: 1 },
+        Shelves::Lately { count: 1 },
+        Shelves::Later,
+    ]
+}
+
+fn writes() -> Vec<Write> {
+    let id = text;
+    vec![
+        Write::Add {
+            id: id(),
+            ids: ids(),
+        },
+        Write::New {
+            name: id(),
+            ids: ids(),
+        },
+        Write::Rename {
+            id: id(),
+            name: id(),
+        },
+        Write::Delete { id: id() },
+        Write::Remove {
+            id: id(),
+            index: 1,
+            song: id(),
+        },
+        Write::Move {
+            id: id(),
+            from: 1,
+            to: 2,
+            song: id(),
+        },
+    ]
+}
+
+fn queries() -> Vec<Query> {
+    let mut queries: Vec<Query> = loads().into_iter().map(Query::Load).collect();
+    queries.extend([
+        Query::Settings,
+        Query::LaterIds,
+        Query::Nearest {
+            valence: 0.5,
+            energy: 0.25,
+            skip: ids(),
+        },
+        Query::NearestMany {
+            valence: 0.5,
+            energy: 0.25,
+            bpm: 120.0,
+            count: 3,
+            skip: ids(),
+        },
+        Query::ByTempo {
+            bpm: 90.0,
+            skip: ids(),
+        },
+        Query::BridgePath {
+            from: text(),
+            to: text(),
+            steps: 4,
+        },
+        Query::FillPlan {
+            seconds: 600.0,
+            arc: vec![0.1, 0.9],
+        },
+    ]);
+    queries
+}
+
+#[test]
+fn every_request_comes_through() {
+    let mut messages: Vec<ToService> = commands().into_iter().map(ToService::Do).collect();
+    let asks = queries().into_iter().zip(1..);
+    messages.extend(asks.map(|(query, id)| ToService::Ask { id, query }));
+    round(&messages);
+}
+
+#[test]
+fn every_reply_and_update_comes_through() {
+    let value = Json::new(r#"{"a":"x\ny"}"#.into());
+    let replies = [
+        Reply::Id(7),
+        Reply::Text(text()),
+        Reply::Json(value.clone()),
+    ];
+    let mut messages: Vec<ToWindow> = replies
+        .into_iter()
+        .map(|reply| ToWindow::Reply { id: 1, reply })
+        .collect();
+    let updates = [
+        Update::Set {
+            property: Property::Library(Found::Catalog),
+            value: value.clone(),
+        },
+        Update::Levels(Levels {
+            level: 0.5,
+            low: 0.25,
+            mid: 0.0,
+            high: 1.0,
+            beats: 3,
+            spectrum: Json::new("[0.5]".into()),
+        }),
+        Update::Trouble(text()),
+        Update::Haptik(value),
+        Update::Loaded {
+            id: 4,
+            kind: Kind::ToPlaylist,
+            outcome: Outcome::Failed(text()),
+        },
+        Update::Cover {
+            id: text(),
+            size: 64,
+            url: "file:///a".into(),
+        },
+        Update::Ready {
+            ready: true,
+            muse: false,
+        },
+        Update::Raise,
+        Update::Quit,
+    ];
+    messages.extend(updates.into_iter().map(ToWindow::Update));
+    round(&messages);
+}
+
+#[test]
+fn finished_json_rides_along_unescaped() {
+    let mut wire = Vec::new();
+    let value = Json::new("{\"a\":\n1}".into());
+    send(&mut wire, &Reply::Json(value)).unwrap();
+    assert_eq!(wire, b"{\"Json\":{\"a\": 1}}\n");
+}
+
+#[test]
+fn text_that_is_no_json_becomes_null() {
+    assert_eq!(Json::new("{".into()).text(), "null");
+}
+
+#[test]
+fn no_number_stays_no_number() {
+    let mut wire = Vec::new();
+    send(&mut wire, &Transport::Seek { seconds: f64::NAN }).unwrap();
+    let read = Lines::new(Cursor::new(wire)).read::<Transport>().unwrap();
+    assert!(matches!(read, Some(Transport::Seek { seconds }) if seconds.is_nan()));
+}
+
+#[test]
+fn a_broken_line_is_reported_without_what_it_said() {
+    let line = "{\"Do\":{\"SetSetting\":{\"key\":\"navidrome.password\",\"value\":\"hunter2\"}}\n";
+    let why = Lines::new(Cursor::new(line))
+        .read::<ToService>()
+        .unwrap_err();
+    assert!(matches!(why, FrameError::Broken { .. }));
+    assert!(!format!("{why} {why:?}").contains("hunter2"));
+
+    let wrong = "{\"Do\":\"hunter2\"}\n";
+    let why = Lines::new(Cursor::new(wrong))
+        .read::<ToService>()
+        .unwrap_err();
+    assert!(!format!("{why} {why:?}").contains("hunter2"));
+}
+
+#[test]
+fn half_a_line_is_cut_off() {
+    let mut lines = Lines::new(Cursor::new(
+        "{\"Do\":{\"Transport\":\"Pause\"}}\n{\"Do\":\"Pau",
+    ));
+    let first = lines.read::<ToService>();
+    assert_eq!(
+        first,
+        Ok(Some(ToService::Do(Command::Transport(Transport::Pause))))
+    );
+    assert_eq!(lines.read::<ToService>(), Err(FrameError::Cut));
+}

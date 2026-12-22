@@ -1,19 +1,11 @@
 //! Tells the desktop when a new song begins and the window is not the one in front.
 
 use klang_player::{Song, Status};
+pub(crate) use klang_wire::Window;
 
 use super::Core;
 use super::remote::COVER_PIXELS;
 use crate::notify::{self, Message, Notifier};
-
-/// Whether klang's window is the active one; QML tells.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum Window {
-    /// Until QML says otherwise: no notice for a window nobody has seen.
-    #[default]
-    Active,
-    Inactive,
-}
 
 /// Whether the queue plays: a moment without a song while it does is no stop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

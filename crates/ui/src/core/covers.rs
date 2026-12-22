@@ -2,12 +2,12 @@
 //! loaded in this session, else "") and starts a load that reports once, how it ended.
 //!
 //! ```text
-//!  GUI thread                          COVER_THREADS workers
+//!  service thread                      COVER_THREADS workers
 //!  ask(id, size) ── jobs (channel) ──▶ Library::cover  (blocking, cached on disk)
 //!  poll() ◀──────── Arrived::Cover ─── url, or why not
 //! ```
 //!
-//! The GUI thread only touches its own maps: never a lock, a file download or the network.
+//! The service's thread only touches its own maps: never a lock, a file download or the network.
 //! A failed cover is logged and not asked of the server again until `reset` (a new `start`).
 //! `reset` also leaves the loads of the server before behind: what was still open is asked
 //! of the new one, by new workers, and what the old ones still bring is dropped.

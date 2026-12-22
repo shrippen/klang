@@ -36,16 +36,17 @@ mod settings;
 mod sleep;
 mod sounds;
 
-pub(crate) use queue::After;
-
 use albums::album_order;
 use covers::Covers;
-pub(crate) use herald::Window;
 use herald::Herald;
+#[cfg(all(test, feature = "demo"))]
+pub(crate) use herald::Window;
 use loads::{Book, Kind, Outcome, Report, Ticket};
 use marks::Marks;
 use scene::part;
 use settings::settings_unread;
+#[cfg(test)]
+pub(crate) use {opening::Scratch, queue::After};
 
 /// Songs on an artist's page under "popular".
 const TOP_SONGS: usize = 10;

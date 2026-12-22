@@ -1538,10 +1538,19 @@ dependencies = [
  "cxx-qt-lib",
  "env_logger",
  "klang-player",
+ "klang-wire",
  "log",
  "serde_json",
  "serde_norway",
  "zbus 6.6.0",
+]
+
+[[package]]
+name = "klang-wire"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -1,6 +1,7 @@
 //! The settings of the app: shown to the settings page, changed one value at a time, saved.
 
 use klang_player::Settings;
+use klang_wire::{PASSWORD, TOKEN};
 use serde_json::{Value, json};
 
 use super::{Core, Origin};
@@ -40,10 +41,6 @@ impl Core {
         }
     }
 }
-
-/// The setting path of the Navidrome password and of the AudioMuse-AI token.
-const PASSWORD: &str = "navidrome.password";
-const TOKEN: &str = "audiomuse.token";
 
 /// `settings` with the value at `key` ("output.volume") set to `value` (JSON). The secrets
 /// are not in the settings' JSON (they never go to the file): they are set by name, and

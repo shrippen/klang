@@ -1,0 +1,410 @@
+//! The messages. Externally tagged, so that finished JSON can ride along unread.
+
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
+use serde_json::value::RawValue;
+
+use crate::word::{After, Kind, Mark, Outcome, Repeat, SleepKind, Spot, What, Window};
+
+/// JSON that is finished text already: embedded as it is, not escaped again.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Json(Box<RawValue>);
+
+impl Json {
+    /// `text` as it is; `null` if it is no JSON.
+    pub fn new(text: String) -> Json {
+        // A line break between tokens would end the message's line.
+        let text = match text.contains('\n') {
+            true => text.replace('\n', " "),
+            false => text,
+        };
+        let raw = RawValue::from_string(text).unwrap_or_else(|_| RawValue::NULL.to_owned());
+        Json(raw)
+    }
+
+    pub fn text(&self) -> &str {
+        self.0.get()
+    }
+}
+
+impl PartialEq for Json {
+    fn eq(&self, other: &Json) -> bool {
+        self.text() == other.text()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ToService {
+    Do(Command),
+    Ask { id: u32, query: Query },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ToWindow {
+    Reply { id: u32, reply: Reply },
+    Update(Update),
+}
+
+/// What needs no answer. What it changes comes back as updates.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Command {
+    Start,
+    ConnectHaptik,
+    SetSetting {
+        key: String,
+        /// JSON text, as QML gave it; may be a password: never logged.
+        value: String,
+    },
+    SetWindow(Window),
+    /// Answered by `Update::Cover`, at once if the picture is there.
+    Cover {
+        id: String,
+        size: i32,
+    },
+    Mark {
+        what: What,
+        id: String,
+        mark: Mark,
+    },
+    NoteLater {
+        id: String,
+    },
+    UnnoteLater {
+        id: String,
+    },
+    Play(Play),
+    Transport(Transport),
+    Queue(Change),
+}
+
+/// Music put on, and what follows it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Play {
+    List {
+        ids: Vec<String>,
+        #[serde(deserialize_with = "number")]
+        fade: f64,
+        after: After,
+    },
+    From {
+        ids: Vec<String>,
+        at: usize,
+        after: After,
+    },
+    Follow {
+        ids: Vec<String>,
+    },
+    FadeTo {
+        id: String,
+        #[serde(deserialize_with = "number")]
+        fade: f64,
+    },
+    Scene {
+        parts: Vec<Value>,
+        #[serde(deserialize_with = "number")]
+        fade: f64,
+    },
+    ToQueue {
+        #[serde(deserialize_with = "number")]
+        fade: f64,
+    },
+    Sleep {
+        kind: SleepKind,
+        #[serde(deserialize_with = "number")]
+        minutes: f64,
+    },
+}
+
+/// The buttons of playback, and going back to what played.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Transport {
+    Pause,
+    Resume,
+    Stop,
+    Seek {
+        #[serde(deserialize_with = "number")]
+        seconds: f64,
+    },
+    TakeUp {
+        id: u32,
+    },
+    Undo,
+    Forget {
+        id: u32,
+    },
+    Jump {
+        key: u32,
+    },
+    Skip,
+    Back,
+}
+
+/// A change to the queue.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Change {
+    Shuffle,
+    Repeat(Repeat),
+    Add { ids: Vec<String>, spot: Spot },
+    Move { key: u32, before: Option<u32> },
+    Remove { key: u32 },
+    Clear,
+}
+
+/// What a page asks to be loaded or written; answered with the id of its report.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Load {
+    Catalog { count: usize },
+    Sounds { ids: Vec<String> },
+    History,
+    Describe { text: String, count: usize },
+    Find { text: String, count: usize },
+    Genres,
+    Artist { id: String },
+    Playlists,
+    Playlist { id: String },
+    Lyrics { id: String },
+    Wave { id: String },
+    Radio { what: What, id: String },
+    Albums(Shelves),
+    Write(Write),
+}
+
+impl Load {
+    /// The kind its report carries.
+    pub fn kind(&self) -> Kind {
+        match self {
+            Load::Catalog { .. } | Load::Sounds { .. } => Kind::Catalog,
+            Load::History => Kind::History,
+            Load::Describe { .. } => Kind::Describe,
+            Load::Find { .. } => Kind::Find,
+            Load::Genres => Kind::Genres,
+            Load::Artist { .. } => Kind::Artist,
+            Load::Playlists => Kind::Playlists,
+            Load::Playlist { .. } => Kind::Playlist,
+            Load::Lyrics { .. } => Kind::Lyrics,
+            Load::Wave { .. } => Kind::Wave,
+            Load::Radio { .. } => Kind::Radio,
+            Load::Albums(shelves) => shelves.kind(),
+            Load::Write(_) => Kind::ToPlaylist,
+        }
+    }
+}
+
+impl Shelves {
+    fn kind(&self) -> Kind {
+        match self {
+            Shelves::Shelf { .. } => Kind::Shelf,
+            Shelves::One { .. } => Kind::Album,
+            Shelves::Page { .. } => Kind::Albums,
+            Shelves::Picks => Kind::Picks,
+            Shelves::Unheard { .. } => Kind::Unheard,
+            Shelves::Lately { .. } => Kind::Lately,
+            Shelves::Later => Kind::Later,
+        }
+    }
+}
+
+/// The loads that bring albums.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Shelves {
+    Shelf {
+        order: String,
+        count: usize,
+    },
+    One {
+        id: String,
+    },
+    Page {
+        order: String,
+        count: usize,
+        offset: usize,
+    },
+    Picks,
+    Unheard {
+        count: usize,
+    },
+    Lately {
+        count: usize,
+    },
+    Later,
+}
+
+/// A write to a playlist; it ends as a load does.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Write {
+    Add {
+        id: String,
+        ids: Vec<String>,
+    },
+    New {
+        name: String,
+        ids: Vec<String>,
+    },
+    Rename {
+        id: String,
+        name: String,
+    },
+    Delete {
+        id: String,
+    },
+    Remove {
+        id: String,
+        index: usize,
+        song: String,
+    },
+    Move {
+        id: String,
+        from: usize,
+        to: usize,
+        song: String,
+    },
+}
+
+/// What the window waits for.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Query {
+    Load(Load),
+    /// The settings as they are.
+    Settings,
+    /// The ids of the albums put aside.
+    LaterIds,
+    Nearest {
+        #[serde(deserialize_with = "number")]
+        valence: f64,
+        #[serde(deserialize_with = "number")]
+        energy: f64,
+        skip: Vec<String>,
+    },
+    NearestMany {
+        #[serde(deserialize_with = "number")]
+        valence: f64,
+        #[serde(deserialize_with = "number")]
+        energy: f64,
+        #[serde(deserialize_with = "number")]
+        bpm: f64,
+        count: usize,
+        skip: Vec<String>,
+    },
+    ByTempo {
+        #[serde(deserialize_with = "number")]
+        bpm: f64,
+        skip: Vec<String>,
+    },
+    BridgePath {
+        from: String,
+        to: String,
+        steps: usize,
+    },
+    FillPlan {
+        #[serde(deserialize_with = "number")]
+        seconds: f64,
+        arc: Vec<f32>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Reply {
+    Id(i32),
+    Text(String),
+    Json(Json),
+}
+
+/// The JSON properties of the window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Property {
+    Player(Live),
+    Library(Found),
+    Page(Page),
+}
+
+/// What says how things are now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Live {
+    Status,
+    Queue,
+    Begun,
+    Marks,
+    Connection,
+    Settings,
+}
+
+/// What the loads of songs, albums and artists bring.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Found {
+    Catalog,
+    Shelf,
+    History,
+    Described,
+    Found,
+    Albums,
+    Genres,
+    Artist,
+}
+
+/// What the loads of single pages bring.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Page {
+    Playlists,
+    Playlist,
+    Picks,
+    Lately,
+    Later,
+    LaterIds,
+    Unheard,
+    Lyrics,
+    Wave,
+}
+
+/// How the music sounds now.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Levels {
+    #[serde(deserialize_with = "number")]
+    pub level: f64,
+    #[serde(deserialize_with = "number")]
+    pub low: f64,
+    #[serde(deserialize_with = "number")]
+    pub mid: f64,
+    #[serde(deserialize_with = "number")]
+    pub high: f64,
+    /// All beats so far: a level left out loses none.
+    pub beats: i32,
+    pub spectrum: Json,
+}
+
+/// What the service tells on its own.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Update {
+    Set {
+        property: Property,
+        value: Json,
+    },
+    Levels(Levels),
+    /// The last thing that went wrong; empty: all is well.
+    Trouble(String),
+    /// How the haptics' connect went: the `haptik` part of `connection`.
+    Haptik(Json),
+    /// A load ended: its one report.
+    Loaded {
+        id: i32,
+        kind: Kind,
+        outcome: Outcome,
+    },
+    /// A cover load ended: `url` is "" when it failed.
+    Cover {
+        id: String,
+        size: u32,
+        url: String,
+    },
+    Ready {
+        ready: bool,
+        muse: bool,
+    },
+    /// The window should come to the front.
+    Raise,
+    Quit,
+}
+
+/// JSON has no NaN: it is written as `null` and read back as NaN.
+fn number<'de, D: Deserializer<'de>>(from: D) -> Result<f64, D::Error> {
+    Ok(Option::<f64>::deserialize(from)?.unwrap_or(f64::NAN))
+}
