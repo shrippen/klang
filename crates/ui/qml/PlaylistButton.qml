@@ -3,6 +3,7 @@ import QtQuick.Controls as QQC2
 import Kante
 import "lang.js" as Lang
 import "albums.js" as Albums
+import "playlists.js" as Lists
 
 // Puts songs into one of the person's playlists, or into a new one; a tick says so, as nothing
 // else on the page changes. Smart and foreign playlists are left out: the server refuses them.
@@ -19,14 +20,10 @@ KanteToolButton {
     property int listRequest: 0
     property int writeRequest: 0
 
-    readonly property string user: {
-        var navidrome = app ? JSON.parse(app.settings).navidrome : null
-        return navidrome && navidrome.user ? navidrome.user : ""
-    }
+    readonly property string user: Lists.userOf(app)
 
-    // Without the owner or the user in the data, the server's `readonly` is all there is.
     function writable(list) {
-        return !list.readonly && (user === "" || !list.owner || list.owner === user)
+        return Lists.writable(list, user)
     }
 
     function addTo(id) {

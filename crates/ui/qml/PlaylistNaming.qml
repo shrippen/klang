@@ -3,7 +3,8 @@ import QtQuick.Controls as QQC2
 import Kante
 import "lang.js" as Lang
 
-// Asks a name for a new playlist; `named` carries it, trimmed and not empty.
+// Asks a name for a playlist, a new one unless `title` and `acceptText` say otherwise;
+// `named` carries it, trimmed and not empty.
 KanteDialog {
     id: naming
     objectName: "playlistNaming"

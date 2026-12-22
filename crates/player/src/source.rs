@@ -64,6 +64,16 @@ pub(crate) trait Source: Send + Sync {
     /// Appends `song_ids` to a playlist.
     fn add_to_playlist(&self, id: &str, song_ids: &[String]) -> Result<(), Error>;
 
+    fn rename_playlist(&self, id: &str, name: &str) -> Result<(), Error>;
+
+    fn delete_playlist(&self, id: &str) -> Result<(), Error>;
+
+    /// Takes the song at place `index` (from 0) out of a playlist.
+    fn remove_from_playlist(&self, id: &str, index: usize) -> Result<(), Error>;
+
+    /// Writes a playlist's songs anew, in the order of `song_ids`.
+    fn set_playlist_songs(&self, id: &str, song_ids: &[String]) -> Result<(), Error>;
+
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error>;
 
     fn mark(&self, what: Markable, id: &str, mark: Mark) -> Result<(), Error>;
@@ -181,6 +191,24 @@ impl Source for Servers {
         self.navidrome.add_to_playlist(id, song_ids).map_err(nd)
     }
 
+    fn rename_playlist(&self, id: &str, name: &str) -> Result<(), Error> {
+        self.navidrome.rename_playlist(id, name).map_err(nd)
+    }
+
+    fn delete_playlist(&self, id: &str) -> Result<(), Error> {
+        self.navidrome.delete_playlist(id).map_err(nd)
+    }
+
+    fn remove_from_playlist(&self, id: &str, index: usize) -> Result<(), Error> {
+        self.navidrome
+            .remove_from_playlist(id, &[index])
+            .map_err(nd)
+    }
+
+    fn set_playlist_songs(&self, id: &str, song_ids: &[String]) -> Result<(), Error> {
+        self.navidrome.set_playlist_songs(id, song_ids).map_err(nd)
+    }
+
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
         self.navidrome.scrobble(id, kind).map_err(nd)
     }
@@ -294,6 +322,22 @@ impl Source for Unset {
     }
 
     fn add_to_playlist(&self, _: &str, _: &[String]) -> Result<(), Error> {
+        Err(self.0.clone())
+    }
+
+    fn rename_playlist(&self, _: &str, _: &str) -> Result<(), Error> {
+        Err(self.0.clone())
+    }
+
+    fn delete_playlist(&self, _: &str) -> Result<(), Error> {
+        Err(self.0.clone())
+    }
+
+    fn remove_from_playlist(&self, _: &str, _: usize) -> Result<(), Error> {
+        Err(self.0.clone())
+    }
+
+    fn set_playlist_songs(&self, _: &str, _: &[String]) -> Result<(), Error> {
         Err(self.0.clone())
     }
 

@@ -133,6 +133,22 @@ impl Source for Held {
         Source::add_to_playlist(&self.demo, id, song_ids)
     }
 
+    fn rename_playlist(&self, id: &str, name: &str) -> Result<(), Error> {
+        Source::rename_playlist(&self.demo, id, name)
+    }
+
+    fn delete_playlist(&self, id: &str) -> Result<(), Error> {
+        Source::delete_playlist(&self.demo, id)
+    }
+
+    fn remove_from_playlist(&self, id: &str, index: usize) -> Result<(), Error> {
+        Source::remove_from_playlist(&self.demo, id, index)
+    }
+
+    fn set_playlist_songs(&self, id: &str, song_ids: &[String]) -> Result<(), Error> {
+        Source::set_playlist_songs(&self.demo, id, song_ids)
+    }
+
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
         Source::scrobble(&self.demo, id, kind)
     }

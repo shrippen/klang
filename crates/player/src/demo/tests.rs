@@ -100,6 +100,48 @@ fn a_new_playlist_is_listed_with_its_songs() {
     assert_eq!(got, ids);
 }
 
+fn ids_of(demo: &Demo, id: &str) -> Vec<String> {
+    let (_, songs) = demo.playlist(id).unwrap();
+    songs.into_iter().map(|song| song.id).collect()
+}
+
+#[test]
+fn a_playlist_is_renamed_and_deleted() {
+    let demo = demo();
+
+    demo.rename_playlist("late-night", "Dusk").unwrap();
+    assert_eq!(demo.playlist("late-night").unwrap().0.name, "Dusk");
+    assert!(demo.rename_playlist("most-played", "x").is_none());
+    assert!(demo.rename_playlist("nope", "x").is_none());
+
+    demo.delete_playlist("late-night").unwrap();
+    assert!(demo.playlist("late-night").is_none());
+    assert_eq!(demo.playlists().len(), 2);
+    assert!(demo.delete_playlist("most-played").is_none());
+    assert!(demo.delete_playlist("late-night").is_none());
+}
+
+#[test]
+fn songs_are_removed_by_place_and_rewritten_in_order() {
+    let demo = demo();
+    let before = ids_of(&demo, "late-night");
+
+    demo.remove_from_playlist("late-night", 1).unwrap();
+    let mut left = before.clone();
+    left.remove(1);
+    assert_eq!(ids_of(&demo, "late-night"), left);
+    assert!(demo.remove_from_playlist("late-night", 99).is_none());
+    assert!(demo.remove_from_playlist("most-played", 0).is_none());
+
+    left.reverse();
+    demo.set_playlist_songs("late-night", &left).unwrap();
+    assert_eq!(ids_of(&demo, "late-night"), left);
+    assert_eq!(
+        demo.playlist("late-night").unwrap().0.song_count as usize,
+        left.len()
+    );
+}
+
 #[test]
 fn search_ignores_case() {
     let demo = demo();

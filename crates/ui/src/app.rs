@@ -175,6 +175,28 @@ pub mod qobject {
         #[cxx_name = "newPlaylist"]
         fn new_playlist(self: Pin<&mut KlangApp>, name: &QString, ids: &QString) -> i32;
 
+        // Edit a playlist; each ends like `addToPlaylist` (`loaded`, kind `toPlaylist`).
+        // `at`, `from`, `to`: places in the playlist from 0, `to` as after the move; `sid`
+        // is the id of the song at `at`/`from`: a changed list refuses (`failed`).
+        #[qinvokable]
+        #[cxx_name = "renamePlaylist"]
+        fn rename_playlist(self: Pin<&mut KlangApp>, id: &QString, name: &QString) -> i32;
+        #[qinvokable]
+        #[cxx_name = "deletePlaylist"]
+        fn delete_playlist(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+        #[qinvokable]
+        #[cxx_name = "removeFromPlaylist"]
+        fn pl_remove(self: Pin<&mut KlangApp>, id: &QString, at: i32, sid: &QString) -> i32;
+        #[qinvokable]
+        #[cxx_name = "movePlaylistSong"]
+        fn pl_move(
+            self: Pin<&mut KlangApp>,
+            id: &QString,
+            from: i32,
+            to: i32,
+            sid: &QString,
+        ) -> i32;
+
         /// Up to three albums to put on today, into `picks`.
         #[qinvokable]
         #[cxx_name = "loadPicks"]
@@ -457,11 +479,11 @@ use std::pin::Pin;
 
 use cxx_qt::CxxQtType;
 use cxx_qt_lib::QString;
-use klang_player::Mark;
 
 use crate::core::{After, Browse, Bus, Core, Update, Window};
 
 mod loads;
+mod marks;
 mod queue;
 mod sounds;
 
@@ -663,19 +685,6 @@ impl qobject::KlangApp {
             Bus::Raise => self.raise_asked(),
             Bus::Quit => self.quit_asked(),
         }
-    }
-
-    fn star(self: Pin<&mut Self>, what: &QString, id: &QString) {
-        self.core().mark(&s(what), &s(id), Mark::Starred);
-    }
-
-    fn unstar(self: Pin<&mut Self>, what: &QString, id: &QString) {
-        self.core().mark(&s(what), &s(id), Mark::Unstarred);
-    }
-
-    fn rate(self: Pin<&mut Self>, what: &QString, id: &QString, stars: i32) {
-        let stars = u8::try_from(stars.max(0)).unwrap_or(u8::MAX);
-        self.core().mark(&s(what), &s(id), Mark::Rated(stars));
     }
 
     fn cover(self: Pin<&mut Self>, id: &QString, size: i32) -> QString {

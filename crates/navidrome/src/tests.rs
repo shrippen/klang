@@ -7,6 +7,7 @@ use crate::http::{Reply, Request, Transport};
 use crate::*;
 
 mod albums;
+mod playlists;
 
 const PASSWORD: &str = "hunter2-secret";
 const USER: &str = "ada";

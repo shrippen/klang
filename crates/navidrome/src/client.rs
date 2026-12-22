@@ -169,6 +169,40 @@ impl Client {
         self.call("updatePlaylist", &params).map(|_| ())
     }
 
+    /// Renames a playlist.
+    pub fn rename_playlist(&self, id: &str, name: &str) -> Result<(), Error> {
+        let params = [("playlistId", id.to_string()), ("name", name.to_string())];
+
+        self.call("updatePlaylist", &params).map(|_| ())
+    }
+
+    /// Takes the songs at `indexes` (places in the list, from 0) out of a playlist.
+    pub fn remove_from_playlist(&self, id: &str, indexes: &[usize]) -> Result<(), Error> {
+        let mut params = vec![("playlistId", id.to_string())];
+        params.extend(
+            indexes
+                .iter()
+                .map(|at| ("songIndexToRemove", at.to_string())),
+        );
+
+        self.call("updatePlaylist", &params).map(|_| ())
+    }
+
+    /// Replaces the songs of a playlist by `song_ids`, in that order. Subsonic has no
+    /// "move": `createPlaylist` with a `playlistId` overwrites the songs of that playlist
+    /// (and keeps its name), which is how a new order is written.
+    pub fn set_playlist_songs(&self, id: &str, song_ids: &[String]) -> Result<(), Error> {
+        let mut params = vec![("playlistId", id.to_string())];
+        params.extend(song_ids.iter().map(|id| ("songId", id.clone())));
+
+        self.call("createPlaylist", &params).map(|_| ())
+    }
+
+    pub fn delete_playlist(&self, id: &str) -> Result<(), Error> {
+        self.call("deletePlaylist", &[("id", id.to_string())])
+            .map(|_| ())
+    }
+
     pub fn random(&self, count: usize) -> Result<Vec<Song>, Error> {
         let answer = self.call("getRandomSongs", &[("size", count.to_string())])?;
 

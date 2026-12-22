@@ -329,3 +329,120 @@ fn unheard_albums_are_often_played_and_old() {
         .collect();
     assert!(plays.windows(2).all(|pair| pair[0] >= pair[1]), "{plays:?}");
 }
+
+/// Editing playlists: from the core's commands to what the demo library holds.
+#[cfg(feature = "demo")]
+mod edits {
+    use super::*;
+    use klang_player::{Library, Player};
+    use std::path::Path;
+
+    const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
+    const SILENT: &str = "alsa:null";
+
+    /// A core over the demo library, with its cache and settings in the test's own folder and
+    /// the output on the silent device.
+    fn quiet_core(name: &str) -> (Core, PathBuf) {
+        let dir = temp_dir(name);
+        let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+        core.origin = Origin::Demo;
+        let mut settings = core.settings.get();
+        settings.output.device = Some(SILENT.to_string());
+        core.settings.set(settings);
+        let library = Library::demo(Path::new(WORLD), &dir).unwrap();
+        core.player =
+            Some(Player::with_library(core.settings.clone(), library, dir.clone()).unwrap());
+
+        (core, dir)
+    }
+
+    fn song_ids(core: &Core, id: &str) -> Vec<String> {
+        let (_, songs) = core.library().unwrap().playlist(id).unwrap();
+        songs.into_iter().map(|song| song.id).collect()
+    }
+
+    /// Runs one write and returns how it ended.
+    fn finish(core: &mut Core, id: i32) -> Outcome {
+        let updates = poll_reports(core, 1);
+        let found = reports(&updates).into_iter().find(|r| r.ticket.id == id);
+
+        found.expect("no report").outcome
+    }
+
+    #[test]
+    fn an_edit_reaches_the_library_and_reports() {
+        let (mut core, dir) = quiet_core("playlist-edit");
+        let before = song_ids(&core, "late-night");
+        assert!(before.len() >= 3);
+
+        let id = core.move_in_playlist("late-night", 0, 2, &before[0]);
+        assert_eq!(finish(&mut core, id), Outcome::Ok);
+        let mut moved = before.clone();
+        let first = moved.remove(0);
+        moved.insert(2, first);
+        assert_eq!(song_ids(&core, "late-night"), moved);
+
+        let id = core.remove_from_playlist("late-night", 0, &moved[0]);
+        assert_eq!(finish(&mut core, id), Outcome::Ok);
+        moved.remove(0);
+        assert_eq!(song_ids(&core, "late-night"), moved);
+
+        let id = core.rename_playlist("late-night", "Dusk");
+        assert_eq!(finish(&mut core, id), Outcome::Ok);
+        let (list, _) = core.library().unwrap().playlist("late-night").unwrap();
+        assert_eq!(list.name, "Dusk");
+
+        let id = core.delete_playlist("late-night");
+        assert_eq!(finish(&mut core, id), Outcome::Ok);
+        assert!(core.library().unwrap().playlist("late-night").is_err());
+        drop(core);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_edit_that_cannot_be_done_fails_with_a_reason() {
+        let (mut core, dir) = quiet_core("playlist-edit-failed");
+        let first = song_ids(&core, "late-night").remove(0);
+        let id = core.move_in_playlist("late-night", 0, 99, &first);
+        let moved = finish(&mut core, id);
+        let id = core.delete_playlist("most-played");
+        let deleted = finish(&mut core, id);
+        drop(core);
+        let _ = std::fs::remove_dir_all(dir);
+
+        assert!(matches!(moved, Outcome::Failed(_)), "{moved:?}");
+        assert!(matches!(deleted, Outcome::Failed(_)), "{deleted:?}");
+    }
+
+    #[test]
+    fn an_edit_without_a_player_fails_at_once() {
+        let dir = temp_dir("playlist-edit-none");
+        let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+        let id = core.delete_playlist("late-night");
+        let updates = core.poll();
+        let _ = std::fs::remove_dir_all(dir);
+
+        let found = reports(&updates).into_iter().find(|r| r.ticket.id == id);
+        assert!(matches!(found.map(|r| r.outcome), Some(Outcome::Failed(_))));
+    }
+
+    /// A place that no longer holds the song the person saw is refused, and nothing changes.
+    #[test]
+    fn an_edit_of_a_stale_place_is_refused() {
+        let (mut core, dir) = quiet_core("playlist-edit-stale");
+        let before = song_ids(&core, "late-night");
+
+        let id = core.remove_from_playlist("late-night", 1, &before[0]);
+        let removed = finish(&mut core, id);
+        let id = core.move_in_playlist("late-night", 0, 1, &before[1]);
+        let moved = finish(&mut core, id);
+        let after = song_ids(&core, "late-night");
+        drop(core);
+        let _ = std::fs::remove_dir_all(dir);
+
+        let changed = Outcome::Failed("the playlist changed; reloaded".into());
+        assert_eq!(removed, changed);
+        assert_eq!(moved, changed);
+        assert_eq!(after, before);
+    }
+}
