@@ -9,6 +9,7 @@
 //! mix: { mode: smart, crossfade-s: 6, audiomuse: ask }
 //! haptik: { url: ws://127.0.0.1:12345 }
 //! notify: true
+//! transcode: { format: opus, kbps: 128 }   # default: { format: original }
 //! ```
 //! The Navidrome password and the AudioMuse-AI token live in the system's key store
 //! (`secrets.rs`), never in the file. One typed into the file moves there on load.
@@ -17,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use klang_dsp::{DspSettings, Layout};
+use klang_navidrome::{Codec, Delivery};
 use serde::{Deserialize, Serialize};
 
 use crate::secrets::{self, KeyStore, Secret};
@@ -32,6 +34,8 @@ pub struct Settings {
     pub mix: Mix,
     pub haptik: Haptik,
     pub cache: Cache,
+    /// How song files come from the server; a change applies to songs fetched after it.
+    pub transcode: Transcode,
     /// A desktop notification when a new song begins and the window is not the active one.
     pub notify: bool,
     /// The secrets as the key store has them, so a save leaves an unchanged one alone.
@@ -50,6 +54,7 @@ impl Default for Settings {
             mix: Mix::default(),
             haptik: Haptik::default(),
             cache: Cache::default(),
+            transcode: Transcode::default(),
             notify: true,
             kept: Kept::default(),
         }
@@ -168,6 +173,49 @@ pub struct Cache {
 impl Default for Cache {
     fn default() -> Self {
         Cache { audio_gb: 4.0 }
+    }
+}
+
+/// The format the server sends songs in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TransferFormat {
+    /// The file as stored; the bitrate is not used.
+    #[default]
+    Original,
+    Opus,
+    Mp3,
+}
+
+/// For slow connections: the server converts songs to `format` at most `kbps` kbit/s.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Transcode {
+    pub format: TransferFormat,
+    pub kbps: u32,
+}
+
+impl Default for Transcode {
+    fn default() -> Self {
+        Transcode {
+            format: TransferFormat::Original,
+            kbps: 128,
+        }
+    }
+}
+
+impl Transcode {
+    pub(crate) fn delivery(self) -> Delivery {
+        let codec = match self.format {
+            TransferFormat::Original => return Delivery::Original,
+            TransferFormat::Opus => Codec::Opus,
+            TransferFormat::Mp3 => Codec::Mp3,
+        };
+
+        Delivery::Transcoded {
+            codec,
+            max_kbps: self.kbps,
+        }
     }
 }
 
@@ -375,6 +423,36 @@ mod tests {
         let _ = std::fs::remove_dir_all(file.parent().unwrap());
         assert!(kept.notify);
         assert!(!off.notify);
+    }
+
+    #[test]
+    fn transcode_is_original_unless_the_file_says_otherwise() {
+        let file = file("transcode");
+        std::fs::write(&file, "notify: false\n").unwrap();
+        let missing = Settings::load(&file, KeyStore::Memory).unwrap();
+        assert_eq!(missing.transcode.delivery(), Delivery::Original);
+
+        let mut set = Settings {
+            transcode: Transcode {
+                format: TransferFormat::Mp3,
+                kbps: 320,
+            },
+            ..Settings::default()
+        };
+        set.save(&file, KeyStore::Memory).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        let back = Settings::load(&file, KeyStore::Memory).unwrap();
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+
+        assert!(text.contains("format: mp3"), "{text}");
+        assert_eq!(back.transcode, set.transcode);
+        assert_eq!(
+            back.transcode.delivery(),
+            Delivery::Transcoded {
+                codec: Codec::Mp3,
+                max_kbps: 320
+            }
+        );
     }
 
     #[test]

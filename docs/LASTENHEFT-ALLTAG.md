@@ -76,7 +76,7 @@ klang am 11.12.2026.
 - Taktgenaue Übergänge (vorhanden)
 - Equalizer (teilweise vorhanden)
 - Exklusivmodus
-- Transkodieren, Bitrate wählen
+- Transkodieren, Bitrate wählen (vorhanden: Einstellung „Übertragung“; Start mitten im Song bleibt Sache des Servers)
 - Signalweg anzeigen (teilweise vorhanden)
 - Befehlspalette (vorhanden)
 - Kleine Startseite
@@ -207,7 +207,7 @@ Abgeglichen am 11.12.2026 mit der OpenSubsonic-Beschreibung und dem Quelltext vo
 | Internetradio | Name, Adresse, Webseite, Cover | fehlt | unter den Sendern (6), als eigene Gruppe |
 | Kennzeichen | anstößige Texte, Kommentar, Sortiername, ISRC, MusicBrainz | fehlt | Sortierung, Beiheft |
 | Klangähnlichkeit | nur mit Erweiterung auf dem Server | über AudioMuse-AI | Beiheft, Radio |
-| Transkodieren | Entscheidung des Servers, Start mitten im Song | fehlt, lädt immer das Original | Einstellungen |
+| Transkodieren | Entscheidung des Servers, Start mitten im Song | Einstellung „Übertragung“ (Original, Opus 128/192, MP3 320); der Server wandelt um | Einstellungen |
 | Abspielmeldung | Stand der Wiedergabe, nicht nur „gehört“ | nur „läuft“ und „gehört“ | unsichtbar |
 
 Bewusst nicht: Ordner und Freigabelinks (siehe „Nein“), Verwaltung des Servers (Benutzer, Scan),

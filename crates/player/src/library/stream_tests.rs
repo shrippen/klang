@@ -16,7 +16,8 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::{Receiver, Sender};
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, Genre, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
+    Album, AlbumOrder, Artist, Delivery, Genre, Hits, Lyrics, Mark, Markable, Playlist, Scrobble,
+    Song,
 };
 
 use super::Library;
@@ -45,7 +46,13 @@ struct Held {
 }
 
 impl Source for Held {
-    fn download(&self, song: &Song, to: &Path, progress: &mut dyn FnMut(u64)) -> Result<(), Error> {
+    fn download(
+        &self,
+        song: &Song,
+        _: Delivery,
+        to: &Path,
+        progress: &mut dyn FnMut(u64),
+    ) -> Result<(), Error> {
         self.downloads.fetch_add(1, Ordering::SeqCst);
         let whole = to.with_extension("whole");
         self.demo.render(song, &whole).map_err(Error::Cache)?;

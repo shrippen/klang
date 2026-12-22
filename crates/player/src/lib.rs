@@ -55,7 +55,8 @@ pub use mixer::Made;
 pub use picks::Reason;
 pub use secrets::KeyStore;
 pub use settings::{
-    AskServer, Loudness, Mix, MixMode, Settings, SettingsCell, cache_dir, path as settings_path,
+    AskServer, Loudness, Mix, MixMode, Settings, SettingsCell, Transcode, TransferFormat,
+    cache_dir, path as settings_path,
 };
 
 use crate::core::Input;

@@ -4,8 +4,8 @@ use std::path::Path;
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, ArtistInfo, Genre, Hits, Lyrics, Mark, Markable, Playlist, Scrobble,
-    Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, Lyrics, Mark, Markable, Playlist,
+    Scrobble, Song,
 };
 
 use super::Demo;
@@ -108,7 +108,14 @@ impl Source for Demo {
         Ok(Demo::history(self))
     }
 
-    fn download(&self, song: &Song, to: &Path, progress: &mut dyn FnMut(u64)) -> Result<(), Error> {
+    /// The demo's files are local: `_delivery` is ignored.
+    fn download(
+        &self,
+        song: &Song,
+        _delivery: Delivery,
+        to: &Path,
+        progress: &mut dyn FnMut(u64),
+    ) -> Result<(), Error> {
         self.render(song, to).map_err(Error::Cache)?;
         // Rendered whole: one report at the end.
         let bytes = std::fs::metadata(to).map_err(|why| Error::Cache(why.to_string()))?;

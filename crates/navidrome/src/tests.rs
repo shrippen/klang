@@ -609,7 +609,9 @@ fn download_writes_the_file_and_reports_its_size() {
     let fake = Fake::default().route("download", 200, "audio/flac", b"fLaC-bytes");
     let mut seen = Vec::new();
     fake.client()
-        .download_to("s-1", &to, &mut |bytes| seen.push(bytes))
+        .download_to("s-1", Delivery::Original, &to, &mut |bytes| {
+            seen.push(bytes)
+        })
         .unwrap();
 
     assert_eq!(std::fs::read(&to).unwrap(), b"fLaC-bytes");
@@ -626,7 +628,9 @@ fn a_long_download_reports_after_every_chunk() {
     let fake = Fake::default().route("download", 200, "audio/flac", &body);
     let mut seen = Vec::new();
     fake.client()
-        .download_to("s-1", &to, &mut |bytes| seen.push(bytes))
+        .download_to("s-1", Delivery::Original, &to, &mut |bytes| {
+            seen.push(bytes)
+        })
         .unwrap();
 
     assert_eq!(seen, [64 * 1024, 128 * 1024, 150 * 1024]);
@@ -638,11 +642,46 @@ fn download_falls_back_to_raw_stream() {
     let dir = tempfile::tempdir().unwrap();
     let to = dir.path().join("night.flac");
     let fake = Fake::default().route("stream", 200, "audio/flac", b"raw");
-    fake.client().download_to("s-1", &to, &mut |_| {}).unwrap();
+    fake.client()
+        .download_to("s-1", Delivery::Original, &to, &mut |_| {})
+        .unwrap();
 
     assert_eq!(std::fs::read(&to).unwrap(), b"raw");
     assert_eq!(fake.endpoints(), ["download", "stream"]);
     assert_eq!(fake.param("format").as_deref(), Some("raw"));
+}
+
+#[test]
+fn a_transcode_asks_stream_with_format_and_bitrate() {
+    let dir = tempfile::tempdir().unwrap();
+    let to = dir.path().join("night.opus");
+    let fake = Fake::default().route("stream", 200, "audio/ogg", b"OggS");
+    let delivery = Delivery::Transcoded {
+        codec: Codec::Opus,
+        max_kbps: 128,
+    };
+    fake.client()
+        .download_to("s-1", delivery, &to, &mut |_| {})
+        .unwrap();
+
+    assert_eq!(std::fs::read(&to).unwrap(), b"OggS");
+    assert_eq!(fake.endpoints(), ["stream"]);
+    assert_eq!(fake.param("id").as_deref(), Some("s-1"));
+    assert_eq!(fake.param("format").as_deref(), Some("opus"));
+    assert_eq!(fake.param("maxBitRate").as_deref(), Some("128"));
+}
+
+#[test]
+fn the_original_sends_no_format_or_bitrate() {
+    let dir = tempfile::tempdir().unwrap();
+    let to = dir.path().join("night.flac");
+    let fake = Fake::default().route("download", 200, "audio/flac", b"fLaC");
+    fake.client()
+        .download_to("s-1", Delivery::Original, &to, &mut |_| {})
+        .unwrap();
+
+    assert_eq!(fake.param("format"), None);
+    assert_eq!(fake.param("maxBitRate"), None);
 }
 
 #[test]
@@ -652,14 +691,19 @@ fn failed_download_leaves_nothing() {
 
     let none = Fake::default();
     assert_eq!(
-        none.client().download_to("s-1", &to, &mut |_| {}).err(),
+        none.client()
+            .download_to("s-1", Delivery::Original, &to, &mut |_| {})
+            .err(),
         Some(Error::NotFound)
     );
 
     // An error document behind a 200 is an error, not a file.
     let document = Fake::default().json("download", FAILED_AUTH);
     assert_eq!(
-        document.client().download_to("s-1", &to, &mut |_| {}).err(),
+        document
+            .client()
+            .download_to("s-1", Delivery::Original, &to, &mut |_| {})
+            .err(),
         Some(Error::Auth)
     );
 

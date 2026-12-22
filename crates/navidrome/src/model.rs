@@ -107,6 +107,33 @@ pub struct Contributor {
     pub person: Person,
 }
 
+/// The file format of a transcode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Codec {
+    Opus,
+    Mp3,
+}
+
+impl Codec {
+    /// The Subsonic `format` parameter, which is also the file ending.
+    pub fn name(self) -> &'static str {
+        match self {
+            Codec::Opus => "opus",
+            Codec::Mp3 => "mp3",
+        }
+    }
+}
+
+/// How a song file comes from the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Delivery {
+    /// The file as stored.
+    #[default]
+    Original,
+    /// Converted by the server to `codec`, at most `max_kbps` kbit/s.
+    Transcoded { codec: Codec, max_kbps: u32 },
+}
+
 /// Written as it is into the player's kept queue.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
