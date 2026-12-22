@@ -268,6 +268,40 @@ fn what_was_heard_and_added_lately_comes_in_one_load() {
     assert_eq!(lately["added"].as_array().unwrap().len(), EACH);
 }
 
+/// Newest first; an album the server no longer has is dropped quietly, but stays noted.
+#[cfg(feature = "demo")]
+#[test]
+fn noted_albums_come_newest_first_and_the_gone_are_dropped() {
+    let (mut core, dir) = demo_core("later");
+    let albums = core
+        .library()
+        .unwrap()
+        .albums(AlbumOrder::Recent, 2, 0)
+        .unwrap();
+    core.note_later(&albums[0].id);
+    core.note_later("gone-album");
+    core.note_later(&albums[1].id);
+
+    let id = core.load_later();
+    let updates = poll_reports(&mut core, 1);
+    let ids: Vec<String> = serde_json::from_str(&core.later_ids()).unwrap();
+    core.unnote_later(&albums[1].id);
+    let after: Vec<String> = serde_json::from_str(&core.later_ids()).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_eq!(reports(&updates), [report(id, Kind::Later, Outcome::Ok)]);
+    let json = updates.iter().find_map(|u| match u {
+        Update::Browse(Browse::Later(json)) => Some(json),
+        _ => None,
+    });
+    let shown: Value = serde_json::from_str(json.unwrap()).unwrap();
+    assert_eq!(shown[0]["id"], albums[1].id);
+    assert_eq!(shown[1]["id"], albums[0].id);
+    assert_eq!(shown.as_array().unwrap().len(), 2);
+    assert_eq!(ids, [&albums[1].id, "gone-album", &albums[0].id]);
+    assert_eq!(after, ["gone-album", &albums[0].id]);
+}
+
 #[cfg(feature = "demo")]
 #[test]
 fn unheard_albums_are_often_played_and_old() {

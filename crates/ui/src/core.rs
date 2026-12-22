@@ -22,6 +22,7 @@ use crate::views::{self, ArtistPage};
 mod albums;
 mod covers;
 mod herald;
+mod later;
 mod loads;
 mod marks;
 mod playlists;
@@ -66,6 +67,8 @@ pub(crate) enum Browse {
     Playlist(String),
     Picks(String),
     Lately(String),
+    /// The albums put aside: see `views::albums`; the ids go with them.
+    Later(String),
     Unheard(String),
     Lyrics(String),
     Wave(String),
@@ -135,6 +138,8 @@ enum Loaded {
     Picks(Result<Vec<(Reason, Album)>, String>),
     /// The albums heard last and those added last.
     Lately(Result<(Vec<Album>, Vec<Album>), String>),
+    /// The albums put aside to hear later, newest first.
+    Later(Result<Vec<Album>, String>),
     /// Often played albums not played for long.
     Unheard(Result<Vec<Album>, String>),
     /// Of which song, and its words.
@@ -350,7 +355,7 @@ impl Core {
         let player = match self.origin {
             Origin::Servers => Player::open(self.settings.clone(), muse),
             #[cfg(feature = "demo")]
-            Origin::Demo => Player::demo(&self.settings),
+            Origin::Demo => self.open_demo(),
         };
         let player = match player {
             Ok(player) => player,
@@ -370,6 +375,15 @@ impl Core {
         }
         self.player = Some(player);
         Ok(())
+    }
+
+    /// The demo's player; a test run keeps its files beside its settings, not in the real cache.
+    #[cfg(feature = "demo")]
+    fn open_demo(&self) -> Result<Player, klang_player::Error> {
+        #[cfg(test)]
+        return Player::demo_in(&self.settings, &self.settings_file.with_file_name("demo"));
+        #[cfg(not(test))]
+        Player::demo(&self.settings)
     }
 
     /// Connects the haptics to the address in the settings; the answer is the problem, if any.
@@ -499,6 +513,7 @@ impl Core {
             | Loaded::Playlists(_)
             | Loaded::Picks(_)
             | Loaded::Lately(_)
+            | Loaded::Later(_)
             | Loaded::Unheard(_)
             | Loaded::Lyrics(_)
             | Loaded::Wave(_)
@@ -728,6 +743,7 @@ fn browsed(loaded: &Loaded) -> Option<Browse> {
         Loaded::Lately(Ok((heard, added))) => {
             Browse::Lately(views::lately(heard, added).to_string())
         }
+        Loaded::Later(Ok(albums)) => Browse::Later(views::albums(albums).to_string()),
         Loaded::Unheard(Ok(albums)) => Browse::Unheard(views::albums(albums).to_string()),
         Loaded::Lyrics(Ok((id, lyrics))) => Browse::Lyrics(views::lyrics(id, lyrics).to_string()),
         Loaded::Wave(Ok((id, points))) => Browse::Wave(views::wave(id, points).to_string()),

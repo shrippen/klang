@@ -27,6 +27,7 @@ pub(crate) enum Kind {
     ToPlaylist,
     Picks,
     Lately,
+    Later,
     Unheard,
     Lyrics,
     Wave,
@@ -34,7 +35,7 @@ pub(crate) enum Kind {
 }
 
 /// Every kind with its name as QML sees it.
-const NAMES: [(Kind, &str); 18] = [
+const NAMES: [(Kind, &str); 19] = [
     (Kind::Catalog, "catalog"),
     (Kind::Shelf, "shelf"),
     (Kind::Album, "album"),
@@ -49,6 +50,7 @@ const NAMES: [(Kind, &str); 18] = [
     (Kind::ToPlaylist, "toPlaylist"),
     (Kind::Picks, "picks"),
     (Kind::Lately, "lately"),
+    (Kind::Later, "later"),
     (Kind::Unheard, "unheard"),
     (Kind::Lyrics, "lyrics"),
     (Kind::Wave, "wave"),
@@ -74,6 +76,7 @@ impl Kind {
                 | Kind::Playlist
                 | Kind::Picks
                 | Kind::Lately
+                | Kind::Later
                 | Kind::Unheard
                 | Kind::Lyrics
                 | Kind::Wave
@@ -186,6 +189,7 @@ impl Loaded {
             | Loaded::Playlist(Err(why))
             | Loaded::Picks(Err(why))
             | Loaded::Lately(Err(why))
+            | Loaded::Later(Err(why))
             | Loaded::Unheard(Err(why))
             | Loaded::Added(Err(why))
             | Loaded::Seeds(Err(why))
@@ -200,6 +204,7 @@ impl Loaded {
         match self {
             Loaded::Playlist(Ok((_, songs))) => filled(songs.len()),
             Loaded::Picks(Ok(picks)) => filled(picks.len()),
+            Loaded::Later(Ok(albums)) => filled(albums.len()),
             Loaded::Lately(Ok((heard, added))) => filled(heard.len() + added.len()),
             Loaded::Unheard(Ok(albums)) => filled(albums.len()),
             Loaded::Lyrics(Ok((_, lyrics))) => filled(lyrics.lines.len()),
@@ -219,6 +224,7 @@ impl Loaded {
             | Loaded::Playlist(Err(_))
             | Loaded::Picks(Err(_))
             | Loaded::Lately(Err(_))
+            | Loaded::Later(Err(_))
             | Loaded::Unheard(Err(_))
             | Loaded::Added(Err(_))
             | Loaded::Seeds(Err(_))
@@ -347,6 +353,7 @@ mod tests {
             | Kind::ToPlaylist
             | Kind::Picks
             | Kind::Lately
+            | Kind::Later
             | Kind::Unheard
             | Kind::Lyrics
             | Kind::Wave
@@ -367,6 +374,7 @@ mod tests {
             Kind::ToPlaylist,
             Kind::Picks,
             Kind::Lately,
+            Kind::Later,
             Kind::Unheard,
             Kind::Lyrics,
             Kind::Wave,
