@@ -1,5 +1,5 @@
 //! The service's end of the wire: the core on a thread of its own, requests in, updates out.
-//! It knows the core and the wire, nothing of Qt. It moves to `klangd` (docs/SERVICE.md).
+//! It knows the core and the wire, nothing of Qt. It becomes `klangd` (docs/SERVICE.md).
 //!
 //! ```text
 //!   attach(stream) ─▶ windows, one after another

@@ -231,7 +231,7 @@ fn a_test_never_plays_on_the_sound_card() {
     let device = core.settings.get().output.device;
     let _ = std::fs::remove_dir_all(dir);
 
-    assert_eq!(device.as_deref(), Some(super::SILENT_DEVICE));
+    assert_eq!(device.as_deref(), Some(super::opening::SILENT_DEVICE));
 }
 
 /// Servers that do not answer are named where every mode shows trouble, not only in the

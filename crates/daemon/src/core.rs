@@ -49,6 +49,7 @@ use loads::{Book, Kind, Outcome, Ticket};
 use marks::Marks;
 #[cfg(any(test, feature = "testing"))]
 pub use opening::Scratch;
+use opening::Whose;
 #[cfg(test)]
 pub(crate) use queue::After;
 use scene::part;
@@ -88,6 +89,7 @@ enum Origin {
 
 pub(crate) struct Core {
     origin: Origin,
+    whose: Whose,
     /// The one settings value, shared with the player once it is open.
     settings: SettingsCell,
     settings_file: PathBuf,
@@ -125,13 +127,10 @@ pub(crate) struct Core {
     begun: Arc<Vec<Begun>>,
 }
 
-/// The output that plays to nowhere.
-#[cfg(any(test, feature = "testing"))]
-const SILENT_DEVICE: &str = "alsa:null";
-
 impl Core {
     pub(crate) fn new() -> Core {
         let mut core = Core::at(klang_player::settings_path(), KeyStore::System);
+        core.whose = Whose::Person;
         core.mpris = Some(Mpris::open());
         core.herald = Herald::open();
         if core.origin == Origin::Servers {
@@ -157,6 +156,7 @@ impl Core {
         let loads = channel();
         Core {
             origin,
+            whose: Whose::Test,
             settings: SettingsCell::new(settings),
             settings_file,
             queue_file: None,
@@ -274,15 +274,7 @@ impl Core {
 
     /// Opens the player over the one settings value; the servers are not asked here.
     fn open(&mut self, muse: Muse) -> Result<(), String> {
-        // A test run plays into the silent device, whatever the test says: never on the
-        // machine's sound card.
-        #[cfg(any(test, feature = "testing"))]
-        {
-            let mut settings = self.settings.get();
-            settings.output.device = Some(SILENT_DEVICE.to_string());
-            self.settings.set(settings);
-        }
-
+        self.silence();
         let player = match self.origin {
             Origin::Servers => self.open_servers(muse),
             #[cfg(feature = "demo")]

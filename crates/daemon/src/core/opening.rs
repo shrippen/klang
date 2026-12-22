@@ -4,26 +4,47 @@ use klang_player::{Muse, Player};
 
 use super::Core;
 
+/// The output that plays to nowhere.
+pub(super) const SILENT_DEVICE: &str = "alsa:null";
+
+/// Whose sound card and folders a core uses. A core is a test's unless `Core::new` made it:
+/// how the program was built decides nothing.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Whose {
+    Person,
+    /// Silent, its files beside its settings.
+    Test,
+}
+
 impl Core {
-    /// The servers' player; a test run keeps its cache and history beside its settings.
-    pub(super) fn open_servers(&self, muse: Muse) -> Result<Player, klang_player::Error> {
-        #[cfg(any(test, feature = "testing"))]
-        {
-            let cache = self.settings_file.with_file_name("cache");
-            let history = cache.join("history.yaml");
-            Player::open_in(self.settings.clone(), muse, cache, history)
+    /// A test's core plays into the silent device, whatever the test says: never on the
+    /// machine's sound card.
+    pub(super) fn silence(&self) {
+        if self.whose == Whose::Person {
+            return;
         }
-        #[cfg(not(any(test, feature = "testing")))]
-        Player::open(self.settings.clone(), muse)
+        let mut settings = self.settings.get();
+        settings.output.device = Some(SILENT_DEVICE.to_string());
+        self.settings.set(settings);
     }
 
-    /// The demo's player; a test run keeps its files beside its settings, not in the real cache.
+    /// The servers' player; a test's keeps its cache and history beside its settings.
+    pub(super) fn open_servers(&self, muse: Muse) -> Result<Player, klang_player::Error> {
+        if self.whose == Whose::Person {
+            return Player::open(self.settings.clone(), muse);
+        }
+        let cache = self.settings_file.with_file_name("cache");
+        let history = cache.join("history.yaml");
+        Player::open_in(self.settings.clone(), muse, cache, history)
+    }
+
+    /// The demo's player; a test's keeps its files beside its settings, not in the real cache.
     #[cfg(feature = "demo")]
     pub(super) fn open_demo(&self) -> Result<Player, klang_player::Error> {
-        #[cfg(any(test, feature = "testing"))]
-        return Player::demo_in(&self.settings, &self.settings_file.with_file_name("demo"));
-        #[cfg(not(any(test, feature = "testing")))]
-        Player::demo(&self.settings)
+        if self.whose == Whose::Person {
+            return Player::demo(&self.settings);
+        }
+        Player::demo_in(&self.settings, &self.settings_file.with_file_name("demo"))
     }
 }
 
@@ -53,3 +74,6 @@ impl Core {
         core
     }
 }
+
+#[cfg(test)]
+mod tests;
