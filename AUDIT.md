@@ -89,6 +89,8 @@ Aufwand: klein bis mittel. Risiko: gering, Demo, Bibliothek und Laden haben Test
 Beleg: `crates/player/src/source.rs:35-109` (Beschreibung), `source.rs:137-265` (Server), `source.rs:271-393` (kein Server), `crates/player/src/library.rs:156-311`, `crates/player/src/demo/source.rs:16-146`, `crates/player/src/library/stream_tests.rs:48-191`
 
 ### 7. Eine Audiodatei ganz durchzulesen ist zweimal fast wortgleich geschrieben
+Behoben: #125
+
 Die Beat-Analyse und die Wellenform öffnen eine Datei, suchen die Tonspur, überspringen kaputte Stücke und gehen dann Bild für Bild durch. Rund 30 Zeilen davon sind gleich, erst das Rechnen am Ende unterscheidet sich. Das Suchen der Tonspur steht beim Abspielen ein drittes Mal. Ein neues Dateiformat oder ein anderer Umgang mit kaputten Dateien muss deshalb an zwei bis drei Stellen geändert werden.
 Vorschlag: Eine gemeinsame Funktion liest die Datei und gibt jedes Bild an Beat-Analyse oder Wellenform weiter.
 Aufwand: klein. Risiko: gering bis mittel. Die Wellenform ist an echten Dateien getestet, bei der Beat-Analyse prüfen die Tests in derselben Datei nur das Zeitfenster.

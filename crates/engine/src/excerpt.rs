@@ -6,15 +6,13 @@
 //! The smart mix is tuned on this excerpt, so keep the window and rate.
 
 use std::collections::VecDeque;
+use std::ops::ControlFlow;
 use std::path::Path;
-
-use symphonia::core::errors::Error as Failure;
-use symphonia::core::formats::TrackType;
 
 use crate::Error;
 use klang_dsp::End;
 
-use crate::decode::{audio_decoder, open_file};
+use crate::decode::each_block;
 
 /// Samples per second an excerpt comes close to.
 const TARGET_RATE: f64 = 11_025.0;
@@ -30,49 +28,23 @@ pub struct Excerpt {
 /// The first or last `seconds` of the file at `path`. Blocking: decodes the whole file
 /// for a tail.
 pub fn excerpt(path: &Path, end: End, seconds: f32) -> Result<Excerpt, Error> {
-    let fail = |why: String| Error::Decode(why);
-    let mut format = open_file(path, Default::default(), None).map_err(fail)?;
-    let track = format
-        .first_track(TrackType::Audio)
-        .ok_or_else(|| fail("no audio track".into()))?;
-    let track_id = track.id;
-    let params = track
-        .codec_params
-        .as_ref()
-        .and_then(|p| p.audio())
-        .cloned()
-        .ok_or_else(|| fail("no audio parameters".into()))?;
-    let mut decoder = audio_decoder(&params).map_err(fail)?;
-
     let mut window: Option<Window> = None;
-    let mut interleaved = Vec::new();
-    while let Ok(Some(packet)) = format.next_packet() {
-        if window.as_ref().is_some_and(Window::full_head) {
-            break;
-        }
-        if packet.track_id != track_id {
-            continue;
-        }
-        let decoded = match decoder.decode(&packet) {
-            Ok(decoded) => decoded,
-            Err(Failure::DecodeError(_)) => continue,
-            Err(_) => break,
-        };
-
-        let window = window.get_or_insert_with(|| Window::new(decoded.spec().rate(), end, seconds));
-        let channels = decoded.num_planes().max(1);
-        interleaved.clear();
-        decoded.copy_to_vec_interleaved(&mut interleaved);
-        for frame in interleaved.chunks_exact(channels) {
+    each_block(path, |block| {
+        let window = window.get_or_insert_with(|| Window::new(block.rate, end, seconds));
+        let channels = block.channels;
+        for frame in block.interleaved.chunks_exact(channels) {
             window.push(frame.iter().sum::<f32>() / channels as f32);
             if window.full_head() {
-                break;
+                return ControlFlow::Break(());
             }
         }
-    }
+        ControlFlow::Continue(())
+    })
+    .map_err(Error::Decode)?;
+
     window
         .map(Window::finish)
-        .ok_or_else(|| fail("the file holds no audio".into()))
+        .ok_or_else(|| Error::Decode("the file holds no audio".into()))
 }
 
 /// The samples wanted of one end, kept as the file streams in.
@@ -139,6 +111,7 @@ impl Window {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testwav;
 
     #[test]
     fn a_tail_keeps_the_last_seconds_and_says_where_they_start() {
@@ -160,5 +133,53 @@ mod tests {
         }
         assert!(window.full_head());
         assert_eq!(window.finish().start, 0.0);
+    }
+
+    #[test]
+    fn head_and_tail_of_a_file_are_its_block_means() {
+        let dir = testwav::dir("excerpt-tone");
+        let path = testwav::tone_at(&dir, "t", 3, 440.0);
+        let head = excerpt(&path, End::Head, 1.0).unwrap();
+        let tail = excerpt(&path, End::Tail, 1.0).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+
+        // Both channels are equal, so the left one is the mean; 48 kHz is decimated by 4.
+        let left: Vec<f32> = bytes[44..]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|f| f32::from(i16::from_le_bytes([f[0], f[1]])) / 32_768.0)
+            .collect();
+        let means: Vec<f32> = left
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|block| block.iter().sum::<f32>() / 4.0)
+            .collect();
+        assert_eq!((head.rate, head.start), (12_000, 0.0));
+        assert_eq!(head.mono, means[..12_000]);
+        assert_eq!((tail.rate, tail.start), (12_000, 2.0));
+        assert_eq!(tail.mono, means[24_000..]);
+    }
+
+    #[test]
+    fn a_broken_packet_is_skipped() {
+        let dir = testwav::dir("excerpt-broken");
+        let broken = testwav::adpcm(&dir, "b", &[Some(1), None, Some(2)]);
+        let whole = testwav::adpcm(&dir, "w", &[Some(1), Some(2)]);
+        let ends = [End::Head, End::Tail];
+        let results = ends.map(|end| {
+            (
+                excerpt(&broken, end, 10.0).unwrap(),
+                excerpt(&whole, end, 10.0).unwrap(),
+            )
+        });
+        let _ = std::fs::remove_dir_all(dir);
+
+        for (broken, whole) in results {
+            assert_eq!(broken.mono.len(), testwav::ADPCM_FRAMES * 2 / 4);
+            assert_eq!(broken, whole);
+        }
     }
 }
