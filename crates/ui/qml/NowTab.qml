@@ -36,6 +36,9 @@ Item {
     /** The next mode in the repeat button's round. */
     readonly property string repeatNext: repeat === "off" ? "all" : (repeat === "all" ? "one" : "off")
 
+    /** The load of the queue's save as a playlist; its `ok` shows a tick. */
+    property int saveRequest: 0
+
     readonly property var entry: Coming.current(queue)
     /** A mode's voices still sing over the queue: it waits under them. */
     readonly property bool scene: !!status.song && typeof queue.waits === "number"
@@ -345,6 +348,30 @@ Item {
                         text: page.comingText()
                         font: KanteStyle.labelFont()
                         color: KanteStyle.mutedTextColor
+                    }
+                    KanteToolButton {
+                        id: save
+                        objectName: "saveQueue"
+                        display: QQC2.AbstractButton.IconOnly
+                        enabled: Coming.savable(page.queue).length > 0
+                        icon.name: saveTold.running ? "checkmark" : "document-save-as"
+                        text: saveTold.running ? page.t("Gesichert", "Saved") : page.t("Als Playlist sichern", "Save as playlist")
+                        QQC2.ToolTip.text: text
+                        QQC2.ToolTip.visible: hovered
+                        onClicked: saveNaming.ask(page.t("Warteschlange ", "Queue ") + Qt.formatDate(new Date(), "yyyy-MM-dd"))
+                        Timer { id: saveTold; interval: 1500 }
+                        Connections {
+                            target: page.app
+                            function onLoaded(id, kind, outcome, why) {
+                                if (id === page.saveRequest && outcome === "ok") {
+                                    saveTold.restart()
+                                }
+                            }
+                        }
+                        PlaylistNaming {
+                            id: saveNaming
+                            onNamed: function (name) { page.saveRequest = page.app.newPlaylist(name, JSON.stringify(Coming.savable(page.queue))) }
+                        }
                     }
                     KanteToolButton {
                         objectName: "clear"

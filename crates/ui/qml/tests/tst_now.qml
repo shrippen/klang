@@ -142,6 +142,31 @@ Item {
             compare(last(t.app), "queueClear ")
         }
 
+        function test_save_queue_is_off_for_an_empty_queue() {
+            var t = open({})
+            compare(find(t.page, "saveQueue").enabled, false)
+        }
+
+        function test_save_queue_asks_a_name_and_sends_all_but_broken() {
+            var queue = JSON.parse(queueOf(["a", "b", "c", "d"], 2))
+            queue.entries[2].broken = true
+            var t = open({ status: playing("b", 5), queue: JSON.stringify(queue) })
+            var button = find(t.page, "saveQueue")
+            compare(button.enabled, true)
+            button.clicked()
+            var dialog = find(t.page, "playlistNaming")
+            tryCompare(dialog, "visible", true)
+            var field = find(t.page, "playlistName")
+            verify(field.text.indexOf(Qt.formatDate(new Date(), "yyyy-MM-dd")) >= 0)
+            compare(field.selectedText, field.text)
+            field.text = "Evening"
+            dialog.accept()
+            compare(last(t.app), 'newPlaylist Evening,["a","b","d"]')
+            compare(button.icon.name, "document-save-as")
+            t.app.end("toPlaylist", "ok")
+            compare(button.icon.name, "checkmark")
+        }
+
         // The song's position must not pull the handle from under the hand.
         function test_seeking_asks_once_on_release() {
             var t = open({ status: playing("a", 5), queue: queueOf(["a"], 1) })
