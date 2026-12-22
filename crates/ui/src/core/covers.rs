@@ -398,6 +398,19 @@ mod tests {
         assert_eq!(retried.len(), 1);
     }
 
+    /// A test's player over the servers keeps its cache in the test's folder.
+    #[test]
+    fn the_servers_player_caches_in_the_tests_folder() {
+        let (mut core, dir) = core("folders");
+        core.open(klang_player::Muse::Skip).unwrap();
+        let made = ["audio", "covers", "waves", "beats"]
+            .iter()
+            .map(|name| dir.join("cache").join(name).is_dir())
+            .collect::<Vec<_>>();
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(made, [true; 4]);
+    }
+
     /// A server that takes connections and never answers, then a new start on one that does:
     /// what was asked of the first comes from the second, at once and only once.
     #[cfg(feature = "demo")]
