@@ -1,4 +1,5 @@
-//! WAV files for tests: silence or a steady tone, 16-bit stereo at [`RATE`].
+//! WAV files for tests: silence or a steady tone, 16-bit stereo at [`RATE`]; and mono
+//! IMA ADPCM, whose packets can be broken.
 
 use std::path::{Path, PathBuf};
 
@@ -50,6 +51,43 @@ pub(crate) fn heard(samples: &[f32], channels: usize, hz: f32, from: usize, fram
     }
     let power = s1 * s1 + s2 * s2 - coeff * s1 * s2;
     2.0 * power.max(0.0).sqrt() / frames as f32
+}
+
+/// Frames of one block of [`adpcm`]; large enough that a packet holds only one.
+pub(crate) const ADPCM_FRAMES: usize = 2049;
+/// Its bytes: a 4-byte preamble, then two frames per byte.
+const ADPCM_BLOCK: usize = 4 + (ADPCM_FRAMES - 1) / 2;
+/// The preamble allows step indices up to 88; a block above that does not decode.
+const BAD_STEP: u8 = 89;
+
+/// `<dir>/<name>.wav`: mono IMA ADPCM, one noisy block per entry of `blocks` (its seed);
+/// `None` is a broken block.
+pub(crate) fn adpcm(dir: &Path, name: &str, blocks: &[Option<u8>]) -> PathBuf {
+    let path = dir.join(format!("{name}.wav"));
+    let data = (blocks.len() * ADPCM_BLOCK) as u32;
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(b"RIFF");
+    bytes.extend_from_slice(&(40 + data).to_le_bytes());
+    bytes.extend_from_slice(b"WAVEfmt ");
+    bytes.extend_from_slice(&20u32.to_le_bytes());
+    bytes.extend_from_slice(&0x11u16.to_le_bytes());
+    bytes.extend_from_slice(&1u16.to_le_bytes());
+    bytes.extend_from_slice(&RATE.to_le_bytes());
+    bytes.extend_from_slice(&(RATE / 2).to_le_bytes());
+    bytes.extend_from_slice(&(ADPCM_BLOCK as u16).to_le_bytes());
+    bytes.extend_from_slice(&4u16.to_le_bytes());
+    bytes.extend_from_slice(&2u16.to_le_bytes());
+    bytes.extend_from_slice(&(ADPCM_FRAMES as u16).to_le_bytes());
+    bytes.extend_from_slice(b"data");
+    bytes.extend_from_slice(&data.to_le_bytes());
+    for block in blocks {
+        let step = if block.is_some() { 40 } else { BAD_STEP };
+        let seed = block.unwrap_or_default();
+        bytes.extend_from_slice(&[0, 0, step, 0]);
+        bytes.extend((4..ADPCM_BLOCK).map(|i| (i as u8).wrapping_mul(37) ^ seed));
+    }
+    std::fs::write(path.as_path(), bytes).unwrap();
+    path
 }
 
 fn write(path: &Path, seconds: u32, sample: impl Fn(u32) -> i16) {

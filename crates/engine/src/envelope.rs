@@ -6,13 +6,11 @@
 //! RMS, not peak: it follows what is heard, and a bar of peaks is nearly as tall in every
 //! loud song. Chunks are kept, not the samples, so a long file costs a few kilobytes.
 
+use std::ops::ControlFlow;
 use std::path::Path;
 
-use symphonia::core::errors::Error as Failure;
-use symphonia::core::formats::TrackType;
-
 use crate::Error;
-use crate::decode::{audio_decoder, open_file};
+use crate::decode::each_block;
 
 /// Frames per chunk: fine enough for any sensible number of points.
 const CHUNK_FRAMES: usize = 1024;
@@ -21,43 +19,19 @@ const CHUNK_FRAMES: usize = 1024;
 /// the whole file, which must be complete: a header's length may be an estimate, so what
 /// decodes counts, and the caller hands only whole files.
 pub fn envelope(path: &Path, points: usize) -> Result<Vec<f32>, Error> {
-    let fail = |why: String| Error::Decode(why);
-    let mut format = open_file(path, Default::default(), None).map_err(fail)?;
-    let track = format
-        .first_track(TrackType::Audio)
-        .ok_or_else(|| fail("no audio track".into()))?;
-    let track_id = track.id;
-    let params = track
-        .codec_params
-        .as_ref()
-        .and_then(|p| p.audio())
-        .cloned()
-        .ok_or_else(|| fail("no audio parameters".into()))?;
-    let mut decoder = audio_decoder(&params).map_err(fail)?;
-
     let mut chunks = Chunks::default();
-    let mut interleaved: Vec<f32> = Vec::new();
-    while let Ok(Some(packet)) = format.next_packet() {
-        if packet.track_id != track_id {
-            continue;
-        }
-        let decoded = match decoder.decode(&packet) {
-            Ok(decoded) => decoded,
-            Err(Failure::DecodeError(_)) => continue,
-            Err(_) => break,
-        };
-
-        let channels = decoded.num_planes().max(1);
-        interleaved.clear();
-        decoded.copy_to_vec_interleaved(&mut interleaved);
-        for frame in interleaved.chunks_exact(channels) {
+    each_block(path, |block| {
+        let channels = block.channels;
+        for frame in block.interleaved.chunks_exact(channels) {
             let power = frame.iter().map(|s| s * s).sum::<f32>() / channels as f32;
             chunks.push(power);
         }
-    }
+        ControlFlow::Continue(())
+    })
+    .map_err(Error::Decode)?;
 
     if chunks.frames == 0 {
-        return Err(fail("the file holds no audio".into()));
+        return Err(Error::Decode("the file holds no audio".into()));
     }
     Ok(chunks.into_points(points))
 }

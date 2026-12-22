@@ -3,7 +3,9 @@
 //! ```text
 //!  file ─▶ symphonia (packets) ─▶ stereo (down- or up-mixed) ─▶ rubato (to output rate) ─▶ frames
 //! ```
+//! Beat analysis and waveform read a whole file at its own rate instead: [`each_block`].
 
+use std::ops::ControlFlow;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -53,7 +55,7 @@ pub(crate) struct Decoder {
     pub(crate) length_s: Option<f64>,
 }
 
-pub(crate) fn open_file(
+fn open_file(
     path: &Path,
     read: Arc<AtomicU64>,
     growing: Option<Growing>,
@@ -77,7 +79,7 @@ pub(crate) fn open_file(
 }
 
 /// symphonia's own decoder, else libopus for Opus.
-pub(crate) fn audio_decoder(
+fn audio_decoder(
     params: &symphonia::core::codecs::audio::AudioCodecParameters,
 ) -> Result<Box<dyn AudioDecoder>, String> {
     let options = AudioDecoderOptions::default();
@@ -86,6 +88,85 @@ pub(crate) fn audio_decoder(
     }
     symphonia_adapter_libopus::OpusDecoder::try_registry_new(params, &options)
         .map_err(|e| e.to_string())
+}
+
+/// The first audio track of an opened file, and a decoder for it.
+struct AudioTrack {
+    format: Box<dyn FormatReader>,
+    decoder: Box<dyn AudioDecoder>,
+    track_id: u32,
+    time_base: Option<symphonia::core::units::TimeBase>,
+    num_frames: Option<u64>,
+    sample_rate: Option<u32>,
+}
+
+fn open_track(
+    path: &Path,
+    read: Arc<AtomicU64>,
+    growing: Option<Growing>,
+) -> Result<AudioTrack, String> {
+    let format = open_file(path, read, growing)?;
+    let track = format
+        .first_track(TrackType::Audio)
+        .ok_or("no audio track")?;
+    let track_id = track.id;
+    let time_base = track.time_base;
+    let num_frames = track.num_frames;
+    let params = track
+        .codec_params
+        .as_ref()
+        .and_then(|p| p.audio())
+        .cloned()
+        .ok_or("no audio parameters")?;
+    let decoder = audio_decoder(&params)?;
+
+    Ok(AudioTrack {
+        format,
+        decoder,
+        track_id,
+        time_base,
+        num_frames,
+        sample_rate: params.sample_rate,
+    })
+}
+
+/// The decoded frames of one packet, at the file's own rate.
+pub(crate) struct Block<'a> {
+    pub(crate) interleaved: &'a [f32],
+    pub(crate) channels: usize,
+    pub(crate) rate: u32,
+}
+
+/// Hands each block of the file at `path` to `take`, until it breaks or the file ends.
+/// Broken packets are skipped; any other failure ends the file there. Blocking.
+pub(crate) fn each_block(
+    path: &Path,
+    mut take: impl FnMut(Block) -> ControlFlow<()>,
+) -> Result<(), String> {
+    let mut track = open_track(path, Default::default(), None)?;
+    let mut interleaved = Vec::new();
+    while let Ok(Some(packet)) = track.format.next_packet() {
+        if packet.track_id != track.track_id {
+            continue;
+        }
+        let decoded = match track.decoder.decode(&packet) {
+            Ok(decoded) => decoded,
+            Err(Failure::DecodeError(_)) => continue,
+            Err(_) => break,
+        };
+
+        interleaved.clear();
+        decoded.copy_to_vec_interleaved(&mut interleaved);
+        let block = Block {
+            interleaved: &interleaved,
+            channels: decoded.num_planes().max(1),
+            rate: decoded.spec().rate(),
+        };
+        if take(block).is_break() {
+            break;
+        }
+    }
+    Ok(())
 }
 
 impl Decoder {
@@ -126,24 +207,17 @@ impl Decoder {
         growing: Option<Growing>,
     ) -> Result<Decoder, String> {
         let read = Arc::new(AtomicU64::new(0));
-        let mut format = open_file(path, read.clone(), growing.clone())?;
-        let track = format
-            .first_track(TrackType::Audio)
-            .ok_or("no audio track")?;
-        let track_id = track.id;
-        let time_base = track.time_base;
-        let params = track
-            .codec_params
-            .as_ref()
-            .and_then(|p| p.audio())
-            .cloned()
-            .ok_or("no audio parameters")?;
+        let AudioTrack {
+            mut format,
+            decoder,
+            track_id,
+            time_base,
+            num_frames,
+            sample_rate,
+        } = open_track(path, read.clone(), growing.clone())?;
 
-        let rate_in = params.sample_rate.unwrap_or(rate_out);
-        let length_s = track
-            .num_frames
-            .map(|frames| frames as f64 / f64::from(rate_in));
-        let decoder = audio_decoder(&params)?;
+        let rate_in = sample_rate.unwrap_or(rate_out);
+        let length_s = num_frames.map(|frames| frames as f64 / f64::from(rate_in));
 
         let resampler = match rate_in == rate_out {
             true => None,
