@@ -48,6 +48,11 @@ Kirigami.ApplicationWindow {
     KlangApp {
         id: klang
         onRaiseAsked: {
+            // Closed and about to end: a klang started just now has to open instead.
+            if (!root.visible) {
+                return
+            }
+            klang.raised()
             root.show()
             root.raise()
             root.requestActivate()

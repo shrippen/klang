@@ -120,3 +120,15 @@ fn a_service_that_gave_up_is_started_again() {
     assert!(served.is_some(), "started only once");
     assert!(matches!(reached, Ok(Reached::Link(_))), "not served");
 }
+
+#[test]
+fn a_service_that_does_not_end_is_named() {
+    let folder = Folder::new("busy");
+    let script = folder.0.join("klangd");
+    std::fs::write(&script, "#!/bin/sh\nexit 75\n").unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let Err(why) = folder.reach() else {
+        panic!("reached something");
+    };
+    assert!(why.to_string().contains("still ending"), "{why}");
+}

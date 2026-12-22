@@ -112,6 +112,11 @@ impl Link {
         self.write(&ToService::Do(command));
     }
 
+    /// The answer to `Update::Raise`: this window is open and has come to the front.
+    pub(crate) fn raised(&mut self) {
+        self.write(&ToService::Raised);
+    }
+
     /// Waits for the reply; None if none can come.
     pub(crate) fn ask(&mut self, query: Query) -> Option<Reply> {
         self.ask_within(query, ASK_WAIT)

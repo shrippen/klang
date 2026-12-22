@@ -54,14 +54,15 @@ struct Attached {
 impl Service {
     /// Serves the window at the other end of `stream`, after those attached before it.
     pub fn attach(&self, stream: UnixStream) -> io::Result<()> {
-        self.seat(stream, || {}).map(drop)
+        self.seat(stream, |_| {}).map(drop)
     }
 
-    /// As `attach`; `left` is called once the window's stream has ended.
+    /// As `attach`; `tell` hears at once what concerns the window's place, also while the
+    /// core is busy.
     pub(crate) fn seat(
         &self,
         stream: UnixStream,
-        left: impl FnOnce() + Send + 'static,
+        tell: impl Fn(Seated) + Send + 'static,
     ) -> io::Result<Seat> {
         // First: also an error below shuts the stream.
         let hangup = Hangup(stream);
@@ -69,7 +70,7 @@ impl Service {
         let outgoing = Writer::start(hangup.0.try_clone()?)?;
         let outbox = outgoing.0.clone();
         let window = Attached {
-            requests: read(hangup.0.try_clone()?, left)?,
+            requests: read(hangup.0.try_clone()?, tell)?,
             outgoing,
             _hangup: hangup,
         };
@@ -85,6 +86,14 @@ impl Service {
     pub fn close(self) -> JoinHandle<()> {
         self.thread
     }
+}
+
+/// What a window that has a seat does with it.
+pub(crate) enum Seated {
+    /// It is open and has come to the front, as asked.
+    Raised,
+    /// Its stream has ended.
+    Left,
 }
 
 /// What may be done to an attached window from outside the service's loop.
@@ -169,7 +178,8 @@ fn attend(core: &mut Core, ledger: &mut Ledger, window: &Attached) {
                 let reply = answer(core, query);
                 window.outgoing.push(ToWindow::Reply { id, reply });
             }
-            Err(RecvTimeoutError::Timeout) => {}
+            // Heard already, by whoever seated the window.
+            Ok(ToService::Raised) | Err(RecvTimeoutError::Timeout) => {}
             // All that was sent is carried out: the window is gone.
             Err(RecvTimeoutError::Disconnected) => break,
         }
@@ -181,22 +191,21 @@ fn attend(core: &mut Core, ledger: &mut Ledger, window: &Attached) {
 }
 
 /// The requests as they arrive; disconnected at the end of the stream or a broken line.
-/// Then `left` is called.
 fn read(
     stream: UnixStream,
-    left: impl FnOnce() + Send + 'static,
+    tell: impl Fn(Seated) + Send + 'static,
 ) -> io::Result<Receiver<ToService>> {
     let (requests, arrived) = channel();
     std::thread::Builder::new()
         .name("service-read".into())
         .spawn(move || {
-            forward(stream, requests);
-            left();
+            forward(stream, requests, &tell);
+            tell(Seated::Left);
         })?;
     Ok(arrived)
 }
 
-fn forward(stream: UnixStream, requests: Sender<ToService>) {
+fn forward(stream: UnixStream, requests: Sender<ToService>, tell: &impl Fn(Seated)) {
     let mut lines = Lines::new(stream);
     loop {
         let request = match lines.read() {
@@ -204,6 +213,9 @@ fn forward(stream: UnixStream, requests: Sender<ToService>) {
             Ok(None) => return,
             Err(why) => return log::warn!("the window's stream: {why}"),
         };
+        if request == ToService::Raised {
+            tell(Seated::Raised);
+        }
         if requests.send(request).is_err() {
             return;
         }

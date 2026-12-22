@@ -7,7 +7,8 @@
 //!   QML ◀──properties── KlangApp ◀══ poll(): levels, events, finished loads
 //! ```
 //!
-//! `══` is the wire of `klang-wire`, a socket pair; the service runs on its own thread.
+//! `══` is the wire of `klang-wire`, a Unix socket; the service is a process of its own,
+//! `klangd`.
 
 #[cxx_qt::bridge]
 pub mod qobject {
@@ -101,6 +102,11 @@ pub mod qobject {
         /// As `start`, but always anew: what plays stops.
         #[qinvokable]
         fn reconnect(self: Pin<&mut KlangApp>);
+
+        /// The answer to `raiseAsked` of a window that is open: until it comes, a second
+        /// klang waits to learn whether it may end.
+        #[qinvokable]
+        fn raised(self: Pin<&mut KlangApp>);
 
         /// Connects the haptics to the Intiface address in the settings (empty: off).
         #[qinvokable]
@@ -620,6 +626,10 @@ impl qobject::KlangApp {
     fn start(mut self: Pin<&mut Self>) {
         self.as_mut().set_trouble(QString::default());
         self.tell(Command::Start);
+    }
+
+    fn raised(self: Pin<&mut Self>) {
+        self.link().raised();
     }
 
     fn reconnect(mut self: Pin<&mut Self>) {

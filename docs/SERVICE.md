@@ -27,8 +27,10 @@ commands, receives updates, and keeps no player state of its own.
   emitted from inside a call.
 - The service never waits for the window. Of levels and status only the newest is kept;
   replies, `loaded` and covers are never dropped. Beats travel as a running total.
-- A window that is served is welcomed first; while one is, another is told it is taken and
-  ends, and the open one is raised.
+- A window that is served is welcomed first. While one is, another waits: the open one is
+  asked to come to the front, and once it says it has, the other is told it is taken and ends.
+  A window that is closing says nothing; its end ends the other's stream too, which then
+  tries again and gets a klangd of its own. One that hangs counts as open after 5 s.
 - State is replayed to a window that attaches, before anything else: of each kind of state the
   last message (`ledger.rs`: the player's properties, the ids put aside, ready, the haptic
   answer), and the last trouble if no window was there for it. What a load brought is not.

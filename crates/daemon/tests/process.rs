@@ -124,6 +124,17 @@ impl Window {
         assert_eq!(self.read(), Some(ToWindow::Welcome));
     }
 
+    /// Reads on until asked to come to the front.
+    fn asked_to_raise(&mut self) {
+        while self.read().expect("the stream ended") != ToWindow::Update(Update::Raise) {}
+    }
+
+    /// As the open window does it: asked to come to the front, it says that it has.
+    fn raised(&mut self) {
+        self.asked_to_raise();
+        send(&mut self.to, &ToService::Raised).unwrap();
+    }
+
     /// Fails unless klangd still answers this window.
     fn served(&mut self) {
         let query = Query::Settings;
@@ -205,10 +216,39 @@ fn a_second_window_is_taken_and_raises_the_first() {
     first.served();
 
     let mut second = folder.window();
+    first.raised();
     assert_eq!(second.read(), Some(ToWindow::Taken));
     assert_eq!(second.read(), None);
-    while first.read().expect("the stream ended") != ToWindow::Update(Update::Raise) {}
     first.served();
+}
+
+/// Closed and started again at once: the first window is off the screen, its stream still
+/// open. Told "taken", the second would end too, and no klang is left.
+#[test]
+fn a_window_that_comes_while_the_first_closes_is_not_turned_away() {
+    let folder = Folder::new("again");
+    let mut klangd = folder.klangd();
+    let mut first = folder.window();
+    first.welcomed();
+    let mut second = folder.window();
+    // Closing, it does not come to the front, and says nothing.
+    first.asked_to_raise();
+    drop(first);
+
+    assert_eq!(second.read(), None, "turned away");
+    assert_eq!(klangd.end().code(), Some(0));
+    let _next = folder.klangd();
+    folder.window().welcomed();
+}
+
+/// A first window that hangs: the second must not wait for ever.
+#[test]
+fn a_window_that_does_not_answer_counts_as_open() {
+    let folder = Folder::new("hangs");
+    let _klangd = folder.klangd();
+    let mut first = folder.window();
+    first.welcomed();
+    assert_eq!(folder.window().read(), Some(ToWindow::Taken));
 }
 
 #[test]
@@ -218,6 +258,7 @@ fn of_two_started_at_once_one_serves_both_windows() {
     let mut first = folder.window();
     first.welcomed();
     let mut second = folder.window();
+    first.raised();
     assert_eq!(second.read(), Some(ToWindow::Taken));
 
     let start = Instant::now();

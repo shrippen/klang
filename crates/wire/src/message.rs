@@ -36,14 +36,19 @@ impl PartialEq for Json {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ToService {
     Do(Command),
-    Ask { id: u32, query: Query },
+    Ask {
+        id: u32,
+        query: Query,
+    },
+    /// The answer to `Update::Raise`: this window is open and has come to the front.
+    Raised,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ToWindow {
     /// The first message to a window that is served, before how things are.
     Welcome,
-    /// Another window is open and was raised: this one ends.
+    /// Another window is open and has come to the front: this one ends.
     Taken,
     Reply {
         id: u32,

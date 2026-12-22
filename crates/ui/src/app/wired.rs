@@ -13,10 +13,10 @@ use std::io;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
-use klang_wire::{FrameError, Lines, Query, Reply, ToWindow, World};
+use klang_wire::{BUSY_EXIT, FrameError, Lines, Query, Reply, ToWindow, World};
 
 use crate::link::{Link, Served};
 
@@ -126,15 +126,21 @@ fn reach(socket: &Path, service: &Path, world: World) -> io::Result<Reached> {
             None => {}
             // It left the place to another. Should that one end now, start one again.
             Some(status) if status.success() => started = None,
-            Some(status) => {
-                return Err(io::Error::other(format!("{SERVICE} ended with {status}")));
-            }
+            Some(status) => return Err(io::Error::other(ended(status))),
         }
         if Instant::now() >= until {
             return Err(io::Error::other(format!("{SERVICE} did not answer")));
         }
         std::thread::sleep(RETRY);
     }
+}
+
+/// Why there is no service, for the person: klangd's own words are in the log only.
+fn ended(status: ExitStatus) -> String {
+    if status.code() == Some(BUSY_EXIT.into()) {
+        return "the one before is still ending; is the key store waiting for you?".into();
+    }
+    format!("{SERVICE} ended with {status}; the log says why")
 }
 
 fn nobody_there(why: &io::Error) -> bool {

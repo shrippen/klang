@@ -3,9 +3,10 @@
 //! ```text
 //!   lock ─▶ bind ─▶ accept ──┐
 //!                 signals ───┼─▶ host ─▶ remove the socket ─▶ the window's end ─▶ the core's
-//!        the window's end ───┘
+//!   the window's answers ────┘
 //! ```
 
+use std::collections::VecDeque;
 use std::fs::{File, Permissions, TryLockError};
 use std::io;
 use std::os::unix::fs::{FileTypeExt, OpenOptionsExt, PermissionsExt};
@@ -18,7 +19,7 @@ use klang_wire::{ToWindow, World, send};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 
-use crate::service::{Seat, Service};
+use crate::service::{Seat, Seated, Service};
 
 /// Socket and lock: the user only.
 const OWNER_MODE: u32 = 0o600;
@@ -27,11 +28,13 @@ const LOCK_WAIT: Duration = Duration::from_secs(15);
 const LOCK_RETRY: Duration = Duration::from_millis(50);
 /// Without a window by then, nobody is coming.
 const FIRST_WINDOW_WAIT: Duration = Duration::from_secs(30);
+/// For the open window to say that it has come to the front.
+const RAISE_WAIT: Duration = Duration::from_secs(5);
 
 enum Event {
     Arrived(UnixStream),
-    /// The served window's stream has ended.
-    Left,
+    /// The window that is served.
+    Seated(Seated),
     Signal,
 }
 
@@ -90,7 +93,7 @@ fn lock(socket: &Path) -> io::Result<Option<File>> {
             }
             Err(TryLockError::WouldBlock) => {
                 let why = format!("another klangd does not end on {}", socket.display());
-                return Err(io::Error::new(io::ErrorKind::AddrInUse, why));
+                return Err(io::Error::new(io::ErrorKind::ResourceBusy, why));
             }
         }
     }
@@ -145,23 +148,39 @@ fn accept(listener: UnixListener, events: Sender<Event>) -> io::Result<()> {
 /// that is still seated, if any.
 fn host(service: &Service, heard: &Receiver<Event>, events: &Sender<Event>) -> Option<Seat> {
     let mut window: Option<Seat> = None;
+    // Windows that came while one is seated, and until when that one may answer. It may be
+    // closing: then it says nothing, their streams end with this loop, and they try again.
+    let mut waiting: VecDeque<(UnixStream, Instant)> = VecDeque::new();
     let first_by = Instant::now() + FIRST_WINDOW_WAIT;
     loop {
-        let wait = match window {
-            Some(_) => Duration::MAX,
-            None => first_by.saturating_duration_since(Instant::now()),
+        let until = match (&window, waiting.front()) {
+            (None, _) => Some(first_by),
+            (Some(_), next) => next.map(|(_, until)| *until),
         };
+        let wait = until.map_or(Duration::MAX, |until| {
+            until.saturating_duration_since(Instant::now())
+        });
         match heard.recv_timeout(wait) {
             Ok(Event::Arrived(stream)) => match &window {
-                Some(served) => turn_away(stream, served),
+                Some(served) => {
+                    waiting.push_back((stream, Instant::now() + RAISE_WAIT));
+                    served.raise();
+                }
                 None => window = seat(service, stream, events.clone()),
             },
-            Ok(Event::Left) => return None,
-            Ok(Event::Signal) => return window,
-            Err(RecvTimeoutError::Timeout) => {
-                log::info!("no window came");
-                return window;
+            Ok(Event::Seated(Seated::Raised)) => {
+                waiting.drain(..).for_each(|(stream, _)| turn_away(stream));
             }
+            Ok(Event::Seated(Seated::Left)) => return None,
+            Ok(Event::Signal) => return window,
+            Err(RecvTimeoutError::Timeout) => match waiting.pop_front() {
+                // The open window hangs, but it is there.
+                Some((stream, _)) => turn_away(stream),
+                None => {
+                    log::info!("no window came");
+                    return window;
+                }
+            },
             // Not while `events` is held.
             Err(RecvTimeoutError::Disconnected) => return window,
         }
@@ -169,20 +188,19 @@ fn host(service: &Service, heard: &Receiver<Event>, events: &Sender<Event>) -> O
 }
 
 fn seat(service: &Service, stream: UnixStream, events: Sender<Event>) -> Option<Seat> {
-    let left = move || {
+    let tell = move |what| {
         // Fails only if the service is ending anyway.
-        let _ = events.send(Event::Left);
+        let _ = events.send(Event::Seated(what));
     };
     service
-        .seat(stream, left)
+        .seat(stream, tell)
         .inspect_err(|why| log::warn!("a window's stream: {why}"))
         .ok()
 }
 
-/// One window at a time: the new one is told so, the open one comes to the front.
-fn turn_away(mut stream: UnixStream, served: &Seat) {
+/// Another window is open: this one is told so.
+fn turn_away(mut stream: UnixStream) {
     if let Err(why) = send(&mut stream, &ToWindow::Taken) {
         log::warn!("the second window's stream: {why}");
     }
-    served.raise();
 }

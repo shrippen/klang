@@ -15,6 +15,8 @@ const RUNTIME_VAR: &str = "XDG_RUNTIME_DIR";
 const FOLDER: &str = "klang";
 const SOCKET: &str = "klang.sock";
 const DEMO_SOCKET: &str = "demo.sock";
+/// The exit code of a klangd that waited in vain for the one before to end.
+pub const BUSY_EXIT: u8 = 75;
 /// The user only.
 const FOLDER_MODE: u32 = 0o700;
 /// What a mode grants group and others.

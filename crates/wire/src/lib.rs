@@ -18,7 +18,7 @@ pub use message::{
     ToService, ToWindow, Transport, Update, Write,
 };
 pub use outbox::Outbox;
-pub use place::{World, socket};
+pub use place::{BUSY_EXIT, World, socket};
 pub use word::{After, Kind, Mark, Outcome, Repeat, SleepKind, Spot, What, Window};
 
 /// The setting path of the Navidrome password.

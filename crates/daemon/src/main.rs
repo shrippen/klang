@@ -1,9 +1,10 @@
 //! `klangd`, klang's service as a program of its own. The window starts it from the folder of
 //! its own program; `--demo` (builds with the feature `demo` only) plays the made-up library.
 
+use std::io::ErrorKind;
 use std::process::ExitCode;
 
-use klang_wire::World;
+use klang_wire::{BUSY_EXIT, World};
 
 const DEMO_SWITCH: &str = "--demo";
 
@@ -25,7 +26,10 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
             log::error!("{why}");
-            ExitCode::FAILURE
+            match why.kind() {
+                ErrorKind::ResourceBusy => ExitCode::from(BUSY_EXIT),
+                _ => ExitCode::FAILURE,
+            }
         }
     }
 }

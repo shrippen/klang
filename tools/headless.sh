@@ -32,6 +32,8 @@ export XDG_DATA_HOME="${XDG_DATA_HOME:-$runs/data}"
 mkdir -p "$runs"
 own=$(mktemp -d "$runs/run.XXXXXX")
 trap 'rm -rf "$own"' EXIT
+# bash runs the line above only at an exit of its own, not when `timeout` ends it.
+trap 'exit 143' TERM
 export KLANG_SOCKET="$own/klang.sock"
 
 # Not `exec`: the folder goes afterwards; the exit code stays the command's.
