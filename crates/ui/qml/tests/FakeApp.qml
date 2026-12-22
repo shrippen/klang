@@ -96,6 +96,8 @@ QtObject {
     function loadWave(id) { return begin("wave", [id]) }
     function loadPlaylists() { return begin("playlists", []) }
     function loadPlaylist(id) { return begin("playlist", [id]) }
+    function addToPlaylist(id, ids) { begin("toPlaylist", [id, ids]); record("addToPlaylist", [id, ids]); return lastId }
+    function newPlaylist(name, ids) { begin("toPlaylist", [name, ids]); record("newPlaylist", [name, ids]); return lastId }
     function loadPicks() { return begin("picks", []) }
 
     function star(what, id) { record("star", [what, id]) }

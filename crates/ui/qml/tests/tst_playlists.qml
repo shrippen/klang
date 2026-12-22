@@ -95,7 +95,8 @@ Item {
             t.view.played.connect(function () { played++ })
             var list = findChild(t.view, "songs")
             tryVerify(function () { return list.itemAtIndex(1) !== null })
-            mouseClick(list.itemAtIndex(1))
+            // Left of the buttons at the row's end.
+            mouseClick(list.itemAtIndex(1), 10, 10)
             compare(last(t.app), 'playFrom ["a","b","c"] 1 next')
             compare(played, 1)
         }

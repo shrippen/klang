@@ -57,6 +57,14 @@ impl Source for Demo {
         Demo::playlist(self, id).ok_or(Error::NotFound)
     }
 
+    fn create_playlist(&self, name: &str, song_ids: &[String]) -> Result<Playlist, Error> {
+        Demo::create_playlist(self, name, song_ids).ok_or(Error::NotFound)
+    }
+
+    fn add_to_playlist(&self, id: &str, song_ids: &[String]) -> Result<(), Error> {
+        Demo::add_to_playlist(self, id, song_ids).ok_or(Error::NotFound)
+    }
+
     fn scrobble(&self, _id: &str, _kind: Scrobble) -> Result<(), Error> {
         Ok(())
     }

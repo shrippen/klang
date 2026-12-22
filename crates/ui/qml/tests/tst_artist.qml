@@ -71,7 +71,8 @@ Item {
             var view = opened(app)
             var played = 0
             view.played.connect(function () { played++ })
-            mouseClick(rows(view, "topSong")[1])
+            // Left of the buttons at the row's end.
+            mouseClick(rows(view, "topSong")[1], 10, 10)
             compare(last(app), 'playFrom ["a","b","c"] 1 next')
             compare(played, 1)
         }

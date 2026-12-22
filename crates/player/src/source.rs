@@ -55,6 +55,12 @@ pub(crate) trait Source: Send + Sync {
 
     fn playlist(&self, id: &str) -> Result<(Playlist, Vec<Song>), Error>;
 
+    /// Makes a playlist of `song_ids` and gives it back.
+    fn create_playlist(&self, name: &str, song_ids: &[String]) -> Result<Playlist, Error>;
+
+    /// Appends `song_ids` to a playlist.
+    fn add_to_playlist(&self, id: &str, song_ids: &[String]) -> Result<(), Error>;
+
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error>;
 
     fn mark(&self, what: Markable, id: &str, mark: Mark) -> Result<(), Error>;
@@ -153,6 +159,14 @@ impl Source for Servers {
         self.navidrome.playlist(id).map_err(nd)
     }
 
+    fn create_playlist(&self, name: &str, song_ids: &[String]) -> Result<Playlist, Error> {
+        self.navidrome.create_playlist(name, song_ids).map_err(nd)
+    }
+
+    fn add_to_playlist(&self, id: &str, song_ids: &[String]) -> Result<(), Error> {
+        self.navidrome.add_to_playlist(id, song_ids).map_err(nd)
+    }
+
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
         self.navidrome.scrobble(id, kind).map_err(nd)
     }
@@ -248,6 +262,14 @@ impl Source for Unset {
     }
 
     fn playlist(&self, _: &str) -> Result<(Playlist, Vec<Song>), Error> {
+        Err(self.0.clone())
+    }
+
+    fn create_playlist(&self, _: &str, _: &[String]) -> Result<Playlist, Error> {
+        Err(self.0.clone())
+    }
+
+    fn add_to_playlist(&self, _: &str, _: &[String]) -> Result<(), Error> {
         Err(self.0.clone())
     }
 

@@ -151,10 +151,16 @@ TabPages {
                             art: hit.modelData.cover || null
                             cut: KanteStyle.chamferSmall
                         }
-                        trailing: AddButton {
+                        trailing: Row {
                             visible: hit.modelData.kind === "song"
-                            app: tab.app
-                            songs: [hit.modelData.data]
+                            AddButton {
+                                app: tab.app
+                                songs: [hit.modelData.data]
+                            }
+                            PlaylistButton {
+                                app: tab.app
+                                songs: [hit.modelData.data]
+                            }
                         }
                     }
                 }

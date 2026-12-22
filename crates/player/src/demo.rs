@@ -72,6 +72,10 @@ pub(crate) struct Demo {
     history: Vec<YearShare>,
     /// Hearts and stars given in this run, in order.
     marks: Mutex<HashMap<(Markable, String), Vec<Mark>>>,
+    /// Playlists made in this run: id and name.
+    made: Mutex<Vec<(String, String)>>,
+    /// Song ids put into playlists in this run, by playlist id, in order.
+    added: Mutex<HashMap<String, Vec<String>>>,
 }
 
 impl Demo {
@@ -91,6 +95,8 @@ impl Demo {
             tracks,
             history,
             marks: Mutex::default(),
+            made: Mutex::default(),
+            added: Mutex::default(),
         })
     }
 
@@ -212,33 +218,86 @@ impl Demo {
     /// Three playlists made of the world's songs: calm, bright and (smart, read-only) the
     /// most played.
     pub(crate) fn playlists(&self) -> Vec<Playlist> {
-        PLAYLISTS
-            .iter()
-            .filter_map(|made| self.playlist(made.id))
+        let mut ids: Vec<String> = PLAYLISTS.iter().map(|made| made.id.to_string()).collect();
+        // The lock is let go before `playlist` takes it again.
+        let made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+        ids.extend(made.iter().map(|(id, _)| id.clone()));
+        drop(made);
+
+        ids.iter()
+            .filter_map(|id| self.playlist(id))
             .map(|(playlist, _)| playlist)
             .collect()
     }
 
     pub(crate) fn playlist(&self, id: &str) -> Option<(Playlist, Vec<Song>)> {
-        let made = PLAYLISTS.iter().find(|made| made.id == id)?;
-        let mut tracks: Vec<&Track> = self.tracks.iter().filter(|t| (made.takes)(t)).collect();
-        tracks.sort_by(|a, b| (made.order)(a, b).then_with(|| a.song.id.cmp(&b.song.id)));
-        let songs: Vec<Song> = tracks
-            .into_iter()
-            .take(PLAYLIST_LEN)
-            .map(|track| self.song_now(&track.song))
-            .collect();
+        let (name, comment, readonly, mut songs) = match PLAYLISTS.iter().find(|m| m.id == id) {
+            Some(made) => (
+                made.name.to_string(),
+                made.comment,
+                made.readonly,
+                self.made_songs(made),
+            ),
+            None => {
+                let made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+                let (_, name) = made.iter().find(|(made_id, _)| made_id == id)?;
+                (name.clone(), "", false, Vec::new())
+            }
+        };
+        let added = self.added.lock().unwrap_or_else(PoisonError::into_inner);
+        let more = added.get(id).into_iter().flatten();
+        songs.extend(more.filter_map(|song_id| self.song(song_id)));
         let playlist = Playlist {
-            id: made.id.to_string(),
-            name: made.name.to_string(),
-            comment: made.comment.to_string(),
+            id: id.to_string(),
+            name,
+            comment: comment.to_string(),
             owner: DEMO_OWNER.to_string(),
             song_count: songs.len() as u32,
             duration_s: songs.iter().map(|song| song.duration_s).sum(),
             cover: songs.first().and_then(|song| song.cover.clone()),
-            readonly: made.readonly,
+            readonly,
         };
         Some((playlist, songs))
+    }
+
+    /// The songs a rule-made playlist takes.
+    fn made_songs(&self, made: &MadePlaylist) -> Vec<Song> {
+        let mut tracks: Vec<&Track> = self.tracks.iter().filter(|t| (made.takes)(t)).collect();
+        tracks.sort_by(|a, b| (made.order)(a, b).then_with(|| a.song.id.cmp(&b.song.id)));
+
+        tracks
+            .into_iter()
+            .take(PLAYLIST_LEN)
+            .map(|track| self.song_now(&track.song))
+            .collect()
+    }
+
+    /// Makes a playlist of `song_ids`; its id is new.
+    pub(crate) fn create_playlist(&self, name: &str, song_ids: &[String]) -> Option<Playlist> {
+        let id = {
+            let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+            let id = format!("made-{}", made.len() + 1);
+            made.push((id.clone(), name.to_string()));
+            id
+        };
+        self.add_to_playlist(&id, song_ids)?;
+
+        self.playlist(&id).map(|(playlist, _)| playlist)
+    }
+
+    /// Appends `song_ids` to a playlist; `None` if it is unknown or read-only.
+    pub(crate) fn add_to_playlist(&self, id: &str, song_ids: &[String]) -> Option<()> {
+        let (playlist, _) = self.playlist(id)?;
+        if playlist.readonly {
+            return None;
+        }
+        let mut added = self.added.lock().unwrap_or_else(PoisonError::into_inner);
+        added
+            .entry(id.to_string())
+            .or_default()
+            .extend(song_ids.iter().cloned());
+
+        Some(())
     }
 
     /// A fixed shuffle: the same songs in the same order on every run.
