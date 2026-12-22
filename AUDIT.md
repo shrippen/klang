@@ -3,14 +3,12 @@
 Zwei Prüfer haben das Repo geteilt gelesen: einer `crates/ui`, einer alles Übrige.
 
 ## Urteil
-Oberfläche: Die Oberfläche ist wartbar, und die Funde des letzten Audits sind auf dieser Seite bis auf einen kleinen Rest behoben. Seitdem ist viel dazugekommen: der Alltagsplayer mit Suche, Alben und Playlisten sowie die Leitung zum künftigen Hintergrunddienst. Die neue Schwäche liegt genau dort. Jede neue Art, etwas aus der Bibliothek zu laden, muss an rund zwei Dutzend Stellen eingetragen werden. Deshalb steht die zentrale Datei trotz Aufteilung wieder kurz vor der Größengrenze. In den Modi sind einige kleine Bausteine mehrfach kopiert.
-
-Alles Übrige: Dieser Teil ist gut in Schuss. Die Bausteine kennen nur, was sie kennen dürfen, keine Datei und keine Funktion ist über der Grenze, und Klangverarbeitung, Mixplaner und Haptik geben keinen Anlass für einen Fund. Teurer wird vor allem der Player: Eine neue Fähigkeit der Bibliothek muss an vielen Stellen nachgetragen werden, und seine wichtigste Datei hat noch 9 Zeilen Platz. Die übrigen Funde sind kleine Doppelungen.
+klang ist wartbar: Die Bausteine kennen nur, was sie kennen dürfen, nichts liegt über einer Grenze, und alle vier Funde des letzten Audits sind behoben. Neu ist, dass eine weitere Fähigkeit der Bibliothek an vielen Stellen eingetragen werden muss, im Player wie in der Oberfläche. Deshalb stehen beide Kerndateien wieder kurz vor der Größengrenze. Die übrigen Funde sind kleine Doppelungen.
 
 ## Kennzahlen
 | | letztes Audit | jetzt |
 |---|---|---|
-| Quelldateien | 178 | 309 |
+| Quelldateien | 178 | 311 |
 | Einträge in der Bestandsliste | 0 | 0 |
 | größte Datei (Zeilen) | 763 (`crates/ui/qml/modes/Echolot.qml`) | 800 (`crates/ui/src/core/tests.rs`); ohne Tests 791 (`crates/ui/src/core.rs`, `crates/player/src/core.rs`) |
 | längste Funktion (Zeilen) | 55 (`biquad::design`) | 76 (`Core::take`, `crates/ui/src/core.rs:448`) |
@@ -21,15 +19,15 @@ Vier Zeichenblöcke in Modi sind länger, bis 147 Zeilen (Fund 10).
 
 ### 1. Die Regel für sichere Dateinamen gilt nur in zwei von vier Ablagen
 Eine Funktion macht aus der Kennung eines Lieds einen sicheren Dateinamen, weil man Kennungen vom Server nicht trauen soll. Cover und Wellenformen benutzen sie, Audiodateien und Beat-Analysen setzen die Kennung roh ein. Wer eine Ablage hinzufügt oder einen Server mit anderen Kennungen anbindet, findet zwei Vorbilder, und eines davon ist falsch.
-Vorschlag: Alle vier Ablagen bilden den Dateinamen über diese eine Funktion.
+Vorschlag: Alle vier Ablagen bilden den Dateinamen über diese eine Funktion, die Kennung wie die Endung.
 Aufwand: klein. Risiko: gering. Die Namen von Audiodateien und Covern haben Tests, die der Beat-Analysen nicht. Vor der Änderung prüfen, dass vorhandene Dateien ihren Namen behalten.
 Nachgeprüft vom Overseer: Auch die Dateiendung kommt roh vom Server. Ein bösartiger oder gekaperter Server könnte damit eine Datei außerhalb des Ordners anlegen (`crates/player/src/cache.rs:58`, `cache.rs:99`).
 Beleg: Regel `crates/player/src/names.rs:3-16`; benutzt in `crates/player/src/library.rs:484` und `crates/player/src/waveform.rs:13`; umgangen in `library.rs:472-480` und `crates/player/src/mixer.rs:182-184`
 
 ### 2. Fünf Auswahlwörter werden zweimal gedeutet
-Einschlafzeit, Wiederholen, Platz in der Warteschlange, Herz-Ziel und Radio-Ziel kommen als Wort aus der Oberfläche. Seit der neuen Leitung wird das Wort zuerst in eine feste Auswahl übersetzt, dann vom Dienst wieder in ein Wort und vom Kern ein zweites Mal gedeutet. Beide Deutungen haben ein stilles „alles andere heißt …“.
+Einschlafzeit, Wiederholen, Platz in der Warteschlange, Herz-Ziel und Radio-Ziel kommen als Wort aus der Oberfläche. Seit der neuen Leitung wird das Wort zuerst in eine feste Auswahl übersetzt, dann vom Dienst wieder in ein Wort und vom Kern ein zweites Mal gedeutet. Beide Deutungen haben ein stilles „alles andere heißt …“; nur beim Radio-Ziel meldet die zweite einen Fehler.
 
-**Was es teurer macht:** Wer eine neue Wahl hinzufügt, zum Beispiel eine weitere Art der Einschlafzeit, muss sie an beiden Stellen eintragen. Vergisst er die zweite, tut der Knopf ohne Meldung etwas anderes.
+**Was es teurer macht:** Wer eine neue Wahl hinzufügt, zum Beispiel eine weitere Art der Einschlafzeit, muss sie an beiden Stellen eintragen. Vergisst er die zweite, tut der Knopf ohne Meldung etwas anderes (beim Radio: er meldet „no such radio“).
 
 **Vorschlag:** Der Kern nimmt die feste Auswahl direkt an, wie er es bei „was kommt nach der Liste“ schon tut; die zweite Deutung und die Rückübersetzung für diese fünf entfallen.
 
@@ -53,7 +51,7 @@ Beispiel „lange nicht gehörte Alben“. Der Kern der Oberfläche hat eigene L
 - ob die Antwort überhaupt als Seite angezeigt wird,
 - ob Herzen und Sterne aus der Antwort übernommen werden.
 
-Bei der dritten fehlen heute Playlisten, Radio und Hörgeschichte, obwohl der Kommentar dort „jedes Lied, das ein Laden vom Server brachte“ verspricht und nur den Katalog ausnimmt. Ob das Absicht ist, steht nirgends.
+Bei der dritten fehlen heute Playlisten, Radio und Hörgeschichte, obwohl der Kommentar dort „jedes Lied, das ein Laden vom Server brachte“ verspricht und nur den Katalog ausnimmt. Ob das Absicht ist, steht nirgends. Sichtbar ist die Lücke heute nur bei Playlisten: Die Modi der Hörgeschichte zeigen keine Herzen, und das laufende Lied eines Radios fragt der Kern neu ab.
 
 **Was es teurer macht:** jede neue Seite und jede neue Liste. `core.rs` wurde im letzten Audit-Fix von 722 auf 603 Zeilen verkleinert und hat jetzt wieder 791 (Grenze 800). Der Wegweiser in `ARCHITECTURE.md` nennt für neue Daten nur drei der Dateien.
 
@@ -148,25 +146,28 @@ Aufwand: mittel, wegen der vielen Stellen, aber in Schritten möglich. Risiko: s
 Beleg: `crates/player/src/library.rs:548`, `575`, `618`, `648`; `chooser.rs:150`, `177`, `210`; `settings.rs:410`, `666`, `681`; `history.rs:268`, `291`; `later.rs:143`, `160`; `cache.rs:213`; `keep.rs:149`; `waveform.rs:38`; `lib.rs:537`; `library/stream_tests.rs:217`; `demo/tests.rs:26`; `demo/cover.rs:181` (alle unter `crates/player/src/`); `crates/player/tests/scenes.rs:42`, `385`; `crates/engine/src/testwav.rs:10`
 
 ### Fehler, beim Audit aufgefallen
-Herzen und Sterne in einer neu geladenen Playlist, im Radio und in der Hörgeschichte: Nimmt die Person ein in klang gegebenes Herz in einer anderen App zurück, zeigt klang es dort weiter an. Am Code gelesen, nicht nachgestellt. Gehört zu Fund 4.
-Beleg: `crates/ui/src/core/marks.rs:273-303`, `crates/ui/qml/marks.js:6-9`.
+Herzen in einer neu geladenen Playlist: Nimmt die Person ein in klang gegebenes Herz in einer anderen App zurück, zeigt klang es dort weiter an. Am Code gelesen, nicht nachgestellt. Gehört zu Fund 4.
+Beleg: `crates/ui/src/core/marks.rs:273-303`, `crates/ui/qml/marks.js:6-9`, `crates/ui/qml/PlaylistView.qml:75`.
 
 ### Bestandsliste
-Kein Eintrag, nur die Ausnahme für die Kante-Kopie. Nah an der Grenze von 800 Zeilen:
+Kein Eintrag, nur die zwei Ausnahmen für die Skizzen und die Kante-Kopie. Nah an der Grenze von 800 Zeilen:
 - `crates/ui/src/core/tests.rs` (800): Die nächste Zeile bricht die Prüfung. Natürliche Naht: Einstellungen, Laden und Warteschlange in eigene Dateien, wie `tests/find.rs` und `tests/marks.rs`.
 - `crates/ui/src/core.rs` (791): wird mit Fund 4 kürzer.
 - `crates/ui/src/app.rs` (739): in Ordnung, fast nur die Liste der Befehle und Werte.
 - `Sternbild.qml` (735): wird mit Fund 10 kürzer.
 - `Echolot.qml` (734): in Ordnung, seit dem letzten Audit kürzer (763).
 - `crates/player/src/core.rs` (791): wird mit Fund 3 kürzer.
+- `crates/navidrome/src/tests.rs` (799), `crates/engine/src/behaviour.rs` (766), `crates/player/src/core/tests.rs` (762): Testdateien, beim nächsten Wachsen nach Thema teilen.
+
+## Entscheidung
+Der Eigentümer hat am 22.12.2026 alle zehn Funde und den Fehler zum Beheben gewählt. „Kleineres“ stand nicht zur Wahl.
 
 ## Seit dem letzten Audit
 - **1. Ein Satz und Hautmusik laden auf die alte Art:** behoben (PR #70). Beide benutzen `LoadState` und dessen Meldung „fertig“ (`Satz.qml:299-313`, `Haut.qml:149-154`). Hautmusik zeigt jetzt „lädt“, „fehlgeschlagen“ und „kein Album“ (`Haut.qml:105-117`).
-- **2. Modi der Hörgeschichte laden die Alben selbst:** behoben (PR #71). Die Hörgeschichte kommt mit Alben, Liedern („beste zuerst“) und Grund bei Fehlern (`crates/ui/src/views.rs:206-240`). Flur, Echolot und Bohrkern wählen nur noch aus (`Flur.qml:119-156`, `Echolot.qml:228-262`, `Bohrkern.qml:106-119`).
+- **2. Modi der Hörgeschichte laden die Alben selbst:** behoben (PR #71). Die Hörgeschichte kommt mit Alben, Liedern („beste zuerst“) und Grund bei Fehlern (`crates/ui/src/views.rs:206-240`). Der Player fragt jedes Album einmal ab und sortiert an einer Stelle (`crates/player/src/history.rs:138-172`). Flur, Echolot und Bohrkern wählen nur noch aus (`Flur.qml:119-156`, `Echolot.qml:228-262`, `Bohrkern.qml:106-119`).
 - **3. Ersatz der Oberfläche für Tests weicht ab:** behoben (PR #69). Ein Rust-Test vergleicht Namen, Zahl der Eingaben und Typen (`crates/ui/src/fakeapp_test.rs:164-186`); der alte Schalter ist weg. Der Ersatz darf weiterhin weniger können als das Original, das ist dort so festgelegt.
 - **4. Rust-Datei der Oberfläche mit sechs Aufgaben:** wie vorgeschlagen behoben (PR #72, dazu #97). Einstellungen, Szenen und Klangsuche haben eigene Dateien (`crates/ui/src/core/settings.rs`, `scene.rs`, `sounds.rs`). Die Datei ist aber wieder auf 791 Zeilen gewachsen; die Ursache ist Fund 4.
 - **Rest aus dem Audit davor (Nr. 7, Wetter rechnet Nähe selbst):** offen. Wetter wählt Lieder in Hörweite weiter mit eigener Formel, ohne Tempo (`Wetter.qml:109`, `Wetter.qml:172-193`). Klein, nicht als Fund gezählt.
 - **Hinweis zu den Nummern in `ARCHITECTURE.md`:** offen. Der Satz verweist weiter auf das Audit vom 30.11.2026, die Abweichungen darunter tragen keine Nummer (`ARCHITECTURE.md:102`).
-- **Fund 2, jeder Modus lädt die Alben des Hörverlaufs selbst:** Der Teil im Player ist behoben (PR #71). Die Sortierung steht einmal in `crates/player/src/history.rs:138-145`. Das Laden fragt jedes Album einmal ab und nennt den Grund, wenn eines fehlt (`history.rs:149-172`, angeboten über `crates/player/src/library.rs:333-335`); beides hat Tests. Ob alle Modi das benutzen, gehört zum Teil Oberfläche.
 - **Frühere Behebungen, die hier weiter halten:** Die Serververbindungen werden an einer Stelle zusammengesetzt (`crates/player/src/connect.rs:49-68`), das Kalenderrechnen steht einmal in `crates/player/src/date.rs`, und die Einstellungen haben einen Besitzer (`crates/player/src/settings.rs:254-289`).
 - **Abgelehnte Funde:** In `AUDIT.md` steht keiner. Die Kopien aus kopuz sind nicht gemeldet, weil der Eigentümer das in #63 entschieden hat.
