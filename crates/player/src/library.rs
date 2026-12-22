@@ -151,6 +151,17 @@ impl Library {
         self.source.playlist(id)
     }
 
+    /// Makes a playlist of `song_ids`. The library keeps no playlist cache, so the next
+    /// `playlists` call sees it.
+    pub fn create_playlist(&self, name: &str, song_ids: &[String]) -> Result<Playlist, Error> {
+        self.source.create_playlist(name, song_ids)
+    }
+
+    /// Appends `song_ids` to a playlist.
+    pub fn add_to_playlist(&self, id: &str, song_ids: &[String]) -> Result<(), Error> {
+        self.source.add_to_playlist(id, song_ids)
+    }
+
     /// Albums with their songs, e.g. for a shelf, a garden or a street. Blocking: one
     /// request per album.
     pub fn shelf(&self, order: AlbumOrder, count: usize) -> Result<Vec<(Album, Vec<Song>)>, Error> {

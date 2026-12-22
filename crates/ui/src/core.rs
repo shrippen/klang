@@ -22,6 +22,7 @@ use crate::views::{self, ArtistPage};
 mod covers;
 mod loads;
 mod marks;
+mod playlists;
 mod queue;
 mod radio;
 mod remote;
@@ -126,6 +127,8 @@ enum Loaded {
     Lately(Result<(Vec<Album>, Vec<Album>), String>),
     /// Of which song, and its words.
     Lyrics(Result<(String, Lyrics), String>),
+    /// Songs put into a playlist.
+    Added(Result<(), String>),
     /// The songs a radio starts from.
     Seeds(Result<Vec<Song>, String>),
 }
@@ -484,6 +487,7 @@ impl Core {
             | Loaded::Described(Err(_))
             | Loaded::Found(Err(_))
             | Loaded::Playlist(Err(_))
+            | Loaded::Added(_)
             | Loaded::Seeds(Err(_)) => return vec![Report::update(ticket, outcome)],
         };
         vec![update, Report::update(ticket, outcome)]

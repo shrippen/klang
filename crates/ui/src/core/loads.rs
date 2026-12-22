@@ -23,6 +23,7 @@ pub(crate) enum Kind {
     Artist,
     Playlists,
     Playlist,
+    ToPlaylist,
     Picks,
     Lately,
     Lyrics,
@@ -42,6 +43,7 @@ impl Kind {
             Kind::Artist => "artist",
             Kind::Playlists => "playlists",
             Kind::Playlist => "playlist",
+            Kind::ToPlaylist => "toPlaylist",
             Kind::Picks => "picks",
             Kind::Lately => "lately",
             Kind::Lyrics => "lyrics",
@@ -147,6 +149,7 @@ impl Loaded {
             Loaded::Lately(Ok((heard, added))) => filled(heard.len() + added.len()),
             Loaded::Lyrics(Ok((_, lyrics))) => filled(lyrics.lines.len()),
             Loaded::Seeds(Ok(songs)) => filled(songs.len()),
+            Loaded::Added(Ok(())) => Outcome::Ok,
             Loaded::Catalog(Err(why))
             | Loaded::Shelf(Err(why))
             | Loaded::History(Err(why))
@@ -158,6 +161,7 @@ impl Loaded {
             | Loaded::Playlist(Err(why))
             | Loaded::Picks(Err(why))
             | Loaded::Lately(Err(why))
+            | Loaded::Added(Err(why))
             | Loaded::Seeds(Err(why))
             | Loaded::Lyrics(Err(why)) => Outcome::Failed(why.clone()),
         }

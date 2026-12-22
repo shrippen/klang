@@ -146,6 +146,18 @@ pub mod qobject {
         #[cxx_name = "loadPlaylist"]
         fn load_playlist(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
+        /// Appends the songs of `ids` (a JSON array) to the playlist `id`. Ends in `loaded`,
+        /// kind `toPlaylist`; a failure is also `trouble`.
+        #[qinvokable]
+        #[cxx_name = "addToPlaylist"]
+        fn add_to_playlist(self: Pin<&mut KlangApp>, id: &QString, ids: &QString) -> i32;
+
+        /// Makes a playlist called `name` of the songs of `ids` (a JSON array); ends as
+        /// `addToPlaylist` does.
+        #[qinvokable]
+        #[cxx_name = "newPlaylist"]
+        fn new_playlist(self: Pin<&mut KlangApp>, name: &QString, ids: &QString) -> i32;
+
         /// Up to three albums to put on today, into `picks`.
         #[qinvokable]
         #[cxx_name = "loadPicks"]
@@ -162,7 +174,7 @@ pub mod qobject {
         fn load_lyrics(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, describe, find,
-        /// albums, artist, picks, lately, lyrics.
+        /// albums, artist, playlists, playlist, toPlaylist, picks, lately, lyrics, radio.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
@@ -618,6 +630,16 @@ impl qobject::KlangApp {
 
     fn load_playlist(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.core().load_playlist(&s(id))
+    }
+
+    fn add_to_playlist(self: Pin<&mut Self>, id: &QString, ids: &QString) -> i32 {
+        let ids: Vec<String> = serde_json::from_str(&s(ids)).unwrap_or_default();
+        self.core().add_to_playlist(&s(id), ids)
+    }
+
+    fn new_playlist(self: Pin<&mut Self>, name: &QString, ids: &QString) -> i32 {
+        let ids: Vec<String> = serde_json::from_str(&s(ids)).unwrap_or_default();
+        self.core().new_playlist(&s(name), ids)
     }
 
     fn load_picks(self: Pin<&mut Self>) -> i32 {

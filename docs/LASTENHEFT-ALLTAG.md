@@ -111,7 +111,7 @@ klang am 11.12.2026.
 - Mix aus mehreren Songs oder Künstlern
 - DJ, der Passendes einstreut
 - Suche mit einem Satz (vorhanden)
-- Song in Playlist legen
+- Song in Playlist legen (vorhanden)
 - Playlists verwalten
 - Eigene Farbthemen (teilweise vorhanden)
 - Meldung bei neuem Song
@@ -201,7 +201,7 @@ Abgeglichen am 11.12.2026 mit der OpenSubsonic-Beschreibung und dem Quelltext vo
 | Lautheit | Wert und Spitze für Song und Album | liest und zeigt es | Beiheft (Klangweg) |
 | Künstler | Biografie, Bild, ähnliche Künstler, beliebte Songs, Rollen | liest Biografie, Bild, ähnliche Künstler und beliebte Songs; Rollen fehlen | Künstlerseite |
 | Albumtext | Beschreibung | fehlt | Albumseite |
-| Playlists | auch intelligente, Besitzer, Beschreibung, schreibgeschützt | liest sie mit Besitzer, Beschreibung und Schreibschutz; Verwalten fehlt | Playlists |
+| Playlists | auch intelligente, Besitzer, Beschreibung, schreibgeschützt | liest sie mit Besitzer, Beschreibung und Schreibschutz; Songs hinzufügen und neue Playlist anlegen gehen, Umbenennen, Löschen und Umordnen fehlen | Playlists |
 | Warteschlange | gespeichert mit Stelle | fehlt | Abgleich mit dem Server |
 | Lesezeichen | Stelle in einem Song | fehlt | Weiterhören |
 | Internetradio | Name, Adresse, Webseite, Cover | fehlt | unter den Sendern (6), als eigene Gruppe |

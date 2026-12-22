@@ -114,6 +114,14 @@ impl Source for Held {
         Source::playlist(&self.demo, id)
     }
 
+    fn create_playlist(&self, name: &str, song_ids: &[String]) -> Result<Playlist, Error> {
+        Source::create_playlist(&self.demo, name, song_ids)
+    }
+
+    fn add_to_playlist(&self, id: &str, song_ids: &[String]) -> Result<(), Error> {
+        Source::add_to_playlist(&self.demo, id, song_ids)
+    }
+
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
         Source::scrobble(&self.demo, id, kind)
     }
