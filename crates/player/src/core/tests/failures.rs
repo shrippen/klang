@@ -29,7 +29,8 @@ fn a_song_that_came_by_a_mix_fades_out_under_a_fade_start() {
 #[test]
 fn a_song_that_came_by_a_mix_is_logged_when_cut() {
     let mut run = Run::new();
-    mixed_into_b(&mut run);
+    let id = mixed_into_b(&mut run);
+    run.step(Input::Position { id, seconds: 1.0 });
     run.step(Input::Start {
         song: song("x"),
         how: Start::Cut,
@@ -190,4 +191,15 @@ fn a_next_song_failing_before_it_began_does_not_leave_silence() {
         effects.iter().any(|e| matches!(e, Effect::Ask { .. })),
         "nothing asked: {effects:?}"
     );
+}
+
+/// Cut off before a second of it was heard, as when klang closes the moment it comes in: it
+/// was not listened to, and its album must not enter the history with 0 hours.
+#[test]
+fn a_song_cut_before_it_was_heard_is_not_logged() {
+    let mut run = Run::new();
+    run.playing("a");
+    let effects = run.step(Input::Stop);
+    let logged = |effect: &Effect| matches!(effect, Effect::Listen(..));
+    assert!(!effects.iter().any(logged), "logged without being heard");
 }

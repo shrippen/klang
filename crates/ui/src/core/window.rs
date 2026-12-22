@@ -1,0 +1,60 @@
+//! What a window's asking, coming and going mean for the core.
+
+use klang_player::Player;
+
+use super::herald::Window;
+use super::{Core, Update};
+
+/// Over which a mode's scene blends back to the queue, as `fadeBackS` in `PlayerPage.qml`.
+const SCENE_FADE_S: f32 = 1.5;
+
+/// How far the last `connect` got.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(super) enum Reach {
+    /// Not asked, or it failed.
+    #[default]
+    No,
+    Checking,
+    /// The player is open and Navidrome answered.
+    Ready,
+}
+
+impl Core {
+    /// A window asks for the music: connects if that has not happened. Not over a song
+    /// heard: Navidrome may be away while the queue plays from files.
+    pub(crate) fn start(&mut self) {
+        if self.reach != Reach::No {
+            return;
+        }
+        if !self.heard() {
+            return self.connect();
+        }
+        // The window before was told why there is no server; this one was not.
+        let why = self.book.no_player().map(String::from);
+        self.pending.extend(why.map(Update::Trouble));
+    }
+
+    fn heard(&self) -> bool {
+        let status = self.player.as_ref().map(Player::status);
+        status.is_some_and(|status| status.song.is_some() && !status.paused)
+    }
+
+    /// Before a window is told anything: its beats are counted from here, and it may ask again
+    /// for pictures that failed.
+    pub(crate) fn window_came(&mut self) {
+        self.beats = 0;
+        self.covers.retry_failed();
+    }
+
+    /// What was the window's ends with it; the queue plays on.
+    pub(crate) fn window_left(&mut self) {
+        // Does nothing without a scene. The status would not do to ask: it lags behind a
+        // scene asked for just now.
+        self.with_player(|player| player.to_queue(SCENE_FADE_S));
+        self.set_window(Window::Inactive);
+        self.book.disown();
+    }
+}
+
+#[cfg(test)]
+mod tests;

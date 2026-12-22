@@ -19,8 +19,10 @@ pub(super) fn open() -> Link {
 
 fn start() -> io::Result<Link> {
     let (window, served) = UnixStream::pair()?;
-    let service = service::serve(served, Core::new)?;
-    Link::over(window, service)
+    let service = service::serve(Core::new)?;
+    service.attach(served)?;
+    // One window: the service ends with its stream, which the link ends when dropped.
+    Link::over(window, service.close())
 }
 
 /// The settings as they are when the window opens: QML reads them at once.

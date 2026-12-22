@@ -8,9 +8,10 @@
 //! ```
 //!
 //! The service's thread only touches its own maps: never a lock, a file download or the network.
-//! A failed cover is logged and not asked of the server again until `reset` (a new `start`).
-//! `reset` also leaves the loads of the server before behind: what was still open is asked
-//! of the new one, by new workers, and what the old ones still bring is dropped.
+//! A failed cover is logged and not asked of the server again until `reset` (a new connect)
+//! or `retry_failed` (a new window). `reset` also leaves the loads of the server before
+//! behind: what was still open is asked of the new one, by new workers, and what the old ones
+//! still bring is dropped.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -130,6 +131,11 @@ impl Covers {
         for key in std::mem::take(&mut self.waiting) {
             self.fail(key, why);
         }
+    }
+
+    /// What failed may be asked for again.
+    pub(super) fn retry_failed(&mut self) {
+        self.failed.clear();
     }
 
     /// A new start: the library may change, failed covers may be asked again. What is still

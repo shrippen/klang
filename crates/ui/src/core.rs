@@ -37,6 +37,7 @@ mod settings;
 mod sleep;
 mod sounds;
 mod tell;
+mod window;
 
 use albums::album_order;
 use brought::{Brought, Loaded, Then};
@@ -49,6 +50,7 @@ use marks::Marks;
 use scene::part;
 use settings::settings_unread;
 pub(crate) use tell::live;
+use window::Reach;
 #[cfg(test)]
 pub(crate) use {opening::Scratch, queue::After};
 
@@ -111,6 +113,7 @@ pub(crate) struct Core {
     herald: Herald,
     /// Server checks started so far; only the newest counts.
     checks: u32,
+    reach: Reach,
     last_status: Instant,
     /// Beats heard so far: the window is told the running total.
     beats: i32,
@@ -166,6 +169,7 @@ impl Core {
             mpris: None,
             herald: Herald::default(),
             checks: 0,
+            reach: Reach::No,
             loads,
             pending,
             book: Book::default(),
@@ -195,12 +199,17 @@ impl Core {
                 Live::Connection,
                 views::demo_checks(opened.as_ref().err()).to_string(),
             ));
+            self.reach = match opened {
+                Ok(()) => Reach::Ready,
+                Err(_) => Reach::No,
+            };
             self.pending.push(Update::Ready {
                 ready: opened.is_ok(),
                 muse: self.has_muse(),
             });
             return;
         }
+        self.reach = Reach::Checking;
         self.pending
             .push(live(Live::Connection, views::checking().to_string()));
         self.pending.push(Update::Ready {
@@ -229,6 +238,10 @@ impl Core {
         )];
         // Ready means the player is open and Navidrome answered, as it always has.
         let ready = opened.is_ok() && checks.navidrome == Check::Ok;
+        self.reach = match ready {
+            true => Reach::Ready,
+            false => Reach::No,
+        };
         updates.push(Update::Ready {
             ready,
             muse: ready && self.has_muse(),
@@ -371,6 +384,18 @@ impl Core {
             Arrived::Load(ticket, loaded) => (ticket, loaded),
             other => return self.take_other(other),
         };
+        let mut told = self.keep(ticket, loaded);
+        // Its window is gone: what it does is done, nobody is told. Only that a change to a
+        // playlist was lost the person must still hear.
+        if self.book.disowned(ticket) {
+            let write = ticket.kind == Kind::ToPlaylist;
+            told.retain(|update| write && matches!(update, Update::Trouble(_)));
+        }
+        told
+    }
+
+    /// Keeps what the load of `ticket` brought; the updates its window would be told.
+    fn keep(&mut self, ticket: Ticket, loaded: Loaded) -> Vec<Update> {
         if self.book.overtaken(ticket) {
             return vec![tell::loaded(ticket, Outcome::Replaced)];
         }

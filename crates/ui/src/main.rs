@@ -7,6 +7,7 @@
 
 mod app;
 mod core;
+mod ledger;
 mod link;
 mod mpris;
 mod notify;

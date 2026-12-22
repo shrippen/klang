@@ -93,9 +93,14 @@ pub mod qobject {
         #[qproperty(QString, settings)]
         type KlangApp = super::KlangAppRust;
 
-        /// Asks each server, then opens the player (or the demo library with --demo).
+        /// Asks each server, then opens the player (or the demo library with --demo); nothing
+        /// if that is done, under way, or a song is heard.
         #[qinvokable]
         fn start(self: Pin<&mut KlangApp>);
+
+        /// As `start`, but always anew: what plays stops.
+        #[qinvokable]
+        fn reconnect(self: Pin<&mut KlangApp>);
 
         /// Connects the haptics to the Intiface address in the settings (empty: off).
         #[qinvokable]
@@ -613,6 +618,11 @@ impl qobject::KlangApp {
     fn start(mut self: Pin<&mut Self>) {
         self.as_mut().set_trouble(QString::default());
         self.tell(Command::Start);
+    }
+
+    fn reconnect(mut self: Pin<&mut Self>) {
+        self.as_mut().set_trouble(QString::default());
+        self.tell(Command::Reconnect);
     }
 
     fn connect_haptik(self: Pin<&mut Self>) {

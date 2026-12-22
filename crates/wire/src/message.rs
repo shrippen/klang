@@ -48,7 +48,10 @@ pub enum ToWindow {
 /// What needs no answer. What it changes comes back as updates.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Command {
+    /// A window asks for the music: connects if that has not happened.
     Start,
+    /// Connects anew, also what plays stops.
+    Reconnect,
     ConnectHaptik,
     SetSetting {
         key: String,

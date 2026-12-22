@@ -2,15 +2,18 @@
 //! It knows the core and the wire, nothing of Qt. It moves to `klangd` (docs/SERVICE.md).
 //!
 //! ```text
+//!   attach(stream) ─▶ windows, one after another
+//!                          │
 //!   stream ─▶ reader ─▶ requests ─▶ loop: carry out, core.poll() ─▶ outbox ─▶ writer ─▶ stream
 //! ```
 //!
-//! The loop never waits for the window: only the writer does.
+//! The service outlives its windows: without one it only polls the core. The loop never waits
+//! for a window: only that window's writer does.
 
 use std::io;
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -24,29 +27,58 @@ use klang_wire::{
 use serde_json::json;
 
 use crate::core::{Core, live};
+use crate::ledger::{Audience, Ledger};
 use crate::outbox::Outbox;
 
 #[cfg(test)]
 mod tests;
 
-/// How long the loop waits for a request before it looks at the player again.
+/// How long the loop waits for a request, or for a window, before it looks at the player again.
 const WAIT: Duration = Duration::from_millis(20);
 
-/// Serves the window at the other end of `stream` with the core that `open` makes, on a new
-/// thread. The thread ends with the stream; the core is dropped before it does.
-pub(crate) fn serve(
-    stream: UnixStream,
-    open: impl FnOnce() -> Core + Send + 'static,
-) -> io::Result<JoinHandle<()>> {
-    let requests = read(stream.try_clone()?)?;
-    let outgoing = Writer::start(stream.try_clone()?)?;
-    std::thread::Builder::new()
+/// Windows are handed to the service here. It ends once this is closed (or dropped) and no
+/// window is left.
+pub(crate) struct Service {
+    windows: Sender<Attached>,
+    thread: JoinHandle<()>,
+}
+
+/// One window's stream, ready to be served. Dropped in this order.
+struct Attached {
+    outgoing: Writer,
+    requests: Receiver<ToService>,
+    /// Also when the core panics: the window must see the end of the stream.
+    _hangup: Hangup,
+}
+
+impl Service {
+    /// Serves the window at the other end of `stream`, after those attached before it.
+    pub(crate) fn attach(&self, stream: UnixStream) -> io::Result<()> {
+        // First: also an error below shuts the stream.
+        let hangup = Hangup(stream);
+        let window = Attached {
+            requests: read(hangup.0.try_clone()?)?,
+            outgoing: Writer::start(hangup.0.try_clone()?)?,
+            _hangup: hangup,
+        };
+        // Fails only if the service is gone: the drop ends the window's stream.
+        let _ = self.windows.send(window);
+        Ok(())
+    }
+
+    /// No more windows: the thread ends with the last one, the core is dropped before it.
+    pub(crate) fn close(self) -> JoinHandle<()> {
+        self.thread
+    }
+}
+
+/// Starts the service with the core that `open` makes, on a new thread.
+pub(crate) fn serve(open: impl FnOnce() -> Core + Send + 'static) -> io::Result<Service> {
+    let (windows, arriving) = channel();
+    let thread = std::thread::Builder::new()
         .name("service".into())
-        .spawn(move || {
-            // Also when the core panics: the window must see the end of the stream.
-            let _hangup = Hangup(stream);
-            run(open(), &requests, &outgoing);
-        })
+        .spawn(move || run(open(), &arriving))?;
+    Ok(Service { windows, thread })
 }
 
 /// Shuts the stream when dropped.
@@ -59,26 +91,58 @@ impl Drop for Hangup {
     }
 }
 
-fn run(mut core: Core, requests: &Receiver<ToService>, outgoing: &Writer) {
+fn run(mut core: Core, windows: &Receiver<Attached>) {
+    let mut ledger = Ledger::default();
     loop {
-        match requests.recv_timeout(WAIT) {
+        match windows.recv_timeout(WAIT) {
+            Ok(window) => attend(&mut core, &mut ledger, &window),
+            Err(RecvTimeoutError::Timeout) => unwatched(&mut core, &mut ledger),
+            // Closed, and every window is served.
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+    }
+}
+
+/// Without a window nothing piles up: what happens goes to the ledger only.
+fn unwatched(core: &mut Core, ledger: &mut Ledger) {
+    for update in core.poll() {
+        ledger.note(&update, Audience::Nobody);
+    }
+}
+
+fn tell(ledger: &mut Ledger, window: &Attached, update: wire::Update) {
+    ledger.note(&update, Audience::Window);
+    window.outgoing.push(ToWindow::Update(update));
+}
+
+/// Serves one window until its stream ends: first how things are, then what it asks.
+fn attend(core: &mut Core, ledger: &mut Ledger, window: &Attached) {
+    unwatched(core, ledger);
+    core.window_came();
+    for update in ledger.replay() {
+        window.outgoing.push(ToWindow::Update(update));
+    }
+
+    loop {
+        match window.requests.recv_timeout(WAIT) {
             Ok(ToService::Do(command)) => {
-                for update in carry(&mut core, command) {
-                    outgoing.push(ToWindow::Update(update));
+                for update in carry(core, command) {
+                    tell(ledger, window, update);
                 }
             }
             Ok(ToService::Ask { id, query }) => {
-                let reply = answer(&mut core, query);
-                outgoing.push(ToWindow::Reply { id, reply });
+                let reply = answer(core, query);
+                window.outgoing.push(ToWindow::Reply { id, reply });
             }
             Err(RecvTimeoutError::Timeout) => {}
             // All that was sent is carried out: the window is gone.
-            Err(RecvTimeoutError::Disconnected) => return,
+            Err(RecvTimeoutError::Disconnected) => break,
         }
         for update in core.poll() {
-            outgoing.push(ToWindow::Update(update));
+            tell(ledger, window, update);
         }
     }
+    core.window_left();
 }
 
 /// The requests as they arrive; disconnected at the end of the stream or a broken line.
@@ -169,7 +233,8 @@ impl Drop for Writer {
 /// Carries out a command; what it changes at once. The rest comes from `core.poll`.
 fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
     match command {
-        Command::Start => core.connect(),
+        Command::Start => core.start(),
+        Command::Reconnect => core.connect(),
         Command::ConnectHaptik => return vec![haptik(core.connect_haptik())],
         Command::SetSetting { key, value } => {
             let result = core.set_setting(&key, &value);

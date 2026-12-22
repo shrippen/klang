@@ -209,7 +209,7 @@ Kirigami.ScrollablePage {
                 KanteButton {
                     text: page.t("Verbinden", "Connect")
                     busy: page.connection.navidrome && page.connection.navidrome.state === "checking"
-                    onClicked: page.app.start()
+                    onClicked: page.app.reconnect()
                 }
             }
         }
