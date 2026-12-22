@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
+import "commands.js" as Commands
 
 // The everyday player: one narrow card with tabs, in some of the cover's colour. Drawn wider,
 // "Jetzt" stays on the card and the other tabs open beside it.
@@ -94,10 +95,31 @@ Kirigami.Page {
     Key { sequence: "Ctrl+Left"; onActivated: app.back() }
     Key { sequence: "Ctrl+Up"; autoRepeat: true; onActivated: page.louder(page.volumeStep) }
     Key { sequence: "Ctrl+Down"; autoRepeat: true; onActivated: page.louder(-page.volumeStep) }
+    Key { sequence: "Ctrl+K"; enabled: page.isCurrentPage && !palette.opened; onActivated: palette.open() }
+    Key { sequence: "Ctrl+Shift+P"; enabled: page.isCurrentPage && !palette.opened; onActivated: palette.open() }
     Key { sequence: "Ctrl+1"; onActivated: page.goTo(PlayerPage.Tab.Now) }
     Key { sequence: "Ctrl+2"; onActivated: page.goTo(PlayerPage.Tab.Search) }
     Key { sequence: "Ctrl+3"; onActivated: page.goTo(PlayerPage.Tab.Albums) }
     Key { sequence: "Ctrl+4"; onActivated: page.goTo(PlayerPage.Tab.Modes) }
+
+    function playPause() { now.toggle() }
+    // The search tab with these words typed in.
+    function searchFor(words) {
+        searching().home()
+        field.text = words
+        field.forceActiveFocus()
+    }
+
+    KanteCommandPalette {
+        id: palette
+        objectName: "palette"
+        commands: Commands.commands({ modes: page.others }, Lang.t("de", "en"))
+        fallback: Commands.fallback(query, Lang.t("de", "en"))
+        placeholderText: Lang.t("Befehl suchen …", "Search commands …")
+        emptyText: Lang.t("Keine Treffer", "No matches")
+        accessibleName: Lang.t("Befehle", "Commands")
+        onTriggered: function (id) { Commands.run(page, id, query) }
+    }
 
     // The search tab, opened: it is built by that.
     function searching() {

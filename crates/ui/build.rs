@@ -151,6 +151,7 @@ fn main() {
         "qml/modes/EcholotTimeline.qml",
         "qml/modes/EcholotEmpty.qml",
         "qml/lang.js",
+        "qml/commands.js",
         "qml/comingqueue.js",
         "qml/albums.js",
         "qml/booklet.js",

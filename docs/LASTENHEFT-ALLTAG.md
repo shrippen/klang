@@ -78,7 +78,7 @@ klang am 11.12.2026.
 - Exklusivmodus
 - Transkodieren, Bitrate wählen
 - Signalweg anzeigen (teilweise vorhanden)
-- Befehlspalette
+- Befehlspalette (vorhanden)
 - Kleine Startseite
 - Künstlerseite (teilweise vorhanden)
 - Lange nicht gehört (teilweise vorhanden)
