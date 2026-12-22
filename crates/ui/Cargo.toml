@@ -29,7 +29,8 @@ async-channel = "2"
 demo = ["klang-player/demo"]
 
 [dev-dependencies]
-zbus = { version = "6", default-features = false, features = ["default-rt", "service", "proxy", "p2p"] }
+# Only what the tests need beside the app: a feature missing above does not show in a test.
+zbus = { version = "6", default-features = false, features = ["p2p"] }
 
 [build-dependencies]
 cxx-qt-build = "0.10.0"

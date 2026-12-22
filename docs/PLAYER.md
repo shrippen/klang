@@ -227,6 +227,9 @@ exists yet, so no `desktop-entry` hint.
   clock, decks decoding inline: the same samples every run. `crates/engine/src/behaviour.rs`
   gives each track its own pitch (`testwav::tone_at`) and measures it in the output
   (`testwav::heard`). Engine behaviour gets a test there.
+- **A real server:** `tools/navidrome.sh up` starts a Navidrome of our own in Docker on
+  127.0.0.1:4633 with made-up music (one album of 400 songs); `test` runs the live tests of the
+  client (`crates/navidrome/tests/live.rs`) against it, `down` and `reset` clear it away.
 - **Look:** `tools/headless.sh` runs the app on its own Xvfb, so shaders render; it takes
   `--shot` and `--perf` (demo builds only). `tools/perf.sh` measures fps and CPU per mode.
   `tools/modes-check.sh` opens every mode and fails, naming the ones that do not load
