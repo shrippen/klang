@@ -23,7 +23,15 @@ const MARKER_SUFFIX: &str = ".loading";
 
 /// Whether `path` is a marker or a file with one.
 fn is_loading(path: &Path) -> bool {
-    path.to_string_lossy().ends_with(MARKER_SUFFIX) || marker_of(path).exists()
+    marked_by(path).is_some() || marker_of(path).exists()
+}
+
+/// The file `path` is the marker of, if it is one. A marker has two endings
+/// (`a.flac.loading`), a song's file only one, so `x.loading` is a song.
+fn marked_by(path: &Path) -> Option<PathBuf> {
+    let name = path.file_name()?.to_str()?;
+    let file = name.strip_suffix(MARKER_SUFFIX)?;
+    file.contains('.').then(|| path.with_file_name(file))
 }
 
 /// The marker of `file`, beside it.
@@ -79,8 +87,7 @@ impl AudioCache {
         };
         for entry in entries.filter_map(Result::ok) {
             let marker = entry.path();
-            let name = marker.to_string_lossy();
-            let Some(file) = name.strip_suffix(MARKER_SUFFIX) else {
+            let Some(file) = marked_by(&marker) else {
                 continue;
             };
             let _ = std::fs::remove_file(file);
@@ -349,6 +356,23 @@ mod tests {
             .unwrap();
         let _ = std::fs::remove_dir_all(dir);
         assert!(alive, "trimmed while it was written");
+    }
+
+    /// The ending comes from the server: `loading` does not make a song a marker.
+    #[test]
+    fn a_song_ending_like_a_marker_is_a_song() {
+        let (dir, cache) = cache("ending", 15);
+        let made = AtomicUsize::new(0);
+        cache.get("x", "loading", slow(&made, 10)).unwrap();
+        let swept = AudioCache::new(dir.clone(), 15)
+            .peek("x", "loading")
+            .is_none();
+        std::thread::sleep(Duration::from_millis(20));
+        cache.get("y", "flac", slow(&made, 10)).unwrap();
+        let kept = dir.join("x.loading").exists();
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(!swept, "swept at start");
+        assert!(!kept, "never trimmed");
     }
 
     #[test]
