@@ -11,14 +11,17 @@ export LIBGL_ALWAYS_SOFTWARE=1
 export QSG_RHI_BACKEND=opengl
 # Steam Audio's library, fetched by the build of the binary's profile: cargo finds it on
 # its own, a binary started directly does not.
-# The newest, should an update have left an older one beside it.
-lib=$(find "$(dirname "$1")/build" -path '*audionimbus-sys*/out/lib/libphonon.so' -printf '%T@ %p\n' 2>/dev/null |
+# The newest, should an update have left an older one beside it. KLANG_APP: the binary,
+# where the command is a script that starts it.
+lib=$(find "$(dirname "${KLANG_APP:-$1}")/build" -path '*audionimbus-sys*/out/lib/libphonon.so' -printf '%T@ %p\n' 2>/dev/null |
     sort -n | tail -1 | cut -d' ' -f2- || true)
 if [ -n "$lib" ]; then
     export LD_LIBRARY_PATH="$(dirname "$lib")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 fi
 # The owner must not hear test runs.
 export KLANG_DEVICE="${KLANG_DEVICE:-alsa:null}"
+# Nor leave a klangd that plays for ever: killed or not, it ends with its window.
+export KLANG_LINGER_S="${KLANG_LINGER_S:-0}"
 # Nor find them in the panel, or have the media keys reach them.
 export DBUS_SESSION_BUS_ADDRESS="${KLANG_BUS:-disabled:}"
 # Nor find their last mode or a mode's state changed by one: test runs keep their own

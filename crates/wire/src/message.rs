@@ -90,6 +90,8 @@ pub enum Command {
     Play(Play),
     Transport(Transport),
     Queue(Change),
+    /// Ends klang: the window is told to close, the service ends.
+    Quit,
 }
 
 /// Music put on, and what follows it.

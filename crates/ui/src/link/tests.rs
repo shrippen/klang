@@ -15,8 +15,7 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 /// A link whose other end the test plays.
 fn linked() -> (Link, UnixStream) {
     let (window, theirs) = UnixStream::pair().unwrap();
-    let service = std::thread::spawn(|| {});
-    (Link::over(window, service).unwrap(), theirs)
+    (Link::over(window).unwrap(), theirs)
 }
 
 fn tell(to: &mut UnixStream, update: Update) {
@@ -247,7 +246,8 @@ fn closing_the_link_ends_the_service_and_keeps_the_queue() {
     let (window, theirs) = UnixStream::pair().unwrap();
     let service = serve_scratch(&dir, Scratch::Demo).unwrap();
     service.attach(theirs).unwrap();
-    let mut link = Link::over(window, service.close()).unwrap();
+    let service = service.close();
+    let mut link = Link::over(window).unwrap();
 
     link.send(Command::Start);
     let loaded = link.ask(Query::Load(Load::Catalog { count: 3 }));
@@ -263,6 +263,8 @@ fn closing_the_link_ends_the_service_and_keeps_the_queue() {
     wait_for(&mut link, Property::Player(klang_wire::Live::Queue), &id);
 
     drop(link);
+    // The queue is written once the service is gone.
+    service.join().unwrap();
     let kept = std::fs::read_to_string(dir.join("queue.yaml"));
     let _ = std::fs::remove_dir_all(dir);
     assert!(kept.is_ok_and(|kept| kept.contains(&id)));
@@ -281,13 +283,15 @@ fn a_scratch_service_keeps_to_the_silent_device_and_its_folder() {
     let (window, theirs) = UnixStream::pair().unwrap();
     let service = serve_scratch(&dir, Scratch::Demo).unwrap();
     service.attach(theirs).unwrap();
-    let mut link = Link::over(window, service.close()).unwrap();
+    let service = service.close();
+    let mut link = Link::over(window).unwrap();
 
     link.set_setting("output.device".into(), "\"alsa:klang-test\"".into());
     link.send(Command::Start);
     let settings = link.ask(Query::Settings);
     let own_files = dir.join("demo").exists();
     drop(link);
+    service.join().unwrap();
     let _ = std::fs::remove_dir_all(dir);
 
     let Some(Reply::Json(json)) = settings else {
@@ -333,7 +337,8 @@ fn a_setting_is_there_when_the_call_returns() {
     let (window, theirs) = UnixStream::pair().unwrap();
     let service = serve_scratch(&dir, Scratch::Servers).unwrap();
     service.attach(theirs).unwrap();
-    let mut link = Link::over(window, service.close()).unwrap();
+    let service = service.close();
+    let mut link = Link::over(window).unwrap();
 
     let set = |link: &mut Link, to: &str| match link.set_setting("output.volume".into(), to.into())
     {
@@ -355,6 +360,7 @@ fn a_setting_is_there_when_the_call_returns() {
         })
         .collect();
     drop(link);
+    service.join().unwrap();
     let _ = std::fs::remove_dir_all(dir);
     assert_eq!(polled, [0.5]);
 }

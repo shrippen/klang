@@ -170,6 +170,7 @@ QtObject {
     function setWindowActive(active) { record("setWindowActive", [active]) }
     function reconnect() { record("reconnect", []) }
     function raised() { record("raised", []) }
+    function quit() { record("quit", []) }
     function connectHaptik() {}
     function bridgePath(from, to, steps) { return "[]" }
 }

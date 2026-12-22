@@ -119,6 +119,8 @@ pub(crate) struct Core {
     checks: u32,
     reach: Reach,
     last_status: Instant,
+    /// Whether a song was heard when the status was last read.
+    sounding: bool,
     /// Beats heard so far: the window is told the running total.
     beats: i32,
     /// The queue QML was last told.
@@ -176,6 +178,7 @@ impl Core {
             pending,
             book: Book::default(),
             last_status: Instant::now(),
+            sounding: false,
             beats: 0,
             queue: Arc::default(),
             begun: Arc::default(),
@@ -337,6 +340,7 @@ impl Core {
         updates.extend(self.hear_bus());
         updates.extend(self.marks.take_update());
         let Some(player) = &self.player else {
+            self.sounding = false;
             return updates;
         };
 
@@ -354,6 +358,7 @@ impl Core {
         if self.last_status.elapsed() >= STATUS_EVERY {
             self.last_status = Instant::now();
             let now = player.status();
+            self.sounding = now.song.is_some() && !now.paused;
             if !Arc::ptr_eq(&self.queue, &now.queue) {
                 self.queue = now.queue.clone();
                 updates.push(live(Live::Queue, views::queue(&now.queue).to_string()));
@@ -370,6 +375,16 @@ impl Core {
             self.herald(&now);
         }
         updates
+    }
+
+    pub(crate) fn sounding(&self) -> bool {
+        self.sounding
+    }
+
+    /// For a test of the service: an update as if `poll` had made it.
+    #[cfg(test)]
+    pub(crate) fn owe(&mut self, update: Update) {
+        self.pending.push(update);
     }
 
     /// Keeps what a finished load brought and turns it into updates.

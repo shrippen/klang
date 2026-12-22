@@ -20,8 +20,9 @@ or `wget` and Clang) and links its `libphonon.so`. `cargo run`, `cargo test` and
 ./start.sh demo     # the demo library, no server needed
 ```
 
-The window (`klang-ui`) starts the service (`klangd`) that lies beside it, and both end when
-the window closes. `cargo run -p klang-ui` builds no `klangd`: use `start.sh`.
+The window (`klang-ui`) starts the service (`klangd`) that lies beside it. Closing the window
+keeps the music playing; "Quit" ends klang, as do 15 minutes of silence without a window.
+`cargo run -p klang-ui` builds no `klangd`: use `start.sh`.
 
 ## Try it on the command line
 

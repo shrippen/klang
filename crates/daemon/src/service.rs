@@ -1,6 +1,6 @@
 //! The service's end of the wire: the core on a thread of its own, requests in, updates out.
 //! It knows the core and the wire, nothing of Qt. `klangd` puts a socket in front of it
-//! (`listen.rs`).
+//! (`listen.rs`, `host.rs`).
 //!
 //! ```text
 //!   attach(stream) ─▶ windows, one after another
@@ -92,8 +92,59 @@ impl Service {
 pub(crate) enum Seated {
     /// It is open and has come to the front, as asked.
     Raised,
+    /// It asked klang to quit. Heard before its `Left`.
+    Quit,
     /// Its stream has ended.
     Left,
+}
+
+/// What the service's thread tells whoever hosts it.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Notice {
+    /// Only on a change.
+    Sound(Sounding),
+    /// A window is asked for while none is served.
+    Raise,
+    /// "Quit" was asked for.
+    Quit,
+    /// The thread ends, also by a panic.
+    Gone,
+}
+
+/// Whether a song is heard: there is one and it is not paused.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Sounding {
+    On,
+    Off,
+}
+
+/// The thread's way to its host; dropped with the thread, which says that it is gone.
+struct Teller {
+    tell: Box<dyn Fn(Notice) + Send>,
+    sounding: Sounding,
+}
+
+impl Teller {
+    fn tell(&self, notice: Notice) {
+        (self.tell)(notice);
+    }
+
+    fn sound(&mut self, core: &Core) {
+        let sounding = match core.sounding() {
+            true => Sounding::On,
+            false => Sounding::Off,
+        };
+        if sounding != self.sounding {
+            self.sounding = sounding;
+            self.tell(Notice::Sound(sounding));
+        }
+    }
+}
+
+impl Drop for Teller {
+    fn drop(&mut self) {
+        self.tell(Notice::Gone);
+    }
 }
 
 /// What may be done to an attached window from outside the service's loop.
@@ -115,12 +166,19 @@ impl Seat {
     }
 }
 
-/// Starts the service with the core that `open` makes, on a new thread.
-pub(crate) fn serve(open: impl FnOnce() -> Core + Send + 'static) -> io::Result<Service> {
+/// Starts the service with the core that `open` makes, on a new thread; `tell` hears from it.
+pub(crate) fn serve(
+    open: impl FnOnce() -> Core + Send + 'static,
+    tell: impl Fn(Notice) + Send + 'static,
+) -> io::Result<Service> {
     let (windows, arriving) = channel();
+    let mut teller = Teller {
+        tell: Box::new(tell),
+        sounding: Sounding::Off,
+    };
     let thread = std::thread::Builder::new()
         .name("service".into())
-        .spawn(move || run(open(), &arriving))?;
+        .spawn(move || run(open(), &arriving, &mut teller))?;
     Ok(Service { windows, thread })
 }
 
@@ -134,36 +192,53 @@ impl Drop for Hangup {
     }
 }
 
-fn run(mut core: Core, windows: &Receiver<Attached>) {
+fn run(mut core: Core, windows: &Receiver<Attached>, teller: &mut Teller) {
     let mut ledger = Ledger::default();
     loop {
         match windows.recv_timeout(WAIT) {
-            Ok(window) => attend(&mut core, &mut ledger, &window),
-            Err(RecvTimeoutError::Timeout) => unwatched(&mut core, &mut ledger),
+            Ok(window) => attend(&mut core, &mut ledger, &window, teller),
+            Err(RecvTimeoutError::Timeout) => {
+                unwatched(&mut core, &mut ledger, teller);
+            }
             // Closed, and every window is served.
             Err(RecvTimeoutError::Disconnected) => return,
         }
     }
 }
 
-/// Without a window nothing piles up: what happens goes to the ledger only.
-fn unwatched(core: &mut Core, ledger: &mut Ledger) {
+/// Without a window nothing piles up: what happens goes to the ledger only, what asks for
+/// one or for the end to the host. A "Quit" heard, for a window just coming.
+fn unwatched(core: &mut Core, ledger: &mut Ledger, teller: &mut Teller) -> Option<wire::Update> {
+    let mut quit = None;
     for update in core.poll() {
-        ledger.note(&update, Audience::Nobody);
+        match update {
+            wire::Update::Raise => teller.tell(Notice::Raise),
+            wire::Update::Quit => {
+                teller.tell(Notice::Quit);
+                quit = Some(wire::Update::Quit);
+            }
+            _ => ledger.note(&update, Audience::Nobody),
+        }
     }
+    teller.sound(core);
+    quit
 }
 
-fn tell(ledger: &mut Ledger, window: &Attached, update: wire::Update) {
+fn tell(ledger: &mut Ledger, window: &Attached, teller: &Teller, update: wire::Update) {
+    // Before the window hears it: the host must know why it then leaves.
+    if update == wire::Update::Quit {
+        teller.tell(Notice::Quit);
+    }
     ledger.note(&update, Audience::Window);
     window.outgoing.push(ToWindow::Update(update));
 }
 
 /// Serves one window until its stream ends: first how things are, then what it asks.
-fn attend(core: &mut Core, ledger: &mut Ledger, window: &Attached) {
+fn attend(core: &mut Core, ledger: &mut Ledger, window: &Attached, teller: &mut Teller) {
     window.outgoing.welcome();
-    unwatched(core, ledger);
+    let quit = unwatched(core, ledger, teller);
     core.window_came();
-    for update in ledger.replay() {
+    for update in ledger.replay().into_iter().chain(quit) {
         window.outgoing.push(ToWindow::Update(update));
     }
 
@@ -171,7 +246,7 @@ fn attend(core: &mut Core, ledger: &mut Ledger, window: &Attached) {
         match window.requests.recv_timeout(WAIT) {
             Ok(ToService::Do(command)) => {
                 for update in carry(core, command) {
-                    tell(ledger, window, update);
+                    tell(ledger, window, teller, update);
                 }
             }
             Ok(ToService::Ask { id, query }) => {
@@ -184,8 +259,9 @@ fn attend(core: &mut Core, ledger: &mut Ledger, window: &Attached) {
             Err(RecvTimeoutError::Disconnected) => break,
         }
         for update in core.poll() {
-            tell(ledger, window, update);
+            tell(ledger, window, teller, update);
         }
+        teller.sound(core);
     }
     core.window_left();
 }
@@ -213,8 +289,11 @@ fn forward(stream: UnixStream, requests: Sender<ToService>, tell: &impl Fn(Seate
             Ok(None) => return,
             Err(why) => return log::warn!("the window's stream: {why}"),
         };
-        if request == ToService::Raised {
-            tell(Seated::Raised);
+        // Told from here: at once, and before the end of the stream.
+        match request {
+            ToService::Raised => tell(Seated::Raised),
+            ToService::Do(Command::Quit) => tell(Seated::Quit),
+            _ => {}
         }
         if requests.send(request).is_err() {
             return;
@@ -322,6 +401,8 @@ impl Drop for Writer {
 fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
     match command {
         Command::Start => core.start(),
+        // As "Quit" on the session bus.
+        Command::Quit => return vec![wire::Update::Quit],
         Command::Reconnect => core.connect(),
         Command::ConnectHaptik => return vec![haptik(core.connect_haptik())],
         Command::SetSetting { key, value } => {

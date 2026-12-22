@@ -9,13 +9,24 @@ use std::path::PathBuf;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
-use klang_wire::{Lines, Query, ToService, ToWindow, Update, send};
+use klang_wire::{
+    After, Command as Ask, Found, Lines, Live, Load, Play, Property, Query, ToService, ToWindow,
+    Transport, Update, send,
+};
+use serde_json::Value;
 
 /// Generous, for a loaded machine.
 const TIMEOUT: Duration = Duration::from_secs(60);
 const RETRY: Duration = Duration::from_millis(20);
 /// Well below the 15 s a klangd waits for one that is ending.
 const AT_ONCE: Duration = Duration::from_secs(8);
+/// `KLANG_LINGER_S`: ends with its window; far longer than a test; short enough to wait out.
+const WITH_WINDOW: &str = "0";
+const STAYS: &str = "600";
+const SHORT: &str = "2";
+const SHORT_WAIT: Duration = Duration::from_secs(2);
+/// Past the short linger: a klangd that had ended by it would be gone.
+const PAST_SHORT: Duration = Duration::from_secs(5);
 
 /// The folder of one test; its klangds end before it is removed.
 struct Folder(PathBuf);
@@ -34,7 +45,7 @@ impl Folder {
     }
 
     /// The one way a klangd is started here: nothing of the person's is within its reach.
-    fn klangd(&self) -> Klangd {
+    fn klangd(&self, linger: &str) -> Klangd {
         let mut command = Command::new(env!("CARGO_BIN_EXE_klangd"));
         command
             .arg("--demo")
@@ -47,6 +58,7 @@ impl Folder {
             .env("TMPDIR", &self.0)
             .env("KLANG_SOCKET", self.socket())
             .env("KLANG_DEVICE", "alsa:null")
+            .env("KLANG_LINGER_S", linger)
             .env("DBUS_SESSION_BUS_ADDRESS", "")
             .stdin(Stdio::null())
             .stdout(Stdio::null());
@@ -135,6 +147,43 @@ impl Window {
         send(&mut self.to, &ToService::Raised).unwrap();
     }
 
+    fn send(&mut self, command: Ask) {
+        send(&mut self.to, &ToService::Do(command)).unwrap();
+    }
+
+    /// Reads on to the first value of `property` that is `wanted`.
+    fn told(&mut self, property: Property, wanted: impl Fn(&Value) -> bool) -> Value {
+        loop {
+            let ToWindow::Update(update) = self.read().expect("the stream ended") else {
+                continue;
+            };
+            let Update::Set { property: p, value } = update else {
+                continue;
+            };
+            let value = serde_json::from_str(value.text()).unwrap();
+            if p == property && wanted(&value) {
+                return value;
+            }
+        }
+    }
+
+    /// Puts on a song of the demo library and waits until it is heard.
+    fn play(&mut self) {
+        self.send(Ask::Start);
+        let query = Query::Load(Load::Catalog { count: 1 });
+        send(&mut self.to, &ToService::Ask { id: 2, query }).unwrap();
+        let catalog = self.told(Property::Library(Found::Catalog), |_| true);
+        let id = catalog[0]["id"].as_str().unwrap().to_string();
+        self.send(Ask::Play(Play::List {
+            ids: vec![id],
+            fade: 0.0,
+            after: After::Stop,
+        }));
+        self.told(Property::Player(Live::Status), |status| {
+            !status["song"].is_null() && status["paused"] == false
+        });
+    }
+
     /// Fails unless klangd still answers this window.
     fn served(&mut self) {
         let query = Query::Settings;
@@ -149,14 +198,14 @@ impl Window {
 #[test]
 fn a_second_klangd_gives_up_and_the_first_serves_on() {
     let folder = Folder::new("one");
-    let _first = folder.klangd();
+    let _first = folder.klangd(STAYS);
     let mut window = folder.window();
     window.welcomed();
 
     let start = Instant::now();
-    let mut second = folder.klangd();
+    let mut second = folder.klangd(STAYS);
     assert!(second.end().success(), "the second failed");
-    // At once: the window that started it waits for its end when it closes.
+    // At once: not after it has waited for the lock.
     assert!(start.elapsed() < AT_ONCE, "it waited for the lock");
     window.served();
     assert!(folder.socket().exists());
@@ -165,7 +214,7 @@ fn a_second_klangd_gives_up_and_the_first_serves_on() {
 #[test]
 fn the_socket_of_a_killed_klangd_is_replaced() {
     let folder = Folder::new("stale");
-    let mut killed = folder.klangd();
+    let mut killed = folder.klangd(STAYS);
     // Kept: its end would let klangd tidy up.
     let mut window = folder.window();
     window.welcomed();
@@ -174,14 +223,14 @@ fn the_socket_of_a_killed_klangd_is_replaced() {
     killed.end();
     assert!(folder.socket().exists(), "nothing stale to replace");
 
-    let _next = folder.klangd();
+    let _next = folder.klangd(STAYS);
     folder.window().welcomed();
 }
 
 #[test]
 fn sigterm_ends_it_in_order() {
     let folder = Folder::new("term");
-    let mut klangd = folder.klangd();
+    let mut klangd = folder.klangd(STAYS);
     let mut window = folder.window();
     window.welcomed();
     window.served();
@@ -196,9 +245,9 @@ fn sigterm_ends_it_in_order() {
 }
 
 #[test]
-fn it_ends_when_its_window_is_gone() {
+fn without_a_linger_it_ends_with_its_window() {
     let folder = Folder::new("gone");
-    let mut klangd = folder.klangd();
+    let mut klangd = folder.klangd(WITH_WINDOW);
     let mut window = folder.window();
     window.welcomed();
     drop(window);
@@ -208,9 +257,71 @@ fn it_ends_when_its_window_is_gone() {
 }
 
 #[test]
+fn it_stays_when_its_window_leaves() {
+    let folder = Folder::new("stays");
+    let mut klangd = folder.klangd(STAYS);
+    let mut first = folder.window();
+    first.welcomed();
+    drop(first);
+    std::thread::sleep(PAST_SHORT);
+    assert!(klangd.ended().is_none(), "it ended with its window");
+
+    let mut second = folder.window();
+    second.welcomed();
+    second.served();
+}
+
+#[test]
+fn it_ends_once_it_was_silent_without_a_window() {
+    let folder = Folder::new("linger");
+    let mut klangd = folder.klangd(SHORT);
+    let mut window = folder.window();
+    window.welcomed();
+    window.served();
+
+    let left = Instant::now();
+    drop(window);
+    assert_eq!(klangd.end().code(), Some(0));
+    assert!(left.elapsed() >= SHORT_WAIT, "after {:?}", left.elapsed());
+    assert!(!folder.socket().exists(), "the socket is left");
+}
+
+#[test]
+fn an_open_window_keeps_it_though_it_is_silent() {
+    let folder = Folder::new("open");
+    let mut klangd = folder.klangd(SHORT);
+    let mut window = folder.window();
+    window.welcomed();
+    std::thread::sleep(PAST_SHORT);
+
+    window.served();
+    assert!(klangd.ended().is_none(), "it ended with a window open");
+}
+
+#[test]
+fn a_song_that_is_heard_keeps_it_without_a_window() {
+    let folder = Folder::new("plays");
+    let mut klangd = folder.klangd(SHORT);
+    let mut window = folder.window();
+    window.welcomed();
+    window.play();
+    drop(window);
+    std::thread::sleep(PAST_SHORT);
+    assert!(klangd.ended().is_none(), "it ended while a song played");
+
+    // Silent again: the clock runs from here.
+    let mut window = folder.window();
+    window.welcomed();
+    window.send(Ask::Transport(Transport::Stop));
+    window.served();
+    drop(window);
+    assert_eq!(klangd.end().code(), Some(0));
+}
+
+#[test]
 fn a_second_window_is_taken_and_raises_the_first() {
     let folder = Folder::new("taken");
-    let _klangd = folder.klangd();
+    let _klangd = folder.klangd(STAYS);
     let mut first = folder.window();
     first.welcomed();
     first.served();
@@ -222,12 +333,57 @@ fn a_second_window_is_taken_and_raises_the_first() {
     first.served();
 }
 
-/// Closed and started again at once: the first window is off the screen, its stream still
-/// open. Told "taken", the second would end too, and no klang is left.
 #[test]
-fn a_window_that_comes_while_the_first_closes_is_not_turned_away() {
+fn a_quit_ends_it_once_the_window_is_gone() {
+    let folder = Folder::new("quit");
+    let mut klangd = folder.klangd(STAYS);
+    let mut window = folder.window();
+    window.welcomed();
+    window.send(Ask::Quit);
+    while window.read().expect("the stream ended") != ToWindow::Update(Update::Quit) {}
+
+    // Come while the first closes: not told "taken", its stream ends and it starts anew.
+    let mut second = folder.window();
+    std::thread::sleep(SHORT_WAIT);
+    assert!(klangd.ended().is_none(), "the window is still open");
+    drop(window);
+
+    assert_eq!(second.read(), None);
+    assert_eq!(klangd.end().code(), Some(0));
+    assert!(!folder.socket().exists(), "the socket is left");
+}
+
+/// The window does not wait for an answer: it quits and closes its stream.
+#[test]
+fn a_quit_sent_at_the_very_end_still_counts() {
+    let folder = Folder::new("quit-last");
+    let mut klangd = folder.klangd(STAYS);
+    let mut window = folder.window();
+    window.welcomed();
+    window.send(Ask::Quit);
+    drop(window);
+
+    assert_eq!(klangd.end().code(), Some(0));
+}
+
+#[test]
+fn a_window_that_quits_and_stays_is_not_waited_for_ever() {
+    let folder = Folder::new("quit-hangs");
+    let mut klangd = folder.klangd(STAYS);
+    let mut window = folder.window();
+    window.welcomed();
+    window.send(Ask::Quit);
+
+    assert_eq!(klangd.end().code(), Some(0));
+    while window.read().is_some() {}
+}
+
+/// Closed and started again at once: the first window is off the screen, its stream still
+/// open. The second takes its place, also where klangd would end with its window.
+#[test]
+fn a_window_that_comes_while_the_first_closes_takes_its_place() {
     let folder = Folder::new("again");
-    let mut klangd = folder.klangd();
+    let mut klangd = folder.klangd(WITH_WINDOW);
     let mut first = folder.window();
     first.welcomed();
     let mut second = folder.window();
@@ -235,17 +391,16 @@ fn a_window_that_comes_while_the_first_closes_is_not_turned_away() {
     first.asked_to_raise();
     drop(first);
 
-    assert_eq!(second.read(), None, "turned away");
-    assert_eq!(klangd.end().code(), Some(0));
-    let _next = folder.klangd();
-    folder.window().welcomed();
+    second.welcomed();
+    second.served();
+    assert!(klangd.ended().is_none());
 }
 
 /// A first window that hangs: the second must not wait for ever.
 #[test]
 fn a_window_that_does_not_answer_counts_as_open() {
     let folder = Folder::new("hangs");
-    let _klangd = folder.klangd();
+    let _klangd = folder.klangd(STAYS);
     let mut first = folder.window();
     first.welcomed();
     assert_eq!(folder.window().read(), Some(ToWindow::Taken));
@@ -254,7 +409,7 @@ fn a_window_that_does_not_answer_counts_as_open() {
 #[test]
 fn of_two_started_at_once_one_serves_both_windows() {
     let folder = Folder::new("both");
-    let mut klangds = [folder.klangd(), folder.klangd()];
+    let mut klangds = [folder.klangd(STAYS), folder.klangd(STAYS)];
     let mut first = folder.window();
     first.welcomed();
     let mut second = folder.window();
@@ -276,7 +431,7 @@ fn of_two_started_at_once_one_serves_both_windows() {
 #[test]
 fn the_socket_is_the_users_alone() {
     let folder = Folder::new("mode");
-    let _klangd = folder.klangd();
+    let _klangd = folder.klangd(STAYS);
     let mut window = folder.window();
     window.welcomed();
     let mode = std::fs::metadata(folder.socket())

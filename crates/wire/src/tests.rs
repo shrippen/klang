@@ -53,6 +53,7 @@ fn commands() -> Vec<Command> {
         Command::Play(Play::Follow { ids: ids() }),
         Command::Transport(Transport::Pause),
         Command::Queue(Change::Clear),
+        Command::Quit,
     ]
     .into_iter()
     .chain(plays().into_iter().map(Command::Play))

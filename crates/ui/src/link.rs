@@ -7,7 +7,6 @@ use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError, channel};
-use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use klang_wire as wire;
@@ -21,17 +20,6 @@ const ASK_WAIT: Duration = Duration::from_secs(30);
 const GONE: &str = "klang's player stopped; start klang again";
 /// Said when a reply did not come in time.
 const SILENT: &str = "klang's player does not answer";
-
-/// What serves the other end: waited for once the stream is ended.
-pub(crate) trait Served {
-    fn wait(self: Box<Self>);
-}
-
-impl Served for JoinHandle<()> {
-    fn wait(self: Box<Self>) {
-        let _ = self.join();
-    }
-}
 
 /// A cover the service was asked for.
 enum Picture {
@@ -53,24 +41,18 @@ pub(crate) struct Link {
     /// service's count up from 1.
     last_lost: i32,
     covers: HashMap<(String, i32), Picture>,
-    /// Waited for when the link goes.
-    service: Option<Box<dyn Served>>,
 }
 
 impl Link {
-    /// A link over `stream`; `service` serves its other end.
+    /// A link over `stream`.
     #[cfg(test)]
-    pub(crate) fn over(stream: UnixStream, service: impl Served + 'static) -> io::Result<Link> {
+    pub(crate) fn over(stream: UnixStream) -> io::Result<Link> {
         let lines = Lines::new(stream.try_clone()?);
-        Link::welcomed(stream, lines, service)
+        Link::welcomed(stream, lines)
     }
 
     /// As `over`, with `lines` that have read from `stream` already.
-    pub(crate) fn welcomed(
-        stream: UnixStream,
-        lines: Lines<UnixStream>,
-        service: impl Served + 'static,
-    ) -> io::Result<Link> {
+    pub(crate) fn welcomed(stream: UnixStream, lines: Lines<UnixStream>) -> io::Result<Link> {
         stream.set_write_timeout(Some(ASK_WAIT))?;
         let from = read(lines)?;
         Ok(Link {
@@ -81,7 +63,6 @@ impl Link {
             last_ask: 0,
             last_lost: i32::MAX,
             covers: HashMap::new(),
-            service: Some(Box::new(service)),
         })
     }
 
@@ -95,7 +76,6 @@ impl Link {
             last_ask: 0,
             last_lost: i32::MAX,
             covers: HashMap::new(),
-            service: None,
         };
         link.say_gone();
         link
@@ -271,15 +251,11 @@ impl Link {
     }
 }
 
-/// Ends the stream and waits for the service: it writes the queue and the settings and closes
-/// the output before the process ends.
+/// Ends the stream, which the reader's clone would hold open. The service plays on.
 impl Drop for Link {
     fn drop(&mut self) {
         if let Some(to) = self.to.take() {
             let _ = to.shutdown(Shutdown::Both);
-        }
-        if let Some(service) = self.service.take() {
-            service.wait();
         }
     }
 }
