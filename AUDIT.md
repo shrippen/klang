@@ -44,6 +44,8 @@ Einschlafzeit, Wiederholen, Platz in der Warteschlange, Herz-Ziel und Radio-Ziel
 - Vorbild: `service.rs:219-220`
 
 ### 3. Was nach dem laufenden Lied kommt, steht in drei Dateien, und die größte davon ist voll
+Behoben: #126
+
 Wer ändert, wie das nächste Lied gewählt, vorbereitet oder verworfen wird, muss drei Dateien zusammen lesen. Die Datei, die laut ihrer Überschrift dafür da ist, hat nur 35 Zeilen. Der Schritt „der Mixpunkt ist schon vorbei, also überblenden“ holt sich an zwei Stellen selbst die Position des laufenden Lieds. Eine Erklärung ist beim Verschieben an der falschen Funktion hängen geblieben. In der Hauptdatei sind noch 9 Zeilen frei, die nächste größere Änderung scheitert also an der Strukturprüfung.
 Vorschlag: Diese Funktionen unverändert in die vorhandene kleine Datei verschieben und den doppelten Schritt zusammenlegen.
 Aufwand: klein, fast nur Verschieben, aber mehr als 100 bewegte Zeilen. Risiko: gering, dieser Teil ist mit am dichtesten getestet.

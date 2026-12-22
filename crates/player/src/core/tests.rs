@@ -292,6 +292,28 @@ fn a_plan_whose_mix_point_passed_becomes_a_crossfade() {
     assert!(matches!(b.begin, Begin::BeforeEnd { seconds, .. } if seconds == CROSSFADE_S));
 }
 
+/// Picked in time, joining the scene too late: the sleep timer held it out.
+#[test]
+fn a_mix_point_passed_before_joining_becomes_a_crossfade() {
+    let mut run = Run::new();
+    run.playing("a");
+    run.step(Input::Sleep(super::Sleep::SongEnd));
+    let plan = Plan {
+        start: 99.0,
+        ..Plan::crossfade(8.0, 8.0)
+    };
+    run.picked("b", Transition::Plan(plan));
+    let id = run.id_of("a");
+    run.step(Input::Position { id, seconds: 100.0 });
+
+    run.step(Input::Sleep(super::Sleep::Off));
+
+    let made = run.core.next().map(|(_, made)| made);
+    assert!(matches!(made, Some(Made::Crossfade { .. })), "{made:?}");
+    let b = &run.scene.as_ref().unwrap().sources[1];
+    assert!(matches!(b.begin, Begin::BeforeEnd { seconds, .. } if seconds == CROSSFADE_S));
+}
+
 #[test]
 fn asked_again_while_on_its_way_plays_the_last_wish() {
     // X, then Y, then X again before either arrived: X plays, Y never cuts in.
