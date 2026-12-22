@@ -379,6 +379,9 @@ impl Runner {
         if new.dsp != old.dsp {
             self.parts.engine.set_dsp(&new.dsp);
         }
+        if new.transcode != old.transcode {
+            self.parts.library.set_delivery(new.transcode.delivery());
+        }
         if new.haptik.prefs != old.haptik.prefs {
             self.haptik_prefs(new.haptik.prefs.clone());
         }

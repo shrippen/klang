@@ -16,7 +16,8 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::{Receiver, Sender};
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, Genre, Hits, Lyrics, Mark, Markable, Playlist, Scrobble, Song,
+    Album, AlbumOrder, Artist, Delivery, Genre, Hits, Lyrics, Mark, Markable, Playlist, Scrobble,
+    Song,
 };
 
 use super::Library;
@@ -45,7 +46,13 @@ struct Held {
 }
 
 impl Source for Held {
-    fn download(&self, song: &Song, to: &Path, progress: &mut dyn FnMut(u64)) -> Result<(), Error> {
+    fn download(
+        &self,
+        song: &Song,
+        _: Delivery,
+        to: &Path,
+        progress: &mut dyn FnMut(u64),
+    ) -> Result<(), Error> {
         self.downloads.fetch_add(1, Ordering::SeqCst);
         let whole = to.with_extension("whole");
         self.demo.render(song, &whole).map_err(Error::Cache)?;
@@ -210,7 +217,10 @@ fn stage(name: &str, aborts: bool) -> Stage {
     };
     let library = Library::with(Arc::new(held), &dir, u64::MAX, dir.join("history.yaml")).unwrap();
 
-    // Silent: nobody hears a test run.
+    // Silent: nobody hears a test run. Without the null device the engine would fall back
+    // to a real one.
+    let silent = crate::devices().iter().any(|device| device.id == SILENT);
+    assert!(silent, "no {SILENT} device: streams would be heard");
     let mut settings = Settings::default();
     settings.output.device = Some(SILENT.to_string());
     let player = Player::with_library(SettingsCell::new(settings), library, dir.clone()).unwrap();
