@@ -37,7 +37,7 @@ use klang_dsp::{Layout, Levels};
 
 pub use catalog::Sound;
 pub use chooser::{Chooser, Context, Path, Radio, Seeded, Shuffle, Silence};
-pub use core::{Begun, Edit, Entry, Pause, Queue, Rest, Sleep, Spot, Undo, What};
+pub use core::{Begun, Edit, Entry, Pause, Queue, Repeat, Rest, Sleep, Spot, Undo, What};
 pub use date::{days_from_civil, today};
 pub use keep::path as queue_path;
 pub use klang_audiomuse::FadeStyle;

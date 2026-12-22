@@ -27,6 +27,7 @@ mod radio;
 mod remote;
 mod scene;
 mod settings;
+mod repeat;
 mod sleep;
 mod sounds;
 

@@ -24,7 +24,7 @@ impl Run {
     }
 
     /// The song's file comes and it begins.
-    fn arrive(&mut self, id: &str) -> Vec<Effect> {
+    pub(super) fn arrive(&mut self, id: &str) -> Vec<Effect> {
         self.local(id);
         let id = self.id_of(id);
         self.engine(EngineEvent::Started { id })
@@ -50,7 +50,7 @@ impl Run {
         entry.expect("the song is in the queue").key
     }
 
-    fn edit(&mut self, edit: Edit) -> Vec<Effect> {
+    pub(super) fn edit(&mut self, edit: Edit) -> Vec<Effect> {
         self.step(Input::Edit(edit))
     }
 

@@ -40,7 +40,7 @@ pub use begun::{Begun, What};
 use next::{settle, waiting};
 use parts::{Owed, gain_db};
 pub(crate) use queue::Kept;
-pub use queue::{Edit, Entry, Queue, Spot};
+pub use queue::{Edit, Entry, Queue, Repeat, Spot};
 use sleep::Timer;
 pub use sleep::{Rest, Sleep};
 pub use undo::Undo;
@@ -650,7 +650,7 @@ impl Core {
     /// Puts what follows into the scene after the lead, as its transition says. A plan
     /// whose start has (nearly) passed becomes a crossfade.
     fn queue_next(&mut self) {
-        if self.ends_here() {
+        if self.ends_here() || self.repeats_one() {
             return;
         }
         let (Some(lead), Pick::Ready(next)) = (self.lead.as_ref(), &mut self.pick) else {

@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use super::begun::LOOKED_INTO_S;
 use super::{
-    Core, Edit, Effect, Input, Kept, Lead, Next, Owed, PICK_TRIES, Pause, Pick, Queue, Want,
+    Core, Edit, Effect, Input, Kept, Lead, Next, Owed, PICK_TRIES, Pause, Pick, Queue, Repeat, Want,
 };
 use crate::{Event, Song, Start};
 
@@ -153,6 +153,7 @@ impl Core {
     /// The queue of the last run, unless there is one already.
     fn restore(&mut self, kept: Kept) {
         if self.queue.entries().is_empty() {
+            self.queue_mut().edit(Edit::Repeat(kept.repeat));
             self.bring_back(kept);
         }
     }
@@ -294,8 +295,35 @@ impl Core {
     }
 
     fn edit(&mut self, edit: Edit) {
+        let was = self.queue.repeat();
         self.queue_mut().edit(edit);
-        self.recheck();
+        let (one_was, one_is) = (was == Repeat::One, self.queue.repeat() == Repeat::One);
+        // Into "one" nothing mixes into what follows; out of it, that is allowed again.
+        match (one_was, one_is) {
+            (false, true) => self.keep_next_out(),
+            _ => self.recheck(),
+        }
+        if one_was && !one_is {
+            self.mix_into_next();
+        }
+    }
+
+    /// The song playing ended and plays again, if repeating one: whether it does.
+    pub(super) fn replay(&mut self) -> bool {
+        if !self.repeats_one() || !matches!(self.want, Want::Single(_)) {
+            return false;
+        }
+        let Some(key) = self.own_lead().and_then(|lead| lead.key) else {
+            return false;
+        };
+        self.queue_mut().replay();
+        self.call(key, Start::Cut, Pause::Keep);
+        true
+    }
+
+    /// Whether the song playing is to play again: nothing may mix into what follows.
+    pub(super) fn repeats_one(&self) -> bool {
+        self.queue.repeat() == Repeat::One
     }
 
     /// The queue changed: if another entry comes next now, the song picked before makes
