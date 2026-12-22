@@ -121,17 +121,24 @@ fn reach(socket: &Path, service: &Path, world: World) -> io::Result<Reached> {
             Err(why) => return Err(why),
         }
 
-        let status = started.as_mut().map(Child::try_wait).transpose()?;
-        match status.flatten() {
-            None => {}
-            // It left the place to another. Should that one end now, start one again.
-            Some(status) if status.success() => started = None,
-            Some(status) => return Err(io::Error::other(ended(status))),
-        }
+        started = still_there(started)?;
         if Instant::now() >= until {
             return Err(io::Error::other(format!("{SERVICE} did not answer")));
         }
         std::thread::sleep(RETRY);
+    }
+}
+
+/// The klangd this window started, unless it left the place to another: should that one end
+/// now, one has to be started again. One that failed is the error.
+fn still_there(started: Option<Child>) -> io::Result<Option<Child>> {
+    let Some(mut child) = started else {
+        return Ok(None);
+    };
+    match child.try_wait()? {
+        None => Ok(Some(child)),
+        Some(status) if status.success() => Ok(None),
+        Some(status) => Err(io::Error::other(ended(status))),
     }
 }
 
