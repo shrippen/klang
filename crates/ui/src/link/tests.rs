@@ -2,14 +2,13 @@ use std::io::Write;
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
+use klang_daemon::{Scratch, serve_scratch};
 use klang_wire::{
     Command, Kind, Lines, Live, Load, Outcome, Property, Query, Reply, ToService, ToWindow,
     Transport, Update, Write as Change, send,
 };
 
 use super::Link;
-use crate::core::{Core, Scratch};
-use crate::service::serve;
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -246,8 +245,7 @@ fn closing_the_link_ends_the_service_and_keeps_the_queue() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let (window, theirs) = UnixStream::pair().unwrap();
-    let theirs_dir = dir.clone();
-    let service = serve(move || Core::scratch(&theirs_dir, Scratch::Demo)).unwrap();
+    let service = serve_scratch(&dir, Scratch::Demo).unwrap();
     service.attach(theirs).unwrap();
     let mut link = Link::over(window, service.close()).unwrap();
 
@@ -268,6 +266,35 @@ fn closing_the_link_ends_the_service_and_keeps_the_queue() {
     let kept = std::fs::read_to_string(dir.join("queue.yaml"));
     let _ = std::fs::remove_dir_all(dir);
     assert!(kept.is_ok_and(|kept| kept.contains(&id)));
+}
+
+/// The daemon is an ordinary dependency here, without `cfg(test)`: its guards must hold by
+/// the feature `testing`, or a test run plays on the sound card and writes the person's cache.
+/// The device named has no output, so the lost guard would show in the settings.
+#[cfg(feature = "demo")]
+#[test]
+fn a_scratch_service_keeps_to_the_silent_device_and_its_folder() {
+    let dir = std::env::temp_dir().join(format!("klang-link-guard-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (window, theirs) = UnixStream::pair().unwrap();
+    let service = serve_scratch(&dir, Scratch::Demo).unwrap();
+    service.attach(theirs).unwrap();
+    let mut link = Link::over(window, service.close()).unwrap();
+
+    link.set_setting("output.device".into(), "\"alsa:klang-test\"".into());
+    link.send(Command::Start);
+    let settings = link.ask(Query::Settings);
+    let own_files = dir.join("demo").exists();
+    drop(link);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let Some(Reply::Json(json)) = settings else {
+        panic!("{settings:?}");
+    };
+    let settings: serde_json::Value = serde_json::from_str(json.text()).unwrap();
+    assert_eq!(settings["output"]["device"], "alsa:null");
+    assert!(own_files, "the demo's files are not in the scratch folder");
 }
 
 /// Polls until the property holds `part`.
@@ -303,8 +330,7 @@ fn a_setting_is_there_when_the_call_returns() {
     let dir = std::env::temp_dir().join(format!("klang-link-setting-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let (window, theirs) = UnixStream::pair().unwrap();
-    let files = dir.clone();
-    let service = serve(move || Core::scratch(&files, Scratch::Servers)).unwrap();
+    let service = serve_scratch(&dir, Scratch::Servers).unwrap();
     service.attach(theirs).unwrap();
     let mut link = Link::over(window, service.close()).unwrap();
 

@@ -1,0 +1,31 @@
+[package]
+name = "klang-daemon"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "klang's service: the core with the player, MPRIS and notifications, behind the wire."
+
+[lints]
+workspace = true
+
+[dependencies]
+klang-player.workspace = true
+klang-wire.workspace = true
+serde_json.workspace = true
+log.workspace = true
+# klang on the session bus (media keys, Plasma's media controls); its own thread runs it.
+zbus = { version = "6", default-features = false, features = ["default-rt", "proxy", "service"] }
+async-channel = "2"
+
+[features]
+# The made-up library and the screenshot switches. Never in a package.
+demo = ["klang-player/demo"]
+# A service on a scratch folder, into the silent device, for the tests of the window.
+# Never in the app: dev-dependencies only.
+testing = []
+
+[dev-dependencies]
+# Only what the tests need beside the service: a feature missing above does not show in a test.
+zbus = { version = "6", default-features = false, features = ["p2p"] }

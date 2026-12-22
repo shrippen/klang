@@ -22,11 +22,11 @@ and one engine.
 | `crates/smartmix` | Plans a beat-matched transition from the analysed ends of two tracks. Pure. |
 | `crates/haptik` | Drives buttplug.io devices through Intiface Central, following the levels. |
 | `crates/player` | Decides what is heard: settings, library, what comes next, the transition, scrobbles, haptics. The only crate that knows servers and engine together. Passwords and tokens only in the system's key store, through `secrets.rs`, and never in the log: a program that holds the player starts it with `logging.rs`. |
-| `crates/wire` | What window and service say to each other: requests, replies, updates, and their framing on a Unix socket. No player, no Qt. |
+| `crates/wire` | What window and service say to each other: requests, replies, updates, and their framing on a Unix socket, and the outbox of messages that wait to be read (both ends use it). No player, no Qt. |
 | `crates/daemon` | `klangd`, the service: holds the one player, serves one window, keeps playing without it. Its `core` turns requests into player commands and what happens into updates. Design and steps: `docs/SERVICE.md`. |
 | `crates/ui/src` | `KlangApp`: the service as one object for QML (commands in, JSON properties out). Finds or starts `klangd`; keeps no player state of its own. |
-| `crates/ui/src/mpris.rs` | klang on the session bus (MPRIS): media keys and Plasma's media controls read what plays and ask for the commands QML also has. Knows D-Bus, not the player; `core/remote.rs` joins the two. Only while the window is open. |
-| `crates/ui/src/notify.rs` | A desktop notification for a new song (`org.freedesktop.Notifications`). Knows D-Bus, not the player; `core/herald.rs` decides and joins the two. |
+| `crates/daemon/src/mpris.rs` | klang on the session bus (MPRIS): media keys and Plasma's media controls read what plays and ask for the commands QML also has. Knows D-Bus, not the player; `core/remote.rs` joins the two. Only while the window is open. |
+| `crates/daemon/src/notify.rs` | A desktop notification for a new song (`org.freedesktop.Notifications`). Knows D-Bus, not the player; `core/herald.rs` decides and joins the two. |
 | `crates/ui/src/offline.rs`, `offline.cpp` | QML loads nothing over the network: texts and pictures come from the service, pictures as files. The only C++ here. |
 | `crates/ui/qml` | The shell: window, menu (`ModeDrawer`), the everyday player (`PlayerPage`: one card with the tabs `NowTab`, `SearchTab`, `AlbumsTab`, `ModesTab`; drawn wide, `NowTab` beside the others, with the song's `Booklet` opening in the side card), `PlaylistView`, `ModePage`, `LoadState`, `Cover`, settings page. Uses Kante as it is. |
 | `crates/ui/qml/modes`, `shaders` | One page per mode and its shaders; what several modes share lies beside them (`labels.js`: a free spot for each song title). A mode may leave Kante (`agent.md`). |
@@ -84,8 +84,8 @@ and one engine.
 
 | Change | Touch |
 |---|---|
-| A new mode | `crates/ui/qml/modes/<Name>.qml` (a `ModePage`) and one line in `crates/ui/qml/modes/modes.yaml` (id, file, names); the build, `Main.qml`, `tools/perf.sh` and `tools/modes-check.sh` read that file. Data it lacks: a command or property on `KlangApp` (`app.rs`, `core.rs`, `views.rs`; a scene's part: `core/scene.rs`). Loading, empty and failed: `LoadState`, never a copy. |
-| A new kind of load | In `crates/wire`: its `Kind`, its property, its `Load`. In the core (`crates/ui/src/core`): whether only the last one counts (`last_counts`, `loads.rs`), one constructor in `brought.rs`, its loader, called from `service.rs`. In the window: the command and property on `KlangApp` (`app.rs`, `app/loads.rs`, `app/updates.rs`), both also in `qml/tests/FakeApp.qml`. Its name in the two lists of `docs/PLAYER.md`. |
+| A new mode | `crates/ui/qml/modes/<Name>.qml` (a `ModePage`) and one line in `crates/ui/qml/modes/modes.yaml` (id, file, names); the build, `Main.qml`, `tools/perf.sh` and `tools/modes-check.sh` read that file. Data it lacks: a command or property on `KlangApp` (`crates/ui/src/app.rs`; `core.rs`, `views.rs` in `crates/daemon/src`; a scene's part: `core/scene.rs`). Loading, empty and failed: `LoadState`, never a copy. |
+| A new kind of load | In `crates/wire`: its `Kind`, its property, its `Load`. In the core (`crates/daemon/src/core`): whether only the last one counts (`last_counts`, `loads.rs`), one constructor in `brought.rs`, its loader, called from `service.rs`. In the window: the command and property on `KlangApp` (`app.rs`, `app/loads.rs`, `app/updates.rs`), both also in `qml/tests/FakeApp.qml`. Its name in the two lists of `docs/PLAYER.md`. |
 | A change to the queue | Its data `crates/player/src/core/queue.rs`, what it means for what plays `core/order.rs`, for what comes next `core/next.rs`, queues laid aside `core/begun.rs`, how it is kept over a restart `keep.rs`. |
 | A new chooser (what comes after the queue) | `crates/player/src/chooser.rs`, exported in the player's `lib.rs`. Picking by sound (energy, mood, tempo): `catalog.rs`. |
 | A new DSP effect | `crates/dsp/src/<effect>.rs`, its place in `chain.rs`, its values in `dsp/src/settings.rs`. Per source: also the effects strip of the scene. |
@@ -100,9 +100,9 @@ and one engine.
 
 ## Known deviations
 
-- `klangd` is not its own process yet: `core`, `views`, `mpris.rs` and `notify.rs` lie in
-  `crates/ui/src` and run on a thread there, so the window's crate still depends on the
-  player. Steps: `docs/SERVICE.md`.
+- `klangd` is not its own process yet: `crates/daemon` is a library, and the service runs on
+  a thread in the window's process, so `klang-ui` depends on `klang-daemon`. Steps:
+  `docs/SERVICE.md`.
 
 Numbers are findings of the audit of 30.11.2026 (`AUDIT.md`). Steps: 1 offline engine,
 2 player seams, 3 scene in engine, 4 player core, 5 scale, 6 place, 7 audionimbus. No PR

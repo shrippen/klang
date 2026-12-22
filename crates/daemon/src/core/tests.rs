@@ -107,8 +107,8 @@ fn a_missing_settings_file_is_fine_and_gets_written() {
 /// Keys the pages pass to `setSetting`, read from their QML.
 fn page_keys() -> Vec<String> {
     const PAGES: [&str; 2] = [
-        include_str!("../../qml/SettingsPage.qml"),
-        include_str!("../../qml/ModePage.qml"),
+        include_str!("../../../ui/qml/SettingsPage.qml"),
+        include_str!("../../../ui/qml/ModePage.qml"),
     ];
     const CALLS: [&str; 3] = ["page.set(\"", "page.get(\"", "setSetting(\""];
 
@@ -231,7 +231,7 @@ fn a_test_never_plays_on_the_sound_card() {
     let device = core.settings.get().output.device;
     let _ = std::fs::remove_dir_all(dir);
 
-    assert_eq!(device.as_deref(), Some(super::SILENT_DEVICE));
+    assert_eq!(device.as_deref(), Some(super::opening::SILENT_DEVICE));
 }
 
 /// Servers that do not answer are named where every mode shows trouble, not only in the

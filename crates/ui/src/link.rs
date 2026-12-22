@@ -11,9 +11,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use klang_wire as wire;
-use klang_wire::{Command, Lines, Load, Outcome, Query, Reply, ToService, ToWindow, Update};
-
-use crate::outbox::Outbox;
+use klang_wire::{
+    Command, Lines, Load, Outbox, Outcome, Query, Reply, ToService, ToWindow, Update,
+};
 
 /// The longest the window waits for a reply, or for room to send.
 const ASK_WAIT: Duration = Duration::from_secs(30);

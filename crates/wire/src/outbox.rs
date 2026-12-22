@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 
-use klang_wire::{Property, ToWindow, Update};
+use crate::{Property, ToWindow, Update};
 
 /// What of two messages only the newer is kept.
 #[derive(PartialEq, Eq)]
@@ -20,7 +20,7 @@ fn slot(message: &ToWindow) -> Option<Slot> {
 }
 
 #[derive(Default)]
-pub(crate) struct Outbox {
+pub struct Outbox {
     waiting: VecDeque<ToWindow>,
 }
 
@@ -32,7 +32,7 @@ impl Outbox {
     /// ```text
     ///   Catalog¹ Loaded¹ Status¹ + Catalog² + Status²  ->  Catalog¹ Loaded¹ Catalog² Status²
     /// ```
-    pub(crate) fn push(&mut self, message: ToWindow) {
+    pub fn push(&mut self, message: ToWindow) {
         if let Some(new) = slot(&message) {
             self.drop_older(new);
         }
@@ -54,14 +54,14 @@ impl Outbox {
         }
     }
 
-    pub(crate) fn pop(&mut self) -> Option<ToWindow> {
+    pub fn pop(&mut self) -> Option<ToWindow> {
         self.waiting.pop_front()
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use klang_wire::{Found, Json, Kind, Live, Outcome};
+    use crate::{Found, Json, Kind, Live, Outcome};
 
     use super::*;
 
@@ -113,7 +113,7 @@ mod tests {
     fn replies_and_reports_are_never_dropped() {
         let reply = ToWindow::Reply {
             id: 1,
-            reply: klang_wire::Reply::Id(1),
+            reply: crate::Reply::Id(1),
         };
         let messages = vec![reply.clone(), loaded(1), reply, loaded(1)];
         assert_eq!(of(messages.clone()), messages);

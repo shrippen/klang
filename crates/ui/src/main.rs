@@ -6,25 +6,18 @@
 //!   cargo run -p klang-ui --features demo -- --demo --shot out.png --mode wetter
 
 mod app;
-mod core;
-mod ledger;
 mod link;
-mod mpris;
-mod notify;
 mod offline;
-mod outbox;
-mod service;
-mod views;
 
 #[cfg(test)]
-mod fakeapp_test;
-#[cfg(test)]
 mod build_test;
+#[cfg(test)]
+mod fakeapp_test;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 
 fn main() {
-    klang_player::logging::start();
+    klang_daemon::logging::start();
     let mut app = QGuiApplication::new();
     // QML's Settings store under these names (mode, style, per-mode state).
     if let Some(mut app) = app.as_mut() {

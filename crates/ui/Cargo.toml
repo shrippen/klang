@@ -12,24 +12,21 @@ name = "klang-ui"
 path = "src/main.rs"
 
 [dependencies]
-klang-player.workspace = true
+klang-daemon.workspace = true
 klang-wire.workspace = true
 cxx = "1.0.203"
 cxx-qt = "0.10.0"
 cxx-qt-lib = { version = "0.10.0", features = ["qt_gui", "qt_qml"] }
 serde_json.workspace = true
 log.workspace = true
-# klang on the session bus (media keys, Plasma's media controls); its own thread runs it.
-zbus = { version = "6", default-features = false, features = ["default-rt", "proxy", "service"] }
-async-channel = "2"
 
 [features]
 # The made-up library and the screenshot switches. Never in a package.
-demo = ["klang-player/demo"]
+demo = ["klang-daemon/demo"]
 
 [dev-dependencies]
 # Only what the tests need beside the app: a feature missing above does not show in a test.
-zbus = { version = "6", default-features = false, features = ["p2p"] }
+klang-daemon = { workspace = true, features = ["testing"] }
 
 [build-dependencies]
 cxx-qt-build = "0.10.0"
