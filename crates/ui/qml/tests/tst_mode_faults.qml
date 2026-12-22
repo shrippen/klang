@@ -168,7 +168,8 @@ Item {
             verify(board && button)
             button.forceActiveFocus()
             verify(!board.activeFocus)
-            var quick = findQuick(m.page, m.page.quickWords[0].de)
+            var word = m.page.quickWords[0]
+            var quick = findQuick(m.page, m.page.t(word.de, word.en))
             verify(quick)
             quick.clicked()
             verify(board.activeFocus)
