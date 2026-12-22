@@ -449,8 +449,8 @@ mod tests {
         assert_eq!(names[0], ("a".to_string(), "flac".to_string()));
     }
 
-    /// Switching the delivery fetches the other kind's file; switching back finds the
-    /// first one again, unchanged.
+    /// After a switch of the delivery, fetching a song gives a file of the new kind, not the
+    /// one fetched before.
     #[cfg(feature = "demo")]
     #[test]
     fn switching_does_not_serve_the_other_kinds_file() {
