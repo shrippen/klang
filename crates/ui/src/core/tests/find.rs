@@ -103,6 +103,95 @@ fn playlists_list_and_open_with_their_songs() {
     assert_eq!(reports(&opened), [report(2, Kind::Playlist, Outcome::Ok)]);
 }
 
+/// Songs put into a playlist and a new playlist report as `toPlaylist` and show in the list.
+#[cfg(feature = "demo")]
+#[test]
+fn songs_go_into_playlists_old_and_new() {
+    let (mut core, dir) = demo_core("find-to-playlist");
+    core.load_playlists();
+    let first = poll_reports(&mut core, 1);
+    let lists = json_of(&first, |u| match u {
+        Update::Browse(Browse::Playlists(json)) => Some(json),
+        _ => None,
+    });
+    let open = lists
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["readonly"] == false);
+    let open = open.expect("a playlist to write");
+    let (id, count) = (
+        open["id"].as_str().unwrap(),
+        open["count"].as_u64().unwrap(),
+    );
+    core.load_playlist(id);
+    let opened = poll_reports(&mut core, 1);
+    let page = json_of(&opened, |u| match u {
+        Update::Browse(Browse::Playlist(json)) => Some(json),
+        _ => None,
+    });
+    let song = page["songs"][0]["id"].as_str().unwrap().to_string();
+
+    let added = core.add_to_playlist(id, vec![song.clone()]);
+    let made = core.new_playlist("Mine", vec![song]);
+    let done = poll_reports(&mut core, 2);
+    core.load_playlists();
+    let after = poll_reports(&mut core, 1);
+    let listed = json_of(&after, |u| match u {
+        Update::Browse(Browse::Playlists(json)) => Some(json),
+        _ => None,
+    });
+    let _ = std::fs::remove_dir_all(dir);
+
+    let mut got = reports(&done);
+    got.sort_by_key(|r| r.ticket.id);
+    let ok = |id| report(id, Kind::ToPlaylist, Outcome::Ok);
+    assert_eq!(got, [ok(added), ok(made)]);
+    let lists = listed.as_array().unwrap();
+    assert_eq!(lists.len(), 4);
+    let grown = lists.iter().find(|l| l["id"] == id).unwrap();
+    assert_eq!(grown["count"].as_u64().unwrap(), count + 1);
+    assert!(lists.iter().any(|l| l["name"] == "Mine" && l["count"] == 1));
+}
+
+/// A write never waits for the player: with none open it fails at once, and a player that
+/// opens later does not run it.
+#[cfg(feature = "demo")]
+#[test]
+fn writes_without_a_player_fail_and_do_not_wait() {
+    let dir = temp_dir("find-write-no-player");
+    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    core.origin = Origin::Demo;
+
+    let first = core.add_to_playlist("late-night", vec!["a".into()]);
+    let second = core.new_playlist("Mine", vec!["a".into()]);
+    let updates = core.poll();
+    let failed = |id| report(id, Kind::ToPlaylist, Outcome::Failed(NO_PLAYER.into()));
+    let got = reports(&updates);
+    let troubles = updates
+        .iter()
+        .filter(|u| matches!(u, Update::Trouble(_)))
+        .count();
+    assert_eq!(got, [failed(first), failed(second)]);
+    assert_eq!(troubles, 2);
+
+    core.connect();
+    core.load_playlists();
+    let later = poll_reports(&mut core, 1);
+    let lists = json_of(&later, |u| match u {
+        Update::Browse(Browse::Playlists(json)) => Some(json),
+        _ => None,
+    });
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_eq!(lists.as_array().unwrap().len(), 3);
+    assert!(
+        reports(&later)
+            .iter()
+            .all(|r| r.ticket.kind == Kind::Playlists)
+    );
+}
+
 /// A list grows page by page: the second goes on where the first ended.
 #[cfg(feature = "demo")]
 #[test]

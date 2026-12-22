@@ -148,6 +148,24 @@ impl Client {
         raw.map(RawPlaylist::into_parts).ok_or(Error::Malformed)
     }
 
+    /// A new playlist holding `song_ids`; the server's answer is the playlist.
+    pub fn create_playlist(&self, name: &str, song_ids: &[String]) -> Result<Playlist, Error> {
+        let mut params = vec![("name", name.to_string())];
+        params.extend(song_ids.iter().map(|id| ("songId", id.clone())));
+        let answer = self.call("createPlaylist", &params)?;
+        let raw: Option<RawPlaylist> = wire::field(&answer, "playlist")?;
+
+        raw.map(|raw| raw.into_parts().0).ok_or(Error::Malformed)
+    }
+
+    /// Appends `song_ids` to the end of a playlist.
+    pub fn add_to_playlist(&self, id: &str, song_ids: &[String]) -> Result<(), Error> {
+        let mut params = vec![("playlistId", id.to_string())];
+        params.extend(song_ids.iter().map(|id| ("songIdToAdd", id.clone())));
+
+        self.call("updatePlaylist", &params).map(|_| ())
+    }
+
     pub fn random(&self, count: usize) -> Result<Vec<Song>, Error> {
         let answer = self.call("getRandomSongs", &[("size", count.to_string())])?;
 

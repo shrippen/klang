@@ -148,6 +148,18 @@ pub mod qobject {
         #[cxx_name = "loadPlaylist"]
         fn load_playlist(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
+        /// Appends the songs of `ids` (a JSON array) to the playlist `id`. Ends in `loaded`,
+        /// kind `toPlaylist`; a failure is also `trouble`.
+        #[qinvokable]
+        #[cxx_name = "addToPlaylist"]
+        fn add_to_playlist(self: Pin<&mut KlangApp>, id: &QString, ids: &QString) -> i32;
+
+        /// Makes a playlist called `name` of the songs of `ids` (a JSON array); ends as
+        /// `addToPlaylist` does.
+        #[qinvokable]
+        #[cxx_name = "newPlaylist"]
+        fn new_playlist(self: Pin<&mut KlangApp>, name: &QString, ids: &QString) -> i32;
+
         /// Up to three albums to put on today, into `picks`.
         #[qinvokable]
         #[cxx_name = "loadPicks"]
@@ -170,7 +182,7 @@ pub mod qobject {
         fn load_wave(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, describe, find,
-        /// albums, artist, picks, lately, lyrics, wave.
+        /// albums, artist, playlists, playlist, toPlaylist, picks, lately, lyrics, wave, radio.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
@@ -409,6 +421,7 @@ use klang_player::{Edit, Mark};
 
 use crate::core::{After, Browse, Bus, Core, Update};
 
+mod loads;
 mod sounds;
 
 /// What was heard and added lately before it is loaded.
@@ -594,68 +607,6 @@ impl qobject::KlangApp {
             Bus::Raise => self.raise_asked(),
             Bus::Quit => self.quit_asked(),
         }
-    }
-
-    fn load_catalog(self: Pin<&mut Self>, count: i32) -> i32 {
-        self.core().load_catalog(count.max(1) as usize)
-    }
-
-    fn load_sounds(self: Pin<&mut Self>, ids: &QString) -> i32 {
-        let ids: Vec<String> = serde_json::from_str(&s(ids)).unwrap_or_default();
-        self.core().load_sounds(&ids)
-    }
-
-    fn load_shelf(self: Pin<&mut Self>, order: &QString, count: i32) -> i32 {
-        self.core().load_shelf(&s(order), count.max(1) as usize)
-    }
-
-    fn load_album(self: Pin<&mut Self>, id: &QString) -> i32 {
-        self.core().load_album(&s(id))
-    }
-
-    fn load_history(self: Pin<&mut Self>) -> i32 {
-        self.core().load_history()
-    }
-
-    fn describe(self: Pin<&mut Self>, text: &QString, count: i32) -> i32 {
-        self.core().describe(&s(text), count.max(1) as usize)
-    }
-
-    fn find(self: Pin<&mut Self>, text: &QString, count: i32) -> i32 {
-        self.core().load_found(&s(text), count.max(1) as usize)
-    }
-
-    fn load_albums(self: Pin<&mut Self>, order: &QString, count: i32, offset: i32) -> i32 {
-        let (count, offset) = (count.max(1) as usize, offset.max(0) as usize);
-        self.core().load_albums(&s(order), count, offset)
-    }
-
-    fn load_artist(self: Pin<&mut Self>, id: &QString) -> i32 {
-        self.core().load_artist(&s(id))
-    }
-
-    fn load_playlists(self: Pin<&mut Self>) -> i32 {
-        self.core().load_playlists()
-    }
-
-    fn load_playlist(self: Pin<&mut Self>, id: &QString) -> i32 {
-        self.core().load_playlist(&s(id))
-    }
-
-    fn load_picks(self: Pin<&mut Self>) -> i32 {
-        self.core().load_picks()
-    }
-
-    fn load_lately(self: Pin<&mut Self>, count: i32) -> i32 {
-        self.core().load_lately(count.max(1) as usize)
-    }
-
-    fn load_lyrics(self: Pin<&mut Self>, id: &QString) -> i32 {
-        self.core().load_lyrics(&s(id))
-    }
-
-    fn load_wave(self: Pin<&mut Self>, id: &QString) -> i32 {
-        self.core().load_wave(&s(id))
     }
 
     fn star(self: Pin<&mut Self>, what: &QString, id: &QString) {

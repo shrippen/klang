@@ -63,6 +63,10 @@ Item {
                     app: view.app
                     songs: [row.modelData]
                 }
+                PlaylistButton {
+                    app: view.app
+                    songs: [row.modelData]
+                }
             }
         }
     }
@@ -138,6 +142,11 @@ Item {
             }
             AddButton {
                 objectName: "addAll"
+                app: view.app
+                songs: view.playlist.songs
+            }
+            PlaylistButton {
+                objectName: "playlistAll"
                 app: view.app
                 songs: view.playlist.songs
             }

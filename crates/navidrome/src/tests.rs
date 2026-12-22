@@ -85,6 +85,20 @@ impl Fake {
             .collect()
     }
 
+    /// All values of a query parameter of the last request, in order.
+    fn params(&self, key: &str) -> Vec<String> {
+        let sent = self.sent.lock().unwrap();
+        let Some(last) = sent.last() else {
+            return Vec::new();
+        };
+
+        last.1
+            .iter()
+            .filter(|pair| pair.0 == key)
+            .map(|pair| pair.1.clone())
+            .collect()
+    }
+
     /// The value of a query parameter of the last request.
     fn param(&self, key: &str) -> Option<String> {
         let sent = self.sent.lock().unwrap();
@@ -368,6 +382,29 @@ fn a_playlist_comes_with_its_songs_in_order() {
     assert_eq!(list.name, "Night drives");
     let ids: Vec<&str> = songs.iter().map(|song| song.id.as_str()).collect();
     assert_eq!(ids, ["s-2", "s-1"]);
+}
+
+#[test]
+fn a_new_playlist_is_made_with_its_songs() {
+    let fake = Fake::default().json("createPlaylist", PLAYLIST);
+    let ids = ["s-2".to_string(), "s-1".to_string()];
+    let list = fake.client().create_playlist("Night drives", &ids).unwrap();
+
+    assert_eq!(fake.endpoints(), ["createPlaylist"]);
+    assert_eq!(fake.param("name").as_deref(), Some("Night drives"));
+    assert_eq!(fake.params("songId"), ["s-2", "s-1"]);
+    assert_eq!(list.id, "pl-1");
+}
+
+#[test]
+fn songs_are_added_to_a_playlist() {
+    let fake = Fake::default().json("updatePlaylist", PING);
+    let ids = ["s-2".to_string(), "s-1".to_string()];
+    fake.client().add_to_playlist("pl-1", &ids).unwrap();
+
+    assert_eq!(fake.endpoints(), ["updatePlaylist"]);
+    assert_eq!(fake.param("playlistId").as_deref(), Some("pl-1"));
+    assert_eq!(fake.params("songIdToAdd"), ["s-2", "s-1"]);
 }
 
 #[test]

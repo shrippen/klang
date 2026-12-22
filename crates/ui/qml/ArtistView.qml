@@ -171,6 +171,10 @@ ColumnLayout {
                             app: view.app
                             songs: [row.modelData]
                         }
+                        PlaylistButton {
+                            app: view.app
+                            songs: [row.modelData]
+                        }
                     }
                 }
             }

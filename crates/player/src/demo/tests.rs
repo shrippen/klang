@@ -61,6 +61,46 @@ fn the_demo_has_playlists_made_of_its_songs() {
 }
 
 #[test]
+fn songs_put_into_a_playlist_show_in_it() {
+    let demo = demo();
+    let (before, songs) = demo.playlist("late-night").unwrap();
+    let extra: Vec<String> = demo
+        .random(20)
+        .into_iter()
+        .map(|song| song.id)
+        .filter(|id| songs.iter().all(|song| &song.id != id))
+        .take(2)
+        .collect();
+
+    demo.add_to_playlist("late-night", &extra).unwrap();
+    let (after, songs) = demo.playlist("late-night").unwrap();
+
+    assert_eq!(after.song_count, before.song_count + 2);
+    let tail: Vec<&str> = songs[songs.len() - 2..]
+        .iter()
+        .map(|s| s.id.as_str())
+        .collect();
+    assert_eq!(tail, extra);
+    assert!(demo.add_to_playlist("most-played", &extra).is_none());
+    assert!(demo.add_to_playlist("nope", &extra).is_none());
+}
+
+#[test]
+fn a_new_playlist_is_listed_with_its_songs() {
+    let demo = demo();
+    let ids: Vec<String> = demo.random(3).into_iter().map(|song| song.id).collect();
+
+    let made = demo.create_playlist("Mine", &ids).unwrap();
+
+    assert_eq!((made.name.as_str(), made.song_count), ("Mine", 3));
+    assert!(!made.readonly);
+    assert_eq!(demo.playlists().len(), 4);
+    let (_, songs) = demo.playlist(&made.id).unwrap();
+    let got: Vec<String> = songs.into_iter().map(|song| song.id).collect();
+    assert_eq!(got, ids);
+}
+
+#[test]
 fn search_ignores_case() {
     let demo = demo();
     let found = demo.search("NEBELHORN", 50).songs;
