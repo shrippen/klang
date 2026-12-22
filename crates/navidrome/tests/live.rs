@@ -1,0 +1,271 @@
+//! Against a real Navidrome: the local one of `tools/navidrome.sh`, which also runs these
+//! (`tools/navidrome.sh test`). Each test undoes what it changes, and no two tests change
+//! the same thing: hearts, stars and plays each have an album of their own, playlists a
+//! name of their own.
+
+use std::collections::HashMap;
+use std::fs;
+
+use klang_navidrome::{
+    Album, AlbumOrder, Client, Codec, Config, Delivery, Error, Mark, Markable, Scrobble, Song,
+};
+
+const URL_VAR: &str = "KLANG_TEST_NAVIDROME_URL";
+const USER_VAR: &str = "KLANG_TEST_NAVIDROME_USER";
+const PASSWORD_VAR: &str = "KLANG_TEST_NAVIDROME_PASSWORD";
+
+/// The made-up library of the script.
+const ALBUMS: usize = 5;
+const LONG_ALBUM: &str = "Many Small Things";
+const LONG_SONGS: usize = 400;
+/// The album only the marking test changes.
+const MARKED_ALBUM: &str = "Paper Moons";
+/// The album only the scrobble test plays.
+const PLAYED_ALBUM: &str = "Glass Rooms";
+
+fn config() -> Config {
+    let var = |name: &str| {
+        std::env::var(name)
+            .unwrap_or_else(|_| panic!("{name} is not set: run `tools/navidrome.sh test`"))
+    };
+
+    Config {
+        url: var(URL_VAR),
+        user: var(USER_VAR),
+        password: var(PASSWORD_VAR),
+    }
+}
+
+fn client() -> Client {
+    Client::new(&config()).unwrap()
+}
+
+fn albums(client: &Client) -> Vec<Album> {
+    client
+        .albums(AlbumOrder::AlphabeticalByName, 50, 0)
+        .unwrap()
+}
+
+/// An album of the library with its songs.
+fn album(client: &Client, name: &str) -> (Album, Vec<Song>) {
+    let found = albums(client)
+        .into_iter()
+        .find(|album| album.name == name)
+        .unwrap_or_else(|| panic!("no album {name}"));
+
+    client.album(&found.id).unwrap()
+}
+
+fn ids(songs: &[Song]) -> Vec<String> {
+    songs.iter().map(|song| song.id.clone()).collect()
+}
+
+/// Deletes its playlist when the test ends, however it ends.
+struct Scratch<'a> {
+    client: &'a Client,
+    id: String,
+}
+
+impl Drop for Scratch<'_> {
+    fn drop(&mut self) {
+        let _ = self.client.delete_playlist(&self.id);
+    }
+}
+
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn login_works_and_a_wrong_password_is_refused() {
+    client().ping().unwrap();
+
+    let wrong = Config {
+        password: "wrong".to_string(),
+        ..config()
+    };
+    assert_eq!(Client::new(&wrong).unwrap().ping(), Err(Error::Auth));
+}
+
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn albums_and_songs_are_listed() {
+    let client = client();
+    assert_eq!(albums(&client).len(), ALBUMS);
+
+    let (found, songs) = album(&client, "Slow Orchard");
+    assert_eq!(found.artist, "The Lanterns");
+    assert_eq!(songs.len(), 5);
+    assert_eq!(client.song(&songs[0].id).unwrap().title, "Windfall");
+    assert_eq!(album(&client, LONG_ALBUM).1.len(), LONG_SONGS);
+}
+
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn the_other_reads_answer() {
+    let client = client();
+    let (found, songs) = album(&client, "Neon Harbour");
+
+    let hits = client.search("Night Drive", 10).unwrap();
+    assert_eq!(
+        hits.songs.first().map(|song| &song.title),
+        Some(&songs[0].title)
+    );
+
+    let (artist, of_artist) = client.artist(&found.artist_id).unwrap();
+    assert_eq!(artist.name, "Ada Quill");
+    assert_eq!(of_artist.len(), 2);
+
+    client.artist_info(&found.artist_id).unwrap();
+    client.top_songs("Ada Quill", 5).unwrap();
+    client.playlists().unwrap();
+    client.starred().unwrap();
+    client.lyrics(&songs[0].id).unwrap();
+    assert_eq!(client.random(3).unwrap().len(), 3);
+    assert_eq!(client.genres().unwrap().len(), 3);
+
+    // Parameters only some orders have, with a space in the value.
+    let years = client.albums(AlbumOrder::Years(2001, 2004), 10, 0).unwrap();
+    assert_eq!(years.len(), 2);
+    let folk = client
+        .albums(AlbumOrder::Genre("Folk".to_string()), 10, 0)
+        .unwrap();
+    assert_eq!(folk.len(), 1);
+}
+
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn hearts_and_stars_are_set_and_read_back() {
+    let client = client();
+    let (found, songs) = album(&client, MARKED_ALBUM);
+    let song = &songs[0].id;
+
+    client.mark(Markable::Song, song, Mark::Starred).unwrap();
+    client.mark(Markable::Song, song, Mark::Rated(4)).unwrap();
+    client
+        .mark(Markable::Album, &found.id, Mark::Starred)
+        .unwrap();
+    client
+        .mark(Markable::Artist, &found.artist_id, Mark::Starred)
+        .unwrap();
+
+    let marked = client.song(song).unwrap();
+    assert!(marked.starred);
+    assert_eq!(marked.rating, 4);
+    assert!(client.album(&found.id).unwrap().0.starred);
+    assert!(client.artist(&found.artist_id).unwrap().0.starred);
+    assert!(client.starred().unwrap().iter().any(|hit| &hit.id == song));
+
+    client.mark(Markable::Song, song, Mark::Unstarred).unwrap();
+    client.mark(Markable::Song, song, Mark::Rated(0)).unwrap();
+    client
+        .mark(Markable::Album, &found.id, Mark::Unstarred)
+        .unwrap();
+    client
+        .mark(Markable::Artist, &found.artist_id, Mark::Unstarred)
+        .unwrap();
+
+    let cleared = client.song(song).unwrap();
+    assert!(!cleared.starred);
+    assert_eq!(cleared.rating, 0);
+}
+
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn a_song_moves_in_a_playlist_of_400() {
+    let client = client();
+    let mut order = ids(&album(&client, LONG_ALBUM).1);
+    let name = format!("klang-test-long-{}", std::process::id());
+
+    let made = client.create_playlist(&name, &order).unwrap();
+    let scratch = Scratch {
+        client: &client,
+        id: made.id.clone(),
+    };
+    assert_eq!(made.song_count as usize, LONG_SONGS);
+
+    let renamed = format!("{name} renamed");
+    client.rename_playlist(&scratch.id, &renamed).unwrap();
+
+    let moved = order.remove(LONG_SONGS - 1);
+    order.insert(1, moved);
+    client.set_playlist_songs(&scratch.id, &order).unwrap();
+
+    let (list, songs) = client.playlist(&scratch.id).unwrap();
+    assert_eq!(list.name, renamed);
+    assert_eq!(ids(&songs), order);
+
+    drop(scratch);
+    assert!(
+        client
+            .playlists()
+            .unwrap()
+            .iter()
+            .all(|list| list.id != made.id)
+    );
+}
+
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn songs_are_added_to_and_removed_from_a_playlist() {
+    let client = client();
+    let songs = ids(&album(&client, "Slow Orchard").1);
+    let name = format!("klang-test-short-{}", std::process::id());
+
+    let made = client.create_playlist(&name, &songs[..2]).unwrap();
+    let scratch = Scratch {
+        client: &client,
+        id: made.id,
+    };
+    client.add_to_playlist(&scratch.id, &songs[2..]).unwrap();
+    client.remove_from_playlist(&scratch.id, &[0, 2]).unwrap();
+
+    let left = ids(&client.playlist(&scratch.id).unwrap().1);
+    assert_eq!(left, [&songs[1], &songs[3], &songs[4]].map(String::clone));
+}
+
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn cover_original_and_transcode_arrive() {
+    let client = client();
+    let (found, songs) = album(&client, "Neon Harbour");
+    let dir = tempfile::tempdir().unwrap();
+
+    let cover = dir.path().join("cover");
+    client
+        .cover(found.cover.as_deref().unwrap(), 200, &cover)
+        .unwrap();
+    let picture = fs::read(&cover).unwrap();
+    // JPEG, PNG or WebP, whatever the server scales to.
+    let magics: [&[u8]; 3] = [b"\xff\xd8\xff", b"\x89PNG", b"RIFF"];
+    assert!(magics.iter().any(|magic| picture.starts_with(magic)));
+
+    let transcoded = Delivery::Transcoded {
+        codec: Codec::Opus,
+        max_kbps: 128,
+    };
+    let mut sizes = HashMap::new();
+    for (delivery, magic) in [(Delivery::Original, b"fLaC"), (transcoded, b"OggS")] {
+        let file = dir.path().join("song");
+        let mut reported = 0;
+        client
+            .download_to(&songs[0].id, delivery, &file, &mut |bytes| reported = bytes)
+            .unwrap();
+        let bytes = fs::read(&file).unwrap();
+        assert_eq!(&bytes[..4], magic);
+        assert_eq!(bytes.len() as u64, reported);
+        sizes.insert(magic, bytes.len());
+    }
+    assert_ne!(sizes[b"fLaC"], sizes[b"OggS"]);
+}
+
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn a_scrobble_counts_a_play() {
+    let client = client();
+    let song = album(&client, PLAYED_ALBUM).1.remove(0);
+    let before = client.song(&song.id).unwrap().play_count;
+
+    client.scrobble(&song.id, Scrobble::NowPlaying).unwrap();
+    client.scrobble(&song.id, Scrobble::Played).unwrap();
+
+    // Plays cannot be taken back through the API; the test only counts upwards.
+    assert_eq!(client.song(&song.id).unwrap().play_count, before + 1);
+}
