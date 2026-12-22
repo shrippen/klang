@@ -52,6 +52,8 @@ Aufwand: klein, fast nur Verschieben, aber mehr als 100 bewegte Zeilen. Risiko: 
 Beleg: `crates/player/src/core.rs:566-691`, `crates/player/src/core/order.rs:305-317` und `324-391`, `crates/player/src/core/next.rs:1-35`; doppelter Schritt `core.rs:614-621` und `core.rs:650-651`; falsche Erklärung `order.rs:324-328`
 
 ### 4. Eine neue Art zu laden muss an rund 24 Stellen in 10 Dateien eingetragen werden
+Behoben: #134
+
 Beispiel „lange nicht gehörte Alben“. Der Kern der Oberfläche hat eigene Listen dafür, was geladen wurde und was er meldet. Die Leitung zum Fenster hat dieselbe Liste noch einmal, und eine Datei dazwischen übersetzt Eintrag für Eintrag. Die meisten vergessenen Stellen meldet der Compiler (das Bauprogramm), drei aber nicht:
 - ob nur die letzte Anfrage zählt,
 - ob die Antwort überhaupt als Seite angezeigt wird,
