@@ -26,7 +26,7 @@ impl fmt::Display for Error {
             // A redirect the client may not follow, see `http.rs`.
             Error::Status(status @ 300..=399) => write!(
                 f,
-                "Navidrome moved to another address (HTTP {status}); change the address in the settings"
+                "Navidrome redirects to an address klang does not follow (HTTP {status}); check the address in the settings"
             ),
             Error::Status(status) => write!(f, "Navidrome answered with an error (HTTP {status})"),
             Error::Malformed => f.write_str("Navidrome sent an answer that cannot be read"),
