@@ -15,6 +15,13 @@ function coming(queue) {
     return entries.slice(at + 1)
 }
 
+// The song ids of the whole queue in order, played, playing and to come; broken ones left out.
+function savable(queue) {
+    return (queue.entries || [])
+        .filter(function (entry) { return !entry.broken })
+        .map(function (entry) { return entry.song.id })
+}
+
 // Brings the ListModel in line with `entries`, touching only rows that differ: a new model
 // would throw the list back to its top with every song.
 function sync(model, entries) {

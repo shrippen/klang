@@ -130,6 +130,7 @@ fn main() {
         "qml/BackButton.qml",
         "qml/AddButton.qml",
         "qml/PlaylistButton.qml",
+        "qml/PlaylistNaming.qml",
         "qml/RadioButton.qml",
         "qml/HeartButton.qml",
         "qml/StarPicker.qml",
