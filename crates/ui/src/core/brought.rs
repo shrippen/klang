@@ -3,10 +3,11 @@
 
 use klang_player::history::Heard;
 use klang_player::{Album, Genre, Hits, Lyrics, Playlist, Reason, Song, Sound};
+use klang_wire::{Found, Page, Property};
 use serde_json::Value;
 
 use super::marks::Said;
-use super::{Browse, Outcome, Update};
+use super::{Outcome, Update, tell};
 use crate::views::{self, ArtistPage};
 
 /// A load that finished in the background: what it brought, or why not.
@@ -34,7 +35,7 @@ impl Brought {
     pub(super) fn catalog(sounds: Vec<Sound>) -> Brought {
         let json = Value::from(sounds.iter().map(views::sound).collect::<Vec<_>>());
         Brought {
-            told: Some(Update::Catalog(json.to_string())),
+            told: told(Property::Library(Found::Catalog), json),
             outcome: filled(sounds.len()),
             songs: sounds.iter().map(|sound| sound.song.clone()).collect(),
             // None: the catalog holds the songs as klang remembers them.
@@ -52,7 +53,7 @@ impl Brought {
             std::iter::once(Said::from(album)).chain(tracks.iter().map(Said::from))
         });
         Brought {
-            told: Some(Update::Shelf(Value::from(json).to_string())),
+            told: told(Property::Library(Found::Shelf), Value::from(json)),
             outcome: filled(shelf.len()),
             said: said.collect(),
             songs: shelf.into_iter().flat_map(|(_, songs)| songs).collect(),
@@ -63,7 +64,7 @@ impl Brought {
     pub(super) fn history(rows: Vec<Heard>) -> Brought {
         let found = rows.iter().filter_map(|row| row.album.as_ref().ok());
         Brought {
-            told: Some(Update::History(views::history(&rows).to_string())),
+            told: told(Property::Library(Found::History), views::history(&rows)),
             outcome: filled(rows.len()),
             songs: found.flat_map(|found| found.tracks.clone()).collect(),
             // None: the history's modes show no hearts.
@@ -75,7 +76,7 @@ impl Brought {
     pub(super) fn described(songs: Vec<Song>) -> Brought {
         let json = Value::from(songs.iter().map(views::song).collect::<Vec<_>>());
         Brought {
-            told: Some(Update::Described(json.to_string())),
+            told: told(Property::Library(Found::Described), json),
             outcome: filled(songs.len()),
             said: songs.iter().map(Said::from).collect(),
             songs,
@@ -88,7 +89,7 @@ impl Brought {
         let albums = hits.albums.iter().map(Said::from);
         let artists = hits.artists.iter().map(Said::from);
         Brought {
-            told: browse(Browse::Found, views::hits(&hits)),
+            told: told(Property::Library(Found::Found), views::hits(&hits)),
             outcome: filled(hits.songs.len() + hits.albums.len() + hits.artists.len()),
             said: songs.chain(albums).chain(artists).collect(),
             songs: hits.songs,
@@ -97,22 +98,22 @@ impl Brought {
     }
 
     pub(super) fn albums(list: Vec<Album>) -> Brought {
-        Brought::album_list(Browse::Albums, list)
+        Brought::album_list(Property::Library(Found::Albums), list)
     }
 
     /// The albums put aside to hear later, newest first.
     pub(super) fn later(list: Vec<Album>) -> Brought {
-        Brought::album_list(Browse::Later, list)
+        Brought::album_list(Property::Page(Page::Later), list)
     }
 
     /// Often played albums not played for long.
     pub(super) fn unheard(list: Vec<Album>) -> Brought {
-        Brought::album_list(Browse::Unheard, list)
+        Brought::album_list(Property::Page(Page::Unheard), list)
     }
 
-    fn album_list(page: fn(String) -> Browse, list: Vec<Album>) -> Brought {
+    fn album_list(property: Property, list: Vec<Album>) -> Brought {
         Brought {
-            told: browse(page, views::albums(&list)),
+            told: told(property, views::albums(&list)),
             outcome: filled(list.len()),
             songs: Vec::new(),
             said: list.iter().map(Said::from).collect(),
@@ -122,7 +123,7 @@ impl Brought {
 
     pub(super) fn genres(genres: Vec<Genre>) -> Brought {
         Brought {
-            told: browse(Browse::Genres, views::genres(&genres)),
+            told: told(Property::Library(Found::Genres), views::genres(&genres)),
             outcome: filled(genres.len()),
             songs: Vec::new(),
             said: Vec::new(),
@@ -136,7 +137,7 @@ impl Brought {
         let top = page.top.iter().map(Said::from);
         let similar = page.info.similar.iter().map(Said::from);
         Brought {
-            told: browse(Browse::Artist, views::artist_page(&page)),
+            told: told(Property::Library(Found::Artist), views::artist_page(&page)),
             outcome: filled(page.shown()),
             songs: Vec::new(),
             said: artist.chain(albums).chain(top).chain(similar).collect(),
@@ -146,7 +147,7 @@ impl Brought {
 
     pub(super) fn playlists(lists: Vec<Playlist>) -> Brought {
         Brought {
-            told: browse(Browse::Playlists, views::playlists(&lists)),
+            told: told(Property::Page(Page::Playlists), views::playlists(&lists)),
             outcome: filled(lists.len()),
             songs: Vec::new(),
             said: Vec::new(),
@@ -156,7 +157,10 @@ impl Brought {
 
     pub(super) fn playlist((list, songs): (Playlist, Vec<Song>)) -> Brought {
         Brought {
-            told: browse(Browse::Playlist, views::playlist_page(&list, &songs)),
+            told: told(
+                Property::Page(Page::Playlist),
+                views::playlist_page(&list, &songs),
+            ),
             outcome: filled(songs.len()),
             said: songs.iter().map(Said::from).collect(),
             songs,
@@ -166,7 +170,7 @@ impl Brought {
 
     pub(super) fn picks(picks: Vec<(Reason, Album)>) -> Brought {
         Brought {
-            told: browse(Browse::Picks, views::picks(&picks)),
+            told: told(Property::Page(Page::Picks), views::picks(&picks)),
             outcome: filled(picks.len()),
             songs: Vec::new(),
             said: picks.iter().map(|(_, album)| Said::from(album)).collect(),
@@ -177,7 +181,7 @@ impl Brought {
     /// The albums heard last and those added last.
     pub(super) fn lately((heard, added): (Vec<Album>, Vec<Album>)) -> Brought {
         Brought {
-            told: browse(Browse::Lately, views::lately(&heard, &added)),
+            told: told(Property::Page(Page::Lately), views::lately(&heard, &added)),
             outcome: filled(heard.len() + added.len()),
             songs: Vec::new(),
             said: heard.iter().chain(&added).map(Said::from).collect(),
@@ -188,7 +192,7 @@ impl Brought {
     /// Of which song, and its words.
     pub(super) fn lyrics((id, lyrics): (String, Lyrics)) -> Brought {
         Brought {
-            told: browse(Browse::Lyrics, views::lyrics(&id, &lyrics)),
+            told: told(Property::Page(Page::Lyrics), views::lyrics(&id, &lyrics)),
             outcome: filled(lyrics.lines.len()),
             songs: Vec::new(),
             said: Vec::new(),
@@ -199,7 +203,7 @@ impl Brought {
     /// Of which song, and its loudness over time.
     pub(super) fn wave((id, points): (String, Vec<f32>)) -> Brought {
         Brought {
-            told: browse(Browse::Wave, views::wave(&id, &points)),
+            told: told(Property::Page(Page::Wave), views::wave(&id, &points)),
             outcome: filled(points.len()),
             songs: Vec::new(),
             said: Vec::new(),
@@ -231,8 +235,8 @@ impl Brought {
     }
 }
 
-fn browse(page: fn(String) -> Browse, json: Value) -> Option<Update> {
-    Some(Update::Browse(page(json.to_string())))
+fn told(property: Property, json: Value) -> Option<Update> {
+    Some(tell::set(property, json.to_string()))
 }
 
 fn filled(rows: usize) -> Outcome {

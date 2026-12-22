@@ -11,6 +11,7 @@ use klang_player::{
     AlbumOrder, Begun, Event, KeyStore, Library, LibraryError, Muse, Part, Player, Queue, Settings,
     SettingsCell, Song, Sound, today,
 };
+use klang_wire::{Json, Levels, Live, Update};
 use serde_json::{Value, json};
 
 use klang_player::connect::{self, Check, Checks};
@@ -35,6 +36,7 @@ mod scene;
 mod settings;
 mod sleep;
 mod sounds;
+mod tell;
 
 use albums::album_order;
 use brought::{Brought, Loaded, Then};
@@ -42,10 +44,11 @@ use covers::Covers;
 use herald::Herald;
 #[cfg(all(test, feature = "demo"))]
 pub(crate) use herald::Window;
-use loads::{Book, Kind, Outcome, Report, Ticket};
+use loads::{Book, Kind, Outcome, Ticket};
 use marks::Marks;
 use scene::part;
 use settings::settings_unread;
+pub(crate) use tell::live;
 #[cfg(test)]
 pub(crate) use {opening::Scratch, queue::After};
 
@@ -59,72 +62,6 @@ const NO_NAVIDROME: &str = "Navidrome does not answer; see the settings";
 const NO_PLAYER: &str = "The player did not open";
 /// Said on every page while no Navidrome is set up.
 const NO_NAVIDROME_SET_UP: &str = "Navidrome is not set up; see the settings";
-
-/// What searching and browsing the library brought, as JSON.
-pub(crate) enum Browse {
-    Found(String),
-    Albums(String),
-    Genres(String),
-    Artist(String),
-    Playlists(String),
-    Playlist(String),
-    Picks(String),
-    Lately(String),
-    /// The albums put aside: see `views::albums`; the ids go with them.
-    Later(String),
-    Unheard(String),
-    Lyrics(String),
-    Wave(String),
-    /// Hearts and stars changed: see `Marks::take_update`.
-    Marks(String),
-}
-
-/// What `poll` hands to the QObject.
-pub(crate) enum Update {
-    Status(String),
-    /// The queue changed: see `views::queue`.
-    Queue(String),
-    /// The queues laid aside changed: see `views::begun`.
-    Begun(String),
-    Levels {
-        level: f64,
-        low: f64,
-        mid: f64,
-        high: f64,
-        beats: i32,
-        spectrum: String,
-    },
-    Catalog(String),
-    Shelf(String),
-    History(String),
-    Described(String),
-    Browse(Browse),
-    Trouble(String),
-    /// How each server answered: see `views::checks`.
-    Connection(String),
-    /// A load ended: its one report.
-    Loaded(Report),
-    /// A cover load ended: `url` is "" when it failed.
-    Cover {
-        id: String,
-        size: u32,
-        url: String,
-    },
-    /// The player is open; AudioMuse-AI is part of it.
-    Ready {
-        ready: bool,
-        muse: bool,
-    },
-    Bus(Bus),
-}
-
-/// What came over the session bus and concerns QML.
-pub(crate) enum Bus {
-    /// The settings as they are now.
-    Settings(String),
-    Raise,
-    Quit,
-}
 
 /// What the background threads hand to `poll`.
 enum Arrived {
@@ -175,6 +112,8 @@ pub(crate) struct Core {
     /// Server checks started so far; only the newest counts.
     checks: u32,
     last_status: Instant,
+    /// Beats heard so far: the window is told the running total.
+    beats: i32,
     /// The queue QML was last told.
     queue: Arc<Queue>,
     /// The queues laid aside QML was last told.
@@ -231,6 +170,7 @@ impl Core {
             pending,
             book: Book::default(),
             last_status: Instant::now(),
+            beats: 0,
             queue: Arc::default(),
             begun: Arc::default(),
         }
@@ -251,7 +191,8 @@ impl Core {
             if opened.is_ok() {
                 self.run_waiting();
             }
-            self.pending.push(Update::Connection(
+            self.pending.push(live(
+                Live::Connection,
                 views::demo_checks(opened.as_ref().err()).to_string(),
             ));
             self.pending.push(Update::Ready {
@@ -261,7 +202,7 @@ impl Core {
             return;
         }
         self.pending
-            .push(Update::Connection(views::checking().to_string()));
+            .push(live(Live::Connection, views::checking().to_string()));
         self.pending.push(Update::Ready {
             ready: false,
             muse: false,
@@ -282,7 +223,8 @@ impl Core {
             _ => Muse::Skip,
         };
         let opened = self.open(muse);
-        let mut updates = vec![Update::Connection(
+        let mut updates = vec![live(
+            Live::Connection,
             views::checks(&checks, opened.as_ref().err()).to_string(),
         )];
         // Ready means the player is open and Navidrome answered, as it always has.
@@ -374,6 +316,12 @@ impl Core {
     }
 
     pub(crate) fn poll(&mut self) -> Vec<Update> {
+        let happened = self.happened();
+        self.with_later_ids(happened)
+    }
+
+    /// What there is to tell since the last poll.
+    fn happened(&mut self) -> Vec<Update> {
         let mut updates = std::mem::take(&mut self.pending);
         updates.extend(self.covers.take_updates());
         while let Ok(arrived) = self.loads.1.try_recv() {
@@ -385,7 +333,8 @@ impl Core {
             return updates;
         };
 
-        updates.extend(levels(player));
+        let levels = levels(player);
+        updates.extend(levels.map(|levels| tell::counted(&mut self.beats, levels)));
         for event in player.events().try_iter() {
             match event {
                 Event::Failed { song, why } => {
@@ -400,15 +349,15 @@ impl Core {
             let now = player.status();
             if !Arc::ptr_eq(&self.queue, &now.queue) {
                 self.queue = now.queue.clone();
-                updates.push(Update::Queue(views::queue(&now.queue).to_string()));
+                updates.push(live(Live::Queue, views::queue(&now.queue).to_string()));
             }
             if !Arc::ptr_eq(&self.begun, &now.begun) {
                 self.begun = now.begun.clone();
-                updates.push(Update::Begun(views::begun(&now.begun).to_string()));
+                updates.push(live(Live::Begun, views::begun(&now.begun).to_string()));
             }
             let mut status = views::status(&now);
             status["devices"] = views::devices(&player.devices());
-            updates.push(Update::Status(status.to_string()));
+            updates.push(live(Live::Status, status.to_string()));
             self.refresh_playing();
             self.tell_bus(&now);
             self.herald(&now);
@@ -423,13 +372,13 @@ impl Core {
             other => return self.take_other(other),
         };
         if self.book.overtaken(ticket) {
-            return vec![Report::update(ticket, Outcome::Replaced)];
+            return vec![tell::loaded(ticket, Outcome::Replaced)];
         }
         let brought = match loaded {
             Ok(brought) => brought,
             Err(why) => {
                 let trouble = Update::Trouble(why.clone());
-                return vec![trouble, Report::update(ticket, Outcome::Failed(why))];
+                return vec![trouble, tell::loaded(ticket, Outcome::Failed(why))];
             }
         };
 
@@ -441,7 +390,7 @@ impl Core {
             Then::StartRadio(seeds) => self.start_radio(&seeds),
         }
         let mut updates: Vec<Update> = brought.told.into_iter().collect();
-        updates.push(Report::update(ticket, brought.outcome));
+        updates.push(tell::loaded(ticket, brought.outcome));
         updates
     }
 
@@ -477,12 +426,11 @@ impl Core {
     fn spawn(&mut self, kind: Kind, load: impl FnOnce(Library) -> Loaded + Send + 'static) -> i32 {
         let ticket = self.book.ticket(kind);
         for replaced in self.book.wait(ticket, Box::new(load)) {
-            self.pending
-                .push(Report::update(replaced, Outcome::Replaced));
+            self.pending.push(tell::loaded(replaced, Outcome::Replaced));
         }
         if let Some(why) = self.book.no_player() {
             let failed = Outcome::Failed(why.to_string());
-            self.pending.push(Report::update(ticket, failed));
+            self.pending.push(tell::loaded(ticket, failed));
             return ticket.id;
         }
         self.run_waiting();
@@ -670,7 +618,7 @@ fn album_by_id(library: &Library, id: &str) -> Loaded {
 }
 
 /// The latest levels since the last poll, and how many beats came with them.
-fn levels(player: &Player) -> Option<Update> {
+fn levels(player: &Player) -> Option<Levels> {
     let mut latest = None;
     let mut beats = 0;
     for levels in player.levels().try_iter() {
@@ -683,13 +631,13 @@ fn levels(player: &Player) -> Option<Update> {
         .iter()
         .map(|v| (f64::from(*v) * 100.0).round() / 100.0)
         .collect();
-    Some(Update::Levels {
+    Some(Levels {
         level: f64::from(levels.level),
         low: f64::from(levels.low),
         mid: f64::from(levels.mid),
         high: f64::from(levels.high),
         beats,
-        spectrum: json!(spectrum).to_string(),
+        spectrum: Json::new(json!(spectrum).to_string()),
     })
 }
 

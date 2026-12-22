@@ -6,9 +6,10 @@ use klang_player::history::{Found, Heard, Missing, YearShare};
 use klang_player::{
     Album, Artist, ArtistInfo, Genre, Hits, KeyStore, Line, Lyrics, Playlist, Reason, Song, Sound,
 };
+use klang_wire::{Live, Property};
 use serde_json::Value;
 
-use super::super::{Arrived, Browse, Core, Kind, Outcome, Update};
+use super::super::{Arrived, Core, Kind, Outcome, Update};
 use super::{Brought, Loaded};
 use crate::views::{self, ArtistPage};
 
@@ -57,31 +58,19 @@ struct Case {
 
 /// An update as its name and JSON.
 fn shown(update: &Update) -> String {
-    let (name, json) = match update {
-        Update::Catalog(json) => ("catalog", json),
-        Update::Shelf(json) => ("shelf", json),
-        Update::History(json) => ("history", json),
-        Update::Described(json) => ("described", json),
-        Update::Trouble(why) => ("trouble", why),
-        Update::Browse(browse) => match browse {
-            Browse::Found(json) => ("found", json),
-            Browse::Albums(json) => ("albums", json),
-            Browse::Genres(json) => ("genres", json),
-            Browse::Artist(json) => ("artist", json),
-            Browse::Playlists(json) => ("playlists", json),
-            Browse::Playlist(json) => ("playlist", json),
-            Browse::Picks(json) => ("picks", json),
-            Browse::Lately(json) => ("lately", json),
-            Browse::Later(json) => ("later", json),
-            Browse::Unheard(json) => ("unheard", json),
-            Browse::Lyrics(json) => ("lyrics", json),
-            Browse::Wave(json) => ("wave", json),
-            Browse::Marks(json) => ("marks", json),
-        },
-        Update::Loaded(report) => return format!("loaded {:?}", report.outcome),
+    match update {
+        Update::Set { property, value } => {
+            let name = match property {
+                Property::Player(one) => format!("{one:?}"),
+                Property::Library(one) => format!("{one:?}"),
+                Property::Page(one) => format!("{one:?}"),
+            };
+            format!("{} {}", name.to_lowercase(), value.text())
+        }
+        Update::Trouble(why) => format!("trouble {why}"),
+        Update::Loaded { outcome, .. } => format!("loaded {outcome:?}"),
         _ => panic!("no update of a load"),
-    };
-    format!("{name} {json}")
+    }
 }
 
 fn told(name: &str, full: Value, empty: Value) -> Option<(String, String)> {
@@ -380,10 +369,11 @@ fn arrive(core: &mut Core, kind: Kind, loaded: Loaded) -> Vec<String> {
 
 /// The ids a heart is shown for since the last ask.
 fn hearts(core: &mut Core) -> BTreeSet<String> {
-    let Some(Update::Browse(Browse::Marks(json))) = core.marks.take_update() else {
+    let Some(Update::Set { property, value }) = core.marks.take_update() else {
         return BTreeSet::new();
     };
-    let marks: Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(property, Property::Player(Live::Marks));
+    let marks: Value = serde_json::from_str(value.text()).unwrap();
     let marks = marks.as_object().unwrap().iter();
     let hearted = marks.filter(|(_, mark)| mark["starred"] == true);
     hearted.map(|(id, _)| id.clone()).collect()

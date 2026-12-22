@@ -14,10 +14,10 @@ use std::collections::HashMap;
 use std::sync::mpsc::{Sender, channel};
 
 use klang_player::{Album, Artist, Library, Mark, Markable, Song};
-use klang_wire::What;
+use klang_wire::{Live, What};
 use serde_json::{Map, Value, json};
 
-use super::{Arrived, Browse, Core, Update};
+use super::{Arrived, Core, Update, live};
 
 const MAX_STARS: u8 = 5;
 
@@ -235,7 +235,7 @@ impl Marks {
         if !std::mem::take(&mut self.changed) {
             return None;
         }
-        Some(Update::Browse(Browse::Marks(self.json().to_string())))
+        Some(live(Live::Marks, self.json().to_string()))
     }
 
     fn json(&self) -> Value {

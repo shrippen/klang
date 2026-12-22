@@ -3,7 +3,7 @@
 
 use klang_player::{Library, LibraryError};
 
-use super::{Arrived, Brought, Core, Kind, Loaded, NO_PLAYER, Outcome, Report, Update};
+use super::{Arrived, Brought, Core, Kind, Loaded, NO_PLAYER, Outcome, Update, tell};
 
 impl Core {
     /// Appends `ids` to the playlist `id`. Returns the id its report carries.
@@ -50,7 +50,7 @@ impl Core {
             let why = self.book.no_player().unwrap_or(NO_PLAYER).to_string();
             self.pending.push(Update::Trouble(why.clone()));
             self.pending
-                .push(Report::update(ticket, Outcome::Failed(why)));
+                .push(tell::loaded(ticket, Outcome::Failed(why)));
             return ticket.id;
         };
         let results = self.loads.0.clone();

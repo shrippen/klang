@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use klang_player::Library;
 pub(crate) use klang_wire::{Kind, Outcome};
 
-use super::{Brought, Core, Loaded, Update};
+use super::{Brought, Core, Loaded, Update, tell};
 
 /// A load that waits for the player to open.
 pub(super) type Waiting = Box<dyn FnOnce(Library) -> Loaded + Send>;
@@ -41,19 +41,6 @@ fn last_counts(kind: Kind) -> bool {
 pub(crate) struct Ticket {
     pub(crate) id: i32,
     pub(crate) kind: Kind,
-}
-
-/// The one report a load makes when it ends.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub(crate) struct Report {
-    pub(crate) ticket: Ticket,
-    pub(crate) outcome: Outcome,
-}
-
-impl Report {
-    pub(super) fn update(ticket: Ticket, outcome: Outcome) -> Update {
-        Update::Loaded(Report { ticket, outcome })
-    }
 }
 
 impl Core {
@@ -142,7 +129,7 @@ impl Book {
         self.no_player = Some(why.to_string());
         self.waiting
             .iter()
-            .map(|(ticket, _)| Report::update(*ticket, Outcome::Failed(why.to_string())))
+            .map(|(ticket, _)| tell::loaded(*ticket, Outcome::Failed(why.to_string())))
             .collect()
     }
 }

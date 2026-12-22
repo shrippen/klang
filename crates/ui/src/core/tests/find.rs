@@ -2,6 +2,11 @@
 
 use super::*;
 use klang_player::Hits;
+#[cfg(feature = "demo")]
+use klang_wire::Page;
+use klang_wire::{Found, Property};
+
+const FOUND: Property = Property::Library(Found::Found);
 
 /// Typing asks at every letter; the answers come in any order.
 #[test]
@@ -16,11 +21,7 @@ fn an_older_answer_does_not_replace_a_newer_search() {
     let failed = core.take(Arrived::Load(older, Err("too late to matter".into())));
     let _ = std::fs::remove_dir_all(dir);
 
-    assert!(
-        first
-            .iter()
-            .any(|u| matches!(u, Update::Browse(Browse::Found(_))))
-    );
+    assert!(first.iter().any(|u| value_of(u, FOUND).is_some()));
     let replaced = report(older.id, Kind::Find, Outcome::Replaced);
     for updates in [late, failed] {
         assert_eq!(updates.len(), 1, "only the report");
@@ -38,12 +39,17 @@ fn other_loads_do_not_overtake_each_other() {
     let updates = core.take(Arrived::Load(older, Ok(Brought::shelf(Vec::new()))));
     let _ = std::fs::remove_dir_all(dir);
 
-    assert!(updates.iter().any(|u| matches!(u, Update::Shelf(_))));
+    assert!(
+        updates
+            .iter()
+            .any(|u| value_of(u, Property::Library(Found::Shelf)).is_some())
+    );
 }
 
 #[cfg(feature = "demo")]
-fn json_of(updates: &[Update], pick: fn(&Update) -> Option<&String>) -> Value {
-    let text = updates.iter().find_map(pick).expect("the data came");
+fn json_of(updates: &[Update], property: Property) -> Value {
+    let text = updates.iter().find_map(|u| value_of(u, property));
+    let text = text.expect("the data came");
     serde_json::from_str(text).unwrap()
 }
 
@@ -56,10 +62,7 @@ fn a_song_found_can_be_played_without_asking_again() {
     let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(reports(&updates), [report(id, Kind::Find, Outcome::Ok)]);
-    let found = json_of(&updates, |u| match u {
-        Update::Browse(Browse::Found(json)) => Some(json),
-        _ => None,
-    });
+    let found = json_of(&updates, FOUND);
     let song = found["songs"][0]["id"].as_str().expect("a song");
     assert!(core.songs.contains_key(song));
 }
@@ -81,18 +84,12 @@ fn playlists_list_and_open_with_their_songs() {
     let (mut core, dir) = demo_core("find-playlists");
     core.load_playlists();
     let updates = poll_reports(&mut core, 1);
-    let lists = json_of(&updates, |u| match u {
-        Update::Browse(Browse::Playlists(json)) => Some(json),
-        _ => None,
-    });
+    let lists = json_of(&updates, page(Page::Playlists));
     let first = lists[0]["id"].as_str().unwrap().to_string();
     let count = lists[0]["count"].as_u64().unwrap();
     core.load_playlist(&first);
     let opened = poll_reports(&mut core, 1);
-    let one = json_of(&opened, |u| match u {
-        Update::Browse(Browse::Playlist(json)) => Some(json),
-        _ => None,
-    });
+    let one = json_of(&opened, page(Page::Playlist));
     let _ = std::fs::remove_dir_all(dir);
 
     assert!(!lists.as_array().unwrap().is_empty());
@@ -108,10 +105,7 @@ fn songs_go_into_playlists_old_and_new() {
     let (mut core, dir) = demo_core("find-to-playlist");
     core.load_playlists();
     let first = poll_reports(&mut core, 1);
-    let lists = json_of(&first, |u| match u {
-        Update::Browse(Browse::Playlists(json)) => Some(json),
-        _ => None,
-    });
+    let lists = json_of(&first, page(Page::Playlists));
     let open = lists
         .as_array()
         .unwrap()
@@ -124,21 +118,15 @@ fn songs_go_into_playlists_old_and_new() {
     );
     core.load_playlist(id);
     let opened = poll_reports(&mut core, 1);
-    let page = json_of(&opened, |u| match u {
-        Update::Browse(Browse::Playlist(json)) => Some(json),
-        _ => None,
-    });
-    let song = page["songs"][0]["id"].as_str().unwrap().to_string();
+    let opened_page = json_of(&opened, page(Page::Playlist));
+    let song = opened_page["songs"][0]["id"].as_str().unwrap().to_string();
 
     let added = core.add_to_playlist(id, vec![song.clone()]);
     let made = core.new_playlist("Mine", vec![song]);
     let done = poll_reports(&mut core, 2);
     core.load_playlists();
     let after = poll_reports(&mut core, 1);
-    let listed = json_of(&after, |u| match u {
-        Update::Browse(Browse::Playlists(json)) => Some(json),
-        _ => None,
-    });
+    let listed = json_of(&after, page(Page::Playlists));
     let _ = std::fs::remove_dir_all(dir);
 
     let mut got = reports(&done);
@@ -176,10 +164,7 @@ fn writes_without_a_player_fail_and_do_not_wait() {
     core.connect();
     core.load_playlists();
     let later = poll_reports(&mut core, 1);
-    let lists = json_of(&later, |u| match u {
-        Update::Browse(Browse::Playlists(json)) => Some(json),
-        _ => None,
-    });
+    let lists = json_of(&later, page(Page::Playlists));
     let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(lists.as_array().unwrap().len(), 3);
@@ -199,10 +184,7 @@ fn albums_come_in_pages_and_lead_to_their_artist() {
     let mut page = |offset| {
         core.load_albums("name", PAGE, offset);
         let updates = poll_reports(&mut core, 1);
-        let albums = json_of(&updates, |u| match u {
-            Update::Browse(Browse::Albums(json)) => Some(json),
-            _ => None,
-        });
+        let albums = json_of(&updates, Property::Library(Found::Albums));
         albums.as_array().unwrap().clone()
     };
     let (first, second) = (page(0), page(PAGE));
@@ -214,10 +196,7 @@ fn albums_come_in_pages_and_lead_to_their_artist() {
     assert_eq!((first.len(), second.len()), (PAGE, PAGE));
     let name = |album: &Value| album["name"].as_str().unwrap().to_lowercase();
     assert!(name(&first[PAGE - 1]) <= name(&second[0]));
-    let of = json_of(&updates, |u| match u {
-        Update::Browse(Browse::Artist(json)) => Some(json),
-        _ => None,
-    });
+    let of = json_of(&updates, Property::Library(Found::Artist));
     assert_eq!(of["name"], first[0]["artist"]);
     let theirs = of["albums"].as_array().unwrap();
     assert!(theirs.iter().any(|album| album["id"] == first[0]["id"]));
@@ -232,10 +211,7 @@ fn picks_come_with_their_reasons() {
     let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(reports(&updates), [report(id, Kind::Picks, Outcome::Ok)]);
-    let picks = json_of(&updates, |u| match u {
-        Update::Browse(Browse::Picks(json)) => Some(json),
-        _ => None,
-    });
+    let picks = json_of(&updates, page(Page::Picks));
     let reasons: Vec<&str> = picks
         .as_array()
         .unwrap()
@@ -257,10 +233,7 @@ fn what_was_heard_and_added_lately_comes_in_one_load() {
     let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(reports(&updates), [report(id, Kind::Lately, Outcome::Ok)]);
-    let lately = json_of(&updates, |u| match u {
-        Update::Browse(Browse::Lately(json)) => Some(json),
-        _ => None,
-    });
+    let lately = json_of(&updates, page(Page::Lately));
     assert_eq!(lately["heard"][0]["id"], recent[0].id);
     assert_eq!(lately["heard"].as_array().unwrap().len(), EACH);
     assert_eq!(lately["added"].as_array().unwrap().len(), EACH);
@@ -288,11 +261,7 @@ fn noted_albums_come_newest_first_and_the_gone_are_dropped() {
     let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(reports(&updates), [report(id, Kind::Later, Outcome::Ok)]);
-    let json = updates.iter().find_map(|u| match u {
-        Update::Browse(Browse::Later(json)) => Some(json),
-        _ => None,
-    });
-    let shown: Value = serde_json::from_str(json.unwrap()).unwrap();
+    let shown = json_of(&updates, page(Page::Later));
     assert_eq!(shown[0]["id"], albums[1].id);
     assert_eq!(shown[1]["id"], albums[0].id);
     assert_eq!(shown.as_array().unwrap().len(), 2);
@@ -310,10 +279,7 @@ fn unheard_albums_are_often_played_and_old() {
     let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(reports(&updates), [report(id, Kind::Unheard, Outcome::Ok)]);
-    let albums = json_of(&updates, |u| match u {
-        Update::Browse(Browse::Unheard(json)) => Some(json),
-        _ => None,
-    });
+    let albums = json_of(&updates, page(Page::Unheard));
     let albums = albums.as_array().unwrap();
     assert!(!albums.is_empty() && albums.len() <= UNHEARD_COUNT);
     let days: Vec<i64> = albums
