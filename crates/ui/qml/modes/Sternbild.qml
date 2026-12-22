@@ -5,6 +5,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import ".."
+import "labels.js" as Labels
 
 // Sternbild: the night sky is the catalog. Each song is a star: x by mood, y by energy, size
 // and brightness by energy, colour by mood. Tap stars one after another to join them into a
@@ -60,6 +61,12 @@ ModePage {
     readonly property real hueSpan: 0.55
     readonly property int tickMs: 50
     readonly property int minStars: 2
+    // Where a title is tried: above, below, right, left.
+    readonly property var titleSpots: [[0, -1], [0, 1], [1, 0], [-1, 0]]
+    // A title's room around its text, and its distance to the star, in px.
+    readonly property int titlePad: 4
+    readonly property int titleGapX: 10
+    readonly property int titleGapY: 9
     readonly property var names: [
         { de: "Der Schlafende Zug", en: "The Sleeping Train" },
         { de: "Die Laterne", en: "The Lantern" },
@@ -431,19 +438,8 @@ ModePage {
                 onWidthChanged: requestPaint()
                 onHeightChanged: requestPaint()
 
-                onPaint: {
-                    var g = getContext("2d")
-                    g.reset()
-                    var ink = KanteStyle.stageTextColor
-                    var dim = Qt.alpha(ink, 0.55)
-                    var font = Kirigami.Theme.defaultFont.pixelSize > 0
-                        ? Kirigami.Theme.defaultFont.pixelSize : Kirigami.Units.gridUnit * 0.6
-                    var chosen = {}
-                    for (var c = 0; c < page.chain.length; c++) {
-                        chosen[page.chain[c].id] = c
-                    }
-
-                    // Axes: a frame with the two words.
+                // Axes: a frame with the two words.
+                function drawAxes(g, ink, dim, font) {
                     g.strokeStyle = Qt.alpha(ink, 0.2)
                     g.lineWidth = 1
                     g.strokeRect(field.px(0), field.py(0), field.plotW, field.plotH)
@@ -457,8 +453,10 @@ ModePage {
                     g.rotate(-Math.PI / 2)
                     g.fillText(page.t("Energie ↑  ruhig · wild", "Energy ↑  calm · wild"), 0, 0)
                     g.restore()
+                }
 
-                    // The lines, each with its crossfade seconds; the ones played are brighter.
+                // The lines, each with its crossfade seconds; the ones played are brighter.
+                function drawLines(g, ink, dim) {
                     g.lineWidth = 1.5
                     g.textAlign = "center"
                     for (var l = 1; l < page.chain.length; l++) {
@@ -474,8 +472,10 @@ ModePage {
                         g.fillText(page.fadeOf(l) + " s", (field.px(a.ux) + field.px(b.ux)) / 2,
                                    (field.py(a.uy) + field.py(b.uy)) / 2 - 3)
                     }
+                }
 
-                    // The stars.
+                // The stars; `chosen` maps a chosen star's id to its place in the chain.
+                function drawStars(g, ink, chosen) {
                     for (var i = 0; i < page.stars.length; i++) {
                         var s = page.stars[i]
                         var on = chosen[s.id] !== undefined
@@ -502,45 +502,48 @@ ModePage {
                             g.setLineDash([])
                         }
                     }
+                }
 
-                    // Names: the chosen stars and the one in focus. Each takes the first spot
-                    // (above, below, right, left) clear of the titles already set.
+                // Names: the chosen stars and the one in focus, each clear of the titles
+                // already set if a spot allows it.
+                function drawNames(g, ink, font, chosen) {
                     var named = page.chain.slice()
                     if (page.focused >= 0 && chosen[page.stars[page.focused].id] === undefined) {
                         named.push(page.stars[page.focused])
                     }
+                    var rule = {
+                        spots: page.titleSpots, h: font + page.titlePad, gapX: page.titleGapX, gapY: page.titleGapY,
+                        left: 0, right: field.width, top: 0, bottom: field.height, full: Labels.Full.Last
+                    }
                     var taken = []
-                    var boxH = font + 4
                     g.fillStyle = ink
                     g.textBaseline = "middle"
                     for (var n = 0; n < named.length; n++) {
                         var star = named[n]
-                        var sx = field.px(star.ux)
-                        var sy = field.py(star.uy)
-                        var text = star.title
-                        while (text.length > 1 && g.measureText(text).width > field.titleMax) {
-                            text = text.slice(0, -2) + "…"
-                        }
-                        var boxW = g.measureText(text).width + 4
-                        var spots = [[0, -1], [0, 1], [1, 0], [-1, 0]]
-                        for (var k = 0; k < spots.length; k++) {
-                            var cx = sx + spots[k][0] * (boxW / 2 + 10)
-                            var cy = sy + spots[k][1] * (boxH / 2 + 9)
-                            cx = Math.max(boxW / 2, Math.min(field.width - boxW / 2, cx))
-                            cy = Math.max(boxH / 2, Math.min(field.height - boxH / 2, cy))
-                            var box = { x: cx - boxW / 2, y: cy - boxH / 2, w: boxW, h: boxH }
-                            var clash = taken.some(function (o) {
-                                return box.x < o.x + o.w && o.x < box.x + box.w && box.y < o.y + o.h && o.y < box.y + box.h
-                            })
-                            if (clash && k < spots.length - 1) {
-                                continue
-                            }
-                            taken.push(box)
-                            g.fillText(text, cx, cy)
-                            break
-                        }
+                        var at = { x: field.px(star.ux), y: field.py(star.uy) }
+                        var text = Labels.shorten(g, star.title, field.titleMax)
+                        var box = Labels.place(at, g.measureText(text).width + page.titlePad, rule, taken)
+                        g.fillText(text, box.cx, box.cy)
                     }
                     g.textBaseline = "alphabetic"
+                }
+
+                onPaint: {
+                    var g = getContext("2d")
+                    g.reset()
+                    var ink = KanteStyle.stageTextColor
+                    var dim = Qt.alpha(ink, 0.55)
+                    var font = Kirigami.Theme.defaultFont.pixelSize > 0
+                        ? Kirigami.Theme.defaultFont.pixelSize : Kirigami.Units.gridUnit * 0.6
+                    var chosen = {}
+                    for (var c = 0; c < page.chain.length; c++) {
+                        chosen[page.chain[c].id] = c
+                    }
+
+                    drawAxes(g, ink, dim, font)
+                    drawLines(g, ink, dim)
+                    drawStars(g, ink, chosen)
+                    drawNames(g, ink, font, chosen)
                 }
             }
 

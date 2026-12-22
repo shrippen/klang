@@ -273,14 +273,8 @@ ModePage {
                 anchors.fill: parent
                 repaintOn: [page.plan, page.playingAt, page.pointedAt, page.elapsed, page.running]
 
-                onPaint: {
-                    var g = getContext("2d")
-                    g.clearRect(0, 0, width, height)
-                    var small = Math.max(11, Kirigami.Units.gridUnit * 0.7)
-                    g.font = small + "px sans-serif"
-                    g.lineWidth = KanteStyle.lineWidth
-
-                    // Grid and axes labels.
+                // Grid and axes labels; `small` is the font's size in px.
+                function drawAxes(g, small) {
                     g.strokeStyle = KanteStyle.ruleColor
                     g.fillStyle = KanteStyle.mutedTextColor
                     g.textAlign = "right"
@@ -302,8 +296,10 @@ ModePage {
                     g.rotate(-Math.PI / 2)
                     g.fillText(page.t("Energie", "Energy"), 0, 0)
                     g.restore()
+                }
 
-                    // One bar per song.
+                // One bar per song.
+                function drawBars(g, small) {
                     page.plan.forEach(function (p, n) {
                         var x = chart.xOf(p.at)
                         var w = Math.max(1, p.len / page.total * chart.plotW - 2)
@@ -331,8 +327,9 @@ ModePage {
                         g.fillText(p.song.title, x + 4, chart.yOf(0) - 5)
                         g.restore()
                     })
+                }
 
-                    // The arc.
+                function drawArc(g) {
                     g.strokeStyle = KanteStyle.dataColor(1)
                     g.lineWidth = KanteStyle.lineWidth * 2
                     g.setLineDash([6, 4])
@@ -345,17 +342,32 @@ ModePage {
                     }
                     g.stroke()
                     g.setLineDash([])
+                }
 
-                    // Now.
-                    if (page.running) {
-                        var nx = chart.xOf(page.elapsed)
-                        g.strokeStyle = KanteStyle.textColor
-                        g.lineWidth = KanteStyle.lineWidth * 2
-                        g.beginPath()
-                        g.moveTo(nx, chart.padTop)
-                        g.lineTo(nx, chart.padTop + chart.plotH)
-                        g.stroke()
+                function drawNow(g) {
+                    if (!page.running) {
+                        return
                     }
+                    var nx = chart.xOf(page.elapsed)
+                    g.strokeStyle = KanteStyle.textColor
+                    g.lineWidth = KanteStyle.lineWidth * 2
+                    g.beginPath()
+                    g.moveTo(nx, chart.padTop)
+                    g.lineTo(nx, chart.padTop + chart.plotH)
+                    g.stroke()
+                }
+
+                onPaint: {
+                    var g = getContext("2d")
+                    g.clearRect(0, 0, width, height)
+                    var small = Math.max(11, Kirigami.Units.gridUnit * 0.7)
+                    g.font = small + "px sans-serif"
+                    g.lineWidth = KanteStyle.lineWidth
+
+                    drawAxes(g, small)
+                    drawBars(g, small)
+                    drawArc(g)
+                    drawNow(g)
                 }
             }
 
