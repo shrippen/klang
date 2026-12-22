@@ -41,6 +41,15 @@ Item {
             verify(!m.page.running)
         }
 
+        // The old fault: the player still held a catalog this page did not show (its own
+        // load not there yet, or failed), and the plan was made of songs it did not know.
+        function test_a_failed_load_plans_nothing() {
+            failOnWarning(/TypeError/)
+            var m = open("Fahrzeit", { catalog: Data.songs("f", 3, 200) })
+            m.app.end("catalog", "failed", "gone")
+            compare(m.page.plan.length, 0)
+        }
+
         // The old fault: a last song that fits exactly was stopped when its position reached
         // its length, up to a second before its end.
         function test_a_last_song_that_fits_is_not_stopped() {
