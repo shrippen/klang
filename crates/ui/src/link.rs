@@ -32,6 +32,8 @@ enum Picture {
 pub(crate) struct Link {
     /// None once the stream is gone.
     to: Option<UnixStream>,
+    /// What the person reads once the stream is gone.
+    gone: String,
     from: Receiver<ToWindow>,
     /// Updates for the next poll.
     held: Outbox,
@@ -51,6 +53,7 @@ impl Link {
         let from = read(stream.try_clone()?)?;
         Ok(Link {
             to: Some(stream),
+            gone: GONE.to_string(),
             from,
             held: Outbox::default(),
             last_ask: 0,
@@ -64,6 +67,7 @@ impl Link {
     pub(crate) fn dead(why: &str) -> Link {
         let mut link = Link {
             to: None,
+            gone: format!("{GONE}: {why}"),
             from: channel().1,
             held: Outbox::default(),
             last_ask: 0,
@@ -71,7 +75,7 @@ impl Link {
             covers: HashMap::new(),
             service: None,
         };
-        link.trouble(&format!("{GONE}: {why}"));
+        link.say_gone();
         link
     }
 
@@ -80,7 +84,7 @@ impl Link {
             self.forget_failed();
             // The person asks anew: the reason may have been put away.
             if self.to.is_none() {
-                self.trouble(GONE);
+                self.say_gone();
             }
         }
         self.write(&ToService::Do(command));
@@ -120,14 +124,18 @@ impl Link {
             return id;
         }
         self.last_lost -= 1;
+        // `ask` has said the silence itself; the end it says only once.
         let why = match self.to {
-            Some(_) => SILENT,
-            None => GONE,
+            Some(_) => SILENT.to_string(),
+            None => {
+                self.say_gone();
+                self.gone.clone()
+            }
         };
         self.held.push(ToWindow::Update(Update::Loaded {
             id: self.last_lost,
             kind,
-            outcome: Outcome::Failed(why.to_string()),
+            outcome: Outcome::Failed(why),
         }));
         self.last_lost
     }
@@ -223,7 +231,11 @@ impl Link {
         };
         // Fails only if it is shut already.
         let _ = to.shutdown(Shutdown::Both);
-        self.trouble(GONE);
+        self.say_gone();
+    }
+
+    fn say_gone(&mut self) {
+        self.trouble(&self.gone.clone());
     }
 
     fn trouble(&mut self, why: &str) {

@@ -104,6 +104,25 @@ fn a_start_on_a_dead_link_says_why_again() {
     assert_eq!(trouble(&link.poll()), 1);
 }
 
+/// The window calls `start` before its first poll: the cause must outlast it.
+#[test]
+fn a_link_that_never_was_keeps_its_cause() {
+    let mut link = Link::dead("too many open files");
+    link.send(Command::Start);
+    link.load(Load::History);
+    for update in link.poll() {
+        let (Update::Trouble(why)
+        | Update::Loaded {
+            outcome: Outcome::Failed(why),
+            ..
+        }) = &update
+        else {
+            panic!("{update:?}");
+        };
+        assert!(why.contains("too many open files"), "{update:?}");
+    }
+}
+
 /// A page that loads must not stay empty without a word: its load fails, with the reason.
 #[test]
 fn a_load_on_a_dead_link_fails_with_the_reason() {
@@ -115,8 +134,10 @@ fn a_load_on_a_dead_link_fails_with_the_reason() {
     let second = link.load(Load::Write(Change::Delete { id: "p".into() }));
     assert!(first > 0 && second > 0 && first != second);
 
-    let ends: Vec<_> = link
-        .poll()
+    // Some places name the reason only above the page: it is said there too.
+    let updates = link.poll();
+    assert!(trouble(&updates) > 0, "no trouble");
+    let ends: Vec<_> = updates
         .into_iter()
         .filter_map(|update| match update {
             Update::Loaded {
