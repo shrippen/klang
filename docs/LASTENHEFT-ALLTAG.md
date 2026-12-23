@@ -82,14 +82,14 @@ klang am 11.12.2026.
 - Kleine Startseite
 - Künstlerseite (teilweise vorhanden)
 - Lange nicht gehört (vorhanden)
-- Filtern und mehrstufig sortieren (teilweise vorhanden: filtern nach Jahrzehnt und Genre, sortieren nach einem Schlüssel des Servers)
+- Filtern und mehrstufig sortieren (vorhanden)
 - Radio ab Album oder Künstler (vorhanden)
 - Radio nach Stimmung oder Jahrzehnt (teilweise vorhanden)
 - Playlists abspielen (vorhanden)
 - Hörstatistik (teilweise vorhanden)
 - Intelligente Playlists
 - Wellenform als Suchleiste (vorhanden)
-- Wort für Wort, Übersetzung, Umschrift
+- Wort für Wort, Übersetzung, Umschrift (vorhanden)
 - Visualisierungen als Modi (vorhanden)
 - Eigene Visualizer im Cover (teilweise vorhanden: Nachtstadt, Gebirge, Prisma; keine Taktuhr)
 - Wellenform gegen andere Anzeigen tauschen (teilweise vorhanden: Spektrum, Spektrogramm, Lautheit, VU; kein Oszilloskop, es braucht Daten, die der Dienst nicht sendet)
@@ -104,8 +104,8 @@ klang am 11.12.2026.
 - Kompressor für leises Hören (vorhanden)
 - Kopfhörer: Crossfeed und räumlich (vorhanden)
 - Hochmischen auf 2.1 bis 7.1 (vorhanden)
-- Genres
-- Filter merken und wieder abrufen
+- Genres (vorhanden)
+- Filter merken und wieder abrufen (vorhanden)
 - Merkliste „später hören“ (vorhanden)
 - Klangpfad zwischen zwei Songs (vorhanden)
 - Mix aus mehreren Songs oder Künstlern
@@ -192,10 +192,10 @@ Abgeglichen am 11.12.2026 mit der OpenSubsonic-Beschreibung und dem Quelltext vo
 | Mehrere Künstler | Künstler und Albumkünstler einzeln, mit Id | liest es; Verweise im Beiheft, Albumkünstler auch auf der Albumseite | jeder Name ein Verweis |
 | Mitwirkende | Rolle, Instrument, Person | liest es; im Beiheft und auf der Albumseite | Beiheft, Albumseite, Personenseite |
 | Klassik | Werk, Satz, Komponist | liest Werk, Satz und Komponist; Werk über den Songs der Albumseite, Werk und Satz im Beiheft | Albumseite, Beiheft |
-| Genres, Stimmungen | jeweils mehrere | liest beide; Genres im Beiheft und auf der Albumseite, Stimmungen auf der Albumseite; kein Filter nach Stimmung | Genres, Albumseite, Filter |
-| Album | Ausgabe, Art (Album, EP, Sammlung), Label, Erstausgabe, Titel der CDs | liest und zeigt es auf der Albumseite; kein Filter | Albumseite, Filter |
+| Genres, Stimmungen | jeweils mehrere | liest beide; Genres im Beiheft und auf der Albumseite, Stimmungen auf der Albumseite; Filter nach beiden unter Alben | Genres, Albumseite, Filter |
+| Album | Ausgabe, Art (Album, EP, Sammlung), Label, Erstausgabe, Titel der CDs | liest und zeigt es auf der Albumseite; Filter nach Art und Label unter Alben | Albumseite, Filter |
 | Cover | Album, CD, Künstler, Playlist, Sender | fehlt | überall |
-| Songtext | Zeile für Zeile, teils Wort für Wort, Übersetzung, Umschrift, mehrere Stimmen | zeigt einen Text Zeile für Zeile | Klick auf das Cover |
+| Songtext | Zeile für Zeile, teils Wort für Wort, Übersetzung, Umschrift, mehrere Stimmen | zeigt Zeilen, Wörter, Übersetzung, Umschrift; nur die Hauptstimme | Klick auf das Cover |
 | Sterne und Favorit | Song, Album, Künstler | liest und setzt beides | Jetzt, Album, Künstler |
 | Datei | Format, Bitrate, Abtastrate, Bittiefe, Kanäle | liest es (OpenSubsonic) | Beiheft (Klangweg) |
 | Lautheit | Wert und Spitze für Song und Album | liest und zeigt es | Beiheft (Klangweg) |

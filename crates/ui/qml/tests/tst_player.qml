@@ -171,67 +171,6 @@ Item {
             }
         }
 
-        // The decade's newest album leads: the server runs from the later year to the earlier.
-        function test_a_decade_asks_its_years() {
-            var t = openAlbums(3)
-            find(t.page, "decade").select(2)
-            compare(last(t.app), "albums years:2019:2010," + pageSize + ",0")
-            compare(find(t.page, "decade").currentText, Lang.t("2010er", "2010s"))
-            find(t.page, "decade").select(1)
-            compare(last(t.app), "albums years:2029:2020," + pageSize + ",0")
-        }
-
-        function test_a_genre_asks_its_name() {
-            var t = openAlbums(3)
-            compare(t.app.count("genres"), 1)
-            compare(find(t.page, "genre").count, 1)
-            t.app.genres = JSON.stringify([{ name: "Jazz", albums: 2 }, { name: "Drum & Bass", albums: 1 }])
-            t.app.end("genres", "ok")
-            compare(find(t.page, "genre").count, 3)
-            find(t.page, "genre").select(2)
-            compare(last(t.app), "albums genre:Drum & Bass," + pageSize + ",0")
-        }
-
-        // The server has one `type`: a filter takes the sort's place and says so; the sort comes back.
-        function test_a_filter_replaces_the_sort() {
-            var t = openAlbums(3)
-            t.app.genres = JSON.stringify([{ name: "Jazz", albums: 2 }])
-            t.app.end("genres", "ok")
-            find(t.page, "order").select(5)
-            compare(last(t.app), "albums highest," + pageSize + ",0")
-            verify(find(t.page, "order").enabled)
-            verify(!find(t.page, "filterHint").visible)
-
-            find(t.page, "decade").select(2)
-            verify(!find(t.page, "order").enabled)
-            verify(find(t.page, "filterHint").visible)
-
-            // The other filter takes over; there is one at a time.
-            find(t.page, "genre").select(1)
-            compare(last(t.app), "albums genre:Jazz," + pageSize + ",0")
-            compare(find(t.page, "decade").currentIndex, 0)
-            verify(!find(t.page, "order").enabled)
-            find(t.page, "decade").select(3)
-            compare(find(t.page, "genre").currentIndex, 0)
-
-            find(t.page, "decade").select(0)
-            compare(last(t.app), "albums highest," + pageSize + ",0")
-            verify(find(t.page, "order").enabled)
-            compare(find(t.page, "order").currentIndex, 5)
-            verify(!find(t.page, "filterHint").visible)
-        }
-
-        // A filtered list pages like any other.
-        function test_a_filtered_list_grows() {
-            var t = openAlbums(3)
-            find(t.page, "decade").select(2)
-            t.app.albums = JSON.stringify(albumsFrom(0, pageSize))
-            t.app.end("albums", "ok")
-            t.grid.positionViewAtEnd()
-            tryVerify(function () { return t.app.count("albums") === 3 })
-            compare(last(t.app), "albums years:2019:2010," + pageSize + "," + pageSize)
-        }
-
         // Page by page, until one comes that is not full. An album that moved comes once.
         function test_the_list_grows_as_it_is_scrolled() {
             var t = openAlbums(pageSize)
@@ -401,6 +340,41 @@ Item {
             skip.forceActiveFocus()
             keyClick(Qt.Key_Space)
             compare(last(t.app), "skip ")
+        }
+
+        // In the album filters Space picks a value or presses a chip: it does not pause.
+        function test_space_in_the_filters_does_not_pause() {
+            var t = open(playing(false))
+            t.page.tab = albumsTab
+            t.app.albums = JSON.stringify(albumsFrom(0, 3))
+            t.app.end("albums", "ok")
+            wait(50)
+            mouseClick(find(t.page, "addFilter"))
+            var popup = find(t.page, "filterPopup")
+            tryCompare(popup, "opened", true)
+            t.app.albums = JSON.stringify(albumsFrom(0, 3).map(function (a) { a.genre = "Jazz"; return a }))
+            t.app.end("albums", "ok")
+            wait(50)
+            mouseClick(findChild(popup.contentItem, "section:genre"))
+            var values = findChild(popup.contentItem, "filterValues")
+            keyClick(Qt.Key_Down)
+            var before = t.app.calls.length
+            values.forceActiveFocus()
+            keyClick(Qt.Key_Space)
+            compare(t.app.calls.length, before)
+            var section = findChild(popup.contentItem, "section:genre")
+            section.forceActiveFocus()
+            keyClick(Qt.Key_Space)
+            compare(t.app.calls.length, before)
+            verify(section.checked)
+            var chip = find(t.page, "pick:Jazz")
+
+            keyClick(Qt.Key_Escape)
+            tryCompare(popup, "visible", false)
+            chip.forceActiveFocus()
+            before = t.app.calls.length
+            keyClick(Qt.Key_Space)
+            compare(t.app.calls.filter(function (c) { return c.kind === "pause" }).length, 0)
         }
 
         // Held down, a key acts once; only the volume keeps stepping.
