@@ -80,21 +80,21 @@ cards in one machine (OpenGL and Vulkan must mean the same one: compare their UU
 Known gap: the image's queue family is not handed to `VK_QUEUE_FAMILY_EXTERNAL`, as the
 spec asks.
 
-## Proposal
+## Decision (owner, 23.12.2026)
 
-**Linked, with copied as the way out** where the driver cannot share semaphores or there is
-no card. Both let wgpu make its own device and leave Qt on OpenGL, as klang and its tools
-run today; only the last step to Qt differs. Copied is then drawn smaller and less often: at
-the window's full size it is too slow, and its wait stalls input and QML.
+**Shared.** One way with and without a card, so checks without a card test the way that is
+used; linked would always need copied beside it. It is as fast as linked and needs less C++.
+The price: all of klang moves to Vulkan. Linked stays the reserve should klang not run well
+there on the owner's card (so far only this trial ran on it).
 
-Shared is as fast, but klang would have to move to Vulkan, and wgpu takes features of Qt's
-device for switched on that are not (`robustBufferAccess2`, `robustImageAccess`), so its
-shaders lose their bounds checks for buffers and images.
+To solve in the engine, first of all: wgpu takes features of Qt's device for switched on that
+are not (`robustBufferAccess2`, `robustImageAccess`), so its shaders lose their bounds checks
+for buffers and images. Either wgpu keeps its checks, or wgpu makes the device and Qt adopts
+it (`QQuickGraphicsDevice::fromDeviceObjects`; not tried).
 
-To solve in the engine: ask for the extensions and fall back instead of aborting; hand the
-image to `VK_QUEUE_FAMILY_EXTERNAL`; destroy semaphores only when the card is done with them; compare the UUIDs of the two cards; run the validation
-layer on a real card. Open until tried: AMD, Intel, a machine without any Vulkan (wgpu would
-have to draw with OpenGL).
+Open: AMD, Intel, the validation layer on a real card, and a machine without any Vulkan: klang
+must notice before its window opens and keep Qt on OpenGL; the ride then has no picture
+unless wgpu draws with OpenGL.
 
-What it brings into klang: about 250 lines of C++ (`src/pane.cpp`), less once shared is gone,
-since cxx-qt offers no scene graph, and `wgpu` as a dependency.
+What it brings into klang: about 150 lines of C++ (`src/pane.cpp` without linked), since
+cxx-qt offers no scene graph, and `wgpu` as a dependency.
