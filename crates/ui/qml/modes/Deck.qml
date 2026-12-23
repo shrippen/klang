@@ -549,7 +549,8 @@ ModePage {
                     Layout.margins: KanteStyle.unit(10)
                     clip: true
                     model: lines
-                    boundsBehavior: Flickable.StopAtBounds
+                    QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+                    Wheel { target: view }
                     onCountChanged: Qt.callLater(view.positionViewAtEnd)
                     Accessible.role: Accessible.List
                     Accessible.name: page.t("Ausgabe", "Output")

@@ -1,5 +1,6 @@
 import QtQuick
 import Kante
+import ".."
 import "block.js" as Block
 
 // The house under its sky: the roof, the storeys, the ground floor. Only the storeys in
@@ -123,6 +124,12 @@ FocusScope {
         highlightFollowsCurrentItem: false
         keyNavigationEnabled: false
         model: house.storeys
+        // The house has keys and a focus of its own.
+        Wheel {
+            target: view
+            keys: false
+            follows: false
+        }
         onHeightChanged: Qt.callLater(house.settle)
 
         header: BlockRoof {

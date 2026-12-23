@@ -8,6 +8,8 @@ GridView {
 
     /** The KlangApp object. */
     property var app
+    /** For a wheel turned on something above the grid. */
+    readonly property alias pager: pager
     /** Albums as the app lists them. */
     property var albums: []
     /** The line below an album's name. */
@@ -47,6 +49,10 @@ GridView {
     cellHeight: cellWidth + measure.implicitHeight * 2 + KanteStyle.unit(12)
     QQC2.Label { id: measure; visible: false; text: "X" }
     QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+    Wheel {
+        id: pager
+        target: grid
+    }
 
     // A screen ahead, so the next albums are there before the last ones are seen.
     onContentYChanged: askMore()

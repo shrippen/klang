@@ -94,7 +94,12 @@ Item {
         contentWidth: width
         contentHeight: column.implicitHeight
         clip: true
-        boundsBehavior: Flickable.StopAtBounds
+        // It reveals the chosen answer itself, and the arrows choose.
+        Wheel {
+            target: flick
+            keys: false
+            follows: false
+        }
 
         ColumnLayout {
             id: column

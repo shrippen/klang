@@ -62,6 +62,7 @@ Item {
         rightMargin: sizes.margin
         readonly property real inner: width - leftMargin - rightMargin
         QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+        Wheel { target: list }
 
         model: view.album.songs
         header: Head { width: list.inner }

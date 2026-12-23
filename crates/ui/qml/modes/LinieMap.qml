@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls as QQC2
 import Kante
+import ".."
 import "linie.js" as Line
 
 // The line to scale, from left to right; it scrolls when the stops need more room, following
@@ -80,15 +81,19 @@ Item {
         contentWidth: Math.max(width, map.endX + map.host.tail)
         contentHeight: height
         flickableDirection: Flickable.HorizontalFlick
-        boundsBehavior: Flickable.StopAtBounds
         clip: true
         onMovementStarted: map.look()
 
-        WheelHandler {
-            onWheel: function (event) {
-                map.look()
-                map.reveal(flick.contentX - event.angleDelta.x - event.angleDelta.y)
-            }
+        // The keys are the line's.
+        Wheel {
+            target: flick
+            keys: false
+        }
+        // The stops are chosen, not focused (`onSelectedChanged`).
+        SideWheel {
+            view: flick
+            follows: false
+            onTurned: map.look()
         }
 
         Item {

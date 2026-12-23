@@ -15,6 +15,8 @@ mod offline;
 mod build_test;
 #[cfg(test)]
 mod fakeapp_test;
+#[cfg(test)]
+mod scroll_test;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 

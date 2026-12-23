@@ -63,11 +63,13 @@ Item {
     readonly property real margin: KanteStyle.unit(20)
 
     Flickable {
+        id: scroll
         anchors.fill: parent
         clip: true
         contentWidth: width
         contentHeight: column.implicitHeight + 2 * view.margin
         QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+        Wheel { target: scroll }
 
         ColumnLayout {
             id: column

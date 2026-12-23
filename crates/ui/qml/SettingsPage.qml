@@ -79,6 +79,19 @@ Kirigami.ScrollablePage {
             + t(" Neuer Versuch in ", " Next try in ") + haptikLive.retryIn + " s."
     }
 
+    property Wheel pager: Wheel { target: page.flickable }
+
+    // The wheel is the page's: a slider turned in passing would change a setting. Plasma's
+    // style takes it in the slider's background, whatever `wheelEnabled` says.
+    component PageSlider: QQC2.Slider {
+        wheelEnabled: false
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.NoButton
+            onWheel: function (wheel) { page.pager.turn(wheel) }
+        }
+    }
+
     objectName: "settings"
     title: t("Einstellungen", "Settings")
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
@@ -241,7 +254,7 @@ Kirigami.ScrollablePage {
             KanteSettingRow {
                 Layout.fillWidth: true
                 title: page.t("Lautstärke", "Volume")
-                QQC2.Slider {
+                PageSlider {
                     from: 0; to: 1
                     value: page.get("output.volume", Volume.DEFAULT)
                     onMoved: page.set("output.volume", value)
@@ -281,7 +294,7 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 title: page.t("Vorverstärkung", "Preamp")
                 hint: page.t("−12 bis +6 dB", "−12 to +6 dB")
-                QQC2.Slider {
+                PageSlider {
                     from: -12; to: 6; stepSize: 0.5
                     value: page.get("dsp.preamp_db", 0)
                     onMoved: page.set("dsp.preamp_db", value)
@@ -291,7 +304,7 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 title: page.t("Stereobreite", "Stereo width")
                 hint: page.t("0 mono, 1 unverändert, 2 doppelt so breit", "0 mono, 1 unchanged, 2 twice as wide")
-                QQC2.Slider {
+                PageSlider {
                     from: 0; to: 2; stepSize: 0.05
                     value: page.get("dsp.width", 1)
                     onMoved: page.set("dsp.width", value)
@@ -332,7 +345,7 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 title: page.t("Mitte", "Centre")
                 hint: page.t("Wie viel vom Gemeinsamen in den Center geht", "How much of the shared sound goes to the centre")
-                QQC2.Slider {
+                PageSlider {
                     from: 0; to: 1
                     value: page.get("dsp.upmix.center", 0.7)
                     onMoved: page.set("dsp.upmix.center", value)
@@ -379,7 +392,7 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 title: page.t("Überblenddauer", "Crossfade length")
                 hint: Math.round(page.get("mix.crossfade-s", 6)) + " s"
-                QQC2.Slider {
+                PageSlider {
                     from: 1; to: 15; stepSize: 1
                     value: page.get("mix.crossfade-s", 6)
                     onMoved: page.set("mix.crossfade-s", value)

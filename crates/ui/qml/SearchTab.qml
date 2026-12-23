@@ -112,6 +112,7 @@ TabPages {
                 leftMargin: sizes.margin
                 rightMargin: sizes.margin
                 QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+                Wheel { target: list }
                 model: page.rows
                 // Modes are found without the server: how the rest stands is said below them.
                 footer: QQC2.Label {

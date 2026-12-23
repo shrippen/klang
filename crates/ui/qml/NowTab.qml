@@ -162,8 +162,8 @@ Item {
                 text: section === "next" ? page.t("Als Nächstes", "Up next") : page.t("Danach", "Later")
             }
         }
-        Kirigami.WheelHandler {
-            id: wheelHandler
+        Wheel {
+            id: pager
             target: list
         }
         leftMargin: sizes.margin
@@ -309,15 +309,7 @@ Item {
                         length: page.length
                         playable: page.sounding
                         // The list scrolls, over the slider too.
-                        onWheeled: function (wheel) {
-                            var notches = wheel.angleDelta.y / 120
-                            var pixels = wheel.pixelDelta.y || notches * wheelHandler.verticalStepSize
-                            if (pixels > 0) {
-                                wheelHandler.scrollUp(pixels)
-                            } else if (pixels < 0) {
-                                wheelHandler.scrollDown(-pixels)
-                            }
-                        }
+                        onWheeled: function (wheel) { pager.turn(wheel) }
                     }
                 }
                 Controls {
@@ -335,6 +327,7 @@ Item {
                     Layout.preferredWidth: list.inner * sizes.volumeShare
                     app: page.app
                     within: list
+                    pager: pager
                 }
                 QQC2.Label {
                     objectName: "sleepText"

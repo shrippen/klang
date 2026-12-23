@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import QtCore
 import Kante
+import "../scroll.js" as Scroll
 import ".."
 
 // Die Eine: one album a day, picked from the date. A poster with the cover, the date, side A
@@ -194,6 +195,8 @@ ModePage {
 
     KanteScrollArea {
         id: scroller
+        wheelLines: Qt.styleHints.wheelScrollLines
+        lineHeight: Scroll.LINE
         anchors { fill: parent; margins: page.margin; topMargin: page.headRoom }
         visible: page.album !== null
 

@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import QtQuick.Particles
 import Kante
+import "../scroll.js" as Scroll
 import ".."
 
 // Bohrkern: the listening history as a core sample. One layer per year, newest on top;
@@ -553,6 +554,8 @@ ModePage {
 
             KanteScrollArea {
                 id: coreScroll
+                wheelLines: Qt.styleHints.wheelScrollLines
+                lineHeight: Scroll.LINE
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 

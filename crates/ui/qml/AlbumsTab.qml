@@ -159,6 +159,13 @@ TabPages {
             }
             Component.onCompleted: ask()
 
+            // The wheel over a drop-down scrolls the albums below, it does not choose.
+            component Under: MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.NoButton
+                onWheel: function (wheel) { grid.pager.turn(wheel) }
+            }
+
             // One key of a filtered list's sort, and its direction.
             component SortKey: Row {
                 id: sortKey
@@ -168,6 +175,7 @@ TabPages {
 
                 KanteComboBox {
                     objectName: "sort" + sortKey.at
+                    Under {}
                     model: Filter.SORTS.map(function (one) { return Lang.t(one.de, one.en) })
                     Accessible.name: sortKey.at === 0 ? Lang.t("Sortieren nach", "Sort by") : Lang.t("Dann nach", "Then by")
                     Binding on currentIndex {
@@ -216,6 +224,7 @@ TabPages {
                 KanteComboBox {
                     id: sortBox
                     objectName: "order"
+                    Under {}
                     visible: !list.filtered
                     model: [Lang.t("Neu", "New"), Lang.t("Oft", "Often"), Lang.t("Zuletzt", "Recent"),
                             Lang.t("Titel A–Z", "Title A–Z"), Lang.t("Künstler A–Z", "Artist A–Z"),

@@ -40,6 +40,13 @@ Item {
         spacing: KanteStyle.unit(12)
         clip: true
         model: platform.begun
+        Wheel {
+            target: list
+            keys: false
+        }
+        SideWheel {
+            view: list
+        }
 
         delegate: Rectangle {
             id: card

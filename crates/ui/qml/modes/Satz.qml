@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
+import "../scroll.js" as Scroll
 import ".."
 
 // Ein Satz: one big sentence with gaps; a tap on a gap picks the next word. The collection
@@ -371,6 +372,8 @@ ModePage {
     }
 
     KanteScrollArea {
+        wheelLines: Qt.styleHints.wheelScrollLines
+        lineHeight: Scroll.LINE
         anchors.fill: parent
 
         Item {

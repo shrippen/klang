@@ -25,6 +25,11 @@ GridView {
     cellWidth: Math.floor((width - leftMargin - rightMargin) / columns)
     cellHeight: KanteStyle.unit(40)
     QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+    // The arrows move its current row.
+    Wheel {
+        target: tab
+        keys: false
+    }
 
     model: modes
     delegate: KanteListRow {
