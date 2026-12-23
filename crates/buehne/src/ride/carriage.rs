@@ -255,16 +255,18 @@ fn poster(props: &mut Props) {
     props.add(CARRIAGE, Layer::Bare, sheet, vec![sheet_at]);
 }
 
-/// The lamps aboard; `glow` is what falls in from the world outside, `spill` how much of
-/// their light reaches out.
-pub fn lamps(sound: &Sound, glow: Vec3, spill: f32, lamps: &mut Vec<Lamp>) {
+/// The lamps aboard; `glory` is a drop's light, `glow` what falls in from the world outside,
+/// `spill` how much of their light reaches out.
+pub fn lamps(sound: &Sound, glory: f32, glow: Vec3, spill: f32, lamps: &mut Vec<Lamp>) {
+    // The table's lamp only hints at the song: lower in a calm part, up at a drop.
+    let mood = 1.0 - 0.12 * sound.calm + 0.15 * glory;
     let warm = kelvin(2300.0);
     let bulb = LAMP + vec3(0.0, 0.2, 0.0);
     // Wide, so that cup and books throw long shadows over the table.
     lamps.push(Lamp::spot(
         bulb,
         3.2,
-        warm * (1.1 + 0.3 * sound.low),
+        warm * ((1.1 + 0.3 * sound.low) * mood),
         vec3(-0.35, -1.0, 0.0),
         1.45,
     ));

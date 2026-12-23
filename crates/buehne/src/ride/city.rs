@@ -40,7 +40,7 @@ impl World for City {
             way: vec3(0.5, 0.42, -0.75),
             beams: 0.1,
             sky: vec3(0.022, 0.028, 0.07),
-            ground: vec3(0.04, 0.019, 0.01) * (0.9 + 0.2 * low),
+            ground: vec3(0.04, 0.019, 0.01) * (0.9 + 0.2 * low + 0.6 * here.glory),
             fog: Fog {
                 colour: vec3(0.015, 0.01, 0.028) * (0.9 + 0.2 * low),
                 density: 0.007,
@@ -54,7 +54,9 @@ impl World for City {
     fn lamps(&self, here: &Here, weight: &dyn Fn(f32) -> f32, lamps: &mut Vec<Lamp>) {
         let sodium = kelvin(2100.0);
         for x in here.every(LAMPS / 2.0, LAMPS, 5) {
-            let much = weight(x) * (34.0 + 8.0 * here.sound.low);
+            // A hit of the bass jumps in the lanterns.
+            let bass = 8.0 * here.sound.low + 12.0 * here.sound.onset[0];
+            let much = weight(x) * (34.0 + bass);
             let place = vec3(x, STREET + 6.0, LAMP_Z + 1.2);
             let cone = Lamp::spot(place, 13.0, sodium * much, Vec3::NEG_Y, 1.0);
             lamps.push(
@@ -62,7 +64,8 @@ impl World for City {
                     shadow: false,
                     ..cone
                 }
-                .halo(0.12),
+                // Their cones in the hazy air swell with the hit.
+                .halo(0.12 + 0.11 * here.sound.onset[0]),
             );
         }
         headlights(here, weight, lamps);

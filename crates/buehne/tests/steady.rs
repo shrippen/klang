@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{FRAME, MOST, gpu, luminance, pounding, riding, shoot, worst_swing};
+use common::{FRAME, MOST, gpu, luminance, pound, riding, shoot, worst_swing};
 use klang_buehne::gpu::Gpu;
 use klang_buehne::quality::Quality;
 use klang_buehne::ride::track::{Motion, Stop};
@@ -28,12 +28,12 @@ fn flashes(quality: Quality) {
         let mut stage = Stage::new(&gpu, &ride, quality).unwrap_or_else(|why| panic!("{why}"));
         let mut ear = Ear::default();
         for frame in 0..FAR {
-            ear.hear(&pounding(frame as f32 * FRAME), FRAME);
+            pound(&mut ear, frame as f32 * FRAME);
             ride.step(FRAME, &ear.sound);
         }
         let seen: Vec<f32> = (FAR..FAR + WATCHED)
             .map(|frame| {
-                ear.hear(&pounding(frame as f32 * FRAME), FRAME);
+                pound(&mut ear, frame as f32 * FRAME);
                 luminance(&shoot(&gpu, &mut stage, &mut ride, &ear.sound, SIZE))
             })
             .collect();
@@ -56,7 +56,7 @@ fn ridden(gpu: &Gpu, kind: Kind, quality: Quality) -> Vec<u8> {
         if frame == NEXT {
             ride.line.current = Some(1);
         }
-        ear.hear(&pounding(frame as f32 * FRAME), FRAME);
+        pound(&mut ear, frame as f32 * FRAME);
         ride.step(FRAME, &ear.sound);
     }
     shoot(gpu, &mut stage, &mut ride, &ear.sound, SIZE)

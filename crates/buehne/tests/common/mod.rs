@@ -9,7 +9,7 @@ use klang_buehne::ride::Ride;
 use klang_buehne::ride::track::{Line, Motion, Stop};
 use klang_buehne::ride::world::Kind;
 use klang_buehne::scene::Scene;
-use klang_buehne::sound::{BANDS, Heard, Sound};
+use klang_buehne::sound::{BANDS, Ear, Heard, Sound};
 use klang_buehne::stage::{Now, Stage};
 use klang_buehne::still::still;
 
@@ -84,6 +84,20 @@ pub fn pounding(time: f32) -> Heard {
         bands: [hit; BANDS],
         running: true,
     }
+}
+
+/// Seconds from one drop to the next in `pound`: more often than any song has them.
+const DROPS: f32 = 1.0;
+
+/// Hears `pounding` and strikes all that the ear judges, `time` seconds into the song:
+/// hits on every beat, a full build, and drop after drop.
+pub fn pound(ear: &mut Ear, time: f32) {
+    ear.hear(&pounding(time), FRAME);
+    let sound = &mut ear.sound;
+    sound.onset = [(1.0 - (time * BEATS).fract()).powi(3); 3];
+    sound.build = 1.0;
+    // As the ear lets a drop fade.
+    sound.drop = (-(time % DROPS) / 0.6).exp();
 }
 
 /// Mean relative luminance of a picture, 0 black, 1 white.
