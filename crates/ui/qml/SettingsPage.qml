@@ -503,7 +503,7 @@ Kirigami.ScrollablePage {
     component LastRow: Item {
         default property alias row: holder.data
         Layout.fillWidth: true
-        implicitHeight: holder.childrenRect.height - 1
+        implicitHeight: holder.childrenRect.height - KanteStyle.borderWidth
         clip: true
         Item {
             id: holder

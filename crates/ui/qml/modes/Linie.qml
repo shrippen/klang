@@ -39,7 +39,6 @@ ModePage {
     readonly property real rowSongS: 200
     // How far off the line a dragged stop is dropped from it.
     readonly property real offLine: KanteStyle.unit(70)
-    readonly property int edge: KanteStyle.unit(20)
     readonly property color lineColor: KanteStyle.labelColor("yellow")
     readonly property int tickMs: 1000
 
@@ -360,7 +359,7 @@ ModePage {
             objectName: "linieEmpty"
             visible: page.empty
             Layout.fillWidth: true
-            Layout.margins: page.edge
+            Layout.margins: page.margin
             title: page.t("Kein Zug unterwegs", "No train running")
             text: platform.visible
                 ? page.t("Leg etwas auf, oder steig am Bahnsteig wieder ein.", "Put something on, or board again at the platform.")
@@ -376,8 +375,8 @@ ModePage {
         KanteLegend {
             visible: !page.empty
             Layout.fillWidth: true
-            Layout.leftMargin: page.edge
-            Layout.rightMargin: page.edge
+            Layout.leftMargin: page.margin
+            Layout.rightMargin: page.margin
             Layout.topMargin: KanteStyle.unit(4)
             Layout.bottomMargin: KanteStyle.unit(8)
             model: [
@@ -399,8 +398,8 @@ ModePage {
     KanteToast {
         id: undo
         objectName: "linieUndo"
-        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: page.edge }
-        width: Math.min(implicitWidth, page.width - 2 * page.edge)
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: page.margin }
+        width: Math.min(implicitWidth, page.width - 2 * page.margin)
         life: 10000
         text: page.t("Aus der Fahrt genommen", "Taken off the line")
         actionText: page.t("Rückgängig", "Undo")

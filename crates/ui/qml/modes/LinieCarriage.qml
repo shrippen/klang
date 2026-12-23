@@ -30,7 +30,7 @@ Item {
 
     readonly property bool posted: host.heard.song !== null
     readonly property real posterSize: Math.min(height * 0.42, width * 0.17, KanteStyle.unit(170))
-    readonly property real wall: posted ? posterSize + 2 * host.edge : host.edge
+    readonly property real wall: posted ? posterSize + 2 * host.margin : host.margin
     readonly property int panes: width < KanteStyle.unit(700) ? 2 : 3
 
     FrameAnimation {
@@ -95,7 +95,7 @@ Item {
     Rectangle {
         id: frame
         visible: carriage.posted
-        x: carriage.host.edge - KanteStyle.unit(5)
+        x: carriage.host.margin - KanteStyle.unit(5)
         anchors.verticalCenter: parent.verticalCenter
         width: carriage.posterSize + KanteStyle.unit(10)
         height: width
