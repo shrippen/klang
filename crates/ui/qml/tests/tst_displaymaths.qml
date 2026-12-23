@@ -23,12 +23,12 @@ TestCase {
 
     // A VU needle is at 99 % of a step after about 300 ms, up as down.
     function test_the_needle_takes_300_ms() {
-        var up = 0
+        var up = [0, 0]
         for (var i = 0; i < 10; i++) {
-            up = Displays.ballistics(up, 1, 0.03)
+            Displays.ballistics(up, 1, 0.03)
         }
-        fuzzyCompare(up, 0.99, 0.005)
-        fuzzyCompare(Displays.ballistics(1, 0, 0.3), 0.01, 0.001)
+        fuzzyCompare(up[0], 0.99, 0.005)
+        fuzzyCompare(Displays.ballistics([1, 0], 0, 0.3), 0.01, 0.001)
     }
 
     // 0 VU is -14 dB; the needle's way grows with the amplitude, +3 VU at the end.

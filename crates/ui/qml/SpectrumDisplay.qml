@@ -1,16 +1,28 @@
 import QtQuick
 import Kante
 import "displays.js" as Displays
+import "visual.js" as Sound
 
-// The spectrum: 32 bars from 30 Hz to 16 kHz, each with a peak that falls. One paint per step.
+// The spectrum: 32 bars from 30 Hz to 16 kHz, each with a peak that falls. The bars are items
+// that only change their height, on springs.
 LiveDisplay {
     id: display
 
     property var bars: silence()
     property var peaks: silence()
+    // [value, speed] of each bar, and how fast each peak falls.
+    property var springs: still()
+    property var falls: silence()
 
     Accessible.name: names.spectrum
     DisplayNames { id: names }
+
+    QtObject {
+        id: sizes
+        // Rates of the springs (1/s): up at once, down softer.
+        readonly property real up: 28
+        readonly property real down: 14
+    }
 
     function silence() {
         var out = []
@@ -19,43 +31,79 @@ LiveDisplay {
         }
         return out
     }
+    function still() {
+        return silence().map(function () { return [0, 0] })
+    }
 
-    onStep: function (seconds) {
-        var heard = app ? JSON.parse(app.spectrum) : []
-        bars = silence().map(function (zero, i) { return heard[i] || zero })
-        peaks = bars.map(function (value, i) { return Displays.peak(display.peaks[i], value, seconds) })
-        plot.requestPaint()
+    onStep: function (seconds, sound) {
+        var heard = sound === LiveDisplay.Step.Playing ? bins() : []
+        var next = []
+        var held = []
+        for (var i = 0; i < Displays.BINS; i++) {
+            var target = heard[i] || 0
+            var rate = target > springs[i][0] ? sizes.up : sizes.down
+            var value = Sound.clamp(Sound.spring(springs[i], target, seconds, rate))
+            next.push(value)
+            falls[i] = value >= peaks[i] ? 0 : Math.min(Displays.PEAK_FALL, falls[i] + Displays.PEAK_PULL * seconds)
+            held.push(Math.max(value, peaks[i] - falls[i] * seconds))
+        }
+        bars = next
+        peaks = held
     }
     onRest: {
+        springs = still()
+        falls = silence()
         bars = silence()
         peaks = silence()
-        plot.requestPaint()
+    }
+    onPose: {
+        bars = Sound.posedSpectrum(0)
+        peaks = bars.map(function (value) { return Math.min(1, value + 0.08) })
+        springs = bars.map(function (value) { return [value, 0] })
     }
 
-    KanteCanvas {
+    Item {
         id: plot
         objectName: "plot"
         x: display.gutter
         width: parent.width - x
         height: parent.height - display.foot
-        onPaint: {
-            var ctx = getContext("2d")
-            ctx.clearRect(0, 0, width, height)
-            ctx.fillStyle = KanteStyle.ruleColor
-            for (var i = 0; i < marks.model.length; i++) {
-                ctx.fillRect(0, Math.round(marks.yOf(marks.model[i])), width, KanteStyle.borderWidth)
+        readonly property real slot: width / Displays.BINS
+        readonly property real bar: Math.max(1, slot - 1)
+
+        Repeater {
+            model: marks.model
+            Rectangle {
+                required property int modelData
+                y: Math.round(marks.yOf(modelData))
+                width: plot.width
+                height: KanteStyle.borderWidth
+                color: KanteStyle.ruleColor
             }
-            var slot = width / Displays.BINS
-            var bar = Math.max(1, slot - 1)
-            ctx.fillStyle = KanteStyle.accentColor
-            for (var b = 0; b < Displays.BINS; b++) {
-                ctx.fillRect(b * slot, height * (1 - display.bars[b]), bar, height * display.bars[b])
+        }
+        Repeater {
+            model: Displays.BINS
+            Rectangle {
+                required property int index
+                x: index * plot.slot
+                width: plot.bar
+                height: plot.height * display.bars[index]
+                y: plot.height - height
+                antialiasing: true
+                color: KanteStyle.accentColor
             }
-            ctx.fillStyle = KanteStyle.textColor
-            for (var p = 0; p < Displays.BINS; p++) {
-                if (display.peaks[p] > 0) {
-                    ctx.fillRect(p * slot, height * (1 - display.peaks[p]), bar, KanteStyle.lineWidth)
-                }
+        }
+        Repeater {
+            model: Displays.BINS
+            Rectangle {
+                required property int index
+                visible: display.peaks[index] > 0
+                x: index * plot.slot
+                width: plot.bar
+                height: KanteStyle.lineWidth
+                y: plot.height * (1 - display.peaks[index])
+                antialiasing: true
+                color: KanteStyle.textColor
             }
         }
 

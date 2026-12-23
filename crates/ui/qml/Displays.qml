@@ -5,8 +5,7 @@ import Kante
 import "displays.js" as Maths
 import "lang.js" as Lang
 
-// The display over the seek slider and its name; the name opens all of them, running, to choose
-// from.
+// The display over the seek slider and its name; the name opens all of them to choose from.
 //
 //   ▁▂▄▆█▇▅▃▂▁      the chosen one
 //        Wellenform ▾
@@ -26,6 +25,8 @@ ColumnLayout {
     property bool playable: false
     /** False where another waveform on the page loads the song's wave. */
     property bool asks: true
+    /** False where it is scrolled out of its list. */
+    property bool inSight: true
 
     /** The person chose another one. */
     signal picked(string name)
@@ -48,6 +49,7 @@ ColumnLayout {
         position: displays.position
         length: displays.length
         playable: displays.playable
+        inSight: displays.inSight
     }
 
     QQC2.AbstractButton {

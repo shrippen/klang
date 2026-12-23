@@ -4,7 +4,8 @@ import Kante
 import "displays.js" as Maths
 import "lang.js" as Lang
 
-// Displays to choose from, all running, in a popover.
+// Displays to choose from, in a popover: each a still picture, the one pointed at or with the
+// focus running.
 KantePopover {
     id: choice
 
@@ -31,6 +32,10 @@ KantePopover {
     onOpened: cells.itemAt(Math.max(0, offered.indexOf(chosen))).forceActiveFocus(Qt.TabFocusReason)
 
     DisplayNames { id: names }
+
+    /** The cell under the pointer, -1 if none. */
+    property int pointed: -1
+    onClosed: pointed = -1
 
     // A display with axes needs this width for its marks: a narrower preview is it, scaled down.
     readonly property real drawnWidth: KanteStyle.unit(160)
@@ -76,6 +81,18 @@ KantePopover {
                 Keys.onUpPressed: go(-choice.columns)
                 Keys.onDownPressed: go(choice.columns)
 
+                HoverHandler {
+                    onHoveredChanged: {
+                        if (hovered) {
+                            choice.pointed = cell.index
+                        } else if (choice.pointed === cell.index) {
+                            choice.pointed = -1
+                        }
+                    }
+                }
+                // The pointer goes before the focus.
+                readonly property bool runs: choice.pointed >= 0 ? choice.pointed === index : activeFocus
+
                 background: Rectangle {
                     color: cell.chosen ? KanteStyle.selectionColor : "transparent"
                     border.width: cell.visualFocus || cell.chosen ? KanteStyle.lineWidth : KanteStyle.borderWidth
@@ -90,7 +107,7 @@ KantePopover {
                         height: choice.previewHeight
                         readonly property real shrink: Maths.VISUALS.indexOf(cell.modelData) >= 0
                             ? 1 : Math.min(1, width / choice.drawnWidth)
-                        // Built only while the popup shows: only then do all of them run.
+                        // Built as the popup opens, complete at once.
                         // Disabled: a tap on it is the cell's.
                         Loader {
                             objectName: "preview_" + cell.modelData
@@ -103,7 +120,7 @@ KantePopover {
                             sourceComponent: DisplayView {
                                 app: choice.app
                                 name: cell.modelData
-                                live: choice.live
+                                live: choice.live && cell.runs
                                 songId: choice.songId
                                 position: choice.position
                                 length: choice.length

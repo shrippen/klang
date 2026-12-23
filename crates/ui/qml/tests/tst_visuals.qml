@@ -283,7 +283,7 @@ Item {
             verify(find(open({ face: 2, visual: "milkdrop" }).page, "nightDisplay"))
         }
 
-        function test_only_the_shown_one_runs_until_all_are_shown() {
+        function test_only_the_shown_one_is_built_until_all_are_shown() {
             var o = open({ visual: "prism" })
             for (var i = 0; i < own.length; i++) {
                 compare(findChild(o.page, own[i] + "Display"), null, own[i])
@@ -299,7 +299,9 @@ Item {
                 compare(cell.chosen, all[j] === "prism", all[j])
                 var preview = inPopup(o.page, "preview_" + all[j])
                 if (all[j] !== "wave") {
-                    verify(find(preview, all[j] + "Display").running, all[j])
+                    var shows = find(preview, all[j] + "Display")
+                    verify(shows.posed, all[j])
+                    compare(shows.running, all[j] === "prism", all[j])
                 }
             }
             popup.close()
@@ -373,15 +375,13 @@ Item {
                 var o = shown(own[i])
                 tryVerify(function () { return o.view.steps > 2 }, 3000, own[i])
                 o.app.status = status(true)
-                verify(!o.view.running, own[i])
-                wait(150)
-                var paints = createTemporaryObject(spyMaker, root, { target: find(o.view, "plot"), signalName: "painted" })
+                // It comes to rest, then no frame is drawn.
+                tryVerify(function () { return !o.view.running }, 3000, own[i])
                 var steps = o.view.steps
                 o.app.spectrum = spectrum(1)
                 o.app.beats += 1
                 wait(250)
                 compare(o.view.steps, steps, own[i])
-                compare(paints.count, 0, own[i])
             }
         }
 
@@ -396,7 +396,7 @@ Item {
 
         function steps(o, n) {
             for (var i = 0; i < n; i++) {
-                o.view.step(0.033)
+                o.view.advance(0.033)
             }
         }
 
@@ -474,11 +474,11 @@ Item {
                 for (var s = 0; s < sizes.length; s++) {
                     failOnWarning(/.?/)
                     var o = lone(own[i], sizes[s])
-                    var paints = createTemporaryObject(spyMaker, root, { target: find(o.view, "plot"), signalName: "painted" })
                     steps(o, 3)
                     o.app.beats += 1
                     steps(o, 3)
-                    tryVerify(function () { return paints.count > 0 }, 2000, own[i])
+                    compare(o.view.steps, 6, own[i])
+                    wait(50)
                 }
             }
         }

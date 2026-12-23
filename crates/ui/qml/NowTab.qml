@@ -294,6 +294,7 @@ Item {
                     spacing: 0
                     Displays {
                         id: displays
+                        inSight: list.contentY - list.originY < parent.y + height
                         Layout.fillWidth: true
                         app: page.app
                         chosen: page.display

@@ -1,4 +1,5 @@
 .pragma library
+.import "visual.js" as Sound
 
 // The maths of the displays over the seek slider and in the cover: decibels, the needle, falling peaks and the
 // spectrum's frequencies.
@@ -39,12 +40,12 @@ function share(value, floor) {
     return Math.max(0, Math.min(1, 1 - value / floor))
 }
 
-// A VU meter is at 99 % of a step after about 300 ms.
-var VU_SECONDS = 0.3
-var VU_REACHED = 0.99
+// A VU meter is at 99 % of a step after about 300 ms: a spring of this rate (1/s).
+var VU_RATE = 6.64 / 0.3
 
-function ballistics(value, target, seconds) {
-    return target + (value - target) * Math.pow(1 - VU_REACHED, seconds / VU_SECONDS)
+// The needle's `state` ([value, speed]) on its way to `target`; returns the value.
+function ballistics(state, target, seconds) {
+    return Sound.spring(state, target, seconds, VU_RATE)
 }
 
 // 0 VU as a level in dB; the scale ends at +3 VU.
@@ -61,8 +62,9 @@ function vuDeflection(amplitude) {
     return Math.min(1, amplitude / Math.pow(10, (VU_ZERO_DB + VU_TOP) / 20))
 }
 
-// A held peak falls by this share of the scale a second.
+// A held peak falls by this share of the scale a second, reached at this much a second.
 var PEAK_FALL = 0.5
+var PEAK_PULL = 2
 
 function peak(held, value, seconds) {
     return Math.max(value, held - PEAK_FALL * seconds)

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import Kante
 import "visual.js" as Sound
 import "lang.js" as Lang
@@ -25,9 +26,12 @@ VisualDisplay {
     readonly property bool gridded: songId !== "" && shape.id === songId && shape.bars.length > 1
 
     /** The time drawn: it runs on between the player's reports. */
-    property real at: position
-    // How far it was ahead at the last report, less what it gave back since.
+    property real at: 0
+    // How far it was ahead at the last report.
     property real ahead: 0
+    // Seconds drawn for each second that passes, and seconds since the last report.
+    property real rate: 1
+    property real since: 0
     readonly property int bar: gridded ? barAt(at) : 0
     /** The beat of the bar, 1 to 4; 0 before the first bar. */
     readonly property int beatOfBar: gridded ? beatAt(at, bar) : 0
@@ -35,6 +39,14 @@ VisualDisplay {
     readonly property real pulse: calm ? 0 : low
     /** How much of the ring has run in, 0..1. */
     property real grown: 0
+    // [radians, speed] of the mark of the bar now; it glides from bar to bar.
+    property var glide: [-Math.PI / 2, 0]
+    property real mark: -Math.PI / 2
+
+    readonly property var dark: KantePalette.dark
+    readonly property real w: width
+    readonly property real middle: width / 2
+    readonly property color lit: litColour()
 
     Accessible.name: names.clock
     Accessible.description: gridded ? Lang.t("Takt %1 von %2", "Bar %1 of %2").arg(bar + 1).arg(shape.bars.length)
@@ -47,11 +59,12 @@ VisualDisplay {
         readonly property int group: 4
         readonly property int section: 16
         readonly property int seconds: 60
-        // Seconds the drawn time may run from the player's.
-        readonly property real slack: 0.3
-        // Behind the player: the share of the gap each report takes back. Ahead of it: how much
-        // slower the drawn time runs, for a bar once begun must not go back.
-        readonly property real pull: 0.25
+        // Seconds off the player that are a jump, not a lag.
+        readonly property real slack: 0.6
+        // Seconds of lag made good per second, and the bounds of the drawn pace.
+        readonly property real pull: 2
+        readonly property real slowest: 0.7
+        readonly property real fastest: 1.3
         readonly property real runIn: 0.9
         // Below this width only the number is told.
         readonly property real small: 200
@@ -130,34 +143,58 @@ VisualDisplay {
     }
     Component.onCompleted: {
         complete = true
+        at = position
         ask()
     }
 
     onPositionChanged: {
-        if (!running || calm || Math.abs(at - position) > sizes.slack) {
+        since = 0
+        if (!live || calm || Math.abs(at - position) > sizes.slack) {
             at = position
-        } else if (at < position) {
-            at += (position - at) * sizes.pull
+            rate = 1
         }
         ahead = Math.max(0, at - position)
     }
-    // Standing still no step repaints: a seek and a grid that came show all the same.
-    onAtChanged: {
-        if (!running) {
-            repaint()
-        }
-    }
-    onShapeChanged: repaint()
     onGriddedChanged: {
         grown = 0
-        repaint()
+        settleMark()
+    }
+    onBarChanged: {
+        if (!running) {
+            settleMark()
+        }
+    }
+    onPlacesChanged: settleMark()
+
+    // Without a step the mark stands where its bar is.
+    function settleMark() {
+        mark = places ? places.from[bar] + places.width / 2 : -Math.PI / 2
+        glide = [mark, 0]
     }
 
-    function advance(seconds) {
-        var back = Math.min(ahead, seconds * sizes.pull)
-        ahead -= back
-        at = calm ? position : Math.min(position + sizes.slack, at + seconds - back)
+    // The drawn time never goes back: it runs a little slower or faster to meet the player's.
+    function run(seconds, sound) {
+        var aim = 1
+        // Where the player is now, before this step.
+        var due = position + Math.min(since, sizes.slack)
+        since += seconds
+        if (sound === LiveDisplay.Step.Playing) {
+            aim = Math.max(sizes.slowest, Math.min(sizes.fastest, 1 + (due - at) * sizes.pull))
+        }
+        rate = Sound.follow(rate, aim, seconds, 0.12, 0.12)
+        at = Math.min(Math.max(at, position + sizes.slack), at + seconds * rate * pace)
+    }
+
+    function move(seconds, sound) {
+        if (calm) {
+            at = position
+        } else {
+            run(seconds, sound)
+        }
         grown = Math.min(1, grown + seconds / sizes.runIn)
+        if (places) {
+            mark = Sound.spring(glide, places.from[bar] + places.width / 2, seconds, 18)
+        }
     }
 
     // The colour of what was played: the cover's, light enough for the dark ground.
@@ -168,20 +205,13 @@ VisualDisplay {
         return Qt.hsla(tint.hslHue, Math.max(0.55, tint.hslSaturation), Math.max(0.62, tint.hslLightness), 1)
     }
 
-    // How solid a mark at `share` of the ring is while it runs in.
-    function shown(share) {
-        return running && !calm ? Sound.clamp((grown * 1.2 - share) / 0.2) : 1
-    }
-
-    // A piece of the ring from angle `from` to `to`; `cut` slants its outer edge.
-    function sector(ctx, c, inner, outer, from, to, cut) {
-        ctx.beginPath()
-        ctx.moveTo(c + Math.cos(from) * inner, c + Math.sin(from) * inner)
-        ctx.lineTo(c + Math.cos(from) * outer, c + Math.sin(from) * outer)
-        ctx.lineTo(c + Math.cos(to) * (outer - cut), c + Math.sin(to) * (outer - cut))
-        ctx.lineTo(c + Math.cos(to) * inner, c + Math.sin(to) * inner)
-        ctx.closePath()
-        ctx.fill()
+    // A piece of the ring from angle `from` to `to` as a closed line; `cut` slants its outer edge.
+    function sector(inner, outer, from, to, cut) {
+        var c = middle
+        function point(radius, angle) {
+            return Qt.point(c + Math.cos(angle) * radius, c + Math.sin(angle) * radius)
+        }
+        return [point(inner, from), point(outer, from), point(outer - cut, to), point(inner, to), point(inner, from)]
     }
 
     // Where each of `count` marks lies: {from: [angle], step}, a gap after each `group` and a
@@ -209,184 +239,276 @@ VisualDisplay {
         return { from: from, step: step }
     }
 
-    function drawGround(ctx, w) {
-        var p = KantePalette.dark
-        ctx.fillStyle = p.ground
-        ctx.fillRect(0, 0, w, w)
-        var glow = ctx.createRadialGradient(w / 2, w / 2, w * sizes.face * 0.6, w / 2, w / 2, w * 0.66)
-        glow.addColorStop(0, Qt.alpha(litColour(), 0.2 + 0.16 * pulse))
-        glow.addColorStop(0.5, Qt.alpha(p.neutral, 0.07))
-        glow.addColorStop(1, Qt.alpha(p.tag, 0.1))
-        ctx.fillStyle = glow
-        ctx.fillRect(0, 0, w, w)
-
-        // Where the ring begins.
-        var c = w / 2
-        var tip = c - w * sizes.rim
-        ctx.fillStyle = p.strongText
-        ctx.beginPath()
-        ctx.moveTo(c - w * 0.014, tip - w * 0.022)
-        ctx.lineTo(c + w * 0.014, tip - w * 0.022)
-        ctx.lineTo(c, tip)
-        ctx.closePath()
-        ctx.fill()
+    // Where the bars lie, {from, step, width}; null without a grid.
+    readonly property var places: gridded && w > 0 ? barPlaces() : null
+    function barPlaces() {
+        var out = layout(w, shape.bars.length, sizes.group, sizes.section)
+        out.width = out.step * 0.82
+        return out
     }
 
-    function drawBars(ctx, w) {
-        var p = KantePalette.dark
-        var lit = litColour()
-        var ahead = Qt.alpha(p.mutedText, 0.34)
-        var count = shape.bars.length
-        var places = layout(w, count, sizes.group, sizes.section)
-        var width = places.step * 0.82
+    // The ring's marks: the bars, or sixty seconds, every fifth longer.
+    function marks() {
+        if (w <= 0) {
+            return []
+        }
         var inner = w * sizes.ring
+        var out = []
+        if (!places) {
+            var round = layout(w, sizes.seconds, 5, 15)
+            for (var s = 0; s < sizes.seconds; s++) {
+                var tall = w * sizes.longest * (s % 15 === 0 ? 0.85 : s % 5 === 0 ? 0.62 : 0.34)
+                out.push(sector(inner, inner + tall, round.from[s], round.from[s] + round.step * 0.55, 0))
+            }
+            return out
+        }
         // Where a bar is wide enough, one corner is cut.
-        var cut = width * inner > 3 ? w * 0.012 : 0
-        for (var i = 0; i < count; i++) {
+        var cut = places.width * inner > 3 ? w * 0.012 : 0
+        for (var i = 0; i < shape.bars.length; i++) {
             // Squared: loud parts of a song differ little in amplitude.
             var loud = Math.pow(Sound.clamp(shape.loudness[i] || 0), 2)
             var long = w * (sizes.shortest + (sizes.longest - sizes.shortest) * loud)
-            var from = places.from[i]
-            ctx.globalAlpha = shown(i / count)
-            ctx.fillStyle = i < bar ? lit : ahead
-            sector(ctx, w / 2, inner, inner + long, from, from + width, Math.min(cut, long / 2))
+            out.push(sector(inner, inner + long, places.from[i], places.from[i] + places.width, Math.min(cut, long / 2)))
         }
-        ctx.globalAlpha = 1
-        drawSections(ctx, w, places, width)
-        drawWedge(ctx, w, places.from[bar] + width / 2, Math.max(sizes.wedge, places.step * 1.2))
+        return out
+    }
+    readonly property var ringMarks: marks()
+    readonly property int second: Math.floor(at % sizes.seconds)
+
+    // The share of the round at angle `angle`.
+    function share(angle) {
+        return (angle + Math.PI / 2) / (2 * Math.PI)
+    }
+
+    // One colour of the ring's marks.
+    component Marks: Shape {
+        id: marked
+        property color tint
+        width: clock.w
+        height: clock.w
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            strokeColor: "transparent"
+            strokeWidth: -1
+            fillColor: marked.tint
+            PathMultiline { paths: clock.ringMarks }
+        }
+    }
+    component Sweep: ShaderEffect {
+        property real until: 1
+        property real soft: 0.002
+        fragmentShader: "qrc:/klang/shaders/vis-sweep.frag.qsb"
+    }
+    component Glow: ShaderEffect {
+        property size size: Qt.size(width, height)
+        property point centre: Qt.point(width / 2, height / 2)
+        property real from: 0
+        property real to: width / 2
+        property color inner
+        property color middle
+        property color outer
+        fragmentShader: "qrc:/klang/shaders/vis-radial.frag.qsb"
+    }
+    // A filled piece of the ring.
+    component Piece: ShapePath {
+        property var line: []
+        strokeColor: "transparent"
+        strokeWidth: -1
+        PathPolyline { path: line }
+    }
+
+    Rectangle {
+        width: clock.w
+        height: clock.w
+        color: clock.dark.ground
+    }
+    Glow {
+        width: clock.w
+        height: clock.w
+        from: clock.w * sizes.face * 0.6
+        to: clock.w * 0.66
+        inner: Qt.alpha(clock.lit, 0.2 + 0.16 * clock.pulse)
+        middle: Qt.alpha(clock.dark.neutral, 0.07)
+        outer: Qt.alpha(clock.dark.tag, 0.1)
+    }
+
+    // Where the ring begins.
+    Shape {
+        preferredRendererType: Shape.CurveRenderer
+        Piece {
+            readonly property real tip: clock.middle - clock.w * sizes.rim
+            readonly property real half: clock.w * 0.014
+            fillColor: clock.dark.strongText
+            line: [Qt.point(clock.middle - half, tip - clock.w * 0.022), Qt.point(clock.middle + half, tip - clock.w * 0.022),
+                   Qt.point(clock.middle, tip), Qt.point(clock.middle - half, tip - clock.w * 0.022)]
+        }
+    }
+
+    // The ring: all marks to come, over them the played ones up to the mark now. It runs in.
+    Item {
+        width: clock.w
+        height: clock.w
+        layer.enabled: clock.running && !clock.calm && clock.grown < 1
+        layer.effect: Sweep {
+            until: clock.grown * 1.2
+            soft: 0.2
+        }
+
+        Marks { tint: Qt.alpha(clock.dark.mutedText, 0.34) }
+        Marks {
+            tint: clock.lit
+            layer.enabled: true
+            layer.effect: Sweep { until: clock.places ? clock.share(clock.mark) : clock.second / sizes.seconds }
+        }
+        // The second now.
+        Shape {
+            visible: !clock.gridded && clock.ringMarks.length > clock.second
+            preferredRendererType: Shape.CurveRenderer
+            Piece {
+                fillColor: clock.dark.strongText
+                line: !clock.gridded && clock.ringMarks[clock.second] || []
+            }
+        }
     }
 
     // A rail under each 16 bars: the song's parts at a glance, the one now brightest.
-    function drawSections(ctx, w, places, width) {
-        var p = KantePalette.dark
-        var count = shape.bars.length
-        ctx.lineWidth = Math.max(1, w * 0.009)
-        for (var i = 0; i < count; i += sizes.section) {
-            var last = Math.min(count, i + sizes.section) - 1
-            ctx.strokeStyle = bar > last ? Qt.alpha(litColour(), 0.6)
-                : bar >= i ? p.strongText : Qt.alpha(p.mutedText, 0.28)
-            ctx.beginPath()
-            ctx.arc(w / 2, w / 2, w * sizes.rail, places.from[i], places.from[last] + width, false)
-            ctx.stroke()
+    Repeater {
+        model: clock.places ? Math.ceil(clock.shape.bars.length / sizes.section) : 0
+        Shape {
+            id: rail
+            required property int index
+            readonly property int first: index * sizes.section
+            readonly property int last: Math.min(clock.shape.bars.length, first + sizes.section) - 1
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                fillColor: "transparent"
+                capStyle: ShapePath.FlatCap
+                strokeWidth: Math.max(1, clock.w * 0.009)
+                strokeColor: clock.bar > rail.last ? Qt.alpha(clock.lit, 0.6)
+                    : clock.bar >= rail.first ? clock.dark.strongText : Qt.alpha(clock.dark.mutedText, 0.28)
+                PathAngleArc {
+                    centerX: clock.middle
+                    centerY: clock.middle
+                    radiusX: clock.w * sizes.rail
+                    radiusY: radiusX
+                    startAngle: clock.places ? (clock.places.from[rail.first] || 0) * 180 / Math.PI : 0
+                    sweepAngle: clock.places ? ((clock.places.from[rail.last] || 0) + clock.places.width
+                        - (clock.places.from[rail.first] || 0)) * 180 / Math.PI : 0
+                }
+            }
+        }
+    }
+
+    // The bar now, over its neighbours: four pieces, one more with each beat. Drawn at 12 and
+    // turned to its bar.
+    Item {
+        id: wedge
+        visible: clock.places !== null
+        width: clock.w
+        height: clock.w
+        rotation: clock.mark * 180 / Math.PI + 90
+
+        readonly property real inner: clock.w * (sizes.ring - 0.012)
+        readonly property real outer: clock.w * (sizes.rim + 0.012)
+        readonly property real gap: Math.max(1, clock.w * 0.007)
+        readonly property real long: (outer - inner + gap) / sizes.beats
+        readonly property real half: clock.places ? Math.max(sizes.wedge, clock.places.step * 1.2) : sizes.wedge
+        readonly property real edge: Math.max(1, clock.w * 0.008) / Math.max(1, inner)
+        readonly property real up: -Math.PI / 2
+
+        Glow {
+            x: clock.middle - width / 2
+            y: clock.middle - (wedge.inner + wedge.outer) / 2 - height / 2
+            width: clock.w * 0.32
+            height: width
+            inner: Qt.alpha(clock.dark.strongText, 0.32)
+            middle: Qt.alpha(clock.dark.strongText, 0.16)
+            outer: Qt.alpha(clock.dark.strongText, 0)
+        }
+        Shape {
+            preferredRendererType: Shape.CurveRenderer
+            Piece {
+                fillColor: clock.dark.ground
+                line: clock.sector(wedge.inner - wedge.gap, wedge.outer + wedge.gap / 2,
+                                   wedge.up - wedge.half - wedge.edge, wedge.up + wedge.half + wedge.edge, 0)
+            }
+        }
+        Repeater {
+            model: sizes.beats
+            Shape {
+                id: beat
+                required property int index
+                readonly property real from: wedge.inner + index * wedge.long
+                preferredRendererType: Shape.CurveRenderer
+                Piece {
+                    fillColor: beat.index >= clock.beatOfBar ? Qt.alpha(clock.dark.strongText, 0.2)
+                        : beat.index === clock.beatOfBar - 1 ? clock.dark.strongText : clock.lit
+                    Behavior on fillColor {
+                        enabled: clock.running && !clock.calm
+                        ColorAnimation { duration: 90 }
+                    }
+                    line: clock.sector(beat.from, beat.from + wedge.long - wedge.gap, wedge.up - wedge.half,
+                                       wedge.up + wedge.half, beat.index === sizes.beats - 1 ? clock.w * 0.016 : 0)
+                }
+            }
+        }
+    }
+
+    // The middle: an eight-cornered face that the bass swells.
+    Shape {
+        width: clock.w
+        height: clock.w
+        scale: 1 + 0.05 * clock.pulse
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            fillColor: Qt.darker(clock.dark.ground, 1.25)
+            strokeColor: Qt.alpha(clock.lit, 0.55 + 0.45 * clock.pulse)
+            strokeWidth: Math.max(1, clock.w * 0.006)
+            PathPolyline {
+                path: {
+                    var radius = clock.w * sizes.face
+                    var out = []
+                    for (var i = 0; i <= 8; i++) {
+                        var angle = (i + 0.5) * Math.PI / 4
+                        out.push(Qt.point(clock.middle + Math.cos(angle) * radius,
+                                          clock.middle + Math.sin(angle) * radius))
+                    }
+                    return out
+                }
+            }
         }
     }
 
     // Twelve dots, five seconds each: what the hand reads against.
-    function drawDots(ctx, w) {
-        var p = KantePalette.dark
-        var size = Math.max(1, w * 0.008)
-        for (var i = 0; i < 12; i++) {
-            var angle = i * Math.PI / 6 - Math.PI / 2
-            ctx.fillStyle = Qt.alpha(p.info, i % 3 === 0 ? 0.8 : 0.35)
-            ctx.fillRect(w / 2 + Math.cos(angle) * w * sizes.dots - size / 2,
-                         w / 2 + Math.sin(angle) * w * sizes.dots - size / 2, size, size)
+    Repeater {
+        model: 12
+        Rectangle {
+            required property int index
+            readonly property real angle: index * Math.PI / 6 - Math.PI / 2
+            width: Math.max(1, clock.w * 0.008)
+            height: width
+            x: clock.middle + Math.cos(angle) * clock.w * sizes.dots - width / 2
+            y: clock.middle + Math.sin(angle) * clock.w * sizes.dots - width / 2
+            antialiasing: true
+            color: Qt.alpha(clock.dark.info, index % 3 === 0 ? 0.8 : 0.35)
         }
-    }
-
-    // The bar now, over its neighbours: four pieces, one more with each beat.
-    function drawWedge(ctx, w, middle, half) {
-        var p = KantePalette.dark
-        var c = w / 2
-        var inner = w * (sizes.ring - 0.012)
-        var outer = w * (sizes.rim + 0.012)
-        var gap = Math.max(1, w * 0.007)
-        var long = (outer - inner + gap) / sizes.beats
-        var edge = Math.max(1, w * 0.008) / inner
-
-        var reach = (inner + outer) / 2
-        var x = c + Math.cos(middle) * reach
-        var y = c + Math.sin(middle) * reach
-        var glow = ctx.createRadialGradient(x, y, 0, x, y, w * 0.16)
-        glow.addColorStop(0, Qt.alpha(p.strongText, 0.32))
-        glow.addColorStop(1, Qt.alpha(p.strongText, 0))
-        ctx.fillStyle = glow
-        ctx.fillRect(0, 0, w, w)
-
-        ctx.fillStyle = p.ground
-        sector(ctx, c, inner - gap, outer + gap / 2, middle - half - edge, middle + half + edge, 0)
-        for (var k = 0; k < sizes.beats; k++) {
-            var from = inner + k * long
-            var last = k === sizes.beats - 1
-            ctx.fillStyle = k >= beatOfBar ? Qt.alpha(p.strongText, 0.2)
-                : k === beatOfBar - 1 ? p.strongText : litColour()
-            sector(ctx, c, from, from + long - gap, middle - half, middle + half, last ? w * 0.016 : 0)
-        }
-    }
-
-    // Sixty seconds, every fifth longer; lit up to the one now.
-    function drawSeconds(ctx, w) {
-        var p = KantePalette.dark
-        var lit = litColour()
-        var places = layout(w, sizes.seconds, 5, 15)
-        var width = places.step * 0.55
-        var inner = w * sizes.ring
-        var now = Math.floor(at % sizes.seconds)
-        for (var i = 0; i < sizes.seconds; i++) {
-            var long = w * sizes.longest * (i % 15 === 0 ? 0.85 : i % 5 === 0 ? 0.62 : 0.34)
-            var from = places.from[i]
-            ctx.globalAlpha = shown(i / sizes.seconds)
-            ctx.fillStyle = i === now ? p.strongText : i < now ? lit : Qt.alpha(p.mutedText, 0.34)
-            sector(ctx, w / 2, inner, inner + long, from, from + width, 0)
-        }
-        ctx.globalAlpha = 1
     }
 
     // A blade between the face and the ring, once round a minute.
-    function drawHand(ctx, w) {
-        var p = KantePalette.dark
-        var c = w / 2
-        var time = calm ? Math.floor(at) : at
-        ctx.save()
-        ctx.translate(c, c)
-        ctx.rotate((time % sizes.seconds) / sizes.seconds * 2 * Math.PI)
-        // Its root lies on the face, so it reads as a hand and not as an arrow.
-        var root = -w * (sizes.face - 0.025)
-        var tip = -w * (sizes.ring - 0.004)
-        ctx.fillStyle = p.info
-        ctx.beginPath()
-        ctx.moveTo(-w * 0.019, root)
-        ctx.lineTo(-w * 0.004, tip)
-        ctx.lineTo(w * 0.008, tip + w * 0.014)
-        ctx.lineTo(w * 0.019, root)
-        ctx.closePath()
-        ctx.fill()
-        ctx.restore()
-    }
-
-    // The middle: an eight-cornered face that the bass swells.
-    function drawFace(ctx, w) {
-        var p = KantePalette.dark
-        var c = w / 2
-        var radius = w * sizes.face * (1 + 0.05 * pulse)
-        ctx.beginPath()
-        for (var i = 0; i < 8; i++) {
-            var angle = (i + 0.5) * Math.PI / 4
-            var x = c + Math.cos(angle) * radius
-            var y = c + Math.sin(angle) * radius
-            if (i === 0) {
-                ctx.moveTo(x, y)
-            } else {
-                ctx.lineTo(x, y)
-            }
+    Shape {
+        width: clock.w
+        height: clock.w
+        rotation: ((clock.calm ? Math.floor(clock.at) : clock.at) % sizes.seconds) / sizes.seconds * 360
+        preferredRendererType: Shape.CurveRenderer
+        Piece {
+            // Its root lies on the face, so it reads as a hand and not as an arrow.
+            readonly property real root: clock.middle - clock.w * (sizes.face - 0.025)
+            readonly property real tip: clock.middle - clock.w * (sizes.ring - 0.004)
+            fillColor: clock.dark.info
+            line: [Qt.point(clock.middle - clock.w * 0.019, root), Qt.point(clock.middle - clock.w * 0.004, tip),
+                   Qt.point(clock.middle + clock.w * 0.008, tip + clock.w * 0.014),
+                   Qt.point(clock.middle + clock.w * 0.019, root), Qt.point(clock.middle - clock.w * 0.019, root)]
         }
-        ctx.closePath()
-        ctx.fillStyle = Qt.darker(p.ground, 1.25)
-        ctx.fill()
-        ctx.strokeStyle = Qt.alpha(litColour(), 0.55 + 0.45 * pulse)
-        ctx.lineWidth = Math.max(1, w * 0.006)
-        ctx.stroke()
-    }
-
-    function draw(ctx, w, h) {
-        drawGround(ctx, w)
-        if (gridded) {
-            drawBars(ctx, w)
-        } else {
-            drawSeconds(ctx, w)
-        }
-        drawFace(ctx, w)
-        drawDots(ctx, w)
-        drawHand(ctx, w)
     }
 
     component Said: Text {

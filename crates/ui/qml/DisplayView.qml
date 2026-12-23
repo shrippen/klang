@@ -18,8 +18,10 @@ Loader {
     property color tint: "transparent"
     /** Another waveform on the page loads the same song: this one only shows it. */
     property bool asks: true
-    /** A small one to choose from: it asks for no grid. */
+    /** A small one to choose from: it stands still until `live`, and asks for no grid. */
     property bool preview: false
+    /** False where the display is scrolled out of its list. */
+    property bool inSight: true
 
     sourceComponent: ({
         wave: wave,
@@ -48,6 +50,8 @@ Loader {
     Component {
         id: spectrum
         SpectrumDisplay {
+            posed: view.preview
+            inSight: view.inSight
             objectName: "spectrumDisplay"
             app: view.app
             live: view.live
@@ -56,6 +60,8 @@ Loader {
     Component {
         id: spectrogram
         SpectrogramDisplay {
+            posed: view.preview
+            inSight: view.inSight
             objectName: "spectrogramDisplay"
             app: view.app
             live: view.live
@@ -64,6 +70,8 @@ Loader {
     Component {
         id: loudness
         LoudnessDisplay {
+            posed: view.preview
+            inSight: view.inSight
             objectName: "loudnessDisplay"
             app: view.app
             live: view.live
@@ -72,6 +80,8 @@ Loader {
     Component {
         id: vu
         VuDisplay {
+            posed: view.preview
+            inSight: view.inSight
             objectName: "vuDisplay"
             app: view.app
             live: view.live
@@ -80,6 +90,8 @@ Loader {
     Component {
         id: night
         NightDisplay {
+            posed: view.preview
+            inSight: view.inSight
             objectName: "nightDisplay"
             app: view.app
             live: view.live
@@ -89,6 +101,8 @@ Loader {
     Component {
         id: mountains
         MountainDisplay {
+            posed: view.preview
+            inSight: view.inSight
             objectName: "mountainsDisplay"
             app: view.app
             live: view.live
@@ -98,6 +112,8 @@ Loader {
     Component {
         id: prism
         PrismDisplay {
+            posed: view.preview
+            inSight: view.inSight
             objectName: "prismDisplay"
             app: view.app
             live: view.live
@@ -107,6 +123,8 @@ Loader {
     Component {
         id: clock
         ClockDisplay {
+            posed: view.preview
+            inSight: view.inSight
             objectName: "clockDisplay"
             app: view.app
             live: view.live
