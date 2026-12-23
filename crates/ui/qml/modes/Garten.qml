@@ -7,6 +7,7 @@ import ".."
 
 // Garten: every album is a plant. Height is how often it was heard, a blossom means heard
 // in the last two months, a bud in the last 200 days, brown and leaning means long ago.
+// The plants are the most played albums and the last heard.
 // A tap waters the plant: the album plays and the plant blooms. When an album ends, the
 // thirstiest plant that is left gets the next water, so the music never stops.
 // Plants are drawn by shaders/garten-plant.frag and sway in the wind; the air is
@@ -27,12 +28,16 @@ ModePage {
     readonly property int bloomDays: 60
     readonly property int budDays: 200
     readonly property int dryDays: 600
-    readonly property int shelfSize: 60
+    // The most played, and the last heard: the most played alone may all be old.
+    readonly property int shelfSize: 40
+    readonly property var orders: ["frequent", "recent"]
     readonly property int waterFade: 3
     readonly property int minCell: KanteStyle.unit(150)
     readonly property var petals: ["red", "orange", "purple", "blue", "cyan"]
 
-    property var albums: []
+    property var often: []
+    property var lately: []
+    readonly property var albums: often.concat(lately)
     property real bedTop: 0
     property real bedHeight: 0
     // Albums watered here: id -> true. They count as heard today.
@@ -65,6 +70,10 @@ ModePage {
             best = Math.max(best, albums[i].plays)
         }
         return best
+    }
+    // Eased: one album played a thousand times would make stubs of all others.
+    function vigorOf(plays, most) {
+        return Math.sqrt(Math.min(1, plays / most))
     }
     readonly property int bloomCount: count(function (d) { return d < bloomDays })
     readonly property int dryCount: count(function (d) { return d >= budDays })
@@ -174,7 +183,7 @@ ModePage {
         }
     }
 
-    Component.onCompleted: load.request = app.loadShelf("frequent", shelfSize)
+    Component.onCompleted: load.request = app.loadShelf(orders[0], shelfSize)
 
     // The shelf is ours once the load that began here has finished. A failed load leaves the
     // `shelf` as an earlier load left it: the garden must not read it, and shows the failure.
@@ -188,10 +197,25 @@ ModePage {
             if (outcome === "failed") {
                 return
             }
-            page.albums = JSON.parse(page.app.shelf)
+            page.often = JSON.parse(page.app.shelf)
+            late.request = page.app.loadShelf(page.orders[1], page.shelfSize)
             if (page.window.arg("--act", "") === "water") {
                 page.actWater()
             }
+        }
+    }
+
+    // The second load only adds; without it the garden stays as it is.
+    LoadState {
+        id: late
+        app: page.app
+        display: false
+        onFinished: function (kind, outcome) {
+            if (outcome !== "ok") {
+                return
+            }
+            var here = page.albums.map(function (a) { return a.id })
+            page.lately = JSON.parse(page.app.shelf).filter(function (a) { return here.indexOf(a.id) < 0 })
         }
     }
 
@@ -204,7 +228,7 @@ ModePage {
         required property int index
         readonly property var album: modelData
         readonly property int days: host.daysOf(album)
-        readonly property real vigor: Math.min(1, album.plays / host.maxPlays)
+        readonly property real vigor: host.vigorOf(album.plays, host.maxPlays)
         readonly property real dry: Math.min(1, days / host.dryDays)
         readonly property bool playing: host.song !== null && host.song.albumId === album.id
         readonly property bool queued: host.upNext !== null && host.upNext.id === album.id
@@ -404,7 +428,8 @@ ModePage {
     }
 
     ColumnLayout {
-        anchors { fill: parent; margins: page.margin }
+        objectName: "content"
+        anchors { fill: parent; margins: page.margin; topMargin: page.headRoom }
         spacing: KanteStyle.unit(12)
 
         ColumnLayout {
@@ -444,14 +469,16 @@ ModePage {
                 columns: bed.columns
                 columnSpacing: bed.gap
                 rowSpacing: bed.gap
-                Repeater {
-                    model: page.albums
+                component Patch: Repeater {
                     delegate: Plant {
                         host: page
                         Layout.preferredWidth: bed.cellW
                         Layout.preferredHeight: KanteStyle.unit(150 + 78)
                     }
                 }
+                // Apart, so that the later ones leave the first standing.
+                Patch { model: page.often }
+                Patch { model: page.lately }
             }
         }
 

@@ -327,7 +327,7 @@ ModePage {
 
         // What the lines and rings mean.
         Column {
-            anchors { left: parent.left; top: parent.top; margins: page.margin }
+            anchors { left: parent.left; top: parent.top; margins: page.margin; topMargin: page.headRoom }
             spacing: Kirigami.Units.smallSpacing / 2
 
             Key { dot: KanteStyle.mutedTextColor; ring: true; label: page.t("gestrichelt: Vorgabe, ein Atemzug in 11 s", "dashed: guide, one breath in 11 s") }

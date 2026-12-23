@@ -34,6 +34,11 @@ Item {
             mouseMove(page(t), 40, 500)
             mouseMove(page(t), 60, 520)
         }
+        // Near the top edge, in every mode.
+        function reach(t) {
+            mouseMove(page(t), 40, 30)
+            mouseMove(page(t), 60, 3)
+        }
         // Slid in all the way. It stays longer for that: on a busy machine the slide outlasts
         // the short time of the tests.
         function here(t) {
@@ -64,17 +69,68 @@ Item {
             compare(bar(pinned).shown, true)
         }
 
-        function test_the_pointer_brings_it() {
+        function test_only_near_the_top_the_pointer_brings_it() {
             var t = quiet()
             move(t)
+            mouseMove(page(t), 80, 120)
+            compare(bar(t).shown, false)
+            mouseMove(page(t), 80, 30)
             compare(bar(t).shown, true)
+            move(t)
             gone(t)
         }
 
-        function test_a_key_the_mode_does_not_take_brings_it() {
+        function test_no_key_but_escape_brings_it() {
             var t = quiet()
             keyClick(Qt.Key_X)
+            compare(bar(t).shown, false)
+            keyClick(Qt.Key_Escape)
             compare(bar(t).shown, true)
+        }
+
+        // What a mode says at its top stands below the bar.
+        function test_the_bar_covers_no_words_data() {
+            return ["bohrkern", "garten"].map(function (id) { return { tag: id } })
+        }
+        function test_the_bar_covers_no_words(data) {
+            var t = start(data.tag)
+            arrive(t, data.tag)
+            verify(page(t).headRoom >= part(t, "barStrip").height)
+            compare(part(t, "content").y, page(t).headRoom)
+        }
+
+        // Every text a mode shows right away, whatever its layout.
+        function texts(item, found) {
+            for (var i = 0; i < item.children.length; i++) {
+                var child = item.children[i]
+                if (!child.visible || child.opacity === 0 || child.objectName === "barStrip") {
+                    continue
+                }
+                if (typeof child.text === "string" && child.text !== "" && child.height > 0) {
+                    found.push(child)
+                }
+                texts(child, found)
+            }
+            return found
+        }
+        function test_no_text_starts_under_the_bar_data() {
+            return ["pendel", "satz", "flur", "echolot", "schaerfe", "treppenhaus", "wetter", "funkpeilung", "lauschen",
+                    "dirigent", "geiger", "klangkarte"].map(function (id) { return { tag: id } })
+        }
+        function test_no_text_starts_under_the_bar(data) {
+            var t = start(data.tag)
+            arrive(t, data.tag)
+            wait(50)
+            // Also what waits for its load.
+            var hidden = page(t).contentItem.children
+            for (var i = 0; i < hidden.length; i++) {
+                hidden[i].visible = true
+            }
+            wait(50)
+            texts(page(t).contentItem, []).forEach(function (item) {
+                var y = item.mapToItem(page(t), 0, 0).y
+                verify(y >= part(t, "barStrip").height || y + item.height <= 0, item.text + " at " + y)
+            })
         }
 
         function test_a_key_the_mode_takes_does_not_data() {
@@ -169,28 +225,25 @@ Item {
 
         function test_a_held_button_keeps_it_away() {
             var t = quiet()
-            move(t)
+            reach(t)
             here(t)
             mousePress(page(t), 300, 500)
             compare(bar(t).shown, false)
             mouseMove(page(t), 340, 520)
             compare(bar(t).shown, false)
             mouseRelease(page(t), 340, 520)
-            move(t)
+            reach(t)
             compare(bar(t).shown, true)
         }
 
-        function test_a_tap_brings_it() {
+        function test_a_tap_on_the_mode_does_not_bring_it() {
             var t = quiet()
-            // The first hover at this spot is a move; let that bar go.
-            mouseMove(page(t), 300, 500)
-            gone(t)
             mouseClick(page(t), 300, 500)
-            compare(bar(t).shown, true)
+            compare(bar(t).shown, false)
         }
 
         // Geiger is played by moving over the field, with its meters at the top: there only the
-        // window's edge brings the bar, and keys.
+        // window's edge brings the bar, and Esc.
         function test_a_mode_played_by_pointer_keeps_its_top_free_data() {
             return ["geiger", "ouija", "tusche", "wetter", "sternbild", "bruecke", "funkpeilung", "puls", "fahrzeit", "linie", "bonsai", "block"].map(function (id) { return { tag: id } })
         }
@@ -204,8 +257,6 @@ Item {
             compare(bar(t).shown, true)
             move(t)
             gone(t)
-            keyClick(Qt.Key_F5)
-            compare(bar(t).shown, true)
         }
 
         // Without a mouse or keys there is no other way out.
@@ -224,8 +275,10 @@ Item {
         }
         function test_escape_on_the_bar_leaves_every_mode(data) {
             var t = quiet(data.tag)
-            keyClick(Qt.Key_F5)
-            part(t, "barPlayer").forceActiveFocus(Qt.TabFocusReason)
+            // Esc is the mode's own here: F10 brings the bar.
+            keyClick(Qt.Key_F10)
+            verify(bar(t).shown)
+            tryCompare(part(t, "barPlayer"), "activeFocus", true)
             keyClick(Qt.Key_Escape)
             tryCompare(t.window, "mode", "jetzt")
         }

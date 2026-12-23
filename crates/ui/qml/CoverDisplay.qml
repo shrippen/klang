@@ -5,8 +5,7 @@ import "displays.js" as Maths
 import "lang.js" as Lang
 
 // The display or visualizer in the cover's square, and its name in the corner, which opens all
-// of them, running, to choose from. A click beside what takes it (the waveform seeks) turns the
-// cover on.
+// of them, running, to choose from.
 //
 //   ┌Night city ▾─┐
 //   │             ╲
@@ -33,8 +32,6 @@ Item {
 
     /** The person chose another one. */
     signal picked(string name)
-    /** The person clicked the picture. */
-    signal turned()
 
     readonly property string shown: Maths.knownCover(chosen)
     /** A visualizer fills the square; a display with axes stands on a card, under the name. */
@@ -62,22 +59,19 @@ Item {
         cutTopRight: KanteStyle.chamfer * 2
         cutBottomLeft: KanteStyle.chamfer * 2
     }
-    MouseArea {
-        anchors.fill: parent
-        onClicked: square.turned()
-    }
     Item {
         id: room
         anchors.fill: parent
         anchors.margins: square.picture ? 0 : sizes.margin
         anchors.topMargin: square.picture ? 0 : label.height + 2 * sizes.inset
 
-        // The waveform shows nothing without its data: here nothing else would say so.
+        // Without its data the waveform is a flat line: the words over it say why.
         QQC2.Label {
             readonly property var by: square.loader || view.item
             objectName: "waveNote"
             visible: square.shown === "wave" && !(view.item && view.item.ready)
-            anchors.centerIn: parent
+            anchors.bottom: parent.verticalCenter
+            anchors.bottomMargin: sizes.inset
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
@@ -113,7 +107,7 @@ Item {
         padding: KanteStyle.unit(5)
         text: names[square.shown]
         activeFocusOnTab: true
-        Accessible.name: Lang.t("Anzeige: %1. Andere wählen", "Display: %1. Choose another").arg(text)
+        Accessible.name: Lang.t("Visualizer: %1. Anderen wählen", "Visualizer: %1. Choose another").arg(text)
         onClicked: choice.openAt(label)
         Keys.onReturnPressed: function (event) { KanteStyle.pressByKey(label, event) }
         Keys.onEnterPressed: function (event) { KanteStyle.pressByKey(label, event) }

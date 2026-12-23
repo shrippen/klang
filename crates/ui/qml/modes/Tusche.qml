@@ -194,7 +194,7 @@ ModePage {
     Keys.onEscapePressed: wipe()
 
     ColumnLayout {
-        anchors { fill: parent; margins: page.margin }
+        anchors { fill: parent; margins: page.margin; topMargin: page.headRoom }
         visible: page.songs.length > 0
         spacing: Kirigami.Units.smallSpacing
 

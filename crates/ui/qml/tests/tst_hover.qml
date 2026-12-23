@@ -68,7 +68,7 @@ Item {
         name: "HoverWetter"
 
         function test_song_under_an_axis_word() {
-            var m = loaded("Wetter", [{ energy: 1, valence: 0.5 }])
+            var m = loaded("Wetter", [{ energy: 0.92, valence: 0.5 }])
             var word = written(m.page, m.page.t("Sturm", "Storm"))
             point(m.page, word, word.width / 2, 2)
             verify(m.page.pointed)

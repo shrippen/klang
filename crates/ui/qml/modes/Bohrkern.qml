@@ -446,7 +446,8 @@ ModePage {
 
     GridLayout {
         id: grid
-        anchors { fill: parent; margins: page.margin }
+        objectName: "content"
+        anchors { fill: parent; margins: page.margin; topMargin: page.headRoom }
         columns: width >= page.wideAt ? 2 : 1
         columnSpacing: KanteStyle.unit(24)
         rowSpacing: KanteStyle.unit(12)

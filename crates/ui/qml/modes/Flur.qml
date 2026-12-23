@@ -365,7 +365,7 @@ ModePage {
         }
 
         KanteSectionLabel {
-            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: page.margin }
+            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: page.headRoom }
             text: page.t("Früher", "Earlier")
         }
         KanteSectionLabel {
@@ -375,7 +375,7 @@ ModePage {
 
         // The key sits on a surface of the theme, so its own colours stay readable.
         Rectangle {
-            anchors { right: parent.right; top: parent.top; margins: page.margin }
+            anchors { right: parent.right; top: parent.top; margins: page.margin; topMargin: page.headRoom }
             width: Math.min(legend.implicitWidth, hall.width / 3) + KanteStyle.unit(12)
             height: legend.implicitHeight + KanteStyle.unit(12)
             color: KanteStyle.backgroundColor

@@ -187,6 +187,7 @@ Item {
             var picture = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/>"
             t.app.coverReady("ca", 600, picture)
             tryCompare(t.window, "visible", true, 150)
+            compare(find(t.window.contentItem, "cover").arrived, 1)
             tryCompare(find(t.window.contentItem, "mini"), "opacity", 1)
         }
 
