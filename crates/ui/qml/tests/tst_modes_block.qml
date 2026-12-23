@@ -353,6 +353,140 @@ Item {
             verify(labelSays(m.page, "3 " + m.page.t("Lieder", "songs") + " · 10 min"))
         }
 
+        // The queue of `m` waits at `at` s of its entry `index`; `voice`: an album's song a
+        // mode's scene sings over it.
+        function wait_at(m, at, index, voice) {
+            var queue = JSON.parse(m.app.queue)
+            queue.waits = at
+            queue.playing = queue.entries[index].key
+            m.app.queue = JSON.stringify(queue)
+            m.app.status = JSON.stringify({ song: voice ? songs(voice)[0] : null, position: 0, length: null, paused: false })
+        }
+        function said(m) { return find(m, "boardStatus").text }
+        function opening(m) { return m.page.t("Die Tür", "The door") }
+
+        function test_under_a_scene_no_time_is_named() {
+            var m = move_in()
+            ring(m, "c")
+            sound(m, "c", 1, 50)
+            wait_at(m, 50, 1, "a")
+            verify(!/\d\d:\d\d/.test(said(m)), said(m))
+        }
+
+        // Opened again under another mode's scene: the rung queue comes back, as in Linie.
+        function test_opened_under_a_scene_the_rung_queue_comes_back() {
+            var m = move_in()
+            ring(m, "c")
+            sound(m, "c", 1, 50)
+            wait_at(m, 50, 1, "a")
+            var queue = m.app.queue
+            var status = m.app.status
+            m.page.destroy()
+            var again = open("Block", { queue: queue, status: status })
+            compare(again.app.count("toQueue"), 1)
+        }
+
+        function test_opened_under_a_scene_another_queue_stays_waiting() {
+            var m = move_in()
+            sound(m, "c", 1, 50)
+            wait_at(m, 50, 1, "a")
+            var again = open("Block", { queue: m.app.queue, status: m.app.status })
+            compare(again.app.count("toQueue") + again.app.count("resume"), 0)
+        }
+
+        function test_the_last_song_still_loading_is_no_silence() {
+            var m = move_in()
+            ring(m, "c")
+            sound(m, "c", 0, 5)
+            var queue = JSON.parse(m.app.queue)
+            queue.playing = queue.entries[2].key
+            m.app.queue = JSON.stringify(queue)
+            hush(m)
+            verify(!m.page.silent, said(m))
+            sound(m, "c", 2, 5)
+            hush(m)
+            verify(m.page.silent)
+        }
+
+        function test_the_last_song_started_anew_is_no_silence() {
+            var m = move_in()
+            ring(m, "c")
+            sound(m, "c", 2, 100)
+            mouseClick(find(m, "song-2"))
+            hush(m)
+            verify(!m.page.silent, said(m))
+        }
+
+        function test_an_album_that_ended_while_away_is_silent() {
+            var m = move_in()
+            ring(m, "c")
+            sound(m, "c", 0, 5)
+            var queue = JSON.parse(m.app.queue)
+            queue.playing = queue.entries[2].key
+            m.page.destroy()
+            var again = open("Block", { queue: JSON.stringify(queue) })
+            verify(again.page.silent)
+        }
+
+        function test_the_dark_bell_knows_what_was_heard_here() {
+            var m = move_in()
+            sound(m, "b", 0, 5)
+            sound(m, "d", 0, 5, 20)
+            hush(m)
+            mouseClick(find(m, "dark"))
+            var id = calls(m, "album")[0][0]
+            verify(id !== "b" && id !== "d", id)
+        }
+
+        function test_a_paused_window_not_rung_goes_on() {
+            var m = move_in()
+            sound(m, "c", 1, 20, 10, true)
+            mouseClick(find(m, "window-c"))
+            compare(m.app.count("resume"), 1)
+            compare(calls(m, "playFrom").length, 0)
+        }
+
+        function test_a_stopped_window_goes_on() {
+            var m = move_in()
+            sound(m, "c", 1, 20)
+            wait_at(m, 20, 1)
+            mouseClick(find(m, "window-c"))
+            compare(m.app.count("resume"), 1)
+            compare(calls(m, "playFrom").length, 0)
+        }
+
+        function test_stopped_the_time_left_counts_from_where_it_waits() {
+            var m = move_in()
+            ring(m, "c")
+            sound(m, "c", 1, 50)
+            wait_at(m, 150, 1)
+            // 50 s of this song and 200 of the last.
+            verify(said(m).indexOf("4 min") >= 0, said(m))
+        }
+
+        function test_an_album_that_cannot_be_loaded_says_so() {
+            var m = move_in()
+            ring(m, "c")
+            sound(m, "c", 0, 0)
+            var queue = JSON.parse(m.app.queue)
+            queue.entries.forEach(function (e) { e.broken = true })
+            hush(m)
+            m.app.queue = JSON.stringify(queue)
+            verify(said(m).indexOf(opening(m)) < 0 && said(m) !== "", said(m))
+            verify(said(m).indexOf(m.page.t("laden", "load")) >= 0, said(m))
+        }
+
+        function test_in_the_silence_no_window_is_framed() {
+            var m = move_in()
+            ring(m, "c")
+            sound(m, "c", 2, 190)
+            var frame = findChild(find(m, "window-c"), "playFrame")
+            verify(frame.visible)
+            hush(m)
+            verify(!frame.visible)
+            compare(find(m, "window-c").lit, 1)
+        }
+
         function test_narrow_the_board_stands_below() {
             var m = move_in(null, 460, 760)
             var house = find(m, "house")
