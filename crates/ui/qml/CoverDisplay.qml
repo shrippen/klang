@@ -26,11 +26,8 @@ Item {
     property real position: 0
     property real length: 0
     property bool playable: false
-    /** False where the waveform under the cover loads the song's wave. */
-    property bool asks: true
-    /** The song's waveform could not be loaded, and why ("" if nobody knows). */
-    property bool waveFailed: false
-    property string waveReason: ""
+    /** The Waveform under the cover, if it loads the song's wave; null: the one here does. */
+    property Item loader: null
     /** The square is on the screen; scrolled away the picture rests. */
     property bool inSight: true
 
@@ -77,6 +74,7 @@ Item {
 
         // The waveform shows nothing without its data: here nothing else would say so.
         QQC2.Label {
+            readonly property var by: square.loader || view.item
             objectName: "waveNote"
             visible: square.shown === "wave" && !(view.item && view.item.ready)
             anchors.centerIn: parent
@@ -86,8 +84,8 @@ Item {
             textFormat: Text.PlainText
             color: KanteStyle.mutedTextColor
             text: square.songId === "" ? Lang.t("Gerade läuft kein Song.", "No song is playing.")
-                : !square.waveFailed ? Lang.t("Wellenform lädt …", "Loading the waveform …")
-                : [Lang.t("Keine Wellenform", "No waveform"), square.waveReason].filter(Boolean).join(": ")
+                : !by || !by.failed ? Lang.t("Wellenform lädt …", "Loading the waveform …")
+                : [Lang.t("Keine Wellenform", "No waveform"), by.reason].filter(Boolean).join(": ")
         }
         DisplayView {
             id: view
@@ -103,7 +101,7 @@ Item {
             length: square.length
             playable: square.playable
             tint: square.tint
-            asks: square.asks
+            asks: square.loader === null
         }
     }
 
@@ -147,7 +145,7 @@ Item {
         position: square.position
         length: square.length
         tint: square.tint
-        asks: square.asks && square.shown !== "wave"
+        asks: square.loader === null && square.shown !== "wave"
         onPicked: function (name) { square.picked(name) }
     }
 }

@@ -208,6 +208,33 @@ Item {
             verify(find(o.page, "waveNote").text.indexOf("broken file") >= 0)
         }
 
+        // The song before failed; this one's is on its way.
+        function test_an_old_failure_is_not_this_song_s() {
+            var o = open({ visual: "wave" })
+            o.page.display = "spectrum"
+            var next = JSON.parse(o.app.status)
+            next.song.id = "b"
+            o.app.status = JSON.stringify(next)
+            o.app.end("wave", "failed", "broken file")
+            o.page.face = 2
+            var note = find(o.page, "waveNote")
+            compare(note.text, o.page.t("Wellenform lädt …", "Loading the waveform …"))
+
+            // Failed itself, and turned to once more: it is asked for again.
+            o.app.end("wave", "failed", "broken file")
+            verify(note.text.indexOf("broken file") >= 0)
+            o.page.face = 0
+            o.page.face = 2
+            compare(find(o.page, "waveNote").text, o.page.t("Wellenform lädt …", "Loading the waveform …"))
+        }
+
+        // The card's waveform loaded for both and goes: the cover's asks itself.
+        function test_the_cover_goes_on_alone() {
+            var o = open({ face: 2, visual: "wave" })
+            o.page.display = "vu"
+            compare(o.app.calls.filter(function (c) { return c.kind === "wave" }).length, 2)
+        }
+
         function test_the_popup_below_asks_for_no_second_wave() {
             var o = open({ face: 2, visual: "wave", display: "spectrum" })
             mouseClick(find(o.page, "displayName"))

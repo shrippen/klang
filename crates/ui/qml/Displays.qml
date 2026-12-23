@@ -31,12 +31,15 @@ ColumnLayout {
     signal picked(string name)
 
     readonly property string shown: Maths.known(chosen)
+    /** What is shown, e.g. the Waveform. */
+    readonly property Item shownItem: view.item
 
     spacing: 0
 
     DisplayNames { id: names }
 
     DisplayView {
+        id: view
         Layout.fillWidth: true
         app: displays.app
         name: displays.shown

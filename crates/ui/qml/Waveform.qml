@@ -33,12 +33,32 @@ Item {
     Accessible.role: Accessible.Slider
     Accessible.name: Lang.t("Wellenform", "Waveform")
 
+    /** Its own load failed, and why ("" if nobody knows). */
+    property bool failed: false
+    property string reason: ""
+    property int request: 0
+    Connections {
+        target: wave.app
+        function onLoaded(id, kind, outcome, why) {
+            if (id === wave.request) {
+                wave.failed = outcome === "failed" || outcome === "empty"
+                wave.reason = why
+            }
+        }
+    }
+
     // Not before the app is set as well.
     property bool complete: false
     // Not for a wave that is there already: a second load would replace the first.
     function ask() {
         if (asks && songId !== "" && app && shape.id !== songId) {
-            app.loadWave(songId)
+            failed = false
+            request = app.loadWave(songId)
+        }
+    }
+    onAsksChanged: {
+        if (complete) {
+            ask()
         }
     }
     onSongIdChanged: {
