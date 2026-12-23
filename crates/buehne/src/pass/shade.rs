@@ -1,0 +1,184 @@
+//! Shadow maps: what the sun and the nearest spots see. Drawn once, however many eyes look.
+
+use glam::{Mat4, Vec3};
+
+use super::solid::Solid;
+use super::store::{self, SPOTS, Store};
+use crate::light::{Lamp, Sun};
+
+const LAYERS: u32 = 1 + SPOTS as u32;
+
+pub struct Shade {
+    /// Group 1 of the passes that light by the maps.
+    pub group: wgpu::BindGroup,
+    layers: Vec<wgpu::TextureView>,
+    froms: Vec<(wgpu::Buffer, wgpu::BindGroup)>,
+    side: u32,
+}
+
+/// Layout of `Shade::group`.
+pub fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("shade"),
+        entries: &[
+            store::texture(
+                0,
+                wgpu::TextureSampleType::Depth,
+                wgpu::TextureViewDimension::D2Array,
+            ),
+            store::sampler(1, wgpu::SamplerBindingType::Comparison),
+        ],
+    })
+}
+
+/// Layout of what a map is drawn with.
+pub fn from_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("shade from"),
+        entries: &[store::uniform(0)],
+    })
+}
+
+/// The sun's view of the things near `about`. It moves in whole pixels of its map: edges of
+/// shadows do not crawl while the scene glides.
+pub fn sunmap(sun: &Sun, side: u32) -> Mat4 {
+    let way = sun.way.normalize_or(Vec3::Y);
+    let up = if way.y.abs() > 0.95 { Vec3::X } else { Vec3::Y };
+    let turn = Mat4::look_to_rh(Vec3::ZERO, -way, up);
+    let r = sun.radius.max(0.1);
+    let pixel = 2.0 * r / side as f32;
+    let middle = turn.transform_point3(sun.about);
+    let x = (middle.x / pixel).round() * pixel;
+    let y = (middle.y / pixel).round() * pixel;
+    // Things outside, between the sun and the circle, throw shadows into it as well.
+    let z = -middle.z;
+    Mat4::orthographic_rh(x - r, x + r, y - r, y + r, z - 4.0 * r, z + 2.0 * r) * turn
+}
+
+pub fn spotmap(lamp: &Lamp) -> Mat4 {
+    let up = if lamp.way.y.abs() > 0.95 {
+        Vec3::X
+    } else {
+        Vec3::Y
+    };
+    let angle = (lamp.spread.clamp(-0.9, 0.999).acos() * 2.1).min(2.9);
+    Mat4::perspective_rh(angle, 1.0, 0.1, lamp.reach.max(1.0))
+        * Mat4::look_to_rh(lamp.at, lamp.way, up)
+}
+
+impl Shade {
+    pub fn new(device: &wgpu::Device, side: u32) -> Self {
+        let maps = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("shade"),
+            size: wgpu::Extent3d {
+                width: side,
+                height: side,
+                depth_or_array_layers: LAYERS,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: super::DEPTH,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let layers = (0..LAYERS)
+            .map(|layer| {
+                maps.create_view(&wgpu::TextureViewDescriptor {
+                    dimension: Some(wgpu::TextureViewDimension::D2),
+                    base_array_layer: layer,
+                    array_layer_count: Some(1),
+                    ..Default::default()
+                })
+            })
+            .collect();
+        let nearer = device.create_sampler(&wgpu::SamplerDescriptor {
+            compare: Some(wgpu::CompareFunction::LessEqual),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        let all = maps.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::D2Array),
+            ..Default::default()
+        });
+        let group = store::group(
+            device,
+            &layout(device),
+            [
+                wgpu::BindingResource::TextureView(&all),
+                wgpu::BindingResource::Sampler(&nearer),
+            ],
+        );
+        let from = from_layout(device);
+        let froms = (0..LAYERS)
+            .map(|_| {
+                let buffer = store::buffer(device, size_of::<Mat4>());
+                let group = store::group(device, &from, [buffer.as_entire_binding()]);
+                (buffer, group)
+            })
+            .collect();
+        Self {
+            group,
+            layers,
+            froms,
+            side,
+        }
+    }
+
+    pub fn side(&self) -> u32 {
+        self.side
+    }
+
+    /// Draws a map for each matrix: the sun's first (None: it does not shine), then the spots'.
+    pub fn draw(
+        &self,
+        queue: &wgpu::Queue,
+        orders: &mut wgpu::CommandEncoder,
+        store: &Store,
+        solid: &Solid,
+        hidden: u32,
+        maps: impl Iterator<Item = Option<Mat4>>,
+    ) {
+        for ((matrix, layer), (buffer, from)) in maps.zip(&self.layers).zip(&self.froms) {
+            let Some(matrix) = matrix else { continue };
+            queue.write_buffer(buffer, 0, bytemuck::bytes_of(&matrix));
+            let mut pass = orders.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("shade"),
+                depth_stencil_attachment: Some(super::solid::fresh_depth(layer)),
+                ..Default::default()
+            });
+            pass.set_bind_group(0, &store.groups[0], &[]);
+            pass.set_bind_group(1, from, &[]);
+            solid.cast(&mut pass, hidden);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_suns_map_holds_what_is_near_and_moves_in_whole_pixels() {
+        let sun = |x: f32| Sun {
+            way: Vec3::new(0.3, 1.0, 0.2),
+            colour: Vec3::ONE,
+            beams: 0.0,
+            about: Vec3::new(x, 0.0, -5.0),
+            radius: 20.0,
+        };
+        let map = sunmap(&sun(100.0), 1024);
+        let p = map.project_point3(Vec3::new(105.0, 2.0, -12.0));
+        assert!(
+            p.x.abs() < 1.0 && p.y.abs() < 1.0 && (0.0..1.0).contains(&p.z),
+            "{p}"
+        );
+
+        let still = Vec3::new(101.0, 0.0, -4.0);
+        let moved = sunmap(&sun(100.3), 1024).project_point3(still) - map.project_point3(still);
+        let pixels = moved.x * 512.0;
+        assert!((pixels - pixels.round()).abs() < 0.02, "{pixels}");
+    }
+}

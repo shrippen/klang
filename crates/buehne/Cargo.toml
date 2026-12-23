@@ -1,0 +1,27 @@
+[package]
+name = "klang-buehne"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The stage: klang's 3D engine. Scenes, light, camera and values from 0 to 1; no songs, no Qt."
+
+[dependencies]
+ash = "0.38"
+bytemuck = { version = "1", features = ["derive"] }
+glam = { version = "0.30", features = ["bytemuck"] }
+log.workspace = true
+pollster = "0.4"
+wgpu = { version = "31", default-features = false, features = ["std", "vulkan", "wgsl"] }
+
+[dev-dependencies]
+png = "0.18"
+
+# The Vulkan device may come from outside (Qt, later a headset's runtime): `gpu.rs` only.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+print_stdout = "deny"
+print_stderr = "deny"

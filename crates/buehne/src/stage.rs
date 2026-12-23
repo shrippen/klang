@@ -1,0 +1,302 @@
+//! The stage: a scene, drawn as it sounds, from one place or two.
+
+use glam::{Vec2, Vec3};
+
+use crate::gpu::Gpu;
+use crate::light::{Lamp, smoothstep};
+use crate::pass::after::{After, Trail};
+use crate::pass::shade::{self, Shade};
+use crate::pass::solid::{Solid, fresh_depth};
+use crate::pass::store::{EYES, LAMPS, Moment, SPOTS, Store};
+use crate::pass::{DEPTH, LIGHT, colour, sheet, whole};
+use crate::picture::Picture;
+use crate::quality::Quality;
+use crate::scene::{Scene, Setting};
+use crate::sound::Sound;
+use crate::timer::Timer;
+use crate::view::View;
+
+/// What a finished picture is made of. The values are ready for a screen (sRGB), so a
+/// sampler must not convert them again.
+pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+/// Textures as large as one eye's picture.
+struct Eye {
+    size: [u32; 2],
+    /// Several samples a pixel, or the light itself with one.
+    lit: wgpu::TextureView,
+    light: Option<wgpu::TextureView>,
+    depth: wgpu::TextureView,
+    trail: Trail,
+}
+
+pub struct Stage {
+    store: Store,
+    solid: Solid,
+    shade: Shade,
+    after: After,
+    timer: Option<Timer>,
+    eyes: Vec<Eye>,
+    quality: Quality,
+    cost: Option<f32>,
+}
+
+/// One picture to draw: from where, into what, how many pixels.
+pub struct Shot<'a> {
+    pub view: View,
+    pub target: &'a wgpu::TextureView,
+    pub size: [u32; 2],
+}
+
+/// How the scene stands, moves and sounds in this frame.
+pub struct Now<'a> {
+    pub setting: &'a Setting,
+    pub sound: &'a Sound,
+    /// Seconds since the start.
+    pub time: f32,
+}
+
+/// Metres from the eye within which a lamp lights what fills most of the picture: it goes
+/// before all others, less so towards the second value.
+const AT_HAND: [f32; 2] = [3.0, 4.0];
+/// How far above the first lamp left out (as a share of it) a lamp comes to full light.
+const FADE: f32 = 0.3;
+
+/// The lamps worth drawing: the brightest where the eye is; those with a shadow first. The
+/// weakest of them are dimmed, so none pops as it enters or leaves the choice.
+fn chosen(lamps: &[Lamp], at: Vec3, quality: &Quality) -> (Vec<Lamp>, usize) {
+    let weight = |l: &Lamp| {
+        let far = l.at.distance(at);
+        let at_hand = 1.0 - smoothstep(AT_HAND[0], AT_HAND[1], far);
+        l.colour.max_element() * l.reach / (4.0 + far) * (1.0 + 1000.0 * at_hand)
+    };
+    let mut all: Vec<Lamp> = lamps
+        .iter()
+        .filter(|l| l.colour.max_element() > 1e-3)
+        .copied()
+        .collect();
+    all.sort_by(|a, b| weight(b).total_cmp(&weight(a)));
+    let most = quality.lamps.min(LAMPS);
+    let cut = all.get(most).map_or(0.0, weight);
+    all.truncate(most);
+    if cut > 0.0 {
+        for lamp in &mut all {
+            lamp.colour *= smoothstep(1.0, 1.0 + FADE, weight(lamp) / cut);
+        }
+    }
+
+    all.sort_by_key(|l| !l.shadow);
+    let shadows = all.iter().filter(|l| l.shadow).count();
+    (all, shadows.min(quality.spots).min(SPOTS))
+}
+
+impl Stage {
+    /// Fails when the scene's shader does.
+    pub fn new(gpu: &Gpu, scene: &dyn Scene, quality: Quality) -> Result<Self, String> {
+        let device = &gpu.device;
+        let store = Store::new(device);
+        Ok(Self {
+            solid: Solid::new(device, &store, scene, quality.samples)?,
+            shade: Shade::new(device, quality.shade),
+            after: After::new(device, &store, FORMAT)?,
+            timer: Timer::new(device, &gpu.queue),
+            store,
+            eyes: Vec::new(),
+            quality,
+            cost: None,
+        })
+    }
+
+    /// Draws finer or plainer from the next frame on.
+    pub fn refine(&mut self, gpu: &Gpu, quality: Quality) {
+        if quality == self.quality {
+            return;
+        }
+        self.quality = quality;
+        self.solid.refine(&gpu.device, quality.samples);
+        if self.shade.side() != quality.shade {
+            self.shade = Shade::new(&gpu.device, quality.shade);
+        }
+        self.eyes.clear();
+    }
+
+    /// Puts a picture into one of the scene's slots.
+    pub fn picture(&mut self, gpu: &Gpu, slot: usize, picture: &Picture) {
+        self.store.picture(&gpu.queue, slot, picture);
+    }
+
+    /// Milliseconds the card took for a frame of late, once: for the governor.
+    pub fn cost(&mut self) -> Option<f32> {
+        self.cost.take()
+    }
+
+    fn fit(&mut self, device: &wgpu::Device, at: usize, size: [u32; 2]) {
+        let quality = &self.quality;
+        let size = size.map(|n| ((n as f32 * quality.scale) as u32).max(8));
+        if self.eyes.get(at).is_some_and(|eye| eye.size == size) {
+            return;
+        }
+        let light = whole(&sheet(device, size, LIGHT, 1, 1));
+        let trail = self.after.trail(device, &light, size, quality.air > 0);
+        let many = quality.samples > 1;
+        let eye = Eye {
+            size,
+            lit: if many {
+                whole(&sheet(device, size, LIGHT, quality.samples, 1))
+            } else {
+                light.clone()
+            },
+            light: many.then_some(light),
+            depth: whole(&sheet(device, size, DEPTH, quality.samples, 1)),
+            trail,
+        };
+        self.eyes.truncate(at);
+        self.eyes.push(eye);
+    }
+
+    /// Draws the shots (one, or one per eye) into `orders`; the caller submits them, then
+    /// calls `sent`.
+    pub fn draw(
+        &mut self,
+        gpu: &Gpu,
+        orders: &mut wgpu::CommandEncoder,
+        shots: &[Shot],
+        now: &Now,
+    ) {
+        let Some(first) = shots.first() else { return };
+        let shots = &shots[..shots.len().min(EYES)];
+        for (i, shot) in shots.iter().enumerate() {
+            self.fit(&gpu.device, i, shot.size);
+        }
+
+        let setting = now.setting;
+        let (lamps, shadows) = chosen(&setting.lamps, first.view.at, &self.quality);
+        let spotmaps: Vec<_> = lamps[..shadows].iter().map(shade::spotmap).collect();
+        let moment = Moment {
+            setting,
+            sound: now.sound,
+            quality: &self.quality,
+            time: now.time,
+            sunmap: shade::sunmap(&setting.sun, self.shade.side()),
+            lamps: &lamps,
+            spotmaps: &spotmaps,
+        };
+        self.store.shared(&gpu.queue, &moment);
+        for (i, shot) in shots.iter().enumerate() {
+            let size = self.eyes[i].size.map(|n| n as f32);
+            self.store
+                .eye(&gpu.queue, i, &shot.view, Vec2::from(size), &moment);
+        }
+
+        if let Some(timer) = &self.timer {
+            timer.begin(orders);
+        }
+        let shines = setting.sun.colour.max_element() > 1e-3;
+        let maps = std::iter::once(shines.then_some(moment.sunmap))
+            .chain(spotmaps.iter().copied().map(Some));
+        self.shade.draw(
+            &gpu.queue,
+            orders,
+            &self.store,
+            &self.solid,
+            setting.hidden,
+            maps,
+        );
+
+        let sparks = (setting.sparks as f32 * self.quality.sparks) as u32;
+        for (i, shot) in shots.iter().enumerate() {
+            self.look(orders, i, shot, setting.hidden, sparks);
+        }
+        if let Some(timer) = &mut self.timer {
+            timer.end(orders);
+        }
+    }
+
+    fn look(
+        &self,
+        orders: &mut wgpu::CommandEncoder,
+        at: usize,
+        shot: &Shot,
+        hidden: u32,
+        sparks: u32,
+    ) {
+        let (eye, frame) = (&self.eyes[at], &self.store.groups[at]);
+        let fresh = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
+        let mut pass = orders.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("scene"),
+            color_attachments: &[Some(colour(&eye.lit, eye.light.as_ref(), fresh))],
+            depth_stencil_attachment: Some(fresh_depth(&eye.depth)),
+            ..Default::default()
+        });
+        pass.set_bind_group(0, frame, &[]);
+        pass.set_bind_group(1, &self.shade.group, &[]);
+        self.solid.draw(&mut pass, hidden, sparks);
+        drop(pass);
+
+        let air = self.quality.air > 0;
+        self.after
+            .draw(orders, frame, &self.shade, &eye.trail, air, shot.target);
+    }
+
+    /// The orders are on their way: notes what an earlier frame cost.
+    pub fn sent(&mut self, gpu: &Gpu) {
+        if let Some(ms) = self.timer.as_mut().and_then(|t| t.read(&gpu.device)) {
+            self.cost = Some(ms);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use glam::vec3;
+
+    use super::*;
+
+    #[test]
+    fn near_bright_lamps_win_and_spots_come_first() {
+        let bulb = |x: f32, power: f32| Lamp::bulb(Vec3::X * x, 20.0, Vec3::splat(power));
+        let spot = Lamp::spot(Vec3::X * 3.0, 20.0, Vec3::ONE, Vec3::NEG_Y, 0.5);
+        let mut quality = Quality::HIGH;
+        quality.lamps = 3;
+        let all = [
+            bulb(500.0, 1.0),
+            bulb(1.0, 2.0),
+            bulb(1.0, 0.0),
+            spot,
+            bulb(2.0, 1.0),
+        ];
+        let (lamps, shadows) = chosen(&all, Vec3::ZERO, &quality);
+        assert_eq!((lamps.len(), shadows), (3, 1));
+        assert!(lamps[0].shadow && lamps.iter().all(|l| l.at.x < 10.0));
+    }
+
+    #[test]
+    fn a_lamp_leaving_the_choice_fades() {
+        let mut quality = Quality::HIGH;
+        quality.lamps = 4;
+        // A row of lamps of unlike strength, ridden past at 12 m/s.
+        let power = |i: usize| 1.0 + (i % 3) as f32;
+        let brightness = |frame: usize| {
+            let at = |i: usize| vec3(i as f32 * 5.0 - frame as f32 * 0.2, 0.0, -8.0);
+            let all: Vec<_> = (0..24)
+                .map(|i| Lamp::bulb(at(i), 20.0, Vec3::splat(power(i))))
+                .collect();
+            let (lamps, _) = chosen(&all, Vec3::ZERO, &quality);
+            let shown = |i: usize| lamps.iter().find(|l| l.at == at(i));
+            (0..24)
+                .map(|i| shown(i).map_or(0.0, |l| l.colour.x / power(i)))
+                .collect::<Vec<f32>>()
+        };
+        let mut before = brightness(0);
+        for frame in 1..600 {
+            let now = brightness(frame);
+            for (i, (a, b)) in before.iter().zip(&now).enumerate() {
+                assert!(
+                    (a - b).abs() < 0.2,
+                    "lamp {i} jumps from {a} to {b} in frame {frame}"
+                );
+            }
+            before = now;
+        }
+    }
+}

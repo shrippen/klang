@@ -1,0 +1,43 @@
+//! What a scene tells the stage. A scene is one file of things and light and one of shader
+//! code; the core does not change for it.
+
+use std::borrow::Cow;
+
+use glam::{Vec3, Vec4};
+
+use crate::light::{Fog, Lamp, Sun};
+use crate::props::Props;
+use crate::sound::Sound;
+
+/// Numbers for the scene's own shader code (`frame.own[i]`).
+pub const OWN: usize = 32;
+
+/// How the scene stands at this moment.
+pub struct Setting {
+    pub sun: Sun,
+    /// Light from above and from below where nothing shines directly.
+    pub sky: Vec3,
+    pub ground: Vec3,
+    pub fog: Fog,
+    pub lamps: Vec<Lamp>,
+    pub own: [Vec4; OWN],
+    /// Parts (`Group::part`) that are nowhere to be seen, one bit each.
+    pub hidden: u32,
+    /// Sparks, flakes, dust: how many of the scene's `spark(i)` are drawn.
+    pub sparks: u32,
+    /// How bright the picture is developed, 1 as it is lit.
+    pub exposure: f32,
+    /// How much bright things spill over, about 0..1.
+    pub bloom: f32,
+}
+
+pub trait Scene {
+    /// WGSL with the functions `shaders/kernel.wgsl` lists: `bend`, `surface`, `sheet`,
+    /// `sky`, `glance`, `spark`.
+    fn shader(&self) -> Cow<'static, str>;
+
+    fn props(&self) -> Props;
+
+    /// Goes on by `seconds` and says how it stands.
+    fn step(&mut self, seconds: f32, sound: &Sound) -> Setting;
+}

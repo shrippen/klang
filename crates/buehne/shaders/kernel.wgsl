@@ -1,0 +1,126 @@
+// What all passes share: the frame's numbers, noise, sound, and which light arrives where.
+// Buffers are not guarded by the driver (see `gpu.rs`): bound every index by hand.
+
+const PI = 3.14159265;
+const FAR = 900.0;
+const LAMPS = 24u;
+const SPOTS = 4u;
+const NONE = 1e9;
+
+struct Lamp { at: vec3f, reach: f32, colour: vec3f, spread: f32, way: vec3f, halo: f32, map: vec4f }
+
+struct Frame {
+    see: mat4x4f,
+    back: mat4x4f,
+    sunmap: mat4x4f,
+    spotmap: array<mat4x4f, SPOTS>,
+    at: vec3f, time: f32,
+    sun: vec3f, beams: f32,
+    sunlight: vec3f, sunreach: f32,
+    skylight: vec3f, lamps: u32,
+    ground: vec3f, airsteps: u32,
+    fog: vec3f, density: f32,
+    size: vec4f,
+    // low, mid, high, level
+    sound: vec4f,
+    // beat, phase, count, swell
+    beat: vec4f,
+    // fog height, exposure, bloom, where the trace begins
+    more: vec4f,
+    bands: array<vec4f, 8>,
+    shares: array<vec4f, 4>,
+    own: array<vec4f, 32>,
+}
+
+@group(0) @binding(0) var<uniform> frame: Frame;
+@group(0) @binding(1) var<uniform> lamplist: array<Lamp, LAMPS>;
+@group(0) @binding(2) var smooth_: sampler;
+@group(0) @binding(3) var trace_: texture_2d<f32>;
+@group(0) @binding(4) var pictures: texture_2d_array<f32>;
+@group(1) @binding(0) var shade: texture_depth_2d_array;
+@group(1) @binding(1) var shader_: sampler_comparison;
+
+// ---- noise ------------------------------------------------------------------------------
+
+fn hash1(n: f32) -> f32 { return fract(sin(n * 127.1 + 3.7) * 43758.5453); }
+fn hash3(p: vec3f) -> f32 {
+    var q = fract(p * vec3f(.1031, .1030, .0973));
+    q += dot(q, q.yxz + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+fn noise(p: vec3f) -> f32 {
+    let i = floor(p);
+    var f = fract(p);
+    f = f * f * (3. - 2. * f);
+    let a = mix(hash3(i), hash3(i + vec3f(1, 0, 0)), f.x);
+    let b = mix(hash3(i + vec3f(0, 1, 0)), hash3(i + vec3f(1, 1, 0)), f.x);
+    let c = mix(hash3(i + vec3f(0, 0, 1)), hash3(i + vec3f(1, 0, 1)), f.x);
+    let d = mix(hash3(i + vec3f(0, 1, 1)), hash3(i + vec3f(1, 1, 1)), f.x);
+    return mix(mix(a, b, f.y), mix(c, d, f.y), f.z);
+}
+fn fbm(p: vec3f) -> f32 {
+    return .5 * noise(p) + .27 * noise(p * 2.1) + .14 * noise(p * 4.3) + .07 * noise(p * 8.7);
+}
+// Even over the screen, different in every pixel: hides the steps of a coarse sum.
+fn dither(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(.06711056, .00583715)))); }
+
+// ---- sound ------------------------------------------------------------------------------
+
+// Band `share` (0 lows, 1 highs) as heard `ago` seconds before now, up to four.
+fn heard(share: f32, ago: f32) -> f32 {
+    let row = fract(frame.more.w - clamp(ago, 0., 4.1) * 30. / 128.);
+    return textureSampleLevel(trace_, smooth_, vec2f((clamp(share, 0., 1.) * 31. + .5) / 32., row), 0.).r;
+}
+
+// ---- light ------------------------------------------------------------------------------
+
+fn lit(layer: u32, map: mat4x4f, at: vec3f, turn: f32, wide: f32) -> f32 {
+    let q = map * vec4f(at, 1.);
+    if q.w <= 0. { return 1.; }
+    let p = q.xyz / q.w;
+    let uv = p.xy * vec2f(.5, -.5) + .5;
+    if any(uv < vec2f(0.)) || any(uv > vec2f(1.)) || p.z > 1. { return 1.; }
+    var sum = 0.;
+    // A spiral of eight places, turned differently in each pixel.
+    for (var i = 0u; i < 8u; i++) {
+        let r = sqrt((f32(i) + .5) / 8.) * wide;
+        let a = f32(i) * 2.399963 + turn * 2. * PI;
+        sum += textureSampleCompareLevel(shade, shader_, uv + vec2f(cos(a), sin(a)) * r, layer, p.z);
+    }
+    return sum / 8.;
+}
+
+fn sunlit(at: vec3f, turn: f32, soft: f32) -> f32 {
+    return lit(0u, frame.sunmap, at, turn, soft / max(frame.sunreach, 1.));
+}
+
+fn lamplit(l: Lamp, at: vec3f, turn: f32) -> f32 {
+    if l.map.x < 1. { return 1.; }
+    let i = min(u32(l.map.x), SPOTS);
+    return lit(i, frame.spotmap[i - 1u], at, turn, .006);
+}
+
+// How much of a lamp arrives over the way `to`: none beyond its reach or outside its cone.
+fn arrives(l: Lamp, to: vec3f) -> f32 {
+    let d2 = dot(to, to);
+    let edge = saturate(1. - pow(d2 / (l.reach * l.reach), 2.));
+    var cone = 1.;
+    if l.spread > -.99 {
+        let c = dot(-normalize(to), l.way);
+        cone = smoothstep(l.spread, mix(l.spread, 1., .35), c);
+    }
+    return edge * edge * cone / (d2 + .25);
+}
+
+fn fogged(colour: vec3f, at: vec3f) -> vec3f {
+    let way = at - frame.at;
+    let far = length(way);
+    // The fog's sum along the way; it thins out upwards.
+    let h = max(frame.more.x, 1.);
+    let a = exp(-clamp(frame.at.y / h, -3., 8.));
+    let y = way.y / h;
+    let thick = select(a, a * (1. - exp(-clamp(y, -6., 20.))) / y, abs(y) > 1e-3);
+    let left = exp(-frame.density * far * thick);
+    let towards = pow(saturate(dot(way / max(far, 1e-3), frame.sun)), 8.);
+    return mix(frame.fog + frame.sunlight * towards * frame.beams * .12, colour, left);
+}

@@ -1,0 +1,86 @@
+//! The steps from a scene to a picture, one file each. All share the bindings of `store.rs`.
+
+pub mod after;
+pub mod shade;
+pub mod solid;
+pub mod store;
+
+/// Light is added up in this; alpha holds the distance to the eye.
+pub const LIGHT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+pub const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+
+/// A texture to draw into and read from.
+pub fn sheet(
+    device: &wgpu::Device,
+    size: [u32; 2],
+    format: wgpu::TextureFormat,
+    samples: u32,
+    levels: u32,
+) -> wgpu::Texture {
+    let mut usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
+    if samples == 1 {
+        usage |= wgpu::TextureUsages::TEXTURE_BINDING;
+    }
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("stage"),
+        size: wgpu::Extent3d {
+            width: size[0].max(1),
+            height: size[1].max(1),
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: levels,
+        sample_count: samples,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    })
+}
+
+pub fn whole(texture: &wgpu::Texture) -> wgpu::TextureView {
+    texture.create_view(&Default::default())
+}
+
+pub fn colour<'a>(
+    view: &'a wgpu::TextureView,
+    into: Option<&'a wgpu::TextureView>,
+    load: wgpu::LoadOp<wgpu::Color>,
+) -> wgpu::RenderPassColorAttachment<'a> {
+    let store = if into.is_some() {
+        wgpu::StoreOp::Discard
+    } else {
+        wgpu::StoreOp::Store
+    };
+    wgpu::RenderPassColorAttachment {
+        view,
+        depth_slice: None,
+        resolve_target: into,
+        ops: wgpu::Operations { load, store },
+    }
+}
+
+/// The shader of `parts`, or what is wrong with it.
+pub fn shader(
+    device: &wgpu::Device,
+    label: &str,
+    parts: &[&str],
+) -> Result<wgpu::ShaderModule, String> {
+    let code = parts.join("\n");
+    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some(label),
+        source: wgpu::ShaderSource::Wgsl(code.as_str().into()),
+    });
+    let Some(error) = pollster::block_on(scope.pop()) else {
+        return Ok(module);
+    };
+
+    let told = pollster::block_on(module.get_compilation_info()).messages;
+    let lines: Vec<String> = told.into_iter().map(|message| message.message).collect();
+    Err(if lines.is_empty() {
+        error.to_string()
+    } else {
+        lines.join("\n")
+    })
+}
