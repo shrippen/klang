@@ -46,6 +46,18 @@ pub struct Ride {
     pub leans_to: Vec2,
     /// Whose name hangs in which sign slot.
     signs: [Option<i32>; SIGNS],
+    props: Props,
+}
+
+/// The carriage, the platforms and all worlds: the ride's things, which only its shader moves.
+fn built() -> Props {
+    let mut props = Props::default();
+    carriage::props(&mut props);
+    platform::props(&mut props);
+    for kind in Kind::ALL {
+        world(kind).props(&mut props);
+    }
+    props
 }
 
 fn world(kind: Kind) -> &'static dyn World {
@@ -66,6 +78,7 @@ impl Default for Ride {
             lean: Vec2::ZERO,
             leans_to: Vec2::ZERO,
             signs: [None; SIGNS],
+            props: built(),
         }
     }
 }
@@ -198,14 +211,8 @@ impl Scene for Ride {
         .into()
     }
 
-    fn props(&self) -> Props {
-        let mut props = Props::default();
-        carriage::props(&mut props);
-        platform::props(&mut props);
-        for kind in Kind::ALL {
-            world(kind).props(&mut props);
-        }
-        props
+    fn props(&self) -> &Props {
+        &self.props
     }
 
     fn step(&mut self, seconds: f32, sound: &Sound) -> Setting {

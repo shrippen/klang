@@ -1,7 +1,16 @@
-//! The things of a scene: meshes and where they stand, each many times over.
+//! The things of a scene: meshes and where they stand, each many times over. They live in the
+//! scene and change there; whoever draws or picks them reads the changes afterwards.
+//!
+//! ```text
+//!  Scene ── add, insert, set, remove, reshape ──► Props (every change gets the next stamp)
+//!                                                    │ "what is newer than what I saw?"
+//!                                       Stage(s) ◄───┴───► Picker
+//! ```
+
+use std::ops::Range;
 
 use bytemuck::{Pod, Zeroable};
-use glam::{Affine3A, Vec3, Vec4};
+use glam::{Affine3A, Mat4, Vec3, Vec4};
 
 use crate::mesh::Mesh;
 
@@ -33,6 +42,12 @@ impl Thing {
             stuff: Vec4::ZERO,
             home: Vec4::ZERO,
         }
+    }
+
+    /// Where the mesh is put (the rows, back as a matrix).
+    pub(crate) fn place(&self) -> Affine3A {
+        let [x, y, z] = self.rows;
+        Affine3A::from_mat4(Mat4::from_cols(x, y, z, Vec4::W).transpose())
     }
 
     pub fn rough(mut self, rough: f32) -> Self {
@@ -77,30 +92,192 @@ pub enum Layer {
     Sheet,
 }
 
-pub struct Group {
-    pub mesh: Mesh,
-    pub things: Vec<Thing>,
-    pub layer: Layer,
-    /// Scenes switch groups off that are nowhere near (`Setting::hidden`), by this number.
-    pub part: u32,
+/// One thing: its group and its number in it. The number stays until the thing is removed;
+/// then a later thing may get it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Id {
+    group: usize,
+    thing: usize,
 }
 
-/// Everything of a scene that is built once.
+impl Id {
+    pub fn new(group: usize, thing: usize) -> Self {
+        Self { group, thing }
+    }
+
+    pub fn group(&self) -> usize {
+        self.group
+    }
+
+    pub fn thing(&self) -> usize {
+        self.thing
+    }
+}
+
+/// Things of one mesh.
+pub(crate) struct Group {
+    mesh: Mesh,
+    layer: Layer,
+    part: u32,
+    /// Without gaps, as the card draws them: a removed thing's place goes to the last one.
+    /// `stamps` (the last change of a place) and `numbers` run beside it.
+    things: Vec<Thing>,
+    stamps: Vec<u64>,
+    numbers: Vec<usize>,
+    /// Where the thing of a number stands in `things`; `free` are the numbers without one.
+    places: Vec<Option<usize>>,
+    free: Vec<usize>,
+    /// Last change of anything here, and of the mesh.
+    touched: u64,
+    shaped: u64,
+}
+
+impl Group {
+    pub(crate) fn mesh(&self) -> &Mesh {
+        &self.mesh
+    }
+
+    pub(crate) fn layer(&self) -> Layer {
+        self.layer
+    }
+
+    pub(crate) fn part(&self) -> u32 {
+        self.part
+    }
+
+    pub(crate) fn things(&self) -> &[Thing] {
+        &self.things
+    }
+
+    /// The number of the thing at `place` of `things`.
+    pub(crate) fn number(&self, place: usize) -> usize {
+        self.numbers[place]
+    }
+
+    pub(crate) fn touched(&self) -> u64 {
+        self.touched
+    }
+
+    pub(crate) fn shaped(&self) -> u64 {
+        self.shaped
+    }
+
+    /// Runs of places changed after the stamp `seen`.
+    pub(crate) fn since(&self, seen: u64) -> impl Iterator<Item = Range<usize>> + '_ {
+        let mut at = 0;
+        std::iter::from_fn(move || {
+            let from = at + self.stamps[at..].iter().position(|s| *s > seen)?;
+            let rest = &self.stamps[from..];
+            at = from + rest.iter().position(|s| *s <= seen).unwrap_or(rest.len());
+            Some(from..at)
+        })
+    }
+}
+
+/// Everything of a scene that can be seen or picked. Groups stay; their things come and go.
 #[derive(Default)]
 pub struct Props {
-    pub groups: Vec<Group>,
+    groups: Vec<Group>,
+    /// Stamp of the latest change.
+    stamp: u64,
 }
 
 impl Props {
-    pub fn add(&mut self, part: u32, layer: Layer, mesh: Mesh, things: Vec<Thing>) {
-        if things.is_empty() {
-            return;
-        }
+    /// A new group, with `things` numbered from 0 (may be none yet). Returns its number.
+    pub fn add(&mut self, part: u32, layer: Layer, mesh: Mesh, things: Vec<Thing>) -> usize {
+        let stamp = self.tick();
+        let count = things.len();
         self.groups.push(Group {
             mesh,
-            things,
             layer,
             part,
+            things,
+            stamps: vec![stamp; count],
+            numbers: (0..count).collect(),
+            places: (0..count).map(Some).collect(),
+            free: Vec::new(),
+            touched: stamp,
+            shaped: stamp,
         });
+        self.groups.len() - 1
+    }
+
+    /// One more thing of a group; it takes a free number if there is one.
+    ///
+    /// Panics when there is no such group.
+    pub fn insert(&mut self, group: usize, thing: Thing) -> Id {
+        let stamp = self.tick();
+        let to = &mut self.groups[group];
+        let number = to.free.pop().unwrap_or(to.places.len());
+        let place = Some(to.things.len());
+        if number == to.places.len() {
+            to.places.push(place);
+        } else {
+            to.places[number] = place;
+        }
+        to.things.push(thing);
+        to.stamps.push(stamp);
+        to.numbers.push(number);
+        to.touched = stamp;
+        Id::new(group, number)
+    }
+
+    /// Changes a thing. A removed one stays removed.
+    pub fn set(&mut self, id: Id, thing: Thing) {
+        let Some(place) = self.place(id) else {
+            return;
+        };
+        let stamp = self.tick();
+        let group = &mut self.groups[id.group];
+        group.things[place] = thing;
+        group.stamps[place] = stamp;
+        group.touched = stamp;
+    }
+
+    pub fn remove(&mut self, id: Id) {
+        let Some(place) = self.place(id) else {
+            return;
+        };
+        let stamp = self.tick();
+        let group = &mut self.groups[id.group];
+        group.things.swap_remove(place);
+        group.stamps.swap_remove(place);
+        group.numbers.swap_remove(place);
+        group.places[id.thing] = None;
+        group.free.push(id.thing);
+        // The last one moved here, unless it was the one removed.
+        if let Some(&moved) = group.numbers.get(place) {
+            group.places[moved] = Some(place);
+            group.stamps[place] = stamp;
+        }
+        group.touched = stamp;
+    }
+
+    /// Gives a group another mesh: a branch that grew.
+    ///
+    /// Panics when there is no such group.
+    pub fn reshape(&mut self, group: usize, mesh: Mesh) {
+        let stamp = self.tick();
+        let group = &mut self.groups[group];
+        group.mesh = mesh;
+        group.shaped = stamp;
+        group.touched = stamp;
+    }
+
+    pub(crate) fn groups(&self) -> &[Group] {
+        &self.groups
+    }
+
+    pub(crate) fn stamp(&self) -> u64 {
+        self.stamp
+    }
+
+    fn place(&self, id: Id) -> Option<usize> {
+        *self.groups.get(id.group)?.places.get(id.thing)?
+    }
+
+    fn tick(&mut self) -> u64 {
+        self.stamp += 1;
+        self.stamp
     }
 }

@@ -1,13 +1,26 @@
-//! The ear: turns what the player reports about 30 times a second into what a scene can move
-//! by on every frame. All values are 0..1 unless said otherwise.
+//! The ear: turns what the player reports some 47 times a second into what a scene can move
+//! by on every frame. All values are 0..1 unless said otherwise. It knows only the past.
 //!
 //! ```text
 //!  bass ─┐ fast up, slow down      ┌ low mid high level   envelopes
 //!  bands ┼─► made as loud as the  ─┼ bands[32]            the spectrum, smooth
 //!  beats ┘   song's own loudest    ├ beat, phase          a pulse per beat; the way to the next
 //!                                  ├ swell                how full the last seconds were
-//!                                  └ trace                the last 128 spectra: sound that travels
+//!                                  ├ trace                the last 128 spectra: sound that travels
+//!                                  ├ onset                a hit: low, mid, high (`onset.rs`)
+//!                                  ├ calm, build, drop    the song's course (`course.rs`)
+//!                                  └ bright, rough        its colour (`tone.rs`)
+//!  mood (once a song) ─────────────► mood                 glides to what was said
 //! ```
+
+mod course;
+mod onset;
+mod tone;
+
+use course::Course;
+use onset::Onsets;
+use tone::Colour;
+pub use tone::Mood;
 
 pub const BANDS: usize = 32;
 /// Spectra remembered; one each `TRACE_STEP` seconds, about four seconds in all.
@@ -47,12 +60,47 @@ pub struct Sound {
     /// Spectra, the newest at `head`, older ones before it (around the end).
     pub trace: Box<[[f32; BANDS]; TRACE]>,
     pub head: usize,
+    /// 1 when something is struck, then fading: low, mid, high.
+    pub onset: [f32; 3],
+    /// A quiet or sparse part, compared with the song's last minute.
+    pub calm: f32,
+    /// Hits and highs climb over seconds.
+    pub build: f32,
+    /// 1 when the bass comes back after a build or silence, gone about two seconds later.
+    pub drop: f32,
+    /// Where the weight of the spectrum lies: lows 0, highs 1.
+    pub bright: f32,
+    /// Tones 0, noise 1.
+    pub rough: f32,
+    pub mood: Mood,
 }
 
 /// Rises and falls at its own pace towards `to`: `up` and `down` are time constants in s.
 fn follow(value: &mut f32, to: f32, seconds: f32, up: f32, down: f32) {
     let pace = if to > *value { up } else { down };
     *value = to + (*value - to) * (-seconds / pace).exp();
+}
+
+/// No step is longer: what lies further back is forgotten anyway.
+const LONGEST_STEP: f32 = 60.0;
+
+/// The player's values are 0..1; anything else must not stay in the ear for ever.
+fn cleaned(heard: &Heard) -> Heard {
+    let clean = |v: f32| {
+        if v.is_finite() {
+            v.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    };
+    Heard {
+        level: clean(heard.level),
+        low: clean(heard.low),
+        mid: clean(heard.mid),
+        high: clean(heard.high),
+        bands: heard.bands.map(clean),
+        ..*heard
+    }
 }
 
 /// Beats per second when nobody has heard one yet.
@@ -69,6 +117,11 @@ pub struct Ear {
     since: f32,
     beats: Option<i32>,
     step: f32,
+    onsets: Onsets,
+    course: Course,
+    colour: Colour,
+    /// Where `sound.mood` glides to.
+    mood: Mood,
 }
 
 impl Default for Ear {
@@ -86,19 +139,41 @@ impl Default for Ear {
                 bands: [0.0; BANDS],
                 trace: Box::new([[0.0; BANDS]; TRACE]),
                 head: 0,
+                onset: [0.0; 3],
+                calm: 0.0,
+                build: 0.0,
+                drop: 0.0,
+                bright: 0.0,
+                rough: 0.0,
+                mood: Mood::default(),
             },
             peaks: [0.3; 5],
             rate: PLAIN_RATE,
             since: 0.0,
             beats: None,
             step: 0.0,
+            onsets: Onsets::default(),
+            course: Course::default(),
+            colour: Colour::default(),
+            mood: Mood::default(),
         }
     }
 }
 
 impl Ear {
+    /// The mood of the song now playing; `Mood::default()` when nothing is known.
+    pub fn set_mood(&mut self, mood: Mood) {
+        self.mood = mood.cleaned();
+    }
+
     /// `seconds` have passed and this is heard now.
     pub fn hear(&mut self, heard: &Heard, seconds: f32) {
+        let heard = &cleaned(heard);
+        let seconds = if seconds.is_finite() {
+            seconds.clamp(0.0, LONGEST_STEP)
+        } else {
+            0.0
+        };
         let on = if heard.running { 1.0 } else { 0.0 };
         let loudest = heard.bands.iter().copied().fold(0.0, f32::max);
         let raw = [heard.low, heard.mid, heard.high, heard.level, loudest].map(|v| v * on);
@@ -120,6 +195,26 @@ impl Ear {
         }
         self.keep_time(heard, seconds);
         self.remember(seconds);
+        self.judge(heard, seconds);
+    }
+
+    /// What goes beyond loudness: hits, course, colour and mood.
+    fn judge(&mut self, heard: &Heard, seconds: f32) {
+        let sound = &mut self.sound;
+        let bands = if heard.running {
+            heard.bands
+        } else {
+            [0.0; BANDS]
+        };
+        self.onsets.hear(&bands, seconds, &mut sound.onset);
+        if heard.running {
+            self.course.hear(&bands, seconds, sound);
+        } else {
+            Course::rest(seconds, sound);
+        }
+        self.colour
+            .hear(&bands, seconds, &mut sound.bright, &mut sound.rough);
+        sound.mood.glide(self.mood, seconds);
     }
 
     /// Between two beats the phase runs on at the pace of the last ones.
@@ -165,7 +260,10 @@ impl Ear {
 }
 
 #[cfg(test)]
-mod tests {
+mod tests;
+
+#[cfg(test)]
+mod basics {
     use super::*;
 
     const FRAME: f32 = 1.0 / 60.0;

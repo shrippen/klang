@@ -11,6 +11,7 @@ use crate::pass::solid::{Solid, fresh_depth};
 use crate::pass::store::{EYES, LAMPS, Moment, SPOTS, Store};
 use crate::pass::{DEPTH, LIGHT, colour, sheet, whole};
 use crate::picture::Picture;
+use crate::props::Props;
 use crate::quality::Quality;
 use crate::scene::{Scene, Setting};
 use crate::sound::Sound;
@@ -52,6 +53,8 @@ pub struct Shot<'a> {
 
 /// How the scene stands, moves and sounds in this frame.
 pub struct Now<'a> {
+    /// The scene's things (`Scene::props`), of the scene the stage was built for.
+    pub props: &'a Props,
     pub setting: &'a Setting,
     pub sound: &'a Sound,
     /// Seconds since the start.
@@ -206,6 +209,9 @@ impl Stage {
             timer.begin(orders);
         }
         let shines = setting.sun.colour.max_element() > 1e-3;
+        // Before the maps: a new thing throws its shadow in the same picture.
+        self.solid
+            .follow(&gpu.device, &gpu.queue, orders, now.props);
         let maps = std::iter::once(shines.then_some(moment.sunmap))
             .chain(spotmaps.iter().copied().map(Some));
         // Out of `self` while the passes borrow it.
@@ -256,6 +262,7 @@ impl Stage {
 
     /// The orders are on their way: notes what an earlier frame cost.
     pub fn sent(&mut self, gpu: &Gpu) {
+        self.solid.sent();
         if let Some(ms) = self.timer.as_mut().and_then(|t| t.read(&gpu.device)) {
             self.cost = Some(ms);
         }

@@ -9,6 +9,7 @@ mod shared;
 use klang_buehne::gpu::Gpu;
 use klang_buehne::quality::Quality;
 use klang_buehne::ride::Ride;
+use klang_buehne::scene::Scene;
 use klang_buehne::stage::{Now, Stage};
 use klang_buehne::still::still;
 use shared::{LOOKS, Trip};
@@ -41,6 +42,7 @@ fn main() {
         let setting = trip.to(&gpu, &mut stage, look.1);
         let view = trip.ride.view(size[0] as f32 / size[1] as f32);
         let now = Now {
+            props: trip.ride.props(),
             setting: &setting,
             sound: &trip.ear.sound,
             time: trip.ride.time(),

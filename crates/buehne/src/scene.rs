@@ -36,7 +36,8 @@ pub trait Scene {
     /// `sky`, `glance`, `spark`.
     fn shader(&self) -> Cow<'static, str>;
 
-    fn props(&self) -> Props;
+    /// The things, the same ones for the scene's whole life: it changes them in `step`.
+    fn props(&self) -> &Props;
 
     /// Goes on by `seconds` and says how it stands.
     fn step(&mut self, seconds: f32, sound: &Sound) -> Setting;

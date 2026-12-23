@@ -62,6 +62,7 @@ pub fn shoot(
 ) -> Vec<u8> {
     let setting = ride.step(FRAME, sound);
     let now = Now {
+        props: ride.props(),
         setting: &setting,
         sound,
         time: ride.time(),

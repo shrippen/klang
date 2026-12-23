@@ -179,6 +179,7 @@ impl Canvas {
             size: self.size,
         };
         let now = Now {
+            props: trip.ride.props(),
             setting,
             sound: &trip.ear.sound,
             time: trip.ride.time(),

@@ -54,6 +54,7 @@ fn the_curtain_has_no_speckles() {
             Stage::new(&gpu, &ride, Quality::HIGH).unwrap_or_else(|why| panic!("{why}"));
         let setting = ride.step(FRAME, &Ear::default().sound);
         let now = Now {
+            props: ride.props(),
             setting: &setting,
             sound: &Ear::default().sound,
             time: ride.time(),
