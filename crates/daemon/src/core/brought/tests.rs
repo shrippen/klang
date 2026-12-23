@@ -307,6 +307,14 @@ fn lyrics_case() -> Case {
     case(Kind::Lyrics, full, empty, told)
 }
 
+fn notes_case() -> Case {
+    let json = views::album_notes("al1", "Words");
+    let full = Ok(Brought::album_notes(("al1".into(), "Words".into())));
+    let empty = Ok(Brought::album_notes(("al1".into(), String::new())));
+    let told = told("albumnotes", json, views::album_notes("al1", ""));
+    case(Kind::AlbumNotes, full, empty, told)
+}
+
 fn wave_case() -> Case {
     let json = views::wave("s1", &[0.5]);
     let full = Ok(Brought::wave(("s1".into(), vec![0.5])));
@@ -337,6 +345,7 @@ fn cases() -> Vec<Case> {
         picks_case(),
         lately_case(),
         lyrics_case(),
+        notes_case(),
         wave_case(),
         radio_case(),
     ];

@@ -181,6 +181,7 @@ pub enum Load {
     Playlist { id: String },
     Lyrics { id: String },
     Wave { id: String },
+    AlbumNotes { id: String },
     Radio { what: What, id: String },
     Albums(Shelves),
     Write(Write),
@@ -200,6 +201,7 @@ impl Load {
             Load::Playlist { .. } => Kind::Playlist,
             Load::Lyrics { .. } => Kind::Lyrics,
             Load::Wave { .. } => Kind::Wave,
+            Load::AlbumNotes { .. } => Kind::AlbumNotes,
             Load::Radio { .. } => Kind::Radio,
             Load::Albums(shelves) => shelves.kind(),
             Load::Write(_) => Kind::ToPlaylist,
@@ -370,6 +372,7 @@ pub enum Page {
     Unheard,
     Lyrics,
     Wave,
+    AlbumNotes,
 }
 
 /// How the music sounds now.

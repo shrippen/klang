@@ -198,6 +198,11 @@ impl Library {
         self.source()?.artist(id)
     }
 
+    /// The notes on an album as plain text, "" if there are none.
+    pub fn album_notes(&self, id: &str) -> Result<String, Error> {
+        self.source()?.album_notes(id)
+    }
+
     /// An artist's biography and similar artists.
     pub fn artist_info(&self, id: &str) -> Result<ArtistInfo, Error> {
         self.source()?.artist_info(id)

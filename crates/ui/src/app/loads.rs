@@ -169,6 +169,10 @@ impl qobject::KlangApp {
         self.id_of(Load::Lyrics { id: s(id) })
     }
 
+    pub(super) fn load_album_notes(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.id_of(Load::AlbumNotes { id: s(id) })
+    }
+
     pub(super) fn load_wave(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.id_of(Load::Wave { id: s(id) })
     }

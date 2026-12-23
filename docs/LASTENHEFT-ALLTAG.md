@@ -192,15 +192,15 @@ Abgeglichen am 11.12.2026 mit der OpenSubsonic-Beschreibung und dem Quelltext vo
 | Mehrere Künstler | Künstler und Albumkünstler einzeln, mit Id | liest es; Verweise im Beiheft | jeder Name ein Verweis |
 | Mitwirkende | Rolle, Instrument, Person | liest es; nur im Beiheft | Beiheft, Albumseite, Personenseite |
 | Klassik | Werk, Satz, Komponist | fehlt | Albumseite, Beiheft |
-| Genres, Stimmungen | jeweils mehrere | Genres lesen es, Stimmungen fehlen; im Beiheft | Genres, Albumseite, Filter |
-| Album | Ausgabe, Art (Album, EP, Sammlung), Label, Erstausgabe, Titel der CDs | fehlt | Albumseite, Filter |
+| Genres, Stimmungen | jeweils mehrere | liest beide; Genres im Beiheft und auf der Albumseite, Stimmungen auf der Albumseite; kein Filter nach Stimmung | Genres, Albumseite, Filter |
+| Album | Ausgabe, Art (Album, EP, Sammlung), Label, Erstausgabe, Titel der CDs | liest und zeigt es auf der Albumseite; kein Filter | Albumseite, Filter |
 | Cover | Album, CD, Künstler, Playlist, Sender | fehlt | überall |
 | Songtext | Zeile für Zeile, teils Wort für Wort, Übersetzung, Umschrift, mehrere Stimmen | zeigt einen Text Zeile für Zeile | Klick auf das Cover |
 | Sterne und Favorit | Song, Album, Künstler | liest und setzt beides | Jetzt, Album, Künstler |
 | Datei | Format, Bitrate, Abtastrate, Bittiefe, Kanäle | liest es (OpenSubsonic) | Beiheft (Klangweg) |
 | Lautheit | Wert und Spitze für Song und Album | liest und zeigt es | Beiheft (Klangweg) |
 | Künstler | Biografie, Bild, ähnliche Künstler, beliebte Songs, Rollen | liest Biografie, Bild, ähnliche Künstler und beliebte Songs; Rollen fehlen | Künstlerseite |
-| Albumtext | Beschreibung | fehlt | Albumseite |
+| Albumtext | Beschreibung | liest und zeigt es | Albumseite |
 | Playlists | auch intelligente, Besitzer, Beschreibung, schreibgeschützt | liest sie mit Besitzer, Beschreibung und Schreibschutz; Songs hinzufügen, neue Playlist anlegen, Umbenennen, Löschen, Song entfernen und Song um einen Platz verschieben gehen | Playlists |
 | Warteschlange | gespeichert mit Stelle | fehlt | Abgleich mit dem Server |
 | Lesezeichen | Stelle in einem Song | fehlt | Weiterhören |

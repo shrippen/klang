@@ -566,6 +566,7 @@ fn load(core: &mut Core, wanted: Load) -> i32 {
         Load::Playlist { id } => core.load_playlist(&id),
         Load::Lyrics { id } => core.load_lyrics(&id),
         Load::Wave { id } => core.load_wave(&id),
+        Load::AlbumNotes { id } => core.load_album_notes(&id),
         Load::Radio { what, id } => core.radio(what, &id),
         Load::Albums(wanted) => albums(core, wanted),
         Load::Write(wanted) => write(core, wanted),

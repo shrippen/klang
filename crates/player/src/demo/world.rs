@@ -5,10 +5,10 @@
 //!               "@date-21" (days relative to today) ─▶ ISO time of the last play
 //! ```
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
-use klang_navidrome::{Album, Person, Song};
+use klang_navidrome::{Album, DiscTitle, Person, Release, Song};
 use serde::Deserialize;
 
 use crate::date::{civil_from_days, parse_day};
@@ -46,6 +46,25 @@ struct AlbumData {
     last_played: String,
     starred: bool,
     tracks: Vec<TrackData>,
+    #[serde(flatten)]
+    liner: LinerData,
+}
+
+/// What an album may say beyond that; the world leaves out what it does not make up.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct LinerData {
+    version: String,
+    types: Vec<String>,
+    labels: Vec<String>,
+    original_year: Option<u32>,
+    release_year: Option<u32>,
+    /// One name per disc, from disc 1 on.
+    disc_titles: Vec<String>,
+    genres: Vec<String>,
+    moods: Vec<String>,
+    compilation: bool,
+    notes: String,
 }
 
 #[derive(Deserialize)]
@@ -59,6 +78,8 @@ struct TrackData {
     valence: f32,
     words: Vec<String>,
     moods: BTreeMap<String, f32>,
+    #[serde(default)]
+    disc: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -85,6 +106,8 @@ pub(super) struct Loaded {
     pub(super) albums: Vec<Album>,
     pub(super) tracks: Vec<Track>,
     pub(super) history: Vec<YearShare>,
+    /// Album id to its notes.
+    pub(super) notes: HashMap<String, String>,
 }
 
 pub(super) fn load(path: &Path, today: i64) -> Result<Loaded, String> {
@@ -94,8 +117,10 @@ pub(super) fn load(path: &Path, today: i64) -> Result<Loaded, String> {
 
     let mut albums = Vec::new();
     let mut tracks = Vec::new();
+    let mut notes = HashMap::new();
     for data in file.music.albums {
         let played = played(&data.last_played, today)?;
+        notes.insert(data.id.clone(), data.liner.notes.clone());
         albums.push(album(&data, &played));
         tracks.extend(album_tracks(data, &played));
     }
@@ -114,6 +139,7 @@ pub(super) fn load(path: &Path, today: i64) -> Result<Loaded, String> {
         albums,
         tracks,
         history,
+        notes,
     })
 }
 
@@ -132,6 +158,28 @@ fn album(data: &AlbumData, played: &str) -> Album {
         starred: data.starred,
         rating: 0,
         cover: Some(data.id.clone()),
+        release: release(&data.liner),
+    }
+}
+
+fn release(liner: &LinerData) -> Release {
+    let discs = liner.disc_titles.iter().zip(1..);
+
+    Release {
+        version: liner.version.clone(),
+        types: liner.types.clone(),
+        labels: liner.labels.clone(),
+        original_year: liner.original_year,
+        year: liner.release_year,
+        disc_titles: discs
+            .map(|(title, disc)| DiscTitle {
+                disc,
+                title: title.clone(),
+            })
+            .collect(),
+        genres: liner.genres.clone(),
+        moods: liner.moods.clone(),
+        compilation: liner.compilation,
     }
 }
 
@@ -156,7 +204,7 @@ fn album_tracks(data: AlbumData, played: &str) -> Vec<Track> {
             bit_depth: Some(DEMO_DEPTH_BITS),
             channels: Some(DEMO_CHANNELS),
             track: Some(number),
-            disc: None,
+            disc: track.disc,
             year: Some(data.year),
             genre: Some(data.genre.clone()),
             genres: vec![data.genre.clone()],

@@ -171,6 +171,30 @@ pub struct Song {
     pub cover: Option<String>,
 }
 
+/// What an album says about itself as a release; OpenSubsonic, all of it optional.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Release {
+    /// The edition, e.g. "Deluxe Edition"; empty if not told.
+    pub version: String,
+    /// E.g. "Album", "EP", "Compilation", as tagged.
+    pub types: Vec<String>,
+    pub labels: Vec<String>,
+    /// The year it first came out, and that of this release.
+    pub original_year: Option<u32>,
+    pub year: Option<u32>,
+    pub disc_titles: Vec<DiscTitle>,
+    pub genres: Vec<String>,
+    pub moods: Vec<String>,
+    pub compilation: bool,
+}
+
+/// The name of one disc of an album.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct DiscTitle {
+    pub disc: u32,
+    pub title: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Album {
     pub id: String,
@@ -189,6 +213,7 @@ pub struct Album {
     pub rating: u8,
     /// Id for `Client::cover`.
     pub cover: Option<String>,
+    pub release: Release,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
