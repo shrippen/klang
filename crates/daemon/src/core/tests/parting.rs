@@ -26,7 +26,7 @@ fn wait(core: &Core, ok: impl Fn(&Status) -> bool) -> Status {
         if ok(&status) {
             return status;
         }
-        assert!(start.elapsed() < Duration::from_secs(20), "never came");
+        assert!(start.elapsed() < MUSIC_IN, "never came");
         std::thread::sleep(Duration::from_millis(20));
     }
 }
@@ -66,7 +66,7 @@ fn it_is_said_once_after_the_settle_time() {
     let start = Instant::now();
     let mut said = Vec::new();
     while said.is_empty() {
-        assert!(start.elapsed() < Duration::from_secs(20), "never said");
+        assert!(start.elapsed() < MUSIC_IN, "never said");
         std::thread::sleep(Duration::from_millis(20));
         core.poll();
         said = notices(&told);

@@ -16,6 +16,11 @@ mod told;
 
 use told::*;
 
+/// The longest wait for the demo's music: it is worked out first, which takes a debug build
+/// seconds of computing, and many times that beside other tests.
+#[cfg(feature = "demo")]
+pub(super) const MUSIC_IN: Duration = Duration::from_secs(90);
+
 #[test]
 fn a_setting_changed_keeps_the_secrets() {
     let mut settings = Settings::default();
