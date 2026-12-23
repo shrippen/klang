@@ -242,11 +242,11 @@ ModePage {
         Rectangle {
             Layout.fillWidth: true
             visible: page.earsHint !== ""
-            implicitHeight: note.implicitHeight + page.margin + Kirigami.Units.smallSpacing
+            implicitHeight: note.implicitHeight + page.headRoom + Kirigami.Units.smallSpacing
             color: KanteStyle.backgroundColor
             QQC2.Label {
                 id: note
-                anchors { fill: parent; leftMargin: page.margin; rightMargin: page.margin; topMargin: page.margin; bottomMargin: Kirigami.Units.smallSpacing }
+                anchors { fill: parent; leftMargin: page.margin; rightMargin: page.margin; topMargin: page.headRoom; bottomMargin: Kirigami.Units.smallSpacing }
                 text: page.earsHint
                 wrapMode: Text.WordWrap
                 color: KanteStyle.mutedTextColor
@@ -436,7 +436,7 @@ ModePage {
                 // The conducted tempo from the stroke, as a beat that flashes.
                 Row {
                     x: page.margin
-                    y: page.margin
+                    y: page.headRoom
                     spacing: KanteStyle.unit(8)
                     Rectangle {
                         width: KanteStyle.unit(14)

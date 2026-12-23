@@ -65,9 +65,10 @@ commands, receives updates, and keeps no player state of its own.
   (`XDG_ACTIVATION_TOKEN`), handed to the started window or over the wire to the open one.
 - `Raise` says which form is asked for (`Show`): a click on the symbol the miniplayer
   (`klang-ui --mini --at x,y`), the menu's "Open window", the session bus and a second klang the
-  window. An open big window comes to the front either way. An open miniplayer becomes the big
-  window, or closes on a second click. While a started window has not come, no second
-  miniplayer is started: as a second window it would open the big one.
+  window. An open window program decides itself (`Windows.qml`): a click opens or closes the
+  miniplayer, also beside the big window; `Show` window brings the big one, and the miniplayer
+  goes. While a started window has not come, no second miniplayer is started: as a second
+  window it would open the big one.
 - A signal ends it at once.
 
 ## Steps

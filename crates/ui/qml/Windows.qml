@@ -1,0 +1,196 @@
+import QtQuick
+import Kante
+import "mini.js" as Mini
+
+// The windows of klang's window program, on one `KlangApp`: the big one, the miniplayer, or
+// both. The program ends (`done`) when a mini without a big window closes.
+//
+//   click in the panel ──▶ mini opens or closes, the big window stays as it is
+//   "Open the window", `Show` window ──▶ big comes, mini goes
+//   big closed while the mini is open ──▶ mini stays
+QtObject {
+    id: windows
+
+    /** The KlangApp object. */
+    property var klang
+    property Component bigForm
+    property Component miniForm: Component { MiniWindow {} }
+    property string platform: Qt.platform.pluginName
+    property var screens: Qt.application.screens
+    /** The look of a mini alone; the big window sets its own. */
+    property int style: KanteStyle.Kind.Kante
+
+    /** The open ones, or null. */
+    property var big: null
+    property var mini: null
+
+    /** Nothing is left open. */
+    signal done()
+    /** A window did not load, and there is no other. */
+    signal failed()
+
+    /** Over which a mode's scene blends back, as `SCENE_FADE_S` in the service. */
+    readonly property real sceneFadeS: 1.5
+
+    property list<QtObject> parts: [
+        // A click on the panel may take the mini's focus and ask for it again on release:
+        // the hidden mini stays for that long, so the click closes it.
+        Timer {
+            id: linger
+            interval: 400
+            onTriggered: windows.closeMini()
+        },
+        Connections {
+            target: windows.big
+            function onVisibleChanged() {
+                if (!windows.big.visible) {
+                    windows.bigClosed()
+                }
+            }
+        }
+    ]
+
+    // The service asks: a click in the panel, or somebody wants the window.
+    function raised(show, at) {
+        // Closed, this program is about to end: unanswered, klangd gives its place to the
+        // klang started just now.
+        if (big && !big.visible) {
+            return
+        }
+        klang.raised()
+        if (show === "window") {
+            openBig()
+            return
+        }
+        // The second click closes.
+        if (mini || !big) {
+            closeMini()
+            return
+        }
+        openMini(at)
+    }
+
+    // The big window first, then the mini goes: without a window Qt would quit, and the
+    // focus to hand on is the mini's.
+    function openBig() {
+        linger.stop()
+        var gone = mini
+        mini = null
+        if (big) {
+            front()
+        } else {
+            big = bigForm.createObject(windows, { klang: klang })
+            if (!big) {
+                console.error("the window does not load:\n" + bigForm.errorString())
+                failed()
+                return
+            }
+            big.requestActivate()
+            if (gone) {
+                // Until it is in front.
+                klang.setWindowActive(big.active)
+            }
+        }
+        if (gone) {
+            gone.destroy()
+        }
+    }
+
+    function front() {
+        // show() would take a maximised window back to its normal size.
+        if (big.visibility !== Window.Maximized && big.visibility !== Window.FullScreen) {
+            big.show()
+        }
+        big.raise()
+        big.requestActivate()
+    }
+
+    // `at`: the click as "x,y", empty if unknown.
+    function openMini(at) {
+        linger.stop()
+        if (!big) {
+            KanteStyle.kind = style
+        }
+        var values = placement(at)
+        values.klang = klang
+        var made = layered(values) || miniForm.createObject(windows, values)
+        if (!made) {
+            console.error("the miniplayer does not load:\n" + miniForm.errorString())
+            if (!big) {
+                failed()
+            }
+            return
+        }
+        mini = made
+        made.openAsked.connect(openBig)
+        made.closeAsked.connect(closeMini)
+        made.abandoned.connect(function () {
+            if (made === windows.mini) {
+                linger.start()
+            }
+        })
+        // Beside the big window that one counts for the service.
+        if (!big) {
+            klang.setWindowMini()
+            klang.start()
+        }
+    }
+
+    function closeMini() {
+        linger.stop()
+        if (!big) {
+            done()
+            return
+        }
+        if (mini) {
+            var gone = mini
+            mini = null
+            gone.visible = false
+            gone.destroy()
+        }
+    }
+
+    function bigClosed() {
+        // Without a mini to be seen the program ends with it.
+        if (!mini || !mini.visible) {
+            return
+        }
+        big.destroy()
+        big = null
+        // What the service does when a window leaves; this one stays.
+        klang.toQueue(sceneFadeS)
+        // Later: the closed window may still say that it lost the focus.
+        Qt.callLater(miniAlone)
+    }
+
+    function miniAlone() {
+        if (mini && !big) {
+            klang.setWindowMini()
+        }
+    }
+
+    // The mini's corner, and its screen where klang may choose it.
+    function placement(at) {
+        var corner = Mini.corner(Mini.point(at), screens)
+        var values = { corner: corner }
+        // On Wayland the compositor picks the screen the pointer is on. Without a screen Qt
+        // takes the primary one.
+        if (platform !== "wayland" && corner.screen >= 0) {
+            values.screen = screens[corner.screen]
+        }
+        return values
+    }
+
+    // On Wayland the mini anchors itself; null elsewhere, or without layer-shell-qt.
+    function layered(values) {
+        if (platform !== "wayland") {
+            return null
+        }
+        var component = Qt.createComponent(Qt.resolvedUrl("MiniCorner.qml"))
+        if (component.status !== Component.Ready) {
+            console.warn("no layer shell: " + component.errorString())
+            return null
+        }
+        return component.createObject(windows, values)
+    }
+}

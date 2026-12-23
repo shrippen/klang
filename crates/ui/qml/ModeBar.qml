@@ -12,7 +12,7 @@ import "volume.js" as Volume
 //
 //   [< Player] [Mode]  Song …      [play] [mute ──o──] [The idea] [gear]
 //
-//   opens a page ──▶ shown 3 s ──▶ gone ◀── 2.5 s ── pointer near the edge, Esc
+//   opens a page ──▶ shown 3 s ──▶ gone ◀── 2.5 s ── pointer near the edge, Esc, F10
 //   stays: pointer or focus on it, one of its popups open. Gone while a button is held.
 //   A mode played by the pointer (`page.byPointer`): only at the very edge.
 Item {
@@ -117,8 +117,13 @@ Item {
         }
     }
 
-    // A key the mode did not take. Only Esc counts: it brings the bar with the focus on "back"; there again it
-    // goes back (`strip`).
+    function toKeys() {
+        wake(lingerMs)
+        back.forceActiveFocus(Qt.TabFocusReason)
+    }
+
+    // A key the mode did not take. Only Esc counts: it brings the bar with the focus on
+    // "back"; there again it goes back (`strip`).
     function keyPressed(event) {
         if (!visible || event.accepted || event.key !== Qt.Key_Escape) {
             return
@@ -127,8 +132,7 @@ Item {
         if (event.isAutoRepeat) {
             return
         }
-        wake(lingerMs)
-        back.forceActiveFocus(Qt.TabFocusReason)
+        toKeys()
     }
 
     // The window's keys, as in the player.
@@ -140,6 +144,8 @@ Item {
     Key { sequence: "Ctrl+Left"; onActivated: bar.page.app.back() }
     Key { sequence: "Ctrl+Up"; autoRepeat: true; onActivated: Volume.nudge(bar.page.app, Volume.STEP) }
     Key { sequence: "Ctrl+Down"; autoRepeat: true; onActivated: Volume.nudge(bar.page.app, -Volume.STEP) }
+    // Also where Esc is the mode's own.
+    Key { sequence: "F10"; onActivated: bar.toKeys() }
     Key { sequence: "Ctrl+,"; onActivated: bar.window.openSettings() }
 
     // Opening a mode removes this page: not from within its own handler.

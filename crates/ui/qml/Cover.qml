@@ -28,6 +28,8 @@ Item {
     /** What happens to the old picture when `art` changes: stays for the new, or leaves. */
     enum Change { Blend, AtOnce }
     property int change: Cover.Change.Blend
+    /** Off while nobody sees it: a picture is there as soon as it is loaded. */
+    property bool fades: true
 
     property string loaded: ""
     // The old picture and the fades, only while one gives way to another.
@@ -35,7 +37,7 @@ Item {
     // Set while `loaded` changes: what the picture says meanwhile is looked at afterwards.
     property bool taking: false
     readonly property bool holding: blend !== null && blend.status === Image.Ready
-    readonly property int soft: !KanteStyle.motion || Kirigami.Units.longDuration === 0 ? 0
+    readonly property int soft: !fades || !KanteStyle.motion || Kirigami.Units.longDuration === 0 ? 0
         : (KanteStyle.active ? KanteStyle.durationSlow : Kirigami.Units.longDuration)
 
     function ask() {

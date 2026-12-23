@@ -365,7 +365,7 @@ ModePage {
         }
 
         KanteSectionLabel {
-            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: page.margin }
+            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: page.headRoom }
             text: page.t("Früher", "Earlier")
         }
         KanteSectionLabel {

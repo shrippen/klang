@@ -25,6 +25,18 @@ KanteToolButton {
         return ""
     }
 
+    // The same in few words, for beside the button.
+    readonly property string waitsShort: {
+        if (sleep.kind === "song") {
+            return Lang.t("bis Songende", "song end")
+        }
+        if (sleep.kind === "after") {
+            var left = Coming.clock(Math.ceil(sleep.left || 0))
+            return Lang.t("noch " + left, left + " left")
+        }
+        return ""
+    }
+
     objectName: "sleep"
     display: QQC2.AbstractButton.IconOnly
     icon.name: "chronometer"

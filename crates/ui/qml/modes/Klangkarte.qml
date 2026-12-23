@@ -204,7 +204,7 @@ ModePage {
 
         // The map square, centred between the headphones line above and the info below.
         readonly property real pad: Kirigami.Units.gridUnit * 2.5
-        readonly property real roomTop: page.margin + Kirigami.Units.gridUnit * 3
+        readonly property real roomTop: page.headRoom + Kirigami.Units.gridUnit * 3
         // Below the map: its axis word and the info box (own space, nothing overlaps it).
         readonly property real roomBottom: infoBox.height + page.margin + Kirigami.Units.largeSpacing + Kirigami.Units.gridUnit * 1.5
         readonly property real titleMax: Kirigami.Units.gridUnit * 9

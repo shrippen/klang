@@ -13,7 +13,7 @@ function point(text) {
 
 /**
  * {screen: index in `screens`, top, left}: the half of the screen clicked, each way. Without
- * a click, or one on no screen: the first screen's bottom right.
+ * a click, or one on no screen: -1, bottom right.
  */
 function corner(at, screens) {
     for (var i = 0; at && i < screens.length; i++) {
@@ -23,5 +23,5 @@ function corner(at, screens) {
             return { screen: i, top: y < screens[i].height / 2, left: x < screens[i].width / 2 }
         }
     }
-    return { screen: 0, top: false, left: false }
+    return { screen: -1, top: false, left: false }
 }

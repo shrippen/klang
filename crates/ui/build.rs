@@ -113,6 +113,7 @@ const QSB: &str = "/usr/lib/qt6/bin/qsb";
 /// The QML files besides the modes' pages.
 const SHELL: &[&str] = &[
     "qml/App.qml",
+    "qml/Windows.qml",
     "qml/Main.qml",
     "qml/ShellWindow.qml",
     "qml/MiniPlayer.qml",

@@ -417,7 +417,7 @@ ModePage {
 
             // The readout: lamp (flashes on every click), rate, needle, finds.
             RowLayout {
-                anchors { left: parent.left; right: parent.right; top: parent.top; margins: field.pad }
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: field.pad; topMargin: page.headRoom }
                 spacing: KanteStyle.unit(12)
 
                 Rectangle {

@@ -272,7 +272,7 @@ ModePage {
 
             QQC2.Label {
                 x: page.margin
-                y: page.margin
+                y: page.headRoom
                 text: page.t("← links · rechts: klingt →", "← left · right: sounds →")
                 color: page.stageMutedColor
                 font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize)
