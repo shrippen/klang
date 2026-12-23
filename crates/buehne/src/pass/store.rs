@@ -52,6 +52,9 @@ struct Frame {
     sound: Vec4,
     beat: Vec4,
     more: Vec4,
+    hits: Vec4,
+    course: Vec4,
+    mood: Vec4,
     bands: [f32; BANDS],
     shares: [Vec4; SLOTS as usize],
     own: [Vec4; OWN],
@@ -227,6 +230,7 @@ impl Store {
         for (to, from) in spotmap.iter_mut().zip(now.spotmaps) {
             *to = *from;
         }
+        let mood = sound.mood;
         let newest = (sound.head as f32 + 0.5) / TRACE as f32;
         let frame = Frame {
             see,
@@ -249,6 +253,9 @@ impl Store {
             sound: Vec4::new(sound.low, sound.mid, sound.high, sound.level),
             beat: Vec4::new(sound.beat, sound.phase, sound.count, sound.swell),
             more: Vec4::new(set.fog.height, set.exposure, set.bloom, newest),
+            hits: Vec3::from_array(sound.onset).extend(sound.drop),
+            course: Vec4::new(sound.calm, sound.build, sound.bright, sound.rough),
+            mood: Vec4::new(mood.energy, mood.valence, mood.tempo, 0.0),
             bands: sound.bands,
             shares: self.shares,
             own: set.own,

@@ -27,6 +27,12 @@ struct Frame {
     beat: vec4f,
     // fog height, exposure, bloom, where the trace begins
     more: vec4f,
+    // onset low, mid, high (a hit: 1, then fading); drop (bass back after a build or silence)
+    hits: vec4f,
+    // calm (quiet part), build (climbing), bright (lows 0, highs 1), rough (tone 0, noise 1)
+    course: vec4f,
+    // the song's energy, warmth (valence), tempo; .5 when unknown; w unused
+    mood: vec4f,
     bands: array<vec4f, 8>,
     shares: array<vec4f, 4>,
     own: array<vec4f, 32>,
