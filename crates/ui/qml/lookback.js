@@ -63,23 +63,6 @@ function levels(days, fullest) {
     return out
 }
 
-/** The albums of the named songs, longest heard first. */
-function albums(songs) {
-    var byId = {}
-    var list = []
-    songs.forEach(function (song) {
-        var album = byId[song.albumId]
-        if (!album) {
-            album = { id: song.albumId, name: song.album, artist: song.artist, cover: song.cover, seconds: 0, plays: 0 }
-            byId[song.albumId] = album
-            list.push(album)
-        }
-        album.seconds += song.seconds
-        album.plays += song.plays
-    })
-    return list.sort(function (a, b) { return b.seconds - a.seconds })
-}
-
 /** {number, unit}: minutes under an hour, else hours, with a decimal below ten. */
 function measure(secs, german) {
     var minutes = secs < HOUR_S

@@ -43,28 +43,34 @@ fn the_world_loads() {
     assert_eq!(album.played.as_deref(), Some("2026-11-29T12:00:00Z"));
 }
 
-/// The made past of "Looking back": a year of the demo's songs, the same for the same day.
+/// "Looking back" shows the hours the world names, this year's and the last's, on their days.
 #[test]
-fn a_year_is_made_up_from_the_days() {
+fn the_past_song_by_song_adds_up_to_the_worlds_hours() {
     let demo = demo();
-    let log = demo.listens();
-    let at = |day: i64| day * 86_400;
+    let log = demo.listens(TODAY);
+    assert_eq!(log, demo.listens(TODAY));
 
-    assert_eq!(log, demo.listens());
-    let times: Vec<i64> = log.iter().filter_map(|l| l.at).collect();
-    assert_eq!(times.len(), log.len());
-    assert!(
-        times
-            .iter()
-            .all(|t| (at(TODAY - 365)..at(TODAY)).contains(t))
-    );
-    let days: std::collections::BTreeSet<i64> = times.iter().map(|t| t / 86_400).collect();
-    assert!((200..365).contains(&days.len()), "{} days", days.len());
-    assert!(days.iter().any(|day| *day >= TODAY - 2), "nothing lately");
-    for listen in &log {
-        let id = listen.song_id.as_deref().expect("a song");
-        assert!(demo.song(id).is_some(), "{id}");
+    let newest = demo.history().iter().map(|share| share.year).max().unwrap();
+    let this_year = log.last().unwrap().year;
+    for share in demo.history() {
+        let year = this_year - (newest - share.year);
+        let of = |l: &&Listen| l.year == year && l.album_id == share.album_id;
+        let heard: f64 = log.iter().filter(of).map(|l| l.seconds / 3600.0).sum();
+        let named = if share.year >= newest - 1 {
+            share.hours
+        } else {
+            0.0
+        };
+        // At most one song more.
+        assert!((named..named + 0.5).contains(&heard), "{share:?}: {heard}");
     }
+
+    let days: Vec<i64> = log.iter().map(|l| l.at.unwrap() / 86_400).collect();
+    assert!(days.is_sorted() && *days.last().unwrap() < TODAY);
+    assert!(
+        days.contains(&(TODAY - 1)) || days.contains(&(TODAY - 2)),
+        "nothing lately"
+    );
 }
 
 #[test]

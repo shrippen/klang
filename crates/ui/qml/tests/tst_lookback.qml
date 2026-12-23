@@ -36,6 +36,8 @@ Item {
                 first: at(1, 5, 12), before: 3600, songCount: 12,
                 songs: [song("a", "x", "Ada", 9, 900), song("b", "y", "Bo", 5, 2000), song("c", "x", "Ada", 2, 1500)],
                 artists: [{ id: "ar", name: "Ada", plays: 11, seconds: 2400 }],
+                albums: [{ id: "x", name: "Album x", artist: "Ada", cover: null, plays: 11, seconds: 2400 },
+                         { id: "y", name: "Album y", artist: "Bo", cover: null, plays: 5, seconds: 2000 }],
                 hours: [{ at: at(3, 2, 22), seconds: 5400 }, { at: at(3, 2, 23), seconds: 1800 }, { at: at(3, 4, 8), seconds: 3600 }]
             }, extra || {}))
         }
@@ -109,11 +111,6 @@ Item {
             compare(rows.map(function (row) { return row.weeks }), [12, 20, 20])
             compare(Back.isoDay(rows[2].end), "2026-12-23")
             compare(Back.isoDay(rows[1].end), "2026-08-09")
-        }
-
-        function test_albums_come_from_the_songs() {
-            var albums = Back.albums(JSON.parse(heard()).songs)
-            compare(albums.map(function (a) { return [a.id, a.seconds, a.plays] }), [["x", 2400, 11], ["y", 2000, 5]])
         }
 
         function test_a_song_plays_the_most_heard_from_there() {

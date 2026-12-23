@@ -361,8 +361,8 @@ impl Library {
         Ok(history::heard(self.history()?, |id| self.album(id)))
     }
 
-    /// What was heard from `from` up to `to` (Unix seconds), with the titles of the `named`
-    /// best songs. Blocking: one request per album of those and of the artists; 0 asks none.
+    /// What was heard from `from` up to `to` (Unix seconds), with the `named` best
+    /// songs, artists and albums. Blocking: one request per album of those; 0 asks none.
     pub fn look_back(&self, from: i64, to: i64, named: usize) -> Result<LookBack, String> {
         // klang's own log is read without a server too; its titles are not.
         let made = self.source().ok().and_then(|source| source.made_past());

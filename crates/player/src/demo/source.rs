@@ -128,9 +128,10 @@ impl Source for Demo {
         Ok(Demo::history(self))
     }
 
-    /// The made past only, as `history`.
+    /// The made past only, as `history`. Up to the clock's day, not `DEMO_TODAY`: the window
+    /// asks for spans by the clock.
     fn made_past(&self) -> Option<Vec<Listen>> {
-        Some(Demo::listens(self))
+        Some(Demo::listens(self, crate::date::clock_today()))
     }
 
     /// The demo's files are local: `_delivery` is ignored.

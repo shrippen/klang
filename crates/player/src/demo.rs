@@ -71,8 +71,6 @@ pub(crate) struct Demo {
     /// In album order, then track order.
     tracks: Vec<Track>,
     history: Vec<YearShare>,
-    /// The day this run began, the made past ends before it.
-    today: i64,
     notes: HashMap<String, String>,
     /// Hearts and stars given in this run, in order.
     marks: Mutex<HashMap<(Markable, String), Vec<Mark>>>,
@@ -108,7 +106,6 @@ impl Demo {
             albums,
             tracks,
             history,
-            today,
             notes,
             marks: Mutex::default(),
             made: Mutex::default(),
@@ -543,10 +540,10 @@ impl Demo {
         self.history.clone()
     }
 
-    /// The made past, song by song, for "Looking back".
-    pub(crate) fn listens(&self) -> Vec<Listen> {
+    /// The past up to `today` song by song, for "Looking back".
+    pub(crate) fn listens(&self, today: i64) -> Vec<Listen> {
         let songs: Vec<&Song> = self.tracks.iter().map(|track| &track.song).collect();
-        past::made(&songs, self.today)
+        past::made(&self.history, &songs, today)
     }
 
     /// Writes a WAV for `song` to `to`.

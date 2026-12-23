@@ -27,7 +27,7 @@ ColumnLayout {
     /** "month", "year", "last" or "all". */
     property string spanName: "month"
     property var span: ({ from: 0, to: 0 })
-    property var heard: ({ first: null, before: null, songCount: 0, songs: [], artists: [], hours: [] })
+    property var heard: ({ first: null, before: null, songCount: 0, songs: [], artists: [], albums: [], hours: [] })
 
     readonly property bool german: Lang.t(true, false)
     readonly property var sums: Back.sums(heard.hours)
@@ -37,7 +37,7 @@ ColumnLayout {
     }, "")
     readonly property var best: heard.songs.slice(0, sizes.songs)
     readonly property var artists: heard.artists.slice(0, sizes.few)
-    readonly property var albums: Back.albums(heard.songs).slice(0, sizes.few)
+    readonly property var albums: heard.albums.slice(0, sizes.few)
     readonly property var locale: Qt.locale(Lang.t("de_DE", "en_GB"))
 
     spacing: KanteStyle.unit(12)
@@ -55,15 +55,13 @@ ColumnLayout {
         /** A calendar of up to this many columns needs only one of the two. */
         readonly property int fewWeeks: 10
         readonly property int songs: 10
-        /** Songs asked for: the albums are counted from them. */
-        readonly property int asked: 100
         readonly property int few: 5
     }
 
     function show(name) {
         spanName = name
         span = Back.span(name, new Date())
-        load.request = app.loadHeard(span.from, span.to, sizes.asked)
+        load.request = app.loadHeard(span.from, span.to, sizes.songs)
     }
     function play(index) {
         app.playFrom(JSON.stringify(best.map(function (song) { return song.id })), index, "next")

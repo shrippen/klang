@@ -46,11 +46,15 @@ fn albums(id: &str) -> Result<(Album, Vec<Song>), Error> {
         }],
         ..Song::default()
     };
-    Ok((Album::default(), vec![song(1), song(2)]))
+    let album = Album {
+        id: id.into(),
+        ..Album::default()
+    };
+    Ok((album, vec![song(1), song(2)]))
 }
 
 fn looked(log: &[Listen], from: i64, to: i64) -> LookBack {
-    resolve(tally(log, from, to), SONGS, albums).unwrap()
+    resolve(tally(log, from, to), MOST_NAMED, albums).unwrap()
 }
 
 #[test]
@@ -115,7 +119,7 @@ fn each_album_is_asked_once_and_a_failure_is_told() {
         .chain([listen("al01", "al0", "Ada", NOW, 5.0)])
         .collect();
     let asked = RefCell::new(Vec::new());
-    let back = resolve(tally(&log, NOW, NOW + HOUR_S), SONGS, |id| {
+    let back = resolve(tally(&log, NOW, NOW + HOUR_S), MOST_NAMED, |id| {
         asked.borrow_mut().push(id.to_string());
         albums(id)
     })
@@ -125,7 +129,7 @@ fn each_album_is_asked_once_and_a_failure_is_told() {
     assert_eq!(asked.borrow().len(), 100);
 
     let down = |_: &str| Err(Error::Navidrome("timed out".into()));
-    assert!(resolve(tally(&log, NOW, NOW + HOUR_S), SONGS, down).is_err());
+    assert!(resolve(tally(&log, NOW, NOW + HOUR_S), MOST_NAMED, down).is_err());
 }
 
 /// One sentence on the start page must not cost a request per album.
@@ -179,4 +183,58 @@ fn a_hundred_thousand_entries_are_quick() {
         "{:?}",
         started.elapsed()
     );
+}
+
+/// Albums are counted from the log, not from the songs named.
+#[test]
+fn the_longest_album_is_first_though_its_songs_are_not() {
+    let mut log: Vec<Listen> = (0..20)
+        .map(|i| {
+            listen(
+                &format!("al{i}1"),
+                &format!("al{i}"),
+                "Ada",
+                NOW + i % 2,
+                180.0,
+            )
+        })
+        .chain((0..20).map(|i| listen(&format!("al{i}1"), &format!("al{i}"), "Ada", NOW, 180.0)))
+        .collect();
+    log.push(listen("long1", "long", "Bo", NOW, 3600.0));
+    log.push(listen("long2", "long", "Bo", NOW, 3600.0));
+
+    let back = resolve(tally(&log, NOW, NOW + HOUR_S), 5, albums).unwrap();
+    let first = &back.albums[0];
+    assert_eq!(
+        (first.album.id.as_str(), first.plays, first.seconds),
+        ("long", 2, 7200.0)
+    );
+    assert_eq!((back.songs.len(), back.albums.len()), (5, 5));
+}
+
+/// The server gave an album a new id: song and artist are found where they were heard last.
+#[test]
+fn a_song_is_looked_for_on_the_album_it_was_heard_on_last() {
+    let log = [
+        listen("b1", "gone", "Xb", NOW, 10.0),
+        listen("b1", "b", "Xb", NOW + 60, 10.0),
+    ];
+    let back = looked(&log, NOW, NOW + HOUR_S);
+    assert_eq!((back.songs.len(), back.artists[0].id.as_str()), (1, "Xb"));
+}
+
+/// A library built anew knows none of the old ids: that must not cost a request for each.
+#[test]
+fn many_gone_albums_are_not_all_asked() {
+    let log: Vec<Listen> = (0..3000)
+        .map(|i| listen(&format!("s{i}"), &format!("g{i}"), "Ada", NOW, 100.0))
+        .collect();
+    let asked = RefCell::new(0);
+    let back = resolve(tally(&log, NOW, NOW + HOUR_S), 10, |_| {
+        *asked.borrow_mut() += 1;
+        Err(Error::NotFound)
+    })
+    .unwrap();
+    assert_eq!((back.songs.len(), back.song_count), (0, 3000));
+    assert!(*asked.borrow() <= 100, "{} asked", asked.borrow());
 }
