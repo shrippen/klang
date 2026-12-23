@@ -1,12 +1,12 @@
 import QtQuick
 
-// One display by its name, as wide as it is given.
+// One display or visualizer by its name, as large as it is given.
 Loader {
     id: view
 
     /** The KlangApp object. */
     property var app
-    /** One of displays.js NAMES. */
+    /** One of displays.js COVER. */
     property string name: "wave"
     property bool live: false
     // What the waveform shows (see Waveform.qml).
@@ -14,13 +14,18 @@ Loader {
     property real position: 0
     property real length: 0
     property bool playable: false
+    /** The cover's colour, for the visualizers. */
+    property color tint: "transparent"
 
     sourceComponent: ({
         wave: wave,
         spectrum: spectrum,
         spectrogram: spectrogram,
         loudness: loudness,
-        vu: vu
+        vu: vu,
+        night: night,
+        mountains: mountains,
+        prism: prism
     })[name]
 
     Component {
@@ -64,6 +69,33 @@ Loader {
             objectName: "vuDisplay"
             app: view.app
             live: view.live
+        }
+    }
+    Component {
+        id: night
+        NightDisplay {
+            objectName: "nightDisplay"
+            app: view.app
+            live: view.live
+            tint: view.tint
+        }
+    }
+    Component {
+        id: mountains
+        MountainDisplay {
+            objectName: "mountainsDisplay"
+            app: view.app
+            live: view.live
+            tint: view.tint
+        }
+    }
+    Component {
+        id: prism
+        PrismDisplay {
+            objectName: "prismDisplay"
+            app: view.app
+            live: view.live
+            tint: view.tint
         }
     }
 }

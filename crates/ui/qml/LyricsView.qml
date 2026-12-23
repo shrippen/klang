@@ -23,6 +23,10 @@ Item {
     /** The line sung now; -1 before the first, and without times. */
     readonly property int current: timed ? lineAt(position) : -1
 
+    /** A tap that no line takes: no words, or words without times. */
+    signal tapped()
+    readonly property bool untimed: load.phase === "empty" || (lines.length > 0 && !timed)
+
     function lineAt(seconds) {
         var after = lines.findIndex(function (line) { return line.at > seconds })
         return (after < 0 ? lines.length : after) - 1
@@ -70,6 +74,13 @@ Item {
         anchors.fill: parent
         clip: true
         contentHeight: column.height
+
+        // On the view, not on its content: that is empty without words.
+        TapHandler {
+            parent: list
+            enabled: view.untimed
+            onTapped: view.tapped()
+        }
         onHeightChanged: Qt.callLater(view.follow)
         onContentHeightChanged: Qt.callLater(view.follow)
 

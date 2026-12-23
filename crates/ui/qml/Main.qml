@@ -37,8 +37,10 @@ ShellWindow {
         property string mode: "jetzt"
         property int style: KanteStyle.Kind.Kante
         property string display: "wave"
+        property string visual: "night"
     }
     property alias uiDisplay: ui.display
+    property alias uiVisual: ui.visual
     property alias uiStyle: ui.style
     readonly property int styleKind: arg("--kind", "") !== "" ? Number(arg("--kind", "1")) : ui.style
     Binding { target: KanteStyle; property: "kind"; value: root.styleKind }

@@ -68,9 +68,11 @@ Item {
             var t = open(words("a", true))
             compare(asked(t.app), "a")
             verify(!find(t.page, "cover").visible)
+            // On to the display, then the cover.
+            mouseClick(find(t.page, "read"))
+            tryVerify(function () { return !findChild(t.page, "lyrics") })
             mouseClick(find(t.page, "read"))
             verify(find(t.page, "cover").visible)
-            tryVerify(function () { return !findChild(t.page, "lyrics") })
             mouseClick(find(t.page, "read"))
             compare(asked(t.app), "a a")
         }
