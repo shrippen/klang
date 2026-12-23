@@ -43,6 +43,13 @@ Item {
 
     Connections {
         target: map.host
+        // It stands behind the terminus.
+        function onNoteChanged() {
+            if (map.host.note !== "") {
+                map.look()
+                map.reveal(flick.contentWidth - flick.width)
+            }
+        }
         function onSelectedChanged() {
             var at = map.host.stops.findIndex(function (s) { return s.key === map.host.selected })
             if (!map.host.keyed || at < 0) {

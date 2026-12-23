@@ -264,6 +264,22 @@ Item {
             compare(said(m.app), 'queueRemove 5; queueRemove 4; queueAdd ["s4"],end')
         }
 
+        // The note stands behind the terminus, with a long queue out of sight.
+        function test_the_map_shows_why_plus_adds_nothing() {
+            var m = ride()
+            var keys = []
+            for (var i = 1; i <= 40; i++) {
+                keys.push(i)
+            }
+            m.app.queue = queueOf(keys, 3)
+            waitForRendering(m.page)
+            keyClick(Qt.Key_Plus)
+            var note = find(m, "beyond")
+            verify(m.page.note !== "")
+            var x = note.mapToItem(m.page, 0, 0).x
+            verify(x >= 0 && x + note.width <= m.page.width, x)
+        }
+
         function test_stops_are_named_for_the_ear() {
             var m = ride()
             compare(find(m, "grip5").Accessible.name,
