@@ -401,6 +401,8 @@ ModePage {
             id: touch
             anchors.fill: parent
             hoverEnabled: true
+            // Above the labels: Plasma's Label would take the pointer from it.
+            z: 1
             cursorShape: Qt.CrossCursor
             onPressed: function (m) {
                 page.held = true

@@ -387,6 +387,8 @@ ModePage {
                             border.color: stage.ink
                             border.width: spot.lit ? KanteStyle.lineWidth * 2 : 0
                             Behavior on width { NumberAnimation { duration: 120 } }
+                            // Here, not on the spot: that has no size to point at.
+                            HoverHandler { id: hover }
                         }
                         QQC2.Label {
                             // Above the dot in the upper half of the room, below in the lower.
@@ -400,7 +402,6 @@ ModePage {
                             opacity: spot.lit ? 1 : labelDim
                             font.bold: spot.lit
                         }
-                        HoverHandler { id: hover }
                         QQC2.ToolTip.visible: hover.hovered
                         QQC2.ToolTip.text: spot.modelData.song.title + " · " + spot.modelData.song.artist
                     }

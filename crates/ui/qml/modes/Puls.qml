@@ -439,6 +439,8 @@ ModePage {
 
         MouseArea {
             id: touch
+            // Above the labels: Plasma's Label would take the pointer from it.
+            z: 1
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor

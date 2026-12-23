@@ -238,6 +238,8 @@ Item {
             keyClick(Qt.Key_Return)
             tryCompare(fakeWindow, "settingsOpened", 1)
 
+            // Plasma's style fades it out first.
+            tryCompare(popup(t), "visible", false)
             openPalette(t)
             field(t).text = "weather"
             keyClick(Qt.Key_Return)
