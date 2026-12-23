@@ -231,14 +231,23 @@ function walk(storeyList, id, dir) {
         var other = storeyList[at.row + (dir === "up" ? -1 : 1)]
         return other ? nearestId(other, at.col) : id
     }
-    var step = dir === "left" ? -1 : 1
-    for (var col = at.col + step; col >= 0 && col < storey.places.length; col += step) {
-        if (storey.places[col] !== null) {
-            return storey.places[col].id
+    return beside(storeyList, at, dir === "left" ? -1 : 1) || id
+}
+
+// The next window from `at` by `step` (-1 or 1), over the storey's end too; null at the
+// house's edge.
+function beside(storeyList, at, step) {
+    var places = storeyList[at.row].places
+    for (var col = at.col + step; col >= 0 && col < places.length; col += step) {
+        if (places[col] !== null) {
+            return places[col].id
         }
     }
     var next = storeyList[at.row + step]
-    return next ? (step < 0 ? lastId(next) : firstId(next)) : id
+    if (!next) {
+        return null
+    }
+    return step < 0 ? lastId(next) : firstId(next)
 }
 
 // ---- into the dark -----------------------------------------------------------------
