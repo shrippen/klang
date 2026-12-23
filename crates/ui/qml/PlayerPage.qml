@@ -5,6 +5,7 @@ import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
 import "commands.js" as Commands
+import "volume.js" as Volume
 
 // The everyday player: one narrow card with tabs, in some of the cover's colour. Drawn wider,
 // "Jetzt" stays on the card and the other tabs open beside it.
@@ -59,8 +60,7 @@ Kirigami.Page {
 
     // The window's keys. Space stays a space in a text field (the field takes it first) and
     // presses a focused button.
-    readonly property real volumeStep: 0.05
-    readonly property real volumeDefault: 0.8
+    readonly property real volumeStep: Volume.STEP
     component Key: Shortcut {
         objectName: "key " + sequence
         enabled: page.isCurrentPage
@@ -68,8 +68,7 @@ Kirigami.Page {
         autoRepeat: false
     }
     function louder(change) {
-        var now = settings.output ? settings.output.volume : volumeDefault
-        app.setSetting("output.volume", JSON.stringify(Math.max(0, Math.min(1, now + change))))
+        app.setSetting("output.volume", JSON.stringify(Volume.stepped(Volume.of(settings), change)))
     }
     // Beside the player "Jetzt" is always there: its key leaves the side card alone.
     function goTo(name) {
@@ -167,13 +166,6 @@ Kirigami.Page {
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.ToolBar
     background: Rectangle { color: KanteStyle.backgroundColor }
     KanteScope { target: page }
-
-    actions: [
-        VolumeAction {
-            app: page.app
-            settings: page.settings
-        }
-    ]
 
     QtObject {
         id: sizes

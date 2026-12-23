@@ -429,6 +429,18 @@ Item {
             compare(last(t.app), "setSetting output.volume,0")
         }
 
+        // The volume is in the card, not in the window's top bar; it follows the keys.
+        function test_the_volume_is_in_the_card() {
+            var t = open(playing(false))
+            compare(t.page.actions.length, 0)
+            var slider = find(t.page, "volume")
+            compare(slider.value, 0.5)
+            t.page.forceActiveFocus()
+            keyClick(Qt.Key_Up, Qt.ControlModifier)
+            t.app.settings = JSON.stringify({ output: { volume: JSON.parse(t.app.calls[t.app.calls.length - 1].args[1]) } })
+            fuzzyCompare(slider.value, 0.55, 0.001)
+        }
+
         function test_ctrl_digits_open_the_tabs() {
             var t = open()
             t.page.forceActiveFocus()

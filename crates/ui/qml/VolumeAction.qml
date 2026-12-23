@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import "lang.js" as Lang
+import "volume.js" as Volume
 
 // The volume in a page's toolbar.
 Kirigami.Action {
@@ -17,7 +18,7 @@ Kirigami.Action {
         implicitWidth: Kirigami.Units.gridUnit * 7
         from: 0
         to: 1
-        value: action.settings.output ? action.settings.output.volume : 0.8
+        value: Volume.of(action.settings)
         onMoved: action.app.setSetting("output.volume", JSON.stringify(value))
         Accessible.name: action.text
         QQC2.ToolTip.visible: hovered || pressed

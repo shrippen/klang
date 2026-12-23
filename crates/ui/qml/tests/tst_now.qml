@@ -115,6 +115,13 @@ Item {
             var t = open({ status: playing("a", 5), queue: queueOf(["a", "b", "c"], 1) })
             verify(!t.page.hasNext)
             compare(headings(t.page).length, 0)
+            // The list shows its section items whatever they say: the words must hide themselves.
+            var items = find(t.page, "coming").contentItem.children
+            for (var i = 0; i < items.length; i++) {
+                if (items[i].objectName === "group") {
+                    verify(!items[i].children[0].visible, items[i].children[0].text)
+                }
+            }
         }
 
         // After a restart: nothing sounds, the song and its second are there, play goes on.
@@ -140,6 +147,18 @@ Item {
             compare(last(t.app), "back ")
             mouseClick(find(t.page, "clear"))
             compare(last(t.app), "queueClear ")
+        }
+
+        function test_the_volume_stands_below_the_controls_of_a_song() {
+            var t = open({ status: playing("a", 5), queue: queueOf(["a"], 1) })
+            var row = find(t.page, "volumeRow")
+            var play = find(t.page, "play")
+            verify(row.visible)
+            verify(row.mapToItem(t.page, 0, 0).y >= play.mapToItem(t.page, 0, play.height).y)
+            verify(row.width < find(t.page, "coming").inner)
+            t.app.status = JSON.stringify({ song: null })
+            t.app.queue = queueOf([], null)
+            verify(!row.visible)
         }
 
         function test_save_queue_is_off_for_an_empty_queue() {

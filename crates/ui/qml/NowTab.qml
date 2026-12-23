@@ -14,6 +14,7 @@ import "commands.js" as Commands
 //   ★★★☆☆
 //   ──●────────
 //   |◀  ▶  ▶|
+//   mute ──●──
 //   Next: rows (drag, jump, remove)
 Item {
     id: page
@@ -136,6 +137,8 @@ Item {
         id: sizes
         readonly property real margin: KanteStyle.unit(20)
         readonly property int coverPixels: 600
+        // The volume row's part of the card's width.
+        readonly property real volumeShare: 0.6
         // How far an arrow key goes in the song.
         readonly property real keySeconds: 5
     }
@@ -158,9 +161,10 @@ Item {
             objectName: "group"
             width: list.inner
             height: shown ? heading.implicitHeight + KanteStyle.unit(8) : 0
-            visible: shown
+            // Not on this item: the list shows its section items whatever they say.
             KanteSectionLabel {
                 id: heading
+                visible: parent.shown
                 width: parent.width
                 text: section === "next" ? page.t("Als Nächstes", "Up next") : page.t("Danach", "Later")
             }
@@ -281,6 +285,14 @@ Item {
                 Controls {
                     visible: page.song !== null
                     Layout.alignment: Qt.AlignHCenter
+                }
+                VolumeRow {
+                    objectName: "volumeRow"
+                    visible: page.song !== null
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: list.inner * sizes.volumeShare
+                    app: page.app
+                    within: list
                 }
                 QQC2.Label {
                     objectName: "sleepText"

@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import ".."
+import "../volume.js" as Volume
 
 // Deck: a command line in a cyberdeck. Music is typed. Every command is one call on `app`:
 //
@@ -66,7 +67,7 @@ ModePage {
     // The catalog of this mode's own load: `app.catalog` may hold another mode's.
     property var songs: []
     readonly property var spectrum: app ? JSON.parse(app.spectrum) : []
-    readonly property real volume: settings.output ? settings.output.volume : 0.8
+    readonly property real volume: Volume.of(settings)
 
     // id -> song: the catalog and every song a search has shown.
     property var known: ({})
@@ -309,7 +310,7 @@ ModePage {
     }
 
     function cmdVolume(sign) {
-        var v = Math.max(0, Math.min(1, volume + sign * volumeStep))
+        var v = Volume.stepped(volume, sign * volumeStep)
         app.setSetting("output.volume", JSON.stringify(v))
         say("dim", t("Pegel ", "Level ") + Math.round(v * 100))
     }
