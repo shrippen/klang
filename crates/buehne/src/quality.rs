@@ -14,6 +14,8 @@ pub struct Quality {
     /// Steps along a ray through the air; 0: no beams, no soft corners.
     pub air: u32,
     pub sparks: f32,
+    /// Pictures kept fine at once (`Setting::close`).
+    pub close: u32,
 }
 
 impl Quality {
@@ -25,6 +27,7 @@ impl Quality {
         lamps: 24,
         air: 24,
         sparks: 1.0,
+        close: 8,
     };
     pub const MIDDLE: Self = Self {
         scale: 0.8,
@@ -34,6 +37,7 @@ impl Quality {
         lamps: 20,
         air: 12,
         sparks: 0.6,
+        close: 8,
     };
     /// A weak card.
     pub const LOW: Self = Self {
@@ -44,6 +48,7 @@ impl Quality {
         lamps: 16,
         air: 0,
         sparks: 0.3,
+        close: 4,
     };
     /// No card at all: the picture is there, that is all.
     pub const PLAIN: Self = Self {
@@ -54,6 +59,7 @@ impl Quality {
         lamps: 13,
         air: 0,
         sparks: 0.1,
+        close: 4,
     };
 }
 

@@ -103,11 +103,8 @@ fn wood(p: Point, plain: Stuff) -> Stuff {
     return s;
 }
 
-fn picture(slot: i32, uv: vec2f) -> vec3f {
-    let share = frame.shares[clamp(slot, 0, 3)];
-    let inside = clamp(uv, vec2f(.002), vec2f(.998)) * share.xy;
-    return textureSample(pictures, smooth_, inside, clamp(slot, 0, 3)).rgb * share.z;
-}
+// The song's cover (`ride::COVER`); the ids below it are the signs'.
+const COVER = 2u;
 
 fn surface(p: Point) -> Stuff {
     let tint = p.tint.rgb * p.paint;
@@ -116,8 +113,8 @@ fn surface(p: Point) -> Stuff {
     // Both pictures are read before the ways part: the sampler needs that.
     let two = frame.own[7];
     let slot = select(two.w, two.z, abs(two.x) < abs(two.y));
-    let sign = picture(i32(slot), vec2f(p.raw.x / 4.4 + .5, .5 - p.raw.y / .86));
-    let cover_ = picture(2, vec2f(p.raw.x, -p.raw.y) / max(p.stuff.w, .1) + .5);
+    let sign = picture(u32(max(slot, 0.)), vec2f(p.raw.x / 4.4 + .5, .5 - p.raw.y / .86)).rgb;
+    let cover_ = picture(COVER, vec2f(p.raw.x, -p.raw.y) / max(p.stuff.w, .1) + .5).rgb;
 
     switch u32(p.stuff.z + .5) {
         case 1u: { return wood(p, plain); }

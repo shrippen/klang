@@ -6,6 +6,7 @@ const FAR = 900.0;
 const LAMPS = 24u;
 const SPOTS = 4u;
 const NONE = 1e9;
+const IDS = 4096u;
 
 struct Lamp { at: vec3f, reach: f32, colour: vec3f, spread: f32, way: vec3f, halo: f32, map: vec4f }
 
@@ -34,7 +35,6 @@ struct Frame {
     // the song's energy, warmth (valence), tempo; .5 when unknown; w unused
     mood: vec4f,
     bands: array<vec4f, 8>,
-    shares: array<vec4f, 4>,
     own: array<vec4f, 32>,
 }
 
@@ -42,7 +42,11 @@ struct Frame {
 @group(0) @binding(1) var<uniform> lamplist: array<Lamp, LAMPS>;
 @group(0) @binding(2) var smooth_: sampler;
 @group(0) @binding(3) var trace_: texture_2d<f32>;
-@group(0) @binding(4) var pictures: texture_2d_array<f32>;
+@group(0) @binding(4) var covers: texture_2d_array<f32>;
+@group(0) @binding(5) var closeups: texture_2d_array<f32>;
+@group(0) @binding(6) var letters: texture_2d_array<f32>;
+@group(0) @binding(7) var<uniform> album: array<vec4f, IDS>;
+@group(0) @binding(8) var sharp_: sampler;
 @group(1) @binding(0) var shade: texture_depth_2d_array;
 @group(1) @binding(1) var shader_: sampler_comparison;
 
@@ -76,6 +80,79 @@ fn dither(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(.06711
 fn heard(share: f32, ago: f32) -> f32 {
     let row = fract(frame.more.w - clamp(ago, 0., 4.1) * 30. / 128.);
     return textureSampleLevel(trace_, smooth_, vec2f((clamp(share, 0., 1.) * 31. + .5) / 32., row), 0.).r;
+}
+
+// ---- pictures ---------------------------------------------------------------------------
+// Call these before a shader's ways part by what differs within a triangle: they read how
+// `uv` changes from pixel to pixel. `uv`: (0, 0) top left, (1, 1) bottom right.
+
+// Side of the small copy, and how far a distance field reaches; as in `picture.rs`.
+const SMALL = 128.;
+const SPREAD = 16.;
+
+// Where picture `id` lies (`pass/album.rs`); x = 0 while it is not there.
+fn held(id: u32) -> vec4f {
+    return select(vec4f(0.), album[min(id, IDS - 1u)], id < IDS);
+}
+
+// A colour picture's colour, a 1; all 0 while there is none under `id`.
+fn picture(id: u32, uv: vec2f) -> vec4f {
+    let dx = dpdx(uv);
+    let dy = dpdy(uv);
+    let h = held(id);
+    if h.x <= 0. { return vec4f(0.); }
+    let at = clamp(uv, vec2f(0.), vec2f(1.));
+    // The fine copy takes over where the small one would be magnified.
+    let far = min(length(dx), length(dy)) * SMALL;
+    let near = select(0., 1. - smoothstep(.8, 1.2, far), h.y > 0.);
+    var colour = vec3f(0.);
+    if near < 1. {
+        let layer = i32(h.x) - 1;
+        colour = textureSampleGrad(covers, sharp_, at, layer, dx, dy).rgb * (1. - near);
+    }
+    if near > 0. {
+        let edge = .5 / vec2f(textureDimensions(closeups));
+        let spot = clamp(at * h.zw, edge, h.zw - edge);
+        colour += textureSampleGrad(closeups, sharp_, spot, i32(h.y) - 1, dx * h.zw, dy * h.zw).rgb * near;
+    }
+    return vec4f(colour, 1.);
+}
+
+// Coverage and distance of letters at `uv`, and the size of their picture in its pixels.
+struct Letters { cover: f32, off: f32, size: vec2f }
+
+fn lettering(h: vec4f, uv: vec2f, dx: vec2f, dy: vec2f) -> Letters {
+    let layer = i32(-h.x) - 1;
+    let s = textureSampleGrad(letters, sharp_, uv * h.zw, layer, dx * h.zw, dy * h.zw).rg;
+    return Letters(s.r, (s.g - .5) * 2. * SPREAD, h.zw * vec2f(textureDimensions(letters)));
+}
+
+// How much of the pixel at `uv` the letters of `id` cover, grown outwards by `grow` picture
+// heights (an outline: `ink(id, uv, .05) - ink(id, uv, 0.)`). 0 outside and while not there.
+fn ink(id: u32, uv: vec2f, grow: f32) -> f32 {
+    let dx = dpdx(uv);
+    let dy = dpdy(uv);
+    let h = held(id);
+    if h.x >= 0. || any(uv < vec2f(0.)) || any(uv > vec2f(1.)) { return 0.; }
+    let l = lettering(h, uv, dx, dy);
+    // Pixels of the picture under one of the screen.
+    let wide = max(.5 * (length(dx * l.size) + length(dy * l.size)), 1e-3);
+    let more = grow * l.size.y;
+    // Near: a sharp edge where the field crosses 0. Far: the mean coverage, which is even.
+    let sharp = saturate((l.off + more) / wide + .5);
+    let far = smoothstep(.8, 1.6, wide) * saturate(1. - more / wide);
+    return mix(sharp, l.cover, far);
+}
+
+// How far outside the letters of `id` `uv` is, in picture heights (below 0 inside): for a
+// glow. Reaches 16 pixels of the picture; `NONE` outside it and while not there.
+fn ink_gap(id: u32, uv: vec2f) -> f32 {
+    let dx = dpdx(uv);
+    let dy = dpdy(uv);
+    let h = held(id);
+    if h.x >= 0. || any(uv < vec2f(0.)) || any(uv > vec2f(1.)) { return NONE; }
+    let l = lettering(h, uv, dx, dy);
+    return -l.off / l.size.y;
 }
 
 // ---- light ------------------------------------------------------------------------------

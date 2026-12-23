@@ -25,6 +25,8 @@ pub struct Setting {
     pub hidden: u32,
     /// Sparks, flakes, dust: how many of the scene's `spark(i)` are drawn.
     pub sparks: u32,
+    /// Pictures seen close, nearest first: they are kept fine (`Stage::wanted`).
+    pub close: Vec<u32>,
     /// How bright the picture is developed, 1 as it is lit.
     pub exposure: f32,
     /// How much bright things spill over, about 0..1.

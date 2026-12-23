@@ -9,7 +9,7 @@ use crate::pass::shade::{self, Shade};
 use crate::pass::solid::{Solid, fresh_depth};
 use crate::pass::store::{EYES, LAMPS, Moment, SPOTS, Store};
 use crate::pass::{DEPTH, LIGHT, colour, sheet, whole};
-use crate::picture::Picture;
+use crate::picture::{Picture, Refused};
 use crate::props::Props;
 use crate::quality::Quality;
 use crate::scene::{Scene, Setting};
@@ -123,9 +123,31 @@ impl Stage {
         self.eyes.clear();
     }
 
-    /// Puts a picture into one of the scene's slots.
-    pub fn picture(&mut self, gpu: &Gpu, slot: usize, picture: &Picture) {
-        self.store.picture(&gpu.queue, slot, picture);
+    /// Takes a picture under `id`, which the scene names to its shader. It replaces what was
+    /// there and goes to the card with the next frames, a few at a time.
+    pub fn picture(&mut self, id: u32, picture: Picture) -> Result<(), Refused> {
+        self.store.album.add(id, picture, self.quality.close)
+    }
+
+    /// Lets go of a picture; its room is free for another.
+    pub fn forget(&mut self, id: u32) {
+        self.store.album.forget(id);
+    }
+
+    /// Close pictures (`Setting::close`) as of the last frame that the app is to hand in,
+    /// again if it did before: they are not there, or not fine.
+    pub fn wanted(&self) -> Vec<u32> {
+        self.store.album.wanted()
+    }
+
+    /// Pictures still on their way to the card: draw on until there are none.
+    pub fn queued(&self) -> usize {
+        self.store.album.queued()
+    }
+
+    /// What the pictures take of the card's memory.
+    pub fn picture_bytes(&self) -> u64 {
+        self.store.album.bytes()
     }
 
     /// Milliseconds the card took for a frame of late, once: for the governor.
@@ -173,6 +195,8 @@ impl Stage {
         }
 
         let setting = now.setting;
+        self.store
+            .pictures(&gpu.device, &gpu.queue, self.quality.close, &setting.close);
         let (lamps, shadows) = chosen(&setting.lamps, first.view.at, &self.quality);
         let spotmaps: Vec<_> = lamps[..shadows].iter().map(shade::spotmap).collect();
         let moment = Moment {

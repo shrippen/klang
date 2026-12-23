@@ -56,7 +56,7 @@ fn words(width: u32, height: u32, seed: i32) -> Picture {
             pixels.extend([r, g, b, 255]);
         }
     }
-    Picture::new(width, height, pixels).expect("a picture that fits")
+    Picture::colour(width, height, &pixels).expect("a picture that fits")
 }
 
 fn save(path: &Path, size: [u32; 2], pixels: &[u8]) {
@@ -98,7 +98,9 @@ fn main() {
         bpm: Some(120.0),
     };
 
-    stage.picture(&gpu, ride::COVER, &words(512, 512, 3));
+    stage
+        .picture(ride::COVER, words(512, 512, 3))
+        .expect("room");
 
     // Seconds of the ride worth a look, and the song heard from then on.
     let looks = [
@@ -122,7 +124,7 @@ fn main() {
             setting = Some(ride.step(FRAME, &ear.sound));
             ride.line.left = ride.line.left.map(|l| (l - FRAME).max(0.0));
             if let Some((slot, key)) = ride.sign_wanted() {
-                stage.picture(&gpu, slot, &words(880, 172, key));
+                stage.picture(slot, words(880, 172, key)).expect("room");
             }
         }
         let setting = setting.expect("time went by");
