@@ -22,6 +22,9 @@ QQC2.AbstractButton {
     contentItem: ColumnLayout {
         spacing: KanteStyle.unit(4)
         Cover {
+            objectName: "tileCover"
+            // Never the album before under this one's name.
+            change: Cover.Change.AtOnce
             Layout.fillWidth: true
             Layout.preferredHeight: width
             app: tile.app

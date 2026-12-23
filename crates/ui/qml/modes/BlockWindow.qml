@@ -102,7 +102,7 @@ FocusScope {
             // With the music: the lamp flickers a little, never dark. Without a picture the
             // lamp alone says that the window is lit.
             opacity: home.lively ? 0.05 + 0.3 * Math.min(1, home.host.app.level)
-                : home.lit * (art.shown ? 0.1 : 0.6)
+                : home.lit * (0.6 - 0.5 * art.arrived)
         }
         // Somebody crosses the room.
         Item {
