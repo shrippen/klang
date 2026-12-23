@@ -389,6 +389,9 @@ ModePage {
                     target: logs
                     keys: false
                 }
+                SideWheel {
+                    view: logs
+                }
             }
 
             KanteLegend {

@@ -89,11 +89,11 @@ Item {
             target: flick
             keys: false
         }
-        WheelHandler {
-            onWheel: function (event) {
-                map.look()
-                map.reveal(flick.contentX - event.angleDelta.x - event.angleDelta.y)
-            }
+        // The stops are chosen, not focused (`onSelectedChanged`).
+        SideWheel {
+            view: flick
+            follows: false
+            onTurned: map.look()
         }
 
         Item {

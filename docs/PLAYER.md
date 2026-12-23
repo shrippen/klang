@@ -259,7 +259,10 @@ them: "Quit klang".
 Every view scrolls as KDE's programs do (`Wheel.qml`; test `tst_wheel.qml`): a wheel notch is
 the system's lines, a mouse drag does not scroll, touch does, Ctrl or Shift and the wheel scroll
 a page. Over a slider or drop-down on a scrolling page the wheel scrolls the page; on the
-player's volume it sets the volume.
+player's volume it sets the volume. Rows that go sideways (kept filters, woodpile, platform,
+Line's map) are turned sideways by the wheel (`SideWheel.qml`). Exceptions: the modes Satz,
+Die Eine, Bohrkern and Garten use Kante's scroll area (its own glide, no finger scrolling, no
+paging with Ctrl or Shift), and the command palette's list is Kante's own.
 
 ## One window
 

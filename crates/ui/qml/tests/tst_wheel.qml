@@ -424,15 +424,145 @@ Item {
             compare(f.boundsBehavior, Flickable.StopAtBounds)
         }
 
+        // A mouse wheel turns one way only: over a row it goes sideways, to the ends and no further.
+        function turnsSideways(f) {
+            f.contentX = f.originX
+            wait(50)
+            turn(f, -120)
+            tryVerify(function () { return f.contentX > f.originX + 1 }, 2000, "the wheel did not turn the row")
+            turn(f, 120 * 1000)
+            tryVerify(function () { return Math.abs(f.contentX - f.originX) <= 1 }, 2000, "past the start: " + f.contentX)
+            turn(f, -120 * 1000)
+            var end = f.originX + f.contentWidth - f.width
+            tryVerify(function () { return Math.abs(f.contentX - end) <= 1 }, 2000, "past the end: " + f.contentX)
+            f.contentX = f.originX
+            wait(root.settleMs)
+        }
+
+        // The first thing in the row the keys reach that lies wholly or partly past its right edge.
+        function beyond(f) {
+            var found = null
+            function search(item) {
+                for (var i = 0; i < item.children.length && !found; i++) {
+                    var kid = item.children[i]
+                    if (!kid.activeFocusOnTab) {
+                        search(kid)
+                    } else if (kid.visible && kid.mapToItem(f, 0, 0).x + kid.width > f.width + 1) {
+                        found = kid
+                    }
+                }
+            }
+            search(f.contentItem)
+            verify(found, "nothing past the edge")
+            return found
+        }
+        function inSight(f, item) {
+            var x = item.mapToItem(f, 0, 0).x
+            return x >= -1 && x + item.width <= f.width + 1
+        }
+        function revealsByKey(f) {
+            f.contentX = f.originX
+            wait(50)
+            var item = beyond(f)
+            // Only a control knows how it got the focus; the other rows take none by mouse.
+            if (item.focusReason !== undefined) {
+                item.forceActiveFocus(Qt.MouseFocusReason)
+                wait(50)
+                compare(f.contentX, f.originX, "focus by mouse moved the row")
+                item.focus = false
+                root.forceActiveFocus()
+            }
+            var next = nextPast(f, item)
+            next.forceActiveFocus(Qt.TabFocusReason)
+            tryVerify(function () { return inSight(f, next) }, 2000, "focus by key out of sight: " + f.contentX)
+            var at = f.contentX
+            f.contentX = f.originX
+            away(f)
+            compare(next.activeFocus, true)
+            compare(f.contentX, f.originX, "coming back to the window moved the row from " + at)
+        }
+        // Another thing past the edge than `item`.
+        function nextPast(f, item) {
+            var next = item.nextItemInFocusChain(true)
+            while (next && next !== item && inSight(f, next)) {
+                next = next.nextItemInFocusChain(true)
+            }
+            verify(next && next !== item, "no second item past the edge")
+            return next
+        }
+
+        Component {
+            id: otherWindow
+            Window { width: 50; height: 50; visible: true }
+        }
+        // Another window takes the focus and gives it back.
+        function away(item, meanwhile) {
+            var home = item.Window.window
+            var other = createTemporaryObject(otherWindow, root)
+            other.requestActivate()
+            tryVerify(function () { return home.activeFocusItem === null }, 2000, "the window stayed active")
+            if (meanwhile) {
+                meanwhile()
+            }
+            other.close()
+            home.requestActivate()
+            tryVerify(function () { return home.activeFocusItem !== null }, 2000, "the window did not come back")
+            wait(50)
+        }
+
+        // Back in the window with the focus on the same row, the list stays where it was scrolled
+        // to; Tab to another row still brings that into sight, also after having been away.
+        function test_back_in_the_window() {
+            var modes = songs(60).map(function (s) { return { id: s.id, de: s.title, en: s.title } })
+            var view = make("ModesTab", { modes: modes, width: 300, height: 400 })
+            var f = scroller(view)
+            var rows = []
+            function search(item) {
+                for (var i = 0; i < item.children.length; i++) {
+                    var kid = item.children[i]
+                    if (kid.activeFocusOnTab && kid.visible) {
+                        rows.push(kid)
+                    }
+                    search(kid)
+                }
+            }
+            search(f.contentItem)
+            verify(rows.length > 1, rows.length)
+            rows.sort(function (a, b) { return a.y - b.y })
+            var one = rows[0]
+            var two = rows[1]
+            // Both rows just above the view, near enough that the list keeps them.
+            var past = two.y + two.height + root.notch
+            f.contentY = first(f)
+            one.forceActiveFocus(Qt.TabFocusReason)
+            wait(50)
+            f.contentY = past
+            wait(root.settleMs)
+            away(f)
+            compare(one.activeFocus, true)
+            compare(Math.round(f.contentY), Math.round(past), "coming back moved the list")
+
+            two.forceActiveFocus(Qt.TabFocusReason)
+            tryVerify(function () { return f.contentY <= two.y }, 2000, "Tab did not reveal")
+            f.contentY = past
+            wait(root.settleMs)
+            away(f, function () { one.forceActiveFocus(Qt.TabFocusReason) })
+            tryVerify(function () { return f.contentY <= one.y }, 2000, "another row was not revealed")
+        }
+
         function test_kept_filters() {
             var kept = songs(30).map(function (s) { return { name: s.title, picks: [], order: [] } })
             var view = make("KeptFilters", { filters: kept, order: [{ key: "name", desc: false }], width: 300 })
             var f = scroller(view, broad)
             sideways(f)
+            turnsSideways(f)
+            revealsByKey(f)
         }
 
         function test_linie_map() {
-            sideways(scroller(linie(900, 600), broad))
+            var f = scroller(linie(900, 600), broad)
+            sideways(f)
+            turnsSideways(f)
         }
 
         function test_platform() {
@@ -443,7 +573,10 @@ Item {
             var page = mode("Linie", fake, 800, 600)
             var platform = null
             tryVerify(function () { platform = findChild(page, "platform"); return platform !== null && platform.visible })
-            sideways(scroller(platform, broad))
+            var f = scroller(platform, broad)
+            sideways(f)
+            turnsSideways(f)
+            revealsByKey(f)
         }
 
         function test_woodpile() {
@@ -453,7 +586,10 @@ Item {
             shelf.forEach(function (a) { a.songs = songs(2) })
             fake.shelf = JSON.stringify(shelf)
             fake.end("shelf", "ok", "")
-            sideways(scroller(page, broad))
+            var f = scroller(page, broad)
+            sideways(f)
+            turnsSideways(f)
+            revealsByKey(f)
         }
     }
 }

@@ -12,15 +12,30 @@ const VIEWS: &[&str] = &[
     "ScrollView",
     "Kirigami.ScrollablePage",
 ];
-const PIECE: &str = "Wheel {";
+const PIECE: &str = "Wheel";
 const AREA: &str = "KanteScrollArea";
 const AREA_LINES: &str = "wheelLines:";
 
-/// True for `ListView {`, also behind `component Rows: ` or `delegate: `.
+/// True for `ListView {`, also behind `component Rows: ` or `delegate: `, and on one line
+/// (`Wheel { target: list }`).
 fn declares(line: &str, kind: &str) -> bool {
-    line.strip_suffix(" {")
-        .and_then(|head| head.rsplit(' ').next())
+    line.split_once(" {")
+        .and_then(|(head, _)| head.rsplit(' ').next())
         .is_some_and(|name| name == kind)
+}
+
+#[test]
+fn only_the_piece_itself_counts() {
+    for line in [
+        "Wheel {",
+        "Wheel { target: list }",
+        "property Wheel pager: Wheel { target: view }",
+    ] {
+        assert!(declares(line, PIECE), "{line}");
+    }
+    for line in ["KanteZoomWheel {", "SideWheel { view: list }", "// Wheel"] {
+        assert!(!declares(line, PIECE), "{line}");
+    }
 }
 
 #[test]
@@ -39,7 +54,7 @@ fn every_view_scrolls_alike() {
             let views = lines()
                 .filter(|line| VIEWS.iter().any(|kind| declares(line, kind)))
                 .count();
-            let pieces = lines().filter(|line| line.contains(PIECE)).count();
+            let pieces = lines().filter(|line| declares(line, PIECE)).count();
             let areas = lines().filter(|line| declares(line, AREA)).count();
             let told = lines().filter(|line| line.starts_with(AREA_LINES)).count();
             if pieces < views || told < areas {

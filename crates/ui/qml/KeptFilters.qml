@@ -20,23 +20,14 @@ Flickable {
     contentHeight: row.height
     flickableDirection: Flickable.HorizontalFlick
     clip: true
-    // Its own WheelHandler below comes first; this one keeps the mouse from dragging.
+    // SideWheel takes the wheel; this one keeps the mouse from dragging.
     Wheel {
         target: kept
         keys: false
     }
 
-    // A mouse wheel turns one way only: here it goes sideways.
-    WheelHandler {
-        onWheel: function (event) {
-            var end = Math.max(0, kept.contentWidth - kept.width)
-            kept.contentX = Math.max(0, Math.min(end, kept.contentX - event.angleDelta.x - event.angleDelta.y))
-        }
-    }
-
-    // Where the keys go is in sight.
-    function show(chip) {
-        contentX = Math.max(chip.x + chip.width - width, Math.min(contentX, chip.x))
+    SideWheel {
+        view: kept
     }
 
     Row {
@@ -48,7 +39,6 @@ Flickable {
         Repeater {
             model: kept.filters
             delegate: KanteChip {
-                id: chip
                 required property var modelData
                 objectName: "kept:" + modelData.name
                 text: modelData.name
@@ -58,7 +48,6 @@ Flickable {
                 removable: true
                 onClicked: kept.picked(modelData)
                 onRemoveRequested: kept.removed(modelData.name)
-                onActiveFocusChanged: if (activeFocus) { kept.show(chip) }
                 // Space presses the chip, not the player's pause.
                 Keys.onShortcutOverride: function (event) { event.accepted = event.key === Qt.Key_Space }
             }

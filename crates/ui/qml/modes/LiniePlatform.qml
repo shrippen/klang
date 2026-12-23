@@ -44,6 +44,9 @@ Item {
             target: list
             keys: false
         }
+        SideWheel {
+            view: list
+        }
 
         delegate: Rectangle {
             id: card
