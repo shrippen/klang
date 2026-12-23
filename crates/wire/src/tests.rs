@@ -84,6 +84,10 @@ fn plays() -> Vec<Play> {
             fade: 2.0,
         },
         Play::ToQueue { fade: 1.0 },
+        Play::Ambience {
+            mode: "feuer".into(),
+            fade: 1.5,
+        },
         Play::Sleep {
             kind: SleepKind::After,
             minutes: 15.0,

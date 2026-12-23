@@ -38,6 +38,8 @@ pub struct Settings {
     pub transcode: Transcode,
     /// A desktop notification when a new song begins and the window is not the active one.
     pub notify: bool,
+    /// A mode begins with a sound of its own; the music waits meanwhile.
+    pub ambience: bool,
     /// The secrets as the key store has them, so a save leaves an unchanged one alone.
     #[serde(skip)]
     kept: Kept,
@@ -56,6 +58,7 @@ impl Default for Settings {
             cache: Cache::default(),
             transcode: Transcode::default(),
             notify: true,
+            ambience: true,
             kept: Kept::default(),
         }
     }

@@ -636,6 +636,11 @@ impl Core {
         Ok(song)
     }
 
+    /// The mode's own sound, see `Player::ambience`.
+    pub(crate) fn ambience(&mut self, mode: &str, fade_s: f32) {
+        self.with_player(|player| player.ambience(mode, fade_s));
+    }
+
     /// `parts`: [{id, gain, start, once, place: {x, y, z}, strip: {bass, mid, high,
     /// highpass, lowpass}}] of catalog songs; all but `id` may be left out (a looping,
     /// flat voice at full level). Unknown ids are left out.

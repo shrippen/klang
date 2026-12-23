@@ -479,6 +479,7 @@ fn play(core: &mut Core, wanted: Play) {
         Play::FadeTo { id, fade } => core.fade_to(&id, fade),
         Play::Scene { parts, fade } => core.scene(&parts, fade as f32),
         Play::ToQueue { fade } => core.with_player(|player| player.to_queue(fade as f32)),
+        Play::Ambience { mode, fade } => core.ambience(&mode, fade as f32),
         Play::Sleep { kind, minutes } => core.sleep(kind, minutes),
     }
 }

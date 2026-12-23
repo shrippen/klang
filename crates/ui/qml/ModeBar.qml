@@ -50,6 +50,18 @@ Item {
     readonly property real room: edge === Qt.TopEdge ? strip.height : 0
 
     readonly property string self: "jetzt"
+    // Under the mode's ambience, with music waiting, "play" means that music.
+    readonly property bool ambient: !!page.status.ambience
+    readonly property bool waiting: ambient && typeof JSON.parse(page.app.queue).waits === "number"
+    readonly property real backFadeS: 1.5
+    function playOrPause() {
+        if (waiting) {
+            page.app.toQueue(backFadeS)
+            page.app.resume()
+            return
+        }
+        page.paused ? page.app.resume() : page.app.pause()
+    }
     readonly property var others: able ? window.modes.filter(function (mode) { return mode.id !== bar.self }) : []
 
     anchors.fill: parent
@@ -318,11 +330,12 @@ Item {
             }
             Part {
                 objectName: "barPlay"
-                icon.name: bar.page.paused ? "media-playback-start" : "media-playback-pause"
-                text: bar.page.paused ? bar.t("Weiter", "Play") : "Pause"
-                enabled: bar.page.song !== null
+                readonly property bool play: bar.page.paused || bar.waiting
+                icon.name: play ? "media-playback-start" : "media-playback-pause"
+                text: play ? bar.t("Weiter", "Play") : "Pause"
+                enabled: bar.page.song !== null || bar.ambient
                 onClicked: {
-                    bar.page.paused ? bar.page.app.resume() : bar.page.app.pause()
+                    bar.playOrPause()
                     bar.release()
                 }
             }

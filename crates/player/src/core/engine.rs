@@ -6,7 +6,7 @@ use klang_engine::{Begin, Ending, Event as EngineEvent, Side};
 use klang_navidrome::{Scrobble, Song};
 
 use super::next::{waiting, waits_on};
-use super::{Core, Effect, Lead, PLAYED_MAX_S, PLAYED_SHARE, Pick, Want};
+use super::{Core, Effect, Lead, PLAYED_MAX_S, PLAYED_SHARE, Pick, Want, is_ambience};
 use crate::Event;
 use crate::fetches::Unplayable;
 
@@ -223,6 +223,11 @@ impl Core {
 
     pub(super) fn listen(&mut self, id: &str, song: Song) {
         let (_, heard) = self.heard(id);
+        // An ambience is no song anyone listened to.
+        if is_ambience(&song.id) {
+            self.heard.remove(id);
+            return;
+        }
         let counts = self.counts(id, &song);
         self.heard.remove(id);
         self.begun.remove(id);

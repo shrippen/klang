@@ -466,6 +466,38 @@ fn an_album_played_in_order_is_never_faded() {
     );
 }
 
+/// A mode's ambience is heard as no song while the queue waits, and leaving brings the song
+/// back where it was.
+#[test]
+fn an_ambience_gives_the_queue_back() {
+    const SOMEWHERE_S: f64 = 30.0;
+    let mut stage = Stage::new("ambience");
+    let songs = stage.songs(2);
+    stage.plays([&songs[0], &songs[1]]);
+    assert!(stage.until(playing(&songs[0].id)), "it never began");
+    stage.player.seek(SOMEWHERE_S);
+    let there = |status: &Status| status.position_s > SOMEWHERE_S;
+    assert!(stage.until(there), "the seek went nowhere");
+
+    stage.player.ambience("feuer", 0.2);
+    let burns = |status: &Status| {
+        status.queue.waits().is_some()
+            && status.position_s > 0.0
+            && status.position_s < MOVED_S * 4.0
+    };
+    assert!(stage.until(burns), "no ambience");
+    let status = stage.player.status();
+    assert_eq!(status.ambience.as_deref(), Some("feuer"));
+    assert_eq!(status.song, None);
+    assert!(stage.dir.join("ambience/feuer.wav").is_file());
+
+    stage.player.to_queue(0.2);
+    let back = |status: &Status| playing(&songs[0].id)(status) && status.position_s > SOMEWHERE_S;
+    assert!(stage.until(back), "the song is not back");
+    assert_eq!(stage.player.status().ambience, None);
+    assert!(stage.failed().is_empty(), "{:?}", stage.failed());
+}
+
 /// Closed in the middle of a song and opened again: the queue is there, silent, and goes
 /// on where it was.
 #[test]

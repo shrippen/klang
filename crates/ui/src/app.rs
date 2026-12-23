@@ -401,6 +401,11 @@ pub mod qobject {
         #[cxx_name = "toQueue"]
         fn to_queue(self: Pin<&mut KlangApp>, fade: f64);
 
+        /// The mode's own sound over `fade` seconds, until something else is asked for; the
+        /// queue waits. `status.ambience` names it, `toQueue` ends it.
+        #[qinvokable]
+        fn ambience(self: Pin<&mut KlangApp>, mode: &QString, fade: f64);
+
         /// The sleep timer: `kind` "off", "after" (`minutes` of music, then a fade and a
         /// pause) or "song" (a pause at the end of the song playing). Shown in `status.sleep`.
         #[qinvokable]

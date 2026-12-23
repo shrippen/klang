@@ -347,6 +347,15 @@ Kirigami.ScrollablePage {
                     onToggled: page.set("dsp.compressor.enabled", checked)
                 }
             }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Klangumgebung der Modi", "Modes' ambience")
+                hint: page.t("Ein Modus beginnt mit seinem eigenen Klang; die Musik wartet so lange.", "A mode begins with a sound of its own; the music waits meanwhile.")
+                KanteSwitch {
+                    checked: page.get("ambience", true)
+                    onToggled: page.set("ambience", checked)
+                }
+            }
             LastRow {
                 KanteSettingRow {
                     width: parent.width

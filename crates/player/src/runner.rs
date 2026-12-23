@@ -20,8 +20,9 @@ use klang_dsp::Levels;
 use klang_engine::Engine;
 use klang_navidrome::Song;
 
+use crate::ambience::{self, Kept};
 use crate::chooser::{Chooser, Radio, Shuffle};
-use crate::core::{Core, Effect, Input, Tuning};
+use crate::core::{Core, Effect, Input, Tuning, mode_of};
 use crate::date::clock_now;
 use crate::history::{self, Listen};
 use crate::keep::Keeper;
@@ -180,6 +181,10 @@ impl Runner {
                 self.go();
                 self.step(Input::Scene { parts, fade_s });
             }
+            Command::Ambience(mode, fade_s) => {
+                self.go();
+                self.step(Input::Ambience { mode, fade_s });
+            }
             Command::Choose(songs, chooser) => {
                 self.set_chooser(chooser);
                 self.step(Input::Choose(songs));
@@ -312,6 +317,9 @@ impl Runner {
     /// Downloads `song` in the pool; `Again` drops its file first, so nothing picks up the
     /// old one in between.
     fn fetch(&self, song: Song, how: Fetch) {
+        if let Some(mode) = mode_of(&song).map(str::to_string) {
+            return self.render(song, mode, how);
+        }
         let (library, facts) = (self.parts.library.clone(), self.facts.0.clone());
         self.pool.run(move || {
             if how == Fetch::Again {
@@ -343,13 +351,27 @@ impl Runner {
         });
     }
 
-    fn ask(
-        &self,
-        ask: u64,
-        queued: Option<Song>,
-        current: Option<Song>,
-        history: Vec<Song>,
-    ) {
+    /// A mode's ambience comes from no server: rendered in the pool, found the next time.
+    fn render(&self, song: Song, mode: String, how: Fetch) {
+        let (cache, facts) = (self.parts.cache.clone(), self.facts.0.clone());
+        let kept = match how {
+            Fetch::Once => Kept::Use,
+            Fetch::Again => Kept::Renew,
+        };
+        self.pool.run(move || {
+            let fact = match ambience::file(&cache, &mode, kept) {
+                Ok(path) => Input::Local {
+                    song,
+                    path,
+                    growing: None,
+                },
+                Err(why) => Input::FetchFailed { song, why },
+            };
+            let _ = facts.send(fact);
+        });
+    }
+
+    fn ask(&self, ask: u64, queued: Option<Song>, current: Option<Song>, history: Vec<Song>) {
         let job = NextJob {
             ask,
             queued,
@@ -430,6 +452,7 @@ impl Runner {
         *status = Status {
             song: self.core.playing(engine.playing.as_deref()),
             scene: self.core.in_scene(),
+            ambience: self.core.ambient().map(str::to_string),
             next: self.core.next(),
             queue: self.core.queue(),
             begun: self.core.begun(),
@@ -496,5 +519,6 @@ fn tuning(settings: &Settings) -> Tuning {
     Tuning {
         loudness: settings.loudness,
         crossfade_s: settings.mix.crossfade_s,
+        ambience: settings.ambience,
     }
 }

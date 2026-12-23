@@ -27,8 +27,8 @@ TestCase {
     }
 
     // The window started on the mode `id`; returns {app, window}. `props` sets the window's.
-    function start(id, props) {
-        var app = createTemporaryObject(fakeMaker, host)
+    function start(id, props, state) {
+        var app = createTemporaryObject(fakeMaker, host, state || {})
         verify(app, fakeMaker.errorString())
         var player = { id: "jetzt", file: "../PlayerPage", de: "Jetzt", en: "Now playing" }
         var values = Object.assign({ klang: app, modes: [player].concat(listed()) }, props || {})

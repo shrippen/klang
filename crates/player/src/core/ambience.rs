@@ -1,0 +1,98 @@
+//! A mode's ambience: a scene of one looping part whose track is a generated sound. It is
+//! no song: never heard, told or shown as one. The queue waits under it as under any scene.
+//!
+//! ```text
+//!  queue plays ──ambience──▶ waits ──toQueue──▶ plays on
+//!  queue paused ─ambience──▶ engine runs ─toQueue──▶ paused again
+//!  queue silent ─ambience──▶ waits ──toQueue──▶ still silent
+//! ```
+
+use klang_dsp::{Place, Strip};
+use klang_engine::Ending;
+use klang_navidrome::Song;
+
+use super::{Core, Want};
+use crate::Part;
+
+/// Marks the made-up song that carries a mode's sound: `ambience:<mode>`.
+const PREFIX: &str = "ambience:";
+
+/// What the queue did when the first ambience came over it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Before {
+    Playing,
+    Paused,
+    /// It waited, silent: leaving does not start it.
+    Silent,
+}
+
+fn song(mode: &str) -> Song {
+    Song {
+        id: format!("{PREFIX}{mode}"),
+        title: mode.to_string(),
+        ..Song::default()
+    }
+}
+
+/// The mode whose ambience `song` carries; none for a real song.
+pub(crate) fn mode_of(song: &Song) -> Option<&str> {
+    song.id.strip_prefix(PREFIX)
+}
+
+/// Whether a source or song id is an ambience's.
+pub(super) fn is_ambience(id: &str) -> bool {
+    id.starts_with(PREFIX)
+}
+
+impl Core {
+    /// The mode's sound is wanted from now on; it comes once its file is there.
+    pub(super) fn ambience(&mut self, mode: &str, fade_s: f32) {
+        if !self.tuning.ambience {
+            return;
+        }
+        let song = song(mode);
+        // It failed before: tried again.
+        self.fetches.forgive(&song.id);
+        let part = Part {
+            song,
+            gain: 1.0,
+            start_s: 0.0,
+            ending: Ending::Loop,
+            place: Place::Flat,
+            strip: Strip::default(),
+        };
+        self.sing(vec![part], fade_s);
+    }
+
+    /// The mode whose ambience is wanted.
+    pub(crate) fn ambient(&self) -> Option<&str> {
+        match &self.want {
+            Want::Scene { parts, .. } => parts.first().and_then(|part| mode_of(&part.song)),
+            _ => None,
+        }
+    }
+
+    /// The ambience is about to sound, a pause or not; how the queue was is kept for leaving.
+    pub(super) fn dip(&mut self) {
+        if self.before.is_none() {
+            let silent = self.lead.is_none() && !self.parts_sound() && self.queue.waits().is_some();
+            self.before = Some(match (self.paused, silent) {
+                (true, _) => Before::Paused,
+                (false, true) => Before::Silent,
+                (false, false) => Before::Playing,
+            });
+        }
+        self.resume |= self.paused;
+    }
+
+    /// The mode has no sound, or it cannot be made: as if the mode were left.
+    pub(super) fn no_ambience(&mut self, song: &Song, why: &str) {
+        log::warn!("{}: {why}", song.id);
+        self.fetches.failed(&song.id);
+        if self.ambient() == mode_of(song)
+            && let Want::Scene { fade_s, .. } = self.want
+        {
+            self.give_way(fade_s);
+        }
+    }
+}
