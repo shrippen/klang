@@ -5,6 +5,8 @@
 
 mod core;
 mod host;
+mod icons;
+mod lang;
 mod ledger;
 mod listen;
 mod mpris;

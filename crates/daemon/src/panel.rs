@@ -9,20 +9,21 @@
 //! Without a session bus or a panel klang runs as ever, only without its symbol.
 
 use std::cell::Cell;
+use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use ksni::blocking::TrayMethods;
 use ksni::menu::StandardItem;
 use ksni::{MenuItem, ToolTip, Tray};
 
+use crate::icons;
+use crate::lang::Lang;
 use crate::mpris::{Now, Playing, Wish};
 
 const NAME: &str = "klang";
-/// Theme names; the panel colours them.
+/// Theme names, for when klang's own icons are not there; the panel colours them.
 const ICON_PLAYING: &str = "media-playback-playing";
 const ICON_PAUSED: &str = "media-playback-paused";
-/// The variables that name the language of texts, the first one set counts.
-const LOCALE_VARS: [&str; 3] = ["LC_ALL", "LC_MESSAGES", "LANG"];
 
 /// What the symbol shows.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -58,11 +59,11 @@ pub(crate) struct Panel {
 }
 
 impl Panel {
-    /// Puts the symbol up in the background.
-    pub(crate) fn open() -> Panel {
+    /// Puts the symbol up in the background; `icons` is the folder of klang's own.
+    pub(crate) fn open(icons: Option<PathBuf>) -> Panel {
         let (shows, told) = channel();
         let (ask, wishes) = channel();
-        let item = Item::new(Lang::of(|name| std::env::var(name).ok()), ask);
+        let item = Item::new(Lang::from_env(), ask, icons);
         let run = move || serve(item, &told);
         if let Err(why) = std::thread::Builder::new().name("panel".into()).spawn(run) {
             log::info!("no symbol in the panel: {why}");
@@ -116,45 +117,23 @@ fn serve(item: Item, told: &Receiver<Shown>) {
     handle.shutdown().wait();
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Lang {
-    German,
-    English,
-}
-
-impl Lang {
-    /// As the window has it (`lang.js`): German for a locale of "de", else English.
-    fn of(var: impl Fn(&str) -> Option<String>) -> Lang {
-        let set = |name| var(name).filter(|value| !value.is_empty());
-        match LOCALE_VARS.into_iter().find_map(set) {
-            Some(locale) if locale.starts_with("de") => Lang::German,
-            _ => Lang::English,
-        }
-    }
-
-    fn t(self, german: &'static str, english: &'static str) -> &'static str {
-        match self {
-            Lang::German => german,
-            Lang::English => english,
-        }
-    }
-}
-
 /// The item on the bus.
 struct Item {
     shown: Shown,
     lang: Lang,
     ask: Sender<Wish>,
+    icons: Option<PathBuf>,
     /// A missing panel is logged once, not at each of its restarts.
     missed: Cell<bool>,
 }
 
 impl Item {
-    fn new(lang: Lang, ask: Sender<Wish>) -> Item {
+    fn new(lang: Lang, ask: Sender<Wish>, icons: Option<PathBuf>) -> Item {
         Item {
             shown: Shown::default(),
             lang,
             ask,
+            icons,
             missed: Cell::new(false),
         }
     }
@@ -213,11 +192,21 @@ impl Tray for Item {
     }
 
     fn icon_name(&self) -> String {
+        let (playing, paused) = match self.icons {
+            Some(_) => (icons::PLAYING, icons::PAUSED),
+            None => (ICON_PLAYING, ICON_PAUSED),
+        };
         match self.shown.playing {
-            Playing::Yes => ICON_PLAYING,
-            Playing::Paused | Playing::No => ICON_PAUSED,
+            Playing::Yes => playing,
+            Playing::Paused | Playing::No => paused,
         }
         .into()
+    }
+
+    /// Empty: only the theme is asked.
+    fn icon_theme_path(&self) -> String {
+        let folder = self.icons.as_deref();
+        folder.map_or_else(String::new, |folder| folder.to_string_lossy().into_owned())
     }
 
     fn tool_tip(&self) -> ToolTip {

@@ -1,5 +1,7 @@
 //! What a window's asking, coming and going mean for the core.
 
+use std::time::Instant;
+
 use klang_player::{Haptics, Player};
 
 use super::herald::Window;
@@ -43,6 +45,7 @@ impl Core {
     /// for pictures that failed.
     pub(crate) fn window_came(&mut self) {
         self.beats = 0;
+        self.herald.window_back();
         self.set_haptics(Haptics::Follow);
         self.covers.retry_failed();
     }
@@ -60,6 +63,7 @@ impl Core {
         // scene asked for just now.
         self.with_player(|player| player.to_queue(SCENE_FADE_S));
         self.set_window(Window::Inactive);
+        self.herald.window_gone(Instant::now());
         self.book.disown();
     }
 }

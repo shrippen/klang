@@ -19,7 +19,7 @@ fn playing(title: &str, artist: &str) -> Now {
 
 fn item(lang: Lang, now: &Now) -> (Item, Receiver<Wish>) {
     let (ask, wishes) = channel();
-    let mut item = Item::new(lang, ask);
+    let mut item = Item::new(lang, ask, None);
     item.shown = Shown::of(now);
     (item, wishes)
 }
@@ -113,20 +113,30 @@ fn clicks_and_entries_ask_for_what_they_say() {
     assert_eq!(asked, wanted);
 }
 
+/// klang's own icons where they could be written, else the theme's.
 #[test]
-fn the_first_locale_set_names_the_language() {
-    let lang = |set: &[(&str, &str)]| {
-        Lang::of(|name| {
-            let found = set.iter().find(|(var, _)| *var == name);
-            found.map(|(_, value)| value.to_string())
-        })
-    };
-    assert_eq!(lang(&[]), Lang::English);
-    assert_eq!(lang(&[("LANG", "de_DE.UTF-8")]), Lang::German);
-    let over = [("LC_MESSAGES", "en_GB.UTF-8"), ("LANG", "de_DE.UTF-8")];
-    assert_eq!(lang(&over), Lang::English);
-    let empty = [("LC_ALL", ""), ("LC_MESSAGES", "de_AT.UTF-8")];
-    assert_eq!(lang(&empty), Lang::German);
+fn the_icons_are_klangs_own_once_written() {
+    let dir = std::env::temp_dir().join(format!("klang-panel-icons-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (mut item, _wishes) = item(Lang::English, &playing("Ebbe", "Theo"));
+
+    item.icons = icons::write(&dir);
+    let folder = dir.join("icons");
+    assert_eq!(item.icon_theme_path(), folder.to_string_lossy());
+    assert_eq!(item.icon_name(), "klang-playing");
+    assert!(folder.join("klang-playing.svg").is_file());
+    item.shown.playing = Playing::Paused;
+    assert_eq!(item.icon_name(), "klang-paused");
+    assert!(folder.join("klang-paused.svg").is_file());
+
+    // A file where the folder would be: nothing can be written.
+    let taken = dir.join("taken");
+    std::fs::write(&taken, "").unwrap();
+    item.icons = icons::write(&taken);
+    let _ = std::fs::remove_dir_all(dir);
+    assert_eq!(item.icon_theme_path(), "");
+    assert_eq!(item.icon_name(), ICON_PAUSED);
 }
 
 #[test]

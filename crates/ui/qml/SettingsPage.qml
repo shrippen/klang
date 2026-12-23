@@ -381,7 +381,7 @@ Kirigami.ScrollablePage {
             KanteSettingRow {
                 Layout.fillWidth: true
                 title: page.t("Meldung bei neuem Song", "Notify on a new song")
-                hint: page.t("Eine Desktop-Meldung mit Titel, Künstler und Album, solange das Fenster nicht vorn ist", "A desktop notice with title, artist and album while the window is not in front")
+                hint: page.t("Eine Desktop-Meldung mit Titel, Künstler und Album, solange das Fenster nicht vorn ist; dazu einmal der Hinweis, dass klang ohne Fenster weiterspielt", "A desktop notice with title, artist and album while the window is not in front; also, once, that klang plays on without its window")
                 KanteSwitch {
                     checked: page.get("notify", true)
                     onToggled: page.set("notify", checked)
