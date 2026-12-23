@@ -18,9 +18,11 @@ Item {
     property real length: 0
     /** The song plays: a place can be gone to. */
     property bool playable: false
+    /** Loads the song's waveform; false where another one beside it does. */
+    property bool asks: true
 
     readonly property var shape: app ? JSON.parse(app.wave) : ({ id: "", points: [] })
-    readonly property var points: load.phase === "ok" && shape.id === songId ? shape.points : []
+    readonly property var points: songId !== "" && shape.id === songId ? shape.points : []
     readonly property bool ready: points.length > 0
     /** Where a hand holds the bars, 0 to 1; -1 when none does. */
     property real scrub: -1
@@ -33,7 +35,12 @@ Item {
 
     // Not before the app is set as well.
     property bool complete: false
-    function ask() { load.request = songId !== "" && app ? app.loadWave(songId) : 0 }
+    // Not for a wave that is there already: a second load would replace the first.
+    function ask() {
+        if (asks && songId !== "" && app && shape.id !== songId) {
+            app.loadWave(songId)
+        }
+    }
     onSongIdChanged: {
         if (complete) {
             ask()
@@ -50,12 +57,6 @@ Item {
         readonly property real gap: 1
         // Never thinner than a line: silence still shows.
         readonly property real least: 2
-    }
-
-    LoadState {
-        id: load
-        app: wave.app
-        display: false
     }
 
     // One row of bars; drawn twice, muted and, clipped to the played part, in the accent.
