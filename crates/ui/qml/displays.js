@@ -66,10 +66,6 @@ function vuDeflection(amplitude) {
 var PEAK_FALL = 0.5
 var PEAK_PULL = 2
 
-function peak(held, value, seconds) {
-    return Math.max(value, held - PEAK_FALL * seconds)
-}
-
 // The player's spectrum (klang-dsp): 32 bins on a log scale, their values dB above a floor.
 var BINS = 32
 var MIN_HZ = 30

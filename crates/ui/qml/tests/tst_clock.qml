@@ -124,8 +124,33 @@ Item {
             answer(o, "a")
             tryCompare(o.view, "running", true)
             o.host.position = 10
-            compare(o.view.ahead, 0)
             compare(o.view.at, 10)
+        }
+
+        // Reduced motion: the mark goes to its bar, it does not glide.
+        function test_calm_the_mark_goes_straight_to_its_bar() {
+            KanteStyle.motion = false
+            var o = lone({ live: true, position: 12 })
+            answer(o, "a")
+            tryCompare(o.view, "running", true)
+            o.view.advance(0.016)
+            compare(o.view.bar, 6)
+            o.host.position = 14
+            o.view.advance(0.016)
+            compare(o.view.bar, 7)
+            fuzzyCompare(o.view.mark, o.view.places.from[7] + o.view.places.width / 2, 0.0001)
+        }
+
+        // A still has run in already: pointed at, its ring stays.
+        function test_a_still_clock_keeps_its_ring_when_it_starts() {
+            var o = lone({ preview: true })
+            compare(o.view.grown, 1)
+            answer_without_ask(o)
+            compare(o.view.gridded, true)
+            compare(o.view.grown, 1)
+            o.host.live = true
+            compare(o.view.running, true)
+            compare(o.view.grown, 1)
         }
 
         // A download may take a while: bars may still come.

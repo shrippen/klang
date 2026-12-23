@@ -221,6 +221,51 @@ Item {
             tryVerify(function () { return o.view.bars[0] === 0 && o.view.peaks[0] === 0 }, 2000)
         }
 
+        // A spectrum heard loud and then silent: its peak is in mid fall.
+        function falling() {
+            var o = lone("spectrum", { live: true })
+            o.app.spectrum = spectrum(0.8)
+            for (var i = 0; i < 60; i++) {
+                o.view.advance(0.016)
+            }
+            o.app.spectrum = spectrum(0)
+            return o
+        }
+
+        // A peak leaves from where it was pushed and gains speed up to its fall, never below the bar.
+        function test_a_peak_falls() {
+            var o = falling()
+            var values = [o.view.peaks[0]]
+            for (var i = 0; i < 120; i++) {
+                o.view.advance(0.016)
+                values.push(o.view.peaks[0])
+                verify(o.view.peaks[0] >= o.view.bars[0], o.view.peaks[0] + " under " + o.view.bars[0])
+                verify(values[i + 1] <= values[i], "rose at " + i)
+            }
+            var got = steps(values)
+            verify(got.most <= 0.5 * 0.016 + 0.0001, "step " + got.most)
+            compare(values[values.length - 1], 0)
+        }
+
+        function test_at_pause_the_peaks_come_down_softly() {
+            var o = falling()
+            for (var i = 0; i < 30; i++) {
+                o.view.advance(0.016)
+            }
+            var values = [o.view.peaks[0]]
+            verify(values[0] > 0.5, "not in mid fall: " + values[0])
+            o.host.live = false
+            while (o.view.running && values.length < 100) {
+                o.view.animate(0.016)
+                values.push(o.view.peaks[0])
+                verify(values[values.length - 1] <= values[values.length - 2], "rose")
+            }
+            var got = steps(values)
+            compare(values[values.length - 1], 0)
+            verify(got.most <= 3 * 0.016, "step " + got.most)
+            verify(values[values.length - 2] < 0.01, "dropped from " + values[values.length - 2])
+        }
+
         function cells(page, choice) {
             var out = {}
             var names = ["night", "mountains", "prism", "clock", "wave", "spectrum", "spectrogram", "loudness", "vu"]

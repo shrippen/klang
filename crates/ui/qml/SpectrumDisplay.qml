@@ -22,6 +22,8 @@ LiveDisplay {
         // Rates of the springs (1/s): up at once, down softer.
         readonly property real up: 28
         readonly property real down: 14
+        // A peak's way down at pause: there within the time it takes to come to rest.
+        readonly property real rest: 10
     }
 
     function silence() {
@@ -35,6 +37,19 @@ LiveDisplay {
         return silence().map(function () { return [0, 0] })
     }
 
+    // Peak `i` after `seconds`: held where the bar pushes it, else gaining speed downwards.
+    function fall(i, value, seconds) {
+        falls[i] = value >= peaks[i] ? 0 : Math.min(Displays.PEAK_FALL, falls[i] + Displays.PEAK_PULL * seconds)
+        return peaks[i] - falls[i] * seconds
+    }
+    // At pause: from where it is and as fast as it falls, softly to the foot.
+    function land(i, seconds) {
+        var peak = [peaks[i], -falls[i]]
+        Sound.spring(peak, 0, seconds, sizes.rest)
+        falls[i] = -peak[1]
+        return peak[0]
+    }
+
     onStep: function (seconds, sound) {
         var heard = sound === LiveDisplay.Step.Playing ? bins() : []
         var next = []
@@ -44,8 +59,7 @@ LiveDisplay {
             var rate = target > springs[i][0] ? sizes.up : sizes.down
             var value = Sound.clamp(Sound.spring(springs[i], target, seconds, rate))
             next.push(value)
-            falls[i] = value >= peaks[i] ? 0 : Math.min(Displays.PEAK_FALL, falls[i] + Displays.PEAK_PULL * seconds)
-            held.push(Math.max(value, peaks[i] - falls[i] * seconds))
+            held.push(Math.max(value, sound === LiveDisplay.Step.Playing ? fall(i, value, seconds) : land(i, seconds)))
         }
         bars = next
         peaks = held

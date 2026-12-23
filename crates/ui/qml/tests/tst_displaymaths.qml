@@ -40,12 +40,6 @@ TestCase {
         compare(Displays.vuDeflection(0), 0)
     }
 
-    function test_peaks_fall() {
-        compare(Displays.peak(0.2, 0.8, 0.1), 0.8)
-        fuzzyCompare(Displays.peak(0.8, 0.2, 0.5), 0.8 - 0.5 * Displays.PEAK_FALL, 0.001)
-        compare(Displays.peak(0.8, 0.7, 10), 0.7)
-    }
-
     function test_bins_and_their_frequencies() {
         compare(Displays.hzShare(30), 0)
         compare(Displays.hzShare(16000), 1)

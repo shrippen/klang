@@ -27,8 +27,6 @@ VisualDisplay {
 
     /** The time drawn: it runs on between the player's reports. */
     property real at: 0
-    // How far it was ahead at the last report.
-    property real ahead: 0
     // Seconds drawn for each second that passes, and seconds since the last report.
     property real rate: 1
     property real since: 0
@@ -37,7 +35,7 @@ VisualDisplay {
     readonly property int beatOfBar: gridded ? beatAt(at, bar) : 0
     /** How far the bass pushes the middle. */
     readonly property real pulse: calm ? 0 : low
-    /** How much of the ring has run in, 0..1. */
+    /** How much of the ring has run in, 0..1; a still has run in. */
     property real grown: 0
     // [radians, speed] of the mark of the bar now; it glides from bar to bar.
     property var glide: [-Math.PI / 2, 0]
@@ -137,13 +135,16 @@ VisualDisplay {
     onAsksChanged: ask()
     onSeenChanged: ask()
     onSongIdChanged: {
-        grown = 0
+        grown = posed ? 1 : 0
         request = 0
         ask()
     }
     Component.onCompleted: {
         complete = true
         at = position
+        if (posed) {
+            grown = 1
+        }
         ask()
     }
 
@@ -153,10 +154,9 @@ VisualDisplay {
             at = position
             rate = 1
         }
-        ahead = Math.max(0, at - position)
     }
     onGriddedChanged: {
-        grown = 0
+        grown = posed ? 1 : 0
         settleMark()
     }
     onBarChanged: {
@@ -192,7 +192,9 @@ VisualDisplay {
             run(seconds, sound)
         }
         grown = Math.min(1, grown + seconds / sizes.runIn)
-        if (places) {
+        if (calm) {
+            settleMark()
+        } else if (places) {
             mark = Sound.spring(glide, places.from[bar] + places.width / 2, seconds, 18)
         }
     }
