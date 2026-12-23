@@ -26,6 +26,8 @@ VisualDisplay {
 
     /** The time drawn: it runs on between the player's reports. */
     property real at: position
+    // How far it was ahead at the last report, less what it gave back since.
+    property real ahead: 0
     readonly property int bar: gridded ? barAt(at) : 0
     /** The beat of the bar, 1 to 4; 0 before the first bar. */
     readonly property int beatOfBar: gridded ? beatAt(at, bar) : 0
@@ -47,7 +49,8 @@ VisualDisplay {
         readonly property int seconds: 60
         // Seconds the drawn time may run from the player's.
         readonly property real slack: 0.3
-        // The share of a smaller gap that each report of the player takes back.
+        // Behind the player: the share of the gap each report takes back. Ahead of it: how much
+        // slower the drawn time runs, for a bar once begun must not go back.
         readonly property real pull: 0.25
         readonly property real runIn: 0.9
         // Below this width only the number is told.
@@ -133,9 +136,10 @@ VisualDisplay {
     onPositionChanged: {
         if (!running || calm || Math.abs(at - position) > sizes.slack) {
             at = position
-        } else {
+        } else if (at < position) {
             at += (position - at) * sizes.pull
         }
+        ahead = Math.max(0, at - position)
     }
     // Standing still no step repaints: a seek and a grid that came show all the same.
     onAtChanged: {
@@ -150,7 +154,9 @@ VisualDisplay {
     }
 
     function advance(seconds) {
-        at = calm ? position : Math.min(position + sizes.slack, at + seconds)
+        var back = Math.min(ahead, seconds * sizes.pull)
+        ahead -= back
+        at = calm ? position : Math.min(position + sizes.slack, at + seconds - back)
         grown = Math.min(1, grown + seconds / sizes.runIn)
     }
 

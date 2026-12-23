@@ -102,6 +102,32 @@ Item {
             verify(Math.abs(o.view.at - o.host.position) < 0.05, o.view.at + " for " + o.host.position)
         }
 
+        // A little ahead of the player it waits for it: the bar just begun does not go back.
+        function test_ahead_of_the_player_no_bar_goes_back() {
+            var o = lone({ live: true })
+            answer(o, "a")
+            tryCompare(o.view, "running", true)
+            o.host.position = 99.9
+            o.view.at = 100.05
+            for (var i = 1; i <= 40; i++) {
+                var before = o.view.at
+                o.host.position = 99.9 + i * 0.1
+                verify(o.view.at >= before, o.view.at + " after " + before)
+                o.view.advance(0.1)
+            }
+            verify(Math.abs(o.view.at - o.host.position) < 0.15, o.view.at + " for " + o.host.position)
+        }
+
+        // A seek back is no lead to wait for.
+        function test_after_a_seek_back_it_runs_at_full_pace() {
+            var o = lone({ live: true })
+            answer(o, "a")
+            tryCompare(o.view, "running", true)
+            o.host.position = 10
+            compare(o.view.ahead, 0)
+            compare(o.view.at, 10)
+        }
+
         // A download may take a while: bars may still come.
         function test_it_says_that_it_counts_while_the_grid_loads() {
             var o = lone()
