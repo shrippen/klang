@@ -204,11 +204,10 @@ fn apart(a: &[u8], b: &[u8]) -> u8 {
         .unwrap_or(0)
 }
 
-/// Every value of `picture` lies between those of `a` and `b`. Where the picture is drawn
-/// smaller than the window, the old one is scaled up as a whole: its edges are a bit off.
+/// Every value of `picture` lies between those of `a` and `b`.
 #[track_caller]
-fn between(picture: &[u8], a: &[u8], b: &[u8], quality: Quality) {
-    let slack = if quality.scale < 1.0 { NEAR } else { 3 };
+fn between(picture: &[u8], a: &[u8], b: &[u8]) {
+    let slack = 3;
     let off = picture
         .iter()
         .zip(a.iter().zip(b))
@@ -252,7 +251,7 @@ fn a_fade_goes_from_one_to_the_other_at_every_quality() {
         (one.frame, two.frame) = (1, 1);
         for picture in &seen {
             let (a, b) = (one.one(&mut red, None), two.one(&mut blue, None));
-            between(picture, &a, &b, quality);
+            between(picture, &a, &b);
         }
         let start = run.fresh(Room::red());
         let near = apart(&seen[0], &start);

@@ -8,6 +8,7 @@ use super::world::{Here, Kind, Mood, PERIOD, World};
 use crate::light::{Fog, Lamp, kelvin, smoothstep};
 use crate::mesh::{self, Mesh, fbm, hash, noise};
 use crate::props::{Layer, Props};
+use crate::sound::Sound;
 
 pub struct Mine;
 
@@ -40,14 +41,14 @@ impl World for Mine {
             way: vec3(0.2, 1.0, -0.3),
             beams: 0.0,
             // A drop: the cavern is wide and bright, its air clears.
-            sky: vec3(0.003, 0.0055, 0.012) + vec3(0.03, 0.045, 0.07) * here.glory,
-            ground: vec3(0.004, 0.003, 0.004) + vec3(0.035, 0.025, 0.02) * here.glory,
+            sky: vec3(0.003, 0.0055, 0.012) + vec3(0.022, 0.033, 0.052) * here.glory,
+            ground: vec3(0.004, 0.003, 0.004) + vec3(0.026, 0.019, 0.015) * here.glory,
             fog: Fog {
                 colour: vec3(0.0025, 0.003, 0.005),
                 density: 0.012 * (1.0 - 0.5 * here.glory),
                 height: 60.0,
             },
-            glow: vec3(0.16, 0.065, 0.012) * (0.7 + 0.4 * here.sound.low),
+            glow: vec3(0.16, 0.065, 0.012) * (0.8 + 0.2 * here.sound.low),
             spill: 0.02,
         }
     }
@@ -55,14 +56,25 @@ impl World for Mine {
     fn lamps(&self, here: &Here, weight: &dyn Fn(f32) -> f32, lamps: &mut Vec<Lamp>) {
         let flame = kelvin(2200.0);
         let sound = here.sound;
-        // Low in a calm part, far up at a drop.
-        let course = (1.0 - 0.35 * sound.calm) * (1.0 + 1.3 * here.glory);
+        // Low in a calm part, far up at a drop. What the beat adds comes on top and is not
+        // multiplied by the drop: a cavern lit up wide must not flash with every hit.
+        let steady = 1.0 - 0.35 * sound.calm;
+        let course = steady * (1.0 + 0.25 * here.glory);
         // Bass in every lamp; a hit of it in the lanterns alone.
         let bass = sound.low;
-        let struck = bass + 1.1 * sound.onset[0];
+        // A hit of it flares every second lantern while the others duck, the other way round
+        // on the next beat: the tunnel's light moves, in sum it hardly does.
         // Islands of light, dark rock between them.
         for x in here.every(FRAMES / 2.0, FRAMES, 3) {
-            let much = fading(x, FRAMES, 3) * weight(x) * (50.0 + 9.0 * struck) * course;
+            let along = (here.at + f64::from(x)).rem_euclid(f64::from(PERIOD)) as f32;
+            let hit = sound.onset[0]
+                * if answers((along / FRAMES).floor(), sound) {
+                    1.8
+                } else {
+                    -1.6
+                };
+            let struck = 0.2 * bass + hit;
+            let much = fading(x, FRAMES, 3) * weight(x) * (50.0 * course + 5.0 * struck * steady);
             // A little before and behind in turn: the light grazes the rock and its timber.
             lamps.push(
                 Lamp::bulb(
@@ -76,35 +88,18 @@ impl World for Mine {
         // Lamps out of sight under the roof: light falls steeply down the walls and draws
         // every edge of the rock.
         for x in here.every(0.0, FRAMES, 3) {
-            let much = fading(x, FRAMES, 3) * weight(x) * (22.0 + 4.0 * bass) * course;
+            let much = fading(x, FRAMES, 3) * weight(x) * (22.0 * course + 2.0 * bass * steady);
             lamps.push(Lamp::bulb(vec3(x, 5.6, -13.5), 14.0, kelvin(3200.0) * much));
         }
         // Low lamps close under the rock: their light creeps up it and draws the relief.
         for x in here.every(2.0, FRAMES * 0.75, 5) {
             let along = (here.at + f64::from(x)).rem_euclid(f64::from(PERIOD)) as f32;
-            let much = fading(x, FRAMES * 0.75, 5) * weight(x) * (30.0 + 6.0 * bass) * course;
+            let lit = 30.0 * course + 2.0 * bass * steady;
+            let much = fading(x, FRAMES * 0.75, 5) * weight(x) * lit;
             let place = wall(along, -0.3) + vec3(x - along, -0.2, 1.3);
             lamps.push(Lamp::bulb(place, 14.0, kelvin(2900.0) * much));
         }
-        // The crystals light the rock behind them in their own colours.
-        let near =
-            (here.at.rem_euclid(f64::from(PERIOD)) as f32 / PERIOD * CLUSTERS as f32) as usize;
-        for n in (near + CLUSTERS - 5..near + CLUSTERS + 6).map(|n| n % CLUSTERS) {
-            let cluster = Cluster::new(n);
-            let x = (f64::from(cluster.x) - here.at).rem_euclid(f64::from(PERIOD)) as f32;
-            let x = if x > PERIOD / 2.0 { x - PERIOD } else { x };
-            // Fades before its cluster leaves the ones looked at.
-            let near = 1.0 - smoothstep(20.0, 28.0, x.abs());
-            // A build lights them one after another, from the left.
-            let turn = smoothstep(-20.0, 16.0, x);
-            let built = smoothstep(turn, turn + 0.15, sound.build * 1.15);
-            let mids = 9.0 * sound.mid + 3.0 * sound.onset[1];
-            let much = near * weight(x) * (26.0 + mids) * course * (1.0 + 1.2 * built);
-            let place = vec3(x, cluster.floor + 1.6, cluster.z - 0.8);
-            // Bright sound, colder light.
-            let colour = cluster.tint.lerp(vec3(0.3, 0.45, 0.6), 0.5 * sound.bright);
-            lamps.push(Lamp::bulb(place, 11.0, colour * much));
-        }
+        crystal_lamps(here, weight, course, lamps);
         // Light through a shaft in the roof of each cavern, thrown down with the mids.
         for x in here.every(CAVERN, PERIOD / 3.0, 2) {
             // A shaft out of sight would only take a place from a lamp that is seen.
@@ -112,11 +107,46 @@ impl World for Mine {
             if near <= 0.0 {
                 continue;
             }
-            let much = near * weight(x) * (220.0 + 50.0 * sound.mid) * course;
+            let much = near * weight(x) * (220.0 * course + 30.0 * sound.mid * steady);
             let place = vec3(x, 17.0, -19.0);
             let cold = vec3(0.45, 0.8, 1.0);
             lamps.push(Lamp::spot(place, 44.0, cold * much, vec3(0.08, -1.0, 0.12), 0.3).halo(0.6));
         }
+    }
+}
+
+/// Which of the lamps in a row take their turn on this beat: every second one.
+fn answers(place: f32, sound: &Sound) -> bool {
+    (place + sound.count.round()).rem_euclid(2.0) < 1.0
+}
+
+/// The crystals light the rock behind them in their own colours. `course`: how far up the
+/// song's course has the cavern.
+fn crystal_lamps(here: &Here, weight: &dyn Fn(f32) -> f32, course: f32, lamps: &mut Vec<Lamp>) {
+    let sound = here.sound;
+    let steady = 1.0 - 0.35 * sound.calm;
+    let near = (here.at.rem_euclid(f64::from(PERIOD)) as f32 / PERIOD * CLUSTERS as f32) as usize;
+    for n in (near + CLUSTERS - 5..near + CLUSTERS + 6).map(|n| n % CLUSTERS) {
+        let cluster = Cluster::new(n);
+        let x = (f64::from(cluster.x) - here.at).rem_euclid(f64::from(PERIOD)) as f32;
+        let x = if x > PERIOD / 2.0 { x - PERIOD } else { x };
+        // Fades before its cluster leaves the ones looked at.
+        let near = 1.0 - smoothstep(20.0, 28.0, x.abs());
+        // A build lights them one after another, from the left.
+        let turn = smoothstep(-20.0, 16.0, x);
+        let built = smoothstep(turn, turn + 0.15, sound.build * 1.15);
+        let hit = if answers(n as f32, sound) {
+            4.0 * sound.onset[1]
+        } else {
+            0.0
+        };
+        let mids = 5.0 * sound.mid + hit;
+        let lit = 26.0 * course * (1.0 + 0.3 * built) + mids * steady;
+        let much = near * weight(x) * lit;
+        let place = vec3(x, cluster.floor + 1.6, cluster.z - 0.8);
+        // Bright sound, colder light.
+        let colour = cluster.tint.lerp(vec3(0.3, 0.45, 0.6), 0.5 * sound.bright);
+        lamps.push(Lamp::bulb(place, 11.0, colour * much));
     }
 }
 

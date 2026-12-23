@@ -46,16 +46,22 @@ impl World for City {
                 density: 0.007,
                 height: 34.0,
             },
-            glow: vec3(0.07, 0.07, 0.2) * (0.8 + 0.3 * low),
+            glow: vec3(0.07, 0.07, 0.2) * (0.85 + 0.2 * low),
             spill: 0.3,
         }
     }
 
     fn lamps(&self, here: &Here, weight: &dyn Fn(f32) -> f32, lamps: &mut Vec<Lamp>) {
         let sodium = kelvin(2100.0);
+        let beat = here.sound.count.round();
         for x in here.every(LAMPS / 2.0, LAMPS, 5) {
-            // A hit of the bass jumps in the lanterns.
-            let bass = 8.0 * here.sound.low + 12.0 * here.sound.onset[0];
+            // A hit of the bass jumps in every second lantern while the others duck, and
+            // the other way round on the next beat: the street moves, its light in sum
+            // hardly does.
+            let along = (here.at + f64::from(x)).rem_euclid(f64::from(PERIOD)) as f32;
+            let answers = ((along / LAMPS).floor() + beat).rem_euclid(2.0) < 1.0;
+            let hit = here.sound.onset[0] * if answers { 1.0 } else { -0.6 };
+            let bass = 4.0 * here.sound.low + 24.0 * hit;
             let much = weight(x) * (34.0 + bass);
             let place = vec3(x, STREET + 6.0, LAMP_Z + 1.2);
             let cone = Lamp::spot(place, 13.0, sodium * much, Vec3::NEG_Y, 1.0);
@@ -65,7 +71,7 @@ impl World for City {
                     ..cone
                 }
                 // Their cones in the hazy air swell with the hit.
-                .halo(0.12 + 0.11 * here.sound.onset[0]),
+                .halo(0.12 + 0.11 * hit),
             );
         }
         headlights(here, weight, lamps);
@@ -272,6 +278,12 @@ fn car_meshes() -> [Mesh; 3] {
             && corner.normal.y < 0.95
             && corner.at.y > 0.79;
         corner.paint = if glassy { Vec3::splat(0.15) } else { Vec3::ONE };
+        // The flat sides bulge for the light alone: the street's mirror sweeps over the
+        // lacquer, from the wet road up into the sky.
+        if corner.normal.z.abs() > 0.9 {
+            let bulge = vec3(corner.at.x * 0.16, (corner.at.y - 0.75) * 0.9, 0.0);
+            corner.normal = (corner.normal + bulge).normalize_or(Vec3::Z);
+        }
     }
     let wheel = mesh::tube(0.5, 18);
     for (x, z) in [(-1.3, 0.8), (1.3, 0.8), (-1.3, -0.8), (1.3, -0.8)] {
@@ -324,10 +336,10 @@ fn cars(props: &mut Props) {
             let home = glam::vec4(Place::Road as i32 as f32, KIND as i32 as f32, speed, 1.5);
             things[0].push(
                 Thing::new(by, paints[i % paints.len()])
-                    .rough(0.2)
-                    .metal(0.3)
+                    .rough(0.14)
+                    .metal(0.55)
                     // A little of their own light: the paint reads in the dark street.
-                    .glow(0.07)
+                    .glow(0.035)
                     .home(home),
             );
             things[1].push(Thing::new(by, vec3(1.0, 0.9, 0.7)).glow(16.0).home(home));
@@ -344,4 +356,28 @@ fn cars(props: &mut Props) {
     props.add(KIND.part(), Layer::Bare, car, bodies);
     props.add(KIND.part(), Layer::Bare, heads, front);
     props.add(KIND.part(), Layer::Bare, tails, back);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A flat side mirrors one colour all over; lacquer on a bulging side sweeps from the
+    /// wet street up into the sky.
+    #[test]
+    fn a_cars_side_bulges_for_the_mirror() {
+        let [car, ..] = car_meshes();
+        let side = car
+            .corners
+            .iter()
+            .filter(|c| c.normal.z > 0.5 && c.at.z > 0.5);
+        let ups: Vec<f32> = side.map(|c| c.normal.y).collect();
+        let (low, high) = ups
+            .iter()
+            .fold((1.0f32, -1.0f32), |(l, h), &y| (l.min(y), h.max(y)));
+        assert!(
+            low < -0.2 && high > 0.2,
+            "the side mirrors from {low} to {high}"
+        );
+    }
 }

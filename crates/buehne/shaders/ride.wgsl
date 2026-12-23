@@ -41,7 +41,8 @@ fn tint() -> vec3f { return frame.own[10].xyz; }
 fn counted() -> f32 { return floor(frame.beat.z + .5); }
 // One of many things `id`: on each beat every second one, so none pulses more than half
 // as often as the beat (below three times a second).
-fn pulse(id: f32) -> f32 { return frame.beat.x * step(.25, fract((counted() + floor(id)) * .5)); }
+fn takes_turn(id: f32) -> f32 { return step(.25, fract((counted() + floor(id)) * .5)); }
+fn pulse(id: f32) -> f32 { return frame.beat.x * takes_turn(id); }
 
 fn turn2(a: f32) -> mat2x2f { return mat2x2f(cos(a), sin(a), -sin(a), cos(a)); }
 
@@ -157,7 +158,7 @@ fn material(p: Point) -> Stuff {
             s.rough = .55 + .4 * fbm(q * .9);
         }
         case 5u: { s.colour = sign * step(-.5, slot); s.glow = s.colour * (.55 + .25 * frame.sound.w); }
-        case 6u: { s.glow *= .35 + 1.3 * frame.sound.x + .35 * frame.hits.x; }
+        case 6u: { s.glow *= .6 + .8 * frame.sound.x + .2 * frame.hits.x; }
         case 7u: { s.glow *= .75 + .6 * frame.sound.y; }
         case 8u: { s.glow *= .35 + 2.4 * frame.sound.z; }
         case 12u: {
@@ -220,7 +221,7 @@ fn sheet(p: Point) -> vec4f {
     let rim = drop_ * saturate(.5 - f.y * 2.5) * wet;
     // The hi-hat glints in some of them.
     let glint = frame.hits.z * step(.7, hash1(cell.x * 5.3 + cell.y * 2.9 + counted()));
-    shine_ += (vec3f(.20, .13, .08) * (.4 + frame.sound.x + 5. * glint) + glance(vec3f(f * 2., -1.)) * .3) * rim * .6;
+    shine_ += (vec3f(.20, .13, .08) * (.5 + .8 * frame.sound.x + 3.5 * glint) + glance(vec3f(f * 2., -1.)) * .3) * rim * .6;
     return vec4f(shine_, drop_ * wet * .3 + .015);
 }
 
@@ -249,7 +250,7 @@ fn sky(way: vec3f) -> vec3f {
 
 fn glance(way: vec3f) -> vec3f {
     let w = weights(0.);
-    return city_glance(way) * w.x + vec3f(.012, .009, .009) * w.y + hole_glance(way) * w.z;
+    return city_glance(way) * w.x + mine_glance(way) * w.y + hole_glance(way) * w.z;
 }
 
 // ---- dust, sparks, rain ----------------------------------------------------------------------

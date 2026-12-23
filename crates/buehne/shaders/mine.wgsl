@@ -59,13 +59,15 @@ fn rock(p: Point, plain: Stuff) -> Stuff {
     let water = smoothstep(.56, .68, noise(vec3f(q.x * .7, q.y * .12, q.z * .7)));
     s.colour *= 1. - .35 * water;
     s.rough = mix(.8, .2, water);
-    // A vein of ore, only here and there.
-    let ore = abs(noise(q * vec3f(.3, .7, .3) + 30.) - .5);
-    let rich = noise(q * .2 + 11.);
-    let vein = smoothstep(.014, .002, ore) * smoothstep(.64, .76, rich);
-    s.colour = mix(s.colour, vec3f(.8, .55, .18), vein);
+    // Ore, only here and there: deep in its crack, every facet turned its own way.
+    let ore = ore_at(q, pixel(p.at));
+    let turns = 2.2 * saturate(1.4 - 14. * pixel(p.at));
+    let vein = ore.gold;
+    s.colour *= 1. - .7 * ore.crack;
+    s.colour = mix(s.colour, mix(vec3f(.42, .24, .06), vec3f(1., .72, .24), ore.facet), vein);
+    if vein * turns > .01 { s.normal = uneven(s.normal, q * 11., turns * vein); }
     s.metal = vein * .9;
-    s.rough = mix(s.rough, .25, vein);
+    s.rough = mix(s.rough, .28, vein);
 
     // A faint light from above and the side, whatever lamps the quality leaves: the rock
     // keeps its shape.
@@ -73,12 +75,11 @@ fn rock(p: Point, plain: Stuff) -> Stuff {
     s.glow = s.colour * slope * slope * slope * .16;
     // A rough sound: a harsher grain. A drop: the whole rock shows.
     s.colour *= mix(1., .4 + 1.2 * big, .7 * frame.course.w);
-    s.glow += s.colour * glory() * .12;
+    s.glow += s.colour * glory() * .07;
     // The ore answers the middle of the sound.
-    s.glow += vec3f(1., .5, .1) * vein * (.03 + .2 * heard(.45, length(p.at) * .012));
+    s.glow += vec3f(1., .5, .1) * vein * (.3 + 1.4 * ore.facet) * (.03 + .2 * heard(.45, length(p.at) * .012));
     // The beat glimmers through the veins and their wider seams.
-    let seam = smoothstep(.11, 0., ore) * smoothstep(.38, .62, rich);
-    s.glow += vec3f(1., .55, .18) * (vein * .45 + seam * .22) * glimmer(q.x);
+    s.glow += vec3f(1., .55, .18) * (vein * .65 + ore.seam * .36) * glimmer(q.x);
     // Highs: the wet rock glints in single grains, other ones on each beat.
     let cell = q * 5.;
     let grain = step(.95, hash3(floor(cell) + counted())) * smoothstep(.55, .2, length(fract(cell) - .5));
@@ -103,7 +104,16 @@ fn crystal(p: Point, plain: Stuff) -> Stuff {
     let turn = smoothstep(-20., 16., p.at.x);
     let built = smoothstep(turn, turn + .15, frame.course.y * 1.15);
     let beat_ = glimmer(p.at.x + frame.own[0].y);
-    s.glow *= (1. - .55 * frame.course.x) * (1. + .7 * beat_ + .4 * frame.hits.y + glory());
+    // Its flare on a hit sits at the facets' edges: all of a crystal at once would flash.
+    s.glow *= (1. - .55 * frame.course.x) * (1. + .5 * beat_ + .5 * frame.hits.y * edge + .7 * glory());
     s.glow += hue * (.5 * built + .5 * frame.hits.z * edge) * inner;
     return s;
+}
+
+// What the wet rock and metal mirror: the lanterns' warmth above, the crystals' cold light
+// from the floor.
+fn mine_glance(way: vec3f) -> vec3f {
+    let below = vec3f(.008, .012, .017) * (.7 + .8 * frame.sound.y);
+    let above = vec3f(.030, .016, .007) * (.8 + .4 * frame.sound.x);
+    return mix(below, above, smoothstep(-.5, .5, way.y));
 }

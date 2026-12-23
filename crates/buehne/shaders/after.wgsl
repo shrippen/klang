@@ -23,6 +23,13 @@ fn far(uv: vec2f) -> f32 {
 
 // ---- air: light that hangs in it (rgb) and how closed a corner is (a), at half size -------
 
+// Turns every pixel of the half picture another way. All sixteen lie in each square of four,
+// which `airat` brings together again: no weave is left.
+fn turned(p: vec2f) -> f32 {
+    let q = vec2u(p) & vec2u(3u);
+    return f32(((q.x * 4u + q.y) * 7u) % 16u) / 16.;
+}
+
 // What a bulb lends the air between the eye and `end`, in closed form.
 fn halo(l: Lamp, way: vec3f, end: f32) -> f32 {
     let q = frame.at - l.at;
@@ -34,7 +41,8 @@ fn halo(l: Lamp, way: vec3f, end: f32) -> f32 {
 fn corners(uv: vec2f, way: vec3f, end: f32, turn: f32) -> f32 {
     if end > 150. { return 1.; }
     let here = frame.at + way * end;
-    let step = 1.5 / vec2f(textureDimensions(drawn));
+    // Wide enough that the steps of the distance's numbers do not tilt the normal.
+    let step = 5. / vec2f(textureDimensions(drawn));
     let right = frame.at + wayto(uv + vec2f(step.x, 0.)) * far(uv + vec2f(step.x, 0.)) - here;
     let left = here - frame.at - wayto(uv - vec2f(step.x, 0.)) * far(uv - vec2f(step.x, 0.));
     let up = frame.at + wayto(uv - vec2f(0., step.y)) * far(uv - vec2f(0., step.y)) - here;
@@ -44,24 +52,34 @@ fn corners(uv: vec2f, way: vec3f, end: f32, turn: f32) -> f32 {
     let along = select(down, up, dot(up, up) < dot(down, down));
     let n = normalize(cross(across, along) + vec3f(1e-9));
 
-    let reach = clamp(end * .06, .12, 2.5);
+    let reach = clamp(end * .07, .16, 2.5);
     let wide = reach / end * frame.size.y / 1.3;
+    // Distances are stored coarsely (16 bit): what rises less than that above the surface
+    // is not there.
+    let rough_ = end * .0015;
+    // And what tilts the normal by no more than those steps can: the shorter the way it was
+    // taken over, the more.
+    let tilt = .04 + end * .004 / max(min(length(across), length(along)), 1e-3);
     var closed = 0.;
     for (var i = 0u; i < 8u; i++) {
-        let r = (f32(i) + .5 + turn * .5) / 8.5;
+        // Closer together near the middle: there the contact is.
+        let share = (f32(i) + .5 + turn * .5) / 8.5;
+        let r = share * (.35 + .65 * share);
         let a = f32(i) * 2.399963 + turn * 2. * PI;
         let to = uv + vec2f(cos(a), sin(a)) * r * wide * frame.size.zw;
         let d = frame.at + wayto(to) * far(to) - here;
-        let l2 = dot(d, d);
-        closed += saturate(dot(n, d) / sqrt(l2 + 1e-6) - .12) * saturate(1. - l2 / (reach * reach));
+        let l = sqrt(dot(d, d) + 1e-6);
+        let rises = saturate((dot(n, d) - rough_) / l - tilt);
+        closed += rises * saturate(2. - 2. * l / reach);
     }
-    return saturate(1. - closed / 8. * 1.9);
+    let open = saturate(1. - closed / 8. * 2.8);
+    return open * sqrt(open);
 }
 
 @fragment fn air(s: Seen) -> @location(0) vec4f {
     let way = wayto(s.uv);
     let end = far(s.uv);
-    let turn = dither(s.screen.xy);
+    let turn = turned(s.screen.xy);
     var sum = vec3f(0.);
     for (var i = 0u; i < min(frame.lamps, LAMPS); i++) {
         let l = lamplist[i];
@@ -79,7 +97,7 @@ fn corners(uv: vec2f, way: vec3f, end: f32, turn: f32) -> f32 {
         let at = frame.at + way * t;
         if frame.beams > 0. {
             let g = pow(saturate(dot(way, frame.sun)), 6.) * 1.4 + .12;
-            sum += frame.sunlight * sunlit(at, turn, .02) * frame.beams * g * piece * .012;
+            sum += frame.sunlight * sunlit(at, turn, .02, vec2f(0.)) * frame.beams * g * piece * .012;
         }
         for (var k = 0u; k < min(frame.lamps, LAMPS); k++) {
             let l = lamplist[k];
@@ -137,7 +155,7 @@ fn composed(uv: vec2f) -> vec3f {
     let a = airat(uv);
     var c = textureSampleLevel(drawn, smooth_, uv, 0.).rgb;
     // What shines by itself has no dark corners.
-    c = c * mix(a.a, 1., saturate(dot(c, vec3f(.333)) * .8)) + a.rgb;
+    c = c * mix(a.a, 1., saturate(dot(c, vec3f(.333)) * 1.2 - .2)) + a.rgb;
     c += textureSampleLevel(third, smooth_, uv, 0.).rgb * frame.more.z;
     return c * frame.more.y;
 }

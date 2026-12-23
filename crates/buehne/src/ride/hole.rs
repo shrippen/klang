@@ -53,8 +53,9 @@ impl World for Hole {
             // dark face.
             way: place(here.at) + vec3(-55.0, 14.0, 30.0),
             beams: 0.006,
-            sky: vec3(0.004, 0.005, 0.014),
-            ground: vec3(0.002, 0.0015, 0.005),
+            // The nebula's violet around: the boulders' dark faces keep their shape.
+            sky: vec3(0.02, 0.018, 0.062),
+            ground: vec3(0.013, 0.007, 0.033),
             fog: Fog {
                 colour: vec3(0.0006, 0.0005, 0.0018),
                 density: 0.003,

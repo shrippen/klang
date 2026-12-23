@@ -189,7 +189,7 @@ impl Stage {
             probe: &mut probe,
         };
         let left = self.eyes.iter().enumerate().map(|(i, eye)| {
-            let to = Left::new(&gpu.device, eye.size);
+            let to = Left::new(&gpu.device, eye.target);
             let old = held.get(i).or(held.last());
             let groups = Cross::groups(&self.store, &self.shade, i);
             cross.keep(&gpu.device, rec, groups, &eye.trail, old, &to);
@@ -262,12 +262,11 @@ impl Stage {
     fn go_on(&mut self, gpu: &Gpu, shots: &[Shot], before: &Now, changing: &mut Changing) {
         let Some(old) = &mut changing.old else { return };
         for (i, shot) in shots.iter().enumerate() {
-            let size = self.sized(shot.size);
-            if changing.left.get(i).is_some_and(|l| l.size() == size) {
+            if changing.left.get(i).is_some_and(|l| l.size() == shot.size) {
                 continue;
             }
             changing.left.truncate(i);
-            changing.left.push(Left::new(&gpu.device, size));
+            changing.left.push(Left::new(&gpu.device, shot.size));
         }
         changing.cross.share(&gpu.queue, Shares::NEW);
         let mut orders = gpu.device.create_command_encoder(&Default::default());

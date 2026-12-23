@@ -2,14 +2,14 @@
 
 use glam::{Mat4, Vec2, Vec3};
 
+use crate::choice::chosen;
 use crate::gpu::Gpu;
-use crate::light::{Lamp, smoothstep};
 use crate::meter::{Probe, Rec, Spent};
 use crate::pass::after::{After, Trail};
 use crate::pass::cross::{Cross, Left};
 use crate::pass::shade::{self, Shade};
 use crate::pass::solid::{Lit, Solid, fresh_depth};
-use crate::pass::store::{LAMPS, Moment, SPOTS, Store};
+use crate::pass::store::{Moment, Store};
 use crate::pass::{DEPTH, LIGHT, colour, sheet, whole};
 use crate::picture::{Picture, Refused};
 use crate::props::Props;
@@ -40,7 +40,9 @@ pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// Textures as large as one eye's picture.
 struct Eye {
+    /// Pixels drawn, and those of the picture they are developed into.
     size: [u32; 2],
+    target: [u32; 2],
     /// Several samples a pixel, or the light itself with one.
     lit: wgpu::TextureView,
     light: Option<wgpu::TextureView>,
@@ -76,40 +78,6 @@ pub struct Now<'a> {
     pub sound: &'a Sound,
     /// Seconds since the start.
     pub time: f32,
-}
-
-/// Metres from the eye within which a lamp lights what fills most of the picture: it goes
-/// before all others, less so towards the second value.
-const AT_HAND: [f32; 2] = [3.0, 4.0];
-/// How far above the first lamp left out (as a share of it) a lamp comes to full light.
-const FADE: f32 = 0.3;
-
-/// The lamps worth drawing: the brightest where the eye is; those with a shadow first. The
-/// weakest of them are dimmed, so none pops as it enters or leaves the choice.
-fn chosen(lamps: &[Lamp], at: Vec3, quality: &Quality) -> (Vec<Lamp>, usize) {
-    let weight = |l: &Lamp| {
-        let far = l.at.distance(at);
-        let at_hand = 1.0 - smoothstep(AT_HAND[0], AT_HAND[1], far);
-        l.colour.max_element() * l.reach / (4.0 + far) * (1.0 + 1000.0 * at_hand)
-    };
-    let mut all: Vec<Lamp> = lamps
-        .iter()
-        .filter(|l| l.colour.max_element() > 1e-3)
-        .copied()
-        .collect();
-    all.sort_by(|a, b| weight(b).total_cmp(&weight(a)));
-    let most = quality.lamps.min(LAMPS);
-    let cut = all.get(most).map_or(0.0, weight);
-    all.truncate(most);
-    if cut > 0.0 {
-        for lamp in &mut all {
-            lamp.colour *= smoothstep(1.0, 1.0 + FADE, weight(lamp) / cut);
-        }
-    }
-
-    all.sort_by_key(|l| !l.shadow);
-    let shadows = all.iter().filter(|l| l.shadow).count();
-    (all, shadows.min(quality.spots).min(SPOTS))
 }
 
 impl Stage {
@@ -203,8 +171,10 @@ impl Stage {
 
     fn fit(&mut self, device: &wgpu::Device, at: usize, size: [u32; 2]) {
         let quality = &self.quality;
-        let size = self.sized(size);
-        if self.eyes.get(at).is_some_and(|eye| eye.size == size) {
+        let target = size;
+        let size = self.sized(target);
+        if let Some(eye) = self.eyes.get_mut(at).filter(|eye| eye.size == size) {
+            eye.target = target;
             return;
         }
         let light = whole(&sheet(device, size, LIGHT, 1, 1));
@@ -212,6 +182,7 @@ impl Stage {
         let many = quality.samples > 1;
         let eye = Eye {
             size,
+            target,
             lit: if many {
                 whole(&sheet(device, size, LIGHT, quality.samples, 1))
             } else {
@@ -247,8 +218,8 @@ impl Stage {
         now: &Now,
     ) -> (usize, Mat4, Vec<Mat4>) {
         let setting = now.setting;
-        let (lamps, shadows) = chosen(&setting.lamps, from, &self.quality);
-        let spotmaps: Vec<_> = lamps[..shadows].iter().map(shade::spotmap).collect();
+        let (lamps, shades) = chosen(&setting.lamps, from, &self.quality);
+        let spotmaps: Vec<_> = lamps[..shades.len()].iter().map(shade::spotmap).collect();
         let moment = Moment {
             setting,
             sound: now.sound,
@@ -257,6 +228,7 @@ impl Stage {
             sunmap: shade::sunmap(&setting.sun, self.shade.side()),
             lamps: &lamps,
             spotmaps: &spotmaps,
+            shades: &shades,
         };
         self.store.shared(queue, &moment);
         for (i, shot) in shots.iter().enumerate() {
@@ -398,61 +370,6 @@ impl Stage {
         if let Some(ms) = self.timer.as_mut().and_then(|t| t.read(&gpu.device)) {
             // A change costs more than either scene: nothing to govern by.
             self.cost = self.changing.is_none().then_some(ms);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use glam::vec3;
-
-    use super::*;
-
-    #[test]
-    fn near_bright_lamps_win_and_spots_come_first() {
-        let bulb = |x: f32, power: f32| Lamp::bulb(Vec3::X * x, 20.0, Vec3::splat(power));
-        let spot = Lamp::spot(Vec3::X * 3.0, 20.0, Vec3::ONE, Vec3::NEG_Y, 0.5);
-        let mut quality = Quality::HIGH;
-        quality.lamps = 3;
-        let all = [
-            bulb(500.0, 1.0),
-            bulb(1.0, 2.0),
-            bulb(1.0, 0.0),
-            spot,
-            bulb(2.0, 1.0),
-        ];
-        let (lamps, shadows) = chosen(&all, Vec3::ZERO, &quality);
-        assert_eq!((lamps.len(), shadows), (3, 1));
-        assert!(lamps[0].shadow && lamps.iter().all(|l| l.at.x < 10.0));
-    }
-
-    #[test]
-    fn a_lamp_leaving_the_choice_fades() {
-        let mut quality = Quality::HIGH;
-        quality.lamps = 4;
-        // A row of lamps of unlike strength, ridden past at 12 m/s.
-        let power = |i: usize| 1.0 + (i % 3) as f32;
-        let brightness = |frame: usize| {
-            let at = |i: usize| vec3(i as f32 * 5.0 - frame as f32 * 0.2, 0.0, -8.0);
-            let all: Vec<_> = (0..24)
-                .map(|i| Lamp::bulb(at(i), 20.0, Vec3::splat(power(i))))
-                .collect();
-            let (lamps, _) = chosen(&all, Vec3::ZERO, &quality);
-            let shown = |i: usize| lamps.iter().find(|l| l.at == at(i));
-            (0..24)
-                .map(|i| shown(i).map_or(0.0, |l| l.colour.x / power(i)))
-                .collect::<Vec<f32>>()
-        };
-        let mut before = brightness(0);
-        for frame in 1..600 {
-            let now = brightness(frame);
-            for (i, (a, b)) in before.iter().zip(&now).enumerate() {
-                assert!(
-                    (a - b).abs() < 0.2,
-                    "lamp {i} jumps from {a} to {b} in frame {frame}"
-                );
-            }
-            before = now;
         }
     }
 }

@@ -52,7 +52,8 @@ pub struct Cross {
     none: wgpu::TextureView,
 }
 
-/// The old picture of one eye.
+/// The old picture of one eye, as large as what it is developed into: scaled up it would
+/// show other edges than before.
 pub struct Left {
     size: [u32; 2],
     view: wgpu::TextureView,

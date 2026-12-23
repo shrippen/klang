@@ -10,6 +10,7 @@
 //! It knows scenes, light, cameras and values from 0 to 1: no songs, no player, no Qt.
 //! `ride` is a scene like any other: the core never names it.
 
+mod choice;
 pub mod glide;
 pub mod gpu;
 pub mod light;
