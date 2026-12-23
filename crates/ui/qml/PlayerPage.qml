@@ -243,6 +243,9 @@ Kirigami.Page {
         visible: page.wide || page.tab === PlayerPage.Tab.Now
         app: page.app
         wide: page.wide
+        // Kept by the window, among its other choices of look.
+        display: page.window && page.window.uiDisplay || "wave"
+        onDisplayPicked: function (name) { page.window.uiDisplay = name }
         onAlbumsWanted: page.tab = PlayerPage.Tab.Albums
         onBookletWanted: function (song) { page.openBooklet(song) }
     }

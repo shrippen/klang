@@ -92,7 +92,7 @@ klang am 11.12.2026.
 - Wort für Wort, Übersetzung, Umschrift
 - Visualisierungen als Modi (vorhanden)
 - Eigene Visualizer im Cover
-- Wellenform gegen andere Anzeigen tauschen
+- Wellenform gegen andere Anzeigen tauschen (teilweise vorhanden: Spektrum, Spektrogramm, Lautheit, VU; kein Oszilloskop, es braucht Daten, die der Dienst nicht sendet)
 - Kleines Fenster
 - Tastenkürzel im Fenster (vorhanden)
 
