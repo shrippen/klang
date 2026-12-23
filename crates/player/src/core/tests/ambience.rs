@@ -236,3 +236,80 @@ fn leaving_with_nothing_queued_fades_the_sound_out() {
     assert!(run.ids().is_empty(), "{:?}", run.ids());
     assert_eq!(run.core.ambient(), None);
 }
+
+/// "Play" under an ambience means the waiting music, from a media key too.
+#[test]
+fn play_brings_the_waiting_music_back() {
+    let mut run = over_a();
+    let effects = run.step(Input::Resumed);
+
+    let scene = run.scene.as_ref().expect("a scene was set");
+    let song = scene.sources.iter().find(|source| source.track.id == "a");
+    assert_eq!(song.expect("a is back").start_s, AT_S);
+    assert_eq!(run.core.ambient(), None);
+    assert!(!effects.iter().any(|e| matches!(e, Effect::Pause)));
+}
+
+#[test]
+fn a_pause_while_the_sound_is_rendered_stays() {
+    let mut run = Run::new();
+    run.playing("a");
+    run.ambience();
+    run.step(Input::Paused);
+    let effects = run.rendered();
+
+    assert!(!effects.iter().any(|e| matches!(e, Effect::Resume)));
+}
+
+/// Two modes opened in a row: the first one's file comes after the pause.
+#[test]
+fn a_late_file_of_another_mode_does_not_end_a_pause() {
+    let mut run = Run::new();
+    run.ambience();
+    run.step(Input::Ambience {
+        mode: "garten".into(),
+        fade_s: FADE_S,
+    });
+    run.local("ambience:garten");
+    run.step(Input::Paused);
+    let effects = run.rendered();
+
+    assert!(!effects.iter().any(|e| matches!(e, Effect::Resume)));
+}
+
+#[test]
+fn a_paused_queue_stays_so_over_the_modes_own_scene() {
+    let mut run = Run::new();
+    run.playing("a");
+    run.step(Input::Paused);
+    run.ambience();
+    run.rendered();
+    run.step(Input::Scene {
+        parts: vec![voice("b", 1.0)],
+        fade_s: FADE_S,
+    });
+    run.local("b");
+    let effects = run.leave();
+
+    assert!(matches!(effects.last(), Some(Effect::Pause)));
+}
+
+/// Put on while paused, the mode opened before it was loaded: it still comes and plays.
+#[test]
+fn a_song_asked_for_before_the_mode_ends_the_pause() {
+    let mut run = Run::new();
+    run.playing("a");
+    run.step(Input::Paused);
+    run.step(Input::List {
+        songs: vec![song("b")],
+        at: 0,
+        how: Start::Cut,
+        pause: super::super::Pause::End,
+    });
+    run.ambience();
+    run.rendered();
+    let mut effects = run.leave();
+    effects.extend(run.local("b"));
+
+    assert!(!effects.iter().any(|e| matches!(e, Effect::Pause)));
+}

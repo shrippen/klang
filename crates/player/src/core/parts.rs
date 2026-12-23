@@ -128,6 +128,7 @@ impl Core {
     /// The person paused: what was asked for before that waits in the pause.
     pub(super) fn paused(&mut self) {
         self.paused = true;
+        self.wakes = false;
         self.wake = false;
         if let Owed::Asked(_, pause) = &mut self.owed {
             *pause = Pause::Keep;

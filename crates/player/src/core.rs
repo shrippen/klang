@@ -268,8 +268,10 @@ pub(crate) struct Core {
     resume: bool,
     /// The person or the timer paused the music.
     paused: bool,
-    /// How the queue was before the ambience that is on.
+    /// How the queue was before the ambience that is on, or that a mode's scene followed.
     before: Option<Before>,
+    /// An ambience was asked for and has not sounded yet: it ends a pause made before.
+    wakes: bool,
     /// A pause the ambience ended comes back once the scene is sent.
     repause: bool,
     /// Go to what follows as soon as it is there.
@@ -320,6 +322,7 @@ impl Core {
             resume: false,
             paused: false,
             before: None,
+            wakes: false,
             repause: false,
             skip: false,
             owed: Owed::Nothing,
@@ -364,8 +367,8 @@ impl Core {
         if std::mem::take(&mut self.repause) {
             self.effects.push(Effect::Pause);
         }
-        // Anything else took over: leaving it is no matter of the ambience's any more.
-        if self.ambient().is_none() {
+        // A song took over: how the queue was is no matter any more.
+        if !matches!(self.want, Want::Scene { .. }) {
             self.before = None;
         }
         std::mem::take(&mut self.effects)

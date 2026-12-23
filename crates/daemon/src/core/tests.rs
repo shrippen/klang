@@ -5,6 +5,8 @@ use klang_player::{Ending, Place, Position};
 #[cfg(feature = "demo")]
 use klang_wire::{Found, Property};
 
+#[cfg(feature = "demo")]
+mod ambience;
 mod find;
 #[cfg(feature = "demo")]
 mod lyrics;

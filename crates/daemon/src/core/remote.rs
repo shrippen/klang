@@ -110,9 +110,16 @@ fn leap(shown: &Shown, wish: &Wish) -> Option<Leap> {
     }
 }
 
+/// Whether the play/pause key pauses. An ambience with no music under it pauses too; over
+/// waiting music the key brings that.
+fn running(status: &Status) -> bool {
+    let alone = status.ambience.is_some() && status.queue.waits().is_none();
+    (status.song.is_some() || alone) && !status.paused
+}
+
 fn act(player: &Player, wish: &Wish) {
     let status = player.status();
-    let running = status.song.is_some() && !status.paused;
+    let running = running(&status);
     match wish {
         Wish::Play => player.resume(),
         Wish::PlayPause if !running => player.resume(),

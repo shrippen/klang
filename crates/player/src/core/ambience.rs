@@ -34,6 +34,9 @@ fn song(mode: &str) -> Song {
     }
 }
 
+/// How long the music takes to come back when the person asks for it.
+pub(super) const BACK_S: f32 = 1.5;
+
 /// The mode whose ambience `song` carries; none for a real song.
 pub(crate) fn mode_of(song: &Song) -> Option<&str> {
     song.id.strip_prefix(PREFIX)
@@ -51,6 +54,7 @@ impl Core {
             return;
         }
         let song = song(mode);
+        self.wakes = true;
         // It failed before: tried again.
         self.fetches.forgive(&song.id);
         let part = Part {
@@ -82,7 +86,8 @@ impl Core {
                 (false, false) => Before::Playing,
             });
         }
-        self.resume |= self.paused;
+        // Once: a pause made since is the person's.
+        self.resume |= std::mem::take(&mut self.wakes) && self.paused;
     }
 
     /// The mode has no sound, or it cannot be made: as if the mode were left.
