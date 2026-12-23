@@ -36,7 +36,10 @@ ModePage {
     readonly property int narrowBelow: KanteStyle.unit(700)
     readonly property real sceneShare: 0.55
     readonly property real narrowShare: 0.4
-    readonly property int catalogCount: 300
+    // Songs compared with the one on: one request each at AudioMuse-AI.
+    readonly property int catalogCount: 120
+    // Their ids, drawn once a visit.
+    property var sampleIds: []
     // How far from the present energy (0..1) the songs are looked for.
     readonly property real leap: 0.25
     // Songs put on at once for "calmer" or "more push"; alike ones follow.
@@ -66,12 +69,13 @@ ModePage {
     property var hits: []
     // Calmer or harder: {way, energy, valence, ids, at, titles}.
     property var mood: null
+    // Which part of a long list is shown.
+    property int paging: 0
     // What is waited for: the person asked about, whether a record is picked blind, the queues
-    // laid aside before her change, whether Enter waits for the hits.
+    // laid aside before her change.
     property var person: null
     property bool blind: false
     property var asideBefore: null
-    property bool entered: false
     // The album of the song on, once loaded: {id, name, lastDays}.
     property var about: null
 
@@ -98,7 +102,7 @@ ModePage {
             }),
             undo: !!status.undo,
             sleeping: !!status.sleep && status.sleep.kind !== "off",
-            records: records, later: laterAlbums, albums: albums, hits: hits,
+            records: records, later: laterAlbums, albums: albums, hits: hits, paging: paging,
             laterCount: app ? JSON.parse(app.laterIds).length : 0
         }
         if (!song) {
@@ -146,6 +150,7 @@ ModePage {
     function turn(to) {
         topic = to
         selected = 0
+        paging = 0
     }
 
     function home() { turn(Theke.Topic.Home) }
@@ -178,6 +183,7 @@ ModePage {
         takeUp: function (one) { page.takeUp(one.id) },
         who: function (person) { page.askPerson(person) },
         people: function () { page.askWhom() },
+        further: function () { page.further() },
         after: function () { page.showAfter() },
         skip: function () { page.skip() },
         more: function () { page.turn(Theke.Topic.More); page.say("more") },
@@ -194,6 +200,11 @@ ModePage {
         back: function () { page.home(); page.say("more") },
         fine: function () { page.home(); page.say("more") }
     })
+
+    function further() {
+        paging++
+        selected = 0
+    }
 
     function askWhom() {
         turn(Theke.Topic.People)
@@ -229,41 +240,55 @@ ModePage {
 
     // What was still loading for an earlier wish is not wanted any more.
     function forget() {
-        entered = false
-        var waiting = [feeling, sample, picks, record, artist, later, find, describing]
+        var waiting = [feeling, sample, picks, record, artist, later]
         waiting.forEach(function (load) { load.request = 0 })
+        typed.forget()
     }
 
-    // Calmer or harder: first the mood of the song on, then songs from a sample.
+    // Calmer or harder: a sample of songs, then the sample and the song on loaded as one set,
+    // since energy and valence are ranks within what was loaded.
     function feel(way) {
         if (!song) {
             return
         }
         home()
-        mood = { way: way, id: song.id }
-        say("fetching")
-        feeling.request = app.loadSounds(JSON.stringify([song.id]))
-    }
-
-    function felt() {
-        var one = JSON.parse(app.catalog).find(function (s) { return s.id === mood.id })
-        if (!one || one.energy === null || one.energy === undefined) {
-            say("deaf")
+        if (!app.muse) {
+            say("noMuse")
             return
         }
-        mood.energy = one.energy
-        mood.valence = one.valence === null || one.valence === undefined ? 0.5 : one.valence
-        sample.request = app.loadCatalog(catalogCount)
+        mood = { way: way, id: song.id }
+        say("fetching")
+        if (sampleIds.length > 0) {
+            compareWithSample()
+        } else {
+            sample.request = app.loadCatalog(catalogCount)
+        }
     }
 
     function sampled() {
+        sampleIds = JSON.parse(app.catalog).map(function (s) { return s.id })
+        compareWithSample()
+    }
+
+    function compareWithSample() {
+        var ids = sampleIds.filter(function (id) { return id !== mood.id })
+        feeling.request = app.loadSounds(JSON.stringify(ids.concat(mood.id)))
+    }
+
+    function felt() {
         var list = JSON.parse(app.catalog)
+        var one = list.find(function (s) { return s.id === mood.id })
+        // Not in the answer: AudioMuse-AI has not analysed it.
+        if (!one) {
+            say("deaf")
+            return
+        }
         var queued = (queue.entries || []).map(function (e) { return e.song.id }).concat(mood.id)
-        var goal = Math.max(0, Math.min(1, mood.energy + mood.way * leap))
-        var near = JSON.parse(app.nearestMany(mood.valence, goal, 0, list.length, JSON.stringify(queued)))
+        var goal = Math.max(0, Math.min(1, one.energy + mood.way * leap))
+        var near = JSON.parse(app.nearestMany(one.valence, goal, 0, list.length, JSON.stringify(queued)))
         var titles = {}
         list.forEach(function (s) { titles[s.id] = { title: s.title, artist: s.artist } })
-        mood.ids = Theke.offers(near, list, mood.energy, mood.way)
+        mood.ids = Theke.offers(near, list, one.energy, mood.way)
         mood.titles = titles
         mood.at = 0
         if (mood.ids.length === 0) {
@@ -337,13 +362,14 @@ ModePage {
         home()
         say("fetching")
         record.album = album.id
+        record.name = album.name
         record.request = app.loadAlbum(album.id)
     }
 
-    function fetched() {
-        var one = JSON.parse(app.shelf)[0]
+    function fetched(outcome) {
+        var one = outcome === "ok" ? JSON.parse(app.shelf)[0] : null
         if (!one || one.id !== record.album || one.songs.length === 0) {
-            say("failed", { why: app.trouble })
+            say("gone", { album: record.name })
             return
         }
         putOn(one.songs.map(function (s) { return s.id }))
@@ -380,10 +406,11 @@ ModePage {
         var found = outcome === "ok" ? JSON.parse(app.artist).albums : []
         var here = song ? song.albumId : ""
         albums = found.filter(function (a) { return a.id !== here })
+        var situation = albums.length > 0 ? "who" : found.length > 0 ? "whoOne" : "whoNone"
         if (albums.length > 0) {
             turn(Theke.Topic.Albums)
         }
-        say(albums.length > 0 ? "who" : "whoOne", { person: person.name })
+        say(situation, { person: person.name })
     }
 
     function showAfter() {
@@ -420,66 +447,6 @@ ModePage {
     }
 
     // ---- what is typed --------------------------------------------------------------------
-
-    function search(text) {
-        forget()
-        if (text.trim() === "") {
-            home()
-            greet()
-            return
-        }
-        if (topic !== Theke.Topic.Hits) {
-            hits = []
-            turn(Theke.Topic.Hits)
-        }
-        find.text = text
-        find.request = app.find(text, hitCount)
-    }
-
-    function found() {
-        var all = JSON.parse(app.found)
-        var kinds = [["song", all.songs], ["album", all.albums], ["artist", all.artists]]
-        var out = []
-        // Turn by turn, so that each kind is among the few shown.
-        for (var i = 0; i < hitCount && out.length < hitCount; i++) {
-            kinds.forEach(function (kind) {
-                var one = (kind[1] || [])[i]
-                if (one && out.length < hitCount) {
-                    out.push({ kind: kind[0], id: one.id, name: one.title || one.name, artist: one.artist || "" })
-                }
-            })
-        }
-        show(out, "hits", app.muse ? "noHitMuse" : "noHit")
-        if (entered && hits.length > 0) {
-            take(0)
-        }
-    }
-
-    function show(list, some, none) {
-        hits = list
-        selected = 0
-        say(list.length > 0 ? some : none, { word: find.text })
-    }
-
-    // Enter in the field: the hit chosen, else the sound of the words.
-    function submit() {
-        if (topic !== Theke.Topic.Hits) {
-            take(selected)
-        } else if (find.running) {
-            entered = true
-        } else if (hits.length > 0) {
-            take(selected)
-        } else if (app.muse) {
-            say("listening", { word: find.text })
-            describing.request = app.describe(find.text, hitCount)
-        }
-    }
-
-    function described() {
-        var songs = JSON.parse(app.described).slice(0, hitCount)
-        show(songs.map(function (s) { return { kind: "song", id: s.id, name: s.title, artist: s.artist } }),
-             "heard", "heardNone")
-    }
 
     function takeHit(hit) {
         if (hit.kind === "album") {
@@ -532,7 +499,7 @@ ModePage {
             return false
         }
         talk.type(letter)
-        search(letter)
+        typed.type(letter)
         return true
     }
 
@@ -540,6 +507,10 @@ ModePage {
 
     onSongIdChanged: {
         about = null
+        // What she said would follow is what is on now.
+        if (topic === Theke.Topic.After) {
+            home()
+        }
         if (song && song.albumId) {
             sleeve.request = app.loadAlbum(song.albumId)
         }
@@ -608,7 +579,7 @@ ModePage {
             }
             if (word !== "") {
                 talk.type(word)
-                page.search(word)
+                typed.type(word)
             }
         }
     }
@@ -669,8 +640,9 @@ ModePage {
     Asked {
         id: record
         property string album: ""
+        property string name: ""
         onFinished: function (kind, outcome, reason) {
-            outcome === "failed" ? page.failed(reason) : page.fetched()
+            outcome === "failed" ? page.failed(reason) : page.fetched(outcome)
         }
     }
     Asked {
@@ -693,22 +665,9 @@ ModePage {
             page.say(page.laterAlbums.length > 0 ? "later" : "laterNone")
         }
     }
-    Asked {
-        id: find
-        property string text: ""
-        onFinished: function (kind, outcome, reason) {
-            if (page.topic === Theke.Topic.Hits) {
-                outcome === "failed" ? page.failed(reason) : page.found()
-            }
-        }
-    }
-    Asked {
-        id: describing
-        onFinished: function (kind, outcome, reason) {
-            if (page.topic === Theke.Topic.Hits) {
-                outcome === "failed" ? page.failed(reason) : page.described()
-            }
-        }
+    ThekeSearch {
+        id: typed
+        host: page
     }
 
     // ---- the page -------------------------------------------------------------------------
@@ -741,6 +700,7 @@ ModePage {
                 id: talk
                 objectName: "talk"
                 host: page
+                search: typed
                 x: page.narrow ? 0 : scene.width
                 y: page.narrow ? scene.height : 0
                 width: parent.width - x

@@ -55,6 +55,32 @@ Item {
             verify(said.every(function (line) { return line.indexOf("142-mal") >= 0 || line.indexOf("142-Mal") >= 0 }), said.join(" | "))
         }
 
+        // Said only when AudioMuse-AI is there: it is this song that was not analysed.
+        function test_the_deaf_line_blames_the_song_not_a_missing_server() {
+            verify(Words.her.de.deaf.every(function (l) { return l.indexOf("Lied") >= 0 && l.indexOf("Ohne") < 0 }))
+            verify(Words.her.en.deaf.every(function (l) { return l.indexOf("song") >= 0 && l.indexOf("Without") < 0 }))
+        }
+
+        function test_a_song_never_heard_says_nothing_of_the_artist() {
+            Words.her.de.fresh.concat(Words.her.en.fresh).forEach(function (l) {
+                verify(l.indexOf("{title}") >= 0, l)
+            })
+        }
+
+        function test_a_count_of_months_begins_the_sentence_in_upper_case() {
+            for (var visit = 0; visit < 12; visit++) {
+                var said = Theke.speak("longMonths", facts({ days: 200, album: "A" }), visit, {})
+                compare(said.charAt(0), said.charAt(0).toUpperCase(), said)
+            }
+        }
+
+        function test_two_with_the_same_instrument_are_told_apart() {
+            var two = [{ id: "a", name: "Ann", instrument: "guitar" }, { id: "b", name: "Bo", instrument: "guitar" }]
+            var list = Theke.answers(Theke.Topic.People, facts({ people: two }))
+            verify(list[0].text !== list[1].text, list[0].text)
+            verify(list[0].text.indexOf("Ann") >= 0 && list[1].text.indexOf("Bo") >= 0, list[1].text)
+        }
+
         function test_remarks_only_what_the_data_has() {
             compare(Theke.remarks(facts()).join(), "plain")
             compare(Theke.remarks(facts({ plays: 14 })).join(), "often")
@@ -69,7 +95,7 @@ Item {
         function test_long_ago_names_the_year_or_the_months() {
             var now = new Date(2026, 11, 1)
             verify(Theke.speak("longAgo", facts({ days: 800, today: now }), 1, {}).indexOf("2024") >= 0)
-            verify(Theke.speak("longMonths", facts({ days: 200, today: now }), 1, {}).indexOf("sechs") >= 0)
+            verify(Theke.speak("longMonths", facts({ days: 200, today: now }), 1, {}).toLowerCase().indexOf("sechs") >= 0)
         }
 
         function test_home_has_at_most_six_answers() {

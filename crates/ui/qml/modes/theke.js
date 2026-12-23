@@ -9,7 +9,7 @@
 //
 // facts: {lang, hour, today, song, title, artist, year, plays, starred, album, days (since the
 // album was last heard), paused, waits, next, begun, people, undo, sleeping, records, hits,
-// albums, laterCount, ready, trouble, noteable}. A fact that is not known is left out.
+// albums, paging (which part of a long list), laterCount, ready, trouble, noteable}. A fact that is not known is left out.
 
 var Topic = { Home: "home", More: "more", Picks: "picks", Offer: "offer", People: "people", Albums: "albums",
               Begun: "begun", After: "after", Later: "later", Hits: "hits", Empty: "empty" }
@@ -64,13 +64,14 @@ function filled(facts) {
 
 function fill(line, values) {
     var missing = false
-    var out = line.replace(/\{([a-z]+)\}/g, function (all, name) {
+    var out = line.replace(/\{([a-z]+)\}/g, function (all, name, at) {
         var value = values[name]
         if (value === undefined || value === null || value === "") {
             missing = true
             return ""
         }
-        return value
+        // A number word may begin the sentence; titles and names stay as they are.
+        return name === "months" && at === 0 ? capital(value) : value
     })
     return missing ? "" : out
 }
@@ -232,9 +233,24 @@ function more(facts, a) {
     return out.slice(-MAX_ANSWERS)
 }
 
-// A list of things to take, then the way back.
-function listed(items, one, way) {
-    return items.slice(0, MAX_ANSWERS - 1).map(one).concat(way)
+// A list of things to take, then the way back; a long one comes in parts, round and round.
+function listed(items, one, facts, way) {
+    if (items.length < MAX_ANSWERS) {
+        return items.map(one).concat(way)
+    }
+    var each = MAX_ANSWERS - 2
+    var from = (facts.paging || 0) % Math.ceil(items.length / each) * each
+    var further = answer(facts.lang, "further")
+    return items.slice(from, from + each).map(one).concat(further, way)
+}
+
+// Those who would be asked about in the same words are told apart by name.
+function apart(asked) {
+    var seen = {}
+    asked.forEach(function (a) { seen[a.text] = (seen[a.text] || 0) + 1 })
+    return asked.map(function (a) {
+        return seen[a.text] > 1 ? Object.assign({}, a, { text: a.text + " (" + a.arg.name + ")" }) : a
+    })
 }
 
 // The answers that are things to take: records, people, places, hits; null for other topics.
@@ -243,19 +259,20 @@ function lists(topic, facts, a) {
     var record = function (r) { return answer(lang, "pick", r, "record", { name: r.name, artist: r.artist }) }
     switch (topic) {
     case Topic.Picks:
-        return listed(facts.records || [], record, a("back"))
+        return listed(facts.records || [], record, facts, a("back"))
     case Topic.Later:
-        return listed(facts.later || [], record, a("back"))
+        return listed(facts.later || [], record, facts, a("back"))
     case Topic.Albums:
-        return listed(facts.albums || [], function (r) { return { act: "pick", arg: r, text: r.name } }, a("back"))
+        return listed(facts.albums || [], function (r) { return { act: "pick", arg: r, text: r.name } }, facts, a("back"))
     case Topic.People:
-        return listed(facts.people || [], function (p) { return who(p, lang) }, a("back"))
+        return listed(apart((facts.people || []).map(function (p) { return who(p, lang) })),
+                      function (one) { return one }, facts, a("back"))
     case Topic.Begun:
         return listed(facts.begun || [], function (b) {
             return answer(lang, "takeUp", b, "place", { name: b.name, time: b.time })
-        }, a("back"))
+        }, facts, a("back"))
     case Topic.Hits:
-        return listed(facts.hits || [], function (h) { return hit(h, lang) }, a("back", "none"))
+        return listed(facts.hits || [], function (h) { return hit(h, lang) }, facts, a("back", "none"))
     }
     return null
 }

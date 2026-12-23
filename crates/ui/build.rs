@@ -192,6 +192,7 @@ const SHELL: &[&str] = &[
     "qml/modes/ThekeArms.qml",
     "qml/modes/ThekeCounter.qml",
     "qml/modes/ThekeInk.qml",
+    "qml/modes/ThekeSearch.qml",
     "qml/modes/ThekeTalk.qml",
     "qml/modes/ThekeAnswer.qml",
     "qml/modes/theke.js",

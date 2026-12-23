@@ -12,8 +12,9 @@ QQC2.AbstractButton {
     property bool small: false
     property color ink
     property color lamp
-    // What Return takes; the pointer only tints, or two would look chosen.
-    readonly property bool lit: chosen || visualFocus
+    // What Return takes, and only that: the pointer just tints, and the focus goes where the
+    // choice goes.
+    readonly property bool lit: chosen
     // Dark on the lamp's yellow.
     readonly property color dark: "#1a100c"
 
