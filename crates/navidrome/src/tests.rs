@@ -8,6 +8,7 @@ use crate::*;
 
 mod albums;
 mod classic;
+mod lyrics;
 mod playlists;
 
 const PASSWORD: &str = "hunter2-secret";
@@ -27,8 +28,6 @@ const ARTIST_INFO: &str = include_str!("../tests/fixtures/artistinfo2.json");
 const TOP_SONGS: &str = include_str!("../tests/fixtures/topsongs.json");
 const PLAYLISTS: &str = include_str!("../tests/fixtures/playlists.json");
 const PLAYLIST: &str = include_str!("../tests/fixtures/playlist.json");
-const LYRICS: &str = include_str!("../tests/fixtures/lyrics.json");
-const LYRICS_EMPTY: &str = include_str!("../tests/fixtures/lyrics-empty.json");
 const FAILED_AUTH: &str = include_str!("../tests/fixtures/failed-auth.json");
 const FAILED_NOT_FOUND: &str = include_str!("../tests/fixtures/failed-notfound.json");
 const FAILED_OTHER: &str = include_str!("../tests/fixtures/failed-other.json");
@@ -759,42 +758,4 @@ fn failed_cover_leaves_nothing() {
     );
 
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
-}
-
-/// Of a plain and a timed text the timed one; its offset lets the lines come earlier.
-#[test]
-fn lyrics_are_the_timed_ones() {
-    let fake = Fake::default().json("getLyricsBySongId", LYRICS);
-    let lyrics = fake.client().lyrics("s-1").unwrap();
-
-    let at: Vec<_> = lyrics.lines.iter().map(|line| line.at_s).collect();
-    assert_eq!(at, [Some(0.0), Some(12.0), Some(17.75)]);
-    assert_eq!(lyrics.lines[1].text, "");
-    assert_eq!(lyrics.lines[2].text, "Nobody at the wheel");
-    assert_eq!(fake.param("id").as_deref(), Some("s-1"));
-}
-
-/// Times a server writes into an unsynced text mean nothing.
-#[test]
-fn plain_lyrics_have_no_times() {
-    let body = LYRICS.replace("\"synced\":true", "\"synced\":false");
-    let fake = Fake::default().json("getLyricsBySongId", &body);
-    let lyrics = fake.client().lyrics("s-1").unwrap();
-    assert_eq!(lyrics.lines.len(), 2);
-
-    let one = r#"{"subsonic-response":{"status":"ok","lyricsList":{"structuredLyrics":[
-        {"lang":"xxx","synced":false,"line":[{"start":0,"value":"Words"}]}]}}}"#;
-    let fake = Fake::default().json("getLyricsBySongId", one);
-    assert_eq!(fake.client().lyrics("s-1").unwrap().lines[0].at_s, None);
-}
-
-#[test]
-fn no_words_are_no_lyrics() {
-    let fake = Fake::default().json("getLyricsBySongId", LYRICS_EMPTY);
-    assert_eq!(fake.client().lyrics("s-1").unwrap(), Lyrics::default());
-
-    let blank = r#"{"subsonic-response":{"status":"ok","lyricsList":{"structuredLyrics":[
-        {"lang":"xxx","synced":false,"line":[{"value":" "}]}]}}}"#;
-    let fake = Fake::default().json("getLyricsBySongId", blank);
-    assert_eq!(fake.client().lyrics("s-1").unwrap(), Lyrics::default());
 }

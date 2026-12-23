@@ -3,8 +3,8 @@
 use klang_player::connect::{Check, Checks, Problem};
 use klang_player::history::{Heard, Missing};
 use klang_player::{
-    Album, Artist, ArtistInfo, Begun, Genre, Hits, Lyrics, Made, Person, Playlist, Queue, Reason,
-    Release, Rest, Song, Sound, Status, Undo, What, days_from_civil, today,
+    Album, Artist, ArtistInfo, Begun, Genre, Hits, Line, Lyrics, Made, Person, Playlist, Queue,
+    Reason, Release, Rest, Song, Sound, Status, Undo, What, days_from_civil, today,
 };
 use klang_player::{Device, HaptikStatus};
 use serde_json::{Value, json};
@@ -158,11 +158,29 @@ pub(crate) fn lately(heard: &[Album], added: &[Album]) -> Value {
     json!({"heard": albums(heard), "added": albums(added)})
 }
 
-/// {id, lines: [{at, text}]}: the words of song `id`; `at` is null in a text without times.
+/// {id, lines: [{at, text, words, also}]}: the words of song `id`; `at` is null in a text
+/// without times. `words` [{text, at, end}] joined are `text`, empty where only the line is
+/// timed. `also` {translations: [{lang, text}], pronunciation or null}.
 pub(crate) fn lyrics(id: &str, of: &Lyrics) -> Value {
-    let lines = of.lines.iter();
-    let lines = lines.map(|line| json!({"at": line.at_s, "text": line.text}));
-    json!({"id": id, "lines": lines.collect::<Vec<_>>()})
+    let lines: Vec<_> = of.lines.iter().map(lyrics_line).collect();
+    json!({"id": id, "lines": lines})
+}
+
+fn lyrics_line(line: &Line) -> Value {
+    let words = line.words.iter();
+    let words = words.map(|w| json!({"text": w.text, "at": w.at_s, "end": w.end_s}));
+    let translations = line.also.translations.iter();
+    let translations = translations.map(|t| json!({"lang": t.lang, "text": t.text}));
+
+    json!({
+        "at": line.at_s,
+        "text": line.text,
+        "words": words.collect::<Vec<_>>(),
+        "also": {
+            "translations": translations.collect::<Vec<_>>(),
+            "pronunciation": line.also.pronunciation,
+        },
+    })
 }
 
 /// {id, points: [0..1]}: the loudness of song `id` over its length.
@@ -470,13 +488,31 @@ mod tests {
         let line = |at_s, text: &str| klang_player::Line {
             at_s,
             text: text.into(),
+            ..Default::default()
         };
+        let mut first = line(Some(1.5), "One");
+        first.words = vec![klang_player::Word {
+            text: "One".into(),
+            at_s: 1.5,
+            end_s: None,
+        }];
+        first.also.translations = vec![klang_player::Translation {
+            lang: "deu".into(),
+            text: "Eins".into(),
+        }];
+        first.also.pronunciation = Some("wan".into());
+
         let words = Lyrics {
-            lines: vec![line(Some(1.5), "One"), line(None, "")],
+            lines: vec![first, line(None, "")],
         };
         assert_eq!(
             super::lyrics("a", &words),
-            json!({"id": "a", "lines": [{"at": 1.5, "text": "One"}, {"at": null, "text": ""}]})
+            json!({"id": "a", "lines": [
+                {"at": 1.5, "text": "One", "words": [{"text": "One", "at": 1.5, "end": null}],
+                    "also": {"translations": [{"lang": "deu", "text": "Eins"}], "pronunciation": "wan"}},
+                {"at": null, "text": "", "words": [],
+                    "also": {"translations": [], "pronunciation": null}},
+            ]})
         );
     }
 

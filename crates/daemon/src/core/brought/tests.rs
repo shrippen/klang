@@ -298,6 +298,7 @@ fn lyrics_case() -> Case {
         lines: vec![Line {
             at_s: Some(1.0),
             text: "la".into(),
+            ..Default::default()
         }],
     };
     let json = views::lyrics("s1", &lyrics);

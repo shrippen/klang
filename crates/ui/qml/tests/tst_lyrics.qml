@@ -1,11 +1,25 @@
 import QtQuick
 import QtTest
+import QtQuick.Window
 
 // The song's words in "Jetzt", against the fake app.
 Item {
     id: root
     width: 460
     height: 1400
+
+    readonly property bool german: Qt.locale().name.substring(0, 2) === "de"
+
+    Component {
+        id: kept
+        Window {
+            property bool uiTranslation: false
+            property bool uiPronunciation: true
+            visible: true
+            width: 460
+            height: 460
+        }
+    }
 
     TestCase {
         name: "Lyrics"
@@ -135,6 +149,123 @@ Item {
             t.list.forceActiveFocus()
             keyClick(Qt.Key_Down)
             tryVerify(function () { return t.list.contentY > 0 })
+        }
+
+        // Line "i" from i * 10 s on: two words of two seconds each, a transcription and two
+        // translations; `timed` false: only lines.
+        function sung(id, timed) {
+            var lines = []
+            for (var i = 1; i <= lineCount; i++) {
+                var at = i * lineSeconds
+                lines.push({
+                    at: at, text: "Lanterns <&> " + i,
+                    words: timed ? [{ text: "Lanterns ", at: at, end: at + 2 }, { text: "<&> " + i, at: at + 2, end: null }] : [],
+                    also: { pronunciation: "lan-terns " + i,
+                            translations: [{ lang: "fra", text: "Lanternes " + i },
+                                           { lang: root.german ? "deu" : "eng", text: "Lamps " + i }] }
+                })
+            }
+            return JSON.stringify({ id: id, lines: lines })
+        }
+
+        function part(t, index, name) { return findChild(row(t, index), name) }
+
+        function test_the_words_light_up_as_they_are_sung() {
+            var t = open(sung("a", true), 21)
+            tryCompare(row(t, 1), "lit", [0.5, 0])
+            t.app.status = status("a", 22)
+            tryCompare(row(t, 1), "lit", [1, 0])
+            // The last word, without an end of its own, is sung until the next line.
+            t.app.status = status("a", 26)
+            tryCompare(row(t, 1), "lit", [1, 0.5])
+            // Only the line sung now is lit.
+            t.app.status = status("a", 30)
+            tryCompare(row(t, 1), "lit", [0, 0])
+            tryCompare(row(t, 2), "lit", [0, 0])
+        }
+
+        // Lit or not, with words or without: the line stands where it stood.
+        function test_the_words_do_not_move_the_line() {
+            var t = open(sung("a", false), 0)
+            var label = part(t, 1, "sung")
+            var plain = [label.implicitWidth, label.height, row(t, 1).height]
+            t.app.lyrics = sung("a", true)
+            waitForRendering(t.page)
+            label = part(t, 1, "sung")
+            verify(label.text.indexOf("&lt;&amp;&gt;") >= 0, label.text)
+            var unlit = label.text
+            compare(label.height, plain[1])
+            fuzzyCompare(label.implicitWidth, plain[0], 1)
+            t.app.status = status("a", 21)
+            tryCompare(row(t, 1), "lit", [0.5, 0])
+            verify(label.text !== unlit)
+            compare(row(t, 1).height, plain[2])
+        }
+
+        SignalSpy { id: repaints; signalName: "textChanged" }
+
+        // At a pause the status goes on coming with the same second.
+        function test_nothing_changes_at_a_pause() {
+            var t = open(sung("a", true), 21)
+            tryCompare(row(t, 1), "lit", [0.5, 0])
+            wait(400)
+            repaints.target = part(t, 1, "sung")
+            repaints.clear()
+            t.app.status = status("a", 21)
+            wait(300)
+            compare(repaints.count, 0)
+            repaints.target = null
+        }
+
+        function test_transcription_and_translation_stand_below() {
+            var t = open(sung("a", true), 5)
+            var said = part(t, 1, "pronunciation")
+            var meant = part(t, 1, "translation")
+            compare(said.text, "lan-terns 2")
+            compare(meant.text, "Lamps 2")
+            verify(part(t, 1, "sung").y < said.y && said.y < meant.y)
+            compare(row(t, 1).Accessible.name, "Lanterns <&> 2, lan-terns 2, Lamps 2")
+            var tall = row(t, 1).height
+
+            mouseClick(find(t.view, "showTranslation"))
+            tryCompare(meant, "visible", false)
+            tryVerify(function () { return row(t, 1).height < tall })
+            verify(said.visible)
+            compare(row(t, 1).Accessible.name, "Lanterns <&> 2, lan-terns 2")
+            mouseClick(find(t.view, "showPronunciation"))
+            tryCompare(said, "visible", false)
+            mouseClick(find(t.view, "showTranslation"))
+            tryCompare(meant, "visible", true)
+        }
+
+        function test_a_song_without_them_shows_no_chips() {
+            var t = open(words("a", true), 5)
+            verify(!find(t.view, "showTranslation").visible)
+            verify(!find(t.view, "showPronunciation").visible)
+        }
+
+        // The window keeps the choice for the next time, as its other choices of look.
+        function test_the_window_keeps_the_choice() {
+            var window = createTemporaryObject(kept, root)
+            var app = createTemporaryObject(fakeMaker, root, { status: status("a", 5) })
+            var reader = Qt.createComponent(Qt.resolvedUrl("../LyricsView.qml"))
+            var view = createTemporaryObject(reader, window.contentItem, { app: app, songId: "a", width: 460, height: 460 })
+            verify(view, reader.errorString())
+            app.lyrics = sung("a", true)
+            app.end("lyrics", "ok")
+            waitForRendering(view)
+            verify(!find(view, "showTranslation").checked)
+            verify(find(view, "showPronunciation").checked)
+            mouseClick(find(view, "showTranslation"))
+            compare(window.uiTranslation, true)
+            verify(find(view, "showTranslation").checked)
+        }
+
+        function test_a_tap_on_a_translation_goes_there_too() {
+            var t = open(sung("a", true), 5)
+            mouseClick(part(t, 2, "translation"))
+            var call = t.app.calls[t.app.calls.length - 1]
+            compare(call.kind + " " + call.args.join(","), "seek 30")
         }
 
         // The next song's words are asked for; until they come the old ones are gone.
