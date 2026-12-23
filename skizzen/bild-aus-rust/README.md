@@ -25,9 +25,22 @@ Both ways work: Qt 6.12.1, wgpu 31, Mesa 26.3.3. Measured **without a graphics c
 - The whole frame is no better shared than copied here: 25.5 against 20.8 ms (triangle),
   724 against 843 ms (room, only 18 frames). Without a card everything is drawn by the
   same four threads, and Qt runs on Vulkan in one case, on OpenGL in the other.
-- So the numbers show what each way costs beside the drawing. They do **not** show how
-  fast a scene is on the RTX 3090. For that: `./run.sh screen` on that machine (a visible
-  window, about a minute).
+- So these numbers show what each way costs beside the drawing, not how fast a scene is.
+
+On the owner's **RTX 3090** (`./run.sh screen`, Wayland, NVIDIA 620.85.02, the card about
+49 % busy with other programs), drawn 3840x2118 (first run 3840x2255), median (p99) in ms:
+
+| | whole frame | Qt's render thread | card |
+|---|---|---|---|
+| shared, triangle | 16.64 (22.70) | 0.16 (0.79) | 0.02 |
+| shared, lit room | 16.60 (21.47) | 0.25 (1.29) | 1.51 |
+| copied, triangle | 92.84 (127.29) | 34.57 (54.54) | 0.02 |
+| copied, lit room | 43.82 (76.35) | 23.45 (48.19) | 2.59 |
+
+- Shared holds about 60 frames a second, probably the screen's pace. Some frames come
+  late, with the triangle as with the room: the scene is not the cause.
+- Copied reaches 11 to 23 frames a second at this size. Why the triangle is slower than
+  the room is not known.
 
 Checked besides:
 
@@ -39,9 +52,10 @@ Checked besides:
 
 ## Proposal
 
-Shared, with copied as the way out where Qt has no Vulkan.
+Shared. Copied only where Qt has no Vulkan, and then with a smaller picture and fewer
+frames: at the window's full size it is too slow.
 
-Open until tried: the NVIDIA driver, Wayland, a machine without any Vulkan (wgpu would
+Open until tried: validation, resizing and hiding on the NVIDIA driver, a machine without any Vulkan (wgpu would
 have to draw with OpenGL), and Qt's own Vulkan start failing (klang must notice before its
 window opens). Not tried: sharing a texture between Vulkan and an OpenGL Qt.
 
