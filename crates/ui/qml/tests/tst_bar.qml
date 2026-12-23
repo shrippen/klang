@@ -192,7 +192,7 @@ Item {
         // Geiger is played by moving over the field, with its meters at the top: there only the
         // window's edge brings the bar, and keys.
         function test_a_mode_played_by_pointer_keeps_its_top_free_data() {
-            return ["geiger", "ouija", "tusche", "wetter", "sternbild", "bruecke", "funkpeilung", "puls", "fahrzeit", "linie"].map(function (id) { return { tag: id } })
+            return ["geiger", "ouija", "tusche", "wetter", "sternbild", "bruecke", "funkpeilung", "puls", "fahrzeit", "linie", "block"].map(function (id) { return { tag: id } })
         }
         function test_a_mode_played_by_pointer_keeps_its_top_free(data) {
             var t = quiet(data.tag)
