@@ -179,7 +179,7 @@ klang am 11.12.2026.
   Theke (Gespräch) und Linie (Warteschlange als Bahnstrecke mit Uhrzeiten; das Ende lässt sich
   verschieben). Sie stammen aus fünf ersten Entwürfen für das Hauptfenster
   (<https://claude.ai/artifact/3yMsb4whKF7kygGo5xd1ic>, privat); die beiden anderen, Band
-  (Kassette) und Scanner, fallen weg. (Linie: vorhanden)
+  (Kassette) und Scanner, fallen weg. (Block, Linie: vorhanden)
 
 ## Inhalte von Navidrome und OpenSubsonic
 

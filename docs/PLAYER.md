@@ -243,9 +243,10 @@ does not take and on Esc (focus on back; Esc again goes to the player); 2.5 s af
 these it goes, unless the pointer or the focus is on it or its list or the idea is open. While
 a mouse button is held on the mode it is away. A mode the pointer plays, or with what one
 watches at the top (`byPointer: true` on its `ModePage`: Geiger, Ouija, Ink, Weather, Constellation,
-Bridge, Radio direction finder, Pulse, Journey time, Line, Bonsai), gets it by mouse or finger only at the very
-edge. A mode that uses Esc keeps it, except with the focus on the bar. A click or Tab never takes the keys from the mode for good. Narrow, the song's title goes first, then the
-buttons' names. Ctrl+Right/Left, Ctrl+Up/Down and Ctrl+, work in a mode as in the player. A
+Bridge, Radio direction finder, Pulse, Journey time, Line, Bonsai, Tenement), gets it by mouse or
+finger only at the very edge. A mode that uses Esc keeps it, except with the focus on the bar. A
+click or Tab never takes the keys from the mode for good. Narrow, the song's title goes first,
+then the buttons' names. Ctrl+Right/Left, Ctrl+Up/Down and Ctrl+, work in a mode as in the player. A
 mode's key handler on the page sets `accepted`, else the bar shows.
 
 The settings lie over the page one came from: their back button or Esc returns there. Last on
