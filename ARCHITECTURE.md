@@ -14,7 +14,7 @@ and one engine.
 
 | Path | Its one task |
 |---|---|
-| `crates/dsp` | Pure signal maths (EQ, limiter, upmix, analysis, mix curves, the panner): no I/O, no threads, no clock. Its value types (plan, levels, sound settings, layout) are the vocabulary every crate shares. |
+| `crates/dsp` | Pure signal maths (EQ, limiter, upmix, analysis, mix curves, the panner, the synthesized ambiences of the modes): no I/O, no threads, no clock. Its value types (plan, levels, sound settings, layout) are the vocabulary every crate shares. |
 | `crates/engine` | Plays one **scene**: a list of sources, each with its own id (not the track's), gain, speed, effects strip, place (flat or at a position), begin (now, at a time, after another source ends) and automation curves. `set(scene)` reconciles by source id. Knows nothing of songs, servers or modes. |
 | `crates/navidrome` | Subsonic client: songs, albums, files, scrobbles. |
 | `crates/audiomuse` | AudioMuse-AI client: similar songs, text search, paths, scores, server mix plans. |
