@@ -4,7 +4,7 @@ use klang_player::connect::{Check, Checks, Problem};
 use klang_player::history::{Heard, Missing};
 use klang_player::{
     Album, Artist, ArtistInfo, Begun, Genre, Hits, Lyrics, Made, Person, Playlist, Queue, Reason,
-    Rest, Song, Sound, Status, Undo, What, days_from_civil, today,
+    Release, Rest, Song, Sound, Status, Undo, What, days_from_civil, today,
 };
 use klang_player::{Device, HaptikStatus};
 use serde_json::{Value, json};
@@ -65,7 +65,7 @@ pub(crate) fn sound(sound: &Sound) -> Value {
 }
 
 pub(crate) fn album(album: &Album, songs: &[Song]) -> Value {
-    json!({
+    let mut value = json!({
         "id": album.id,
         "name": album.name,
         "artist": album.artist,
@@ -79,7 +79,44 @@ pub(crate) fn album(album: &Album, songs: &[Song]) -> Value {
         "rating": album.rating,
         "cover": album.cover,
         "songs": songs.iter().map(song).collect::<Vec<_>>(),
-    })
+    });
+    add_release(&mut value, &album.release);
+    value
+}
+
+/// The keys of what the release says; what it does not say has none.
+fn add_release(value: &mut Value, of: &Release) {
+    let discs = of.disc_titles.iter();
+    let discs = discs.map(|one| json!({"disc": one.disc, "title": one.title}));
+    let fields = [
+        ("version", json!(of.version)),
+        ("types", json!(of.types)),
+        ("labels", json!(of.labels)),
+        ("originalYear", json!(of.original_year)),
+        ("releaseYear", json!(of.year)),
+        ("discs", discs.collect()),
+        ("genres", json!(of.genres)),
+        ("moods", json!(of.moods)),
+        ("compilation", json!(of.compilation)),
+    ];
+    for (key, field) in fields.into_iter().filter(|(_, field)| says(field)) {
+        value[key] = field;
+    }
+}
+
+fn says(field: &Value) -> bool {
+    match field {
+        Value::Null => false,
+        Value::Bool(set) => *set,
+        Value::String(text) => !text.is_empty(),
+        Value::Array(entries) => !entries.is_empty(),
+        _ => true,
+    }
+}
+
+/// {id, notes}: the notes on album `id` as plain text, "" if there are none.
+pub(crate) fn album_notes(id: &str, notes: &str) -> Value {
+    json!({"id": id, "notes": notes})
 }
 
 /// Albums as a list shows them: without their songs.
@@ -401,6 +438,7 @@ fn days_since(iso: &str) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
+    use klang_player::DiscTitle;
     use klang_player::history::{Found, YearShare};
     use klang_player::{Contributor, FadeStyle, ReplayGain};
 
@@ -613,5 +651,64 @@ mod tests {
             ..Album::default()
         };
         assert_eq!(super::album(&album, &[])["cover"], "al-1");
+    }
+
+    #[test]
+    fn an_album_carries_what_its_release_says() {
+        let album = Album {
+            release: Release {
+                version: "Deluxe Edition".into(),
+                types: vec!["EP".into()],
+                labels: vec!["Tidewater".into()],
+                original_year: Some(1998),
+                year: Some(2016),
+                disc_titles: vec![DiscTitle {
+                    disc: 2,
+                    title: "Live".into(),
+                }],
+                genres: vec!["Ambient".into()],
+                moods: vec!["calm".into()],
+                compilation: true,
+            },
+            ..Album::default()
+        };
+        let value = super::album(&album, &[]);
+
+        assert_eq!(value["version"], "Deluxe Edition");
+        assert_eq!(value["types"], json!(["EP"]));
+        assert_eq!(value["labels"], json!(["Tidewater"]));
+        assert_eq!(
+            (&value["originalYear"], &value["releaseYear"]),
+            (&json!(1998), &json!(2016))
+        );
+        assert_eq!(value["discs"], json!([{"disc": 2, "title": "Live"}]));
+        assert_eq!(value["genres"], json!(["Ambient"]));
+        assert_eq!(value["moods"], json!(["calm"]));
+        assert_eq!(value["compilation"], true);
+    }
+
+    /// What the server does not say has no key at all.
+    #[test]
+    fn a_plain_album_carries_no_release_keys() {
+        let value = super::album(&Album::default(), &[]);
+        let keys = [
+            "version",
+            "types",
+            "labels",
+            "originalYear",
+            "releaseYear",
+            "discs",
+            "genres",
+            "moods",
+            "compilation",
+        ];
+
+        assert!(keys.iter().all(|key| value.get(key).is_none()), "{value}");
+    }
+
+    #[test]
+    fn album_notes_name_their_album() {
+        let value = super::album_notes("al-1", "Words");
+        assert_eq!(value, json!({"id": "al-1", "notes": "Words"}));
     }
 }

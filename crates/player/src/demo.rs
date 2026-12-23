@@ -70,6 +70,7 @@ pub(crate) struct Demo {
     /// In album order, then track order.
     tracks: Vec<Track>,
     history: Vec<YearShare>,
+    notes: HashMap<String, String>,
     /// Hearts and stars given in this run, in order.
     marks: Mutex<HashMap<(Markable, String), Vec<Mark>>>,
     /// Playlists made in this run: id and name.
@@ -98,11 +99,13 @@ impl Demo {
             albums,
             tracks,
             history,
+            notes,
         } = world::load(world, today)?;
         Ok(Demo {
             albums,
             tracks,
             history,
+            notes,
             marks: Mutex::default(),
             made: Mutex::default(),
             edits: Mutex::default(),
@@ -196,6 +199,11 @@ impl Demo {
         let (starred, rating) = (&mut artist.starred, &mut artist.rating);
         self.marked(Markable::Artist, id, starred, rating);
         Some((artist, albums))
+    }
+
+    /// The notes the world writes on an album, "" if none.
+    pub(crate) fn album_notes(&self, id: &str) -> Option<String> {
+        self.notes.get(id).cloned()
     }
 
     /// A made-up biography; the other artists of the world as the similar ones.

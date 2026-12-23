@@ -422,3 +422,49 @@ fn a_heart_and_stars_are_kept_for_the_run() {
     let (artist, _) = demo.artist(&album.artist_id).unwrap();
     assert_eq!((artist.rating, artist.starred), (4, false));
 }
+
+/// The world with the liner notes of one album added, as `demo/world.json` may carry them.
+#[test]
+fn an_album_of_the_world_may_carry_liner_notes() {
+    let text = std::fs::read_to_string(WORLD).expect("world");
+    let mut world: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    let albums = world["music"]["albums"].as_array_mut().expect("albums");
+    let album = albums
+        .iter_mut()
+        .find(|album| album["id"] == "harbour-lights")
+        .expect("the score");
+    let liner = serde_json::json!({
+        "version": "Extended", "types": ["EP"], "labels": ["Made Up"], "original_year": 1998,
+        "release_year": 2016, "disc_titles": ["Score", "Outtakes"], "moods": ["calm"],
+        "genres": ["Score", "Ambient"], "compilation": true, "notes": "Made-up words."
+    });
+    for (key, value) in liner.as_object().expect("object") {
+        album[key] = value.clone();
+    }
+    album["tracks"][3]["disc"] = serde_json::json!(2);
+    let path = scratch("liner").join("world.json");
+    std::fs::write(&path, world.to_string()).expect("written");
+    let demo = Demo::load_on(&path, TODAY).expect("demo world");
+
+    let (album, songs) = demo.album("harbour-lights").expect("the score");
+    let release = album.release;
+    assert_eq!(release.version, "Extended");
+    assert_eq!(release.types, ["EP"]);
+    assert_eq!(release.labels, ["Made Up"]);
+    assert_eq!(
+        (release.original_year, release.year),
+        (Some(1998), Some(2016))
+    );
+    assert_eq!(release.disc_titles[1].disc, 2);
+    assert_eq!(release.disc_titles[1].title, "Outtakes");
+    assert_eq!(release.genres, ["Score", "Ambient"]);
+    assert_eq!(release.moods, ["calm"]);
+    assert!(release.compilation);
+    assert_eq!(songs[3].disc, Some(2));
+    assert_eq!(
+        demo.album_notes("harbour-lights").as_deref(),
+        Some("Made-up words.")
+    );
+    assert_eq!(demo.album_notes("elbnebel").as_deref(), Some(""));
+    assert_eq!(demo.album_notes("nobody"), None);
+}

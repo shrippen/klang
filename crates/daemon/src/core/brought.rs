@@ -200,6 +200,20 @@ impl Brought {
         }
     }
 
+    /// Of which album, and the notes on it.
+    pub(super) fn album_notes((id, notes): (String, String)) -> Brought {
+        Brought {
+            told: told(
+                Property::Page(Page::AlbumNotes),
+                views::album_notes(&id, &notes),
+            ),
+            outcome: filled(usize::from(!notes.is_empty())),
+            songs: Vec::new(),
+            said: Vec::new(),
+            then: Then::Nothing,
+        }
+    }
+
     /// Of which song, and its loudness over time.
     pub(super) fn wave((id, points): (String, Vec<f32>)) -> Brought {
         Brought {

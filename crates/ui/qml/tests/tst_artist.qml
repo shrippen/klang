@@ -98,6 +98,13 @@ Item {
             verify(findChild(view, "bio").height > shut)
         }
 
+        // The server's words are never markup.
+        function test_the_bio_is_plain_text() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var view = opened(app, { bio: "<b>Ada</b>" })
+            compare(findChild(view, "bio").textFormat, Text.PlainText)
+        }
+
         function test_a_tap_on_a_similar_artist_opens_it() {
             var app = createTemporaryObject(fakeMaker, root)
             var pages = createTemporaryObject(pagesMaker, root, { app: app, first: blank, width: root.width, height: root.height })

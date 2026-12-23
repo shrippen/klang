@@ -9,13 +9,15 @@ use serde_json::Value;
 
 use crate::auth;
 use crate::error::Error;
+use crate::html;
 use crate::http::{Reply, Request, Transport};
 use crate::model::{
     Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, Lyrics, Mark, Markable, Playlist,
     Scrobble, Song,
 };
 use crate::wire::{
-    self, RawAlbum, RawArtist, RawArtistInfo, RawLibraryGenre, RawLyrics, RawPlaylist, RawSong,
+    self, RawAlbum, RawAlbumInfo, RawArtist, RawArtistInfo, RawLibraryGenre, RawLyrics,
+    RawPlaylist, RawSong,
 };
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
@@ -238,6 +240,15 @@ impl Client {
         let raw: Option<RawAlbum> = wire::field(&answer, "album")?;
 
         raw.map(RawAlbum::into_parts).ok_or(Error::Malformed)
+    }
+
+    /// The notes on an album as plain text, "" if the server has none; it may fetch them
+    /// from elsewhere, so it can be slow.
+    pub fn album_notes(&self, id: &str) -> Result<String, Error> {
+        let answer = self.call("getAlbumInfo2", &[("id", id.to_string())])?;
+        let raw: RawAlbumInfo = wire::field(&answer, "albumInfo")?;
+
+        Ok(html::plain(&raw.notes))
     }
 
     pub fn starred(&self) -> Result<Vec<Song>, Error> {

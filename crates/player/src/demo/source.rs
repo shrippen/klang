@@ -50,6 +50,10 @@ impl Source for Demo {
         Demo::artist_info(self, id).ok_or(Error::NotFound)
     }
 
+    fn album_notes(&self, id: &str) -> Result<String, Error> {
+        Demo::album_notes(self, id).ok_or(Error::NotFound)
+    }
+
     fn top_songs(&self, name: &str, count: usize) -> Result<Vec<Song>, Error> {
         Ok(Demo::top_songs(self, name, count))
     }

@@ -4,6 +4,11 @@
 use serde::Deserialize;
 use serde_json::Value;
 
+mod release;
+
+pub(crate) use release::RawAlbumInfo;
+use release::RawRelease;
+
 use crate::error::Error;
 use crate::html;
 use crate::model::{
@@ -156,6 +161,8 @@ pub(crate) struct RawAlbum {
     starred: Option<String>,
     user_rating: u8,
     cover_art: Option<String>,
+    #[serde(flatten)]
+    release: RawRelease,
     song: Vec<RawSong>,
 }
 
@@ -286,6 +293,7 @@ impl From<RawAlbum> for Album {
             starred: raw.starred.is_some(),
             rating: raw.user_rating,
             cover: cover(raw.cover_art),
+            release: raw.release.into(),
         }
     }
 }

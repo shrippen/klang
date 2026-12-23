@@ -1,7 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls as QQC2
-import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
 import "albums.js" as Albums
@@ -119,26 +117,14 @@ ColumnLayout {
                 pixels: view.coverPixels
                 cut: KanteStyle.chamfer * 2
             }
-            ColumnLayout {
+            LongText {
+                name: "bio"
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignTop
-                spacing: KanteStyle.unit(4)
-                QQC2.Label {
-                    id: bio
-                    objectName: "bio"
-                    Layout.fillWidth: true
-                    visible: text !== ""
-                    wrapMode: Text.Wrap
-                    maximumLineCount: view.bioOpen ? 1000 : view.bioLines
-                    elide: Text.ElideRight
-                    text: view.artist.bio || ""
-                }
-                Kirigami.LinkButton {
-                    objectName: "bioMore"
-                    visible: bio.truncated || view.bioOpen
-                    text: view.bioOpen ? Lang.t("weniger", "less") : Lang.t("mehr", "more")
-                    onClicked: view.bioOpen = !view.bioOpen
-                }
+                text: view.artist.bio || ""
+                lines: view.bioLines
+                open: view.bioOpen
+                onToggled: view.bioOpen = !view.bioOpen
             }
         }
 

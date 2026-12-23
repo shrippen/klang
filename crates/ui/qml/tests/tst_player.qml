@@ -258,7 +258,8 @@ Item {
 
         function test_an_album_shows_its_songs_by_disc() {
             var t = openAlbum()
-            compare(find(t.page, "facts").text, "2019, Jazz, 5 min")
+            compare(find(t.page, "facts").text, "2019 · 5 min")
+            compare(find(t.page, "tags").text, "Jazz")
             compare(t.songs.count, 3)
             var named = [0, 1, 2].map(function (i) { return find(t.songs.itemAtIndex(i), "disc").visible })
             compare(named, [true, false, true])

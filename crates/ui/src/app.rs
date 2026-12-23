@@ -76,6 +76,8 @@ pub mod qobject {
         #[qproperty(QString, lyrics)]
         /// The loudness of the last `loadWave`: {id, points: [0..1]}; `id` is the song's.
         #[qproperty(QString, wave)]
+        /// The notes of the last `loadAlbumNotes`: {id, notes}; `id` is the album's.
+        #[qproperty(QString, album_notes, cxx_name = "albumNotes")]
         /// {id: {starred, rating}}: hearts and stars that lie over what the songs and albums
         /// above say of themselves; what is missing here is as they say.
         #[qproperty(QString, marks)]
@@ -249,6 +251,12 @@ pub mod qobject {
         #[cxx_name = "loadLyrics"]
         fn load_lyrics(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
+        /// The notes on an album, into `albumNotes`; `empty` if the server has none or
+        /// does not say.
+        #[qinvokable]
+        #[cxx_name = "loadAlbumNotes"]
+        fn load_album_notes(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+
         /// The waveform of a song, into `wave`: needs the whole file, so it can take as long
         /// as a download; `failed` if the file does not decode.
         #[qinvokable]
@@ -256,7 +264,7 @@ pub mod qobject {
         fn load_wave(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, describe, find,
-        /// albums, genres, artist, playlists, playlist, toPlaylist, picks, lately, later, unheard, lyrics, wave, radio.
+        /// albums, genres, artist, playlists, playlist, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, radio.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
@@ -515,6 +523,8 @@ pub(crate) use wired::{Meeting, meet};
 const NO_LATELY: &str = r#"{"heard":[],"added":[]}"#;
 /// No words loaded yet.
 const NO_LYRICS: &str = r#"{"id":"","lines":[]}"#;
+/// No notes on an album loaded yet.
+const NO_NOTES: &str = r#"{"id":"","notes":""}"#;
 /// No waveform loaded yet.
 const NO_WAVE: &str = r#"{"id":"","points":[]}"#;
 /// The queue before the player is open.
@@ -547,6 +557,7 @@ pub struct KlangAppRust {
     unheard: QString,
     lyrics: QString,
     wave: QString,
+    album_notes: QString,
     marks: QString,
     trouble: QString,
     ready: bool,
@@ -588,6 +599,7 @@ impl Default for KlangAppRust {
             unheard: QString::from("[]"),
             lyrics: QString::from(NO_LYRICS),
             wave: QString::from(NO_WAVE),
+            album_notes: QString::from(NO_NOTES),
             marks: QString::from("{}"),
             trouble: QString::default(),
             ready: false,

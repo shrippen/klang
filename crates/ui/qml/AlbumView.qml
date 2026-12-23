@@ -19,6 +19,13 @@ Item {
     signal artistPicked(string id)
 
     property var album: ({ songs: [] })
+    /** The notes on the album, asked once its songs are in. */
+    property string notes: ""
+    property int notesRequest: 0
+    /** Still to be asked for: only the page on top asks, as each request replaces the last. */
+    property bool notesDue: false
+    /** The notes show in full. */
+    property bool notesOpen: false
     readonly property bool manyDiscs: Albums.discs(album.songs)
     /** Room for the stars of each song beside its name. */
     readonly property bool roomy: width >= sizes.roomyFrom
@@ -35,6 +42,7 @@ Item {
         readonly property real roomyFrom: KanteStyle.unit(560)
         readonly property real cover: KanteStyle.unit(130)
         readonly property int coverPixels: 300
+        readonly property int notesLines: 4
         // As wide as a track number of two digits.
         readonly property real number: KanteStyle.unit(22)
     }
@@ -64,7 +72,8 @@ Item {
                     || Albums.disc(view.album.songs[row.index - 1]) !== Albums.disc(row.modelData))
                 Layout.fillWidth: true
                 Layout.topMargin: KanteStyle.unit(12)
-                text: Lang.t("CD %1", "Disc %1").arg(Albums.disc(row.modelData))
+                textFormat: Text.PlainText
+                text: Albums.discName(view.album, Albums.disc(row.modelData))
             }
             KanteListRow {
                 objectName: "song"
@@ -107,7 +116,31 @@ Item {
         onFinished: function (kind, outcome) {
             if (outcome === "ok") {
                 view.album = JSON.parse(view.app.shelf)[0]
+                view.notesDue = true
             }
+        }
+    }
+    // No LoadState: the page is fine without its notes.
+    Connections {
+        target: view.app
+        function onLoaded(id, kind, outcome, reason) {
+            if (id !== view.notesRequest) {
+                return
+            }
+            view.notesDue = outcome === "replaced"
+            if (outcome !== "ok") {
+                return
+            }
+            var told = JSON.parse(view.app.albumNotes)
+            view.notes = told.id === view.albumId ? told.notes : ""
+        }
+    }
+    onVisibleChanged: askNotes()
+    onNotesDueChanged: askNotes()
+    function askNotes() {
+        if (visible && notesDue) {
+            notesDue = false
+            notesRequest = app.loadAlbumNotes(albumId)
         }
     }
     Component.onCompleted: load.request = app.loadAlbum(albumId)
@@ -155,7 +188,17 @@ Item {
                     objectName: "facts"
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
                     text: Albums.facts(view.album)
+                    color: KanteStyle.mutedTextColor
+                }
+                QQC2.Label {
+                    objectName: "tags"
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    text: Albums.tags(view.album)
                     color: KanteStyle.mutedTextColor
                 }
                 StarPicker {
@@ -205,6 +248,16 @@ Item {
                 what: "album"
                 item: view.album
             }
+        }
+        LongText {
+            name: "notes"
+            visible: text !== ""
+            Layout.fillWidth: true
+            Layout.bottomMargin: KanteStyle.unit(8)
+            text: view.notes
+            lines: sizes.notesLines
+            open: view.notesOpen
+            onToggled: view.notesOpen = !view.notesOpen
         }
     }
 }
