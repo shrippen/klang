@@ -18,6 +18,7 @@ import ".."
 // Screenshot switch (demo build only): --act ask   asks for "NACHT" at once.
 ModePage {
     id: page
+    byPointer: true
 
     title: t("Ouija", "Ouija")
     thought: t(

@@ -26,6 +26,7 @@ import ".."
 // song, dug also digs it up.
 ModePage {
     id: page
+    byPointer: true
 
     title: t("Geigerzähler", "Geiger counter")
     thought: t(

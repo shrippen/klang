@@ -79,10 +79,21 @@ Item {
 
         function test_a_key_the_mode_takes_does_not_data() {
             return [{ tag: "haiku", mode: "haiku", key: Qt.Key_Right },
-                    { tag: "bonsai's shears", mode: "bonsai", key: Qt.Key_S }]
+                    { tag: "bonsai's shears", mode: "bonsai", key: Qt.Key_S },
+                    { tag: "to the hall's end", mode: "flur", key: Qt.Key_End, stage: { rooms: [{ year: 2001, songs: [] }] } },
+                    { tag: "the aperture", mode: "schaerfe", key: Qt.Key_Plus, stage: { lineup: [{ id: "a", title: "A", depth: 0.5, side: 0 }] } },
+                    { tag: "a modifier alone", mode: "haiku", key: Qt.Key_Shift }]
         }
         function test_a_key_the_mode_takes_does_not(data) {
             var t = quiet(data.mode)
+            if (data.stage) {
+                // Something to walk through: the stage has the keys only then.
+                var name = Object.keys(data.stage)[0]
+                page(t)[name] = data.stage[name]
+                page(t).forceActiveFocus()
+                wait(50)
+                verify(t.window.activeFocusItem !== page(t))
+            }
             keyClick(data.key)
             compare(bar(t).shown, false)
         }
@@ -125,6 +136,7 @@ Item {
             var popup = part(t, "barList")
             mouseClick(part(t, "barModes"))
             tryCompare(popup, "opened", true)
+            compare(t.window.activeFocusItem, row(findChild(popup.contentItem, "modes"), "haiku"))
             bar(t).wake(quickMs)
             wait(3 * quickMs)
             compare(bar(t).shown, true)
@@ -175,6 +187,36 @@ Item {
             gone(t)
             mouseClick(page(t), 300, 500)
             compare(bar(t).shown, true)
+        }
+
+        // Geiger is played by moving over the field, with its meters at the top: there only the
+        // window's edge brings the bar, and keys.
+        function test_a_mode_played_by_pointer_keeps_its_top_free_data() {
+            return ["geiger", "ouija", "tusche", "wetter", "sternbild", "bruecke"].map(function (id) { return { tag: id } })
+        }
+        function test_a_mode_played_by_pointer_keeps_its_top_free(data) {
+            var t = quiet(data.tag)
+            move(t)
+            mouseMove(page(t), 80, 30)
+            compare(bar(t).shown, false)
+            mouseMove(page(t), 80, 3)
+            compare(bar(t).shown, true)
+            move(t)
+            gone(t)
+            keyClick(Qt.Key_F5)
+            compare(bar(t).shown, true)
+        }
+
+        // Tusche wipes its sheet on Esc; with the focus on the bar Esc is the bar's.
+        function test_escape_on_the_bar_leaves_every_mode_data() {
+            return ["tusche", "haut", "lauschen", "ouija"].map(function (id) { return { tag: id } })
+        }
+        function test_escape_on_the_bar_leaves_every_mode(data) {
+            var t = quiet(data.tag)
+            keyClick(Qt.Key_F5)
+            part(t, "barPlayer").forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Escape)
+            tryCompare(t.window, "mode", "jetzt")
         }
 
         // Under the hidden bar lies the mode: a click there is the mode's.

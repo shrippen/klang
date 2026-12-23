@@ -14,6 +14,7 @@ import "volume.js" as Volume
 //
 //   opens a page ──▶ shown 3 s ──▶ gone ◀── 2.5 s ── mouse moved, tap, unused key, Esc
 //   stays: pointer or focus on it, one of its popups open. Gone while a button is held.
+//   A mode played by the pointer (`page.byPointer`): the mouse brings it only at the edge.
 Item {
     id: bar
 
@@ -36,6 +37,10 @@ Item {
     property int lingerMs: 2500
     // A press that ends sooner and near where it began is a tap, else a drag or a hold.
     readonly property int tapMs: 400
+    // So near the edge the pointer asks for the bar in every mode.
+    readonly property real edgeReach: KanteStyle.unit(6)
+    // Held to change what another key does: no key of its own.
+    readonly property var modifiers: [Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_AltGr, Qt.Key_Meta]
 
     /** A mouse button is held on the mode. */
     property bool held: false
@@ -112,10 +117,10 @@ Item {
         }
     }
 
-    // A key the mode did not take. Esc brings the bar with the focus on "back", again it
-    // goes back.
+    // A key the mode did not take. Esc brings the bar with the focus on "back"; there again it
+    // goes back (`strip`).
     function keyPressed(event) {
-        if (!visible || event.accepted) {
+        if (!visible || event.accepted || modifiers.indexOf(event.key) >= 0) {
             return
         }
         if (event.key !== Qt.Key_Escape) {
@@ -124,10 +129,6 @@ Item {
         }
         event.accepted = true
         if (event.isAutoRepeat) {
-            return
-        }
-        if (strip.activeFocus) {
-            leaveFor(self)
             return
         }
         wake(lingerMs)
@@ -157,7 +158,10 @@ Item {
             return
         }
         lastAt = at
-        wake(lingerMs)
+        var fromEdge = edge === Qt.TopEdge ? at.y : height - at.y
+        if (!page.byPointer || fromEdge <= edgeReach) {
+            wake(lingerMs)
+        }
     }
 
     // A passive grab: the mode gets the press as if this were not here. Presses on the strip
@@ -184,7 +188,7 @@ Item {
             var tap = Date.now() - since < bar.tapMs
                 && Math.hypot(to.x - from.x, to.y - from.y) < Qt.styleHints.startDragDistance
             bar.held = false
-            if (tap) {
+            if (tap && !bar.page.byPointer) {
                 bar.wake(bar.lingerMs)
             } else {
                 timer.stop()
@@ -237,6 +241,12 @@ Item {
         height: parts.implicitHeight + 2 * sizes.margin
         y: atTop ? (bar.shown ? 0 : -height) : bar.height - (bar.shown ? height : 0)
         visible: !bar.held && (bar.shown || slide.running)
+        // Before the mode, which may use Esc itself.
+        Keys.onEscapePressed: function (event) {
+            if (!event.isAutoRepeat) {
+                bar.leaveFor(bar.self)
+            }
+        }
         // Never takes a click while it leaves.
         enabled: bar.shown
         Behavior on y {
@@ -372,7 +382,7 @@ Item {
             }
 
             function enter() {
-                var at = modes.map(function (mode) { return mode.id }).indexOf(current)
+                var at = tab.modes.map(function (mode) { return mode.id }).indexOf(current)
                 currentIndex = Math.max(0, at)
                 positionViewAtIndex(currentIndex, GridView.Contain)
                 forceLayout()

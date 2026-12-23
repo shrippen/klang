@@ -27,6 +27,7 @@ import ".."
 // the brightest, loudest as target.
 ModePage {
     id: page
+    byPointer: true
 
     title: t("Brücke", "Bridge")
     thought: t(

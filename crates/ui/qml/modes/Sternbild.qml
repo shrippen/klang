@@ -25,6 +25,7 @@ import "labels.js" as Labels
 // Screenshot hook (demo build only): --act chain joins five stars and keeps the constellation.
 ModePage {
     id: page
+    byPointer: true
 
     title: t("Sternbild", "Constellation")
     thought: t(
