@@ -60,7 +60,8 @@ have to draw with OpenGL), and Qt's own Vulkan start failing (klang must notice 
 window opens). Not tried: sharing a texture between Vulkan and an OpenGL Qt.
 
 To solve before the engine grows: wgpu takes features of Qt's device for switched on that
-are not (`robustBufferAccess`), and then leaves out the bounds checks in its shaders.
+are not (`robustBufferAccess2`, `robustImageAccess`), and then leaves out its shaders'
+bounds checks for buffers and images.
 Harmless in the trial. Either wgpu keeps its checks, or wgpu makes the device and Qt adopts
 it (`QQuickGraphicsDevice::fromDeviceObjects`; not tried).
 

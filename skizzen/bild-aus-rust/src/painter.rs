@@ -77,7 +77,8 @@ fn describe(adapter: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> {
 /// wgpu on Qt's device. Qt keeps owning it: the empty callbacks tell wgpu not to destroy it.
 ///
 /// wgpu judges by what the card can do, not by what Qt switched on: it believes in
-/// `robustBufferAccess`, which Qt leaves off, and omits its own bounds checks. The shaders
+/// `robustBufferAccess2` and `robustImageAccess`, which Qt leaves off, and omits its own
+/// bounds checks for buffers and images. The shaders
 /// here stay in bounds; an engine must have wgpu keep the checks or Qt take wgpu's device.
 ///
 /// # Safety
