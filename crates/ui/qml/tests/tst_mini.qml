@@ -99,12 +99,95 @@ Item {
             compare(spied.count, 1)
         }
 
-        function test_trouble_is_shown_above_the_rest() {
+        // Over the card, not above it: the card keeps its size.
+        function test_trouble_is_shown_over_the_card() {
             var t = open({ status: playing("a") })
             var height = t.mini.implicitHeight
             t.app.trouble = "no server"
             tryVerify(function () { return find(t.mini, "trouble").visible })
-            tryVerify(function () { return t.mini.implicitHeight > height })
+            wait(50)
+            compare(t.mini.implicitHeight, height)
+        }
+
+        function test_the_height_stays_while_it_is_open() {
+            var t = open({ status: playing("a") })
+            var height = t.mini.implicitHeight
+            function same(what) {
+                wait(50)
+                compare(t.mini.implicitHeight, height, what)
+            }
+
+            var long = song("b")
+            long.title = "A title that is far too long for one line of the card and takes a second one"
+            t.app.status = JSON.stringify({ song: long, position: 0, length: 100, paused: false })
+            same("a long title")
+            t.app.status = JSON.stringify({ song: song("c"), position: 0, length: 100, paused: false,
+                                            sleep: { kind: "after", left: 750 } })
+            same("the sleep timer")
+            verify(find(t.mini, "sleepText").visible)
+            verify(find(t.mini, "sleepText").text.indexOf("12:30") >= 0, find(t.mini, "sleepText").text)
+            t.app.status = JSON.stringify({ song: song("c"), position: 0, length: 100, paused: false,
+                                            sleep: { kind: "song", left: null } })
+            same("until the song ends")
+            // Between two songs there may be none for a moment.
+            t.app.status = "{}"
+            same("a moment without a song")
+            verify(!find(t.mini, "nothing").visible)
+            t.app.status = playing("d")
+            same("the next song")
+        }
+
+        function test_nothing_on_for_good_takes_less_room() {
+            var t = open({ status: playing("a") })
+            var height = t.mini.implicitHeight
+            t.app.status = "{}"
+            tryVerify(function () { return find(t.mini, "nothing").visible }, 3000)
+            tryVerify(function () { return t.mini.implicitHeight < height })
+        }
+
+        function made(values) {
+            var fake = app(values)
+            var mini = createTemporaryObject(windowMaker, root, { klang: fake })
+            verify(mini, windowMaker.errorString())
+            return { app: fake, window: mini }
+        }
+
+        function test_shown_only_once_the_status_is_there() {
+            var t = made({})
+            wait(150)
+            verify(!t.window.visible, "shown before it knows anything")
+            t.app.status = playing("a")
+            tryCompare(t.window, "visible", true, 500)
+        }
+
+        function test_without_any_answer_it_shows_what_it_has() {
+            var t = made({})
+            wait(1000)
+            verify(!t.window.visible)
+            tryCompare(t.window, "visible", true, 1500)
+        }
+
+        function covered(id) {
+            var heard = song(id)
+            heard.cover = "c" + id
+            return JSON.stringify({ song: heard, position: 0, length: 100, paused: false })
+        }
+
+        function test_the_cover_is_waited_for_only_so_long() {
+            var t = made({ status: covered("a") })
+            wait(100)
+            verify(!t.window.visible, "shown without its cover")
+            tryCompare(t.window, "visible", true, 600)
+        }
+
+        function test_the_cover_there_it_is_shown_at_once() {
+            var t = made({ status: covered("a") })
+            wait(20)
+            verify(!t.window.visible)
+            var picture = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/>"
+            t.app.coverReady("ca", 600, picture)
+            tryCompare(t.window, "visible", true, 150)
+            tryCompare(find(t.window.contentItem, "mini"), "opacity", 1)
         }
 
         function window() {
@@ -164,23 +247,31 @@ Item {
             compare(Mini.point("-5,30").y, 30)
         }
 
+        // The owner's three: the primary one is not the first.
+        readonly property var screens: [{ virtualX: 0, virtualY: 960, width: 2560, height: 1440 },
+                                        { virtualX: 2560, virtualY: 960, width: 2560, height: 1440 },
+                                        { virtualX: 2987, virtualY: 0, width: 1536, height: 960 }]
+
         function corner(at) {
-            var screens = [{ virtualX: 0, virtualY: 0, width: 1920, height: 1080 },
-                           { virtualX: 1920, virtualY: 0, width: 1280, height: 720 }]
             var found = Mini.corner(Mini.point(at), screens)
             return found.screen + (found.top ? " top" : " bottom") + (found.left ? " left" : " right")
         }
 
         function test_the_corner_is_the_one_beside_the_click() {
-            compare(corner(""), "0 bottom right")
-            compare(corner("1800,1060"), "0 bottom right")
-            compare(corner("40,1060"), "0 bottom left")
-            compare(corner("1800,10"), "0 top right")
-            compare(corner("10,10"), "0 top left")
+            compare(corner("2500,2390"), "0 bottom right")
+            compare(corner("40,2390"), "0 bottom left")
+            compare(corner("2500,970"), "0 top right")
+            compare(corner("10,970"), "0 top left")
             // Halves of the screen clicked, not of the desktop.
-            compare(corner("2000,700"), "1 bottom left")
-            compare(corner("3100,20"), "1 top right")
-            compare(corner("9000,9000"), "0 bottom right")
+            compare(corner("2700,2000"), "1 bottom left")
+            compare(corner("4500,20"), "2 top right")
+        }
+
+        // No screen is named then: Qt puts a window on the primary one.
+        function test_a_click_on_no_screen_names_none() {
+            compare(corner(""), "-1 bottom right")
+            compare(corner("9000,9000"), "-1 bottom right")
+            compare(corner("100,100"), "-1 bottom right")
         }
     }
 }

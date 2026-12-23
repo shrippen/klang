@@ -36,7 +36,7 @@ impl qobject::KlangApp {
             }
             Update::Raise { token, show } => {
                 activate_with(klang_wire::usable_token(token));
-                self.raise_asked(QString::from(show.word()));
+                self.raise_asked(QString::from(show.word()), QString::from(&show.at()));
             }
             Update::Quit => self.quit_asked(),
         }

@@ -47,7 +47,7 @@ QtObject {
 
     signal loaded(int id, string kind, string outcome, string reason)
     signal coverReady(string id, int size, string url)
-    signal raiseAsked(string show)
+    signal raiseAsked(string show, string at)
     signal quitAsked()
 
     // test-only begin

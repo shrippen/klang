@@ -423,3 +423,12 @@ fn a_token_that_is_too_long_or_holds_a_nul_is_dropped() {
     assert_eq!(usable_token(Some(String::new())), None);
     assert_eq!(usable_token(None), None);
 }
+
+/// QML gets the click of a `Show` as `--at` takes it.
+#[test]
+fn a_shows_click_is_a_word_for_qml() {
+    let at = Some((-5, 30));
+    assert_eq!(Show::Mini { at }.at(), "-5,30");
+    assert_eq!(Show::Mini { at: None }.at(), "");
+    assert_eq!(Show::Window.at(), "");
+}
