@@ -119,6 +119,25 @@ Item {
             compare(app.count("albumNotes"), asked + 1)
         }
 
+        // Back on top before the answer came: the page asks as soon as it hears of the loss.
+        function test_notes_lost_while_on_top_are_asked_at_once() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var view = opened(app)
+            app.end("albumNotes", "replaced")
+            compare(app.count("albumNotes"), 2)
+        }
+
+        // A page below another one would take that one's place.
+        function test_a_hidden_page_asks_when_it_shows() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var view = createTemporaryObject(viewMaker, root, { app: app, albumId: "al", visible: false })
+            app.shelf = JSON.stringify([{ id: "al", name: "Neon", songs: [song("a", 1)] }])
+            app.end("album", "ok")
+            compare(app.count("albumNotes"), 0)
+            view.visible = true
+            compare(app.count("albumNotes"), 1)
+        }
+
         function test_another_albums_notes_are_not_shown() {
             var app = createTemporaryObject(fakeMaker, root)
             var view = opened(app)
