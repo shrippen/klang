@@ -27,6 +27,24 @@ Kirigami.WheelHandler {
         }
     }
 
+    // A list guesses its length until its last rows are made: scrolled to the guessed end it
+    // would stand past the real one.
+    property Timer settled: Timer {
+        interval: 100
+        onTriggered: wheel.keepInside()
+    }
+    property Connections length: Connections {
+        target: wheel.target
+        function onContentHeightChanged() { wheel.settled.restart() }
+        function onContentYChanged() { wheel.settled.restart() }
+    }
+    function keepInside() {
+        var view = target as Flickable
+        if (view && !view.moving && view.atYEnd) {
+            view.returnToBounds()
+        }
+    }
+
     // A wheel turned on something above the view that would keep it, as a slider does.
     function turn(event) {
         var pixels = event.pixelDelta.y || event.angleDelta.y / 120 * verticalStepSize
