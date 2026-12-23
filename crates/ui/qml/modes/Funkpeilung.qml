@@ -24,6 +24,7 @@ import ".."
 // Screenshot hook (demo build only, window.arg): --act tuned  tunes the second station in.
 ModePage {
     id: page
+    byPointer: true
 
     title: t("Funkpeilung", "Radio direction finder")
     thought: t(

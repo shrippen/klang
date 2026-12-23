@@ -22,6 +22,7 @@ import ".."
 // Screenshot hook (demo build only): --act <bpm> (e.g. --act 124) sets the tempo as if tapped.
 ModePage {
     id: page
+    byPointer: true
 
     title: t("Puls", "Pulse")
     thought: t(

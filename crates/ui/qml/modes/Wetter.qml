@@ -25,6 +25,7 @@ import ".."
 // Screenshot hook (demo build only): --act storm | sun | fog sets the weather and holds it.
 ModePage {
     id: page
+    byPointer: true
 
     title: t("Wetter", "Weather")
     thought: t(

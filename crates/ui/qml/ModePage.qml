@@ -19,6 +19,10 @@ Kirigami.Page {
     /** What it needs from Navidrome and AudioMuse-AI. */
     property string needs: ""
 
+    /** The pointer plays this mode, or what one watches meanwhile is at the top: the mouse brings
+     *  the bar only at the window's edge. */
+    property bool byPointer: false
+
     /** The player's status, parsed once per change. */
     readonly property var status: app ? JSON.parse(app.status) : ({})
     readonly property var song: status.song || null

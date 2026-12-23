@@ -26,6 +26,7 @@ import "labels.js" as Labels
 // Screenshot hook (demo build only, window.arg): --act go  starts the journey (34 min, wave).
 ModePage {
     id: page
+    byPointer: true
 
     title: t("Fahrzeit", "Journey time")
     thought: t(

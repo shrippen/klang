@@ -267,7 +267,10 @@ ModePage {
                 page.focusAt = 0
             } else if (e.key === Qt.Key_End) {
                 page.focusAt = 1
+            } else {
+                return
             }
+            e.accepted = true
         }
 
         readonly property real usableH: height - page.stagePad * 2
