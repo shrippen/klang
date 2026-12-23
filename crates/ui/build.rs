@@ -1,6 +1,6 @@
 use cxx_qt_build::{CxxQtBuilder, QmlModule};
 
-/// The modes: one page each, in the drawer's order. Main.qml, tools/perf.sh and
+/// The modes: one page each, in the order shown. Main.qml, tools/perf.sh and
 /// tools/modes-check.sh read the same file.
 const MODES_FILE: &str = "qml/modes/modes.yaml";
 
@@ -107,8 +107,25 @@ fn shaders() -> std::path::PathBuf {
     qrc
 }
 
-/// The displays over the seek slider in "Jetzt".
-const DISPLAYS: [&str; 10] = [
+/// Qt's shader baker, as Arch installs it.
+const QSB: &str = "/usr/lib/qt6/bin/qsb";
+
+/// The QML files besides the modes' pages.
+const SHELL: &[&str] = &[
+    "qml/App.qml",
+    "qml/Main.qml",
+    "qml/ShellWindow.qml",
+    "qml/MiniPlayer.qml",
+    "qml/MiniWindow.qml",
+    "qml/MiniCorner.qml",
+    "qml/Seek.qml",
+    "qml/Controls.qml",
+    "qml/SleepButton.qml",
+    "qml/PlayerPage.qml",
+    "qml/QuitKey.qml",
+    "qml/NowTab.qml",
+    "qml/LyricsView.qml",
+    "qml/Waveform.qml",
     "qml/Displays.qml",
     "qml/DisplayView.qml",
     "qml/DisplayNames.qml",
@@ -118,89 +135,63 @@ const DISPLAYS: [&str; 10] = [
     "qml/SpectrogramDisplay.qml",
     "qml/LoudnessDisplay.qml",
     "qml/VuDisplay.qml",
+    "qml/SearchTab.qml",
+    "qml/AlbumsTab.qml",
+    "qml/ModesTab.qml",
+    "qml/TabPages.qml",
+    "qml/AlbumView.qml",
+    "qml/ArtistView.qml",
+    "qml/LongText.qml",
+    "qml/Booklet.qml",
+    "qml/CreditRow.qml",
+    "qml/DecadeView.qml",
+    "qml/AlbumGrid.qml",
+    "qml/AlbumTile.qml",
+    "qml/BackButton.qml",
+    "qml/AddButton.qml",
+    "qml/LaterButton.qml",
+    "qml/PlaylistButton.qml",
+    "qml/PlaylistNaming.qml",
+    "qml/RadioButton.qml",
+    "qml/HeartButton.qml",
+    "qml/StarPicker.qml",
+    "qml/AlbumStrip.qml",
+    "qml/StartView.qml",
+    "qml/BegunList.qml",
+    "qml/PlaylistList.qml",
+    "qml/PlaylistView.qml",
+    "qml/Cover.qml",
+    "qml/VolumeRow.qml",
+    "qml/TroubleMessage.qml",
+    "qml/UndoToast.qml",
+    "qml/ModePage.qml",
+    "qml/ModeBar.qml",
+    "qml/LoadState.qml",
+    "qml/SettingsPage.qml",
+    "qml/Thought.qml",
+    "qml/NowLine.qml",
+    "qml/modes/EcholotTimeline.qml",
+    "qml/modes/EcholotEmpty.qml",
+    "qml/lang.js",
+    "qml/commands.js",
+    "qml/comingqueue.js",
+    "qml/volume.js",
     "qml/displays.js",
+    "qml/albums.js",
+    "qml/booklet.js",
+    "qml/marks.js",
+    "qml/playlists.js",
+    "qml/soundpath.js",
+    "qml/mini.js",
+    "qml/modes/labels.js",
 ];
-
-/// The files besides the shell's: the modes' pages and the displays.
-fn with_displays(
-    (qrc, mut files): (std::path::PathBuf, Vec<String>),
-) -> (std::path::PathBuf, Vec<String>) {
-    files.extend(DISPLAYS.map(String::from));
-    (qrc, files)
-}
-
-/// Qt's shader baker, as Arch installs it.
-const QSB: &str = "/usr/lib/qt6/bin/qsb";
 
 fn main() {
     let shaders = shaders();
-    let (modes_qrc, more) = with_displays(modes());
-    let shell = [
-        "qml/App.qml",
-        "qml/Main.qml",
-        "qml/MiniPlayer.qml",
-        "qml/MiniWindow.qml",
-        "qml/MiniCorner.qml",
-        "qml/Seek.qml",
-        "qml/Controls.qml",
-        "qml/SleepButton.qml",
-        "qml/PlayerPage.qml",
-        "qml/QuitKey.qml",
-        "qml/NowTab.qml",
-        "qml/LyricsView.qml",
-        "qml/Waveform.qml",
-        "qml/SearchTab.qml",
-        "qml/AlbumsTab.qml",
-        "qml/ModesTab.qml",
-        "qml/TabPages.qml",
-        "qml/AlbumView.qml",
-        "qml/ArtistView.qml",
-        "qml/LongText.qml",
-        "qml/Booklet.qml",
-        "qml/DecadeView.qml",
-        "qml/AlbumGrid.qml",
-        "qml/AlbumTile.qml",
-        "qml/BackButton.qml",
-        "qml/AddButton.qml",
-        "qml/LaterButton.qml",
-        "qml/PlaylistButton.qml",
-        "qml/PlaylistNaming.qml",
-        "qml/RadioButton.qml",
-        "qml/HeartButton.qml",
-        "qml/StarPicker.qml",
-        "qml/AlbumStrip.qml",
-        "qml/StartView.qml",
-        "qml/BegunList.qml",
-        "qml/PlaylistList.qml",
-        "qml/PlaylistView.qml",
-        "qml/Cover.qml",
-        "qml/VolumeAction.qml",
-        "qml/VolumeRow.qml",
-        "qml/TroubleMessage.qml",
-        "qml/UndoToast.qml",
-        "qml/ModePage.qml",
-        "qml/ModeDrawer.qml",
-        "qml/LoadState.qml",
-        "qml/SettingsPage.qml",
-        "qml/Thought.qml",
-        "qml/NowLine.qml",
-        "qml/modes/EcholotTimeline.qml",
-        "qml/modes/EcholotEmpty.qml",
-        "qml/lang.js",
-        "qml/commands.js",
-        "qml/comingqueue.js",
-        "qml/volume.js",
-        "qml/albums.js",
-        "qml/booklet.js",
-        "qml/marks.js",
-        "qml/playlists.js",
-        "qml/soundpath.js",
-        "qml/mini.js",
-        "qml/modes/labels.js",
-    ]
-    .map(String::from);
+    let (modes_qrc, pages) = modes();
+    let shell = SHELL.iter().map(|file| file.to_string());
     CxxQtBuilder::new_qml_module(
-        QmlModule::new("org.shrippen.klang").qml_files(shell.into_iter().chain(more)),
+        QmlModule::new("org.shrippen.klang").qml_files(shell.chain(pages)),
     )
     .qrc(modes_qrc)
     // Kante, copied unchanged by tools/sync-kante.sh, compiled in under qrc:/qt/qml/Kante.

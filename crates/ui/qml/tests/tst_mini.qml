@@ -59,6 +59,27 @@ Item {
             compare(t.app.count("wave"), 0)
         }
 
+        // The buttons' tips name these keys.
+        function test_the_player_keys_work() {
+            var fake = app({ status: playing("a"), settings: JSON.stringify({ output: { volume: 0.5 } }) })
+            var window = createTemporaryObject(windowMaker, root, { klang: fake })
+            tryCompare(window, "active", true)
+            keyClick(Qt.Key_Space)
+            keyClick(Qt.Key_Right, Qt.ControlModifier)
+            keyClick(Qt.Key_Left, Qt.ControlModifier)
+            keyClick(Qt.Key_Up, Qt.ControlModifier)
+            compare(fake.calls.map(function (c) { return c.kind }).filter(function (k) { return k !== "cover" }).join(" "),
+                    "pause skip back setSetting")
+        }
+
+        // Without layer shell: the panel lies on the edge the click came from.
+        function test_the_plain_window_keeps_off_the_panel() {
+            var fake = app({ status: playing("a") })
+            var window = createTemporaryObject(windowMaker, root, { klang: fake, corner: { screen: 0, top: true, left: true }, panelHeight: 44, panelWidth: 0 })
+            compare(window.y, window.Screen.virtualY + 44 + window.gap)
+            compare(window.x, window.Screen.virtualX + window.gap)
+        }
+
         function test_the_buttons_ask_the_app() {
             var t = open({ status: playing("a") })
             mouseClick(find(t.mini, "play"))

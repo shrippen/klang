@@ -7,6 +7,15 @@ Item {
     width: 900
     height: 700
 
+    QtObject {
+        id: fakeWindow
+        property int uiStyle: 1
+        property int closed: 0
+        property int quits: 0
+        function closeSettings() { closed++ }
+        function quit() { quits++ }
+    }
+
     TestCase {
         name: "Settings"
         when: windowShown
@@ -17,7 +26,7 @@ Item {
         function make(settings) {
             var app = createTemporaryObject(fakeMaker, root)
             app.settings = JSON.stringify(settings)
-            var page = createTemporaryObject(pageMaker, root, { app: app })
+            var page = createTemporaryObject(pageMaker, root, { app: app, window: fakeWindow, width: root.width, height: root.height })
             verify(page, pageMaker.errorString())
             return { app: app, page: page }
         }
@@ -55,6 +64,30 @@ Item {
             verify(button)
             button.clicked()
             compare(t.app.count("reconnect"), 1)
+        }
+
+        function test_the_back_button_and_escape_lead_back() {
+            var t = make({})
+            var before = fakeWindow.closed
+            var back = findChild(t.page, "goBack")
+            verify(back, "no back button")
+            mouseClick(back)
+            compare(fakeWindow.closed, before + 1)
+            t.page.forceActiveFocus()
+            keyClick(Qt.Key_Escape)
+            compare(fakeWindow.closed, before + 2)
+        }
+
+        // The last thing on the page; a line says what closing the window does instead.
+        function test_quit_ends_klang() {
+            var t = make({})
+            var button = find(t.page.contentItem, "quit") || findChild(t.page, "quit")
+            verify(button, "no quit button")
+            var before = fakeWindow.quits
+            button.clicked()
+            compare(fakeWindow.quits, before + 1)
+            var hint = findChild(t.page, "quitHint")
+            verify(hint && hint.text.length > 0)
         }
 
         function test_a_missing_transcode_shows_original() {

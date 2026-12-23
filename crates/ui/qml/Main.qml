@@ -3,15 +3,14 @@ import QtCore
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
-import "lang.js" as Lang
 import "modes.js" as Modes
 
-// klang's window: the everyday player ("Jetzt") or one mode fills it, the drawer switches and
-// opens the settings they share. None of the modes is a list of songs. `App.qml` opens it.
+// klang's window: the everyday player ("Jetzt") or one mode fills it (`ShellWindow.qml` leads
+// from one to the other). None of the modes is a list of songs. `App.qml` opens it.
 //
 // Screenshot mode, only in a build with the feature `demo` (klang.demoBuild):
-// --demo --shot out.png [--mode wetter] [--kind 0|1|2] [--width W --height H] [--wait ms]
-Kirigami.ApplicationWindow {
+// --demo --shot out.png [--mode wetter] [--kind 0|1|2] [--width W --height H] [--wait ms] [--bar]
+ShellWindow {
     id: root
     width: Number(arg("--width", "1100"))
     height: Number(arg("--height", "760"))
@@ -19,9 +18,6 @@ Kirigami.ApplicationWindow {
     minimumHeight: Kirigami.Units.gridUnit * 22
     visible: true
     title: "klang"
-
-    /** The KlangApp object. */
-    required property var klang
 
     readonly property var args: Qt.application.arguments
     function arg(name, fallback) {
@@ -31,11 +27,9 @@ Kirigami.ApplicationWindow {
         var i = args.indexOf(name)
         return i >= 0 && i + 1 < args.length ? args[i + 1] : fallback
     }
-    function t(de, en) { return Lang.t(de, en) }
-
-    // The player first, then the modes in the drawer's order, from modes/modes.yaml (build.rs
+    // The player first, then the modes in their order, from modes/modes.yaml (build.rs
     // makes modes.js). `file` is the page under modes/.
-    readonly property var modes: [{ id: "jetzt", file: "../PlayerPage", de: "Jetzt", en: "Now playing" }].concat(Modes.modes)
+    modes: [{ id: "jetzt", file: "../PlayerPage", de: "Jetzt", en: "Now playing" }].concat(Modes.modes)
 
     Settings {
         id: ui
@@ -49,114 +43,19 @@ Kirigami.ApplicationWindow {
     readonly property int styleKind: arg("--kind", "") !== "" ? Number(arg("--kind", "1")) : ui.style
     Binding { target: KanteStyle; property: "kind"; value: root.styleKind }
 
-    // Ends klang with its service; closing the window alone lets the music play on.
-    function quit() {
-        klang.quit()
-        Qt.quit()
-    }
-
-    QuitKey {
-        window: root
-        onActivated: root.quit()
-    }
-
     // A screenshot or perf run (demo builds only): it ends with an exit code.
-    function testRun() { return arg("--shot", "") !== "" || arg("--perf", "") !== "" }
-
-    function modeOf(id) {
-        for (var i = 0; i < modes.length; i++) {
-            if (modes[i].id === id) {
-                return modes[i]
-            }
-        }
-        return modes[0]
-    }
-
-    function openMode(id) {
-        var mode = modeOf(id)
-        // A screenshot or perf run of a mode asked for that does not exist must not measure
-        // another. (The last mode remembered may be one this build lacks: that falls back.)
-        if (mode.id !== id && id === arg("--mode", "") && testRun()) {
-            console.error("mode " + id + " does not exist")
-            Qt.callLater(Qt.exit, 1)
-            return
-        }
-        ui.mode = mode.id
-        pageStack.clear()
-
-        // Load the page by hand: pageStack.push(url) swallows a QML error and shows nothing.
-        var url = Qt.resolvedUrl("modes/" + mode.file + ".qml")
-        var component = Qt.createComponent(url)
-        if (component.status === Component.Loading) {
-            component.statusChanged.connect(function () { pushMode(component, mode) })
-            return
-        }
-        pushMode(component, mode)
-    }
-
-    function pushMode(component, mode) {
-        if (component.status === Component.Loading) {
-            return
-        }
-        if (component.status === Component.Error) {
-            showModeError(mode, component.errorString())
-            return
-        }
-        pageStack.push(component, { app: klang, window: root })
-    }
-
-    // Tells the person which mode failed and why; screenshot and perf runs stop with exit
-    // code 1 instead of waiting for a page that never comes (tools/modes-check.sh).
-    function showModeError(mode, message) {
-        console.error("mode " + mode.id + " does not load:\n" + message)
-        pageStack.push(modeError, { title: root.t(mode.de, mode.en), message: message })
-        if (testRun()) {
-            Qt.callLater(Qt.exit, 1)
-        }
-    }
-
-    Component {
-        id: modeError
-        Kirigami.Page {
-            property string message
-            KanteEmptyState {
-                anchors.centerIn: parent
-                width: Math.min(parent.width, Kirigami.Units.gridUnit * 30)
-                title: root.t("Dieser Modus lässt sich nicht laden", "This mode does not load")
-                text: message
-            }
-        }
-    }
-
-    function openSettings() {
-        pageStack.push(Qt.resolvedUrl("SettingsPage.qml"), { app: klang, window: root })
-    }
-
-    globalDrawer: ModeDrawer {
-        modes: root.modes
-        current: ui.mode
-        more: [settingsAction]
-        onPicked: function (id) { root.openMode(id) }
-        onQuitPicked: root.quit()
-    }
-
-    Kirigami.Action {
-        id: settingsAction
-        text: root.t("Einstellungen", "Settings")
-        icon.name: "settings-configure"
-        onTriggered: root.openSettings()
-    }
-
-    // The core tells a new song on the desktop only while this window is not in front.
-    onActiveChanged: klang.setWindowActive(active)
+    testRun: arg("--shot", "") !== "" || arg("--perf", "") !== ""
+    wanted: arg("--mode", "")
+    // Pictures of a mode stay without its bar unless one is asked for; frames are counted
+    // without it.
+    bars: !testRun ? ModeBar.Policy.Auto
+        : arg("--shot", "") !== "" && args.indexOf("--bar") >= 0 ? ModeBar.Policy.Pinned : ModeBar.Policy.Hidden
+    onModeChanged: ui.mode = mode
 
     Component.onCompleted: {
-        pageStack.columnView.columnResizeMode = Kirigami.ColumnView.SingleColumn
-        pageStack.interactive = false
-        klang.start()
         // `--mode settings` shows the settings over the last mode (for screenshots).
         var settings = arg("--mode", "") === "settings"
-        openMode(settings ? ui.mode : arg("--mode", ui.mode))
+        begin(settings ? ui.mode : arg("--mode", ui.mode))
         if (settings) {
             openSettings()
         }

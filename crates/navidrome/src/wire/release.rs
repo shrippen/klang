@@ -38,7 +38,7 @@ struct RawDate {
 }
 
 #[derive(Deserialize)]
-struct RawName {
+pub(super) struct RawName {
     name: String,
 }
 
@@ -56,7 +56,7 @@ pub(crate) struct RawAlbumInfo {
 }
 
 /// `T`, or its default for a value that is no `T`.
-fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
+pub(super) fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
     from: D,
 ) -> Result<T, D::Error> {
     let value = Value::deserialize(from)?;
@@ -64,7 +64,9 @@ fn lenient<'de, D: Deserializer<'de>, T: DeserializeOwned + Default>(
 }
 
 /// The entries of a list that read as `T`; none if it is no list.
-fn each<'de, D: Deserializer<'de>, T: DeserializeOwned>(from: D) -> Result<Vec<T>, D::Error> {
+pub(super) fn each<'de, D: Deserializer<'de>, T: DeserializeOwned>(
+    from: D,
+) -> Result<Vec<T>, D::Error> {
     let Value::Array(entries) = Value::deserialize(from)? else {
         return Ok(Vec::new());
     };
@@ -79,7 +81,7 @@ fn filled(texts: impl IntoIterator<Item = String>) -> Vec<String> {
     texts.into_iter().filter(|text| !text.is_empty()).collect()
 }
 
-fn names(entries: Vec<RawName>) -> Vec<String> {
+pub(super) fn names(entries: Vec<RawName>) -> Vec<String> {
     filled(entries.into_iter().map(|entry| entry.name))
 }
 

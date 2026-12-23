@@ -58,7 +58,7 @@ commands, receives updates, and keeps no player state of its own.
   which keeps none, stays silent. No note while the sleep timer fades the song out.
 - A click on "Raise" while the window is closing: if it leaves within 5 s without saying it
   came, and none waits to take its place, klangd starts a `klang-ui` with that click's token.
-- "Quit" (drawer, Ctrl+Q, command palette, MPRIS, symbol): an open window is told to close and waited
+- "Quit" (settings, Ctrl+Q, command palette, MPRIS, symbol): an open window is told to close and waited
   for, at most 5 s; newcomers meanwhile are not served, they start a klangd anew.
 - "Raise" on the session bus or from the symbol, without a window: klangd starts the
   `klang-ui` beside it. A click on the symbol brings Wayland's activation token

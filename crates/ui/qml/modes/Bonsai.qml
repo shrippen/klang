@@ -387,11 +387,12 @@ ModePage {
     Keys.onReturnPressed: act1(sel)
     Keys.onEnterPressed: act1(sel)
     Keys.onPressed: function (event) {
-        if (event.key === Qt.Key_G) {
-            useShears(false)
-        } else if (event.key === Qt.Key_S) {
-            useShears(true)
+        if (event.key !== Qt.Key_G && event.key !== Qt.Key_S) {
+            return
         }
+        useShears(event.key === Qt.Key_S)
+        // Taken: it does not reach the bar.
+        event.accepted = true
     }
 
     ColumnLayout {
