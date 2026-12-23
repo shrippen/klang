@@ -1,0 +1,240 @@
+import QtQuick
+import QtTest
+import "../modes/linie.js" as Line
+
+// The mode "Linie": the queue as a railway line. It holds the queue, never a scene.
+Item {
+    id: root
+    width: 1100
+    height: 760
+
+    ModeCase {
+        name: "Linie"
+        host: root
+
+        readonly property real start: new Date(2026, 0, 1, 3, 0, 0).getTime() / 1000
+
+        function song(i, id) {
+            return { id: id || "s" + i, title: "Title " + i, artist: "Artist " + i, duration: 200, bpm: 100 }
+        }
+        function queueOf(keys, playing) {
+            var entries = keys.map(function (k) { return { key: k, broken: false, next: false, song: song(k) } })
+            return JSON.stringify({ playing: playing, waits: null, entries: entries })
+        }
+        function status(paused) {
+            return JSON.stringify({ song: song(3), position: 50, length: 200, paused: paused === true })
+        }
+
+        // Keys 1..6, the third playing, 50 s gone, at 03:00.
+        function ride(width, height) {
+            var m = open("Linie", { queue: queueOf([1, 2, 3, 4, 5, 6], 3), status: status() })
+            m.page.width = width || root.width
+            m.page.height = height || root.height
+            m.page.now = start
+            waitForRendering(m.page)
+            return m
+        }
+        function find(m, name) {
+            var item = findChild(m.page, name)
+            verify(item, name)
+            return item
+        }
+        function said(app) {
+            return app.calls.filter(function (c) { return c.kind.indexOf("queue") === 0 || c.kind === "jump" })
+                .map(function (c) { return c.kind + " " + c.args.join(",") }).join("; ")
+        }
+        // Drags the stop `key` by (dx, dy) from its square.
+        function pull(m, name, dx, dy) {
+            var item = find(m, name)
+            var x = item.width / 2
+            var y = item.height / 2
+            mousePress(item, x, y)
+            // In steps: the item moves along under the pointer.
+            var from = item.mapToItem(root, x, y)
+            for (var i = 1; i <= 8; i++) {
+                mouseMove(root, from.x + dx * i / 8, from.y + dy * i / 8)
+            }
+            return function () { mouseRelease(root, from.x + dx, from.y + dy) }
+        }
+        function span(m, a, b) {
+            return find(m, "grip" + b).mapToItem(root, 0, 0).x - find(m, "grip" + a).mapToItem(root, 0, 0).x
+        }
+
+        function test_opening_holds_the_queue() {
+            var m = ride()
+            compare(m.app.count("toQueue"), 1)
+            compare(said(m.app), "")
+        }
+
+        function test_stops_show_the_time_they_begin() {
+            var m = ride()
+            compare(find(m, "label4").text, "03:02 Title 4")
+            compare(find(m, "label5").text, "03:05 Title 5")
+            verify(find(m, "signEnd").text.indexOf("03:12") >= 0, find(m, "signEnd").text)
+            verify(find(m, "signEnd").text.indexOf("3 ") >= 0, find(m, "signEnd").text)
+            verify(find(m, "signNext").text.indexOf("Title 4") >= 0, find(m, "signNext").text)
+            compare(find(m, "signIn").text, m.page.t("in 2:30", "in 2:30"))
+        }
+
+        function test_a_tap_jumps() {
+            var m = ride()
+            mouseClick(find(m, "grip5"))
+            compare(said(m.app), "jump 5")
+            mouseClick(find(m, "grip1"))
+            compare(said(m.app), "jump 5; jump 1")
+        }
+
+        function test_a_drag_moves_a_stop_along_the_line() {
+            var m = ride()
+            pull(m, "grip6", -span(m, 4, 6) - 20, 0)()
+            compare(said(m.app), "queueMove 6,4")
+            pull(m, "grip4", span(m, 4, 6) + 40, 0)()
+            compare(said(m.app), "queueMove 6,4; queueMove 4,-1")
+        }
+
+        function test_off_the_line_removes_and_undo_puts_it_back() {
+            var m = ride()
+            pull(m, "grip5", 0, 180)()
+            compare(said(m.app), "queueRemove 5")
+            m.app.queue = queueOf([1, 2, 3, 4, 6], 3)
+            var toast = find(m, "linieUndo")
+            verify(toast.shown)
+            toast.actionTriggered()
+            compare(said(m.app), 'queueRemove 5; queueAdd ["s5"],end')
+            var back = JSON.parse(queueOf([1, 2, 3, 4, 6, 7], 3))
+            back.entries[5].song = song(5)
+            m.app.queue = JSON.stringify(back)
+            compare(said(m.app), 'queueRemove 5; queueAdd ["s5"],end; queueMove 7,6')
+        }
+
+        function test_the_terminus_left_removes_those_beyond() {
+            var m = ride()
+            var drop = pull(m, "terminus", -2 * span(m, 5, 6) - 40, 0)
+            verify(find(m, "stop6").opacity < 0.5, "not dim while dragged")
+            compare(said(m.app), "")
+            drop()
+            compare(said(m.app), "queueRemove 5; queueRemove 6")
+            find(m, "linieUndo").actionTriggered()
+            compare(said(m.app), 'queueRemove 5; queueRemove 6; queueAdd ["s5","s6"],end')
+        }
+
+        function catalog(n) {
+            var out = []
+            for (var i = 1; i <= n; i++) {
+                out.push({ id: "s" + i, title: "Title " + i, artist: "X", duration: 200, energy: 0.5, valence: 0.5, bpm: 100 })
+            }
+            return JSON.stringify(out)
+        }
+
+        function test_the_terminus_right_adds_songs_up_to_the_time() {
+            var m = ride()
+            m.app.catalog = catalog(12)
+            m.app.end("catalog", "ok", "")
+            var length = m.page.endT
+            var drop = pull(m, "terminus", 1, 0)
+            drop()
+            compare(said(m.app), "")
+            // Two songs and a half further.
+            var k = m.page.plan.k
+            pull(m, "terminus", 500 * k, 0)()
+            compare(m.page.endT, length)
+            compare(said(m.app), 'queueAdd ["s7","s8","s9"],end')
+        }
+
+        function test_keys() {
+            var m = ride()
+            m.app.catalog = catalog(12)
+            m.app.end("catalog", "ok", "")
+            compare(m.page.selected, 3)
+            keyClick(Qt.Key_Right)
+            keyClick(Qt.Key_Right)
+            compare(m.page.selected, 5)
+            keyClick(Qt.Key_Return)
+            keyClick(Qt.Key_Left, Qt.ShiftModifier)
+            keyClick(Qt.Key_Right, Qt.ShiftModifier)
+            compare(said(m.app), "jump 5; queueMove 5,4; queueMove 5,-1")
+            keyClick(Qt.Key_Delete)
+            keyClick(Qt.Key_Plus)
+            keyClick(Qt.Key_Minus)
+            compare(said(m.app), 'jump 5; queueMove 5,4; queueMove 5,-1; queueRemove 5; queueAdd ["s7"],end; queueRemove 6')
+        }
+
+        function test_stops_are_named_for_the_ear() {
+            var m = ride()
+            compare(find(m, "grip5").Accessible.name,
+                    m.page.t("Halt 2, 03:05, Title 5, Artist 5", "Stop 2, 03:05, Title 5, Artist 5"))
+        }
+
+        function test_tab_reaches_the_terminus_and_its_arrows_move_it() {
+            var m = ride()
+            var end = find(m, "terminus")
+            for (var i = 0; i < 6 && !end.activeFocus; i++) {
+                keyClick(Qt.Key_Tab)
+            }
+            verify(end.activeFocus)
+            keyClick(Qt.Key_Left)
+            compare(said(m.app), "queueRemove 6")
+        }
+
+        function test_labels_do_not_overlap() {
+            var m = ride()
+            var entries = JSON.parse(m.app.queue).entries
+            entries.forEach(function (e) { e.song.duration = e.key === 6 ? 4000 : 20 })
+            m.app.queue = JSON.stringify({ playing: 3, waits: null, entries: entries })
+            waitForRendering(m.page)
+            for (var key = 2; key <= 6; key++) {
+                var room = Line.clearance(span(m, key - 1, key), find(m, "label" + key).rotation)
+                verify(room >= find(m, "label" + key).height, key + ": " + room)
+            }
+        }
+
+        function test_paused_the_landscape_stands() {
+            var m = ride()
+            var carriage = find(m, "carriage")
+            tryVerify(function () { return carriage.distance > 0 })
+            m.app.status = status(true)
+            tryVerify(function () { return !carriage.running }, 1000)
+            var at = carriage.distance
+            wait(200)
+            compare(carriage.distance, at)
+        }
+
+        function test_nothing_queued_no_train() {
+            var m = open("Linie")
+            verify(says(m.page, m.page.t("Kein Zug unterwegs", "No train running")))
+            verify(!find(m, "platform").visible)
+        }
+
+        function test_the_platform_takes_a_queue_up() {
+            var one = { id: 4, kind: "album", count: null, named: { album: "Night Line" }, song: song(9), position: 62 }
+            var m = open("Linie", { begun: JSON.stringify([one]) })
+            m.page.width = root.width
+            m.page.height = root.height
+            var card = find(m, "platformCard")
+            waitForRendering(m.page)
+            mouseClick(card)
+            compare(m.app.calls[m.app.calls.length - 1].kind, "takeUp")
+        }
+
+        function test_narrow_the_line_stands_upright() {
+            var m = ride(460, 760)
+            verify(!findChild(m.page, "map") || !find(m, "map").visible)
+            verify(find(m, "rows").visible)
+            verify(find(m, "earlier").visible)
+            compare(find(m, "label4").text, "Title 4")
+            mouseClick(find(m, "grip4"))
+            compare(said(m.app), "jump 4")
+            mouseClick(find(m, "earlier"))
+            compare(said(m.app), "jump 4; queueRemove 6")
+        }
+
+        function test_the_mode_never_sets_a_scene() {
+            var m = ride()
+            mouseClick(find(m, "grip5"))
+            pull(m, "grip5", 0, 180)()
+            keyClick(Qt.Key_Minus)
+            compare(m.app.count("scene"), 0)
+            compare(m.app.count("playList"), 0)
+        }
+    }
+}

@@ -4,6 +4,19 @@ use cxx_qt_build::{CxxQtBuilder, QmlModule};
 /// tools/modes-check.sh read the same file.
 const MODES_FILE: &str = "qml/modes/modes.yaml";
 
+/// What the mode pages are split into, beside `MODES_FILE`'s pages.
+const MODE_PARTS: [&str; 9] = [
+    "qml/modes/EcholotTimeline.qml",
+    "qml/modes/EcholotEmpty.qml",
+    "qml/modes/LinieSign.qml",
+    "qml/modes/LinieCarriage.qml",
+    "qml/modes/LinieMap.qml",
+    "qml/modes/LinieRows.qml",
+    "qml/modes/LinieGrip.qml",
+    "qml/modes/LiniePlatform.qml",
+    "qml/modes/linie.js",
+];
+
 /// Reads `MODES_FILE`. Writes the list for Main.qml as `modes.js` and a qrc for it (at the
 /// module's path, so `import "modes.js"` finds it) into OUT_DIR. Returns the qrc and the page
 /// of each mode (e.g. `qml/modes/Wetter.qml`).
@@ -113,6 +126,7 @@ const QSB: &str = "/usr/lib/qt6/bin/qsb";
 fn main() {
     let shaders = shaders();
     let (modes_qrc, pages) = modes();
+    let pages = pages.into_iter().chain(MODE_PARTS.map(String::from));
     let shell = [
         "qml/App.qml",
         "qml/Main.qml",
@@ -162,8 +176,6 @@ fn main() {
         "qml/SettingsPage.qml",
         "qml/Thought.qml",
         "qml/NowLine.qml",
-        "qml/modes/EcholotTimeline.qml",
-        "qml/modes/EcholotEmpty.qml",
         "qml/lang.js",
         "qml/commands.js",
         "qml/comingqueue.js",
@@ -175,6 +187,7 @@ fn main() {
         "qml/soundpath.js",
         "qml/mini.js",
         "qml/modes/labels.js",
+        "qml/begun.js",
     ]
     .map(String::from);
     CxxQtBuilder::new_qml_module(

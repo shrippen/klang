@@ -33,3 +33,4 @@
 - {id: webstuhl, file: Webstuhl, de: "Webstuhl", en: "Loom"}
 - {id: atemzug, file: Atemzug, de: "Atemzug", en: "Breath"}
 - {id: fahrzeit, file: Fahrzeit, de: "Fahrzeit", en: "Journey time"}
+- {id: linie, file: Linie, de: "Linie", en: "Line"}
