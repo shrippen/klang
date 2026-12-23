@@ -87,18 +87,29 @@ function albumCredits(songs) {
 }
 
 function credit(one, total, several) {
-    // The instruments by the songs they are on: { "2, 5": ["synth", "bass"] }.
-    var by = new Map()
+    // The instruments by the songs they are on: [{ on: "2, 5", names: ["synth", "bass"] }].
+    var groups = []
     one.parts.forEach(function (songs, instrument) {
-        var on = where(Array.from(songs), total, several)
-        by.set(on, (by.get(on) || []).concat(instrument || []))
+        var group = groups.find(function (group) { return same(group.songs, songs) })
+        if (!group) {
+            group = { songs: songs, names: [], on: where(Array.from(songs), total, several) }
+            groups.push(group)
+        }
+        if (instrument) {
+            group.names.push(instrument)
+        }
     })
     var item = people([one.who], "artist")[0]
-    var groups = Array.from(by, function (group) { return [group[1].join(", "), group[0]] })
-    var told = groups.length === 1 ? groups[0]
-        : [groups.map(function (group) { return group.filter(Boolean).join(" ") }).filter(Boolean).join("; ")]
+    var told = groups.length === 1 ? [groups[0].names.join(", "), groups[0].on]
+        : [groups.map(function (group) {
+            return [group.names.join(", "), group.on].filter(Boolean).join(" ") || Lang.t("alle Songs", "all songs")
+        }).join("; ")]
     told.filter(Boolean).forEach(function (part) { item.text += " (" + part + ")" })
     return item
+}
+
+function same(some, others) {
+    return some.size === others.size && Array.from(some).every(function (one) { return others.has(one) })
 }
 
 // Their track numbers, "2, 5" or by disc "1-2, 2-5"; "" for all songs of the album.

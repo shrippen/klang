@@ -207,6 +207,22 @@ Item {
             compare(names(findChild(footer(view), "row role mixer")), [Lang.t("Di (1 von 3 Songs)", "Di (1 of 3 songs)")])
         }
 
+        function test_an_instrument_on_one_song_hides_no_other_part() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var bo = who("ar-2", "Bo", "performer")
+            var view = opened(app, { songs: tracks([[1, 1, [bo, who("ar-2", "Bo", "performer", "synth")]], [1, 2, [bo]]]) })
+            compare(names(findChild(footer(view), "row role performer")), [Lang.t("Bo (alle Songs; synth 1)", "Bo (all songs; synth 1)")])
+        }
+
+        // The same count is not the same song.
+        function test_without_numbers_instruments_stay_apart() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var view = opened(app, { songs: tracks([[1, null, [who("ar-2", "Bo", "performer", "synth")]],
+                [1, null, [who("ar-2", "Bo", "performer", "bass")]], [1, null, []]]) })
+            compare(names(findChild(footer(view), "row role performer")),
+                    [Lang.t("Bo (synth 1 von 3 Songs; bass 1 von 3 Songs)", "Bo (synth 1 of 3 songs; bass 1 of 3 songs)")])
+        }
+
         function test_on_all_songs_there_are_no_numbers_and_discs_are_told() {
             var app = createTemporaryObject(fakeMaker, root)
             var ada = who("ar-1", "Ada", "producer")
