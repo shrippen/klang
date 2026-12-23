@@ -205,24 +205,39 @@ fn slack_takes_nothing_covered() {
 
 #[test]
 fn things_move_come_and_go() {
-    let mut scene = picker(vec![cube(vec3(0.0, 0.0, -5.0))]);
+    let mut props = Props::default();
+    props.add(
+        BOX,
+        Layer::Solid,
+        block(0.0),
+        vec![cube(vec3(0.0, 0.0, -5.0))],
+    );
+    let mut scene = Picker::new(&props);
     let first = Id::new(0, 0);
-    let far = |x, z| Affine3A::from_translation(vec3(x, 0.0, z));
-    scene.place(first, far(9.0, -5.0));
-    assert!(scene.pick(ahead(), 0.0, all).is_none());
-    scene.place(first, far(0.0, -8.0));
-    assert_eq!(number(scene.pick(ahead(), 0.0, all)), Some(0));
+    let mut seen = |props: &Props| {
+        scene.follow(props);
+        number(scene.pick(ahead(), 0.0, all))
+    };
+    props.set(first, cube(vec3(9.0, 0.0, -5.0)));
+    assert_eq!(seen(&props), None);
+    props.set(first, cube(vec3(0.0, 0.0, -8.0)));
+    assert_eq!(seen(&props), Some(0));
 
-    let second = scene.add(0, far(0.0, -3.0));
+    let second = props.insert(0, cube(vec3(0.0, 0.0, -3.0)));
     assert_eq!(second, Id::new(0, 1));
-    assert_eq!(number(scene.pick(ahead(), 0.0, all)), Some(1));
+    assert_eq!(seen(&props), Some(1));
 
-    scene.remove(second);
-    scene.remove(second);
-    scene.place(second, far(0.0, -2.0));
-    assert_eq!(number(scene.pick(ahead(), 0.0, all)), Some(0));
-    assert_eq!(scene.add(0, far(0.0, -3.0)), second);
-    assert_eq!(scene.add(0, far(4.0, -3.0)), Id::new(0, 2));
+    props.remove(second);
+    props.remove(second);
+    props.set(second, cube(vec3(0.0, 0.0, -2.0)));
+    assert_eq!(seen(&props), Some(0));
+    // The last one takes the removed one's place and keeps its number.
+    let third = props.insert(0, cube(vec3(4.0, 0.0, -3.0)));
+    assert_eq!(third, second);
+    let fourth = props.insert(0, cube(vec3(0.0, 0.0, -2.0)));
+    assert_eq!(fourth, Id::new(0, 2));
+    props.remove(first);
+    assert_eq!(seen(&props), Some(2));
 }
 
 #[test]
@@ -237,13 +252,13 @@ fn a_ray_meets_a_plane() {
 /// Every front triangle of every thing, in the scene's space: no boxes, no order.
 fn stubborn(props: &Props, ray: &Ray) -> Option<(f32, Id)> {
     let mut best: Option<(f32, Id)> = None;
-    for (g, group) in props.groups.iter().enumerate() {
-        for (t, thing) in group.things.iter().enumerate() {
+    for (g, group) in props.groups().iter().enumerate() {
+        for (t, thing) in group.things().iter().enumerate() {
             let by = thing.place();
             let turn = by.matrix3.determinant().signum();
-            for face in group.mesh.order.as_chunks::<3>().0 {
+            for face in group.mesh().order.as_chunks::<3>().0 {
                 let [a, b, c] =
-                    face.map(|i| by.transform_point3(group.mesh.corners[i as usize].at));
+                    face.map(|i| by.transform_point3(group.mesh().corners[i as usize].at));
                 // Its winding's normal; a mirrored thing's points inwards.
                 let normal = (b - a).cross(c - a);
                 let closing = normal.dot(ray.way());

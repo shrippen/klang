@@ -128,6 +128,7 @@ fn main() {
         let setting = setting.expect("time went by");
         let view = ride.view(size[0] as f32 / size[1] as f32);
         let now = Now {
+            props: ride.props(),
             setting: &setting,
             sound: &ear.sound,
             time: ride.time(),

@@ -1,22 +1,11 @@
 //! The passes that draw a scene's things: into a shadow map, and lit into the picture.
 
-use wgpu::util::DeviceExt;
-
+use super::batches::Batches;
 use super::store::Store;
 use super::{DEPTH, LIGHT, shade};
 use crate::mesh::Corner;
 use crate::props::{Layer, Props, Thing};
 use crate::scene::Scene;
-
-struct Batch {
-    corners: wgpu::Buffer,
-    order: wgpu::Buffer,
-    things: wgpu::Buffer,
-    indices: u32,
-    count: u32,
-    layer: Layer,
-    part: u32,
-}
 
 /// Pipelines for one number of samples per pixel.
 struct Fine {
@@ -28,7 +17,7 @@ struct Fine {
 }
 
 pub struct Solid {
-    batches: Vec<Batch>,
+    things: Batches,
     shader: wgpu::ShaderModule,
     layout: wgpu::PipelineLayout,
     cast: wgpu::RenderPipeline,
@@ -194,7 +183,7 @@ impl Solid {
         let cast = pipeline(device, &shader, &layout(&shade::from_layout(device)), casts);
         let layout = layout(&shade::layout(device));
         Ok(Self {
-            batches: batches(device, scene.props()),
+            things: Batches::new(device, scene.props()),
             fine: Fine::new(device, &shader, &layout, samples),
             shader,
             layout,
@@ -209,25 +198,32 @@ impl Solid {
         }
     }
 
-    fn put(&self, pass: &mut wgpu::RenderPass, hidden: u32, wanted: impl Fn(Layer) -> bool) {
-        let seen = |b: &&Batch| wanted(b.layer) && hidden >> b.part.min(31) & 1 == 0;
-        for batch in self.batches.iter().filter(seen) {
-            pass.set_vertex_buffer(0, batch.corners.slice(..));
-            pass.set_vertex_buffer(1, batch.things.slice(..));
-            pass.set_index_buffer(batch.order.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..batch.indices, 0, 0..batch.count);
-        }
+    /// Takes the scene's changes to the card (`Batches::follow`), before anything is drawn.
+    pub fn follow(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        orders: &mut wgpu::CommandEncoder,
+        props: &Props,
+    ) {
+        self.things.follow(device, queue, orders, props);
+    }
+
+    pub fn sent(&mut self) {
+        self.things.sent();
     }
 
     pub fn cast(&self, pass: &mut wgpu::RenderPass, hidden: u32) {
         pass.set_pipeline(&self.cast);
-        self.put(pass, hidden, |layer| layer == Layer::Solid);
+        self.things
+            .draw(pass, hidden, |layer| layer == Layer::Solid);
     }
 
     /// The whole scene for one eye. Groups 0 and 1 are bound.
     pub fn draw(&self, pass: &mut wgpu::RenderPass, hidden: u32, sparks: u32) {
         pass.set_pipeline(&self.fine.solid);
-        self.put(pass, hidden, |layer| layer != Layer::Sheet);
+        self.things
+            .draw(pass, hidden, |layer| layer != Layer::Sheet);
         pass.set_pipeline(&self.fine.sky);
         pass.draw(0..3, 0..1);
         if sparks > 0 {
@@ -235,38 +231,7 @@ impl Solid {
             pass.draw(0..4, 0..sparks);
         }
         pass.set_pipeline(&self.fine.sheet);
-        self.put(pass, hidden, |layer| layer == Layer::Sheet);
+        self.things
+            .draw(pass, hidden, |layer| layer == Layer::Sheet);
     }
-}
-
-fn batches(device: &wgpu::Device, props: Props) -> Vec<Batch> {
-    let buffer = |bytes: &[u8], usage| {
-        device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("things"),
-            contents: bytes,
-            usage,
-        })
-    };
-    props
-        .groups
-        .iter()
-        .map(|group| Batch {
-            corners: buffer(
-                bytemuck::cast_slice(&group.mesh.corners),
-                wgpu::BufferUsages::VERTEX,
-            ),
-            order: buffer(
-                bytemuck::cast_slice(&group.mesh.order),
-                wgpu::BufferUsages::INDEX,
-            ),
-            things: buffer(
-                bytemuck::cast_slice(&group.things),
-                wgpu::BufferUsages::VERTEX,
-            ),
-            indices: group.mesh.order.len() as u32,
-            count: group.things.len() as u32,
-            layer: group.layer,
-            part: group.part,
-        })
-        .collect()
 }

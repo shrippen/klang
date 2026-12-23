@@ -40,6 +40,7 @@ fn riding(kind: Kind, motion: Motion) -> Ride {
 fn shoot(gpu: &Gpu, stage: &mut Stage, ride: &mut Ride, sound: &Sound) -> Vec<u8> {
     let setting = ride.step(FRAME, sound);
     let now = Now {
+        props: ride.props(),
         setting: &setting,
         sound,
         time: ride.time(),
@@ -90,6 +91,7 @@ fn the_curtain_has_no_speckles() {
             Stage::new(&gpu, &ride, Quality::HIGH).unwrap_or_else(|why| panic!("{why}"));
         let setting = ride.step(FRAME, &Ear::default().sound);
         let now = Now {
+            props: ride.props(),
             setting: &setting,
             sound: &Ear::default().sound,
             time: ride.time(),

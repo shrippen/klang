@@ -11,7 +11,7 @@
 use glam::{Affine3A, Vec3, Vec3A};
 
 use crate::mesh::Mesh;
-use crate::props::{Layer, Props};
+use crate::props::{Group, Id, Layer, Props};
 
 /// How far off a triangle's edge still counts, as a share of it: no ray slips between two.
 const EDGE: f32 = 1e-5;
@@ -34,14 +34,6 @@ pub enum Role {
     Cover,
     /// Not there: a hidden part.
     Pass,
-}
-
-/// One thing: its group as in `Props::groups`, its number as in `Group::things`. A number
-/// stays until the thing is removed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Id {
-    group: usize,
-    thing: usize,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -68,23 +60,26 @@ struct Hull {
 
 /// One thing where it stands.
 struct Stand {
+    number: usize,
     by: Affine3A,
     back: Affine3A,
     hull: Hull,
 }
 
-/// The mesh of a group and its things. None: removed, the number is free.
+/// The mesh of a group and its things, in the order `Props` keeps them.
 struct Shapes {
     part: u32,
     sides: Sides,
     faces: Vec<[Vec3A; 3]>,
     hull: Hull,
-    things: Vec<Option<Stand>>,
-    free: Vec<usize>,
+    /// None: flattened to nothing.
+    stands: Vec<Option<Stand>>,
 }
 
 pub struct Picker {
     groups: Vec<Shapes>,
+    /// The stamp of `Props` up to which all is read.
+    seen: u64,
 }
 
 /// A point of a thing beside the ray: the angle between them seen from the ray's start.
@@ -125,20 +120,6 @@ impl Ray {
         }
         let distance = (through - self.from).dot(normal) / closing;
         (distance >= 0.0).then(|| self.at(distance))
-    }
-}
-
-impl Id {
-    pub fn new(group: usize, thing: usize) -> Self {
-        Self { group, thing }
-    }
-
-    pub fn group(&self) -> usize {
-        self.group
-    }
-
-    pub fn thing(&self) -> usize {
-        self.thing
     }
 }
 
@@ -212,11 +193,12 @@ impl Hull {
 
 impl Stand {
     /// None for a thing flattened to nothing: it cannot be seen either.
-    fn new(by: Affine3A, mesh: &Hull) -> Option<Self> {
+    fn new(number: usize, by: Affine3A, mesh: &Hull) -> Option<Self> {
         if !by.matrix3.determinant().is_normal() {
             return None;
         }
         Some(Self {
+            number,
             by,
             back: by.inverse(),
             hull: mesh.moved(&by),
@@ -323,81 +305,72 @@ fn closest(a: Vec3A, b: Vec3A, way: Vec3A) -> Vec3A {
 }
 
 impl Shapes {
-    fn stand(&self, thing: usize) -> Option<&Stand> {
-        self.things.get(thing)?.as_ref()
+    /// Without mesh and things yet: `follow` reads them.
+    fn new(group: &Group) -> Self {
+        Self {
+            part: group.part(),
+            sides: match group.layer() {
+                Layer::Sheet => Sides::Both,
+                Layer::Solid | Layer::Bare => Sides::Front,
+            },
+            faces: Vec::new(),
+            hull: Hull::around(group.mesh()),
+            stands: Vec::new(),
+        }
     }
+
+    fn follow(&mut self, group: &Group, seen: u64) {
+        // Another mesh changes every thing's box.
+        let mut since = seen;
+        if group.shaped() > seen {
+            since = 0;
+            let mesh = group.mesh();
+            let at = |i: u32| Vec3A::from(mesh.corners[i as usize].at);
+            let faces = mesh.order.as_chunks::<3>().0;
+            self.faces = faces.iter().map(|f| f.map(at)).collect();
+            self.hull = Hull::around(mesh);
+        }
+
+        self.stands.resize_with(group.things().len(), || None);
+        for place in group.since(since).flatten() {
+            let by = group.things()[place].place();
+            self.stands[place] = Stand::new(group.number(place), by, &self.hull);
+        }
+    }
+}
+
+/// Where the picker keeps a thing: its group and its place there.
+#[derive(Clone, Copy)]
+struct Spot {
+    group: usize,
+    place: usize,
 }
 
 impl Picker {
     pub fn new(props: &Props) -> Self {
-        let groups = props.groups.iter().map(|group| {
-            let mesh = &group.mesh;
-            let at = |i: u32| Vec3A::from(mesh.corners[i as usize].at);
-            let hull = Hull::around(mesh);
-            Shapes {
-                part: group.part,
-                sides: match group.layer {
-                    Layer::Sheet => Sides::Both,
-                    Layer::Solid | Layer::Bare => Sides::Front,
-                },
-                faces: mesh
-                    .order
-                    .as_chunks::<3>()
-                    .0
-                    .iter()
-                    .map(|f| f.map(at))
-                    .collect(),
-                hull,
-                things: group
-                    .things
-                    .iter()
-                    .map(|thing| Stand::new(thing.place(), &hull))
-                    .collect(),
-                free: Vec::new(),
+        let mut picker = Self {
+            groups: Vec::new(),
+            seen: 0,
+        };
+        picker.follow(props);
+        picker
+    }
+
+    /// Reads what has changed in `props` (the ones the picker was built of) since the last
+    /// time.
+    pub fn follow(&mut self, props: &Props) {
+        if props.stamp() == self.seen {
+            return;
+        }
+        for (i, group) in props.groups().iter().enumerate() {
+            if i == self.groups.len() {
+                self.groups.push(Shapes::new(group));
             }
-        });
-        Self {
-            groups: groups.collect(),
+            if group.touched() > self.seen {
+                self.groups[i].follow(group, self.seen);
+            }
         }
-    }
-
-    /// Stands a thing elsewhere. A removed one stays removed.
-    pub fn place(&mut self, id: Id, by: Affine3A) {
-        let Some(shapes) = self.groups.get_mut(id.group) else {
-            return;
-        };
-        if shapes.free.contains(&id.thing) {
-            return;
-        }
-        if let Some(thing) = shapes.things.get_mut(id.thing) {
-            *thing = Stand::new(by, &shapes.hull);
-        }
-    }
-
-    /// One more thing of a group that is there already; it takes a free number if any.
-    ///
-    /// Panics when there is no such group.
-    pub fn add(&mut self, group: usize, by: Affine3A) -> Id {
-        let shapes = &mut self.groups[group];
-        let stand = Stand::new(by, &shapes.hull);
-        let thing = shapes.free.pop().unwrap_or(shapes.things.len());
-        if thing == shapes.things.len() {
-            shapes.things.push(stand);
-        } else {
-            shapes.things[thing] = stand;
-        }
-        Id::new(group, thing)
-    }
-
-    pub fn remove(&mut self, id: Id) {
-        let Some(shapes) = self.groups.get_mut(id.group) else {
-            return;
-        };
-        if id.thing >= shapes.things.len() || shapes.free.contains(&id.thing) {
-            return;
-        }
-        shapes.things[id.thing] = None;
-        shapes.free.push(id.thing);
+        self.seen = props.stamp();
     }
 
     /// The thing under the ray. With `slack` (radians, 0 for none) a ray that misses still
@@ -415,13 +388,13 @@ impl Picker {
     }
 
     /// Every standing thing of the parts that `wanted` accepts.
-    fn stands(&self, wanted: impl Fn(u32) -> bool) -> impl Iterator<Item = (Id, &Stand)> {
+    fn stands(&self, wanted: impl Fn(u32) -> bool) -> impl Iterator<Item = (Spot, &Stand)> {
         let groups = self.groups.iter().enumerate();
         groups
             .filter(move |(_, shapes)| wanted(shapes.part))
             .flat_map(|(group, shapes)| {
-                let things = shapes.things.iter().enumerate();
-                things.filter_map(move |(thing, s)| Some((Id::new(group, thing), s.as_ref()?)))
+                let stands = shapes.stands.iter().enumerate();
+                stands.filter_map(move |(place, s)| Some((Spot { group, place }, s.as_ref()?)))
             })
     }
 
@@ -429,9 +402,9 @@ impl Picker {
     fn first(&self, ray: &Ray, limit: f32, role: &impl Fn(u32) -> Role) -> Option<(Hit, Role)> {
         let from = Vec3A::from(ray.from);
         let per = Vec3A::from(ray.way).recip();
-        let mut boxed: Vec<(f32, Id)> = self
+        let mut boxed: Vec<(f32, Spot)> = self
             .stands(|part| role(part) != Role::Pass)
-            .filter_map(|(id, stand)| Some((stand.hull.entry(from, per)?, id)))
+            .filter_map(|(spot, stand)| Some((stand.hull.entry(from, per)?, spot)))
             .filter(|(entry, _)| *entry < limit)
             .collect();
         boxed.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -439,16 +412,17 @@ impl Picker {
         // Box by box from the front, until the next begins behind what is hit.
         let mut limit = limit;
         let mut best = None;
-        for (entry, id) in boxed {
+        for (entry, spot) in boxed {
             if entry >= limit {
                 break;
             }
-            let shapes = &self.groups[id.group];
-            let Some(stand) = shapes.stand(id.thing) else {
+            let shapes = &self.groups[spot.group];
+            let Some(stand) = shapes.stands[spot.place].as_ref() else {
                 continue;
             };
             if let Some((distance, face)) = stand.meet(shapes, ray, limit) {
                 limit = distance;
+                let id = Id::new(spot.group, stand.number);
                 let hit = stand.hit(id, ray, ray.at(distance), face);
                 best = Some((hit, role(shapes.part)));
             }
@@ -458,31 +432,32 @@ impl Picker {
 
     /// The grabbable thing at the smallest angle within `slack` that can be seen there.
     fn near(&self, ray: &Ray, slack: f32, role: &impl Fn(u32) -> Role) -> Option<Hit> {
-        let mut cone: Vec<(f32, Id)> = self
+        let mut cone: Vec<(f32, Spot)> = self
             .stands(|part| role(part) == Role::Grab)
-            .map(|(id, stand)| (stand.hull.least_angle(ray), id))
+            .map(|(spot, stand)| (stand.hull.least_angle(ray), spot))
             .filter(|(least, _)| *least <= slack)
             .collect();
         cone.sort_by(|a, b| a.0.total_cmp(&b.0));
 
         let mut limit = slack;
         let mut best = None;
-        for (least, id) in cone {
+        for (least, spot) in cone {
             if least > limit {
                 break;
             }
-            let shapes = &self.groups[id.group];
-            let Some(stand) = shapes.stand(id.thing) else {
+            let shapes = &self.groups[spot.group];
+            let Some(stand) = shapes.stands[spot.place].as_ref() else {
                 continue;
             };
-            let Some(spot) = stand.beside(shapes, ray).filter(|s| s.angle <= limit) else {
+            let Some(beside) = stand.beside(shapes, ray).filter(|s| s.angle <= limit) else {
                 continue;
             };
-            let hit = stand.hit(id, ray, spot.at.into(), spot.face);
+            let id = Id::new(spot.group, stand.number);
+            let hit = stand.hit(id, ray, beside.at.into(), beside.face);
             if self.covered(ray.from, &hit, role) {
                 continue;
             }
-            limit = spot.angle;
+            limit = beside.angle;
             best = Some(hit);
         }
         best
