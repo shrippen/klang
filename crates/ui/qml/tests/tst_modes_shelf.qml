@@ -55,6 +55,39 @@ Item {
             m.app.end("shelf", "ok", "")
             compare(m.page.albums.length, 3)
         }
+
+        // The most played alone may all be old: what was heard lately grows here too.
+        function test_what_was_heard_lately_blooms_too() {
+            var m = open("Garten")
+            m.app.shelf = root.shelf(3)
+            m.app.end("shelf", "ok", "")
+            var asked = m.app.calls.filter(function (c) { return c.kind === "shelf" }).map(function (c) { return c.args[0] })
+            compare(asked, ["frequent", "recent"])
+
+            var late = root.album("late", [song("l0")])
+            late.lastDays = 3
+            m.app.shelf = JSON.stringify([JSON.parse(root.shelf(1))[0], late])
+            m.app.end("shelf", "ok", "")
+            compare(m.page.albums.map(function (a) { return a.id }), ["a0", "a1", "a2", "late"])
+            compare(m.page.bloomCount, 1)
+        }
+
+        function test_the_garden_stays_if_the_second_load_fails() {
+            var m = open("Garten")
+            m.app.shelf = root.shelf(3)
+            m.app.end("shelf", "ok", "")
+            m.app.end("shelf", "failed", root.why)
+            compare(m.page.albums.length, 3)
+            verify(!says(m.page, root.why))
+        }
+
+        // One album played a thousand times does not make stubs of the others.
+        function test_heights_are_eased() {
+            var m = open("Garten")
+            fuzzyCompare(m.page.vigorOf(1000, 1000), 1, 0.001)
+            verify(m.page.vigorOf(100, 1000) > 0.3)
+            compare(m.page.vigorOf(0, 1000), 0)
+        }
     }
 
     ModeCase {

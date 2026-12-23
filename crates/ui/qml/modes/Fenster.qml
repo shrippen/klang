@@ -340,13 +340,13 @@ ModePage {
 
             // Axis: which way is still, which loud.
             Text {
-                anchors { top: parent.top; left: parent.left; margins: page.margin }
+                anchors { top: parent.top; left: parent.left; margins: page.margin; topMargin: page.headRoom }
                 text: "← " + page.t("still", "quiet")
                 color: KanteStyle.stageTextColor
                 font: KanteStyle.labelFont()
             }
             Text {
-                anchors { top: parent.top; right: parent.right; margins: page.margin }
+                anchors { top: parent.top; right: parent.right; margins: page.margin; topMargin: page.headRoom }
                 text: page.t("laut", "loud") + " →"
                 color: KanteStyle.stageTextColor
                 font: KanteStyle.labelFont()
