@@ -85,7 +85,7 @@ Item {
         // Without the song's waveform the display is empty, its name still leads to the others.
         function test_without_a_waveform_the_name_stays() {
             var o = open()
-            compare(find(o.page, "wave").visible, false)
+            compare(find(find(o.page, "bars"), "barRepeater").count, 0)
             verify(find(o.page, "displayName").visible)
         }
 

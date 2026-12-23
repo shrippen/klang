@@ -241,7 +241,7 @@ ModePage {
             // The readout: frequency, and the station once it is tuned in.
             RowLayout {
                 id: readout
-                anchors { left: parent.left; right: parent.right; top: parent.top; margins: stage.pad }
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: stage.pad; topMargin: page.headRoom }
                 spacing: KanteStyle.unit(16)
 
                 Text {

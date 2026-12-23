@@ -36,7 +36,7 @@ plays on (`docs/SERVICE.md`).
 | `shuffle()` | Puts the songs still to come in random order (Fisher–Yates, seeded from the clock). The song playing and the "Als Nächstes" block stay where they are; a next song already picked makes way for the new one. |
 | `repeat(mode)` | `"off"`, `"one"` (the song is lined up behind itself like any next song (same transition); a skip still goes on to the next entry; the sleep timer's song end wins and pauses) or `"all"` (after the last entry the queue goes on at its first, not the chooser). If the song's copy cannot be fetched (with `"one"`, or `"all"` on a one-song queue), the repeat turns off and what follows comes; the failure is reported. Kept over a restart with the queue. `status.repeat` is the mode. `NowTab` has both buttons beside the playback controls (repeat goes off, all, one). |
 | `setWindowActive(active)` | `Main.qml` tells whether the window is the active one (`onActiveChanged`). While it is not, a new song gives a desktop notification (see Notification below). Until told, the window counts as active. |
-| `setWindowMini()` | `App.qml` tells that the window is the miniplayer: no notice for a new song while it is open, none that klang plays on when it closes. |
+| `setWindowMini()` | `Windows.qml` tells that the miniplayer is the only window (beside the big one that one counts): no notice for a new song while it is open, none that klang plays on when it closes. |
 | `setSetting(key, value)` | One setting (`output.volume`, `mix.mode`, …), saved and handed to the player, which applies at once what changed: volume, sound, loudness, mix, haptics prefs (a new layout, servers, device and cache on the next start). Transfer: `transcode` is `{format: original|opus|mp3, kbps}` (default original; a missing key keeps it): the stream call then carries Subsonic `format` and `maxBitRate`, the original sends neither. It applies to songs fetched after the change; files kept stay. A transcode is cached under its own key (`<id>~opus128.opus`), so it is never taken for the original and back. The settings page row "Transfer" offers Original, Opus 128, Opus 192, MP3 320 (`SettingsPage.qml`, test `tst_settings.qml`). The demo ignores it. `output.heard` follows by itself: the last volume above silence, what unmuting goes back to. `value` is JSON text: `JSON.stringify(0.8)`, `JSON.stringify("smart")`. |
 
 An id the app has not seen yet is looked up in the library first (blocking). Ids the
@@ -112,7 +112,7 @@ Navidrome, no player), it fails at once. Hundreds at once are fine: four loads r
 queue, and the GUI never waits. Pictures are kept in the cache folder `covers` (200 MB, the
 oldest go first). The demo draws abstract pictures from the album id (BMP), the same every
 run, no two albums alike. In Rust: `Library::cover(id, size)` (blocking), `Library::cover_on_disk(id, size)` (the file if it is there, never loads). In QML `Cover.qml` (`app`, `art`, `pixels`) does the
-asking and waiting.
+asking and waiting. A loaded picture fades in (over the placeholder, or over the one before when `art` changes; `change: Cover.Change.AtOnce` drops that one at once, as album tiles do); from the memory cache or with reduced motion it is there at once. A held old picture leaves after 4 s if none comes (a cover that failed before is never reported again).
 
 ## Find songs
 
@@ -139,10 +139,10 @@ asking and waiting.
 | `loadLately(n)` | `lately`: `{heard, added}`, up to `n` albums each, heard last and added last, as in `albums`. |
 | `loadUnheard(n)` | `unheard`: up to `n` albums as in `albums`, taken from the 200 most played, last played 180 days ago or more (no last play: left out), most played first. The start shows them as "Lange nicht gehört", each with how long ago it was heard (`lastDays`). |
 | `loadLyrics(id)` | `lyrics`: the words of a song, `{id, lines: [{at, text, words, also}]}`. `at` is the second a line is sung at, null in all lines of a text without times; an empty `text` is a gap between verses, or nobody singing. `words` `[{text, at, end}]` are the line's words or syllables, joined they are `text` (untimed text goes with the word before), `end` may be null; empty where the server times only lines (no OpenSubsonic songLyrics version 2, or its offsets are broken). `also` is `{translations: [{lang, text}], pronunciation}` (ISO 639 `lang`, `und`/`xxx` not known; transcription or null). Of several voices only the main one is there. Of several texts the first timed one; `empty` if the server has none. Match `id`: the song may have changed. In QML `LyricsView` (`app`, `songId`, `position`, `playable`) does all this: the words of the line sung light up as they are sung, transcription and translation (the system language's first) stand under their line, each switched off by its chip (kept as `uiPronunciation`, `uiTranslation` by the window). |
-| `loadWave(id)` | `wave`: the loudness of a song over its length, `{id, points: [0..1]}`, 300 RMS values scaled so the loudest is 1. Needs the whole file: it joins a download that runs (never a second one) and then decodes it, so it can take as long as the download; kept in the cache folder `waves/` (YAML, two digits) and answered from there next time. `failed` if the file does not decode. Match `id`. In QML `Waveform` (`app`, `songId`, `position`, `length`, `playable`) draws it over the seek slider of `NowTab`, not asking again for a song whose wave is there; a click or drag goes there; without data only the slider shows. |
+| `loadWave(id)` | `wave`: the loudness of a song over its length, `{id, points: [0..1]}`, 300 RMS values scaled so the loudest is 1. Needs the whole file: it joins a download that runs (never a second one) and then decodes it, so it can take as long as the download; kept in the cache folder `waves/` (YAML, two digits) and answered from there next time. `failed` if the file does not decode. Match `id`. In QML `Waveform` (`app`, `songId`, `position`, `length`, `playable`) draws it over the seek slider of `NowTab`, not asking again for a song whose wave is there; a click or drag goes there. Its room is always there: without data a flat line stands in it (Accessible says it loads or there is none), the bars grow out of it, and on a new song the old ones sink first. |
 | `loadGrid(id)` | `grid`: the bars of a song, `{id, bpm, bars: [seconds], loudness: [0..1]}`: where each bar begins and how loud it is, the loudest 1. klang computes it over the whole song with the analysis of the transitions (4/4 only; a song below about 70 BPM counts double, a beat it loses shifts every bar after it). Needs the whole file, as `loadWave` does; grid or verdict are kept in the cache folder `grids/` (YAML). `empty` with no bars when there is none worth trusting (no beat, unsure, free tempo, a file over 20 minutes); `failed` if the file does not decode. Match `id`. |
-| (displays in `NowTab`) | In the waveform's place the person may choose Spectrum (32 bars, falling peaks), Spectrogram (time to the left, frequency up, denser is stronger), Loudness (`level` of the last 20 s, dB) or VU (300 ms needle, 0 VU = -14 dB of `level`), all from `level` and `spectrum`, so after the volume. The name under the display opens all of them as still pictures, the one pointed at or with the focus running (`Displays.qml`, popup by mouse or keys); the window keeps the choice (`ui/display`). All step once per frame of the screen, on springs (`LiveDisplay.qml`); only what is seen is computed (not scrolled away or minimised), and only while a song runs; at pause they come to rest in under a second. No oscilloscope and no stereo field: they need data the service does not send. Not in the miniplayer. Tests: `tst_displays.qml`, `tst_displaymaths.qml`. |
-| (the cover in `NowTab`) | The square turns: cover, lyrics, display (`face`; the cover by a tap, lyrics without words or without times too, the display by a tap beside the waveform; the button under it goes round by keys). The display face (`CoverDisplay.qml`) holds one of the displays above or one of klang's own visualizers: Night city (a house per spectrum band, windows lit by `level`, a tram at an even speed that follows the beat, a sixteenth of its way per beat of `beats`), Mountains (the spectra of the last seconds as ridges, hidden lines, the beat's ridge stronger), Prism (cut-corner frames that turn a step per beat and breathe with `low`) or Bar clock (`ClockDisplay.qml`: a tick per bar of `loadGrid` clockwise from 12, as long as the bar is loud, in groups of 4 and 16, the played ones in the cover's colour; the bar now a wedge that fills with its four beats; the bar number in the middle; a hand once round a minute; `low` swells the middle. Without a grid 60 marks count the seconds and the middle tells the time. The grid is asked for only while the clock is shown, not by its preview). Without beats for 2 s tram and prism follow `level`. The bar clock counts by the song's position, not by `beats`. The name in the corner opens all of them, still but the pointed or focused one; the window keeps the choice (`ui/visual`, first: Night city). The visualizers take the cover's colour, use Kante's dark colours in every theme, are drawn by shaders and items (no `Canvas`), come to rest at pause and with reduced motion do not turn, glide or show the tram. Not in the miniplayer. No Milkdrop, stereo field or oscilloscope. Tests: `tst_visuals.qml`, `tst_clock.qml`, `tst_motion.qml`. |
+| (displays in `NowTab`, called "Visualizer" in the GUI) | In the waveform's place the person may choose Spectrum (32 bars, falling peaks), Spectrogram (time to the left, frequency up, denser is stronger), Loudness (`level` of the last 20 s, dB) or VU (300 ms needle, 0 VU = -14 dB of `level`), all from `level` and `spectrum`, so after the volume. The name under the display opens all of them as still pictures, the one pointed at or with the focus running (`Displays.qml`, popup by mouse or keys); the window keeps the choice (`ui/display`). All step once per frame of the screen, on springs (`LiveDisplay.qml`); only what is seen is computed (not scrolled away or minimised), and only while a song runs; at pause they come to rest in under a second. No oscilloscope and no stereo field: they need data the service does not send. Not in the miniplayer. Tests: `tst_displays.qml`, `tst_displaymaths.qml`. |
+| (the cover in `NowTab`) | The square turns: cover, lyrics, display (`face`), only by the button under it (`read`); a tap on the square turns nothing, one on a timed line seeks. The display face (`CoverDisplay.qml`) holds one of the displays above or one of klang's own visualizers: Night city (a house per spectrum band, windows lit by `level`, a tram at an even speed that follows the beat, a sixteenth of its way per beat of `beats`), Mountains (the spectra of the last seconds as ridges, hidden lines, the beat's ridge stronger), Prism (cut-corner frames that turn a step per beat and breathe with `low`) or Bar clock (`ClockDisplay.qml`: a tick per bar of `loadGrid` clockwise from 12, as long as the bar is loud, in groups of 4 and 16, the played ones in the cover's colour; the bar now a wedge that fills with its four beats; the bar number in the middle; a hand once round a minute; `low` swells the middle. Without a grid 60 marks count the seconds and the middle tells the time. The grid is asked for only while the clock is shown, not by its preview). Without beats for 2 s tram and prism follow `level`. The bar clock counts by the song's position, not by `beats`. The name in the corner opens all of them, still but the pointed or focused one; the window keeps the choice (`ui/visual`, first: Night city). The visualizers take the cover's colour, use Kante's dark colours in every theme, are drawn by shaders and items (no `Canvas`), come to rest at pause and with reduced motion do not turn, glide or show the tram. Not in the miniplayer. No Milkdrop, stereo field or oscilloscope. Tests: `tst_visuals.qml`, `tst_clock.qml`, `tst_motion.qml`. |
 | `loadHistory()` | `history`: one row per year and album from klang's own listening log: `{year, albumId, hours, album, artist, state, reason, songs, trackIds}`. The albums come along (one request per album, not per row): `songs` best first (played ones by plays, then the tracks from the second on), `trackIds` in album order. `state` is `ok`, `gone` (the server no longer has the album) or `failed` (`reason` says why); both come with no name and no songs. |
 | `loadHeard(from, to, named)` | What was heard from `from` up to `to` (Unix seconds), into `heard`: `{from, to, first, before, songCount, songs, artists, albums, hours}`. `songs` `[{id, title, artist, albumId, album, cover, duration, plays, seconds}]`, most played first; `artists` `[{id, name, plays, seconds}]` (`id` "" if their songs are gone) and `albums` `[{id, name, artist, cover, plays, seconds}]`, longest first: of each the `named` best, at most 100 (one request per album; one the server no longer has is left out, and only three are tried for each one named; with 0 the server is asked nothing and only the first artist comes, without `id`, as the start page's sentence does it); `hours` `[{at, seconds}]`, one per hour that had music (`at` its begin; days and hours of day are the window's to work out, in its zone); `songCount` all different songs; `first` the oldest time in the log; `before` the seconds of the span as long just before, null unless the log reaches back that far. `empty` without an hour in the span (the property is still set); kind `heard`, only the last one asked fills it. Only entries of the log with a time count (`history.yaml`: `{year, album-id, seconds, song-id, artist, at}`; the last three since this page, older entries count for `loadHistory` alone). `at` is when the song began, taken as the time of the report minus the seconds heard. The demo lays its world's hours of this year and the last over their days, up to the clock's day (not `DEMO_TODAY`), and leaves its own log out. |
 | (`LookBack.qml`) | "Rückblick": the way in is the row under the start's lists (one sentence on the last 30 days; hidden without listening in them; read when the start is shown, not after each song) or "Rückblick" in the palette; Escape and back lead out. Chips: 30 days, this year, last year, all. Numbers (time heard against the span before, songs, days with music), a calendar (`KanteCalendarHeatmap`, in rows as wide as the page), a ring of the hours of day (`ClockRing.qml`; arrows pick an hour), the 10 most played songs (a tap plays them from there with `playFrom`, a button all), 5 artists and 5 albums. Maths in `lookback.js`. Test: `tst_lookback.qml`. |
@@ -222,7 +222,8 @@ the symbol in the panel opens the miniplayer and quits klang; German or English 
 picture, no song's notice closes it. Not while paused or silent, not if a window came back
 within the 2 s, not on "Quit"; `notify` switches it off too.
 
-While the miniplayer is open neither notice comes, and closing it is not klang's parting.
+While the miniplayer alone is open neither notice comes, and closing it is not klang's parting,
+also after the big window was closed beside it. With both open the big window counts.
 
 ## When things fail
 
@@ -242,16 +243,15 @@ tabs (every tab, narrow and wide) opens the settings.
 
 A mode fills the window. Its bar (`ModeBar.qml`, at the top) has: back to the player, every
 other mode (a list, the open one marked), the song, pause/play, volume, "The idea", settings.
-It shows for 3 s when the page opens, then when the pointer moves, on a tap, on a key the mode
-does not take and on Esc (focus on back; Esc again goes to the player); 2.5 s after the last of
+It shows for 3 s when the page opens, then when the pointer or a finger comes near the top
+edge and on Esc or F10 (focus on back; Esc again goes to the player); 2.5 s after the last of
 these it goes, unless the pointer or the focus is on it or its list or the idea is open. While
 a mouse button is held on the mode it is away. A mode the pointer plays, or with what one
 watches at the top (`byPointer: true` on its `ModePage`: Geiger, Ouija, Ink, Weather, Constellation,
 Bridge, Radio direction finder, Pulse, Journey time, Line, Bonsai, Tenement), gets it by mouse or
-finger only at the very edge. A mode that uses Esc keeps it, except with the focus on the bar. A
+finger only at the very edge. What a mode says at its top starts at `headRoom`, below the bar. A mode that uses Esc keeps it (F10 brings the bar there too), except with the focus on the bar. A
 click or Tab never takes the keys from the mode for good. Narrow, the song's title goes first,
-then the buttons' names. Ctrl+Right/Left, Ctrl+Up/Down and Ctrl+, work in a mode as in the player. A
-mode's key handler on the page sets `accepted`, else the bar shows.
+then the buttons' names. Ctrl+Right/Left, Ctrl+Up/Down and Ctrl+, work in a mode as in the player.
 
 The settings lie over the page one came from: their back button or Esc returns there. Last on
 them: "Quit klang".
@@ -270,7 +270,7 @@ keeps no queue).
 
 While klang runs it has a symbol in the panel (klang's own icons, playing and paused, written at
 `klangd`'s start to `icons` in the cache folder; the theme's if that fails): its tooltip names the song; a left click opens
-the miniplayer (with the big window open: brings that to the front), a middle click plays or
+or closes the miniplayer (also beside the big window), a middle click plays or
 pauses. Its menu, German or English by the locale: the song, open the window, pause or play,
 next, previous, quit. Without a panel klang runs as ever.
 
@@ -278,13 +278,22 @@ next, previous, quit. Without a panel klang runs as ever.
 
 The window program as `klang-ui --mini` (`--at x,y`: the click): cover, title, artist, a plain
 seek line, back, play/pause, next, volume, heart, sleep timer, and "Open the window"; with
-nothing on only "Nothing on" and that button. It sits in the corner of the screen beside the
-click (without one: bottom right); on Wayland as a layer surface (`layer-shell-qt`, optional),
-else as a small frameless window. It wears the style chosen in the settings and knows the player's
-keys for play, next, back and volume. It closes on Esc, on a second click on the symbol and when it
-loses the focus (the program stays 400 ms, so the click that took the focus does not open it
-again). "Open the window", the menu's entry, MPRIS "Raise" and a second start of klang turn it
-into the big window, in the same program; there is no way back.
+nothing on only "Nothing on" and that button. It is shown once whole: after the first status,
+with the cover (waited for 300 ms at most), after 1.5 s in any case, and fades in (reduced
+motion: at once). While a song is on its size stays: two title lines are held, the sleep
+timer's rest stands beside its button, trouble lies over the card, and a moment without a song
+does not show. It sits in the corner beside the click (without one: bottom right). On Wayland
+it is a layer surface (`layer-shell-qt`, optional) on the screen the compositor takes as
+active, the pointer's; elsewhere a small frameless window on the click's screen, else the
+primary one. It wears the style chosen in the settings and knows the player's keys for play,
+next, back and volume. It closes on Esc, on a second click on the symbol and when it loses the
+focus (it stays hidden 400 ms, so the click that took the focus does not open it again).
+
+One window program holds the big window, the miniplayer, or both (`Windows.qml`). With the big
+window open, closing the miniplayer closes only that; "Open the window" brings the big one to
+the front; closing the big window keeps the miniplayer (a mode's scene blends back to the
+queue). "Open the window", the menu's entry, MPRIS "Raise" and a second start of klang bring
+the big window and close the miniplayer. Tests: `tst_mini.qml`, `tst_mini_windows.qml`.
 
 ## Test it
 

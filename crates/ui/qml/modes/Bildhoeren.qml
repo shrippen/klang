@@ -256,7 +256,7 @@ ModePage {
         }
 
         ColumnLayout {
-            anchors { fill: parent; margins: page.margin }
+            anchors { fill: parent; margins: page.margin; topMargin: page.headRoom }
             spacing: Kirigami.Units.largeSpacing
 
             // The picture, 16:9, the sample or the person's photo (cropped to fill).

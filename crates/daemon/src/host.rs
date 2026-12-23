@@ -389,8 +389,8 @@ fn window_command(
     }
     if let Show::Mini { at } = show {
         command.arg(MINI_SWITCH);
-        if let Some((x, y)) = at {
-            command.args([AT_SWITCH, &format!("{x},{y}")]);
+        if at.is_some() {
+            command.args([AT_SWITCH, &show.at()]);
         }
     }
     match token {

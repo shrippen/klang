@@ -49,6 +49,36 @@ Item {
         property Component fakeMaker: Qt.createComponent(Qt.resolvedUrl("FakeApp.qml"))
         property Component maker: Qt.createComponent(Qt.resolvedUrl("../PlayerPage.qml"))
 
+        function picture(colour) {
+            return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20'>"
+                + "<rect width='20' height='20' fill='" + colour + "'/></svg>"
+        }
+        function withCover(id) {
+            return JSON.stringify({ song: { id: id, title: id, artist: "Ada", duration: 9, cover: "al-" + id }, position: 1 })
+        }
+        function test_the_card_keeps_its_colour_until_the_next_is_known() {
+            var t = open({ status: withCover("a") })
+            var asked = t.app.calls.filter(function (c) { return c.kind === "cover" && c.args[0] === "al-a" })
+            asked.forEach(function (c) { t.app.coverReady("al-a", c.args[1], picture("teal")) })
+            tryCompare(t.page, "coloured", true)
+            t.app.status = withCover("b")
+            wait(100)
+            compare(t.page.coloured, true, "while b's loads")
+            asked.forEach(function (c) { t.app.coverReady("al-b", c.args[1], "") })
+            compare(t.page.coloured, false, "b has none that loads")
+        }
+        // A cover that failed before is not told again.
+        function test_no_cover_told_the_colour_goes() {
+            var t = open({ status: withCover("a") })
+            t.app.calls.filter(function (c) { return c.kind === "cover" }).forEach(function (c) {
+                t.app.coverReady("al-a", c.args[1], picture("olive"))
+            })
+            tryCompare(t.page, "coloured", true)
+            t.page.colourWaitMs = 100
+            t.app.status = withCover("b")
+            tryCompare(t.page, "coloured", false)
+        }
+
         function open(props) {
             var app = createTemporaryObject(fakeMaker, root, props || { status: JSON.stringify({ song: null }) })
             verify(app, fakeMaker.errorString())

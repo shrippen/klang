@@ -59,7 +59,7 @@ ColumnLayout {
         padding: KanteStyle.unit(3)
         text: names[displays.shown]
         activeFocusOnTab: true
-        Accessible.name: Lang.t("Anzeige: %1. Andere wählen", "Display: %1. Choose another").arg(text)
+        Accessible.name: Lang.t("Visualizer: %1. Anderen wählen", "Visualizer: %1. Choose another").arg(text)
         onClicked: choice.openAt(label)
         Keys.onReturnPressed: function (event) { KanteStyle.pressByKey(label, event) }
         Keys.onEnterPressed: function (event) { KanteStyle.pressByKey(label, event) }

@@ -9,7 +9,7 @@ import "commands.js" as Commands
 
 // "Jetzt": on top the cover and the controls, below them what comes next. It scrolls.
 //
-//   ┌ cover ┐  a tap turns it: cover -> words of the song -> display -> cover
+//   ┌ cover ┐  the button under it turns it: cover -> words of the song -> display -> cover
 //   title, artist  ≡ ♥
 //   ★★★☆☆
 //   ──●────────
@@ -173,8 +173,8 @@ Item {
         header: Item {
             width: list.inner
             height: top.implicitHeight + KanteStyle.unit(8)
-            // The list keeps its rows in place when this grows (the waveform came): at the top
-            // that would push the cover out of sight. `originY` has grown already.
+            // The list keeps its rows in place when this grows (a wider window, the sleep timer's
+            // line): at the top that would push the cover out of sight. `originY` has grown already.
             property real before: 0
             onHeightChanged: {
                 if (list.contentY - list.originY <= Math.max(0, height - before) + 1) {
@@ -205,7 +205,6 @@ Item {
                         art: page.song ? page.song.cover || null : null
                         pixels: sizes.coverPixels
                         cut: KanteStyle.chamfer * 2
-                        TapHandler { onTapped: page.turn() }
                     }
                     Loader {
                         anchors.fill: parent
@@ -217,8 +216,6 @@ Item {
                             songId: page.song ? page.song.id : ""
                             position: page.position
                             playable: page.sounding
-                            // Timed lines keep their tap: it goes there.
-                            onTapped: page.turn()
                         }
                     }
                     Loader {
@@ -237,7 +234,6 @@ Item {
                             playable: page.sounding
                             loader: page.display === "wave" ? displays.shownItem : null
                             inSight: list.contentY - list.originY < height
-                            onTurned: page.turn()
                             onPicked: function (name) { page.visualPicked(name) }
                         }
                     }
@@ -254,7 +250,7 @@ Item {
                         display: QQC2.AbstractButton.IconOnly
                         // What comes next: the words, the display, the cover.
                         icon.name: ["view-media-lyrics", "view-media-visualization", "view-media-album-cover"][page.face]
-                        text: [page.t("Songtext zeigen", "Show the lyrics"), page.t("Anzeige zeigen", "Show the display"),
+                        text: [page.t("Songtext zeigen", "Show the lyrics"), page.t("Visualizer zeigen", "Show the visualizer"),
                                page.t("Cover zeigen", "Show the cover")][page.face]
                         QQC2.ToolTip.text: text
                         QQC2.ToolTip.visible: hovered

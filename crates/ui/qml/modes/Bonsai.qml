@@ -595,7 +595,7 @@ ModePage {
 
             // The tool and the last thing that happened.
             Text {
-                anchors { left: parent.left; top: parent.top; margins: page.margin }
+                anchors { left: parent.left; top: parent.top; margins: page.margin; topMargin: page.headRoom }
                 text: KanteStyle.caps(page.shears ? page.t("Schere", "Shears") : page.t("Gießen", "Watering"), font)
                       + (page.note !== "" ? " · " + page.note : "")
                 color: page.shears ? stage.accent : stage.ink

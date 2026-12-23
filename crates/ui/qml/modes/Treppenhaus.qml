@@ -321,7 +321,7 @@ ModePage {
             }
             Text {
                 x: page.margin
-                y: page.margin
+                y: page.headRoom
                 text: page.ordered ? page.t("Stock ↑ lauter", "Floor ↑ louder") : page.t("Stock", "Floor")
                 color: page.stageMutedColor
                 font: KanteStyle.labelFont()
@@ -336,7 +336,7 @@ ModePage {
 
             // The floor, large, beside the stairs.
             Text {
-                anchors { right: parent.right; top: parent.top; margins: page.margin }
+                anchors { right: parent.right; top: parent.top; margins: page.margin; topMargin: page.headRoom }
                 text: page.floorName(page.floor)
                 color: KanteStyle.stageTextColor
                 font: KanteStyle.headingFont(Kirigami.Theme.defaultFont.pointSize * 1.4)

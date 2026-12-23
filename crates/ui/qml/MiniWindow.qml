@@ -1,12 +1,15 @@
 import QtQuick
 import QtQuick.Window
 import QtQuick.Templates as T
+import org.kde.kirigami as Kirigami
+import Kante
 import "commands.js" as Commands
 import "mini.js" as Mini
 import "volume.js" as Volume
 
-// The miniplayer's window: no frame, as large as its card, in a corner of the screen. Esc or a
-// close asks to end; a click elsewhere hides it and leaves the end to whoever opened it.
+// The miniplayer's window: no frame, as large as its card, in a corner of the screen, shown
+// once it is whole. Esc or a close asks to end; a click elsewhere hides it and leaves the end
+// to whoever opened it.
 Window {
     id: window
 
@@ -33,11 +36,47 @@ Window {
     x: Screen.virtualX + (corner.left ? panelWidth + gap : Screen.width - panelWidth - width - gap)
     y: Screen.virtualY + (corner.top ? panelHeight + gap : Screen.height - panelHeight - height - gap)
 
-    // Shown only once built: a layer surface must be set up before it is visible.
-    visible: false
-    Component.onCompleted: {
+    // Shown only once whole, so nothing jumps: the app has answered and the cover is there.
+    // Neither is waited for longer than this, from the answer and from the start.
+    property int coverWaitMs: 300
+    property int wholeWaitMs: 1500
+    // The first status, or why there is none.
+    readonly property bool answered: !!klang && (klang.status !== "{}" || klang.trouble !== "")
+    readonly property bool whole: answered && card.pictured
+    property bool revealed: false
+
+    /** What a form sets up just before it is shown. */
+    function prepare() {}
+
+    function reveal() {
+        if (revealed) {
+            return
+        }
+        revealed = true
+        prepare()
         visible = true
         requestActivate()
+    }
+
+    // Looked at later: the card may not have heard of the song yet.
+    function revealWhole() {
+        if (whole) {
+            reveal()
+        }
+    }
+
+    visible: false
+    onWholeChanged: Qt.callLater(revealWhole)
+    Component.onCompleted: Qt.callLater(revealWhole)
+    Timer {
+        interval: window.wholeWaitMs
+        running: !window.revealed
+        onTriggered: window.reveal()
+    }
+    Timer {
+        interval: window.coverWaitMs
+        running: window.answered && !window.revealed
+        onTriggered: window.reveal()
     }
 
     // Only a window that was in front can lose it.
@@ -76,6 +115,11 @@ Window {
         objectName: "mini"
         anchors.fill: parent
         app: window.klang
+        seen: window.revealed
         onOpenAsked: window.openAsked()
+        opacity: window.revealed ? 1 : 0
+        Behavior on opacity {
+            NumberAnimation { duration: KanteStyle.motion ? Kirigami.Units.longDuration : 0 }
+        }
     }
 }

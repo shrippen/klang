@@ -28,7 +28,7 @@ KantePopover {
     /** The person chose this one; the popover is closed. */
     signal picked(string name)
 
-    title: Lang.t("Anzeige", "Display")
+    title: Lang.t("Visualizer", "Visualizer")
     onOpened: cells.itemAt(Math.max(0, offered.indexOf(chosen))).forceActiveFocus(Qt.TabFocusReason)
 
     DisplayNames { id: names }

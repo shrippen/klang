@@ -447,7 +447,7 @@ ModePage {
 
         // The four axis words.
         KanteSectionLabel {
-            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: page.margin }
+            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: page.headRoom }
             text: page.t("Sturm", "Storm")
             color: sky.ink
         }

@@ -101,37 +101,30 @@ Item {
             return findChild(page, "lyrics") ? "lyrics" : "?"
         }
 
-        function test_a_click_turns_the_cover_to_words_display_and_back() {
+        function test_the_button_turns_the_cover_to_words_display_and_back() {
             var o = open()
             compare(face(o.page), "cover")
-            mouseClick(find(o.page, "cover"))
-            tryVerify(function () { return face(o.page) === "lyrics" })
-            o.app.lyrics = JSON.stringify({ id: "a", lines: [] })
-            o.app.end("lyrics", "empty")
-            var words = laid(o.page, "lyrics")
-            mouseClick(words, words.width / 2, 8)
-            tryVerify(function () { return face(o.page) === "display" })
+            var faces = ["lyrics", "display", "cover"]
+            for (var i = 0; i < faces.length; i++) {
+                mouseClick(find(o.page, "read"))
+                tryVerify(function () { return face(o.page) === faces[i] }, 1000, faces[i])
+            }
+            mouseClick(find(o.page, "read"))
+            mouseClick(find(o.page, "read"))
             var square = laid(o.page, "visual")
             compare(square.width, square.height)
-            mouseClick(square, square.width / 2, square.height / 2)
-            tryVerify(function () { return face(o.page) === "cover" })
         }
 
-        // Words without times are only read: a tap goes on. Timed lines keep their tap (seek).
-        function test_a_tap_on_words_without_times_goes_on_and_a_timed_line_seeks() {
-            var o = open({ face: 1 })
-            o.app.lyrics = JSON.stringify({ id: "a", lines: [{ at: null, text: "one" }] })
-            o.app.end("lyrics", "ok")
-            var words = laid(o.page, "lyrics")
-            mouseClick(words, words.width / 2, words.height / 2)
-            tryVerify(function () { return face(o.page) === "display" })
-
+        // A timed line still takes its tap: it seeks.
+        function test_a_timed_line_seeks() {
             var p = open({ face: 1 })
             p.app.lyrics = JSON.stringify({ id: "a", lines: [{ at: 1, text: "one" }] })
             p.app.end("lyrics", "ok")
-            words = laid(p.page, "lyrics")
-            tryVerify(function () { return findChild(words, "lines").contentHeight > 0 })
-            mouseClick(words, words.width / 2, words.height / 2)
+            var words = laid(p.page, "lyrics")
+            var list = findChild(words, "lines")
+            tryVerify(function () { return list.contentHeight > 0 })
+            mouseClick(list, list.width / 2, list.contentHeight / 2)
+            compare(p.app.calls[p.app.calls.length - 1].kind, "seek")
             compare(face(p.page), "lyrics")
         }
 

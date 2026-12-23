@@ -555,7 +555,7 @@ ModePage {
         // Below the songs: Plasma's Label would take the pointer from a dot under it.
         KanteSectionLabel {
             id: ahead
-            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: page.margin }
+            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: page.headRoom }
             text: page.t("Vorn", "Ahead")
         }
 
@@ -641,7 +641,7 @@ ModePage {
             color: KanteStyle.strongTextColor
         }
         Rectangle {
-            anchors { right: parent.right; top: parent.top; margins: page.margin }
+            anchors { right: parent.right; top: parent.top; margins: page.margin; topMargin: page.headRoom }
             width: Math.min(legend.implicitWidth, sonar.width / 3) + KanteStyle.unit(12)
             height: legend.implicitHeight + KanteStyle.unit(12)
             color: KanteStyle.backgroundColor

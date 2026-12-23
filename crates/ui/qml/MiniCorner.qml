@@ -17,4 +17,15 @@ MiniWindow {
     LayerShell.Window.margins.bottom: window.gap
     LayerShell.Window.margins.left: window.gap
     LayerShell.Window.margins.right: window.gap
+
+    /** The compositor shows it on the screen with the pointer, where the click was. */
+    property bool onActiveScreen: false
+    // Set by hand: a layer-shell-qt without the property still loads this file.
+    function prepare() {
+        if (!("wantsToBeOnActiveScreen" in LayerShell.Window)) {
+            return
+        }
+        LayerShell.Window.wantsToBeOnActiveScreen = true
+        onActiveScreen = true
+    }
 }
