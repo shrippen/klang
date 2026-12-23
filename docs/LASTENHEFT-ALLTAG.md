@@ -91,7 +91,7 @@ klang am 11.12.2026.
 - Wellenform als Suchleiste (vorhanden)
 - Wort für Wort, Übersetzung, Umschrift (vorhanden)
 - Visualisierungen als Modi (vorhanden)
-- Eigene Visualizer im Cover
+- Eigene Visualizer im Cover (teilweise vorhanden: Nachtstadt, Gebirge, Prisma; keine Taktuhr)
 - Wellenform gegen andere Anzeigen tauschen (teilweise vorhanden: Spektrum, Spektrogramm, Lautheit, VU; kein Oszilloskop, es braucht Daten, die der Dienst nicht sendet)
 - Kleines Fenster
 - Tastenkürzel im Fenster (vorhanden)
@@ -179,7 +179,7 @@ klang am 11.12.2026.
   Theke (Gespräch) und Linie (Warteschlange als Bahnstrecke mit Uhrzeiten; das Ende lässt sich
   verschieben). Sie stammen aus fünf ersten Entwürfen für das Hauptfenster
   (<https://claude.ai/artifact/3yMsb4whKF7kygGo5xd1ic>, privat); die beiden anderen, Band
-  (Kassette) und Scanner, fallen weg. (Block, Linie: vorhanden)
+  (Kassette) und Scanner, fallen weg. (Block, Theke, Linie: vorhanden)
 
 ## Inhalte von Navidrome und OpenSubsonic
 

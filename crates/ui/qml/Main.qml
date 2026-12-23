@@ -37,11 +37,13 @@ ShellWindow {
         property string mode: "jetzt"
         property int style: KanteStyle.Kind.Kante
         property string display: "wave"
+        property string visual: "night"
         property bool translation: true
         property bool pronunciation: true
         property string albumFilters: ""
     }
     property alias uiDisplay: ui.display
+    property alias uiVisual: ui.visual
     // What stands under the lyrics' lines (LyricsView).
     property alias uiTranslation: ui.translation
     property alias uiPronunciation: ui.pronunciation

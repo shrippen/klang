@@ -30,6 +30,10 @@ Item {
     /** The line sung now; -1 before the first, and without times. */
     readonly property int current: timed ? lineAt(position) : -1
 
+    /** A tap that no line takes: no words, or words without times. */
+    signal tapped()
+    readonly property bool untimed: load.phase === "empty" || (lines.length > 0 && !timed)
+
     // Kept by the window, among its other choices of look; without one that can, here.
     property bool showTranslation: !Window.window || Window.window.uiTranslation !== false
     property bool showPronunciation: !Window.window || Window.window.uiPronunciation !== false
@@ -158,6 +162,13 @@ Item {
         anchors { fill: parent; topMargin: chips.visible ? chips.height + sizes.gap : 0 }
         clip: true
         contentHeight: column.height
+
+        // On the view, not on its content: that is empty without words.
+        TapHandler {
+            parent: list
+            enabled: view.untimed
+            onTapped: view.tapped()
+        }
         onHeightChanged: Qt.callLater(view.follow)
         onContentHeightChanged: Qt.callLater(view.follow)
 

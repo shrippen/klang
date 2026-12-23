@@ -35,3 +35,4 @@
 - {id: fahrzeit, file: Fahrzeit, de: "Fahrzeit", en: "Journey time"}
 - {id: linie, file: Linie, de: "Linie", en: "Line"}
 - {id: block, file: Block, de: "Block", en: "Tenement"}
+- {id: theke, file: Theke, de: "Theke", en: "Counter"}

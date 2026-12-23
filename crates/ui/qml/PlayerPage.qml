@@ -246,6 +246,9 @@ Kirigami.Page {
         // Kept by the window, among its other choices of look.
         display: page.window && page.window.uiDisplay || "wave"
         onDisplayPicked: function (name) { page.window.uiDisplay = name }
+        visual: page.window && page.window.uiVisual || "night"
+        onVisualPicked: function (name) { page.window.uiVisual = name }
+        coverColor: page.coloured ? colors.average : "transparent"
         onAlbumsWanted: page.tab = PlayerPage.Tab.Albums
         onBookletWanted: function (song) { page.openBooklet(song) }
     }
