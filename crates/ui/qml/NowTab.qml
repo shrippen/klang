@@ -64,6 +64,21 @@ Item {
     enum Face { Cover, Lyrics, Display }
     property int face: NowTab.Face.Cover
 
+    // How the song's waveform ended, whoever asked for it.
+    property bool waveFailed: false
+    property string waveReason: ""
+    readonly property string songId: song ? song.id : ""
+    onSongIdChanged: waveFailed = false
+    Connections {
+        target: page.app
+        function onLoaded(id, kind, outcome, why) {
+            if (kind === "wave" && outcome !== "replaced") {
+                page.waveFailed = outcome !== "ok"
+                page.waveReason = why
+            }
+        }
+    }
+
     function turn() {
         face = (face + 1) % 3
     }
@@ -236,6 +251,9 @@ Item {
                             length: page.length
                             playable: page.sounding
                             asks: page.display !== "wave"
+                            waveFailed: page.waveFailed
+                            waveReason: page.waveReason
+                            inSight: list.contentY - list.originY < height
                             onTurned: page.turn()
                             onPicked: function (name) { page.visualPicked(name) }
                         }
@@ -295,6 +313,7 @@ Item {
                         Layout.fillWidth: true
                         app: page.app
                         chosen: page.display
+                        asks: page.face !== NowTab.Face.Display || page.visual !== "wave"
                         onPicked: function (name) { page.displayPicked(name) }
                         live: page.running
                         songId: page.sounding && page.song ? page.song.id : ""

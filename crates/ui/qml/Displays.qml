@@ -24,6 +24,8 @@ ColumnLayout {
     property real position: 0
     property real length: 0
     property bool playable: false
+    /** False where another waveform on the page loads the song's wave. */
+    property bool asks: true
 
     /** The person chose another one. */
     signal picked(string name)
@@ -79,7 +81,7 @@ ColumnLayout {
         position: displays.position
         length: displays.length
         // The card's own waveform loads it.
-        asks: displays.shown !== "wave"
+        asks: displays.asks && displays.shown !== "wave"
         onPicked: function (name) { displays.picked(name) }
     }
 }

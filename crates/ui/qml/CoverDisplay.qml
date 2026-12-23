@@ -28,6 +28,11 @@ Item {
     property bool playable: false
     /** False where the waveform under the cover loads the song's wave. */
     property bool asks: true
+    /** The song's waveform could not be loaded, and why ("" if nobody knows). */
+    property bool waveFailed: false
+    property string waveReason: ""
+    /** The square is on the screen; scrolled away the picture rests. */
+    property bool inSight: true
 
     /** The person chose another one. */
     signal picked(string name)
@@ -70,7 +75,23 @@ Item {
         anchors.margins: square.picture ? 0 : sizes.margin
         anchors.topMargin: square.picture ? 0 : label.height + 2 * sizes.inset
 
+        // The waveform shows nothing without its data: here nothing else would say so.
+        QQC2.Label {
+            objectName: "waveNote"
+            visible: square.shown === "wave" && !(view.item && view.item.ready)
+            anchors.centerIn: parent
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
+            color: KanteStyle.mutedTextColor
+            text: square.songId === "" ? Lang.t("Gerade läuft kein Song.", "No song is playing.")
+                : !square.waveFailed ? Lang.t("Wellenform lädt …", "Loading the waveform …")
+                : [Lang.t("Keine Wellenform", "No waveform"), square.waveReason].filter(Boolean).join(": ")
+        }
         DisplayView {
+            id: view
+            visible: square.inSight
             width: parent.width
             height: Maths.heightIn(square.shown, width, parent.height)
             anchors.verticalCenter: parent.verticalCenter

@@ -184,6 +184,53 @@ Item {
             compare(top(), at)
         }
 
+        // No waveform, no empty square: it says why.
+        function test_the_cover_says_why_there_is_no_wave() {
+            var o = open({ face: 2, visual: "wave" })
+            var said = function () { var note = findChild(o.page, "waveNote"); return note && note.visible ? note.text : "" }
+            compare(said(), o.page.t("Wellenform lädt …", "Loading the waveform …"))
+            o.app.end("wave", "failed", "broken file")
+            verify(said().indexOf("broken file") >= 0, said())
+            o.app.status = JSON.stringify({ song: null })
+            o.page.face = 0
+            o.page.face = 2
+            o.app.status = status()
+            o.app.wave = JSON.stringify({ id: "a", points: [0.5, 1] })
+            o.app.end("wave", "ok")
+            compare(said(), "")
+        }
+
+        // It failed before the cover was turned: known all the same.
+        function test_a_wave_that_failed_before_is_told() {
+            var o = open({ visual: "wave" })
+            o.app.end("wave", "failed", "broken file")
+            o.page.face = 2
+            verify(find(o.page, "waveNote").text.indexOf("broken file") >= 0)
+        }
+
+        function test_the_popup_below_asks_for_no_second_wave() {
+            var o = open({ face: 2, visual: "wave", display: "spectrum" })
+            mouseClick(find(o.page, "displayName"))
+            tryVerify(function () { return findChild(o.page, "displayChoice").opened })
+            compare(o.app.calls.filter(function (c) { return c.kind === "wave" }).length, 1)
+        }
+
+        function test_scrolled_away_it_rests() {
+            var o = open({ face: 2, height: 500 })
+            var entries = []
+            for (var i = 0; i < 40; i++) {
+                entries.push({ key: i + 1, broken: false, song: { id: "s" + i, title: "s" + i, artist: "x", duration: 100 } })
+            }
+            o.app.queue = JSON.stringify({ playing: 1, waits: null, entries: entries })
+            waitForRendering(o.page)
+            var view = find(o.page, "nightDisplay")
+            tryVerify(function () { return view.running })
+            find(o.page, "coming").positionViewAtEnd()
+            tryVerify(function () { return !view.running })
+            find(o.page, "coming").positionViewAtBeginning()
+            tryVerify(function () { return view.running })
+        }
+
         function test_the_button_turns_it_by_keys() {
             var o = open()
             var button = find(o.page, "read")
