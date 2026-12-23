@@ -12,6 +12,8 @@ name = "klang-ui"
 path = "src/main.rs"
 
 [dependencies]
+# The 3D engine of the ride (mode Linie).
+klang-buehne.workspace = true
 klang-wire.workspace = true
 cxx = "1.0.203"
 cxx-qt = "0.10.0"

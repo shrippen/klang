@@ -1,0 +1,231 @@
+#include "stage.h"
+
+#include <QtCore/QTimer>
+#include <QtCore/QUrl>
+#include <QtGui/QImage>
+#include <QtGui/QPainter>
+#include <QtGui/QScreen>
+#include <QtGui/QVulkanInstance>
+#include <QtQml/qqml.h>
+#include <QtQuick/QQuickWindow>
+#include <QtQuick/QSGRendererInterface>
+#include <QtQuick/QSGSimpleTextureNode>
+#include <QtQuick/qsgtexture_platform.h>
+
+namespace {
+// The same layouts as in stage.rs.
+struct Device { uint64_t instance, card, device; uint32_t api, family, queue; };
+struct Utf8 { const char *data; size_t len; };
+struct Told { Utf8 stops, line, spectrum; float level, low, mid, high, leanX, leanY; int32_t beats; bool running, motion; };
+struct Drawn { uint64_t image; int32_t world; uint32_t waitMs, frames; bool moving, failed; };
+
+// A sign is 4.4 by 0.86 m; its picture, its red foot and the title's sizes in pixels.
+constexpr int SignWidth = 1024, SignHeight = 200, SignFoot = 24, SignMargin = 32;
+constexpr int LargeTitle = 104, SmallTitle = 64, TitleStep = 4;
+constexpr int CoverSide = 512;
+} // namespace
+
+extern "C" {
+Journey *klang_journey_new();
+void klang_journey_free(Journey *);
+void klang_journey_tell(Journey *, const Told *);
+void klang_journey_rest(Journey *);
+bool klang_journey_sign(Journey *, uint32_t *slot, Utf8 *title);
+void klang_journey_picture(Journey *, uint32_t slot, uint32_t width, uint32_t height, const uint8_t *);
+void klang_journey_cover(Journey *, uint32_t width, uint32_t height, const uint8_t *);
+Drawn klang_journey_draw(Journey *, const Device *, uint32_t width, uint32_t height, float refresh);
+void klang_stage_forget();
+}
+
+TrainRide::TrainRide(QQuickItem *parent) : QQuickItem(parent), m_journey(klang_journey_new())
+{
+    setFlag(ItemHasContents);
+    connect(this, &TrainRide::changed, this, &QQuickItem::update);
+    connect(this, &QQuickItem::visibleChanged, this, &TrainRide::look);
+    connect(this, &QQuickItem::windowChanged, this, &TrainRide::meet);
+}
+
+TrainRide::~TrainRide() { klang_journey_free(m_journey); }
+
+void TrainRide::meet(QQuickWindow *window)
+{
+    if (!window) {
+        return;
+    }
+    connect(window, &QQuickWindow::frameSwapped, this, &TrainRide::next);
+    connect(window, &QWindow::visibilityChanged, this, &TrainRide::look);
+    window->installEventFilter(this);
+    // The engine lives on Qt's device: it goes before the device does, item or not. Once a
+    // window, however often the mode opens.
+    if (!window->property("klangStage").toBool()) {
+        connect(window, &QQuickWindow::sceneGraphInvalidated, window, &klang_stage_forget, Qt::DirectConnection);
+        window->setProperty("klangStage", true);
+    }
+}
+
+// Covered counts where the system says so: under Wayland a covered window gets no more frame
+// callbacks, and Qt then calls it unexposed.
+bool TrainRide::seen() const
+{
+    const QQuickWindow *shown = window();
+    return isVisible() && shown && shown->isExposed() && shown->visibility() != QWindow::Hidden
+        && shown->visibility() != QWindow::Minimized;
+}
+
+// Something changed who sees it: rest, or draw a fresh picture at once.
+void TrainRide::look()
+{
+    if (!seen()) {
+        klang_journey_rest(m_journey);
+    }
+    update();
+}
+
+bool TrainRide::eventFilter(QObject *, QEvent *event)
+{
+    if (event->type() == QEvent::Expose) {
+        look();
+    }
+    return false;
+}
+
+// The frame is out: the next one, if something moves and somebody can see it.
+void TrainRide::next()
+{
+    if (m_moving && seen()) {
+        QTimer::singleShot(m_wait, this, &QQuickItem::update);
+    }
+}
+
+void TrainRide::geometryChange(const QRectF &now, const QRectF &before)
+{
+    QQuickItem::geometryChange(now, before);
+    update();
+}
+
+void TrainRide::tell()
+{
+    const QByteArray stops = m_stops.toUtf8(), line = m_line.toUtf8(), spectrum = m_spectrum.toUtf8();
+    const auto text = [](const QByteArray &bytes) { return Utf8{ bytes.constData(), size_t(bytes.size()) }; };
+    const Told told{ text(stops), text(line), text(spectrum), float(m_level), float(m_low), float(m_mid),
+                     float(m_high), float(m_lean.x()), float(m_lean.y()), m_beats, m_running, m_motion };
+    klang_journey_tell(m_journey, &told);
+}
+
+// The pictures the scene lacks: platform signs and the song's cover.
+void TrainRide::paint()
+{
+    uint32_t slot = 0;
+    Utf8 name{};
+    while (klang_journey_sign(m_journey, &slot, &name)) {
+        const QString title = QString::fromUtf8(name.data, qsizetype(name.len));
+        QImage sign(SignWidth, SignHeight, QImage::Format_RGBA8888);
+        sign.fill(m_ground);
+        QPainter painter(&sign);
+        painter.fillRect(0, SignHeight - SignFoot, SignWidth, SignFoot, m_stripe);
+
+        // A long title gets smaller, then loses its end.
+        const int room = SignWidth - 2 * SignMargin;
+        QFont font = m_font;
+        font.setPixelSize(LargeTitle);
+        while (font.pixelSize() > SmallTitle && QFontMetrics(font).horizontalAdvance(title) > room) {
+            font.setPixelSize(font.pixelSize() - TitleStep);
+        }
+        painter.setFont(font);
+        painter.setPen(m_ink);
+        painter.drawText(QRect(SignMargin, 0, room, SignHeight - SignFoot), Qt::AlignCenter,
+                         painter.fontMetrics().elidedText(title, Qt::ElideRight, room));
+        painter.end();
+        klang_journey_picture(m_journey, slot, sign.width(), sign.height(), sign.constBits());
+    }
+
+    if (m_covered == m_cover) {
+        return;
+    }
+    m_covered = m_cover;
+    QImage art(QUrl(m_cover).toLocalFile());
+    if (art.isNull()) {
+        art = QImage(1, 1, QImage::Format_RGBA8888);
+        art.fill(m_ink);
+    }
+    art = art.scaled(CoverSide, CoverSide, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+              .convertToFormat(QImage::Format_RGBA8888);
+    klang_journey_cover(m_journey, art.width(), art.height(), art.constBits());
+}
+
+// From the render thread: QML hears of it on its own.
+void TrainRide::report(bool ready, bool failed, int world)
+{
+    if (ready == m_ready && failed == m_failed && world == m_world) {
+        return;
+    }
+    m_ready = ready;
+    m_failed = failed;
+    m_world = world;
+    QMetaObject::invokeMethod(this, &TrainRide::stateChanged, Qt::QueuedConnection);
+}
+
+QSGNode *TrainRide::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
+{
+    const QSize size = (boundingRect().size() * window()->effectiveDevicePixelRatio()).toSize();
+    auto *ri = window()->rendererInterface();
+    if (size.isEmpty() || ri->graphicsApi() != QSGRendererInterface::Vulkan) {
+        delete old;
+        report(false, !size.isEmpty(), -1);
+        return nullptr;
+    }
+
+    using RI = QSGRendererInterface;
+    auto *instance = static_cast<QVulkanInstance *>(ri->getResource(window(), RI::VulkanInstanceResource));
+    const QVersionNumber api = instance->apiVersion();
+    const auto resource = [&](RI::Resource which) { return ri->getResource(window(), which); };
+    const Device device{ reinterpret_cast<uint64_t>(instance->vkInstance()),
+                         reinterpret_cast<uint64_t>(*static_cast<VkPhysicalDevice *>(resource(RI::PhysicalDeviceResource))),
+                         reinterpret_cast<uint64_t>(*static_cast<VkDevice *>(resource(RI::DeviceResource))),
+                         VK_MAKE_API_VERSION(0, api.majorVersion(), api.minorVersion(), 0),
+                         *static_cast<uint32_t *>(resource(RI::GraphicsQueueFamilyIndexResource)),
+                         *static_cast<uint32_t *>(resource(RI::GraphicsQueueIndexResource)) };
+
+    // The music may go on telling: unseen, the last picture stays.
+    if (!seen()) {
+        return old;
+    }
+    tell();
+    paint();
+    const Drawn drawn = klang_journey_draw(m_journey, &device, size.width(), size.height(),
+                                           float(window()->screen()->refreshRate()));
+    m_moving = drawn.moving;
+    m_wait = int(drawn.waitMs);
+    m_frames = int(drawn.frames);
+    report(drawn.image != 0, drawn.failed, drawn.world);
+    if (!drawn.image) {
+        delete old;
+        return nullptr;
+    }
+
+    auto *node = static_cast<QSGSimpleTextureNode *>(old);
+    if (!node) {
+        node = new QSGSimpleTextureNode;
+        node->setOwnsTexture(true);
+        node->setFiltering(QSGTexture::Linear);
+    }
+    const auto image = reinterpret_cast<VkImage>(drawn.image);
+    auto *shown = node->texture();
+    const auto *native = shown ? shown->nativeInterface<QNativeInterface::QSGVulkanTexture>() : nullptr;
+    // The same image as last time holds the new picture: nothing to hand over.
+    if (!native || native->nativeImage() != image || shown->textureSize() != size) {
+        node->setTexture(QNativeInterface::QSGVulkanTexture::fromNative(
+            image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, window(), size));
+    }
+    node->setRect(boundingRect());
+    node->markDirty(QSGNode::DirtyMaterial);
+    return node;
+}
+
+extern "C" void klang_stage_register(int vulkan)
+{
+    if (vulkan) {
+        QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
+    }
+    qmlRegisterType<TrainRide>("org.shrippen.klang.stage", 1, 0, "TrainRide");
+}

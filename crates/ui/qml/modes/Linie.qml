@@ -9,7 +9,8 @@ import "linie.js" as Line
 // person sits in the train and says how far it goes. It holds the queue: never a scene.
 //
 //   [ sign: next stop, terminus ]   LinieSign
-//   [ carriage and landscape    ]   LinieCarriage, shaders/linie-land.frag
+//   [ carriage and landscape    ]   LinieRide: the 3D ride (LinieStage, Vulkan) or
+//                                   LinieCarriage, shaders/linie-land.frag
 //   [ map, or rows when narrow  ]   LinieMap, LinieRows (stops dragged by LinieGrip)
 //   [ platform: queues aside    ]   LiniePlatform
 //
@@ -335,8 +336,8 @@ ModePage {
             visible: !page.empty
             Layout.fillWidth: true
         }
-        LinieCarriage {
-            objectName: "carriage"
+        LinieRide {
+            objectName: "ride"
             host: page
             Layout.fillWidth: true
             Layout.fillHeight: !page.narrow || page.empty

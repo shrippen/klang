@@ -1,0 +1,470 @@
+//! The engine on Qt's Vulkan device, for the item in `stage.cpp`. Everything that touches
+//! the card happens on Qt's render thread.
+//!
+//! ```text
+//!  TrainRide (C++) ──► Journey (the item's: what is told, the ride)
+//!                 └──► Core (this thread's: engine and picture, kept while the window lives)
+//! ```
+
+use std::cell::RefCell;
+use std::env;
+use std::time::Instant;
+
+use klang_buehne::glam::Vec2;
+use klang_buehne::gpu::{self, Gpu, Handles};
+use klang_buehne::picture::Picture;
+use klang_buehne::quality::{Governor, Quality};
+use klang_buehne::ride::track::Motion;
+use klang_buehne::ride::{COVER, Ride};
+use klang_buehne::stage::{FORMAT, Now, Shot, Stage};
+use klang_buehne::vk::{self, Handle};
+use klang_buehne::wgpu;
+
+use crate::journey::{Journey, Levels, Text};
+
+/// Qt's renderer, chosen by the environment or here.
+const BACKEND: &str = "QSG_RHI_BACKEND";
+/// Extensions Qt adds to every Vulkan device it makes, `;` between them.
+const QT_EXTENSIONS: &str = "QT_VULKAN_DEVICE_EXTENSIONS";
+/// So many frames a texture outlives its last use: Qt has up to three on their way, and
+/// wgpu does not know of them.
+const OUTLIVES: u32 = 4;
+/// Of a screen's frame the card may take this share.
+const BUDGET: f32 = 0.6;
+/// Drawn by the processor, a frame waits this many times its own length for the next.
+const REST: f32 = 3.0;
+
+/// How Qt is to draw.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Api {
+    Default,
+    Vulkan,
+}
+
+unsafe extern "C" {
+    /// In `stage.cpp`: registers `TrainRide`, and puts Qt on Vulkan if asked (1).
+    fn klang_stage_register(vulkan: i32);
+}
+
+/// Before anything that starts a thread: what Qt reads from the environment.
+pub(crate) fn environment() {
+    let extensions = gpu::EXTENSIONS.join(";");
+    // SAFETY: called first in `main`, while the program has one thread.
+    unsafe { env::set_var(QT_EXTENSIONS, extensions) };
+}
+
+/// Vulkan where a real card can it; with the environment's word, what that says. The engine
+/// cannot yet tell the card's kind without opening it.
+fn api() -> Api {
+    let real = || Gpu::own().is_ok_and(|gpu| !gpu.software);
+    let vulkan = match env::var(BACKEND) {
+        Ok(backend) => backend == "vulkan",
+        Err(_) => real(),
+    };
+    if vulkan { Api::Vulkan } else { Api::Default }
+}
+
+/// To be called before the application starts.
+pub(crate) fn register() {
+    let api = api();
+    if api == Api::Vulkan {
+        log::info!("Qt draws with Vulkan");
+    }
+    // SAFETY: before Qt starts, on the main thread.
+    unsafe { klang_stage_register(i32::from(api == Api::Vulkan)) };
+}
+
+struct Picked {
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
+    size: [u32; 2],
+}
+
+struct Core {
+    device: u64,
+    gpu: Gpu,
+    stage: Stage,
+    governor: Governor,
+    target: Option<Picked>,
+    /// Textures of an old size, each with the frames it still has to live.
+    old: Vec<(wgpu::Texture, u32)>,
+}
+
+impl Drop for Core {
+    /// The card must be done with our frames and Qt's before the textures go.
+    fn drop(&mut self) {
+        self.gpu.finish();
+    }
+}
+
+thread_local! {
+    /// Kept when the item goes, so that opening the mode again builds no pipelines. An
+    /// `Err` is a device the engine cannot use.
+    static CORE: RefCell<Option<Result<Core, u64>>> = const { RefCell::new(None) };
+}
+
+/// Qt's device, as `stage.cpp` fills it in.
+#[repr(C)]
+struct Device {
+    instance: u64,
+    card: u64,
+    device: u64,
+    api: u32,
+    family: u32,
+    queue: u32,
+}
+
+#[repr(C)]
+struct Utf8 {
+    data: *const u8,
+    len: usize,
+}
+
+impl Utf8 {
+    /// # Safety
+    /// `data` holds `len` bytes for as long as the result is used.
+    unsafe fn text(&self) -> &str {
+        if self.data.is_null() {
+            return "";
+        }
+        let bytes = unsafe { std::slice::from_raw_parts(self.data, self.len) };
+        std::str::from_utf8(bytes).unwrap_or_default()
+    }
+}
+
+/// The item's properties, as `stage.cpp` passes them on.
+#[repr(C)]
+struct Told {
+    stops: Utf8,
+    line: Utf8,
+    spectrum: Utf8,
+    level: f32,
+    low: f32,
+    mid: f32,
+    high: f32,
+    lean_x: f32,
+    lean_y: f32,
+    beats: i32,
+    running: bool,
+    motion: bool,
+}
+
+/// What a draw left behind.
+#[repr(C)]
+#[derive(Default)]
+struct Drawn {
+    /// The Vulkan image with the picture; 0: none.
+    image: u64,
+    /// The number of the heard song's world; -1: none.
+    world: i32,
+    /// Another frame is wanted, after so many ms.
+    wait_ms: u32,
+    /// Pictures the item has drawn so far.
+    frames: u32,
+    moving: bool,
+    failed: bool,
+}
+
+impl Core {
+    /// # Safety
+    /// The handles are those of Qt's scene graph on this thread.
+    unsafe fn new(from: &Device, refresh: f32) -> Result<Self, String> {
+        let handles = Handles {
+            instance: vk::Instance::from_raw(from.instance),
+            api: from.api,
+            card: vk::PhysicalDevice::from_raw(from.card),
+            device: vk::Device::from_raw(from.device),
+            family: from.family,
+            queue: from.queue,
+        };
+        // SAFETY: Qt keeps the device until `sceneGraphInvalidated`, which drops this first.
+        let gpu = unsafe { Gpu::adopt(&handles) }?;
+        let governor = Governor::new(gpu.software, BUDGET * 1000.0 / refresh.max(1.0));
+        let quality = if gpu.software {
+            Quality::PLAIN
+        } else {
+            governor.quality()
+        };
+        let stage = Stage::new(&gpu, &Ride::default(), quality)?;
+        Ok(Self {
+            device: from.device,
+            gpu,
+            stage,
+            governor,
+            target: None,
+            old: Vec::new(),
+        })
+    }
+
+    /// A target of `size`; true when it is new and so still empty.
+    fn fit(&mut self, size: [u32; 2]) -> bool {
+        if self.target.as_ref().is_some_and(|t| t.size == size) {
+            return false;
+        }
+        let texture = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("ride"),
+            size: wgpu::Extent3d {
+                width: size[0],
+                height: size[1],
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let view = texture.create_view(&Default::default());
+        let new = Picked {
+            texture,
+            view,
+            size,
+        };
+        let old = self.target.replace(new);
+        self.old.extend(old.map(|old| (old.texture, OUTLIVES)));
+        true
+    }
+
+    fn draw(&mut self, journey: &mut Journey, size: [u32; 2]) -> Drawn {
+        let fresh = self.fit(size);
+        journey.dirty |= fresh || !journey.pictures.is_empty();
+        for (slot, picture) in journey.pictures.drain(..) {
+            self.stage.picture(&self.gpu, slot, &picture);
+        }
+        if !journey.due() {
+            return self.shown(journey, 0.0);
+        }
+
+        // By the processor: the interface must stay usable between two pictures.
+        let since = journey
+            .drawn
+            .map(|(at, took)| (at.elapsed().as_secs_f32(), took));
+        if let Some((since, took)) = since
+            && self.gpu.software
+            && !fresh
+            && since < REST * took
+        {
+            return self.shown(journey, REST * took - since);
+        }
+
+        let seconds = journey.pace(since.map(|(since, _)| since));
+        let took = self.render(journey, seconds);
+        journey.drawn = Some((Instant::now(), took));
+        journey.frames += 1;
+        let rest = if self.gpu.software { REST * took } else { 0.0 };
+        self.shown(journey, rest)
+    }
+
+    /// Draws one picture; the seconds it took where the processor drew it.
+    fn render(&mut self, journey: &mut Journey, seconds: f32) -> f32 {
+        let begun = Instant::now();
+        let setting = journey.step(seconds);
+        let Some(target) = &self.target else {
+            return 0.0;
+        };
+        let aspect = target.size[0] as f32 / target.size[1] as f32;
+        let shot = Shot {
+            view: journey.ride.view(aspect),
+            target: &target.view,
+            size: target.size,
+        };
+        let now = Now {
+            setting: &setting,
+            sound: &journey.ear.sound,
+            time: journey.ride.time(),
+        };
+        let mut orders = self.gpu.device.create_command_encoder(&Default::default());
+        self.stage.draw(&self.gpu, &mut orders, &[shot], &now);
+        // Ready for Qt's shaders; Qt submits to the same queue afterwards.
+        orders.transition_resources(
+            std::iter::empty(),
+            std::iter::once(wgpu::TextureTransition {
+                texture: &target.texture,
+                selector: None,
+                state: wgpu::TextureUses::RESOURCE,
+            }),
+        );
+        self.gpu.queue.submit([orders.finish()]);
+        self.stage.sent(&self.gpu);
+        self.old.retain_mut(|(_, frames)| {
+            *frames -= 1;
+            *frames > 0
+        });
+
+        if self.gpu.software {
+            self.gpu.finish();
+            return begun.elapsed().as_secs_f32();
+        }
+        if let Some(ms) = self.stage.cost()
+            && self.governor.note(ms, seconds)
+        {
+            self.stage.refine(&self.gpu, self.governor.quality());
+        }
+        0.0
+    }
+
+    /// The picture as it is, and when the next is wanted: `rest` s from now.
+    fn shown(&self, journey: &Journey, rest: f32) -> Drawn {
+        let image = self.target.as_ref().map(|t| Gpu::image(&t.texture));
+        Drawn {
+            image: image.map_or(0, Handle::as_raw),
+            world: journey.world().map_or(-1, |kind| kind as i32),
+            wait_ms: (rest * 1000.0).ceil() as u32,
+            frames: journey.frames,
+            moving: journey.due(),
+            failed: false,
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn klang_journey_new() -> *mut Journey {
+    Box::into_raw(Box::default())
+}
+
+/// # Safety
+/// `journey` comes from `klang_journey_new` and is not used afterwards.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn klang_journey_free(journey: *mut Journey) {
+    drop(unsafe { Box::from_raw(journey) });
+}
+
+/// # Safety
+/// `journey` comes from `klang_journey_new`; the texts of `told` live during the call.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn klang_journey_tell(journey: *mut Journey, told: &Told) {
+    let journey = unsafe { &mut *journey };
+    // SAFETY: see above.
+    unsafe {
+        journey.tell(Text::Stops, told.stops.text());
+        journey.tell(Text::Line, told.line.text());
+        journey.tell(Text::Spectrum, told.spectrum.text());
+    }
+    let levels = Levels {
+        level: told.level,
+        low: told.low,
+        mid: told.mid,
+        high: told.high,
+        beats: told.beats,
+    };
+    journey.hears(levels, told.running);
+    let motion = if told.motion {
+        Motion::Full
+    } else {
+        Motion::Reduced
+    };
+    journey.looks(motion, Vec2::new(told.lean_x, told.lean_y));
+}
+
+/// The item went out of sight.
+///
+/// # Safety
+/// `journey` comes from `klang_journey_new`.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn klang_journey_rest(journey: *mut Journey) {
+    unsafe { &mut *journey }.rest();
+}
+
+/// The next sign to paint: true, with its slot and title (valid until the next call).
+///
+/// # Safety
+/// `journey` comes from `klang_journey_new`.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn klang_journey_sign(
+    journey: *mut Journey,
+    slot: &mut u32,
+    title: &mut Utf8,
+) -> bool {
+    let journey = unsafe { &mut *journey };
+    let Some((wanted, text)) = journey.sign() else {
+        return false;
+    };
+    *slot = wanted as u32;
+    *title = Utf8 {
+        data: text.as_ptr(),
+        len: text.len(),
+    };
+    true
+}
+
+/// # Safety
+/// `journey` comes from `klang_journey_new`; `pixels` holds `width * height * 4` bytes.
+unsafe fn keep(journey: *mut Journey, slot: usize, width: u32, height: u32, pixels: *const u8) {
+    let journey = unsafe { &mut *journey };
+    let bytes = width as usize * height as usize * 4;
+    let pixels = unsafe { std::slice::from_raw_parts(pixels, bytes) }.to_vec();
+    let picture = Picture::new(width, height, pixels);
+    journey.pictures.extend(picture.map(|p| (slot, p)));
+}
+
+/// A painted sign, straight RGBA.
+///
+/// # Safety
+/// As `keep`.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn klang_journey_picture(
+    journey: *mut Journey,
+    slot: u32,
+    width: u32,
+    height: u32,
+    pixels: *const u8,
+) {
+    unsafe { keep(journey, slot as usize, width, height, pixels) };
+}
+
+/// The cover of the song heard, straight RGBA.
+///
+/// # Safety
+/// As `keep`.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn klang_journey_cover(
+    journey: *mut Journey,
+    width: u32,
+    height: u32,
+    pixels: *const u8,
+) {
+    unsafe { keep(journey, COVER, width, height, pixels) };
+}
+
+/// # Safety
+/// `journey` comes from `klang_journey_new`; `device` is Qt's on this, its render thread.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn klang_journey_draw(
+    journey: *mut Journey,
+    device: &Device,
+    width: u32,
+    height: u32,
+    refresh: f32,
+) -> Drawn {
+    let journey = unsafe { &mut *journey };
+    CORE.with_borrow_mut(|core| {
+        let known = |core: &Result<Core, u64>| match core {
+            Ok(core) => core.device,
+            Err(device) => *device,
+        };
+        if core.as_ref().map(known) != Some(device.device) {
+            // SAFETY: see above.
+            let made = unsafe { Core::new(device, refresh) };
+            *core = Some(made.map_err(|why| {
+                log::error!("no 3D ride: {why}");
+                device.device
+            }));
+        }
+        match core {
+            Some(Ok(core)) => core.draw(journey, [width, height]),
+            _ => Drawn {
+                world: -1,
+                failed: true,
+                ..Default::default()
+            },
+        }
+    })
+}
+
+/// Qt's device is about to go: the engine goes before it.
+#[unsafe(no_mangle)]
+extern "C" fn klang_stage_forget() {
+    CORE.with_borrow_mut(|core| *core = None);
+}

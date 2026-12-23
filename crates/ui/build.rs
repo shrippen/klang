@@ -191,6 +191,8 @@ const SHELL: &[&str] = &[
     "qml/modes/EcholotTimeline.qml",
     "qml/modes/EcholotEmpty.qml",
     "qml/modes/LinieSign.qml",
+    "qml/modes/LinieRide.qml",
+    "qml/modes/LinieStage.qml",
     "qml/modes/LinieCarriage.qml",
     "qml/modes/LinieMap.qml",
     "qml/modes/LinieRows.qml",
@@ -247,5 +249,9 @@ fn main() {
     // What QML may load (`src/offline.rs`).
     .qt_module("Network")
     .cpp_file("src/offline.cpp")
+    // The 3D ride's item (`src/stage.rs`).
+    .qt_module("Quick")
+    .cpp_file("src/stage.h")
+    .cpp_file("src/stage.cpp")
     .build();
 }
