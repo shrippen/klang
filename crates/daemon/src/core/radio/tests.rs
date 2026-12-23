@@ -35,7 +35,7 @@ fn reported(core: &mut Core) -> Option<(Kind, Outcome)> {
 /// The song playing, once there is one.
 fn playing(core: &Core) -> String {
     let start = Instant::now();
-    while start.elapsed() < Duration::from_secs(20) {
+    while start.elapsed() < super::super::tests::MUSIC_IN {
         let status = core.player.as_ref().unwrap().status();
         if let Some(song) = status.song {
             return song.id;

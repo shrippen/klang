@@ -288,7 +288,7 @@ fn a_skip_tells_the_new_song_only() {
         let status = core.player.as_ref().unwrap().status();
         core.herald(&status);
         let sounds = status.song.as_ref().is_some_and(|s| s.id == ids[1]);
-        assert!(start.elapsed() < Duration::from_secs(10), "no skip");
+        assert!(start.elapsed() < MUSIC_IN, "no skip");
         if sounds {
             break;
         }
