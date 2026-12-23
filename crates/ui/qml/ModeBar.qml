@@ -151,6 +151,12 @@ Item {
 
     // ---- the pointer on the mode ------------------------------------------------------
 
+    // Whether the pointer or a finger at `at` asks for the bar.
+    function asked(at) {
+        var fromEdge = edge === Qt.TopEdge ? at.y : height - at.y
+        return !page.byPointer || fromEdge <= edgeReach
+    }
+
     property point lastAt: Qt.point(-1, -1)
     function moved(at) {
         if (at.x === lastAt.x && at.y === lastAt.y) {
@@ -158,8 +164,7 @@ Item {
             return
         }
         lastAt = at
-        var fromEdge = edge === Qt.TopEdge ? at.y : height - at.y
-        if (!page.byPointer || fromEdge <= edgeReach) {
+        if (asked(at)) {
             wake(lingerMs)
         }
     }
@@ -188,7 +193,7 @@ Item {
             var tap = Date.now() - since < bar.tapMs
                 && Math.hypot(to.x - from.x, to.y - from.y) < Qt.styleHints.startDragDistance
             bar.held = false
-            if (tap && !bar.page.byPointer) {
+            if (tap && bar.asked(to)) {
                 bar.wake(bar.lingerMs)
             } else {
                 timer.stop()
