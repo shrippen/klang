@@ -17,6 +17,8 @@ Item {
     readonly property string percent: Math.round(volume * 100) + " %"
     /** The list it stands in, if any: while that scrolls the wheel is the list's. */
     property Flickable within: null
+    /** That list's `Wheel`, to scroll it as it does itself; without one it is moved by hand. */
+    property var pager: null
     /** Of the button and the slider: Qt.TabFocus where a click must not take the keys. */
     property int partsFocus: Qt.StrongFocus
     readonly property bool held: slider.pressed
@@ -104,7 +106,11 @@ Item {
             // The list brought the row under the pointer; at its end it may stand still.
             if (scrolling.running) {
                 scrolling.restart()
-                scroll(wheel.angleDelta.y / notch)
+                if (row.pager) {
+                    row.pager.turn(wheel)
+                } else {
+                    scroll(wheel.angleDelta.y / notch)
+                }
                 return
             }
             turned += wheel.angleDelta.y

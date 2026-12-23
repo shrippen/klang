@@ -256,6 +256,11 @@ mode's key handler on the page sets `accepted`, else the bar shows.
 The settings lie over the page one came from: their back button or Esc returns there. Last on
 them: "Quit klang".
 
+Every view scrolls as KDE's programs do (`Wheel.qml`; test `tst_wheel.qml`): a wheel notch is
+the system's lines, a mouse drag does not scroll, touch does, Ctrl or Shift and the wheel scroll
+a page. Over a slider or drop-down on a scrolling page the wheel scrolls the page; on the
+player's volume it sets the volume.
+
 ## One window
 
 klang opens once: starting it again raises the open window and ends. The demo counts for itself. The player runs in

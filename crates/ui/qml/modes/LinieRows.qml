@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import Kante
+import ".."
 import "linie.js" as Line
 
 // The line upright, for a narrow window: a row per stop (time, stop, title), the terminus
@@ -39,8 +40,13 @@ ColumnLayout {
         Layout.fillHeight: true
         contentHeight: content.height
         contentWidth: width
-        boundsBehavior: Flickable.StopAtBounds
         clip: true
+        QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+        // The keys are the line's.
+        Wheel {
+            target: flick
+            keys: false
+        }
 
         Item {
             id: content

@@ -146,6 +146,7 @@ ColumnLayout {
             contentHeight: blocks.implicitHeight
             flickableDirection: Flickable.VerticalFlick
             QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+            Wheel { target: scroll }
 
             GridLayout {
                 id: blocks

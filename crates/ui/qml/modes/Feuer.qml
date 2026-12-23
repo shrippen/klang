@@ -384,8 +384,11 @@ ModePage {
                 spacing: Kirigami.Units.smallSpacing
                 clip: true
                 model: page.pile
-                boundsBehavior: Flickable.StopAtBounds
                 delegate: Log {}
+                Wheel {
+                    target: logs
+                    keys: false
+                }
             }
 
             KanteLegend {

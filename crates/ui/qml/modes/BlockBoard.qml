@@ -138,6 +138,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             model: board.album ? board.album.songs : []
+            Wheel { target: list }
             // The song playing stays in sight.
             readonly property int at: board.current
             onAtChanged: {

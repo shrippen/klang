@@ -138,6 +138,11 @@ KantePopover {
             activeFocusOnTab: true
             boundsBehavior: Flickable.StopAtBounds
             QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+            // The keys move the current row.
+            Wheel {
+                target: values
+                keys: false
+            }
             Accessible.role: Accessible.List
             Accessible.name: popup.current ? Lang.t(popup.current.de, popup.current.en) : ""
 

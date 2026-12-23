@@ -119,6 +119,8 @@ const SHELL: &[&str] = &[
     "qml/MiniWindow.qml",
     "qml/MiniCorner.qml",
     "qml/Seek.qml",
+    "qml/Wheel.qml",
+    "qml/scroll.js",
     "qml/Controls.qml",
     "qml/SleepButton.qml",
     "qml/PlayerPage.qml",

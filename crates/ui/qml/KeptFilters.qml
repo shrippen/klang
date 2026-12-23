@@ -20,6 +20,11 @@ Flickable {
     contentHeight: row.height
     flickableDirection: Flickable.HorizontalFlick
     clip: true
+    // Its own WheelHandler below comes first; this one keeps the mouse from dragging.
+    Wheel {
+        target: kept
+        keys: false
+    }
 
     // A mouse wheel turns one way only: here it goes sideways.
     WheelHandler {

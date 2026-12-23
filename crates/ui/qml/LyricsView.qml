@@ -203,9 +203,11 @@ Item {
             id: bar
             onPressedChanged: list.holdOn()
         }
-        Kirigami.WheelHandler {
+        Wheel {
             id: wheelHandler
             target: list
+            keys: false
+            follows: false
             onWheel: list.holdOn()
         }
 
@@ -219,6 +221,16 @@ Item {
         Keys.onDownPressed: {
             holdOn()
             wheelHandler.scrollDown()
+        }
+        Keys.onPressed: function (event) {
+            var far = ({ [Qt.Key_PageUp]: -height, [Qt.Key_PageDown]: height,
+                         [Qt.Key_Home]: -contentHeight, [Qt.Key_End]: contentHeight })[event.key]
+            if (far === undefined) {
+                return
+            }
+            event.accepted = true
+            holdOn()
+            far < 0 ? wheelHandler.scrollUp(-far) : wheelHandler.scrollDown(far)
         }
 
         Column {

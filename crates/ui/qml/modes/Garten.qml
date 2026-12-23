@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import QtQuick.Particles
 import Kante
+import "../scroll.js" as Scroll
 import ".."
 
 // Garten: every album is a plant. Height is how often it was heard, a blossom means heard
@@ -429,6 +430,8 @@ ModePage {
 
         KanteScrollArea {
             id: bed
+            wheelLines: Qt.styleHints.wheelScrollLines
+            lineHeight: Scroll.LINE
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: page.albums.length > 0

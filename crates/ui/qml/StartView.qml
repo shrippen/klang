@@ -54,6 +54,7 @@ Flickable {
     contentHeight: blocks.implicitHeight
     flickableDirection: Flickable.VerticalFlick
     QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+    Wheel { target: start }
 
     function reasonOf(album) {
         switch (album.reason) {
