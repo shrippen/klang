@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Builds the trial and measures both ways with both scenes, about a minute. Prints YAML.
+# Builds the trial and measures each way with both scenes, a bit over a minute. Prints YAML.
 #
-#   ./run.sh                  # invisible, software Vulkan: does it work at all
+#   ./run.sh                  # invisible, software Vulkan: does it work at all (linked does not)
 #   ./run.sh screen           # in a visible window on this machine's own card: the numbers that count
 #
 # TRIAL_WIDTH, TRIAL_HEIGHT, TRIAL_SECONDS and TRIAL_VSYNC=1 change a run.
@@ -20,15 +20,15 @@ if [ "${1:-}" != screen ]; then
     show=(xvfb-run --auto-servernum --server-args="-screen 0 ${TRIAL_WIDTH}x${TRIAL_HEIGHT}x24")
 fi
 
-for way in shared copied; do
-    # The copied way keeps the OpenGL klang uses today.
+for way in shared linked copied; do
+    # Linked and copied keep the OpenGL klang uses today.
     backend=vulkan
-    if [ "$way" = copied ]; then
+    if [ "$way" != shared ]; then
         backend=opengl
     fi
     for scene in triangle room; do
         echo "--- # $way, $scene, ${TRIAL_WIDTH}x${TRIAL_HEIGHT}"
         QSG_RHI_BACKEND=$backend TRIAL_WAY=$way TRIAL_SCENE=$scene \
-            "${show[@]}" "$CARGO_TARGET_DIR/release/bild-aus-rust"
+            "${show[@]}" "$CARGO_TARGET_DIR/release/bild-aus-rust" || echo "failed: $?"
     done
 done

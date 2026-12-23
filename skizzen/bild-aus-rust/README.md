@@ -5,12 +5,13 @@ away once the way is chosen. Not one of klang's crates, not part of its build.
 
 ```
  shared   wgpu draws on Qt's own Vulkan device ──► texture ──► Qt samples it in place
+ linked   wgpu draws on its own device ──► memory both know ──► Qt's OpenGL samples it in place
  copied   wgpu draws on its own device ──► main memory ──► Qt uploads it (Vulkan or OpenGL)
 ```
 
 ## Result (23.12.2026)
 
-Both ways work: Qt 6.12.1, wgpu 31, Mesa 26.3.3. Measured **without a graphics card**
+Shared and copied work: Qt 6.12.1, wgpu 31, Mesa 26.3.3. Measured **without a graphics card**
 (llvmpipe, 4 threads), 2560x1440, medians in ms:
 
 | | what Rust and the copy cost Qt's render thread, triangle | the same, lit room |
@@ -50,20 +51,49 @@ Checked besides:
 - Shared needs Qt on Vulkan; klang uses Qt's choice today, OpenGL on Linux. The player and
   all 34 modes open on Vulkan too, and their screenshots look the same.
 
+## The linked way, on the RTX 3090 (23.12.2026)
+
+Qt stays on OpenGL, wgpu keeps a Vulkan device of its own. The picture lies in memory both
+know (`VK_KHR_external_memory_fd`, `GL_EXT_memory_object_fd`); two semaphores pass it to and
+fro on the card (`src/link.rs`, `Bridge` in `src/pane.cpp`). NVIDIA 620.85.02, Wayland,
+3840x2052, 6 s each, median (p99) in ms; two runs, copied one:
+
+| | whole frame, triangle | lit room | Qt's render thread, triangle | lit room |
+|---|---|---|---|---|
+| linked | 8.32, 8.34 (10.7, 9.4) | 8.32, 8.34 (11.5, 8.9) | 0.09, 0.11 | 0.25, 0.16 |
+| shared | 8.32, 8.34 (9.5, 15.2) | 8.33, 8.32 (8.8, 21.9) | 0.06, 0.06 | 0.11, 0.51 |
+| copied | 61.7 (97.7) | 28.0 (60.8) | 17.5 | 15.4 |
+
+- Linked is as fast as shared; both seem held by the screen (120 frames a second), so what
+  each could do beyond that is not shown. Other programs used about a third of the card.
+- The picture is right (screenshots), also while the window changes its size, hides and
+  comes back.
+- **Without a card it does not run:** llvmpipe's Vulkan (Mesa 26.3.3) cannot export the
+  semaphores (`ERROR_INVALID_EXTERNAL_HANDLE`), the trial aborts. Copied runs there.
+- wgpu makes its own device: the bounds check problem below does not arise, nor
+  does klang's Qt change to Vulkan.
+- It costs about 110 lines of C++ more, and the driver must have the extensions.
+
+Not tried: Vulkan's validation layer with frames drawn (not installed there), AMD, Intel, two
+cards in one machine (OpenGL and Vulkan must mean the same one: compare their UUIDs).
+Known gap: the image's queue family is not handed to `VK_QUEUE_FAMILY_EXTERNAL`, as the
+spec asks.
+
 ## Proposal
 
-Shared. Copied only where Qt has no Vulkan, and then with a smaller picture and fewer
-frames: at the window's full size it is too slow.
+**Linked, with copied as the way out** where the driver cannot share semaphores or there is
+no card. Both let wgpu make its own device and leave Qt on OpenGL, as klang and its tools
+run today; only the last step to Qt differs. Copied is then drawn smaller and less often: at
+the window's full size it is too slow, and its wait stalls input and QML.
 
-Open until tried: validation, resizing and hiding on the NVIDIA driver, a machine without any Vulkan (wgpu would
-have to draw with OpenGL), and Qt's own Vulkan start failing (klang must notice before its
-window opens). Not tried: sharing a texture between Vulkan and an OpenGL Qt.
+Shared is as fast, but klang would have to move to Vulkan, and wgpu takes features of Qt's
+device for switched on that are not (`robustBufferAccess2`, `robustImageAccess`), so its
+shaders lose their bounds checks for buffers and images.
 
-To solve before the engine grows: wgpu takes features of Qt's device for switched on that
-are not (`robustBufferAccess2`, `robustImageAccess`), and then leaves out its shaders'
-bounds checks for buffers and images.
-Harmless in the trial. Either wgpu keeps its checks, or wgpu makes the device and Qt adopts
-it (`QQuickGraphicsDevice::fromDeviceObjects`; not tried).
+To solve in the engine: ask for the extensions and fall back instead of aborting; hand the
+image to `VK_QUEUE_FAMILY_EXTERNAL`; compare the UUIDs of the two cards; run the validation
+layer on a real card. Open until tried: AMD, Intel, a machine without any Vulkan (wgpu would
+have to draw with OpenGL).
 
-What it brings into klang: about 150 lines of C++ (`src/pane.cpp`), since cxx-qt offers no
-scene graph, and `wgpu` as a dependency.
+What it brings into klang: about 250 lines of C++ (`src/pane.cpp`), less once shared is gone,
+since cxx-qt offers no scene graph, and `wgpu` as a dependency.

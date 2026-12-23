@@ -1,6 +1,7 @@
 //! Trial for #166: does a picture drawn by Rust reach a Qt Quick window, and at what cost?
 //! `run.sh` builds and measures; `README.md` has the numbers.
 
+mod link;
 mod measure;
 mod painter;
 mod room;
@@ -24,7 +25,8 @@ fn main() {
     let way = match setting("TRIAL_WAY", "shared").as_str() {
         "shared" => Way::Shared,
         "copied" => Way::Copied,
-        other => panic!("TRIAL_WAY is shared or copied, not {other}"),
+        "linked" => Way::Linked,
+        other => panic!("TRIAL_WAY is shared, copied or linked, not {other}"),
     };
     let scene = match setting("TRIAL_SCENE", "room").as_str() {
         "triangle" => Scene::Triangle,
