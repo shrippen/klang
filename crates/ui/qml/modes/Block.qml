@@ -35,6 +35,7 @@ ModePage {
     readonly property real boardShare: 0.45
     readonly property int tickMs: 1000
     readonly property int hourTickMs: 60000
+    readonly property real fadeBackS: 1.5
     // The end is heard this long before it, for a picture of the silence.
     readonly property real shownTailS: 2
 
@@ -54,16 +55,19 @@ ModePage {
     // Another window has the artist of what plays.
     readonly property bool marked: albums.some(function (a) { return a.artist === playingArtist && a.id !== playing })
 
-    // What was rung: {id, ids, before, keys, started}; null: nothing, or another queue since.
+    // What was rung: {id, ids, before, keys, sounded}; null: nothing, or another queue since.
+    // `sounded`: the key of the song heard last, 0: none.
     property var rung: Block.recall()
     // The song of the queue is the last one that can play.
     readonly property bool atEnd: {
         var at = entries.findIndex(function (e) { return e.key === queue.playing })
         return at >= 0 && entries.slice(at + 1).every(function (e) { return e.broken })
     }
-    // The album rung is over and nothing follows.
-    readonly property bool silent: rung !== null && rung.started && song === null
-        && queue.waits === null && atEnd
+    // The queue is silent and waits: stopped, or under another mode's scene.
+    readonly property bool waiting: typeof queue.waits === "number"
+    // The album rung is over and nothing follows: its last song was heard, and none sounds.
+    readonly property bool silent: rung !== null && rung.sounded === queue.playing && song === null
+        && !waiting && atEnd
 
     // The album on the board, with its songs.
     property var shown: null
@@ -89,7 +93,8 @@ ModePage {
     // ---- the windows --------------------------------------------------------------------
 
     function lightOf(album) {
-        return album.id === playing || heard[album.id] ? 1 : Block.light(album.lastDays)
+        var last = silent && rung.id === album.id
+        return album.id === playing || heard[album.id] || last ? 1 : Block.light(album.lastDays)
     }
 
     function agoText(album) {
@@ -124,16 +129,23 @@ ModePage {
         door.request = app.loadAlbum(id)
     }
 
-    // A window pressed. One that sounds is never started over.
+    // Whether the queue is this album and nothing else, paused or stopped.
+    function haltedAt(id) {
+        var stands = waiting ? song === null : song !== null && paused
+        return stands && entries.length > 0 && entries.every(function (e) { return e.song.albumId === id })
+    }
+
+    // A window pressed. An album that plays or halts is never started over; a song of it in
+    // a mixed queue that halts, or in another mode's scene, is not the album.
     function press(album) {
         picked = album.id
-        if (album.id !== playing) {
+        var halted = haltedAt(album.id)
+        if (!halted && (album.id !== playing || paused || waiting)) {
             ask(album.id, 0)
             return
         }
-        if (paused && rung !== null && rung.id === album.id) {
+        if (halted) {
             app.resume()
-            return
         }
         if (!shown || shown.id !== album.id) {
             ask(album.id, -1)
@@ -149,6 +161,8 @@ ModePage {
             start(shown, index)
             return
         }
+        // Not heard yet, also when it is the song heard before.
+        changed({ sounded: 0 })
         app.jump(entries[index].key)
     }
 
@@ -161,12 +175,13 @@ ModePage {
         if (status.repeat && status.repeat !== "off") {
             app.repeat("off")
         }
-        rung = { id: album.id, ids: ids, before: queueKeys(), keys: null, started: false }
+        rung = { id: album.id, ids: ids, before: queueKeys(), keys: null, sounded: 0 }
         app.playFrom(JSON.stringify(ids), at, "stop")
     }
 
     function intoTheDark() {
-        var one = Block.somewhereDark(albums, playing, Math.random())
+        var known = albums.map(function (a) { return heard[a.id] ? Object.assign({}, a, { lastDays: 0 }) : a })
+        var one = Block.somewhereDark(known, playing, Math.random())
         if (!one) {
             return
         }
@@ -198,32 +213,67 @@ ModePage {
             rung = null
             return
         }
-        if (!rung.started && playing === rung.id) {
-            changed({ started: true })
+        // From `status` itself: `song` may not have followed it yet.
+        var at = entries.find(function (e) { return e.key === queue.playing })
+        var heardNow = !!status.song && typeof queue.waits !== "number"
+            && !!at && status.song.id === at.song.id
+        if (heardNow && rung.sounded !== at.key) {
+            changed({ sounded: at.key })
+        }
+    }
+
+    // Opened again with the ring still the queue: under another mode's scene it comes back, as
+    // in Linie; an album that played out meanwhile is over.
+    function comeBack() {
+        if (rung === null || rung.keys !== queueKeys()) {
+            return
+        }
+        if (waiting && song !== null) {
+            app.toQueue(fadeBackS)
+        } else if (rung.sounded && song === null && !waiting && atEnd) {
+            changed({ sounded: queue.playing })
         }
     }
 
     // ---- the board's words --------------------------------------------------------------
+
+    // The song the queue is at and all after it failed.
+    function unloadable() {
+        var at = entries.findIndex(function (e) { return e.key === queue.playing })
+        return entries.slice(Math.max(0, at)).every(function (e) { return e.broken })
+    }
 
     function statusText() {
         if (!shown) {
             return ""
         }
         if (rung === null || rung.id !== shown.id) {
-            return shown.id === playing
+            return shown.id === playing && !waiting
                 ? t("Läuft schon. Ein Lied antippen: ab dort bis zum Ende, dann Stille.",
                     "Already on. Tap a song: from there to the end, then silence.")
                 : ""
         }
+        return ringText()
+    }
+
+    // The words for the album rung: how far it is from the silence.
+    function ringText() {
+        if (rung.keys !== null && song === null && unloadable()) {
+            return entries.every(function (e) { return e.broken })
+                ? t("Keins der Lieder lässt sich laden.", "None of its songs can be loaded.")
+                : t("Der Rest lässt sich nicht laden.", "The rest cannot be loaded.")
+        }
         if (silent) {
             return t("Stille.", "Silence.")
         }
-        if (rung.keys === null || !rung.started) {
+        if (rung.keys === null || (!waiting && (song === null || !rung.sounded))) {
             return t("Die Tür geht auf …", "The door opens …")
         }
-        var left = Block.left(entries, queue.playing, status.position || 0, status.length)
+        // Where it waits counts, not what sings over it.
+        var left = waiting ? Block.left(entries, queue.playing, queue.waits, 0)
+            : Block.left(entries, queue.playing, status.position || 0, status.length)
         var minutes = Math.max(1, Math.round(left / 60))
-        if (!sounding) {
+        if (waiting || !sounding) {
             return t("Angehalten · noch %1 min bis zur Stille", "Halted · %1 min left to the silence").arg(minutes)
         }
         return t("Noch %1 min · Stille um %2", "%1 min left · silence at %2")
@@ -258,10 +308,10 @@ ModePage {
     onEntriesChanged: follow()
     onStatusChanged: {
         now = Date.now() / 1000
+        follow()
         nearTheEnd()
     }
     onPlayingChanged: {
-        follow()
         if (playing !== "" && !heard[playing]) {
             var more = Object.assign({}, heard)
             more[playing] = true
@@ -274,6 +324,7 @@ ModePage {
         if (rung !== null) {
             ask(rung.id, -1)
             follow()
+            comeBack()
         }
         house.forceActiveFocus()
     }

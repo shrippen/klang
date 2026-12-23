@@ -170,7 +170,8 @@ FocusScope {
 
     // Playing: the yellow frame.
     Rectangle {
-        visible: home.playing || (home.host.silent && home.host.rung.id === home.album.id)
+        objectName: "playFrame"
+        visible: home.playing
         anchors { fill: frame; margins: -KanteStyle.unit(1) }
         color: "transparent"
         border.width: KanteStyle.unit(3)
