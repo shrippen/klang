@@ -20,3 +20,8 @@ function of(settings) {
 function stepped(volume, change) {
     return Math.max(0, Math.min(1, Math.round((volume + change) * 100) / 100))
 }
+
+// Louder or quieter by `change`, as the keys do.
+function nudge(app, change) {
+    app.setSetting("output.volume", JSON.stringify(stepped(of(JSON.parse(app.settings)), change)))
+}

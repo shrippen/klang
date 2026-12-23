@@ -31,7 +31,7 @@ plays on (`docs/SERVICE.md`).
 | `takeUp(id)`, `forget(id)` | A queue of `begun` plays on from its place, also out of a pause, and the one playing goes to `begun` in turn; or it is dropped. |
 | `jump(key)`, `skip()`, `back()` | That entry of the queue, the next song, the one before (more than 3 s into a song, or with none before: its start). A new song also ends a pause; going to the start does not. |
 | `queueAdd(idsJson, spot)`, `queueMove(key, before)`, `queueRemove(key)`, `queueClear()` | Change the queue while the song plays on. `spot`: `"next"` or `"end"`; `before`: the key it goes in front of, below 0 the end. The song playing cannot be removed; clearing takes out what is still to come. Songs added with `"next"` are marked: a new one goes after the block of marked songs still to come (the first run of them after the song playing), so several keep the order they came in. A mark goes when the song plays, when a move takes it out of the block (or splits the block), and with a new list; going back keeps it (songs heard before then come again ahead of the block, under no heading). Kept over a restart. |
-| `pause()`, `resume()`, `stop()`, `seek(s)` | As named. `ModePage` already has pause/play and volume in its toolbar, `NowTab` the everyday controls, below them the volume (`VolumeRow`: mute, slider, wheel in steps of 5 %; only with a song) and the queue (under the headings "Up next" and "Later" while some songs are marked). `PlayerPage` has keys while it is on top: Space play/pause (not in a text field), Ctrl+Right/Left next/back, Ctrl+Up/Down volume by 5 %, Ctrl+1 to 4 the tabs. Ctrl+Q quits, on every page (`QuitKey.qml`, not only `PlayerPage`). Ctrl+K (or Ctrl+Shift+P) opens the command palette (`KanteCommandPalette` in `PlayerPage.qml`, commands and runner in `commands.js`; shortcuts shown in the UI language): type, every word must be in the German or English name; arrows move, Enter runs, Escape closes. It offers play/pause, next, back, volume, shuffle, repeat, the sleep timer, the tabs, the settings, every mode and "Quit", each through the call the button makes; with no match, one entry searches for the text. |
+| `pause()`, `resume()`, `stop()`, `seek(s)` | As named. `ModePage` already has pause/play and volume in its bar (`ModeBar`), `NowTab` the everyday controls, below them the volume (`VolumeRow`: mute, slider, wheel in steps of 5 %; only with a song) and the queue (under the headings "Up next" and "Later" while some songs are marked). `PlayerPage` has keys while it is on top: Space play/pause (not in a text field), Ctrl+Right/Left next/back, Ctrl+Up/Down volume by 5 %, Ctrl+1 to 4 the tabs, Ctrl+, the settings. Ctrl+Q quits, on every page (`QuitKey.qml`, not only `PlayerPage`). Ctrl+K (or Ctrl+Shift+P) opens the command palette (`KanteCommandPalette` in `PlayerPage.qml`, commands and runner in `commands.js`; shortcuts shown in the UI language): type, every word must be in the German or English name; arrows move, Enter runs, Escape closes. It offers play/pause, next, back, volume, shuffle, repeat, the sleep timer, the tabs, the settings, every mode and "Quit", each through the call the button makes; with no match, one entry searches for the text. |
 | `sleep(kind, minutes)` | The sleep timer. `kind`: `"off"`; `"after"` (`minutes` > 0): then the volume falls over 10 s and the music pauses; `"song"`: the song playing plays to its end and the music pauses there, no mix into the next one, which waits in the queue (`waits` is 0 there) and goes on with `resume()`. Once it has paused the music the timer is off; a new choice replaces it, a skip keeps it for the song then playing. At the song's end with nothing yet to follow (empty queue, or the chooser still asking), `resume()` plays the ended song again. `status.sleep` is `{kind: "off" \| "after" \| "song", left: seconds until the fade or null}`. `NowTab` has the menu (clock button) and shows what is left. |
 | `shuffle()` | Puts the songs still to come in random order (Fisher–Yates, seeded from the clock). The song playing and the "Als Nächstes" block stay where they are; a next song already picked makes way for the new one. |
 | `repeat(mode)` | `"off"`, `"one"` (the song is lined up behind itself like any next song (same transition); a skip still goes on to the next entry; the sleep timer's song end wins and pauses) or `"all"` (after the last entry the queue goes on at its first, not the chooser). If the song's copy cannot be fetched (with `"one"`, or `"all"` on a one-song queue), the repeat turns off and what follows comes; the failure is reported. Kept over a restart with the queue. `status.repeat` is the mode. `NowTab` has both buttons beside the playback controls (repeat goes off, all, one). |
@@ -230,11 +230,29 @@ While the miniplayer is open neither notice comes, and closing it is not klang's
 - A voice whose cached file will not play is fetched again quietly; fresh and still
   unplayable it is reported and left out.
 
+## Getting around
+
+No toolbar, no side menu. Every mode is listed in the player's tab "Modes"; a gear beside the
+tabs (every tab, narrow and wide) opens the settings.
+
+A mode fills the window. Its bar (`ModeBar.qml`, at the top) has: back to the player, every
+other mode (a list, the open one marked), the song, pause/play, volume, "The idea", settings.
+It shows for 3 s when the page opens, then when the pointer moves, on a tap, on a key the mode
+does not take and on Esc (focus on back; Esc again goes to the player); 2.5 s after the last of
+these it goes, unless the pointer or the focus is on it or its list or the idea is open. While
+a mouse button is held on the mode it is away. A mode that uses Esc keeps it. A click or Tab
+never takes the keys from the mode for good. Narrow, the song's title goes first, then the
+buttons' names. Ctrl+Right/Left, Ctrl+Up/Down and Ctrl+, work in a mode as in the player. A
+mode's key handler on the page sets `accepted`, else the bar shows.
+
+The settings lie over the page one came from: their back button or Esc returns there. Last on
+them: "Quit klang".
+
 ## One window
 
 klang opens once: starting it again raises the open window and ends. The demo counts for itself. The player runs in
 `klangd`, which the window starts (`docs/SERVICE.md`). Closing the window keeps the music
-playing. klang ends on "Quit" (`quit()`: the drawer's last entry, Ctrl+Q, the command
+playing. klang ends on "Quit" (`quit()`: the settings' button, Ctrl+Q, the command
 palette, the desktop's media controls, the symbol in the panel) or after 15 minutes of
 silence with no window open.
 
@@ -276,7 +294,8 @@ into the big window, in the same program; there is no way back.
   127.0.0.1:4633 with made-up music (one album of 400 songs); `test` runs the live tests of the
   client (`crates/navidrome/tests/live.rs`) against it, `down` and `reset` clear it away.
 - **Look:** `tools/headless.sh` runs the app on its own Xvfb, so shaders render; it takes
-  `--shot` and `--perf` (demo builds only; `--mini --shot` pictures the miniplayer). `tools/perf.sh` measures fps and CPU per mode.
+  `--shot` and `--perf` (demo builds only; `--mini --shot` pictures the miniplayer; neither shows a mode's bar unless
+  `--shot` has `--bar`). `tools/perf.sh` measures fps and CPU per mode.
   `tools/modes-check.sh` opens every mode and fails, naming the ones that do not load
   (a QML error shows on the page, in the log, and ends `--shot`/`--perf` runs with exit 1).
 - **Service:** `crates/daemon/tests/process.rs` starts the real `klangd` (feature `demo`):

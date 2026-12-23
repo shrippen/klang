@@ -72,7 +72,7 @@ Item {
             var parts = shown.split("+")
             var name = parts.pop()
             var modifiers = parts.indexOf("Ctrl") >= 0 ? Qt.ControlModifier : Qt.NoModifier
-            keyClick(Qt["Key_" + name], modifiers)
+            keyClick(name === "," ? Qt.Key_Comma : Qt["Key_" + name], modifiers)
         }
 
         function playing() {
@@ -93,7 +93,7 @@ Item {
                 "Schlafzeit aus", "Schlafzeit: 15 Minuten", "Schlafzeit: 30 Minuten", "Schlafzeit: 45 Minuten",
                 "Schlafzeit: 60 Minuten", "Schlafzeit: 90 Minuten", "Schlafzeit: bis Songende",
                 "Gehe zu: Jetzt [Strg+1]", "Gehe zu: Suchen [Strg+2]", "Gehe zu: Alben [Strg+3]", "Gehe zu: Modi [Strg+4]",
-                "Einstellungen öffnen", "Beenden [Strg+Q]"])
+                "Einstellungen öffnen [Strg+,]", "Beenden [Strg+Q]"])
             compare(shown("en"), [
                 "Play / pause [Space]", "Next song [Ctrl+Right]", "Previous song [Ctrl+Left]",
                 "Louder [Ctrl+Up]", "Quieter [Ctrl+Down]", "Shuffle the queue",
@@ -101,7 +101,7 @@ Item {
                 "Sleep timer off", "Sleep timer: 15 minutes", "Sleep timer: 30 minutes", "Sleep timer: 45 minutes",
                 "Sleep timer: 60 minutes", "Sleep timer: 90 minutes", "Sleep timer: until the song ends",
                 "Go to: Now playing [Ctrl+1]", "Go to: Search [Ctrl+2]", "Go to: Albums [Ctrl+3]", "Go to: Modes [Ctrl+4]",
-                "Open settings", "Quit [Ctrl+Q]"])
+                "Open settings [Ctrl+,]", "Quit [Ctrl+Q]"])
         }
 
         function test_every_shortcut_shown_works() {
@@ -113,10 +113,13 @@ Item {
                 "Next song": function () { return t.app.count("skip") },
                 "Previous song": function () { return t.app.count("back") },
                 "Louder": function () { return t.app.count("setSetting") },
-                "Quieter": function () { return t.app.count("setSetting") }
+                "Quieter": function () { return t.app.count("setSetting") },
+                "Open settings": function () { return fakeWindow.settingsOpened }
             }
             var tabs = ["Go to: Now playing", "Go to: Search", "Go to: Albums", "Go to: Modes"]
-            compare(keyed.map(function (c) { return c.text }), Object.keys(effects).concat(tabs))
+            var after = ["Open settings"]
+            compare(keyed.map(function (c) { return c.text }),
+                    Object.keys(effects).filter(function (name) { return after.indexOf(name) < 0 }).concat(tabs, after))
             keyed.forEach(function (c) {
                 var tab = tabs.indexOf(c.text)
                 if (tab >= 0) {
@@ -233,10 +236,11 @@ Item {
 
         function test_settings_and_modes() {
             var t = open()
+            var before = fakeWindow.settingsOpened
             openPalette(t)
             field(t).text = "settings"
             keyClick(Qt.Key_Return)
-            tryCompare(fakeWindow, "settingsOpened", 1)
+            tryCompare(fakeWindow, "settingsOpened", before + 1)
 
             // Plasma's style fades it out first.
             tryCompare(popup(t), "visible", false)

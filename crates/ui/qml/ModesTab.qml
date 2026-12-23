@@ -9,6 +9,8 @@ GridView {
 
     /** {id, de, en} in the order shown. */
     property var modes: []
+    /** The id of the open one, marked. */
+    property string current
     signal picked(string id)
 
     readonly property real margin: KanteStyle.unit(20)
@@ -29,6 +31,7 @@ GridView {
         required property var modelData
         width: tab.cellWidth - tab.gap
         text: Lang.t(modelData.de, modelData.en)
+        selected: modelData.id === tab.current
         onClicked: tab.picked(modelData.id)
     }
 }

@@ -23,7 +23,7 @@ or `wget` and Clang) and links its `libphonon.so`. `cargo run`, `cargo test` and
 ```
 
 The window (`klang-ui`) starts the service (`klangd`) that lies beside it. Closing the window
-keeps the music playing; "Quit" ends klang, as do 15 minutes of silence without a window.
+keeps the music playing; "Quit" (settings, Ctrl+Q) ends klang, as do 15 minutes of silence without a window.
 The symbol in the panel opens a miniplayer (or the window, from its menu), pauses, skips and
 quits.
 `cargo run -p klang-ui` builds no `klangd`: use `start.sh`.

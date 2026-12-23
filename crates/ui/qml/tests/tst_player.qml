@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import "../lang.js" as Lang
 import "probe.js" as Probe
@@ -15,7 +16,9 @@ Item {
         id: fakeWindow
         property string opened
         property var modes: [{ id: "jetzt", de: "Jetzt", en: "Now" }, { id: "wetter", de: "Wetter", en: "Weather" }]
+        property int settingsOpened: 0
         function openMode(id) { opened = id }
+        function openSettings() { settingsOpened++ }
     }
 
     // The real window's page stack: the settings lie over the player there.
@@ -431,6 +434,33 @@ Item {
         }
 
         // The volume is in the card, not in the window's top bar; it follows the keys.
+        // Beside the tabs, on every one of them, narrow and wide.
+        function test_the_gear_opens_the_settings_from_every_tab_data() {
+            return [{ tag: "narrow", width: 460 }, { tag: "wide", width: 1100 }]
+        }
+        function test_the_gear_opens_the_settings_from_every_tab(data) {
+            var t = open()
+            t.page.width = data.width
+            for (var tab = 0; tab < 4; tab++) {
+                t.page.tab = tab
+                wait(50)
+                var gear = gearOf(t.page)
+                verify(gear, "no gear on tab " + tab)
+                var at = gear.mapToItem(t.page, 0, 0)
+                verify(at.x >= 0 && at.x + gear.width <= t.page.width, "gear outside on tab " + tab)
+                var before = fakeWindow.settingsOpened
+                mouseClick(gear)
+                compare(fakeWindow.settingsOpened, before + 1)
+                verify(!gear.activeFocus, "the gear holds the keys")
+                verify(gear.Accessible.name.length > 0)
+                verify(gear.QQC2.ToolTip.text.indexOf("+,") > 0)
+            }
+        }
+        // The one of the two that shows.
+        function gearOf(page) {
+            return [findChild(page, "gear"), findChild(page, "sideGear")].filter(function (g) { return g && g.visible })[0]
+        }
+
         function test_the_volume_is_in_the_card() {
             var t = open(playing(false))
             compare(t.page.actions.length, 0)

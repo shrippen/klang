@@ -5,7 +5,7 @@ import Kante
 import "lang.js" as Lang
 import "volume.js" as Volume
 
-// The volume in the player's card: [mute][slider]. The wheel steps it as the keys do.
+// The volume in the player's card and in a mode's bar: [mute][slider]. The wheel steps it as the keys do.
 Item {
     id: row
 
@@ -17,6 +17,10 @@ Item {
     readonly property string percent: Math.round(volume * 100) + " %"
     /** The list it stands in, if any: while that scrolls the wheel is the list's. */
     property Flickable within: null
+    /** Of the button and the slider: Qt.TabFocus where a click must not take the keys. */
+    property int partsFocus: Qt.StrongFocus
+    readonly property bool held: slider.pressed
+    signal muteUsed()
 
     implicitWidth: parts.implicitWidth
     implicitHeight: parts.implicitHeight
@@ -67,11 +71,16 @@ Item {
                 + Lang.t(", Lautstärke ", ", volume ") + row.percent
             QQC2.ToolTip.text: text
             QQC2.ToolTip.visible: hovered
-            onClicked: row.mute()
+            focusPolicy: row.partsFocus
+            onClicked: {
+                row.mute()
+                row.muteUsed()
+            }
         }
         QQC2.Slider {
             id: slider
             objectName: "volume"
+            focusPolicy: row.partsFocus
             Layout.fillWidth: true
             from: 0
             to: 1

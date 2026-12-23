@@ -1,6 +1,6 @@
 use cxx_qt_build::{CxxQtBuilder, QmlModule};
 
-/// The modes: one page each, in the drawer's order. Main.qml, tools/perf.sh and
+/// The modes: one page each, in the order shown. Main.qml, tools/perf.sh and
 /// tools/modes-check.sh read the same file.
 const MODES_FILE: &str = "qml/modes/modes.yaml";
 
@@ -116,6 +116,7 @@ fn main() {
     let shell = [
         "qml/App.qml",
         "qml/Main.qml",
+        "qml/ShellWindow.qml",
         "qml/MiniPlayer.qml",
         "qml/MiniWindow.qml",
         "qml/MiniCorner.qml",
@@ -152,12 +153,11 @@ fn main() {
         "qml/PlaylistList.qml",
         "qml/PlaylistView.qml",
         "qml/Cover.qml",
-        "qml/VolumeAction.qml",
         "qml/VolumeRow.qml",
         "qml/TroubleMessage.qml",
         "qml/UndoToast.qml",
         "qml/ModePage.qml",
-        "qml/ModeDrawer.qml",
+        "qml/ModeBar.qml",
         "qml/LoadState.qml",
         "qml/SettingsPage.qml",
         "qml/Thought.qml",

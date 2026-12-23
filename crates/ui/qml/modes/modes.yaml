@@ -1,7 +1,7 @@
-# The modes, in the drawer's order. One line each; a new mode is one new line here
+# The modes, in the order shown. One line each; a new mode is one new line here
 # (plus its page qml/modes/<file>.qml). build.rs, Main.qml, tools/perf.sh and
 # tools/modes-check.sh read this file. Keep the one-line form: the tools match it with sed.
-# id: the name --mode takes. file: the page under qml/modes/. de, en: the drawer's name.
+# id: the name --mode takes. file: the page under qml/modes/. de, en: the name in the list.
 - {id: wetter, file: Wetter, de: "Wetter", en: "Weather"}
 - {id: garten, file: Garten, de: "Garten", en: "Garden"}
 - {id: fenster, file: Fenster, de: "Offene Fenster", en: "Open windows"}

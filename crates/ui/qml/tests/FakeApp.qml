@@ -171,6 +171,7 @@ QtObject {
     function stop() { record("stop", []) }
     function setSetting(key, value) { record("setSetting", [key, value]) }
     function setWindowActive(active) { record("setWindowActive", [active]) }
+    function start() { record("start", []) }
     function reconnect() { record("reconnect", []) }
     function raised() { record("raised", []) }
     function quit() { record("quit", []) }

@@ -78,9 +78,29 @@ Kirigami.ScrollablePage {
             + t(" Neuer Versuch in ", " Next try in ") + haptikLive.retryIn + " s."
     }
 
+    objectName: "settings"
     title: t("Einstellungen", "Settings")
+    globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
     background: Rectangle { color: KanteStyle.backgroundColor }
     KanteScope { target: page }
+
+    // Back to where one came from: the player or a mode.
+    header: RowLayout {
+        BackButton {
+            Layout.margins: Kirigami.Units.smallSpacing
+            onClicked: page.window.closeSettings()
+        }
+        KanteHeading {
+            Layout.fillWidth: true
+            text: page.title
+            elide: Text.ElideRight
+        }
+    }
+    Shortcut {
+        sequence: "Escape"
+        enabled: page.isCurrentPage
+        onActivated: page.window.closeSettings()
+    }
 
     readonly property var layouts: ["stereo", "stereo21", "quad", "surround51", "surround71"]
     readonly property var crossfeeds: ["off", "light", "medium", "strong"]
@@ -439,6 +459,26 @@ Kirigami.ScrollablePage {
                     currentIndex: page.window ? page.window.uiStyle : 1
                     onActivated: function (index) { page.window.uiStyle = index }
                 }
+            }
+        }
+
+        // Last on the page: it ends the music too.
+        ColumnLayout {
+            Layout.columnSpan: parent.columns
+            Layout.fillWidth: true
+            KanteButton {
+                objectName: "quit"
+                Layout.alignment: Qt.AlignHCenter
+                text: page.t("klang beenden", "Quit klang")
+                onClicked: page.window.quit()
+            }
+            QQC2.Label {
+                objectName: "quitHint"
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                color: KanteStyle.mutedTextColor
+                text: page.t("Schließt du nur das Fenster, spielt die Musik weiter.", "Closing only the window lets the music play on.")
             }
         }
     }

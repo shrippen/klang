@@ -10,6 +10,8 @@ cd "$(dirname "$0")/.."
 
 export RUNNER="${QMLTESTRUNNER:-/usr/lib/qt6/bin/qmltestrunner}"
 export QT_QPA_PLATFORM=offscreen
+# ShellCase reads modes/modes.yaml.
+export QML_XHR_ALLOW_FILE_READ=1
 TESTS=crates/ui/qml/tests
 STYLES=(Fusion org.kde.desktop)
 JOBS="${QML_JOBS:-4}"
