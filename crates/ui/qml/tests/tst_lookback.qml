@@ -124,6 +124,15 @@ Item {
             compare(t.app.count("playFrom"), 2)
         }
 
+        function test_songs_the_server_lost_are_told() {
+            var t = opened(heard({ songs: [], albums: [] }))
+            verify(part(t, "lostSongs").visible)
+            verify(part(t, "lostAlbums").visible)
+            t = opened()
+            verify(!part(t, "lostSongs").visible)
+            verify(!part(t, "lostAlbums").visible)
+        }
+
         function test_artists_and_albums_lead_on() {
             var t = opened()
             var picked = []

@@ -52,14 +52,16 @@ fn the_past_song_by_song_adds_up_to_the_worlds_hours() {
 
     let newest = demo.history().iter().map(|share| share.year).max().unwrap();
     let this_year = log.last().unwrap().year;
+    let new_year = crate::date::days_from_civil(this_year.into(), 1, 1);
+    let passed = (TODAY - new_year) as f64 / 365.0;
     for share in demo.history() {
         let year = this_year - (newest - share.year);
         let of = |l: &&Listen| l.year == year && l.album_id == share.album_id;
         let heard: f64 = log.iter().filter(of).map(|l| l.seconds / 3600.0).sum();
-        let named = if share.year >= newest - 1 {
-            share.hours
-        } else {
-            0.0
+        let named = match newest - share.year {
+            0 => share.hours * passed,
+            1 => share.hours,
+            _ => 0.0,
         };
         // At most one song more.
         assert!((named..named + 0.5).contains(&heard), "{share:?}: {heard}");
@@ -71,6 +73,19 @@ fn the_past_song_by_song_adds_up_to_the_worlds_hours() {
         days.contains(&(TODAY - 1)) || days.contains(&(TODAY - 2)),
         "nothing lately"
     );
+}
+
+/// Early in January the year's hours are not all heard yet.
+#[test]
+fn a_young_year_has_no_impossible_days() {
+    let second_of_january = crate::date::days_from_civil(2027, 1, 2);
+    let log = demo().listens(second_of_january);
+    let heard: f64 = log
+        .iter()
+        .filter(|l| l.year == 2027)
+        .map(|l| l.seconds / 3600.0)
+        .sum();
+    assert!(heard < 6.0, "{heard} hours on one day");
 }
 
 #[test]

@@ -13,9 +13,10 @@ use crate::history::{Listen, YearShare};
 
 const DAY_S: i64 = 86_400;
 const HOUR_S: f64 = 3600.0;
+const YEAR_DAYS: f64 = 365.0;
 
 /// The listens of this year and the last, up to `today` (days since 1970-01-01), oldest
-/// first. The world's last year counts as this one.
+/// first. The world's last year counts as this one, with the share of it that has passed.
 pub(super) fn made(history: &[YearShare], songs: &[&Song], today: i64) -> Vec<Listen> {
     let this_year = civil_from_days(today).0;
     let newest = history.iter().map(|share| share.year).max().unwrap_or(0);
@@ -34,7 +35,8 @@ pub(super) fn made(history: &[YearShare], songs: &[&Song], today: i64) -> Vec<Li
             continue;
         }
 
-        let mut left = share.hours * HOUR_S;
+        let passed = (days as f64 / YEAR_DAYS).min(1.0);
+        let mut left = share.hours * passed * HOUR_S;
         while left > 0.0 {
             // The smaller of two throws: an album's first songs are heard more often.
             let song = album[dice.below(album.len()).min(dice.below(album.len()))];

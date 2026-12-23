@@ -73,8 +73,9 @@ pub mod qobject {
         #[qproperty(QString, unheard)]
         /// What the last `loadHeard` brought: {from, to, first, before, songCount, songs:
         /// [{id, title, artist, albumId, album, cover, duration, plays, seconds}],
-        /// artists: [{id, name, plays, seconds}], hours: [{at, seconds}]}; times are Unix
-        /// seconds, `hours` the hours that had music.
+        /// artists: [{id, name, plays, seconds}], albums: [{id, name, artist, cover, plays,
+        /// seconds}], hours: [{at, seconds}]}; times are Unix seconds, `hours` the hours that
+        /// had music.
         #[qproperty(QString, heard)]
         /// The words of the last `loadLyrics`: {id, lines: [{at, text}]}; `id` is the song's,
         /// `at` the second a line is sung at, null in a text without times.
@@ -161,7 +162,7 @@ pub mod qobject {
         fn load_history(self: Pin<&mut KlangApp>) -> i32;
 
         /// What was heard from `from` up to `to` (Unix seconds), into `heard`, with
-        /// the `named` best songs; `empty` without any listening in that span.
+        /// the `named` best songs, artists and albums; `empty` without any listening in that span.
         #[qinvokable]
         #[cxx_name = "loadHeard"]
         fn load_heard(self: Pin<&mut KlangApp>, from: f64, to: f64, named: i32) -> i32;

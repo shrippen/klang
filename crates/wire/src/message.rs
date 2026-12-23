@@ -177,8 +177,8 @@ pub enum Load {
         ids: Vec<String>,
     },
     History,
-    /// What was heard from `from` up to `to`, Unix seconds, with the titles of the `named`
-    /// best songs.
+    /// What was heard from `from` up to `to`, Unix seconds, with the `named` best
+    /// songs, artists and albums.
     Heard {
         from: i64,
         to: i64,

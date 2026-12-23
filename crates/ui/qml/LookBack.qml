@@ -190,6 +190,11 @@ ColumnLayout {
                             onPicked: view.play(index)
                         }
                     }
+                    Lost {
+                        objectName: "lostSongs"
+                        visible: view.best.length === 0
+                        text: Lang.t("Der Server kennt diese Songs nicht mehr.", "The server no longer has these songs.")
+                    }
                     KanteButton {
                         objectName: "playAll"
                         visible: view.best.length > 0
@@ -220,6 +225,11 @@ ColumnLayout {
                 }
                 Block {
                     title: Lang.t("Alben", "Albums")
+                    Lost {
+                        objectName: "lostAlbums"
+                        visible: view.albums.length === 0
+                        text: Lang.t("Der Server kennt diese Alben nicht mehr.", "The server no longer has these albums.")
+                    }
                     Repeater {
                         model: view.albums
                         Ranked {
@@ -267,6 +277,12 @@ ColumnLayout {
             Layout.fillWidth: true
             text: parent.title
         }
+    }
+
+    // Why a block is empty though music was heard.
+    component Lost: QQC2.Label {
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
     }
 
     component Numbers: Flow {
