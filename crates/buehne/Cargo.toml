@@ -13,11 +13,13 @@ bytemuck = { version = "1", features = ["derive"] }
 glam = { version = "0.30", features = ["bytemuck"] }
 log.workspace = true
 pollster = "0.4"
+# The JSON part of `.glb` files (`model/`).
+serde.workspace = true
+serde_json.workspace = true
 wgpu = { version = "31", default-features = false, features = ["std", "vulkan", "wgsl"] }
 
 [dev-dependencies]
 png = "0.18"
-serde.workspace = true
 serde_norway.workspace = true
 # `counters`: the bytes textures and buffers take, read by `examples/cost.rs` and its test.
 wgpu = { version = "31", default-features = false, features = ["counters"] }

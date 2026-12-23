@@ -8,11 +8,13 @@
 //! ```
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
 use glam::{Affine3A, Mat4, Vec3, Vec4};
 
 use crate::mesh::Mesh;
+use crate::model::{Model, Pose};
 
 /// One thing. The meaning of `kind`, `seed` and `home` is the scene's own (its shader).
 #[repr(C)]
@@ -114,6 +116,14 @@ impl Id {
     }
 }
 
+/// A group that is a model: its poses run beside the things.
+pub(crate) struct Figure {
+    pub model: Arc<Model>,
+    pub poses: Vec<Pose>,
+    /// Last change of a pose.
+    posed: u64,
+}
+
 /// Things of one mesh.
 pub(crate) struct Group {
     mesh: Mesh,
@@ -130,6 +140,8 @@ pub(crate) struct Group {
     /// Last change of anything here, and of the mesh.
     touched: u64,
     shaped: u64,
+    /// `mesh` is then what a ray meets, and the card draws the model.
+    figure: Option<Figure>,
 }
 
 impl Group {
@@ -160,6 +172,16 @@ impl Group {
 
     pub(crate) fn shaped(&self) -> u64 {
         self.shaped
+    }
+
+    pub(crate) fn figure(&self) -> Option<&Figure> {
+        self.figure.as_ref()
+    }
+
+    /// Last change the card has to know of.
+    pub(crate) fn changed(&self) -> u64 {
+        self.touched
+            .max(self.figure.as_ref().map_or(0, |f| f.posed))
     }
 
     /// Runs of places changed after the stamp `seen`.
@@ -198,8 +220,45 @@ impl Props {
             free: Vec::new(),
             touched: stamp,
             shaped: stamp,
+            figure: None,
         });
         self.groups.len() - 1
+    }
+
+    /// A new group of one model, standing as `things` say, each in its own `Pose`
+    /// (`Props::pose`), at first at rest. Returns its number.
+    pub fn add_model(
+        &mut self,
+        part: u32,
+        layer: Layer,
+        model: Arc<Model>,
+        things: Vec<Thing>,
+    ) -> usize {
+        let count = things.len();
+        let group = self.add(part, layer, model.hull().clone(), things);
+        self.groups[group].figure = Some(Figure {
+            model,
+            poses: vec![Pose::default(); count],
+            posed: self.stamp,
+        });
+        group
+    }
+
+    /// Puts a thing of a model's group into `pose`. Not of another group: nothing happens.
+    pub fn pose(&mut self, id: Id, pose: Pose) {
+        let Some(place) = self.place(id) else {
+            return;
+        };
+        let stamp = self.stamp + 1;
+        let Some(figure) = &mut self.groups[id.group].figure else {
+            return;
+        };
+        if figure.poses[place] == pose {
+            return;
+        }
+        figure.poses[place] = pose;
+        figure.posed = stamp;
+        self.stamp = stamp;
     }
 
     /// One more thing of a group; it takes a free number if there is one.
@@ -218,6 +277,9 @@ impl Props {
         to.things.push(thing);
         to.stamps.push(stamp);
         to.numbers.push(number);
+        if let Some(figure) = &mut to.figure {
+            figure.poses.push(Pose::default());
+        }
         to.touched = stamp;
         Id::new(group, number)
     }
@@ -243,6 +305,9 @@ impl Props {
         group.things.swap_remove(place);
         group.stamps.swap_remove(place);
         group.numbers.swap_remove(place);
+        if let Some(figure) = &mut group.figure {
+            figure.poses.swap_remove(place);
+        }
         group.places[id.thing] = None;
         group.free.push(id.thing);
         // The last one moved here, unless it was the one removed.
@@ -253,13 +318,14 @@ impl Props {
         group.touched = stamp;
     }
 
-    /// Gives a group another mesh: a branch that grew.
+    /// Gives a group another mesh: a branch that grew. A model's group is one no longer.
     ///
     /// Panics when there is no such group.
     pub fn reshape(&mut self, group: usize, mesh: Mesh) {
         let stamp = self.tick();
         let group = &mut self.groups[group];
         group.mesh = mesh;
+        group.figure = None;
         group.shaped = stamp;
         group.touched = stamp;
     }

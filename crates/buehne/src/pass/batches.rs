@@ -10,7 +10,10 @@
 
 use wgpu::util::DeviceExt;
 
+use super::figures::Figure;
+use crate::mesh::Mesh;
 use crate::meter::Tally;
+use crate::model::Sides;
 use crate::props::{Group, Layer, Props, Thing};
 
 struct Batch {
@@ -21,6 +24,8 @@ struct Batch {
     count: u32,
     layer: Layer,
     part: u32,
+    /// A model: it has its own mesh and pipelines, `corners` and `order` stay empty.
+    figure: Option<Box<Figure>>,
 }
 
 /// Bytes on their way into a buffer: `len` of them from `from` of `Load::bytes` to `at`.
@@ -33,7 +38,7 @@ struct Move {
 
 /// What a frame has to take to the card. Kept, so a settled scene asks for no memory.
 #[derive(Default)]
-struct Load {
+pub struct Load {
     bytes: Vec<u8>,
     moves: Vec<Move>,
 }
@@ -93,7 +98,7 @@ fn fit(
 }
 
 impl Load {
-    fn push(&mut self, to: &wgpu::Buffer, at: usize, bytes: &[u8]) {
+    pub fn push(&mut self, to: &wgpu::Buffer, at: usize, bytes: &[u8]) {
         if bytes.is_empty() {
             return;
         }
@@ -109,8 +114,15 @@ impl Load {
 
 impl Batch {
     fn new(device: &wgpu::Device, group: &Group) -> Self {
-        let mesh = group.mesh();
+        let none = Mesh::default();
+        let mesh = if group.figure().is_some() {
+            &none
+        } else {
+            group.mesh()
+        };
+        let figure = group.figure().map(|f| Box::new(Figure::new(device, f)));
         Self {
+            figure,
             corners: filled(device, bytemuck::cast_slice(&mesh.corners), USE_CORNERS),
             order: filled(device, bytemuck::cast_slice(&mesh.order), USE_ORDER),
             things: filled(device, bytemuck::cast_slice(group.things()), USE_CORNERS),
@@ -123,7 +135,12 @@ impl Batch {
 
     /// Takes what changed in `group` after the stamp `seen`.
     fn follow(&mut self, device: &wgpu::Device, group: &Group, seen: u64, load: &mut Load) {
-        if group.shaped() > seen {
+        if group.figure().is_none() {
+            self.figure = None;
+        }
+        if let Some(figure) = &mut self.figure {
+            figure.follow(device, group, seen, load);
+        } else if group.shaped() > seen {
             let mesh = group.mesh();
             let corners: &[u8] = bytemuck::cast_slice(&mesh.corners);
             let order: &[u8] = bytemuck::cast_slice(&mesh.order);
@@ -177,7 +194,7 @@ impl Batches {
                 self.list.push(Batch::new(device, group));
                 continue;
             }
-            if group.touched() > self.seen {
+            if group.changed() > self.seen {
                 self.list[i].follow(device, group, self.seen, &mut self.load);
             }
         }
@@ -211,6 +228,38 @@ impl Batches {
     /// The orders are on their way: their bytes may be written over.
     pub fn sent(&mut self) {
         self.used = 0;
+    }
+
+    /// Whether a model is among the groups.
+    pub fn models(&self) -> bool {
+        self.list.iter().any(|b| b.figure.is_some())
+    }
+
+    /// Draws the models of a `wanted` layer whose part is not hidden, those of `sides`.
+    pub fn draw_models(
+        &self,
+        pass: &mut wgpu::RenderPass,
+        tally: &mut Tally,
+        hidden: u32,
+        sides: Sides,
+        wanted: impl Fn(Layer) -> bool,
+    ) {
+        for batch in &self.list {
+            let shown = wanted(batch.layer) && hidden >> batch.part.min(31) & 1 == 0;
+            let Some(figure) = &batch.figure else {
+                continue;
+            };
+            let count = batch.count.min(figure.most);
+            if !shown || count == 0 || figure.sides != sides {
+                continue;
+            }
+            pass.set_bind_group(2, &figure.group, &[]);
+            pass.set_vertex_buffer(0, figure.corners.slice(..));
+            pass.set_vertex_buffer(1, batch.things.slice(..));
+            pass.set_index_buffer(figure.order.slice(..), wgpu::IndexFormat::Uint32);
+            pass.draw_indexed(0..figure.indices, 0, 0..count);
+            tally.draw(u64::from(figure.indices / 3), u64::from(count));
+        }
     }
 
     /// Draws the groups of a `wanted` layer whose part is not hidden.

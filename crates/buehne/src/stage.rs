@@ -8,7 +8,7 @@ use crate::meter::{Probe, Rec, Spent};
 use crate::pass::after::{After, Trail};
 use crate::pass::cross::{Cross, Left};
 use crate::pass::shade::{self, Shade};
-use crate::pass::solid::{Solid, fresh_depth};
+use crate::pass::solid::{Lit, Solid, fresh_depth};
 use crate::pass::store::{LAMPS, Moment, SPOTS, Store};
 use crate::pass::{DEPTH, LIGHT, colour, sheet, whole};
 use crate::picture::{Picture, Refused};
@@ -325,6 +325,10 @@ impl Stage {
             setting.hidden,
             maps,
         );
+        let sizes: Vec<_> = self.eyes[..shots.len()].iter().map(|e| e.size).collect();
+        let groups = [frame, &self.shade.group];
+        self.solid
+            .bake(&gpu.device, &gpu.queue, rec, groups, &sizes, &self.quality);
 
         let sparks = (setting.sparks as f32 * self.quality.sparks) as u32;
         for (i, shot) in shots.iter().enumerate() {
@@ -376,7 +380,13 @@ impl Stage {
             self.solid.draw(pass, tally, hidden, sparks);
         });
         let drawn = eye.light.as_ref().unwrap_or(&eye.lit);
-        self.solid.light(device, rec, frame, &eye.depth, drawn);
+        let lit = Lit {
+            eye: at,
+            frame,
+            depth: &eye.depth,
+            to: drawn,
+        };
+        self.solid.light(device, rec, lit);
 
         let air = self.quality.air > 0;
         self.after.light(rec, frame, &self.shade, &eye.trail, air);

@@ -1625,6 +1625,7 @@ dependencies = [
  "png",
  "pollster",
  "serde",
+ "serde_json",
  "serde_norway",
  "wgpu",
 ]

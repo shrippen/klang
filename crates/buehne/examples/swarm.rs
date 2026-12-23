@@ -11,6 +11,8 @@
 
 #[path = "swarm/scenes.rs"]
 mod scenes;
+#[path = "shared/small.rs"]
+mod small;
 
 use std::path::Path;
 
@@ -18,42 +20,19 @@ use klang_buehne::gpu::Gpu;
 use klang_buehne::meter::Spent;
 use klang_buehne::quality::Quality;
 use klang_buehne::scene::Scene;
-use klang_buehne::sound::{BANDS, Ear, Heard};
-use klang_buehne::stage::{FORMAT, Now, Shot, Stage};
+use klang_buehne::sound::Ear;
+use klang_buehne::stage::{Now, Shot, Stage};
 use klang_buehne::still::still;
-use klang_buehne::wgpu;
 use scenes::{Kind, Small};
+use small::{canvas, heard, median, sheet};
 
 /// One tile of a sheet.
 const SIZE: [u32; 2] = [640, 360];
 const FRAME: f32 = 1.0 / 60.0;
 /// Before the pictures, frames go by this far apart: the most one frame steps.
 const HURRY: f32 = 4.0 * FRAME;
-/// Beats a second.
-const BEATS: f32 = 2.0;
 const MOST_TIMED: usize = 40;
 const COUNTS: [u32; 3] = [0, 10_000, 100_000];
-
-/// A steady beat, a wandering melody.
-fn heard(time: f32) -> Heard {
-    let beat = (time * BEATS).fract();
-    let low = (1.0 - beat).powi(3);
-    let mut bands = [0.0; BANDS];
-    for (i, band) in bands.iter_mut().enumerate() {
-        let n = i as f32;
-        let wander = 0.5 + 0.45 * (time * (1.3 + n * 0.17) + n * 2.1).sin();
-        *band = (wander * wander * (1.0 - n * 0.012) + low * (1.0 - n / 8.0).max(0.0)).min(1.0);
-    }
-    Heard {
-        level: 0.4 + 0.5 * low,
-        low,
-        mid: 0.5 + 0.4 * (time * 1.7).sin(),
-        high: (1.0 - (time * BEATS * 2.0).fract()).powi(3),
-        beats: (time * BEATS) as i32,
-        bands,
-        running: true,
-    }
-}
 
 /// A picture on its stage, and the song it hears.
 struct Play {
@@ -117,27 +96,6 @@ fn moments(gpu: &Gpu, kind: Kind) -> Vec<Vec<u8>> {
         .collect()
 }
 
-/// `tiles` in rows of `columns`.
-fn sheet(path: &Path, columns: usize, tiles: &[Vec<u8>]) {
-    let [wide, high] = SIZE.map(|n| n as usize);
-    let rows = tiles.len().div_ceil(columns);
-    let mut all = vec![0; wide * columns * high * rows * 4];
-    for (i, tile) in tiles.iter().enumerate() {
-        let (column, row) = (i % columns, i / columns);
-        for (y, line) in tile.chunks_exact(wide * 4).enumerate() {
-            let at = ((row * high + y) * wide * columns + column * wide) * 4;
-            all[at..at + line.len()].copy_from_slice(line);
-        }
-    }
-    let file = std::fs::File::create(path).expect("a file");
-    let size = [wide * columns, high * rows].map(|n| n as u32);
-    let mut png = png::Encoder::new(file, size[0], size[1]);
-    png.set_color(png::ColorType::Rgba);
-    png.set_depth(png::BitDepth::Eight);
-    let mut png = png.write_header().expect("a header");
-    png.write_image_data(&all).expect("a picture");
-}
-
 fn pictures(gpu: &Gpu, folder: &Path, only: Option<&str>) {
     std::fs::create_dir_all(folder).expect("a folder");
     let mut all = Vec::new();
@@ -146,38 +104,18 @@ fn pictures(gpu: &Gpu, folder: &Path, only: Option<&str>) {
             continue;
         }
         let tiles = moments(gpu, kind);
-        sheet(&folder.join(format!("{}.png", kind.name())), 2, &tiles);
+        sheet(
+            &folder.join(format!("{}.png", kind.name())),
+            SIZE,
+            2,
+            &tiles,
+        );
         println!("{}", kind.name());
         all.extend(tiles);
     }
     if only.is_none() {
-        sheet(&folder.join("alle.png"), 4, &all);
+        sheet(&folder.join("alle.png"), SIZE, 4, &all);
     }
-}
-
-fn median(mut all: Vec<f32>) -> f32 {
-    all.sort_by(f32::total_cmp);
-    all.get(all.len() / 2).copied().unwrap_or(0.0)
-}
-
-/// A texture to draw into that nobody looks at.
-fn canvas(gpu: &Gpu, size: [u32; 2]) -> wgpu::TextureView {
-    let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("canvas"),
-        size: wgpu::Extent3d {
-            width: size[0],
-            height: size[1],
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: FORMAT,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-        view_formats: &[],
-        texture_binding_view_dimension: None,
-    });
-    texture.create_view(&Default::default())
 }
 
 /// Median milliseconds of a frame of `kind` with `count` particles: all, stepping, drawing

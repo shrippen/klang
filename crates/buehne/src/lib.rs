@@ -4,6 +4,7 @@
 //!  sound (0..1) ──► Ear ──► Sound ─┐
 //!  Scene: props, light, shader ────┼─► Stage ─► shadow ─► solid ─► air ─► bloom ─► develop
 //!  View (camera, one per eye) ─────┘            └ once ┘  └────────── per eye ─────────┘
+//!  Scene: clouds (if any) ─────────────────► their light (once) ─► marched after solid
 //! ```
 //!
 //! It knows scenes, light, cameras and values from 0 to 1: no songs, no player, no Qt.
@@ -14,6 +15,7 @@ pub mod gpu;
 pub mod light;
 pub mod mesh;
 pub mod meter;
+pub mod model;
 mod pass;
 pub mod pick;
 pub mod picture;
