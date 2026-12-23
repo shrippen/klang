@@ -102,6 +102,23 @@ Item {
             verify(notes.height > shut)
         }
 
+        // Another album's page asked before these came; back on top the page asks again.
+        function test_notes_lost_to_another_page_are_asked_again() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var view = opened(app)
+            var asked = app.count("albumNotes")
+            view.visible = false
+            app.end("albumNotes", "replaced")
+            compare(app.count("albumNotes"), asked)
+            view.visible = true
+            compare(app.count("albumNotes"), asked + 1)
+            noted(app, view, "Here after all")
+            compare(findChild(view, "notes").text, "Here after all")
+            view.visible = false
+            view.visible = true
+            compare(app.count("albumNotes"), asked + 1)
+        }
+
         function test_another_albums_notes_are_not_shown() {
             var app = createTemporaryObject(fakeMaker, root)
             var view = opened(app)

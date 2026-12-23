@@ -523,8 +523,9 @@ pub(crate) use wired::{Meeting, meet};
 const NO_LATELY: &str = r#"{"heard":[],"added":[]}"#;
 /// No words loaded yet.
 const NO_LYRICS: &str = r#"{"id":"","lines":[]}"#;
-/// No waveform loaded yet.
+/// No notes on an album loaded yet.
 const NO_NOTES: &str = r#"{"id":"","notes":""}"#;
+/// No waveform loaded yet.
 const NO_WAVE: &str = r#"{"id":"","points":[]}"#;
 /// The queue before the player is open.
 const NO_QUEUE: &str = r#"{"playing":null,"waits":null,"entries":[]}"#;

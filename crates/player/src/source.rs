@@ -50,19 +50,16 @@ pub(crate) trait Source: Send + Sync {
     fn genres(&self) -> Result<Vec<Genre>, Error>;
 
     fn album(&self, id: &str) -> Result<(Album, Vec<Song>), Error>;
-
-    fn artist(&self, id: &str) -> Result<(Artist, Vec<Album>), Error>;
-
-    fn artist_info(&self, id: &str) -> Result<ArtistInfo, Error>;
-
     /// The notes on an album, "" if there are none.
     fn album_notes(&self, id: &str) -> Result<String, Error>;
+
+    fn artist(&self, id: &str) -> Result<(Artist, Vec<Album>), Error>;
+    fn artist_info(&self, id: &str) -> Result<ArtistInfo, Error>;
 
     /// The songs of the artist called `name` heard most, up to `count`.
     fn top_songs(&self, name: &str, count: usize) -> Result<Vec<Song>, Error>;
 
     fn playlists(&self) -> Result<Vec<Playlist>, Error>;
-
     fn playlist(&self, id: &str) -> Result<(Playlist, Vec<Song>), Error>;
 
     /// Makes a playlist of `song_ids` and gives it back.

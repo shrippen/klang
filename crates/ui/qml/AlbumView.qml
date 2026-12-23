@@ -22,6 +22,8 @@ Item {
     /** The notes on the album, asked once its songs are in. */
     property string notes: ""
     property int notesRequest: 0
+    /** Another page's request took the place of ours. */
+    property bool notesLost: false
     /** The notes show in full. */
     property bool notesOpen: false
     readonly property bool manyDiscs: Albums.discs(album.songs)
@@ -114,7 +116,7 @@ Item {
         onFinished: function (kind, outcome) {
             if (outcome === "ok") {
                 view.album = JSON.parse(view.app.shelf)[0]
-                view.notesRequest = view.app.loadAlbumNotes(view.albumId)
+                view.askNotes()
             }
         }
     }
@@ -122,12 +124,25 @@ Item {
     Connections {
         target: view.app
         function onLoaded(id, kind, outcome, reason) {
-            if (id !== view.notesRequest || outcome !== "ok") {
+            if (id !== view.notesRequest) {
+                return
+            }
+            view.notesLost = outcome === "replaced"
+            if (outcome !== "ok") {
                 return
             }
             var told = JSON.parse(view.app.albumNotes)
             view.notes = told.id === view.albumId ? told.notes : ""
         }
+    }
+    onVisibleChanged: {
+        if (visible && notesLost) {
+            askNotes()
+        }
+    }
+    function askNotes() {
+        notesLost = false
+        notesRequest = app.loadAlbumNotes(albumId)
     }
     Component.onCompleted: load.request = app.loadAlbum(albumId)
 
