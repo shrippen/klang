@@ -20,7 +20,10 @@ LiveDisplay {
     Accessible.name: names.spectrogram
     DisplayNames { id: names }
 
-    onColumnsChanged: {
+    onColumnsChanged: clear()
+    onLost: clear()
+
+    function clear() {
         head = 0
         first.wipe()
         second.wipe()

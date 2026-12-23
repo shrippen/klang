@@ -18,6 +18,8 @@ Item {
     property real length: 0
     /** The song plays: a place can be gone to. */
     property bool playable: false
+    /** Loads the song's waveform; false where another one beside it does. */
+    property bool asks: true
 
     readonly property var shape: app ? JSON.parse(app.wave) : ({ id: "", points: [] })
     readonly property var points: songId !== "" && shape.id === songId ? shape.points : []
@@ -33,10 +35,9 @@ Item {
 
     // Not before the app is set as well.
     property bool complete: false
-    // Not for a wave that is there already (the popup's preview beside the card's): a second load
-    // would replace the first.
+    // Not for a wave that is there already: a second load would replace the first.
     function ask() {
-        if (songId !== "" && app && shape.id !== songId) {
+        if (asks && songId !== "" && app && shape.id !== songId) {
             app.loadWave(songId)
         }
     }

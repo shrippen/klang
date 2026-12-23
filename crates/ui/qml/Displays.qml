@@ -148,6 +148,8 @@ ColumnLayout {
                                     songId: displays.songId
                                     position: displays.position
                                     length: displays.length
+                                    // The card's own waveform loads it.
+                                    asks: displays.shown !== "wave"
                                 }
                             }
                         }

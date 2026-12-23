@@ -14,6 +14,7 @@ Loader {
     property real position: 0
     property real length: 0
     property bool playable: false
+    property bool asks: true
 
     sourceComponent: ({
         wave: wave,
@@ -32,6 +33,7 @@ Loader {
             position: view.position
             length: view.length
             playable: view.playable
+            asks: view.asks
         }
     }
     Component {

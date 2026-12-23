@@ -19,8 +19,11 @@ Item {
     property int interval: 33
 
     /** The clock ticks: only live and seen. */
-    readonly property bool running: live && visible
+    readonly property bool running: live && seen
+    readonly property bool seen: visible
         && Window.visibility !== Window.Hidden && Window.visibility !== Window.Minimized
+    // Music ran on while nobody saw it.
+    property bool missed: false
 
     readonly property real gutter: KanteStyle.unit(30)
     readonly property real foot: KanteStyle.unit(14)
@@ -28,13 +31,25 @@ Item {
     signal step(real seconds)
     /** The clock stopped: bars and needles go down, once. */
     signal rest()
+    /** Seen again after music went by unseen: what a history holds is no longer the last. */
+    signal lost()
 
     implicitHeight: KanteStyle.unit(76)
     Accessible.role: Accessible.Graphic
 
+    function note() {
+        if (live && !seen) {
+            missed = true
+        }
+    }
+    onLiveChanged: note()
+    onSeenChanged: note()
     onRunningChanged: {
         if (!running) {
             rest()
+        } else if (missed) {
+            missed = false
+            lost()
         }
     }
 
