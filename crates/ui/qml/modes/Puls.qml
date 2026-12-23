@@ -460,7 +460,7 @@ ModePage {
 
         // What the colours mean.
         Column {
-            anchors { left: parent.left; top: parent.top; margins: page.margin }
+            anchors { left: parent.left; top: parent.top; margins: page.margin; topMargin: page.headRoom }
             spacing: Kirigami.Units.smallSpacing / 2
 
             Key { dot: page.inkColor; label: page.t("Stück bei seinem Tempo", "Song at its tempo") }

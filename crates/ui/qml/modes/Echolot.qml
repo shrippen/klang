@@ -641,7 +641,7 @@ ModePage {
             color: KanteStyle.strongTextColor
         }
         Rectangle {
-            anchors { right: parent.right; top: parent.top; margins: page.margin }
+            anchors { right: parent.right; top: parent.top; margins: page.margin; topMargin: page.headRoom }
             width: Math.min(legend.implicitWidth, sonar.width / 3) + KanteStyle.unit(12)
             height: legend.implicitHeight + KanteStyle.unit(12)
             color: KanteStyle.backgroundColor

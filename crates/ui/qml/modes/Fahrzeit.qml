@@ -212,7 +212,7 @@ ModePage {
 
     ColumnLayout {
         id: stage
-        anchors { fill: parent; margins: page.margin }
+        anchors { fill: parent; margins: page.margin; topMargin: page.headRoom }
         spacing: Kirigami.Units.largeSpacing
         visible: page.usable.length > 0
         focus: true

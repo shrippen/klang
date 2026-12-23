@@ -331,7 +331,7 @@ ModePage {
 
             // What burns now.
             ColumnLayout {
-                anchors { top: parent.top; left: parent.left; right: parent.right; margins: page.margin }
+                anchors { top: parent.top; left: parent.left; right: parent.right; margins: page.margin; topMargin: page.headRoom }
                 spacing: Kirigami.Units.smallSpacing / 2
 
                 Text {

@@ -20,7 +20,7 @@ Kirigami.Page {
     property string needs: ""
 
     /** The pointer plays this mode, or what one watches meanwhile is at the top: the mouse brings
-     *  the bar only at the window's edge. */
+     *  the bar only at the very edge of the window. */
     property bool byPointer: false
 
     /** The player's status, parsed once per change. */
@@ -32,6 +32,8 @@ Kirigami.Page {
     // What stands at the window's edge (text, legend, buttons) keeps this far from it; a stage
     // or picture is drawn to the edge.
     readonly property real margin: KanteStyle.unit(20)
+    // At the top it also stays clear of the bar, whether that is there or not: nothing moves.
+    readonly property real headRoom: bar.room + KanteStyle.unit(8)
     // Text on the stage (dark in every look) that stands back, still 4.5:1.
     readonly property color stageMutedColor: Qt.alpha(KanteStyle.stageTextColor, 0.7)
 

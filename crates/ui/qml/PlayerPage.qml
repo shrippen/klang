@@ -200,13 +200,15 @@ Kirigami.Page {
     }
 
     // The colour's source: the cover once more, small and beside the window. The one in "Jetzt"
-    // cannot be read while another tab is open.
+    // cannot be read while another tab is open. The colour before stays until the next is known.
     property bool coloured: false
     function takeColour() {
-        coloured = swatch.shown
         if (swatch.shown) {
             colors.source = swatch
             colors.update()
+            coloured = true
+        } else if (!swatch.art) {
+            coloured = false
         }
     }
     Kirigami.ImageColors { id: colors }
@@ -218,8 +220,9 @@ Kirigami.Page {
         app: page.app
         art: now.song ? now.song.cover || null : null
         pixels: sizes.coverPixels
+        change: Cover.Change.AtOnce
         onShownChanged: page.takeColour()
-        onUrlChanged: page.takeColour()
+        onArtChanged: page.takeColour()
     }
 
     // The cards lie still behind what scrolls.

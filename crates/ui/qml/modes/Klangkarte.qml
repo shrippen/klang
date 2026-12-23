@@ -414,7 +414,7 @@ ModePage {
         // The headphones line: what the person misses on speakers.
         QQC2.Label {
             visible: page.earsHint !== ""
-            anchors { top: parent.top; left: parent.left; right: parent.right; margins: page.margin }
+            anchors { top: parent.top; left: parent.left; right: parent.right; margins: page.margin; topMargin: page.headRoom }
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
             text: page.earsHint

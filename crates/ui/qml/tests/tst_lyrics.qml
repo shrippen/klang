@@ -52,7 +52,7 @@ Item {
             var page = createTemporaryObject(maker, root, { app: app, width: root.width, height: root.height })
             verify(page, maker.errorString())
             waitForRendering(page)
-            mouseClick(find(page, "cover"))
+            mouseClick(find(page, "read"))
             if (lyrics) {
                 app.lyrics = lyrics
                 app.end("lyrics", "ok")

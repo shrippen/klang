@@ -49,12 +49,12 @@ Item {
             compare(o.app.calls.filter(function (c) { return c.kind === "wave" }).map(function (c) { return c.args[0] }).join(" "), "a")
         }
 
-        function test_without_data_only_the_slider_shows() {
+        function test_without_data_there_are_no_bars() {
             var o = open()
-            compare(find(o.page, "wave").visible, false)
+            compare(find(find(o.page, "bars"), "barRepeater").count, 0)
             compare(find(o.page, "seek").visible, true)
             o.app.end("wave", "failed", "no file")
-            compare(find(o.page, "wave").visible, false)
+            compare(find(find(o.page, "bars"), "barRepeater").count, 0)
         }
 
         function test_data_shows_bars_and_a_click_at_half_seeks_to_half() {
@@ -76,7 +76,7 @@ Item {
             var o = open()
             o.app.wave = JSON.stringify({ id: "b", points: points(60) })
             o.app.end("wave", "ok")
-            compare(find(o.page, "wave").visible, false)
+            compare(find(find(o.page, "bars"), "barRepeater").count, 0)
         }
     }
 }
