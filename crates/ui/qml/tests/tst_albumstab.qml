@@ -287,6 +287,34 @@ Item {
             compare(shown(t), "al0 al1 al2")
         }
 
+        // The library's read took the quick list's answer; the filter is gone again, the popup shut.
+        function test_the_list_left_unread_comes_after_the_last_chip() {
+            var t = open(kept)
+            mouseClick(find(t, "kept:Neu und Jazz"))
+            answer(t, albums(6))
+            find(t, "pick:Jazz").removeRequested()
+            find(t, "pick:" + Lang.t("2020er", "2020s")).removeRequested()
+            compare(asked(t), "newest," + pageSize + ",0")
+            answer(t, albums(3))
+            compare(shown(t), "al0 al1 al2")
+        }
+
+        // Shown again the list asks anew; cut off, it begins at its first album again.
+        function test_a_refresh_left_unread_begins_at_the_first() {
+            var t = open()
+            find(t, "order").select(1)
+            answer(t, albums(pageSize))
+            t.tab.visible = false
+            t.tab.visible = true
+            compare(asked(t), "frequent," + pageSize + ",0")
+            addFilter(t)
+            keyClick(Qt.Key_Escape)
+            tryCompare(find(t, "filterPopup"), "visible", false)
+            compare(asked(t), "frequent," + pageSize + ",0")
+            answer(t, albums(3))
+            compare(shown(t), "al0 al1 al2")
+        }
+
         function test_the_popup_is_used_with_the_keys() {
             var t = withLibrary(6)
             var open = popup(t)

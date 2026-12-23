@@ -58,7 +58,7 @@ TabPages {
             // The next answer takes the place of the list.
             property bool anew: false
 
-            function ask() { load.request = tab.app.loadAlbums(order, pageSize, albums.length) }
+            function ask() { load.request = tab.app.loadAlbums(order, pageSize, anew ? 0 : albums.length) }
             function more() {
                 if (!whole && load.phase === "ok" && !library.running) {
                     ask()
@@ -68,7 +68,7 @@ TabPages {
             function refresh() {
                 if (!filtered && !library.running && playOrders.indexOf(order) >= 0 && load.phase === "ok" && grid.atYBeginning) {
                     anew = true
-                    load.request = tab.app.loadAlbums(order, pageSize, 0)
+                    ask()
                 }
             }
             onVisibleChanged: {
@@ -83,6 +83,7 @@ TabPages {
             }
             function show() {
                 albums = []
+                anew = false
                 whole = false
                 ask()
             }
@@ -106,6 +107,7 @@ TabPages {
                 if (!popup.opened) {
                     library.stop()
                 }
+                resume()
                 refresh()
             }
             function sortAt(at, key, desc) {
