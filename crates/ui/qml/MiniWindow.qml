@@ -1,6 +1,9 @@
 import QtQuick
 import QtQuick.Window
+import QtQuick.Templates as T
+import "commands.js" as Commands
 import "mini.js" as Mini
+import "volume.js" as Volume
 
 // The miniplayer's window: no frame, as large as its card, in a corner of the screen. Esc or a
 // close asks to end; a click elsewhere hides it and leaves the end to whoever opened it.
@@ -23,9 +26,12 @@ Window {
     color: "transparent"
     width: card.implicitWidth
     height: card.implicitHeight
+    // What panels take of the screen. Qt does not say at which edge: at the one clicked.
+    property int panelWidth: Math.max(0, Screen.width - Screen.desktopAvailableWidth)
+    property int panelHeight: Math.max(0, Screen.height - Screen.desktopAvailableHeight)
     // Placed by itself where the compositor lets it; `MiniCorner.qml` anchors on Wayland.
-    x: Screen.virtualX + (corner.left ? gap : Screen.width - width - gap)
-    y: Screen.virtualY + (corner.top ? gap : Math.min(Screen.height, Screen.desktopAvailableHeight) - height - gap)
+    x: Screen.virtualX + (corner.left ? panelWidth + gap : Screen.width - panelWidth - width - gap)
+    y: Screen.virtualY + (corner.top ? panelHeight + gap : Screen.height - panelHeight - height - gap)
 
     // Shown only once built: a layer surface must be set up before it is visible.
     visible: false
@@ -52,6 +58,18 @@ Window {
         sequence: "Escape"
         onActivated: window.closeAsked()
     }
+
+    // The player's keys, as the buttons' tips name them.
+    component Key: Shortcut { autoRepeat: false }
+    Key {
+        sequence: Commands.keys("toggle", "en")
+        enabled: !(window.activeFocusItem instanceof T.AbstractButton)
+        onActivated: Commands.playPause(window.klang, card.heard.running)
+    }
+    Key { sequence: Commands.keys("skip", "en"); onActivated: window.klang.skip() }
+    Key { sequence: Commands.keys("back", "en"); onActivated: window.klang.back() }
+    Key { sequence: Commands.keys("louder", "en"); autoRepeat: true; onActivated: Volume.nudge(window.klang, Volume.STEP) }
+    Key { sequence: Commands.keys("quieter", "en"); autoRepeat: true; onActivated: Volume.nudge(window.klang, -Volume.STEP) }
 
     MiniPlayer {
         id: card

@@ -37,7 +37,6 @@ Kirigami.Page {
     /** What the second card shows. */
     readonly property int sideTab: tab === PlayerPage.Tab.Now ? PlayerPage.Tab.Search : tab
 
-    readonly property var settings: app ? JSON.parse(app.settings) : ({})
     readonly property var names: Commands.TABS.map(function (tab) { return Lang.t(tab.de, tab.en) })
 
     readonly property var icons: ["media-playback-start", "search", "view-media-album-cover", "view-grid"]
@@ -80,9 +79,7 @@ Kirigami.Page {
         // Held down, it acts once: Space would pause and play on and on.
         autoRepeat: false
     }
-    function louder(change) {
-        app.setSetting("output.volume", JSON.stringify(Volume.stepped(Volume.of(settings), change)))
-    }
+    function louder(change) { Volume.nudge(app, change) }
     // Beside the player "Jetzt" is always there: its key leaves the side card alone.
     function goTo(name) {
         var index = Commands.tabIndex(name)
