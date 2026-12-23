@@ -76,6 +76,9 @@ pub mod qobject {
         #[qproperty(QString, lyrics)]
         /// The loudness of the last `loadWave`: {id, points: [0..1]}; `id` is the song's.
         #[qproperty(QString, wave)]
+        /// The bars of the last `loadGrid`: {id, bpm, bars: [seconds], loudness: [0..1]};
+        /// no bars without a grid worth trusting.
+        #[qproperty(QString, grid)]
         /// The notes of the last `loadAlbumNotes`: {id, notes}; `id` is the album's.
         #[qproperty(QString, album_notes, cxx_name = "albumNotes")]
         /// {id: {starred, rating}}: hearts and stars that lie over what the songs and albums
@@ -268,8 +271,14 @@ pub mod qobject {
         #[cxx_name = "loadWave"]
         fn load_wave(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
+        /// The bar grid of a song, into `grid`: needs the whole file, as `loadWave` does;
+        /// `empty` when there is none worth trusting.
+        #[qinvokable]
+        #[cxx_name = "loadGrid"]
+        fn load_grid(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, describe, find,
-        /// albums, genres, artist, playlists, playlist, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, radio.
+        /// albums, genres, artist, playlists, playlist, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
@@ -510,9 +519,7 @@ use std::pin::Pin;
 
 use cxx_qt::CxxQtType;
 use cxx_qt_lib::QString;
-use klang_wire::{
-    After, Change, Command, Play, Query, Repeat, Reply, SleepKind, Transport, What, Window,
-};
+use klang_wire::{Command, Query, Reply, Window};
 
 use crate::link::Link;
 
@@ -520,6 +527,7 @@ mod loads;
 mod marks;
 mod queue;
 mod sounds;
+mod transport;
 mod updates;
 mod wired;
 
@@ -533,6 +541,8 @@ const NO_LYRICS: &str = r#"{"id":"","lines":[]}"#;
 const NO_NOTES: &str = r#"{"id":"","notes":""}"#;
 /// No waveform loaded yet.
 const NO_WAVE: &str = r#"{"id":"","points":[]}"#;
+/// No bar grid loaded yet.
+const NO_GRID: &str = r#"{"id":"","bpm":0,"bars":[],"loudness":[]}"#;
 /// The queue before the player is open.
 const NO_QUEUE: &str = r#"{"playing":null,"waits":null,"entries":[]}"#;
 
@@ -563,6 +573,7 @@ pub struct KlangAppRust {
     unheard: QString,
     lyrics: QString,
     wave: QString,
+    grid: QString,
     album_notes: QString,
     marks: QString,
     trouble: QString,
@@ -605,6 +616,7 @@ impl Default for KlangAppRust {
             unheard: QString::from("[]"),
             lyrics: QString::from(NO_LYRICS),
             wave: QString::from(NO_WAVE),
+            grid: QString::from(NO_GRID),
             album_notes: QString::from(NO_NOTES),
             marks: QString::from("{}"),
             trouble: QString::default(),
@@ -669,107 +681,6 @@ impl qobject::KlangApp {
 
     fn cover(self: Pin<&mut Self>, id: &QString, size: i32) -> QString {
         QString::from(&self.link().cover(&s(id), size))
-    }
-
-    fn play(self: Pin<&mut Self>, id: &QString) {
-        self.tell(Command::Play(Play::List {
-            ids: vec![s(id)],
-            fade: 0.0,
-            after: After::Next,
-        }));
-    }
-
-    fn radio(self: Pin<&mut Self>, what: &QString, id: &QString) -> i32 {
-        let what = What::parse(&s(what));
-        self.id_of(klang_wire::Load::Radio { what, id: s(id) })
-    }
-
-    fn play_list(self: Pin<&mut Self>, ids: &QString, fade: f64, after: &QString) {
-        self.tell(Command::Play(Play::List {
-            ids: list(ids),
-            fade,
-            after: After::parse(&s(after)),
-        }));
-    }
-
-    fn queue_list(self: Pin<&mut Self>, ids: &QString) {
-        self.tell(Command::Play(Play::Follow { ids: list(ids) }));
-    }
-
-    fn play_from(self: Pin<&mut Self>, ids: &QString, at: i32, after: &QString) {
-        self.tell(Command::Play(Play::From {
-            ids: list(ids),
-            at: at.max(0) as usize,
-            after: After::parse(&s(after)),
-        }));
-    }
-
-    fn take_up(self: Pin<&mut Self>, id: i32) {
-        self.tell(Command::Transport(Transport::TakeUp { id: id as u32 }));
-    }
-
-    fn undo(self: Pin<&mut Self>) {
-        self.tell(Command::Transport(Transport::Undo));
-    }
-
-    fn forget(self: Pin<&mut Self>, id: i32) {
-        self.tell(Command::Transport(Transport::Forget { id: id as u32 }));
-    }
-
-    fn jump(self: Pin<&mut Self>, key: i32) {
-        self.tell(Command::Transport(Transport::Jump { key: key as u32 }));
-    }
-
-    fn skip(self: Pin<&mut Self>) {
-        self.tell(Command::Transport(Transport::Skip));
-    }
-
-    fn back(self: Pin<&mut Self>) {
-        self.tell(Command::Transport(Transport::Back));
-    }
-
-    fn fade_to(self: Pin<&mut Self>, id: &QString, fade: f64) {
-        self.tell(Command::Play(Play::FadeTo { id: s(id), fade }));
-    }
-
-    fn scene(self: Pin<&mut Self>, parts: &QString, fade: f64) {
-        self.tell(Command::Play(Play::Scene {
-            parts: serde_json::from_str(&s(parts)).unwrap_or_default(),
-            fade,
-        }));
-    }
-
-    fn to_queue(self: Pin<&mut Self>, fade: f64) {
-        self.tell(Command::Play(Play::ToQueue { fade }));
-    }
-
-    fn sleep(self: Pin<&mut Self>, kind: &QString, minutes: f64) {
-        let kind = SleepKind::parse(&s(kind));
-        self.tell(Command::Play(Play::Sleep { kind, minutes }));
-    }
-
-    fn shuffle(self: Pin<&mut Self>) {
-        self.tell(Command::Queue(Change::Shuffle));
-    }
-
-    fn repeat(self: Pin<&mut Self>, mode: &QString) {
-        self.tell(Command::Queue(Change::Repeat(Repeat::parse(&s(mode)))));
-    }
-
-    fn pause(self: Pin<&mut Self>) {
-        self.tell(Command::Transport(Transport::Pause));
-    }
-
-    fn resume(self: Pin<&mut Self>) {
-        self.tell(Command::Transport(Transport::Resume));
-    }
-
-    fn stop(self: Pin<&mut Self>) {
-        self.tell(Command::Transport(Transport::Stop));
-    }
-
-    fn seek(self: Pin<&mut Self>, seconds: f64) {
-        self.tell(Command::Transport(Transport::Seek { seconds }));
     }
 
     fn set_window_active(self: Pin<&mut Self>, active: bool) {

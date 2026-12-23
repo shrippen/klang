@@ -1,0 +1,111 @@
+//! The commands that change what plays: songs, scenes, the queue's order and the transport.
+
+use std::pin::Pin;
+
+use cxx_qt_lib::QString;
+use klang_wire::{After, Change, Command, Play, Repeat, SleepKind, Transport, What};
+
+use super::{list, qobject, s};
+
+impl qobject::KlangApp {
+    pub(super) fn play(self: Pin<&mut Self>, id: &QString) {
+        self.tell(Command::Play(Play::List {
+            ids: vec![s(id)],
+            fade: 0.0,
+            after: After::Next,
+        }));
+    }
+
+    pub(super) fn radio(self: Pin<&mut Self>, what: &QString, id: &QString) -> i32 {
+        let what = What::parse(&s(what));
+        self.id_of(klang_wire::Load::Radio { what, id: s(id) })
+    }
+
+    pub(super) fn play_list(self: Pin<&mut Self>, ids: &QString, fade: f64, after: &QString) {
+        self.tell(Command::Play(Play::List {
+            ids: list(ids),
+            fade,
+            after: After::parse(&s(after)),
+        }));
+    }
+
+    pub(super) fn queue_list(self: Pin<&mut Self>, ids: &QString) {
+        self.tell(Command::Play(Play::Follow { ids: list(ids) }));
+    }
+
+    pub(super) fn play_from(self: Pin<&mut Self>, ids: &QString, at: i32, after: &QString) {
+        self.tell(Command::Play(Play::From {
+            ids: list(ids),
+            at: at.max(0) as usize,
+            after: After::parse(&s(after)),
+        }));
+    }
+
+    pub(super) fn take_up(self: Pin<&mut Self>, id: i32) {
+        self.tell(Command::Transport(Transport::TakeUp { id: id as u32 }));
+    }
+
+    pub(super) fn undo(self: Pin<&mut Self>) {
+        self.tell(Command::Transport(Transport::Undo));
+    }
+
+    pub(super) fn forget(self: Pin<&mut Self>, id: i32) {
+        self.tell(Command::Transport(Transport::Forget { id: id as u32 }));
+    }
+
+    pub(super) fn jump(self: Pin<&mut Self>, key: i32) {
+        self.tell(Command::Transport(Transport::Jump { key: key as u32 }));
+    }
+
+    pub(super) fn skip(self: Pin<&mut Self>) {
+        self.tell(Command::Transport(Transport::Skip));
+    }
+
+    pub(super) fn back(self: Pin<&mut Self>) {
+        self.tell(Command::Transport(Transport::Back));
+    }
+
+    pub(super) fn fade_to(self: Pin<&mut Self>, id: &QString, fade: f64) {
+        self.tell(Command::Play(Play::FadeTo { id: s(id), fade }));
+    }
+
+    pub(super) fn scene(self: Pin<&mut Self>, parts: &QString, fade: f64) {
+        self.tell(Command::Play(Play::Scene {
+            parts: serde_json::from_str(&s(parts)).unwrap_or_default(),
+            fade,
+        }));
+    }
+
+    pub(super) fn to_queue(self: Pin<&mut Self>, fade: f64) {
+        self.tell(Command::Play(Play::ToQueue { fade }));
+    }
+
+    pub(super) fn sleep(self: Pin<&mut Self>, kind: &QString, minutes: f64) {
+        let kind = SleepKind::parse(&s(kind));
+        self.tell(Command::Play(Play::Sleep { kind, minutes }));
+    }
+
+    pub(super) fn shuffle(self: Pin<&mut Self>) {
+        self.tell(Command::Queue(Change::Shuffle));
+    }
+
+    pub(super) fn repeat(self: Pin<&mut Self>, mode: &QString) {
+        self.tell(Command::Queue(Change::Repeat(Repeat::parse(&s(mode)))));
+    }
+
+    pub(super) fn pause(self: Pin<&mut Self>) {
+        self.tell(Command::Transport(Transport::Pause));
+    }
+
+    pub(super) fn resume(self: Pin<&mut Self>) {
+        self.tell(Command::Transport(Transport::Resume));
+    }
+
+    pub(super) fn stop(self: Pin<&mut Self>) {
+        self.tell(Command::Transport(Transport::Stop));
+    }
+
+    pub(super) fn seek(self: Pin<&mut Self>, seconds: f64) {
+        self.tell(Command::Transport(Transport::Seek { seconds }));
+    }
+}

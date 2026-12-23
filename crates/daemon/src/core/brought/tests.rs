@@ -324,6 +324,20 @@ fn wave_case() -> Case {
     case(Kind::Wave, full, empty, told)
 }
 
+fn grid_case() -> Case {
+    let beats = klang_player::SongBeats {
+        bpm: 120.0,
+        confidence: 0.9,
+        downbeats: vec![0.5],
+        loudness_db: vec![-12.0],
+    };
+    let json = views::grid("s1", Some(&beats));
+    let full = Ok(Brought::grid(("s1".into(), Some(beats))));
+    let empty = Ok(Brought::grid(("s1".into(), None)));
+    let told = told("grid", json, views::grid("s1", None));
+    case(Kind::Grid, full, empty, told)
+}
+
 fn radio_case() -> Case {
     let full = Ok(Brought::seeds(vec![song("s1"), song("s2")]));
     let empty = Ok(Brought::seeds(Vec::new()));
@@ -348,6 +362,7 @@ fn cases() -> Vec<Case> {
         lyrics_case(),
         notes_case(),
         wave_case(),
+        grid_case(),
         radio_case(),
     ];
     cases.extend(albums_cases());

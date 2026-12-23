@@ -19,7 +19,7 @@ and one engine.
 | `crates/navidrome` | Subsonic client: songs, albums, files, scrobbles. |
 | `crates/audiomuse` | AudioMuse-AI client: similar songs, text search, paths, scores, server mix plans. |
 | `crates/http` | How a server is asked: address check, time limits, redirects (only to the same host and port; from http to https on that host the port may change). Knows no server and no answer's meaning. |
-| `crates/smartmix` | Plans a beat-matched transition from the analysed ends of two tracks. Pure. |
+| `crates/smartmix` | Plans a beat-matched transition from the analysed ends of two tracks, and finds the bars of a whole one. Pure. |
 | `crates/haptik` | Drives buttplug.io devices through Intiface Central, following the levels. |
 | `crates/player` | Decides what is heard: settings, library, what comes next, the transition, scrobbles, haptics. The only crate that knows servers and engine together. Passwords and tokens only in the system's key store, through `secrets.rs`, and never in the log: a program that holds the player starts it with `logging.rs`. |
 | `crates/wire` | What window and service say to each other: requests, replies, updates, and their framing on a Unix socket, and the outbox of messages that wait to be read (both ends use it). No player, no Qt. |

@@ -1,7 +1,8 @@
-//! The head or tail of a file as mono at about 11 kHz, for beat analysis.
+//! The head, the tail or all of a file as mono at about 11 kHz, for beat analysis.
 //!
 //! ```text
 //!  file ─▶ decode ─▶ mean of channels ─▶ block mean (low-pass + decimate) ─▶ head / tail window
+//!                                                                            (or all of it)
 //! ```
 //! The smart mix is tuned on this excerpt, so keep the window and rate.
 
@@ -16,6 +17,8 @@ use crate::decode::each_block;
 
 /// Samples per second an excerpt comes close to.
 const TARGET_RATE: f64 = 11_025.0;
+/// Samples reserved at most before the file says more: about five minutes.
+const MOST_RESERVED: usize = 1 << 22;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Excerpt {
@@ -23,6 +26,11 @@ pub struct Excerpt {
     pub rate: u32,
     /// Seconds into the track where `mono` begins.
     pub start: f64,
+}
+
+/// The whole file at `path`, as `excerpt` gives an end of it. Blocking.
+pub fn whole_mono(path: &Path) -> Result<Excerpt, Error> {
+    excerpt(path, End::Head, f32::INFINITY)
 }
 
 /// The first or last `seconds` of the file at `path`. Blocking: decodes the whole file
@@ -73,7 +81,7 @@ impl Window {
             count: 0,
             rate,
             keep,
-            samples: VecDeque::with_capacity(keep + 1),
+            samples: VecDeque::with_capacity(keep.saturating_add(1).min(MOST_RESERVED)),
             dropped: 0,
         }
     }
@@ -161,6 +169,18 @@ mod tests {
         assert_eq!(head.mono, means[..12_000]);
         assert_eq!((tail.rate, tail.start), (12_000, 2.0));
         assert_eq!(tail.mono, means[24_000..]);
+    }
+
+    #[test]
+    fn the_whole_file_is_head_and_more() {
+        let dir = testwav::dir("excerpt-whole");
+        let path = testwav::tone_at(&dir, "t", 3, 440.0);
+        let all = whole_mono(&path).unwrap();
+        let head = excerpt(&path, End::Head, 1.0).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+
+        assert_eq!((all.rate, all.start, all.mono.len()), (12_000, 0.0, 36_000));
+        assert_eq!(all.mono[..12_000], head.mono);
     }
 
     #[test]

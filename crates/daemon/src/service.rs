@@ -557,8 +557,17 @@ fn answer(core: &mut Core, query: Query) -> Reply {
     }
 }
 
+/// What klang works out from a song's whole file: its bar grid or its waveform.
+fn worked_out(core: &mut Core, kind: wire::Kind, id: &str) -> i32 {
+    match kind {
+        wire::Kind::Grid => core.load_grid(id),
+        _ => core.load_wave(id),
+    }
+}
+
 /// Starts a load or a write; the id its report carries.
 fn load(core: &mut Core, wanted: Load) -> i32 {
+    let kind = wanted.kind();
     match wanted {
         Load::Catalog { count } => core.load_catalog(count),
         Load::Sounds { ids } => core.load_sounds(&ids),
@@ -570,7 +579,7 @@ fn load(core: &mut Core, wanted: Load) -> i32 {
         Load::Playlists => core.load_playlists(),
         Load::Playlist { id } => core.load_playlist(&id),
         Load::Lyrics { id } => core.load_lyrics(&id),
-        Load::Wave { id } => core.load_wave(&id),
+        Load::Wave { id } | Load::Grid { id } => worked_out(core, kind, &id),
         Load::AlbumNotes { id } => core.load_album_notes(&id),
         Load::Radio { what, id } => core.radio(what, &id),
         Load::Albums(wanted) => albums(core, wanted),

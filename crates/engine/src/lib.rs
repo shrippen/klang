@@ -40,7 +40,7 @@ use crossbeam_channel::{Receiver, Sender};
 use klang_dsp::{DspSettings, Layout, Levels};
 
 pub use envelope::envelope;
-pub use excerpt::{Excerpt, excerpt};
+pub use excerpt::{Excerpt, excerpt, whole_mono};
 pub use growing::{Growing, State as GrowingState};
 pub use output::{OutputDevice, devices};
 pub use scene::{Begin, Ending, Ramp, Scene, Side, Source};

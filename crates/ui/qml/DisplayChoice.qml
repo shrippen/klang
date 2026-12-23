@@ -109,6 +109,7 @@ KantePopover {
                                 length: choice.length
                                 tint: choice.tint
                                 asks: choice.asks
+                                preview: true
                             }
                         }
                     }

@@ -16,9 +16,11 @@ use klang_navidrome::{
     Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, Lyrics, Mark, Markable, Playlist,
     Scrobble, Song,
 };
+use klang_smartmix::SongBeats;
 
 use crate::cache::AudioCache;
 use crate::catalog::{self, Sound};
+use crate::grid;
 use crate::history::{self, Heard, YearShare};
 use crate::keep;
 use crate::later::{Later, Noted};
@@ -67,6 +69,7 @@ pub struct Library {
     audio: AudioCache,
     covers: AudioCache,
     waves: Arc<PathBuf>,
+    grids: Arc<PathBuf>,
     history: Arc<PathBuf>,
     later: Arc<Later>,
     /// How files are fetched from now on; shared by every clone.
@@ -115,11 +118,15 @@ impl Library {
         let wave_dir = cache.join("waves");
         // Without the folder waveforms are just not kept.
         let _ = std::fs::create_dir_all(&wave_dir);
+        let grid_dir = cache.join("grids");
+        // Without the folder grids are just not kept.
+        let _ = std::fs::create_dir_all(&grid_dir);
         Ok(Library {
             source,
             audio: AudioCache::new(audio_dir, cache_bytes),
             covers: AudioCache::new(cover_dir, COVER_CACHE_BYTES),
             waves: Arc::new(wave_dir),
+            grids: Arc::new(grid_dir),
             later: Arc::new(Later::open(history.with_file_name(keep::LATER_FILE))),
             history: Arc::new(history),
             delivery: Arc::default(),
@@ -423,6 +430,23 @@ impl Library {
         Ok(waveform::write(&self.waves, &song.id, &points))
     }
 
+    /// The bar grid of `song`, `None` when there is none worth trusting. That verdict and a
+    /// grid are kept on disk; else the whole file is fetched as for `waveform` and analysed.
+    /// Blocking.
+    pub fn grid(&self, song: &Song) -> Result<Option<SongBeats>, Error> {
+        if grid::too_long(song) {
+            return Ok(None);
+        }
+        if let Some(kept) = grid::read(&self.grids, &song.id) {
+            return Ok(kept.beats());
+        }
+
+        let path = self.fetch(song)?;
+        let kept = grid::analyse(song, &path).map_err(Error::Cache)?;
+        grid::write(&self.grids, &song.id, &kept);
+        Ok(kept.beats())
+    }
+
     /// As `fetch`, for a song to play now. `ready` is called once: right after the download
     /// has begun with the path and a handle on the growing file, or with `None` once the
     /// file is whole (it was there, or another caller made it). The call returns when the
@@ -708,6 +732,41 @@ mod tests {
         assert_eq!(first.len(), waveform::POINTS);
         assert!(first.iter().all(|p| (0.0..=1.0).contains(p)));
         assert_eq!(first, again, "from the kept file, the audio being gone");
+        assert_eq!(files, 1);
+    }
+
+    /// The demo's made music has bars; the second ask is answered from disk alone.
+    #[cfg(feature = "demo")]
+    #[test]
+    fn a_grid_is_kept_after_the_first_ask() {
+        let world = Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../demo/world.json"
+        ));
+        let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+        let dir = base.join(format!("klang-grids-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let library = Library::demo(world, &dir).unwrap();
+        let song = library.search("Friday, Elbe", 1).unwrap().songs.remove(0);
+
+        let first = library.grid(&song).unwrap().expect("a grid");
+        library.forget(&song.id);
+        let again = library.grid(&song).unwrap();
+        let files = std::fs::read_dir(dir.join("grids")).unwrap().count();
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let bar = 240. / f64::from(song.bpm.unwrap());
+        let bars = f64::from(song.duration_s) / bar;
+        assert!(
+            (first.downbeats.len() as f64 - bars).abs() <= 2.,
+            "{} bars of {bars:.1}",
+            first.downbeats.len()
+        );
+        assert_eq!(
+            Some(first),
+            again,
+            "from the kept file, the audio being gone"
+        );
         assert_eq!(files, 1);
     }
 }

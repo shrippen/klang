@@ -15,6 +15,10 @@ use crate::beat;
 use crate::key;
 use crate::record::EndBeats;
 
+mod whole;
+
+pub use whole::{SongBeats, whole};
+
 /// A mono excerpt of one end of a track.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Clip {

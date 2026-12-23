@@ -141,6 +141,7 @@ const SHELL: &[&str] = &[
     "qml/NightDisplay.qml",
     "qml/MountainDisplay.qml",
     "qml/PrismDisplay.qml",
+    "qml/ClockDisplay.qml",
     "qml/SearchTab.qml",
     "qml/AlbumsTab.qml",
     "qml/AlbumLibrary.qml",

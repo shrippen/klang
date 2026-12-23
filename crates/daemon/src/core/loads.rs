@@ -27,6 +27,7 @@ fn last_counts(kind: Kind) -> bool {
         | Kind::Lyrics
         | Kind::AlbumNotes
         | Kind::Wave
+        | Kind::Grid
         | Kind::Radio => true,
         Kind::Catalog
         | Kind::Shelf
@@ -50,6 +51,15 @@ impl Core {
         self.spawn(Kind::Lyrics, move |library| {
             let lyrics = library.lyrics(&id).map_err(|e| e.to_string());
             lyrics.map(|lyrics| Brought::lyrics((id, lyrics)))
+        })
+    }
+
+    pub(crate) fn load_grid(&mut self, id: &str) -> i32 {
+        let id = id.to_string();
+        self.spawn(Kind::Grid, move |library| {
+            let grid = library.song(&id).and_then(|song| library.grid(&song));
+            grid.map(|beats| Brought::grid((id, beats)))
+                .map_err(|e| e.to_string())
         })
     }
 
@@ -151,7 +161,7 @@ impl Book {
 /// All kinds, for the tests. A new kind breaks the match: add it to both lists here and to
 /// `NAMES` in the wire.
 #[cfg(test)]
-pub(super) fn every_kind() -> [Kind; 20] {
+pub(super) fn every_kind() -> [Kind; 21] {
     let listed = |kind: Kind| match kind {
         Kind::Catalog
         | Kind::Shelf
@@ -172,6 +182,7 @@ pub(super) fn every_kind() -> [Kind; 20] {
         | Kind::Lyrics
         | Kind::AlbumNotes
         | Kind::Wave
+        | Kind::Grid
         | Kind::Radio => kind,
     };
     [
@@ -194,6 +205,7 @@ pub(super) fn every_kind() -> [Kind; 20] {
         Kind::Lyrics,
         Kind::AlbumNotes,
         Kind::Wave,
+        Kind::Grid,
         Kind::Radio,
     ]
     .map(listed)
