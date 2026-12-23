@@ -129,17 +129,18 @@ ModePage {
         door.request = app.loadAlbum(id)
     }
 
-    // Whether the silent queue waits at a song of this album.
-    function waitsAt(id) {
-        var at = entries.find(function (e) { return e.key === queue.playing })
-        return waiting && song === null && !!at && at.song.albumId === id
+    // Whether the queue is this album and nothing else, paused or stopped.
+    function haltedAt(id) {
+        var stands = waiting ? song === null : song !== null && paused
+        return stands && entries.length > 0 && entries.every(function (e) { return e.song.albumId === id })
     }
 
-    // A window pressed. An album that plays or waits is never started over.
+    // A window pressed. An album that plays or halts is never started over; a song of it in
+    // a mixed queue that halts, or in another mode's scene, is not the album.
     function press(album) {
         picked = album.id
-        var halted = waitsAt(album.id) || (album.id === playing && paused)
-        if (!halted && album.id !== playing) {
+        var halted = haltedAt(album.id)
+        if (!halted && (album.id !== playing || paused || waiting)) {
             ask(album.id, 0)
             return
         }
@@ -247,7 +248,7 @@ ModePage {
             return ""
         }
         if (rung === null || rung.id !== shown.id) {
-            return shown.id === playing
+            return shown.id === playing && !waiting
                 ? t("Läuft schon. Ein Lied antippen: ab dort bis zum Ende, dann Stille.",
                     "Already on. Tap a song: from there to the end, then silence.")
                 : ""
@@ -258,7 +259,9 @@ ModePage {
     // The words for the album rung: how far it is from the silence.
     function ringText() {
         if (rung.keys !== null && song === null && unloadable()) {
-            return t("Keins der Lieder lässt sich laden.", "None of its songs can be loaded.")
+            return entries.every(function (e) { return e.broken })
+                ? t("Keins der Lieder lässt sich laden.", "None of its songs can be loaded.")
+                : t("Der Rest lässt sich nicht laden.", "The rest cannot be loaded.")
         }
         if (silent) {
             return t("Stille.", "Silence.")

@@ -476,6 +476,48 @@ Item {
             verify(said(m).indexOf(m.page.t("laden", "load")) >= 0, said(m))
         }
 
+        // The songs before it are fine: not "none of them".
+        function test_a_last_song_that_cannot_be_loaded_is_the_rest() {
+            var m = move_in()
+            ring(m, "c")
+            sound(m, "c", 2, 0)
+            var queue = JSON.parse(m.app.queue)
+            queue.entries[2].broken = true
+            hush(m)
+            m.app.queue = JSON.stringify(queue)
+            compare(said(m), m.page.t("Der Rest lässt sich nicht laden.", "The rest cannot be loaded."))
+        }
+
+        // The queue halts at a song of "c" but goes on with others: the ring plays the album.
+        function test_a_mixed_queue_is_not_the_album_data() {
+            return [{ tag: "paused", stopped: false }, { tag: "stopped", stopped: true }]
+        }
+        function test_a_mixed_queue_is_not_the_album(data) {
+            var m = move_in()
+            sound(m, "c", 1, 20, 10, true)
+            var queue = JSON.parse(m.app.queue)
+            queue.entries[2].song.albumId = "b"
+            m.app.queue = JSON.stringify(queue)
+            if (data.stopped) {
+                wait_at(m, 20, 1)
+            }
+            ring(m, "c")
+            compare(m.app.count("resume"), 0)
+            compare(calls(m, "playFrom").length, 1)
+        }
+
+        // Another mode sings a song of "c" over a queue that waits.
+        function test_a_voice_of_a_scene_is_not_the_album() {
+            var m = move_in()
+            sound(m, "a", 1, 20)
+            var queue = JSON.parse(m.app.queue)
+            queue.waits = 20
+            m.app.queue = JSON.stringify(queue)
+            m.app.status = JSON.stringify({ song: songs("c")[0], position: 5, length: 200, paused: false })
+            ring(m, "c")
+            compare(calls(m, "playFrom").length, 1)
+        }
+
         function test_in_the_silence_no_window_is_framed() {
             var m = move_in()
             ring(m, "c")
