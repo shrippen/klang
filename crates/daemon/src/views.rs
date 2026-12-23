@@ -15,7 +15,7 @@ fn people(people: &[Person]) -> Vec<Value> {
 }
 
 pub(crate) fn song(song: &Song) -> Value {
-    json!({
+    let mut value = json!({
         "id": song.id,
         "title": song.title,
         "artist": song.artist,
@@ -53,7 +53,23 @@ pub(crate) fn song(song: &Song) -> Value {
             "albumGain": gain.album_db,
             "albumPeak": gain.album_peak,
         })),
-    })
+    });
+    add_classic(&mut value, song);
+    value
+}
+
+/// Work and movement of a classical song; other songs, the most, have no such keys.
+fn add_classic(value: &mut Value, song: &Song) {
+    let movements = song.movements.iter();
+    let movements =
+        movements.map(|one| json!({"name": one.name, "number": one.number, "count": one.count}));
+    add_said(
+        value,
+        [
+            ("works", json!(song.works)),
+            ("movements", movements.collect()),
+        ],
+    );
 }
 
 pub(crate) fn sound(sound: &Sound) -> Value {
@@ -99,6 +115,11 @@ fn add_release(value: &mut Value, of: &Release) {
         ("moods", json!(of.moods)),
         ("compilation", json!(of.compilation)),
     ];
+    add_said(value, fields);
+}
+
+/// Each field under its key, if it says something.
+fn add_said<const N: usize>(value: &mut Value, fields: [(&str, Value); N]) {
     for (key, field) in fields.into_iter().filter(|(_, field)| says(field)) {
         value[key] = field;
     }
@@ -440,7 +461,7 @@ fn days_since(iso: &str) -> Option<i64> {
 mod tests {
     use klang_player::DiscTitle;
     use klang_player::history::{Found, YearShare};
-    use klang_player::{Contributor, FadeStyle, ReplayGain};
+    use klang_player::{Contributor, FadeStyle, Movement, ReplayGain};
 
     use super::*;
 
@@ -562,6 +583,29 @@ mod tests {
         assert_eq!(
             value["contributors"][0],
             json!({"role": "performer", "subRole": "synth", "id": "a3", "name": "Cy"})
+        );
+    }
+
+    #[test]
+    fn a_song_carries_work_and_movement_only_if_it_has_them() {
+        let bare = super::song(&Song::default());
+        assert!(bare.get("works").is_none() && bare.get("movements").is_none());
+
+        let song = Song {
+            works: vec!["Fifth".into()],
+            movements: vec![Movement {
+                name: "Andante".into(),
+                number: Some(2),
+                count: None,
+            }],
+            ..Song::default()
+        };
+        let value = super::song(&song);
+
+        assert_eq!(value["works"], json!(["Fifth"]));
+        assert_eq!(
+            value["movements"],
+            json!([{"name": "Andante", "number": 2, "count": null}])
         );
     }
 

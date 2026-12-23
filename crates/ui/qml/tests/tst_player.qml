@@ -433,7 +433,6 @@ Item {
             compare(last(t.app), "setSetting output.volume,0")
         }
 
-        // The volume is in the card, not in the window's top bar; it follows the keys.
         // Beside the tabs, on every one of them, narrow and wide.
         function test_the_gear_opens_the_settings_from_every_tab_data() {
             return [{ tag: "narrow", width: 460 }, { tag: "wide", width: 1100 }]
@@ -461,6 +460,7 @@ Item {
             return [findChild(page, "gear"), findChild(page, "sideGear")].filter(function (g) { return g && g.visible })[0]
         }
 
+        // It follows the keys.
         function test_the_volume_is_in_the_card() {
             var t = open(playing(false))
             compare(t.page.actions.length, 0)

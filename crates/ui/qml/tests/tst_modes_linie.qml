@@ -159,6 +159,16 @@ Item {
             compare(said(m.app), 'jump 5; queueMove 5,4; queueMove 5,-1; queueRemove 5; queueAdd ["s7"],end; queueRemove 6')
         }
 
+        // The queue shows an added song only after a while.
+        function test_plus_twice_adds_two_songs() {
+            var m = ride()
+            m.app.catalog = catalog(12)
+            m.app.end("catalog", "ok", "")
+            keyClick(Qt.Key_Plus)
+            keyClick(Qt.Key_Plus)
+            compare(said(m.app), 'queueAdd ["s7"],end; queueAdd ["s8"],end')
+        }
+
         function test_stops_are_named_for_the_ear() {
             var m = ride()
             compare(find(m, "grip5").Accessible.name,

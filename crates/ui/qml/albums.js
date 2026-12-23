@@ -67,6 +67,22 @@ function discs(songs) {
     return songs.some(function (song) { return disc(song) !== first })
 }
 
+// The album's artists, a link each: those its songs name if they are several, else the
+// album's own one name.
+function artists(album) {
+    var named = new Map()
+    ;(album.songs || []).forEach(function (song) {
+        ;(song.albumArtists || []).forEach(function (who) { named.set(who.id || who.name, who) })
+    })
+    if (named.size > 1) {
+        return Array.from(named.values())
+    }
+    return album.artist ? [{ id: album.artistId, name: album.artist }] : []
+}
+
+// "Symphony No. 5": the works a song belongs to; "" for none.
+function work(song) { return joined(song.works || []) }
+
 // Albums of one disc often carry no number.
 function disc(song) { return song.disc || 1 }
 

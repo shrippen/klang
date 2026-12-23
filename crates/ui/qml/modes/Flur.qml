@@ -268,7 +268,10 @@ ModePage {
                 page.walk(page.oldest)
             } else if (e.key === Qt.Key_End) {
                 page.walk(page.today)
+            } else {
+                return
             }
+            e.accepted = true
         }
 
         // The hall's length on screen and the year to pixel map: old years top, today bottom.
