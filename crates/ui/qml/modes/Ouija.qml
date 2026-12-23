@@ -361,6 +361,8 @@ ModePage {
             MouseArea {
                 anchors.fill: parent
                 hoverEnabled: true
+                // Above the letters: Plasma's Label would take the pointer from it.
+                z: 1
                 onPositionChanged: function (m) {
                     board.gx = m.x
                     board.gy = m.y

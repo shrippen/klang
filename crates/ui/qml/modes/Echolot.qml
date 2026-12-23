@@ -551,6 +551,12 @@ ModePage {
             onWheel: function (w) { page.wheel(w.angleDelta.y) }
         }
 
+        // Below the songs: Plasma's Label would take the pointer from a dot under it.
+        KanteSectionLabel {
+            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter }
+            text: page.t("Vorn", "Ahead")
+        }
+
         Repeater {
             model: page.songs
             delegate: Item {
@@ -593,7 +599,8 @@ ModePage {
                     border.width: mark.held ? KanteStyle.unit(2) : 0
                     border.color: KanteStyle.strongTextColor
                 }
-                QQC2.Label {
+                // Text, not Label: Plasma's takes the pointer from other songs' dots below.
+                Text {
                     x: mark.dot.x - width / 2
                     y: mark.dot.y - page.dotPx - height
                     width: Math.min(implicitWidth, KanteStyle.unit(160))
@@ -631,11 +638,6 @@ ModePage {
             rotation: 45
             color: KanteStyle.strongTextColor
         }
-        KanteSectionLabel {
-            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter }
-            text: page.t("Vorn", "Ahead")
-        }
-
         Rectangle {
             anchors { right: parent.right; top: parent.top; margins: KanteStyle.unit(12) }
             width: Math.min(legend.implicitWidth, sonar.width / 3) + KanteStyle.unit(12)
