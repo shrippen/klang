@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import Kante
 import "lang.js" as Lang
 import "comingqueue.js" as Coming
+import "begun.js" as Begun
 
 // "Weiterhören": albums and radios put on and left before their end. A tap plays one on from
 // its place. Empty, it is not there.
@@ -20,14 +21,6 @@ ColumnLayout {
 
     readonly property real thumb: KanteStyle.unit(36)
 
-    function titleOf(one) {
-        switch (one.kind) {
-        case "album": return one.named.album
-        case "radio": return Lang.t("Radio nach „%1“", "Radio after “%1”").arg(one.named.title)
-        default: return Lang.t("%1 Songs", "%1 songs").arg(one.count)
-        }
-    }
-
     KanteSectionLabel {
         Layout.fillWidth: true
         Layout.bottomMargin: KanteStyle.unit(4)
@@ -40,7 +33,7 @@ ColumnLayout {
             required property var modelData
             objectName: "begun"
             Layout.fillWidth: true
-            text: list.titleOf(modelData)
+            text: Begun.title(modelData)
             subtitle: modelData.song.title
             meta: Coming.clock(modelData.position)
             onClicked: {

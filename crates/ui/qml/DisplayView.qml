@@ -16,6 +16,8 @@ Loader {
     property bool playable: false
     /** The cover's colour, for the visualizers. */
     property color tint: "transparent"
+    /** Another waveform on the page loads the same song: this one only shows it. */
+    property bool asks: true
 
     sourceComponent: ({
         wave: wave,
@@ -37,6 +39,7 @@ Loader {
             position: view.position
             length: view.length
             playable: view.playable
+            asks: view.asks
         }
     }
     Component {

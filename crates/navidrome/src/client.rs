@@ -257,9 +257,12 @@ impl Client {
         songs_in(&answer, "starred2")
     }
 
-    /// The words of a song: of several texts the first that is timed.
+    /// The words of a song: of several texts the first that is timed, with its words'
+    /// times, translations and transcription where the server has them.
     pub fn lyrics(&self, id: &str) -> Result<Lyrics, Error> {
-        let answer = self.call("getLyricsBySongId", &[("id", id.to_string())])?;
+        // A server without songLyrics version 2 ignores `enhanced`.
+        let params = [("id", id.to_string()), ("enhanced", "true".to_string())];
+        let answer = self.call("getLyricsBySongId", &params)?;
         let list: Value = wire::field(&answer, "lyricsList")?;
         let raw: Vec<RawLyrics> = wire::field(&list, "structuredLyrics")?;
 

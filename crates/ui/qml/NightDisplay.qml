@@ -139,6 +139,14 @@ VisualDisplay {
         }
     }
 
+    // The line of a roof whose corners are cut by `left` and `right`.
+    function roof(ctx, x, top, width, left, right) {
+        ctx.moveTo(x, top + left)
+        ctx.lineTo(x + left, top)
+        ctx.lineTo(x + width - right, top)
+        ctx.lineTo(x + width, top + right)
+    }
+
     // One house with a cut corner and its windows.
     function drawHouse(ctx, w, h, i) {
         var p = KantePalette.dark
@@ -152,10 +160,7 @@ VisualDisplay {
         var left = Sound.hash(i + 2) < 0.5
 
         ctx.beginPath()
-        ctx.moveTo(x, top + (left ? c : 0))
-        ctx.lineTo(x + (left ? c : 0), top)
-        ctx.lineTo(x + width - (left ? 0 : c), top)
-        ctx.lineTo(x + width, top + (left ? 0 : c))
+        roof(ctx, x, top, width, left ? c : 0, left ? 0 : c)
         ctx.lineTo(x + width, h * sizes.street)
         ctx.lineTo(x, h * sizes.street)
         ctx.closePath()
@@ -169,10 +174,7 @@ VisualDisplay {
         ctx.strokeStyle = Qt.alpha(p.neutral, 0.9)
         ctx.lineWidth = Math.max(1, w * 0.004)
         ctx.beginPath()
-        ctx.moveTo(x, top + (left ? c : 0))
-        ctx.lineTo(x + (left ? c : 0), top)
-        ctx.lineTo(x + width - (left ? 0 : c), top)
-        ctx.lineTo(x + width, top + (left ? 0 : c))
+        roof(ctx, x, top, width, left ? c : 0, left ? 0 : c)
         ctx.stroke()
 
         // Antennas with a steady lamp.

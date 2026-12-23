@@ -22,6 +22,7 @@ KantePopover {
     property real position: 0
     property real length: 0
     property color tint: "transparent"
+    property bool asks: true
 
     /** The person chose this one; the popover is closed. */
     signal picked(string name)
@@ -107,6 +108,7 @@ KantePopover {
                                 position: choice.position
                                 length: choice.length
                                 tint: choice.tint
+                                asks: choice.asks
                             }
                         }
                     }

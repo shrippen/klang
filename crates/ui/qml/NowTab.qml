@@ -173,7 +173,16 @@ Item {
         header: Item {
             width: list.inner
             height: top.implicitHeight + KanteStyle.unit(8)
-            onHeightChanged: Qt.callLater(page.showTop)
+            // The list keeps its rows in place when this grows (the waveform came): at the top
+            // that would push the cover out of sight. `originY` has grown already.
+            property real before: 0
+            onHeightChanged: {
+                if (list.contentY - list.originY <= Math.max(0, height - before) + 1) {
+                    page.topDue = true
+                }
+                before = height
+                Qt.callLater(page.showTop)
+            }
 
             ColumnLayout {
                 id: top
@@ -226,6 +235,7 @@ Item {
                             position: page.position
                             length: page.length
                             playable: page.sounding
+                            asks: page.display !== "wave"
                             onTurned: page.turn()
                             onPicked: function (name) { page.visualPicked(name) }
                         }

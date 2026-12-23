@@ -18,6 +18,7 @@ LiveDisplay {
     Accessible.name: names.loudness
     DisplayNames { id: names }
 
+    onLost: history = []
     onStep: {
         history.push(Displays.share(Displays.db(app ? app.level : 0), floorDb))
         if (history.length > samples) {

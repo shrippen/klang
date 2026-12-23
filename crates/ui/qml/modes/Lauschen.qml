@@ -244,11 +244,11 @@ ModePage {
         Rectangle {
             Layout.fillWidth: true
             visible: page.earsHint !== ""
-            implicitHeight: note.implicitHeight + Kirigami.Units.largeSpacing
+            implicitHeight: note.implicitHeight + page.margin + Kirigami.Units.smallSpacing
             color: KanteStyle.backgroundColor
             QQC2.Label {
                 id: note
-                anchors { fill: parent; leftMargin: Kirigami.Units.largeSpacing; rightMargin: Kirigami.Units.largeSpacing; topMargin: Kirigami.Units.smallSpacing; bottomMargin: Kirigami.Units.smallSpacing }
+                anchors { fill: parent; leftMargin: page.margin; rightMargin: page.margin; topMargin: page.margin; bottomMargin: Kirigami.Units.smallSpacing }
                 text: page.earsHint
                 wrapMode: Text.WordWrap
                 color: KanteStyle.mutedTextColor
@@ -394,7 +394,7 @@ ModePage {
                             // Above the dot in the upper half of the room, below in the lower.
                             x: -width / 2
                             y: spot.place && spot.place.y > 0 ? -height - spot.size / 2 - KanteStyle.unit(4) : spot.size / 2 + KanteStyle.unit(4)
-                            width: Kirigami.Units.gridUnit * 8
+                            width: Math.min(Kirigami.Units.gridUnit * 8, 2 * (Math.min(spot.x, stage.width - spot.x) - page.margin))
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
                             text: spot.modelData.song.title
@@ -438,17 +438,17 @@ ModePage {
                 x: stage.px(0) + page.radiusM * stage.scale + KanteStyle.unit(6)
                 y: stage.py(0) - height / 2
                 text: page.radiusM.toLocaleString(Qt.locale(), "f", 1) + " m"
-                color: stage.ink
-                opacity: KanteStyle.dimOpacity
+                color: page.stageMutedColor
                 font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize)
-                visible: stage.px(0) + page.radiusM * stage.scale + width + KanteStyle.unit(6) < stage.width
+                visible: stage.px(0) + page.radiusM * stage.scale + width + KanteStyle.unit(6) < stage.width - page.margin
             }
         }
 
         // What is in front, and what can be done.
         ColumnLayout {
             Layout.fillWidth: true
-            Layout.margins: Kirigami.Units.largeSpacing
+            Layout.margins: page.margin
+            Layout.topMargin: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Label {
@@ -471,6 +471,7 @@ ModePage {
                 spacing: Kirigami.Units.largeSpacing
 
                 KanteButton {
+                    id: stepButton
                     text: page.walked ? page.t("Zurück", "Step back") : page.t("Hingehen", "Step closer")
                     enabled: page.walked || page.front !== null
                     onClicked: {
@@ -491,6 +492,10 @@ ModePage {
                 QQC2.Label {
                     text: page.t("Ziehen oder ← → drehen den Kopf · Doppelklick oder Eingabe: hingehen",
                                  "Drag or ← → turn the head · double click or Enter: step closer")
+                    width: Math.min(implicitWidth, parent.width)
+                    height: Math.max(stepButton.height, implicitHeight)
+                    verticalAlignment: Text.AlignVCenter
+                    wrapMode: Text.WordWrap
                     color: KanteStyle.mutedTextColor
                     font: Kirigami.Theme.smallFont
                 }

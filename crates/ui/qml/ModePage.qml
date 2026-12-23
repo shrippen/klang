@@ -29,6 +29,12 @@ Kirigami.Page {
 
     function t(de, en) { return Lang.t(de, en) }
 
+    // What stands at the window's edge (text, legend, buttons) keeps this far from it; a stage
+    // or picture is drawn to the edge.
+    readonly property real margin: KanteStyle.unit(20)
+    // Text on the stage (dark in every look) that stands back, still 4.5:1.
+    readonly property color stageMutedColor: Qt.alpha(KanteStyle.stageTextColor, 0.7)
+
     /** Whether "Listen on" is set to headphones. */
     readonly property bool headphones: settings.dsp ? settings.dsp.hearing === "headphones" : false
     /** What one misses without headphones; a mode with places in space sets it. */

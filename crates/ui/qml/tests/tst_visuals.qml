@@ -157,6 +157,33 @@ Item {
             }
         }
 
+        // The waveform under the cover, in it and in the popup: one song, one download.
+        function test_the_wave_is_asked_for_once() {
+            var o = open({ face: 2, visual: "wave" })
+            verify(find(o.page, "visual"))
+            choose(o.page)
+            compare(o.app.calls.filter(function (c) { return c.kind === "wave" }).length, 1)
+        }
+
+        // The card grows by the waveform: at the top it stays at the top.
+        function test_a_late_wave_leaves_the_cover_in_sight() {
+            var o = open({ height: 500 })
+            var entries = ["a", "b", "c", "d", "e", "f", "g", "h"].map(function (id, i) {
+                return { key: i + 1, broken: false, song: { id: id, title: id, artist: "x", duration: 100 } }
+            })
+            o.app.queue = JSON.stringify({ playing: 1, waits: null, entries: entries })
+            waitForRendering(o.page)
+            o.page.home()
+            wait(50)
+            var list = find(o.page, "coming")
+            var top = function () { return find(o.page, "cover").mapToItem(list, 0, 0).y }
+            var at = top()
+            o.app.wave = JSON.stringify({ id: "a", points: [0.5, 1] })
+            o.app.end("wave", "ok")
+            wait(100)
+            compare(top(), at)
+        }
+
         function test_the_button_turns_it_by_keys() {
             var o = open()
             var button = find(o.page, "read")

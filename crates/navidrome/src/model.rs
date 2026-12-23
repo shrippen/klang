@@ -280,10 +280,38 @@ pub struct Lyrics {
     pub lines: Vec<Line>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Line {
     /// Second of the song it is sung at; none in a text without times.
     pub at_s: Option<f64>,
     /// Empty between verses, or while nobody sings.
+    pub text: String,
+    /// `text` cut where each word (or syllable) begins: the pieces joined are `text`.
+    /// Empty where only the line is timed.
+    pub words: Vec<Word>,
+    /// Other writings of this line.
+    pub also: Also,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Word {
+    /// With the untimed text after it, e.g. "night " of "night drive".
+    pub text: String,
+    /// Second of the song it is sung at.
+    pub at_s: f64,
+    pub end_s: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Also {
+    pub translations: Vec<Translation>,
+    /// The line in another script, e.g. romaji.
+    pub pronunciation: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Translation {
+    /// ISO 639 code as the server says it; "und" or "xxx": not known.
+    pub lang: String,
     pub text: String,
 }

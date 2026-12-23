@@ -132,6 +132,31 @@ Item {
             verify(find(inPopup(o.page, "preview_wave"), "wave").visible)
         }
 
+        function test_the_preview_asks_not_while_the_card_loads() {
+            var o = open()
+            choose(o.page)
+            compare(waves(o.app), 1)
+        }
+
+        // What was heard in between would stand as if it were just now.
+        function test_histories_begin_anew_after_unseen_music() {
+            var names = ["loudness", "spectrogram"]
+            var held = { loudness: function (d) { return d.history.length }, spectrogram: function (d) { return d.head } }
+            for (var i = 0; i < names.length; i++) {
+                var o = open({ display: names[i] })
+                var shown = find(o.page, names[i] + "Display")
+                tryVerify(function () { return held[names[i]](shown) > 3 }, 2000, names[i])
+                o.app.status = status(true)
+                o.page.visible = false
+                o.page.visible = true
+                verify(held[names[i]](shown) > 3, names[i] + ": a pause loses nothing")
+                o.page.visible = false
+                o.app.status = status()
+                o.page.visible = true
+                verify(held[names[i]](shown) <= 1, names[i])
+            }
+        }
+
         function test_the_slider_stays_under_each() {
             var names = ["wave"].concat(others)
             for (var i = 0; i < names.length; i++) {

@@ -28,14 +28,15 @@ import "labels.js" as Labels
 // Screenshot hook (demo build only): --act grown  grows two levels of the tree.
 ModePage {
     id: page
+    byPointer: true
 
     title: t("Bonsai", "Bonsai")
     thought: t(
         "Ein Lied ist die Wurzel. Aus jedem Blatt wachsen drei ähnliche Lieder nach. Mit der Schere schneidest du einen Zweig samt allem darüber weg; was du abschneidest, wächst in diesem Baum nie wieder.",
         "A song is the root. From every leaf three similar songs grow. With the shears you cut a branch and everything above it; what you cut never grows again in this tree.")
     needs: t(
-        "Katalog mit Valenz, Energie und Tempo (AudioMuse-AI). Ein „ähnliche Lieder“-Aufruf fehlt für Oberflächen: die Nachbarn werden hier aus dem Katalog gerechnet, eine Abfrage beim Server wäre besser. Die Sperrliste der abgeschnittenen Lieder liegt nur in dieser Oberfläche, nicht im Player.",
-        "A catalog with valence, energy and tempo (AudioMuse-AI). Interfaces have no similar-songs call: the neighbours come from the player's catalog (`nearestMany`), a server query would be better. The list of cut songs lives only in this interface, not in the player.")
+        "Katalog mit Valenz, Energie und Tempo (AudioMuse-AI). Ähnlich heißt hier: nah in Stimmung, Energie und Tempo. Was du abschneidest, merkt sich nur dieser Baum.",
+        "A catalog with valence, energy and tempo (AudioMuse-AI). Similar means close in mood, energy and tempo here. Only this tree remembers what you cut.")
 
     // The catalog asked for, and the fewest songs that make a tree.
     readonly property int catalogCount: 300
@@ -417,7 +418,10 @@ ModePage {
 
             KanteCanvas {
                 id: tree
+                objectName: "tree"
                 anchors.fill: parent
+                // The names as last drawn: {node, x, y, w, h, …}.
+                property var boxes: []
                 repaintOn: [page.rev, page.sel, page.shears, page.playingId, width, height]
                 onWidthChanged: requestPaint()
 
@@ -528,15 +532,21 @@ ModePage {
                         gapY: KanteStyle.unit(20) - page.nameRow / 2,
                         left: 0, right: width, top: -Infinity, bottom: Infinity, full: Labels.Full.Drop
                     }
+                    // The root's name goes under its pot: above, the stems cross it.
+                    var below = Object.assign({}, rule, { spots: [[0, 1]], gapY: KanteStyle.unit(36) })
                     var taken = []
+                    var drawn = []
                     named().forEach(function (i) {
                         var s = page.nodes[i].song.title
                         s = s.length > page.nameChars ? s.slice(0, page.nameChars - 1) + "…" : s
-                        var box = Labels.place(pos[i], g.measureText(s).width + page.namePad, rule, taken)
+                        var box = Labels.place(pos[i], g.measureText(s).width + page.namePad, i === 0 ? below : rule, taken)
                         if (box) {
                             g.fillText(s, box.cx, box.cy)
+                            box.node = i
+                            drawn.push(box)
                         }
                     })
+                    boxes = drawn
                 }
 
                 onPaint: {
@@ -585,19 +595,20 @@ ModePage {
 
             // The tool and the last thing that happened.
             Text {
-                anchors { left: parent.left; top: parent.top; margins: KanteStyle.unit(16) }
+                anchors { left: parent.left; top: parent.top; margins: page.margin }
                 text: KanteStyle.caps(page.shears ? page.t("Schere", "Shears") : page.t("Gießen", "Watering"), font)
                       + (page.note !== "" ? " · " + page.note : "")
                 color: page.shears ? stage.accent : stage.ink
                 font: KanteStyle.labelFont()
-                width: parent.width - KanteStyle.unit(32)
+                width: parent.width - 2 * page.margin
                 elide: Text.ElideRight
             }
         }
 
         ColumnLayout {
             Layout.fillWidth: true
-            Layout.margins: Kirigami.Units.largeSpacing
+            Layout.margins: page.margin
+            Layout.topMargin: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.smallSpacing
 
             KanteLegend {

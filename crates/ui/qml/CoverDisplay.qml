@@ -26,6 +26,8 @@ Item {
     property real position: 0
     property real length: 0
     property bool playable: false
+    /** False where the waveform under the cover loads the song's wave. */
+    property bool asks: true
 
     /** The person chose another one. */
     signal picked(string name)
@@ -80,6 +82,7 @@ Item {
             length: square.length
             playable: square.playable
             tint: square.tint
+            asks: square.asks
         }
     }
 
@@ -123,6 +126,7 @@ Item {
         position: square.position
         length: square.length
         tint: square.tint
+        asks: square.asks && square.shown !== "wave"
         onPicked: function (name) { square.picked(name) }
     }
 }

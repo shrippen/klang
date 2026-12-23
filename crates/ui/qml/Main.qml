@@ -38,9 +38,14 @@ ShellWindow {
         property int style: KanteStyle.Kind.Kante
         property string display: "wave"
         property string visual: "night"
+        property bool translation: true
+        property bool pronunciation: true
     }
     property alias uiDisplay: ui.display
     property alias uiVisual: ui.visual
+    // What stands under the lyrics' lines (LyricsView).
+    property alias uiTranslation: ui.translation
+    property alias uiPronunciation: ui.pronunciation
     property alias uiStyle: ui.style
     readonly property int styleKind: arg("--kind", "") !== "" ? Number(arg("--kind", "1")) : ui.style
     Binding { target: KanteStyle; property: "kind"; value: root.styleKind }
