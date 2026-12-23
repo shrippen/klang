@@ -237,13 +237,11 @@ function listed(items, one, way) {
     return items.slice(0, MAX_ANSWERS - 1).map(one).concat(way)
 }
 
-function answers(topic, facts) {
+// The answers that are things to take: records, people, places, hits; null for other topics.
+function lists(topic, facts, a) {
     var lang = facts.lang
-    var a = function (act, key) { return answer(lang, act, null, key) }
     var record = function (r) { return answer(lang, "pick", r, "record", { name: r.name, artist: r.artist }) }
     switch (topic) {
-    case Topic.More:
-        return more(facts, a)
     case Topic.Picks:
         return listed(facts.records || [], record, a("back"))
     case Topic.Later:
@@ -257,12 +255,23 @@ function answers(topic, facts) {
             return answer(lang, "takeUp", b, "place", { name: b.name, time: b.time })
         }, a("back"))
     case Topic.Hits:
-        return listed(facts.hits || [], function (h) {
-            if (h.kind === "artist") {
-                return answer(lang, "hit", h, "artistHit", { name: h.name })
-            }
-            return answer(lang, "hit", h, "record", { name: h.name, artist: h.artist })
-        }, a("back", "none"))
+        return listed(facts.hits || [], function (h) { return hit(h, lang) }, a("back", "none"))
+    }
+    return null
+}
+
+function hit(one, lang) {
+    if (one.kind === "artist") {
+        return answer(lang, "hit", one, "artistHit", { name: one.name })
+    }
+    return answer(lang, "hit", one, "record", { name: one.name, artist: one.artist })
+}
+
+function answers(topic, facts) {
+    var a = function (act, key) { return answer(facts.lang, act, null, key) }
+    switch (topic) {
+    case Topic.More:
+        return more(facts, a)
     case Topic.Offer:
         return [a("now"), a("then"), a("other"), a("drop")]
     case Topic.After:
@@ -270,7 +279,7 @@ function answers(topic, facts) {
     case Topic.Empty:
         return [a("retry"), a("settings"), a("back")]
     }
-    return home(facts, a)
+    return lists(topic, facts, a) || home(facts, a)
 }
 
 // ---- calmer, harder ----------------------------------------------------------------------
