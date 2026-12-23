@@ -169,8 +169,9 @@ impl Core {
 
     pub(super) fn grant(&mut self, wish: &Wish) -> Option<Update> {
         match wish {
-            Wish::Raise(token) => Some(Update::Raise {
+            Wish::Raise(token, show) => Some(Update::Raise {
                 token: token.clone(),
+                show: *show,
             }),
             Wish::Quit => Some(Update::Quit),
             Wish::Volume(volume) => {

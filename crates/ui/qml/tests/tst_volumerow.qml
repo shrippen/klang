@@ -14,12 +14,13 @@ Item {
         property Component fakeMaker: Qt.createComponent(Qt.resolvedUrl("FakeApp.qml"))
         property Component maker: Qt.createComponent(Qt.resolvedUrl("../VolumeRow.qml"))
 
-        function at(volume) {
-            return JSON.stringify({ output: { volume: volume } })
+        // `heard`: the last volume above silence, as klangd keeps it.
+        function at(volume, heard) {
+            return JSON.stringify({ output: { volume: volume, heard: heard || volume } })
         }
 
-        function open(volume) {
-            var app = createTemporaryObject(fakeMaker, root, volume === undefined ? {} : { settings: at(volume) })
+        function open(volume, heard) {
+            var app = createTemporaryObject(fakeMaker, root, volume === undefined ? {} : { settings: at(volume, heard) })
             verify(app, fakeMaker.errorString())
             var row = createTemporaryObject(maker, root, { app: app, width: 280 })
             verify(row, maker.errorString())
@@ -60,33 +61,22 @@ Item {
             var t = open(0.6)
             mouseClick(t.button)
             compare(set(t.app), 0)
-            t.app.settings = at(0)
+            t.app.settings = at(0, 0.6)
             mouseClick(t.button)
             compare(set(t.app), 0.6)
         }
 
-        // A mode in between builds the card anew.
+        // The miniplayer ends with every click elsewhere: the settings know it, not the row.
         function test_a_row_built_anew_still_knows_the_volume_of_before() {
-            mouseClick(open(0.2).button)
-            var t = open(0)
+            var t = open(0, 0.2)
             mouseClick(t.button)
             compare(set(t.app), 0.2)
         }
 
-        // Not the default: that may be far louder than what was heard.
-        function test_silent_without_a_volume_of_before_comes_back_softly() {
-            var t = open(0)
-            mouseClick(t.button)
-            compare(set(t.app), 0.3)
-        }
-
-        // Muted loud, turned up softly by hand, turned down: what was heard last counts.
-        function test_a_volume_set_by_hand_forgets_the_one_of_before() {
-            var t = open(0.9)
-            mouseClick(t.button)
-            t.app.settings = at(0)
-            t.app.settings = at(0.1)
-            t.app.settings = at(0)
+        // The slider drawn down to silence leaves next to nothing: that is no volume to go
+        // back to. Nor the default, that may be far louder than what was heard.
+        function test_next_to_nothing_comes_back_softly() {
+            var t = open(0, 0.01)
             mouseClick(t.button)
             compare(set(t.app), 0.3)
         }

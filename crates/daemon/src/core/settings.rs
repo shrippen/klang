@@ -68,5 +68,41 @@ pub(super) fn apply(settings: &Settings, key: &str, value: &str) -> Result<Setti
             changed = made.with_secrets_of(settings);
         }
     }
+    changed.output.heard = heard(settings, &changed);
     Ok(changed)
+}
+
+/// The last volume above silence, for unmuting.
+fn heard(was: &Settings, is: &Settings) -> f32 {
+    [is.output.volume, was.output.volume]
+        .into_iter()
+        .find(|volume| *volume > 0.0)
+        .unwrap_or(was.output.heard)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn silence_keeps_the_volume_of_before() {
+        let loud = apply(&Settings::default(), "output.volume", "0.5").unwrap();
+        let silent = apply(&loud, "output.volume", "0").unwrap();
+        assert_eq!((silent.output.volume, silent.output.heard), (0.0, 0.5));
+        // Still silent, another setting changed.
+        let still = apply(&silent, "notify", "false").unwrap();
+        assert_eq!(still.output.heard, 0.5);
+
+        // A file from before `heard` was kept.
+        let mut old = Settings::default();
+        old.output.volume = 0.3;
+        let silent = apply(&old, "output.volume", "0").unwrap();
+        assert_eq!(silent.output.heard, 0.3);
+
+        // One that was silent already: nobody knows what was heard.
+        let mut old = Settings::default();
+        old.output.volume = 0.0;
+        let still = apply(&old, "output.volume", "0").unwrap();
+        assert_eq!(still.output.heard, 0.0);
+    }
 }

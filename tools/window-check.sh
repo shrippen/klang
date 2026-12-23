@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Closes and reopens the real demo window on an invisible X server (tools/headless.sh) and
-# watches the klangd behind it: it outlives its window and ends after the linger. One line
+# watches the klangd behind it: it outlives its window and ends after the linger; a click on
+# its symbol in the panel opens the miniplayer. One line
 # `ok` or `FAIL` per step. Needs xdotool, python-xlib, dbus-daemon, busctl and a demo build, release or debug:
 #   cargo build -p klang-ui -p klang-daemon --features demo
 #
@@ -64,6 +65,9 @@ ask() {
 }
 
 windows() { xdotool search --onlyvisible --name klang 2>/dev/null; }
+minis() { xdotool search --onlyvisible --name '^klang mini$' 2>/dev/null; }
+one_mini() { [ "$(count "$(minis)")" -eq 1 ]; }
+no_mini() { [ -z "$(minis)" ]; }
 count() { grep -c . <<<"$1"; }
 one_window() { [ "$(count "$(windows)")" -eq 1 ]; }
 no_window() { [ -z "$(windows)" ]; }
@@ -172,14 +176,42 @@ click() {
         org.kde.StatusNotifierItem Activate ii 0 0 >/dev/null
 }
 
+# A click opens the miniplayer, a second one closes it.
 clicks() {
     close_window
     # Until then the click would go to the window that closes.
     until_true $WAIT_S no_program && click || return 1
-    until_true $WAIT_S one_window || return 1
+    until_true $WAIT_S one_mini && one_window || return 1
     click || return 1
+    until_true $WAIT_S no_program && no_window
+}
+
+# "Open window" in the symbol's menu, found by its label.
+open_entry() {
+    local item="org.kde.StatusNotifierItem-$(ours klangd)-1" id
+    id=$(busctl --address="$DBUS_SESSION_BUS_ADDRESS" --json=short call -- "$item" /MenuBar \
+        com.canonical.dbusmenu GetLayout iias 0 -1 0 | python3 -I -c '
+import json, sys
+
+_, root = json.load(sys.stdin)["data"]
+for child in root[2]:
+    number, properties, _ = child["data"]
+    if properties.get("label", {}).get("data") in ("Open window", "Fenster öffnen"):
+        print(number)
+') && [ -n "$id" ] || return 1
+    busctl --address="$DBUS_SESSION_BUS_ADDRESS" call "$item" /MenuBar \
+        com.canonical.dbusmenu Event isvu "$id" clicked i 0 0 >/dev/null
+}
+
+# The same program turns into the big window.
+grows() {
+    click && until_true $WAIT_S one_mini || return 1
+    local program
+    program=$(ours klang-ui)
+    open_entry || return 1
+    until_true $WAIT_S no_mini && until_true $WAIT_S one_window || return 1
     sleep 1
-    one_window
+    one_window && no_mini && [ "$(ours klang-ui)" = "$program" ]
 }
 
 quits() {
@@ -206,6 +238,7 @@ step "closed and started at once: one window, one klangd" reopens
 step "a further klang ends, one window stays" turns_away
 step "klangd ends by itself after the silence" ends
 step "Raise on the bus opens a window" raises
-step "a click on the panel symbol opens one window" clicks
+step "a click on the panel symbol opens the miniplayer, a second closes it" clicks
+step "the symbol's menu turns the miniplayer into the big window" grows
 step "Quit on the bus ends window and klangd" quits
 exit $failed

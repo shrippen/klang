@@ -3,6 +3,7 @@ use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
 use klang_daemon::{Scratch, serve_scratch};
+use klang_wire::Show;
 use klang_wire::{
     Command, Kind, Lines, Live, Load, Outcome, Property, Query, Reply, ToService, ToWindow,
     Transport, Update, Write as Change, send,
@@ -13,6 +14,11 @@ use super::Link;
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// A link whose other end the test plays.
+const RAISE: Update = Update::Raise {
+    token: None,
+    show: Show::Window,
+};
+
 fn linked() -> (Link, UnixStream) {
     let (window, theirs) = UnixStream::pair().unwrap();
     (Link::over(window).unwrap(), theirs)
@@ -46,7 +52,7 @@ fn trouble(updates: &[Update]) -> usize {
 #[test]
 fn an_update_during_an_ask_comes_with_the_next_poll_and_once() {
     let (mut link, mut theirs) = linked();
-    tell(&mut theirs, Update::Raise { token: None });
+    tell(&mut theirs, RAISE);
     answer(&mut theirs, 1, Reply::Id(7));
     tell(&mut theirs, Update::Quit);
 
@@ -55,7 +61,7 @@ fn an_update_during_an_ask_comes_with_the_next_poll_and_once() {
     while updates.len() < 2 {
         updates.extend(next(&mut link));
     }
-    assert_eq!(updates, [Update::Raise { token: None }, Update::Quit]);
+    assert_eq!(updates, [RAISE, Update::Quit]);
     assert!(link.poll().is_empty(), "told twice");
 }
 

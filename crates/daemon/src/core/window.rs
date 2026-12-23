@@ -62,8 +62,11 @@ impl Core {
         // Does nothing without a scene. The status would not do to ask: it lags behind a
         // scene asked for just now.
         self.with_player(|player| player.to_queue(SCENE_FADE_S));
+        // The miniplayer comes and goes all the time: that klang plays on is no news.
+        if self.herald.window() != Window::Mini {
+            self.herald.window_gone(Instant::now());
+        }
         self.set_window(Window::Inactive);
-        self.herald.window_gone(Instant::now());
         self.book.disown();
     }
 }

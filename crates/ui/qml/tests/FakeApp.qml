@@ -45,7 +45,7 @@ QtObject {
 
     signal loaded(int id, string kind, string outcome, string reason)
     signal coverReady(string id, int size, string url)
-    signal raiseAsked()
+    signal raiseAsked(string show)
     signal quitAsked()
 
     // test-only begin
@@ -143,6 +143,7 @@ QtObject {
         return JSON.stringify(plan)
     }
 
+    function setWindowMini() { record("setWindowMini", []) }
     function playList(ids, fade, after) { record("playList", [ids]) }
     function queueList(ids) { record("queueList", [ids]) }
     function playFrom(ids, at, after) { record("playFrom", [ids, at, after]) }

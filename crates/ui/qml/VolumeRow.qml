@@ -21,28 +21,11 @@ Item {
     implicitWidth: parts.implicitWidth
     implicitHeight: parts.implicitHeight
 
-    // Heard again by whatever way: what was muted before that is past.
-    function forget() {
-        if (volume > 0) {
-            Volume.muted = 0
-        }
-    }
-    onVolumeChanged: forget()
-    Component.onCompleted: forget()
-
     function write(value) {
         app.setSetting("output.volume", JSON.stringify(value))
     }
 
-    function mute() {
-        if (volume > 0) {
-            Volume.muted = volume
-            write(0)
-            return
-        }
-        write(Volume.muted || Volume.SOFT)
-        Volume.muted = 0
-    }
+    function mute() { write(volume > 0 ? 0 : Volume.back(settings)) }
 
     function icon() {
         if (volume <= 0) {

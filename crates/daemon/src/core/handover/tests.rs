@@ -72,7 +72,9 @@ fn the_next_core_plays_on_with_the_timer() {
 
     let mut core = next(&dir, note);
     let now = until(&mut core, |now| {
-        now.song.is_some() && !now.paused && now.sleep != Rest::Off
+        // The song is there first, then its place in it.
+        let there = now.song.is_some() && now.position_s > 0.0;
+        there && !now.paused && now.sleep != Rest::Off
     });
     drop(core);
     let _ = std::fs::remove_dir_all(dir);

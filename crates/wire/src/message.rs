@@ -4,7 +4,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use serde_json::value::RawValue;
 
-use crate::word::{After, Kind, Mark, Outcome, Repeat, SleepKind, Spot, What, Window};
+use crate::word::{After, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot, What, Window};
 
 /// JSON that is finished text already: embedded as it is, not escaped again.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -423,6 +423,7 @@ pub enum Update {
     /// that asks for it brought one.
     Raise {
         token: Option<String>,
+        show: Show,
     },
     Quit,
 }
