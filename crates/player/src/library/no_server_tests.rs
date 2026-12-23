@@ -113,6 +113,9 @@ fn the_history_needs_no_server() {
             year: 2026,
             album_id: "a".into(),
             seconds: 3600.0,
+            song_id: None,
+            artist: None,
+            at: None,
         },
     );
     let shares = library.history().unwrap();

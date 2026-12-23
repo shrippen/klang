@@ -23,6 +23,7 @@ mod keep;
 mod later;
 mod library;
 pub mod logging;
+mod lookback;
 mod mixer;
 mod names;
 pub mod offline;
@@ -56,6 +57,7 @@ pub use klang_navidrome::{
 pub use klang_smartmix::SongBeats;
 pub use later::Noted;
 pub use library::{Error as LibraryError, Library};
+pub use lookback::{HeardAlbum, HeardArtist, HeardHour, HeardSong, LookBack};
 pub use mixer::Made;
 pub use picks::Reason;
 pub use secrets::KeyStore;

@@ -38,6 +38,14 @@ impl qobject::KlangApp {
         self.id_of(Load::History)
     }
 
+    pub(super) fn load_heard(self: Pin<&mut Self>, from: f64, to: f64, named: i32) -> i32 {
+        self.id_of(Load::Heard {
+            from: from as i64,
+            to: to as i64,
+            named: named.max(0) as usize,
+        })
+    }
+
     pub(super) fn describe(self: Pin<&mut Self>, text: &QString, count: i32) -> i32 {
         let count = count.max(1) as usize;
         self.id_of(Load::Describe {

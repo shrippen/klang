@@ -4,7 +4,8 @@ use std::collections::BTreeSet;
 
 use klang_player::history::{Found, Heard, Missing, YearShare};
 use klang_player::{
-    Album, Artist, ArtistInfo, Genre, Hits, KeyStore, Line, Lyrics, Playlist, Reason, Song, Sound,
+    Album, Artist, ArtistInfo, Genre, HeardHour, HeardSong, Hits, KeyStore, Line, LookBack, Lyrics,
+    Playlist, Reason, Song, Sound,
 };
 use klang_wire::{Live, Property};
 use serde_json::Value;
@@ -145,6 +146,36 @@ fn history_case() -> Case {
     Case {
         songs: &SONGS,
         ..case(Kind::History, full, empty, told)
+    }
+}
+
+fn heard_case() -> Case {
+    let back = LookBack {
+        songs: vec![HeardSong {
+            song: song("s1"),
+            plays: 2,
+            seconds: 60.0,
+        }],
+        hours: vec![HeardHour {
+            at: 3600,
+            seconds: 60.0,
+        }],
+        song_count: 1,
+        ..LookBack::default()
+    };
+    let json = views::look_back(&back);
+    let empty = views::look_back(&LookBack::default());
+    let full = Ok(Brought::heard(back));
+    let told = told("heard", json, empty);
+    Case {
+        songs: &["s1"],
+        hearts: &["s1"],
+        ..case(
+            Kind::Heard,
+            full,
+            Ok(Brought::heard(LookBack::default())),
+            told,
+        )
     }
 }
 
@@ -353,6 +384,7 @@ fn cases() -> Vec<Case> {
         shelf_case(Kind::Shelf),
         shelf_case(Kind::Album),
         history_case(),
+        heard_case(),
         described_case(),
         found_case(),
         genres_case(),

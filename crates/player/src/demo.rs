@@ -5,6 +5,7 @@
 //! audio file per song from its tempo, key and energy, so every mode can be heard.
 
 mod cover;
+mod past;
 mod source;
 mod synth;
 mod world;
@@ -19,7 +20,7 @@ use klang_navidrome::{
 };
 
 use crate::catalog::{self, Sound};
-use crate::history::YearShare;
+use crate::history::{Listen, YearShare};
 use world::{Loaded, Track};
 
 const PLAYLIST_LEN: usize = 8;
@@ -537,6 +538,12 @@ impl Demo {
 
     pub(crate) fn history(&self) -> Vec<YearShare> {
         self.history.clone()
+    }
+
+    /// The past up to `today` song by song, for "Looking back".
+    pub(crate) fn listens(&self, today: i64) -> Vec<Listen> {
+        let songs: Vec<&Song> = self.tracks.iter().map(|track| &track.song).collect();
+        past::made(&self.history, &songs, today)
     }
 
     /// Writes a WAV for `song` to `to`.

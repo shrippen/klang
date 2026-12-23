@@ -141,6 +141,12 @@ Kirigami.Page {
         found.home()
         found.words = words
     }
+    function openLookBack() {
+        field.clear()
+        var found = searching()
+        found.home()
+        found.openLookBack()
+    }
     function openSide(index) {
         tab = index
         if (index === PlayerPage.Tab.Search) {

@@ -1,5 +1,6 @@
 //! What was heard when: klang keeps its own log, because Navidrome only knows the last play.
-//! One YAML file, one entry per song heard: `{year, album-id, seconds}`.
+//! One YAML file, one entry per song heard: `{year, album-id, seconds, song-id, artist, at}`;
+//! the last three are missing in older entries.
 
 use klang_navidrome::{Album, Song};
 use serde::{Deserialize, Serialize};
@@ -15,6 +16,29 @@ pub struct Listen {
     pub year: i32,
     pub album_id: String,
     pub seconds: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub song_id: Option<String>,
+    /// As the song shows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artist: Option<String>,
+    /// Unix seconds when the song began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
+}
+
+impl Listen {
+    /// The entry for `song`, heard for `seconds` and reported at `now` (Unix seconds).
+    pub(crate) fn of(song: &Song, seconds: f64, year: i32, now: i64) -> Listen {
+        // The core has no wall clock: it began `seconds` before the report, pauses aside.
+        Listen {
+            year,
+            album_id: song.album_id.clone(),
+            seconds,
+            song_id: Some(song.id.clone()),
+            artist: Some(song.artist.clone()),
+            at: Some(now - seconds.round() as i64),
+        }
+    }
 }
 
 /// Hours one album was heard in one year.
@@ -186,6 +210,9 @@ mod tests {
             year,
             album_id: album.into(),
             seconds,
+            song_id: None,
+            artist: None,
+            at: None,
         };
         let log = [
             listen(2025, "a", 1800.0),
@@ -273,6 +300,9 @@ mod tests {
                 year: 2026,
                 album_id: "a".into(),
                 seconds: 200.0,
+                song_id: None,
+                artist: None,
+                at: None,
             },
         );
         append(
@@ -281,6 +311,9 @@ mod tests {
                 year: 2026,
                 album_id: "b".into(),
                 seconds: 100.0,
+                song_id: None,
+                artist: None,
+                at: None,
             },
         );
         assert_eq!(read(&file).unwrap().len(), 2);
@@ -298,6 +331,9 @@ mod tests {
             year: 2026,
             album_id: album.into(),
             seconds: 100.0,
+            song_id: None,
+            artist: None,
+            at: None,
         }
     }
 
@@ -345,5 +381,32 @@ mod tests {
             .collect();
         let _ = std::fs::remove_dir_all(dir);
         assert_eq!(ids, ["a", "b", "c"]);
+    }
+
+    /// The person's log is their data: old entries read as before and an append leaves the
+    /// old bytes as they are.
+    #[test]
+    fn an_old_log_is_kept_byte_for_byte() {
+        let (dir, file) = temp_file("old");
+        std::fs::create_dir_all(&dir).unwrap();
+        let old = "# mine\n- year: 2025\n  album-id: a\n  seconds: 180.5\n";
+        std::fs::write(&file, old).unwrap();
+
+        let song = Song {
+            id: "s1".into(),
+            album_id: "b".into(),
+            artist: "Ada".into(),
+            ..Song::default()
+        };
+        append(&file, Listen::of(&song, 60.0, 2026, 1_000_060));
+
+        let text = std::fs::read_to_string(&file).unwrap();
+        let log = read(&file).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(&text[..old.len()], old);
+        assert_eq!((log[0].at, log[0].song_id.as_deref()), (None, None));
+        assert_eq!(log[1].song_id.as_deref(), Some("s1"));
+        assert_eq!(log[1].artist.as_deref(), Some("Ada"));
+        assert_eq!(log[1].at, Some(1_000_000));
     }
 }

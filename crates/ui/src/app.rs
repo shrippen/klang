@@ -71,6 +71,12 @@ pub mod qobject {
         #[qproperty(QString, later_ids, cxx_name = "laterIds")]
         /// The albums of the last `loadUnheard`, as in `albums`: often played, not for long.
         #[qproperty(QString, unheard)]
+        /// What the last `loadHeard` brought: {from, to, first, before, songCount, songs:
+        /// [{id, title, artist, albumId, album, cover, duration, plays, seconds}],
+        /// artists: [{id, name, plays, seconds}], albums: [{id, name, artist, cover, plays,
+        /// seconds}], hours: [{at, seconds}]}; times are Unix seconds, `hours` the hours that
+        /// had music.
+        #[qproperty(QString, heard)]
         /// The words of the last `loadLyrics`: {id, lines: [{at, text}]}; `id` is the song's,
         /// `at` the second a line is sung at, null in a text without times.
         #[qproperty(QString, lyrics)]
@@ -154,6 +160,12 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "loadHistory"]
         fn load_history(self: Pin<&mut KlangApp>) -> i32;
+
+        /// What was heard from `from` up to `to` (Unix seconds), into `heard`, with
+        /// the `named` best songs, artists and albums; `empty` without any listening in that span.
+        #[qinvokable]
+        #[cxx_name = "loadHeard"]
+        fn load_heard(self: Pin<&mut KlangApp>, from: f64, to: f64, named: i32) -> i32;
 
         /// Songs for a description, into `described`.
         #[qinvokable]
@@ -277,7 +289,7 @@ pub mod qobject {
         #[cxx_name = "loadGrid"]
         fn load_grid(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
-        /// A load ended, once per load. `kind`: catalog, shelf, album, history, describe, find,
+        /// A load ended, once per load. `kind`: catalog, shelf, album, history, heard, describe, find,
         /// albums, genres, artist, playlists, playlist, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
@@ -537,6 +549,9 @@ pub(crate) use wired::{Meeting, meet};
 const NO_LATELY: &str = r#"{"heard":[],"added":[]}"#;
 /// No words loaded yet.
 const NO_LYRICS: &str = r#"{"id":"","lines":[]}"#;
+/// Nothing looked back on yet.
+const NO_HEARD: &str =
+    r#"{"first":null,"before":null,"songCount":0,"songs":[],"artists":[],"hours":[]}"#;
 /// No notes on an album loaded yet.
 const NO_NOTES: &str = r#"{"id":"","notes":""}"#;
 /// No waveform loaded yet.
@@ -571,6 +586,7 @@ pub struct KlangAppRust {
     later: QString,
     later_ids: QString,
     unheard: QString,
+    heard: QString,
     lyrics: QString,
     wave: QString,
     grid: QString,
@@ -614,6 +630,7 @@ impl Default for KlangAppRust {
             later: QString::from("[]"),
             later_ids: QString::from("[]"),
             unheard: QString::from("[]"),
+            heard: QString::from(NO_HEARD),
             lyrics: QString::from(NO_LYRICS),
             wave: QString::from(NO_WAVE),
             grid: QString::from(NO_GRID),

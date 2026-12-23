@@ -1,0 +1,301 @@
+//! "Looking back": what was heard between two moments, worked out from klang's log.
+//!
+//! ```text
+//!  log ──tally──▶ ids with plays and seconds, hour buckets ──resolve──▶ LookBack
+//!                 (pure)                                    (one request per album shown)
+//! ```
+//!
+//! Only entries with a time count. Times are Unix seconds: the window knows the zone.
+
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+
+use klang_navidrome::{Album, Song};
+
+use crate::history::Listen;
+use crate::library::Error;
+
+/// Of each kind at most this many are named.
+const MOST_NAMED: usize = 100;
+/// How many are tried for each one named: those the server no longer has are passed over,
+/// but a library built anew must not cost a request per album ever heard.
+const TRIES: usize = 3;
+const HOUR_S: i64 = 3600;
+
+/// What was heard from `from` up to `to`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct LookBack {
+    pub from: i64,
+    pub to: i64,
+    /// Most played first; one the server no longer has is left out.
+    pub songs: Vec<HeardSong>,
+    /// Longest heard first.
+    pub artists: Vec<HeardArtist>,
+    /// Longest heard first; one the server no longer has is left out.
+    pub albums: Vec<HeardAlbum>,
+    /// One per hour with any listening, oldest first.
+    pub hours: Vec<HeardHour>,
+    /// The oldest time in the whole log.
+    pub first: Option<i64>,
+    /// Different songs heard, also those not in `songs`.
+    pub song_count: usize,
+    /// Seconds heard in the span as long just before; none unless the log covers it all.
+    pub before: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct HeardSong {
+    pub song: Song,
+    pub plays: u32,
+    pub seconds: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct HeardArtist {
+    /// "" if the server no longer has any of the songs heard, or was not asked.
+    pub id: String,
+    pub name: String,
+    pub plays: u32,
+    pub seconds: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct HeardAlbum {
+    pub album: Album,
+    /// Songs of it heard.
+    pub plays: u32,
+    pub seconds: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HeardHour {
+    /// When the hour began.
+    pub at: i64,
+    pub seconds: f64,
+}
+
+/// Plays and seconds of one song, artist or album.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Ranked {
+    /// The song's or album's id, or the artist's name.
+    key: String,
+    /// The album to ask for it: the one it was heard on last.
+    album_id: String,
+    plays: u32,
+    seconds: f64,
+}
+
+/// The log's side of a `LookBack`: ids only, all of them, best first.
+#[derive(Debug, Default)]
+pub(crate) struct Tally {
+    from: i64,
+    to: i64,
+    songs: Vec<Ranked>,
+    artists: Vec<Ranked>,
+    albums: Vec<Ranked>,
+    hours: Vec<HeardHour>,
+    first: Option<i64>,
+    before: Option<f64>,
+}
+
+pub(crate) fn tally(log: &[Listen], from: i64, to: i64) -> Tally {
+    let timed = || log.iter().filter_map(|l| Some((l.at?, l)));
+    let first = timed().map(|(at, _)| at).min();
+
+    let mut songs: HashMap<&str, Ranked> = HashMap::new();
+    let mut artists: HashMap<&str, Ranked> = HashMap::new();
+    let mut albums: HashMap<&str, Ranked> = HashMap::new();
+    let mut hours: HashMap<i64, f64> = HashMap::new();
+    for (at, listen) in timed().filter(|(at, _)| (from..to).contains(at)) {
+        *hours.entry(at - at.rem_euclid(HOUR_S)).or_default() += listen.seconds;
+        count(&mut albums, &listen.album_id, listen);
+        if let Some(id) = &listen.song_id {
+            count(&mut songs, id, listen);
+        }
+        if let Some(name) = listen.artist.as_deref().filter(|name| !name.is_empty()) {
+            count(&mut artists, name, listen);
+        }
+    }
+
+    let mut hours: Vec<HeardHour> = hours
+        .into_iter()
+        .map(|(at, seconds)| HeardHour { at, seconds })
+        .collect();
+    hours.sort_by_key(|hour| hour.at);
+
+    Tally {
+        from,
+        to,
+        songs: ranked(songs, |a, b| {
+            b.plays.cmp(&a.plays).then(b.seconds.total_cmp(&a.seconds))
+        }),
+        artists: ranked(artists, |a, b| b.seconds.total_cmp(&a.seconds)),
+        albums: ranked(albums, |a, b| b.seconds.total_cmp(&a.seconds)),
+        hours,
+        first,
+        before: before(log, from, to, first),
+    }
+}
+
+fn count<'a>(into: &mut HashMap<&'a str, Ranked>, key: &'a str, listen: &Listen) {
+    let entry = into.entry(key).or_insert_with(|| Ranked {
+        key: key.to_string(),
+        album_id: String::new(),
+        plays: 0,
+        seconds: 0.0,
+    });
+    entry.album_id.clone_from(&listen.album_id);
+    entry.plays += 1;
+    entry.seconds += listen.seconds;
+}
+
+/// Best first; equals by name, so that the same log always reads the same.
+fn ranked(
+    of: HashMap<&str, Ranked>,
+    by: impl Fn(&Ranked, &Ranked) -> std::cmp::Ordering,
+) -> Vec<Ranked> {
+    let mut list: Vec<Ranked> = of.into_values().collect();
+    list.sort_by(|a, b| by(a, b).then_with(|| a.key.cmp(&b.key)));
+    list
+}
+
+/// Seconds of the span as long as `from..to` just before it.
+fn before(log: &[Listen], from: i64, to: i64, first: Option<i64>) -> Option<f64> {
+    let start = from.saturating_sub(to.saturating_sub(from));
+    if from <= 0 || first? > start {
+        return None;
+    }
+    let span = log
+        .iter()
+        .filter(|l| l.at.is_some_and(|at| (start..from).contains(&at)));
+    Some(span.map(|l| l.seconds).sum())
+}
+
+/// What the server says of the albums asked so far; `None`: gone.
+struct Shelf<F> {
+    fetch: F,
+    asked: HashMap<String, Option<(Album, Vec<Song>)>>,
+}
+
+impl<F: Fn(&str) -> Result<(Album, Vec<Song>), Error>> Shelf<F> {
+    /// The album with its songs, asked for once.
+    fn get(&mut self, id: &str) -> Result<Option<&(Album, Vec<Song>)>, Error> {
+        let kept = match self.asked.entry(id.to_string()) {
+            Entry::Occupied(kept) => kept.into_mut(),
+            Entry::Vacant(free) => free.insert(match (self.fetch)(id) {
+                Ok(found) => Some(found),
+                Err(Error::NotFound) => None,
+                Err(why) => return Err(why),
+            }),
+        };
+        Ok(kept.as_ref())
+    }
+}
+
+/// `tally` with names: the `named` best songs, artists and albums. Each album is asked of
+/// `fetch` once. A gone album or song is left out; any other failure is the whole load's.
+/// With 0 nothing is asked: only the first artist comes, by the name in the log, without id.
+pub(crate) fn resolve(
+    tally: Tally,
+    named: usize,
+    fetch: impl Fn(&str) -> Result<(Album, Vec<Song>), Error>,
+) -> Result<LookBack, Error> {
+    let named = named.min(MOST_NAMED);
+    let mut shelf = Shelf {
+        fetch,
+        asked: HashMap::new(),
+    };
+    Ok(LookBack {
+        from: tally.from,
+        to: tally.to,
+        songs: songs(&tally.songs, named, &mut shelf)?,
+        artists: artists(&tally.artists, named, &mut shelf)?,
+        albums: albums(&tally.albums, named, &mut shelf)?,
+        hours: tally.hours,
+        first: tally.first,
+        song_count: tally.songs.len(),
+        before: tally.before,
+    })
+}
+
+fn songs<F>(ranked: &[Ranked], named: usize, shelf: &mut Shelf<F>) -> Result<Vec<HeardSong>, Error>
+where
+    F: Fn(&str) -> Result<(Album, Vec<Song>), Error>,
+{
+    let mut out = Vec::new();
+    for one in ranked.iter().take(named * TRIES) {
+        if out.len() == named {
+            break;
+        }
+        let found = shelf.get(&one.album_id)?;
+        let song = found.and_then(|(_, tracks)| tracks.iter().find(|song| song.id == one.key));
+        out.extend(song.map(|song| HeardSong {
+            song: song.clone(),
+            plays: one.plays,
+            seconds: one.seconds,
+        }));
+    }
+    Ok(out)
+}
+
+fn artists<F>(
+    ranked: &[Ranked],
+    named: usize,
+    shelf: &mut Shelf<F>,
+) -> Result<Vec<HeardArtist>, Error>
+where
+    F: Fn(&str) -> Result<(Album, Vec<Song>), Error>,
+{
+    let mut out = Vec::new();
+    for one in ranked.iter().take(named.max(1)) {
+        let found = if named > 0 {
+            shelf.get(&one.album_id)?
+        } else {
+            None
+        };
+        out.push(HeardArtist {
+            id: found.map_or_else(String::new, |(_, tracks)| artist_id(tracks, &one.key)),
+            name: one.key.clone(),
+            plays: one.plays,
+            seconds: one.seconds,
+        });
+    }
+    Ok(out)
+}
+
+fn albums<F>(
+    ranked: &[Ranked],
+    named: usize,
+    shelf: &mut Shelf<F>,
+) -> Result<Vec<HeardAlbum>, Error>
+where
+    F: Fn(&str) -> Result<(Album, Vec<Song>), Error>,
+{
+    let mut out = Vec::new();
+    for one in ranked.iter().take(named * TRIES) {
+        if out.len() == named {
+            break;
+        }
+        out.extend(shelf.get(&one.key)?.map(|(album, _)| HeardAlbum {
+            album: album.clone(),
+            plays: one.plays,
+            seconds: one.seconds,
+        }));
+    }
+    Ok(out)
+}
+
+/// The id of the artist called `name`, from their songs.
+fn artist_id(tracks: &[Song], name: &str) -> String {
+    let song = tracks.iter().find(|song| song.artist == name);
+    let person = song.and_then(|song| {
+        let people = || song.artists.iter().chain(&song.album_artists);
+        people()
+            .find(|p| p.name == name)
+            .or_else(|| people().next())
+    });
+    person.map(|p| p.id.clone()).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests;

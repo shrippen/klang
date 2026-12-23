@@ -15,7 +15,7 @@ use klang_navidrome::{
 };
 
 use crate::connect;
-use crate::history::{self, YearShare};
+use crate::history::{self, Listen, YearShare};
 use crate::library::Error;
 use crate::settings::Settings;
 
@@ -96,6 +96,11 @@ pub(crate) trait Source: Send + Sync {
 
     /// Hours heard per year and album; `log` is klang's own history file.
     fn history(&self, log: &Path) -> Result<Vec<YearShare>, String>;
+
+    /// A past to look back on in place of klang's own log: only the demo has one.
+    fn made_past(&self) -> Option<Vec<Listen>> {
+        None
+    }
 
     /// Writes the audio file of `song` as `delivery` says to `to`, growing; `progress` gets
     /// the bytes written so far (flushed) after each chunk. A failure may leave a part of

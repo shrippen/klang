@@ -83,6 +83,7 @@ impl qobject::KlangApp {
             Page::Later => self.set_later(json),
             Page::LaterIds => self.set_later_ids(json),
             Page::Unheard => self.set_unheard(json),
+            Page::Heard => self.set_heard(json),
             Page::Lyrics => self.set_lyrics(json),
             Page::Wave => self.set_wave(json),
             Page::Grid => self.set_grid(json),

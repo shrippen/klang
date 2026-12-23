@@ -3,7 +3,7 @@ import QtQuick.Controls as QQC2
 import Kante
 
 // A tab whose first page leads on: to an album or a playlist, from there to its artist, and back. A song's
-// booklet leads to artists, its album and its decade.
+// booklet leads to artists, its album and its decade, "Looking back" to artists and albums.
 //
 //   home ──album──▶ AlbumView ──artist──▶ ArtistView ──album──▶ …
 FocusScope {
@@ -31,6 +31,7 @@ FocusScope {
     function openPlaylist(id) { stack.push(playlistPage, { playlistId: id }) }
     function openBooklet(song) { stack.push(bookletPage, { song: song }) }
     function openDecade(from) { stack.push(decadePage, { from: from }) }
+    function openLookBack() { stack.push(lookBackPage) }
 
     QQC2.StackView {
         id: stack
@@ -84,6 +85,19 @@ FocusScope {
             app: pages.app
             onBack: pages.back()
             onAlbumPicked: function (id) { pages.openAlbum(id) }
+        }
+    }
+
+    Component {
+        id: lookBackPage
+        LookBack {
+            objectName: "lookBack"
+            app: pages.app
+            onTop: pages.onTop && pages.visible
+            onBack: pages.back()
+            onPlayed: pages.played()
+            onAlbumPicked: function (id) { pages.openAlbum(id) }
+            onArtistPicked: function (id) { pages.openArtist(id) }
         }
     }
 

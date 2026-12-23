@@ -565,13 +565,21 @@ fn worked_out(core: &mut Core, kind: wire::Kind, id: &str) -> i32 {
     }
 }
 
+/// What klang's listening log answers.
+fn from_log(core: &mut Core, wanted: Load) -> i32 {
+    match wanted {
+        Load::Heard { from, to, named } => core.load_heard(from, to, named),
+        _ => core.load_history(),
+    }
+}
+
 /// Starts a load or a write; the id its report carries.
 fn load(core: &mut Core, wanted: Load) -> i32 {
     let kind = wanted.kind();
     match wanted {
         Load::Catalog { count } => core.load_catalog(count),
         Load::Sounds { ids } => core.load_sounds(&ids),
-        Load::History => core.load_history(),
+        Load::History | Load::Heard { .. } => from_log(core, wanted),
         Load::Describe { text, count } => core.describe(&text, count),
         Load::Find { text, count } => core.load_found(&text, count),
         Load::Genres => core.load_genres(),

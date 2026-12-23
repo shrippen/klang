@@ -9,7 +9,7 @@ use klang_navidrome::{
 };
 
 use super::Demo;
-use crate::history::YearShare;
+use crate::history::{Listen, YearShare};
 use crate::library::Error;
 use crate::source::Source;
 
@@ -126,6 +126,12 @@ impl Source for Demo {
 
     fn history(&self, _log: &Path) -> Result<Vec<YearShare>, String> {
         Ok(Demo::history(self))
+    }
+
+    /// The made past only, as `history`. Up to the clock's day, not `DEMO_TODAY`: the window
+    /// asks for spans by the clock.
+    fn made_past(&self) -> Option<Vec<Listen>> {
+        Some(Demo::listens(self, crate::date::clock_today()))
     }
 
     /// The demo's files are local: `_delivery` is ignored.

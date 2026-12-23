@@ -2,7 +2,9 @@
 //! background. Each names all the core needs, the hearts and stars too.
 
 use klang_player::history::Heard;
-use klang_player::{Album, Genre, Hits, Lyrics, Playlist, Reason, Song, SongBeats, Sound};
+use klang_player::{
+    Album, Genre, Hits, LookBack, Lyrics, Playlist, Reason, Song, SongBeats, Sound,
+};
 use klang_wire::{Found, Page, Property};
 use serde_json::Value;
 
@@ -69,6 +71,18 @@ impl Brought {
             songs: found.flat_map(|found| found.tracks.clone()).collect(),
             // None: the history's modes show no hearts.
             said: Vec::new(),
+            then: Then::Nothing,
+        }
+    }
+
+    /// What was heard in a span; empty without an hour in it.
+    pub(super) fn heard(back: LookBack) -> Brought {
+        let named = || back.songs.iter().map(|heard| &heard.song);
+        Brought {
+            told: told(Property::Page(Page::Heard), views::look_back(&back)),
+            outcome: filled(back.hours.len()),
+            said: named().map(Said::from).collect(),
+            songs: named().cloned().collect(),
             then: Then::Nothing,
         }
     }

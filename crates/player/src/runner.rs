@@ -22,6 +22,7 @@ use klang_navidrome::Song;
 
 use crate::chooser::{Chooser, Radio, Shuffle};
 use crate::core::{Core, Effect, Input, Tuning};
+use crate::date::clock_now;
 use crate::history::{self, Listen};
 use crate::keep::Keeper;
 use crate::library::Library;
@@ -302,11 +303,7 @@ impl Runner {
             }
             Effect::Listen(song, seconds) => {
                 self.parts.library.heard_later(&song.album_id, seconds);
-                let listen = Listen {
-                    year: history::this_year(),
-                    album_id: song.album_id,
-                    seconds,
-                };
+                let listen = Listen::of(&song, seconds, history::this_year(), clock_now());
                 history::append(self.parts.library.history_file(), listen);
             }
         }
