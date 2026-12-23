@@ -185,6 +185,7 @@ mod tests {
         let mut core = crate::core::Core::new(crate::core::Tuning {
             loudness: crate::Loudness::Off,
             crossfade_s: 0.0,
+            ambience: true,
         });
         let kept = Kept {
             at: Some(0),

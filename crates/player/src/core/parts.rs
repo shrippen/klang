@@ -6,7 +6,7 @@
 use klang_engine::{Ending, Source, Track};
 use klang_navidrome::Song;
 
-use super::{Core, Pause, Want};
+use super::{Core, Pause, Want, is_ambience};
 use crate::settings::Loudness;
 use crate::{Event, Part};
 
@@ -88,6 +88,9 @@ impl Core {
         if sources.is_empty() {
             return;
         }
+        if self.ambient().is_some() {
+            self.dip();
+        }
         self.park();
         self.lead = None;
         self.parts = sources.iter().map(|source| source.id.clone()).collect();
@@ -124,6 +127,8 @@ impl Core {
 
     /// The person paused: what was asked for before that waits in the pause.
     pub(super) fn paused(&mut self) {
+        self.paused = true;
+        self.wakes = false;
         self.wake = false;
         if let Owed::Asked(_, pause) = &mut self.owed {
             *pause = Pause::Keep;
@@ -177,7 +182,8 @@ impl Core {
             .filter(|part| self.fetches.path(&part.song.id).is_some())
             .max_by(|a, b| a.gain.total_cmp(&b.gain))
             .map(|part| part.song.clone());
-        let Some(song) = loudest else {
+        // An ambience is no song.
+        let Some(song) = loudest.filter(|song| !is_ambience(&song.id)) else {
             return;
         };
         if self.loudest.as_deref() == Some(song.id.as_str()) {

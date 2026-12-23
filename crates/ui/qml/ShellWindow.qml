@@ -17,6 +17,7 @@ Kirigami.ApplicationWindow {
     property var modes: []
     /** The id of the open one. */
     property string mode: "jetzt"
+    readonly property real ambienceFadeS: 1.5
     /** Whether modes show their bar, see `ModeBar.Policy`. */
     property int bars: ModeBar.Policy.Auto
     /** A screenshot or perf run: a page that does not load ends it. */
@@ -42,7 +43,44 @@ Kirigami.ApplicationWindow {
         pageStack.columnView.columnResizeMode = Kirigami.ColumnView.SingleColumn
         pageStack.interactive = false
         klang.start()
+        beginning = true
         openMode(id)
+    }
+
+    // The ambience of the mode this window opened in is asked for once the player is there, and
+    // only into silence: a window that comes back leaves the music on.
+    //
+    //   begin ─▶ page made ─▶ player ready ─▶ nothing plays: ambience
+    property bool beginning: false
+    property string awaited: ""
+    readonly property bool told: klang.ready && Object.keys(JSON.parse(klang.status)).length > 0
+    onToldChanged: askAwaited()
+    function askAwaited() {
+        if (!awaited || !told) {
+            return
+        }
+        var id = awaited
+        var now = JSON.parse(klang.status)
+        awaited = ""
+        if (!now.song || now.paused) {
+            klang.ambience(id, ambienceFadeS)
+        }
+    }
+
+    // Asked before the page is made: what the mode itself plays on opening wins.
+    function askAmbience(id) {
+        awaited = ""
+        var first = beginning
+        beginning = false
+        if (id === "jetzt") {
+            return
+        }
+        if (!first) {
+            klang.ambience(id, ambienceFadeS)
+            return
+        }
+        awaited = id
+        askAwaited()
     }
 
     function modeOf(id) {
@@ -80,6 +118,7 @@ Kirigami.ApplicationWindow {
         if (component.status === Component.Loading) {
             return
         }
+        askAmbience(found.id)
         if (component.status === Component.Error) {
             showModeError(found, component.errorString())
             return

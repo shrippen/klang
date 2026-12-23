@@ -3,8 +3,9 @@
 use std::sync::Arc;
 use std::time::Instant;
 
+use super::ambience::BACK_S;
 use super::begun::LOOKED_INTO_S;
-use super::{Core, Edit, Effect, Input, Kept, Lead, Owed, Pause, Pick, Queue, Want};
+use super::{Before, Core, Edit, Effect, Input, Kept, Lead, Owed, Pause, Pick, Queue, Want};
 use crate::{Event, Song, Start};
 
 /// Going back later than this into a song starts it over instead.
@@ -21,8 +22,9 @@ impl Core {
                 how,
                 pause,
             } => self.play_list(songs, at, how, pause),
-            Input::Scene { parts, fade_s } => self.sing(parts, fade_s),
-            Input::ToQueue { fade_s } => self.give_way(fade_s),
+            scene @ (Input::Scene { .. } | Input::Ambience { .. } | Input::ToQueue { .. }) => {
+                self.scenes(scene)
+            }
             Input::Choose(songs) => self.choose(songs),
             Input::Edit(edit) => self.edit(edit),
             Input::Jump(key) => self.jump(key),
@@ -42,6 +44,18 @@ impl Core {
         self.failed_picks = 0;
         self.aside.trim();
         None
+    }
+
+    /// What a mode does with a scene of its own.
+    fn scenes(&mut self, input: Input) {
+        match input {
+            // An empty scene plays nothing: the mode's ambience stays.
+            Input::Scene { parts, .. } if parts.is_empty() && self.ambient().is_some() => {}
+            Input::Scene { parts, fade_s } => self.sing(parts, fade_s),
+            Input::Ambience { mode, fade_s } => self.ambience(&mode, fade_s),
+            Input::ToQueue { fade_s } => self.give_way(fade_s),
+            _ => {}
+        }
     }
 
     pub(crate) fn queue(&self) -> Arc<Queue> {
@@ -83,8 +97,14 @@ impl Core {
     }
 
     /// A silent queue goes on: where it waits, with its first song if none was played yet,
-    /// or played to its end with its last song anew. Not over a scene that has parts, nor while something is on its way.
+    /// or played to its end with its last song anew. Under an ambience the waiting song comes
+    /// back. Not over a mode's own scene, nor while something is on its way.
     fn go_on(&mut self) {
+        self.paused = false;
+        self.before = None;
+        if self.ambient().is_some() && self.queue.waits().is_some() {
+            return self.give_way(BACK_S);
+        }
         let scene = self.in_scene();
         if scene || !self.done() {
             return;
@@ -97,21 +117,30 @@ impl Core {
         }
     }
 
+    /// What the queue plays once a scene is over: what the scene kept from playing, else the
+    /// song that waits.
+    fn due(&self, owed: &Owed) -> Option<u32> {
+        match owed {
+            Owed::Asked(key, _) => Some(*key),
+            Owed::Next => self.queue.next().map(|entry| entry.key),
+            Owed::Nothing => self.queue.waits().and(self.queue.playing()),
+        }
+    }
+
     /// The mode's scene is over, what of it still loads never sounds. What it kept from
     /// playing comes now, else voices that sound give way to the queue's song where that
     /// waits. Without any of it, the song playing plays on, and silence stays. A pause
     /// stays too.
-    fn give_way(&mut self, fade_s: f32) {
+    pub(super) fn give_way(&mut self, fade_s: f32) {
         if !matches!(self.want, Want::Scene { .. }) {
             return;
         }
         let voices = self.parts_sound();
+        let before = self.before.take();
         let owed = std::mem::replace(&mut self.owed, Owed::Nothing);
         let key = match owed {
-            Owed::Asked(key, _) => Some(key),
-            Owed::Next => self.queue.next().map(|entry| entry.key),
-            Owed::Nothing if voices => self.queue.waits().and(self.queue.playing()),
-            Owed::Nothing => None,
+            Owed::Nothing if !voices || before == Some(Before::Silent) => None,
+            _ => self.due(&owed),
         };
         let song = key.and_then(|key| self.queue.song(key));
         // Into a song still to be fetched nothing blends: it may never come.
@@ -130,6 +159,7 @@ impl Core {
                 Owed::Asked(_, pause) => pause,
                 _ => Pause::Keep,
             };
+            self.repause = before == Some(Before::Paused) && pause == Pause::Keep;
             return self.call(key, how, pause);
         }
 

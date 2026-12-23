@@ -8,6 +8,7 @@
 //!     └──events, status, levels──────┘  └─ Haptik (buttplug.io)
 //! ```
 
+mod ambience;
 mod cache;
 pub mod catalog;
 mod chooser;
@@ -97,6 +98,8 @@ pub struct Status {
     pub next: Option<(Song, Made)>,
     /// A mode's own scene is on: what is heard is its voices, or soon will be.
     pub scene: bool,
+    /// The mode whose ambience is the scene.
+    pub ambience: Option<String>,
     /// The songs played and to come. A change makes a new one (`Arc::ptr_eq`).
     pub queue: Arc<Queue>,
     /// The queues laid aside, newest first; a change makes a new list too.
@@ -156,6 +159,7 @@ pub(crate) enum Command {
     /// A queue comes back (`TakeUp`, `Undo`), `then` after it.
     Again(Input, Box<dyn Chooser>),
     Scene(Vec<Part>, f32),
+    Ambience(String, f32),
     Choose(Vec<Song>, Box<dyn Chooser>),
     /// What only the core has to know.
     Step(Input),
@@ -397,6 +401,15 @@ impl Player {
         self.send(Command::Scene(parts, fade_s));
     }
 
+    /// A mode's own sound, until something else is asked for: a scene of one looping part,
+    /// the generated loop of `mode`, faded in over `fade_s` once it is rendered. It is no
+    /// song: `Status::ambience` names it instead. The queue waits under it, `to_queue` brings
+    /// it back as it was (a pause or silence stays). Nothing with the setting `ambience` off;
+    /// a mode without a sound ends the scene before.
+    pub fn ambience(&self, mode: &str, fade_s: f32) {
+        self.send(Command::Ambience(mode.to_string(), fade_s));
+    }
+
     /// Ends a mode's scene: over `fade_s` its voices give way to the queue's song, where that
     /// waits. Nothing without a scene.
     pub fn to_queue(&self, fade_s: f32) {
@@ -579,6 +592,9 @@ mod demo_device_tests {
         let named = Some("alsa:null".to_string());
         let chosen = super::demo_device(named, Some("alsa:hw:0".to_string()));
         assert_eq!(chosen.as_deref(), Some("alsa:null"));
-        assert_eq!(super::demo_device(None, Some("x".into())).as_deref(), Some("x"));
+        assert_eq!(
+            super::demo_device(None, Some("x".into())).as_deref(),
+            Some("x")
+        );
     }
 }

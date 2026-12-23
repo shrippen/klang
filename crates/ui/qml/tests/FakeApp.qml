@@ -164,6 +164,7 @@ QtObject {
     function play(id) { record("play", [id]) }
     function scene(parts, fade) { record("scene", [parts, fade]) }
     function toQueue(fade) { record("toQueue", [fade]) }
+    function ambience(mode, fade) { record("ambience", [mode, fade]) }
     function fadeTo(id, fade) { record("fadeTo", [id, fade]) }
     function seek(seconds) { record("seek", [seconds]) }
     function sleep(kind, minutes) { record("sleep", [kind, minutes]) }

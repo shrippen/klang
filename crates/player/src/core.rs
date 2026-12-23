@@ -26,6 +26,7 @@ use crate::mixer::{Made, Transition};
 use crate::settings::Loudness;
 use crate::{Event, Part, Start};
 
+mod ambience;
 mod begun;
 mod engine;
 mod next;
@@ -35,6 +36,8 @@ mod queue;
 mod sleep;
 mod undo;
 
+pub(crate) use ambience::mode_of;
+use ambience::{Before, is_ambience};
 use begun::Aside;
 pub use begun::{Begun, What};
 use next::waiting;
@@ -72,6 +75,11 @@ pub(crate) enum Input {
     },
     Scene {
         parts: Vec<Part>,
+        fade_s: f32,
+    },
+    /// A mode's own sound comes on, as a scene of one looping part.
+    Ambience {
+        mode: String,
         fade_s: f32,
     },
     /// The mode's scene is over: back to the queue, over `fade_s`.
@@ -239,6 +247,8 @@ struct Next {
 pub(crate) struct Tuning {
     pub(crate) loudness: Loudness,
     pub(crate) crossfade_s: f64,
+    /// Modes bring an ambience of their own.
+    pub(crate) ambience: bool,
 }
 
 pub(crate) struct Core {
@@ -256,6 +266,14 @@ pub(crate) struct Core {
     wake: bool,
     /// It was placed: the pause ends once the scene is sent.
     resume: bool,
+    /// The person or the timer paused the music.
+    paused: bool,
+    /// How the queue was before the ambience that is on, or that a mode's scene followed.
+    before: Option<Before>,
+    /// An ambience was asked for and has not sounded yet: it ends a pause made before.
+    wakes: bool,
+    /// A pause the ambience ended comes back once the scene is sent.
+    repause: bool,
     /// Go to what follows as soon as it is there.
     skip: bool,
     owed: Owed,
@@ -302,6 +320,10 @@ impl Core {
             follows: None,
             wake: false,
             resume: false,
+            paused: false,
+            before: None,
+            wakes: false,
+            repause: false,
             skip: false,
             owed: Owed::Nothing,
             sleep: Timer::Off,
@@ -339,7 +361,15 @@ impl Core {
         }
         // After the scene: before it, the old song would sound for a moment.
         if std::mem::take(&mut self.resume) {
+            self.paused = false;
             self.effects.push(Effect::Resume);
+        }
+        if std::mem::take(&mut self.repause) {
+            self.effects.push(Effect::Pause);
+        }
+        // A song took over: how the queue was is no matter any more.
+        if !matches!(self.want, Want::Scene { .. }) {
+            self.before = None;
         }
         std::mem::take(&mut self.effects)
     }
@@ -461,6 +491,9 @@ impl Core {
     }
 
     fn fetch_failed(&mut self, song: Song, why: String) {
+        if mode_of(&song).is_some() {
+            return self.no_ambience(&song, &why);
+        }
         self.fetches.failed(&song.id);
         let waited = matches!(&self.want, Want::Single(wanted) if wanted.id == song.id)
             && !self.leads(&song.id);
@@ -567,6 +600,12 @@ impl Core {
     fn tune(&mut self, tuning: Tuning) {
         let leveled = tuning.loudness != self.tuning.loudness;
         self.tuning = tuning;
+        if !tuning.ambience
+            && self.ambient().is_some()
+            && let Want::Scene { fade_s, .. } = self.want
+        {
+            self.give_way(fade_s);
+        }
         if !leveled {
             return;
         }
@@ -624,7 +663,8 @@ impl Core {
         if let Some(lead) = self.lead.as_ref().filter(|lead| lead.sounding) {
             return Some(lead.song.clone());
         }
-        if let Some(id) = followed.filter(|id| self.parts.iter().any(|part| part == id)) {
+        let song_part = |id: &&str| !is_ambience(id) && self.parts.iter().any(|part| part == id);
+        if let Some(id) = followed.filter(song_part) {
             return self.song(id);
         }
         self.loudest.as_ref().and_then(|id| match &self.want {
@@ -644,6 +684,7 @@ impl Core {
     pub(crate) fn voices(&self, engine: Vec<(String, f32, f32)>) -> Vec<(String, f32, f32)> {
         engine
             .into_iter()
+            .filter(|(id, _, _)| !is_ambience(id))
             .map(|(id, level, heard)| match self.names.get(&id) {
                 Some(song) => (song.id.clone(), level, heard),
                 None => (id, level, heard),

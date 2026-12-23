@@ -125,6 +125,11 @@ pub enum Play {
         #[serde(deserialize_with = "number")]
         fade: f64,
     },
+    Ambience {
+        mode: String,
+        #[serde(deserialize_with = "number")]
+        fade: f64,
+    },
     Sleep {
         kind: SleepKind,
         #[serde(deserialize_with = "number")]

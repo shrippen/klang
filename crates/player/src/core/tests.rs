@@ -41,6 +41,7 @@ impl Run {
         let tuning = Tuning {
             loudness: Loudness::Off,
             crossfade_s: CROSSFADE_S,
+            ambience: true,
         };
         Run {
             core: Core::new(tuning),
@@ -724,6 +725,7 @@ fn the_outgoing_song_failing_mid_mix_keeps_the_incoming_one() {
     );
 }
 
+mod ambience;
 mod begun;
 mod failures;
 mod keep;
@@ -764,6 +766,7 @@ fn a_loudness_change_levels_what_plays_at_once() {
     let effects = run.step(Input::Settings(Tuning {
         loudness: Loudness::Album,
         crossfade_s: CROSSFADE_S,
+        ambience: true,
     }));
 
     assert!(
@@ -781,6 +784,7 @@ fn a_change_that_levels_nothing_sends_no_scene() {
     let effects = run.step(Input::Settings(Tuning {
         loudness: Loudness::Track,
         crossfade_s: CROSSFADE_S + 1.0,
+        ambience: true,
     }));
 
     assert!(effects.is_empty(), "{effects:?}");

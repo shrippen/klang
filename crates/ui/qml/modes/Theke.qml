@@ -554,7 +554,10 @@ ModePage {
     }
 
     Component.onCompleted: {
-        app.toQueue(fadeBackS)
+        // With ambience on, the mode's own sound has taken the last scene's place.
+        if (!settings.ambience) {
+            app.toQueue(fadeBackS)
+        }
         greet()
         if (song && song.albumId) {
             sleeve.request = app.loadAlbum(song.albumId)

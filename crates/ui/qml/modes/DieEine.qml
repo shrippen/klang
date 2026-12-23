@@ -141,7 +141,7 @@ ModePage {
     onPlayingIndexChanged: {
         if (playingIndex >= 0) {
             progress = playingIndex
-        } else if (lastIndex === songs.length - 1 && songs.length > 0 && !status.paused) {
+        } else if (lastIndex === songs.length - 1 && songs.length > 0 && !status.paused && !status.ambience) {
             progress = songs.length
         }
         lastIndex = playingIndex

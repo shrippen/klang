@@ -289,7 +289,10 @@ ModePage {
     }
     onDragTChanged: note = ""
     Component.onCompleted: {
-        app.toQueue(fadeBackS)
+        // With ambience on, the mode's own sound has taken the last scene's place.
+        if (!settings.ambience) {
+            app.toQueue(fadeBackS)
+        }
         load.request = app.loadCatalog(catalogCount)
         stage.forceActiveFocus()
     }

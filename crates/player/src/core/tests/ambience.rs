@@ -1,0 +1,315 @@
+//! A mode's ambience: a scene of one looping generated sound over the waiting queue.
+
+use super::*;
+
+const FADE_S: f32 = 1.5;
+/// Where the queue's song is when the mode opens.
+const AT_S: f64 = 40.0;
+/// What the ambience of the mode "feuer" is called as a part.
+const FIRE: &str = "ambience:feuer";
+
+impl Run {
+    fn ambience(&mut self) -> Vec<Effect> {
+        self.step(Input::Ambience {
+            mode: "feuer".into(),
+            fade_s: FADE_S,
+        })
+    }
+
+    /// The ambience's file is rendered.
+    fn rendered(&mut self) -> Vec<Effect> {
+        self.local(FIRE)
+    }
+
+    fn leave(&mut self) -> Vec<Effect> {
+        self.step(Input::ToQueue { fade_s: FADE_S })
+    }
+
+    fn at(&mut self, track: &str, seconds: f64) {
+        let id = self.id_of(track);
+        self.step(Input::Position { id, seconds });
+    }
+}
+
+/// "a" plays at `AT_S`, the ambience has taken over.
+fn over_a() -> Run {
+    let mut run = Run::new();
+    run.playing("a");
+    run.at("a", AT_S);
+    run.ambience();
+    run.rendered();
+    run
+}
+
+#[test]
+fn the_ambience_takes_the_place_of_the_queues_song() {
+    let mut run = Run::new();
+    run.playing("a");
+    run.at("a", AT_S);
+    let effects = run.ambience();
+    assert_eq!(fetched(&effects), [FIRE]);
+    run.rendered();
+
+    let scene = run.scene.as_ref().expect("a scene was set");
+    assert_eq!(run.ids(), [FIRE]);
+    assert_eq!(scene.sources[0].ending, Ending::Loop);
+    assert_eq!(scene.glide_s, FADE_S);
+    assert_eq!(run.core.queue().waits(), Some(AT_S));
+    assert_eq!(run.core.ambient(), Some("feuer"));
+    assert!(run.core.playing(Some(FIRE)).is_none(), "shown as a song");
+    assert!(run.core.voices(vec![(FIRE.into(), 1.0, 0.1)]).is_empty());
+}
+
+#[test]
+fn leaving_brings_the_song_back_at_its_second() {
+    let mut run = over_a();
+    let effects = run.leave();
+
+    let scene = run.scene.as_ref().expect("a scene was set");
+    let song = scene.sources.iter().find(|source| source.track.id == "a");
+    assert_eq!(song.expect("a is back").start_s, AT_S);
+    assert_eq!(run.core.ambient(), None);
+    assert!(!effects.iter().any(|e| matches!(e, Effect::Pause)));
+}
+
+#[test]
+fn a_scene_before_the_sound_is_rendered_wins() {
+    let mut run = Run::new();
+    run.ambience();
+    run.step(Input::Scene {
+        parts: vec![voice("b", 1.0)],
+        fade_s: FADE_S,
+    });
+    run.local("b");
+    run.rendered();
+
+    assert_eq!(run.ids(), ["b"]);
+    assert_eq!(run.core.ambient(), None);
+}
+
+#[test]
+fn a_mode_left_before_the_sound_is_rendered_stays_without_it() {
+    let mut run = Run::new();
+    run.playing("a");
+    run.ambience();
+    run.leave();
+    run.rendered();
+
+    assert_eq!(run.id_of("a"), run.ids()[0]);
+    assert_eq!(run.ids().len(), 1);
+}
+
+#[test]
+fn an_empty_scene_does_not_end_the_ambience() {
+    let mut run = Run::new();
+    run.ambience();
+    run.step(Input::Scene {
+        parts: Vec::new(),
+        fade_s: FADE_S,
+    });
+    run.rendered();
+
+    assert_eq!(run.ids(), [FIRE]);
+}
+
+#[test]
+fn switched_off_nothing_happens() {
+    let mut run = Run::new();
+    run.step(Input::Settings(Tuning {
+        loudness: Loudness::Off,
+        crossfade_s: CROSSFADE_S,
+        ambience: false,
+    }));
+    run.playing("a");
+    let effects = run.ambience();
+
+    assert!(fetched(&effects).is_empty());
+    assert!(!effects.iter().any(|e| matches!(e, Effect::Scene(_))));
+    assert_eq!(run.core.ambient(), None);
+}
+
+#[test]
+fn the_ambience_is_no_song_heard() {
+    let mut run = Run::new();
+    let mut effects = run.ambience();
+    effects.extend(run.rendered());
+    effects.extend(run.engine(EngineEvent::Started { id: FIRE.into() }));
+    run.at(FIRE, AT_S);
+    effects.extend(run.ambience_over());
+
+    assert!(emitted(&effects).is_empty(), "{:?}", emitted(&effects));
+    let told = |e: &Effect| {
+        matches!(
+            e,
+            Effect::Listen(..) | Effect::Scrobble(..) | Effect::Ask { .. }
+        )
+    };
+    assert!(!effects.iter().any(told));
+}
+
+impl Run {
+    /// Left, and the ambience has faded out of the engine.
+    fn ambience_over(&mut self) -> Vec<Effect> {
+        let mut effects = self.leave();
+        effects.extend(self.engine(EngineEvent::Ended { id: FIRE.into() }));
+        effects
+    }
+}
+
+#[test]
+fn from_mode_to_mode_the_queue_keeps_its_place() {
+    let mut run = over_a();
+    run.step(Input::Ambience {
+        mode: "garten".into(),
+        fade_s: FADE_S,
+    });
+    run.local("ambience:garten");
+
+    assert_eq!(run.ids(), ["ambience:garten"]);
+    assert_eq!(run.core.queue().waits(), Some(AT_S));
+}
+
+#[test]
+fn a_paused_queue_is_paused_again_once_the_mode_is_left() {
+    let mut run = Run::new();
+    run.playing("a");
+    run.at("a", AT_S);
+    run.step(Input::Paused);
+    run.ambience();
+    let effects = run.rendered();
+    assert!(
+        effects.iter().any(|e| matches!(e, Effect::Resume)),
+        "silent"
+    );
+
+    let effects = run.leave();
+    assert!(matches!(effects.last(), Some(Effect::Pause)));
+    assert_eq!(run.id_of("a"), run.ids()[0]);
+}
+
+#[test]
+fn a_silent_queue_does_not_start_as_the_mode_is_left() {
+    let mut run = over_a();
+    // Stopped: the queue waits, nothing plays.
+    run.step(Input::Stop);
+    run.ambience();
+    run.rendered();
+    run.leave();
+
+    assert!(run.ids().is_empty(), "{:?}", run.ids());
+    assert!(run.core.queue().waits().is_some());
+
+    run.step(Input::Resumed);
+    assert_eq!(run.ids().len(), 1, "play does not go on");
+}
+
+#[test]
+fn a_mode_without_a_sound_ends_the_scene_before() {
+    let mut run = over_a();
+    run.step(Input::Ambience {
+        mode: "garten".into(),
+        fade_s: FADE_S,
+    });
+    run.step(Input::FetchFailed {
+        song: song("ambience:garten"),
+        why: "no sound".into(),
+    });
+
+    assert_eq!(run.core.ambient(), None);
+    assert!(
+        run.scene
+            .as_ref()
+            .unwrap()
+            .sources
+            .iter()
+            .any(|s| s.track.id == "a")
+    );
+}
+
+#[test]
+fn leaving_with_nothing_queued_fades_the_sound_out() {
+    let mut run = Run::new();
+    run.ambience();
+    run.rendered();
+    run.leave();
+
+    assert!(run.ids().is_empty(), "{:?}", run.ids());
+    assert_eq!(run.core.ambient(), None);
+}
+
+/// "Play" under an ambience means the waiting music, from a media key too.
+#[test]
+fn play_brings_the_waiting_music_back() {
+    let mut run = over_a();
+    let effects = run.step(Input::Resumed);
+
+    let scene = run.scene.as_ref().expect("a scene was set");
+    let song = scene.sources.iter().find(|source| source.track.id == "a");
+    assert_eq!(song.expect("a is back").start_s, AT_S);
+    assert_eq!(run.core.ambient(), None);
+    assert!(!effects.iter().any(|e| matches!(e, Effect::Pause)));
+}
+
+#[test]
+fn a_pause_while_the_sound_is_rendered_stays() {
+    let mut run = Run::new();
+    run.playing("a");
+    run.ambience();
+    run.step(Input::Paused);
+    let effects = run.rendered();
+
+    assert!(!effects.iter().any(|e| matches!(e, Effect::Resume)));
+}
+
+/// Two modes opened in a row: the first one's file comes after the pause.
+#[test]
+fn a_late_file_of_another_mode_does_not_end_a_pause() {
+    let mut run = Run::new();
+    run.ambience();
+    run.step(Input::Ambience {
+        mode: "garten".into(),
+        fade_s: FADE_S,
+    });
+    run.local("ambience:garten");
+    run.step(Input::Paused);
+    let effects = run.rendered();
+
+    assert!(!effects.iter().any(|e| matches!(e, Effect::Resume)));
+}
+
+#[test]
+fn a_paused_queue_stays_so_over_the_modes_own_scene() {
+    let mut run = Run::new();
+    run.playing("a");
+    run.step(Input::Paused);
+    run.ambience();
+    run.rendered();
+    run.step(Input::Scene {
+        parts: vec![voice("b", 1.0)],
+        fade_s: FADE_S,
+    });
+    run.local("b");
+    let effects = run.leave();
+
+    assert!(matches!(effects.last(), Some(Effect::Pause)));
+}
+
+/// Put on while paused, the mode opened before it was loaded: it still comes and plays.
+#[test]
+fn a_song_asked_for_before_the_mode_ends_the_pause() {
+    let mut run = Run::new();
+    run.playing("a");
+    run.step(Input::Paused);
+    run.step(Input::List {
+        songs: vec![song("b")],
+        at: 0,
+        how: Start::Cut,
+        pause: super::super::Pause::End,
+    });
+    run.ambience();
+    run.rendered();
+    let mut effects = run.leave();
+    effects.extend(run.local("b"));
+
+    assert!(!effects.iter().any(|e| matches!(e, Effect::Pause)));
+}

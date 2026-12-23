@@ -80,6 +80,13 @@ impl qobject::KlangApp {
         self.tell(Command::Play(Play::ToQueue { fade }));
     }
 
+    pub(super) fn ambience(self: Pin<&mut Self>, mode: &QString, fade: f64) {
+        self.tell(Command::Play(Play::Ambience {
+            mode: s(mode),
+            fade,
+        }));
+    }
+
     pub(super) fn sleep(self: Pin<&mut Self>, kind: &QString, minutes: f64) {
         let kind = SleepKind::parse(&s(kind));
         self.tell(Command::Play(Play::Sleep { kind, minutes }));
