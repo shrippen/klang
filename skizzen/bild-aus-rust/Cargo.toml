@@ -6,7 +6,7 @@ publish = false
 license = "EUPL-1.2"
 description = "Trial for #166: a picture drawn by Rust (wgpu) inside a Qt Quick window, measured."
 
-# Not one of klang's crates: thrown away once the way is chosen.
+# Not one of klang's crates: thrown away once the engine shows its picture in klang.
 [workspace]
 
 [dependencies]

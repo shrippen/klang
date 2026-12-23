@@ -1,7 +1,7 @@
 # A picture from Rust in a Qt Quick window
 
 Trial for #166, question 1: how does the ride's picture get into klang's window? Thrown
-away once the way is chosen. Not one of klang's crates, not part of its build.
+away once the engine shows its picture in klang. Not one of klang's crates, not part of its build.
 
 ```
  shared   wgpu draws on Qt's own Vulkan device ──► texture ──► Qt samples it in place
@@ -77,8 +77,8 @@ fro on the card (`src/link.rs`, `Bridge` in `src/pane.cpp`). NVIDIA 620.85.02, W
 
 Not tried: Vulkan's validation layer with frames drawn (not installed there), AMD, Intel, two
 cards in one machine (OpenGL and Vulkan must mean the same one: compare their UUIDs).
-Known gap: the image's queue family is not handed to `VK_QUEUE_FAMILY_EXTERNAL`, as the
-spec asks.
+Known gaps: the image's queue family is not handed to `VK_QUEUE_FAMILY_EXTERNAL`, as the
+spec asks; semaphores are destroyed without asking whether the card is done with them.
 
 ## Decision (owner, 23.12.2026)
 
