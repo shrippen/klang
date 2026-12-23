@@ -4,10 +4,12 @@
 use serde::Deserialize;
 use serde_json::Value;
 
+mod classic;
 mod release;
 
+use classic::{RawMovement, movements};
 pub(crate) use release::RawAlbumInfo;
-use release::RawRelease;
+use release::{RawName, RawRelease, each, names};
 
 use crate::error::Error;
 use crate::html;
@@ -135,6 +137,10 @@ pub(crate) struct RawSong {
     artists: Vec<Person>,
     album_artists: Vec<Person>,
     contributors: Vec<RawContributor>,
+    #[serde(deserialize_with = "each")]
+    works: Vec<RawName>,
+    #[serde(deserialize_with = "each")]
+    movements: Vec<RawMovement>,
     bpm: Option<u32>,
     play_count: u32,
     played: Option<String>,
@@ -265,6 +271,8 @@ impl From<RawSong> for Song {
                     person: c.artist,
                 })
                 .collect(),
+            works: names(raw.works),
+            movements: movements(raw.movements),
             // Servers write 0 for an unknown tempo.
             bpm: raw.bpm.filter(|bpm| *bpm > 0),
             play_count: raw.play_count,

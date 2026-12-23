@@ -144,5 +144,152 @@ Item {
             noted(app, view, "Not ours", "other")
             verify(!findChild(view, "notes").visible)
         }
+
+        function who(id, name, role, sub) { return { role: role, subRole: sub || null, id: id, name: name } }
+        // Songs as `list` says: [disc, track, contributors], each with `extra` over it.
+        function tracks(list, extra) {
+            return list.map(function (one, i) {
+                return Object.assign(song("s" + i, one[0]), { track: one[1], contributors: one[2] }, extra ? extra[i] || {} : {})
+            })
+        }
+        function footer(view) {
+            list(view).positionViewAtEnd()
+            wait(50)
+            return list(view).footerItem
+        }
+        function names(row) {
+            var out = []
+            var walk = function (item) {
+                if (item.objectName.indexOf("link ") === 0) {
+                    out.push(item.text)
+                }
+                for (var i = 0; i < item.children.length; i++) {
+                    walk(item.children[i])
+                }
+            }
+            walk(row)
+            return out
+        }
+
+        function test_the_credits_sum_up_the_songs() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var ada = who("ar-1", "Ada", "producer")
+            var view = opened(app, { songs: tracks([
+                [1, 1, [ada, who("ar-2", "Bo", "performer", "synth"), who("ar-2", "Bo", "performer", "bass")]],
+                [1, 2, [who("ar-2", "Bo", "performer", "synth")]],
+                [1, 5, [ada, who("", "<b>Cy</b>", "performer")]]
+            ]) })
+            var end = footer(view)
+            compare(findChild(end, "credits").text, Lang.t("Mitwirkende", "Credits"))
+            compare(names(findChild(end, "row role producer")), ["Ada (1, 5)"])
+            compare(names(findChild(end, "row role performer")), ["Bo (synth 1, 2; bass 1)", "<b>Cy</b> (5)"])
+            var link = findChild(end, "link artist ar-1")
+            compare(link.textFormat, Text.PlainText)
+            var got = []
+            view.artistPicked.connect(function (id) { got.push(id) })
+            mouseClick(link)
+            compare(got, ["ar-1"])
+            verify(!findChild(end, "link  ").enabled)
+            verify(!findChild(end, "creditsMore").visible)
+        }
+
+        function test_instruments_on_the_same_songs_share_the_numbers() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var both = [who("ar-2", "Bo", "performer", "synth"), who("ar-2", "Bo", "performer", "bass")]
+            var view = opened(app, { songs: tracks([[1, 1, both], [1, 2, both], [1, 3, []]]) })
+            compare(names(findChild(footer(view), "row role performer")), ["Bo (synth, bass) (1, 2)"])
+        }
+
+        // Without its number a song is still not all songs.
+        function test_a_song_without_a_number_is_counted() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var view = opened(app, { songs: tracks([[1, 1, []], [1, 2, []], [1, null, [who("ar-4", "Di", "mixer")]]]) })
+            compare(names(findChild(footer(view), "row role mixer")), [Lang.t("Di (1 von 3 Songs)", "Di (1 of 3 songs)")])
+        }
+
+        function test_an_instrument_on_one_song_hides_no_other_part() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var bo = who("ar-2", "Bo", "performer")
+            var view = opened(app, { songs: tracks([[1, 1, [bo, who("ar-2", "Bo", "performer", "synth")]], [1, 2, [bo]]]) })
+            compare(names(findChild(footer(view), "row role performer")), [Lang.t("Bo (alle Songs; synth 1)", "Bo (all songs; synth 1)")])
+        }
+
+        // The same count is not the same song.
+        function test_without_numbers_instruments_stay_apart() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var view = opened(app, { songs: tracks([[1, null, [who("ar-2", "Bo", "performer", "synth")]],
+                [1, null, [who("ar-2", "Bo", "performer", "bass")]], [1, null, []]]) })
+            compare(names(findChild(footer(view), "row role performer")),
+                    [Lang.t("Bo (synth 1 von 3 Songs; bass 1 von 3 Songs)", "Bo (synth 1 of 3 songs; bass 1 of 3 songs)")])
+        }
+
+        function test_on_all_songs_there_are_no_numbers_and_discs_are_told() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var ada = who("ar-1", "Ada", "producer")
+            var bo = who("ar-2", "Bo", "mixer")
+            var view = opened(app, { songs: tracks([[1, 1, [ada]], [2, 5, [ada, bo]]]) })
+            var end = footer(view)
+            compare(names(findChild(end, "row role producer")), ["Ada"])
+            compare(names(findChild(end, "row role mixer")), ["Bo (2-5)"])
+        }
+
+        function test_long_credits_open_with_more() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var all = ["composer", "lyricist", "producer", "arranger", "conductor", "mixer"].map(function (role) { return who("ar-1", "Ada", role) })
+            var view = opened(app, { songs: tracks([[1, 1, all]]) })
+            var end = footer(view)
+            verify(findChild(end, "row role arranger"))
+            compare(findChild(end, "row role mixer"), null)
+            var more = findChild(end, "creditsMore")
+            verify(more.visible)
+            mouseClick(more)
+            wait(50)
+            verify(findChild(footer(view), "row role mixer"))
+        }
+
+        function test_nobody_named_no_credits() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var view = opened(app)
+            verify(!footer(view).visible)
+            // Nor an empty strip below the last song.
+            compare(footer(view).height, 0)
+        }
+
+        function test_several_album_artists_are_a_link_each() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var two = [{ id: "ar-1", name: "Ada" }, { id: "ar-2", name: "<b>Bo</b>" }]
+            var view = opened(app, { artist: "Ada • Bo", artistId: "ar-1",
+                songs: tracks([[1, 1, []], [1, 2, []]], [{ albumArtists: two }, { albumArtists: two }]) })
+            var got = []
+            view.artistPicked.connect(function (id) { got.push(id) })
+            var head = list(view).headerItem
+            var second = findChild(head, "artist ar-2")
+            verify(second)
+            compare(second.text, "<b>Bo</b>")
+            compare(second.textFormat, Text.PlainText)
+            mouseClick(second)
+            mouseClick(findChild(head, "artist"))
+            compare(got, ["ar-2", "ar-1"])
+        }
+
+        function test_one_album_artist_is_the_albums() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var view = opened(app, { artistId: "ar-1" })
+            compare(findChild(view, "artist").text, "Ada")
+        }
+
+        function test_a_work_heads_its_first_song() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var view = opened(app, { songs: tracks([[1, 1], [1, 2], [1, 3], [1, 4]],
+                [{ works: ["Fifth <b>x</b>"] }, { works: ["Fifth <b>x</b>"] }, {}, { works: ["Sixth"] }]) })
+            function work(index) { return findChild(list(view).itemAtIndex(index), "work") }
+            verify(work(0).visible)
+            compare(work(0).text, "Fifth <b>x</b>")
+            compare(work(0).textFormat, Text.PlainText)
+            verify(!work(1).visible)
+            verify(!work(2).visible)
+            compare(work(3).text, "Sixth")
+        }
+
     }
 }

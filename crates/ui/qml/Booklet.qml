@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
-import org.kde.kirigami as Kirigami
 import Kante
 import "booklet.js" as Rows
 import "soundpath.js" as Sound
@@ -86,33 +85,11 @@ Item {
             }
             Repeater {
                 model: view.rows
-                delegate: ColumnLayout {
-                    id: row
+                delegate: CreditRow {
                     required property var modelData
-                    objectName: "row " + modelData.key
+                    entry: modelData
                     Layout.fillWidth: true
-                    spacing: KanteStyle.unit(2)
-
-                    KanteSectionLabel {
-                        Layout.fillWidth: true
-                        text: row.modelData.label
-                    }
-                    Flow {
-                        Layout.fillWidth: true
-                        spacing: KanteStyle.unit(12)
-                        Repeater {
-                            model: row.modelData.items
-                            delegate: Kirigami.LinkButton {
-                                id: entry
-                                required property var modelData
-                                objectName: "link " + modelData.kind + " " + modelData.id
-                                text: modelData.text
-                                // Plain text where there is no page to lead to.
-                                enabled: modelData.kind !== ""
-                                onClicked: view.open(modelData)
-                            }
-                        }
-                    }
+                    onPicked: function (item) { view.open(item) }
                 }
             }
             KanteSectionLabel {

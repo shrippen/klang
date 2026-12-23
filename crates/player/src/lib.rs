@@ -50,7 +50,7 @@ pub use klang_engine::{Ending, OutputDevice, devices};
 pub use klang_haptik::{Device, Status as HaptikStatus};
 pub use klang_navidrome::{
     Album, AlbumOrder, Artist, ArtistInfo, Contributor, DiscTitle, Genre, Hits, Line, Lyrics, Mark,
-    Markable, Person, Playlist, Release, ReplayGain, Song,
+    Markable, Movement, Person, Playlist, Release, ReplayGain, Song,
 };
 pub use later::Noted;
 pub use library::{Error as LibraryError, Library};

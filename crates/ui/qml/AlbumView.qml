@@ -6,6 +6,7 @@ import Kante
 import "lang.js" as Lang
 import "albums.js" as Albums
 import "comingqueue.js" as Coming
+import "booklet.js" as Credits
 
 // An album: cover, names, and its songs by disc. A tap on a song plays the album from there.
 Item {
@@ -26,6 +27,9 @@ Item {
     property bool notesDue: false
     /** The notes show in full. */
     property bool notesOpen: false
+    /** The credits of all songs show in full. */
+    property bool creditsOpen: false
+    readonly property var credits: Credits.albumCredits(album.songs)
     readonly property bool manyDiscs: Albums.discs(album.songs)
     /** Room for the stars of each song beside its name. */
     readonly property bool roomy: width >= sizes.roomyFrom
@@ -43,6 +47,8 @@ Item {
         readonly property real cover: KanteStyle.unit(130)
         readonly property int coverPixels: 300
         readonly property int notesLines: 4
+        // Rows of credits before "more".
+        readonly property int creditRows: 4
         // As wide as a track number of two digits.
         readonly property real number: KanteStyle.unit(22)
     }
@@ -59,6 +65,7 @@ Item {
 
         model: view.album.songs
         header: Head { width: list.inner }
+        footer: Foot { width: list.inner }
         delegate: ColumnLayout {
             id: row
             required property int index
@@ -74,6 +81,18 @@ Item {
                 Layout.topMargin: KanteStyle.unit(12)
                 textFormat: Text.PlainText
                 text: Albums.discName(view.album, Albums.disc(row.modelData))
+            }
+            QQC2.Label {
+                objectName: "work"
+                // Above the first song of a work.
+                visible: text !== "" && (row.index === 0
+                    || Albums.work(view.album.songs[row.index - 1]) !== text)
+                Layout.fillWidth: true
+                Layout.topMargin: KanteStyle.unit(8)
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                font.bold: true
+                text: Albums.work(row.modelData)
             }
             KanteListRow {
                 objectName: "song"
@@ -174,15 +193,26 @@ Item {
                     elide: Text.ElideRight
                     text: view.album.name || ""
                 }
-                Kirigami.LinkButton {
-                    objectName: "artist"
+                Flow {
+                    id: names
                     Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignLeft
-                    elide: Text.ElideRight
-                    text: view.album.artist || ""
-                    // Without an id there is no page to lead to.
-                    enabled: !!view.album.artistId
-                    onClicked: view.artistPicked(view.album.artistId)
+                    spacing: KanteStyle.unit(12)
+                    Repeater {
+                        model: Albums.artists(view.album)
+                        Kirigami.LinkButton {
+                            required property int index
+                            required property var modelData
+                            objectName: index === 0 ? "artist" : "artist " + modelData.id
+                            width: Math.min(implicitWidth, names.width)
+                            horizontalAlignment: Text.AlignLeft
+                            elide: Text.ElideRight
+                            textFormat: Text.PlainText
+                            text: modelData.name
+                            // Without an id there is no page to lead to.
+                            enabled: !!modelData.id
+                            onClicked: view.artistPicked(modelData.id)
+                        }
+                    }
                 }
                 QQC2.Label {
                     objectName: "facts"
@@ -259,5 +289,35 @@ Item {
             open: view.notesOpen
             onToggled: view.notesOpen = !view.notesOpen
         }
+    }
+    // Below the songs; nothing if the server names nobody.
+    component Foot: ColumnLayout {
+        visible: view.credits.length > 0
+        height: view.credits.length > 0 ? implicitHeight : 0
+        spacing: KanteStyle.unit(12)
+
+        KanteSectionLabel {
+            objectName: "credits"
+            Layout.fillWidth: true
+            Layout.topMargin: KanteStyle.unit(16)
+            text: Lang.t("Mitwirkende", "Credits")
+            rule: true
+        }
+        Repeater {
+            model: view.creditsOpen ? view.credits : view.credits.slice(0, sizes.creditRows)
+            CreditRow {
+                required property var modelData
+                entry: modelData
+                Layout.fillWidth: true
+                onPicked: function (item) { view.artistPicked(item.id) }
+            }
+        }
+        Kirigami.LinkButton {
+            objectName: "creditsMore"
+            visible: view.credits.length > sizes.creditRows
+            text: view.creditsOpen ? Lang.t("weniger", "less") : Lang.t("mehr", "more")
+            onClicked: view.creditsOpen = !view.creditsOpen
+        }
+        Item { Layout.preferredHeight: sizes.margin }
     }
 }
