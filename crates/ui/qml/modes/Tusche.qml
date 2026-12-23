@@ -22,6 +22,7 @@ import ".."
 // Screenshot hook (demo build only): --act line draws a stroke; --act play also plays it.
 ModePage {
     id: page
+    byPointer: true
 
     title: t("Tusche", "Ink")
     thought: t(

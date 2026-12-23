@@ -19,6 +19,7 @@ var KEYS = {
     back: { de: "Strg+Links", en: "Ctrl+Left" },
     louder: { de: "Strg+Hoch", en: "Ctrl+Up" },
     quieter: { de: "Strg+Runter", en: "Ctrl+Down" },
+    settings: { de: "Strg+,", en: "Ctrl+," },
     quit: { de: "Strg+Q", en: "Ctrl+Q" }
 }
 TABS.forEach(function (tab) {

@@ -4,8 +4,9 @@ import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
 
-// What every mode is: a page that fills the window, its own world drawn inside, and the
-// thought behind it one tap away. A mode sets `thought` and `needs` and draws into the page.
+// What every mode is: a page that fills the window, its own world drawn inside, a bar over it
+// when asked for (`ModeBar`) and the thought behind it one tap away. A mode sets `thought` and
+// `needs` and draws into the page.
 Kirigami.Page {
     id: page
 
@@ -17,6 +18,10 @@ Kirigami.Page {
     property string thought: ""
     /** What it needs from Navidrome and AudioMuse-AI. */
     property string needs: ""
+
+    /** The pointer plays this mode, or what one watches meanwhile is at the top: the mouse brings
+     *  the bar only at the window's edge. */
+    property bool byPointer: false
 
     /** The player's status, parsed once per change. */
     readonly property var status: app ? JSON.parse(app.status) : ({})
@@ -47,38 +52,39 @@ Kirigami.Page {
     }
 
     padding: 0
-    globalToolBarStyle: Kirigami.ApplicationHeaderStyle.ToolBar
+    globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
     background: Rectangle { color: KanteStyle.backgroundColor }
     KanteScope { target: page }
 
     readonly property bool paused: status.paused === true
     readonly property var settings: app ? JSON.parse(app.settings) : ({})
 
-    // Every mode can at least pause and set the volume, whatever else it offers.
-    actions: [
-        Kirigami.Action {
-            text: page.paused ? page.t("Weiter", "Play") : page.t("Pause", "Pause")
-            icon.name: page.paused ? "media-playback-start" : "media-playback-pause"
-            enabled: page.song !== null
-            onTriggered: page.paused ? page.app.resume() : page.app.pause()
-        },
-        VolumeAction {
-            app: page.app
-            settings: page.settings
-        },
-        Kirigami.Action {
-            text: page.t("Gedanke", "The idea")
-            icon.name: "help-about"
-            onTriggered: thoughtDialog.open()
-        }
-    ]
+    /** The idea's dialog is open. */
+    readonly property bool telling: thoughtDialog.visible
+    function tellThought() { thoughtDialog.open() }
 
     Thought {
         id: thoughtDialog
+        objectName: "thought"
         title: page.title
         thought: page.thought
         needs: page.needs
+        onClosed: Qt.callLater(bar.restore)
     }
 
-    TroubleMessage { app: page.app }
+    // Every mode can at least be left, paused and set in volume: by the bar, which the pointer
+    // and the keys the mode does not take bring.
+    ModeBar {
+        id: bar
+        objectName: "modeBar"
+        page: page
+    }
+    HoverHandler { onPointChanged: bar.moved(point.position) }
+    // Connected late: after a mode's own handlers on the page, which may take the key.
+    Component.onCompleted: Keys.pressed.connect(bar.keyPressed)
+
+    TroubleMessage {
+        app: page.app
+        anchors.topMargin: bar.covered + Kirigami.Units.largeSpacing
+    }
 }

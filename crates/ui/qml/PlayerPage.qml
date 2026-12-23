@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls as QQC2
 import QtQuick.Templates as T
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
@@ -57,6 +58,18 @@ Kirigami.Page {
         }
     }
 
+    // As KanteTabBar draws a tab: icon, gap, word, padding.
+    function iconsFit(room) {
+        var around = Kirigami.Units.iconSizes.small + KanteStyle.unit(8) + KanteStyle.unit(24)
+        return names.reduce(function (sum, name) {
+            return sum + around + tabWords.advanceWidth(KanteStyle.caps(name, tabWords.font))
+        }, 0) <= room
+    }
+    FontMetrics {
+        id: tabWords
+        font: KanteStyle.labelFont()
+    }
+
     // The window's keys. Space stays a space in a text field (the field takes it first) and
     // presses a focused button.
     readonly property real volumeStep: Volume.STEP
@@ -87,6 +100,7 @@ Kirigami.Page {
     Key { sequence: Commands.keys("back", "en"); onActivated: app.back() }
     Key { sequence: Commands.keys("louder", "en"); autoRepeat: true; onActivated: page.louder(page.volumeStep) }
     Key { sequence: Commands.keys("quieter", "en"); autoRepeat: true; onActivated: page.louder(-page.volumeStep) }
+    Key { sequence: Commands.keys("settings", "en"); onActivated: page.window.openSettings() }
     Key { sequence: "Ctrl+K"; enabled: page.isCurrentPage && !palette.opened; onActivated: palette.open() }
     Key { sequence: "Ctrl+Shift+P"; enabled: page.isCurrentPage && !palette.opened; onActivated: palette.open() }
     Key { sequence: Commands.keys("tab:now", "en"); onActivated: page.goTo("now") }
@@ -160,7 +174,7 @@ Kirigami.Page {
 
     title: names[wide ? PlayerPage.Tab.Now : tab]
     padding: 0
-    globalToolBarStyle: Kirigami.ApplicationHeaderStyle.ToolBar
+    globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
     background: Rectangle { color: KanteStyle.backgroundColor }
     KanteScope { target: page }
 
@@ -264,26 +278,37 @@ Kirigami.Page {
             }
             Keys.onEscapePressed: clear()
         }
-        KanteTabBar {
-            id: sideBar
-            objectName: "sideBar"
+        Item {
             visible: page.wide
-            Layout.alignment: Qt.AlignHCenter
-            Layout.maximumWidth: parent.width
-            look: KanteTabBar.Look.Underline
-            edgeColor: side.fillColor
-            accessibleName: Lang.t("Bereiche", "Sections")
-            model: [Lang.t("Start", "Start"), page.names[PlayerPage.Tab.Albums], page.names[PlayerPage.Tab.Modes]]
-            icons: page.icons.slice(PlayerPage.Tab.Search)
-            onActivated: function (index) { page.openSide(index + PlayerPage.Tab.Search) }
-            // Over hits or an album's page no section is chosen, so a tap on it leads back.
-            readonly property bool away: {
-                var open = [search.item, albums.item][stack.currentIndex]
-                return !!open && (open.depth > 1 || (stack.currentIndex === 0 && field.text.trim() !== ""))
+            Layout.fillWidth: true
+            implicitHeight: sideBar.implicitHeight
+
+            KanteTabBar {
+                id: sideBar
+                objectName: "sideBar"
+                // Centred, but clear of the gear.
+                x: Math.max(0, Math.min((parent.width - width) / 2, sideGear.x - width))
+                width: Math.min(implicitWidth, sideGear.x)
+                look: KanteTabBar.Look.Underline
+                edgeColor: side.fillColor
+                accessibleName: Lang.t("Bereiche", "Sections")
+                model: [Lang.t("Start", "Start"), page.names[PlayerPage.Tab.Albums], page.names[PlayerPage.Tab.Modes]]
+                icons: page.icons.slice(PlayerPage.Tab.Search)
+                onActivated: function (index) { page.openSide(index + PlayerPage.Tab.Search) }
+                // Over hits or an album's page no section is chosen, so a tap on it leads back.
+                readonly property bool away: {
+                    var open = [search.item, albums.item][stack.currentIndex]
+                    return !!open && (open.depth > 1 || (stack.currentIndex === 0 && field.text.trim() !== ""))
+                }
+                Binding on currentIndex {
+                    value: sideBar.away ? -1 : stack.currentIndex
+                    restoreMode: Binding.RestoreNone
+                }
             }
-            Binding on currentIndex {
-                value: sideBar.away ? -1 : stack.currentIndex
-                restoreMode: Binding.RestoreNone
+            Gear {
+                id: sideGear
+                objectName: "sideGear"
+                anchors { right: parent.right; rightMargin: sizes.edge; verticalCenter: parent.verticalCenter }
             }
         }
         StackLayout {
@@ -322,19 +347,40 @@ Kirigami.Page {
         id: bar
         objectName: "tabBar"
         visible: !page.wide
-        anchors { bottom: card.bottom; bottomMargin: sizes.barGap; horizontalCenter: card.horizontalCenter }
-        width: Math.min(implicitWidth, card.width)
+        anchors { bottom: card.bottom; bottomMargin: sizes.barGap }
+        // Centred, but clear of the gear.
+        x: card.x + Math.max(0, Math.min((card.width - width) / 2, gear.x - card.x - width))
+        width: Math.min(implicitWidth, gear.x - card.x)
         look: KanteTabBar.Look.Underline
         edgeColor: card.fillColor
         accessibleName: Lang.t("Bereiche", "Sections")
         model: page.names
-        icons: page.icons
+        // Beside the gear the words may not fit with their icons: the icons go then.
+        icons: page.iconsFit(gear.x - card.x) ? page.icons : []
         onActivated: function (index) { page.tab = index }
         // The bar sets its index itself on a tap, which would end a plain binding.
         Binding on currentIndex {
             value: page.tab
             restoreMode: Binding.RestoreNone
         }
+    }
+
+    Gear {
+        id: gear
+        objectName: "gear"
+        visible: !page.wide
+        anchors { right: card.right; rightMargin: sizes.barGap; verticalCenter: bar.verticalCenter }
+    }
+    // To the settings, from every tab. A click leaves the keys where they are.
+    component Gear: KanteToolButton {
+        display: QQC2.AbstractButton.IconOnly
+        icon.name: "settings-configure"
+        text: Lang.t("Einstellungen", "Settings")
+        focusPolicy: Qt.TabFocus
+        Accessible.name: text
+        QQC2.ToolTip.text: text + " (" + Commands.keys("settings", Lang.t("de", "en")) + ")"
+        QQC2.ToolTip.visible: hovered
+        onClicked: page.window.openSettings()
     }
 
     // Built when first opened, then kept: the place in its list stays.
