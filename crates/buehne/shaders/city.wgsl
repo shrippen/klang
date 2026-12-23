@@ -51,10 +51,18 @@ fn house(p: Point, plain: Stuff) -> Stuff {
     // Some lights follow the middle of the sound, some stay.
     let alive = mix(1., .6 + .7 * heard(.3 + .4 * hash1(r * 91.), far * .008), step(.6, hash1(r * 37.)));
     // Few rooms are bright, most dim: amber, straw, now and then a cold screen.
-    let on = step(.62, r) * (.07 + .9 * pow(hash1(r * 53.), 2.));
+    // A build fills house after house with light, a drop all of them; a calm part has fewer.
+    let turn = hash1(id + 17.);
+    let filled = max(smoothstep(turn, turn + .2, frame.course.y * 1.2), glory());
+    let on = step(.62 + .2 * frame.course.x - .5 * filled, r) * (.07 + .9 * pow(hash1(r * 53.), 2.) + .3 * filled)
+        * (1. - .35 * frame.course.x);
     var cosy = mix(vec3f(1., .34, .07), vec3f(1., .66, .28), hash1(r * 29.));
     cosy = mix(cosy, vec3f(.3, .55, 1.), step(.92, hash1(r * 71.)));
-    var light = cosy * on * alive;
+    // Bright sound, colder rooms.
+    cosy = mix(cosy, vec3f(.6, .78, 1.), .45 * frame.course.z);
+    // The hi-hat flickers in single rooms.
+    let struck = frame.hits.z * step(.9, hash1(r * 97. + counted()));
+    var light = cosy * (on * alive + .4 * struck);
     let within = saturate((f - vec2f(.16, .22)) / vec2f(.68, .6));
     if far < 90. { light *= room(within, look, r * 40.) * 1.5; }
     // A blind half drawn, and the frame's cross.
@@ -63,14 +71,27 @@ fn house(p: Point, plain: Stuff) -> Stuff {
 
     // One band of the sound as a column of light: every third gap between windows.
     let band = hash1(id + 5.);
-    let height = heard(band, far * .008);
+    // Every second column jumps up on the beat, all a little with a hit of the bass.
+    let sung = heard(band, far * .008);
+    let height = sung + .65 * pulse(id * 977.) + .34 * frame.hits.x;
     let line = smoothstep(.07 + blur, .03, abs(f.x - .5 + .5 * sign(.5 - f.x))) * step(.5, fract(cell.x / 2. + .25));
     let up = (p.raw.y + .5);
     let steps = smoothstep(.1, .25, fract(q.y / .9)) ;
-    let neon = mix(vec3f(.05, .85, .75), mix(vec3f(1., .12, .42), vec3f(1., .45, .05), step(.6, hash1(id + 11.))), step(.42, hash1(id + 9.)));
+    var neon = mix(vec3f(.05, .85, .75), mix(vec3f(1., .12, .42), vec3f(1., .45, .05), step(.6, hash1(id + 11.))), step(.42, hash1(id + 9.)));
+    neon = mix(neon, vec3f(.45, .7, 1.), .4 * frame.course.z);
     let shown = step(.35, hash1(id + 13.)) * select(.35, 1., front);
-    let lit_ = smoothstep(height + .02, height - .02, up) * height;
-    s.glow = light * inside + neon * line * steps * lit_ * shown * 2.4 * (.4 + up);
+    // Its pieces: struck by the hi-hat one by one, broken up by a rough sound.
+    let piece = hash1(floor(q.y / .9) + id * 7.);
+    let struck_ = frame.hits.z * step(.7, fract(piece + counted() * .618));
+    // A jump adds length more than light: the city must not flash.
+    let lit_ = smoothstep(height + .02, height - .02, up) * max(sung, min(height, .11)) * (1. - .6 * frame.course.x)
+        * (1. - .8 * frame.course.w * step(.55, piece));
+    // A hit of the mids flares them.
+    let jumps = 1. + .15 * frame.hits.y;
+    s.glow = light * inside + neon * line * steps * (lit_ * jumps + .1 * struck_) * shown * 2.4 * (.4 + up);
+    // A drop: the roofs' edges light up all along the skyline.
+    let under = (.5 - p.raw.y) * size.y;
+    s.glow += mix(neon, vec3f(1., .7, .4), .4) * glory() * (2.2 * exp(-under * 5.) + .12 * exp(-under * .6));
 
     s.rough = mix(s.rough, .08, inside);
     if q.y < 3.6 && front { return shop(s, q, v, id); }
@@ -126,7 +147,7 @@ fn shop(wall: Stuff, q: vec2f, v: vec3f, id: f32) -> Stuff {
         light = mix(light, hue * .05 * (.5 + shelf), goods);
         light *= 1. - .8 * step(shelf, .07);
         let mullion = step(abs(g - 1.62), .045) + step(g, .38) + step(2.87, g) + step(2.47, h) + step(h, .68);
-        s.glow = light * (1. - saturate(mullion)) * (.85 + .3 * frame.sound.y);
+        s.glow = light * (1. - saturate(mullion)) * (.85 + .3 * frame.sound.y + .2 * frame.hits.y);
         s.colour = vec3f(.015);
         s.rough = .08;
     } else if g > 3.2 && g < 4.15 && h < 2.55 {
@@ -141,7 +162,9 @@ fn shop(wall: Stuff, q: vec2f, v: vec3f, id: f32) -> Stuff {
         s.colour = vec3f(.012, .012, .016);
         let letters = 4. + floor(hash1(seed * 71.) * 5.);
         let word = neon_word(vec2f(along - 2.3 + letters * .2, h - 2.95), seed * 100., letters);
-        s.glow = hue * word * (2.6 + .5 * frame.beat.x);
+        // Single signs glitter with the hi-hat.
+        let struck = frame.hits.z * step(.6, hash1(seed * 43. + counted() * .618));
+        s.glow = hue * word * (2.6 + .5 * pulse(seed * 977.) + .9 * struck);
     }
     // The pavement before it.
     if h < .3 { s.glow = lamp * .025; }
@@ -194,7 +217,15 @@ fn street(p: Point, plain: Stuff) -> Stuff {
     let hue = mix(vec3f(1., .5, .2), mix(vec3f(.05, .8, .7), vec3f(1., .15, .4), step(.5, hash1(house_ + .3))), step(.45, hash1(house_)));
     let streak = smoothstep(.2, .8, noise(vec3f(seen * 1.1, p.at.z * .25, 1.)));
     s.glow = hue * streak * streak * wet * (.08 + .1 * heard(hash1(house_ + .7), .15)) * step(p.at.z, -5.) * step(-20.5, p.at.z);
-    s.glow += beams(p.at) * (.35 + .65 * wet);
+    // The hi-hat: rain glitters where the headlights fall.
+    let grain = hash3(floor(vec3f(x * 6., counted(), p.at.z * 3.)));
+    s.glow += beams(p.at) * (.35 + .65 * wet) * (1. + 1.6 * frame.hits.z * step(.85, grain));
+    // Bass in the puddles: the lanterns' mirror under each (they stand every 21 m).
+    let under = (fract((p.at.x + frame.own[0].x) / 21.) - .5) * 21.;
+    let puddle = wet * exp(-under * under * .05) * step(-20.5, p.at.z) * step(p.at.z, -5.);
+    // The beat in every second of them.
+    let lantern = floor((p.at.x + frame.own[0].x) / 21.);
+    s.glow += vec3f(1., .5, .16) * puddle * (.025 * frame.sound.x + .26 * frame.hits.x + .16 * pulse(lantern));
     return s;
 }
 
@@ -213,6 +244,9 @@ fn city_sky(way: vec3f) -> vec3f {
     let face = smoothstep(.99925, .99945, m);
     c = mix(c, vec3f(1.5, 1.42, 1.2) * (.75 + .35 * noise(way * 90.)), face * (1. - cloud * .6));
     c += vec3f(.20, .20, .26) * pow(max(m, 0.), 300.) * (1. - face);
+    // A build warms the horizon, a drop lights the sky behind the skyline.
+    let low_ = exp(-y * 5.);
+    c += (vec3f(.04, .015, .03) * frame.course.y + vec3f(.22, .1, .14) * glory()) * low_;
     return c;
 }
 

@@ -5,6 +5,8 @@
 //   own[1]  borders between worlds        own[2..6]  the worlds between them
 //   own[7]  the two platforms' places, their signs' picture slots
 //   own[8]  the black hole's place
+//   own[9]  may things travel (1, 0 under reduced motion), how far a drop lights the world
+//   own[10] the colour the song's mood gives a world
 
 const PERIOD = 420.0;
 // As `CUP` in `carriage.rs`.
@@ -27,6 +29,19 @@ fn weights(x: f32) -> vec4f {
 
 // Metres from the train of a thing `x` along its world, on the side where it is nearer.
 fn near(x: f32) -> f32 { return fract((x - frame.own[0].x) / PERIOD + .5) * PERIOD - PERIOD * .5; }
+
+// ---- the song ---------------------------------------------------------------------------
+
+// 0 when the picture stands (reduced motion): nothing travels then.
+fn moves() -> f32 { return frame.own[9].x; }
+// How far a drop lights a world: up softly, out over seconds.
+fn glory() -> f32 { return frame.own[9].y; }
+fn tint() -> vec3f { return frame.own[10].xyz; }
+// The nearest beat counted: what is picked by it holds for a whole beat.
+fn counted() -> f32 { return floor(frame.beat.z + .5); }
+// One of many things `id`: on each beat every second one, so none pulses more than half
+// as often as the beat (below three times a second).
+fn pulse(id: f32) -> f32 { return frame.beat.x * step(.25, fract((counted() + floor(id)) * .5)); }
 
 fn turn2(a: f32) -> mat2x2f { return mat2x2f(cos(a), sin(a), -sin(a), cos(a)); }
 
@@ -109,9 +124,19 @@ fn picture(slot: i32, uv: vec2f) -> vec3f {
     return textureSample(pictures, smooth_, inside, clamp(slot, 0, 3)).rgb * share.z;
 }
 
+// A thing of a world wears the mood's colour; what is aboard keeps its own.
 fn surface(p: Point) -> Stuff {
-    let tint = p.tint.rgb * p.paint;
-    let plain = Stuff(tint, p.tint.w, p.stuff.x, tint * p.stuff.y, p.normal);
+    var s = material(p);
+    if p.home.y >= 0. {
+        s.colour *= mix(vec3f(1.), tint(), .5);
+        s.glow *= tint();
+    }
+    return s;
+}
+
+fn material(p: Point) -> Stuff {
+    let base = p.tint.rgb * p.paint;
+    let plain = Stuff(base, p.tint.w, p.stuff.x, base * p.stuff.y, p.normal);
     var s = plain;
     // Both pictures are read before the ways part: the sampler needs that.
     let two = frame.own[7];
@@ -135,12 +160,12 @@ fn surface(p: Point) -> Stuff {
             s.rough = .55 + .4 * fbm(q * .9);
         }
         case 5u: { s.colour = sign * step(-.5, slot); s.glow = s.colour * (.55 + .25 * frame.sound.w); }
-        case 6u: { s.glow *= .35 + 1.3 * frame.sound.x; }
+        case 6u: { s.glow *= .35 + 1.3 * frame.sound.x + .35 * frame.hits.x; }
         case 7u: { s.glow *= .75 + .6 * frame.sound.y; }
         case 8u: { s.glow *= .35 + 2.4 * frame.sound.z; }
         case 12u: {
             let ink = board(p.raw.xy, p.stuff.w);
-            s.colour = tint * ink;
+            s.colour = base * ink;
             s.glow *= ink * (.75 + .6 * frame.sound.y);
         }
         case 9u: { s.colour = cover_ * .8; s.glow = cover_ * .16; }
@@ -193,9 +218,12 @@ fn sheet(p: Point) -> vec4f {
     let cell = floor(q);
     let f = fract(q) - .5;
     let size = .08 + .17 * hash1(cell.x * 7.3 + cell.y);
-    let drop_ = step(.8, hash1(cell.x * 3.1 + cell.y * 17.)) * smoothstep(size, size * .3, length(f * vec2f(1., .8)));
+    // A rough sound: more drops.
+    let drop_ = step(.8 - .16 * frame.course.w, hash1(cell.x * 3.1 + cell.y * 17.)) * smoothstep(size, size * .3, length(f * vec2f(1., .8)));
     let rim = drop_ * saturate(.5 - f.y * 2.5) * wet;
-    shine_ += (vec3f(.20, .13, .08) * (.4 + frame.sound.x) + glance(vec3f(f * 2., -1.)) * .3) * rim * .6;
+    // The hi-hat glints in some of them.
+    let glint = frame.hits.z * step(.7, hash1(cell.x * 5.3 + cell.y * 2.9 + counted()));
+    shine_ += (vec3f(.20, .13, .08) * (.4 + frame.sound.x + 5. * glint) + glance(vec3f(f * 2., -1.)) * .3) * rim * .6;
     return vec4f(shine_, drop_ * wet * .3 + .015);
 }
 
@@ -208,7 +236,9 @@ fn stars(way: vec3f) -> vec3f {
     let seed = hash3(i);
     let bright = smoothstep(.4, 0., length(o)) * step(.986, seed) * hash3(i + 3.) * 2.;
     // Each twinkles with the highs, a little after its neighbour.
-    let blink = .7 + 3.5 * heard(.75 + .25 * hash3(i + 7.), hash3(i + 5.) * .6);
+    // The hi-hat strikes a few of them.
+    let struck = frame.hits.z * step(.65, hash3(i + counted() * 3.));
+    let blink = .7 + 3.5 * heard(.75 + .25 * hash3(i + 7.), hash3(i + 5.) * .6) + 3. * struck + .8 * frame.course.z;
     return mix(vec3f(.7, .82, 1.2), vec3f(1.2, .85, .6), hash3(i + 9.)) * bright * blink;
 }
 
@@ -217,7 +247,7 @@ fn sky(way: vec3f) -> vec3f {
     var sum = vec3f(.001, .0015, .003) * w.y;
     if w.x > .002 { sum += city_sky(way) * w.x; }
     if w.z > .002 { sum += hole_sky(way) * w.z; }
-    return sum;
+    return sum * tint();
 }
 
 fn glance(way: vec3f) -> vec3f {
@@ -244,13 +274,23 @@ fn spark(i: u32) -> Spark {
     s.at.y = select(s.at.y, rising, w.y > .5);
     let hot = step(.55, hash1(n + .11));
     s.size = (.018 + .02 * r.x) * (1. + 1.4 * high * hot);
-    s.colour = vec3f(.30, .28, .34) * (.25 + .4 * frame.sound.x) * w.x
-        + vec3f(3., 1.1, .25) * (.05 + 1.6 * high * hot) * hot * w.y
-        + vec3f(.55, .7, 1.1) * (.2 + 2.6 * high * hot) * w.z;
+    // The hi-hat catches a few drops of rain, embers and grains.
+    let struck = frame.hits.z * step(.85, hash1(n + counted() * .37));
+    s.colour = vec3f(.30, .28, .34) * (.25 + .4 * frame.sound.x + 2.5 * struck) * w.x
+        + vec3f(3., 1.1, .25) * (.05 + 1.6 * high * hot + 1.5 * struck) * hot * w.y
+        + vec3f(.55, .7, 1.1) * (.2 + 2.6 * high * hot + 2. * struck) * w.z;
     // Only some of the dust glows in the mine, none in a station's hall.
     let two = frame.own[7];
     let hall = step(min(abs(x - two.x), abs(x - two.y)), 23.) * step(depth, -3.) * step(-9., depth);
     s.size *= 1. - hall;
     s.size *= step(.05, max(w.x, max(w.y, w.z))) * (1. - step(.5, w.y) * step(hash1(n + .53), .65));
+    // Mine: a hit of the bass shakes dust from the roof, out of the sparks unseen.
+    let shaken = frame.hits.x * step(.5, w.y) * step(hash1(n + .53), .3) * (1. - hall);
+    if shaken > .03 {
+        s.at.y = 7. - fract(r.y + t * .12 * moves()) * 8.;
+        s.size = .04 + .04 * r.x;
+        s.colour = vec3f(.9, .66, .42) * shaken;
+    }
+    s.colour *= tint();
     return s;
 }

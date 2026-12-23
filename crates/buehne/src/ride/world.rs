@@ -60,6 +60,8 @@ pub struct Here<'a> {
     pub at: f64,
     pub time: f32,
     pub sound: &'a Sound,
+    /// How far a drop lights the world, 0..1.
+    pub glory: f32,
 }
 
 impl Here<'_> {

@@ -22,7 +22,7 @@ use glam::{EulerRot, Quat, Vec2, Vec3, Vec4, vec3, vec4};
 use crate::light::{Fog, Sun, smoothstep};
 use crate::props::Props;
 use crate::scene::{OWN, Scene, Setting};
-use crate::sound::Sound;
+use crate::sound::{self, Sound};
 use crate::view::{Lens, View};
 use track::{Line, Motion, Platform, STRETCHES, Track};
 use world::{Here, Kind, Mood, PERIOD, World};
@@ -35,12 +35,25 @@ pub const COVER: usize = 2;
 const LAMPS_ON: [f32; 2] = [0.6, 0.95];
 /// Sparks near the window.
 const SPARKS: u32 = 2600;
+/// A drop fades in the ear within a second; a world stays wide and bright for longer. It
+/// lights up softly (no flash) and goes out over seconds. Seconds to two thirds of the way.
+const GLORY_UP: f32 = 0.25;
+const GLORY_DOWN: f32 = 2.5;
+/// The light of a drop is full while the drop is still this much below its start.
+const GLORY_GAIN: f32 = 1.6;
+/// The colour a world takes from a sad or a happy song ...
+const COOL: Vec3 = vec3(0.84, 0.97, 1.2);
+const WARM: Vec3 = vec3(1.16, 1.0, 0.8);
+/// ... and how much dimmer a thin one is than a full one.
+const FULLNESS: f32 = 0.34;
 
 pub struct Ride {
     pub line: Line,
     pub motion: Motion,
     track: Track,
     time: f32,
+    /// How far a drop lights the world, 0..1.
+    glory: f32,
     /// Where the passenger leans, -0.5..0.5 to each side, and where to.
     lean: Vec2,
     pub leans_to: Vec2,
@@ -75,6 +88,7 @@ impl Default for Ride {
             motion: Motion::Full,
             track: Track::default(),
             time: 0.0,
+            glory: 0.0,
             lean: Vec2::ZERO,
             leans_to: Vec2::ZERO,
             signs: [None; SIGNS],
@@ -138,7 +152,18 @@ impl Ride {
         )
     }
 
-    fn own(&self) -> [Vec4; OWN] {
+    /// Goes on to how far `drop` lights the world.
+    fn light_up(&mut self, drop: f32, seconds: f32) {
+        let to = (drop * GLORY_GAIN).min(1.0);
+        let pace = if to > self.glory {
+            GLORY_UP
+        } else {
+            GLORY_DOWN
+        };
+        self.glory += (to - self.glory) * (1.0 - (-seconds / pace).exp());
+    }
+
+    fn own(&self, tint: Vec3) -> [Vec4; OWN] {
         let track = &self.track;
         let mut own = [Vec4::ZERO; OWN];
         let along = |every: f64| track.at.rem_euclid(every) as f32;
@@ -153,6 +178,13 @@ impl Ride {
         let [(a, slot_a), (b, slot_b)] = track.platforms.map(|p| self.slot(p));
         own[2 + STRETCHES] = vec4(a, b, slot_a, slot_b);
         own[3 + STRETCHES] = hole::place(track.at).extend(0.0);
+        let moves = if self.motion == Motion::Full {
+            1.0
+        } else {
+            0.0
+        };
+        own[4 + STRETCHES] = vec4(moves, self.glory, 0.0, 0.0);
+        own[5 + STRETCHES] = tint.extend(0.0);
         own
     }
 
@@ -163,6 +195,11 @@ impl Ride {
         let gone = Kind::ALL.iter().filter(|k| most[**k as usize] < 0.01);
         gone.fold(0, |bits, kind| bits | 1 << kind.part())
     }
+}
+
+/// What the song's mood does to the colour of every world: warm or cool, full or thin.
+fn tint(mood: sound::Mood) -> Vec3 {
+    COOL.lerp(WARM, mood.valence) * (1.0 + (mood.energy - 0.5) * FULLNESS)
 }
 
 /// The moods of all worlds, each as far as it is here.
@@ -219,14 +256,17 @@ impl Scene for Ride {
         self.track.go(&self.line, sound.swell, self.motion, seconds);
         self.time = (self.time + seconds) % 3600.0;
         self.lean += (self.leans_to - self.lean) * (1.0 - (-seconds * 4.0).exp());
+        self.light_up(sound.drop, seconds);
 
         let track = &self.track;
         let here = Here {
             at: track.at,
             time: self.time,
             sound,
+            glory: self.glory,
         };
         let (mood, glow) = blend(&here, track.weights(0.0));
+        let tint = tint(sound.mood);
         let halls = track.platforms.map(|p| p.map(|p| (p.at - track.at) as f32));
         let mut lamps = Vec::new();
         // In a station the hall is lit, not the track beside it.
@@ -237,10 +277,11 @@ impl Scene for Ride {
                 .any(|at| (x - at).abs() < platform::HALF)
         };
         let spill = if in_hall(0.0) { 0.0 } else { mood.spill };
-        carriage::lamps(sound, glow, spill, &mut lamps);
+        carriage::lamps(sound, self.glory, glow * tint, spill, &mut lamps);
         for x in halls.into_iter().flatten() {
             platform::lamps(x, sound.level, &mut lamps);
         }
+        let outside = lamps.len();
         for kind in Kind::ALL {
             let weight = |x: f32| {
                 if in_hall(x) {
@@ -252,20 +293,26 @@ impl Scene for Ride {
             };
             world(kind).lamps(&here, &weight, &mut lamps);
         }
+        for lamp in &mut lamps[outside..] {
+            lamp.colour *= tint;
+        }
 
         Setting {
             sun: Sun {
                 way: mood.way.normalize_or(Vec3::Y),
-                colour: mood.sun,
+                colour: mood.sun * tint,
                 beams: mood.beams,
                 about: vec3(0.0, 0.0, -14.0),
                 radius: 26.0,
             },
-            sky: mood.sky,
-            ground: mood.ground,
-            fog: mood.fog,
+            sky: mood.sky * tint,
+            ground: mood.ground * tint,
+            fog: Fog {
+                colour: mood.fog.colour * tint,
+                ..mood.fog
+            },
             lamps,
-            own: self.own(),
+            own: self.own(tint),
             hidden: self.hidden(),
             sparks: SPARKS,
             exposure: 1.0,
@@ -283,7 +330,7 @@ mod tests {
     #[test]
     fn a_world_mostly_gone_has_no_lamps() {
         let mut aboard = Vec::new();
-        carriage::lamps(&Ear::default().sound, Vec3::ZERO, 0.0, &mut aboard);
+        carriage::lamps(&Ear::default().sound, 0.0, Vec3::ZERO, 0.0, &mut aboard);
         for kind in [Kind::City, Kind::Mine] {
             // The standing picture melts into the hole, which has no lamps of its own.
             let mut ride = Ride {
@@ -334,6 +381,7 @@ mod tests {
                     at,
                     time: 0.0,
                     sound: &sound,
+                    glory: 0.0,
                 };
                 let mut lamps = Vec::new();
                 world(kind).lamps(&here, &|_| 1.0, &mut lamps);

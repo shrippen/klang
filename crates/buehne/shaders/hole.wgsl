@@ -28,7 +28,8 @@ fn boulder(p: Point, plain: Stuff) -> Stuff {
     // The disc's light around the edge.
     let v = normalize(frame.at - p.at);
     let edge = pow(1. - saturate(dot(p.normal, v)), 4.);
-    s.glow = vec3f(1., .5, .2) * edge * saturate(dot(p.normal, frame.sun) + .35) * (.14 + .2 * frame.sound.x);
+    let deep = .14 + .2 * frame.sound.x + .3 * frame.hits.x + .3 * glory();
+    s.glow = vec3f(1., .5, .2) * edge * saturate(dot(p.normal, frame.sun) + .35) * deep;
     return s;
 }
 
@@ -43,33 +44,66 @@ fn nebula(way: vec3f) -> vec3f {
 // `fine`: how much of its structure may show; where light was bent far it would shimmer.
 fn disc(at: vec3f, way: vec3f, fine: f32) -> vec4f {
     let far = length(at);
-    if far < DISC_IN || far > DISC_OUT { return vec4f(0.); }
+    // A build draws the disc in.
+    let build = frame.course.y;
+    let outer = DISC_OUT - 6. * build;
+    if far < DISC_IN || far > outer { return vec4f(0.); }
     let e1 = normalize(cross(DISC_UP, vec3f(0., 0., 1.)));
     let e2 = cross(DISC_UP, e1);
     let angle = atan2(dot(at, e2), dot(at, e1));
     let swirl = angle - frame.own[0].w * 6. / pow(far, 1.15);
     // Rings carry the spectrum outwards: lows inside first, each ring a little later. Wide
     // enough that neighbouring bands run into each other.
-    let ring = saturate((far - DISC_IN) / (DISC_OUT - DISC_IN));
+    let ring = saturate((far - DISC_IN) / (outer - DISC_IN));
     let sings = (heard(ring - .08, ring * .5) + heard(ring, ring * .5) + heard(ring + .08, ring * .5)) / 3.;
     // Streams drawn out along the orbit; over the radius nothing finer than several pixels.
     let round_ = vec2f(cos(swirl), sin(swirl));
     let clumps = noise(vec3f(round_ * 1.6, far * .55));
     let bands = noise(vec3f(round_ * .7, far * .9 + 4.));
-    let body = smoothstep(DISC_OUT, DISC_OUT * .4, far) * smoothstep(DISC_IN, DISC_IN + .8, far);
-    let gas = mix(.75, smoothstep(.2, .8, clumps) * .9 + bands * bands * .9, fine);
+    let body = smoothstep(outer, outer * .4, far) * smoothstep(DISC_IN, DISC_IN + .8, far);
+    var gas = mix(.75, smoothstep(.2, .8, clumps) * .9 + bands * bands * .9, fine);
+    // A rough sound: torn gas.
+    gas = mix(gas, gas * gas * 1.3, frame.course.w);
     // White gold inside, orange, then a deep red that turns violet at the rim.
-    var hot = mix(vec3f(1.5, 1.05, .6), vec3f(1., .3, .035), smoothstep(.0, .25, ring));
-    hot = mix(hot, vec3f(.36, .035, .02), smoothstep(.22, .55, ring));
-    hot = mix(hot, vec3f(.1, .02, .14), smoothstep(.55, .95, ring));
+    // Building, the heat reaches further out.
+    let heat = ring * (1. - .45 * build);
+    var hot = mix(vec3f(1.5, 1.05, .6), vec3f(1., .3, .035), smoothstep(.0, .25, heat));
+    hot = mix(hot, vec3f(.36, .035, .02), smoothstep(.22, .55, heat));
+    hot = mix(hot, vec3f(.1, .02, .14), smoothstep(.55, .95, heat));
+    // Calm: cooler. Bright sound: whiter blue.
+    hot *= mix(vec3f(1.), vec3f(.6, .75, 1.1), frame.course.x);
+    hot *= mix(vec3f(1.), vec3f(.75, 1., 1.6), .7 * frame.course.z);
     // What moves towards the eye is brighter and bluer.
     let v = dot(normalize(cross(DISC_UP, at)), -way) * .72 / sqrt(far / DISC_IN);
     let beam = pow(1. + v, 2.5);
     let tint = mix(vec3f(1.), vec3f(.85, .95, 1.25), saturate(v));
-    let light = .55 + .25 * frame.sound.x + 1.6 * sings * sings;
+    var light = (.55 + .25 * frame.sound.x + 1.6 * sings * sings) * (1. - .4 * frame.course.x)
+        * (1. + .5 * build + .25 * glory());
+    light += beat_wave(ring);
+    // Hits: the bass within, the mids halfway out, the hi-hat in grains of the rim.
+    light += frame.hits.x * .8 * (1. - smoothstep(.1, .45, ring))
+        + frame.hits.y * .8 * smoothstep(.15, .3, ring) * smoothstep(.65, .45, ring)
+        + frame.hits.z * 2.5 * smoothstep(.2, .5, ring) * smoothstep(.55, .75, bands);
     // The side turned to the eye glows more than the far one.
     let toward = 1. + .35 * saturate(dot(at / far, normalize(-frame.own[8].xyz)));
     return vec4f(hot * tint * body * gas * beam * light * toward * .85, body * saturate(gas * 1.3) * .9);
+}
+
+// The beat in the disc. Moving: a wave from the inner edge out, two beats long. Standing:
+// every second quarter of the disc's width brightens softly.
+fn beat_wave(ring: f32) -> f32 {
+    let front = fract(frame.beat.z * .5);
+    let off = ring - front;
+    let wave = exp(-off * off * 70.) * saturate(frame.sound.w * 2. + frame.beat.x * 4.);
+    return mix(.8 * pulse(ring * 4.), 1.4 * wave, moves());
+}
+
+// A drop: an arc of light over the shadow that slowly goes out. `off`: how close the ray
+// passed; `up`: how high over the hole it looks.
+fn drop_arc(off: f32, up: f32) -> vec3f {
+    let radius = 10.5 + 4. * (1. - glory()) * moves();
+    let d = off - radius;
+    return vec3f(.8, .55, .4) * glory() * (exp(-d * d * 5.) + .18 * exp(-d * d * .4)) * smoothstep(-.02, .14, up);
 }
 
 fn hole_sky(way: vec3f) -> vec3f {
@@ -79,6 +113,7 @@ fn hole_sky(way: vec3f) -> vec3f {
     let turns = cross(p, v);
     let h2 = dot(turns, turns);
     if h2 > 40. * 40. || dot(p, v) > 0. { return nebula(way); }
+    let arc = drop_arc(sqrt(h2), way.y - normalize(middle + vec3f(0., 0., -1e-3)).y);
 
     var sum = vec3f(0.);
     var through = 1.;
@@ -106,8 +141,9 @@ fn hole_sky(way: vec3f) -> vec3f {
     // Light that went round before it left draws two thin rings around the shadow.
     let off = sqrt(h2);
     let rings = exp(-(off - 5.45) * (off - 5.45) * 30.) + .45 * exp(-(off - 6.3) * (off - 6.3) * 14.);
-    let glow = vec3f(1.6, .95, .45) * rings * (.8 + .4 * frame.sound.x);
-    return sum + through * (nebula(v) + glow);
+    let struck = 1.5 * frame.hits.z + frame.hits.x + .5 * glory() + .6 * frame.beat.x * (1. - moves());
+    let glow = vec3f(1.6, .95, .45) * rings * (.8 + .4 * frame.sound.x + struck);
+    return sum + arc + through * (nebula(v) + glow);
 }
 
 fn hole_glance(way: vec3f) -> vec3f {
