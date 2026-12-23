@@ -1,5 +1,6 @@
 import QtQuick
 import Kante
+import "scroll.js" as Scroll
 
 // The wheel over a row that scrolls sideways: a mouse wheel turns one way only, so both ways go
 // along the row, to its ends and no further. Focus moved by key stays in sight, as `Wheel` does
@@ -21,7 +22,12 @@ WheelHandler {
     target: null
     onWheel: function (event) {
         side.turned()
-        side.moveTo(view.contentX - event.angleDelta.x - event.angleDelta.y)
+        side.moveTo(view.contentX - side.pixels(event.pixelDelta.x, event.angleDelta.x) - side.pixels(event.pixelDelta.y, event.angleDelta.y))
+    }
+
+    // The way in px as `Wheel` counts it: a touchpad's own, else the system's lines per notch.
+    function pixels(pixel, angle) {
+        return pixel || angle / 120 * Scroll.LINE * Qt.styleHints.wheelScrollLines
     }
 
     function moveTo(x) {

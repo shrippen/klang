@@ -430,6 +430,8 @@ Item {
             wait(50)
             turn(f, -120)
             tryVerify(function () { return f.contentX > f.originX + 1 }, 2000, "the wheel did not turn the row")
+            wait(root.settleMs)
+            fuzzyCompare(f.contentX - f.originX, Math.min(root.notch, f.contentWidth - f.width), 1, "one notch sideways")
             turn(f, 120 * 1000)
             tryVerify(function () { return Math.abs(f.contentX - f.originX) <= 1 }, 2000, "past the start: " + f.contentX)
             turn(f, -120 * 1000)
