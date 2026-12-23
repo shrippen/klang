@@ -5,6 +5,7 @@ use wgpu::util::DeviceExt;
 use super::store::Store;
 use super::{DEPTH, LIGHT, shade};
 use crate::mesh::Corner;
+use crate::meter::Tally;
 use crate::props::{Layer, Props, Thing};
 use crate::scene::Scene;
 
@@ -209,33 +210,42 @@ impl Solid {
         }
     }
 
-    fn put(&self, pass: &mut wgpu::RenderPass, hidden: u32, wanted: impl Fn(Layer) -> bool) {
+    fn put(
+        &self,
+        pass: &mut wgpu::RenderPass,
+        tally: &mut Tally,
+        hidden: u32,
+        wanted: impl Fn(Layer) -> bool,
+    ) {
         let seen = |b: &&Batch| wanted(b.layer) && hidden >> b.part.min(31) & 1 == 0;
         for batch in self.batches.iter().filter(seen) {
             pass.set_vertex_buffer(0, batch.corners.slice(..));
             pass.set_vertex_buffer(1, batch.things.slice(..));
             pass.set_index_buffer(batch.order.slice(..), wgpu::IndexFormat::Uint32);
             pass.draw_indexed(0..batch.indices, 0, 0..batch.count);
+            tally.draw(u64::from(batch.indices / 3), u64::from(batch.count));
         }
     }
 
-    pub fn cast(&self, pass: &mut wgpu::RenderPass, hidden: u32) {
+    pub fn cast(&self, pass: &mut wgpu::RenderPass, tally: &mut Tally, hidden: u32) {
         pass.set_pipeline(&self.cast);
-        self.put(pass, hidden, |layer| layer == Layer::Solid);
+        self.put(pass, tally, hidden, |layer| layer == Layer::Solid);
     }
 
     /// The whole scene for one eye. Groups 0 and 1 are bound.
-    pub fn draw(&self, pass: &mut wgpu::RenderPass, hidden: u32, sparks: u32) {
+    pub fn draw(&self, pass: &mut wgpu::RenderPass, tally: &mut Tally, hidden: u32, sparks: u32) {
         pass.set_pipeline(&self.fine.solid);
-        self.put(pass, hidden, |layer| layer != Layer::Sheet);
+        self.put(pass, tally, hidden, |layer| layer != Layer::Sheet);
         pass.set_pipeline(&self.fine.sky);
         pass.draw(0..3, 0..1);
+        tally.draw(1, 1);
         if sparks > 0 {
             pass.set_pipeline(&self.fine.spark);
             pass.draw(0..4, 0..sparks);
+            tally.draw(2, u64::from(sparks));
         }
         pass.set_pipeline(&self.fine.sheet);
-        self.put(pass, hidden, |layer| layer == Layer::Sheet);
+        self.put(pass, tally, hidden, |layer| layer == Layer::Sheet);
     }
 }
 

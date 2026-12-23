@@ -17,6 +17,10 @@ wgpu = { version = "31", default-features = false, features = ["std", "vulkan", 
 
 [dev-dependencies]
 png = "0.18"
+serde.workspace = true
+serde_norway.workspace = true
+# `counters`: the bytes textures and buffers take, read by `examples/cost.rs` and its test.
+wgpu = { version = "31", default-features = false, features = ["counters"] }
 
 # The Vulkan device may come from outside (Qt, later a headset's runtime): `gpu.rs` only.
 [lints.rust]

@@ -1,10 +1,11 @@
 //! The core draws a plain scene without a window: light, shadow, glow, two eyes. Runs on
-//! any Vulkan driver, the one in software included; without one it says so and passes.
-// A test that passes without a driver says why.
-#![allow(clippy::print_stderr)]
+//! any Vulkan driver, the one in software included (`common::gpu`).
+
+mod common;
 
 use std::borrow::Cow;
 
+use common::gpu;
 use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, vec3};
 use klang_buehne::gpu::Gpu;
 use klang_buehne::light::{Fog, Lamp, Sun};
@@ -88,14 +89,6 @@ fn head() -> View {
     }
 }
 
-fn gpu() -> Option<Gpu> {
-    let gpu = Gpu::own();
-    if let Err(why) = &gpu {
-        eprintln!("skipped, no Vulkan: {why}");
-    }
-    gpu.ok()
-}
-
 fn shoot(gpu: &Gpu, scene: &mut Table, quality: Quality, views: &[View]) -> Vec<Vec<u8>> {
     let mut stage = Stage::new(gpu, scene, quality).unwrap_or_else(|why| panic!("{why}"));
     let sound = Ear::default().sound;
@@ -148,6 +141,13 @@ fn the_sun_throws_a_shadow_at_every_quality() {
 #[test]
 fn a_spot_throws_a_shadow_and_ends_at_its_cone() {
     let Some(gpu) = gpu() else { return };
+    let tiers = [Quality::HIGH, Quality::MIDDLE, Quality::LOW, Quality::PLAIN];
+    for quality in tiers.into_iter().filter(|q| q.spots > 0) {
+        spot_shadow(&gpu, quality);
+    }
+}
+
+fn spot_shadow(gpu: &Gpu, quality: Quality) {
     let spot = Lamp::spot(
         vec3(0.0, 4.0, -5.0),
         12.0,
@@ -159,17 +159,17 @@ fn a_spot_throws_a_shadow_and_ends_at_its_cone() {
         lamps: vec![spot],
         sun: 0.0,
     };
-    let picture = &shoot(&gpu, &mut scene, Quality::HIGH, &[head()])[0];
+    let picture = &shoot(gpu, &mut scene, quality, &[head()])[0];
     let at = |x: f32| bright(picture, &head(), vec3(x, -1.0, -5.0));
     assert!(
         at(1.3) > at(0.0) * 1.5,
-        "{} lit, {} in shadow",
+        "{} lit, {} in shadow: {quality:?}",
         at(1.3),
         at(0.0)
     );
     assert!(
         at(1.3) > at(3.6) * 1.5,
-        "{} lit, {} outside",
+        "{} lit, {} outside: {quality:?}",
         at(1.3),
         at(3.6)
     );

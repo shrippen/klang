@@ -1,0 +1,115 @@
+//! What the picture tests share.
+// A test that is skipped says why.
+#![allow(clippy::print_stderr)]
+// Each of them uses a part.
+#![allow(dead_code)]
+
+use klang_buehne::gpu::Gpu;
+use klang_buehne::ride::Ride;
+use klang_buehne::ride::track::{Line, Motion, Stop};
+use klang_buehne::ride::world::Kind;
+use klang_buehne::scene::Scene;
+use klang_buehne::sound::{BANDS, Heard, Sound};
+use klang_buehne::stage::{Now, Stage};
+use klang_buehne::still::still;
+
+/// The variable that lets picture tests pass on a machine without Vulkan.
+const NO_VULKAN: &str = "KLANG_NO_VULKAN";
+
+pub const FRAME: f32 = 1.0 / 60.0;
+/// The fastest beat tested: more than the three flashes a second allowed.
+const BEATS: f32 = 4.0;
+/// Frames in a third of a second.
+const THIRD: usize = 20;
+/// A general flash (WCAG 2.3.1) is a change of at least 0.1 in relative luminance, more than
+/// three times a second. Within any third of a second the whole picture may change by a
+/// fifth of that: room for what a small or plain test picture leaves out, and a lamp that
+/// starts to swing the whole picture shows long before it flashes.
+pub const MOST: f32 = 0.02;
+
+/// The card to test on. Without one the test fails, unless `KLANG_NO_VULKAN=skip` is set.
+pub fn gpu() -> Option<Gpu> {
+    match Gpu::own() {
+        Ok(gpu) => Some(gpu),
+        Err(why) if std::env::var(NO_VULKAN).is_ok_and(|v| v == "skip") => {
+            eprintln!("skipped, no Vulkan: {why}");
+            None
+        }
+        Err(why) => panic!("no Vulkan: {why} (set {NO_VULKAN}=skip to skip picture tests)"),
+    }
+}
+
+/// A ride in the world `kind`, all around.
+pub fn riding(kind: Kind, motion: Motion) -> Ride {
+    let mut ride = Ride::default();
+    ride.motion = motion;
+    ride.line = Line {
+        stops: vec![Stop { key: 0, kind }],
+        current: Some(0),
+        running: true,
+        ..Default::default()
+    };
+    ride
+}
+
+/// A frame further on: the picture, `size` pixels.
+pub fn shoot(
+    gpu: &Gpu,
+    stage: &mut Stage,
+    ride: &mut Ride,
+    sound: &Sound,
+    size: [u32; 2],
+) -> Vec<u8> {
+    let setting = ride.step(FRAME, sound);
+    let now = Now {
+        setting: &setting,
+        sound,
+        time: ride.time(),
+    };
+    let view = ride.view(size[0] as f32 / size[1] as f32);
+    let mut pictures = still(gpu, stage, &[view], size, &now).expect("a picture");
+    pictures.remove(0)
+}
+
+/// Everything pulses as hard as it can, `time` seconds into the song.
+pub fn pounding(time: f32) -> Heard {
+    let hit = (1.0 - (time * BEATS).fract()).powi(3);
+    Heard {
+        level: 0.2 + 0.8 * hit,
+        low: hit,
+        mid: hit,
+        high: hit,
+        beats: (time * BEATS) as i32,
+        bands: [hit; BANDS],
+        running: true,
+    }
+}
+
+/// Mean relative luminance of a picture, 0 black, 1 white.
+pub fn luminance(picture: &[u8]) -> f32 {
+    let linear = |v: u8| {
+        let v = f32::from(v) / 255.0;
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let pixel = |p: &[u8]| 0.2126 * linear(p[0]) + 0.7152 * linear(p[1]) + 0.0722 * linear(p[2]);
+    picture
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|p| pixel(p))
+        .sum::<f32>()
+        / (picture.len() / 4) as f32
+}
+
+/// The most the luminance changes within a third of a second, of one value a frame.
+pub fn worst_swing(seen: &[f32]) -> f32 {
+    let swing = |third: &[f32]| {
+        let most = third.iter().copied().fold(0.0, f32::max);
+        most - third.iter().copied().fold(1.0, f32::min)
+    };
+    seen.windows(THIRD).map(swing).fold(0.0, f32::max)
+}

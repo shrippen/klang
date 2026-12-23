@@ -4,6 +4,7 @@ use glam::{Vec2, Vec3};
 
 use crate::gpu::Gpu;
 use crate::light::{Lamp, smoothstep};
+use crate::meter::{Probe, Rec, Spent};
 use crate::pass::after::{After, Trail};
 use crate::pass::shade::{self, Shade};
 use crate::pass::solid::{Solid, fresh_depth};
@@ -36,6 +37,7 @@ pub struct Stage {
     shade: Shade,
     after: After,
     timer: Option<Timer>,
+    probe: Probe,
     eyes: Vec<Eye>,
     quality: Quality,
     cost: Option<f32>,
@@ -100,6 +102,7 @@ impl Stage {
             shade: Shade::new(device, quality.shade),
             after: After::new(device, &store, FORMAT)?,
             timer: Timer::new(device, &gpu.queue),
+            probe: Probe::default(),
             store,
             eyes: Vec::new(),
             quality,
@@ -128,6 +131,17 @@ impl Stage {
     /// Milliseconds the card took for a frame of late, once: for the governor.
     pub fn cost(&mut self) -> Option<f32> {
         self.cost.take()
+    }
+
+    /// Times every pass and counts shader runs from now on, for `spent`.
+    pub fn meter(&mut self, gpu: &Gpu) {
+        self.probe.meter(&gpu.device, &gpu.queue);
+    }
+
+    /// What the last frame drawn was made of and, once metered, what it took. The frame must
+    /// have been submitted; waits until the card is done with it.
+    pub fn spent(&mut self, gpu: &Gpu) -> Spent {
+        self.probe.spent(&gpu.device)
     }
 
     fn fit(&mut self, device: &wgpu::Device, at: usize, size: [u32; 2]) {
@@ -194,9 +208,16 @@ impl Stage {
         let shines = setting.sun.colour.max_element() > 1e-3;
         let maps = std::iter::once(shines.then_some(moment.sunmap))
             .chain(spotmaps.iter().copied().map(Some));
+        // Out of `self` while the passes borrow it.
+        let mut probe = std::mem::take(&mut self.probe);
+        probe.start(lamps.len());
+        let rec = &mut Rec {
+            orders,
+            probe: &mut probe,
+        };
         self.shade.draw(
             &gpu.queue,
-            orders,
+            rec,
             &self.store,
             &self.solid,
             setting.hidden,
@@ -205,37 +226,32 @@ impl Stage {
 
         let sparks = (setting.sparks as f32 * self.quality.sparks) as u32;
         for (i, shot) in shots.iter().enumerate() {
-            self.look(orders, i, shot, setting.hidden, sparks);
+            self.look(rec, i, shot, setting.hidden, sparks);
         }
+        probe.resolve(orders);
+        self.probe = probe;
         if let Some(timer) = &mut self.timer {
             timer.end(orders);
         }
     }
 
-    fn look(
-        &self,
-        orders: &mut wgpu::CommandEncoder,
-        at: usize,
-        shot: &Shot,
-        hidden: u32,
-        sparks: u32,
-    ) {
+    fn look(&self, rec: &mut Rec, at: usize, shot: &Shot, hidden: u32, sparks: u32) {
         let (eye, frame) = (&self.eyes[at], &self.store.groups[at]);
         let fresh = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
-        let mut pass = orders.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("scene"),
+        let what = wgpu::RenderPassDescriptor {
             color_attachments: &[Some(colour(&eye.lit, eye.light.as_ref(), fresh))],
             depth_stencil_attachment: Some(fresh_depth(&eye.depth)),
             ..Default::default()
+        };
+        rec.pass("scene", what, |pass, tally| {
+            pass.set_bind_group(0, frame, &[]);
+            pass.set_bind_group(1, &self.shade.group, &[]);
+            self.solid.draw(pass, tally, hidden, sparks);
         });
-        pass.set_bind_group(0, frame, &[]);
-        pass.set_bind_group(1, &self.shade.group, &[]);
-        self.solid.draw(&mut pass, hidden, sparks);
-        drop(pass);
 
         let air = self.quality.air > 0;
         self.after
-            .draw(orders, frame, &self.shade, &eye.trail, air, shot.target);
+            .draw(rec, frame, &self.shade, &eye.trail, air, shot.target);
     }
 
     /// The orders are on their way: notes what an earlier frame cost.
