@@ -211,6 +211,8 @@ fn album_tracks(data: AlbumData, played: &str) -> Vec<Track> {
             artists: vec![person.clone()],
             album_artists: vec![person],
             contributors: Vec::new(),
+            works: Vec::new(),
+            movements: Vec::new(),
             bpm: Some(track.bpm),
             play_count: data.plays,
             played: Some(played.to_string()),

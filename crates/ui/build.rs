@@ -125,6 +125,7 @@ fn main() {
         "qml/ArtistView.qml",
         "qml/LongText.qml",
         "qml/Booklet.qml",
+        "qml/CreditRow.qml",
         "qml/DecadeView.qml",
         "qml/AlbumGrid.qml",
         "qml/AlbumTile.qml",

@@ -67,6 +67,20 @@ Item {
             compare(child(view, "link artist ar-1").text, "Ada Quill")
         }
 
+        function test_work_and_movement_are_rows() {
+            var view = booklet({ id: "s", title: "T", works: ["Fifth <b>x</b>"],
+                movements: [{ name: "Andante", number: 2, count: 4 }] })
+            var work = findChild(child(view, "row works"), "link  ")
+            compare(work.text, "Fifth <b>x</b>")
+            compare(work.textFormat, Text.PlainText)
+            verify(!work.enabled)
+            compare(findChild(child(view, "row movements"), "link  ").text, "2/4 · Andante")
+            var bare = booklet({ id: "s", title: "T", movements: [{ name: "", number: 3, count: null }, { name: "Coda", number: null, count: null }] })
+            var texts = [findChild(child(bare, "row movements"), "link  ").text]
+            compare(texts, ["3"])
+            compare(findChild(bare, "row works"), null)
+        }
+
         function test_the_instrument_stands_after_the_name() {
             var view = booklet(song)
             var performer = child(view, "row role performer")

@@ -107,6 +107,16 @@ pub struct Contributor {
     pub person: Person,
 }
 
+/// A movement of a work, e.g. 2 of 4, "Andante con moto".
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct Movement {
+    /// Empty if only the number is told.
+    pub name: String,
+    pub number: Option<u32>,
+    pub count: Option<u32>,
+}
+
 /// The file format of a transcode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Codec {
@@ -159,6 +169,9 @@ pub struct Song {
     pub artists: Vec<Person>,
     pub album_artists: Vec<Person>,
     pub contributors: Vec<Contributor>,
+    /// Classical: the names of the works and the movements; OpenSubsonic.
+    pub works: Vec<String>,
+    pub movements: Vec<Movement>,
     pub bpm: Option<u32>,
     pub play_count: u32,
     /// ISO time of the last play.
