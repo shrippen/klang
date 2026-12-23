@@ -167,7 +167,7 @@ klang am 11.12.2026.
     mit Weiterhören (7) und Vorschlägen (5).
   - Das Beiheft (13) gibt es nur breit.
 - **Cover und Anzeigen:**
-  - Ein Klick auf das Cover schaltet zwischen Cover, Songtext und Anzeige um.
+  - Ein Knopf unter dem Cover schaltet zwischen Cover, Songtext und Visualizer um.
   - Die Wellenform lässt sich gegen andere Anzeigen tauschen, nach dem Vorbild von MiniMeters:
     Spektrum, Spektrogramm, Lautheit, Oszilloskop, VU. Unter diesen bleibt eine schmale Leiste
     zum Springen im Song.
@@ -195,7 +195,7 @@ Abgeglichen am 11.12.2026 mit der OpenSubsonic-Beschreibung und dem Quelltext vo
 | Genres, Stimmungen | jeweils mehrere | liest beide; Genres im Beiheft und auf der Albumseite, Stimmungen auf der Albumseite; Filter nach beiden unter Alben | Genres, Albumseite, Filter |
 | Album | Ausgabe, Art (Album, EP, Sammlung), Label, Erstausgabe, Titel der CDs | liest und zeigt es auf der Albumseite; Filter nach Art und Label unter Alben | Albumseite, Filter |
 | Cover | Album, CD, Künstler, Playlist, Sender | fehlt | überall |
-| Songtext | Zeile für Zeile, teils Wort für Wort, Übersetzung, Umschrift, mehrere Stimmen | zeigt Zeilen, Wörter, Übersetzung, Umschrift; nur die Hauptstimme | Klick auf das Cover |
+| Songtext | Zeile für Zeile, teils Wort für Wort, Übersetzung, Umschrift, mehrere Stimmen | zeigt Zeilen, Wörter, Übersetzung, Umschrift; nur die Hauptstimme | Knopf unter dem Cover |
 | Sterne und Favorit | Song, Album, Künstler | liest und setzt beides | Jetzt, Album, Künstler |
 | Datei | Format, Bitrate, Abtastrate, Bittiefe, Kanäle | liest es (OpenSubsonic) | Beiheft (Klangweg) |
 | Lautheit | Wert und Spitze für Song und Album | liest und zeigt es | Beiheft (Klangweg) |

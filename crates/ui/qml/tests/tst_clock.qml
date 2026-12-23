@@ -188,15 +188,16 @@ Item {
             compare(app.count("grid"), 1)
         }
 
-        // The cover's click turns it on: the clock takes none.
-        function test_a_click_turns_the_cover_on() {
+        // Only the button under it turns the cover.
+        function test_a_click_turns_nothing() {
             var app = fake()
             var page = createTemporaryObject(maker, root, { app: app, width: root.width, height: root.height, visual: "clock", face: 2 })
             waitForRendering(page)
             var square = findChild(page, "visual")
             tryVerify(function () { return square.height > 0 })
             mouseClick(square, square.width / 2, square.height / 2)
-            tryCompare(page, "face", 0)
+            wait(50)
+            compare(page.face, 2)
             compare(app.count("seek"), 0)
         }
 

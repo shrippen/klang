@@ -55,6 +55,8 @@ ModePage {
     // Stage geometry: depth axis margin, disc sizes in px.
     readonly property int axisW: KanteStyle.unit(60)
     readonly property int stagePad: KanteStyle.unit(40)
+    // At the top the first metre mark stands clear of the bar.
+    readonly property real stageTop: Math.max(stagePad, headRoom + KanteStyle.unit(12))
     readonly property int nearR: KanteStyle.unit(34)
     readonly property int farR: KanteStyle.unit(18)
     readonly property real growth: 1.2
@@ -273,10 +275,10 @@ ModePage {
             e.accepted = true
         }
 
-        readonly property real usableH: height - page.stagePad * 2
-        function yPx(depth) { return page.stagePad + (1 - depth) * usableH }
+        readonly property real usableH: height - page.stageTop - page.stagePad
+        function yPx(depth) { return page.stageTop + (1 - depth) * usableH }
         function xPx(side) { return page.axisW + (width - page.axisW) * (0.5 + side * 0.42) }
-        function setFrom(y) { page.focusAt = page.clamp(1 - (y - page.stagePad) / usableH, 0, 1) }
+        function setFrom(y) { page.focusAt = page.clamp(1 - (y - page.stageTop) / usableH, 0, 1) }
 
         Rectangle {
             anchors { fill: parent; leftMargin: page.axisW }
@@ -298,7 +300,7 @@ ModePage {
         }
         KanteSectionLabel {
             x: page.axisW + KanteStyle.unit(8)
-            y: page.margin
+            y: page.headRoom
             text: page.t("Fern", "Far")
         }
         KanteSectionLabel {

@@ -321,7 +321,7 @@ ModePage {
             }
             Text {
                 x: page.margin
-                y: page.margin
+                y: page.headRoom
                 text: page.ordered ? page.t("Stock ↑ lauter", "Floor ↑ louder") : page.t("Stock", "Floor")
                 color: page.stageMutedColor
                 font: KanteStyle.labelFont()

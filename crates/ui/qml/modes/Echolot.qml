@@ -555,7 +555,7 @@ ModePage {
         // Below the songs: Plasma's Label would take the pointer from a dot under it.
         KanteSectionLabel {
             id: ahead
-            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: page.margin }
+            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: page.headRoom }
             text: page.t("Vorn", "Ahead")
         }
 

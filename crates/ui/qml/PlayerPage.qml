@@ -211,6 +211,21 @@ Kirigami.Page {
             coloured = false
         }
     }
+    // Unless the next cover fails, or is not told at all: it failed before.
+    property int colourWaitMs: 4000
+    Connections {
+        target: page.app
+        function onCoverReady(id, size, url) {
+            if (url === "" && id === swatch.art && size === swatch.pixels) {
+                page.coloured = false
+            }
+        }
+    }
+    Timer {
+        interval: page.colourWaitMs
+        running: page.coloured && !swatch.shown
+        onTriggered: page.coloured = false
+    }
     Kirigami.ImageColors { id: colors }
     Cover {
         id: swatch

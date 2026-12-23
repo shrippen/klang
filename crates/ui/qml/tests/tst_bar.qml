@@ -99,6 +99,40 @@ Item {
             compare(part(t, "content").y, page(t).headRoom)
         }
 
+        // Every text a mode shows right away, whatever its layout.
+        function texts(item, found) {
+            for (var i = 0; i < item.children.length; i++) {
+                var child = item.children[i]
+                if (!child.visible || child.opacity === 0 || child.objectName === "barStrip") {
+                    continue
+                }
+                if (typeof child.text === "string" && child.text !== "" && child.height > 0) {
+                    found.push(child)
+                }
+                texts(child, found)
+            }
+            return found
+        }
+        function test_no_text_starts_under_the_bar_data() {
+            return ["pendel", "satz", "flur", "echolot", "schaerfe", "treppenhaus", "wetter", "funkpeilung", "lauschen",
+                    "dirigent", "geiger", "klangkarte"].map(function (id) { return { tag: id } })
+        }
+        function test_no_text_starts_under_the_bar(data) {
+            var t = start(data.tag)
+            arrive(t, data.tag)
+            wait(50)
+            // Also what waits for its load.
+            var hidden = page(t).contentItem.children
+            for (var i = 0; i < hidden.length; i++) {
+                hidden[i].visible = true
+            }
+            wait(50)
+            texts(page(t).contentItem, []).forEach(function (item) {
+                var y = item.mapToItem(page(t), 0, 0).y
+                verify(y >= part(t, "barStrip").height || y + item.height <= 0, item.text + " at " + y)
+            })
+        }
+
         function test_a_key_the_mode_takes_does_not_data() {
             return [{ tag: "haiku", mode: "haiku", key: Qt.Key_Right },
                     { tag: "bonsai's shears", mode: "bonsai", key: Qt.Key_S },
@@ -241,8 +275,10 @@ Item {
         }
         function test_escape_on_the_bar_leaves_every_mode(data) {
             var t = quiet(data.tag)
-            here(t)
-            part(t, "barPlayer").forceActiveFocus(Qt.TabFocusReason)
+            // Esc is the mode's own here: F10 brings the bar.
+            keyClick(Qt.Key_F10)
+            verify(bar(t).shown)
+            tryCompare(part(t, "barPlayer"), "activeFocus", true)
             keyClick(Qt.Key_Escape)
             tryCompare(t.window, "mode", "jetzt")
         }

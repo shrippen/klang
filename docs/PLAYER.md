@@ -243,12 +243,12 @@ tabs (every tab, narrow and wide) opens the settings.
 A mode fills the window. Its bar (`ModeBar.qml`, at the top) has: back to the player, every
 other mode (a list, the open one marked), the song, pause/play, volume, "The idea", settings.
 It shows for 3 s when the page opens, then when the pointer or a finger comes near the top
-edge and on Esc (focus on back; Esc again goes to the player); 2.5 s after the last of
+edge and on Esc or F10 (focus on back; Esc again goes to the player); 2.5 s after the last of
 these it goes, unless the pointer or the focus is on it or its list or the idea is open. While
 a mouse button is held on the mode it is away. A mode the pointer plays, or with what one
 watches at the top (`byPointer: true` on its `ModePage`: Geiger, Ouija, Ink, Weather, Constellation,
 Bridge, Radio direction finder, Pulse, Journey time, Line, Bonsai, Tenement), gets it by mouse or
-finger only at the very edge. What a mode says at its top starts at `headRoom`, below the bar. A mode that uses Esc keeps it, except with the focus on the bar. A
+finger only at the very edge. What a mode says at its top starts at `headRoom`, below the bar. A mode that uses Esc keeps it (F10 brings the bar there too), except with the focus on the bar. A
 click or Tab never takes the keys from the mode for good. Narrow, the song's title goes first,
 then the buttons' names. Ctrl+Right/Left, Ctrl+Up/Down and Ctrl+, work in a mode as in the player.
 
