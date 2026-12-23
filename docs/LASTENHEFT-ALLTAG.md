@@ -189,9 +189,9 @@ Abgeglichen am 11.12.2026 mit der OpenSubsonic-Beschreibung und dem Quelltext vo
 | Inhalt | Liefert | klang heute | Wo zu sehen |
 |---|---|---|---|
 | Song | Titel, Album, Nummer, Jahr, Dauer, Tempo, wie oft und wann gehört | liest es | überall |
-| Mehrere Künstler | Künstler und Albumkünstler einzeln, mit Id | liest es; Verweise im Beiheft | jeder Name ein Verweis |
-| Mitwirkende | Rolle, Instrument, Person | liest es; nur im Beiheft | Beiheft, Albumseite, Personenseite |
-| Klassik | Werk, Satz, Komponist | fehlt | Albumseite, Beiheft |
+| Mehrere Künstler | Künstler und Albumkünstler einzeln, mit Id | liest es; Verweise im Beiheft, Albumkünstler auch auf der Albumseite | jeder Name ein Verweis |
+| Mitwirkende | Rolle, Instrument, Person | liest es; im Beiheft und auf der Albumseite | Beiheft, Albumseite, Personenseite |
+| Klassik | Werk, Satz, Komponist | liest Werk, Satz und Komponist; Werk über den Songs der Albumseite, Werk und Satz im Beiheft | Albumseite, Beiheft |
 | Genres, Stimmungen | jeweils mehrere | liest beide; Genres im Beiheft und auf der Albumseite, Stimmungen auf der Albumseite; kein Filter nach Stimmung | Genres, Albumseite, Filter |
 | Album | Ausgabe, Art (Album, EP, Sammlung), Label, Erstausgabe, Titel der CDs | liest und zeigt es auf der Albumseite; kein Filter | Albumseite, Filter |
 | Cover | Album, CD, Künstler, Playlist, Sender | fehlt | überall |
