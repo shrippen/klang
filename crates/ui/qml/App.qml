@@ -1,4 +1,5 @@
 import QtQuick
+import QtCore
 import Kante
 import org.shrippen.klang
 import "mini.js" as Mini
@@ -28,6 +29,12 @@ QtObject {
             id: klang
             onRaiseAsked: function (show) { root.raised(show) }
             onQuitAsked: Qt.quit()
+        },
+        // The person's choice of look, as `Main.qml` keeps it.
+        Settings {
+            id: ui
+            category: "ui"
+            property int style: KanteStyle.Kind.Kante
         },
         // The player's levels arrive about 43 times a second; polling at 30 Hz keeps up.
         Timer {
@@ -102,8 +109,7 @@ QtObject {
     }
 
     function openMini() {
-        // Kante's look; the big window puts on the person's choice.
-        KanteStyle.kind = KanteStyle.Kind.Kante
+        KanteStyle.kind = ui.style
         var corner = Mini.corner(Mini.point(option("--at")), Qt.application.screens)
         var values = { klang: klang, corner: corner, screen: Qt.application.screens[corner.screen] }
         mini = layered(values) || miniForm.createObject(root, values)
