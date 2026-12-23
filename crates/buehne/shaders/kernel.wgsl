@@ -157,7 +157,8 @@ fn ink_gap(id: u32, uv: vec2f) -> f32 {
 
 // ---- light ------------------------------------------------------------------------------
 
-fn lit(layer: u32, map: mat4x4f, at: vec3f, turn: f32, wide: f32) -> f32 {
+// `slope`: how the map's depth changes along the surface, per step across the map.
+fn lit(layer: u32, map: mat4x4f, at: vec3f, turn: f32, wide: f32, slope: vec2f) -> f32 {
     let q = map * vec4f(at, 1.);
     if q.w <= 0. { return 1.; }
     let p = q.xyz / q.w;
@@ -168,24 +169,40 @@ fn lit(layer: u32, map: mat4x4f, at: vec3f, turn: f32, wide: f32) -> f32 {
     for (var i = 0u; i < 8u; i++) {
         let r = sqrt((f32(i) + .5) / 8.) * wide;
         let a = f32(i) * 2.399963 + turn * 2. * PI;
-        sum += textureSampleCompareLevel(shade, shader_, uv + vec2f(cos(a), sin(a)) * r, layer, p.z);
+        let off = vec2f(cos(a), sin(a)) * r;
+        sum += textureSampleCompareLevel(shade, shader_, uv + off, layer, p.z + dot(slope, off));
     }
     return sum / 8.;
 }
 
-fn sunlit(at: vec3f, turn: f32, soft: f32) -> f32 {
-    return lit(0u, frame.sunmap, at, turn, soft / max(frame.sunreach, 1.));
+// The sun's `slope` of a surface with normal `n`: its map is even, so this is one plane.
+// Without it the wide ring of samples dips under a floor that lies aslant to the sun.
+fn sunslope(n: vec3f) -> vec2f {
+    let m = frame.sunmap;
+    let x = vec3f(m[0].x, m[1].x, m[2].x);
+    let y = vec3f(m[0].y, m[1].y, m[2].y);
+    let z = vec3f(m[0].z, m[1].z, m[2].z);
+    let q = vec3f(dot(x, n) / dot(x, x), dot(y, n) / dot(y, y), dot(z, n) / dot(z, z));
+    let across = select(q.z, 1e-6, abs(q.z) < 1e-6);
+    return clamp(vec2f(-2. * q.x, 2. * q.y) / across, vec2f(-1.5), vec2f(1.5));
+}
+
+fn sunlit(at: vec3f, turn: f32, soft: f32, slope: vec2f) -> f32 {
+    return lit(0u, frame.sunmap, at, turn, soft / max(frame.sunreach, 1.), slope);
 }
 
 fn lamplit(l: Lamp, at: vec3f, turn: f32) -> f32 {
     if l.map.x < 1. { return 1.; }
     let i = min(u32(l.map.x), SPOTS);
-    return lit(i, frame.spotmap[i - 1u], at, turn, .006);
+    // A shadow comes and goes as its lamp enters and leaves the choice.
+    return mix(1., lit(i, frame.spotmap[i - 1u], at, turn, .006, vec2f(0.)), l.map.y);
 }
 
 // How much of a lamp arrives over the way `to`: none beyond its reach or outside its cone.
 fn arrives(l: Lamp, to: vec3f) -> f32 {
     let d2 = dot(to, to);
+    // Most lamps do not reach: out before the cone is looked at.
+    if d2 >= l.reach * l.reach { return 0.; }
     let edge = saturate(1. - pow(d2 / (l.reach * l.reach), 2.));
     var cone = 1.;
     if l.spread > -.99 {

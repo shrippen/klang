@@ -247,7 +247,9 @@ impl Scene for Ride {
     fn shader(&self) -> Cow<'static, str> {
         [
             include_str!("../../shaders/ride.wgsl"),
+            include_str!("../../shaders/roof.wgsl"),
             include_str!("../../shaders/city.wgsl"),
+            include_str!("../../shaders/ore.wgsl"),
             include_str!("../../shaders/mine.wgsl"),
             include_str!("../../shaders/hole.wgsl"),
         ]
@@ -324,7 +326,7 @@ impl Scene for Ride {
             sparks: SPARKS,
             close: self.close(),
             exposure: 1.0,
-            bloom: 0.07 + 0.03 * sound.low,
+            bloom: 0.075 + 0.015 * sound.low,
         }
     }
 }

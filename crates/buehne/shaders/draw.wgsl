@@ -46,7 +46,30 @@ fn shine(s: Stuff, n: vec3f, v: vec3f, l: vec3f) -> vec3f {
     return (s.colour * (1. - s.metal) * (1. - f) / PI + f * min(a2 / (PI * d * d), 60.) * g) * nl;
 }
 
-fn lighted(s: Stuff, p: Point) -> vec3f {
+// Metres that one pixel covers at `at`.
+fn pixel(at: vec3f) -> f32 {
+    let tall = length(vec3f(frame.see[0].y, frame.see[1].y, frame.see[2].y));
+    return distance(at, frame.at) * 2. * frame.size.w / tall;
+}
+
+// Unevenness finer than the pixels can follow glitters as the eye moves. There the normal
+// goes back to the thing's own, and what it spanned is taken as roughness instead. Only
+// where the card is fine.
+fn steadied(stuff: Stuff, own: vec3f) -> Stuff {
+    var s = stuff;
+    if frame.airsteps == 0u { return s; }
+    let n = normalize(s.normal);
+    let dx = dpdx(n);
+    let dy = dpdy(n);
+    let spread = (dot(dx, dx) + dot(dy, dy)) * .5;
+    let smooth_to = normalize(own) * select(-1., 1., dot(own, n) >= 0.);
+    s.normal = normalize(mix(n, smooth_to, saturate(spread * 4. - .1)) + vec3f(1e-6));
+    s.rough = sqrt(saturate(s.rough * s.rough + min(spread, .2)));
+    return s;
+}
+
+fn lighted(stuff: Stuff, p: Point) -> vec3f {
+    let s = steadied(stuff, p.normal);
     let v = normalize(frame.at - p.at);
     let n = normalize(s.normal);
     let turn = dither(p.screen.xy);
@@ -55,7 +78,7 @@ fn lighted(s: Stuff, p: Point) -> vec3f {
     let nl = dot(n, frame.sun);
     if nl > 0. && any(frame.sunlight > vec3f(0.)) {
         let lift = p.at + n * (.02 + .0015 * frame.sunreach);
-        sum += shine(s, n, v, frame.sun) * frame.sunlight * sunlit(lift, turn, .12);
+        sum += shine(s, n, v, frame.sun) * frame.sunlight * sunlit(lift, turn, .12, sunslope(normalize(p.normal)));
     }
     for (var i = 0u; i < min(frame.lamps, LAMPS); i++) {
         let l = lamplist[i];
@@ -71,7 +94,9 @@ fn lighted(s: Stuff, p: Point) -> vec3f {
     let f0 = mix(vec3f(.04), s.colour, s.metal);
     let round_ = mix(frame.ground, frame.skylight, n.y * .5 + .5);
     let f = f0 + (max(vec3f(1. - s.rough), f0) - f0) * pow(1. - saturate(dot(n, v)), 5.);
-    let mirror = mix(glance(reflect(-v, n)), round_, s.rough);
+    // A rough surface shows next to nothing of a mirror: not worth a look into it.
+    var mirror = round_;
+    if s.rough < .85 { mirror = mix(glance(reflect(-v, n)), round_, s.rough); }
     sum += s.colour * (1. - s.metal) * round_ + f * mirror * (1. - s.rough * .55);
     return sum;
 }

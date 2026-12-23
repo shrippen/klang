@@ -24,6 +24,12 @@ fn room(uv: vec2f, look: vec3f, seed: f32) -> vec3f {
     return vec3f(wall * (1. - .7 * thing));
 }
 
+// How much of a pixel `wide` metres a line `half_` metres to each side covers, `off` from its
+// middle: a line thinner than a pixel dims instead of jumping as the eye moves.
+fn stripe(off: f32, half_: f32, wide: f32) -> f32 {
+    return max(min(off + wide * .5, half_) - max(off - wide * .5, -half_), 0.) / wide;
+}
+
 fn house(p: Point, plain: Stuff) -> Stuff {
     var s = plain;
     let size = p.home.zw;
@@ -62,7 +68,7 @@ fn house(p: Point, plain: Stuff) -> Stuff {
     cosy = mix(cosy, vec3f(.6, .78, 1.), .45 * frame.course.z);
     // The hi-hat flickers in single rooms.
     let struck = frame.hits.z * step(.9, hash1(r * 97. + counted()));
-    var light = cosy * (on * alive + .4 * struck);
+    var light = cosy * (on * alive + .28 * struck);
     let within = saturate((f - vec2f(.16, .22)) / vec2f(.68, .6));
     if far < 90. { light *= room(within, look, r * 40.) * 1.5; }
     // A blind half drawn, and the frame's cross.
@@ -72,11 +78,18 @@ fn house(p: Point, plain: Stuff) -> Stuff {
     // One band of the sound as a column of light: every third gap between windows.
     let band = hash1(id + 5.);
     // Every second column jumps up on the beat, all a little with a hit of the bass.
-    let sung = heard(band, far * .008);
-    let height = sung + .65 * pulse(id * 977.) + .34 * frame.hits.x;
-    let line = smoothstep(.07 + blur, .03, abs(f.x - .5 + .5 * sign(.5 - f.x))) * step(.5, fract(cell.x / 2. + .25));
+    // Each a little later than its neighbour: the street answers a hit as a wave.
+    let sung = heard(band, far * .008 + .2 * hash1(id + 21.));
+    let height = sung + .65 * pulse(id * 977.) + .5 * frame.hits.x * takes_turn(id * 977.);
+    // Metres of the wall under one pixel, and a little more.
+    let wide = 1.4 * pixel(p.at);
+    let across = wide / max(abs(dot(p.normal, v)), .25);
+    let border = .5 - abs(f.x - .5);
+    let line = stripe((border - .03) * pane.x, .03 * pane.x, across) * step(.5, fract(cell.x / 2. + .25));
     let up = (p.raw.y + .5);
-    let steps = smoothstep(.1, .25, fract(q.y / .9)) ;
+    // Dashes, 0.9 m apart; far off, only their mean is left.
+    let dash = stripe((fract(q.y / .9) - .59) * .9, .37, wide);
+    let steps = mix(dash, .82, saturate(wide * 3. - .5));
     var neon = mix(vec3f(.05, .85, .75), mix(vec3f(1., .12, .42), vec3f(1., .45, .05), step(.6, hash1(id + 11.))), step(.42, hash1(id + 9.)));
     neon = mix(neon, vec3f(.45, .7, 1.), .4 * frame.course.z);
     let shown = step(.35, hash1(id + 13.)) * select(.35, 1., front);
@@ -91,10 +104,11 @@ fn house(p: Point, plain: Stuff) -> Stuff {
     s.glow = light * inside + neon * line * steps * (lit_ * jumps + .1 * struck_) * shown * 2.4 * (.4 + up);
     // A drop: the roofs' edges light up all along the skyline.
     let under = (.5 - p.raw.y) * size.y;
-    s.glow += mix(neon, vec3f(1., .7, .4), .4) * glory() * (2.2 * exp(-under * 5.) + .12 * exp(-under * .6));
+    // Warmer than the neon, and more of it on the wall than over lit panes.
+    s.glow += mix(neon, vec3f(1., .62, .34), .7) * glory() * crown(under, along) * (1. - .6 * inside);
 
     s.rough = mix(s.rough, .08, inside);
-    if q.y < 3.6 && front { return shop(s, q, v, id); }
+    if q.y < 3.6 && front { return shop(s, q, v, id, across); }
     return s;
 }
 
@@ -106,7 +120,7 @@ fn stroke(p: vec2f, a: vec2f, b: vec2f) -> f32 {
 
 // Script of bent glass tubes: each letter a few strokes picked by its number. `p` in metres
 // from the word's lower left, .44 high, a letter every .4.
-fn neon_word(p: vec2f, seed: f32, letters: f32) -> f32 {
+fn neon_word(p: vec2f, seed: f32, letters: f32, wide: f32) -> f32 {
     let n = floor(p.x / .4);
     if n < 0. || n >= letters || p.y < -.1 || p.y > .54 { return 0.; }
     let o = vec2f(p.x - n * .4, p.y);
@@ -118,12 +132,14 @@ fn neon_word(p: vec2f, seed: f32, letters: f32) -> f32 {
     if (k & 8u) != 0u { d = min(d, stroke(o, vec2f(.28, .22), vec2f(.28, .44))); }
     if (k & 16u) != 0u { d = min(d, stroke(o, vec2f(.28, 0.), vec2f(.28, .22))); }
     if (k & 32u) != 0u { d = min(d, stroke(o, vec2f(.05, .44), vec2f(.28, 0.))); }
-    return exp(-d * d * 900.) + .18 * exp(-d * d * 90.);
+    // Far off the tube is widened to the pixel and dimmed by as much.
+    let thin = 1. / (1. + 300. * wide * wide);
+    return exp(-d * d * 900. * thin) * sqrt(thin) + .18 * exp(-d * d * 90.);
 }
 
 // A shop at street level: a window with its display, a door, a name in neon over both.
 // `q`: metres along the house and up from the street.
-fn shop(wall: Stuff, q: vec2f, v: vec3f, id: f32) -> Stuff {
+fn shop(wall: Stuff, q: vec2f, v: vec3f, id: f32, wide: f32) -> Stuff {
     var s = wall;
     let n = floor(q.x / 4.6);
     let seed = hash1(n * 7. + id);
@@ -161,7 +177,7 @@ fn shop(wall: Stuff, q: vec2f, v: vec3f, id: f32) -> Stuff {
     if h > 2.8 && h < 3.55 {
         s.colour = vec3f(.012, .012, .016);
         let letters = 4. + floor(hash1(seed * 71.) * 5.);
-        let word = neon_word(vec2f(along - 2.3 + letters * .2, h - 2.95), seed * 100., letters);
+        let word = neon_word(vec2f(along - 2.3 + letters * .2, h - 2.95), seed * 100., letters, wide);
         // Single signs glitter with the hi-hat.
         let struck = frame.hits.z * step(.6, hash1(seed * 43. + counted() * .618));
         s.glow = hue * word * (2.6 + .5 * pulse(seed * 977.) + .9 * struck);
@@ -225,7 +241,7 @@ fn street(p: Point, plain: Stuff) -> Stuff {
     let puddle = wet * exp(-under * under * .05) * step(-20.5, p.at.z) * step(p.at.z, -5.);
     // The beat in every second of them.
     let lantern = floor((p.at.x + frame.own[0].x) / 21.);
-    s.glow += vec3f(1., .5, .16) * puddle * (.025 * frame.sound.x + .26 * frame.hits.x + .16 * pulse(lantern));
+    s.glow += vec3f(1., .5, .16) * puddle * (.025 * frame.sound.x + .34 * frame.hits.x * takes_turn(lantern) + .16 * pulse(lantern));
     return s;
 }
 
@@ -254,5 +270,14 @@ fn city_glance(way: vec3f) -> vec3f {
     let y = way.y;
     let sky_ = mix(vec3f(.10, .05, .07), vec3f(.008, .012, .04), saturate(y * 1.6));
     let lights = vec3f(.30, .15, .07) * (.4 + .9 * frame.sound.x) * exp(-y * y * 25.);
-    return sky_ + lights;
+    var c = sky_ + lights;
+    // Where the card is fine: the neon signs stand in every mirror as coloured streaks,
+    // on lacquer, wet road and dark panes.
+    if frame.airsteps > 0u {
+        let q = way.x / (abs(way.z) + .25);
+        let signs = smoothstep(.55, 1., sin(q * 9.) * sin(q * 3.7 + 1.));
+        let hue = mix(vec3f(.9, .1, .35), vec3f(.05, .6, .55), step(0., sin(q * 2.3)));
+        c += hue * signs * exp(-(y - .08) * (y - .08) * 40.) * .3;
+    }
+    return c;
 }

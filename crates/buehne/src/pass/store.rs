@@ -25,7 +25,7 @@ struct RawLamp {
     spread: f32,
     way: Vec3,
     halo: f32,
-    /// Its shadow map, from 1; 0: none.
+    /// Its shadow map, from 1 (0: none), and how much of that shadow there is.
     map: Vec4,
 }
 
@@ -69,6 +69,8 @@ pub struct Moment<'a> {
     /// Lamps chosen for this frame, those with a shadow first; one map each.
     pub lamps: &'a [Lamp],
     pub spotmaps: &'a [Mat4],
+    /// The strength of each of these maps' shadows, 0..1.
+    pub shades: &'a [f32],
 }
 
 pub struct Store {
@@ -282,11 +284,8 @@ impl Store {
     pub fn shared(&self, queue: &wgpu::Queue, now: &Moment) {
         let mut raw = [RawLamp::zeroed(); LAMPS];
         for (i, (to, lamp)) in raw.iter_mut().zip(now.lamps).enumerate() {
-            let map = if i < now.spotmaps.len() {
-                i as f32 + 1.0
-            } else {
-                0.0
-            };
+            let shade = now.shades.get(i);
+            let map = shade.map_or(Vec4::ZERO, |&s| Vec4::new(i as f32 + 1.0, s, 0.0, 0.0));
             *to = RawLamp {
                 at: lamp.at,
                 reach: lamp.reach.max(0.01),
@@ -294,7 +293,7 @@ impl Store {
                 spread: lamp.spread,
                 way: lamp.way,
                 halo: lamp.halo,
-                map: Vec4::new(map, 0.0, 0.0, 0.0),
+                map,
             };
         }
         queue.write_buffer(&self.lamps, 0, bytemuck::cast_slice(&raw));
