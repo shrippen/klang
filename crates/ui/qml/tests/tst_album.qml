@@ -182,7 +182,7 @@ Item {
             var end = footer(view)
             compare(findChild(end, "credits").text, Lang.t("Mitwirkende", "Credits"))
             compare(names(findChild(end, "row role producer")), ["Ada (1, 5)"])
-            compare(names(findChild(end, "row role performer")), ["Bo (synth, bass) (1, 2)", "<b>Cy</b> (5)"])
+            compare(names(findChild(end, "row role performer")), ["Bo (synth 1, 2; bass 1)", "<b>Cy</b> (5)"])
             var link = findChild(end, "link artist ar-1")
             compare(link.textFormat, Text.PlainText)
             var got = []
@@ -191,6 +191,20 @@ Item {
             compare(got, ["ar-1"])
             verify(!findChild(end, "link  ").enabled)
             verify(!findChild(end, "creditsMore").visible)
+        }
+
+        function test_instruments_on_the_same_songs_share_the_numbers() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var both = [who("ar-2", "Bo", "performer", "synth"), who("ar-2", "Bo", "performer", "bass")]
+            var view = opened(app, { songs: tracks([[1, 1, both], [1, 2, both], [1, 3, []]]) })
+            compare(names(findChild(footer(view), "row role performer")), ["Bo (synth, bass) (1, 2)"])
+        }
+
+        // Without its number a song is still not all songs.
+        function test_a_song_without_a_number_is_counted() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var view = opened(app, { songs: tracks([[1, 1, []], [1, 2, []], [1, null, [who("ar-4", "Di", "mixer")]]]) })
+            compare(names(findChild(footer(view), "row role mixer")), [Lang.t("Di (1 von 3 Songs)", "Di (1 of 3 songs)")])
         }
 
         function test_on_all_songs_there_are_no_numbers_and_discs_are_told() {
@@ -221,6 +235,8 @@ Item {
             var app = createTemporaryObject(fakeMaker, root)
             var view = opened(app)
             verify(!footer(view).visible)
+            // Nor an empty strip below the last song.
+            compare(footer(view).height, 0)
         }
 
         function test_several_album_artists_are_a_link_each() {

@@ -2,9 +2,9 @@
 .import "lang.js" as Lang
 .import "albums.js" as Albums
 
-// What the booklet of a song and the credits of an album list, from the songs' JSON. A row is {key, label, items}; an item
-// is {text, kind, id}: `kind` says which page a tap opens ("artist", "album", "decade") and is
-// "" where there is nothing to lead to.
+// What the booklet of a song and the credits of an album list, from the songs' JSON. A row is
+// {key, label, items}; an item is {text, kind, id}: `kind` says which page a tap opens
+// ("artist", "album", "decade") and is "" where there is nothing to lead to.
 var DECADE = 10
 
 var roles = {
@@ -60,7 +60,7 @@ function contributors(song) {
 
 // Who did what on these songs: a row per role, each person once, in the order first named.
 // Behind a name its instruments and, if not on all songs, the track numbers:
-// "Ada Quill (synth) (2, 5)".
+// "Ada Quill (synth) (2, 5)", or each instrument with its own: "Ada Quill (synth 2, 5; bass 2)".
 function albumCredits(songs) {
     var roles = new Map()
     songs.forEach(function (song) {
@@ -71,12 +71,11 @@ function albumCredits(songs) {
             var named = roles.get(c.role)
             var key = c.id || c.name
             if (!named.has(key)) {
-                named.set(key, { who: c, instruments: new Set(), songs: new Set() })
+                named.set(key, { who: c, parts: new Map() })
             }
-            if (c.subRole) {
-                named.get(key).instruments.add(c.subRole)
-            }
-            named.get(key).songs.add(song)
+            var parts = named.get(key).parts
+            var instrument = c.subRole || ""
+            parts.set(instrument, (parts.get(instrument) || new Set()).add(song))
         })
     })
     var several = Albums.discs(songs)
@@ -88,20 +87,32 @@ function albumCredits(songs) {
 }
 
 function credit(one, total, several) {
-    var item = people([one.who], "artist")[0]
-    if (one.instruments.size > 0) {
-        item.text += " (" + Array.from(one.instruments).join(", ") + ")"
-    }
-    var on = Array.from(one.songs)
-    // A song without a number cannot be told, and a part of the numbers would mislead.
-    if (on.length === total || on.some(function (song) { return !song.track })) {
-        return item
-    }
-    var numbers = on.map(function (song) {
-        return several ? Albums.disc(song) + "-" + song.track : String(song.track)
+    // The instruments by the songs they are on: { "2, 5": ["synth", "bass"] }.
+    var by = new Map()
+    one.parts.forEach(function (songs, instrument) {
+        var on = where(Array.from(songs), total, several)
+        by.set(on, (by.get(on) || []).concat(instrument || []))
     })
-    item.text += " (" + numbers.join(", ") + ")"
+    var item = people([one.who], "artist")[0]
+    var groups = Array.from(by, function (group) { return [group[1].join(", "), group[0]] })
+    var told = groups.length === 1 ? groups[0]
+        : [groups.map(function (group) { return group.filter(Boolean).join(" ") }).filter(Boolean).join("; ")]
+    told.filter(Boolean).forEach(function (part) { item.text += " (" + part + ")" })
     return item
+}
+
+// Their track numbers, "2, 5" or by disc "1-2, 2-5"; "" for all songs of the album.
+function where(songs, total, several) {
+    if (songs.length === total) {
+        return ""
+    }
+    // A song without a number cannot be named, and a part of the numbers would mislead.
+    if (songs.some(function (song) { return !song.track })) {
+        return Lang.t("%1 von %2 Songs", "%1 of %2 songs").arg(songs.length).arg(total)
+    }
+    return songs.map(function (song) {
+        return several ? Albums.disc(song) + "-" + song.track : String(song.track)
+    }).join(", ")
 }
 
 // A row of names that lead nowhere.

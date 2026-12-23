@@ -293,6 +293,7 @@ Item {
     // Below the songs; nothing if the server names nobody.
     component Foot: ColumnLayout {
         visible: view.credits.length > 0
+        height: view.credits.length > 0 ? implicitHeight : 0
         spacing: KanteStyle.unit(12)
 
         KanteSectionLabel {
