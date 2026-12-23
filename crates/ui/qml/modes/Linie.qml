@@ -17,6 +17,7 @@ import "linie.js" as Line
 // Screenshot hooks (demo build only, window.arg): --hour 23  the sky at that hour.
 ModePage {
     id: page
+    byPointer: true
 
     title: t("Linie", "Line")
     thought: t(
@@ -78,6 +79,8 @@ ModePage {
     property var removed: []
     property var owed: null
     property string note: ""
+    // Songs asked for that the queue does not show yet.
+    property var asked: []
 
     function clockAt(t) { return Line.hhmm(Line.when(t, position, now)) }
     function stopName(stop) {
@@ -156,7 +159,7 @@ ModePage {
             return []
         }
         var from = Line.anchor(entries, catalog)
-        var queued = entries.map(function (e) { return e.song.id })
+        var queued = entries.map(function (e) { return e.song.id }).concat(asked)
         var long = {}
         catalog.forEach(function (s) { long[s.id] = s.duration })
         return JSON.parse(app.nearestMany(from.valence, from.energy, from.bpm || 0, catalog.length, JSON.stringify(queued)))
@@ -169,6 +172,7 @@ ModePage {
                 "Without AudioMuse-AI's analysis the line cannot be lengthened.")
             : t("Nichts Ähnliches mehr: weiter geht es nach Gehör.", "Nothing alike left: klang goes on by ear.")
         if (ids.length > 0) {
+            asked = asked.concat(ids)
             app.queueAdd(JSON.stringify(ids), "end")
         }
     }
@@ -245,7 +249,10 @@ ModePage {
         return false
     }
 
-    onEntriesChanged: payBack()
+    onEntriesChanged: {
+        payBack()
+        asked = asked.filter(function (id) { return !entries.some(function (e) { return e.song.id === id }) })
+    }
     onDragTChanged: note = ""
     Component.onCompleted: {
         app.toQueue(fadeBackS)
