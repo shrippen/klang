@@ -299,7 +299,7 @@ unsafe extern "C" fn painter_link(painter: *mut Painter, width: u32, height: u32
 }
 
 /// # Safety
-/// `painter` comes from `painter_shared` or `painter_copied`; `pixels` is null or holds
+/// `painter` comes from `painter_shared`, `painter_copied` or `painter_linked`; `pixels` is null or holds
 /// `width * height * 4` bytes.
 #[unsafe(no_mangle)]
 unsafe extern "C" fn painter_draw(
@@ -324,7 +324,7 @@ unsafe extern "C" fn painter_draw(
 }
 
 /// # Safety
-/// `painter` comes from `painter_shared` or `painter_copied` and is not used afterwards.
+/// `painter` comes from one of the three above and is not used afterwards.
 #[unsafe(no_mangle)]
 unsafe extern "C" fn painter_free(painter: *mut Painter) {
     drop(unsafe { Box::from_raw(painter) });

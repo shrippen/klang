@@ -209,7 +209,7 @@ QSGNode *Pane::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
         }
     } else if (way == Way::Linked) {
         std::unique_ptr<Bridge> before;
-        if (!m_bridge || m_bridge->size != size) {
+        if (!m_bridge || m_bridge->size != size || !node->texture()) {
             before = std::move(m_bridge);
             m_bridge = std::make_unique<Bridge>(painter_link(m_painter, size.width(), size.height()), size);
             node->setTexture(QNativeInterface::QSGOpenGLTexture::fromNative(m_bridge->texture, window(), size));

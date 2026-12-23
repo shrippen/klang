@@ -72,6 +72,7 @@ fro on the card (`src/link.rs`, `Bridge` in `src/pane.cpp`). NVIDIA 620.85.02, W
   semaphores (`ERROR_INVALID_EXTERNAL_HANDLE`), the trial aborts. Copied runs there.
 - wgpu makes its own device: the bounds check problem below does not arise, nor
   does klang's Qt change to Vulkan.
+- Its render thread column holds Rust's part only, not OpenGL's two semaphore calls and the flush.
 - It costs about 110 lines of C++ more, and the driver must have the extensions.
 
 Not tried: Vulkan's validation layer with frames drawn (not installed there), AMD, Intel, two
@@ -91,7 +92,7 @@ device for switched on that are not (`robustBufferAccess2`, `robustImageAccess`)
 shaders lose their bounds checks for buffers and images.
 
 To solve in the engine: ask for the extensions and fall back instead of aborting; hand the
-image to `VK_QUEUE_FAMILY_EXTERNAL`; compare the UUIDs of the two cards; run the validation
+image to `VK_QUEUE_FAMILY_EXTERNAL`; destroy semaphores only when the card is done with them; compare the UUIDs of the two cards; run the validation
 layer on a real card. Open until tried: AMD, Intel, a machine without any Vulkan (wgpu would
 have to draw with OpenGL).
 

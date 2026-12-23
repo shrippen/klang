@@ -75,8 +75,9 @@ impl Target {
         }
     }
 
-    /// The last order of a shared frame: the image becomes readable for Qt's shaders. Qt
-    /// submits to the same queue afterwards, so this barrier is all the waiting needed.
+    /// The last order of a shared or linked frame: the image becomes readable for Qt's
+    /// shaders. Shared, Qt submits to the same queue afterwards and this barrier is all the
+    /// waiting needed; linked, the semaphores do the waiting.
     pub fn hand_over(&self, orders: &mut wgpu::CommandEncoder) {
         orders.transition_resources(
             std::iter::empty(),

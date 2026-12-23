@@ -20,6 +20,14 @@ if [ "${1:-}" != screen ]; then
     show=(xvfb-run --auto-servernum --server-args="-screen 0 ${TRIAL_WIDTH}x${TRIAL_HEIGHT}x24")
 fi
 
+# Without a card only linked may fail (it cannot share semaphores there).
+failed() {
+    echo "failed: $2"
+    if [ "$1" != linked ] || [ ${#show[@]} -eq 0 ]; then
+        exit "$2"
+    fi
+}
+
 for way in shared linked copied; do
     # Linked and copied keep the OpenGL klang uses today.
     backend=vulkan
@@ -29,6 +37,6 @@ for way in shared linked copied; do
     for scene in triangle room; do
         echo "--- # $way, $scene, ${TRIAL_WIDTH}x${TRIAL_HEIGHT}"
         QSG_RHI_BACKEND=$backend TRIAL_WAY=$way TRIAL_SCENE=$scene \
-            "${show[@]}" "$CARGO_TARGET_DIR/release/bild-aus-rust" || echo "failed: $?"
+            "${show[@]}" "$CARGO_TARGET_DIR/release/bild-aus-rust" || failed "$way" $?
     done
 done

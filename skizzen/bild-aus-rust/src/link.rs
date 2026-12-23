@@ -144,7 +144,8 @@ impl Link {
 
 impl Drop for Link {
     fn drop(&mut self) {
-        // SAFETY: the painter keeps an old target until the card is done with it.
+        // SAFETY: the painter keeps an old target for a few frames. It does not ask the card
+        // whether it is done: enough for the trial, not for the engine.
         unsafe {
             self.device.destroy_semaphore(self.drawn, None);
             self.device.destroy_semaphore(self.read, None);
