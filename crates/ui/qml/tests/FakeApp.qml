@@ -34,6 +34,7 @@ QtObject {
     property string unheard: "[]"
     property string lyrics: '{"id":"","lines":[]}'
     property string wave: '{"id":"","points":[]}'
+    property string grid: '{"id":"","bpm":0,"bars":[],"loudness":[]}'
     property string albumNotes: '{"id":"","notes":""}'
     property string marks: "{}"
     property string spectrum: "[]"
@@ -102,6 +103,7 @@ QtObject {
     function loadUnheard(n) { return begin("unheard", [n]) }
     function loadLyrics(id) { return begin("lyrics", [id]) }
     function loadWave(id) { return begin("wave", [id]) }
+    function loadGrid(id) { return begin("grid", [id]) }
     function loadPlaylists() { return begin("playlists", []) }
     function loadPlaylist(id) { return begin("playlist", [id]) }
     function addToPlaylist(id, ids) { begin("toPlaylist", [id, ids]); record("addToPlaylist", [id, ids]); return lastId }

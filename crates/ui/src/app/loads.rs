@@ -176,4 +176,8 @@ impl qobject::KlangApp {
     pub(super) fn load_wave(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.id_of(Load::Wave { id: s(id) })
     }
+
+    pub(super) fn load_grid(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.id_of(Load::Grid { id: s(id) })
+    }
 }

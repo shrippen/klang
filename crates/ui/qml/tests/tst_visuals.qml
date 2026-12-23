@@ -26,7 +26,7 @@ Item {
             }
         }
 
-        readonly property var own: ["night", "mountains", "prism"]
+        readonly property var own: ["night", "mountains", "prism", "clock"]
         readonly property var all: own.concat(["wave", "spectrum", "spectrogram", "loudness", "vu"])
 
         function cleanup() {
@@ -336,10 +336,10 @@ Item {
             tryCompare(inPopup(o.page, "choose_night"), "activeFocus", true)
             keyClick(Qt.Key_Right)
             keyClick(Qt.Key_Down)
-            verify(inPopup(o.page, "choose_spectrum").activeFocus)
+            verify(inPopup(o.page, "choose_wave").activeFocus)
             keyClick(Qt.Key_Return)
             tryCompare(told, "count", 2)
-            compare(told.signalArguments[1][0], "spectrum")
+            compare(told.signalArguments[1][0], "wave")
         }
 
         function test_the_window_keeps_the_choice() {

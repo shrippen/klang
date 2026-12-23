@@ -143,6 +143,7 @@ fn loads() -> Vec<Load> {
         Load::Playlist { id: id() },
         Load::Lyrics { id: id() },
         Load::Wave { id: id() },
+        Load::Grid { id: id() },
         Load::AlbumNotes { id: id() },
         Load::Radio {
             what: What::Album,

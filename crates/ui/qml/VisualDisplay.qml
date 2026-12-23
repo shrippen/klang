@@ -30,6 +30,10 @@ LiveDisplay {
 
     function advance(seconds) {}
     function draw(ctx, w, h) {}
+    /** Draws anew, also standing still. */
+    function repaint() {
+        plot.requestPaint()
+    }
 
     onStep: function (seconds) {
         if (!app) {

@@ -17,6 +17,7 @@ mod date;
 #[cfg(feature = "demo")]
 mod demo;
 mod fetches;
+mod grid;
 pub mod history;
 mod keep;
 mod later;
@@ -52,6 +53,7 @@ pub use klang_navidrome::{
     Album, AlbumOrder, Also, Artist, ArtistInfo, Contributor, DiscTitle, Genre, Hits, Line, Lyrics,
     Mark, Markable, Movement, Person, Playlist, Release, ReplayGain, Song, Translation, Word,
 };
+pub use klang_smartmix::SongBeats;
 pub use later::Noted;
 pub use library::{Error as LibraryError, Library};
 pub use mixer::Made;

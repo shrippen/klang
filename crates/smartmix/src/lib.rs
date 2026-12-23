@@ -6,6 +6,7 @@
 //! player: excerpt of A's tail -> analyse -> EndBeats  (cached by the player)
 //!         excerpt of B's head -> analyse -> EndBeats
 //!         plan(tail_a, head_b, style) -> klang_dsp::Plan, or why not
+//! player: the whole track -> whole -> SongBeats, its bars for a picture
 //! ```
 
 mod analysis;
@@ -22,7 +23,7 @@ use std::fmt;
 use klang_dsp::Plan;
 use log::info;
 
-pub use analysis::{Clip, EXCERPT_SECONDS, Untrusted, analyse};
+pub use analysis::{Clip, EXCERPT_SECONDS, SongBeats, Untrusted, analyse, whole};
 pub use record::EndBeats;
 pub use style::Style;
 

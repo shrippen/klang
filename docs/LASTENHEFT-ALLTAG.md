@@ -91,7 +91,7 @@ klang am 11.12.2026.
 - Wellenform als Suchleiste (vorhanden)
 - Wort für Wort, Übersetzung, Umschrift
 - Visualisierungen als Modi (vorhanden)
-- Eigene Visualizer im Cover (teilweise vorhanden: Nachtstadt, Gebirge, Prisma; keine Taktuhr)
+- Eigene Visualizer im Cover (vorhanden: Nachtstadt, Taktuhr, Gebirge, Prisma)
 - Wellenform gegen andere Anzeigen tauschen (teilweise vorhanden: Spektrum, Spektrogramm, Lautheit, VU; kein Oszilloskop, es braucht Daten, die der Dienst nicht sendet)
 - Kleines Fenster
 - Tastenkürzel im Fenster (vorhanden)
@@ -225,7 +225,7 @@ Jukebox. Podcasts, Chat und Videos bietet Navidrome nicht an.
 |---|---|---|
 | Tempo, Tonart, Energie, Stimmungen, Genres | AudioMuse-AI (`/external/get_score`) | liest es |
 | Ein Ausschnitt um Refrain oder Höhepunkt, geschätzt | AudioMuse-AI (`/api/demo`), nur mit neuronalem Fingerabdruck | fehlt |
-| Taktraster des ganzen Songs | siehe unten | nur die letzten und ersten 60 Sekunden, für Übergänge |
+| Taktraster des ganzen Songs | siehe unten | rechnet klang selbst (`loadGrid`), für die Taktuhr |
 
 - AudioMuse-AI (Stand 09.12.2026) berechnet das Taktraster nur mit `SMART_FADE_ADVANCED` und
   gibt es nicht über seine Schnittstelle heraus. Bis sich das ändert, rechnet klang selbst: mit

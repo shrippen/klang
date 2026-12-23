@@ -1,0 +1,196 @@
+import QtQuick
+import QtTest
+import Kante
+
+// The bar clock: the song's bars as a ring, or its time without a grid.
+Item {
+    id: root
+    width: 460
+    height: 800
+
+    TestCase {
+        name: "Clock"
+        when: windowShown
+
+        property Component fakeMaker: Qt.createComponent(Qt.resolvedUrl("FakeApp.qml"))
+        property Component maker: Qt.createComponent(Qt.resolvedUrl("../NowTab.qml"))
+        property Component viewMaker: Qt.createComponent(Qt.resolvedUrl("../DisplayView.qml"))
+
+        function cleanup() {
+            KanteStyle.motion = true
+        }
+
+        function status(id, position) {
+            var song = { id: id, title: "Title", artist: "Artist", album: "Album", duration: 200, cover: "al" }
+            return JSON.stringify({ song: song, position: position, length: 200, paused: false })
+        }
+
+        function fake() {
+            var app = createTemporaryObject(fakeMaker, root, { status: status("a", 134), spectrum: "[]" })
+            verify(app, fakeMaker.errorString())
+            return app
+        }
+
+        // Bars of two seconds, 120 a minute.
+        function grid(id) {
+            var bars = []
+            var loudness = []
+            for (var i = 0; i < 100; i++) {
+                bars.push(i * 2)
+                loudness.push(i % 16 < 8 ? 0.5 : 1)
+            }
+            return JSON.stringify({ id: id, bpm: 120.4, bars: bars, loudness: loudness })
+        }
+
+        function lone(props) {
+            var app = fake()
+            var view = createTemporaryObject(viewMaker, root, Object.assign(
+                { app: app, name: "clock", width: 300, height: 300, songId: "a", position: 134, length: 200 }, props || {}))
+            verify(view, viewMaker.errorString())
+            verify(view.item, "clock")
+            return { app: app, view: view.item, host: view }
+        }
+
+        function text(o, name) {
+            var item = findChild(o.view, name)
+            verify(item, name)
+            return item.visible ? item.text : ""
+        }
+
+        function answer(o, id) {
+            o.app.grid = grid(id)
+            o.app.end("grid", "ok")
+        }
+
+        function word(o, de, en) {
+            return Qt.locale().name.indexOf("de") === 0 ? de : en
+        }
+
+        function test_without_a_grid_it_shows_the_time() {
+            var o = lone()
+            compare(text(o, "clockBig"), "2:14")
+            compare(text(o, "clockOver"), "")
+            compare(o.view.gridded, false)
+            // Unsure: an empty answer, no error text.
+            o.app.grid = JSON.stringify({ id: "a", bpm: 0, bars: [], loudness: [] })
+            o.app.end("grid", "empty")
+            compare(text(o, "clockBig"), "2:14")
+        }
+
+        function test_with_a_grid_it_counts_the_bars_and_beats() {
+            var o = lone()
+            answer(o, "a")
+            compare(o.view.gridded, true)
+            compare(text(o, "clockBig"), "68")
+            verify(["Takt", "Bar"].indexOf(text(o, "clockOver")) >= 0, text(o, "clockOver"))
+            verify(text(o, "clockSmall").indexOf("100") >= 0, text(o, "clockSmall"))
+            verify(text(o, "clockSmall").indexOf("120 BPM") >= 0, text(o, "clockSmall"))
+            var beats = [134, 134.5, 135, 135.9].map(function (at) {
+                o.host.position = at
+                return o.view.beatOfBar
+            })
+            compare(beats, [1, 2, 3, 4])
+        }
+
+        function test_the_grid_of_another_song_is_not_drawn() {
+            var o = lone()
+            answer(o, "b")
+            compare(o.view.gridded, false)
+        }
+
+        function test_it_asks_once_and_again_for_the_next_song() {
+            var o = lone()
+            compare(o.app.count("grid"), 1)
+            o.host.position = 140
+            answer(o, "a")
+            compare(o.app.count("grid"), 1)
+            o.host.songId = "b"
+            compare(o.app.count("grid"), 2)
+        }
+
+        function test_unseen_it_asks_nothing() {
+            var o = lone({ visible: false })
+            compare(o.app.count("grid"), 0)
+            o.host.visible = true
+            compare(o.app.count("grid"), 1)
+        }
+
+        function test_a_preview_asks_nothing() {
+            var o = lone({ preview: true })
+            compare(o.app.count("grid"), 0)
+            answer_without_ask(o)
+            compare(o.view.gridded, true)
+        }
+
+        function answer_without_ask(o) {
+            o.app.grid = grid("a")
+        }
+
+        function test_only_the_shown_clock_asks() {
+            var app = fake()
+            var page = createTemporaryObject(maker, root, { app: app, width: root.width, height: root.height, visual: "prism" })
+            verify(page, maker.errorString())
+            waitForRendering(page)
+            page.face = 2
+            var choice = findChild(page, "visualChoice")
+            mouseClick(findChild(page, "visualName"))
+            tryCompare(choice, "opened", true)
+            tryVerify(function () { return findChild(choice.contentItem, "clockDisplay") !== null })
+            compare(app.count("grid"), 0)
+            mouseClick(findChild(choice.contentItem, "choose_clock"))
+            page.visual = "clock"
+            tryCompare(app.pending, "grid", app.lastId)
+            compare(app.count("grid"), 1)
+        }
+
+        // The cover's click turns it on: the clock takes none.
+        function test_a_click_turns_the_cover_on() {
+            var app = fake()
+            var page = createTemporaryObject(maker, root, { app: app, width: root.width, height: root.height, visual: "clock", face: 2 })
+            waitForRendering(page)
+            var square = findChild(page, "visual")
+            tryVerify(function () { return square.height > 0 })
+            mouseClick(square, square.width / 2, square.height / 2)
+            tryCompare(page, "face", 0)
+            compare(app.count("seek"), 0)
+        }
+
+        function test_the_bass_pulses_it_unless_motion_is_reduced() {
+            var o = lone()
+            o.app.low = 1
+            for (var i = 0; i < 20; i++) {
+                o.view.step(0.033)
+            }
+            verify(o.view.pulse > 0.5, o.view.pulse)
+            KanteStyle.motion = false
+            o.view.step(0.033)
+            compare(o.view.pulse, 0)
+        }
+
+        // Standing (no steps), a seek still shows.
+        function test_at_pause_a_seek_shows() {
+            var o = lone()
+            answer(o, "a")
+            o.host.position = 10
+            compare(text(o, "clockBig"), "6")
+        }
+
+        function test_it_draws_small_and_large_with_and_without() {
+            var sizes = [120, 600]
+            for (var s = 0; s < sizes.length; s++) {
+                failOnWarning(/.?/)
+                var o = lone({ width: sizes[s], height: sizes[s] })
+                var plot = findChild(o.view, "plot")
+                var paints = createTemporaryObject(spyMaker, root, { target: plot, signalName: "painted" })
+                o.view.step(0.033)
+                tryVerify(function () { return paints.count > 0 }, 2000)
+                answer(o, "a")
+                paints.clear()
+                o.view.step(0.033)
+                tryVerify(function () { return paints.count > 0 }, 2000)
+            }
+        }
+
+        property Component spyMaker: Component { SignalSpy {} }
+    }
+}

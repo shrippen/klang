@@ -7,7 +7,7 @@
 var NAMES = ["wave", "spectrum", "spectrogram", "loudness", "vu"]
 
 // klang's own visualizers, and all the cover can show: they first.
-var VISUALS = ["night", "mountains", "prism"]
+var VISUALS = ["night", "mountains", "prism", "clock"]
 var COVER = VISUALS.concat(NAMES)
 
 // The VU meter is wider than high: its height in a room of this size.

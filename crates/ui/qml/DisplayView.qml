@@ -18,6 +18,8 @@ Loader {
     property color tint: "transparent"
     /** Another waveform on the page loads the same song: this one only shows it. */
     property bool asks: true
+    /** A small one to choose from: it asks for no grid. */
+    property bool preview: false
 
     sourceComponent: ({
         wave: wave,
@@ -27,7 +29,8 @@ Loader {
         vu: vu,
         night: night,
         mountains: mountains,
-        prism: prism
+        prism: prism,
+        clock: clock
     })[name]
 
     Component {
@@ -99,6 +102,19 @@ Loader {
             app: view.app
             live: view.live
             tint: view.tint
+        }
+    }
+    Component {
+        id: clock
+        ClockDisplay {
+            objectName: "clockDisplay"
+            app: view.app
+            live: view.live
+            tint: view.tint
+            songId: view.songId
+            position: view.position
+            length: view.length
+            asks: !view.preview
         }
     }
 }

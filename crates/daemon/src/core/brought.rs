@@ -2,7 +2,7 @@
 //! background. Each names all the core needs, the hearts and stars too.
 
 use klang_player::history::Heard;
-use klang_player::{Album, Genre, Hits, Lyrics, Playlist, Reason, Song, Sound};
+use klang_player::{Album, Genre, Hits, Lyrics, Playlist, Reason, Song, SongBeats, Sound};
 use klang_wire::{Found, Page, Property};
 use serde_json::Value;
 
@@ -219,6 +219,18 @@ impl Brought {
         Brought {
             told: told(Property::Page(Page::Wave), views::wave(&id, &points)),
             outcome: filled(points.len()),
+            songs: Vec::new(),
+            said: Vec::new(),
+            then: Then::Nothing,
+        }
+    }
+
+    /// Of which song, and its bars; `empty` without a grid worth trusting.
+    pub(super) fn grid((id, beats): (String, Option<SongBeats>)) -> Brought {
+        let bars = beats.as_ref().map_or(0, |beats| beats.downbeats.len());
+        Brought {
+            told: told(Property::Page(Page::Grid), views::grid(&id, beats.as_ref())),
+            outcome: filled(bars),
             songs: Vec::new(),
             said: Vec::new(),
             then: Then::Nothing,
