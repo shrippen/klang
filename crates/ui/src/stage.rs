@@ -6,7 +6,7 @@
 //!                 └──► Core (this thread's: engine and picture, kept while the window lives)
 //! ```
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::env;
 use std::time::Instant;
 
@@ -16,6 +16,7 @@ use klang_buehne::picture::Picture;
 use klang_buehne::quality::{Governor, Quality};
 use klang_buehne::ride::track::Motion;
 use klang_buehne::ride::{COVER, Ride};
+use klang_buehne::scene::Scene;
 use klang_buehne::stage::{FORMAT, Now, Shot, Stage};
 use klang_buehne::vk::{self, Handle};
 use klang_buehne::wgpu;
@@ -53,13 +54,11 @@ pub(crate) fn environment() {
     unsafe { env::set_var(QT_EXTENSIONS, extensions) };
 }
 
-/// Vulkan where a real card can it; with the environment's word, what that says. The engine
-/// cannot yet tell the card's kind without opening it.
+/// Vulkan where a real card can it; with the environment's word, what that says.
 fn api() -> Api {
-    let real = || Gpu::own().is_ok_and(|gpu| !gpu.software);
     let vulkan = match env::var(BACKEND) {
         Ok(backend) => backend == "vulkan",
-        Err(_) => real(),
+        Err(_) => gpu::real(),
     };
     if vulkan { Api::Vulkan } else { Api::Default }
 }
@@ -101,6 +100,16 @@ thread_local! {
     /// Kept when the item goes, so that opening the mode again builds no pipelines. An
     /// `Err` is a device the engine cannot use.
     static CORE: RefCell<Option<Result<Core, u64>>> = const { RefCell::new(None) };
+}
+
+/// The sound alone, as `stage.cpp` passes it on between two pictures.
+#[repr(C)]
+struct Sounded {
+    spectrum: Utf8,
+    level: f32,
+    low: f32,
+    mid: f32,
+    high: f32,
 }
 
 /// Qt's device, as `stage.cpp` fills it in.
@@ -196,6 +205,16 @@ impl Core {
         })
     }
 
+    /// Nobody shows the ride: picture and shadow buffers go; pipelines and things stay.
+    fn release(&mut self) {
+        // Qt may still be drawing the last picture.
+        self.gpu.finish();
+        self.stage.release(&self.gpu);
+        self.target = None;
+        self.old.clear();
+        self.gpu.finish();
+    }
+
     /// A target of `size`; true when it is new and so still empty.
     fn fit(&mut self, size: [u32; 2]) -> bool {
         if self.target.as_ref().is_some_and(|t| t.size == size) {
@@ -271,6 +290,7 @@ impl Core {
             size: target.size,
         };
         let now = Now {
+            props: journey.ride.props(),
             setting: &setting,
             sound: &journey.ear.sound,
             time: journey.ride.time(),
@@ -356,6 +376,22 @@ unsafe extern "C" fn klang_journey_tell(journey: *mut Journey, told: &Told) {
         Motion::Reduced
     };
     journey.looks(motion, Vec2::new(told.lean_x, told.lean_y));
+}
+
+/// # Safety
+/// As `klang_journey_tell`.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn klang_journey_sound(journey: *mut Journey, sound: &Sounded) {
+    let journey = unsafe { &mut *journey };
+    // SAFETY: see above.
+    journey.tell(Text::Spectrum, unsafe { sound.spectrum.text() });
+    journey.sounds(Levels {
+        level: sound.level,
+        low: sound.low,
+        mid: sound.mid,
+        high: sound.high,
+        ..Default::default()
+    });
 }
 
 /// The item went out of sight.
@@ -461,6 +497,30 @@ unsafe extern "C" fn klang_journey_draw(
             },
         }
     })
+}
+
+thread_local! {
+    /// Items' pictures on screen, on the render thread.
+    static SHOWN: Cell<u32> = const { Cell::new(0) };
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn klang_stage_claim() {
+    SHOWN.set(SHOWN.get() + 1);
+}
+
+/// A picture is gone; with the last one the engine gives its buffers back.
+#[unsafe(no_mangle)]
+extern "C" fn klang_stage_release() {
+    SHOWN.set(SHOWN.get().saturating_sub(1));
+    if SHOWN.get() > 0 {
+        return;
+    }
+    CORE.with_borrow_mut(|core| {
+        if let Some(Ok(core)) = core {
+            core.release();
+        }
+    });
 }
 
 /// Qt's device is about to go: the engine goes before it.

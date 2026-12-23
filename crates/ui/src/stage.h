@@ -16,11 +16,11 @@ class TrainRide : public QQuickItem
     // JSON texts, see journey.rs.
     Q_PROPERTY(QString stops MEMBER m_stops NOTIFY changed)
     Q_PROPERTY(QString line MEMBER m_line NOTIFY changed)
-    Q_PROPERTY(QString spectrum MEMBER m_spectrum NOTIFY changed)
-    Q_PROPERTY(qreal level MEMBER m_level NOTIFY changed)
-    Q_PROPERTY(qreal low MEMBER m_low NOTIFY changed)
-    Q_PROPERTY(qreal mid MEMBER m_mid NOTIFY changed)
-    Q_PROPERTY(qreal high MEMBER m_high NOTIFY changed)
+    Q_PROPERTY(QString spectrum MEMBER m_spectrum NOTIFY sounded)
+    Q_PROPERTY(qreal level MEMBER m_level NOTIFY sounded)
+    Q_PROPERTY(qreal low MEMBER m_low NOTIFY sounded)
+    Q_PROPERTY(qreal mid MEMBER m_mid NOTIFY sounded)
+    Q_PROPERTY(qreal high MEMBER m_high NOTIFY sounded)
     Q_PROPERTY(int beats MEMBER m_beats NOTIFY changed)
     Q_PROPERTY(bool running MEMBER m_running NOTIFY changed)
     Q_PROPERTY(bool motion MEMBER m_motion NOTIFY changed)
@@ -49,6 +49,7 @@ public:
 
 Q_SIGNALS:
     void changed();
+    void sounded();
     void stateChanged();
 
 protected:
@@ -62,6 +63,7 @@ private:
     void look();
     void next();
     void tell();
+    void hear();
     void paint();
     void report(bool ready, bool failed, int world);
 

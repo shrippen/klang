@@ -15,7 +15,7 @@ use klang_buehne::ride::Ride;
 use klang_buehne::ride::track::{Motion, Stop};
 use klang_buehne::ride::world::Kind;
 use klang_buehne::scene::{Scene, Setting};
-use klang_buehne::sound::{Ear, Heard};
+use klang_buehne::sound::{Ear, Heard, Mood};
 use serde_json::Value;
 
 use crate::worlds::{self, Song};
@@ -25,6 +25,11 @@ const SETTLE: f32 = 1.5;
 /// The most one step goes on, and what the first after a rest takes, in s.
 const MAX_STEP: f32 = 0.5;
 const FIRST_STEP: f32 = 1.0 / 60.0;
+/// Beats a minute heard as the slowest and fastest mood.
+const SLOW_BPM: f32 = 60.0;
+const FAST_BPM: f32 = 180.0;
+/// A mood value nobody knows.
+const UNKNOWN: f32 = 0.5;
 
 /// The loudness QML passes on.
 #[derive(Clone, Copy, Default)]
@@ -36,13 +41,22 @@ pub(crate) struct Levels {
     pub(crate) beats: i32,
 }
 
+/// What the ride keeps of a stop's song.
+struct Known {
+    title: String,
+    mood: Mood,
+}
+
 pub(crate) struct Journey {
     pub(crate) ride: Ride,
     pub(crate) ear: Ear,
+    /// What was told last.
     heard: Heard,
+    /// The loudest told since the last picture: a hit between two is not lost.
+    held: Option<Heard>,
     /// The texts as last told: parsed only when they change.
     told: [String; 3],
-    titles: HashMap<i32, String>,
+    songs: HashMap<i32, Known>,
     /// Pictures that wait to be put on the stage.
     pub(crate) pictures: Vec<(usize, Picture)>,
     /// Something changed that shows, music or not.
@@ -90,14 +104,26 @@ fn song(value: &Value) -> Song {
     }
 }
 
+/// The catalog's values as a mood; 0 and missing are unknown.
+fn mood(song: &Song) -> Mood {
+    let known = |v: Option<f32>| v.filter(|v| *v > 0.0);
+    let tempo = known(Some(song.bpm)).map(|bpm| (bpm - SLOW_BPM) / (FAST_BPM - SLOW_BPM));
+    Mood {
+        energy: known(song.energy).unwrap_or(UNKNOWN),
+        valence: known(song.valence).unwrap_or(UNKNOWN),
+        tempo: tempo.unwrap_or(UNKNOWN).clamp(0.0, 1.0),
+    }
+}
+
 impl Default for Journey {
     fn default() -> Self {
         Self {
             ride: Ride::default(),
             ear: Ear::default(),
             heard: Heard::default(),
+            held: None,
             told: Default::default(),
-            titles: HashMap::new(),
+            songs: HashMap::new(),
             pictures: Vec::new(),
             dirty: true,
             settle: 0.0,
@@ -130,15 +156,21 @@ impl Journey {
             entries.filter_map(|e| Some((key(&e["key"])?, e))).collect();
         let songs: Vec<Song> = known.iter().map(|(_, e)| song(e)).collect();
 
-        self.titles = known
+        self.songs = known
             .iter()
-            .map(|(key, e)| (*key, e["title"].as_str().unwrap_or_default().to_string()))
+            .zip(&songs)
+            .map(|((key, e), song)| {
+                let title = e["title"].as_str().unwrap_or_default().to_string();
+                let mood = mood(song);
+                (*key, Known { title, mood })
+            })
             .collect();
         self.ride.line.stops = known
             .iter()
             .zip(worlds::assign(&songs))
             .map(|((key, _), kind)| Stop { key: *key, kind })
             .collect();
+        self.feel();
         self.dirty = true;
     }
 
@@ -153,6 +185,14 @@ impl Journey {
         (line.current, line.again) = (current, again);
         line.left = number(&value["left"]);
         line.bpm = number(&value["bpm"]);
+        self.feel();
+    }
+
+    /// Tells the ear the mood of the song heard.
+    fn feel(&mut self) {
+        let current = self.ride.line.current;
+        let song = current.and_then(|key| self.songs.get(&key));
+        self.ear.set_mood(song.map(|s| s.mood).unwrap_or_default());
     }
 
     fn spectrum(&mut self, value: &Value) {
@@ -161,19 +201,38 @@ impl Journey {
         for (band, value) in self.heard.bands.iter_mut().zip(values) {
             *band = number(value).unwrap_or(0.0);
         }
+        self.hold();
     }
 
     pub(crate) fn hears(&mut self, levels: Levels, running: bool) {
         if self.heard.running && !running {
             self.settle = SETTLE;
         }
+        self.heard.beats = levels.beats;
+        self.heard.running = running;
+        self.ride.line.running = running;
+        self.sounds(levels);
+    }
+
+    /// The loudness alone, as often as the player says it, picture or not.
+    pub(crate) fn sounds(&mut self, levels: Levels) {
         self.heard.level = levels.level;
         self.heard.low = levels.low;
         self.heard.mid = levels.mid;
         self.heard.high = levels.high;
-        self.heard.beats = levels.beats;
-        self.heard.running = running;
-        self.ride.line.running = running;
+        self.hold();
+    }
+
+    fn hold(&mut self) {
+        let told = &self.heard;
+        let held = self.held.get_or_insert_with(|| told.clone());
+        held.level = held.level.max(told.level);
+        held.low = held.low.max(told.low);
+        held.mid = held.mid.max(told.mid);
+        held.high = held.high.max(told.high);
+        for (held, told) in held.bands.iter_mut().zip(told.bands) {
+            *held = held.max(told);
+        }
     }
 
     /// Whether the person wants motion, and where they lean.
@@ -206,6 +265,7 @@ impl Journey {
 
     /// Nobody sees the picture: the time until somebody does is not made up for.
     pub(crate) fn rest(&mut self) {
+        self.held = None;
         self.moved = false;
     }
 
@@ -217,8 +277,17 @@ impl Journey {
         }
         self.settle = (self.settle - seconds).max(0.0);
         self.dirty = false;
-        self.ear.hear(&self.heard, seconds);
+        let held = self.held.take().unwrap_or_else(|| self.heard.clone());
+        let heard = Heard {
+            beats: self.heard.beats,
+            running: self.heard.running,
+            ..held
+        };
+        self.ear.hear(&heard, seconds);
+        let platforms = self.ride.platforms();
         let setting = self.ride.step(seconds, &self.ear.sound);
+        // A new platform's sign is painted before the next picture, moving or not.
+        self.dirty = self.ride.platforms() != platforms;
         self.moved = self.alive();
         setting
     }
@@ -226,7 +295,8 @@ impl Journey {
     /// The name to paint on a sign, once: its slot and the song's title.
     pub(crate) fn sign(&mut self) -> Option<(usize, &str)> {
         let (slot, key) = self.ride.sign_wanted()?;
-        Some((slot, self.titles.get(&key).map_or("", String::as_str)))
+        let title = self.songs.get(&key).map_or("", |s| s.title.as_str());
+        Some((slot, title))
     }
 
     /// The world of the song heard.
@@ -326,6 +396,70 @@ mod tests {
 
         journey.rest();
         assert_eq!(journey.pace(Some(3.0)), FIRST_STEP);
+    }
+
+    #[test]
+    fn every_ride_has_the_things_the_stage_was_built_for() {
+        let (first, second) = (Journey::default(), Journey::default());
+        assert!(std::ptr::eq(first.ride.props(), second.ride.props()));
+    }
+
+    #[test]
+    fn a_platforms_sign_is_painted_though_nothing_moves() {
+        let mut journey = told(r#"{"current": 1, "left": 100}"#);
+        journey.step(FRAME);
+        assert!(journey.due(), "no further frame to paint the sign in");
+        assert_eq!(journey.sign(), Some((0, "One")));
+        journey.step(FRAME);
+        assert!(comes_to_rest(&mut journey));
+    }
+
+    #[test]
+    fn the_songs_mood_reaches_the_ear() {
+        let mut journey = Journey::default();
+        journey.tell(
+            Text::Stops,
+            r#"[{"key": 1, "energy": 0.9, "valence": 0.2, "bpm": 150},
+                {"key": 2, "energy": 0, "bpm": 0}]"#,
+        );
+        let mut mood = |line| {
+            journey.tell(Text::Line, line);
+            (0..60).for_each(|_| {
+                journey.step(MAX_STEP);
+            });
+            let mood = journey.ear.sound.mood;
+            [mood.energy, mood.valence, mood.tempo]
+        };
+        let near =
+            |is: [f32; 3], to: [f32; 3]| is.iter().zip(to).all(|(a, b)| (a - b).abs() < 0.01);
+
+        let heard = mood(r#"{"current": 1}"#);
+        assert!(near(heard, [0.9, 0.2, 0.75]), "{heard:?}");
+        // Nothing known of a song: the middle.
+        let heard = mood(r#"{"current": 2}"#);
+        assert!(near(heard, [0.5; 3]), "{heard:?}");
+    }
+
+    #[test]
+    fn a_hit_between_two_pictures_is_not_lost() {
+        let mut journey = told(r#"{"current": 1, "left": 100}"#);
+        let low = |low| Levels {
+            low,
+            ..Default::default()
+        };
+        journey.hears(low(1.0), true);
+        journey.hears(low(0.0), true);
+        journey.tell(Text::Spectrum, "[1]");
+        journey.tell(Text::Spectrum, "[0]");
+        journey.step(FRAME);
+        let sound = &journey.ear.sound;
+        assert!(sound.low > 0.3, "low {}", sound.low);
+        assert!(sound.bands[0] > 0.3, "band {}", sound.bands[0]);
+
+        // Handed over once: from then on what was told last.
+        let before = sound.low;
+        journey.step(FRAME);
+        assert!(journey.ear.sound.low < before);
     }
 
     #[test]

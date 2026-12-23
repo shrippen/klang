@@ -12,11 +12,14 @@
 #include <QtQuick/QSGSimpleTextureNode>
 #include <QtQuick/qsgtexture_platform.h>
 
+#include <memory>
+
 namespace {
 // The same layouts as in stage.rs.
 struct Device { uint64_t instance, card, device; uint32_t api, family, queue; };
 struct Utf8 { const char *data; size_t len; };
 struct Told { Utf8 stops, line, spectrum; float level, low, mid, high, leanX, leanY; int32_t beats; bool running, motion; };
+struct Sounded { Utf8 spectrum; float level, low, mid, high; };
 struct Drawn { uint64_t image; int32_t world; uint32_t waitMs, frames; bool moving, failed; };
 
 // A sign is 4.4 by 0.86 m; its picture, its red foot and the title's sizes in pixels.
@@ -29,18 +32,53 @@ extern "C" {
 Journey *klang_journey_new();
 void klang_journey_free(Journey *);
 void klang_journey_tell(Journey *, const Told *);
+void klang_journey_sound(Journey *, const Sounded *);
 void klang_journey_rest(Journey *);
 bool klang_journey_sign(Journey *, uint32_t *slot, Utf8 *title);
 void klang_journey_picture(Journey *, uint32_t slot, uint32_t width, uint32_t height, const uint8_t *);
 void klang_journey_cover(Journey *, uint32_t width, uint32_t height, const uint8_t *);
 Drawn klang_journey_draw(Journey *, const Device *, uint32_t width, uint32_t height, float refresh);
+void klang_stage_claim();
+void klang_stage_release();
 void klang_stage_forget();
 }
+
+namespace {
+// Holds the ride's picture: the engine keeps its picture and shadow buffers only while one
+// of these exists. It goes with its item, on the render thread.
+class RideNode : public QSGSimpleTextureNode
+{
+public:
+    RideNode()
+    {
+        setFiltering(QSGTexture::Linear);
+        klang_stage_claim();
+    }
+
+    ~RideNode() override
+    {
+        // Qt's hold on the image goes before the image does.
+        m_texture.reset();
+        klang_stage_release();
+    }
+
+    // Shows `next` and drops the one before.
+    void show(QSGTexture *next)
+    {
+        setTexture(next);
+        m_texture.reset(next);
+    }
+
+private:
+    std::unique_ptr<QSGTexture> m_texture;
+};
+} // namespace
 
 TrainRide::TrainRide(QQuickItem *parent) : QQuickItem(parent), m_journey(klang_journey_new())
 {
     setFlag(ItemHasContents);
     connect(this, &TrainRide::changed, this, &QQuickItem::update);
+    connect(this, &TrainRide::sounded, this, &TrainRide::hear);
     connect(this, &QQuickItem::visibleChanged, this, &TrainRide::look);
     connect(this, &QQuickItem::windowChanged, this, &TrainRide::meet);
 }
@@ -110,6 +148,18 @@ void TrainRide::tell()
     const Told told{ text(stops), text(line), text(spectrum), float(m_level), float(m_low), float(m_mid),
                      float(m_high), float(m_lean.x()), float(m_lean.y()), m_beats, m_running, m_motion };
     klang_journey_tell(m_journey, &told);
+}
+
+// The player speaks more often than pictures are drawn: each word is taken as it comes.
+void TrainRide::hear()
+{
+    if (seen()) {
+        const QByteArray spectrum = m_spectrum.toUtf8();
+        const Sounded sound{ { spectrum.constData(), size_t(spectrum.size()) }, float(m_level), float(m_low),
+                             float(m_mid), float(m_high) };
+        klang_journey_sound(m_journey, &sound);
+    }
+    update();
 }
 
 // The pictures the scene lacks: platform signs and the song's cover.
@@ -203,18 +253,16 @@ QSGNode *TrainRide::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
         return nullptr;
     }
 
-    auto *node = static_cast<QSGSimpleTextureNode *>(old);
+    auto *node = static_cast<RideNode *>(old);
     if (!node) {
-        node = new QSGSimpleTextureNode;
-        node->setOwnsTexture(true);
-        node->setFiltering(QSGTexture::Linear);
+        node = new RideNode;
     }
     const auto image = reinterpret_cast<VkImage>(drawn.image);
     auto *shown = node->texture();
     const auto *native = shown ? shown->nativeInterface<QNativeInterface::QSGVulkanTexture>() : nullptr;
     // The same image as last time holds the new picture: nothing to hand over.
     if (!native || native->nativeImage() != image || shown->textureSize() != size) {
-        node->setTexture(QNativeInterface::QSGVulkanTexture::fromNative(
+        node->show(QNativeInterface::QSGVulkanTexture::fromNative(
             image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, window(), size));
     }
     node->setRect(boundingRect());

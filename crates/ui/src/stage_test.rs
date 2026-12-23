@@ -19,17 +19,25 @@ Window {
     Item {
         id: page
         anchors.fill: parent
-        TrainRide {
-            id: ride
+        // Leaving the mode destroys the item, opening it makes a new one.
+        Loader {
+            id: holder
             anchors.fill: parent
-            stops: '[{"key":1,"id":"a","title":"One"},{"key":2,"id":"b","title":"Two"}]'
-            line: '{"current":1,"left":100}'
-            running: true
+            sourceComponent: TrainRide {
+                stops: '[{"key":1,"id":"a","title":"One"},{"key":2,"id":"b","title":"Two"}]'
+                line: '{"current":1,"left":100}'
+                running: true
+                onReadyChanged: if (ready) {
+                    console.warn("ride: ready after " + (Date.now() - win.asked) + " ms")
+                }
+            }
         }
     }
+    readonly property var ride: holder.item
+    property real asked: Date.now()
     // As in the app, what is told changes all the while the music plays.
     Timer {
-        interval: 33; repeat: true; running: ride.running
+        interval: 33; repeat: true; running: win.ride !== null && win.ride.running
         onTriggered: ride.level = ride.level > 0.5 ? 0.2 : 0.8
     }
 
@@ -37,6 +45,7 @@ Window {
         { name: "playing", run: function () {}, moves: true, settle: 3000 },
         { name: "paused", run: function () { ride.running = false }, moves: false, settle: 8000 },
         { name: "resumed", run: function () { ride.running = true }, moves: true },
+        { name: "resized", run: function () { win.width = 480; win.height = 300 }, moves: true },
         { name: "minimized", run: function () { win.showMinimized() }, moves: false },
         { name: "restored", run: function () { win.showNormal() }, moves: true },
         { name: "window hidden", run: function () { win.visible = false }, moves: false },
@@ -44,7 +53,9 @@ Window {
         { name: "item invisible", run: function () { ride.visible = false }, moves: false },
         { name: "item visible", run: function () { ride.visible = true }, moves: true },
         { name: "another page", run: function () { page.visible = false }, moves: false },
-        { name: "page back", run: function () { page.visible = true }, moves: true }
+        { name: "page back", run: function () { page.visible = true }, moves: true },
+        { name: "left", run: function () { holder.active = false }, moves: false },
+        { name: "reopened", run: function () { win.asked = Date.now(); holder.active = true }, moves: true }
     ]
     property int at: 0
     property int mark: -1
@@ -62,10 +73,10 @@ Window {
                 win.mark = -2
                 clock.interval = step.settle || 2000
             } else if (win.mark === -2) {
-                win.mark = ride.frames
+                win.mark = win.ride ? win.ride.frames : 0
                 clock.interval = 1500
             } else {
-                var drawn = ride.frames - win.mark
+                var drawn = win.ride ? win.ride.frames - win.mark : 0
                 console.warn("ride: " + step.name + ": " + drawn + " pictures in 1.5 s")
                 if ((drawn > 0) !== step.moves) {
                     Qt.exit(10 + win.at)

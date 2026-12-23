@@ -60,14 +60,22 @@ Item {
         visible: !view.riding
         anchors.fill: parent
     }
-    // Loaded only on Vulkan: the item's type exists only in the app.
+    // Loaded only on Vulkan (the item's type exists only in the app) and with a song: without
+    // one there is no world outside, the drawn carriage stays, and the next ride begins anew.
     Loader {
         id: stage
         objectName: "stage"
         anchors.fill: parent
-        active: GraphicsInfo.api === GraphicsInfo.Vulkan
-        // Without a song there is no world outside: the drawn carriage stays.
+        readonly property bool wanted: GraphicsInfo.api === GraphicsInfo.Vulkan && view.host.current >= 0
         visible: view.host.current >= 0
-        Component.onCompleted: setSource("LinieStage.qml", { view: view })
+        function load() {
+            if (!wanted) {
+                source = ""
+            } else if (source.toString() === "") {
+                setSource("LinieStage.qml", { view: view })
+            }
+        }
+        onWantedChanged: load()
+        Component.onCompleted: load()
     }
 }
