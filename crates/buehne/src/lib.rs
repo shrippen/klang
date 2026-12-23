@@ -7,7 +7,7 @@
 //! ```
 //!
 //! It knows scenes, light, cameras and values from 0 to 1: no songs, no player, no Qt.
-//! The core never names a scene.
+//! `ride` is a scene like any other: the core never names it.
 
 pub mod gpu;
 pub mod light;
@@ -16,6 +16,7 @@ mod pass;
 pub mod picture;
 pub mod props;
 pub mod quality;
+pub mod ride;
 pub mod scene;
 pub mod shape;
 pub mod sound;

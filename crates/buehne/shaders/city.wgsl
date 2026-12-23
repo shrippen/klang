@@ -1,0 +1,224 @@
+// City at night.
+
+fn city_bend(at: vec3f, c: Corner, w: f32) -> vec3f {
+    // Where the city ends its houses sink into the ground.
+    var p = at;
+    let floor_ = -7.;
+    let up = smoothstep(.12, .95, w);
+    p.y = floor_ + (p.y - floor_) * up - (1. - up) * 3.;
+    return p;
+}
+
+// A lit room behind a window: where the look through it meets the walls inside.
+fn room(uv: vec2f, look: vec3f, seed: f32) -> vec3f {
+    let size = vec3f(1., 1., 1.3);
+    let into = vec3f(look.xy, max(look.z, .05));
+    let start = vec3f(uv, 0.);
+    let to = select(start, size - start, into > vec3f(0.)) / max(abs(into), vec3f(1e-3));
+    let t = min(to.x, min(to.y, to.z));
+    let hit = start + into * t;
+    var wall = .55 + .35 * step(to.z, t + 1e-3);
+    wall *= mix(.55, 1., hit.y) * (1. - .35 * hit.z);
+    // Something stands before the back wall.
+    let thing = step(hit.y, .25 + .5 * hash1(seed + floor(hit.x * 4.))) * step(to.z, t + 1e-3);
+    return vec3f(wall * (1. - .7 * thing));
+}
+
+fn house(p: Point, plain: Stuff) -> Stuff {
+    var s = plain;
+    let size = p.home.zw;
+    let id = floor(p.stuff.w * 977.);
+    let front = abs(p.normal.z) > .5;
+    if p.normal.y > .5 { s.rough = .9; return s; }
+
+    let along = select(p.raw.z * size.x * .8, p.raw.x * size.x, front);
+    let q = vec2f(along + 200., (p.raw.y + .5) * size.y);
+    let pane = vec2f(1.5 + .9 * hash1(id), 2.7);
+    let count = max(floor(size.x / pane.x), 2.);
+    let cell = floor(q / pane);
+    let f = fract(q / pane);
+    let far = distance(p.at, frame.at);
+    let blur = clamp(far * .0006, .004, .2);
+    let inside = smoothstep(.16 - blur, .16 + blur, f.x) * smoothstep(.84 + blur, .84 - blur, f.x)
+        * smoothstep(.22 - blur, .22 + blur, f.y) * smoothstep(.82 + blur, .82 - blur, f.y);
+    let ledge = smoothstep(.1, .0, f.y);
+    let grime = .7 + .6 * fbm(vec3f(q * .35, id));
+    s.colour *= grime * (1. + .5 * ledge);
+
+    let r = hash1(cell.x * 3.1 + cell.y * 17.7 + id);
+    let v = normalize(p.at - frame.at);
+    let look = select(vec3f(v.z * sign(p.normal.x), v.y, abs(v.x)), vec3f(v.x, v.y, abs(v.z)), front);
+    // Some lights follow the middle of the sound, some stay.
+    let alive = mix(1., .6 + .7 * heard(.3 + .4 * hash1(r * 91.), far * .008), step(.6, hash1(r * 37.)));
+    // Few rooms are bright, most dim: amber, straw, now and then a cold screen.
+    let on = step(.62, r) * (.07 + .9 * pow(hash1(r * 53.), 2.));
+    var cosy = mix(vec3f(1., .34, .07), vec3f(1., .66, .28), hash1(r * 29.));
+    cosy = mix(cosy, vec3f(.3, .55, 1.), step(.92, hash1(r * 71.)));
+    var light = cosy * on * alive;
+    let within = saturate((f - vec2f(.16, .22)) / vec2f(.68, .6));
+    if far < 90. { light *= room(within, look, r * 40.) * 1.5; }
+    // A blind half drawn, and the frame's cross.
+    light *= 1. - .6 * step(1. - hash1(r * 13.) * .8, within.y);
+    light *= 1. - .7 * smoothstep(.03 + blur, .0, abs(within.x - .5)) * step(far, 70.);
+
+    // One band of the sound as a column of light: every third gap between windows.
+    let band = hash1(id + 5.);
+    let height = heard(band, far * .008);
+    let line = smoothstep(.07 + blur, .03, abs(f.x - .5 + .5 * sign(.5 - f.x))) * step(.5, fract(cell.x / 2. + .25));
+    let up = (p.raw.y + .5);
+    let steps = smoothstep(.1, .25, fract(q.y / .9)) ;
+    let neon = mix(vec3f(.05, .85, .75), mix(vec3f(1., .12, .42), vec3f(1., .45, .05), step(.6, hash1(id + 11.))), step(.42, hash1(id + 9.)));
+    let shown = step(.35, hash1(id + 13.)) * select(.35, 1., front);
+    let lit_ = smoothstep(height + .02, height - .02, up) * height;
+    s.glow = light * inside + neon * line * steps * lit_ * shown * 2.4 * (.4 + up);
+
+    s.rough = mix(s.rough, .08, inside);
+    if q.y < 3.6 && front { return shop(s, q, v, id); }
+    return s;
+}
+
+// How far `p` is from the line from `a` to `b`.
+fn stroke(p: vec2f, a: vec2f, b: vec2f) -> f32 {
+    let ab = b - a;
+    return length(p - a - ab * saturate(dot(p - a, ab) / dot(ab, ab)));
+}
+
+// Script of bent glass tubes: each letter a few strokes picked by its number. `p` in metres
+// from the word's lower left, .44 high, a letter every .4.
+fn neon_word(p: vec2f, seed: f32, letters: f32) -> f32 {
+    let n = floor(p.x / .4);
+    if n < 0. || n >= letters || p.y < -.1 || p.y > .54 { return 0.; }
+    let o = vec2f(p.x - n * .4, p.y);
+    let k = u32(hash1(seed + n * 7.) * 61.) + 3u;
+    var d = stroke(o, vec2f(.05, 0.), vec2f(.05, .44));
+    if (k & 1u) != 0u { d = min(d, stroke(o, vec2f(.05, .44), vec2f(.28, .44))); }
+    if (k & 2u) != 0u { d = min(d, stroke(o, vec2f(.05, .22), vec2f(.28, .22))); }
+    if (k & 4u) != 0u { d = min(d, stroke(o, vec2f(.05, 0.), vec2f(.28, 0.))); }
+    if (k & 8u) != 0u { d = min(d, stroke(o, vec2f(.28, .22), vec2f(.28, .44))); }
+    if (k & 16u) != 0u { d = min(d, stroke(o, vec2f(.28, 0.), vec2f(.28, .22))); }
+    if (k & 32u) != 0u { d = min(d, stroke(o, vec2f(.05, .44), vec2f(.28, 0.))); }
+    return exp(-d * d * 900.) + .18 * exp(-d * d * 90.);
+}
+
+// A shop at street level: a window with its display, a door, a name in neon over both.
+// `q`: metres along the house and up from the street.
+fn shop(wall: Stuff, q: vec2f, v: vec3f, id: f32) -> Stuff {
+    var s = wall;
+    let n = floor(q.x / 4.6);
+    let seed = hash1(n * 7. + id);
+    // Half of them have the door on the left.
+    let along = fract(q.x / 4.6) * 4.6;
+    let g = select(along, 4.6 - along, hash1(n + id * .7) > .5);
+    let h = q.y;
+    s.colour *= .5;
+    s.glow = vec3f(0.);
+    if seed < .2 { return s; }
+
+    let hue = mix(vec3f(1., .12, .3), mix(vec3f(.05, .75, .85), vec3f(1., .5, .06), step(.6, hash1(seed * 31.))), step(.35, hash1(seed * 17.)));
+    let lamp = mix(vec3f(1., .55, .22), vec3f(.7, .82, 1.), step(.75, hash1(seed * 5.)));
+    if g > .3 && g < 2.95 && h > .6 && h < 2.55 {
+        // Behind the glass: lit from above, goods on two shelves, a room with depth.
+        let uv = vec2f((g - .3) / 2.65, (h - .6) / 1.95);
+        var light = lamp * room(uv, v, seed * 40.) * (.05 + .3 * uv.y * uv.y);
+        let shelf = fract(uv.y * 2.2);
+        let item = hash1(floor(g * 3.3) + floor(uv.y * 2.2) * 9. + seed * 80.);
+        let goods = step(shelf, .2 + .55 * item) * step(.3, item) * step(.12, fract(g * 3.3));
+        light = mix(light, hue * .05 * (.5 + shelf), goods);
+        light *= 1. - .8 * step(shelf, .07);
+        let mullion = step(abs(g - 1.62), .045) + step(g, .38) + step(2.87, g) + step(2.47, h) + step(h, .68);
+        s.glow = light * (1. - saturate(mullion)) * (.85 + .3 * frame.sound.y);
+        s.colour = vec3f(.015);
+        s.rough = .08;
+    } else if g > 3.2 && g < 4.15 && h < 2.55 {
+        let pane = step(abs(g - 3.675), .3) * step(1.1, h) * step(h, 2.3);
+        s.glow = lamp * pane * (.03 + .06 * smoothstep(1.1, 2.3, h));
+        s.colour = vec3f(.035, .018, .012);
+        s.rough = .35;
+    }
+    // The awning's underside and the fascia with the name.
+    if h > 2.6 && h < 2.78 { s.colour = hue * .12; s.glow = hue * .02; }
+    if h > 2.8 && h < 3.55 {
+        s.colour = vec3f(.012, .012, .016);
+        let letters = 4. + floor(hash1(seed * 71.) * 5.);
+        let word = neon_word(vec2f(along - 2.3 + letters * .2, h - 2.95), seed * 100., letters);
+        s.glow = hue * word * (2.6 + .5 * frame.beat.x);
+    }
+    // The pavement before it.
+    if h < .3 { s.glow = lamp * .025; }
+    return s;
+}
+
+// The cars' lights in the wet road: drawn out from under them towards the eye. They stand
+// where `driver` in `city.rs` puts them.
+fn beams(at: vec3f) -> vec3f {
+    let spacing = PERIOD / 18.;
+    var sum = vec3f(0.);
+    for (var lane = 0u; lane < 2u; lane++) {
+        let way = select(-1., 1., lane == 0u);
+        let z = select(-18.3, -15.6, lane == 0u);
+        let speed = way * (8. + f32(lane) * 1.5);
+        let ahead = at.z - z;
+        if ahead < -.5 || ahead > 4.5 { continue; }
+        let along = at.x + frame.own[0].x - speed * frame.own[0].w;
+        let first = floor(fract(along / PERIOD) * 18.);
+        let ripple = .6 + .8 * noise(vec3f(at.x * 2., at.z * 7., frame.own[0].w * 2.));
+        let fall = smoothstep(-.5, .9, ahead) * smoothstep(4.5, 1., ahead);
+        for (var k = -1; k <= 1; k++) {
+            let i = (first + f32(k) + 18.) % 18.;
+            let car = (i + .7 * fract((i + f32(lane) * 40.) * .618)) * spacing;
+            let off = (fract((along - car) / PERIOD + .5) - .5) * PERIOD;
+            let head = off - way * 2.9;
+            let tail = off + way * 2.9;
+            sum += (vec3f(.9, .7, .42) * exp(-head * head * 2.5) + vec3f(.5, .015, .008) * exp(-tail * tail * 5.)) * fall * ripple;
+        }
+    }
+    return sum;
+}
+
+fn street(p: Point, plain: Stuff) -> Stuff {
+    var s = plain;
+    let x = p.at.x + frame.own[0].y;
+    let q = vec3f(x, 0., p.at.z);
+    let wet = smoothstep(.38, .6, fbm(q * vec3f(.16, 1., .3)));
+    let walk = step(-13.9, p.at.z) + step(p.at.z, -20.);
+    let dash = step(abs(p.at.z + 16.95), .07) * step(.5, fract(x / 5.));
+    let tile = max(smoothstep(.96, .99, fract(x / .8)), smoothstep(.96, .99, fract(p.at.z / .8))) * walk;
+    s.colour = mix(vec3f(.022), vec3f(.06, .056, .052), walk) * (.7 + .6 * noise(q * 9.)) * (1. - .5 * tile) + dash * .3;
+    s.rough = mix(.62, .12, wet * (1. - .6 * walk));
+    s.normal = uneven(p.normal, q * vec3f(5., 1., 5.), mix(.25, .03, wet));
+    // What the wet street mirrors of the lit fronts, drawn out towards the eye.
+    let v = normalize(p.at - frame.at);
+    let reach = (-20.5 - p.at.z) / min(v.z, -.05);
+    let seen = x + v.x * reach;
+    let house_ = floor(seen / 11.);
+    let hue = mix(vec3f(1., .5, .2), mix(vec3f(.05, .8, .7), vec3f(1., .15, .4), step(.5, hash1(house_ + .3))), step(.45, hash1(house_)));
+    let streak = smoothstep(.2, .8, noise(vec3f(seen * 1.1, p.at.z * .25, 1.)));
+    s.glow = hue * streak * streak * wet * (.08 + .1 * heard(hash1(house_ + .7), .15)) * step(p.at.z, -5.) * step(-20.5, p.at.z);
+    s.glow += beams(p.at) * (.35 + .65 * wet);
+    return s;
+}
+
+const MOON = vec3f(.502, .3, -.81);
+
+fn city_sky(way: vec3f) -> vec3f {
+    let y = max(way.y, 0.);
+    let low = frame.sound.x;
+    var c = mix(vec3f(.085, .04, .09), vec3f(.006, .009, .034), pow(y, .42));
+    c += stars(way) * .3 * smoothstep(.12, .45, y);
+    let drift = vec3f(frame.own[0].w * .012, 0., 0.);
+    let cloud = smoothstep(.42, .78, fbm(vec3f(way.x * 3., way.y * 12., way.z * 3.) + drift));
+    // The city lights its clouds from below.
+    c = mix(c, vec3f(.10, .05, .075) * (.55 + .75 * low) * (1. - y), cloud * .8 * (1. - y));
+    let m = dot(way, normalize(MOON));
+    let face = smoothstep(.99925, .99945, m);
+    c = mix(c, vec3f(1.5, 1.42, 1.2) * (.75 + .35 * noise(way * 90.)), face * (1. - cloud * .6));
+    c += vec3f(.20, .20, .26) * pow(max(m, 0.), 300.) * (1. - face);
+    return c;
+}
+
+fn city_glance(way: vec3f) -> vec3f {
+    let y = way.y;
+    let sky_ = mix(vec3f(.10, .05, .07), vec3f(.008, .012, .04), saturate(y * 1.6));
+    let lights = vec3f(.30, .15, .07) * (.4 + .9 * frame.sound.x) * exp(-y * y * 25.);
+    return sky_ + lights;
+}

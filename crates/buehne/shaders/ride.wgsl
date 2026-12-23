@@ -1,0 +1,256 @@
+// The ride: what stands where, and the surfaces every world shares. The worlds' own code
+// follows in their files. x runs along the track, the train stands at 0.
+//
+//   own[0]  metres along the track (in 420, in 4096), speed, time
+//   own[1]  borders between worlds        own[2..6]  the worlds between them
+//   own[7]  the two platforms' places, their signs' picture slots
+//   own[8]  the black hole's place
+
+const PERIOD = 420.0;
+// As `CUP` in `carriage.rs`.
+const CUP = vec2f(-.5, -1.55);
+const HALFSPAN = 35.0;
+const CITY = 0u;
+const MINE = 1u;
+const HOLE = 2u;
+
+fn passed(i: u32, x: f32) -> f32 { return smoothstep(-HALFSPAN, HALFSPAN, x - frame.own[1][min(i, 3u)]); }
+
+// How much each world is there at `x`. Same as `Track::weights`.
+fn weights(x: f32) -> vec4f {
+    let a = passed(0u, x);
+    let b = passed(1u, x);
+    let c = passed(2u, x);
+    let d = passed(3u, x);
+    return frame.own[2] * (1. - a) + frame.own[3] * (a - b) + frame.own[4] * (b - c) + frame.own[5] * (c - d) + frame.own[6] * d;
+}
+
+// Metres from the train of a thing `x` along its world, on the side where it is nearer.
+fn near(x: f32) -> f32 { return fract((x - frame.own[0].x) / PERIOD + .5) * PERIOD - PERIOD * .5; }
+
+fn turn2(a: f32) -> mat2x2f { return mat2x2f(cos(a), sin(a), -sin(a), cos(a)); }
+
+fn bend(at: vec3f, c: Corner) -> vec3f {
+    let world = u32(max(c.home.y, 0.));
+    var p = at;
+    switch u32(c.home.x) {
+        case 0u: {
+            // Aboard (world -1); or a world's ground that rides along and sinks where it ends.
+            if c.home.y >= 0. {
+                let gone = 1. - weights(p.x)[min(world, 3u)];
+                p.y -= gone * gone * 60.;
+            }
+            return p;
+        }
+        case 2u: {
+            // The nearer platform of the two: a thing cannot be at both.
+            let two = frame.own[7];
+            let x = select(two.y, two.x, abs(two.x) < abs(two.y));
+            p.x += x;
+            if c.stuff.w > 0. { p.y += .02 * heard(c.stuff.w, 0.) * max(c.raw.y, 0.); }
+            return p;
+        }
+        case 3u: {
+            // Drives; its way is a whole number of rounds of its world.
+            let x = near(c.hub.x + c.home.z * frame.own[0].w);
+            p.x += x - c.hub.x;
+            p.y -= (1. - smoothstep(.75, 1., weights(x)[CITY])) * 40.;
+            return p;
+        }
+        default: {}
+    }
+
+    let x = near(c.hub.x);
+    p.x += x - c.hub.x;
+    if c.home.y < 0. {
+        // A mast: none where a platform is.
+        let two = frame.own[7];
+        p.y -= select(0., 60., min(abs(x - two.x), abs(x - two.y)) < 27.);
+        return p;
+    }
+    let w = weights(x)[min(world, 3u)];
+    switch world {
+        case CITY: { return city_bend(p, c, w); }
+        case MINE: { return mine_bend(p, c, x, w); }
+        default: { return hole_bend(p, c, x, w); }
+    }
+}
+
+// ---- surfaces -----------------------------------------------------------------------------
+
+// Fine unevenness: turns the normal by the slope of `height` noise at `p`.
+fn uneven(n: vec3f, p: vec3f, much: f32) -> vec3f {
+    let e = .02;
+    let h = noise(p);
+    let g = vec3f(noise(p + vec3f(e, 0., 0.)), noise(p + vec3f(0., e, 0.)), noise(p + vec3f(0., 0., e))) - h;
+    return normalize(n - (g - n * dot(g, n)) * much / e * .05);
+}
+
+fn wood(p: Point, plain: Stuff) -> Stuff {
+    var s = plain;
+    // The grain runs along the longer side of the board.
+    let q = p.raw * vec3f(1., 1., 1.) + p.stuff.w * 7.;
+    let lines = noise(vec3f(q.x * 1.6, q.y * 34., q.z * 34.));
+    let rings = noise(vec3f(q.x * .5, q.y * 7. + noise(q * 2.) * 1.5, q.z * 7.));
+    s.colour *= .55 + .55 * lines + .5 * smoothstep(.35, .75, rings);
+    // The cup's soft shadow on the table, away from the lamp: the same in every quality.
+    if p.home.y < 0. && abs(p.at.y + .9) < .004 {
+        let off = (p.at.xz - CUP - vec2f(-.11, .0)) / vec2f(1.8, 1.);
+        let close = 1. - smoothstep(.04, .13, length(off));
+        s.colour *= 1. - .75 * close;
+    }
+    s.rough = saturate(s.rough + .22 * (lines - .5));
+    return s;
+}
+
+fn picture(slot: i32, uv: vec2f) -> vec3f {
+    let share = frame.shares[clamp(slot, 0, 3)];
+    let inside = clamp(uv, vec2f(.002), vec2f(.998)) * share.xy;
+    return textureSample(pictures, smooth_, inside, clamp(slot, 0, 3)).rgb * share.z;
+}
+
+fn surface(p: Point) -> Stuff {
+    let tint = p.tint.rgb * p.paint;
+    let plain = Stuff(tint, p.tint.w, p.stuff.x, tint * p.stuff.y, p.normal);
+    var s = plain;
+    // Both pictures are read before the ways part: the sampler needs that.
+    let two = frame.own[7];
+    let slot = select(two.w, two.z, abs(two.x) < abs(two.y));
+    let sign = picture(i32(slot), vec2f(p.raw.x / 4.4 + .5, .5 - p.raw.y / .86));
+    let cover_ = picture(2, vec2f(p.raw.x, -p.raw.y) / max(p.stuff.w, .1) + .5);
+
+    switch u32(p.stuff.z + .5) {
+        case 1u: { return wood(p, plain); }
+        case 2u: {
+            // Velvet: deep in the folds' valleys, a sheen where it is seen from the side.
+            let v = normalize(frame.at - p.at);
+            s.normal = select(-p.normal, p.normal, dot(p.normal, v) > 0.);
+            s.colour *= mix(.18, 1.5, smoothstep(-.04, .045, p.raw.z));
+            s.glow = s.colour * pow(saturate(1. - abs(dot(normalize(s.normal), v))), 3.) * .2;
+        }
+        case 4u: {
+            let q = vec3f(p.at.x + frame.own[0].y, p.at.yz);
+            let joint = max(smoothstep(.985, 1., abs(fract(q.x / 3.) * 2. - 1.)), smoothstep(.97, 1., abs(fract(q.y / .9) * 2. - 1.)) * .6);
+            s.colour *= (.75 + .5 * fbm(q * 1.7)) * (1. - .6 * joint);
+            s.rough = .55 + .4 * fbm(q * .9);
+        }
+        case 5u: { s.colour = sign * step(-.5, slot); s.glow = s.colour * (.55 + .25 * frame.sound.w); }
+        case 6u: { s.glow *= .35 + 1.3 * frame.sound.x; }
+        case 7u: { s.glow *= .75 + .6 * frame.sound.y; }
+        case 8u: { s.glow *= .35 + 2.4 * frame.sound.z; }
+        case 12u: {
+            let ink = board(p.raw.xy, p.stuff.w);
+            s.colour = tint * ink;
+            s.glow *= ink * (.75 + .6 * frame.sound.y);
+        }
+        case 9u: { s.colour = cover_ * .8; s.glow = cover_ * .16; }
+        case 10u: { return house(p, plain); }
+        case 11u: { return street(p, plain); }
+        case 20u: { return rock(p, plain); }
+        case 21u: { return crystal(p, plain); }
+        case 30u: { return boulder(p, plain); }
+        default: {}
+    }
+    return s;
+}
+
+// A poster: a sun over two hills and two lines of writing in a pale margin. `p`: -.5..5.
+fn board(p: vec2f, seed: f32) -> vec3f {
+    let q = p * vec2f(1.1, 1.5);
+    if abs(q.x) > .48 || abs(q.y) > .68 { return vec3f(1.6); }
+    let side = select(-1., 1., seed > 0.);
+    var ink = vec3f(1.);
+    if length(q - vec2f(.16 * side, .32)) < .17 { ink = vec3f(2.2, 1.9, 1.4); }
+    if q.y < .05 - abs(q.x + .2 * side) * .8 { ink = vec3f(.5); }
+    if q.y < -.06 - abs(q.x - .22 * side) * .6 { ink = vec3f(.24); }
+    if q.y < -.3 {
+        let line = abs(q.y + .43) < .04 || (abs(q.y + .56) < .022 && abs(q.x) < .26);
+        ink = select(vec3f(.12), vec3f(1.8), line && abs(q.x) < .38);
+    }
+    return ink;
+}
+
+// The window pane: a faint mirror of the lamp, streaks, and drops when the city is wet.
+fn sheet(p: Point) -> vec4f {
+    let u = p.raw.xy;
+    let v = normalize(p.at - frame.at);
+    // Where the look, thrown back by the pane, meets the lamp on the table.
+    let back = frame.at + v * ((-1.77 - frame.at.z) / v.z);
+    let lamp = back.xy + (v.xy / -v.z) * .32 - vec2f(1.08, -.66);
+    // Its shade, narrow above and wide below, and the stem under it.
+    let half_ = mix(.13, .062, saturate(lamp.y / .14 + .5));
+    let hood = smoothstep(.012, -.012, abs(lamp.x) - half_) * smoothstep(.012, -.012, abs(lamp.y) - .07);
+    let stem = smoothstep(.016, .006, abs(lamp.x)) * step(-.2, lamp.y) * step(lamp.y, -.07);
+    var shine_ = vec3f(1., .5, .18) * (hood * (.7 - 2.5 * lamp.y) + .6 * stem) * (.02 + .008 * frame.sound.x);
+    let slant = u.x + u.y * .35;
+    shine_ += vec3f(.5, .6, .8) * (smoothstep(.12, 0., abs(slant + .75)) + smoothstep(.04, 0., abs(slant + .5))) * .006;
+
+    let wet = weights(0.)[CITY];
+    let speed = clamp(frame.own[0].z / 16., -1., 1.);
+    var q = vec2f(u.x * 34. + u.y * 11. * speed, u.y * 18.);
+    let row = floor(q.x);
+    q.y += hash1(row) * 9. + frame.own[0].w * (.25 + .6 * hash1(row + 3.));
+    let cell = floor(q);
+    let f = fract(q) - .5;
+    let size = .08 + .17 * hash1(cell.x * 7.3 + cell.y);
+    let drop_ = step(.8, hash1(cell.x * 3.1 + cell.y * 17.)) * smoothstep(size, size * .3, length(f * vec2f(1., .8)));
+    let rim = drop_ * saturate(.5 - f.y * 2.5) * wet;
+    shine_ += (vec3f(.20, .13, .08) * (.4 + frame.sound.x) + glance(vec3f(f * 2., -1.)) * .3) * rim * .6;
+    return vec4f(shine_, drop_ * wet * .3 + .015);
+}
+
+// ---- behind everything ----------------------------------------------------------------------
+
+fn stars(way: vec3f) -> vec3f {
+    let q = way * 170.;
+    let i = floor(q);
+    let o = fract(q) - .5;
+    let seed = hash3(i);
+    let bright = smoothstep(.4, 0., length(o)) * step(.986, seed) * hash3(i + 3.) * 2.;
+    // Each twinkles with the highs, a little after its neighbour.
+    let blink = .7 + 3.5 * heard(.75 + .25 * hash3(i + 7.), hash3(i + 5.) * .6);
+    return mix(vec3f(.7, .82, 1.2), vec3f(1.2, .85, .6), hash3(i + 9.)) * bright * blink;
+}
+
+fn sky(way: vec3f) -> vec3f {
+    let w = weights(way.x * 60.);
+    var sum = vec3f(.001, .0015, .003) * w.y;
+    if w.x > .002 { sum += city_sky(way) * w.x; }
+    if w.z > .002 { sum += hole_sky(way) * w.z; }
+    return sum;
+}
+
+fn glance(way: vec3f) -> vec3f {
+    let w = weights(0.);
+    return city_glance(way) * w.x + vec3f(.012, .009, .009) * w.y + hole_glance(way) * w.z;
+}
+
+// ---- dust, sparks, rain ----------------------------------------------------------------------
+
+fn spark(i: u32) -> Spark {
+    let n = f32(i);
+    let t = frame.own[0].w;
+    let r = vec3f(hash1(n), hash1(n + .31), hash1(n + .67));
+    let depth = -2.6 - r.z * 30.;
+    let x = (fract(r.x + (-frame.own[0].y) / 64. + 64.) - .5) * 64.;
+    let w = weights(x);
+    let high = heard(.6 + .4 * r.y, -depth * .012);
+    var s: Spark;
+    s.at = vec3f(x + sin(t * .5 + n) * .4, (r.y - .42) * 15. + sin(t * .7 + n * 1.7) * .4, depth);
+    // City: fine rain falls. Mine: embers rise. Space: dust hangs.
+    let falling = fract(r.y - t * .9) * 16. - 7.;
+    let rising = fract(r.y + t * (.03 + .05 * r.x)) * 13. - 4.;
+    s.at.y = select(s.at.y, falling, w.x > .5);
+    s.at.y = select(s.at.y, rising, w.y > .5);
+    let hot = step(.55, hash1(n + .11));
+    s.size = (.018 + .02 * r.x) * (1. + 1.4 * high * hot);
+    s.colour = vec3f(.30, .28, .34) * (.25 + .4 * frame.sound.x) * w.x
+        + vec3f(3., 1.1, .25) * (.05 + 1.6 * high * hot) * hot * w.y
+        + vec3f(.55, .7, 1.1) * (.2 + 2.6 * high * hot) * w.z;
+    // Only some of the dust glows in the mine, none in a station's hall.
+    let two = frame.own[7];
+    let hall = step(min(abs(x - two.x), abs(x - two.y)), 23.) * step(depth, -3.) * step(-9., depth);
+    s.size *= 1. - hall;
+    s.size *= step(.05, max(w.x, max(w.y, w.z))) * (1. - step(.5, w.y) * step(hash1(n + .53), .65));
+    return s;
+}

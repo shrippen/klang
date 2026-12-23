@@ -1,0 +1,116 @@
+// Black hole. Light rays are followed step by step and bend towards it.
+
+const DISC_IN = 5.2;
+const DISC_OUT = 21.0;
+const DISC_UP = vec3f(.2107, .9576, .1963);
+
+fn hole_bend(at: vec3f, c: Corner, x: f32, w: f32) -> vec3f {
+    // Boulders tumble slowly and rise a little on the deep notes.
+    let t = frame.own[0].w;
+    let k = c.stuff.w;
+    var d = at - vec3f(x, c.hub.yz);
+    let a = t * (k - .5) * .5;
+    let xy = turn2(a) * d.xy;
+    let xz = turn2(t * .1 * k) * vec2f(xy.x, d.z);
+    d = vec3f(xz.x, xy.y, xz.y) * smoothstep(.05 + .4 * k, .4 + .5 * k, w);
+    let lift = sin(t * .5 + k * 40.) * .4 + .5 * heard(.1, abs(c.hub.z) * .01);
+    return vec3f(x, c.hub.y + lift, c.hub.z) + d;
+}
+
+fn boulder(p: Point, plain: Stuff) -> Stuff {
+    var s = plain;
+    let q = p.raw * 7. + p.stuff.w * 60.;
+    let big = fbm(q);
+    s.colour *= .4 + 1.1 * big;
+    let pits = smoothstep(.62, .75, noise(q * 1.6));
+    s.colour *= 1. - .5 * pits;
+    s.normal = uneven(uneven(p.normal, q, .8), q * 4., .4);
+    // The disc's light around the edge.
+    let v = normalize(frame.at - p.at);
+    let edge = pow(1. - saturate(dot(p.normal, v)), 4.);
+    s.glow = vec3f(1., .5, .2) * edge * saturate(dot(p.normal, frame.sun) + .35) * (.14 + .2 * frame.sound.x);
+    return s;
+}
+
+fn nebula(way: vec3f) -> vec3f {
+    let n = fbm(way * 3. + 2.);
+    let m = fbm(way * 6. - 1.);
+    let veil = vec3f(.022, .004, .05) * pow(n, 4.) * (2. + frame.beat.w) + vec3f(.002, .022, .034) * pow(m, 5.) * 4.;
+    return stars(way) * .7 + veil;
+}
+
+// Gas of the disc at `at` (measured from the hole), moving round; light and how thick.
+// `fine`: how much of its structure may show; where light was bent far it would shimmer.
+fn disc(at: vec3f, way: vec3f, fine: f32) -> vec4f {
+    let far = length(at);
+    if far < DISC_IN || far > DISC_OUT { return vec4f(0.); }
+    let e1 = normalize(cross(DISC_UP, vec3f(0., 0., 1.)));
+    let e2 = cross(DISC_UP, e1);
+    let angle = atan2(dot(at, e2), dot(at, e1));
+    let swirl = angle - frame.own[0].w * 6. / pow(far, 1.15);
+    // Rings carry the spectrum outwards: lows inside first, each ring a little later. Wide
+    // enough that neighbouring bands run into each other.
+    let ring = saturate((far - DISC_IN) / (DISC_OUT - DISC_IN));
+    let sings = (heard(ring - .08, ring * .5) + heard(ring, ring * .5) + heard(ring + .08, ring * .5)) / 3.;
+    // Streams drawn out along the orbit; over the radius nothing finer than several pixels.
+    let round_ = vec2f(cos(swirl), sin(swirl));
+    let clumps = noise(vec3f(round_ * 1.6, far * .55));
+    let bands = noise(vec3f(round_ * .7, far * .9 + 4.));
+    let body = smoothstep(DISC_OUT, DISC_OUT * .4, far) * smoothstep(DISC_IN, DISC_IN + .8, far);
+    let gas = mix(.75, smoothstep(.2, .8, clumps) * .9 + bands * bands * .9, fine);
+    // White gold inside, orange, then a deep red that turns violet at the rim.
+    var hot = mix(vec3f(1.5, 1.05, .6), vec3f(1., .3, .035), smoothstep(.0, .25, ring));
+    hot = mix(hot, vec3f(.36, .035, .02), smoothstep(.22, .55, ring));
+    hot = mix(hot, vec3f(.1, .02, .14), smoothstep(.55, .95, ring));
+    // What moves towards the eye is brighter and bluer.
+    let v = dot(normalize(cross(DISC_UP, at)), -way) * .72 / sqrt(far / DISC_IN);
+    let beam = pow(1. + v, 2.5);
+    let tint = mix(vec3f(1.), vec3f(.85, .95, 1.25), saturate(v));
+    let light = .55 + .25 * frame.sound.x + 1.6 * sings * sings;
+    // The side turned to the eye glows more than the far one.
+    let toward = 1. + .35 * saturate(dot(at / far, normalize(-frame.own[8].xyz)));
+    return vec4f(hot * tint * body * gas * beam * light * toward * .85, body * saturate(gas * 1.3) * .9);
+}
+
+fn hole_sky(way: vec3f) -> vec3f {
+    let middle = frame.own[8].xyz;
+    var p = -middle;
+    var v = way;
+    let turns = cross(p, v);
+    let h2 = dot(turns, turns);
+    if h2 > 40. * 40. || dot(p, v) > 0. { return nebula(way); }
+
+    var sum = vec3f(0.);
+    var through = 1.;
+    p += v * max(-dot(p, v) - 38., 0.);
+    // The first step begins a little differently in each direction: no rings of steps.
+    p += v * hash3(way * 911.) * clamp(length(p) * .06, .1, .6);
+    for (var i = 0; i < 150; i++) {
+        let r2 = dot(p, p);
+        let r = sqrt(r2);
+        if r < 2.02 { through = 0.; break; }
+        if (r > 42. && dot(p, v) > 0.) || through < .02 { break; }
+        let step_ = clamp(r * .08, .07, 1.6);
+        v = normalize(v - 3. * h2 * p / (r2 * r2 * r) * step_);
+        let q = p + v * step_;
+        let a = dot(p, DISC_UP);
+        let b = dot(q, DISC_UP);
+        if a * b < 0. {
+            let fine = smoothstep(.55, .9, dot(v, way));
+            let gas = disc(mix(p, q, a / (a - b)), v, fine);
+            sum += through * gas.rgb;
+            through *= 1. - gas.a;
+        }
+        p = q;
+    }
+    // Light that went round before it left draws two thin rings around the shadow.
+    let off = sqrt(h2);
+    let rings = exp(-(off - 5.45) * (off - 5.45) * 30.) + .45 * exp(-(off - 6.3) * (off - 6.3) * 14.);
+    let glow = vec3f(1.6, .95, .45) * rings * (.8 + .4 * frame.sound.x);
+    return sum + through * (nebula(v) + glow);
+}
+
+fn hole_glance(way: vec3f) -> vec3f {
+    let to = saturate(dot(way, frame.sun));
+    return vec3f(.002, .002, .007) + vec3f(1.2, .55, .2) * (.7 + .3 * frame.sound.x) * pow(to, 9.) * .25;
+}
