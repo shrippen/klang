@@ -75,7 +75,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 | `queue` (JSON) | `{playing: key or null, waits: seconds or null, entries: [{key, broken, next, song}]}` in playing order; `next` is the mark above; before `playing` what was played. An entry keeps its `key` while the queue lives (a song may stand twice). `playing` moves at once on a jump, `status.song` when the song is heard. |
 | `level`, `low`, `mid`, `high` | Loudness 0..~1 as it reaches the ear (device latency compensated). |
 | `beats` | +1 on every beat heard. |
-| `spectrum` (JSON) | 32 values 0..1, 30 Hz–16 kHz. |
+| `spectrum` (JSON) | 32 values 0..1, 30 Hz–16 kHz, log-spaced; 0 is -70 dB or less, 1 full scale. |
 | `begun` (JSON) | Up to five queues put on with `playFrom` (or taken up) and left before their end for another queue, or whose rest a mode replaced (`queueList`), newest first: `[{id, kind, count, named, song, position}]`. `kind`: `album` (`named`: a song of it), `radio` (`named`: the song it began after), `songs` (`count`). `song` is the one it waits at, `position` its second. Not there: what the person left within 30 s of its first song, what was played to its end, and an older place of the same songs. |
 | `trouble` | Last problem in words for the person, also a Navidrome that does not answer or is not set up (every mode shows it). Cleared by `start()`, `reconnect()`, by a `setSetting` that worked and when the person closes the message, not when music plays again. |
 | `ready`, `muse`, `connection` | Player open and Navidrome answered; AudioMuse there (only when `ready`); per-server state. |
@@ -139,7 +139,8 @@ asking and waiting.
 | `loadLately(n)` | `lately`: `{heard, added}`, up to `n` albums each, heard last and added last, as in `albums`. |
 | `loadUnheard(n)` | `unheard`: up to `n` albums as in `albums`, taken from the 200 most played, last played 180 days ago or more (no last play: left out), most played first. The start shows them as "Lange nicht gehört", each with how long ago it was heard (`lastDays`). |
 | `loadLyrics(id)` | `lyrics`: the words of a song, `{id, lines: [{at, text}]}`. `at` is the second a line is sung at, null in all lines of a text without times; an empty `text` is a gap between verses, or nobody singing. Of several texts the first timed one; `empty` if the server has none. Match `id`: the song may have changed. In QML `LyricsView` (`app`, `songId`, `position`, `playable`) does all this. |
-| `loadWave(id)` | `wave`: the loudness of a song over its length, `{id, points: [0..1]}`, 300 RMS values scaled so the loudest is 1. Needs the whole file: it joins a download that runs (never a second one) and then decodes it, so it can take as long as the download; kept in the cache folder `waves/` (YAML, two digits) and answered from there next time. `failed` if the file does not decode. Match `id`. In QML `Waveform` (`app`, `songId`, `position`, `length`, `playable`) draws it over the seek slider of `NowTab`; a click or drag goes there; without data only the slider shows. |
+| `loadWave(id)` | `wave`: the loudness of a song over its length, `{id, points: [0..1]}`, 300 RMS values scaled so the loudest is 1. Needs the whole file: it joins a download that runs (never a second one) and then decodes it, so it can take as long as the download; kept in the cache folder `waves/` (YAML, two digits) and answered from there next time. `failed` if the file does not decode. Match `id`. In QML `Waveform` (`app`, `songId`, `position`, `length`, `playable`) draws it over the seek slider of `NowTab`, not asking again for a song whose wave is there; a click or drag goes there; without data only the slider shows. |
+| (displays in `NowTab`) | In the waveform's place the person may choose Spectrum (32 bars, falling peaks), Spectrogram (time to the left, frequency up, denser is stronger), Loudness (`level` of the last 20 s, dB) or VU (300 ms needle, 0 VU = -14 dB of `level`), all from `level` and `spectrum`, so after the volume. The name under the display opens all of them running (`Displays.qml`, popup by mouse or keys); the window keeps the choice (`ui/display`). Only what is seen is computed, and only while a song runs. No oscilloscope and no stereo field: they need data the service does not send. Not in the miniplayer. Tests: `tst_displays.qml`, `tst_displaymaths.qml`. |
 | `loadHistory()` | `history`: one row per year and album from klang's own listening log: `{year, albumId, hours, album, artist, state, reason, songs, trackIds}`. The albums come along (one request per album, not per row): `songs` best first (played ones by plays, then the tracks from the second on), `trackIds` in album order. `state` is `ok`, `gone` (the server no longer has the album) or `failed` (`reason` says why); both come with no name and no songs. |
 | `describe(text, n)` | `described`: songs matching a sentence (AudioMuse CLAP). |
 | `nearest(valence, energy, skipJson)` | id of the catalog song nearest a mood point. |
@@ -242,9 +243,10 @@ does not take and on Esc (focus on back; Esc again goes to the player); 2.5 s af
 these it goes, unless the pointer or the focus is on it or its list or the idea is open. While
 a mouse button is held on the mode it is away. A mode the pointer plays, or with what one
 watches at the top (`byPointer: true` on its `ModePage`: Geiger, Ouija, Ink, Weather, Constellation,
-Bridge, Radio direction finder, Pulse, Journey time, Line, Tenement), gets it by mouse or finger only at the very
-edge. A mode that uses Esc keeps it, except with the focus on the bar. A click or Tab never takes the keys from the mode for good. Narrow, the song's title goes first, then the
-buttons' names. Ctrl+Right/Left, Ctrl+Up/Down and Ctrl+, work in a mode as in the player. A
+Bridge, Radio direction finder, Pulse, Journey time, Line, Bonsai, Tenement), gets it by mouse or
+finger only at the very edge. A mode that uses Esc keeps it, except with the focus on the bar. A
+click or Tab never takes the keys from the mode for good. Narrow, the song's title goes first,
+then the buttons' names. Ctrl+Right/Left, Ctrl+Up/Down and Ctrl+, work in a mode as in the player. A
 mode's key handler on the page sets `accepted`, else the bar shows.
 
 The settings lie over the page one came from: their back button or Esc returns there. Last on

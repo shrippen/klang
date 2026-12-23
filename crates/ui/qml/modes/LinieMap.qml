@@ -43,6 +43,13 @@ Item {
 
     Connections {
         target: map.host
+        // It stands behind the terminus.
+        function onNoteChanged() {
+            if (map.host.note !== "") {
+                map.look()
+                map.reveal(flick.contentWidth - flick.width)
+            }
+        }
         function onSelectedChanged() {
             var at = map.host.stops.findIndex(function (s) { return s.key === map.host.selected })
             if (!map.host.keyed || at < 0) {
@@ -115,9 +122,8 @@ Item {
                 wrapMode: Text.WordWrap
                 color: KanteStyle.mutedTextColor
                 font: KanteStyle.smallFont
-                text: map.host.note !== "" ? map.host.note
-                    : map.host.repeats === "off" ? map.host.t("danach fährt klang nach Gehör weiter", "after that klang goes on by ear")
-                    : map.host.t("danach von vorn", "then from the start again")
+                objectName: "beyond"
+                text: map.host.note !== "" ? map.host.note : map.host.afterwards
             }
 
             Repeater {

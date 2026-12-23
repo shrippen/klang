@@ -126,6 +126,18 @@ Item {
             return null
         }
 
+        // The old fault: set once, at the board's first small height, it ended up out of sight.
+        function test_the_planchette_stays_below_the_letters() {
+            var m = open("Ouija")
+            var board = findWith(m.page, "typed")
+            m.page.height = 150
+            wait(20)
+            m.page.height = 700
+            m.page.width = 900
+            tryVerify(function () { return Math.abs(board.py / board.height - 0.78) < 0.02 }, 2000, board.py + " of " + board.height)
+            verify(Math.abs(board.px / board.width - 0.5) < 0.02, board.px + " of " + board.width)
+        }
+
         // The old fault: a typed letter whose target the pointer left before the planchette
         // arrived kept its mark, so resting on it later wrote nothing.
         function test_typed_mark_drops_on_a_new_target() {

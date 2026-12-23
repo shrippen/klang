@@ -216,7 +216,7 @@ ModePage {
 
     FocusScope {
         id: poem
-        anchors { fill: parent; margins: KanteStyle.unit(16) }
+        anchors { fill: parent; margins: page.margin }
         focus: true
         activeFocusOnTab: true
         Accessible.role: Accessible.Pane

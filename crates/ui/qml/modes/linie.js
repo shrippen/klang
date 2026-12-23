@@ -141,15 +141,19 @@ function anchor(entries, catalog) {
 }
 
 // The key `key` goes in front of when dropped at `x` px (-1: the end); undefined when that
-// leaves it where it is. A drop behind the train goes right in front of the songs to come.
-function dropBefore(list, xs, key, x) {
+// leaves it where it is. A passed stop moves only when dropped ahead of the `train` (px); a
+// stop to come dropped behind it goes right in front of the songs to come.
+function dropBefore(list, xs, key, x, train) {
     var from = list.findIndex(function (s) { return s.key === key })
+    if (from < 0 || (list[from].state !== State.Ahead && x <= train)) {
+        return undefined
+    }
     var to = list.findIndex(function (s, i) {
         return s.key !== key && s.state === State.Ahead && xs[i] > x
     })
     var before = to < 0 ? -1 : list[to].key
     var follower = from + 1 < list.length ? list[from + 1].key : -1
-    if (from < 0 || (list[from].state === State.Ahead && before === follower)) {
+    if (list[from].state === State.Ahead && before === follower) {
         return undefined
     }
     return before
@@ -171,14 +175,26 @@ function stepBefore(list, key, by) {
     return from + 2 < list.length ? list[from + 2].key : -1
 }
 
-// The key behind `key` in the whole queue (-1: it is the last): where an undo puts it back.
-function follower(entries, key) {
-    var at = entries.findIndex(function (e) { return e.key === key })
-    return at >= 0 && at + 1 < entries.length ? entries[at + 1].key : -1
+// The queue's `keys` with those `gone` (taken off before) still where `order` had them.
+function merged(order, keys, gone) {
+    var out = keys.filter(function (k) { return gone.indexOf(k) < 0 })
+    order.forEach(function (key, at) {
+        if (gone.indexOf(key) < 0) {
+            return
+        }
+        var after = at - 1
+        while (after >= 0 && out.indexOf(order[after]) < 0) {
+            after--
+        }
+        out.splice(after < 0 ? 0 : out.indexOf(order[after]) + 1, 0, key)
+    })
+    return out
 }
 
-// How far apart the baselines of two labels at `angle` degrees lie, their stops `gap` apart.
-// Above a label's height they cannot overlap.
-function clearance(gap, angle) {
-    return gap * Math.sin(angle * Math.PI / 180)
+// Where an undo puts `key` back: before the first key behind it in `order` that is `left`
+// in the queue (-1: at the end).
+function placeOf(order, key, left) {
+    var behind = order.slice(order.indexOf(key) + 1)
+    var found = behind.find(function (k) { return left.indexOf(k) >= 0 })
+    return found === undefined ? -1 : found
 }

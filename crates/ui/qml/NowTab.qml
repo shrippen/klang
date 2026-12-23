@@ -27,6 +27,9 @@ Item {
     signal bookletWanted(var song)
     /** Room beside the card: only then there is a place for the booklet. */
     property bool wide: false
+    /** The display over the seek slider, of displays.js NAMES; and another one chosen. */
+    property string display: "wave"
+    signal displayPicked(string name)
 
     readonly property var status: app ? JSON.parse(app.status) : ({})
     readonly property var queue: app ? JSON.parse(app.queue) : ({})
@@ -235,15 +238,17 @@ Item {
                     app: page.app
                     item: page.song
                 }
-                // The waveform, then the slider.
+                // The display (the waveform, or another one chosen), then the slider.
                 ColumnLayout {
                     visible: page.song !== null
                     Layout.fillWidth: true
                     spacing: 0
-                    Waveform {
+                    Displays {
                         Layout.fillWidth: true
-                        Layout.bottomMargin: KanteStyle.unit(4)
                         app: page.app
+                        chosen: page.display
+                        onPicked: function (name) { page.displayPicked(name) }
+                        live: page.running
                         songId: page.sounding && page.song ? page.song.id : ""
                         position: page.position
                         length: page.length

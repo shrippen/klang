@@ -340,13 +340,13 @@ ModePage {
 
             // Axis: which way is still, which loud.
             Text {
-                anchors { top: parent.top; left: parent.left; margins: KanteStyle.unit(12) }
+                anchors { top: parent.top; left: parent.left; margins: page.margin }
                 text: "← " + page.t("still", "quiet")
                 color: KanteStyle.stageTextColor
                 font: KanteStyle.labelFont()
             }
             Text {
-                anchors { top: parent.top; right: parent.right; margins: KanteStyle.unit(12) }
+                anchors { top: parent.top; right: parent.right; margins: page.margin }
                 text: page.t("laut", "loud") + " →"
                 color: KanteStyle.stageTextColor
                 font: KanteStyle.labelFont()
@@ -356,7 +356,8 @@ ModePage {
         // What is heard, and the key to the picture.
         ColumnLayout {
             Layout.fillWidth: true
-            Layout.margins: Kirigami.Units.largeSpacing
+            Layout.margins: page.margin
+            Layout.topMargin: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Label {

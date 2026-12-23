@@ -204,9 +204,9 @@ ModePage {
 
         // The map square, centred between the headphones line above and the info below.
         readonly property real pad: Kirigami.Units.gridUnit * 2.5
-        readonly property real roomTop: Kirigami.Units.gridUnit * 3
+        readonly property real roomTop: page.margin + Kirigami.Units.gridUnit * 3
         // Below the map: its axis word and the info box (own space, nothing overlaps it).
-        readonly property real roomBottom: infoBox.height + Kirigami.Units.largeSpacing * 2 + Kirigami.Units.gridUnit * 1.5
+        readonly property real roomBottom: infoBox.height + page.margin + Kirigami.Units.largeSpacing + Kirigami.Units.gridUnit * 1.5
         readonly property real titleMax: Kirigami.Units.gridUnit * 9
         readonly property real zoom: Math.max(1, Math.min(width - pad * 2, height - roomTop - roomBottom) / page.sizeM)
         readonly property real originX: (width - zoom * page.sizeM) / 2
@@ -236,8 +236,8 @@ ModePage {
             }
 
             // Axis words at the ends.
-            function drawAxes(g, dim, font) {
-                g.fillStyle = dim
+            function drawAxes(g, ink, font) {
+                g.fillStyle = ink
                 g.font = font + "px sans-serif"
                 g.textAlign = "center"
                 g.fillText(page.t("↑ Energie · wild", "↑ Energy · wild"), field.px(0), field.py(page.halfM) - font * 0.6)
@@ -356,11 +356,12 @@ ModePage {
                 var ink = KanteStyle.textColor
                 var accent = Kirigami.Theme.highlightColor
                 var dim = Qt.alpha(ink, 0.45)
+                var words = KanteStyle.mutedTextColor
                 var font = Kirigami.Theme.defaultFont.pixelSize > 0
                     ? Kirigami.Theme.defaultFont.pixelSize : Kirigami.Units.gridUnit * 0.6
 
                 drawGrid(g)
-                drawAxes(g, dim, font)
+                drawAxes(g, words, font)
                 drawReach(g, accent)
                 drawSongs(g, ink, dim)
                 drawTitles(g, font, ink, dim)
@@ -413,19 +414,18 @@ ModePage {
         // The headphones line: what the person misses on speakers.
         QQC2.Label {
             visible: page.earsHint !== ""
-            anchors { top: parent.top; left: parent.left; right: parent.right; margins: Kirigami.Units.largeSpacing }
+            anchors { top: parent.top; left: parent.left; right: parent.right; margins: page.margin }
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
             text: page.earsHint
-            color: KanteStyle.textColor
-            opacity: KanteStyle.dimOpacity
+            color: KanteStyle.mutedTextColor
         }
 
         // The nearest song.
         Rectangle {
             id: infoBox
-            anchors { left: parent.left; bottom: parent.bottom; margins: Kirigami.Units.largeSpacing }
-            width: Math.min(field.width - Kirigami.Units.largeSpacing * 2, Kirigami.Units.gridUnit * 34)
+            anchors { left: parent.left; bottom: parent.bottom; margins: page.margin }
+            width: Math.min(field.width - page.margin * 2, Kirigami.Units.gridUnit * 34)
             height: info.implicitHeight + Kirigami.Units.largeSpacing * 2
             color: KanteStyle.backgroundColor
             border.color: Qt.alpha(KanteStyle.textColor, 0.4)
@@ -448,8 +448,7 @@ ModePage {
                     Layout.fillWidth: true
                     text: page.t("Tippen oder ziehen zum Gehen, Pfeiltasten oder WASD Schritt für Schritt.",
                                  "Tap or drag to walk, arrow keys or WASD step by step.")
-                    color: KanteStyle.textColor
-                    opacity: KanteStyle.dimOpacity
+                    color: KanteStyle.mutedTextColor
                     wrapMode: Text.WordWrap
                 }
             }

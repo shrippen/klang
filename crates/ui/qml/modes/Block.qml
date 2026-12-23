@@ -367,7 +367,7 @@ ModePage {
         visible: page.albums.length > 0
         anchors {
             left: parent.left; right: parent.right; bottom: parent.bottom
-            leftMargin: KanteStyle.unit(16); rightMargin: KanteStyle.unit(16); bottomMargin: KanteStyle.unit(8)
+            leftMargin: page.margin; rightMargin: page.margin; bottomMargin: KanteStyle.unit(8)
         }
         topPadding: KanteStyle.unit(8)
         model: {

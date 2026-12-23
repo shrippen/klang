@@ -27,8 +27,8 @@ ModePage {
         "Sechs Lieder sind Fäden, die Zeit läuft von links nach rechts. Du webst ein Muster aus Feldern; jedes Feld ist ein Stück Zeit, in dem der Faden singt. Das Gewebe ist die Partitur, und der Kamm geht darüber.",
         "Six songs are threads, time runs left to right. You weave a pattern of cells; each cell is a stretch of time in which the thread sings. The weave is the score, and the head moves over it.")
     needs: t(
-        "AudioMuse-AI für die Nachbarn nach Stimmung, Energie und Tempo; mehrere Quellen, deren Pegel gleiten. Die Szene ist kein zeitlicher Plan im Voraus (Beginn und Ende je Quelle): die Oberfläche schickt jede Änderung zur rechten Zeit. Die Fäden laufen im Kreis weiter, auch wenn sie still sind.",
-        "AudioMuse-AI for the neighbours by mood, energy and tempo; several sources whose levels glide. The scene is not a plan in time ahead (begin and end per source): the page sends each change on time. The threads keep looping while silent.")
+        "AudioMuse-AI findet die Nachbarn nach Stimmung, Energie und Tempo. Die Fäden laufen im Kreis weiter, auch wenn sie still sind.",
+        "AudioMuse-AI finds the neighbours by mood, energy and tempo. The threads keep looping while silent.")
 
     readonly property int threads: 6
     readonly property int columns: 12
@@ -43,7 +43,6 @@ ModePage {
     readonly property real randomShare: 0.4
     // Geometry, in Kante units.
     readonly property real nameUnits: 120
-    readonly property real marginUnits: 16
     readonly property real cellMaxUnits: 60
     readonly property real headUnits: 36
     // Warp threads drawn over a set cell.
@@ -280,7 +279,7 @@ ModePage {
             Accessible.name: page.t("Webstuhl; Pfeiltasten bewegen den Cursor, Leertaste setzt ein Feld, Enter webt oder hält an",
                                     "Loom; arrow keys move the cursor, space sets a cell, Enter weaves or stops")
 
-            readonly property real pad: KanteStyle.unit(page.marginUnits)
+            readonly property real pad: page.margin
             readonly property real nameW: KanteStyle.unit(page.nameUnits)
             readonly property real headH: KanteStyle.unit(page.headUnits)
             readonly property real cellW: Math.max(KanteStyle.unit(12), (width - pad * 2 - nameW) / page.columns)
@@ -296,7 +295,7 @@ ModePage {
                 y: stage.gridY - stage.headH + KanteStyle.unit(2)
                 width: stage.nameW - KanteStyle.unit(8)
                 text: page.t("Zeit →", "Time →")
-                color: KanteStyle.mutedTextColor
+                color: page.stageMutedColor
                 font: KanteStyle.labelFont()
             }
             Repeater {
@@ -313,7 +312,7 @@ ModePage {
                         width: parent.width
                         horizontalAlignment: Text.AlignHCenter
                         text: tick.index + 1
-                        color: tick.now ? KanteStyle.stageTextColor : KanteStyle.mutedTextColor
+                        color: tick.now ? KanteStyle.stageTextColor : page.stageMutedColor
                         font: KanteStyle.labelFont()
                     }
                     Text {
@@ -321,7 +320,7 @@ ModePage {
                         horizontalAlignment: Text.AlignHCenter
                         text: page.clock(tick.index)
                         visible: stage.cellW > KanteStyle.unit(34)
-                        color: KanteStyle.mutedTextColor
+                        color: page.stageMutedColor
                         font: KanteStyle.labelFont()
                     }
                     Rectangle {
@@ -434,7 +433,8 @@ ModePage {
         // Controls, the state, the key to the picture.
         ColumnLayout {
             Layout.fillWidth: true
-            Layout.margins: Kirigami.Units.largeSpacing
+            Layout.margins: page.margin
+            Layout.topMargin: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.smallSpacing
 
             RowLayout {
