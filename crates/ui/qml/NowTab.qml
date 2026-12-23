@@ -9,7 +9,7 @@ import "commands.js" as Commands
 
 // "Jetzt": on top the cover and the controls, below them what comes next. It scrolls.
 //
-//   ┌ cover ┐  or the words of the song, by a tap on it
+//   ┌ cover ┐  a tap turns it: cover -> words of the song -> display -> cover
 //   title, artist  ≡ ♥
 //   ★★★☆☆
 //   ──●────────
@@ -30,6 +30,11 @@ Item {
     /** The display over the seek slider, of displays.js NAMES; and another one chosen. */
     property string display: "wave"
     signal displayPicked(string name)
+    /** What the turned cover shows, of displays.js COVER; and another one chosen. */
+    property string visual: "night"
+    signal visualPicked(string name)
+    /** The cover's colour, "transparent" if not known. */
+    property color coverColor: "transparent"
 
     readonly property var status: app ? JSON.parse(app.status) : ({})
     readonly property var queue: app ? JSON.parse(app.queue) : ({})
@@ -55,8 +60,13 @@ Item {
     readonly property bool hasNext: coming.some(function (e) { return e.next === true })
     readonly property real comingSeconds: coming.reduce(function (sum, e) { return sum + (e.song.duration || 0) }, 0)
 
-    /** The words of the song stand where its cover was. */
-    property bool reading: false
+    /** What stands in the cover's square. */
+    enum Face { Cover, Lyrics, Display }
+    property int face: NowTab.Face.Cover
+
+    function turn() {
+        face = (face + 1) % 3
+    }
 
     function t(de, en) { return Lang.t(de, en) }
 
@@ -163,36 +173,73 @@ Item {
         header: Item {
             width: list.inner
             height: top.implicitHeight + KanteStyle.unit(8)
-            onHeightChanged: Qt.callLater(page.showTop)
+            // The list keeps its rows in place when this grows (the waveform came): at the top
+            // that would push the cover out of sight. `originY` has grown already.
+            property real before: 0
+            onHeightChanged: {
+                if (list.contentY - list.originY <= Math.max(0, height - before) + 1) {
+                    page.topDue = true
+                }
+                before = height
+                Qt.callLater(page.showTop)
+            }
 
             ColumnLayout {
                 id: top
                 width: parent.width
                 spacing: KanteStyle.unit(10)
 
-                Cover {
-                    id: cover
-                    objectName: "cover"
-                    visible: page.song !== null && !page.reading
+                // One square for all faces: a turn that changed the header's height would
+                // move the list under it.
+                Item {
+                    visible: page.song !== null
                     Layout.fillWidth: true
                     Layout.preferredHeight: width
-                    app: page.app
-                    art: page.song ? page.song.cover || null : null
-                    pixels: sizes.coverPixels
-                    cut: KanteStyle.chamfer * 2
-                    TapHandler { onTapped: page.reading = true }
-                }
-                Loader {
-                    active: page.song !== null && page.reading
-                    visible: active
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: width
-                    sourceComponent: LyricsView {
-                        objectName: "lyrics"
+
+                    Cover {
+                        id: cover
+                        objectName: "cover"
+                        anchors.fill: parent
+                        visible: page.face === NowTab.Face.Cover
                         app: page.app
-                        songId: page.song ? page.song.id : ""
-                        position: page.position
-                        playable: page.sounding
+                        art: page.song ? page.song.cover || null : null
+                        pixels: sizes.coverPixels
+                        cut: KanteStyle.chamfer * 2
+                        TapHandler { onTapped: page.turn() }
+                    }
+                    Loader {
+                        anchors.fill: parent
+                        active: page.song !== null && page.face === NowTab.Face.Lyrics
+                        visible: active
+                        sourceComponent: LyricsView {
+                            objectName: "lyrics"
+                            app: page.app
+                            songId: page.song ? page.song.id : ""
+                            position: page.position
+                            playable: page.sounding
+                            // Timed lines keep their tap: it goes there.
+                            onTapped: page.turn()
+                        }
+                    }
+                    Loader {
+                        anchors.fill: parent
+                        active: page.song !== null && page.face === NowTab.Face.Display
+                        visible: active
+                        sourceComponent: CoverDisplay {
+                            objectName: "visual"
+                            app: page.app
+                            chosen: page.visual
+                            tint: page.coverColor
+                            live: page.running
+                            songId: page.sounding && page.song ? page.song.id : ""
+                            position: page.position
+                            length: page.length
+                            playable: page.sounding
+                            loader: page.display === "wave" ? displays.shownItem : null
+                            inSight: list.contentY - list.originY < height
+                            onTurned: page.turn()
+                            onPicked: function (name) { page.visualPicked(name) }
+                        }
                     }
                 }
                 RowLayout {
@@ -205,11 +252,13 @@ Item {
                     KanteToolButton {
                         objectName: "read"
                         display: QQC2.AbstractButton.IconOnly
-                        icon.name: page.reading ? "view-media-album-cover" : "view-media-lyrics"
-                        text: page.reading ? page.t("Cover zeigen", "Show the cover") : page.t("Songtext zeigen", "Show the lyrics")
+                        // What comes next: the words, the display, the cover.
+                        icon.name: ["view-media-lyrics", "view-media-visualization", "view-media-album-cover"][page.face]
+                        text: [page.t("Songtext zeigen", "Show the lyrics"), page.t("Anzeige zeigen", "Show the display"),
+                               page.t("Cover zeigen", "Show the cover")][page.face]
                         QQC2.ToolTip.text: text
                         QQC2.ToolTip.visible: hovered
-                        onClicked: page.reading = !page.reading
+                        onClicked: page.turn()
                     }
                     KanteToolButton {
                         objectName: "booklet"
@@ -244,9 +293,11 @@ Item {
                     Layout.fillWidth: true
                     spacing: 0
                     Displays {
+                        id: displays
                         Layout.fillWidth: true
                         app: page.app
                         chosen: page.display
+                        asks: page.face !== NowTab.Face.Display || page.visual !== "wave"
                         onPicked: function (name) { page.displayPicked(name) }
                         live: page.running
                         songId: page.sounding && page.song ? page.song.id : ""

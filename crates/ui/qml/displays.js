@@ -1,10 +1,26 @@
 .pragma library
 
-// The maths of the displays over the seek slider: decibels, the needle, falling peaks and the
+// The maths of the displays over the seek slider and in the cover: decibels, the needle, falling peaks and the
 // spectrum's frequencies.
 
 // The displays one can choose, in the order the popup shows them.
 var NAMES = ["wave", "spectrum", "spectrogram", "loudness", "vu"]
+
+// klang's own visualizers, and all the cover can show: they first.
+var VISUALS = ["night", "mountains", "prism"]
+var COVER = VISUALS.concat(NAMES)
+
+// The VU meter is wider than high: its height in a room of this size.
+var VU_SHAPE = 0.62
+
+function heightIn(name, width, height) {
+    return name === "vu" ? Math.min(height, width * VU_SHAPE) : height
+}
+
+// A stored name for the cover, or the first visualizer.
+function knownCover(name) {
+    return COVER.indexOf(name) >= 0 ? name : COVER[0]
+}
 
 // A stored name, or the waveform for one this build lacks.
 function known(name) {
