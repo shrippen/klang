@@ -11,6 +11,7 @@ mod places;
 pub mod shade;
 pub mod solid;
 pub mod store;
+mod water;
 
 /// Light is added up in this; alpha holds the distance to the eye.
 pub const LIGHT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -28,6 +29,10 @@ pub fn sheet(
     // The depth is read back by swarms of light (`flock.rs`), however many samples it has.
     if samples == 1 || format == DEPTH {
         usage |= wgpu::TextureUsages::TEXTURE_BINDING;
+    }
+    // A scene with water keeps a copy of it (`solid.rs`).
+    if samples == 1 && format == LIGHT {
+        usage |= wgpu::TextureUsages::COPY_SRC;
     }
     device.create_texture(&wgpu::TextureDescriptor {
         label: Some("stage"),

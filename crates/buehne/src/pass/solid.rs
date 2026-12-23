@@ -6,13 +6,16 @@ use super::batches::Batches;
 use super::cloud::Clouds;
 use super::figures;
 use super::flock::Flock;
-use super::{DEPTH, LIGHT, shade};
+use super::store::{Moment, Store};
+use super::water::{self, Waters};
+use super::{DEPTH, LIGHT, colour, shade};
 use crate::mesh::Corner;
 use crate::meter::{Rec, Tally};
 use crate::model::{Sides, Vertex};
 use crate::props::{Layer, Props, Thing};
 use crate::quality::Quality;
 use crate::scene::Scene;
+use crate::view::View;
 
 /// Pipelines for one number of samples per pixel.
 struct Fine {
@@ -31,6 +34,14 @@ struct Models {
     cast: [wgpu::RenderPipeline; 2],
     samples: u32,
     draw: [wgpu::RenderPipeline; 2],
+    /// With one sample a pixel, for the mirrored pictures of water.
+    mirror: Option<[wgpu::RenderPipeline; 2]>,
+}
+
+/// A scene's water, and what draws into its mirrored pictures.
+struct Wet {
+    waters: Waters,
+    mirror: Fine,
 }
 
 const SIDES: [Sides; 2] = [Sides::Front, Sides::Both];
@@ -45,6 +56,8 @@ pub struct Solid {
     flock: Option<Flock>,
     /// None for a scene without clouds: it pays nothing.
     clouds: Option<Clouds>,
+    /// None for a scene without water: it pays nothing.
+    wet: Option<Wet>,
     /// The shader's parts, and the frame's layout: to build `models` from.
     parts: Vec<Cow<'static, str>>,
     frame: wgpu::BindGroupLayout,
@@ -59,6 +72,19 @@ pub struct Lit<'a> {
     pub frame: &'a wgpu::BindGroup,
     pub depth: &'a wgpu::TextureView,
     pub to: &'a wgpu::TextureView,
+}
+
+/// Where one eye's scene is drawn: `light` takes what `lit` holds, if that has several
+/// samples a pixel.
+#[derive(Clone, Copy)]
+pub struct Canvas<'a> {
+    pub eye: usize,
+    /// Group 0 of this eye, and group 1.
+    pub groups: [&'a wgpu::BindGroup; 2],
+    pub store: &'a Store,
+    pub lit: &'a wgpu::TextureView,
+    pub light: Option<&'a wgpu::TextureView>,
+    pub depth: &'a wgpu::TextureView,
 }
 
 /// How one pipeline differs from the others.
@@ -217,6 +243,7 @@ impl Models {
         frame: &wgpu::BindGroupLayout,
         parts: &[Cow<'static, str>],
         samples: u32,
+        water: Water,
     ) -> Result<Self, String> {
         let mut parts: Vec<&str> = parts.iter().map(|p| p.as_ref()).collect();
         parts.push(include_str!("../../shaders/model.wgsl"));
@@ -242,12 +269,14 @@ impl Models {
             pipeline(device, &shader, &cast_layout, kind)
         });
         let draw = Self::drawn(device, &shader, &layout, samples);
+        let mirror = (water == Water::Some).then(|| Self::drawn(device, &shader, &layout, 1));
         Ok(Self {
             shader,
             layout,
             cast,
             samples,
             draw,
+            mirror,
         })
     }
 
@@ -270,6 +299,35 @@ impl Models {
     }
 }
 
+/// The scene's WGSL: the core's files, what it says, and what it has need of.
+fn parts(scene: &dyn Scene) -> Vec<Cow<'static, str>> {
+    let (code, swarms) = (scene.shader(), scene.swarms());
+    let mut parts: Vec<Cow<'static, str>> = vec![
+        include_str!("../../shaders/kernel.wgsl").into(),
+        include_str!("../../shaders/draw.wgsl").into(),
+        include_str!("../../shaders/shade.wgsl").into(),
+        code,
+    ];
+    let waters = scene.waters();
+    if waters.is_empty() {
+        parts.push(include_str!("../../shaders/dry.wgsl").into());
+    } else {
+        parts.push(water::constants(waters).into());
+        parts.push(include_str!("../../shaders/water_kit.wgsl").into());
+        parts.push(include_str!("../../shaders/water.wgsl").into());
+    }
+    if !scene.clouds().is_empty() {
+        parts.push(include_str!("../../shaders/cloud_kit.wgsl").into());
+        parts.push(include_str!("../../shaders/cloud.wgsl").into());
+    }
+    if !swarms.is_empty() {
+        parts.push(include_str!("../../shaders/flock_kit.wgsl").into());
+        parts.push(include_str!("../../shaders/flock.wgsl").into());
+    }
+
+    parts
+}
+
 impl Solid {
     pub fn new(
         device: &wgpu::Device,
@@ -277,21 +335,8 @@ impl Solid {
         scene: &dyn Scene,
         samples: u32,
     ) -> Result<Self, String> {
-        let (code, swarms) = (scene.shader(), scene.swarms());
-        let mut parts: Vec<Cow<'static, str>> = vec![
-            include_str!("../../shaders/kernel.wgsl").into(),
-            include_str!("../../shaders/draw.wgsl").into(),
-            include_str!("../../shaders/shade.wgsl").into(),
-            code,
-        ];
-        if !scene.clouds().is_empty() {
-            parts.push(include_str!("../../shaders/cloud_kit.wgsl").into());
-            parts.push(include_str!("../../shaders/cloud.wgsl").into());
-        }
-        if !swarms.is_empty() {
-            parts.push(include_str!("../../shaders/flock_kit.wgsl").into());
-            parts.push(include_str!("../../shaders/flock.wgsl").into());
-        }
+        let (swarms, waters) = (scene.swarms(), scene.waters());
+        let parts = parts(scene);
         let text: Vec<&str> = parts.iter().map(|p| p.as_ref()).collect();
         let shader = super::shader(device, "scene", &text)?;
         let layout = |second: &wgpu::BindGroupLayout| {
@@ -316,14 +361,27 @@ impl Solid {
         let clouds = (!scene.clouds().is_empty())
             .then(|| Clouds::new(device, &shader, frame, scene.clouds()))
             .transpose()?;
+        let wet = (!waters.is_empty())
+            .then(|| {
+                let mirror = Fine::new(device, &shader, &layout, 1);
+                let waters = Waters::new(device, &shader, frame, waters, samples)?;
+                Ok::<_, String>(Wet { waters, mirror })
+            })
+            .transpose()?;
         let things = Batches::new(device, scene.props());
+        let water = if wet.is_some() {
+            Water::Some
+        } else {
+            Water::None
+        };
         let models = things
             .models()
-            .then(|| Models::new(device, frame, &parts, samples))
+            .then(|| Models::new(device, frame, &parts, samples, water))
             .transpose()?;
         Ok(Self {
             flock,
             clouds,
+            wet,
             things,
             parts,
             frame: frame.clone(),
@@ -343,6 +401,9 @@ impl Solid {
         if let Some(flock) = &mut self.flock {
             flock.refine(device, &self.shader, samples);
         }
+        if let Some(wet) = &mut self.wet {
+            wet.waters.refine(device, samples);
+        }
         if let Some(models) = self.models.as_mut().filter(|m| m.samples != samples) {
             models.draw = Models::drawn(device, &models.shader, &models.layout, samples);
             models.samples = samples;
@@ -361,7 +422,12 @@ impl Solid {
         // The first model of a scene that began without one.
         if self.models.is_none() && self.things.models() {
             let samples = self.fine.samples;
-            self.models = Models::new(device, &self.frame, &self.parts, samples)
+            let water = if self.wet.is_some() {
+                Water::Some
+            } else {
+                Water::None
+            };
+            self.models = Models::new(device, &self.frame, &self.parts, samples, water)
                 .inspect_err(|why| log::error!("stage: models: {why}"))
                 .ok();
         }
@@ -394,6 +460,16 @@ impl Solid {
         if let Some(clouds) = &mut self.clouds {
             clouds.bake(device, queue, rec, groups, sizes, quality);
         }
+        if let Some(wet) = &mut self.wet {
+            wet.waters.fit(device, sizes, quality);
+        }
+    }
+
+    /// The numbers of what eye `eye`'s water mirrors (`Waters::tell`).
+    pub fn tell(&self, queue: &wgpu::Queue, eye: usize, view: &View, size: [u32; 2], now: &Moment) {
+        if let Some(wet) = &self.wet {
+            wet.waters.tell(queue, eye, view, size, now);
+        }
     }
 
     /// What comes after the scene's pass: the clouds, then the swarms of light, dimmed where
@@ -424,31 +500,170 @@ impl Solid {
         }
     }
 
-    /// The whole scene for one eye. Groups 0 and 1 are bound.
-    pub fn draw(&self, pass: &mut wgpu::RenderPass, tally: &mut Tally, hidden: u32, sparks: u32) {
-        pass.set_pipeline(&self.fine.solid);
+    /// The whole scene for one eye; water between what is solid and what is seen through.
+    pub fn paint(
+        &self,
+        device: &wgpu::Device,
+        rec: &mut Rec,
+        to: Canvas,
+        hidden: u32,
+        sparks: u32,
+    ) {
+        let fresh = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
+        let Some(wet) = &self.wet else {
+            let what = wgpu::RenderPassDescriptor {
+                color_attachments: &[Some(colour(to.lit, to.light, fresh))],
+                depth_stencil_attachment: Some(fresh_depth(to.depth)),
+                ..Default::default()
+            };
+            rec.pass("scene", what, |pass, tally| {
+                to.bind(pass);
+                self.things_into(pass, tally, hidden, &self.fine, Samples::Scene);
+                self.matter(pass, tally);
+                self.seen_through(pass, tally, hidden, sparks, &self.fine);
+            });
+            return;
+        };
+        let Some(below) = wet.waters.below(to.eye) else {
+            return;
+        };
+        self.mirror(device, rec, wet, to, hidden, sparks);
+
+        // Several samples are resolved into `below`, one is copied there.
+        let mut into = colour(to.lit, None, fresh);
+        into.resolve_target = to.light.map(|_| below);
+        let what = wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(into)],
+            depth_stencil_attachment: Some(fresh_depth(to.depth)),
+            ..Default::default()
+        };
+        rec.pass("scene", what, |pass, tally| {
+            to.bind(pass);
+            self.things_into(pass, tally, hidden, &self.fine, Samples::Scene);
+            self.matter(pass, tally);
+        });
+        if to.light.is_none() {
+            let size = below.texture().size();
+            let (from, into) = (to.lit.texture(), below.texture());
+            rec.orders
+                .copy_texture_to_texture(from.as_image_copy(), into.as_image_copy(), size);
+        }
+
+        let mut depth = fresh_depth(to.depth);
+        if let Some(ops) = &mut depth.depth_ops {
+            ops.load = wgpu::LoadOp::Load;
+        }
+        let what = wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(colour(to.lit, to.light, wgpu::LoadOp::Load))],
+            depth_stencil_attachment: Some(depth),
+            ..Default::default()
+        };
+        rec.pass("water", what, |pass, tally| {
+            to.bind(pass);
+            wet.waters.draw(pass, to.eye);
+            tally.draw(1, 1);
+            self.seen_through(pass, tally, hidden, sparks, &self.fine);
+        });
+    }
+
+    /// The scene as each level of water mirrors it, without swarms and clouds.
+    fn mirror(
+        &self,
+        device: &wgpu::Device,
+        rec: &mut Rec,
+        wet: &Wet,
+        to: Canvas,
+        hidden: u32,
+        sparks: u32,
+    ) {
+        let fresh = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
+        for (numbers, view, depth) in wet.waters.mirrors(to.eye) {
+            let frame = to.store.bound(device, numbers);
+            let what = wgpu::RenderPassDescriptor {
+                color_attachments: &[Some(colour(view, None, fresh))],
+                depth_stencil_attachment: Some(fresh_depth(depth)),
+                ..Default::default()
+            };
+            rec.pass("mirror", what, |pass, tally| {
+                pass.set_bind_group(0, &frame, &[]);
+                pass.set_bind_group(1, to.groups[1], &[]);
+                self.things_into(pass, tally, hidden, &wet.mirror, Samples::Mirror);
+                self.seen_through(pass, tally, hidden, sparks, &wet.mirror);
+            });
+        }
+    }
+
+    /// The solid things and the sky.
+    fn things_into(
+        &self,
+        pass: &mut wgpu::RenderPass,
+        tally: &mut Tally,
+        hidden: u32,
+        fine: &Fine,
+        samples: Samples,
+    ) {
+        pass.set_pipeline(&fine.solid);
         self.things
             .draw(pass, tally, hidden, |layer| layer != Layer::Sheet);
-        if let Some(models) = &self.models {
-            for (pipeline, sides) in models.draw.iter().zip(SIDES) {
-                pass.set_pipeline(pipeline);
-                self.things
-                    .draw_models(pass, tally, hidden, sides, |_| true);
-            }
+        let models = self.models.as_ref().and_then(|m| match samples {
+            Samples::Scene => Some(&m.draw),
+            Samples::Mirror => m.mirror.as_ref(),
+        });
+        for (pipeline, sides) in models.into_iter().flatten().zip(SIDES) {
+            pass.set_pipeline(pipeline);
+            self.things
+                .draw_models(pass, tally, hidden, sides, |_| true);
         }
-        pass.set_pipeline(&self.fine.sky);
+        pass.set_pipeline(&fine.sky);
         pass.draw(0..3, 0..1);
         tally.draw(1, 1);
-        if sparks > 0 {
-            pass.set_pipeline(&self.fine.spark);
-            pass.draw(0..4, 0..sparks);
-            tally.draw(2, u64::from(sparks));
-        }
+    }
+
+    /// The solid particles of swarms.
+    fn matter(&self, pass: &mut wgpu::RenderPass, tally: &mut Tally) {
         if let Some(flock) = &self.flock {
             flock.matter(pass, tally);
         }
-        pass.set_pipeline(&self.fine.sheet);
+    }
+
+    /// Sparks, then glass.
+    fn seen_through(
+        &self,
+        pass: &mut wgpu::RenderPass,
+        tally: &mut Tally,
+        hidden: u32,
+        sparks: u32,
+        fine: &Fine,
+    ) {
+        if sparks > 0 {
+            pass.set_pipeline(&fine.spark);
+            pass.draw(0..4, 0..sparks);
+            tally.draw(2, u64::from(sparks));
+        }
+        pass.set_pipeline(&fine.sheet);
         self.things
             .draw(pass, tally, hidden, |layer| layer == Layer::Sheet);
+    }
+}
+
+/// Which pipelines draw: the picture's, or those of a mirrored one.
+#[derive(Clone, Copy)]
+enum Samples {
+    Scene,
+    Mirror,
+}
+
+/// Whether a scene has water.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Water {
+    None,
+    Some,
+}
+
+impl Canvas<'_> {
+    fn bind(&self, pass: &mut wgpu::RenderPass) {
+        for (i, group) in (0..).zip(self.groups) {
+            pass.set_bind_group(i, group, &[]);
+        }
     }
 }

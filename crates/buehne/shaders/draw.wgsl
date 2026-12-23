@@ -51,11 +51,13 @@ fn lighted(s: Stuff, p: Point) -> vec3f {
     let n = normalize(s.normal);
     let turn = dither(p.screen.xy);
     var sum = s.glow;
+    // What of a lamp or the sun arrives: less under water, and gathered into its pattern.
+    let wet = dapple(p.at);
 
     let nl = dot(n, frame.sun);
     if nl > 0. && any(frame.sunlight > vec3f(0.)) {
         let lift = p.at + n * (.02 + .0015 * frame.sunreach);
-        sum += shine(s, n, v, frame.sun) * frame.sunlight * sunlit(lift, turn, .12);
+        sum += shine(s, n, v, frame.sun) * frame.sunlight * sunlit(lift, turn, .12) * wet;
     }
     for (var i = 0u; i < min(frame.lamps, LAMPS); i++) {
         let l = lamplist[i];
@@ -63,7 +65,7 @@ fn lighted(s: Stuff, p: Point) -> vec3f {
         let much = arrives(l, to);
         if much > 1e-4 {
             let light = shine(s, n, v, normalize(to));
-            if any(light > vec3f(0.)) { sum += light * l.colour * much * lamplit(l, p.at + n * .04, turn); }
+            if any(light > vec3f(0.)) { sum += light * l.colour * much * lamplit(l, p.at + n * .04, turn) * wet; }
         }
     }
 

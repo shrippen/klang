@@ -8,9 +8,9 @@ use crate::meter::{Probe, Rec, Spent};
 use crate::pass::after::{After, Trail};
 use crate::pass::cross::{Cross, Left};
 use crate::pass::shade::{self, Shade};
-use crate::pass::solid::{Lit, Solid, fresh_depth};
+use crate::pass::solid::{Canvas, Lit, Solid};
 use crate::pass::store::{LAMPS, Moment, SPOTS, Store};
-use crate::pass::{DEPTH, LIGHT, colour, sheet, whole};
+use crate::pass::{DEPTH, LIGHT, sheet, whole};
 use crate::picture::{Picture, Refused};
 use crate::props::Props;
 use crate::quality::Quality;
@@ -259,6 +259,8 @@ impl Stage {
             let size = self.eyes[i].size.map(|n| n as f32);
             self.store
                 .eye(queue, i, &shot.view, Vec2::from(size), &moment);
+            self.solid
+                .tell(queue, i, &shot.view, self.eyes[i].size, &moment);
         }
         (lamps.len(), moment.sunmap, spotmaps)
     }
@@ -361,17 +363,15 @@ impl Stage {
 
     fn look(&self, device: &wgpu::Device, rec: &mut Rec, at: usize, hidden: u32, sparks: u32) {
         let (eye, frame) = (&self.eyes[at], &self.store.groups[at]);
-        let fresh = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
-        let what = wgpu::RenderPassDescriptor {
-            color_attachments: &[Some(colour(&eye.lit, eye.light.as_ref(), fresh))],
-            depth_stencil_attachment: Some(fresh_depth(&eye.depth)),
-            ..Default::default()
+        let canvas = Canvas {
+            eye: at,
+            groups: [frame, &self.shade.group],
+            store: &self.store,
+            lit: &eye.lit,
+            light: eye.light.as_ref(),
+            depth: &eye.depth,
         };
-        rec.pass("scene", what, |pass, tally| {
-            pass.set_bind_group(0, frame, &[]);
-            pass.set_bind_group(1, &self.shade.group, &[]);
-            self.solid.draw(pass, tally, hidden, sparks);
-        });
+        self.solid.paint(device, rec, canvas, hidden, sparks);
         let drawn = eye.light.as_ref().unwrap_or(&eye.lit);
         let lit = Lit {
             eye: at,

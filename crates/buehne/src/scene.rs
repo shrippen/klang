@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use glam::{Vec3, Vec4};
+use glam::{Vec2, Vec3, Vec4};
 
 use crate::light::{Fog, Lamp, Sun};
 use crate::props::Props;
@@ -55,6 +55,20 @@ pub struct Cloud {
     pub half: Vec3,
 }
 
+/// Waters a scene has at most.
+pub const WATERS: usize = 4;
+
+/// A level sheet of water: a sea, a river, a puddle, a still mirror. The scene's WGSL says
+/// how it moves and what it is made of (`liquid(w)`, `foam(w, at, deep)`,
+/// `shaders/water_kit.wgsl`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Water {
+    /// The middle of the sheet; y is its level.
+    pub at: Vec3,
+    /// Metres from the middle to its edges, along x and z.
+    pub half: Vec2,
+}
+
 /// What a swarm's particles are made of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Body {
@@ -81,6 +95,12 @@ pub trait Scene {
     /// Boxes with something in the air, the same for the scene's whole life, at most
     /// `CLOUDS`. Their number in this list is `c` in the shader.
     fn clouds(&self) -> &[Cloud] {
+        &[]
+    }
+
+    /// Sheets of water, the same for the scene's whole life, at most `WATERS`. Their number
+    /// in this list is `w` in the shader.
+    fn waters(&self) -> &[Water] {
         &[]
     }
 
