@@ -8,6 +8,7 @@
 //!
 //! Without a session bus klang runs as ever, only nobody can reach it that way.
 
+use klang_wire::Show;
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -29,7 +30,7 @@ const JUMP_S: f64 = 1.0;
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Wish {
     /// With Wayland's activation token, where the asker has one.
-    Raise(Option<String>),
+    Raise(Option<String>, Show),
     Quit,
     Play,
     Pause,
@@ -277,7 +278,7 @@ struct RootFace {
 #[interface(name = "org.mpris.MediaPlayer2")]
 impl RootFace {
     fn raise(&self) {
-        let _ = self.ask.send(Wish::Raise(None));
+        let _ = self.ask.send(Wish::Raise(None, Show::Window));
     }
 
     fn quit(&self) {

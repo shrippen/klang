@@ -35,21 +35,18 @@ Item {
 
     /** What happens at the end: "off", "one" (the song again) or "all" (the queue again). */
     readonly property string repeat: status.repeat || "off"
-    /** The next mode in the repeat button's round. */
-    readonly property string repeatNext: repeat === "off" ? "all" : (repeat === "all" ? "one" : "off")
 
     /** The load of the queue's save as a playlist; its `ok` shows a tick. */
     property int saveRequest: 0
 
-    readonly property var entry: Coming.current(queue)
-    /** A mode's voices still sing over the queue: it waits under them. */
-    readonly property bool scene: !!status.song && typeof queue.waits === "number"
+    readonly property var heard: Coming.heard(status, queue)
+    readonly property var entry: heard.entry
     /** The song that plays, or the one the silent queue waits at. */
-    readonly property var song: sounding ? status.song : (entry ? entry.song : null)
-    readonly property bool sounding: !!status.song && !scene
-    readonly property bool running: !!status.song && status.paused !== true
-    readonly property real position: sounding ? status.position || 0 : queue.waits || 0
-    readonly property real length: sounding && status.length ? status.length : (song ? song.duration || 0 : 0)
+    readonly property var song: heard.song
+    readonly property bool sounding: heard.sounding
+    readonly property bool running: heard.running
+    readonly property real position: heard.position
+    readonly property real length: heard.length
     readonly property var coming: Coming.coming(queue)
     /** Some of what comes was added as "next": the list shows two groups. */
     readonly property bool hasNext: coming.some(function (e) { return e.next === true })
@@ -60,23 +57,8 @@ Item {
 
     function t(de, en) { return Lang.t(de, en) }
 
-    // What the timer waits for: "Sleep in 12:30", "until the song ends"; empty when off.
-    function sleepText() {
-        if (sleep.kind === "song") {
-            return t("Schlafzeit: bis Songende", "Sleep timer: until song ends")
-        }
-        if (sleep.kind === "after") {
-            return t("Schlafzeit: noch ", "Sleep timer: ") + Coming.clock(Math.ceil(sleep.left || 0))
-        }
-        return ""
-    }
-
     function toggle() {
-        if (running) {
-            app.pause()
-            return
-        }
-        app.resume()
+        Commands.playPause(app, running)
     }
 
     // "12 songs, until 14:47": the clock time only while it runs towards it.
@@ -139,8 +121,6 @@ Item {
         readonly property int coverPixels: 600
         // The volume row's part of the card's width.
         readonly property real volumeShare: 0.6
-        // How far an arrow key goes in the song.
-        readonly property real keySeconds: 5
     }
 
     ListModel { id: rows }
@@ -238,34 +218,11 @@ Item {
                         QQC2.ToolTip.visible: hovered
                         onClicked: page.bookletWanted(page.song)
                     }
-                    KanteToolButton {
+                    SleepButton {
                         id: sleepButton
-                        objectName: "sleep"
                         visible: page.song !== null
-                        display: QQC2.AbstractButton.IconOnly
-                        icon.name: "chronometer"
-                        text: page.t("Schlafzeit", "Sleep timer")
-                        QQC2.ToolTip.text: text
-                        QQC2.ToolTip.visible: hovered && !sleepMenu.visible
-                        onClicked: sleepMenu.open()
-
-                        QQC2.Menu {
-                            id: sleepMenu
-                            y: sleepButton.height
-                            KantePopupSkin { popup: sleepMenu }
-                            Instantiator {
-                                model: Commands.SLEEPS
-                                delegate: SleepItem {
-                                    required property var modelData
-                                    objectName: kind === "after" ? "sleep" + minutes : (kind === "off" ? "sleepOff" : "sleepSong")
-                                    kind: modelData.kind
-                                    minutes: modelData.minutes
-                                    text: page.t(modelData.de, modelData.en)
-                                }
-                                onObjectAdded: function (index, item) { sleepMenu.insertItem(index, item) }
-                                onObjectRemoved: function (index, item) { sleepMenu.removeItem(item) }
-                            }
-                        }
+                        app: page.app
+                        sleep: page.sleep
                     }
                     HeartButton {
                         app: page.app
@@ -278,13 +235,45 @@ Item {
                     app: page.app
                     item: page.song
                 }
-                Seek {
+                // The waveform, then the slider.
+                ColumnLayout {
                     visible: page.song !== null
                     Layout.fillWidth: true
+                    spacing: 0
+                    Waveform {
+                        Layout.fillWidth: true
+                        Layout.bottomMargin: KanteStyle.unit(4)
+                        app: page.app
+                        songId: page.sounding && page.song ? page.song.id : ""
+                        position: page.position
+                        length: page.length
+                        playable: page.sounding
+                    }
+                    Seek {
+                        Layout.fillWidth: true
+                        app: page.app
+                        position: page.position
+                        length: page.length
+                        playable: page.sounding
+                        // The list scrolls, over the slider too.
+                        onWheeled: function (wheel) {
+                            var notches = wheel.angleDelta.y / 120
+                            var pixels = wheel.pixelDelta.y || notches * wheelHandler.verticalStepSize
+                            if (pixels > 0) {
+                                wheelHandler.scrollUp(pixels)
+                            } else if (pixels < 0) {
+                                wheelHandler.scrollDown(-pixels)
+                            }
+                        }
+                    }
                 }
                 Controls {
                     visible: page.song !== null
                     Layout.alignment: Qt.AlignHCenter
+                    app: page.app
+                    extent: Controls.Extent.Full
+                    running: page.running
+                    repeat: page.repeat
                 }
                 VolumeRow {
                     objectName: "volumeRow"
@@ -298,7 +287,7 @@ Item {
                     objectName: "sleepText"
                     visible: page.song !== null && page.sleep.kind !== "off"
                     Layout.alignment: Qt.AlignHCenter
-                    text: page.sleepText()
+                    text: sleepButton.waitsFor
                     font: KanteStyle.labelFont()
                     color: KanteStyle.mutedTextColor
                 }
@@ -419,148 +408,6 @@ Item {
                     onClicked: page.app.queueRemove(slot.key)
                 }
             }
-        }
-    }
-
-    component Seek: ColumnLayout {
-        spacing: 0
-        Waveform {
-            Layout.fillWidth: true
-            Layout.bottomMargin: KanteStyle.unit(4)
-            app: page.app
-            songId: page.sounding && page.song ? page.song.id : ""
-            position: page.position
-            length: page.length
-            playable: page.sounding
-        }
-        QQC2.Slider {
-            id: slider
-            objectName: "seek"
-            Layout.fillWidth: true
-            from: 0
-            to: Math.max(1, page.length)
-            enabled: page.sounding
-            Accessible.name: page.t("Stelle im Song", "Place in the song")
-            KanteSliderSkin { control: slider }
-
-            function go(seconds) {
-                value = Math.max(from, Math.min(to, seconds))
-                settle.restart()
-                page.app.seek(value)
-            }
-
-            // Follows the song, except while a hand is on it; the song follows on release.
-            Settle { id: settle }
-            Binding on value {
-                when: !slider.pressed && !settle.running
-                value: page.position
-                restoreMode: Binding.RestoreNone
-            }
-            onPressedChanged: {
-                if (!pressed) {
-                    go(value)
-                }
-            }
-            Keys.onLeftPressed: go(value - sizes.keySeconds)
-            Keys.onRightPressed: go(value + sizes.keySeconds)
-
-            // The wheel scrolls the page, over the slider too. Plasma's style takes it in the
-            // slider's background, whatever `wheelEnabled` says: it is caught above that.
-            wheelEnabled: false
-            MouseArea {
-                anchors.fill: parent
-                acceptedButtons: Qt.NoButton
-                onWheel: function (wheel) {
-                    var notches = wheel.angleDelta.y / 120
-                    var pixels = wheel.pixelDelta.y || notches * wheelHandler.verticalStepSize
-                    if (pixels > 0) {
-                        wheelHandler.scrollUp(pixels)
-                    } else if (pixels < 0) {
-                        wheelHandler.scrollDown(-pixels)
-                    }
-                }
-            }
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            QQC2.Label {
-                objectName: "position"
-                text: Coming.clock(slider.pressed ? slider.value : page.position)
-                font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize, false)
-                color: KanteStyle.mutedTextColor
-            }
-            Item { Layout.fillWidth: true }
-            QQC2.Label {
-                text: Coming.clock(page.length)
-                font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize, false)
-                color: KanteStyle.mutedTextColor
-            }
-        }
-    }
-
-    // One choice of the sleep timer's menu; the one set is ticked.
-    component SleepItem: KanteMenuItem {
-        /** "off", "after" (with `minutes`) or "song". */
-        property string kind: "off"
-        property int minutes: 0
-        // The minutes chosen are not kept: the label shows what is left.
-        readonly property bool current: kind !== "after" && page.sleep.kind === kind
-        iconRoom: true
-        icon.name: current ? "dialog-ok" : ""
-        onTriggered: page.app.sleep(kind, minutes)
-    }
-
-    component Control: KanteToolButton {
-        /** The window's key for it, named in the tooltip. */
-        property string key
-        display: QQC2.AbstractButton.IconOnly
-        icon.width: Kirigami.Units.iconSizes.medium
-        icon.height: Kirigami.Units.iconSizes.medium
-        implicitWidth: KanteStyle.heightLarge
-        implicitHeight: KanteStyle.heightLarge
-        QQC2.ToolTip.text: key ? text + " (" + key + ")" : text
-        QQC2.ToolTip.visible: hovered
-    }
-
-    component Controls: RowLayout {
-        spacing: KanteStyle.unit(16)
-        // Along time, not along the reading direction.
-        LayoutMirroring.enabled: false
-        Control {
-            objectName: "shuffle"
-            icon.name: "media-playlist-shuffle"
-            text: page.t("Mischen", "Shuffle")
-            onClicked: page.app.shuffle()
-        }
-        Control {
-            objectName: "back"
-            icon.name: "media-skip-backward"
-            text: page.t("Zurück", "Back")
-            key: Commands.keys("back", page.t("de", "en"))
-            onClicked: page.app.back()
-        }
-        Control {
-            objectName: "play"
-            icon.name: page.running ? "media-playback-pause" : "media-playback-start"
-            text: page.running ? page.t("Pause", "Pause") : page.t("Abspielen", "Play")
-            key: Commands.keys("toggle", page.t("de", "en"))
-            onClicked: page.toggle()
-        }
-        Control {
-            objectName: "skip"
-            icon.name: "media-skip-forward"
-            text: page.t("Nächster Song", "Next song")
-            key: Commands.keys("skip", page.t("de", "en"))
-            onClicked: page.app.skip()
-        }
-        Control {
-            objectName: "repeat"
-            icon.name: page.repeat === "one" ? "media-repeat-single" : "media-playlist-repeat"
-            checked: page.repeat !== "off"
-            text: page.repeat === "one" ? page.t("Song wiederholen", "Repeating the song")
-                : (page.repeat === "all" ? page.t("Alles wiederholen", "Repeating all")
-                : page.t("Nicht wiederholen", "Not repeating"))
-            onClicked: page.app.repeat(page.repeatNext)
         }
     }
 }

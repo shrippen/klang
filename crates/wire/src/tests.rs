@@ -290,9 +290,15 @@ fn every_reply_and_update_comes_through() {
             muse: false,
         },
         Update::Raise {
+            show: Show::Window,
             token: Some(text()),
         },
-        Update::Raise { token: None },
+        Update::Raise {
+            token: None,
+            show: Show::Mini {
+                at: Some((1900, 1070)),
+            },
+        },
         Update::Quit,
     ];
     messages.extend(updates.into_iter().map(ToWindow::Update));

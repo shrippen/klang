@@ -10,6 +10,8 @@ Column {
     /** The player's parsed status. */
     property var status: ({})
     property color ink: KanteStyle.textColor
+    /** Lines a long title may take before it is cut. */
+    property int titleLines: 1
     spacing: Kirigami.Units.smallSpacing / 2
 
     readonly property var song: status.song || null
@@ -20,6 +22,8 @@ Column {
         text: line.song ? KanteStyle.caps(line.song.title, font) : ""
         font: KanteStyle.headingFont(Kirigami.Theme.defaultFont.pointSize * 1.4)
         color: line.ink
+        wrapMode: line.titleLines > 1 ? Text.WordWrap : Text.NoWrap
+        maximumLineCount: line.titleLines
         elide: Text.ElideRight
     }
     QQC2.Label {

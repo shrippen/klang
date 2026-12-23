@@ -10,8 +10,8 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use klang_wire::{
-    After, Command as Ask, Found, Lines, Live, Load, Play, Property, Query, ToService, ToWindow,
-    Transport, Update, send,
+    After, Command as Ask, Found, Lines, Live, Load, Play, Property, Query, Show, ToService,
+    ToWindow, Transport, Update, send,
 };
 use serde_json::Value;
 
@@ -159,7 +159,10 @@ impl Window {
 
     /// Reads on until asked to come to the front.
     fn asked_to_raise(&mut self) {
-        let raise = ToWindow::Update(Update::Raise { token: None });
+        let raise = ToWindow::Update(Update::Raise {
+            token: None,
+            show: Show::Window,
+        });
         while self.read().expect("the stream ended") != raise {}
     }
 

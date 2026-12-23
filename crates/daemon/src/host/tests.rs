@@ -1,11 +1,14 @@
 use std::cell::RefCell;
 use std::sync::mpsc::channel;
 
+use klang_wire::Show;
+
 use super::*;
 use crate::core::{Core, Scratch};
 use crate::service::serve;
 
 const LINGER_TEST: Duration = Duration::from_secs(100);
+const MINI: Show = Show::Mini { at: Some((3, 4)) };
 
 fn at(start: Instant, seconds: u64) -> Instant {
     start + Duration::from_secs(seconds)
@@ -68,7 +71,8 @@ fn what_is_no_number_leaves_the_linger() {
 fn the_window_gets_the_token_of_the_click_or_none() {
     let token = |token: Option<&str>| {
         let command = Command::new(WINDOW_PROGRAM);
-        let command = window_command(command, World::Demo, token.map(String::from));
+        let token = token.map(String::from);
+        let command = window_command(command, World::Demo, token, Show::Window);
         let set = command.get_envs().find(|(name, _)| *name == TOKEN_VAR);
         set.map(|(_, value)| value.map(|value| value.to_string_lossy().into_owned()))
     };
@@ -76,16 +80,55 @@ fn the_window_gets_the_token_of_the_click_or_none() {
     assert_eq!(token(None), Some(None), "an inherited one stays");
 }
 
+#[test]
+fn a_mini_is_started_as_one_beside_the_click() {
+    let args = |show: Show| {
+        let command = Command::new(WINDOW_PROGRAM);
+        let command = window_command(command, World::Person, None, show);
+        let args = command.get_args();
+        args.map(|arg| arg.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let at = Some((1900, -5));
+    assert_eq!(args(Show::Window), "");
+    assert_eq!(args(Show::Mini { at: None }), "--mini");
+    assert_eq!(args(Show::Mini { at }), "--mini --at 1900,-5");
+}
+
+/// Two programs at once would be a second window: it opens the big one.
+#[test]
+fn a_second_click_before_the_first_window_starts_no_other() {
+    let dir = std::env::temp_dir().join(format!("klang-host-twice-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let scratch = dir.clone();
+    let service = serve(move || Core::scratch(&scratch, Scratch::Servers), |_| {}).unwrap();
+    let (events, _heard) = channel();
+    let started = RefCell::new(Vec::new());
+    let start = |_, show| started.borrow_mut().push(show);
+    let mut host = Host::new(&service, &events, None, Box::new(start));
+
+    let mini = Show::Mini { at: None };
+    host.told(Notice::Raise(None, mini));
+    host.told(Notice::Raise(None, mini));
+    // "Open window" meanwhile is not the same wish.
+    host.told(Notice::Raise(None, Show::Window));
+    drop(host);
+    drop(service);
+    let _ = std::fs::remove_dir_all(dir);
+    assert_eq!(started.into_inner(), [mini, Show::Window]);
+}
+
 /// Seats a window, lets `during` happen, and lets it leave: the tokens a window was started
 /// with, and what the host does next.
-fn closing(name: &str, during: impl FnOnce(&mut Host)) -> (Vec<Option<String>>, Next) {
+fn closing(name: &str, during: impl FnOnce(&mut Host)) -> (Vec<(Option<String>, Show)>, Next) {
     let dir = std::env::temp_dir().join(format!("klang-host-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let scratch = dir.clone();
     let service = serve(move || Core::scratch(&scratch, Scratch::Servers), |_| {}).unwrap();
     let (events, _heard) = channel();
     let started = RefCell::new(Vec::new());
-    let start = |token| started.borrow_mut().push(token);
+    let start = |token, show| started.borrow_mut().push((token, show));
     let mut host = Host::new(&service, &events, None, Box::new(start));
 
     let (_window, theirs) = UnixStream::pair().unwrap();
@@ -99,13 +142,13 @@ fn closing(name: &str, during: impl FnOnce(&mut Host)) -> (Vec<Option<String>>, 
 }
 
 fn click(host: &mut Host) {
-    host.told(Notice::Raise(Some("t1".into())));
+    host.told(Notice::Raise(Some("t1".into()), MINI));
 }
 
 #[test]
 fn a_click_the_closing_window_never_answered_starts_another() {
     let (started, _) = closing("owed", click);
-    assert_eq!(started, [Some("t1".to_string())]);
+    assert_eq!(started, [(Some("t1".to_string()), MINI)]);
 }
 
 #[test]
@@ -120,7 +163,7 @@ fn a_click_the_window_answered_starts_none() {
 #[test]
 fn an_old_click_starts_none() {
     let (started, _) = closing("old", |host| {
-        host.asked = Some((None, Instant::now() - ANSWER_WAIT));
+        host.asked = Some((None, MINI, Instant::now() - ANSWER_WAIT));
     });
     assert_eq!(started, []);
 }

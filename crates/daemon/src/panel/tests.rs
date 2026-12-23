@@ -92,6 +92,7 @@ fn the_tooltip_and_the_icon_follow_the_song() {
 fn clicks_and_entries_ask_for_what_they_say() {
     let (mut item, wishes) = item(Lang::English, &playing("Ebbe", "Theo"));
     item.activate(0, 0);
+    item.activate(1900, 1070);
     item.secondary_activate(0, 0);
     for label in ["Open window", "Pause", "Next", "Previous", "Quit"] {
         press(&mut item, label);
@@ -101,9 +102,15 @@ fn clicks_and_entries_ask_for_what_they_say() {
 
     let asked: Vec<Wish> = wishes.try_iter().collect();
     let wanted = [
-        Wish::Raise(None),
+        Wish::Raise(None, Show::Mini { at: None }),
+        Wish::Raise(
+            None,
+            Show::Mini {
+                at: Some((1900, 1070)),
+            },
+        ),
         Wish::PlayPause,
-        Wish::Raise(None),
+        Wish::Raise(None, Show::Window),
         Wish::Pause,
         Wish::Next,
         Wish::Back,

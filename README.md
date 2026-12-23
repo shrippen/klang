@@ -8,6 +8,8 @@ How it is built: `ARCHITECTURE.md`. What the player offers a mode: `docs/PLAYER.
 
 The player page needs Kirigami 6.33 or newer (with 6.32 it does not load).
 
+Optional at run time: `layer-shell-qt`, to anchor the miniplayer beside the panel on Wayland.
+
 The first build downloads Steam Audio (about 180 MB, for binaural hearing; needs `curl`
 or `wget` and Clang) and links its `libphonon.so`. `cargo run`, `cargo test` and
 `start.sh` find it; a binary started directly needs it on `LD_LIBRARY_PATH`, as
@@ -22,7 +24,8 @@ or `wget` and Clang) and links its `libphonon.so`. `cargo run`, `cargo test` and
 
 The window (`klang-ui`) starts the service (`klangd`) that lies beside it. Closing the window
 keeps the music playing; "Quit" ends klang, as do 15 minutes of silence without a window.
-The symbol in the panel opens the window again, pauses, skips and quits.
+The symbol in the panel opens a miniplayer (or the window, from its menu), pauses, skips and
+quits.
 `cargo run -p klang-ui` builds no `klangd`: use `start.sh`.
 
 ## Try it on the command line
