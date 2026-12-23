@@ -7,7 +7,8 @@
 //!  Stage::spent ◄── Probe    (after the frame was submitted; waits for it)
 //! ```
 
-/// Most passes a frame has: five shadow maps and fourteen passes for each of two eyes.
+/// Most passes a frame has: the swarms' steps, five shadow maps and fifteen passes for each
+/// of two eyes.
 const MOST: u32 = 48;
 /// Bytes of a timestamp pair, or of a pass's two shader counts.
 const PAIR: u64 = 16;
@@ -20,6 +21,8 @@ pub struct Tally {
     pub triangles: u64,
     /// Instances drawn: a mesh of ten places is ten.
     pub copies: u64,
+    /// Particles of swarms stepped.
+    pub grains: u64,
     /// Lamps the surfaces are lit by: each costs every pixel in its reach.
     pub lamps: u64,
 }
@@ -168,6 +171,41 @@ impl Probe {
 }
 
 impl Rec<'_> {
+    /// One compute pass called `name`, run by `work`.
+    pub fn compute(
+        &mut self,
+        name: &'static str,
+        work: impl FnOnce(&mut wgpu::ComputePass, &mut Tally),
+    ) {
+        let index = self.probe.names.len() as u32;
+        let metered = self.probe.meter.is_some() && index < MOST;
+        if metered {
+            self.probe.names.push(name);
+        }
+        let meter = self.probe.meter.as_ref().filter(|_| metered);
+        let stamps = meter.and_then(|m| m.stamps.as_ref());
+        let runs = meter.and_then(|m| m.runs.as_ref());
+
+        let mut pass = self
+            .orders
+            .begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some(name),
+                timestamp_writes: stamps.map(|set| wgpu::ComputePassTimestampWrites {
+                    query_set: set,
+                    beginning_of_pass_write_index: Some(2 * index),
+                    end_of_pass_write_index: Some(2 * index + 1),
+                }),
+            });
+        // Counts nothing here, but every query of the set that is read has been written.
+        if let Some(set) = runs {
+            pass.begin_pipeline_statistics_query(set, index);
+        }
+        work(&mut pass, &mut self.probe.tally);
+        if runs.is_some() {
+            pass.end_pipeline_statistics_query();
+        }
+    }
+
     /// One render pass called `name`, drawn by `work`.
     pub fn pass(
         &mut self,

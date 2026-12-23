@@ -14,6 +14,8 @@ pub struct Quality {
     /// Steps along a ray through the air; 0: no beams, no soft corners.
     pub air: u32,
     pub sparks: f32,
+    /// Share of each swarm's particles that live (`Scene::swarms`).
+    pub swarms: f32,
     /// Pictures kept fine at once (`Setting::close`).
     pub close: u32,
     /// What a scene does while the stage leaves it for another (`Stage::change`).
@@ -38,6 +40,7 @@ impl Quality {
         lamps: 24,
         air: 24,
         sparks: 1.0,
+        swarms: 1.0,
         close: 8,
         leaving: Leaving::Lives,
     };
@@ -49,6 +52,7 @@ impl Quality {
         lamps: 20,
         air: 12,
         sparks: 0.6,
+        swarms: 0.5,
         close: 8,
         leaving: Leaving::Lives,
     };
@@ -61,6 +65,7 @@ impl Quality {
         lamps: 16,
         air: 0,
         sparks: 0.3,
+        swarms: 0.2,
         close: 4,
         leaving: Leaving::Rests,
     };
@@ -73,6 +78,7 @@ impl Quality {
         lamps: 13,
         air: 0,
         sparks: 0.1,
+        swarms: 0.05,
         close: 4,
         leaving: Leaving::Rests,
     };

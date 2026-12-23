@@ -33,6 +33,24 @@ pub struct Setting {
     pub bloom: f32,
 }
 
+/// Particles with a memory: they stay where the last step left them. The scene's WGSL says
+/// how they live (`shaders/flock.wgsl`).
+#[derive(Clone, Copy, Debug)]
+pub struct Swarm {
+    /// How many there are at the finest quality (`Quality::swarms`).
+    pub count: u32,
+    pub body: Body,
+}
+
+/// What a swarm's particles are made of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Body {
+    /// Light: added up, soft where it meets a surface.
+    Light,
+    /// Stuff: it hides what is behind it.
+    Solid,
+}
+
 pub trait Scene {
     /// WGSL with the functions `shaders/kernel.wgsl` lists: `bend`, `surface`, `sheet`,
     /// `sky`, `glance`, `spark`.
@@ -40,6 +58,12 @@ pub trait Scene {
 
     /// The things, the same ones for the scene's whole life: it changes them in `step`.
     fn props(&self) -> &Props;
+
+    /// The particles with a memory, the same for the scene's whole life. Their number in
+    /// this list is `s` in the shader.
+    fn swarms(&self) -> &[Swarm] {
+        &[]
+    }
 
     /// Goes on by `seconds` and says how it stands.
     fn step(&mut self, seconds: f32, sound: &Sound) -> Setting;

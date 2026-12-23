@@ -1,10 +1,12 @@
 //! The passes that draw a scene's things: into a shadow map, and lit into the picture.
 
 use super::batches::Batches;
+use super::flock::Flock;
 use super::{DEPTH, LIGHT, shade};
 use crate::mesh::Corner;
-use crate::meter::Tally;
+use crate::meter::{Rec, Tally};
 use crate::props::{Layer, Props, Thing};
+use crate::quality::Quality;
 use crate::scene::Scene;
 
 /// Pipelines for one number of samples per pixel.
@@ -22,6 +24,8 @@ pub struct Solid {
     layout: wgpu::PipelineLayout,
     cast: wgpu::RenderPipeline,
     fine: Fine,
+    /// None for a scene without swarms: it pays nothing.
+    flock: Option<Flock>,
 }
 
 /// How one pipeline differs from the others.
@@ -159,12 +163,17 @@ impl Solid {
         scene: &dyn Scene,
         samples: u32,
     ) -> Result<Self, String> {
-        let parts = [
+        let (code, swarms) = (scene.shader(), scene.swarms());
+        let mut parts = vec![
             include_str!("../../shaders/kernel.wgsl"),
             include_str!("../../shaders/draw.wgsl"),
             include_str!("../../shaders/shade.wgsl"),
-            &scene.shader(),
+            &code,
         ];
+        if !swarms.is_empty() {
+            parts.push(include_str!("../../shaders/flock_kit.wgsl"));
+            parts.push(include_str!("../../shaders/flock.wgsl"));
+        }
         let shader = super::shader(device, "scene", &parts)?;
         let layout = |second: &wgpu::BindGroupLayout| {
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -182,7 +191,11 @@ impl Solid {
         };
         let cast = pipeline(device, &shader, &layout(&shade::from_layout(device)), casts);
         let layout = layout(&shade::layout(device));
+        let flock = (!swarms.is_empty())
+            .then(|| Flock::new(device, &shader, frame, swarms, samples))
+            .transpose()?;
         Ok(Self {
+            flock,
             things: Batches::new(device, scene.props()),
             fine: Fine::new(device, &shader, &layout, samples),
             shader,
@@ -196,6 +209,9 @@ impl Solid {
         if self.fine.samples != samples {
             self.fine = Fine::new(device, &self.shader, &self.layout, samples);
         }
+        if let Some(flock) = &mut self.flock {
+            flock.refine(device, &self.shader, samples);
+        }
     }
 
     /// Takes the scene's changes to the card (`Batches::follow`), before anything is drawn.
@@ -207,6 +223,34 @@ impl Solid {
         props: &Props,
     ) {
         self.things.follow(device, queue, orders, props);
+    }
+
+    /// The swarms' steps up to `time` (`Flock::stir`).
+    pub fn stir(
+        &mut self,
+        queue: &wgpu::Queue,
+        rec: &mut Rec,
+        frame: &wgpu::BindGroup,
+        time: f32,
+        quality: &Quality,
+    ) {
+        if let Some(flock) = &mut self.flock {
+            flock.stir(queue, rec, frame, time, quality);
+        }
+    }
+
+    /// The swarms of light, after the scene's pass (`Flock::light`).
+    pub fn light(
+        &self,
+        device: &wgpu::Device,
+        rec: &mut Rec,
+        frame: &wgpu::BindGroup,
+        depth: &wgpu::TextureView,
+        to: &wgpu::TextureView,
+    ) {
+        if let Some(flock) = &self.flock {
+            flock.light(device, rec, frame, depth, to);
+        }
     }
 
     pub fn sent(&mut self) {
@@ -231,6 +275,9 @@ impl Solid {
             pass.set_pipeline(&self.fine.spark);
             pass.draw(0..4, 0..sparks);
             tally.draw(2, u64::from(sparks));
+        }
+        if let Some(flock) = &self.flock {
+            flock.matter(pass, tally);
         }
         pass.set_pipeline(&self.fine.sheet);
         self.things

@@ -4,6 +4,7 @@ pub mod after;
 mod album;
 mod batches;
 pub mod cross;
+mod flock;
 mod places;
 pub mod shade;
 pub mod solid;
@@ -22,7 +23,8 @@ pub fn sheet(
     levels: u32,
 ) -> wgpu::Texture {
     let mut usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
-    if samples == 1 {
+    // The depth is read back by swarms of light (`flock.rs`), however many samples it has.
+    if samples == 1 || format == DEPTH {
         usage |= wgpu::TextureUsages::TEXTURE_BINDING;
     }
     device.create_texture(&wgpu::TextureDescriptor {

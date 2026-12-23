@@ -307,6 +307,9 @@ impl Stage {
             orders,
             probe: &mut probe,
         };
+        let frame = &self.store.groups[0];
+        self.solid
+            .stir(&gpu.queue, rec, frame, now.time, &self.quality);
         self.shade.draw(
             &gpu.queue,
             rec,
@@ -318,7 +321,7 @@ impl Stage {
 
         let sparks = (setting.sparks as f32 * self.quality.sparks) as u32;
         for (i, shot) in shots.iter().enumerate() {
-            self.look(rec, i, setting.hidden, sparks);
+            self.look(&gpu.device, rec, i, setting.hidden, sparks);
             self.finish(&gpu.device, rec, i, shot.target, end);
         }
         if !own {
@@ -352,7 +355,7 @@ impl Stage {
         }
     }
 
-    fn look(&self, rec: &mut Rec, at: usize, hidden: u32, sparks: u32) {
+    fn look(&self, device: &wgpu::Device, rec: &mut Rec, at: usize, hidden: u32, sparks: u32) {
         let (eye, frame) = (&self.eyes[at], &self.store.groups[at]);
         let fresh = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
         let what = wgpu::RenderPassDescriptor {
@@ -365,6 +368,8 @@ impl Stage {
             pass.set_bind_group(1, &self.shade.group, &[]);
             self.solid.draw(pass, tally, hidden, sparks);
         });
+        let drawn = eye.light.as_ref().unwrap_or(&eye.lit);
+        self.solid.light(device, rec, frame, &eye.depth, drawn);
 
         let air = self.quality.air > 0;
         self.after.light(rec, frame, &self.shade, &eye.trail, air);
