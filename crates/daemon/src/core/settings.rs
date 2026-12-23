@@ -98,5 +98,11 @@ mod tests {
         old.output.volume = 0.3;
         let silent = apply(&old, "output.volume", "0").unwrap();
         assert_eq!(silent.output.heard, 0.3);
+
+        // One that was silent already: nobody knows what was heard.
+        let mut old = Settings::default();
+        old.output.volume = 0.0;
+        let still = apply(&old, "output.volume", "0").unwrap();
+        assert_eq!(still.output.heard, 0.0);
     }
 }

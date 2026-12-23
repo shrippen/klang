@@ -94,7 +94,7 @@ pub struct Output {
     pub device: Option<String>,
     pub layout: Layout,
     pub volume: f32,
-    /// The last volume above silence: what unmuting goes back to.
+    /// The last volume above silence: what unmuting goes back to. 0 while unknown.
     pub heard: f32,
 }
 
@@ -104,7 +104,7 @@ impl Default for Output {
             device: None,
             layout: Layout::Stereo,
             volume: 0.8,
-            heard: 0.8,
+            heard: 0.0,
         }
     }
 }
