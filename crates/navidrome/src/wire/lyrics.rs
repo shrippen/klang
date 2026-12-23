@@ -151,8 +151,8 @@ impl RawLyrics {
     }
 }
 
-/// The line of `other` that says what line `index` of `count` says: the nearest in time,
-/// else the one at the same place if both texts have as many lines.
+/// The line of `other` that says what line `index` of `count` says: the nearest in time;
+/// where a text has no times the one at the same place, if both have as many lines.
 fn beside<'a>(line: &Line, index: usize, count: usize, other: &'a [Line]) -> Option<&'a str> {
     let gap = |o: &Line| Some((o.at_s? - line.at_s?).abs());
     let near = other
@@ -161,7 +161,8 @@ fn beside<'a>(line: &Line, index: usize, count: usize, other: &'a [Line]) -> Opt
         .filter(|(gap, _)| *gap <= NEAR_S)
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, o)| o);
-    let found = near.or_else(|| other.get(index).filter(|_| other.len() == count));
+    let by_place = |o: &&Line| other.len() == count && gap(o).is_none();
+    let found = near.or_else(|| other.get(index).filter(by_place));
 
     let text = found?.text.as_str();
     Some(text).filter(|text| !text.trim().is_empty())

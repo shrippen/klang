@@ -101,6 +101,23 @@ fn translations_and_transcription_stand_beside_their_line() {
     );
 }
 
+/// Both texts are timed and as long, but one line has no translation: it gets none, not the
+/// next line's.
+#[test]
+fn a_timed_translation_goes_by_time_only() {
+    let body = r#"{"subsonic-response":{"status":"ok","lyricsList":{"structuredLyrics":[
+        {"kind":"main","lang":"eng","synced":true,"line":[{"start":1000,"value":"One"},
+            {"start":5000,"value":"Two"},{"start":9000,"value":"Three"}]},
+        {"kind":"translation","lang":"deu","synced":true,"line":[{"start":1000,"value":"Eins"},
+            {"start":9000,"value":"Drei"},{"start":13000,"value":"Vier"}]}]}}}"#;
+    let fake = Fake::default().json("getLyricsBySongId", body);
+    let lines = fake.client().lyrics("s-1").unwrap().lines;
+
+    let first = |line: &Line| line.also.translations.first().map(|t| t.text.clone());
+    let texts: Vec<_> = lines.iter().map(first).collect();
+    assert_eq!(texts, [Some("Eins".into()), None, Some("Drei".into())]);
+}
+
 /// A server without the extension answers as before.
 #[test]
 fn a_server_without_words_sends_lines_only() {
