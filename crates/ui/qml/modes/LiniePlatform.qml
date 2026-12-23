@@ -26,14 +26,14 @@ Item {
     }
     KanteSectionLabel {
         id: heading
-        x: platform.host.edge
+        x: platform.host.margin
         y: KanteStyle.unit(8)
         width: parent.width - 2 * x
         text: platform.host.t("Am Bahnsteig", "At the platform")
     }
     ListView {
         id: list
-        anchors { left: parent.left; right: parent.right; leftMargin: platform.host.edge; rightMargin: platform.host.edge }
+        anchors { left: parent.left; right: parent.right; leftMargin: platform.host.margin; rightMargin: platform.host.margin }
         y: heading.y + heading.height
         height: KanteStyle.unit(48)
         orientation: ListView.Horizontal

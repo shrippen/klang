@@ -28,8 +28,8 @@ ModePage {
         "Acht Pendel unterschiedlicher Länge schwingen aus dem Gleichschritt und finden nach einer Minute zurück. Jedes trägt ein Lied von ähnlichem Tempo und klingt nur, solange es nach rechts schwingt, von dort, wo es gerade ist. Aus den Phasen entstehen Rhythmen, die es in keinem der Lieder gibt.",
         "Eight pendulums of different lengths swing out of step and find back to it after a minute. Each carries a song of similar tempo and sounds only while it swings to the right, from where it is. The phases make rhythms that are in none of the songs.")
     needs: t(
-        "Lieder mit Tempo (AudioMuse-AI) und eine Szene mit Ort und Pegel je Quelle, etwa zehnmal je Sekunde. Der Pegel gleitet nur zwischen zwei Szenen; eine taktgenaue Torschaltung bräuchte eine Automationskurve je Quelle in der Engine.",
-        "Songs with a tempo (AudioMuse-AI) and a scene with place and level per source, about ten times a second. A level only glides between two scenes; gating exactly on the beat would need an automation curve per source in the engine.")
+        "Lieder mit Tempo (AudioMuse-AI), jedes an seinem Ort. Der Pegel gleitet, deshalb setzt ein Lied nicht taktgenau ein.",
+        "Songs with a tempo (AudioMuse-AI), each at its place. Levels glide, so a song does not come in exactly on the beat.")
 
     readonly property int pendulums: 8
     readonly property int catalogSize: 300
@@ -55,7 +55,7 @@ ModePage {
     // The act hook starts the wave here (s).
     readonly property real actStartS: 7.3
     // Geometry, in Kante units.
-    readonly property real pivotUnits: 26
+    readonly property real pivotUnits: 52
     readonly property real bobUnits: 18
     readonly property real namesUnits: 64
     readonly property real lightUnits: 7
@@ -244,7 +244,10 @@ ModePage {
             Accessible.name: page.t("Acht Pendel; Leertaste startet und hält an, die Tasten 1 bis 8 schalten ein Pendel stumm",
                                     "Eight pendulums; space starts and stops, keys 1 to 8 mute a pendulum")
 
-            readonly property real column: width / Math.max(1, page.swingers.length)
+            // The outer names keep the page's margin (they are padded by `namePad`).
+            readonly property real namePad: KanteStyle.unit(4)
+            readonly property real side: page.margin - namePad
+            readonly property real column: (width - 2 * side) / Math.max(1, page.swingers.length)
             readonly property real pivotY: KanteStyle.unit(page.pivotUnits)
             readonly property real reach: height - pivotY - KanteStyle.unit(page.namesUnits) - KanteStyle.unit(page.bobUnits) * 2
             // The swing stays inside its column: the longest rod sets the angle.
@@ -268,18 +271,18 @@ ModePage {
             }
 
             QQC2.Label {
-                x: KanteStyle.unit(8)
-                y: KanteStyle.unit(4)
+                x: page.margin
+                y: page.margin
                 text: page.t("← links · rechts: klingt →", "← left · right: sounds →")
-                color: stage.ink
-                opacity: KanteStyle.dimOpacity
+                color: page.stageMutedColor
                 font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize)
             }
         }
 
         ColumnLayout {
             Layout.fillWidth: true
-            Layout.margins: Kirigami.Units.largeSpacing
+            Layout.margins: page.margin
+            Layout.topMargin: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Label {
@@ -318,6 +321,7 @@ ModePage {
                 spacing: Kirigami.Units.largeSpacing
 
                 KanteButton {
+                    id: swingButton
                     text: page.swinging ? page.t("Anhalten", "Stop") : page.t("Anstoßen", "Set swinging")
                     onClicked: { page.toggle(); stage.forceActiveFocus() }
                     Accessible.name: text
@@ -329,6 +333,8 @@ ModePage {
                 }
                 QQC2.Label {
                     text: page.t("Leertaste: anstoßen · 1–8: Pendel stumm", "Space: start · 1–8: mute a pendulum")
+                    height: swingButton.height
+                    verticalAlignment: Text.AlignVCenter
                     color: KanteStyle.mutedTextColor
                     font: Kirigami.Theme.smallFont
                 }
@@ -348,7 +354,7 @@ ModePage {
         readonly property real length: stage.reach * Math.pow(page.freq(0) / page.freq(index), 2)
         readonly property color hue: page.hueOf(index)
 
-        x: stage.column * index
+        x: stage.side + stage.column * index
         width: stage.column
         height: stage.height
 
@@ -391,13 +397,13 @@ ModePage {
         }
 
         Column {
-            x: KanteStyle.unit(4)
+            x: stage.namePad
             y: stage.height - KanteStyle.unit(page.namesUnits) + KanteStyle.unit(4)
-            width: pend.width - KanteStyle.unit(8)
+            width: pend.width - 2 * stage.namePad
             Text {
                 width: parent.width
                 text: (pend.index + 1) + " · " + pend.modelData.song.title
-                color: pend.modelData.muted ? KanteStyle.mutedTextColor : stage.ink
+                color: pend.modelData.muted ? page.stageMutedColor : stage.ink
                 font: KanteStyle.labelFont()
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
@@ -405,7 +411,7 @@ ModePage {
             Text {
                 width: parent.width
                 text: pend.modelData.song.artist
-                color: KanteStyle.mutedTextColor
+                color: page.stageMutedColor
                 font: KanteStyle.labelFont()
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
@@ -413,7 +419,7 @@ ModePage {
             Text {
                 width: parent.width
                 text: Math.round(page.freq(pend.index) * page.waveS) + " / " + page.t("min", "min")
-                color: KanteStyle.mutedTextColor
+                color: page.stageMutedColor
                 font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize)
                 horizontalAlignment: Text.AlignHCenter
             }

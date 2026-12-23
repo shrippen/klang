@@ -252,7 +252,7 @@ ModePage {
 
     Item {
         id: hall
-        anchors { fill: parent; bottomMargin: bar.height + KanteStyle.unit(24) }
+        anchors { fill: parent; bottomMargin: bar.height + page.margin + KanteStyle.unit(8) }
         visible: page.rooms.length > 0
         activeFocusOnTab: true
         focus: true
@@ -275,10 +275,10 @@ ModePage {
         }
 
         // The hall's length on screen and the year to pixel map: old years top, today bottom.
-        readonly property real labelRoom: KanteStyle.unit(24)
+        readonly property real labelRoom: page.margin + KanteStyle.unit(20)
         readonly property real hallH: Math.min(height - labelRoom * 2 - page.hallPad * 2, page.span * page.maxYearPx)
         readonly property real hallTop: (height - hallH) / 2
-        readonly property real sideRoom: Math.max(0, width / 2 - page.halfHall - KanteStyle.unit(8))
+        readonly property real sideRoom: Math.max(0, width / 2 - page.halfHall - page.margin)
 
         function yPx(year) { return hallTop + (year - page.oldest) / page.span * hallH }
 
@@ -365,7 +365,7 @@ ModePage {
         }
 
         KanteSectionLabel {
-            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter }
+            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: page.margin }
             text: page.t("Früher", "Earlier")
         }
         KanteSectionLabel {
@@ -375,7 +375,7 @@ ModePage {
 
         // The key sits on a surface of the theme, so its own colours stay readable.
         Rectangle {
-            anchors { right: parent.right; top: parent.top; margins: KanteStyle.unit(12) }
+            anchors { right: parent.right; top: parent.top; margins: page.margin }
             width: Math.min(legend.implicitWidth, hall.width / 3) + KanteStyle.unit(12)
             height: legend.implicitHeight + KanteStyle.unit(12)
             color: KanteStyle.backgroundColor
@@ -398,7 +398,7 @@ ModePage {
     ColumnLayout {
         id: bar
         visible: page.rooms.length > 0
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: KanteStyle.unit(16) }
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: page.margin }
         spacing: KanteStyle.unit(4)
 
         QQC2.Label {

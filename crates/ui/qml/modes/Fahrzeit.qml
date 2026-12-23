@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import ".."
+import "labels.js" as Labels
 
 // Fahrzeit: the person says how long the way is and what shape the energy should take; the
 // player lays songs along that arc so that their lengths add up to the time.
@@ -32,8 +33,8 @@ ModePage {
         "Du sagst nicht, was du hören willst, sondern wie lange du unterwegs bist. Klang legt einen Bogen aus Liedern, der an der Haustür endet.",
         "You do not say what you want to hear, but how long you are on the way. Klang lays an arc of songs that ends at your front door.")
     needs: t(
-        "Länge, Energie und Stimmung je Lied aus AudioMuse-AI. Der Player legt die Lieder auf die Dauer (fillPlan), die Seite spielt die Liste mit playList, nach dem letzten Lied ist Stille. Passt das letzte Lied nicht mehr, hält die Seite mit stop() zur Minute an, ohne Ausblenden: es wird hart gekappt. Überblendungen zwischen den Liedern verkürzen die Fahrt etwas.",
-        "Length, energy and mood per song from AudioMuse-AI. The player lays the songs to the duration (fillPlan), the page plays the list with playList; after the last song there is silence. If the last song no longer fits, the page stops with stop() at the minute, without a fade: it is cut hard. Transitions between songs shorten the drive a little.")
+        "Länge, Energie und Stimmung je Lied aus AudioMuse-AI. Nach dem letzten Lied ist Stille. Passt es nicht mehr ganz, endet es zur Minute hart, ohne Ausblenden. Überblendungen zwischen den Liedern verkürzen die Fahrt etwas.",
+        "Length, energy and mood per song from AudioMuse-AI. After the last song there is silence. If it no longer fits, it is cut hard at the minute, without a fade. Transitions between songs shorten the drive a little.")
 
     // The arcs: energy 0..1 over the journey 0..1.
     readonly property var arcs: [
@@ -211,7 +212,7 @@ ModePage {
 
     ColumnLayout {
         id: stage
-        anchors { fill: parent; margins: Kirigami.Units.largeSpacing }
+        anchors { fill: parent; margins: page.margin }
         spacing: Kirigami.Units.largeSpacing
         visible: page.usable.length > 0
         focus: true
@@ -260,7 +261,7 @@ ModePage {
             Layout.fillHeight: true
             Layout.minimumHeight: Kirigami.Units.gridUnit * 8
 
-            readonly property real padLeft: KanteStyle.unit(44)
+            readonly property real padLeft: KanteStyle.unit(58)
             readonly property real padBottom: KanteStyle.unit(40)
             readonly property real padTop: KanteStyle.unit(10)
             readonly property real padRight: KanteStyle.unit(14)
@@ -322,6 +323,7 @@ ModePage {
                             g.strokeRect(x, top, w, chart.yOf(0) - top)
                             g.setLineDash([])
                         }
+                        var room = w - 8
                         if (w < small * 3) {
                             return
                         }
@@ -331,7 +333,7 @@ ModePage {
                         g.clip()
                         g.fillStyle = live ? KanteStyle.accentForegroundColor : KanteStyle.strongTextColor
                         g.textAlign = "left"
-                        g.fillText(p.song.title, x + 4, chart.yOf(0) - 5)
+                        g.fillText(Labels.shorten(g, p.song.title, room), x + 4, chart.yOf(0) - 5)
                         g.restore()
                     })
                 }

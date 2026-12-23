@@ -32,7 +32,7 @@ ModePage {
     readonly property color boardColor: "#0d0814"
     readonly property color glowColor: "#2a1740"
     readonly property color letterColor: "#9a82c8"
-    readonly property color dimColor: "#6c5a92"
+    readonly property color dimColor: "#917fb8"
     readonly property color lampColor: "#ffe9a8"
 
     readonly property var alphabet: "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("")
@@ -214,7 +214,7 @@ ModePage {
     }
 
     ColumnLayout {
-        anchors { fill: parent; margins: KanteStyle.unit(16) }
+        anchors { fill: parent; margins: page.margin }
         spacing: KanteStyle.unit(8)
 
         Rectangle {
@@ -235,7 +235,9 @@ ModePage {
             property real py: 0
             property real gx: 0
             property real gy: 0
-            property bool placed: false
+            // The board's size those two places belong to; 0 before the first.
+            property real placedWidth: 0
+            property real placedHeight: 0
             property int over: -1
             property real dwell: 0
             // The letter just typed: resting on it does not write it again. `arrived`: the
@@ -245,14 +247,26 @@ ModePage {
             // A goal on another letter ends the mark; a jitter within the letter does not.
             onGxChanged: dropMark()
             onGyChanged: dropMark()
-            // Starts below the letters, in the middle of the board, once it has a size.
-            onHeightChanged: {
-                if (placed || height <= 0) {
+            onWidthChanged: place()
+            onHeightChanged: place()
+
+            // Starts below the letters, in the middle of the board; keeps its place on the board
+            // when that changes its size.
+            function place() {
+                if (width <= 0 || height <= 0) {
                     return
                 }
-                placed = true
-                px = gx = width / 2
-                py = gy = height * 0.78
+                if (placedHeight <= 0) {
+                    px = gx = width / 2
+                    py = gy = height * 0.78
+                } else {
+                    px *= width / placedWidth
+                    gx *= width / placedWidth
+                    py *= height / placedHeight
+                    gy *= height / placedHeight
+                }
+                placedWidth = width
+                placedHeight = height
             }
             readonly property real reach: width * page.reachFrac + KanteStyle.unit(14)
 

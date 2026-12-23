@@ -404,7 +404,7 @@ ModePage {
     }
 
     ColumnLayout {
-        anchors { fill: parent; margins: KanteStyle.unit(16) }
+        anchors { fill: parent; margins: page.margin }
         spacing: KanteStyle.unit(12)
 
         ColumnLayout {

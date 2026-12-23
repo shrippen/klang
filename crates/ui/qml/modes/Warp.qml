@@ -338,22 +338,30 @@ ModePage {
         readonly property color tint: target ? stage.lamp : index === 0 ? stage.ink : stage.beam
 
         visible: view.dd > host.vanishM && view.r < stage.width * 4
-        opacity: host.clamp((view.dd - host.vanishM) / host.fadeInM, 0, 1) / (1 + Math.max(0, view.dd) / host.hazeM)
+        // The ring fades with distance; its title stays readable.
+        readonly property real fade: host.clamp((view.dd - host.vanishM) / host.fadeInM, 0, 1) / (1 + Math.max(0, view.dd) / host.hazeM)
+        readonly property real titleFade: 0.8
+
         x: view.x - view.r
         y: view.y - view.r
         width: view.r * 2
         height: width
 
         Rectangle {
+            id: hoop
             anchors.fill: parent
+            opacity: ring.fade
             radius: width / 2
             color: "transparent"
             border.color: ring.tint
             border.width: Math.max(1, ring.view.r * 0.03) + Math.min(1, ring.level * 4) * 3
         }
         // Text, not Label: Plasma's takes the pointer from the rings around.
+        // Above the ring; just inside it where the stage's edge leaves no room above.
         Text {
-            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.top }
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: ring.y >= height ? -height : hoop.border.width + KanteStyle.unit(2)
+            opacity: Math.max(ring.titleFade, ring.fade)
             visible: ring.view.r > host.labelMinPx && ring.view.y - ring.view.r > 0
             width: Math.min(implicitWidth, stage.width / 2)
             elide: Text.ElideRight
@@ -367,7 +375,7 @@ ModePage {
     }
 
     ColumnLayout {
-        anchors { fill: parent; margins: KanteStyle.unit(16) }
+        anchors { fill: parent; margins: page.margin }
         spacing: KanteStyle.unit(8)
         visible: page.songs.length > 0
 

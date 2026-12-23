@@ -52,7 +52,6 @@ ModePage {
     // Geometry, in Kante units: the stairwell's width and the widest flat.
     readonly property real shaftUnits: 96
     readonly property real flatMaxUnits: 280
-    readonly property real marginUnits: 14
     // Room above the house for the floor's name and the axis word.
     readonly property real headUnits: 52
 
@@ -264,7 +263,7 @@ ModePage {
             Accessible.name: page.t("Haus im Schnitt; Pfeil hoch und runter für die Treppe, links und rechts für die Türen",
                                     "House in section; arrow up and down for the stairs, left and right for the doors")
 
-            readonly property real pad: KanteStyle.unit(page.marginUnits)
+            readonly property real pad: page.margin
             readonly property real storey: Math.max(KanteStyle.unit(40), (height - KanteStyle.unit(page.headUnits) - pad - KanteStyle.unit(20)) / page.floors)
             readonly property real shaft: KanteStyle.unit(page.shaftUnits)
             readonly property real flatW: Math.min(KanteStyle.unit(page.flatMaxUnits), (width - pad * 2 - shaft) / 2 - KanteStyle.unit(24))
@@ -316,15 +315,15 @@ ModePage {
                     x: stage.cx - stage.shaft / 2 - stage.flatW - KanteStyle.unit(8) - width - KanteStyle.unit(8)
                     y: stage.base - (index + 1) * stage.storey + (stage.storey - height) / 2
                     text: index + 1
-                    color: index === page.floor ? KanteStyle.stageTextColor : KanteStyle.mutedTextColor
+                    color: index === page.floor ? KanteStyle.stageTextColor : page.stageMutedColor
                     font: index === page.floor ? KanteStyle.headingFont(Kirigami.Theme.defaultFont.pointSize * 1.4) : KanteStyle.labelFont()
                 }
             }
             Text {
-                x: KanteStyle.unit(12)
-                y: KanteStyle.unit(12)
+                x: page.margin
+                y: page.margin
                 text: page.ordered ? page.t("Stock ↑ lauter", "Floor ↑ louder") : page.t("Stock", "Floor")
-                color: KanteStyle.mutedTextColor
+                color: page.stageMutedColor
                 font: KanteStyle.labelFont()
             }
 
@@ -337,7 +336,7 @@ ModePage {
 
             // The floor, large, beside the stairs.
             Text {
-                anchors { right: parent.right; top: parent.top; margins: KanteStyle.unit(10) }
+                anchors { right: parent.right; top: parent.top; margins: page.margin }
                 text: page.floorName(page.floor)
                 color: KanteStyle.stageTextColor
                 font: KanteStyle.headingFont(Kirigami.Theme.defaultFont.pointSize * 1.4)
@@ -347,7 +346,8 @@ ModePage {
         // What is open, the key to the picture, the stairs.
         ColumnLayout {
             Layout.fillWidth: true
-            Layout.margins: Kirigami.Units.largeSpacing
+            Layout.margins: page.margin
+            Layout.topMargin: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Label {
@@ -434,14 +434,14 @@ ModePage {
             Text {
                 width: parent.width
                 text: flat.modelData.album.name
-                color: flat.mine ? KanteStyle.stageTextColor : KanteStyle.mutedTextColor
+                color: flat.mine ? KanteStyle.stageTextColor : page.stageMutedColor
                 font: KanteStyle.headingFont(Kirigami.Theme.defaultFont.pointSize * 0.95)
                 elide: Text.ElideRight
             }
             Text {
                 width: parent.width
                 text: flat.modelData.album.artist
-                color: KanteStyle.mutedTextColor
+                color: page.stageMutedColor
                 font: KanteStyle.labelFont()
                 elide: Text.ElideRight
             }

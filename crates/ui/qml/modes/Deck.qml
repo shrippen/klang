@@ -27,8 +27,8 @@ ModePage {
         "Eine Kommandozeile im Cyberdeck. Musik wird getippt: suche, ähnlich, pfad, lauter. Für alle, die Wörter schneller finden als Bilder und für die die Maus nie die Hand war.",
         "A command line in a cyberdeck. Music is typed: search, like, path, louder. For those who find words faster than pictures and for whom the mouse was never the hand.")
     needs: t(
-        "Katalog mit Energie, Stimmung und Tempo, Textsuche (describe) und Pfade zwischen Liedern (bridgePath, AudioMuse-AI). Es gibt keinen Aufruf für ähnliche Lieder: „ähnlich“ sucht im Katalog nach Nachbarn in Stimmung, Energie und Tempo.",
-        "A catalog with energy, mood and tempo, text search (describe) and paths between songs (bridgePath, AudioMuse-AI). There is no call for similar songs: \"like\" looks for neighbours in the catalog by mood, energy and tempo.")
+        "Katalog mit Energie, Stimmung und Tempo, Textsuche und Wege zwischen Liedern (AudioMuse-AI). „Ähnlich“ heißt: nah in Stimmung, Energie und Tempo.",
+        "A catalog with energy, mood and tempo, text search and paths between songs (AudioMuse-AI). \"Like\" means close in mood, energy and tempo.")
 
     // The terminal's own colours.
     readonly property color paper: "#05080a"
@@ -486,7 +486,7 @@ ModePage {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: Kirigami.Units.largeSpacing
+        anchors.margins: page.margin
         spacing: 0
 
         Rectangle {
