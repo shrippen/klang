@@ -1,7 +1,9 @@
 //! Where a picture is seen from. A window has one view, a headset two: each its own place,
 //! direction and lens, all in metres. +x is ahead along the track, +y up, -z out of the window.
 
-use glam::{Mat4, Quat, Vec3};
+use glam::{Mat4, Quat, Vec2, Vec3};
+
+use crate::pick::Ray;
 
 /// Nothing nearer is drawn.
 pub const NEAR: f32 = 0.05;
@@ -65,6 +67,24 @@ impl Lens {
 impl View {
     pub fn matrix(&self) -> Mat4 {
         self.lens.matrix() * Mat4::from_rotation_translation(self.turned, self.at).inverse()
+    }
+
+    /// The ray from the eye through a point of the picture: 0..1 per axis, (0, 0) top left.
+    pub fn ray(&self, point: Vec2) -> Ray {
+        let Lens {
+            left,
+            right,
+            up,
+            down,
+        } = self.lens;
+
+        // One metre ahead, where the lens' tangents are lengths.
+        let through = Vec3::new(
+            left + (right - left) * point.x,
+            up + (down - up) * point.y,
+            -1.0,
+        );
+        Ray::new(self.at, self.turned * through)
     }
 
     /// The two views of a head here, `apart` metres between the eyes.

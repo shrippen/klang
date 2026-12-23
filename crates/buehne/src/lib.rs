@@ -13,6 +13,7 @@ pub mod gpu;
 pub mod light;
 pub mod mesh;
 mod pass;
+pub mod pick;
 pub mod picture;
 pub mod props;
 pub mod quality;

@@ -1,7 +1,7 @@
 //! The things of a scene: meshes and where they stand, each many times over.
 
 use bytemuck::{Pod, Zeroable};
-use glam::{Affine3A, Vec3, Vec4};
+use glam::{Affine3A, Mat4, Vec3, Vec4};
 
 use crate::mesh::Mesh;
 
@@ -33,6 +33,12 @@ impl Thing {
             stuff: Vec4::ZERO,
             home: Vec4::ZERO,
         }
+    }
+
+    /// Where the mesh is put (the rows, back as a matrix).
+    pub(crate) fn place(&self) -> Affine3A {
+        let [x, y, z] = self.rows;
+        Affine3A::from_mat4(Mat4::from_cols(x, y, z, Vec4::W).transpose())
     }
 
     pub fn rough(mut self, rough: f32) -> Self {
