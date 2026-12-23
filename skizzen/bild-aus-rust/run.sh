@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Builds the trial and measures both ways with both scenes, about a minute. Prints YAML.
+#
+#   ./run.sh                  # invisible, software Vulkan: does it work at all
+#   ./run.sh screen           # in a visible window on this machine's own card: the numbers that count
+#
+# TRIAL_WIDTH, TRIAL_HEIGHT, TRIAL_SECONDS and TRIAL_VSYNC=1 change a run.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/.cache/claude/klang-bild-aus-rust}"
+export TRIAL_WIDTH="${TRIAL_WIDTH:-2560}" TRIAL_HEIGHT="${TRIAL_HEIGHT:-1440}" TRIAL_SECONDS="${TRIAL_SECONDS:-12}"
+cargo build --release --quiet
+
+show=()
+if [ "${1:-}" != screen ]; then
+    unset WAYLAND_DISPLAY
+    export QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1
+    export VK_LOADER_DRIVERS_SELECT="*lvp*"
+    show=(xvfb-run --auto-servernum --server-args="-screen 0 ${TRIAL_WIDTH}x${TRIAL_HEIGHT}x24")
+fi
+
+for way in shared copied; do
+    # The copied way keeps the OpenGL klang uses today.
+    backend=vulkan
+    if [ "$way" = copied ]; then
+        backend=opengl
+    fi
+    for scene in triangle room; do
+        echo "--- # $way, $scene, ${TRIAL_WIDTH}x${TRIAL_HEIGHT}"
+        QSG_RHI_BACKEND=$backend TRIAL_WAY=$way TRIAL_SCENE=$scene \
+            "${show[@]}" "$CARGO_TARGET_DIR/release/bild-aus-rust"
+    done
+done
