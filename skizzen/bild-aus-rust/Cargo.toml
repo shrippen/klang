@@ -1,0 +1,29 @@
+[package]
+name = "bild-aus-rust"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "EUPL-1.2"
+description = "Trial for #166: a picture drawn by Rust (wgpu) inside a Qt Quick window, measured."
+
+# Not one of klang's crates: thrown away once the engine shows its picture in klang.
+[workspace]
+
+[dependencies]
+ash = "0.38"
+bytemuck = { version = "1", features = ["derive"] }
+cxx = "1.0.203"
+cxx-qt = "0.10.0"
+cxx-qt-lib = { version = "0.10.0", features = ["qt_gui", "qt_qml"] }
+env_logger = "0.11"
+glam = { version = "0.30", features = ["bytemuck"] }
+log = "0.4"
+pollster = "0.4"
+wgpu = { version = "31", default-features = false, features = ["std", "vulkan", "wgsl"] }
+wgpu-hal = { version = "31", features = ["vulkan"] }
+
+[build-dependencies]
+cxx-qt-build = "0.10.0"
+
+[profile.release]
+debug = 1
