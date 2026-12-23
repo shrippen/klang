@@ -93,6 +93,31 @@ Item {
     }
 
     Pointing {
+        name: "HoverPuls"
+
+        // In a small window the key lies over the songs' dots.
+        function test_song_under_the_key() {
+            var many = []
+            for (var i = 0; i < 400; i++) {
+                many.push({ bpm: 60 + i * 0.3 })
+            }
+            var m = loaded("Puls", many)
+            m.page.width = 440
+            m.page.height = 420
+            waitForRendering(m.page)
+            var key = written(m.page, m.page.t("Welle: ein Schlag, gehört oder getippt", "Wave: one beat, heard or tapped"))
+            var under = null
+            for (var x = 2; x < key.width && !under; x += 4) {
+                var at = key.mapToItem(m.page, x, key.height / 2)
+                under = m.page.songAt(at.x, at.y) ? x : null
+            }
+            verify(under, "a song under the key")
+            point(m.page, key, under, key.height / 2)
+            verify(m.page.pointed)
+        }
+    }
+
+    Pointing {
         name: "HoverSternbild"
 
         function test_tip_on_a_kept_name() {
