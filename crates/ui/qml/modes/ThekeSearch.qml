@@ -35,16 +35,15 @@ Item {
         find.request = host.app.find(text, host.hitCount)
     }
 
+    // An answer chosen (yellow) goes first; none is while Enter searches on.
     function submit() {
-        if (host.topic !== Theke.Topic.Hits) {
+        if (host.topic === Theke.Topic.Hits && find.running) {
+            entered = true
+        } else if (host.selected >= 0) {
             host.take(host.selected)
         } else if (failed) {
             type(find.text)
-        } else if (find.running) {
-            entered = true
-        } else if (host.hits.length > 0) {
-            host.take(host.selected)
-        } else if (host.app.muse) {
+        } else if (!describing.running) {
             host.say("listening", { word: find.text })
             describing.request = host.app.describe(find.text, host.hitCount)
         }
@@ -64,6 +63,9 @@ Item {
             })
         }
         show(out, "hits", host.app.muse ? "noHitMuse" : "noHit")
+        if (out.length === 0 && host.app.muse) {
+            host.selected = -1
+        }
         if (entered && out.length > 0) {
             host.take(0)
         }
@@ -84,6 +86,7 @@ Item {
     // The words stay in the field and the topic with them: Enter asks again.
     function wrong(reason) {
         host.hits = []
+        host.selected = -1
         host.say("failed", { why: reason })
     }
 

@@ -201,6 +201,29 @@ Item {
             compare(calls(m, "catalog").length, 0)
         }
 
+        // The yellow answer is what Return takes: none while Return asks for the sound.
+        function test_return_without_hits_does_what_is_yellow_data() {
+            return [{ tag: "with AudioMuse-AI", muse: true }, { tag: "without", muse: false }]
+        }
+        function test_return_without_hits_does_what_is_yellow(data) {
+            var m = bar()
+            m.app.muse = data.muse
+            keyClick(Qt.Key_X)
+            found(m, 0)
+            compare(m.page.selected, data.muse ? -1 : 0)
+            keyClick(Qt.Key_Return)
+            compare(calls(m, "describe").length, data.muse ? 1 : 0)
+            if (data.muse) {
+                keyClick(Qt.Key_Return)
+                compare(calls(m, "describe").length, 1)
+                m.app.described = "[]"
+                m.app.end("describe", "ok", "")
+                compare(m.page.selected, 0)
+                keyClick(Qt.Key_Return)
+            }
+            compare(m.page.topic, "home")
+        }
+
         function test_an_artist_without_records_here_data() {
             return [{ tag: "a song on", playing: true }, { tag: "silent", playing: false }]
         }
