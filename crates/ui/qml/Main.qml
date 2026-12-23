@@ -39,11 +39,14 @@ ShellWindow {
         property string display: "wave"
         property bool translation: true
         property bool pronunciation: true
+        property string albumFilters: ""
     }
     property alias uiDisplay: ui.display
     // What stands under the lyrics' lines (LyricsView).
     property alias uiTranslation: ui.translation
     property alias uiPronunciation: ui.pronunciation
+    // The album filters kept (AlbumsTab), as JSON.
+    property alias uiAlbumFilters: ui.albumFilters
     property alias uiStyle: ui.style
     readonly property int styleKind: arg("--kind", "") !== "" ? Number(arg("--kind", "1")) : ui.style
     Binding { target: KanteStyle; property: "kind"; value: root.styleKind }
