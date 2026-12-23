@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 
 use super::batches::Batches;
+use super::cloud::Clouds;
 use super::figures;
 use super::flock::Flock;
 use super::{DEPTH, LIGHT, shade};
@@ -42,10 +43,22 @@ pub struct Solid {
     fine: Fine,
     /// None for a scene without swarms: it pays nothing.
     flock: Option<Flock>,
+    /// None for a scene without clouds: it pays nothing.
+    clouds: Option<Clouds>,
     /// The shader's parts, and the frame's layout: to build `models` from.
     parts: Vec<Cow<'static, str>>,
     frame: wgpu::BindGroupLayout,
     models: Option<Models>,
+}
+
+/// One eye's finished scene, for what is added to it.
+#[derive(Clone, Copy)]
+pub struct Lit<'a> {
+    pub eye: usize,
+    /// Group 0 of this eye.
+    pub frame: &'a wgpu::BindGroup,
+    pub depth: &'a wgpu::TextureView,
+    pub to: &'a wgpu::TextureView,
 }
 
 /// How one pipeline differs from the others.
@@ -271,6 +284,10 @@ impl Solid {
             include_str!("../../shaders/shade.wgsl").into(),
             code,
         ];
+        if !scene.clouds().is_empty() {
+            parts.push(include_str!("../../shaders/cloud_kit.wgsl").into());
+            parts.push(include_str!("../../shaders/cloud.wgsl").into());
+        }
         if !swarms.is_empty() {
             parts.push(include_str!("../../shaders/flock_kit.wgsl").into());
             parts.push(include_str!("../../shaders/flock.wgsl").into());
@@ -296,6 +313,9 @@ impl Solid {
         let flock = (!swarms.is_empty())
             .then(|| Flock::new(device, &shader, frame, swarms, samples))
             .transpose()?;
+        let clouds = (!scene.clouds().is_empty())
+            .then(|| Clouds::new(device, &shader, frame, scene.clouds()))
+            .transpose()?;
         let things = Batches::new(device, scene.props());
         let models = things
             .models()
@@ -303,6 +323,7 @@ impl Solid {
             .transpose()?;
         Ok(Self {
             flock,
+            clouds,
             things,
             parts,
             frame: frame.clone(),
@@ -360,17 +381,30 @@ impl Solid {
         }
     }
 
-    /// The swarms of light, after the scene's pass (`Flock::light`).
-    pub fn light(
-        &self,
+    /// The light in the clouds (`Clouds::bake`), after the shadow maps.
+    pub fn bake(
+        &mut self,
         device: &wgpu::Device,
+        queue: &wgpu::Queue,
         rec: &mut Rec,
-        frame: &wgpu::BindGroup,
-        depth: &wgpu::TextureView,
-        to: &wgpu::TextureView,
+        groups: [&wgpu::BindGroup; 2],
+        sizes: &[[u32; 2]],
+        quality: &Quality,
     ) {
+        if let Some(clouds) = &mut self.clouds {
+            clouds.bake(device, queue, rec, groups, sizes, quality);
+        }
+    }
+
+    /// What comes after the scene's pass: the clouds, then the swarms of light, dimmed where
+    /// they are behind the clouds' stuff.
+    pub fn light(&self, device: &wgpu::Device, rec: &mut Rec, lit: Lit) {
+        if let Some(clouds) = &self.clouds {
+            clouds.draw(device, rec, lit.eye, lit.frame, lit.depth, lit.to);
+        }
         if let Some(flock) = &self.flock {
-            flock.light(device, rec, frame, depth, to);
+            let veil = self.clouds.as_ref().and_then(|c| c.veil(lit.eye));
+            flock.light(device, rec, lit, veil);
         }
     }
 

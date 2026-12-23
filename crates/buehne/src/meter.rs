@@ -7,8 +7,8 @@
 //!  Stage::spent ◄── Probe    (after the frame was submitted; waits for it)
 //! ```
 
-/// Most passes a frame has: the swarms' steps, five shadow maps and fifteen passes for each
-/// of two eyes.
+/// Most passes a frame has: the swarms' steps, the clouds' light, five shadow maps and
+/// seventeen passes for each of two eyes.
 const MOST: u32 = 48;
 /// Bytes of a timestamp pair, or of a pass's two shader counts.
 const PAIR: u64 = 16;

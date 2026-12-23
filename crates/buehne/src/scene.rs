@@ -42,6 +42,19 @@ pub struct Swarm {
     pub body: Body,
 }
 
+/// Clouds, smoke, fire or ink a scene has at most.
+pub const CLOUDS: usize = 8;
+
+/// A box of air that holds something: the scene's WGSL says how dense it is where, which
+/// colour it has and what it shines itself (`cloud(c, at)`, `shaders/cloud_kit.wgsl`).
+/// A layer is a box that is wide and flat.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cloud {
+    pub at: Vec3,
+    /// Metres from the middle to its faces.
+    pub half: Vec3,
+}
+
 /// What a swarm's particles are made of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Body {
@@ -62,6 +75,12 @@ pub trait Scene {
     /// The particles with a memory, the same for the scene's whole life. Their number in
     /// this list is `s` in the shader.
     fn swarms(&self) -> &[Swarm] {
+        &[]
+    }
+
+    /// Boxes with something in the air, the same for the scene's whole life, at most
+    /// `CLOUDS`. Their number in this list is `c` in the shader.
+    fn clouds(&self) -> &[Cloud] {
         &[]
     }
 

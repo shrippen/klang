@@ -10,8 +10,9 @@
 
 use bytemuck::{Pod, Zeroable};
 
+use super::solid::Lit;
 use super::store;
-use super::{DEPTH, LIGHT, colour};
+use super::{DEPTH, LIGHT, colour, sheet, whole};
 use crate::meter::{Rec, Tally};
 use crate::quality::Quality;
 use crate::scene::{Body, Swarm};
@@ -106,7 +107,7 @@ struct Draw {
     samples: u32,
     matter: wgpu::RenderPipeline,
     light: wgpu::RenderPipeline,
-    /// Group 1 of `light`: the scene's depth.
+    /// Group 1 of `light`: the scene's depth, and the clouds before it.
     behind: wgpu::BindGroupLayout,
 }
 
@@ -117,6 +118,8 @@ pub struct Flock {
     read: wgpu::BindGroupLayout,
     draw: Draw,
     clock: Clock,
+    /// Stands for the clouds where there are none: nothing lies anywhere.
+    none: wgpu::TextureView,
     /// Share of the particles alive; None before the first frame.
     share: Option<f32>,
 }
@@ -268,18 +271,24 @@ impl Draw {
         read: &wgpu::BindGroupLayout,
         samples: u32,
     ) -> Self {
+        let entry = |binding, sample_type, multisampled| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type,
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled,
+            },
+            count: None,
+        };
+        let number = wgpu::TextureSampleType::Float { filterable: false };
         let behind = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("behind"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Depth,
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: samples > 1,
-                },
-                count: None,
-            }],
+            entries: &[
+                entry(0, wgpu::TextureSampleType::Depth, samples > 1),
+                entry(1, number, false),
+                entry(2, number, false),
+            ],
         });
         let plain = lined(device, [Some(frame), None, Some(read)]);
         let deep = lined(device, [Some(frame), Some(&behind), Some(read)]);
@@ -322,6 +331,7 @@ impl Flock {
             frame: frame.clone(),
             read,
             clock: Clock::default(),
+            none: whole(&sheet(device, [1, 1], LIGHT, 1, 1)),
             share: None,
         };
         match pollster::block_on(scope.pop()) {
@@ -409,28 +419,29 @@ impl Flock {
         self.quads(pass, tally, Body::Solid);
     }
 
-    /// The light ones, added to the scene's finished picture `to`, hidden by its `depth`.
+    /// The light ones, added to the scene's finished picture, hidden by its depth and
+    /// dimmed by what the clouds marched there (`veil`: what they take and where).
     pub fn light(
         &self,
         device: &wgpu::Device,
         rec: &mut Rec,
-        frame: &wgpu::BindGroup,
-        depth: &wgpu::TextureView,
-        to: &wgpu::TextureView,
+        lit: Lit,
+        veil: Option<[&wgpu::TextureView; 2]>,
     ) {
         if self.herds_of(Body::Light).next().is_none() {
             return;
         }
-        let parts = [wgpu::BindingResource::TextureView(depth)];
+        let [veil, reach] = veil.unwrap_or([&self.none; 2]);
+        let parts = [lit.depth, veil, reach].map(wgpu::BindingResource::TextureView);
         let behind = store::group(device, &self.draw.behind, parts);
-        let kept = colour(to, None, wgpu::LoadOp::Load);
+        let kept = colour(lit.to, None, wgpu::LoadOp::Load);
         let what = wgpu::RenderPassDescriptor {
             color_attachments: &[Some(kept)],
             ..Default::default()
         };
         rec.pass("swarm", what, |pass, tally| {
             pass.set_pipeline(&self.draw.light);
-            pass.set_bind_group(0, frame, &[]);
+            pass.set_bind_group(0, lit.frame, &[]);
             pass.set_bind_group(1, &behind, &[]);
             self.quads(pass, tally, Body::Light);
         });

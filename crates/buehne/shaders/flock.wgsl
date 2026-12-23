@@ -35,6 +35,10 @@ struct About {
 // The scene's depth, for light: with several samples a pixel, or one.
 @group(1) @binding(0) var behind: texture_depth_multisampled_2d;
 @group(1) @binding(0) var behind_one: texture_depth_2d;
+// What clouds marched before the scene, half as large (`cloud.wgsl`): a, what they let
+// through, and y, how far their stuff is (0: there is none).
+@group(1) @binding(1) var murk: texture_2d<f32>;
+@group(1) @binding(2) var murk_at: texture_2d<f32>;
 
 // As `view.rs`.
 const NEAR = .05;
@@ -103,6 +107,8 @@ struct Speck {
     // Metres from the eye's plane, and the soft width.
     @location(5) @interpolate(flat) deep: vec2f,
     @location(6) @interpolate(flat) number: u32,
+    // Metres from the eye.
+    @location(7) @interpolate(flat) far: f32,
 }
 
 const UNSEEN = vec4f(0., 0., 2., 1.);
@@ -173,6 +179,7 @@ fn speck(v: u32, i: u32, kind: u32) -> Speck {
         d.colour = (light - fogged(vec3f(0.), m.head)) * m.look.cover * m.fade * dim;
     }
     d.deep = vec2f(h.w, about.soft * m.look.size);
+    d.far = distance(m.head, frame.at);
     return d;
 }
 
@@ -208,6 +215,14 @@ struct Flake { @location(0) colour: vec4f, @builtin(sample_mask) mask: u32 }
     return Flake(vec4f(min(d.colour * round_, vec3f(200.)), 1.), mask);
 }
 
+// What of a light's glow the clouds in front of it let through.
+fn unveiled(d: Speck) -> f32 {
+    let q = min(vec2i(d.screen.xy) / 2, vec2i(textureDimensions(murk)) - 1);
+    let middle = textureLoad(murk_at, q, 0).y;
+    if middle <= 0. { return 1.; }
+    return mix(1., textureLoad(murk, q, 0).a, smoothstep(-.3, .3, d.far - middle));
+}
+
 // Light, seen where nothing solid is nearer than `there` (depth as written).
 fn glow(d: Speck, there: f32) -> vec4f {
     let span = FAR / (NEAR - FAR);
@@ -216,7 +231,7 @@ fn glow(d: Speck, there: f32) -> vec4f {
     if d.deep.y > 0. { clear = saturate(gap / d.deep.y); }
     let at = offside(d);
     let k = saturate(1. - at.x);
-    return vec4f(d.colour * k * k * (1. - .85 * at.y) * clear, 0.);
+    return vec4f(d.colour * k * k * (1. - .85 * at.y) * clear * unveiled(d), 0.);
 }
 @fragment fn shimmer(d: Speck) -> @location(0) vec4f {
     return glow(d, textureLoad(behind, vec2i(d.screen.xy), 0));

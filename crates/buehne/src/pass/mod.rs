@@ -3,6 +3,7 @@
 pub mod after;
 mod album;
 mod batches;
+mod cloud;
 pub mod cross;
 mod figures;
 mod flock;

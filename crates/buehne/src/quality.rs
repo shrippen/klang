@@ -14,6 +14,9 @@ pub struct Quality {
     /// Steps along a ray through the air; 0: no beams, no soft corners.
     pub air: u32,
     pub sparks: f32,
+    /// Steps along a ray through clouds (`Scene::clouds`); their light is kept in a grid as
+    /// fine as fits them.
+    pub haze: u32,
     /// Share of each swarm's particles that live (`Scene::swarms`).
     pub swarms: f32,
     /// Pictures kept fine at once (`Setting::close`).
@@ -40,6 +43,7 @@ impl Quality {
         lamps: 24,
         air: 24,
         sparks: 1.0,
+        haze: 40,
         swarms: 1.0,
         close: 8,
         leaving: Leaving::Lives,
@@ -52,6 +56,7 @@ impl Quality {
         lamps: 20,
         air: 12,
         sparks: 0.6,
+        haze: 28,
         swarms: 0.5,
         close: 8,
         leaving: Leaving::Lives,
@@ -65,6 +70,7 @@ impl Quality {
         lamps: 16,
         air: 0,
         sparks: 0.3,
+        haze: 16,
         swarms: 0.2,
         close: 4,
         leaving: Leaving::Rests,
@@ -78,6 +84,7 @@ impl Quality {
         lamps: 13,
         air: 0,
         sparks: 0.1,
+        haze: 8,
         swarms: 0.05,
         close: 4,
         leaving: Leaving::Rests,
