@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the trial and measures both ways with both scenes, about a minute. Prints YAML.
+# Builds the trial and measures each way with both scenes, a bit over a minute. Prints YAML.
 #
 #   ./run.sh                  # invisible, software Vulkan: does it work at all
 #   ./run.sh screen           # in a visible window on this machine's own card: the numbers that count
@@ -20,10 +20,10 @@ if [ "${1:-}" != screen ]; then
     show=(xvfb-run --auto-servernum --server-args="-screen 0 ${TRIAL_WIDTH}x${TRIAL_HEIGHT}x24")
 fi
 
-for way in shared copied; do
-    # The copied way keeps the OpenGL klang uses today.
+for way in shared linked copied; do
+    # Linked and copied keep the OpenGL klang uses today.
     backend=vulkan
-    if [ "$way" = copied ]; then
+    if [ "$way" != shared ]; then
         backend=opengl
     fi
     for scene in triangle room; do

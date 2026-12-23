@@ -7,6 +7,7 @@ use ash::vk;
 use wgpu::hal::api::Vulkan;
 use wgpu::hal::vulkan as hal;
 
+use crate::link::{self, Handles};
 use crate::measure::{self, Part};
 use crate::room::Room;
 use crate::target::{Target, Timer, Triangle};
@@ -18,6 +19,8 @@ pub enum Way {
     Shared = 0,
     /// wgpu draws on a device of its own; the picture travels through main memory.
     Copied = 1,
+    /// wgpu draws on a device of its own; Qt's OpenGL samples the same memory.
+    Linked = 2,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -67,7 +70,7 @@ fn wanted(adapter: &wgpu::Adapter) -> wgpu::Features {
     adapter.features() & wgpu::Features::TIMESTAMP_QUERY
 }
 
-fn describe(adapter: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> {
+pub fn describe(adapter: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> {
     wgpu::DeviceDescriptor {
         required_features: wanted(adapter),
         ..Default::default()
@@ -173,19 +176,33 @@ impl Painter {
         }
     }
 
+    fn replace(&mut self, target: Target) {
+        let old = self.target.replace(target);
+        self.old.extend(old.map(|old| (old, OUTLIVES)));
+    }
+
+    /// A new picture of that size in shared memory, for OpenGL to take over.
+    fn link(&mut self, size: (u32, u32)) -> Handles {
+        measure::sized(size);
+        let (target, handles) = Target::linked(&self.device, size);
+        self.replace(target);
+        handles
+    }
+
     /// Draws into the target and leaves it ready for Qt to sample.
     fn draw(&mut self, size: (u32, u32), moment: Moment, pixels: Option<&mut [u8]>) {
         let begun = Instant::now();
         if self.target.as_ref().is_none_or(|t| t.size != size) {
             measure::sized(size);
-            let old = self.target.replace(Target::new(&self.device, size));
-            self.old.extend(old.map(|old| (old, OUTLIVES)));
+            self.replace(Target::new(&self.device, size));
         }
         self.old.retain_mut(|(_, frames)| {
             *frames -= 1;
             *frames > 0
         });
-        let Some(target) = &self.target else { return };
+        let Some(target) = &mut self.target else {
+            return;
+        };
 
         let mut orders = self.device.create_command_encoder(&Default::default());
         if let Some(timer) = &self.timer {
@@ -202,6 +219,9 @@ impl Painter {
             Some(pixels) => target.fetch(&self.device, &self.queue, orders, pixels),
             None => {
                 target.hand_over(&mut orders);
+                if let Some(link) = &mut target.link {
+                    link.join(&self.queue);
+                }
                 self.queue.submit([orders.finish()]);
             }
         }
@@ -262,6 +282,19 @@ unsafe extern "C" fn painter_shared(
 extern "C" fn painter_copied(scene: i32) -> *mut Painter {
     let begun = Instant::now();
     Box::into_raw(Box::new(Painter::new(own(), scene_of(scene), begun)))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn painter_linked(scene: i32) -> *mut Painter {
+    let begun = Instant::now();
+    Box::into_raw(Box::new(Painter::new(link::open(), scene_of(scene), begun)))
+}
+
+/// # Safety
+/// `painter` comes from `painter_linked`.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn painter_link(painter: *mut Painter, width: u32, height: u32) -> Handles {
+    unsafe { &mut *painter }.link((width, height))
 }
 
 /// # Safety

@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use ash::vk;
 use wgpu::hal::api::Vulkan;
 
+use crate::link::{Handles, Link};
 use crate::measure::{self, Part};
 
 /// Qt takes a foreign Vulkan image as this format; the shaders write sRGB values themselves.
@@ -16,6 +17,7 @@ const PIXEL: u32 = 4;
 pub struct Target {
     pub size: (u32, u32),
     pub view: wgpu::TextureView,
+    pub link: Option<Link>,
     texture: wgpu::Texture,
     out: wgpu::Buffer,
     row: u32,
@@ -23,7 +25,20 @@ pub struct Target {
 
 impl Target {
     pub fn new(device: &wgpu::Device, size: (u32, u32)) -> Self {
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
+        let texture = device.create_texture(&Self::picture(size));
+        Self::with(device, size, texture)
+    }
+
+    /// In memory shared with OpenGL.
+    pub fn linked(device: &wgpu::Device, size: (u32, u32)) -> (Self, Handles) {
+        let (texture, link, handles) = Link::new(device, &Self::picture(size));
+        let mut target = Self::with(device, size, texture);
+        target.link = Some(link);
+        (target, handles)
+    }
+
+    fn picture(size: (u32, u32)) -> wgpu::TextureDescriptor<'static> {
+        wgpu::TextureDescriptor {
             label: Some("picture"),
             size: wgpu::Extent3d {
                 width: size.0,
@@ -39,7 +54,10 @@ impl Target {
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
             texture_binding_view_dimension: None,
-        });
+        }
+    }
+
+    fn with(device: &wgpu::Device, size: (u32, u32), texture: wgpu::Texture) -> Self {
         let row = (size.0 * PIXEL).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let out = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("way out"),
@@ -50,6 +68,7 @@ impl Target {
         Self {
             size,
             view: texture.create_view(&Default::default()),
+            link: None,
             texture,
             out,
             row,
