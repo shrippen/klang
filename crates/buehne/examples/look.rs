@@ -37,9 +37,9 @@ fn main() {
     let gpu = Gpu::own().expect("a Vulkan driver");
     let mut stage =
         Stage::new(&gpu, &Ride::default(), quality).unwrap_or_else(|why| panic!("{why}"));
-    let mut trip = Trip::new(&gpu, &mut stage);
+    let mut trip = Trip::new(&mut stage);
     for look in LOOKS {
-        let setting = trip.to(&gpu, &mut stage, look.1);
+        let setting = trip.to(&mut stage, look.1);
         let view = trip.ride.view(size[0] as f32 / size[1] as f32);
         let now = Now {
             props: trip.ride.props(),

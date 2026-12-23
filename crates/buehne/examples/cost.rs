@@ -86,9 +86,9 @@ fn times(mut all: Vec<f32>) -> Times {
 /// The looks of one tier, ridden in order.
 fn measure(tier: &'static str, quality: Quality, args: &Args, rows: &mut Vec<Row>) {
     let mut bench = Bench::new(args.size, quality);
-    let mut trip = Trip::new(&bench.gpu, &mut bench.stage);
+    let mut trip = Trip::new(&mut bench.stage);
     for look in LOOKS {
-        let setting = trip.to(&bench.gpu, &mut bench.stage, look.1);
+        let setting = trip.to(&mut bench.stage, look.1);
         bench
             .canvas
             .draw(&bench.gpu, &mut bench.stage, &trip, &setting);
@@ -99,7 +99,7 @@ fn measure(tier: &'static str, quality: Quality, args: &Args, rows: &mut Vec<Row
         let mut passes = vec![Vec::new(); PASSES.len()];
         for _ in 0..args.frames {
             let start = Instant::now();
-            let setting = trip.frame(&bench.gpu, &mut bench.stage);
+            let setting = trip.frame(&mut bench.stage);
             step.push(start.elapsed().as_secs_f32() * 1e3);
 
             let sent = Instant::now();

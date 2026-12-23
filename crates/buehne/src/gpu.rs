@@ -48,6 +48,11 @@ fn describe(adapter: &wgpu::Adapter, more: wgpu::Features) -> wgpu::DeviceDescri
     wgpu::DeviceDescriptor {
         label: Some("stage"),
         required_features: adapter.features() & (wgpu::Features::TIMESTAMP_QUERY | more),
+        // A layer for each picture (`pass/album.rs`); every card has far more than 256.
+        required_limits: wgpu::Limits {
+            max_texture_array_layers: adapter.limits().max_texture_array_layers,
+            ..Default::default()
+        },
         ..Default::default()
     }
 }

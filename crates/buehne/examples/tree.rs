@@ -340,6 +340,7 @@ impl Scene for Tree {
             own: [Vec4::ZERO; OWN],
             hidden: 0,
             sparks: 0,
+            close: Vec::new(),
             exposure: 1.0,
             bloom: 0.05,
         }

@@ -3,8 +3,8 @@
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec2, Vec3, Vec4};
 
+use super::album::Album;
 use crate::light::Lamp;
-use crate::picture::{Picture, SIDE, SLOTS};
 use crate::quality::Quality;
 use crate::scene::{OWN, Setting};
 use crate::sound::{BANDS, Sound, TRACE};
@@ -56,7 +56,6 @@ struct Frame {
     course: Vec4,
     mood: Vec4,
     bands: [f32; BANDS],
-    shares: [Vec4; SLOTS as usize],
     own: [Vec4; OWN],
 }
 
@@ -78,8 +77,8 @@ pub struct Store {
     frames: Vec<wgpu::Buffer>,
     lamps: wgpu::Buffer,
     trace: wgpu::Texture,
-    pictures: wgpu::Texture,
-    shares: [Vec4; SLOTS as usize],
+    smooth: wgpu::Sampler,
+    pub album: Album,
 }
 
 fn entry(binding: u32, ty: wgpu::BindingType) -> wgpu::BindGroupLayoutEntry {
@@ -156,9 +155,6 @@ fn upload(
     })
 }
 
-/// Sizes a picture is kept in, each half the one before: far away it does not flicker.
-const PICTURE_LEVELS: u32 = 6;
-
 impl Store {
     pub fn new(device: &wgpu::Device) -> Self {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -169,6 +165,10 @@ impl Store {
                 sampler(2, wgpu::SamplerBindingType::Filtering),
                 texture(3, SMOOTH, wgpu::TextureViewDimension::D2),
                 texture(4, SMOOTH, wgpu::TextureViewDimension::D2Array),
+                texture(5, SMOOTH, wgpu::TextureViewDimension::D2Array),
+                texture(6, SMOOTH, wgpu::TextureViewDimension::D2Array),
+                uniform(7),
+                sampler(8, wgpu::SamplerBindingType::Filtering),
             ],
         });
         let lamps = buffer(device, size_of::<[RawLamp; LAMPS]>());
@@ -177,12 +177,6 @@ impl Store {
             [BANDS as u32, TRACE as u32, 1],
             1,
             wgpu::TextureFormat::R8Unorm,
-        );
-        let pictures = upload(
-            device,
-            [SIDE, SIDE, SLOTS],
-            PICTURE_LEVELS,
-            wgpu::TextureFormat::Rgba8UnormSrgb,
         );
         let smooth = device.create_sampler(&wgpu::SamplerDescriptor {
             address_mode_v: wgpu::AddressMode::Repeat,
@@ -194,31 +188,53 @@ impl Store {
         let frames: Vec<_> = (0..EYES)
             .map(|_| buffer(device, size_of::<Frame>()))
             .collect();
-        let sheets = pictures.create_view(&wgpu::TextureViewDescriptor {
-            dimension: Some(wgpu::TextureViewDimension::D2Array),
-            ..Default::default()
-        });
-        let groups = frames
-            .iter()
-            .map(|frame| {
-                let parts = [
-                    frame.as_entire_binding(),
-                    lamps.as_entire_binding(),
-                    wgpu::BindingResource::Sampler(&smooth),
-                    wgpu::BindingResource::TextureView(&super::whole(&trace)),
-                    wgpu::BindingResource::TextureView(&sheets),
-                ];
-                group(device, &layout, parts)
-            })
-            .collect();
-        Self {
+        let mut store = Self {
             layout,
-            groups,
+            groups: Vec::new(),
             frames,
             lamps,
             trace,
-            pictures,
-            shares: [Vec4::ZERO; SLOTS as usize],
+            smooth,
+            album: Album::new(device),
+        };
+        store.bind(device);
+        store
+    }
+
+    /// Makes the groups anew: the pictures' textures may be others.
+    fn bind(&mut self, device: &wgpu::Device) {
+        let trace = super::whole(&self.trace);
+        self.groups = self
+            .frames
+            .iter()
+            .map(|frame| {
+                let [small, fine, ink, table, sharp] = self.album.bindings();
+                let parts = [
+                    frame.as_entire_binding(),
+                    self.lamps.as_entire_binding(),
+                    wgpu::BindingResource::Sampler(&self.smooth),
+                    wgpu::BindingResource::TextureView(&trace),
+                    small,
+                    fine,
+                    ink,
+                    table,
+                    sharp,
+                ];
+                group(device, &self.layout, parts)
+            })
+            .collect();
+    }
+
+    /// One frame's share of the pictures to the card (`Album::sync`).
+    pub fn pictures(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        count: u32,
+        close: &[u32],
+    ) {
+        if self.album.sync(device, queue, count, close) {
+            self.bind(device);
         }
     }
 
@@ -257,7 +273,6 @@ impl Store {
             course: Vec4::new(sound.calm, sound.build, sound.bright, sound.rough),
             mood: Vec4::new(mood.energy, mood.valence, mood.tempo, 0.0),
             bands: sound.bands,
-            shares: self.shares,
             own: set.own,
         };
         queue.write_buffer(&self.frames[eye], 0, bytemuck::bytes_of(&frame));
@@ -300,46 +315,6 @@ impl Store {
             &rows,
         );
     }
-
-    pub fn picture(&mut self, queue: &wgpu::Queue, slot: usize, picture: &Picture) {
-        let slot = slot.min(SLOTS as usize - 1);
-        let [right, down] = picture.share();
-        self.shares[slot] = Vec4::new(right, down, 1.0, 0.0);
-
-        let mut size = [picture.width, picture.height];
-        let mut pixels = picture.pixels.clone();
-        for level in 0..PICTURE_LEVELS {
-            copy(
-                queue,
-                &self.pictures,
-                [level, slot as u32],
-                size,
-                4,
-                &pixels,
-            );
-            (size, pixels) = halved(size, &pixels);
-        }
-    }
-}
-
-/// The mean of every four pixels.
-fn halved(size: [u32; 2], pixels: &[u8]) -> ([u32; 2], Vec<u8>) {
-    let small = size.map(|n| (n / 2).max(1));
-    let at = |x: u32, y: u32, c: u32| {
-        let (x, y) = (x.min(size[0] - 1), y.min(size[1] - 1));
-        u32::from(pixels[((y * size[0] + x) * 4 + c) as usize])
-    };
-    let mut out = Vec::with_capacity((small[0] * small[1] * 4) as usize);
-    for y in 0..small[1] {
-        for x in 0..small[0] {
-            let (x, y) = (x * 2, y * 2);
-            for c in 0..4 {
-                let sum = at(x, y, c) + at(x + 1, y, c) + at(x, y + 1, c) + at(x + 1, y + 1, c);
-                out.push((sum / 4) as u8);
-            }
-        }
-    }
-    (small, out)
 }
 
 /// `place`: level and layer.

@@ -41,9 +41,9 @@ fn today() -> Ledger {
     for (tier, quality) in TIERS {
         let mut bench = Bench::new(SIZE, quality);
         driver = format!("{}; {}", bench.gpu.name, bench.gpu.driver);
-        let mut trip = Trip::new(&bench.gpu, &mut bench.stage);
+        let mut trip = Trip::new(&mut bench.stage);
         for look in LOOKS {
-            let setting = trip.to(&bench.gpu, &mut bench.stage, look.1);
+            let setting = trip.to(&mut bench.stage, look.1);
             bench
                 .canvas
                 .draw(&bench.gpu, &mut bench.stage, &trip, &setting);

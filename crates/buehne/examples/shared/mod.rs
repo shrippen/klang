@@ -76,7 +76,7 @@ fn words(width: u32, height: u32, seed: i32) -> Picture {
             pixels.extend([r, g, b, 255]);
         }
     }
-    Picture::new(width, height, pixels).expect("a picture that fits")
+    Picture::colour(width, height, &pixels).expect("a picture that fits")
 }
 
 /// The ride as far as it has gone, with the song heard on it.
@@ -88,7 +88,7 @@ pub struct Trip {
 
 impl Trip {
     /// At the start: four songs queued, the first one's cover on the wall.
-    pub fn new(gpu: &Gpu, stage: &mut Stage) -> Self {
+    pub fn new(stage: &mut Stage) -> Self {
         let kinds = [Kind::City, Kind::Mine, Kind::Hole, Kind::City];
         let mut ride = Ride::default();
         ride.line = Line {
@@ -104,7 +104,9 @@ impl Trip {
             again: false,
             bpm: Some(120.0),
         };
-        stage.picture(gpu, ride::COVER, &words(512, 512, 3));
+        stage
+            .picture(ride::COVER, words(512, 512, 3))
+            .expect("room");
         Self {
             ride,
             ear: Ear::default(),
@@ -114,7 +116,7 @@ impl Trip {
 
     /// One frame further on. A look's song is heard from the look before it on, at the same
     /// second however the frames are asked for.
-    pub fn frame(&mut self, gpu: &Gpu, stage: &mut Stage) -> Setting {
+    pub fn frame(&mut self, stage: &mut Stage) -> Setting {
         let next = LOOKS.iter().find(|look| self.time < look.1);
         if let Some(&(name, _, key)) = next
             && self.ride.line.current != Some(key)
@@ -127,16 +129,16 @@ impl Trip {
         let setting = self.ride.step(FRAME, &self.ear.sound);
         self.ride.line.left = self.ride.line.left.map(|l| (l - FRAME).max(0.0));
         if let Some((slot, key)) = self.ride.sign_wanted() {
-            stage.picture(gpu, slot, &words(880, 172, key));
+            stage.picture(slot, words(880, 172, key)).expect("room");
         }
         setting
     }
 
     /// Rides on to the second `until` of a look in `LOOKS`.
-    pub fn to(&mut self, gpu: &Gpu, stage: &mut Stage, until: f32) -> Setting {
+    pub fn to(&mut self, stage: &mut Stage, until: f32) -> Setting {
         let mut setting = None;
         while self.time < until {
-            setting = Some(self.frame(gpu, stage));
+            setting = Some(self.frame(stage));
         }
         setting.expect("time went by")
     }

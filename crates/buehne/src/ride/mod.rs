@@ -27,9 +27,9 @@ use crate::view::{Lens, View};
 use track::{Line, Motion, Platform, STRETCHES, Track};
 use world::{Here, Kind, Mood, PERIOD, World};
 
-/// Picture slots: two signs, the song's cover.
+/// Picture ids: below `SIGNS` the platforms' signs, then the song's cover.
 const SIGNS: usize = 2;
-pub const COVER: usize = 2;
+pub const COVER: u32 = SIGNS as u32;
 /// A world's lamps come on between these weights of their place: they are out before it
 /// stops looking like their world.
 const LAMPS_ON: [f32; 2] = [0.6, 0.95];
@@ -57,7 +57,7 @@ pub struct Ride {
     /// Where the passenger leans, -0.5..0.5 to each side, and where to.
     lean: Vec2,
     pub leans_to: Vec2,
-    /// Whose name hangs in which sign slot.
+    /// Whose name hangs on which sign.
     signs: [Option<i32>; SIGNS],
     props: Props,
 }
@@ -117,8 +117,8 @@ impl Ride {
         }
     }
 
-    /// The name of song `key` is to hang on a platform's sign: the slot to put it in, once.
-    pub fn sign_wanted(&mut self) -> Option<(usize, i32)> {
+    /// The name of song `key` is to hang on a platform's sign: the picture's id, once.
+    pub fn sign_wanted(&mut self) -> Option<(u32, i32)> {
         let up = self.track.platforms.map(|p| p.map(|p| p.key));
         let key = up
             .into_iter()
@@ -129,7 +129,14 @@ impl Ride {
             .iter()
             .position(|s| s.is_none() || !up.contains(s))?;
         self.signs[slot] = Some(key);
-        Some((slot, key))
+        Some((slot as u32, key))
+    }
+
+    /// The pictures the passenger sees close: the named signs and the cover.
+    fn close(&self) -> Vec<u32> {
+        let named = |slot: &usize| self.signs[*slot].is_some();
+        let signs = (0..SIGNS).filter(named).map(|slot| slot as u32);
+        signs.chain([COVER]).collect()
     }
 
     /// A picture taken now would differ from the last although no music runs.
@@ -315,6 +322,7 @@ impl Scene for Ride {
             own: self.own(tint),
             hidden: self.hidden(),
             sparks: SPARKS,
+            close: self.close(),
             exposure: 1.0,
             bloom: 0.07 + 0.03 * sound.low,
         }
