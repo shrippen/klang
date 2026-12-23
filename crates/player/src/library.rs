@@ -24,6 +24,7 @@ use crate::grid;
 use crate::history::{self, Heard, YearShare};
 use crate::keep;
 use crate::later::{Later, Noted};
+use crate::lookback::{self, LookBack};
 use crate::names::safe;
 use crate::settings::Settings;
 use crate::source::{Servers, Source, own_history};
@@ -358,6 +359,19 @@ impl Library {
     /// album heard.
     pub fn heard(&self) -> Result<Vec<Heard>, String> {
         Ok(history::heard(self.history()?, |id| self.album(id)))
+    }
+
+    /// What was heard from `from` up to `to` (Unix seconds), with the titles of the `named`
+    /// best songs. Blocking: one request per album of those and of the artists; 0 asks none.
+    pub fn look_back(&self, from: i64, to: i64, named: usize) -> Result<LookBack, String> {
+        // klang's own log is read without a server too; its titles are not.
+        let made = self.source().ok().and_then(|source| source.made_past());
+        let log = match made {
+            Some(log) => log,
+            None => history::read(&self.history)?,
+        };
+        let tally = lookback::tally(&log, from, to);
+        lookback::resolve(tally, named, |id| self.album(id)).map_err(|why| why.to_string())
     }
 
     /// Puts an album aside to hear later, on `day`; newest first.

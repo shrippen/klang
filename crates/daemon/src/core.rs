@@ -545,6 +545,13 @@ impl Core {
         })
     }
 
+    /// What was heard from `from` up to `to`, Unix seconds.
+    pub(crate) fn load_heard(&mut self, from: i64, to: i64, named: usize) -> i32 {
+        self.spawn(Kind::Heard, move |library| {
+            library.look_back(from, to, named).map(Brought::heard)
+        })
+    }
+
     pub(crate) fn describe(&mut self, text: &str, count: usize) -> i32 {
         let text = text.to_string();
         self.spawn(Kind::Describe, move |library| {

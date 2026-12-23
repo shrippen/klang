@@ -44,11 +44,15 @@ pub(crate) fn parse_day(iso: &str) -> Option<i64> {
 
 /// Today from the clock.
 pub(crate) fn clock_today() -> i64 {
-    let seconds = SystemTime::now()
+    clock_now() / DAY_S as i64
+}
+
+/// Now in Unix seconds.
+pub(crate) fn clock_now() -> i64 {
+    SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|since| since.as_secs())
-        .unwrap_or(0);
-    (seconds / DAY_S) as i64
+        .map(|since| since.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 /// Today. The demo can fix it with `DEMO_TODAY=YYYY-MM-DD`.

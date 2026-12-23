@@ -129,6 +129,11 @@ fn loads() -> Vec<Load> {
         Load::Catalog { count: 3 },
         Load::Sounds { ids: ids() },
         Load::History,
+        Load::Heard {
+            from: -1,
+            to: 2,
+            named: 3,
+        },
         Load::Describe {
             text: id(),
             count: 2,

@@ -54,7 +54,7 @@ klang am 11.12.2026.
 - Farben aus dem Cover
 - Songtexte, mitlaufend (vorhanden)
 - Medientasten und Plasma-Steuerung (MPRIS) (vorhanden)
-- Gehörtes lokal behalten (teilweise vorhanden)
+- Gehörtes lokal behalten (vorhanden)
 - Spielen, während noch geladen wird (vorhanden)
 - Navidrome und OpenSubsonic (vorhanden)
 - Experimentelle Modi (vorhanden)
@@ -86,7 +86,7 @@ klang am 11.12.2026.
 - Radio ab Album oder Künstler (vorhanden)
 - Radio nach Stimmung oder Jahrzehnt (teilweise vorhanden)
 - Playlists abspielen (vorhanden)
-- Hörstatistik (teilweise vorhanden)
+- Hörstatistik (vorhanden)
 - Intelligente Playlists
 - Wellenform als Suchleiste (vorhanden)
 - Wort für Wort, Übersetzung, Umschrift (vorhanden)

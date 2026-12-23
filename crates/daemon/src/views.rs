@@ -9,8 +9,10 @@ use klang_player::{
 use klang_player::{Device, HaptikStatus};
 use serde_json::{Value, json};
 
+mod lookback;
 mod song_pages;
 
+pub(crate) use lookback::look_back;
 pub(crate) use song_pages::{grid, lyrics, wave};
 
 fn people(people: &[Person]) -> Vec<Value> {

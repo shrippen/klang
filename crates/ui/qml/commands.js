@@ -90,6 +90,7 @@ function entries(context) {
         list.push(entry("repeat:" + r.id, r.de, r.en))
     })
     list = list.concat(sleepEntries(), tabEntries())
+    list.push(entry("lookback", "Rückblick", "Looking back"))
     list.push(entry("settings", "Einstellungen öffnen", "Open settings"))
     ;((context && context.modes) || []).forEach(function (mode) {
         list.push(entry("mode:" + mode.id, "Modus: " + mode.de, "Mode: " + mode.en))
@@ -134,7 +135,8 @@ var RUNNERS = {
     // Opening a mode or the settings removes the page: later, as `leaveFor` does.
     settings: function (page) { Qt.callLater(page.window.openSettings) },
     quit: function (page) { page.window.quit() },
-    mode: function (page, parts) { page.leaveFor(parts[1]) }
+    mode: function (page, parts) { page.leaveFor(parts[1]) },
+    lookback: function (page) { page.openLookBack() }
 }
 
 /** Runs the command `id` (the search: for the words in `query`) on the PlayerPage. */

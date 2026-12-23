@@ -43,6 +43,30 @@ fn the_world_loads() {
     assert_eq!(album.played.as_deref(), Some("2026-11-29T12:00:00Z"));
 }
 
+/// The made past of "Looking back": a year of the demo's songs, the same for the same day.
+#[test]
+fn a_year_is_made_up_from_the_days() {
+    let demo = demo();
+    let log = demo.listens();
+    let at = |day: i64| day * 86_400;
+
+    assert_eq!(log, demo.listens());
+    let times: Vec<i64> = log.iter().filter_map(|l| l.at).collect();
+    assert_eq!(times.len(), log.len());
+    assert!(
+        times
+            .iter()
+            .all(|t| (at(TODAY - 365)..at(TODAY)).contains(t))
+    );
+    let days: std::collections::BTreeSet<i64> = times.iter().map(|t| t / 86_400).collect();
+    assert!((200..365).contains(&days.len()), "{} days", days.len());
+    assert!(days.iter().any(|day| *day >= TODAY - 2), "nothing lately");
+    for listen in &log {
+        let id = listen.song_id.as_deref().expect("a song");
+        assert!(demo.song(id).is_some(), "{id}");
+    }
+}
+
 #[test]
 fn the_demo_has_playlists_made_of_its_songs() {
     let demo = demo();

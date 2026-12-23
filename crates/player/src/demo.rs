@@ -5,6 +5,7 @@
 //! audio file per song from its tempo, key and energy, so every mode can be heard.
 
 mod cover;
+mod past;
 mod source;
 mod synth;
 mod world;
@@ -19,7 +20,7 @@ use klang_navidrome::{
 };
 
 use crate::catalog::{self, Sound};
-use crate::history::YearShare;
+use crate::history::{Listen, YearShare};
 use world::{Loaded, Track};
 
 const PLAYLIST_LEN: usize = 8;
@@ -70,6 +71,8 @@ pub(crate) struct Demo {
     /// In album order, then track order.
     tracks: Vec<Track>,
     history: Vec<YearShare>,
+    /// The day this run began, the made past ends before it.
+    today: i64,
     notes: HashMap<String, String>,
     /// Hearts and stars given in this run, in order.
     marks: Mutex<HashMap<(Markable, String), Vec<Mark>>>,
@@ -105,6 +108,7 @@ impl Demo {
             albums,
             tracks,
             history,
+            today,
             notes,
             marks: Mutex::default(),
             made: Mutex::default(),
@@ -537,6 +541,12 @@ impl Demo {
 
     pub(crate) fn history(&self) -> Vec<YearShare> {
         self.history.clone()
+    }
+
+    /// The made past, song by song, for "Looking back".
+    pub(crate) fn listens(&self) -> Vec<Listen> {
+        let songs: Vec<&Song> = self.tracks.iter().map(|track| &track.song).collect();
+        past::made(&songs, self.today)
     }
 
     /// Writes a WAV for `song` to `to`.

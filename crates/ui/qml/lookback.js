@@ -1,0 +1,136 @@
+.pragma library
+
+// "Looking back": what the page draws, worked out from `heard`. Days and hours are local
+// (`Date`); the service only says when.
+
+var HOUR_S = 3600
+var MONTH_DAYS = 30
+/** Steps of the calendar above "nothing". */
+var LEVELS = 4
+
+function seconds(date) { return Math.floor(date.getTime() / 1000) }
+
+/** `name`: "month" (30 days), "year", "last" (the year before) or "all": {from, to}. */
+function span(name, now) {
+    var year = now.getFullYear()
+    var until = seconds(now) + 1
+    switch (name) {
+    case "month": return { from: seconds(new Date(year, now.getMonth(), now.getDate() - MONTH_DAYS + 1)), to: until }
+    case "year": return { from: seconds(new Date(year, 0, 1)), to: until }
+    case "last": return { from: seconds(new Date(year - 1, 0, 1)), to: seconds(new Date(year, 0, 1)) }
+    default: return { from: 0, to: until }
+    }
+}
+
+function isoDay(date) {
+    var two = function (n) { return (n < 10 ? "0" : "") + n }
+    return date.getFullYear() + "-" + two(date.getMonth() + 1) + "-" + two(date.getDate())
+}
+
+/** {total, days: {iso: seconds}, hoursOfDay: [24 × seconds]}. */
+function sums(hours) {
+    var out = { total: 0, days: {}, hoursOfDay: [] }
+    for (var h = 0; h < 24; h++) {
+        out.hoursOfDay.push(0)
+    }
+    hours.forEach(function (hour) {
+        var date = new Date(hour.at * 1000)
+        var day = isoDay(date)
+        out.total += hour.seconds
+        out.days[day] = (out.days[day] || 0) + hour.seconds
+        out.hoursOfDay[date.getHours()] += hour.seconds
+    })
+    return out
+}
+
+/** The index of the largest value; -1 if all are nothing. */
+function most(values) {
+    var best = -1
+    values.forEach(function (value, i) {
+        if (value > 0 && (best < 0 || value > values[best])) {
+            best = i
+        }
+    })
+    return best
+}
+
+/** The calendar's step of a day: 1 to `LEVELS`, in shares of the fullest day. */
+function levels(days, fullest) {
+    var out = {}
+    Object.keys(days).forEach(function (day) {
+        out[day] = Math.max(1, Math.ceil(LEVELS * days[day] / fullest))
+    })
+    return out
+}
+
+/** The albums of the named songs, longest heard first. */
+function albums(songs) {
+    var byId = {}
+    var list = []
+    songs.forEach(function (song) {
+        var album = byId[song.albumId]
+        if (!album) {
+            album = { id: song.albumId, name: song.album, artist: song.artist, cover: song.cover, seconds: 0, plays: 0 }
+            byId[song.albumId] = album
+            list.push(album)
+        }
+        album.seconds += song.seconds
+        album.plays += song.plays
+    })
+    return list.sort(function (a, b) { return b.seconds - a.seconds })
+}
+
+/** {number, unit}: minutes under an hour, else hours, with a decimal below ten. */
+function measure(secs, german) {
+    var minutes = secs < HOUR_S
+    var n = minutes ? Math.round(secs / 60)
+        : (secs >= 10 * HOUR_S ? Math.round(secs / HOUR_S) : Math.round(secs * 10 / HOUR_S) / 10)
+    var number = german ? String(n).replace(".", ",") : String(n)
+    var unit = minutes
+        ? (german ? (n === 1 ? "Minute" : "Minuten") : (n === 1 ? "minute" : "minutes"))
+        : (german ? (n === 1 ? "Stunde" : "Stunden") : (n === 1 ? "hour" : "hours"))
+    return { number: number, unit: unit }
+}
+
+function amount(secs, german) {
+    var m = measure(secs, german)
+    return m.number + " " + m.unit
+}
+
+/** Monday of the week of `date`, at noon (a change of summer time never moves the day). */
+function monday(date) {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate() - (date.getDay() + 6) % 7, 12)
+}
+
+/** The columns from the week of `first` to the week of `last`. */
+function weeks(first, last) {
+    var weekMs = 7 * 24 * HOUR_S * 1000
+    return Math.max(1, Math.round((monday(last) - monday(first)) / weekMs) + 1)
+}
+
+/** The calendar in rows of at most `perRow` weeks, oldest first: [{end, weeks}]. */
+function rows(first, last, perRow) {
+    var out = []
+    var left = weeks(first, last)
+    var end = last
+    while (left > 0) {
+        var n = Math.min(left, perRow)
+        out.unshift({ end: end, weeks: n })
+        left -= n
+        // The Sunday before this row.
+        var from = monday(end)
+        end = new Date(from.getFullYear(), from.getMonth(), from.getDate() - 7 * (n - 1) - 1, 12)
+    }
+    return out
+}
+
+/** The start page's sentence about the last 30 days; "" with nothing heard. */
+function sentence(heard, german) {
+    var total = sums(heard.hours).total
+    if (total <= 0) {
+        return ""
+    }
+    var words = amount(total, german) + (german ? " in " + MONTH_DAYS + " Tagen" : " in " + MONTH_DAYS + " days")
+    var artist = heard.artists[0]
+    return artist ? words + (german ? ", am meisten " : ", most of all ") + artist.name : words
+}

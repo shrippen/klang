@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import Kante
 import "lang.js" as Lang
+import "lookback.js" as Back
 
 // Where nothing is looked for: what was begun, three albums to put on today, each with the
 // reason, what was heard and added lately, often heard albums not heard for long, and the
@@ -12,6 +13,7 @@ import "lang.js" as Lang
 //           Zuletzt gehört
 //           Neu dabei
 //           Lange nicht gehört
+//           Playlists, Rückblick
 Flickable {
     id: start
 
@@ -21,11 +23,14 @@ Flickable {
     signal played()
     signal albumPicked(string id)
     signal playlistPicked(string id)
+    signal lookBackWanted()
 
     property var picks: []
     property var lately: ({ heard: [], added: [] })
     property var later: []
     property var unheard: []
+    /** One sentence on the last 30 days; "": nothing heard. */
+    property string lookBack: ""
 
     QtObject {
         id: sizes
@@ -95,11 +100,22 @@ Flickable {
             laterLoad.request = app.loadLater()
         }
     }
-    onVisibleChanged: refresh()
+    // Not after each song: it reads the whole log. It names no song, so no album is asked.
+    function lookAgain() {
+        if (visible && !backLoad.running) {
+            var span = Back.span("month", new Date())
+            backLoad.request = app.loadHeard(span.from, span.to, 0)
+        }
+    }
+    onVisibleChanged: {
+        refresh()
+        lookAgain()
+    }
     Component.onCompleted: {
         today.request = app.loadPicks()
         old.request = app.loadUnheard(sizes.strip)
         refresh()
+        lookAgain()
     }
 
     LoadState {
@@ -120,6 +136,15 @@ Flickable {
         display: false
         onFinished: function (kind, outcome) {
             start.later = outcome === "ok" ? JSON.parse(start.app.later) : []
+        }
+    }
+
+    LoadState {
+        id: backLoad
+        app: start.app
+        display: false
+        onFinished: function (kind, outcome) {
+            start.lookBack = outcome === "ok" ? Back.sentence(JSON.parse(start.app.heard), Lang.t(true, false)) : ""
         }
     }
 
@@ -217,6 +242,22 @@ Flickable {
             Layout.fillWidth: true
             app: start.app
             onPicked: function (id) { start.playlistPicked(id) }
+        }
+        KanteListRow {
+            objectName: "lookBackRow"
+            Layout.columnSpan: blocks.columns
+            Layout.fillWidth: true
+            visible: start.lookBack !== ""
+            text: Lang.t("Rückblick", "Looking back")
+            subtitle: start.lookBack
+            overflow: KanteListRow.Overflow.Wrap
+            trailing: KanteIcon {
+                width: KanteStyle.unit(16)
+                height: width
+                iconSource: "go-next"
+                color: KanteStyle.mutedTextColor
+            }
+            onClicked: start.lookBackWanted()
         }
     }
 }

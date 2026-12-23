@@ -170,20 +170,52 @@ pub enum Change {
 /// What a page asks to be loaded or written; answered with the id of its report.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Load {
-    Catalog { count: usize },
-    Sounds { ids: Vec<String> },
+    Catalog {
+        count: usize,
+    },
+    Sounds {
+        ids: Vec<String>,
+    },
     History,
-    Describe { text: String, count: usize },
-    Find { text: String, count: usize },
+    /// What was heard from `from` up to `to`, Unix seconds, with the titles of the `named`
+    /// best songs.
+    Heard {
+        from: i64,
+        to: i64,
+        named: usize,
+    },
+    Describe {
+        text: String,
+        count: usize,
+    },
+    Find {
+        text: String,
+        count: usize,
+    },
     Genres,
-    Artist { id: String },
+    Artist {
+        id: String,
+    },
     Playlists,
-    Playlist { id: String },
-    Lyrics { id: String },
-    Wave { id: String },
-    Grid { id: String },
-    AlbumNotes { id: String },
-    Radio { what: What, id: String },
+    Playlist {
+        id: String,
+    },
+    Lyrics {
+        id: String,
+    },
+    Wave {
+        id: String,
+    },
+    Grid {
+        id: String,
+    },
+    AlbumNotes {
+        id: String,
+    },
+    Radio {
+        what: What,
+        id: String,
+    },
     Albums(Shelves),
     Write(Write),
 }
@@ -193,7 +225,7 @@ impl Load {
     pub fn kind(&self) -> Kind {
         match self {
             Load::Catalog { .. } | Load::Sounds { .. } => Kind::Catalog,
-            Load::History => Kind::History,
+            Load::History | Load::Heard { .. } => self.past_kind(),
             Load::Describe { .. } => Kind::Describe,
             Load::Find { .. } => Kind::Find,
             Load::Genres => Kind::Genres,
@@ -207,6 +239,14 @@ impl Load {
             Load::Radio { .. } => Kind::Radio,
             Load::Albums(shelves) => shelves.kind(),
             Load::Write(_) => Kind::ToPlaylist,
+        }
+    }
+
+    /// Of the two loads from the listening log.
+    fn past_kind(&self) -> Kind {
+        match self {
+            Load::Heard { .. } => Kind::Heard,
+            _ => Kind::History,
         }
     }
 }
@@ -372,6 +412,7 @@ pub enum Page {
     Later,
     LaterIds,
     Unheard,
+    Heard,
     Lyrics,
     Wave,
     Grid,
