@@ -139,9 +139,7 @@ ColumnLayout {
         wrapMode: Text.WordWrap
         color: KanteStyle.mutedTextColor
         font: KanteStyle.smallFont
-        text: rows.host.note !== "" ? rows.host.note
-            : rows.host.repeats === "off" ? rows.host.t("┄ danach fährt klang nach Gehör weiter", "┄ after that klang goes on by ear")
-            : rows.host.t("┄ danach von vorn", "┄ then from the start again")
+        text: rows.host.note !== "" ? rows.host.note : "┄ " + rows.host.afterwards
     }
     RowLayout {
         Layout.fillWidth: true

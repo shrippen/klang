@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import org.kde.kirigami as Kirigami
 import Kante
 import ".."
 import "../comingqueue.js" as Coming
@@ -58,6 +57,11 @@ ModePage {
     readonly property var plan: narrow ? Line.rows(stops, rowHeight, rowSongS)
         : Line.layout(stops, width - leadIn - tail, stopGap)
     readonly property string repeats: status.repeat || "off"
+    // The song playing follows itself: nothing behind it has a time.
+    readonly property bool looping: repeats === "one"
+    readonly property string afterwards: looping ? t("danach dasselbe Lied noch einmal", "then the same song again")
+        : repeats === "all" ? t("danach von vorn", "then from the start again")
+        : t("danach fährt klang nach Gehör weiter", "after that klang goes on by ear")
     readonly property var catalog: load.phase === "ok" ? JSON.parse(app.catalog) : []
 
     /** The clock, epoch s. */
@@ -75,14 +79,16 @@ ModePage {
     // Where the dragged terminus stands (s on the line), else null.
     property var dragT: null
     readonly property var taken: dragT === null ? [] : Line.beyond(stops, dragT)
-    // What was taken off last: [{id, before}], and the move an undo still owes.
+    // What was taken off while the toast is up ([{key, id, title}]), the queue's keys with
+    // those still in place, and what an undo still owes: {known, waits: [{id, before}]}.
     property var removed: []
+    property var order: []
     property var owed: null
     property string note: ""
     // Songs asked for that the queue does not show yet.
     property var asked: []
 
-    function clockAt(t) { return Line.hhmm(Line.when(t, position, now)) }
+    function clockAt(t) { return looping && t > 0 ? "--:--" : Line.hhmm(Line.when(t, position, now)) }
     function stopName(stop) {
         var number = ahead.findIndex(function (s) { return s.key === stop.key }) + 1
         var which = stop.state === Line.State.Passed ? t("Vorbei", "Passed")
@@ -112,31 +118,41 @@ ModePage {
             takeOff([key])
             return
         }
-        move(key, Line.dropBefore(stops, plan.xs, key, at))
+        move(key, Line.dropBefore(stops, plan.xs, key, at, Line.xOf(plan, position)))
     }
 
-    // The song playing stays.
+    // The song playing stays. While the toast is up, what goes joins the same undo.
     function takeOff(keys) {
-        var gone = stops.filter(function (s) { return keys.indexOf(s.key) >= 0 && s.state !== Line.State.Now })
+        if (!undo.shown) {
+            removed = []
+            order = []
+        }
+        var out = removed.map(function (r) { return r.key })
+        var gone = stops.filter(function (s) {
+            return keys.indexOf(s.key) >= 0 && s.state !== Line.State.Now && out.indexOf(s.key) < 0
+        })
         if (gone.length === 0) {
             return
         }
-        removed = gone.map(function (s) { return { id: s.id, before: Line.follower(entries, s.key) } })
-        owed = null
+        order = Line.merged(order, entries.map(function (e) { return e.key }), out)
+        removed = removed.concat(gone.map(function (s) { return { key: s.key, id: s.id, title: s.title } }))
         gone.forEach(function (s) { app.queueRemove(s.key) })
 
-        undo.title = gone.length === 1 ? gone[0].title : gone.length + t(" Halte", " stops")
+        undo.title = removed.length === 1 ? removed[0].title : removed.length + t(" Halte", " stops")
         undo.show()
     }
 
-    // Adds what was taken off at the end; a single stop then goes back to its place, once the
-    // queue shows it (it has a new key).
+    // Adds what was taken off at the end, in the order it had; each then goes back to its
+    // place, once the queue shows it (it has a new key).
     function putBack() {
-        if (removed.length === 1 && removed[0].before >= 0) {
-            owed = { id: removed[0].id, before: removed[0].before,
-                     known: entries.map(function (e) { return e.key }) }
-        }
-        app.queueAdd(JSON.stringify(removed.map(function (r) { return r.id })), "end")
+        var gone = removed.map(function (r) { return r.key })
+        var back = removed.slice().sort(function (a, b) { return order.indexOf(a.key) - order.indexOf(b.key) })
+        var keys = entries.map(function (e) { return e.key })
+        var left = keys.filter(function (k) { return gone.indexOf(k) < 0 })
+        var waits = back.map(function (r) { return { id: r.id, before: Line.placeOf(order, r.key, left) } })
+
+        owed = { known: owed ? owed.known : keys, waits: (owed ? owed.waits : []).concat(waits) }
+        app.queueAdd(JSON.stringify(back.map(function (r) { return r.id })), "end")
         removed = []
     }
 
@@ -144,13 +160,19 @@ ModePage {
         if (!owed) {
             return
         }
-        var back = entries.find(function (e) { return e.song.id === owed.id && owed.known.indexOf(e.key) < 0 })
-        if (!back) {
-            return
-        }
-        var before = owed.before
-        owed = null
-        app.queueMove(back.key, before)
+        var known = owed.known.slice()
+        var waits = owed.waits.filter(function (wait) {
+            var back = entries.find(function (e) { return e.song.id === wait.id && known.indexOf(e.key) < 0 })
+            if (!back) {
+                return true
+            }
+            known.push(back.key)
+            if (wait.before >= 0) {
+                app.queueMove(back.key, wait.before)
+            }
+            return false
+        })
+        owed = waits.length > 0 ? { known: known, waits: waits } : null
     }
 
     // Songs like the last one that are not queued, nearest first: [{id, duration}].
@@ -166,11 +188,23 @@ ModePage {
             .map(function (n) { return { id: n.id, duration: long[n.id] } })
     }
 
+    // Why no song could join.
+    function whyNone() {
+        if (load.phase === "loading") {
+            return t("Die Sammlung lädt noch.", "The library is still loading.")
+        }
+        if (load.phase === "failed") {
+            return t("Die Sammlung ließ sich nicht laden: ", "The library did not load: ") + load.reason
+        }
+        if (catalog.length === 0) {
+            return t("Die Sammlung hat keine analysierten Lieder: die Strecke lässt sich nicht verlängern.",
+                     "The library has no analysed songs: the line cannot be lengthened.")
+        }
+        return t("Nichts Ähnliches mehr: weiter geht es nach Gehör.", "Nothing alike left: klang goes on by ear.")
+    }
+
     function add(ids) {
-        note = ids.length > 0 ? "" : catalog.length === 0
-            ? t("Ohne die Analyse von AudioMuse-AI lässt sich die Strecke nicht verlängern.",
-                "Without AudioMuse-AI's analysis the line cannot be lengthened.")
-            : t("Nichts Ähnliches mehr: weiter geht es nach Gehör.", "Nothing alike left: klang goes on by ear.")
+        note = ids.length > 0 ? "" : whyNone()
         if (ids.length > 0) {
             asked = asked.concat(ids)
             app.queueAdd(JSON.stringify(ids), "end")
@@ -212,7 +246,8 @@ ModePage {
     function removeChosen() {
         var at = stops.findIndex(function (s) { return s.key === selected })
         var key = selected
-        if (at + 1 < stops.length) {
+        // The song playing stays, and so does the choice.
+        if (at >= 0 && stops[at].state !== Line.State.Now && at + 1 < stops.length) {
             picked = stops[at + 1].key
         }
         takeOff([key])
@@ -272,6 +307,8 @@ ModePage {
         id: load
         app: page.app
         display: false
+        // What the note said about the load is over with it.
+        onFinished: page.note = ""
     }
 
     ColumnLayout {

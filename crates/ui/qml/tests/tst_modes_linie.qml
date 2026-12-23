@@ -1,6 +1,5 @@
 import QtQuick
 import QtTest
-import "../modes/linie.js" as Line
 
 // The mode "Linie": the queue as a railway line. It holds the queue, never a scene.
 Item {
@@ -169,6 +168,102 @@ Item {
             compare(said(m.app), 'queueAdd ["s7"],end; queueAdd ["s8"],end')
         }
 
+        // Keys 1.. holding the songs of these numbers, the third playing.
+        function holding(keys, numbers) {
+            var entries = keys.map(function (k, i) { return { key: k, broken: false, next: false, song: song(numbers[i]) } })
+            return JSON.stringify({ playing: 3, waits: null, entries: entries })
+        }
+
+        function test_the_note_says_why_no_song_joins_data() {
+            return [{ tag: "loading", outcome: "", de: "lädt noch", en: "still loading" },
+                    { tag: "failed", outcome: "failed", de: "gone", en: "gone" },
+                    { tag: "empty", outcome: "empty", de: "keine analysierten", en: "no analysed" }]
+        }
+        function test_the_note_says_why_no_song_joins(data) {
+            var m = ride()
+            if (data.outcome !== "") {
+                m.app.end("catalog", data.outcome, "gone")
+            }
+            keyClick(Qt.Key_Plus)
+            verify(m.page.note.indexOf(m.page.t(data.de, data.en)) >= 0, m.page.note)
+        }
+
+        // Nothing is queued up for later, and the note does not outlive the load.
+        function test_a_wish_while_loading_is_not_kept() {
+            var m = ride()
+            keyClick(Qt.Key_Plus)
+            m.app.catalog = catalog(12)
+            m.app.end("catalog", "ok", "")
+            compare(said(m.app), "")
+            compare(m.page.note, "")
+        }
+
+        function test_delete_on_the_song_playing_keeps_the_choice() {
+            var m = ride()
+            keyClick(Qt.Key_Delete)
+            compare(said(m.app), "")
+            compare(m.page.selected, 3)
+        }
+
+        function test_a_passed_stop_moves_only_ahead_of_the_train() {
+            var m = ride()
+            pull(m, "grip2", 14, 0)()
+            compare(said(m.app), "")
+            pull(m, "grip2", span(m, 2, 4) + 20, 0)()
+            compare(said(m.app), "queueMove 2,5")
+        }
+
+        function test_repeat_one_promises_the_same_song_and_no_times() {
+            var m = ride()
+            var again = JSON.parse(status())
+            again.repeat = "one"
+            m.app.status = JSON.stringify(again)
+            verify(find(m, "signNext").text.indexOf("Title 3") >= 0, find(m, "signNext").text)
+            compare(find(m, "signIn").text, "in 2:30")
+            verify(find(m, "signEnd").text.indexOf("--:--") >= 0, find(m, "signEnd").text)
+            compare(find(m, "label4").text, "--:-- Title 4")
+            compare(find(m, "beyond").text, m.page.t("danach dasselbe Lied noch einmal", "then the same song again"))
+            again.repeat = "all"
+            m.app.status = JSON.stringify(again)
+            compare(find(m, "label4").text, "03:02 Title 4")
+            compare(find(m, "beyond").text, m.page.t("danach von vorn", "then from the start again"))
+        }
+
+        function test_one_undo_puts_back_all_taken_while_it_is_up() {
+            var m = ride()
+            pull(m, "grip5", 0, 180)()
+            m.app.queue = holding([1, 2, 3, 4, 6], [1, 2, 3, 4, 6])
+            waitForRendering(m.page)
+            pull(m, "grip4", 0, 180)()
+            m.app.queue = holding([1, 2, 3, 6], [1, 2, 3, 6])
+            find(m, "linieUndo").actionTriggered()
+            compare(said(m.app), 'queueRemove 5; queueRemove 4; queueAdd ["s4","s5"],end')
+            m.app.queue = holding([1, 2, 3, 6, 7, 8], [1, 2, 3, 6, 4, 5])
+            compare(said(m.app), 'queueRemove 5; queueRemove 4; queueAdd ["s4","s5"],end; queueMove 7,6; queueMove 8,6')
+        }
+
+        // The last song, then one before it, before the queue shows either.
+        function test_undo_does_not_wait_for_the_queue() {
+            var m = ride()
+            keyClick(Qt.Key_Minus)
+            pull(m, "grip4", 0, 180)()
+            find(m, "linieUndo").actionTriggered()
+            compare(said(m.app), 'queueRemove 6; queueRemove 4; queueAdd ["s4","s6"],end')
+            m.app.queue = holding([1, 2, 3, 5, 7, 8], [1, 2, 3, 5, 4, 6])
+            compare(said(m.app), 'queueRemove 6; queueRemove 4; queueAdd ["s4","s6"],end; queueMove 7,5')
+        }
+
+        function test_after_the_toast_a_removal_starts_afresh() {
+            var m = ride()
+            pull(m, "grip5", 0, 180)()
+            m.app.queue = holding([1, 2, 3, 4, 6], [1, 2, 3, 4, 6])
+            waitForRendering(m.page)
+            find(m, "linieUndo").hide()
+            pull(m, "grip4", 0, 180)()
+            find(m, "linieUndo").actionTriggered()
+            compare(said(m.app), 'queueRemove 5; queueRemove 4; queueAdd ["s4"],end')
+        }
+
         function test_stops_are_named_for_the_ear() {
             var m = ride()
             compare(find(m, "grip5").Accessible.name,
@@ -186,6 +281,12 @@ Item {
             compare(said(m.app), "queueRemove 6")
         }
 
+        // How far apart the baselines of two labels at `angle` degrees lie, their stops `gap`
+        // apart. Above a label's height they cannot overlap.
+        function clearance(gap, angle) {
+            return gap * Math.sin(angle * Math.PI / 180)
+        }
+
         function test_labels_do_not_overlap() {
             var m = ride()
             var entries = JSON.parse(m.app.queue).entries
@@ -193,7 +294,7 @@ Item {
             m.app.queue = JSON.stringify({ playing: 3, waits: null, entries: entries })
             waitForRendering(m.page)
             for (var key = 2; key <= 6; key++) {
-                var room = Line.clearance(span(m, key - 1, key), find(m, "label" + key).rotation)
+                var room = clearance(span(m, key - 1, key), find(m, "label" + key).rotation)
                 verify(room >= find(m, "label" + key).height, key + ": " + room)
             }
         }

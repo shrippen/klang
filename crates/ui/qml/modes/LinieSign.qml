@@ -14,7 +14,11 @@ Rectangle {
     /** The Linie page. */
     required property var host
 
-    readonly property var next: host.ahead.find(function (s) { return !s.broken }) || null
+    // With "repeat one" the next stop is the song playing again.
+    readonly property var again: host.looping ? host.stops.find(function (s) { return s.key === host.current }) || null : null
+    readonly property var next: again || host.ahead.find(function (s) { return !s.broken }) || null
+    // Seconds to it.
+    readonly property real wait: again ? host.songLength - host.position : next ? next.start - host.position : 0
     readonly property color amber: KanteStyle.stageLabelColor("yellow")
     readonly property bool narrow: host.narrow
 
@@ -49,7 +53,7 @@ Rectangle {
             Layout.row: sign.narrow ? 1 : 0
             Layout.column: sign.narrow ? 0 : 1
             Layout.columnSpan: sign.narrow ? 2 : 1
-            text: sign.next ? sign.next.title + " · " + sign.next.artist
+            text: sign.next ? sign.next.title + " · " + sign.next.artist + (sign.again ? sign.host.t(" (noch einmal)", " (again)") : "")
                 : sign.host.t("keiner mehr: Endstation", "none: end of the line")
         }
         Words {
@@ -58,7 +62,7 @@ Rectangle {
             Layout.column: sign.narrow ? 1 : 2
             Layout.alignment: Qt.AlignRight
             visible: sign.next !== null && sign.host.current >= 0
-            text: visible ? "in " + Coming.clock(sign.next.start - sign.host.position) : ""
+            text: visible ? "in " + Coming.clock(sign.wait) : ""
         }
         Head {
             Layout.row: sign.narrow ? 2 : 1

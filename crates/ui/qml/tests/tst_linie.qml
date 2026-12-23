@@ -79,6 +79,10 @@ Item {
             compare(Line.dropBefore(list, xs, 6, 0), 4)
             // Where it already is.
             compare(Line.dropBefore(list, xs, 4, 310), undefined)
+            // A passed stop (x 100) moves only when dropped ahead of the train (x 230).
+            compare(Line.dropBefore(list, xs, 2, 105, 230), undefined)
+            compare(Line.dropBefore(list, xs, 2, 210, 230), undefined)
+            compare(Line.dropBefore(list, xs, 2, 250, 230), 4)
             compare(Line.stepBefore(list, 5, -1), 4)
             compare(Line.stepBefore(list, 4, 1), 6)
             compare(Line.stepBefore(list, 4, -1), undefined)
