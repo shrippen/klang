@@ -2,6 +2,7 @@
 
 use super::store::{self, SMOOTH, Store};
 use super::{LIGHT, colour, shade, sheet, whole};
+use crate::meter::Rec;
 use crate::pass::shade::Shade;
 
 /// Sizes of the glow, each half the one before: how far bright things spill over.
@@ -138,7 +139,7 @@ impl After {
 
     pub fn draw(
         &self,
-        orders: &mut wgpu::CommandEncoder,
+        rec: &mut Rec,
         frame: &wgpu::BindGroup,
         shade: &Shade,
         trail: &Trail,
@@ -150,16 +151,18 @@ impl After {
                         from: &wgpu::BindGroup,
                         to: &wgpu::TextureView,
                         load: wgpu::LoadOp<wgpu::Color>| {
-            let mut pass = orders.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some(name),
+            let what = wgpu::RenderPassDescriptor {
                 color_attachments: &[Some(colour(to, None, load))],
                 ..Default::default()
+            };
+            rec.pass(name, what, |pass, tally| {
+                pass.set_pipeline(pipeline);
+                pass.set_bind_group(0, frame, &[]);
+                pass.set_bind_group(1, &shade.group, &[]);
+                pass.set_bind_group(2, from, &[]);
+                pass.draw(0..3, 0..1);
+                tally.draw(1, 1);
             });
-            pass.set_pipeline(pipeline);
-            pass.set_bind_group(0, frame, &[]);
-            pass.set_bind_group(1, &shade.group, &[]);
-            pass.set_bind_group(2, from, &[]);
-            pass.draw(0..3, 0..1);
         };
         let fresh = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
 
@@ -169,7 +172,7 @@ impl After {
         step("glow", &self.first, &trail.on_drawn, &trail.glow[0], fresh);
         for i in 1..trail.glow.len() {
             step(
-                "glow down",
+                "glow",
                 &self.down,
                 &trail.on_glow[i - 1],
                 &trail.glow[i],
@@ -178,7 +181,7 @@ impl After {
         }
         for i in (1..trail.glow.len()).rev() {
             step(
-                "glow up",
+                "glow",
                 &self.up,
                 &trail.on_glow[i],
                 &trail.glow[i - 1],

@@ -4,6 +4,7 @@ use super::batches::Batches;
 use super::store::Store;
 use super::{DEPTH, LIGHT, shade};
 use crate::mesh::Corner;
+use crate::meter::Tally;
 use crate::props::{Layer, Props, Thing};
 use crate::scene::Scene;
 
@@ -213,25 +214,27 @@ impl Solid {
         self.things.sent();
     }
 
-    pub fn cast(&self, pass: &mut wgpu::RenderPass, hidden: u32) {
+    pub fn cast(&self, pass: &mut wgpu::RenderPass, tally: &mut Tally, hidden: u32) {
         pass.set_pipeline(&self.cast);
         self.things
-            .draw(pass, hidden, |layer| layer == Layer::Solid);
+            .draw(pass, tally, hidden, |layer| layer == Layer::Solid);
     }
 
     /// The whole scene for one eye. Groups 0 and 1 are bound.
-    pub fn draw(&self, pass: &mut wgpu::RenderPass, hidden: u32, sparks: u32) {
+    pub fn draw(&self, pass: &mut wgpu::RenderPass, tally: &mut Tally, hidden: u32, sparks: u32) {
         pass.set_pipeline(&self.fine.solid);
         self.things
-            .draw(pass, hidden, |layer| layer != Layer::Sheet);
+            .draw(pass, tally, hidden, |layer| layer != Layer::Sheet);
         pass.set_pipeline(&self.fine.sky);
         pass.draw(0..3, 0..1);
+        tally.draw(1, 1);
         if sparks > 0 {
             pass.set_pipeline(&self.fine.spark);
             pass.draw(0..4, 0..sparks);
+            tally.draw(2, u64::from(sparks));
         }
         pass.set_pipeline(&self.fine.sheet);
         self.things
-            .draw(pass, hidden, |layer| layer == Layer::Sheet);
+            .draw(pass, tally, hidden, |layer| layer == Layer::Sheet);
     }
 }

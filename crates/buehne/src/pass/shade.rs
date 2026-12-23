@@ -5,6 +5,7 @@ use glam::{Mat4, Vec3};
 use super::solid::Solid;
 use super::store::{self, SPOTS, Store};
 use crate::light::{Lamp, Sun};
+use crate::meter::Rec;
 
 const LAYERS: u32 = 1 + SPOTS as u32;
 
@@ -135,7 +136,7 @@ impl Shade {
     pub fn draw(
         &self,
         queue: &wgpu::Queue,
-        orders: &mut wgpu::CommandEncoder,
+        rec: &mut Rec,
         store: &Store,
         solid: &Solid,
         hidden: u32,
@@ -144,14 +145,15 @@ impl Shade {
         for ((matrix, layer), (buffer, from)) in maps.zip(&self.layers).zip(&self.froms) {
             let Some(matrix) = matrix else { continue };
             queue.write_buffer(buffer, 0, bytemuck::bytes_of(&matrix));
-            let mut pass = orders.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("shade"),
+            let what = wgpu::RenderPassDescriptor {
                 depth_stencil_attachment: Some(super::solid::fresh_depth(layer)),
                 ..Default::default()
+            };
+            rec.pass("shade", what, |pass, tally| {
+                pass.set_bind_group(0, &store.groups[0], &[]);
+                pass.set_bind_group(1, from, &[]);
+                solid.cast(pass, tally, hidden);
             });
-            pass.set_bind_group(0, &store.groups[0], &[]);
-            pass.set_bind_group(1, from, &[]);
-            solid.cast(&mut pass, hidden);
         }
     }
 }

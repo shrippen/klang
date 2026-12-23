@@ -10,6 +10,7 @@
 
 use wgpu::util::DeviceExt;
 
+use crate::meter::Tally;
 use crate::props::{Group, Layer, Props, Thing};
 
 struct Batch {
@@ -213,7 +214,13 @@ impl Batches {
     }
 
     /// Draws the groups of a `wanted` layer whose part is not hidden.
-    pub fn draw(&self, pass: &mut wgpu::RenderPass, hidden: u32, wanted: impl Fn(Layer) -> bool) {
+    pub fn draw(
+        &self,
+        pass: &mut wgpu::RenderPass,
+        tally: &mut Tally,
+        hidden: u32,
+        wanted: impl Fn(Layer) -> bool,
+    ) {
         let seen = |b: &&Batch| {
             let empty = b.count == 0 || b.indices == 0;
             !empty && wanted(b.layer) && hidden >> b.part.min(31) & 1 == 0
@@ -223,6 +230,7 @@ impl Batches {
             pass.set_vertex_buffer(1, batch.things.slice(..));
             pass.set_index_buffer(batch.order.slice(..), wgpu::IndexFormat::Uint32);
             pass.draw_indexed(0..batch.indices, 0, 0..batch.count);
+            tally.draw(u64::from(batch.indices / 3), u64::from(batch.count));
         }
     }
 }

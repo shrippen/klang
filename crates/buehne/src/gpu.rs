@@ -36,15 +36,18 @@ pub struct Gpu {
     pub queue: wgpu::Queue,
     /// E.g. "NVIDIA GeForce RTX 3090".
     pub name: String,
+    /// E.g. "Mesa 26.3.3 (LLVM 23.1.7)".
+    pub driver: String,
     /// Drawn by the processor: only the plainest quality is bearable.
     pub software: bool,
 }
 
-/// Timestamps where the card has them: they tell what a frame costs it.
-fn describe(adapter: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> {
+/// Timestamps where the card has them: they tell what a frame costs it. `more` is wanted
+/// for measuring only.
+fn describe(adapter: &wgpu::Adapter, more: wgpu::Features) -> wgpu::DeviceDescriptor<'static> {
     wgpu::DeviceDescriptor {
         label: Some("stage"),
-        required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
+        required_features: adapter.features() & (wgpu::Features::TIMESTAMP_QUERY | more),
         // A layer for each picture (`pass/album.rs`); every card has far more than 256.
         required_limits: wgpu::Limits {
             max_texture_array_layers: adapter.limits().max_texture_array_layers,
@@ -70,18 +73,28 @@ impl Gpu {
             queue,
             software: info.device_type == wgpu::DeviceType::Cpu,
             name: info.name,
+            driver: info.driver_info,
         }
     }
 
     /// A device of the engine's own: for pictures without a window.
     pub fn own() -> Result<Self, String> {
+        Self::made(wgpu::Features::empty())
+    }
+
+    /// As `own`, able to count shader runs too (`Stage::meter`).
+    pub fn own_metered() -> Result<Self, String> {
+        Self::made(wgpu::Features::PIPELINE_STATISTICS_QUERY)
+    }
+
+    fn made(more: wgpu::Features) -> Result<Self, String> {
         let instance = wgpu::Instance::default();
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
             ..Default::default()
         }))
         .map_err(|e| e.to_string())?;
-        let made = pollster::block_on(adapter.request_device(&describe(&adapter)))
+        let made = pollster::block_on(adapter.request_device(&describe(&adapter, more)))
             .map_err(|e| e.to_string())?;
         Ok(Self::new(&adapter, made))
     }
@@ -125,7 +138,7 @@ impl Gpu {
             let extensions = exposed.adapter.required_device_extensions(wanted);
             let adapter = instance.create_adapter_from_hal::<Vulkan>(exposed);
 
-            let what = describe(&adapter);
+            let what = describe(&adapter, wgpu::Features::empty());
             let open = adapter
                 .as_hal::<Vulkan>()
                 .ok_or("no Vulkan adapter")?

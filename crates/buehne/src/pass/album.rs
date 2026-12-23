@@ -22,7 +22,7 @@ const UPLOAD: usize = 8 << 20;
 const COVERS: u32 = 1024;
 const TITLES: u32 = 128;
 /// Layers a texture begins with; it doubles as needed.
-const FIRST: [u32; 3] = [64, 4, 16];
+const FIRST: [u32; 3] = [16, 4, 4];
 
 /// The textures, as they are numbered.
 const SMALLS: usize = 0;

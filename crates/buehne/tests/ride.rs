@@ -1,54 +1,17 @@
-//! The ride, drawn without a window. Runs on any Vulkan driver; without one it says so and
-//! passes.
-// A test that passes without a driver says why.
-#![allow(clippy::print_stderr)]
+//! The ride, drawn without a window. Runs on any Vulkan driver (`common::gpu`).
 
-use klang_buehne::gpu::Gpu;
+mod common;
+
+use common::{FRAME, MOST, gpu, luminance, pounding, riding, shoot, worst_swing};
 use klang_buehne::quality::Quality;
-use klang_buehne::ride::Ride;
-use klang_buehne::ride::track::{Line, Motion, Stop};
+use klang_buehne::ride::track::Motion;
 use klang_buehne::ride::world::Kind;
 use klang_buehne::scene::Scene;
-use klang_buehne::sound::{BANDS, Ear, Heard, Sound};
+use klang_buehne::sound::Ear;
 use klang_buehne::stage::{Now, Stage};
 use klang_buehne::still::still;
 
 const SIZE: [u32; 2] = [480, 200];
-
-fn gpu() -> Option<Gpu> {
-    let gpu = Gpu::own();
-    if let Err(why) = &gpu {
-        eprintln!("skipped, no Vulkan: {why}");
-    }
-    gpu.ok()
-}
-
-/// A ride in the world `kind`, all around.
-fn riding(kind: Kind, motion: Motion) -> Ride {
-    let mut ride = Ride::default();
-    ride.motion = motion;
-    ride.line = Line {
-        stops: vec![Stop { key: 0, kind }],
-        current: Some(0),
-        running: true,
-        ..Default::default()
-    };
-    ride
-}
-
-/// A frame further on: the picture.
-fn shoot(gpu: &Gpu, stage: &mut Stage, ride: &mut Ride, sound: &Sound) -> Vec<u8> {
-    let setting = ride.step(FRAME, sound);
-    let now = Now {
-        props: ride.props(),
-        setting: &setting,
-        sound,
-        time: ride.time(),
-    };
-    let view = ride.view(SIZE[0] as f32 / SIZE[1] as f32);
-    let mut pictures = still(gpu, stage, &[view], SIZE, &now).expect("a picture");
-    pictures.remove(0)
-}
 
 #[test]
 fn the_curtains_hang_in_every_world() {
@@ -57,7 +20,7 @@ fn the_curtains_hang_in_every_world() {
         let mut ride = riding(kind, Motion::Reduced);
         let mut stage =
             Stage::new(&gpu, &ride, Quality::PLAIN).unwrap_or_else(|why| panic!("{why}"));
-        let picture = shoot(&gpu, &mut stage, &mut ride, &Ear::default().sound);
+        let picture = shoot(&gpu, &mut stage, &mut ride, &Ear::default().sound, SIZE);
         // The curtain right of the middle window, where its red velvet hangs.
         let view = ride.view(SIZE[0] as f32 / SIZE[1] as f32);
         let p = view
@@ -128,51 +91,6 @@ fn the_curtain_has_no_speckles() {
     }
 }
 
-const FRAME: f32 = 1.0 / 60.0;
-/// The fastest beat of the test: more than the three flashes a second allowed.
-const BEATS: f32 = 4.0;
-/// Frames in a third of a second.
-const THIRD: usize = 20;
-/// A general flash (WCAG 2.3.1) is a change of at least 0.1 in relative luminance, more than
-/// three times a second. Within any third of a second the whole picture may change by a
-/// fifth of that: room for what the plain quality of this test leaves out (light in the
-/// air), and a lamp that starts to swing the whole picture shows long before it flashes.
-const MOST: f32 = 0.02;
-
-/// Everything pulses as hard as it can, `time` seconds into the song.
-fn pounding(time: f32) -> Heard {
-    let hit = (1.0 - (time * BEATS).fract()).powi(3);
-    Heard {
-        level: 0.2 + 0.8 * hit,
-        low: hit,
-        mid: hit,
-        high: hit,
-        beats: (time * BEATS) as i32,
-        bands: [hit; BANDS],
-        running: true,
-    }
-}
-
-/// Mean relative luminance of a picture, 0 black, 1 white.
-fn luminance(picture: &[u8]) -> f32 {
-    let linear = |v: u8| {
-        let v = f32::from(v) / 255.0;
-        if v <= 0.04045 {
-            v / 12.92
-        } else {
-            ((v + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    let pixel = |p: &[u8]| 0.2126 * linear(p[0]) + 0.7152 * linear(p[1]) + 0.0722 * linear(p[2]);
-    picture
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|p| pixel(p))
-        .sum::<f32>()
-        / (picture.len() / 4) as f32
-}
-
 #[test]
 fn a_fast_beat_does_not_flash() {
     let Some(gpu) = gpu() else { return };
@@ -184,14 +102,10 @@ fn a_fast_beat_does_not_flash() {
         let seen: Vec<f32> = (0..120)
             .map(|frame| {
                 ear.hear(&pounding(frame as f32 * FRAME), FRAME);
-                luminance(&shoot(&gpu, &mut stage, &mut ride, &ear.sound))
+                luminance(&shoot(&gpu, &mut stage, &mut ride, &ear.sound, SIZE))
             })
             .collect();
-        let swing = |third: &[f32]| {
-            let most = third.iter().copied().fold(0.0, f32::max);
-            most - third.iter().copied().fold(1.0, f32::min)
-        };
-        let worst = seen.windows(THIRD).map(swing).fold(0.0, f32::max);
+        let worst = worst_swing(&seen);
         assert!(
             worst < MOST,
             "{kind:?} jumps by {worst} within a third of a second"
