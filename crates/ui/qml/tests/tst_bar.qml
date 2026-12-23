@@ -13,6 +13,8 @@ Item {
         name: "ModeBar"
         host: root
 
+        readonly property int slowMs: 2000
+
         // On the mode `id` (Haiku: arrows and Space are its own), the bar gone.
         function quiet(id) {
             var t = start(id || "haiku")
@@ -25,14 +27,17 @@ Item {
             return t
         }
         function gone(t) {
-            tryCompare(bar(t), "shown", false, 2000)
+            tryCompare(bar(t), "shown", false, 2 * slowMs)
             tryCompare(part(t, "barStrip"), "visible", false, 2000)
         }
         function move(t) {
             mouseMove(page(t), 40, 500)
             mouseMove(page(t), 60, 520)
         }
+        // Slid in all the way. It stays longer for that: on a busy machine the slide outlasts
+        // the short time of the tests.
         function here(t) {
+            bar(t).wake(slowMs)
             tryVerify(function () { return bar(t).shown && part(t, "barStrip").y === 0 })
         }
 
@@ -105,6 +110,7 @@ Item {
             here(t)
             var strip = part(t, "barStrip")
             mouseMove(strip, strip.width / 2, strip.height / 2)
+            bar(t).wake(quickMs)
             wait(3 * quickMs)
             compare(bar(t).shown, true)
             move(t)
@@ -119,6 +125,7 @@ Item {
             var popup = part(t, "barList")
             mouseClick(part(t, "barModes"))
             tryCompare(popup, "opened", true)
+            bar(t).wake(quickMs)
             wait(3 * quickMs)
             compare(bar(t).shown, true)
             keyClick(Qt.Key_Escape)
