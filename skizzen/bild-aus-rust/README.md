@@ -21,6 +21,7 @@ Both ways work: Qt 6.12.1, wgpu 31, Mesa 26.3.3. Measured **without a graphics c
 - Copied, the render thread waits until the card is done (room: 820 of the 825 ms are
   the drawing, slow without a card). The way itself costs about 4 ms here (triangle: 5.71
   less 1.85 of drawing), Qt's upload not counted.
+- Qt holds the window's main thread meanwhile: copied, the wait stalls input and QML too.
 - The whole frame is no better shared than copied here: 25.5 against 20.8 ms (triangle),
   724 against 843 ms (room, only 18 frames). Without a card everything is drawn by the
   same four threads, and Qt runs on Vulkan in one case, on OpenGL in the other.
@@ -43,6 +44,11 @@ Shared, with copied as the way out where Qt has no Vulkan.
 Open until tried: the NVIDIA driver, Wayland, a machine without any Vulkan (wgpu would
 have to draw with OpenGL), and Qt's own Vulkan start failing (klang must notice before its
 window opens). Not tried: sharing a texture between Vulkan and an OpenGL Qt.
+
+To solve before the engine grows: wgpu takes features of Qt's device for switched on that
+are not (`robustBufferAccess`), and then leaves out the bounds checks in its shaders.
+Harmless in the trial. Either wgpu keeps its checks, or wgpu makes the device and Qt adopts
+it (`QQuickGraphicsDevice::fromDeviceObjects`; not tried).
 
 What it brings into klang: about 150 lines of C++ (`src/pane.cpp`), since cxx-qt offers no
 scene graph, and `wgpu` as a dependency.

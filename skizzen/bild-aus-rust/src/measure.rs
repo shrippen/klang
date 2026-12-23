@@ -28,6 +28,7 @@ struct Run {
     begun: Option<Instant>,
     shown: Option<Instant>,
     start_ms: f64,
+    size: (u32, u32),
     times: [Vec<f64>; 3],
 }
 
@@ -36,6 +37,7 @@ static RUN: Mutex<Run> = Mutex::new(Run {
     begun: None,
     shown: None,
     start_ms: 0.0,
+    size: (0, 0),
     times: [const { Vec::new() }; 3],
 });
 
@@ -45,6 +47,11 @@ pub fn ready(card: String, took: Duration) {
     run.card = card;
     run.start_ms = took.as_secs_f64() * 1e3;
     run.begun = Some(Instant::now());
+}
+
+/// The pictures are this large from now on: the screen's scale and the window manager decide.
+pub fn sized(size: (u32, u32)) {
+    RUN.lock().unwrap().size = size;
 }
 
 pub fn add(part: Part, ms: f64) {
@@ -72,6 +79,7 @@ fn under(times: &[f64], share: f64) -> f64 {
 pub fn report() {
     let mut run = RUN.lock().unwrap();
     println!("card: {}", run.card);
+    println!("drawn: {}x{}", run.size.0, run.size.1);
     println!("start_ms: {:.0}", run.start_ms);
     for (part, name) in PARTS {
         let times = &mut run.times[part as usize];

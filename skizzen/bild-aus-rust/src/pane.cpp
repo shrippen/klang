@@ -53,7 +53,8 @@ void Pane::meet(QQuickWindow *window)
         // logged at info); Qt leaves out what the card lacks.
         config.setDeviceExtensions({ "VK_KHR_swapchain_mutable_format", "VK_KHR_incremental_present",
                                      "VK_EXT_robustness2", "VK_KHR_external_memory_fd",
-                                     "VK_EXT_external_memory_dma_buf", "VK_EXT_memory_budget" });
+                                     "VK_EXT_external_memory_dma_buf", "VK_EXT_memory_budget",
+                                     "VK_EXT_image_drm_format_modifier", "VK_GOOGLE_display_timing" });
         window->setGraphicsConfiguration(config);
     }
     connect(window, &QQuickWindow::frameSwapped, this, [] { painter_swapped(); }, Qt::DirectConnection);

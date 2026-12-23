@@ -76,6 +76,10 @@ fn describe(adapter: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> {
 
 /// wgpu on Qt's device. Qt keeps owning it: the empty callbacks tell wgpu not to destroy it.
 ///
+/// wgpu judges by what the card can do, not by what Qt switched on: it believes in
+/// `robustBufferAccess`, which Qt leaves off, and omits its own bounds checks. The shaders
+/// here stay in bounds; an engine must have wgpu keep the checks or Qt take wgpu's device.
+///
 /// # Safety
 /// `qt` holds live handles that outlive what is returned; the caller runs on the thread
 /// that submits to Qt's queue.
@@ -173,6 +177,7 @@ impl Painter {
     fn draw(&mut self, size: (u32, u32), moment: Moment, pixels: Option<&mut [u8]>) {
         let begun = Instant::now();
         if self.target.as_ref().is_none_or(|t| t.size != size) {
+            measure::sized(size);
             let old = self.target.replace(Target::new(&self.device, size));
             self.old.extend(old.map(|old| (old, OUTLIVES)));
         }
