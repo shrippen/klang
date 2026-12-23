@@ -59,6 +59,15 @@ struct Frame {
     own: [Vec4; OWN],
 }
 
+/// What a view's numbers are for. The shaders read it in `frame.mood.w`.
+#[derive(Clone, Copy)]
+pub enum Look {
+    /// The picture of an eye.
+    Straight,
+    /// A picture that water mirrors (`water.rs`).
+    Mirrored,
+}
+
 /// What a frame is drawn with, apart from the view.
 pub struct Moment<'a> {
     pub setting: &'a Setting,
@@ -188,9 +197,7 @@ impl Store {
             mipmap_filter: wgpu::MipmapFilterMode::Linear,
             ..Default::default()
         });
-        let frames: Vec<_> = (0..EYES)
-            .map(|_| buffer(device, size_of::<Frame>()))
-            .collect();
+        let frames: Vec<_> = (0..EYES).map(|_| Self::numbers(device)).collect();
         let mut store = Self {
             layout,
             groups: Vec::new(),
@@ -206,26 +213,34 @@ impl Store {
 
     /// Makes the groups anew: the pictures' textures may be others.
     fn bind(&mut self, device: &wgpu::Device) {
-        let trace = super::whole(&self.trace);
         self.groups = self
             .frames
             .iter()
-            .map(|frame| {
-                let [small, fine, ink, table, sharp] = self.album.bindings();
-                let parts = [
-                    frame.as_entire_binding(),
-                    self.lamps.as_entire_binding(),
-                    wgpu::BindingResource::Sampler(&self.smooth),
-                    wgpu::BindingResource::TextureView(&trace),
-                    small,
-                    fine,
-                    ink,
-                    table,
-                    sharp,
-                ];
-                group(device, &self.layout, parts)
-            })
+            .map(|frame| self.bound(device, frame))
             .collect();
+    }
+
+    /// Group 0 with the numbers of `frame`.
+    pub fn bound(&self, device: &wgpu::Device, frame: &wgpu::Buffer) -> wgpu::BindGroup {
+        let trace = super::whole(&self.trace);
+        let [small, fine, ink, table, sharp] = self.album.bindings();
+        let parts = [
+            frame.as_entire_binding(),
+            self.lamps.as_entire_binding(),
+            wgpu::BindingResource::Sampler(&self.smooth),
+            wgpu::BindingResource::TextureView(&trace),
+            small,
+            fine,
+            ink,
+            table,
+            sharp,
+        ];
+        group(device, &self.layout, parts)
+    }
+
+    /// A buffer for the numbers of one view.
+    pub fn numbers(device: &wgpu::Device) -> wgpu::Buffer {
+        buffer(device, size_of::<Frame>())
     }
 
     /// One frame's share of the pictures to the card (`Album::sync`).
@@ -243,8 +258,21 @@ impl Store {
 
     /// Writes what `eye` sees by, `size` pixels large.
     pub fn eye(&self, queue: &wgpu::Queue, eye: usize, view: &View, size: Vec2, now: &Moment) {
-        let (set, sound) = (now.setting, now.sound);
         let see = view.matrix();
+        let seen = (Look::Straight, [see, see.inverse()], view.at);
+        Self::write(queue, &self.frames[eye], seen, size, now);
+    }
+
+    /// Writes into `to` the numbers of a view from `at`: `see` into the picture, `back` out
+    /// of it, `size` pixels large.
+    pub fn write(
+        queue: &wgpu::Queue,
+        to: &wgpu::Buffer,
+        (look, [see, back], at): (Look, [Mat4; 2], Vec3),
+        size: Vec2,
+        now: &Moment,
+    ) {
+        let (set, sound) = (now.setting, now.sound);
         let mut spotmap = [Mat4::IDENTITY; SPOTS];
         for (to, from) in spotmap.iter_mut().zip(now.spotmaps) {
             *to = *from;
@@ -253,10 +281,10 @@ impl Store {
         let newest = (sound.head as f32 + 0.5) / TRACE as f32;
         let frame = Frame {
             see,
-            back: see.inverse(),
+            back,
             sunmap: now.sunmap,
             spotmap,
-            at: view.at,
+            at,
             time: now.time,
             sun: set.sun.way.normalize_or(Vec3::Y),
             beams: set.sun.beams,
@@ -274,11 +302,11 @@ impl Store {
             more: Vec4::new(set.fog.height, set.exposure, set.bloom, newest),
             hits: Vec3::from_array(sound.onset).extend(sound.drop),
             course: Vec4::new(sound.calm, sound.build, sound.bright, sound.rough),
-            mood: Vec4::new(mood.energy, mood.valence, mood.tempo, 0.0),
+            mood: Vec4::new(mood.energy, mood.valence, mood.tempo, look as u32 as f32),
             bands: sound.bands,
             own: set.own,
         };
-        queue.write_buffer(&self.frames[eye], 0, bytemuck::bytes_of(&frame));
+        queue.write_buffer(to, 0, bytemuck::bytes_of(&frame));
     }
 
     /// Writes what both eyes share.
