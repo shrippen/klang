@@ -11,7 +11,7 @@ import ".."
 //
 //        . ' - . dashed: the guide, one breath in 11 s, to breathe along
 //      (   ( o )   )   rings: your lung, swelling while you hold
-//        ' - . '       word inside: gedrückt halten / einatmen / ausatmen
+//        ' - . '       word inside: gedrückt halten (two lines) / einatmen / ausatmen
 //
 // The song is the calmest of the catalog (AudioMuse energy); without AudioMuse the song that
 // plays, else one from the shelf. The breath is sent as a scene (app.scene) with one part and
@@ -27,8 +27,8 @@ ModePage {
         "Musik begleitet den Körper meistens von außen. Hier ist die Lunge der Regler: wer einatmet, öffnet den Klang, wer ausatmet, schließt ihn. Ein ruhiges Stück genügt, und der Atem wird hörbar.",
         "Music mostly accompanies the body from outside. Here the lung is the control: breathing in opens the sound, breathing out closes it. One calm song is enough, and the breath becomes audible.")
     needs: t(
-        "Das ruhigste Stück aus der Energie von AudioMuse; ohne spielt das laufende Stück oder eines aus dem Regal. Der Atemzug soll später auch das Tempo des Stücks bestimmen, dafür fehlt dem Player eine Geschwindigkeit je Stück: es behält sein Tempo.",
-        "The calmest song by AudioMuse's energy; without it the song that plays, or one from the shelf. The breath should later set the song's tempo too, but the player has no speed per song: it keeps its tempo.")
+        "Das ruhigste Stück aus der Energie von AudioMuse; ohne spielt das laufende Stück oder eines aus dem Regal. Das Stück behält sein Tempo.",
+        "The calmest song by AudioMuse's energy; without it the song that plays, or one from the shelf. The song keeps its tempo.")
 
     // The breath: lung 0 (empty) to 1 (full). It fills slowly while held, empties a bit faster.
     readonly property real lungEmpty: 0.3
@@ -76,7 +76,7 @@ ModePage {
     readonly property real guide: guideLow + guideSpan
         * (0.65 + 0.35 * Math.sin(clock * 2 * Math.PI / guideSeconds - Math.PI / 2))
     readonly property string word: held ? t("einatmen", "breathe in")
-        : started ? t("ausatmen", "breathe out") : t("gedrückt halten", "hold to breathe")
+        : started ? t("ausatmen", "breathe out") : t("gedrückt\nhalten", "hold to\nbreathe")
 
     // Ring geometry, from the room the page has: the outermost ring (1.48 x) stays inside.
     readonly property real cx: field.width / 2
@@ -264,7 +264,7 @@ ModePage {
 
         Item {
             id: field
-            anchors { fill: parent; bottomMargin: Kirigami.Units.gridUnit * 5 }
+            anchors { left: parent.left; right: parent.right; top: parent.top; bottom: readings.top }
 
             Canvas {
                 id: sky
@@ -306,6 +306,9 @@ ModePage {
                 x: page.cx - width / 2
                 y: page.cy - height / 2
                 text: page.word
+                horizontalAlignment: Text.AlignHCenter
+                // Its corners stay inside the lung at its smallest.
+                scale: Math.min(1, 2 * page.radius * page.lungEmpty * 0.95 / Math.max(1, Math.hypot(contentWidth, contentHeight)))
                 color: KanteStyle.textColor
                 font: KanteStyle.headingFont(Kirigami.Theme.defaultFont.pointSize * 1.3)
             }
@@ -324,7 +327,7 @@ ModePage {
 
         // What the lines and rings mean.
         Column {
-            anchors { left: parent.left; top: parent.top; margins: Kirigami.Units.largeSpacing }
+            anchors { left: parent.left; top: parent.top; margins: page.margin }
             spacing: Kirigami.Units.smallSpacing / 2
 
             Key { dot: KanteStyle.mutedTextColor; ring: true; label: page.t("gestrichelt: Vorgabe, ein Atemzug in 11 s", "dashed: guide, one breath in 11 s") }
@@ -332,7 +335,8 @@ ModePage {
         }
 
         ColumnLayout {
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Kirigami.Units.largeSpacing }
+            id: readings
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: page.margin }
             spacing: Kirigami.Units.smallSpacing / 2
 
             QQC2.Label {
@@ -358,6 +362,7 @@ ModePage {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 color: KanteStyle.textColor
+                wrapMode: Text.WordWrap
                 font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize)
                 text: page.t("Atemzug: ", "Breath: ")
                     + (page.cycleS > 0 ? page.cycleS.toFixed(1) + " s · " + (60 / page.cycleS).toFixed(1) + page.t(" pro Minute", " per minute") : "–")
@@ -370,8 +375,7 @@ ModePage {
                 wrapMode: Text.WordWrap
                 color: KanteStyle.mutedTextColor
                 font: Kirigami.Theme.smallFont
-                text: page.t("Das Stück behält sein Tempo: der Player kann es noch nicht je Stück ändern.",
-                             "The song keeps its tempo: the player cannot change it per song yet.")
+                text: page.t("Das Stück behält sein Tempo.", "The song keeps its tempo.")
             }
         }
     }

@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import Kante
 
 // Bonsai: tapping the song that already plays does not fade to it again.
 Item {
@@ -20,6 +21,19 @@ Item {
     ModeCase {
         name: "Bonsai"
         host: root
+
+        // The pot's lower edge is 34 units under the root: its title sits below that.
+        function test_the_roots_title_is_clear_of_the_stems() {
+            var m = open("Bonsai")
+            m.app.catalog = root.songs(12)
+            m.app.end("catalog", "ok", "")
+            var tree = findChild(m.page, "tree")
+            tryVerify(function () { return tree.boxes.length > 0 })
+            var title = tree.boxes.filter(function (b) { return b.node === 0 })[0]
+            verify(title, "the root has no title")
+            var pot = m.page.spots.pos[0].y + KanteStyle.unit(34)
+            verify(title.y >= pot, "title at " + title.y + ", pot ends at " + pot)
+        }
 
         function test_playing_song_is_not_faded_to() {
             var m = open("Bonsai", { status: JSON.stringify({ song: { id: "c0" } }) })

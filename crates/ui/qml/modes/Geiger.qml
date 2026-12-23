@@ -32,13 +32,13 @@ ModePage {
         "Ein Messgerät für Lieder, die du noch nie gehört hast. Fahre die Sonde über das Feld: Sie knackt schneller, je näher ein ungehörtes Lied liegt. Tippe, und es wird ausgegraben.",
         "A counter for songs you have never heard. Move the probe over the field: it clicks faster the nearer an unheard song lies. Tap, and it is dug up.")
     needs: t(
-        "Ungehört heißt: null Wiedergaben laut Navidrome. Energie und Stimmung je Stück aus AudioMuse-AI legen das Feld; ohne sie liegen die Lieder zufällig. Der Player hat keinen Klick: du siehst Lampe, Nadel und Rate, und hörst leise, dumpf das nächste ungehörte Lied als Knistern.",
-        "Unheard means zero plays according to Navidrome. Energy and mood per song from AudioMuse-AI form the field; without it the songs lie at random. The player has no click: you see lamp, needle and rate, and hear the nearest unheard song quiet and dull as the crackle.")
+        "Ungehört heißt: null Wiedergaben laut Navidrome. Energie und Stimmung je Stück aus AudioMuse-AI legen das Feld; ohne sie liegen die Lieder zufällig. Das Knacken siehst du an Lampe, Nadel und Rate; zu hören ist leise und dumpf das nächste ungehörte Lied.",
+        "Unheard means zero plays according to Navidrome. Energy and mood per song from AudioMuse-AI form the field; without it the songs lie at random. You see the clicks on lamp, needle and rate, and hear the nearest unheard song, quiet and dull.")
 
     readonly property int catalogSize: 400
     readonly property int shelfSize: 40
     // Field margin (share of the side), so dots never sit on the edge.
-    readonly property real margin: 0.06
+    readonly property real fieldInset: 0.06
     // Reach of the probe and of a dig, in shares of the field's shorter side.
     readonly property real reach: 0.28
     readonly property real digReach: 0.05
@@ -127,7 +127,7 @@ ModePage {
     function place(s, mood, energy) {
         return {
             id: s.id, title: s.title, artist: s.artist, plays: s.plays || 0, duration: s.duration || 0,
-            x: margin + mood * (1 - 2 * margin), y: margin + (1 - energy) * (1 - 2 * margin)
+            x: fieldInset + mood * (1 - 2 * fieldInset), y: fieldInset + (1 - energy) * (1 - 2 * fieldInset)
         }
     }
 
@@ -329,8 +329,8 @@ ModePage {
                                     "Field of songs: arrow keys move the probe, Enter or space digs.")
 
             readonly property color ink: KanteStyle.stageTextColor
-            readonly property color dim: Qt.alpha(KanteStyle.stageTextColor, 0.55)
-            readonly property real pad: KanteStyle.unit(16)
+            readonly property color dim: page.stageMutedColor
+            readonly property real pad: page.margin
 
             Keys.onPressed: function (e) {
                 var moves = {}
@@ -371,9 +371,9 @@ ModePage {
                     g.font = Math.max(12, Kirigami.Units.gridUnit * 0.75) + "px sans-serif"
                     g.textAlign = "center"
                     if (!page.useShelf) {
-                        g.fillText(page.t("Stimmung: traurig → hell", "Mood: sad → bright"), width / 2, height - 8)
+                        g.fillText(page.t("Stimmung: traurig → hell", "Mood: sad → bright"), width / 2, height - page.margin)
                         g.save()
-                        g.translate(14, height / 2)
+                        g.translate(page.margin + 10, height / 2)
                         g.rotate(-Math.PI / 2)
                         g.fillText(page.t("Energie: ruhig → wild", "Energy: calm → wild"), 0, 0)
                         g.restore()
@@ -481,7 +481,8 @@ ModePage {
 
         ColumnLayout {
             Layout.fillWidth: true
-            Layout.margins: Kirigami.Units.largeSpacing
+            Layout.margins: page.margin
+            Layout.topMargin: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Label {
@@ -495,8 +496,8 @@ ModePage {
             }
             QQC2.Label {
                 Layout.fillWidth: true
-                text: page.t("Kein Klick im Player: Lampe, Nadel und Rate zeigen ihn. Hörbar ist nur das nächste ungehörte Lied, sehr leise und dumpf, als Stand-in fürs Knistern. Läuft ein Fund, schweigt das Knistern.",
-                             "The player has no click: lamp, needle and rate show it. You only hear the nearest unheard song, very quiet and dull, as the stand-in for crackle. While a find plays, the crackle is silent.")
+                text: page.t("Das Knacken siehst du: Lampe, Nadel und Rate. Zu hören ist nur das nächste ungehörte Lied, sehr leise und dumpf. Läuft ein Fund, schweigt es.",
+                             "You see the clicks: lamp, needle and rate. You hear only the nearest unheard song, very quiet and dull. While a find plays, it is silent.")
                               + (page.rare ? " " + page.t("Du hast jedes Lied schon gespielt: „ungehört“ heißt hier die am wenigsten gespielten.",
                                                           "You have played every song: “unheard” here means the least played.") : "")
                               + (page.useShelf ? " " + page.t("Ohne AudioMuse-AI liegen die Lieder zufällig: Nähe sagt nichts über den Klang.",

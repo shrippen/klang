@@ -31,7 +31,7 @@ ModePage {
     readonly property color boardColor: "#0d0814"
     readonly property color glowColor: "#2a1740"
     readonly property color letterColor: "#9a82c8"
-    readonly property color dimColor: "#6c5a92"
+    readonly property color dimColor: "#917fb8"
     readonly property color lampColor: "#ffe9a8"
 
     readonly property var alphabet: "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("")
@@ -213,7 +213,7 @@ ModePage {
     }
 
     ColumnLayout {
-        anchors { fill: parent; margins: KanteStyle.unit(16) }
+        anchors { fill: parent; margins: page.margin }
         spacing: KanteStyle.unit(8)
 
         Rectangle {

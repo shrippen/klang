@@ -295,7 +295,7 @@ ModePage {
 
         Item {
             id: ring
-            anchors { fill: parent; bottomMargin: Kirigami.Units.gridUnit * 4 }
+            anchors { left: parent.left; right: parent.right; top: parent.top; bottom: readings.top }
 
             // The scale arc, its ticks, the filled part up to the tapped tempo and the pointer.
             Canvas {
@@ -459,7 +459,7 @@ ModePage {
 
         // What the colours mean.
         Column {
-            anchors { left: parent.left; top: parent.top; margins: Kirigami.Units.largeSpacing }
+            anchors { left: parent.left; top: parent.top; margins: page.margin }
             spacing: Kirigami.Units.smallSpacing / 2
 
             Key { dot: page.inkColor; label: page.t("Stück bei seinem Tempo", "Song at its tempo") }
@@ -469,7 +469,8 @@ ModePage {
         }
 
         ColumnLayout {
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Kirigami.Units.largeSpacing }
+            id: readings
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: page.margin }
             spacing: Kirigami.Units.smallSpacing / 2
 
             QQC2.Label {

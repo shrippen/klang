@@ -44,5 +44,35 @@ Item {
             m.page.down()
             compare(m.page.cycles.length, 0)
         }
+
+        function labelOf(item, text) {
+            if (item.text === text && item.contentWidth !== undefined) {
+                return item
+            }
+            for (var i = 0; i < item.children.length; i++) {
+                var found = labelOf(item.children[i], text)
+                if (found) {
+                    return found
+                }
+            }
+            return null
+        }
+
+        // The word stays inside the lung's ring, at its smallest too.
+        function test_the_word_stays_inside_its_ring_data() {
+            return [ { tag: "wide", width: 1100 }, { tag: "narrow", width: 520 } ]
+        }
+        function test_the_word_stays_inside_its_ring(data) {
+            var m = open("Atemzug")
+            m.page.width = data.width
+            m.page.height = 700
+            m.app.catalog = Data.songs("a", 3)
+            m.app.end("catalog", "ok", "")
+            waitForRendering(m.page)
+            var word = labelOf(m.page, m.page.word)
+            var corner = Math.hypot(word.contentWidth, word.contentHeight) * word.scale
+            var ring = 2 * m.page.radius * m.page.lungEmpty
+            verify(corner <= ring, "the word spans " + corner + " px, the ring " + ring)
+        }
     }
 }

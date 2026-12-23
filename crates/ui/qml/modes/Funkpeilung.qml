@@ -30,8 +30,8 @@ ModePage {
         "Ein Kurzwellenradio. Zwischen den Sendern ist nichts, nur fernes Dumpfes. Drehe langsam, und Lieder tauchen heraus. Die Sender sind Lieder, die du kaum oder nie gehört hast.",
         "A shortwave radio. Between stations there is nothing, only something far and dull. Turn slowly and songs rise out of it. The stations are songs you have rarely or never played.")
     needs: t(
-        "Pegel und Tiefpass je Quelle als Empfangsstärke; mehrere Quellen gleichzeitig, nur Pegel gleiten; Katalog mit Energie (AudioMuse-AI) als Frequenzband. Ein Rauschgenerator fehlt im Player: statt Rauschen hörst du zwei Nachbarsender leise und dumpf.",
-        "Level and lowpass per source as reception; several sources at once, only levels glide; a catalog with energy (AudioMuse-AI) as the band. The player has no noise generator: instead of hiss you hear two neighbouring stations, quiet and dull.")
+        "Pegel und Tiefpass je Quelle als Empfangsstärke; mehrere Quellen gleichzeitig, nur Pegel gleiten; Katalog mit Energie (AudioMuse-AI) als Frequenzband. Statt Rauschen hörst du zwischen den Sendern die zwei Nachbarsender, leise und dumpf.",
+        "Level and lowpass per source as reception; several sources at once, only levels glide; a catalog with energy (AudioMuse-AI) as the band. Instead of hiss, between stations you hear the two neighbouring ones, quiet and dull.")
 
     readonly property real bandLow: 88
     readonly property real bandHigh: 108
@@ -227,13 +227,13 @@ ModePage {
             Accessible.name: page.t("Senderwahl; Pfeil links und rechts dreht, hoch und runter springt zum nächsten Sender, Leertaste sucht",
                                     "Tuning; arrow left and right turn, up and down jump to the next station, space scans")
 
-            readonly property real pad: KanteStyle.unit(16)
+            readonly property real pad: page.margin
             readonly property real scaleHeight: KanteStyle.unit(170)
             readonly property real markTop: KanteStyle.unit(20)
             readonly property real markHeight: KanteStyle.unit(48)
             readonly property color needle: KanteStyle.stageLabelColor("red")
             readonly property color ink: KanteStyle.stageTextColor
-            readonly property color dim: Qt.alpha(KanteStyle.stageTextColor, 0.55)
+            readonly property color dim: page.stageMutedColor
 
             function px(f) { return (f - page.bandLow) / (page.bandHigh - page.bandLow) * dial.width }
 
@@ -351,13 +351,14 @@ ModePage {
 
         ColumnLayout {
             Layout.fillWidth: true
-            Layout.margins: Kirigami.Units.largeSpacing
+            Layout.margins: page.margin
+            Layout.topMargin: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Label {
                 Layout.fillWidth: true
-                text: page.t("Zwischen den Sendern hörst du nur zwei Nachbarn, leise und dumpf: das Rauschen ist ihr Stand-in, der Player hat keines.",
-                             "Between stations you hear only two neighbours, quiet and dull: that stands in for noise, the player has none.")
+                text: page.t("Zwischen den Sendern hörst du die zwei Nachbarsender, leise und dumpf.",
+                             "Between stations you hear the two neighbouring stations, quiet and dull.")
                 color: KanteStyle.mutedTextColor
                 wrapMode: Text.WordWrap
             }

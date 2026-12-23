@@ -244,11 +244,11 @@ ModePage {
         Rectangle {
             Layout.fillWidth: true
             visible: page.earsHint !== ""
-            implicitHeight: note.implicitHeight + Kirigami.Units.largeSpacing
+            implicitHeight: note.implicitHeight + page.margin + Kirigami.Units.smallSpacing
             color: KanteStyle.backgroundColor
             QQC2.Label {
                 id: note
-                anchors { fill: parent; leftMargin: Kirigami.Units.largeSpacing; rightMargin: Kirigami.Units.largeSpacing; topMargin: Kirigami.Units.smallSpacing; bottomMargin: Kirigami.Units.smallSpacing }
+                anchors { fill: parent; leftMargin: page.margin; rightMargin: page.margin; topMargin: page.margin; bottomMargin: Kirigami.Units.smallSpacing }
                 text: page.earsHint
                 wrapMode: Text.WordWrap
                 color: KanteStyle.mutedTextColor
@@ -438,8 +438,7 @@ ModePage {
                 x: stage.px(0) + page.radiusM * stage.scale + KanteStyle.unit(6)
                 y: stage.py(0) - height / 2
                 text: page.radiusM.toLocaleString(Qt.locale(), "f", 1) + " m"
-                color: stage.ink
-                opacity: KanteStyle.dimOpacity
+                color: page.stageMutedColor
                 font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize)
                 visible: stage.px(0) + page.radiusM * stage.scale + width + KanteStyle.unit(6) < stage.width
             }
@@ -448,7 +447,8 @@ ModePage {
         // What is in front, and what can be done.
         ColumnLayout {
             Layout.fillWidth: true
-            Layout.margins: Kirigami.Units.largeSpacing
+            Layout.margins: page.margin
+            Layout.topMargin: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Label {
@@ -471,6 +471,7 @@ ModePage {
                 spacing: Kirigami.Units.largeSpacing
 
                 KanteButton {
+                    id: stepButton
                     text: page.walked ? page.t("Zurück", "Step back") : page.t("Hingehen", "Step closer")
                     enabled: page.walked || page.front !== null
                     onClicked: {
@@ -491,6 +492,8 @@ ModePage {
                 QQC2.Label {
                     text: page.t("Ziehen oder ← → drehen den Kopf · Doppelklick oder Eingabe: hingehen",
                                  "Drag or ← → turn the head · double click or Enter: step closer")
+                    height: stepButton.height
+                    verticalAlignment: Text.AlignVCenter
                     color: KanteStyle.mutedTextColor
                     font: Kirigami.Theme.smallFont
                 }

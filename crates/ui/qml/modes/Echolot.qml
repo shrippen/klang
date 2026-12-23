@@ -466,7 +466,7 @@ ModePage {
 
     Item {
         id: sonar
-        anchors { fill: parent; bottomMargin: bar.height + KanteStyle.unit(24) }
+        anchors { fill: parent; bottomMargin: bar.height + page.margin + KanteStyle.unit(8) }
         visible: page.songs.length > 0
         clip: true
         focus: true
@@ -553,7 +553,7 @@ ModePage {
 
         // Below the songs: Plasma's Label would take the pointer from a dot under it.
         KanteSectionLabel {
-            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter }
+            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: page.margin }
             text: page.t("Vorn", "Ahead")
         }
 
@@ -639,7 +639,7 @@ ModePage {
             color: KanteStyle.strongTextColor
         }
         Rectangle {
-            anchors { right: parent.right; top: parent.top; margins: KanteStyle.unit(12) }
+            anchors { right: parent.right; top: parent.top; margins: page.margin }
             width: Math.min(legend.implicitWidth, sonar.width / 3) + KanteStyle.unit(12)
             height: legend.implicitHeight + KanteStyle.unit(12)
             color: KanteStyle.backgroundColor
@@ -660,7 +660,7 @@ ModePage {
     ColumnLayout {
         id: bar
         visible: page.songs.length > 0
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: KanteStyle.unit(16) }
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: page.margin }
         spacing: KanteStyle.unit(4)
 
         QQC2.Label {

@@ -29,8 +29,8 @@ ModePage {
         "Sechs Stücke gleichen Tempos sitzen im Halbkreis vor dir wie ein Orchester. Du zeigst mit dem Taktstock auf eines, hebst oder senkst die Hand, und es wird lauter oder leiser. Mischen heißt hier: dirigieren.",
         "Six songs of the same tempo sit in a half circle in front of you like an orchestra. You point the baton at one, raise or lower your hand, and it gets louder or quieter. To mix means to conduct.")
     needs: t(
-        "Sechs Quellen an festen Orten in einer Szene, Pegel je Quelle gleitend; Tempo je Stück aus AudioMuse. Ein Tempo je Stück gibt es im Player noch nicht: der Strich zeigt den Takt nur an, die Stücke behalten ihr eigenes.",
-        "Six sources at fixed places in one scene, each level gliding; tempo per song from AudioMuse. The player has no playback speed per song yet: the stroke only shows a beat, the songs keep their own tempo.")
+        "Sechs Quellen an festen Orten in einer Szene, Pegel je Quelle gleitend; Tempo je Stück aus AudioMuse. Dein Strich zeigt den Takt; die Stücke behalten ihr Tempo.",
+        "Six sources at fixed places in one scene, each level gliding; tempo per song from AudioMuse. Your stroke shows a beat; the songs keep their tempo.")
 
     readonly property int seatCount: 6
     // The half circle: from -spanDeg to +spanDeg, the seats' distance (m).
@@ -242,11 +242,11 @@ ModePage {
         Rectangle {
             Layout.fillWidth: true
             visible: page.earsHint !== ""
-            implicitHeight: note.implicitHeight + Kirigami.Units.largeSpacing
+            implicitHeight: note.implicitHeight + page.margin + Kirigami.Units.smallSpacing
             color: KanteStyle.backgroundColor
             QQC2.Label {
                 id: note
-                anchors { fill: parent; leftMargin: Kirigami.Units.largeSpacing; rightMargin: Kirigami.Units.largeSpacing; topMargin: Kirigami.Units.smallSpacing; bottomMargin: Kirigami.Units.smallSpacing }
+                anchors { fill: parent; leftMargin: page.margin; rightMargin: page.margin; topMargin: page.margin; bottomMargin: Kirigami.Units.smallSpacing }
                 text: page.earsHint
                 wrapMode: Text.WordWrap
                 color: KanteStyle.mutedTextColor
@@ -383,8 +383,7 @@ ModePage {
                                 horizontalAlignment: Text.AlignHCenter
                                 elide: Text.ElideRight
                                 text: Math.round(seat.level * 100) + " % · " + Math.round(seat.modelData.song.bpm) + " bpm"
-                                color: stage.ink
-                                opacity: KanteStyle.dimOpacity
+                                color: page.stageMutedColor
                                 font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize)
                             }
                         }
@@ -434,8 +433,8 @@ ModePage {
 
                 // The conducted tempo from the stroke, as a beat that flashes.
                 Row {
-                    x: KanteStyle.unit(12)
-                    y: KanteStyle.unit(12)
+                    x: page.margin
+                    y: page.margin
                     spacing: KanteStyle.unit(8)
                     Rectangle {
                         width: KanteStyle.unit(14)
@@ -486,7 +485,8 @@ ModePage {
 
         ColumnLayout {
             Layout.fillWidth: true
-            Layout.margins: Kirigami.Units.largeSpacing
+            Layout.margins: page.margin
+            Layout.topMargin: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Label {
@@ -502,13 +502,13 @@ ModePage {
                     ? page.seats[page.chosen].song.artist + " · " + Math.round(page.levels[page.chosen] * 100) + " %"
                     : page.t("Zeig auf ein Stück und zieh die Hand hoch oder runter. Oder ← → wählt, ↑ ↓ regelt.",
                              "Point at a song and raise or lower your hand. Or ← → choose, ↑ ↓ set.")
-                elide: Text.ElideRight
+                wrapMode: Text.WordWrap
                 color: KanteStyle.mutedTextColor
             }
             QQC2.Label {
                 Layout.fillWidth: true
-                text: page.t("Der Takt folgt deinem Strich nur als Anzeige: die Stücke behalten ihr eigenes Tempo.",
-                             "The beat follows your stroke as a display only: the songs keep their own tempo.")
+                text: page.t("Dein Strich zeigt den Takt; die Stücke behalten ihr Tempo.",
+                             "Your stroke shows a beat; the songs keep their tempo.")
                 color: KanteStyle.mutedTextColor
                 font: Kirigami.Theme.smallFont
                 wrapMode: Text.WordWrap

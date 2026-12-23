@@ -57,6 +57,7 @@ Kirigami.ScrollablePage {
         return t("Fehler: ", "Error: ") + (check.detail || "")
     }
     function failed(check) { return check && check.state === "failed" }
+    function withState(hint, state) { return state === "" ? hint : hint + "\n" + state }
 
     /** Intiface's state, live from the haptics, or the problem of the last connect. */
     function haptikSaid() {
@@ -130,24 +131,35 @@ Kirigami.ScrollablePage {
         return -1
     }
 
-    // Two columns once each can hold a setting with its title beside the control.
-    GridLayout {
-        columns: page.width > Kirigami.Units.gridUnit * 56 ? 2 : 1
-        columnSpacing: Kirigami.Units.gridUnit
-        rowSpacing: Kirigami.Units.gridUnit
+    // Two columns once each can hold a setting with its title beside the control. Each stacks
+    // its own cards, about equally high; narrow, one column in the order written.
+    //
+    //   Bibliothek    | Ausgabe
+    //   Übergänge     | Klang
+    //   Haptik        | Meldungen, Darstellung
+    Item {
+        id: cards
 
-        KanteSettingGroup {
-            Layout.fillWidth: true
-            Layout.alignment: Qt.AlignTop
-            Layout.preferredWidth: 1
+        readonly property bool two: page.width > Kirigami.Units.gridUnit * 56
+        readonly property real gap: Kirigami.Units.gridUnit
+        readonly property real column: two ? (width - gap) / 2 : width
+        readonly property real second: two ? column + gap : 0
+        function under(card) { return card ? card.y + card.height + gap : 0 }
+
+        implicitHeight: under(quitting) - gap
+
+        Card {
+            id: library
+            width: cards.column
             title: page.t("Bibliothek", "Library")
             KanteSettingRow {
                 Layout.fillWidth: true
                 title: "Navidrome"
-                hint: page.t("Adresse, z. B. http://musik.lan:4533", "Address, e.g. http://music.lan:4533")
-                KanteTextField {
-                    text: page.get("navidrome.url", "")
-                    onEditingFinished: page.set("navidrome.url", text)
+                hint: page.withState(page.t("Adresse, z. B. http://musik.lan:4533", "Address, e.g. http://music.lan:4533"),
+                                     page.said(page.connection.navidrome))
+                Address {
+                    check: page.connection.navidrome
+                    key: "navidrome.url"
                 }
             }
             KanteSettingRow {
@@ -161,7 +173,7 @@ Kirigami.ScrollablePage {
             KanteSettingRow {
                 Layout.fillWidth: true
                 title: page.t("Passwort", "Password")
-                hint: page.t("Steht nur in deiner Einstellungsdatei, nur für dich lesbar.", "Kept only in your settings file, readable by you alone.")
+                hint: page.t("Liegt im Schlüsselspeicher des Systems, nie in einer Datei.", "Kept in the system's key store, never in a file.")
                 KanteTextField {
                     echoMode: TextInput.Password
                     text: page.get("navidrome.password", "")
@@ -170,41 +182,24 @@ Kirigami.ScrollablePage {
             }
             KanteSettingRow {
                 Layout.fillWidth: true
-                title: page.t("Navidrome-Status", "Navidrome status")
-                hint: page.said(page.connection.navidrome)
-                QQC2.Label {
-                    text: page.failed(page.connection.navidrome) ? "✕" : (page.connection.navidrome && page.connection.navidrome.state === "ok" ? "✓" : "")
-                    color: page.failed(page.connection.navidrome) ? KanteStyle.negativeTextColor : KanteStyle.positiveTextColor
-                }
-            }
-            KanteSettingRow {
-                Layout.fillWidth: true
                 title: "AudioMuse-AI"
-                hint: page.t("Leer: kein Radio, keine Textsuche, keine Mix-Pläne vom Server.", "Empty: no radio, no text search, no mix plans from the server.")
-                KanteTextField {
-                    text: page.get("audiomuse.url", "")
-                    onEditingFinished: page.set("audiomuse.url", text)
+                hint: page.withState(page.t("Leer: kein Radio, keine Textsuche, keine Mix-Pläne vom Server.", "Empty: no radio, no text search, no mix plans from the server."),
+                                     page.said(page.connection.audiomuse)
+                                     + (page.failed(page.connection.audiomuse) && page.connection.navidrome && page.connection.navidrome.state === "ok"
+                                        ? page.t(" klang läuft ohne AudioMuse-AI.", " klang runs without AudioMuse-AI.") : ""))
+                Address {
+                    check: page.connection.audiomuse
+                    key: "audiomuse.url"
                 }
             }
             KanteSettingRow {
                 Layout.fillWidth: true
                 title: page.t("AudioMuse-Token", "AudioMuse token")
-                hint: page.t("Das API-Token aus AudioMuse-AI; leer, wenn es keins verlangt.", "The API token from AudioMuse-AI; empty if it asks for none.")
+                hint: page.t("Das API-Token aus AudioMuse-AI; leer, wenn es keins verlangt. Liegt im Schlüsselspeicher des Systems.", "The API token from AudioMuse-AI; empty if it asks for none. Kept in the system's key store.")
                 KanteTextField {
                     echoMode: TextInput.Password
                     text: page.get("audiomuse.token", "")
                     onEditingFinished: page.set("audiomuse.token", text)
-                }
-            }
-            KanteSettingRow {
-                Layout.fillWidth: true
-                title: page.t("AudioMuse-Status", "AudioMuse status")
-                hint: page.said(page.connection.audiomuse)
-                    + (page.failed(page.connection.audiomuse) && page.connection.navidrome && page.connection.navidrome.state === "ok"
-                       ? page.t(" klang läuft ohne AudioMuse-AI.", " klang runs without AudioMuse-AI.") : "")
-                QQC2.Label {
-                    text: page.failed(page.connection.audiomuse) ? "✕" : (page.connection.audiomuse && page.connection.audiomuse.state === "ok" ? "✓" : "")
-                    color: page.failed(page.connection.audiomuse) ? KanteStyle.negativeTextColor : KanteStyle.positiveTextColor
                 }
             }
             KanteSettingRow {
@@ -221,24 +216,27 @@ Kirigami.ScrollablePage {
                     }
                 }
             }
-            KanteSettingRow {
-                Layout.fillWidth: true
-                title: page.t("Verbindung", "Connection")
-                hint: page.failed(page.connection.player)
-                    ? page.t("Wiedergabe konnte nicht starten: ", "Playback could not start: ") + page.connection.player.detail
-                    : (page.app && page.app.ready ? page.t("Bereit.", "Ready.") : page.t("Nicht verbunden.", "Not connected."))
-                KanteButton {
-                    text: page.t("Verbinden", "Connect")
-                    busy: page.connection.navidrome && page.connection.navidrome.state === "checking"
-                    onClicked: page.app.reconnect()
+            LastRow {
+                KanteSettingRow {
+                    width: parent.width
+                    title: page.t("Verbindung", "Connection")
+                    hint: page.failed(page.connection.player)
+                        ? page.t("Wiedergabe konnte nicht starten: ", "Playback could not start: ") + page.connection.player.detail
+                        : (page.app && page.app.ready ? page.t("Bereit.", "Ready.") : page.t("Nicht verbunden.", "Not connected."))
+                    KanteButton {
+                        text: page.t("Verbinden", "Connect")
+                        busy: page.connection.navidrome && page.connection.navidrome.state === "checking"
+                        onClicked: page.app.reconnect()
+                    }
                 }
             }
         }
 
-        KanteSettingGroup {
-            Layout.fillWidth: true
-            Layout.alignment: Qt.AlignTop
-            Layout.preferredWidth: 1
+        Card {
+            id: output
+            width: cards.column
+            x: cards.second
+            y: cards.under(cards.two ? null : library)
             title: page.t("Ausgabe", "Output")
             KanteSettingRow {
                 Layout.fillWidth: true
@@ -259,22 +257,25 @@ Kirigami.ScrollablePage {
                     onActivated: function (index) { page.set("output.layout", page.layouts[index]) }
                 }
             }
-            KanteSettingRow {
-                Layout.fillWidth: true
-                title: page.t("Lautheit angleichen", "Level loudness")
-                hint: "ReplayGain"
-                KanteSegmented {
-                    model: [page.t("Aus", "Off"), page.t("Stück", "Track"), page.t("Album", "Album")]
-                    currentIndex: Math.max(0, page.loudnesses.indexOf(page.get("loudness", "track")))
-                    onActivated: function (index) { page.set("loudness", page.loudnesses[index]) }
+            LastRow {
+                KanteSettingRow {
+                    width: parent.width
+                    title: page.t("Lautheit angleichen", "Level loudness")
+                    hint: "ReplayGain"
+                    KanteSegmented {
+                        model: [page.t("Aus", "Off"), page.t("Stück", "Track"), page.t("Album", "Album")]
+                        currentIndex: Math.max(0, page.loudnesses.indexOf(page.get("loudness", "track")))
+                        onActivated: function (index) { page.set("loudness", page.loudnesses[index]) }
+                    }
                 }
             }
         }
 
-        KanteSettingGroup {
-            Layout.fillWidth: true
-            Layout.alignment: Qt.AlignTop
-            Layout.preferredWidth: 1
+        Card {
+            id: sound
+            width: cards.column
+            x: cards.second
+            y: cards.under(output)
             title: page.t("Klang", "Sound")
             KanteSettingRow {
                 Layout.fillWidth: true
@@ -346,21 +347,23 @@ Kirigami.ScrollablePage {
                     onToggled: page.set("dsp.compressor.enabled", checked)
                 }
             }
-            KanteSettingRow {
-                Layout.fillWidth: true
-                title: page.t("Begrenzer", "Limiter")
-                hint: page.t("Verhindert Übersteuern bei Anhebungen und Mixen", "Keeps boosts and mixes from clipping")
-                KanteSwitch {
-                    checked: page.get("dsp.limiter.enabled", true)
-                    onToggled: page.set("dsp.limiter.enabled", checked)
+            LastRow {
+                KanteSettingRow {
+                    width: parent.width
+                    title: page.t("Begrenzer", "Limiter")
+                    hint: page.t("Verhindert Übersteuern bei Anhebungen und Mixen", "Keeps boosts and mixes from clipping")
+                    KanteSwitch {
+                        checked: page.get("dsp.limiter.enabled", true)
+                        onToggled: page.set("dsp.limiter.enabled", checked)
+                    }
                 }
             }
         }
 
-        KanteSettingGroup {
-            Layout.fillWidth: true
-            Layout.alignment: Qt.AlignTop
-            Layout.preferredWidth: 1
+        Card {
+            id: transitions
+            width: cards.column
+            y: cards.under(cards.two ? library : sound)
             title: page.t("Übergänge", "Transitions")
             KanteSettingRow {
                 Layout.fillWidth: true
@@ -382,37 +385,42 @@ Kirigami.ScrollablePage {
                     onMoved: page.set("mix.crossfade-s", value)
                 }
             }
-            KanteSettingRow {
-                Layout.fillWidth: true
-                title: page.t("AudioMuse-AI fragen", "Ask AudioMuse-AI")
-                hint: page.t("Den Mix-Plan zuerst vom Server holen", "Get the mix plan from the server first")
-                KanteSwitch {
-                    checked: page.get("mix.audiomuse", "ask") === "ask"
-                    onToggled: page.set("mix.audiomuse", checked ? "ask" : "never")
+            LastRow {
+                KanteSettingRow {
+                    width: parent.width
+                    title: page.t("AudioMuse-AI fragen", "Ask AudioMuse-AI")
+                    hint: page.t("Den Mix-Plan zuerst vom Server holen", "Get the mix plan from the server first")
+                    KanteSwitch {
+                        checked: page.get("mix.audiomuse", "ask") === "ask"
+                        onToggled: page.set("mix.audiomuse", checked ? "ask" : "never")
+                    }
                 }
             }
         }
 
-        KanteSettingGroup {
-            Layout.fillWidth: true
-            Layout.alignment: Qt.AlignTop
-            Layout.preferredWidth: 1
+        Card {
+            id: notices
+            width: cards.column
+            x: cards.second
+            y: cards.under(cards.two ? sound : transitions)
             title: page.t("Meldungen", "Notifications")
-            KanteSettingRow {
-                Layout.fillWidth: true
-                title: page.t("Meldung bei neuem Song", "Notify on a new song")
-                hint: page.t("Eine Desktop-Meldung mit Titel, Künstler und Album, solange das Fenster nicht vorn ist; dazu einmal der Hinweis, dass klang ohne Fenster weiterspielt", "A desktop notice with title, artist and album while the window is not in front; also, once, that klang plays on without its window")
-                KanteSwitch {
-                    checked: page.get("notify", true)
-                    onToggled: page.set("notify", checked)
+            LastRow {
+                KanteSettingRow {
+                    width: parent.width
+                    title: page.t("Meldung bei neuem Song", "Notify on a new song")
+                    hint: page.t("Eine Desktop-Meldung mit Titel, Künstler und Album, solange das Fenster nicht vorn ist; dazu einmal der Hinweis, dass klang ohne Fenster weiterspielt", "A desktop notice with title, artist and album while the window is not in front; also, once, that klang plays on without its window")
+                    KanteSwitch {
+                        checked: page.get("notify", true)
+                        onToggled: page.set("notify", checked)
+                    }
                 }
             }
         }
 
-        KanteSettingGroup {
-            Layout.fillWidth: true
-            Layout.alignment: Qt.AlignTop
-            Layout.preferredWidth: 1
+        Card {
+            id: haptics
+            width: cards.column
+            y: cards.under(cards.two ? transitions : notices)
             title: page.t("Haptik", "Haptics")
             KanteSettingRow {
                 Layout.fillWidth: true
@@ -433,39 +441,45 @@ Kirigami.ScrollablePage {
                     onClicked: page.app.connectHaptik()
                 }
             }
-            KanteSettingRow {
-                Layout.fillWidth: true
-                title: page.t("Geräte", "Devices")
-                hint: page.devices.length === 0
-                    ? page.t("Keine. In Intiface Central nach Geräten suchen lassen.", "None. Let Intiface Central scan for devices.")
-                    : page.devices.map(function (d) { return d.name }).join(", ")
-                QQC2.Label {
-                    text: page.devices.length
-                    color: KanteStyle.mutedTextColor
+            LastRow {
+                KanteSettingRow {
+                    width: parent.width
+                    title: page.t("Geräte", "Devices")
+                    hint: page.devices.length === 0
+                        ? page.t("Keine. In Intiface Central nach Geräten suchen lassen.", "None. Let Intiface Central scan for devices.")
+                        : page.devices.map(function (d) { return d.name }).join(", ")
+                    QQC2.Label {
+                        text: page.devices.length
+                        color: KanteStyle.mutedTextColor
+                    }
                 }
             }
         }
 
-        KanteSettingGroup {
-            Layout.fillWidth: true
-            Layout.alignment: Qt.AlignTop
-            Layout.preferredWidth: 1
+        Card {
+            id: look
+            width: cards.column
+            x: cards.second
+            y: cards.under(cards.two ? notices : haptics)
             title: page.t("Darstellung", "Look")
-            KanteSettingRow {
-                Layout.fillWidth: true
-                title: page.t("Stil", "Style")
-                KanteSegmented {
-                    model: ["System", "Kante", page.t("Kante Hell", "Kante Light")]
-                    currentIndex: page.window ? page.window.uiStyle : 1
-                    onActivated: function (index) { page.window.uiStyle = index }
+            LastRow {
+                KanteSettingRow {
+                    width: parent.width
+                    title: page.t("Stil", "Style")
+                    KanteSegmented {
+                        model: ["System", "Kante", page.t("Kante Hell", "Kante Light")]
+                        currentIndex: page.window ? page.window.uiStyle : 1
+                        onActivated: function (index) { page.window.uiStyle = index }
+                    }
                 }
             }
         }
 
         // Last on the page: it ends the music too.
         ColumnLayout {
-            Layout.columnSpan: parent.columns
-            Layout.fillWidth: true
+            id: quitting
+            width: cards.width
+            y: Math.max(cards.under(haptics), cards.under(look))
             KanteButton {
                 objectName: "quit"
                 Layout.alignment: Qt.AlignHCenter
@@ -480,6 +494,36 @@ Kirigami.ScrollablePage {
                 color: KanteStyle.mutedTextColor
                 text: page.t("Schließt du nur das Fenster, spielt die Musik weiter.", "Closing only the window lets the music play on.")
             }
+        }
+    }
+
+    component Card: KanteSettingGroup {}
+
+    // A card's last row: without the line under it.
+    component LastRow: Item {
+        default property alias row: holder.data
+        Layout.fillWidth: true
+        implicitHeight: holder.childrenRect.height - 1
+        clip: true
+        Item {
+            id: holder
+            width: parent.width
+        }
+    }
+
+    // A server's address; its mark, once asked, before it so the fields stay in line.
+    component Address: RowLayout {
+        property var check
+        property string key
+        spacing: Kirigami.Units.smallSpacing
+        QQC2.Label {
+            visible: text !== ""
+            text: page.failed(parent.check) ? "✕" : parent.check && parent.check.state === "ok" ? "✓" : ""
+            color: page.failed(parent.check) ? KanteStyle.negativeTextColor : KanteStyle.positiveTextColor
+        }
+        KanteTextField {
+            text: page.get(parent.key, "")
+            onEditingFinished: page.set(parent.key, text)
         }
     }
 }

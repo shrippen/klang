@@ -28,8 +28,8 @@ ModePage {
         "Stimmung lässt sich schwer in Schieberegler fassen, aber leicht in einen Strich: Wie hoch, wie schnell, wie schwer die Hand ist. Du malst, wie der Abend klingen soll, und die Musik folgt dem Pinsel.",
         "Mood is hard to put into sliders but easy to put into a stroke: how high, how fast, how heavy the hand. You paint how the evening should sound, and the music follows the brush.")
     needs: t(
-        "Energie und Stimmung je Stück aus AudioMuse-AI. Eine Kurve als Auftrag an den Player fehlt noch: die Linie wird zu sechs einzeln gewählten Liedern. Druckstärke gibt es nur mit Stift, hier ersetzt durch die Zeichengeschwindigkeit.",
-        "Energy and mood per song from AudioMuse-AI. The player has no curve as a task yet: the line becomes six songs chosen one by one. Pressure exists only with a pen, so the drawing speed stands in for it.")
+        "Energie und Stimmung je Stück aus AudioMuse-AI. Die Linie wird zu sechs Liedern. Ohne Stift zählt statt des Drucks, wie schnell du zeichnest.",
+        "Energy and mood per song from AudioMuse-AI. The line becomes six songs. Without a pen, how fast you draw stands in for pressure.")
 
     // The paper and the ink; the mode leaves Kante's colours (agent.md).
     readonly property color paperColor: "#e9e4da"
@@ -193,7 +193,7 @@ ModePage {
     Keys.onEscapePressed: wipe()
 
     ColumnLayout {
-        anchors { fill: parent; margins: Kirigami.Units.largeSpacing }
+        anchors { fill: parent; margins: page.margin }
         visible: page.songs.length > 0
         spacing: Kirigami.Units.smallSpacing
 

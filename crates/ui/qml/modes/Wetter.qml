@@ -367,6 +367,9 @@ ModePage {
                     horizontalAlignment: Text.AlignHCenter
                     text: cloud.modelData.title
                     color: sky.ink
+                    // A dark edge: a sounding cloud is as bright as its title.
+                    style: Text.Outline
+                    styleColor: KanteStyle.stageColor
                     font.bold: cloud.level > 0.3
                     elide: Text.ElideRight
                 }
@@ -425,30 +428,31 @@ ModePage {
 
         // The four axis words.
         KanteSectionLabel {
-            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: Kirigami.Units.smallSpacing }
+            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: page.margin }
             text: page.t("Sturm", "Storm")
             color: sky.ink
         }
         KanteSectionLabel {
-            anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: Kirigami.Units.smallSpacing }
+            anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: page.margin }
             text: page.t("Windstille", "Calm")
             color: sky.ink
         }
         KanteSectionLabel {
-            anchors { left: parent.left; verticalCenter: parent.verticalCenter; leftMargin: Kirigami.Units.largeSpacing }
+            anchors { left: parent.left; verticalCenter: parent.verticalCenter; leftMargin: page.margin }
             text: page.t("trüb", "overcast")
             color: sky.ink
         }
         KanteSectionLabel {
-            anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: Kirigami.Units.largeSpacing }
+            anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: page.margin }
             text: page.t("heiter", "bright")
             color: sky.ink
         }
 
         // The weather report: wind and light in words, and what plays.
         Rectangle {
-            anchors { left: parent.left; bottom: parent.bottom; margins: Kirigami.Units.largeSpacing; bottomMargin: Kirigami.Units.gridUnit * 2 }
-            width: Math.min(report.implicitWidth, sky.width - Kirigami.Units.largeSpacing * 2) + Kirigami.Units.largeSpacing * 2
+            id: reportCard
+            anchors { left: parent.left; bottom: parent.bottom; margins: page.margin; bottomMargin: page.margin + Kirigami.Units.gridUnit * 1.5 }
+            width: Math.min(report.implicitWidth + Kirigami.Units.largeSpacing * 2, sky.width - page.margin * 2)
             height: report.implicitHeight + Kirigami.Units.largeSpacing * 2
             color: KanteStyle.tint(KanteStyle.stageColor, 0.7)
 
@@ -476,23 +480,26 @@ ModePage {
                     Layout.fillWidth: true
                     visible: page.gusts.length > 0
                     text: page.t("Im Wind: ", "On the wind: ") + page.gusts.map(function (g) { return g.song.title }).join(" · ")
-                    color: sky.ink
-                    opacity: KanteStyle.dimOpacity
+                    color: page.stageMutedColor
                     elide: Text.ElideRight
                 }
                 QQC2.Label {
                     Layout.fillWidth: true
                     text: page.t("Du stellst das Wetter ein, nicht das Lied.", "You set the weather, not the song.")
-                    color: sky.ink
-                    opacity: KanteStyle.dimOpacity
+                    color: page.stageMutedColor
                     wrapMode: Text.WordWrap
                 }
             }
         }
 
-        // The legend sits on a surface of the theme, so its own colours stay readable.
+        // The legend sits on a surface of the theme, so its own colours stay readable. Where it
+        // does not fit beside the report, it sits above it.
         Rectangle {
-            anchors { right: parent.right; bottom: parent.bottom; margins: Kirigami.Units.largeSpacing; bottomMargin: Kirigami.Units.gridUnit * 2 }
+            readonly property bool stacked: reportCard.width + width + 3 * page.margin > sky.width
+            anchors {
+                right: parent.right; bottom: parent.bottom; margins: page.margin
+                bottomMargin: page.margin + Kirigami.Units.gridUnit * 1.5 + (stacked ? reportCard.height + Kirigami.Units.largeSpacing : 0)
+            }
             width: Math.min(legend.implicitWidth, sky.width / 2) + Kirigami.Units.largeSpacing
             height: legend.implicitHeight + Kirigami.Units.largeSpacing
             color: KanteStyle.backgroundColor

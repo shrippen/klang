@@ -27,8 +27,8 @@ ModePage {
         "Hören wie ein Objektiv. Sieben verwandte Lieder stehen hintereinander im Raum. Du stellst die Schärfe ein: was im Fokus liegt, klingt klar und nah, der Rest verschwimmt zu dumpfem, leisem Bokeh. Die Blende bestimmt, wie tief der scharfe Bereich reicht.",
         "Listening like a lens. Seven related songs stand one behind the other in the room. You set the focus: what lies in focus sounds clear and present, the rest blurs into dull, quiet bokeh. The aperture sets how deep the sharp zone reaches.")
     needs: t(
-        "Energie und Stimmung je Stück aus AudioMuse, um verwandte Lieder zu finden; Navidrome liefert den Stream. Mit Kopfhörern hörst du die Tiefe wirklich. Hall als Unschärfe fehlt dem Player: hier ist Unschärfe dumpfer und leiser.",
-        "Energy and mood per song from AudioMuse to find related songs; Navidrome delivers the stream. On headphones you really hear the depth. The player has no reverb to blur with: here blur is duller and quieter.")
+        "Energie und Stimmung je Stück aus AudioMuse, um verwandte Lieder zu finden; Navidrome liefert den Stream. Mit Kopfhörern hörst du die Tiefe wirklich. Unscharf heißt: dumpfer und leiser.",
+        "Energy and mood per song from AudioMuse to find related songs; Navidrome delivers the stream. On headphones you really hear the depth. Blurred means duller and quieter.")
 
     readonly property int catalogSize: 400
     readonly property int lineupSize: 7
@@ -53,7 +53,7 @@ ModePage {
     // Names show on songs at least this sharp.
     readonly property real namedAt: 0.5
     // Stage geometry: depth axis margin, disc sizes in px.
-    readonly property int axisW: KanteStyle.unit(48)
+    readonly property int axisW: KanteStyle.unit(60)
     readonly property int stagePad: KanteStyle.unit(40)
     readonly property int nearR: KanteStyle.unit(34)
     readonly property int farR: KanteStyle.unit(18)
@@ -246,7 +246,7 @@ ModePage {
 
     Item {
         id: stage
-        anchors { fill: parent; bottomMargin: controls.height + KanteStyle.unit(24) }
+        anchors { fill: parent; bottomMargin: controls.height + page.margin + KanteStyle.unit(8) }
         visible: page.lineup.length > 0
         focus: true
         activeFocusOnTab: true
@@ -295,7 +295,7 @@ ModePage {
         }
         KanteSectionLabel {
             x: page.axisW + KanteStyle.unit(8)
-            y: KanteStyle.unit(8)
+            y: page.margin
             text: page.t("Fern", "Far")
         }
         KanteSectionLabel {
@@ -353,7 +353,7 @@ ModePage {
 
         // The key sits on a surface of the theme, so its own colours stay readable.
         Rectangle {
-            anchors { right: parent.right; top: parent.top; margins: KanteStyle.unit(12) }
+            anchors { right: parent.right; top: parent.top; margins: page.margin }
             width: Math.min(legend.implicitWidth, stage.width / 3) + KanteStyle.unit(12)
             height: legend.implicitHeight + KanteStyle.unit(12)
             color: KanteStyle.backgroundColor
@@ -376,7 +376,7 @@ ModePage {
     ColumnLayout {
         id: controls
         visible: page.lineup.length > 0
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: KanteStyle.unit(16) }
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: page.margin }
         spacing: KanteStyle.unit(4)
 
         QQC2.Label {

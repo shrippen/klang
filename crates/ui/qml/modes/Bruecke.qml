@@ -268,7 +268,7 @@ ModePage {
     }
 
     ColumnLayout {
-        anchors { fill: parent; margins: Kirigami.Units.largeSpacing }
+        anchors { fill: parent; margins: page.margin }
         visible: page.songs.length > 0
         spacing: Kirigami.Units.smallSpacing
 
@@ -484,7 +484,7 @@ ModePage {
             }
         }
 
-        Row {
+        Flow {
             Layout.fillWidth: true
             spacing: Kirigami.Units.largeSpacing
 

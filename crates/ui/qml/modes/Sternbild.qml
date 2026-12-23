@@ -386,7 +386,7 @@ ModePage {
     }
 
     ColumnLayout {
-        anchors { fill: parent; margins: Kirigami.Units.largeSpacing }
+        anchors { fill: parent; margins: page.margin }
         visible: page.stars.length > 0
         spacing: Kirigami.Units.smallSpacing
 
@@ -532,7 +532,7 @@ ModePage {
                     var g = getContext("2d")
                     g.reset()
                     var ink = KanteStyle.stageTextColor
-                    var dim = Qt.alpha(ink, 0.55)
+                    var dim = Qt.alpha(ink, 0.7)
                     var font = Kirigami.Theme.defaultFont.pixelSize > 0
                         ? Kirigami.Theme.defaultFont.pixelSize : Kirigami.Units.gridUnit * 0.6
                     var chosen = {}
@@ -594,7 +594,7 @@ ModePage {
                              "sad → bright · size = energy · line = crossfade in seconds")
                 color: KanteStyle.mutedTextColor
                 Layout.fillWidth: true
-                elide: Text.ElideRight
+                wrapMode: Text.WordWrap
             }
         }
 
