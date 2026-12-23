@@ -47,6 +47,8 @@ VisualDisplay {
         readonly property int seconds: 60
         // Seconds the drawn time may run from the player's.
         readonly property real slack: 0.3
+        // The share of a smaller gap that each report of the player takes back.
+        readonly property real pull: 0.25
         readonly property real runIn: 0.9
         // Below this width only the number is told.
         readonly property real small: 200
@@ -99,17 +101,28 @@ VisualDisplay {
 
     property bool complete: false
     property string askedFor: ""
+    // The grid's load while it runs, else 0.
+    property int request: 0
     // Once a song, and only for a clock that is seen.
     function ask() {
         if (complete && asks && seen && app && songId !== "" && shape.id !== songId && askedFor !== songId) {
             askedFor = songId
-            app.loadGrid(songId)
+            request = app.loadGrid(songId)
+        }
+    }
+    Connections {
+        target: clock.app
+        function onLoaded(id) {
+            if (id === clock.request) {
+                clock.request = 0
+            }
         }
     }
     onAsksChanged: ask()
     onSeenChanged: ask()
     onSongIdChanged: {
         grown = 0
+        request = 0
         ask()
     }
     Component.onCompleted: {
@@ -120,6 +133,8 @@ VisualDisplay {
     onPositionChanged: {
         if (!running || calm || Math.abs(at - position) > sizes.slack) {
             at = position
+        } else {
+            at += (position - at) * sizes.pull
         }
     }
     // Standing still no step repaints: a seek and a grid that came show all the same.
@@ -398,6 +413,7 @@ VisualDisplay {
             visible: clock.width >= sizes.small
             text: clock.gridded
                 ? Lang.t("%1 Takte\n%2 BPM", "%1 bars\n%2 BPM").arg(clock.shape.bars.length).arg(Math.round(clock.shape.bpm))
+                : clock.request > 0 ? Lang.t("Takte werden\ngezählt …", "Counting\nthe bars …")
                 : clock.length > 0 ? Lang.t("von %1", "of %1").arg(clock.timeText(clock.length)) : ""
             font.family: KanteStyle.monoFont(10, false).family
             font.pixelSize: Math.max(1, clock.width * 0.034)

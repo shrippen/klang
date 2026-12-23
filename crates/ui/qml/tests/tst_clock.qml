@@ -62,10 +62,6 @@ Item {
             o.app.end("grid", "ok")
         }
 
-        function word(o, de, en) {
-            return Qt.locale().name.indexOf("de") === 0 ? de : en
-        }
-
         function test_without_a_grid_it_shows_the_time() {
             var o = lone()
             compare(text(o, "clockBig"), "2:14")
@@ -90,6 +86,29 @@ Item {
                 return o.view.beatOfBar
             })
             compare(beats, [1, 2, 3, 4])
+        }
+
+        // The window hung for 0.45 s: the steps say less than the player.
+        function test_after_a_hitch_the_beat_is_right_again() {
+            var o = lone({ live: true })
+            answer(o, "a")
+            tryCompare(o.view, "running", true)
+            o.host.position = 100
+            o.host.position = 100.25
+            for (var i = 1; i <= 30; i++) {
+                o.view.advance(0.1)
+                o.host.position = 100.25 + i * 0.1
+            }
+            verify(Math.abs(o.view.at - o.host.position) < 0.05, o.view.at + " for " + o.host.position)
+        }
+
+        // A download may take a while: bars may still come.
+        function test_it_says_that_it_counts_while_the_grid_loads() {
+            var o = lone()
+            var counting = text(o, "clockSmall")
+            verify(["Takte werden\ngezählt …", "Counting\nthe bars …"].indexOf(counting) >= 0, counting)
+            o.app.end("grid", "empty")
+            verify(text(o, "clockSmall").indexOf("3:20") >= 0, text(o, "clockSmall"))
         }
 
         function test_the_grid_of_another_song_is_not_drawn() {
