@@ -278,7 +278,7 @@ ModePage {
         readonly property real labelRoom: page.margin + KanteStyle.unit(20)
         readonly property real hallH: Math.min(height - labelRoom * 2 - page.hallPad * 2, page.span * page.maxYearPx)
         readonly property real hallTop: (height - hallH) / 2
-        readonly property real sideRoom: Math.max(0, width / 2 - page.halfHall - KanteStyle.unit(8))
+        readonly property real sideRoom: Math.max(0, width / 2 - page.halfHall - page.margin)
 
         function yPx(year) { return hallTop + (year - page.oldest) / page.span * hallH }
 

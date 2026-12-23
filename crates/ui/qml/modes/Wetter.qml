@@ -5,6 +5,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import ".."
+import "labels.js" as Labels
 
 // Wetter: the sky is the space valence (overcast to bright) x energy (calm to storm).
 // The person drags or taps to set the weather. Music never stops:
@@ -313,6 +314,23 @@ ModePage {
             : page.mix(KanteStyle.stageLabelColor("cyan"), KanteStyle.stageLabelColor("yellow"), page.valence * 2 - 1)
         readonly property color ink: KanteStyle.stageTextColor
 
+        // The near clouds that show their title: nearest first, none on another.
+        readonly property var titled: {
+            var rule = { spots: [[0, 0]], h: letters.height, gapX: 0, gapY: 0, full: Labels.Full.Drop,
+                         left: -width, right: 2 * width, top: -height, bottom: 2 * height }
+            var taken = []
+            return page.songs
+                .map(function (s) { return { song: s, away: page.dist(s) } })
+                .filter(function (c) { return 1 - c.away / page.earshot > page.titleCloseness })
+                .sort(function (a, b) { return a.away - b.away })
+                .filter(function (c) {
+                    var at = { x: c.song.valence * width, y: (1 - c.song.energy) * height }
+                    return Labels.place(at, letters.advanceWidth(c.song.title), rule, taken) !== null
+                })
+                .map(function (c) { return c.song.id })
+        }
+        FontMetrics { id: letters }
+
         // One clock for the sky and the clouds.
         property real time: 0
         NumberAnimation on time { from: 0; to: 3600; duration: 3600 * 1000; loops: Animation.Infinite; running: !page.paused }
@@ -363,7 +381,7 @@ ModePage {
                 QQC2.Label {
                     anchors.centerIn: parent
                     width: Math.max(parent.width * 1.6, KanteStyle.unit(90))
-                    opacity: Math.max(cloud.near > page.titleCloseness ? 0.7 : 0, Math.min(1, cloud.level * 3))
+                    opacity: Math.max(sky.titled.indexOf(cloud.modelData.id) >= 0 ? 0.7 : 0, Math.min(1, cloud.level * 3))
                     visible: opacity > 0
                     horizontalAlignment: Text.AlignHCenter
                     text: cloud.modelData.title

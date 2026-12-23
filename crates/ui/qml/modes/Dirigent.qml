@@ -369,7 +369,9 @@ ModePage {
                         Column {
                             x: -width / 2
                             y: seat.size + KanteStyle.unit(8)
-                            width: Math.min(KanteStyle.unit(130), stage.reach * 0.6)
+                            // The outer seats' too stay off the edge.
+                            width: Math.min(KanteStyle.unit(130), stage.reach * 0.6,
+                                            2 * (Math.min(seat.x, stage.width - seat.x) - page.margin))
                             QQC2.Label {
                                 width: parent.width
                                 horizontalAlignment: Text.AlignHCenter

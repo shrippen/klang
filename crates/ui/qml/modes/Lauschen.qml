@@ -394,7 +394,7 @@ ModePage {
                             // Above the dot in the upper half of the room, below in the lower.
                             x: -width / 2
                             y: spot.place && spot.place.y > 0 ? -height - spot.size / 2 - KanteStyle.unit(4) : spot.size / 2 + KanteStyle.unit(4)
-                            width: Kirigami.Units.gridUnit * 8
+                            width: Math.min(Kirigami.Units.gridUnit * 8, 2 * (Math.min(spot.x, stage.width - spot.x) - page.margin))
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
                             text: spot.modelData.song.title
@@ -440,7 +440,7 @@ ModePage {
                 text: page.radiusM.toLocaleString(Qt.locale(), "f", 1) + " m"
                 color: page.stageMutedColor
                 font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize)
-                visible: stage.px(0) + page.radiusM * stage.scale + width + KanteStyle.unit(6) < stage.width
+                visible: stage.px(0) + page.radiusM * stage.scale + width + KanteStyle.unit(6) < stage.width - page.margin
             }
         }
 
@@ -492,8 +492,10 @@ ModePage {
                 QQC2.Label {
                     text: page.t("Ziehen oder ← → drehen den Kopf · Doppelklick oder Eingabe: hingehen",
                                  "Drag or ← → turn the head · double click or Enter: step closer")
-                    height: stepButton.height
+                    width: Math.min(implicitWidth, parent.width)
+                    height: Math.max(stepButton.height, implicitHeight)
                     verticalAlignment: Text.AlignVCenter
+                    wrapMode: Text.WordWrap
                     color: KanteStyle.mutedTextColor
                     font: Kirigami.Theme.smallFont
                 }

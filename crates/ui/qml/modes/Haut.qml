@@ -384,7 +384,7 @@ ModePage {
             QQC2.Label {
                 Layout.fillWidth: true
                 text: page.t("Eingestellt: ", "Set: ") + page.followText()
-                    + page.t(". Alle Geräte folgen demselben Wert.", ". All devices follow the same value.")
+                    + page.t(". Hier nur Anzeige.", ". Shown here only.")
                 color: KanteStyle.mutedTextColor
                 font: KanteStyle.smallFont
                 wrapMode: Text.WordWrap
