@@ -102,13 +102,35 @@ impl Repeat {
     }
 }
 
-/// Whether klang's window is the active one.
+/// Which form of the window is asked for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Show {
+    Window,
+    /// The miniplayer; `at`: the click that asks for it, in screen coordinates.
+    Mini {
+        at: Option<(i32, i32)>,
+    },
+}
+
+impl Show {
+    /// QML's word for it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Show::Window => "window",
+            Show::Mini { .. } => "mini",
+        }
+    }
+}
+
+/// What klang's window is to the person.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum Window {
     /// Until QML says otherwise: no notice for a window nobody has seen.
     #[default]
     Active,
     Inactive,
+    /// The miniplayer: no song notice beside it, no "plays on" after it.
+    Mini,
 }
 
 /// What a load fetches, named as QML sees it (`loaded`'s `kind`).

@@ -70,6 +70,10 @@ impl Herald {
         }
     }
 
+    pub(super) fn window(&self) -> Window {
+        self.window
+    }
+
     pub(super) fn window_back(&mut self) {
         if matches!(self.parting, Parting::Due(_)) {
             self.parting = Parting::Unsaid;
@@ -174,8 +178,8 @@ fn unsettled(status: &Status) -> bool {
 /// Without a picture: a notice does not recolour the panel's dark icon.
 fn plays_on_message(lang: Lang) -> Message {
     let body = lang.t(
-        "Das Symbol in der Leiste öffnet das Fenster wieder, über sein Menü beendest du klang.",
-        "The symbol in the panel opens the window again; its menu quits klang.",
+        "Das Symbol in der Leiste öffnet den Miniplayer, über sein Menü beendest du klang.",
+        "The symbol in the panel opens the miniplayer; its menu quits klang.",
     );
     Message {
         about: About::Klang,
@@ -215,6 +219,25 @@ mod tests {
         core.window_left();
         let _ = std::fs::remove_dir_all(dir);
         assert_eq!(core.herald.window, Window::Inactive);
+    }
+
+    /// The miniplayer comes and goes all the time: no "klang plays on" after it.
+    #[test]
+    fn a_mini_that_left_is_no_parting() {
+        let dir = std::env::temp_dir().join(format!("klang-herald-mini-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut core = Core::scratch(&dir, crate::core::Scratch::Servers);
+        core.set_window(Window::Mini);
+        core.window_left();
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(core.herald.window, Window::Inactive);
+        assert!(matches!(core.herald.parting, Parting::Unsaid));
+    }
+
+    #[test]
+    fn beside_the_mini_no_song_is_told() {
+        let mut herald = Herald::default();
+        assert!(!due(&mut herald, &playing("a"), Window::Mini));
     }
 
     #[test]

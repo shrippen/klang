@@ -3,12 +3,11 @@ import QtCore
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
-import org.shrippen.klang
 import "lang.js" as Lang
 import "modes.js" as Modes
 
 // klang's window: the everyday player ("Jetzt") or one mode fills it, the drawer switches and
-// opens the settings they share. None of the modes is a list of songs.
+// opens the settings they share. None of the modes is a list of songs. `App.qml` opens it.
 //
 // Screenshot mode, only in a build with the feature `demo` (klang.demoBuild):
 // --demo --shot out.png [--mode wetter] [--kind 0|1|2] [--width W --height H] [--wait ms]
@@ -20,6 +19,9 @@ Kirigami.ApplicationWindow {
     minimumHeight: Kirigami.Units.gridUnit * 22
     visible: true
     title: "klang"
+
+    /** The KlangApp object. */
+    required property var klang
 
     readonly property var args: Qt.application.arguments
     function arg(name, fallback) {
@@ -45,22 +47,6 @@ Kirigami.ApplicationWindow {
     readonly property int styleKind: arg("--kind", "") !== "" ? Number(arg("--kind", "1")) : ui.style
     Binding { target: KanteStyle; property: "kind"; value: root.styleKind }
 
-    KlangApp {
-        id: klang
-        onRaiseAsked: {
-            // Closed, this program is about to end: unanswered, klangd gives its place to the
-            // klang started just now.
-            if (!root.visible) {
-                return
-            }
-            klang.raised()
-            root.show()
-            root.raise()
-            root.requestActivate()
-        }
-        onQuitAsked: Qt.quit()
-    }
-
     // Ends klang with its service; closing the window alone lets the music play on.
     function quit() {
         klang.quit()
@@ -70,14 +56,6 @@ Kirigami.ApplicationWindow {
     QuitKey {
         window: root
         onActivated: root.quit()
-    }
-
-    // The player's levels arrive about 43 times a second; polling at 30 Hz keeps up.
-    Timer {
-        interval: 33
-        running: true
-        repeat: true
-        onTriggered: klang.poll()
     }
 
     // A screenshot or perf run (demo builds only): it ends with an exit code.

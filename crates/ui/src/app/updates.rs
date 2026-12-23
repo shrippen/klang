@@ -34,9 +34,9 @@ impl qobject::KlangApp {
                 self.as_mut().set_ready(ready);
                 self.set_muse(muse);
             }
-            Update::Raise { token } => {
+            Update::Raise { token, show } => {
                 activate_with(klang_wire::usable_token(token));
-                self.raise_asked();
+                self.raise_asked(QString::from(show.word()));
             }
             Update::Quit => self.quit_asked(),
         }

@@ -16,6 +16,8 @@ use ksni::blocking::TrayMethods;
 use ksni::menu::StandardItem;
 use ksni::{MenuItem, ToolTip, Tray};
 
+use klang_wire::Show;
+
 use crate::icons;
 use crate::lang::Lang;
 use crate::mpris::{Now, Playing, Wish};
@@ -142,10 +144,10 @@ impl Item {
         let _ = self.ask.send(wish);
     }
 
-    fn raise(&self) {
+    fn raise(&self, show: Show) {
         // The panel sends the token just before the click; it is there only during the call.
         let token = ksni::current_xdg_activation_token();
-        self.wish(Wish::Raise(klang_wire::usable_token(token)));
+        self.wish(Wish::Raise(klang_wire::usable_token(token), show));
     }
 
     /// The first line of the menu; `_` would mark an accelerator, two show one.
@@ -216,9 +218,12 @@ impl Tray for Item {
         }
     }
 
-    /// Left click.
-    fn activate(&mut self, _x: i32, _y: i32) {
-        self.raise();
+    /// Left click: the miniplayer beside it. A panel that does not say where sends 0, 0.
+    fn activate(&mut self, x: i32, y: i32) {
+        let at = (x, y) != (0, 0);
+        self.raise(Show::Mini {
+            at: at.then_some((x, y)),
+        });
     }
 
     /// Middle click.
@@ -231,7 +236,9 @@ impl Tray for Item {
         let skip = self.shown.can_skip;
         let mut menu: Vec<MenuItem<Item>> = self.heading().into_iter().collect();
         menu.extend([
-            entry(lang.t("Fenster öffnen", "Open window"), true, Item::raise),
+            entry(lang.t("Fenster öffnen", "Open window"), true, |item| {
+                item.raise(Show::Window);
+            }),
             MenuItem::Separator,
             self.play_entry(),
             entry(lang.t("Nächster Song", "Next"), skip, |item| {

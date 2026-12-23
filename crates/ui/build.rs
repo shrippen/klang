@@ -43,7 +43,10 @@ fn modes() -> (std::path::PathBuf, Vec<String>) {
 fn sed_form(text: &str, modes: usize) {
     let lines: Vec<&str> = text.lines().filter(|l| l.starts_with("- ")).collect();
     if lines.len() != modes {
-        panic!("{MODES_FILE}: {modes} modes, but {} lines in the form `- {{id: ...}}` at column 0", lines.len());
+        panic!(
+            "{MODES_FILE}: {modes} modes, but {} lines in the form `- {{id: ...}}` at column 0",
+            lines.len()
+        );
     }
     for line in lines {
         let id = line
@@ -111,7 +114,14 @@ fn main() {
     let shaders = shaders();
     let (modes_qrc, pages) = modes();
     let shell = [
+        "qml/App.qml",
         "qml/Main.qml",
+        "qml/MiniPlayer.qml",
+        "qml/MiniWindow.qml",
+        "qml/MiniCorner.qml",
+        "qml/Seek.qml",
+        "qml/Controls.qml",
+        "qml/SleepButton.qml",
         "qml/PlayerPage.qml",
         "qml/QuitKey.qml",
         "qml/NowTab.qml",
@@ -162,6 +172,7 @@ fn main() {
         "qml/marks.js",
         "qml/playlists.js",
         "qml/soundpath.js",
+        "qml/mini.js",
         "qml/modes/labels.js",
     ]
     .map(String::from);

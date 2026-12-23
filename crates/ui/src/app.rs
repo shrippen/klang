@@ -103,6 +103,11 @@ pub mod qobject {
         #[qinvokable]
         fn reconnect(self: Pin<&mut KlangApp>);
 
+        /// This is the miniplayer: no song notice beside it, no "klang plays on" after it.
+        #[qinvokable]
+        #[cxx_name = "setWindowMini"]
+        fn set_window_mini(self: Pin<&mut KlangApp>);
+
         /// The answer to `raiseAsked` of a window that is open: until it comes, a second
         /// klang waits to learn whether it may end.
         #[qinvokable]
@@ -302,10 +307,11 @@ pub mod qobject {
 
     // Asked for on the session bus, e.g. from Plasma's media controls.
     extern "RustQt" {
-        /// The window should come to the front.
+        /// The window should come to the front; `show` "window" for the big one, "mini" for
+        /// a click on the panel's symbol.
         #[qsignal]
         #[cxx_name = "raiseAsked"]
-        fn raise_asked(self: Pin<&mut KlangApp>);
+        fn raise_asked(self: Pin<&mut KlangApp>, show: QString);
 
         #[qsignal]
         #[cxx_name = "quitAsked"]
@@ -759,6 +765,10 @@ impl qobject::KlangApp {
             true => Window::Active,
             false => Window::Inactive,
         }));
+    }
+
+    fn set_window_mini(self: Pin<&mut Self>) {
+        self.tell(Command::SetWindow(Window::Mini));
     }
 
     fn set_setting(mut self: Pin<&mut Self>, key: &QString, value: &QString) {

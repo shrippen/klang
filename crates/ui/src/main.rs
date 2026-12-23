@@ -37,7 +37,7 @@ fn main() {
     let mut engine = QQmlApplicationEngine::new();
     if let Some(mut engine) = engine.as_mut() {
         offline::keep(engine.as_mut());
-        engine.load(&QUrl::from("qrc:/qt/qml/org/shrippen/klang/qml/Main.qml"));
+        engine.load(&QUrl::from("qrc:/qt/qml/org/shrippen/klang/qml/App.qml"));
     }
     let code = app.as_mut().map_or(0, |app| app.exec());
 

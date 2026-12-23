@@ -33,6 +33,15 @@ var SLEEPS = [{ kind: "off", minutes: 0, de: "Aus", en: "Off", longDe: "Schlafze
     }), [{ kind: "song", minutes: 0, de: "Bis Songende", en: "Until the song ends",
            longDe: "Schlafzeit: bis Songende", longEn: "Sleep timer: until the song ends" }])
 
+/** What the play button does. */
+function playPause(app, running) {
+    if (running) {
+        app.pause()
+        return
+    }
+    app.resume()
+}
+
 /** The shortcut of the command `id` as shown in `lang`; "" for none. */
 function keys(id, lang) {
     return KEYS[id] ? KEYS[id][lang] : ""

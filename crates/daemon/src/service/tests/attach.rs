@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
+use klang_wire::Show;
 use klang_wire::{Command, Lines, Query, Reply, ToService, ToWindow, Update, send};
 #[cfg(feature = "demo")]
 use klang_wire::{Found, Live, Load, Play, Property, Shelves, What};
@@ -460,6 +461,7 @@ fn hosted(dir: &std::path::Path, owed: Vec<Update>) -> (Service, Receiver<Notice
 fn a_raise_and_a_quit_without_a_window_reach_the_host() {
     let dir = temp_dir("bus");
     let raise = Update::Raise {
+        show: Show::Window,
         token: Some("t1".into()),
     };
     let (service, heard) = hosted(&dir, vec![raise, Update::Quit]);
@@ -468,7 +470,10 @@ fn a_raise_and_a_quit_without_a_window_reach_the_host() {
     let _ = std::fs::remove_dir_all(dir);
     assert_eq!(
         notices,
-        [Ok(Notice::Raise(Some("t1".into()))), Ok(Notice::Quit)]
+        [
+            Ok(Notice::Raise(Some("t1".into()), Show::Window)),
+            Ok(Notice::Quit)
+        ]
     );
 }
 
@@ -506,6 +511,7 @@ fn a_raise_with_a_window_is_told_to_it_and_to_the_host() {
         _hangup: Hangup(theirs),
     };
     let raise = Update::Raise {
+        show: Show::Window,
         token: Some("t1".into()),
     };
 
@@ -514,5 +520,8 @@ fn a_raise_with_a_window_is_told_to_it_and_to_the_host() {
     let mut window = Window::over(window);
     let _ = std::fs::remove_dir_all(dir);
     assert_eq!(window.read(), ToWindow::Update(raise));
-    assert_eq!(heard.try_recv(), Ok(Notice::Raise(Some("t1".into()))));
+    assert_eq!(
+        heard.try_recv(),
+        Ok(Notice::Raise(Some("t1".into()), Show::Window))
+    );
 }

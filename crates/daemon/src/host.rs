@@ -20,7 +20,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
-use klang_wire::{TOKEN_VAR, ToWindow, World, send};
+use klang_wire::{Show, TOKEN_VAR, ToWindow, World, send};
 
 use crate::program::Program;
 use crate::service::{Notice, Seat, Seated, Service, Sounding};
@@ -39,6 +39,9 @@ const ANSWER_WAIT: Duration = Duration::from_secs(5);
 /// The window's program, beside this one.
 const WINDOW_PROGRAM: &str = "klang-ui";
 const DEMO_SWITCH: &str = "--demo";
+/// The window program as the miniplayer, and where the click that asks for it was.
+const MINI_SWITCH: &str = "--mini";
+const AT_SWITCH: &str = "--at";
 
 pub(crate) enum Event {
     Arrived(UnixStream),
@@ -136,13 +139,15 @@ enum Next {
 struct Host<'a> {
     service: &'a Service,
     events: &'a Sender<Event>,
-    /// Starts the window's program, with the activation token.
-    start: Box<dyn Fn(Option<String>) + 'a>,
+    /// Starts the window's program, with the activation token and the form asked for.
+    start: Box<dyn Fn(Option<String>, Show) + 'a>,
     /// klangd's own; none: it is never taken for replaced.
     program: Option<Program>,
     /// The open window was asked for, with this token, and has not said it came.
-    asked: Option<(Option<String>, Instant)>,
+    asked: Option<(Option<String>, Show, Instant)>,
     window: Option<Seat>,
+    /// Since when a started window's program is on its way.
+    starting: Option<Instant>,
     /// Windows that came while one is seated, and until when that one may answer. It may be
     /// closing: then it says nothing, leaves, and the first of them takes its place.
     waiting: VecDeque<(UnixStream, Instant)>,
@@ -160,7 +165,7 @@ pub(crate) fn host(
     world: World,
     program: Option<Program>,
 ) -> (Option<Seat>, End) {
-    let start = move |token| start_window(world, token);
+    let start = move |token, show| start_window(world, token, show);
     let mut host = Host::new(service, events, program, Box::new(start));
     loop {
         if let Next::End(end) = host.step(heard) {
@@ -174,7 +179,7 @@ impl<'a> Host<'a> {
         service: &'a Service,
         events: &'a Sender<Event>,
         program: Option<Program>,
-        start: Box<dyn Fn(Option<String>) + 'a>,
+        start: Box<dyn Fn(Option<String>, Show) + 'a>,
     ) -> Host<'a> {
         Host {
             service,
@@ -183,6 +188,7 @@ impl<'a> Host<'a> {
             program,
             asked: None,
             window: None,
+            starting: None,
             waiting: VecDeque::new(),
             clock: Clock::new(linger(), Instant::now()),
             quitting: None,
@@ -278,8 +284,8 @@ impl<'a> Host<'a> {
     fn told(&mut self, notice: Notice) -> Next {
         match notice {
             Notice::Sound(sounding) => self.clock.sound(sounding, Instant::now()),
-            Notice::Raise(token) if self.window.is_none() => (self.start)(token),
-            Notice::Raise(token) => self.asked = Some((token, Instant::now())),
+            Notice::Raise(token, show) if self.window.is_none() => self.start_once(token, show),
+            Notice::Raise(token, show) => self.asked = Some((token, show, Instant::now())),
             Notice::Quit => return self.quit(),
             Notice::Gone => return Next::End(End::Done),
         }
@@ -324,12 +330,25 @@ impl<'a> Host<'a> {
     }
 
     /// A click while the window was closing, which it never answered: another one is started.
-    fn start_owed(&self, asked: Option<(Option<String>, Instant)>) {
-        if let Some((token, at)) = asked
+    fn start_owed(&mut self, asked: Option<(Option<String>, Show, Instant)>) {
+        if let Some((token, show, at)) = asked
             && at.elapsed() < ANSWER_WAIT
         {
-            (self.start)(token);
+            self.start_once(token, show);
         }
+    }
+
+    /// No second miniplayer while a window is on its way: the one that comes second asks the
+    /// first to become the big one.
+    fn start_once(&mut self, token: Option<String>, show: Show) {
+        let coming = self
+            .starting
+            .is_some_and(|since| since.elapsed() < ANSWER_WAIT);
+        if coming && matches!(show, Show::Mini { .. }) {
+            return;
+        }
+        self.starting = Some(Instant::now());
+        (self.start)(token, show);
     }
 
     fn seat(&mut self, stream: UnixStream) {
@@ -344,6 +363,7 @@ impl<'a> Host<'a> {
             .inspect_err(|why| log::warn!("a window's stream: {why}"))
             .ok();
         if self.window.is_some() {
+            self.starting = None;
             self.clock.came();
         }
     }
@@ -358,9 +378,20 @@ fn turn_away(mut stream: UnixStream) {
 
 /// The window's arguments, and the activation token in its environment: the one of this
 /// click, never an older one klangd inherited.
-fn window_command(mut command: Command, world: World, token: Option<String>) -> Command {
+fn window_command(
+    mut command: Command,
+    world: World,
+    token: Option<String>,
+    show: Show,
+) -> Command {
     if world == World::Demo {
         command.arg(DEMO_SWITCH);
+    }
+    if let Show::Mini { at } = show {
+        command.arg(MINI_SWITCH);
+        if let Some((x, y)) = at {
+            command.args([AT_SWITCH, &format!("{x},{y}")]);
+        }
     }
     match token {
         Some(token) => command.env(TOKEN_VAR, token),
@@ -371,15 +402,15 @@ fn window_command(mut command: Command, world: World, token: Option<String>) -> 
 
 /// Starts the window's program in a process group of its own. Two at once do no harm: the
 /// second is told it is taken.
-fn start_window(world: World, token: Option<String>) {
-    if let Err(why) = spawn_window(world, token) {
+fn start_window(world: World, token: Option<String>, show: Show) {
+    if let Err(why) = spawn_window(world, token, show) {
         log::error!("{WINDOW_PROGRAM} does not start: {why}");
     }
 }
 
-fn spawn_window(world: World, token: Option<String>) -> io::Result<()> {
+fn spawn_window(world: World, token: Option<String>, show: Show) -> io::Result<()> {
     let program = std::env::current_exe()?.with_file_name(WINDOW_PROGRAM);
-    let mut child = window_command(Command::new(program), world, token)
+    let mut child = window_command(Command::new(program), world, token, show)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::inherit())

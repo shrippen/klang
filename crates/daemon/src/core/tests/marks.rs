@@ -3,7 +3,7 @@
 use super::*;
 use crate::mpris::Wish;
 use klang_player::Mark;
-use klang_wire::{Live, Property, What};
+use klang_wire::{Live, Property, Show, What};
 
 fn marks_of(updates: &[Update]) -> Option<Value> {
     let marks = Property::Player(Live::Marks);
@@ -206,8 +206,10 @@ fn the_symbol_in_the_panel_is_told_and_heard() {
     let (panel, told, ask) = crate::panel::Panel::unplugged();
     core.panel = Some(panel);
     core.connect();
-    ask.send(Wish::Raise(Some("t1".into()))).unwrap();
+    ask.send(Wish::Raise(Some("t1".into()), Show::Window))
+        .unwrap();
     let raise = Update::Raise {
+        show: Show::Window,
         token: Some("t1".into()),
     };
     assert!(core.poll().contains(&raise));

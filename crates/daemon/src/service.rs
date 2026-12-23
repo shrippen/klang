@@ -23,7 +23,7 @@ use std::time::Duration;
 use klang_player::{Edit, Mark};
 use klang_wire as wire;
 use klang_wire::{
-    Change, Command, Json, Lines, Live, Load, Outbox, Play, Query, Reply, Shelves, ToService,
+    Change, Command, Json, Lines, Live, Load, Outbox, Play, Query, Reply, Shelves, Show, ToService,
     ToWindow, Transport, Write,
 };
 use serde_json::json;
@@ -38,7 +38,10 @@ mod tests;
 /// How long the loop waits for a request, or for a window, before it looks at the player again.
 const WAIT: Duration = Duration::from_millis(20);
 /// The host's own wish: nobody clicked, so there is no activation token.
-const RAISE: wire::Update = wire::Update::Raise { token: None };
+const RAISE: wire::Update = wire::Update::Raise {
+    token: None,
+    show: Show::Window,
+};
 
 /// Windows are handed to the service here. It ends once this is closed (or dropped) and no
 /// window is left.
@@ -117,7 +120,7 @@ pub(crate) enum Notice {
     Sound(Sounding),
     /// A window is asked for, by the session bus or the symbol; with the activation token,
     /// if one came. Also while one is served: that one may be closing.
-    Raise(Option<String>),
+    Raise(Option<String>, Show),
     /// "Quit" was asked for.
     Quit,
     /// The thread ends, also by a panic.
@@ -237,7 +240,7 @@ fn unwatched(core: &mut Core, ledger: &mut Ledger, teller: &mut Teller) -> Optio
     let mut quit = None;
     for update in core.poll() {
         match update {
-            wire::Update::Raise { token } => teller.tell(Notice::Raise(token)),
+            wire::Update::Raise { token, show } => teller.tell(Notice::Raise(token, show)),
             wire::Update::Quit => {
                 teller.tell(Notice::Quit);
                 quit = Some(wire::Update::Quit);
@@ -254,7 +257,9 @@ fn tell(ledger: &mut Ledger, window: &Attached, teller: &Teller, update: wire::U
     // asked for before it can say it has come.
     match &update {
         wire::Update::Quit => teller.tell(Notice::Quit),
-        wire::Update::Raise { token } => teller.tell(Notice::Raise(token.clone())),
+        wire::Update::Raise { token, show } => {
+            teller.tell(Notice::Raise(token.clone(), *show));
+        }
         _ => {}
     }
     ledger.note(&update, Audience::Window);

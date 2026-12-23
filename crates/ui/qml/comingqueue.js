@@ -8,6 +8,25 @@ function current(queue) {
     return found.length > 0 ? found[0] : null
 }
 
+// The song that plays, or the one the silent queue waits at, from the app's `status` and
+// `queue`: {entry, scene, sounding, running, song, position, length}.
+function heard(status, queue) {
+    var entry = current(queue)
+    // A mode's voices still sing over the queue: it waits under them.
+    var scene = !!status.song && typeof queue.waits === "number"
+    var sounding = !!status.song && !scene
+    var song = sounding ? status.song : (entry ? entry.song : null)
+    return {
+        entry: entry,
+        scene: scene,
+        sounding: sounding,
+        running: !!status.song && status.paused !== true,
+        song: song,
+        position: sounding ? status.position || 0 : queue.waits || 0,
+        length: sounding && status.length ? status.length : (song ? song.duration || 0 : 0)
+    }
+}
+
 // The entries still to come; all of them when none plays.
 function coming(queue) {
     var entries = queue.entries || []

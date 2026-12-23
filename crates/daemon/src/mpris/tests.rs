@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use zbus::{Guid, OwnedVariant, Proxy};
 
+use klang_wire::Show;
+
 use super::*;
 
 fn track(path: &str) -> Track {
@@ -80,7 +82,7 @@ fn a_client_reads_the_song_and_presses_the_keys() {
                 Wish::Back,
                 Wish::SeekBy(-5.0),
                 Wish::Volume(0.3),
-                Wish::Raise(None)
+                Wish::Raise(None, Show::Window)
             ]
         );
     });

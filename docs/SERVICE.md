@@ -63,6 +63,11 @@ commands, receives updates, and keeps no player state of its own.
 - "Raise" on the session bus or from the symbol, without a window: klangd starts the
   `klang-ui` beside it. A click on the symbol brings Wayland's activation token
   (`XDG_ACTIVATION_TOKEN`), handed to the started window or over the wire to the open one.
+- `Raise` says which form is asked for (`Show`): a click on the symbol the miniplayer
+  (`klang-ui --mini --at x,y`), the menu's "Open window", the session bus and a second klang the
+  window. An open big window comes to the front either way. An open miniplayer becomes the big
+  window, or closes on a second click. While a started window has not come, no second
+  miniplayer is started: as a second window it would open the big one.
 - A signal ends it at once.
 
 ## Steps
@@ -77,7 +82,7 @@ Each leaves a working player.
 4. **Closing the window keeps playing.**
    - 4a. Done: the idle end, "Quit", "Raise" without a window.
    - 4b. Done: the symbol in the panel (`panel.rs`, StatusNotifierItem): a click opens the
-     window, a middle click pauses, its menu skips and quits.
+     miniplayer, a middle click pauses, its menu opens the window, skips and quits.
 5. Done: **a new build replaces the running service**, the music goes on after a short gap.
 6. **Haptics pause without a window.** Done with 4a: `window_left` lets them rest, the next
    window lets them follow again.
