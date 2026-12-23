@@ -192,12 +192,13 @@ Item {
         // Geiger is played by moving over the field, with its meters at the top: there only the
         // window's edge brings the bar, and keys.
         function test_a_mode_played_by_pointer_keeps_its_top_free_data() {
-            return ["geiger", "ouija", "tusche", "wetter", "sternbild", "bruecke"].map(function (id) { return { tag: id } })
+            return ["geiger", "ouija", "tusche", "wetter", "sternbild", "bruecke", "funkpeilung", "puls", "fahrzeit"].map(function (id) { return { tag: id } })
         }
         function test_a_mode_played_by_pointer_keeps_its_top_free(data) {
             var t = quiet(data.tag)
             move(t)
             mouseMove(page(t), 80, 30)
+            mouseClick(page(t), 80, 300)
             compare(bar(t).shown, false)
             mouseMove(page(t), 80, 3)
             compare(bar(t).shown, true)
@@ -205,6 +206,16 @@ Item {
             gone(t)
             keyClick(Qt.Key_F5)
             compare(bar(t).shown, true)
+        }
+
+        // Without a mouse or keys there is no other way out.
+        function test_a_finger_at_the_edge_brings_it_data() { return [{ tag: "geiger" }, { tag: "haiku" }] }
+        function test_a_finger_at_the_edge_brings_it(data) {
+            var t = quiet(data.tag)
+            var touch = touchEvent(page(t))
+            touch.press(0, page(t), 200, 2).commit()
+            touch.release(0, page(t), 200, 2).commit()
+            tryCompare(bar(t), "shown", true, 500)
         }
 
         // Tusche wipes its sheet on Esc; with the focus on the bar Esc is the bar's.
