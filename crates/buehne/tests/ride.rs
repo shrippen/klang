@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{FRAME, MOST, gpu, luminance, pounding, riding, shoot, worst_swing};
+use common::{FRAME, MOST, boarding, gpu, luminance, pounding, riding, shoot, worst_swing};
 use klang_buehne::quality::Quality;
 use klang_buehne::ride::track::Motion;
 use klang_buehne::ride::world::Kind;
@@ -38,6 +38,24 @@ fn the_curtains_hang_in_every_world() {
             "no curtain in {kind:?}: red {r}, green {g}"
         );
     }
+}
+
+#[test]
+fn a_released_stage_draws_the_same_again() {
+    let Some(gpu) = gpu() else { return };
+    let mut ride = riding(Kind::Mine, Motion::Reduced);
+    let mut stage = Stage::new(&gpu, &ride, Quality::LOW).unwrap_or_else(|why| panic!("{why}"));
+    let sound = Ear::default().sound;
+    // Two of a standing ride: the second has nothing left to build.
+    shoot(&gpu, &mut stage, &mut ride, &sound, SIZE);
+    let before = shoot(&gpu, &mut stage, &mut ride, &sound, SIZE);
+    stage.release(&gpu);
+    let after = shoot(&gpu, &mut stage, &mut ride, &sound, SIZE);
+    let off = before
+        .iter()
+        .zip(&after)
+        .filter(|(a, b)| a.abs_diff(**b) > 8);
+    assert!(off.count() < before.len() / 100, "another picture");
 }
 
 /// Where the curtain right of the middle window hangs, as parts of the picture.
@@ -94,8 +112,10 @@ fn the_curtain_has_no_speckles() {
 #[test]
 fn a_fast_beat_does_not_flash() {
     let Some(gpu) = gpu() else { return };
-    for kind in Kind::ALL {
-        let mut ride = riding(kind, Motion::Full);
+    // Out on the line, and at the platform a ride begins at.
+    let rides =
+        Kind::ALL.map(|kind| [riding, boarding].map(|from| (kind, from(kind, Motion::Full))));
+    for (i, (kind, mut ride)) in rides.into_iter().flatten().enumerate() {
         let mut stage =
             Stage::new(&gpu, &ride, Quality::PLAIN).unwrap_or_else(|why| panic!("{why}"));
         let mut ear = Ear::default();
@@ -108,7 +128,7 @@ fn a_fast_beat_does_not_flash() {
         let worst = worst_swing(&seen);
         assert!(
             worst < MOST,
-            "{kind:?} jumps by {worst} within a third of a second"
+            "ride {i} in {kind:?} jumps by {worst} within a third of a second"
         );
     }
 }

@@ -16,6 +16,7 @@ pub mod track;
 pub mod world;
 
 use std::borrow::Cow;
+use std::sync::LazyLock;
 
 use glam::{EulerRot, Quat, Vec2, Vec3, Vec4, vec3, vec4};
 
@@ -59,11 +60,11 @@ pub struct Ride {
     pub leans_to: Vec2,
     /// Whose name hangs on which sign.
     signs: [Option<i32>; SIGNS],
-    props: Props,
 }
 
-/// The carriage, the platforms and all worlds: the ride's things, which only its shader moves.
-fn built() -> Props {
+/// The carriage, the platforms and all worlds: the ride's things, which only its shader
+/// moves. Built once for all rides: a stage made for one holds the things of every other.
+static BUILT: LazyLock<Props> = LazyLock::new(|| {
     let mut props = Props::default();
     carriage::props(&mut props);
     platform::props(&mut props);
@@ -71,7 +72,7 @@ fn built() -> Props {
         world(kind).props(&mut props);
     }
     props
-}
+});
 
 fn world(kind: Kind) -> &'static dyn World {
     match kind {
@@ -92,7 +93,6 @@ impl Default for Ride {
             lean: Vec2::ZERO,
             leans_to: Vec2::ZERO,
             signs: [None; SIGNS],
-            props: built(),
         }
     }
 }
@@ -117,9 +117,14 @@ impl Ride {
         }
     }
 
+    /// The songs whose platforms are on the track.
+    pub fn platforms(&self) -> [Option<i32>; SIGNS] {
+        self.track.platforms.map(|p| p.map(|p| p.key))
+    }
+
     /// The name of song `key` is to hang on a platform's sign: the picture's id, once.
     pub fn sign_wanted(&mut self) -> Option<(u32, i32)> {
-        let up = self.track.platforms.map(|p| p.map(|p| p.key));
+        let up = self.platforms();
         let key = up
             .into_iter()
             .flatten()
@@ -256,7 +261,7 @@ impl Scene for Ride {
     }
 
     fn props(&self) -> &Props {
-        &self.props
+        &BUILT
     }
 
     fn step(&mut self, seconds: f32, sound: &Sound) -> Setting {

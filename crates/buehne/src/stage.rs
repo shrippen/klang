@@ -138,15 +138,19 @@ impl Stage {
         }
         self.quality = quality;
         self.solid.refine(&gpu.device, quality.samples);
-        if self.shade.side() != quality.shade {
-            self.shade = Shade::new(&gpu.device, quality.shade);
-        }
         self.eyes.clear();
         self.refine_change(&gpu.device);
     }
 
     pub fn quality(&self) -> Quality {
         self.quality
+    }
+
+    /// Gives back the picture and shadow buffers; the next `draw` makes them anew. Pipelines,
+    /// things and pictures stay.
+    pub fn release(&mut self, gpu: &Gpu) {
+        self.eyes.clear();
+        self.shade = Shade::new(&gpu.device, 1);
     }
 
     /// Takes a picture under `id`, which the scene names to its shader. It replaces what was
@@ -275,6 +279,9 @@ impl Stage {
         let Some(first) = shots.first() else { return };
         for (i, shot) in shots.iter().enumerate() {
             self.fit(&gpu.device, i, shot.size);
+        }
+        if self.shade.side() != self.quality.shade {
+            self.shade = Shade::new(&gpu.device, self.quality.shade);
         }
 
         let setting = now.setting;

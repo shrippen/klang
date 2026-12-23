@@ -241,8 +241,12 @@ impl Track {
             return;
         };
 
-        if motion == Motion::Reduced || self.stretches.is_empty() {
+        if motion == Motion::Reduced {
             self.stand(key, kind);
+            return;
+        }
+        if self.stretches.is_empty() {
+            self.arrive(key, kind);
             return;
         }
         let waiting = self.platforms[0].filter(|p| self.going == Going::Arriving && p.key == key);
@@ -274,6 +278,13 @@ impl Track {
             mix,
         }];
         self.platforms = [None; 2];
+    }
+
+    /// The ride begins at the song's platform, its name on the sign, and leaves after a halt.
+    fn arrive(&mut self, key: i32, kind: Kind) {
+        self.stand(key, kind);
+        self.put_down(key, self.at);
+        self.going = Going::Halting { left: HALT };
     }
 
     fn stretch_here(&self) -> Option<&Stretch> {

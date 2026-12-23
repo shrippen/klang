@@ -62,6 +62,21 @@ pub fn present() -> bool {
     pollster::block_on(wgpu::Instance::default().request_adapter(&Default::default())).is_ok()
 }
 
+/// The card the engine would take for its own.
+fn best(instance: &wgpu::Instance) -> Result<wgpu::Adapter, String> {
+    pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+        power_preference: wgpu::PowerPreference::HighPerformance,
+        ..Default::default()
+    }))
+    .map_err(|e| e.to_string())
+}
+
+/// Whether that card is a real one, not drawn by the processor. Opens no device.
+pub fn real() -> bool {
+    let kind = best(&wgpu::Instance::default()).map(|a| a.get_info().device_type);
+    kind.is_ok_and(|kind| kind != wgpu::DeviceType::Cpu)
+}
+
 impl Gpu {
     fn new(adapter: &wgpu::Adapter, (device, queue): (wgpu::Device, wgpu::Queue)) -> Self {
         let info = adapter.get_info();
@@ -88,12 +103,7 @@ impl Gpu {
     }
 
     fn made(more: wgpu::Features) -> Result<Self, String> {
-        let instance = wgpu::Instance::default();
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            ..Default::default()
-        }))
-        .map_err(|e| e.to_string())?;
+        let adapter = best(&wgpu::Instance::default())?;
         let made = pollster::block_on(adapter.request_device(&describe(&adapter, more)))
             .map_err(|e| e.to_string())?;
         Ok(Self::new(&adapter, made))

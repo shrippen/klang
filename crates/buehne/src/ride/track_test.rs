@@ -50,6 +50,41 @@ fn step(track: &mut Track, line: &mut Line) {
 }
 
 #[test]
+fn the_ride_begins_at_the_songs_platform() {
+    // A song just begun, and one the person joins in the middle.
+    for left in [200.0, 90.0] {
+        let (mut track, mut line) = (Track::default(), line(4, 1, left));
+        step(&mut track, &mut line);
+        let platform = track.platforms[0].expect("a platform");
+        assert_eq!((platform.key, platform.at), (1, track.at));
+        assert!(track.weights(0.0).distance(Kind::Mine.only()) < 0.01);
+        play(&mut track, &mut line, 1.0);
+        assert_eq!(track.speed, 0.0, "off at once");
+
+        let mut before = track.speed;
+        for _ in 0..(8.0 / FRAME) as i32 {
+            step(&mut track, &mut line);
+            assert!(
+                (track.speed - before).abs() < 0.5,
+                "a jolt to {}",
+                track.speed
+            );
+            before = track.speed;
+        }
+        assert!(track.speed > 8.0, "still at {} m/s", track.speed);
+    }
+}
+
+#[test]
+fn paused_the_ride_waits_at_the_platform() {
+    let (mut track, mut line) = (Track::default(), line(4, 0, 90.0));
+    line.running = false;
+    play(&mut track, &mut line, 20.0);
+    assert_eq!(track.platforms[0].map(|p| p.at), Some(track.at));
+    assert!(!track.restless());
+}
+
+#[test]
 fn a_song_ends_as_the_train_stops_at_the_next_platform() {
     let (mut track, mut line) = (Track::default(), line(4, 0, 90.0));
     play(&mut track, &mut line, 89.9);

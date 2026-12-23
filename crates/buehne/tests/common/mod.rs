@@ -39,8 +39,20 @@ pub fn gpu() -> Option<Gpu> {
     }
 }
 
-/// A ride in the world `kind`, all around.
+/// Seconds after which the station the ride begins at lies behind.
+const OUT: f32 = 20.0;
+
+/// A ride in the world `kind`, all around, out on the line.
 pub fn riding(kind: Kind, motion: Motion) -> Ride {
+    let mut ride = boarding(kind, motion);
+    for _ in 0..(OUT / FRAME) as u32 {
+        ride.step(FRAME, &Ear::default().sound);
+    }
+    ride
+}
+
+/// That ride at its beginning: at a platform, unless motion is reduced.
+pub fn boarding(kind: Kind, motion: Motion) -> Ride {
     let mut ride = Ride::default();
     ride.motion = motion;
     ride.line = Line {
