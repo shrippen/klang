@@ -23,6 +23,8 @@ Item {
 
     /** The KlangApp object. */
     property var app
+    /** The window with it can be seen. */
+    property bool seen: true
     /** The big window is asked for. */
     signal openAsked()
 
@@ -102,6 +104,8 @@ Item {
                 app: mini.app
                 art: mini.song ? mini.song.cover || null : null
                 pixels: sizes.coverPixels
+                // The card fades in as a whole.
+                fades: mini.seen
             }
             ColumnLayout {
                 Layout.fillWidth: true

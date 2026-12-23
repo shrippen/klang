@@ -115,6 +115,7 @@ Window {
         objectName: "mini"
         anchors.fill: parent
         app: window.klang
+        seen: window.revealed
         onOpenAsked: window.openAsked()
         opacity: window.revealed ? 1 : 0
         Behavior on opacity {
