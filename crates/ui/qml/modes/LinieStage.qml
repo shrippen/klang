@@ -24,4 +24,11 @@ TrainRide {
     signGround: KanteStyle.stageTextColor
     signInk: KanteStyle.stageColor
     signStripe: KanteStyle.stageLabelColor("red")
+
+    // tools/modes-check.sh waits for this line.
+    onReadyChanged: {
+        if (ready) {
+            console.info("linie: the ride is up")
+        }
+    }
 }

@@ -10,7 +10,6 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use klang_buehne::glam::Vec2;
-use klang_buehne::picture::Picture;
 use klang_buehne::ride::Ride;
 use klang_buehne::ride::track::{Motion, Stop};
 use klang_buehne::ride::world::Kind;
@@ -18,6 +17,7 @@ use klang_buehne::scene::{Scene, Setting};
 use klang_buehne::sound::{Ear, Heard, Mood};
 use serde_json::Value;
 
+use crate::pictures::Pictures;
 use crate::worlds::{self, Song};
 
 /// Seconds the picture still moves after the music stopped: the lights come to rest.
@@ -57,8 +57,7 @@ pub(crate) struct Journey {
     /// The texts as last told: parsed only when they change.
     told: [String; 3],
     songs: HashMap<i32, Known>,
-    /// Pictures that wait to be put on the stage.
-    pub(crate) pictures: Vec<(usize, Picture)>,
+    pub(crate) pictures: Pictures,
     /// Something changed that shows, music or not.
     pub(crate) dirty: bool,
     settle: f32,
@@ -124,7 +123,7 @@ impl Default for Journey {
             held: None,
             told: Default::default(),
             songs: HashMap::new(),
-            pictures: Vec::new(),
+            pictures: Pictures::default(),
             dirty: true,
             settle: 0.0,
             drawn: None,
@@ -293,7 +292,7 @@ impl Journey {
     }
 
     /// The name to paint on a sign, once: its slot and the song's title.
-    pub(crate) fn sign(&mut self) -> Option<(usize, &str)> {
+    pub(crate) fn sign(&mut self) -> Option<(u32, &str)> {
         let (slot, key) = self.ride.sign_wanted()?;
         let title = self.songs.get(&key).map_or("", |s| s.title.as_str());
         Some((slot, title))

@@ -13,6 +13,10 @@ Item {
     required property var host
 
     readonly property var song: host.heard.song
+    // The ride's item draws with Vulkan only, and its type exists only in the app: a test
+    // says otherwise and puts a stand-in.
+    property bool vulkan: GraphicsInfo.api === GraphicsInfo.Vulkan
+    property url stageFile: "LinieStage.qml"
     // The ride's picture is up.
     readonly property bool riding: stage.visible && stage.item !== null && stage.item.ready && !stage.item.failed
 
@@ -60,19 +64,19 @@ Item {
         visible: !view.riding
         anchors.fill: parent
     }
-    // Loaded only on Vulkan (the item's type exists only in the app) and with a song: without
-    // one there is no world outside, the drawn carriage stays, and the next ride begins anew.
+    // Loaded only on Vulkan and with a song: without one there is no world outside, the drawn
+    // carriage stays, and the next ride begins anew.
     Loader {
         id: stage
         objectName: "stage"
         anchors.fill: parent
-        readonly property bool wanted: GraphicsInfo.api === GraphicsInfo.Vulkan && view.host.current >= 0
+        readonly property bool wanted: view.vulkan && view.host.current >= 0
         visible: view.host.current >= 0
         function load() {
             if (!wanted) {
                 source = ""
             } else if (source.toString() === "") {
-                setSource("LinieStage.qml", { view: view })
+                setSource(view.stageFile, { view: view })
             }
         }
         onWantedChanged: load()

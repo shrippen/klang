@@ -11,6 +11,7 @@ mod app;
 mod journey;
 mod link;
 mod offline;
+mod pictures;
 mod stage;
 mod worlds;
 

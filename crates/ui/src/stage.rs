@@ -22,6 +22,7 @@ use klang_buehne::vk::{self, Handle};
 use klang_buehne::wgpu;
 
 use crate::journey::{Journey, Levels, Text};
+use crate::pictures::Order;
 
 /// Qt's renderer, chosen by the environment or here.
 const BACKEND: &str = "QSG_RHI_BACKEND";
@@ -34,6 +35,8 @@ const OUTLIVES: u32 = 4;
 const BUDGET: f32 = 0.6;
 /// Drawn by the processor, a frame waits this many times its own length for the next.
 const REST: f32 = 3.0;
+/// Seconds until the next look for a picture still being prepared.
+const LOOK_AGAIN: f32 = 0.004;
 
 /// How Qt is to draw.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -248,10 +251,9 @@ impl Core {
 
     fn draw(&mut self, journey: &mut Journey, size: [u32; 2]) -> Drawn {
         let fresh = self.fit(size);
-        journey.dirty |= fresh || !journey.pictures.is_empty();
-        for (slot, picture) in journey.pictures.drain(..) {
-            self.stage.picture(&self.gpu, slot, &picture);
-        }
+        let arrived = journey.pictures.arrived();
+        journey.dirty |= fresh || !arrived.is_empty();
+        self.hang(arrived);
         if !journey.due() {
             return self.shown(journey, 0.0);
         }
@@ -274,6 +276,23 @@ impl Core {
         journey.frames += 1;
         let rest = if self.gpu.software { REST * took } else { 0.0 };
         self.shown(journey, rest)
+    }
+
+    fn hang(&mut self, pictures: Vec<(u32, Picture)>) {
+        for (id, picture) in pictures {
+            if let Err(why) = self.stage.picture(id, picture) {
+                log::warn!("no picture {id}: {why:?}");
+            }
+        }
+    }
+
+    /// Hands in what the stage misses, and draws on until all is on the card.
+    fn complete(&mut self, journey: &mut Journey) {
+        if self.stage.queued() == 0 {
+            let again = journey.pictures.again(&self.stage.wanted());
+            self.hang(again);
+        }
+        journey.dirty |= self.stage.queued() > 0;
     }
 
     /// Draws one picture; the seconds it took where the processor drew it.
@@ -308,6 +327,7 @@ impl Core {
         );
         self.gpu.queue.submit([orders.finish()]);
         self.stage.sent(&self.gpu);
+        self.complete(journey);
         self.old.retain_mut(|(_, frames)| {
             *frames -= 1;
             *frames > 0
@@ -328,12 +348,15 @@ impl Core {
     /// The picture as it is, and when the next is wanted: `rest` s from now.
     fn shown(&self, journey: &Journey, rest: f32) -> Drawn {
         let image = self.target.as_ref().map(|t| Gpu::image(&t.texture));
+        // Nothing to draw, but a picture on its way: come back for it.
+        let waits = !journey.due() && journey.pictures.coming();
+        let rest = if waits { LOOK_AGAIN } else { rest };
         Drawn {
             image: image.map_or(0, Handle::as_raw),
             world: journey.world().map_or(-1, |kind| kind as i32),
             wait_ms: (rest * 1000.0).ceil() as u32,
             frames: journey.frames,
-            moving: journey.due(),
+            moving: journey.due() || waits,
             failed: false,
         }
     }
@@ -378,6 +401,12 @@ unsafe extern "C" fn klang_journey_tell(journey: *mut Journey, told: &Told) {
     journey.looks(motion, Vec2::new(told.lean_x, told.lean_y));
 }
 
+/// Level, low, mid, high and spectrum as `klang_journey_sound` last got them: the item
+/// keeps its journey to itself.
+#[cfg(test)]
+pub(crate) static SOUNDED: std::sync::Mutex<Option<([f32; 4], String)>> =
+    std::sync::Mutex::new(None);
+
 /// # Safety
 /// As `klang_journey_tell`.
 #[unsafe(no_mangle)]
@@ -385,6 +414,12 @@ unsafe extern "C" fn klang_journey_sound(journey: *mut Journey, sound: &Sounded)
     let journey = unsafe { &mut *journey };
     // SAFETY: see above.
     journey.tell(Text::Spectrum, unsafe { sound.spectrum.text() });
+    #[cfg(test)]
+    {
+        let levels = [sound.level, sound.low, sound.mid, sound.high];
+        let spectrum = unsafe { sound.spectrum.text() }.to_string();
+        *SOUNDED.lock().unwrap() = Some((levels, spectrum));
+    }
     journey.sounds(Levels {
         level: sound.level,
         low: sound.low,
@@ -403,65 +438,49 @@ unsafe extern "C" fn klang_journey_rest(journey: *mut Journey) {
     unsafe { &mut *journey }.rest();
 }
 
-/// The next sign to paint: true, with its slot and title (valid until the next call).
+/// The next sign to paint: its order and title (valid until the next call); null: none.
 ///
 /// # Safety
 /// `journey` comes from `klang_journey_new`.
 #[unsafe(no_mangle)]
-unsafe extern "C" fn klang_journey_sign(
-    journey: *mut Journey,
-    slot: &mut u32,
-    title: &mut Utf8,
-) -> bool {
+unsafe extern "C" fn klang_journey_sign(journey: *mut Journey, title: &mut Utf8) -> *mut Order {
     let journey = unsafe { &mut *journey };
-    let Some((wanted, text)) = journey.sign() else {
-        return false;
+    let Some((slot, text)) = journey.sign() else {
+        return std::ptr::null_mut();
     };
-    *slot = wanted as u32;
     *title = Utf8 {
         data: text.as_ptr(),
         len: text.len(),
     };
-    true
+    Box::into_raw(Box::new(journey.pictures.order(slot)))
 }
 
+/// The order for the cover of the song heard.
+///
 /// # Safety
-/// `journey` comes from `klang_journey_new`; `pixels` holds `width * height * 4` bytes.
-unsafe fn keep(journey: *mut Journey, slot: usize, width: u32, height: u32, pixels: *const u8) {
+/// `journey` comes from `klang_journey_new`.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn klang_journey_cover(journey: *mut Journey) -> *mut Order {
     let journey = unsafe { &mut *journey };
+    Box::into_raw(Box::new(journey.pictures.order(COVER)))
+}
+
+/// Takes the order; on any thread.
+///
+/// # Safety
+/// `order` comes from one of the two above and is not used again; `pixels` holds
+/// `width * height * 4` bytes of straight RGBA.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn klang_order_fill(
+    order: *mut Order,
+    width: u32,
+    height: u32,
+    pixels: *const u8,
+) {
+    let order = unsafe { Box::from_raw(order) };
     let bytes = width as usize * height as usize * 4;
-    let pixels = unsafe { std::slice::from_raw_parts(pixels, bytes) }.to_vec();
-    let picture = Picture::new(width, height, pixels);
-    journey.pictures.extend(picture.map(|p| (slot, p)));
-}
-
-/// A painted sign, straight RGBA.
-///
-/// # Safety
-/// As `keep`.
-#[unsafe(no_mangle)]
-unsafe extern "C" fn klang_journey_picture(
-    journey: *mut Journey,
-    slot: u32,
-    width: u32,
-    height: u32,
-    pixels: *const u8,
-) {
-    unsafe { keep(journey, slot as usize, width, height, pixels) };
-}
-
-/// The cover of the song heard, straight RGBA.
-///
-/// # Safety
-/// As `keep`.
-#[unsafe(no_mangle)]
-unsafe extern "C" fn klang_journey_cover(
-    journey: *mut Journey,
-    width: u32,
-    height: u32,
-    pixels: *const u8,
-) {
-    unsafe { keep(journey, COVER, width, height, pixels) };
+    let pixels = unsafe { std::slice::from_raw_parts(pixels, bytes) };
+    order.fill(width, height, pixels);
 }
 
 /// # Safety

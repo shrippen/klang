@@ -9,6 +9,7 @@
 #include <optional>
 
 struct Journey; // journey.rs
+struct Order;   // pictures.rs
 
 class TrainRide : public QQuickItem
 {

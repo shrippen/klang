@@ -15,6 +15,7 @@ import "linie.js" as Line
 //   [ platform: queues aside    ]   LiniePlatform
 //
 // Screenshot hooks (demo build only, window.arg): --hour 23  the sky at that hour.
+//   --act play|pause  the library's songs are put on (and held), from the --from'th.
 ModePage {
     id: page
     byPointer: true
@@ -69,6 +70,7 @@ ModePage {
     property real forcedHour: window && window.arg ? Number(window.arg("--hour", "-1")) : -1
     readonly property real hour: forcedHour >= 0 ? forcedHour
         : new Date(now * 1000).getHours() + new Date(now * 1000).getMinutes() / 60
+    readonly property string act: window && window.arg ? window.arg("--act", "") : ""
 
     // The stop the keys chose (a key); the song playing until then.
     property int picked: -1
@@ -98,6 +100,19 @@ ModePage {
     }
 
     // ---- what the person does with the line -------------------------------------------
+
+    // The hook `--act`: the screenshots and tools/modes-check.sh need a train under way.
+    function perform() {
+        if (act === "" || catalog.length === 0) {
+            return
+        }
+        var ids = catalog.map(function (s) { return s.id })
+        app.playFrom(JSON.stringify(ids), Number(window.arg("--from", "0")), 0)
+        if (act === "pause") {
+            app.pause()
+        }
+    }
+    onCatalogChanged: perform()
 
     function jump(key) {
         if (key >= 0) {

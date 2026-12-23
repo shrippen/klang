@@ -334,6 +334,25 @@ Item {
             verify(!find(m, "ride").riding)
         }
 
+        function test_without_a_song_the_ride_goes_and_the_next_begins_anew() {
+            var m = ride()
+            var view = find(m, "ride")
+            view.stageFile = Qt.resolvedUrl("FakeRide.qml")
+            view.vulkan = true
+            var loader = find(m, "stage")
+            tryVerify(function () { return loader.item !== null })
+            loader.item.objectName = "first"
+
+            m.app.queue = queueOf([], 0)
+            m.app.status = "{}"
+            tryCompare(loader, "item", null)
+
+            m.app.queue = queueOf([1, 2], 1)
+            m.app.status = status()
+            tryVerify(function () { return loader.item !== null })
+            compare(loader.item.objectName, "")
+        }
+
         function test_the_ride_is_told_the_queue() {
             var m = ride()
             m.app.catalog = catalog(2)

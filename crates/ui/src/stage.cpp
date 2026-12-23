@@ -1,5 +1,6 @@
 #include "stage.h"
 
+#include <QtCore/QThreadPool>
 #include <QtCore/QTimer>
 #include <QtCore/QUrl>
 #include <QtGui/QImage>
@@ -34,9 +35,9 @@ void klang_journey_free(Journey *);
 void klang_journey_tell(Journey *, const Told *);
 void klang_journey_sound(Journey *, const Sounded *);
 void klang_journey_rest(Journey *);
-bool klang_journey_sign(Journey *, uint32_t *slot, Utf8 *title);
-void klang_journey_picture(Journey *, uint32_t slot, uint32_t width, uint32_t height, const uint8_t *);
-void klang_journey_cover(Journey *, uint32_t width, uint32_t height, const uint8_t *);
+Order *klang_journey_sign(Journey *, Utf8 *title);
+Order *klang_journey_cover(Journey *);
+void klang_order_fill(Order *, uint32_t width, uint32_t height, const uint8_t *);
 Drawn klang_journey_draw(Journey *, const Device *, uint32_t width, uint32_t height, float refresh);
 void klang_stage_claim();
 void klang_stage_release();
@@ -44,6 +45,12 @@ void klang_stage_forget();
 }
 
 namespace {
+// Hands an RGBA8888 picture in; on any thread.
+void fill(Order *order, const QImage &picture)
+{
+    klang_order_fill(order, picture.width(), picture.height(), picture.constBits());
+}
+
 // Holds the ride's picture: the engine keeps its picture and shadow buffers only while one
 // of these exists. It goes with its item, on the render thread.
 class RideNode : public QSGSimpleTextureNode
@@ -162,12 +169,12 @@ void TrainRide::hear()
     update();
 }
 
-// The pictures the scene lacks: platform signs and the song's cover.
+// The pictures the scene lacks: platform signs and the song's cover. Loading and preparing
+// take milliseconds: the pool does that, the render thread only paints the signs.
 void TrainRide::paint()
 {
-    uint32_t slot = 0;
     Utf8 name{};
-    while (klang_journey_sign(m_journey, &slot, &name)) {
+    while (Order *order = klang_journey_sign(m_journey, &name)) {
         const QString title = QString::fromUtf8(name.data, qsizetype(name.len));
         QImage sign(SignWidth, SignHeight, QImage::Format_RGBA8888);
         sign.fill(m_ground);
@@ -186,21 +193,23 @@ void TrainRide::paint()
         painter.drawText(QRect(SignMargin, 0, room, SignHeight - SignFoot), Qt::AlignCenter,
                          painter.fontMetrics().elidedText(title, Qt::ElideRight, room));
         painter.end();
-        klang_journey_picture(m_journey, slot, sign.width(), sign.height(), sign.constBits());
+        QThreadPool::globalInstance()->start([order, sign] { fill(order, sign); });
     }
 
     if (m_covered == m_cover) {
         return;
     }
     m_covered = m_cover;
-    QImage art(QUrl(m_cover).toLocalFile());
-    if (art.isNull()) {
-        art = QImage(1, 1, QImage::Format_RGBA8888);
-        art.fill(m_ink);
-    }
-    art = art.scaled(CoverSide, CoverSide, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
-              .convertToFormat(QImage::Format_RGBA8888);
-    klang_journey_cover(m_journey, art.width(), art.height(), art.constBits());
+    Order *order = klang_journey_cover(m_journey);
+    QThreadPool::globalInstance()->start([order, path = QUrl(m_cover).toLocalFile(), none = m_ink] {
+        QImage art(path);
+        if (art.isNull()) {
+            art = QImage(1, 1, QImage::Format_RGBA8888);
+            art.fill(none);
+        }
+        fill(order, art.scaled(CoverSide, CoverSide, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                        .convertToFormat(QImage::Format_RGBA8888));
+    });
 }
 
 // From the render thread: QML hears of it on its own.
