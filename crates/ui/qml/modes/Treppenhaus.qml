@@ -336,7 +336,7 @@ ModePage {
 
             // The floor, large, beside the stairs.
             Text {
-                anchors { right: parent.right; top: parent.top; margins: page.margin }
+                anchors { right: parent.right; top: parent.top; margins: page.margin; topMargin: page.headRoom }
                 text: page.floorName(page.floor)
                 color: KanteStyle.stageTextColor
                 font: KanteStyle.headingFont(Kirigami.Theme.defaultFont.pointSize * 1.4)

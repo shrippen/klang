@@ -12,9 +12,9 @@ import "volume.js" as Volume
 //
 //   [< Player] [Mode]  Song …      [play] [mute ──o──] [The idea] [gear]
 //
-//   opens a page ──▶ shown 3 s ──▶ gone ◀── 2.5 s ── mouse moved, tap, unused key, Esc
+//   opens a page ──▶ shown 3 s ──▶ gone ◀── 2.5 s ── pointer near the edge, Esc
 //   stays: pointer or focus on it, one of its popups open. Gone while a button is held.
-//   A mode played by the pointer (`page.byPointer`): the mouse brings it only at the edge.
+//   A mode played by the pointer (`page.byPointer`): only at the very edge.
 Item {
     id: bar
 
@@ -37,10 +37,8 @@ Item {
     property int lingerMs: 2500
     // A press that ends sooner and near where it began is a tap, else a drag or a hold.
     readonly property int tapMs: 400
-    // So near the edge the pointer asks for the bar in every mode.
-    readonly property real edgeReach: KanteStyle.unit(6)
-    // Held to change what another key does: no key of its own.
-    readonly property var modifiers: [Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_AltGr, Qt.Key_Meta]
+    // So near the edge the pointer asks for the bar.
+    readonly property real edgeReach: KanteStyle.unit(page.byPointer ? 6 : 48)
 
     /** A mouse button is held on the mode. */
     property bool held: false
@@ -48,6 +46,8 @@ Item {
     readonly property bool shown: policy === ModeBar.Policy.Pinned || (!held && (timer.running || stays))
     /** The height it takes from the page's top; 0 while gone. */
     readonly property real covered: shown && visible && edge === Qt.TopEdge ? strip.height : 0
+    /** The height it takes when it is there. */
+    readonly property real room: edge === Qt.TopEdge ? strip.height : 0
 
     readonly property string self: "jetzt"
     readonly property var others: able ? window.modes.filter(function (mode) { return mode.id !== bar.self }) : []
@@ -117,14 +117,10 @@ Item {
         }
     }
 
-    // A key the mode did not take. Esc brings the bar with the focus on "back"; there again it
+    // A key the mode did not take. Only Esc counts: it brings the bar with the focus on "back"; there again it
     // goes back (`strip`).
     function keyPressed(event) {
-        if (!visible || event.accepted || modifiers.indexOf(event.key) >= 0) {
-            return
-        }
-        if (event.key !== Qt.Key_Escape) {
-            wake(lingerMs)
+        if (!visible || event.accepted || event.key !== Qt.Key_Escape) {
             return
         }
         event.accepted = true
@@ -154,7 +150,7 @@ Item {
     // Whether the pointer or a finger at `at` asks for the bar.
     function asked(at) {
         var fromEdge = edge === Qt.TopEdge ? at.y : height - at.y
-        return !page.byPointer || fromEdge <= edgeReach
+        return fromEdge <= edgeReach
     }
 
     property point lastAt: Qt.point(-1, -1)
