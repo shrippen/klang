@@ -20,6 +20,7 @@ mod tests;
 pub use client::{Client, Config};
 pub use error::Error;
 pub use model::{
-    Album, AlbumOrder, Artist, ArtistInfo, Codec, Contributor, Delivery, DiscTitle, Genre, Hits,
-    Line, Lyrics, Mark, Markable, Movement, Person, Playlist, Release, ReplayGain, Scrobble, Song,
+    Album, AlbumOrder, Also, Artist, ArtistInfo, Codec, Contributor, Delivery, DiscTitle, Genre,
+    Hits, Line, Lyrics, Mark, Markable, Movement, Person, Playlist, Release, ReplayGain, Scrobble,
+    Song, Translation, Word,
 };
