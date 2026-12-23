@@ -12,12 +12,23 @@ Column {
     property color ink: KanteStyle.textColor
     /** Lines a long title may take before it is cut. */
     property int titleLines: 1
+    /** The title takes the room of all its lines, also when it is short. */
+    property bool holdTitleLines: false
     spacing: Kirigami.Units.smallSpacing / 2
 
     readonly property var song: status.song || null
 
+    // Not shown: how high all the title's lines are.
     QQC2.Label {
+        id: held
+        visible: false
+        text: "M" + "\nM".repeat(line.titleLines - 1)
+        font: title.font
+    }
+    QQC2.Label {
+        id: title
         width: line.width
+        height: line.holdTitleLines ? held.implicitHeight : implicitHeight
         // Capitals turn ß into SS in Kante's fonts.
         text: line.song ? KanteStyle.caps(line.song.title, font) : ""
         font: KanteStyle.headingFont(Kirigami.Theme.defaultFont.pointSize * 1.4)

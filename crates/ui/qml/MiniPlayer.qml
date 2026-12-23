@@ -6,7 +6,9 @@ import Kante
 import "lang.js" as Lang
 import "comingqueue.js" as Coming
 
-// The miniplayer's card, as high as what it holds.
+// The miniplayer's card, as high as what it holds. While a song is on it keeps that height:
+// room is held for two title lines, the sleep timer stands beside its button, and trouble
+// lies over the card.
 //
 //   ┌──────────────────────────╲
 //   │ cover  title, artist     │
@@ -27,10 +29,32 @@ Item {
     readonly property var status: app ? JSON.parse(app.status) : ({})
     readonly property var queue: app ? JSON.parse(app.queue) : ({})
     readonly property var heard: Coming.heard(status, queue)
-    readonly property var song: heard.song
+    /** The song shown: the one heard, held over a short moment without any. */
+    property var song: null
+    /** Its picture is there, or it has none. */
+    readonly property bool pictured: song === null || !song.cover || cover.shown
 
     implicitWidth: KanteStyle.unit(300)
-    implicitHeight: notice.height + parts.implicitHeight + 2 * sizes.margin
+    implicitHeight: Math.max(parts.implicitHeight + 2 * sizes.margin,
+        trouble.visible ? trouble.implicitHeight + 2 * trouble.anchors.margins : 0)
+
+    function follow() {
+        if (heard.song) {
+            gap.stop()
+            song = heard.song
+        } else if (!gap.running) {
+            gap.start()
+        }
+    }
+    onHeardChanged: follow()
+    Component.onCompleted: song = heard.song
+
+    // Between two songs there may be none for a moment: the card must not flicker.
+    Timer {
+        id: gap
+        interval: 600
+        onTriggered: mini.song = null
+    }
 
     KanteScope { target: mini }
 
@@ -53,22 +77,15 @@ Item {
         strokeWidth: 1
     }
 
-    // Trouble takes room of its own, above the rest.
-    Item {
-        id: notice
-        width: parent.width
-        height: trouble.visible ? trouble.implicitHeight + 2 * trouble.anchors.margins : 0
-
-        TroubleMessage {
-            id: trouble
-            app: mini.app
-        }
+    TroubleMessage {
+        id: trouble
+        app: mini.app
     }
 
     ColumnLayout {
         id: parts
         x: sizes.margin
-        y: notice.height + sizes.margin
+        y: sizes.margin
         width: mini.width - 2 * sizes.margin
         spacing: sizes.gap
 
@@ -78,6 +95,7 @@ Item {
             spacing: sizes.gap
 
             Cover {
+                id: cover
                 objectName: "cover"
                 Layout.preferredWidth: sizes.cover
                 Layout.preferredHeight: sizes.cover
@@ -91,6 +109,7 @@ Item {
                     Layout.fillWidth: true
                     status: ({ song: mini.song })
                     titleLines: 2
+                    holdTitleLines: true
                 }
                 RowLayout {
                     HeartButton {
@@ -101,6 +120,15 @@ Item {
                         id: sleepButton
                         app: mini.app
                         sleep: mini.status.sleep || ({ kind: "off", left: null })
+                    }
+                    QQC2.Label {
+                        objectName: "sleepText"
+                        visible: text !== ""
+                        Layout.fillWidth: true
+                        text: sleepButton.waitsShort
+                        font: KanteStyle.labelFont()
+                        color: KanteStyle.mutedTextColor
+                        elide: Text.ElideRight
                     }
                 }
             }
@@ -124,14 +152,6 @@ Item {
             Layout.alignment: Qt.AlignHCenter
             Layout.preferredWidth: parts.width * sizes.volumeShare
             app: mini.app
-        }
-        QQC2.Label {
-            objectName: "sleepText"
-            visible: mini.song !== null && sleepButton.waitsFor !== ""
-            Layout.alignment: Qt.AlignHCenter
-            text: sleepButton.waitsFor
-            font: KanteStyle.labelFont()
-            color: KanteStyle.mutedTextColor
         }
         QQC2.Label {
             objectName: "nothing"
