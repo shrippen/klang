@@ -3,6 +3,7 @@
 pub mod after;
 mod album;
 mod batches;
+pub mod cross;
 mod places;
 pub mod shade;
 pub mod solid;

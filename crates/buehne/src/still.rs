@@ -13,6 +13,29 @@ pub fn still(
     size: [u32; 2],
     now: &Now,
 ) -> Result<Vec<Vec<u8>>, String> {
+    taken(gpu, stage, views, size, now, None)
+}
+
+/// As `still`, while the stage changes scenes (`Stage::draw_changing`).
+pub fn still_changing(
+    gpu: &Gpu,
+    stage: &mut Stage,
+    views: &[View],
+    size: [u32; 2],
+    now: &Now,
+    before: &Now,
+) -> Result<Vec<Vec<u8>>, String> {
+    taken(gpu, stage, views, size, now, Some(before))
+}
+
+fn taken(
+    gpu: &Gpu,
+    stage: &mut Stage,
+    views: &[View],
+    size: [u32; 2],
+    now: &Now,
+    before: Option<&Now>,
+) -> Result<Vec<Vec<u8>>, String> {
     let extent = wgpu::Extent3d {
         width: size[0],
         height: size[1],
@@ -31,7 +54,10 @@ pub fn still(
             size,
         })
         .collect();
-    stage.draw(gpu, &mut orders, &shots, now);
+    match before {
+        Some(before) => stage.draw_changing(gpu, &mut orders, &shots, now, before),
+        None => stage.draw(gpu, &mut orders, &shots, now),
+    }
     for (_, texture, out) in &targets {
         orders.copy_texture_to_buffer(
             texture.as_image_copy(),

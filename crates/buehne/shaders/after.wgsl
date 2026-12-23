@@ -132,15 +132,18 @@ fn airat(uv: vec2f) -> vec4f {
     return sum / weight;
 }
 
-@fragment fn develop(s: Seen) -> @location(0) vec4f {
-    let a = airat(s.uv);
-    var c = textureSampleLevel(drawn, smooth_, s.uv, 0.).rgb;
+// The scene's light as it goes to development: linear, its exposure done.
+fn composed(uv: vec2f) -> vec3f {
+    let a = airat(uv);
+    var c = textureSampleLevel(drawn, smooth_, uv, 0.).rgb;
     // What shines by itself has no dark corners.
     c = c * mix(a.a, 1., saturate(dot(c, vec3f(.333)) * .8)) + a.rgb;
-    c += textureSampleLevel(third, smooth_, s.uv, 0.).rgb * frame.more.z;
-    c *= frame.more.y;
+    c += textureSampleLevel(third, smooth_, uv, 0.).rgb * frame.more.z;
+    return c * frame.more.y;
+}
 
-    c = saturate((c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14));
+fn developed(light: vec3f, s: Seen) -> vec4f {
+    var c = saturate((light * (2.51 * light + .03)) / (light * (2.43 * light + .59) + .14));
     c = select(1.055 * pow(c, vec3f(1. / 2.4)) - .055, c * 12.92, c <= vec3f(.0031308));
     let q = s.uv - .5;
     c *= 1. - dot(q, q) * .55;
@@ -148,3 +151,5 @@ fn airat(uv: vec2f) -> vec4f {
     c += (hash3(vec3f(s.screen.xy, fract(frame.time) * 61.)) - .5) * .012;
     return vec4f(c, 1.);
 }
+
+@fragment fn develop(s: Seen) -> @location(0) vec4f { return developed(composed(s.uv), s); }

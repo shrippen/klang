@@ -1,7 +1,6 @@
 //! The passes that draw a scene's things: into a shadow map, and lit into the picture.
 
 use super::batches::Batches;
-use super::store::Store;
 use super::{DEPTH, LIGHT, shade};
 use crate::mesh::Corner;
 use crate::meter::Tally;
@@ -156,7 +155,7 @@ impl Fine {
 impl Solid {
     pub fn new(
         device: &wgpu::Device,
-        store: &Store,
+        frame: &wgpu::BindGroupLayout,
         scene: &dyn Scene,
         samples: u32,
     ) -> Result<Self, String> {
@@ -170,7 +169,7 @@ impl Solid {
         let layout = |second: &wgpu::BindGroupLayout| {
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("scene"),
-                bind_group_layouts: &[Some(&store.layout), Some(second)],
+                bind_group_layouts: &[Some(frame), Some(second)],
                 immediate_size: 0,
             })
         };

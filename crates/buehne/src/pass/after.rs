@@ -18,8 +18,45 @@ pub struct After {
     none: wgpu::TextureView,
 }
 
+/// A pipeline that runs the fragment shader `entry` over the whole picture.
+pub fn covering(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    shader: &wgpu::ShaderModule,
+    entry: &str,
+    format: wgpu::TextureFormat,
+    blend: Option<wgpu::BlendState>,
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(entry),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module: shader,
+            entry_point: Some("cover"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        fragment: Some(wgpu::FragmentState {
+            module: shader,
+            entry_point: Some(entry),
+            compilation_options: Default::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format,
+                blend,
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
 /// The textures of one eye.
 pub struct Trail {
+    drawn: wgpu::TextureView,
     air: wgpu::TextureView,
     glow: Vec<wgpu::TextureView>,
     on_drawn: wgpu::BindGroup,
@@ -53,33 +90,7 @@ impl After {
             ],
             immediate_size: 0,
         });
-        let make = |entry, format, blend| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(entry),
-                layout: Some(&lined),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some("cover"),
-                    compilation_options: Default::default(),
-                    buffers: &[],
-                },
-                primitive: Default::default(),
-                depth_stencil: None,
-                multisample: Default::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some(entry),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
-        };
+        let make = |entry, format, blend| covering(device, &lined, &shader, entry, format, blend);
         let plus = wgpu::BlendComponent {
             src_factor: wgpu::BlendFactor::One,
             dst_factor: wgpu::BlendFactor::One,
@@ -132,62 +143,104 @@ impl After {
                 .map(|level| bind([level, &self.none, &self.none]))
                 .collect(),
             on_all: bind([drawn, &air, &glow[0]]),
+            drawn: drawn.clone(),
             air,
             glow,
         }
     }
 
-    pub fn draw(
+    /// The air and the glow of the drawn picture: what development puts together.
+    pub fn light(
         &self,
         rec: &mut Rec,
         frame: &wgpu::BindGroup,
         shade: &Shade,
         trail: &Trail,
         air: bool,
-        target: &wgpu::TextureView,
     ) {
         let mut step = |name: &'static str,
                         pipeline: &wgpu::RenderPipeline,
                         from: &wgpu::BindGroup,
-                        to: &wgpu::TextureView,
-                        load: wgpu::LoadOp<wgpu::Color>| {
-            let what = wgpu::RenderPassDescriptor {
-                color_attachments: &[Some(colour(to, None, load))],
-                ..Default::default()
-            };
-            rec.pass(name, what, |pass, tally| {
-                pass.set_pipeline(pipeline);
-                pass.set_bind_group(0, frame, &[]);
-                pass.set_bind_group(1, &shade.group, &[]);
-                pass.set_bind_group(2, from, &[]);
-                pass.draw(0..3, 0..1);
-                tally.draw(1, 1);
-            });
+                        to: &wgpu::TextureView| {
+            full(rec, name, pipeline, [frame, &shade.group, from], to);
         };
-        let fresh = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
-
         if air {
-            step("air", &self.air, &trail.on_drawn, &trail.air, fresh);
+            step("air", &self.air, &trail.on_drawn, &trail.air);
         }
-        step("glow", &self.first, &trail.on_drawn, &trail.glow[0], fresh);
+        step("glow", &self.first, &trail.on_drawn, &trail.glow[0]);
         for i in 1..trail.glow.len() {
-            step(
-                "glow",
-                &self.down,
-                &trail.on_glow[i - 1],
-                &trail.glow[i],
-                fresh,
-            );
+            step("glow", &self.down, &trail.on_glow[i - 1], &trail.glow[i]);
         }
+        // Added onto what the way down left there.
         for i in (1..trail.glow.len()).rev() {
-            step(
-                "glow",
+            add(
+                rec,
                 &self.up,
-                &trail.on_glow[i],
+                [frame, &shade.group, &trail.on_glow[i]],
                 &trail.glow[i - 1],
-                wgpu::LoadOp::Load,
             );
         }
-        step("develop", &self.develop, &trail.on_all, target, fresh);
     }
+
+    pub fn develop(
+        &self,
+        rec: &mut Rec,
+        frame: &wgpu::BindGroup,
+        shade: &Shade,
+        trail: &Trail,
+        target: &wgpu::TextureView,
+    ) {
+        let groups = [frame, &shade.group, &trail.on_all];
+        full(rec, "develop", &self.develop, groups, target);
+    }
+}
+
+impl Trail {
+    /// The lit picture, the air and the largest glow.
+    pub fn parts(&self) -> [&wgpu::TextureView; 3] {
+        [&self.drawn, &self.air, &self.glow[0]]
+    }
+}
+
+/// A pass over the whole of `to`, reading `groups`.
+pub fn full(
+    rec: &mut Rec,
+    name: &'static str,
+    pipeline: &wgpu::RenderPipeline,
+    groups: [&wgpu::BindGroup; 3],
+    to: &wgpu::TextureView,
+) {
+    let fresh = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
+    cover(rec, name, pipeline, groups, colour(to, None, fresh));
+}
+
+fn add(
+    rec: &mut Rec,
+    pipeline: &wgpu::RenderPipeline,
+    groups: [&wgpu::BindGroup; 3],
+    to: &wgpu::TextureView,
+) {
+    let kept = colour(to, None, wgpu::LoadOp::Load);
+    cover(rec, "glow", pipeline, groups, kept);
+}
+
+fn cover(
+    rec: &mut Rec,
+    name: &'static str,
+    pipeline: &wgpu::RenderPipeline,
+    groups: [&wgpu::BindGroup; 3],
+    to: wgpu::RenderPassColorAttachment,
+) {
+    let what = wgpu::RenderPassDescriptor {
+        color_attachments: &[Some(to)],
+        ..Default::default()
+    };
+    rec.pass(name, what, |pass, tally| {
+        pass.set_pipeline(pipeline);
+        for (i, group) in (0..).zip(groups) {
+            pass.set_bind_group(i, group, &[]);
+        }
+        pass.draw(0..3, 0..1);
+        tally.draw(1, 1);
+    });
 }

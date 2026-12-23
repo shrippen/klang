@@ -16,6 +16,17 @@ pub struct Quality {
     pub sparks: f32,
     /// Pictures kept fine at once (`Setting::close`).
     pub close: u32,
+    /// What a scene does while the stage leaves it for another (`Stage::change`).
+    pub leaving: Leaving,
+}
+
+/// A scene that is being left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Leaving {
+    /// It goes on, drawn every frame: two scenes' cost while the change lasts.
+    Lives,
+    /// Its last picture stands: all but free.
+    Rests,
 }
 
 impl Quality {
@@ -28,6 +39,7 @@ impl Quality {
         air: 24,
         sparks: 1.0,
         close: 8,
+        leaving: Leaving::Lives,
     };
     pub const MIDDLE: Self = Self {
         scale: 0.8,
@@ -38,6 +50,7 @@ impl Quality {
         air: 12,
         sparks: 0.6,
         close: 8,
+        leaving: Leaving::Lives,
     };
     /// A weak card.
     pub const LOW: Self = Self {
@@ -49,6 +62,7 @@ impl Quality {
         air: 0,
         sparks: 0.3,
         close: 4,
+        leaving: Leaving::Rests,
     };
     /// No card at all: the picture is there, that is all.
     pub const PLAIN: Self = Self {
@@ -60,6 +74,7 @@ impl Quality {
         air: 0,
         sparks: 0.1,
         close: 4,
+        leaving: Leaving::Rests,
     };
 }
 

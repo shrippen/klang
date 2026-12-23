@@ -87,6 +87,16 @@ impl View {
         Ray::new(self.at, self.turned * through)
     }
 
+    /// `head`, told as seen from here, in the scene: a headset's eyes on a seat that glides.
+    /// The lens stays the head's.
+    pub fn carry(&self, head: &View) -> View {
+        View {
+            at: self.at + self.turned * head.at,
+            turned: self.turned * head.turned,
+            lens: head.lens,
+        }
+    }
+
     /// The two views of a head here, `apart` metres between the eyes.
     pub fn pair(&self, apart: f32) -> [View; 2] {
         [-0.5, 0.5].map(|side| View {
