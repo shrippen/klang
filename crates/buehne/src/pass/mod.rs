@@ -4,6 +4,7 @@ pub mod after;
 mod album;
 mod batches;
 pub mod cross;
+mod figures;
 mod flock;
 mod places;
 pub mod shade;
