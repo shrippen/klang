@@ -83,7 +83,7 @@ fn the_bus_pauses_skips_and_seeks() {
     core.play_from(&ids, 0, After::Stop);
     let until = |core: &Core, what: &str, ok: &dyn Fn(&klang_player::Status) -> bool| {
         let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(20) {
+        while start.elapsed() < MUSIC_IN {
             let status = core.player.as_ref().unwrap().status();
             if ok(&status) {
                 return status;
@@ -119,6 +119,7 @@ fn the_bus_pauses_skips_and_seeks() {
 }
 
 /// Waits until the player's status is as wanted.
+#[track_caller]
 fn wait_status(core: &Core, ok: impl Fn(&klang_player::Status) -> bool) -> klang_player::Status {
     let start = Instant::now();
     loop {
@@ -126,7 +127,7 @@ fn wait_status(core: &Core, ok: impl Fn(&klang_player::Status) -> bool) -> klang
         if ok(&status) {
             return status;
         }
-        assert!(start.elapsed() < Duration::from_secs(20), "never came");
+        assert!(start.elapsed() < MUSIC_IN, "never came: {status:?}");
         std::thread::sleep(Duration::from_millis(20));
     }
 }
