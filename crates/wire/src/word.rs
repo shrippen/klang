@@ -120,6 +120,14 @@ impl Show {
             Show::Mini { .. } => "mini",
         }
     }
+
+    /// The click as `--at` takes it, "x,y"; empty without one.
+    pub fn at(self) -> String {
+        match self {
+            Show::Mini { at: Some((x, y)) } => format!("{x},{y}"),
+            _ => String::new(),
+        }
+    }
 }
 
 /// What klang's window is to the person.

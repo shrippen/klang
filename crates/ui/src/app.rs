@@ -337,10 +337,10 @@ pub mod qobject {
     // Asked for on the session bus, e.g. from Plasma's media controls.
     extern "RustQt" {
         /// The window should come to the front; `show` "window" for the big one, "mini" for
-        /// a click on the panel's symbol.
+        /// a click on the panel's symbol, `at` that click as "x,y", empty if unknown.
         #[qsignal]
         #[cxx_name = "raiseAsked"]
-        fn raise_asked(self: Pin<&mut KlangApp>, show: QString);
+        fn raise_asked(self: Pin<&mut KlangApp>, show: QString, at: QString);
 
         #[qsignal]
         #[cxx_name = "quitAsked"]
