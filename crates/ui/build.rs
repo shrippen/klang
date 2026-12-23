@@ -107,12 +107,34 @@ fn shaders() -> std::path::PathBuf {
     qrc
 }
 
+/// The displays over the seek slider in "Jetzt".
+const DISPLAYS: [&str; 10] = [
+    "qml/Displays.qml",
+    "qml/DisplayView.qml",
+    "qml/DisplayNames.qml",
+    "qml/DisplayMark.qml",
+    "qml/LiveDisplay.qml",
+    "qml/SpectrumDisplay.qml",
+    "qml/SpectrogramDisplay.qml",
+    "qml/LoudnessDisplay.qml",
+    "qml/VuDisplay.qml",
+    "qml/displays.js",
+];
+
+/// The files besides the shell's: the modes' pages and the displays.
+fn with_displays(
+    (qrc, mut files): (std::path::PathBuf, Vec<String>),
+) -> (std::path::PathBuf, Vec<String>) {
+    files.extend(DISPLAYS.map(String::from));
+    (qrc, files)
+}
+
 /// Qt's shader baker, as Arch installs it.
 const QSB: &str = "/usr/lib/qt6/bin/qsb";
 
 fn main() {
     let shaders = shaders();
-    let (modes_qrc, pages) = modes();
+    let (modes_qrc, more) = with_displays(modes());
     let shell = [
         "qml/App.qml",
         "qml/Main.qml",
@@ -178,7 +200,7 @@ fn main() {
     ]
     .map(String::from);
     CxxQtBuilder::new_qml_module(
-        QmlModule::new("org.shrippen.klang").qml_files(shell.into_iter().chain(pages)),
+        QmlModule::new("org.shrippen.klang").qml_files(shell.into_iter().chain(more)),
     )
     .qrc(modes_qrc)
     // Kante, copied unchanged by tools/sync-kante.sh, compiled in under qrc:/qt/qml/Kante.
