@@ -466,7 +466,7 @@ ModePage {
 
     Item {
         id: sonar
-        anchors { fill: parent; bottomMargin: bar.height + KanteStyle.unit(24) }
+        anchors { fill: parent; bottomMargin: bar.height + page.margin + KanteStyle.unit(8) }
         visible: page.songs.length > 0
         clip: true
         focus: true
@@ -477,7 +477,8 @@ ModePage {
 
         readonly property real cx: width / 2
         readonly property real cy: height / 2
-        readonly property real k: Math.max(1, (Math.min(width, height) / 2 - KanteStyle.unit(20)) / page.farM)
+        // Round the outer ring there is room for "ahead" above it.
+        readonly property real k: Math.max(1, (Math.min(width, height) / 2 - ahead.y - ahead.height - KanteStyle.unit(4)) / page.farM)
 
         function dotAt(s) {
             return Qt.point(cx + s.x * k, cy - s.y * k - s.z * k * page.stemScale)
@@ -518,7 +519,7 @@ ModePage {
                     opacity: 0.35
                 }
                 QQC2.Label {
-                    x: sonar.cx + parent.r + KanteStyle.unit(4)
+                    x: Math.min(sonar.cx + parent.r + KanteStyle.unit(4), sonar.width - width)
                     y: sonar.cy - height
                     text: (index + 1) * page.gridM + " m"
                     color: KanteStyle.mutedTextColor
@@ -553,7 +554,8 @@ ModePage {
 
         // Below the songs: Plasma's Label would take the pointer from a dot under it.
         KanteSectionLabel {
-            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter }
+            id: ahead
+            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: page.margin }
             text: page.t("Vorn", "Ahead")
         }
 
@@ -639,7 +641,7 @@ ModePage {
             color: KanteStyle.strongTextColor
         }
         Rectangle {
-            anchors { right: parent.right; top: parent.top; margins: KanteStyle.unit(12) }
+            anchors { right: parent.right; top: parent.top; margins: page.margin }
             width: Math.min(legend.implicitWidth, sonar.width / 3) + KanteStyle.unit(12)
             height: legend.implicitHeight + KanteStyle.unit(12)
             color: KanteStyle.backgroundColor
@@ -660,7 +662,7 @@ ModePage {
     ColumnLayout {
         id: bar
         visible: page.songs.length > 0
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: KanteStyle.unit(16) }
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: page.margin }
         spacing: KanteStyle.unit(4)
 
         QQC2.Label {

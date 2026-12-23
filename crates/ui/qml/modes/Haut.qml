@@ -27,8 +27,8 @@ ModePage {
         "Musik, die man nicht hört, sondern spürt. Eine Körperkarte zeigt, wo die Tiefen, Mitten und Höhen anliegen: Tiefen auf der Brust, Mitten in den Händen, Höhen im Nacken. Jede Zone schwillt mit ihrem Band und blitzt auf dem Takt.",
         "Music you do not hear but feel. A body map shows where lows, mids and highs land: lows on the chest, mids in the hands, highs on the neck. Each zone swells with its band and flashes on the beat.")
     needs: t(
-        "Pegel der drei Bänder und Takte des Players; für echte Haptik Intiface Central mit einem Gerät (buttplug.io). Fehlt: eine Zone je Gerät und die Zuordnung nach Frequenzband, heute folgen alle Geräte einem Wert. Ohne Gerät ist die Seite eine Vorschau.",
-        "Levels of the three bands and beats from the player; for real haptics Intiface Central with a device (buttplug.io). Missing: one zone per device and mapping by frequency band; today all devices follow one value. Without a device the page is a preview.")
+        "Pegel der drei Bänder und Takte des Players; für echte Haptik Intiface Central mit einem Gerät (buttplug.io). Alle Geräte folgen demselben Wert. Ohne Gerät ist die Seite eine Vorschau.",
+        "Levels of the three bands and beats from the player; for real haptics Intiface Central with a device (buttplug.io). All devices follow the same value. Without a device the page is a preview.")
 
     // Zones are smoothed this often, closing this share of the gap per tick.
     readonly property int tickMs: 33
@@ -268,7 +268,7 @@ ModePage {
     }
 
     GridLayout {
-        anchors { fill: parent; margins: KanteStyle.unit(16) }
+        anchors { fill: parent; margins: page.margin }
         columns: width > page.twoColumnsAt ? 2 : 1
         columnSpacing: KanteStyle.unit(24)
         rowSpacing: KanteStyle.unit(12)
@@ -343,6 +343,9 @@ ModePage {
                     text: info.zone + " · " + info.band
                     color: KanteStyle.strongTextColor
                     font: KanteStyle.smallFont
+                    // A ground: the body's lines pass behind the name.
+                    padding: KanteStyle.unit(3)
+                    background: Rectangle { color: KanteStyle.backgroundColor }
                 }
             }
 
@@ -381,8 +384,7 @@ ModePage {
             QQC2.Label {
                 Layout.fillWidth: true
                 text: page.t("Eingestellt: ", "Set: ") + page.followText()
-                    + page.t(". Ein Wert für alle Geräte. Eine Zone je Gerät und die Zuordnung nach Band kann klang noch nicht; die Wahl lässt sich hier noch nicht ändern.",
-                             ". One value for all devices. klang cannot yet give each device a zone or map by band; the choice cannot be changed here yet.")
+                    + page.t(". Hier nur Anzeige.", ". Shown here only.")
                 color: KanteStyle.mutedTextColor
                 font: KanteStyle.smallFont
                 wrapMode: Text.WordWrap

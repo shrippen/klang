@@ -375,13 +375,13 @@ ModePage {
 
         Item {
             width: parent.width
-            implicitHeight: column.implicitHeight + Kirigami.Units.gridUnit * 2
+            implicitHeight: column.implicitHeight + page.margin * 2
 
             ColumnLayout {
                 id: column
-                x: Math.max(Kirigami.Units.largeSpacing, (parent.width - width) / 2)
-                y: Kirigami.Units.gridUnit
-                width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2, page.maxTextWidth)
+                x: Math.max(page.margin, (parent.width - width) / 2)
+                y: page.margin
+                width: Math.min(parent.width - page.margin * 2, page.maxTextWidth)
                 spacing: Kirigami.Units.largeSpacing
 
                 Label {

@@ -331,7 +331,7 @@ ModePage {
 
             // What burns now.
             ColumnLayout {
-                anchors { top: parent.top; left: parent.left; right: parent.right; margins: Kirigami.Units.largeSpacing }
+                anchors { top: parent.top; left: parent.left; right: parent.right; margins: page.margin }
                 spacing: Kirigami.Units.smallSpacing / 2
 
                 Text {
@@ -367,7 +367,8 @@ ModePage {
         // The woodpile.
         ColumnLayout {
             Layout.fillWidth: true
-            Layout.margins: Kirigami.Units.largeSpacing
+            Layout.margins: page.margin
+            Layout.topMargin: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.smallSpacing
 
             KanteSectionLabel {

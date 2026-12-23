@@ -194,7 +194,7 @@ ModePage {
 
     KanteScrollArea {
         id: scroller
-        anchors { fill: parent; margins: KanteStyle.unit(16) }
+        anchors { fill: parent; margins: page.margin }
         visible: page.album !== null
 
         GridLayout {

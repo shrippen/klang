@@ -17,7 +17,7 @@ ColumnLayout {
     /** The Linie page. */
     required property var host
 
-    readonly property real lineX: host.edge + KanteStyle.unit(58)
+    readonly property real lineX: host.margin + KanteStyle.unit(58)
     readonly property int currentAt: host.stops.findIndex(function (s) { return s.key === rows.host.current })
 
     spacing: 0
@@ -134,8 +134,8 @@ ColumnLayout {
     }
     QQC2.Label {
         Layout.fillWidth: true
-        Layout.leftMargin: rows.host.edge
-        Layout.rightMargin: rows.host.edge
+        Layout.leftMargin: rows.host.margin
+        Layout.rightMargin: rows.host.margin
         wrapMode: Text.WordWrap
         color: KanteStyle.mutedTextColor
         font: KanteStyle.smallFont
@@ -143,8 +143,8 @@ ColumnLayout {
     }
     RowLayout {
         Layout.fillWidth: true
-        Layout.leftMargin: rows.host.edge
-        Layout.rightMargin: rows.host.edge
+        Layout.leftMargin: rows.host.margin
+        Layout.rightMargin: rows.host.margin
         Layout.topMargin: KanteStyle.unit(4)
 
         KanteButton {
@@ -179,7 +179,7 @@ ColumnLayout {
         opacity: gone ? 0.3 : halt.state === Line.State.Passed ? 0.45 : 1
 
         QQC2.Label {
-            x: rows.host.edge
+            x: rows.host.margin
             anchors.verticalCenter: parent.verticalCenter
             text: rows.host.clockAt(stop.halt.start || 0)
             color: KanteStyle.mutedTextColor
@@ -209,7 +209,7 @@ ColumnLayout {
             objectName: "label" + stop.halt.key
             x: rows.lineX + KanteStyle.unit(24)
             y: KanteStyle.unit(4)
-            width: parent.width - x - rows.host.edge
+            width: parent.width - x - rows.host.margin
             elide: Text.ElideRight
             textFormat: Text.PlainText
             text: stop.off ? rows.host.t("raus aus der Fahrt", "off the line") : stop.halt.title || ""

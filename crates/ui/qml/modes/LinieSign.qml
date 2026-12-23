@@ -39,7 +39,7 @@ Rectangle {
 
     GridLayout {
         id: lines
-        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: sign.host.edge }
+        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: sign.host.margin }
         columns: sign.narrow ? 2 : 3
         columnSpacing: KanteStyle.unit(16)
         rowSpacing: KanteStyle.unit(4)
