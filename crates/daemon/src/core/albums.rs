@@ -14,6 +14,15 @@ impl Core {
         })
     }
 
+    /// The notes on album `id`. They are an extra of its page: a failure is no notes.
+    pub(crate) fn load_album_notes(&mut self, id: &str) -> i32 {
+        let id = id.to_string();
+        self.spawn(Kind::AlbumNotes, move |library| {
+            let notes = library.album_notes(&id).unwrap_or_default();
+            Ok(Brought::album_notes((id, notes)))
+        })
+    }
+
     /// Up to `count` often played albums not played for long, most played first.
     pub(crate) fn load_unheard(&mut self, count: usize) -> i32 {
         self.spawn(Kind::Unheard, move |library| {

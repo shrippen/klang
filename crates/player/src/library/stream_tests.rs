@@ -113,6 +113,10 @@ impl Source for Held {
         Source::artist_info(&self.demo, id)
     }
 
+    fn album_notes(&self, id: &str) -> Result<String, Error> {
+        Source::album_notes(&self.demo, id)
+    }
+
     fn top_songs(&self, name: &str, count: usize) -> Result<Vec<Song>, Error> {
         Source::top_songs(&self.demo, name, count)
     }

@@ -34,6 +34,7 @@ QtObject {
     property string unheard: "[]"
     property string lyrics: '{"id":"","lines":[]}'
     property string wave: '{"id":"","points":[]}'
+    property string albumNotes: '{"id":"","notes":""}'
     property string marks: "{}"
     property string spectrum: "[]"
     property real level: 0
@@ -89,6 +90,7 @@ QtObject {
     function loadCatalog(n) { return begin("catalog", [n]) }
     function loadSounds(ids) { return begin("catalog", [ids]) }
     function loadAlbum(id) { return begin("album", [id]) }
+    function loadAlbumNotes(id) { return begin("albumNotes", [id]) }
     function loadHistory() { return begin("history", []) }
     function describe(text, n) { return begin("describe", [text, n]) }
 

@@ -227,12 +227,14 @@ ModePage {
             border.color: KanteStyle.strongTextColor
             opacity: disc.named ? (disc.sharp - disc.host.namedAt) * 2 : 0
         }
-        QQC2.Label {
+        // Text, not Label: Plasma's takes the pointer from the discs behind.
+        Text {
             anchors { top: parent.bottom; horizontalCenter: parent.horizontalCenter }
             width: Math.min(disc.field.width / 4, KanteStyle.unit(180))
             horizontalAlignment: Text.AlignHCenter
             text: disc.info.title
             color: KanteStyle.strongTextColor
+            font: KanteStyle.defaultFont
             elide: Text.ElideRight
             opacity: disc.named ? 1 : 0
         }

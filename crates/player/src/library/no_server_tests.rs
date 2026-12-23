@@ -53,6 +53,7 @@ fn every_ask_of_a_server_fails_with_the_reason() {
         ("album", why(library.album("a"))),
         ("artist", why(library.artist("a"))),
         ("artist_info", why(library.artist_info("a"))),
+        ("album_notes", why(library.album_notes("a"))),
         ("top_songs", why(library.top_songs("n", 1))),
         ("playlists", why(library.playlists())),
         ("playlist", why(library.playlist("p"))),

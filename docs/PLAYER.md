@@ -121,7 +121,8 @@ asking and waiting.
 | `loadCatalog(n)` | `catalog`: songs with `energy`, `valence`, `bpm` (from AudioMuse scores). |
 | `loadSounds(idsJson)` | `catalog`: the same, for exactly the songs named (a JSON array of ids the app has seen, e.g. from `shelf`). |
 | `loadShelf(order, n)` | `shelf`: albums with their songs, plays, last played, starred. |
-| `loadAlbum(id)` | that album into `shelf`. |
+| `loadAlbum(id)` | that album into `shelf`. An album, here and in every list, also carries what the server says about the release, a key only where it does: `version` (edition), `types` (e.g. `Album`, `EP`), `labels`, `originalYear`, `releaseYear`, `discs` (`[{disc, title}]`), `genres`, `moods` (names), `compilation` (true). OpenSubsonic; odd values are left out. `AlbumView` shows them as a line of facts and one of genres and moods, and heads a disc with its title. Test: `tst_album.qml`. |
+| `loadAlbumNotes(id)` | `albumNotes`: `{id, notes}`, the server's notes on an album (`getAlbumInfo2`) as plain text, cleaned like an artist's `bio`; kind `albumNotes`, only the last one asked fills it. `empty` if there are none, also when the server fails: it is never `trouble`. Match `id`. `AlbumView` asks once the songs are in and shows four lines, with "more". |
 | `find(text, n)` | `found`: `{songs, albums, artists}` for what was typed, up to `n` of each, best first; albums as in `albums`, an artist is `{id, name, count, cover, starred, rating}`. Ask at every letter: only the last one asked fills `found`. |
 | `loadGenres()` | `genres`: the library's genres, `[{name, albums}]` (`albums` their album count), for filtering `loadAlbums` with `genre:<name>`; kind `genres`, only the last one asked fills it, `empty` if there are none. The demo derives them from its albums. |
 | `loadAlbums(order, n, offset)` | `albums`: one page of albums without their songs (`songs` is `[]`), in one request; `order` as in `loadShelf` (`newest`, `frequent`, `recent`, `name`, `starred`, `random`), `artist` (by artist name), `highest` (best rated first), `genre:<name>` (the albums of that genre, the server's `byGenre`; the name as `genres` gives it), or `years:1990:1999` for the albums of those years (both included, the server's `byYear`; `years:1999:1990`, the later year first, lists the newest first). The server sorts by one key (its `type`): there is no multi-level sort, and a genre or years order cannot be sorted further; sorting the whole library on the client is not done (large libraries, paged lists). The same strings work for `loadShelf`. For lists that grow: ask with the next `offset`; fewer than `n` is the end. |
@@ -149,9 +150,9 @@ asking and waiting.
 
 Every `load…` call, `find` and `describe` return an integer id. When that load ends, the signal
 `loaded(id, kind, outcome, reason)` fires once, after the property is set. `kind` is `catalog`,
-`shelf`, `album`, `history`, `describe`, `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `toPlaylist`, `picks`, `lately`, `later`, `unheard`, `lyrics`, `wave` or `radio`. `outcome` is `ok`, `empty` (ok, nothing came),
+`shelf`, `album`, `history`, `describe`, `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `toPlaylist`, `picks`, `lately`, `later`, `unheard`, `lyrics`, `albumNotes`, `wave` or `radio`. `outcome` is `ok`, `empty` (ok, nothing came),
 `failed` (`reason` is the error text) or `replaced` (a newer load of the same kind took its
-place while it still waited for the player; for `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `picks`, `lately`, `later`, `unheard`, `lyrics`, `wave` and `radio` also while it ran). A load asked for before `ready` waits for the
+place while it still waited for the player; for `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `picks`, `lately`, `later`, `unheard`, `lyrics`, `albumNotes`, `wave` and `radio` also while it ran). A load asked for before `ready` waits for the
 server check and runs once the player is open and Navidrome answered. The player opens after
 the check whatever its outcome, but `ready` is true only when it is open and Navidrome answered
 (`muse` likewise): if Navidrome did not

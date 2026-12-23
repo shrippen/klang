@@ -115,6 +115,13 @@ Item {
             var t = open({ status: playing("a", 5), queue: queueOf(["a", "b", "c"], 1) })
             verify(!t.page.hasNext)
             compare(headings(t.page).length, 0)
+            // The list shows its section items whatever they say: the words must hide themselves.
+            var items = find(t.page, "coming").contentItem.children
+            for (var i = 0; i < items.length; i++) {
+                if (items[i].objectName === "group") {
+                    verify(!items[i].children[0].visible, items[i].children[0].text)
+                }
+            }
         }
 
         // After a restart: nothing sounds, the song and its second are there, play goes on.

@@ -137,6 +137,8 @@ Item {
             compare(m.page.word, "A")
             var away = board.mapToItem(m.page, board.width / 2, board.height * 0.9)
             mouseMove(m.page, away.x, away.y)
+            // Two moves within one frame may arrive as one.
+            wait(50)
             var x = m.page.letterX(0, board.width) + board.mapToItem(m.page, 0, 0).x
             var y = m.page.letterY(0, board.height) + board.mapToItem(m.page, 0, 0).y
             mouseMove(m.page, x, y)

@@ -1,11 +1,44 @@
 #!/usr/bin/env bash
-# Runs the QML unit tests in crates/ui/qml/tests offscreen (no window). Needs Qt 6's
-# qmltestrunner; /usr/bin/qmltestrunner may be Qt 5's, which cannot read these files.
+# Runs the QML unit tests in crates/ui/qml/tests offscreen (no window): in Qt's plain style
+# and in Plasma's, which the real window has and which takes wheel and keys differently.
+# Each file is a process of its own, a few at a time. Needs Qt 6's qmltestrunner;
+# /usr/bin/qmltestrunner may be Qt 5's, which cannot read these files.
 #
-#   tools/qml-test.sh
+#   tools/qml-test.sh [tst_file.qml ...]      QML_JOBS=4: how many at a time
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-RUNNER="${QMLTESTRUNNER:-/usr/lib/qt6/bin/qmltestrunner}"
+export RUNNER="${QMLTESTRUNNER:-/usr/lib/qt6/bin/qmltestrunner}"
+export QT_QPA_PLATFORM=offscreen
+TESTS=crates/ui/qml/tests
+STYLES=(Fusion org.kde.desktop)
+JOBS="${QML_JOBS:-4}"
 
-QT_QPA_PLATFORM=offscreen "$RUNNER" -import crates/ui/qml -input crates/ui/qml/tests
+files=("$@")
+if [ ${#files[@]} -eq 0 ]; then
+    mapfile -t files < <(cd "$TESTS" && ls tst_*.qml)
+fi
+
+# One file in one style; its output in one piece, so that two files never mix.
+one() {
+    local out code=0
+    out=$(QT_QUICK_CONTROLS_STYLE="$1" "$RUNNER" -import crates/ui/qml -input "$TESTS/$2" 2>&1) || code=$?
+    printf '== %s %s\n%s\n' "$1" "$2" "$out"
+    # A runner that died says no totals.
+    grep -q '^Totals:' <<<"$out" || { echo "FAIL!  : $2 ended without a result ($1, exit $code)"; return 1; }
+    return "$code"
+}
+export -f one
+export TESTS
+
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+code=0
+for style in "${STYLES[@]}"; do
+    for file in "${files[@]}"; do
+        printf '%s\0%s\0' "$style" "$file"
+    done
+done | xargs -0 -n 2 -P "$JOBS" bash -c 'one "$@"' _ | tee "$log" || code=1
+
+awk '/^Totals:/ { passed += $2; failed += $4 } END { printf "All: %d passed, %d failed\n", passed, failed }' "$log"
+exit "$code"

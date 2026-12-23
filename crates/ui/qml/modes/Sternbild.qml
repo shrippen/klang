@@ -706,9 +706,11 @@ ModePage {
                                 }
                             }
                         }
-                        QQC2.Label {
+                        // Text, not Label: Plasma's takes the pointer from the card below.
+                        Text {
                             text: card.label
                             color: KanteStyle.textColor
+                            font: Kirigami.Theme.defaultFont
                         }
                         KanteButton {
                             emphasis: KanteButton.Emphasis.Quiet

@@ -133,6 +133,7 @@ fn main() {
         "qml/TabPages.qml",
         "qml/AlbumView.qml",
         "qml/ArtistView.qml",
+        "qml/LongText.qml",
         "qml/Booklet.qml",
         "qml/DecadeView.qml",
         "qml/AlbumGrid.qml",

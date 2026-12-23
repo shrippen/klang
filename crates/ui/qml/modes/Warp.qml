@@ -351,7 +351,8 @@ ModePage {
             border.color: ring.tint
             border.width: Math.max(1, ring.view.r * 0.03) + Math.min(1, ring.level * 4) * 3
         }
-        QQC2.Label {
+        // Text, not Label: Plasma's takes the pointer from the rings around.
+        Text {
             anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.top }
             visible: ring.view.r > host.labelMinPx && ring.view.y - ring.view.r > 0
             width: Math.min(implicitWidth, stage.width / 2)
@@ -455,7 +456,7 @@ ModePage {
 
                 Repeater {
                     model: page.stops
-                    delegate: QQC2.Label {
+                    delegate: Text {
                         required property var modelData
                         required property int index
                         width: parent.width
@@ -467,7 +468,7 @@ ModePage {
                     }
                 }
             }
-            QQC2.Label {
+            Text {
                 anchors { left: parent.left; bottom: parent.bottom; margins: KanteStyle.unit(12) }
                 visible: page.launched
                 text: page.t("Flugtempo ", "Flight speed ") +Math.round(page.speedNow / page.ringsPerSec120 * 120) + " bpm"
