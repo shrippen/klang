@@ -102,7 +102,7 @@ Item {
             tryVerify(function () { return findChild(o.page, "waveDisplay") === null })
         }
 
-        function test_only_the_chosen_one_lives_until_all_are_shown() {
+        function test_only_the_chosen_one_is_built_until_all_are_shown() {
             var o = open({ display: "vu" })
             verify(find(o.page, "vuDisplay").running)
             compare(findChild(o.page, "spectrumDisplay"), null)
@@ -113,7 +113,9 @@ Item {
             for (var i = 0; i < names.length; i++) {
                 var preview = inPopup(o.page, "preview_" + names[i])
                 if (names[i] !== "wave") {
-                    verify(find(preview, names[i] + "Display").running, names[i])
+                    var shows = find(preview, names[i] + "Display")
+                    verify(shows.posed, names[i])
+                    compare(shows.running, names[i] === "vu", names[i])
                 }
                 compare(inPopup(o.page, "choose_" + names[i]).chosen, names[i] === "vu", names[i])
             }
@@ -141,7 +143,7 @@ Item {
         // What was heard in between would stand as if it were just now.
         function test_histories_begin_anew_after_unseen_music() {
             var names = ["loudness", "spectrogram"]
-            var held = { loudness: function (d) { return d.history.length }, spectrogram: function (d) { return d.head } }
+            var held = { loudness: function (d) { return d.history.length }, spectrogram: function (d) { return d.total } }
             for (var i = 0; i < names.length; i++) {
                 var o = open({ display: names[i] })
                 var shown = find(o.page, names[i] + "Display")
@@ -168,25 +170,19 @@ Item {
             }
         }
 
-        function painted(display) {
-            return createTemporaryObject(spyMaker, root, { target: findChild(display, "plot"), signalName: "painted" })
-        }
-
         function test_bars_rise_with_the_sound_and_rest_at_pause() {
             var o = open({ display: "spectrum" })
             var shown = find(o.page, "spectrumDisplay")
-            tryVerify(function () { return shown.bars[0] === 0.5 })
-            var paints = painted(shown)
+            tryVerify(function () { return shown.bars[0] > 0.49 })
             o.app.status = status(true)
-            verify(!shown.running)
+            tryVerify(function () { return !shown.running }, 2000)
             compare(shown.bars[0], 0)
             compare(shown.peaks[0], 0)
-            // Once, to rest; then nothing.
-            wait(150)
-            var count = paints.count
+            // Then nothing.
+            var steps = shown.steps
             o.app.spectrum = spectrum(0.9)
             wait(200)
-            compare(paints.count, count)
+            compare(shown.steps, steps)
             compare(shown.bars[0], 0)
         }
 
@@ -195,7 +191,7 @@ Item {
             var shown = find(o.page, "vuDisplay")
             tryVerify(function () { return shown.deflection > 0.9 })
             o.app.status = status(true)
-            compare(shown.deflection, 0)
+            tryCompare(shown, "deflection", 0, 2000)
             wait(100)
             compare(shown.deflection, 0)
         }
@@ -207,6 +203,7 @@ Item {
                 var shown = find(o.page, names[i] + "Display")
                 tryVerify(function () { return shown.steps > 2 }, 2000, names[i])
                 o.app.status = status(true)
+                tryVerify(function () { return !shown.running }, 2000, names[i])
                 var steps = shown.steps
                 wait(250)
                 compare(shown.steps, steps, names[i])
@@ -220,9 +217,10 @@ Item {
             var full = shown.columns
             verify(full > 50, full)
             for (var i = 0; i < full + 5; i++) {
-                shown.step(0.033)
+                shown.advance(0.033)
             }
-            verify(shown.head > 0 && shown.head < full, shown.head)
+            verify(shown.total > full, shown.total)
+            verify(shown.travel >= shown.total, shown.travel)
         }
 
         function test_nothing_runs_while_not_seen() {
@@ -233,6 +231,23 @@ Item {
             verify(!shown.running)
             o.page.visible = true
             verify(shown.running)
+        }
+
+        // The one under the cover too: scrolled out of the list, nothing runs.
+        function test_scrolled_away_it_rests() {
+            var o = open({ display: "spectrum", height: 500 })
+            var entries = []
+            for (var i = 0; i < 40; i++) {
+                entries.push({ key: i + 1, broken: false, song: { id: "s" + i, title: "s" + i, artist: "x", duration: 100 } })
+            }
+            o.app.queue = JSON.stringify({ playing: 1, waits: null, entries: entries })
+            waitForRendering(o.page)
+            var shown = find(o.page, "spectrumDisplay")
+            tryVerify(function () { return shown.running })
+            find(o.page, "coming").positionViewAtEnd()
+            tryVerify(function () { return !shown.running }, 2000)
+            find(o.page, "coming").positionViewAtBeginning()
+            tryVerify(function () { return shown.running })
         }
 
         function test_choosing_by_keyboard() {

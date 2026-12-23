@@ -5,7 +5,7 @@ import "displays.js" as Maths
 import "lang.js" as Lang
 
 // The display or visualizer in the cover's square, and its name in the corner, which opens all
-// of them, running, to choose from.
+// of them to choose from.
 //
 //   ┌Night city ▾─┐
 //   │             ╲

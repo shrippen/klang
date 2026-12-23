@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Shapes
 import Kante
 import "displays.js" as Displays
+import "visual.js" as Sound
 
 // A VU meter: a needle over a scale, red from 0 VU up. Only the needle moves.
 //
@@ -11,10 +12,10 @@ import "displays.js" as Displays
 LiveDisplay {
     id: display
 
-    /** The level behind the needle, smoothed. */
-    property real amplitude: 0
     /** The needle's way, 0 at the left end to 1 at the right. */
-    readonly property real deflection: Displays.vuDeflection(amplitude)
+    property real deflection: 0
+    // [way, speed] of the needle.
+    property var needle: [0, 0]
 
     // The scale's half opening, in degrees from upright.
     readonly property real spread: 45
@@ -30,10 +31,18 @@ LiveDisplay {
     function xAt(share, r) { return width / 2 + r * Math.sin(degrees(share) * Math.PI / 180) }
     function yAt(share, r) { return headroom + radius - r * Math.cos(degrees(share) * Math.PI / 180) }
 
-    onStep: function (seconds) {
-        amplitude = Displays.ballistics(amplitude, app ? app.level : 0, seconds)
+    onStep: function (seconds, sound) {
+        var level = sound === LiveDisplay.Step.Playing && app ? app.level : 0
+        deflection = Sound.clamp(Displays.ballistics(needle, Displays.vuDeflection(level), seconds))
     }
-    onRest: amplitude = 0
+    onRest: {
+        needle = [0, 0]
+        deflection = 0
+    }
+    onPose: {
+        deflection = Displays.vuDeflection(Sound.POSED_LEVEL)
+        needle = [deflection, 0]
+    }
 
     component Arc: ShapePath {
         property real from: 0

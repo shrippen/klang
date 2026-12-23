@@ -46,3 +46,26 @@ function hash(n) {
     var x = Math.sin(n * 127.1 + 311.7) * 43758.5453
     return x - Math.floor(x)
 }
+
+// `state` ([value, speed]) on its way to `target` as a critically damped spring of `rate`
+// (1/s): position and speed stay continuous, whatever the frame time. Returns the value.
+function spring(state, target, seconds, rate) {
+    var off = state[0] - target
+    var decay = Math.exp(-rate * seconds)
+    var pull = (state[1] + rate * off) * seconds
+    state[1] = (state[1] - rate * pull) * decay
+    state[0] = target + (off + pull) * decay
+    return state[0]
+}
+
+// A good looking made-up moment, for the still previews: 32 bins, `shift` moves through it.
+function posedSpectrum(shift) {
+    var out = []
+    for (var i = 0; i < BINS; i++) {
+        var t = i / (BINS - 1)
+        out.push(clamp(0.72 - 0.42 * t + 0.16 * Math.sin(t * 17 + shift) + 0.14 * (hash(i + 5) - 0.5)))
+    }
+    return out
+}
+var POSED_LEVEL = 0.2
+var POSED_LOW = 0.6
