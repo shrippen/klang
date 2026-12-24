@@ -261,7 +261,7 @@ impl Track {
             self.arrive(key, kind);
             return;
         }
-        if let Some(platform) = self.awaited().filter(|p| p.key == key) {
+        if let Some(platform) = self.platform_of(key) {
             self.hurry_to(platform.at);
             return;
         }
@@ -458,6 +458,14 @@ impl Track {
         }
         self.end_with(next, self.at + far.max(least));
         self.going = Going::Arriving;
+    }
+
+    /// The platform of `key` that is there already: the awaited one, else the nearest.
+    fn platform_of(&self, key: i32) -> Option<Platform> {
+        let far = |p: &Platform| (p.at - self.at).abs();
+        let all = self.platforms.iter().copied().filter(|p| p.key == key);
+        let near = all.min_by(|a, b| far(a).total_cmp(&far(b)));
+        self.awaited().filter(|p| p.key == key).or(near)
     }
 
     /// The platform the train is to reach as the song ends.

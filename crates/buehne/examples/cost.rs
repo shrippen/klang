@@ -8,7 +8,7 @@
 //!
 //! `--frames n` sets the frames timed per look (at most 150). `--tier high` measures one tier
 //! only, `--brief` prints "look tier card-ms step-ms draw-ms" lines of the looks
-//! (`tools/compare.sh`).
+//! (`crates/buehne/tools/compare.sh`).
 // A program that prints.
 #![allow(clippy::print_stdout)]
 

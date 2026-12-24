@@ -303,6 +303,10 @@ fn whatever_is_chosen_nothing_in_sight_jumps() {
         // Not the next one: its platform may be near already.
         let chosen = (line.current.unwrap_or(0) + 2 + dice.below(SONGS - 2)) % SONGS;
         line.running = true;
+        // To a platform that is there and near the train only rolls out.
+        let beside = track.platform_of(chosen);
+        let near = beside.is_some_and(|p| (p.at - track.at).abs() < NEAR_STOP);
+        let least = if near { 0.8 } else { 3.0 };
         hear(&mut line, chosen);
         let mut took = 0.0;
         while took == 0.0 || !matches!(track.going, Going::Halting { .. }) {
@@ -310,7 +314,10 @@ fn whatever_is_chosen_nothing_in_sight_jumps() {
             took += FRAME;
         }
         assert_eq!(stands_at(&track), Some(chosen));
-        assert!((3.0..7.0).contains(&took), "it takes {took} s");
+        assert!(
+            (least..7.0).contains(&took),
+            "it takes {took} s, not {least}"
+        );
 
         // And the song after it, reached as this one ends.
         if chosen + 1 == SONGS {
@@ -342,6 +349,38 @@ fn next_pressed_in_a_row_keeps_the_platform() {
             play(&mut track, &mut line, apart);
         }
         play(&mut track, &mut line, 8.0);
+    }
+}
+
+/// Rides on until the train stands at the chosen song's platform; no other of it is there.
+fn comes_to(track: &mut Track, line: &mut Line, key: i32) {
+    let twice = |t: &Track| t.platforms.iter().filter(|p| p.key == key).count() > 1;
+    hear(line, key);
+    for _ in 0..(8.0 / FRAME) as i32 {
+        step(track, line);
+        assert!(!twice(track), "two platforms of song {key}");
+        if matches!(track.going, Going::Halting { .. }) {
+            break;
+        }
+    }
+    assert_eq!(stands_at(track), Some(key));
+}
+
+#[test]
+fn a_platform_still_there_is_gone_to() {
+    for wait in [0.3, 1.0, 2.0, 4.0] {
+        // Back in the song, then on to the next: its platform lies ahead.
+        let (mut track, mut now) = (Track::default(), line(SONGS, 0, 40.0));
+        play(&mut track, &mut now, 36.0);
+        now.left = Some(SONG);
+        play(&mut track, &mut now, wait);
+        comes_to(&mut track, &mut now, 1);
+
+        // Back and at once on again: to where it came from.
+        play(&mut track, &mut now, 3.0);
+        hear(&mut now, 0);
+        play(&mut track, &mut now, wait);
+        comes_to(&mut track, &mut now, 1);
     }
 }
 
