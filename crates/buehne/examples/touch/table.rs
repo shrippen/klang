@@ -12,6 +12,7 @@ use std::f32::consts::TAU;
 use std::sync::Arc;
 
 use klang_buehne::glam::{Affine3A, Quat, Vec2, Vec3, Vec4, vec2, vec3};
+use klang_buehne::hands::{Hand, Touch};
 use klang_buehne::light::{Fog, Lamp, Sun, kelvin};
 use klang_buehne::mesh::{self, hash};
 use klang_buehne::model::{Model, Pose};
@@ -94,6 +95,11 @@ pub struct Table {
     figure: Arc<Model>,
     pose: Pose,
     mark: Id,
+    /// Where a headset's hands are.
+    palms: [Id; 2],
+    /// What each of them points at, and what it carries from where.
+    aimed: [Option<usize>; 2],
+    carried: [Option<(usize, Vec3)>; 2],
     pointer: (Ray, Button),
     held: Option<Held>,
     over: Option<usize>,
@@ -181,6 +187,9 @@ impl Table {
         let marks = props.add(MARK, Layer::Bare, dot, Vec::new());
         let mark = props.insert(marks, placed(Vec3::ZERO, flat, Vec3::ZERO, Vec3::ONE));
 
+        let palms =
+            [0, 1].map(|_| props.insert(marks, placed(Vec3::ZERO, flat, Vec3::ZERO, Vec3::ONE)));
+
         let figure = Arc::new(Model::from_glb(FIGURE).unwrap_or_else(|why| panic!("{why}")));
         let dance = figure.clip("dance").expect("a dance");
         let mut table = Self {
@@ -190,6 +199,9 @@ impl Table {
             figure,
             pose: Pose::at(dance, 0.0),
             mark,
+            palms,
+            aimed: [None; 2],
+            carried: [None; 2],
             pointer: (Ray::new(Vec3::Y, Vec3::Y), Button::Up),
             held: None,
             over: None,
@@ -276,15 +288,64 @@ impl Table {
         }
     }
 
-    /// The loose thing under the ray, and where it is hit.
-    fn under(&self, ray: Ray) -> Option<(usize, Vec3)> {
-        let role = |part| match part {
+    /// What a ray may take and what only covers.
+    pub fn role(part: u32) -> Role {
+        match part {
             LOOSE => Role::Grab,
             TABLE => Role::Cover,
             _ => Role::Pass,
-        };
-        let hit = self.picker.pick(ray, SLACK, role)?;
-        let thing = self.things.iter().position(|t| t.id == hit.id())?;
+        }
+    }
+
+    pub fn picker(&self) -> &Picker {
+        &self.picker
+    }
+
+    /// A headset's two hands instead of the one pointer: what they take goes with them,
+    /// never into the table, and falls when let go.
+    pub fn grabbed(&mut self, hands: &[Option<Hand>; 2], touches: &[Touch; 2]) {
+        for (i, (hand, touch)) in hands.iter().zip(touches).enumerate() {
+            let at = hand.map_or(Vec3::ZERO, |h| h.at);
+            let size = hand.map_or(0.0, |_| 0.02);
+            let palm = placed(at, Quat::IDENTITY, Vec3::splat(size), vec3(1.0, 0.7, 0.3));
+            self.props.set(self.palms[i], palm.glow(2.0));
+            self.aimed[i] = touch.over.and_then(|hit| self.of(hit.id()));
+
+            let thing = touch
+                .held
+                .and_then(|held| Some((self.of(held.id)?, held.moved)));
+            let Some((thing, moved)) = thing else {
+                self.carried[i] = None;
+                continue;
+            };
+            let start = match self.carried[i] {
+                Some((was, start)) if was == thing => start,
+                _ => self.things[thing].at,
+            };
+            self.carried[i] = Some((thing, start));
+            let carried = &mut self.things[thing];
+            carried.at = moved.transform_point3(start);
+            carried.at.y = carried.at.y.max(carried.rest);
+            carried.fall = 0.0;
+            let turn = Quat::from_mat3a(&moved.matrix3);
+            carried.tilt = turn.to_scaled_axis().clamp_length_max(1.2);
+        }
+    }
+
+    /// The number of the loose thing `id`.
+    fn of(&self, id: Id) -> Option<usize> {
+        self.things.iter().position(|t| t.id == id)
+    }
+
+    fn in_hand(&self, thing: usize) -> bool {
+        let held = self.held.as_ref().is_some_and(|h| h.thing == thing);
+        held || self.carried.iter().flatten().any(|c| c.0 == thing)
+    }
+
+    /// The loose thing under the ray, and where it is hit.
+    fn under(&self, ray: Ray) -> Option<(usize, Vec3)> {
+        let hit = self.picker.pick(ray, SLACK, Self::role)?;
+        let thing = self.of(hit.id())?;
         Some((thing, hit.at()))
     }
 
@@ -331,12 +392,14 @@ impl Table {
     }
 
     fn fall(&mut self, seconds: f32) {
-        let holding = self.holding();
         let touched = self.touched();
-        for (i, thing) in self.things.iter_mut().enumerate() {
-            let want = if touched == Some(i) { 1.0 } else { 0.0 };
+        for i in 0..self.things.len() {
+            let held = self.in_hand(i);
+            let aimed = touched == Some(i) || self.aimed.contains(&Some(i));
+            let want = if aimed || held { 1.0 } else { 0.0 };
+            let thing = &mut self.things[i];
             thing.lit += (want - thing.lit) * (1.0 - (-14.0 * seconds).exp());
-            if holding == Some(i) {
+            if held {
                 continue;
             }
             thing.tilt *= (-10.0 * seconds).exp();

@@ -14,6 +14,7 @@
 mod choice;
 pub mod glide;
 pub mod gpu;
+pub mod hands;
 pub mod land;
 pub mod light;
 pub mod mesh;

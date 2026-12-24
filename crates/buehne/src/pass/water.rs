@@ -326,6 +326,14 @@ impl Waters {
         }
     }
 
+    /// Eye `eye` sees from `view` after all: so do its mirrored pictures.
+    pub fn turn(&self, queue: &wgpu::Queue, eye: usize, view: &View) {
+        for (level, &height) in self.levels.iter().enumerate() {
+            let (see, back, at) = mirrored(view, height);
+            Store::moved(queue, &self.frames[level * EYES + eye], [see, back], at);
+        }
+    }
+
     /// The mirrored pictures eye `eye` needs: the numbers, the picture and its depth of each.
     pub fn mirrors(
         &self,

@@ -39,6 +39,19 @@ impl Lens {
         }
     }
 
+    /// This lens seeing `angle` radians more to every side.
+    pub(crate) fn wider(&self, angle: f32) -> Self {
+        /// Radians from the middle: beyond, a tangent says nothing any more.
+        const MOST: f32 = 1.5;
+        let more = |side: f32, by: f32| (side.atan() + by).clamp(-MOST, MOST).tan();
+        Self {
+            left: more(self.left, -angle),
+            right: more(self.right, angle),
+            up: more(self.up, angle),
+            down: more(self.down, -angle),
+        }
+    }
+
     /// Depth 0 at `NEAR`, 1 at `FAR`.
     fn matrix(&self) -> Mat4 {
         let (wide, high) = (self.right - self.left, self.up - self.down);

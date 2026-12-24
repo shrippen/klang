@@ -33,6 +33,9 @@ use crate::quality::Quality;
 use crate::scene::Water;
 use crate::view::View;
 
+/// Radians a head may turn between the choice of the land and the picture: 300 degrees a
+/// second for a frame and a half of 90 a second is 0.09.
+const TURNS: f32 = 0.1;
 /// Bindings of group 2 as `land.wgsl` and `plant.wgsl` declare them.
 const GROUNDS: u32 = 11;
 const HEIGHTS: u32 = 12;
@@ -386,7 +389,13 @@ impl Grounds {
         self.frame += 1;
         let eyes = views.len().max(1) as f32;
         let head = views.iter().map(|v| v.at).sum::<Vec3>() / eyes;
-        let seen: Vec<_> = views.iter().map(View::matrix).collect();
+        // A headset's head turns on after this choice (`Stage::late`); a window's eye does not.
+        let slack = if views.len() > 1 { TURNS } else { 0.0 };
+        let wider = |view: &View| View {
+            lens: view.lens.wider(slack),
+            ..*view
+        };
+        let seen: Vec<_> = views.iter().map(|view| wider(view).matrix()).collect();
         let choice = Choice {
             head: Vec2::new(head.x, head.z),
             sight: Sight::new(&seen, &self.mirrors),
