@@ -84,6 +84,15 @@ fn follow(value: &mut f32, to: f32, seconds: f32, up: f32, down: f32) {
 /// No step is longer: what lies further back is forgotten anyway.
 const LONGEST_STEP: f32 = 60.0;
 
+/// A step's length that does no harm, whatever the clock says.
+pub(crate) fn sane(seconds: f32) -> f32 {
+    if seconds.is_finite() {
+        seconds.clamp(0.0, LONGEST_STEP)
+    } else {
+        0.0
+    }
+}
+
 /// The player's values are 0..1; anything else must not stay in the ear for ever.
 fn cleaned(heard: &Heard) -> Heard {
     let clean = |v: f32| {
@@ -169,11 +178,7 @@ impl Ear {
     /// `seconds` have passed and this is heard now.
     pub fn hear(&mut self, heard: &Heard, seconds: f32) {
         let heard = &cleaned(heard);
-        let seconds = if seconds.is_finite() {
-            seconds.clamp(0.0, LONGEST_STEP)
-        } else {
-            0.0
-        };
+        let seconds = sane(seconds);
         let on = if heard.running { 1.0 } else { 0.0 };
         let loudest = heard.bands.iter().copied().fold(0.0, f32::max);
         let raw = [heard.low, heard.mid, heard.high, heard.level, loudest].map(|v| v * on);

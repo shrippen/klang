@@ -282,7 +282,10 @@ fn patches(set: &[bool]) -> Vec<usize> {
 /// A wall of rock `far` metres off with its gold shining white, and a view of it.
 fn ore_wall(far: f32, filter: f32) -> (Room, View) {
     let mut scene = Room::new();
-    scene.more = include_str!("../shaders/ore.wgsl");
+    scene.more = concat!(
+        include_str!("../shaders/round.wgsl"),
+        include_str!("../shaders/ore.wgsl")
+    );
     scene.surface = "
         let gold = ore_at(p.at * 1.3, 1.3 * pixel(p.at) * p.tint.x).gold;
         return Stuff(vec3f(0.), 1., 0., vec3f(gold * 4.), p.normal);";

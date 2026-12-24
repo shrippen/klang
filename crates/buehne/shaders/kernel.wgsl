@@ -58,14 +58,14 @@ fn hash3(p: vec3f) -> f32 {
     q += dot(q, q.yxz + 33.33);
     return fract((q.x + q.y) * q.z);
 }
-fn noise(p: vec3f) -> f32 {
-    let i = floor(p);
-    var f = fract(p);
-    f = f * f * (3. - 2. * f);
-    let a = mix(hash3(i), hash3(i + vec3f(1, 0, 0)), f.x);
-    let b = mix(hash3(i + vec3f(0, 1, 0)), hash3(i + vec3f(1, 1, 0)), f.x);
-    let c = mix(hash3(i + vec3f(0, 0, 1)), hash3(i + vec3f(1, 0, 1)), f.x);
-    let d = mix(hash3(i + vec3f(0, 1, 1)), hash3(i + vec3f(1, 1, 1)), f.x);
+fn noise(p: vec3f) -> f32 { return cell_noise(floor(p), floor(p) + vec3f(1, 0, 0), fract(p)); }
+// Noise at `share` of the way through the cell between corner `i` and its neighbour `j` in x.
+fn cell_noise(i: vec3f, j: vec3f, share: vec3f) -> f32 {
+    let f = share * share * (3. - 2. * share);
+    let a = mix(hash3(i), hash3(j), f.x);
+    let b = mix(hash3(i + vec3f(0, 1, 0)), hash3(j + vec3f(0, 1, 0)), f.x);
+    let c = mix(hash3(i + vec3f(0, 0, 1)), hash3(j + vec3f(0, 0, 1)), f.x);
+    let d = mix(hash3(i + vec3f(0, 1, 1)), hash3(j + vec3f(0, 1, 1)), f.x);
     return mix(mix(a, b, f.y), mix(c, d, f.y), f.z);
 }
 fn fbm(p: vec3f) -> f32 {

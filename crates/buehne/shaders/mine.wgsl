@@ -10,7 +10,7 @@ fn mine_bend(at: vec3f, c: Corner, x: f32, w: f32) -> vec3f {
         let out = normalize(vec3f((k - .5) * .6, hub.y - 2., hub.z + 7.) + 1e-3);
         let loose = smoothstep(0., .8, gone * (.75 + .5 * k));
         var d = (p - hub) * (1. - smoothstep(.25, 1., loose));
-        let a = loose * (k - .5) * 5. + loose * sin(frame.own[0].w * .3 + k * 20.) * .3;
+        let a = loose * (k - .5) * 5. + loose * sin(swing(.3) + k * 20.) * .3;
         let xy = turn2(a) * d.xy;
         d = vec3f(xy, d.z);
         // On a deep beat the walls breathe a hand's breadth.
@@ -20,7 +20,7 @@ fn mine_bend(at: vec3f, c: Corner, x: f32, w: f32) -> vec3f {
     if c.home.z == 2. {
         // A lantern swings from its beam.
         let top = 4.4;
-        let a = .10 * sin(frame.own[0].w * 1.7 + c.home.w) * (.4 + frame.sound.y);
+        let a = .10 * sin(swing(1.7) + c.home.w) * (.4 + frame.sound.y);
         let xy = turn2(a) * vec2f(p.x - x, p.y - top);
         p = vec3f(x + xy.x, top + xy.y, p.z);
     }
@@ -35,28 +35,29 @@ fn mine_bend(at: vec3f, c: Corner, x: f32, w: f32) -> vec3f {
 // The beat's glimmer in veins and crystals, `along` metres of the track. Moving: crests run
 // along the tunnel, 12 m on per beat. Standing: every second stretch of 12 m on each beat.
 //
-//   crystal ··~~##~~··············~~##~~·· crystal      ## crest, 24 m apart, ->
+//   crystal ··~~##~~··············~~##~~·· crystal      ## crest, CREST apart, ->
+const CREST = WAY / 88.;
 fn glimmer(along: f32) -> f32 {
-    let wave = .5 + .5 * cos(2. * PI * (frame.beat.z * .5 - along / 24.));
+    let wave = .5 + .5 * cos(2. * PI * (frame.beat.z * .5 - along / CREST));
     let crest = wave * wave * wave * saturate(frame.sound.w * 2. + frame.beat.x * 4.);
-    return mix(pulse(along / 12.), crest, moves());
+    return mix(pulse(along / CREST * 2.), crest, moves());
 }
 
 fn rock(p: Point, plain: Stuff) -> Stuff {
     var s = plain;
     let q = vec3f(p.at.x + frame.own[0].y, p.at.yz);
-    let layers = noise(vec3f(q.x * .25, q.y * 2.4 + noise(q * .6) * 2., q.z * .25));
-    let big = fbm(q * .8);
+    let layers = ringed(vec3f(q.x * .25, q.y * 2.4 + ringed(q * .6, RING * .6) * 2., q.z * .25), RING * .25);
+    let big = ringed_fbm(q * .8, RING * .8);
     // Cracks between the stones: dark lines where the noise crosses its middle.
-    let crack = smoothstep(.0, .09, abs(noise(q * vec3f(1.7, 3.1, 1.7) + 7.) - .5));
+    let crack = smoothstep(.0, .09, abs(ringed(q * vec3f(1.7, 3.1, 1.7) + 7., RING * 1.7) - .5));
     // Beds of brown stone, grey slate and rust, tilted through the rock.
-    let bed = noise(vec3f(q.x * .07, q.y * .55 + q.x * .12, q.z * .07) + 5.);
+    let bed = ringed(vec3f(q.x * .07, q.y * .55 + q.x * .12, q.z * .07) + 5., WAY * vec3f(.07, .12, 0.));
     var stone = mix(vec3f(.22, .17, .12), vec3f(.15, .19, .23), smoothstep(.34, .48, bed));
     stone = mix(stone, vec3f(.28, .13, .07), smoothstep(.6, .7, bed));
     s.colour = stone * (.4 + 1.4 * big * big + .6 * smoothstep(.45, .6, layers)) * (.72 + .28 * crack);
-    s.normal = uneven(uneven(uneven(p.normal, q * .8, 1.6), q * 2.6, 1.1), q * 9., .4);
+    s.normal = uneven_ring(uneven_ring(uneven_ring(p.normal, q * .8, 1.6, RING * .8), q * 2.6, 1.1, RING * 2.6), q * 9., .4, RING * 9.);
     // Wet where water runs down.
-    let water = smoothstep(.56, .68, noise(vec3f(q.x * .7, q.y * .12, q.z * .7)));
+    let water = smoothstep(.56, .68, ringed(vec3f(q.x * .7, q.y * .12, q.z * .7), RING * .7));
     s.colour *= 1. - .35 * water;
     s.rough = mix(.8, .2, water);
     // Ore, only here and there: deep in its crack, every facet turned its own way.
@@ -65,7 +66,7 @@ fn rock(p: Point, plain: Stuff) -> Stuff {
     let vein = ore.gold;
     s.colour *= 1. - .7 * ore.crack;
     s.colour = mix(s.colour, mix(vec3f(.42, .24, .06), vec3f(1., .72, .24), ore.facet), vein);
-    if vein * turns > .01 { s.normal = uneven(s.normal, q * 11., turns * vein); }
+    if vein * turns > .01 { s.normal = uneven_ring(s.normal, q * 11., turns * vein, RING * 11.); }
     s.metal = vein * .9;
     s.rough = mix(s.rough, .28, vein);
 
@@ -82,7 +83,8 @@ fn rock(p: Point, plain: Stuff) -> Stuff {
     s.glow += vec3f(1., .55, .18) * (vein * .65 + ore.seam * .36) * glimmer(q.x);
     // Highs: the wet rock glints in single grains, other ones on each beat.
     let cell = q * 5.;
-    let grain = step(.95, hash3(floor(cell) + counted())) * smoothstep(.55, .2, length(fract(cell) - .5));
+    let id = vec3f(again(floor(cell.x), WAY * 5.), floor(cell.yz));
+    let grain = step(.95, hash3(id + counted())) * smoothstep(.55, .2, length(fract(cell) - .5));
     s.glow += vec3f(.5, .7, .9) * grain * water * (.12 * frame.sound.z + .65 * frame.hits.z);
     return s;
 }
