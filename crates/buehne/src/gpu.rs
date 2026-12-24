@@ -161,11 +161,6 @@ fn describe(adapter: &wgpu::Adapter, more: wgpu::Features) -> wgpu::DeviceDescri
     }
 }
 
-/// Whether this machine has a card (or a driver in software) the engine can use.
-pub fn present() -> bool {
-    pollster::block_on(wgpu::Instance::default().request_adapter(&Default::default())).is_ok()
-}
-
 /// The card the engine would take for its own.
 fn best(instance: &wgpu::Instance) -> Result<wgpu::Adapter, String> {
     pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
