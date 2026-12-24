@@ -30,6 +30,9 @@ pub const LOOKS: [(&str, f32, i32); 7] = [
     ("kaverne", 151.5, 1),
 ];
 
+/// Frames of a look measured at most.
+pub const MOST_FRAMES: usize = 150;
+
 pub const TIERS: [(&str, Quality); 4] = [
     ("high", Quality::HIGH),
     ("middle", Quality::MIDDLE),
@@ -124,6 +127,11 @@ impl Trip {
         {
             (self.ride.line.current, self.ride.line.left) = (Some(key), Some(200.0));
         }
+        self.stay(stage)
+    }
+
+    /// One frame further on with the song that is heard, whichever look comes next.
+    pub fn stay(&mut self, stage: &mut Stage) -> Setting {
         self.time += FRAME;
         self.ear.hear(&heard(self.time), FRAME);
         let setting = self.ride.step(FRAME, &self.ear.sound);

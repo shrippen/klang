@@ -1,7 +1,8 @@
 // The ride: what stands where, and the surfaces every world shares. The worlds' own code
 // follows in their files. x runs along the track, the train stands at 0.
 //
-//   own[0]  metres along the track (in 420, in 4096), speed, time
+//   own[0]  metres along the track (within PERIOD, within WAY), speed, time (within TURN):
+//           see `round.wgsl`
 //   own[1]  borders between worlds        own[2..6]  the worlds between them
 //   own[7]  the two platforms' places, their signs' picture slots
 //   own[8]  the black hole's place
@@ -69,7 +70,7 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
             return p;
         }
         case 3u: {
-            // Drives; its way is a whole number of rounds of its world.
+            // Drives; its way in TURN is a whole number of rounds of its world.
             let x = near(c.hub.x + c.home.z * frame.own[0].w);
             p.x += x - c.hub.x;
             p.y -= (1. - smoothstep(.75, 1., weights(x)[CITY])) * 40.;
@@ -97,11 +98,19 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
 // ---- surfaces -----------------------------------------------------------------------------
 
 // Fine unevenness: turns the normal by the slope of `height` noise at `p`.
+const FINE = .02;
 fn uneven(n: vec3f, p: vec3f, much: f32) -> vec3f {
-    let e = .02;
-    let h = noise(p);
-    let g = vec3f(noise(p + vec3f(e, 0., 0.)), noise(p + vec3f(0., e, 0.)), noise(p + vec3f(0., 0., e))) - h;
-    return normalize(n - (g - n * dot(g, n)) * much / e * .05);
+    let e = vec2f(FINE, 0.);
+    return tilted(n, vec3f(noise(p + e.xyy), noise(p + e.yxy), noise(p + e.yyx)) - noise(p), much);
+}
+// The same along the track, see `ringed`.
+fn uneven_ring(n: vec3f, p: vec3f, much: f32, ring: vec3f) -> vec3f {
+    let e = vec2f(FINE, 0.);
+    let g = vec3f(ringed(p + e.xyy, ring), ringed(p + e.yxy, ring), ringed(p + e.yyx, ring));
+    return tilted(n, g - ringed(p, ring), much);
+}
+fn tilted(n: vec3f, g: vec3f, much: f32) -> vec3f {
+    return normalize(n - (g - n * dot(g, n)) * much / FINE * .05);
 }
 
 fn wood(p: Point, plain: Stuff) -> Stuff {
@@ -158,8 +167,8 @@ fn material(p: Point) -> Stuff {
         case 4u: {
             let q = vec3f(p.at.x + frame.own[0].y, p.at.yz);
             let joint = max(smoothstep(.985, 1., abs(fract(q.x / 3.) * 2. - 1.)), smoothstep(.97, 1., abs(fract(q.y / .9) * 2. - 1.)) * .6);
-            s.colour *= (.75 + .5 * fbm(q * 1.7)) * (1. - .6 * joint);
-            s.rough = .55 + .4 * fbm(q * .9);
+            s.colour *= (.75 + .5 * ringed_fbm(q * 1.7, RING * 1.7)) * (1. - .6 * joint);
+            s.rough = .55 + .4 * ringed_fbm(q * .9, RING * .9);
         }
         case 5u: { s.colour = sign * step(-.5, slot); s.glow = s.colour * (.55 + .25 * frame.sound.w); }
         case 6u: { s.glow *= .6 + .8 * frame.sound.x + .2 * frame.hits.x; }
@@ -197,6 +206,9 @@ fn board(p: vec2f, seed: f32) -> vec3f {
     return ink;
 }
 
+// Drops in a row on the pane until the first comes again: more than are seen at once.
+const DROPS = 64.;
+
 // The window pane: a faint mirror of the lamp, streaks, and drops when the city is wet.
 fn sheet(p: Point) -> vec4f {
     let u = p.raw.xy;
@@ -216,8 +228,9 @@ fn sheet(p: Point) -> vec4f {
     let speed = clamp(frame.own[0].z / 16., -1., 1.);
     var q = vec2f(u.x * 34. + u.y * 11. * speed, u.y * 18.);
     let row = floor(q.x);
-    q.y += hash1(row) * 9. + frame.own[0].w * (.25 + .6 * hash1(row + 3.));
-    let cell = floor(q);
+    // Each row falls at its own pace: whole rounds of its drops.
+    q.y += hash1(row) * 9. + DROPS * rounds((.25 + .6 * hash1(row + 3.)) / DROPS);
+    let cell = vec2f(row, again(floor(q.y), DROPS));
     let f = fract(q) - .5;
     let size = .08 + .17 * hash1(cell.x * 7.3 + cell.y);
     // A rough sound: more drops.
@@ -259,19 +272,21 @@ fn glance(way: vec3f) -> vec3f {
 
 // ---- dust, sparks, rain ----------------------------------------------------------------------
 
+// Metres of the track that the sparks fill: a whole part of WAY.
+const DUST = 65.625;
+
 fn spark(i: u32) -> Spark {
     let n = f32(i);
-    let t = frame.own[0].w;
     let r = vec3f(hash1(n), hash1(n + .31), hash1(n + .67));
     let depth = -2.6 - r.z * 30.;
-    let x = (fract(r.x + (-frame.own[0].y) / 64. + 64.) - .5) * 64.;
+    let x = (fract(r.x - frame.own[0].y / DUST) - .5) * DUST;
     let w = weights(x);
     let high = heard(.6 + .4 * r.y, -depth * .012);
     var s: Spark;
-    s.at = vec3f(x + sin(t * .5 + n) * .4, (r.y - .42) * 15. + sin(t * .7 + n * 1.7) * .4, depth);
+    s.at = vec3f(x + sin(swing(.5) + n) * .4, (r.y - .42) * 15. + sin(swing(.7) + n * 1.7) * .4, depth);
     // City: fine rain falls. Mine: embers rise. Space: dust hangs.
-    let falling = fract(r.y - t * .9) * 16. - 7.;
-    let rising = fract(r.y + t * (.03 + .05 * r.x)) * 13. - 4.;
+    let falling = fract(r.y - rounds(.9)) * 16. - 7.;
+    let rising = fract(r.y + rounds(.03 + .05 * r.x)) * 13. - 4.;
     s.at.y = select(s.at.y, falling, w.x > .5);
     s.at.y = select(s.at.y, rising, w.y > .5);
     let hot = step(.55, hash1(n + .11));
@@ -289,7 +304,7 @@ fn spark(i: u32) -> Spark {
     // Mine: a hit of the bass shakes dust from the roof, out of the sparks unseen.
     let shaken = frame.hits.x * step(.5, w.y) * step(hash1(n + .53), .3) * (1. - hall);
     if shaken > .03 {
-        s.at.y = 7. - fract(r.y + t * .12 * moves()) * 8.;
+        s.at.y = 7. - fract(r.y + rounds(.12) * moves()) * 8.;
         s.size = .04 + .04 * r.x;
         s.colour = vec3f(.9, .66, .42) * shaken;
     }

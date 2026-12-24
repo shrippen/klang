@@ -13,8 +13,11 @@ mod shared;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use klang_buehne::quality::Quality;
+use klang_buehne::ride::Ride;
+use klang_buehne::stage::Stage;
 use serde::{Deserialize, Serialize};
-use shared::{Bench, LOOKS, TIERS, Trip};
+use shared::{Bench, LOOKS, MOST_FRAMES, TIERS, Trip};
 
 const SIZE: [u32; 2] = [320, 180];
 /// The share a value may rise by.
@@ -113,4 +116,29 @@ fn no_look_has_grown_dearer() {
         "dearer than cost.yaml:\n{}",
         grown.join("\n")
     );
+}
+
+/// Looks with a single world all around.
+const QUIET: [&str; 4] = ["stadt", "bergwerk", "loch", "kaverne"];
+
+/// `examples/cost.rs` times the frames after a look: they show the look's world, whose
+/// counts stand beside them, and not the way to the next one.
+#[test]
+fn a_measured_look_stays_in_its_world() {
+    let Some(gpu) = common::gpu() else { return };
+    let mut stage =
+        Stage::new(&gpu, &Ride::default(), Quality::PLAIN).unwrap_or_else(|why| panic!("{why}"));
+    for (name, at, song) in LOOKS.into_iter().filter(|look| QUIET.contains(&look.0)) {
+        let mut trip = Trip::new(&mut stage);
+        let hidden = trip.to(&mut stage, at).hidden;
+        for frame in 0..MOST_FRAMES {
+            let setting = trip.stay(&mut stage);
+            assert_eq!(
+                trip.ride.line.current,
+                Some(song),
+                "{name}, frame {frame}: the song"
+            );
+            assert_eq!(setting.hidden, hidden, "{name}, frame {frame}: the worlds");
+        }
+    }
 }

@@ -200,7 +200,7 @@ fn beams(at: vec3f) -> vec3f {
         if ahead < -.5 || ahead > 4.5 { continue; }
         let along = at.x + frame.own[0].x - speed * frame.own[0].w;
         let first = floor(fract(along / PERIOD) * 18.);
-        let ripple = .6 + .8 * noise(vec3f(at.x * 2., at.z * 7., frame.own[0].w * 2.));
+        let ripple = .6 + .8 * ringed(vec3f(frame.own[0].w * 2., at.x * 2., at.z * 7.), vec3f(TURN * 2., 0., 0.));
         let fall = smoothstep(-.5, .9, ahead) * smoothstep(4.5, 1., ahead);
         for (var k = -1; k <= 1; k++) {
             let i = (first + f32(k) + 18.) % 18.;
@@ -214,27 +214,31 @@ fn beams(at: vec3f) -> vec3f {
     return sum;
 }
 
+// Along WAY: wet and dry places (in tens, see `ringed_fbm`), and lit fronts, 11 m each.
+const PUDDLES = 340.;
+const FRONTS = 191.;
+
 fn street(p: Point, plain: Stuff) -> Stuff {
     var s = plain;
     let x = p.at.x + frame.own[0].y;
     let q = vec3f(x, 0., p.at.z);
-    let wet = smoothstep(.38, .6, fbm(q * vec3f(.16, 1., .3)));
+    let wet = smoothstep(.38, .6, ringed_fbm(q * vec3f(PUDDLES / WAY, 1., .3), vec3f(PUDDLES, 0., 0.)));
     let walk = step(-13.9, p.at.z) + step(p.at.z, -20.);
     let dash = step(abs(p.at.z + 16.95), .07) * step(.5, fract(x / 5.));
     let tile = max(smoothstep(.96, .99, fract(x / .8)), smoothstep(.96, .99, fract(p.at.z / .8))) * walk;
-    s.colour = mix(vec3f(.022), vec3f(.06, .056, .052), walk) * (.7 + .6 * noise(q * 9.)) * (1. - .5 * tile) + dash * .3;
+    s.colour = mix(vec3f(.022), vec3f(.06, .056, .052), walk) * (.7 + .6 * ringed(q * 9., RING * 9.)) * (1. - .5 * tile) + dash * .3;
     s.rough = mix(.62, .12, wet * (1. - .6 * walk));
-    s.normal = uneven(p.normal, q * vec3f(5., 1., 5.), mix(.25, .03, wet));
+    s.normal = uneven_ring(p.normal, q * vec3f(5., 1., 5.), mix(.25, .03, wet), RING * 5.);
     // What the wet street mirrors of the lit fronts, drawn out towards the eye.
     let v = normalize(p.at - frame.at);
     let reach = (-20.5 - p.at.z) / min(v.z, -.05);
     let seen = x + v.x * reach;
-    let house_ = floor(seen / 11.);
+    let house_ = again(floor(seen / WAY * FRONTS), FRONTS);
     let hue = mix(vec3f(1., .5, .2), mix(vec3f(.05, .8, .7), vec3f(1., .15, .4), step(.5, hash1(house_ + .3))), step(.45, hash1(house_)));
-    let streak = smoothstep(.2, .8, noise(vec3f(seen * 1.1, p.at.z * .25, 1.)));
+    let streak = smoothstep(.2, .8, ringed(vec3f(seen * 1.1, p.at.z * .25, 1.), RING * 1.1));
     s.glow = hue * streak * streak * wet * (.08 + .1 * heard(hash1(house_ + .7), .15)) * step(p.at.z, -5.) * step(-20.5, p.at.z);
     // The hi-hat: rain glitters where the headlights fall.
-    let grain = hash3(floor(vec3f(x * 6., counted(), p.at.z * 3.)));
+    let grain = hash3(vec3f(again(floor(x * 6.), WAY * 6.), counted(), floor(p.at.z * 3.)));
     s.glow += beams(p.at) * (.35 + .65 * wet) * (1. + 1.6 * frame.hits.z * step(.85, grain));
     // Bass in the puddles: the lanterns' mirror under each (they stand every 21 m).
     let under = (fract((p.at.x + frame.own[0].x) / 21.) - .5) * 21.;
@@ -252,7 +256,9 @@ fn city_sky(way: vec3f) -> vec3f {
     let low = frame.sound.x;
     var c = mix(vec3f(.085, .04, .09), vec3f(.006, .009, .034), pow(y, .42));
     c += stars(way) * .3 * smoothstep(.12, .45, y);
-    let drift = vec3f(frame.own[0].w * .012, 0., 0.);
+    // The clouds drift by .012 a second, round a circle as long as TURN.
+    let turned = swing(2. * PI / TURN);
+    let drift = vec3f(sin(turned), 0., 1. - cos(turned)) * (.012 * TURN / (2. * PI));
     let cloud = smoothstep(.42, .78, fbm(vec3f(way.x * 3., way.y * 12., way.z * 3.) + drift));
     // The city lights its clouds from below.
     c = mix(c, vec3f(.10, .05, .075) * (.55 + .75 * low) * (1. - y), cloud * .8 * (1. - y));

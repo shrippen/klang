@@ -6,12 +6,13 @@ mod shared;
 
 use common::{FRAME, MOST, boarding, gpu, luminance, pounding, riding, shoot, worst_swing};
 use klang_buehne::glam::{Quat, Vec3, vec2, vec3};
+use klang_buehne::gpu::Gpu;
 use klang_buehne::pick::{Picker, Ray, Role};
 use klang_buehne::quality::Quality;
 use klang_buehne::ride::Ride;
 use klang_buehne::ride::track::Motion;
 use klang_buehne::ride::world::{CARRIAGE, Kind};
-use klang_buehne::scene::Scene;
+use klang_buehne::scene::{Scene, Setting};
 use klang_buehne::sound::Ear;
 use klang_buehne::stage::{Now, Stage};
 use klang_buehne::still::still;
@@ -270,4 +271,101 @@ fn a_fast_beat_does_not_flash() {
             "ride {i} in {kind:?} jumps by {worst} within a third of a second"
         );
     }
+}
+
+/// Seconds of a step on the way to where a number starts anew: ever shorter, the last ones
+/// are drawn.
+const PACES: [f32; 3] = [1.0 / 4.0, 1.0 / 64.0, 1.0 / 1024.0];
+/// Steps to there at most, of one pace.
+const STEPS: usize = 40_000;
+const STRIP: [u32; 2] = [240, 100];
+/// Steps drawn after that one.
+const AFTER: usize = 8;
+/// A change that nobody sees, as `apart` gives it.
+const UNSEEN: f32 = 0.1;
+
+/// Mean difference of two pictures, in steps of 256 a colour.
+fn apart(a: &[u8], b: &[u8]) -> f32 {
+    let sum: u32 = a
+        .iter()
+        .zip(b)
+        .map(|(a, b)| u32::from(a.abs_diff(*b)))
+        .sum();
+    sum as f32 / a.len() as f32
+}
+
+/// How much the picture changes from step to step until `number`, which the shader gets,
+/// starts anew: in that step, and at most in one shortly before or after.
+fn across(gpu: &Gpu, kind: Kind, motion: Motion, number: fn(&Setting) -> f32) -> (f32, f32) {
+    let sound = Ear::default().sound;
+    // The ride again from its start, up to the step before the number starts anew.
+    let mut way = Vec::new();
+    for pace in PACES {
+        let mut ride = riding(kind, motion);
+        for &(pace, count) in &way {
+            (0..count).for_each(|_| drop(ride.step(pace, &sound)));
+        }
+        let mut last = number(&ride.step(0.0, &sound));
+        let anew = (0..STEPS).position(|_| {
+            let now = number(&ride.step(pace, &sound));
+            now < std::mem::replace(&mut last, now)
+        });
+        way.push((pace, anew.expect("it starts anew")));
+    }
+
+    let mut ride = riding(kind, motion);
+    for &(pace, count) in &way[..PACES.len() - 1] {
+        (0..count).for_each(|_| drop(ride.step(pace, &sound)));
+    }
+    let (pace, count) = way[PACES.len() - 1];
+    let mut stage = Stage::new(gpu, &ride, Quality::LOW).unwrap_or_else(|why| panic!("{why}"));
+    let mut picture = |seconds: f32| {
+        let setting = ride.step(seconds, &sound);
+        let now = Now {
+            props: ride.props(),
+            setting: &setting,
+            sound: &sound,
+            // The same film grain in every picture.
+            time: 0.0,
+        };
+        still(
+            gpu,
+            &mut stage,
+            &[ride.view(STRIP[0] as f32 / STRIP[1] as f32)],
+            STRIP,
+            &now,
+        )
+        .expect("a picture")
+        .remove(0)
+    };
+    let mut last = picture(0.0);
+    let mut changes = (0..=count + AFTER).map(|_| {
+        let now = picture(pace);
+        apart(&std::mem::replace(&mut last, now), &last)
+    });
+    let usual = changes.by_ref().take(count).fold(0.0, f32::max);
+    let jump = changes.next().expect("the step across");
+    (jump, changes.fold(usual, f32::max))
+}
+
+/// Place and time are told to the shader within bounds: where they start anew, nothing of
+/// the picture does.
+#[test]
+fn nothing_jumps_where_place_and_time_start_anew() {
+    let Some(gpu) = gpu() else { return };
+    let place: fn(&Setting) -> f32 = |s| s.own[0].y;
+    let time: fn(&Setting) -> f32 = |s| s.own[0].w;
+    let mut jumps = Vec::new();
+    for kind in Kind::ALL {
+        for (name, motion, number) in [
+            ("place", Motion::Full, place),
+            ("time", Motion::Reduced, time),
+        ] {
+            let (jump, usual) = across(&gpu, kind, motion, number);
+            if jump > usual * 1.5 + UNSEEN {
+                jumps.push(format!("{kind:?}, {name}: {jump:.3}, else {usual:.3}"));
+            }
+        }
+    }
+    assert!(jumps.is_empty(), "the picture jumps: {jumps:#?}");
 }

@@ -10,6 +10,13 @@
 //! The next platform is only put on the track once it would still be out of sight: until
 //! then the queue may change as it likes. A change after that melts one world into another
 //! where it lies.
+//!
+//! Whatever is chosen, the track within `EDGE` stays as it lies; new track begins beyond:
+//!
+//! ```text
+//!   ──────│─────── train ───────│──────┊───│──────│──[platform]──
+//!         └──── EDGE ───┴──── EDGE ────┘   laid now, HOP apart
+//! ```
 
 use glam::Vec4;
 
@@ -19,9 +26,14 @@ use super::world::Kind;
 pub const SPAN: f32 = 70.0;
 /// From the middle of a border to the platform behind it.
 const BEFORE: f64 = 105.0;
+/// From a platform to the middle of any other border at least: the hall lies in one world.
+const CLEAR: f64 = 60.0;
 /// Nothing is seen farther along the track than this.
 const SIGHT: f64 = 200.0;
-/// From one stop to the next while the train hurries to one farther off.
+/// A border whose middle lies this far off does not reach into sight.
+const EDGE: f64 = SIGHT + SPAN as f64 / 2.0;
+/// From one stop to the next while the train hurries to one farther off, and at least from
+/// any border to the next: so no more are in sight than the shader's list holds.
 const HOP: f64 = 210.0;
 /// Stops it passes at most on such a ride: 40 songs away is not 40 worlds long.
 const HOPS: usize = 4;
@@ -71,7 +83,7 @@ pub enum Motion {
 #[derive(Clone, Copy, Debug)]
 struct Stretch {
     key: i32,
-    /// Where it begins: the middle of its border.
+    /// Where it begins: the middle of its border. The first one has always been there.
     from: f64,
     kind: Kind,
     /// How much of each world it shows: runs to `kind`.
@@ -121,8 +133,8 @@ pub struct Track {
     going: Going,
     /// Along the track, left to right.
     stretches: Vec<Stretch>,
-    /// The platforms last put down, newest first.
-    pub platforms: [Option<Platform>; 2],
+    /// The platforms on the track, left to right.
+    platforms: Vec<Platform>,
     current: Option<i32>,
     order: Vec<i32>,
 }
@@ -144,7 +156,7 @@ impl Default for Track {
             speed: 0.0,
             going: Going::Along,
             stretches: Vec::new(),
-            platforms: [None; 2],
+            platforms: Vec::new(),
             current: None,
             order: Vec::new(),
         }
@@ -249,8 +261,7 @@ impl Track {
             self.arrive(key, kind);
             return;
         }
-        let waiting = self.platforms[0].filter(|p| self.going == Going::Arriving && p.key == key);
-        if let Some(platform) = waiting {
+        if let Some(platform) = self.awaited().filter(|p| p.key == key) {
             self.hurry_to(platform.at);
             return;
         }
@@ -273,17 +284,17 @@ impl Track {
         let mix = self.stretch_here().map_or(kind.only(), |s| s.mix);
         self.stretches = vec![Stretch {
             key,
-            from: self.at - NEVER,
+            from: f64::NEG_INFINITY,
             kind,
             mix,
         }];
-        self.platforms = [None; 2];
+        self.platforms.clear();
     }
 
     /// The ride begins at the song's platform, its name on the sign, and leaves after a halt.
     fn arrive(&mut self, key: i32, kind: Kind) {
         self.stand(key, kind);
-        self.put_down(key, self.at);
+        self.platforms.push(Platform { key, at: self.at });
         self.going = Going::Halting { left: HALT };
     }
 
@@ -294,41 +305,66 @@ impl Track {
 
     /// Lays the track to a stop `steps` ahead (or behind, below 0) and sets off.
     fn lay(&mut self, line: &Line, key: i32, kind: Kind, steps: i64) {
+        self.drop_ahead();
+        self.drop_behind();
         let hops = (steps.unsigned_abs() as usize).min(HOPS);
         let target = Stop { key, kind };
-        let (laid, platform) = if steps > 0 {
+        let to = if steps > 0 {
             self.lay_ahead(line, target, hops)
         } else {
             self.lay_behind(line, target, hops)
         };
-        self.stretches = laid;
-        self.put_down(key, platform);
-        self.hurry_to(platform);
+        self.hurry_to(to);
     }
 
-    /// The stretches to `target` left to right, and where its platform is.
-    fn lay_ahead(&self, line: &Line, target: Stop, hops: usize) -> (Vec<Stretch>, f64) {
+    /// Where the next border may lie ahead: out of sight and clear of what is there.
+    fn free_ahead(&self) -> f64 {
+        let border = self.stretches.last().map(|s| s.from + HOP);
+        let platform = self.platforms.last().map(|p| p.at + CLEAR);
+        [border, platform]
+            .into_iter()
+            .flatten()
+            .fold(self.at + EDGE, f64::max)
+    }
+
+    /// The same for the border at the left end of what is there.
+    fn free_behind(&self) -> f64 {
+        let border = self.stretches.get(1).map(|s| s.from - HOP);
+        let platform = self.platforms.first().map(|p| p.at - CLEAR);
+        [border, platform]
+            .into_iter()
+            .flatten()
+            .fold(self.at - EDGE, f64::min)
+    }
+
+    /// The stretches passed on the way and that of `target`. Returns where its platform is.
+    fn lay_ahead(&mut self, line: &Line, target: Stop, hops: usize) -> f64 {
         let index = Self::index_of(line, target.key);
-        let first = self.at + SIGHT + f64::from(SPAN) / 2.0;
-        let mut laid: Vec<Stretch> = self.stretch_here().copied().into_iter().collect();
+        let first = self.free_ahead();
         for hop in 1..hops {
             if let Some(passed) = Self::stop_at(line, index - (hops - hop) as i64) {
-                laid.push(Stretch::new(passed, first + (hop - 1) as f64 * HOP));
+                let from = first + (hop - 1) as f64 * HOP;
+                self.stretches.push(Stretch::new(passed, from));
             }
         }
-        let from = first + (hops - 1) as f64 * HOP;
-        laid.push(Stretch::new(&target, from));
-        (laid, from + BEFORE)
+        self.end_with(target, first + (hops - 1) as f64 * HOP + BEFORE)
     }
 
-    /// Right to left: the stretch under the train keeps its place, the others go before.
-    fn lay_behind(&self, line: &Line, target: Stop, hops: usize) -> (Vec<Stretch>, f64) {
+    /// The last stretch and its platform, which is `at`.
+    fn end_with(&mut self, stop: Stop, at: f64) -> f64 {
+        self.stretches.push(Stretch::new(&stop, at - BEFORE));
+        self.platforms.push(Platform { key: stop.key, at });
+        at
+    }
+
+    /// The same to the left, before all that is there.
+    fn lay_behind(&mut self, line: &Line, target: Stop, hops: usize) -> f64 {
         let index = Self::index_of(line, target.key);
-        let first = self.at - SIGHT - f64::from(SPAN) / 2.0;
+        let first = self.free_behind();
         let from = first - HOP - hops as f64 * HOP;
         let mut laid = Vec::new();
         if let Some(before) = Self::stop_at(line, index - 1) {
-            laid.push(Stretch::new(before, from - NEVER));
+            laid.push(Stretch::new(before, f64::NEG_INFINITY));
         }
         laid.push(Stretch::new(&target, from));
         for hop in 1..hops {
@@ -336,9 +372,15 @@ impl Track {
                 laid.push(Stretch::new(passed, from + HOP + hop as f64 * HOP));
             }
         }
-        let here = self.stretch_here().copied();
-        laid.extend(here.map(|s| Stretch { from: first, ..s }));
-        (laid, from + BEFORE)
+
+        if let Some(leftmost) = self.stretches.first_mut() {
+            leftmost.from = first;
+        }
+        self.stretches.splice(0..0, laid);
+        let at = from + BEFORE;
+        let key = target.key;
+        self.platforms.insert(0, Platform { key, at });
+        at
     }
 
     fn index_of(line: &Line, key: i32) -> i64 {
@@ -347,10 +389,6 @@ impl Track {
 
     fn stop_at(line: &Line, index: i64) -> Option<&Stop> {
         usize::try_from(index).ok().and_then(|i| line.stops.get(i))
-    }
-
-    fn put_down(&mut self, key: i32, at: f64) {
-        self.platforms = [Some(Platform { key, at }), self.platforms[0]];
     }
 
     fn hurry_to(&mut self, to: f64) {
@@ -414,29 +452,27 @@ impl Track {
         };
         let speed = self.speed.max(CRUISE * 0.65);
         let far = f64::from(speed * (left - BRAKES / 2.0));
-        let least = SIGHT + f64::from(SPAN) / 2.0 + BEFORE;
+        let least = self.free_ahead() + BEFORE - self.at;
         if !line.running || left < BRAKES || far > least + 30.0 {
             return;
         }
-        let at = self.at + far.max(least);
-        self.keep_here();
-        self.stretches.push(Stretch {
-            key: next.key,
-            from: at - BEFORE,
-            kind: next.kind,
-            mix: next.kind.only(),
-        });
-        self.put_down(next.key, at);
+        self.end_with(next, self.at + far.max(least));
         self.going = Going::Arriving;
+    }
+
+    /// The platform the train is to reach as the song ends.
+    fn awaited(&self) -> Option<Platform> {
+        let last = self.platforms.last().copied();
+        last.filter(|_| self.going == Going::Arriving)
     }
 
     /// The platform ahead is laid: does it still hold?
     fn await_platform(&mut self, line: &Line, next: Option<Stop>) {
-        let Some(platform) = self.platforms[0] else {
+        let Some(platform) = self.awaited() else {
             return;
         };
         let (Some(next), Some(left)) = (next, line.left) else {
-            self.give_up();
+            self.give_up(platform);
             return;
         };
         if platform.key != next.key || line.again {
@@ -451,49 +487,55 @@ impl Track {
         if again || (left > 10.0 && far < 1.0) {
             self.hurry_to(platform.at);
         } else if early {
-            self.give_up();
+            self.give_up(platform);
         }
     }
 
     /// Drops what lies ahead beyond sight.
-    fn keep_here(&mut self) {
-        let ahead = self.at + SIGHT;
-        let here = self.stretch_here().map(|s| s.key);
-        self.stretches
-            .retain(|s| s.from < ahead || Some(s.key) == here);
+    fn drop_ahead(&mut self) {
+        let edge = self.at + EDGE;
+        let seen = self.stretches.iter().skip(1).filter(|s| s.from < edge);
+        let count = 1 + seen.count();
+        self.stretches.truncate(count);
+        self.platforms.retain(|p| p.at < edge);
+    }
+
+    /// Drops what lies behind beyond sight.
+    fn drop_behind(&mut self) {
+        let edge = self.at - EDGE;
+        let past = self.stretches.iter().skip(1).filter(|s| s.from < edge);
+        let count = past.count();
+        self.stretches.drain(..count);
+        if let Some(first) = self.stretches.first_mut() {
+            first.from = f64::NEG_INFINITY;
+        }
+        self.platforms.retain(|p| p.at > edge);
     }
 
     fn rename(&mut self, next: Stop) {
         if let Some(last) = self.stretches.last_mut() {
             (last.key, last.kind) = (next.key, next.kind);
         }
-        if let Some(platform) = &mut self.platforms[0] {
+        if let Some(platform) = self.platforms.last_mut() {
             platform.key = next.key;
         }
     }
 
-    /// The platform ahead is not due (the person went back in the song, or nothing follows).
-    /// In sight it stays where it is and the train goes back before it.
-    fn give_up(&mut self) {
-        let Some(platform) = self.platforms[0] else {
-            return;
-        };
+    /// The `platform` ahead is not due (the person went back in the song, or nothing
+    /// follows). In sight it stays where it is until the train has gone back before it.
+    fn give_up(&mut self, platform: Platform) {
         self.going = Going::Along;
-        let border = platform.at - BEFORE - f64::from(SPAN) / 2.0;
-        if border > self.at + SIGHT {
-            self.stretches.pop();
-            self.platforms = [self.platforms[1], None];
-            return;
+        let unseen = platform.at - BEFORE - EDGE - 1.0;
+        if self.at > unseen {
+            self.hurry_to(unseen);
         }
-        self.hurry_to(border - SIGHT - 1.0);
     }
 
     fn roll(&mut self, line: &Line, swell: f32, seconds: f32) {
         let mut wanted = Self::speed_wanted(line, swell);
         let mut pull = 1.6;
-        if let (Going::Arriving, Some(platform), Some(left)) =
-            (self.going, self.platforms[0], line.left)
-        {
+        let mut fastest = f32::INFINITY;
+        if let (Some(platform), Some(left)) = (self.awaited(), line.left) {
             let far = (platform.at - self.at).max(0.0) as f32;
             let due = if left > BRAKES {
                 far / (left - BRAKES / 2.0)
@@ -506,25 +548,38 @@ impl Track {
                 0.0
             };
             pull = 5.0;
-            self.speed = self.speed.min(far / seconds.max(1e-3));
+            // However long the step: not past the platform.
+            fastest = far / seconds.max(1e-3);
         }
         self.speed += (wanted - self.speed) * (seconds * pull).min(1.0);
+        self.speed = self.speed.min(fastest);
         if !line.running && self.speed.abs() < 0.05 {
             self.speed = 0.0;
         }
         self.at += f64::from(self.speed * seconds);
     }
 
-    /// What lies far behind is gone for good.
+    /// What is out of sight is gone for good, but for the side the train is going to.
     fn forget(&mut self) {
-        let behind = self.at - SIGHT - f64::from(SPAN);
-        while self.stretches.len() > 1 && self.stretches[1].from < behind {
-            self.stretches.remove(0);
+        let goal = match self.going {
+            Going::Hurrying { to, .. } => to,
+            Going::Arriving => f64::INFINITY,
+            Going::Along | Going::Halting { .. } => self.at,
+        };
+        if goal <= self.at {
+            self.drop_ahead();
         }
-        // Once standing at a platform reached backwards, what lay ahead goes out of sight.
-        if self.going == Going::Along {
-            self.keep_here();
+        if goal >= self.at {
+            self.drop_behind();
         }
+    }
+
+    /// The two platforms nearest to the train, nearest first: farther ones are out of sight.
+    pub fn platforms(&self) -> [Option<Platform>; 2] {
+        let far = |p: &Platform| (p.at - self.at).abs();
+        let mut near = self.platforms.clone();
+        near.sort_by(|a, b| far(a).total_cmp(&far(b)));
+        [0, 1].map(|i| near.get(i).copied())
     }
 
     /// Where the borders are, as seen from the train (four, left to right).
@@ -551,7 +606,7 @@ impl Track {
             .stretches
             .iter()
             .skip(1)
-            .filter(|s| s.from < self.at - SIGHT - f64::from(SPAN))
+            .filter(|s| s.from < self.at - EDGE)
             .count();
         let end = self.stretches.len().min(first + STRETCHES);
         &self.stretches[first.min(end)..end]

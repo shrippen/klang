@@ -6,14 +6,13 @@ const DISC_UP = vec3f(.2107, .9576, .1963);
 
 fn hole_bend(at: vec3f, c: Corner, x: f32, w: f32) -> vec3f {
     // Boulders tumble slowly and rise a little on the deep notes.
-    let t = frame.own[0].w;
     let k = c.stuff.w;
     var d = at - vec3f(x, c.hub.yz);
-    let a = t * (k - .5) * .5;
+    let a = swing((k - .5) * .5);
     let xy = turn2(a) * d.xy;
-    let xz = turn2(t * .1 * k) * vec2f(xy.x, d.z);
+    let xz = turn2(swing(.1 * k)) * vec2f(xy.x, d.z);
     d = vec3f(xz.x, xy.y, xz.y) * smoothstep(.05 + .4 * k, .4 + .5 * k, w);
-    let lift = sin(t * .5 + k * 40.) * .4 + .5 * heard(.1, abs(c.hub.z) * .01);
+    let lift = sin(swing(.5) + k * 40.) * .4 + .5 * heard(.1, abs(c.hub.z) * .01);
     return vec3f(x, c.hub.y + lift, c.hub.z) + d;
 }
 
@@ -40,6 +39,19 @@ fn nebula(way: vec3f) -> vec3f {
     return stars(way) * .7 + veil;
 }
 
+// The gas within goes round faster than without, so its streams wind up. Every WOUND seconds
+// (a whole part of TURN) they begin anew, melting over the last MELTS of them.
+const WOUND = 240.;
+const MELTS = 20.;
+
+// Clumps and bands of the gas `t` seconds after its streams began.
+// Drawn out along the orbit; over the radius nothing finer than several pixels.
+fn streams(angle: f32, far: f32, t: f32) -> vec2f {
+    let swirl = angle - t * 6. / pow(far, 1.15);
+    let round_ = vec2f(cos(swirl), sin(swirl));
+    return vec2f(noise(vec3f(round_ * 1.6, far * .55)), noise(vec3f(round_ * .7, far * .9 + 4.)));
+}
+
 // Gas of the disc at `at` (measured from the hole), moving round; light and how thick.
 // `fine`: how much of its structure may show; where light was bent far it would shimmer.
 fn disc(at: vec3f, way: vec3f, fine: f32) -> vec4f {
@@ -51,15 +63,17 @@ fn disc(at: vec3f, way: vec3f, fine: f32) -> vec4f {
     let e1 = normalize(cross(DISC_UP, vec3f(0., 0., 1.)));
     let e2 = cross(DISC_UP, e1);
     let angle = atan2(dot(at, e2), dot(at, e1));
-    let swirl = angle - frame.own[0].w * 6. / pow(far, 1.15);
+    let t = again(frame.own[0].w, WOUND);
+    var gases = streams(angle, far, t);
+    if t > WOUND - MELTS {
+        gases = mix(gases, streams(angle, far, t - WOUND), smoothstep(WOUND - MELTS, WOUND, t));
+    }
+    let clumps = gases.x;
+    let bands = gases.y;
     // Rings carry the spectrum outwards: lows inside first, each ring a little later. Wide
     // enough that neighbouring bands run into each other.
     let ring = saturate((far - DISC_IN) / (outer - DISC_IN));
     let sings = (heard(ring - .08, ring * .5) + heard(ring, ring * .5) + heard(ring + .08, ring * .5)) / 3.;
-    // Streams drawn out along the orbit; over the radius nothing finer than several pixels.
-    let round_ = vec2f(cos(swirl), sin(swirl));
-    let clumps = noise(vec3f(round_ * 1.6, far * .55));
-    let bands = noise(vec3f(round_ * .7, far * .9 + 4.));
     let body = smoothstep(outer, outer * .4, far) * smoothstep(DISC_IN, DISC_IN + .8, far);
     var gas = mix(.75, smoothstep(.2, .8, clumps) * .9 + bands * bands * .9, fine);
     // A rough sound: torn gas.

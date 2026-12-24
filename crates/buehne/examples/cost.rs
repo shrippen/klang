@@ -3,8 +3,12 @@
 //!
 //!   cargo run --release -p klang-buehne --example cost -- [width height]
 //!
+//! Every look is ridden to anew and timed while its song goes on; the row `wechsel` is the
+//! ride from the mine to the hole, with both worlds in sight.
+//!
 //! `--frames n` sets the frames timed per look (at most 150). `--tier high` measures one tier
-//! only, `--brief` prints "look tier card-ms step-ms draw-ms" lines (`tools/compare.sh`).
+//! only, `--brief` prints "look tier card-ms step-ms draw-ms" lines of the looks
+//! (`tools/compare.sh`).
 // A program that prints.
 #![allow(clippy::print_stdout)]
 
@@ -15,13 +19,15 @@ use std::time::Instant;
 
 use klang_buehne::meter::Spent;
 use klang_buehne::quality::Quality;
-use shared::{Bench, LOOKS, TIERS, Trip};
+use klang_buehne::scene::Setting;
+use klang_buehne::stage::Stage;
+use shared::{Bench, LOOKS, MOST_FRAMES, TIERS, Trip};
 
 /// Milliseconds a frame may take the card.
 const TARGET_MS: f32 = 5.0;
 const FRAMES: usize = 120;
-/// More would run past the next look's start.
-const MOST_FRAMES: usize = 150;
+/// The row of a ride from one world to another, and a second at which both are in sight.
+const LEAVING: (&str, f32) = ("wechsel", 76.0);
 const PASSES: [&str; 5] = ["shade", "scene", "air", "glow", "develop"];
 
 struct Args {
@@ -30,6 +36,9 @@ struct Args {
     tier: Option<String>,
     brief: bool,
 }
+
+/// How a trip gets to the next frame measured.
+type Onward = fn(&mut Trip, &mut Stage) -> Setting;
 
 /// Median and the value 95 of 100 stay below.
 #[derive(Clone, Copy, Default)]
@@ -83,12 +92,14 @@ fn times(mut all: Vec<f32>) -> Times {
     }
 }
 
-/// The looks of one tier, ridden in order.
+/// The looks of one tier, and the ride between two.
 fn measure(tier: &'static str, quality: Quality, args: &Args, rows: &mut Vec<Row>) {
     let mut bench = Bench::new(args.size, quality);
-    let mut trip = Trip::new(&mut bench.stage);
-    for look in LOOKS {
-        let setting = trip.to(&mut bench.stage, look.1);
+    let looks = LOOKS.map(|(look, at, _)| (look, at, Trip::stay as Onward));
+    let leaving = (LEAVING.0, LEAVING.1, Trip::frame as Onward);
+    for (look, at, onward) in looks.into_iter().chain([leaving]) {
+        let mut trip = Trip::new(&mut bench.stage);
+        let setting = trip.to(&mut bench.stage, at);
         bench
             .canvas
             .draw(&bench.gpu, &mut bench.stage, &trip, &setting);
@@ -99,7 +110,7 @@ fn measure(tier: &'static str, quality: Quality, args: &Args, rows: &mut Vec<Row
         let mut passes = vec![Vec::new(); PASSES.len()];
         for _ in 0..args.frames {
             let start = Instant::now();
-            let setting = trip.frame(&mut bench.stage);
+            let setting = onward(&mut trip, &mut bench.stage);
             step.push(start.elapsed().as_secs_f32() * 1e3);
 
             let sent = Instant::now();
@@ -121,7 +132,7 @@ fn measure(tier: &'static str, quality: Quality, args: &Args, rows: &mut Vec<Row
             *to = times(all).median;
         }
         rows.push(Row {
-            look: look.0,
+            look,
             tier,
             card: times(card),
             step: times(step),
@@ -204,7 +215,7 @@ fn main() {
         measure(tier, quality, &args, &mut rows);
     }
     if args.brief {
-        for r in &rows {
+        for r in rows.iter().filter(|r| r.look != LEAVING.0) {
             println!(
                 "{} {} {:.4} {:.4} {:.4}",
                 r.look, r.tier, r.card.median, r.step.median, r.draw.median
