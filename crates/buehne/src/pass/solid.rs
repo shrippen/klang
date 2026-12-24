@@ -524,6 +524,16 @@ impl Solid {
         }
     }
 
+    /// Gives back what is as large as the eyes; the next frame makes it anew.
+    pub fn release(&mut self) {
+        if let Some(clouds) = &mut self.clouds {
+            clouds.release();
+        }
+        if let Some(wet) = &mut self.wet {
+            wet.waters.release();
+        }
+    }
+
     pub fn sent(&mut self) {
         self.things.sent();
     }

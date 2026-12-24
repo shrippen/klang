@@ -18,7 +18,6 @@ use std::collections::BTreeMap;
 
 use bytemuck::{Pod, Zeroable};
 use glam::{Vec2, Vec3};
-use wgpu::util::DeviceExt;
 
 use self::pipes::Pipes;
 use self::roam::{Place, Relief, Sight, Walk, away};
@@ -221,11 +220,7 @@ fn upload(queue: &wgpu::Queue, texture: &wgpu::Texture, level: u32, bytes: &[u8]
 }
 
 fn filled(device: &wgpu::Device, bytes: &[u8], usage: wgpu::BufferUsages) -> wgpu::Buffer {
-    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-        label: Some("land"),
-        contents: bytes,
-        usage,
-    })
+    super::filled(device, "land", bytes, usage)
 }
 
 fn shapes(device: &wgpu::Device, form: Form) -> [Shape; 3] {

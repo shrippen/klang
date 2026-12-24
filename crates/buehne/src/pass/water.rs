@@ -268,6 +268,11 @@ impl Waters {
         }
     }
 
+    /// Gives back the eyes' textures; `fit` makes them anew.
+    pub fn release(&mut self) {
+        self.eyes.clear();
+    }
+
     fn sheets(&self, device: &wgpu::Device, size: [u32; 2], mirror_size: [u32; 2]) -> Sheets {
         let read = wgpu::TextureUsages::TEXTURE_BINDING;
         // One sample a pixel is copied into it, several are resolved.

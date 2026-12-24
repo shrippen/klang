@@ -7,6 +7,8 @@
 //!  Stage::spent ◄── Probe    (after the frame was submitted; waits for it)
 //! ```
 
+use crate::gpu::poll;
+
 /// Most passes a frame has: the swarms' steps, the clouds' light, five shadow maps and
 /// twenty-three passes for each of two eyes (four of them mirrored pictures).
 const MOST: u32 = 64;
@@ -143,7 +145,7 @@ impl Probe {
             return spent;
         };
         meter.out.map_async(wgpu::MapMode::Read, .., |_| {});
-        if device.poll(wgpu::PollType::wait_indefinitely()).is_err() {
+        if poll(device, wgpu::PollType::wait_indefinitely()).is_err() {
             return spent;
         }
         let Ok(mapped) = meter.out.get_mapped_range(..) else {

@@ -53,6 +53,30 @@ pub fn sheet(
     })
 }
 
+/// A buffer called `label` of just these bytes. wgpu's `create_buffer_init` panics where the
+/// card is lost; here the buffer stays empty.
+pub fn filled(
+    device: &wgpu::Device,
+    label: &str,
+    bytes: &[u8],
+    usage: wgpu::BufferUsages,
+) -> wgpu::Buffer {
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(label),
+        size: (bytes.len() as u64).next_multiple_of(wgpu::COPY_BUFFER_ALIGNMENT),
+        usage,
+        mapped_at_creation: !bytes.is_empty(),
+    });
+    if bytes.is_empty() {
+        return buffer;
+    }
+    if let Ok(mut to) = buffer.get_mapped_range_mut(..) {
+        to.slice(..bytes.len()).copy_from_slice(bytes);
+    }
+    buffer.unmap();
+    buffer
+}
+
 pub fn whole(texture: &wgpu::Texture) -> wgpu::TextureView {
     texture.create_view(&Default::default())
 }

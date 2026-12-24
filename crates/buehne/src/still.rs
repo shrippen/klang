@@ -1,6 +1,6 @@
 //! A picture without a window: for tests and for looking at a scene while building it.
 
-use crate::gpu::Gpu;
+use crate::gpu::{Gpu, poll};
 use crate::pass::whole;
 use crate::stage::{FORMAT, Now, Shot, Stage};
 use crate::view::View;
@@ -78,9 +78,7 @@ fn taken(
     for (.., out) in &targets {
         out.map_async(wgpu::MapMode::Read, .., |_| {});
     }
-    gpu.device
-        .poll(wgpu::PollType::wait_indefinitely())
-        .map_err(|e| e.to_string())?;
+    poll(&gpu.device, wgpu::PollType::wait_indefinitely())?;
     targets
         .iter()
         .map(|(.., out)| {

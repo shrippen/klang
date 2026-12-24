@@ -123,6 +123,8 @@ Numbers are findings of the audit of 30.11.2026 (`AUDIT.md`). Steps: 1 offline e
 2 player seams, 3 scene in engine, 4 player core, 5 scale, 6 place, 7 audionimbus. No PR
 changes the engine's render path and the player's runner together.
 
+- The stage's item and the table that gives songs their world do not exist yet; nothing
+  uses `crates/buehne` but its tests and examples. They come with the mode Linie (#184).
 - Opening a deck (a source begins, a loop's next round, a virtual source heard again)
   allocates its ring on the render thread; offline, decks decode inside the mixer core.
 - On headphones Steam Audio's decoder runs in the mixer core once per block; that it

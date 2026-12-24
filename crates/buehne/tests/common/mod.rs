@@ -4,6 +4,8 @@
 // Each of them uses a part.
 #![allow(dead_code)]
 
+use std::sync::Arc;
+
 use klang_buehne::gpu::Gpu;
 use klang_buehne::ride::Ride;
 use klang_buehne::ride::track::{Line, Motion, Stop};
@@ -28,9 +30,23 @@ const THIRD: usize = 20;
 pub const MOST: f32 = 0.02;
 
 /// The card to test on. Without one the test fails, unless `KLANG_NO_VULKAN=skip` is set.
+/// A wrong order to the card only costs that order: here it fails the test.
 pub fn gpu() -> Option<Gpu> {
-    match Gpu::own() {
-        Ok(gpu) => Some(gpu),
+    strict(Gpu::own())
+}
+
+/// As `gpu`, able to count shader runs too.
+pub fn gpu_metered() -> Option<Gpu> {
+    strict(Gpu::own_metered())
+}
+
+fn strict(made: Result<Gpu, String>) -> Option<Gpu> {
+    match made {
+        Ok(gpu) => {
+            gpu.device
+                .on_uncaptured_error(Arc::new(|error| panic!("{error}")));
+            Some(gpu)
+        }
         Err(why) if std::env::var(NO_VULKAN).is_ok_and(|v| v == "skip") => {
             eprintln!("skipped, no Vulkan: {why}");
             None

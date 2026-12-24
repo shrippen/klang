@@ -8,8 +8,6 @@
 //! One write however many runs, and the copies lie in the frame's own orders: its shadow maps
 //! see them, and two draws before one submit do not overwrite each other's bytes.
 
-use wgpu::util::DeviceExt;
-
 use super::figures::Figure;
 use crate::mesh::Mesh;
 use crate::meter::Tally;
@@ -67,13 +65,14 @@ fn room(device: &wgpu::Device, size: u64, usage: wgpu::BufferUsages) -> wgpu::Bu
     })
 }
 
-/// A buffer of just these bytes.
+/// A buffer of just these bytes, that can be copied into.
 fn filled(device: &wgpu::Device, bytes: &[u8], usage: wgpu::BufferUsages) -> wgpu::Buffer {
-    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-        label: Some("things"),
-        contents: bytes,
-        usage: usage | wgpu::BufferUsages::COPY_DST,
-    })
+    super::filled(
+        device,
+        "things",
+        bytes,
+        usage | wgpu::BufferUsages::COPY_DST,
+    )
 }
 
 /// Whether a buffer was too small and is a new, empty one now: all has to go in again.

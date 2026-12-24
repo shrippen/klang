@@ -8,7 +8,6 @@
 //! model has none and costs nothing.
 
 use glam::Vec4;
-use wgpu::util::DeviceExt;
 
 use super::batches::Load;
 use super::store::group as bind;
@@ -53,11 +52,7 @@ pub fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 const BONES: wgpu::BufferUsages = wgpu::BufferUsages::STORAGE.union(wgpu::BufferUsages::COPY_DST);
 
 fn filled(device: &wgpu::Device, bytes: &[u8], usage: wgpu::BufferUsages) -> wgpu::Buffer {
-    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-        label: Some("model"),
-        contents: bytes,
-        usage,
-    })
+    super::filled(device, "model", bytes, usage)
 }
 
 impl Figure {

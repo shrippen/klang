@@ -8,7 +8,7 @@ mod scenes;
 
 use std::borrow::Cow;
 
-use common::{FRAME, MOST, gpu, luminance, pound, worst_swing};
+use common::{FRAME, MOST, gpu, gpu_metered, luminance, pound, worst_swing};
 use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, vec3};
 use klang_buehne::gpu::Gpu;
 use klang_buehne::light::{Fog, Sun};
@@ -397,8 +397,7 @@ fn fire_shines_by_itself() {
 
 #[test]
 fn no_clouds_cost_nothing() {
-    let Some(_) = gpu() else { return };
-    let gpu = Gpu::own_metered().expect("a card");
+    let Some(gpu) = gpu_metered() else { return };
     let spent = |clouds: Vec<Cloud>| {
         let mut scene = Room::new(vec![wall(1.0)], clouds, SOOT);
         let mut stage = Stage::new(&gpu, &scene, Quality::HIGH).expect("a scene");

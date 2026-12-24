@@ -429,7 +429,7 @@ impl Table {
         self.pose.change(if airborne { walk } else { dance }, 1.0);
         // Seconds of the clip a beat: a dance in four beats.
         let tempo = self.figure.length(dance) / BEATS_A_DANCE;
-        self.pose.step(beats, tempo);
+        self.pose.step(&self.figure, beats, tempo);
     }
 
     fn show(&mut self, i: usize) {

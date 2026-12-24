@@ -5,6 +5,9 @@ use super::json::{Accessor, Doc, View};
 
 /// Largest file read.
 const MOST_FILE: usize = 64 << 20;
+/// Largest JSON parsed: in memory it takes up to sixty times as much. A figure of 64 clips
+/// needs about 5 MB.
+const MOST_JSON: usize = 8 << 20;
 const MAGIC: &[u8; 4] = b"glTF";
 const VERSION: u32 = 2;
 const JSON: &[u8; 4] = b"JSON";
@@ -39,21 +42,28 @@ fn chunk(bytes: &[u8], at: usize) -> Result<(&[u8], &[u8], usize), String> {
     Ok((&bytes[at + 4..from], &bytes[from..end], end))
 }
 
+/// What the header says is the file: all of `bytes` but what follows its length.
+fn whole(bytes: &[u8]) -> Result<&[u8], String> {
+    if bytes.len() > MOST_FILE {
+        return Err("the file is too large".into());
+    }
+    if bytes.get(..4) != Some(MAGIC) || word(bytes, 4)? != VERSION as usize {
+        return Err("not a .glb file of glTF 2".into());
+    }
+    // The length written must be there: a cut file is no file.
+    let long = word(bytes, 8)?;
+    bytes.get(..long).ok_or("the file ends early".into())
+}
+
 impl<'a> File<'a> {
     pub fn open(bytes: &'a [u8]) -> Result<Self, String> {
-        if bytes.len() > MOST_FILE {
-            return Err("the file is too large".into());
-        }
-        if bytes.get(..4) != Some(MAGIC) || word(bytes, 4)? != VERSION as usize {
-            return Err("not a .glb file of glTF 2".into());
-        }
-        // The length written must be there: a cut file is no file.
-        let long = word(bytes, 8)?;
-        let bytes = bytes.get(..long).ok_or("the file ends early")?;
-
+        let bytes = whole(bytes)?;
         let (kind, text, next) = chunk(bytes, HEADER)?;
         if kind != JSON {
             return Err("no JSON at the start".into());
+        }
+        if text.len() > MOST_JSON {
+            return Err("the file's JSON is too large".into());
         }
         let bin = if next < bytes.len() {
             chunk(bytes, next)?

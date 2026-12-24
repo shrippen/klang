@@ -59,6 +59,9 @@ pub struct Stage {
     timer: Option<Timer>,
     probe: Probe,
     eyes: Vec<Eye>,
+    /// The eyes are of an older quality: the next frame makes them anew. Until then they hold
+    /// what is seen (`Stage::change`).
+    stale: bool,
     quality: Quality,
     cost: Option<f32>,
     changing: Option<change::Changing>,
@@ -96,6 +99,7 @@ impl Stage {
             probe: Probe::default(),
             store,
             eyes: Vec::new(),
+            stale: false,
             quality,
             cost: None,
             changing: None,
@@ -110,7 +114,7 @@ impl Stage {
         }
         self.quality = quality;
         self.solid.refine(&gpu.device, quality.samples);
-        self.eyes.clear();
+        self.stale = true;
         if let Some(mask) = &mut self.mask {
             mask.refine(&gpu.device, quality.samples);
         }
@@ -122,9 +126,11 @@ impl Stage {
     }
 
     /// Gives back the picture and shadow buffers; the next `draw` makes them anew. Pipelines,
-    /// things and pictures stay.
+    /// things and pictures stay. A change on its way is over: nobody sees it.
     pub fn release(&mut self, gpu: &Gpu) {
         self.eyes.clear();
+        self.solid.release();
+        self.changing = None;
         self.shade = Shade::new(&gpu.device, 1);
     }
 
@@ -250,6 +256,9 @@ impl Stage {
 
     /// Textures for the eyes and the shadows, as large as this frame wants them.
     fn fit_all(&mut self, device: &wgpu::Device, shots: &[Shot]) {
+        if std::mem::take(&mut self.stale) {
+            self.eyes.clear();
+        }
         for (i, shot) in shots.iter().enumerate() {
             self.fit(device, i, shot.size);
         }

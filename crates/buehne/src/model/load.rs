@@ -265,6 +265,15 @@ fn paint(file: &File, primitive: &Primitive, build: &mut Build) -> Result<Paint,
     if material.normal_texture.is_some() || pbr.metallic_roughness_texture.is_some() {
         build.leave("normal and roughness pictures");
     }
+    if material.emissive_texture.is_some() {
+        build.leave("glow pictures");
+    }
+    if material.occlusion_texture.is_some() {
+        build.leave("occlusion pictures");
+    }
+    if pbr.base_color_texture.is_some() && pictured(file, material).is_none() {
+        build.leave("pictures by other coordinates or of an unknown kind");
+    }
     if material
         .alpha_mode
         .as_deref()
@@ -396,7 +405,8 @@ fn triangles(
     build
         .order
         .extend(order[..whole].iter().map(|&i| (from + i) as u32));
-    if let Some(image) = primitive.material.and_then(|m| pictured(file, m)) {
+    let material = primitive.material.and_then(|m| file.doc.materials.get(m));
+    if let Some(image) = material.and_then(|m| pictured(file, m)) {
         build.worn.push((from..build.vertices.len(), image));
     }
     if !primitive.attributes.contains_key("NORMAL") {
@@ -408,10 +418,16 @@ fn triangles(
     Ok(())
 }
 
-/// The image a material's colour comes from.
-fn pictured(file: &File, material: usize) -> Option<usize> {
-    let slot = file.doc.materials.get(material)?;
-    let slot = slot.pbr_metallic_roughness.base_color_texture.as_ref()?;
+/// The image a material's colour comes from, if it lies by `TEXCOORD_0`.
+fn pictured(file: &File, material: &Material) -> Option<usize> {
+    let slot = material
+        .pbr_metallic_roughness
+        .base_color_texture
+        .as_ref()?;
+    if slot.tex_coord != 0 {
+        return None;
+    }
+    // None for a kind only an extension names (WebP, Basis).
     file.doc.textures.get(slot.index)?.source
 }
 
@@ -521,7 +537,7 @@ fn track(
 
 /// A box around the figure in every pose of every clip: each bone's corners in a box, the
 /// boxes moved. A blend of bones lies within what they move on their own.
-fn reach(vertices: &[Vertex], rig: &Rig, room: &mut Scratch) -> (Vec3, Vec3) {
+fn reach(vertices: &[Vertex], rig: &Rig, room: &mut Scratch) -> Result<(Vec3, Vec3), String> {
     let empty = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
     let mut boxes = vec![empty; rig.bones.len()];
     for v in vertices {
@@ -545,11 +561,15 @@ fn reach(vertices: &[Vertex], rig: &Rig, room: &mut Scratch) -> (Vec3, Vec3) {
             for i in 0..8 {
                 let pick = |k: usize| if i >> k & 1 == 0 { held.0 } else { held.1 };
                 let at = m.transform_point3(vec3(pick(0).x, pick(1).y, pick(2).z));
+                // `min` and `max` forget a NaN.
+                if !at.is_finite() {
+                    return Err("a clip moves corners to no place".into());
+                }
                 (low, high) = (low.min(at), high.max(at));
             }
         }
     }
-    (low, high)
+    Ok((low, high))
 }
 
 /// Bakes what does not move, measures, and takes the pictures.
@@ -565,23 +585,21 @@ fn finish(file: &File, mut build: Build) -> Result<Model, String> {
     }
 
     let stand: Vec<(Vec3, Vec3)> = build.vertices.iter().map(|v| moved(v, &rest)).collect();
+    // One by one: `min` and `max` forget a NaN.
+    if stand.iter().any(|(at, _)| !at.is_finite()) {
+        return Err("corners at no place".into());
+    }
     let bounds = stand.iter().fold(
         (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
         |(low, high), (at, _)| (low.min(*at), high.max(*at)),
     );
-    if !bounds.0.is_finite() || !bounds.1.is_finite() {
-        return Err("corners at no place".into());
-    }
 
     let moving = !build.rig.clips.is_empty();
     if moving && build.rig.bones.len() > MOST_BONES {
         return Err("too many bones".into());
     }
     let hull = if moving {
-        let (low, high) = reach(&build.vertices, &build.rig, &mut room);
-        if !low.is_finite() || !high.is_finite() {
-            return Err("a clip moves corners to no place".into());
-        }
+        let (low, high) = reach(&build.vertices, &build.rig, &mut room)?;
         let by = Affine3A::from_translation((low + high) * 0.5) * Affine3A::from_scale(high - low);
         let mut hull = Mesh::default();
         hull.join(&mesh::block(0.0), by, Vec3::ONE);

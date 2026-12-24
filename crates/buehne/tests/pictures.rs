@@ -1,10 +1,11 @@
-//! Pictures in a scene: a flat wall of them, looked at head on. Runs on any Vulkan driver;
-//! without one it says so and passes.
-// A test that passes without a driver says why.
-#![allow(clippy::print_stderr)]
+//! Pictures in a scene: a flat wall of them, looked at head on. Runs on any Vulkan driver
+//! (`common::gpu`).
+
+mod common;
 
 use std::borrow::Cow;
 
+use common::gpu;
 use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, vec2, vec3};
 use klang_buehne::gpu::Gpu;
 use klang_buehne::light::{Fog, Sun};
@@ -146,9 +147,7 @@ struct Shown {
 }
 
 fn shown(places: &[Place]) -> Option<Shown> {
-    let gpu = Gpu::own()
-        .map_err(|why| eprintln!("skipped, no Vulkan: {why}"))
-        .ok()?;
+    let gpu = gpu()?;
     let wall = Wall::new(places);
     let stage = Stage::new(&gpu, &wall, PLAINLY).unwrap_or_else(|why| panic!("{why}"));
     Some(Shown { gpu, wall, stage })

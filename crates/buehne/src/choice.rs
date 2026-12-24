@@ -25,7 +25,7 @@ fn share(own: f32, cut: f32) -> f32 {
 
 /// The lamps worth drawing: the brightest where the eye is; those with a shadow first. The
 /// weakest of them are dimmed, so none pops as it enters or leaves the choice. With them
-/// comes the strength of each shadow, one for each of the first lamps.
+/// comes the strength of each shadow, one for each of the first lamps: all of them spots.
 pub(crate) fn chosen(lamps: &[Lamp], at: Vec3, quality: &Quality) -> (Vec<Lamp>, Vec<f32>) {
     let weight = |l: &Lamp| {
         let far = l.at.distance(at);
@@ -39,18 +39,20 @@ pub(crate) fn chosen(lamps: &[Lamp], at: Vec3, quality: &Quality) -> (Vec<Lamp>,
         .collect();
     all.sort_by(|a, b| weight(b).total_cmp(&weight(a)));
 
-    // Strongest first, as they are sorted: the shadows that are not there are at the end.
+    // Strongest first, as they are sorted: the shadows that are not there are at the end. A
+    // spot left out below takes its own along; its light is gone by then, so nothing pops.
+    let most = quality.lamps.min(LAMPS);
+    let lit = all.iter().take(most).filter(|l| l.shadow).count();
     let slots = quality.spots.min(SPOTS);
     let spots: Vec<f32> = all.iter().filter(|l| l.shadow).map(weight).collect();
     let next = spots.get(slots).copied().unwrap_or(0.0);
     let shades: Vec<f32> = spots
         .iter()
-        .take(slots)
+        .take(slots.min(lit))
         .map(|&w| share(w, next))
         .take_while(|&s| s > 0.0)
         .collect();
 
-    let most = quality.lamps.min(LAMPS);
     let cut = all.get(most).map_or(0.0, weight);
     all.truncate(most);
     if cut > 0.0 {
@@ -158,6 +160,76 @@ mod tests {
         for sway in [0.01, -0.01, 0.01] {
             let both = shadows(&at(sway), &Quality::LOW);
             assert!(both.iter().all(|&s| s < 0.2), "{both:?} at {sway}");
+        }
+    }
+
+    /// A far, dim spot: the first to fall out where bulbs fill the choice.
+    fn dim_spot(x: f32) -> Lamp {
+        Lamp::spot(Vec3::X * x, 20.0, Vec3::splat(0.05), Vec3::NEG_Y, 0.5)
+    }
+
+    #[test]
+    fn a_spot_left_out_leaves_no_shadow_to_a_bulb() {
+        for quality in [Quality::HIGH, Quality::MIDDLE, Quality::LOW] {
+            let bulb = |i: usize| Lamp::bulb(Vec3::X * i as f32, 20.0, Vec3::ONE);
+            let mut all: Vec<_> = (0..quality.lamps).map(bulb).collect();
+            all.push(dim_spot(300.0));
+            let (lamps, shades) = chosen(&all, Vec3::ZERO, &quality);
+            assert_eq!(lamps.len(), quality.lamps);
+            assert_eq!(shades.len(), 0, "a bulb throws a shadow");
+        }
+    }
+
+    #[test]
+    fn fewer_lamps_than_spots_are_no_trouble() {
+        let mut quality = Quality::HIGH;
+        let all: Vec<_> = (0..6).map(|i| dim_spot(i as f32)).collect();
+        for most in 0..quality.spots {
+            quality.lamps = most;
+            let (lamps, shades) = chosen(&all, Vec3::ZERO, &quality);
+            assert!(lamps.len() == most && shades.len() <= most);
+        }
+    }
+
+    #[test]
+    fn a_shadow_comes_and_goes_with_its_light() {
+        // A row of bulbs with a spot after every third, ridden past at 12 m/s.
+        let mut quality = Quality::LOW;
+        for most in [2, 6, 12] {
+            quality.lamps = most;
+            let at = |i: usize, frame: usize| vec3(i as f32 * 3.0 - frame as f32 * 0.2, 4.0, -8.0);
+            // What the shadow of each lamp takes away: its light times the shadow's strength.
+            let dark = |frame: usize| {
+                let lamp = |i: usize| match i % 4 {
+                    3 => Lamp::spot(at(i, frame), 20.0, Vec3::ONE, Vec3::NEG_Y, 0.5),
+                    _ => Lamp::bulb(at(i, frame), 20.0, Vec3::ONE),
+                };
+                let all: Vec<_> = (0..40).map(lamp).collect();
+                let (lamps, shades) = chosen(&all, Vec3::ZERO, &quality);
+                let shaded = &lamps[..shades.len()];
+                assert!(shaded.iter().all(|l| l.shadow), "a bulb throws a shadow");
+                let of = |i| {
+                    shaded
+                        .iter()
+                        .zip(&shades)
+                        .find(|(l, _)| l.at == at(i, frame))
+                };
+                (0..40)
+                    .map(|i| of(i).map_or(0.0, |(l, &s)| l.colour.x * s))
+                    .collect::<Vec<f32>>()
+            };
+            let mut before = dark(0);
+            for frame in 1..600 {
+                let now = dark(frame);
+                for (i, (a, b)) in before.iter().zip(&now).enumerate() {
+                    let jump = (a - b).abs();
+                    assert!(
+                        jump < 0.2,
+                        "shadow {i} of {most} jumps from {a} to {b}: {frame}"
+                    );
+                }
+                before = now;
+            }
         }
     }
 }

@@ -340,6 +340,31 @@ fn a_change_within_a_change_does_not_jump() {
     }
 }
 
+#[test]
+fn another_quality_right_before_a_change_does_not_jump() {
+    for (from, to) in [
+        (Quality::HIGH, Quality::MIDDLE),
+        (Quality::HIGH, Quality::LOW),
+        (Quality::LOW, Quality::HIGH),
+    ] {
+        let (mut red, mut blue, mut green) = (Room::red(), Room::blue(), Room::green());
+        let Some(mut run) = Run::new(&red, from) else {
+            return;
+        };
+        run.one(&mut red, None);
+        run.change(&blue, SECOND);
+        let mut last = Vec::new();
+        for _ in 0..FRAMES * 11 / 12 {
+            last = run.one(&mut blue, Some(&mut red));
+        }
+        run.stage.refine(&run.gpu, to);
+        run.change(&green, SECOND);
+        let first = run.one(&mut green, Some(&mut blue));
+        let near = apart(&first, &last);
+        assert!(near <= NEAR, "jumps by {near}: {from:?} to {to:?}");
+    }
+}
+
 /// How the clock comes to jump back.
 #[derive(Clone, Copy, Debug)]
 enum Within {
@@ -512,4 +537,24 @@ fn nothing_of_the_old_scene_is_left() {
         }
         assert_eq!(held(&run.gpu), held(&plain.gpu), "{quality:?}");
     }
+}
+
+#[test]
+fn a_release_within_a_change_leaves_no_picture() {
+    let (mut red, mut blue) = (Room::red(), Room::blue());
+    let Some(mut run) = Run::new(&blue, Quality::HIGH) else {
+        return;
+    };
+    run.one(&mut blue, None);
+    run.stage.release(&run.gpu);
+    let empty = held(&run.gpu);
+
+    run.change(&red, SECOND);
+    run.one(&mut red, Some(&mut blue));
+    run.change(&blue, SECOND);
+    run.one(&mut blue, Some(&mut red));
+    run.stage.release(&run.gpu);
+    assert_eq!(held(&run.gpu)[0], empty[0], "bytes of textures");
+    let after = run.one(&mut blue, Some(&mut red));
+    assert_eq!(apart(&after, &run.fresh(Room::blue())), 0);
 }

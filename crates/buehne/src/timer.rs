@@ -3,6 +3,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::gpu::poll;
+
 pub struct Timer {
     marks: wgpu::QuerySet,
     raw: wgpu::Buffer,
@@ -87,7 +89,7 @@ impl Timer {
             });
             self.state = State::Asked;
         }
-        let _ = device.poll(wgpu::PollType::Poll);
+        let _ = poll(device, wgpu::PollType::Poll);
         if !self.there.swap(false, Ordering::Acquire) {
             return None;
         }

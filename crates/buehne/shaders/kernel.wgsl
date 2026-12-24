@@ -32,7 +32,8 @@ struct Frame {
     hits: vec4f,
     // calm (quiet part), build (climbing), bright (lows 0, highs 1), rough (tone 0, noise 1)
     course: vec4f,
-    // the song's energy, warmth (valence), tempo; .5 when unknown; w unused
+    // the song's energy, warmth (valence), tempo; .5 when unknown. w: 1 in a picture that water
+    // mirrors, else 0 (`Look`)
     mood: vec4f,
     bands: array<vec4f, 8>,
     own: array<vec4f, 32>,

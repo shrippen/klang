@@ -83,9 +83,6 @@ impl Look {
     fn new(scene: &Field, quality: Quality) -> Option<Self> {
         let gpu = gpu()?;
         let stage = Stage::new(&gpu, scene, quality).unwrap_or_else(|why| panic!("{why}"));
-        // A wrong order to the card only costs that order: here it fails the test.
-        gpu.device
-            .on_uncaptured_error(std::sync::Arc::new(|error| panic!("{error}")));
         Some(Self { gpu, stage })
     }
 

@@ -168,7 +168,7 @@ impl Scene for Hall {
             let dance = self.figure.clip("dance").expect("a dance");
             let tempo = self.figure.length(dance) / BEATS_A_DANCE;
             for (id, pose) in &mut self.ids {
-                pose.step(beats, tempo);
+                pose.step(&self.figure, beats, tempo);
                 self.props.pose(*id, *pose);
             }
         }

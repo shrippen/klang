@@ -71,6 +71,8 @@ pub struct Material {
     pub double_sided: bool,
     pub alpha_mode: Option<String>,
     pub normal_texture: Option<serde::de::IgnoredAny>,
+    pub emissive_texture: Option<serde::de::IgnoredAny>,
+    pub occlusion_texture: Option<serde::de::IgnoredAny>,
     pub extensions: Extensions,
 }
 
@@ -97,8 +99,12 @@ impl Default for Pbr {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Slot {
     pub index: usize,
+    /// Which `TEXCOORD_n` it lies by.
+    #[serde(default)]
+    pub tex_coord: u32,
 }
 
 #[derive(Deserialize, Default)]

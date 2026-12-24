@@ -2,15 +2,23 @@
 //! (Qt for a window, later OpenXR for a headset). The only place with raw handles.
 #![allow(unsafe_code)]
 
+use std::ffi::CStr;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use ash::vk;
 use wgpu::hal::api::Vulkan;
 use wgpu::hal::vulkan as hal;
 
 use crate::stage::FORMAT;
 
-/// The device extensions wgpu takes as switched on wherever the card has them. Whoever makes
-/// a device for `Gpu::adopt` asks for these; those the card lacks may be left out.
-pub const EXTENSIONS: [&str; 8] = [
+/// Oldest Vulkan a card of somebody else's may have: below, wgpu wants more than `EXTENSIONS`.
+const OLDEST: u32 = vk::API_VERSION_1_2;
+
+/// `Needs::extensions` of every card by name, for a maker who only takes names (Qt), besides
+/// `VK_KHR_swapchain`. Those the card lacks may be left out.
+pub const EXTENSIONS: [&str; 15] = [
     "VK_KHR_swapchain_mutable_format",
     "VK_KHR_incremental_present",
     "VK_EXT_robustness2",
@@ -19,7 +27,32 @@ pub const EXTENSIONS: [&str; 8] = [
     "VK_EXT_memory_budget",
     "VK_EXT_image_drm_format_modifier",
     "VK_GOOGLE_display_timing",
+    // Of cards below Vulkan 1.3.
+    "VK_KHR_maintenance4",
+    "VK_EXT_image_robustness",
+    "VK_KHR_shader_integer_dot_product",
+    "VK_KHR_dynamic_rendering",
+    "VK_KHR_load_store_op_none",
+    "VK_EXT_load_store_op_none",
+    "VK_QCOM_render_pass_store_ops",
 ];
+
+/// What wgpu takes as switched on in a device it did not make (`Gpu::needs`).
+///
+/// ```ignore
+/// let mut needs = unsafe { Gpu::needs(instance, api, card) }?;
+/// let names: Vec<_> = needs.extensions.iter().map(|e| e.as_ptr()).collect();
+/// let what = vk::DeviceCreateInfo::default()
+///     .queue_create_infos(&queues)
+///     .enabled_extension_names(&names);
+/// let device = instance.create_device(card, &needs.features.add_to_device_create(what), None)?;
+/// ```
+pub struct Needs {
+    /// Of those wgpu uses, the ones this card has.
+    pub extensions: Vec<&'static CStr>,
+    /// Chained into the device's description by `add_to_device_create`.
+    pub features: hal::PhysicalDeviceFeatures,
+}
 
 /// A Vulkan device somebody else made.
 #[derive(Clone, Copy)]
@@ -29,6 +62,7 @@ pub struct Handles {
     pub api: u32,
     pub card: vk::PhysicalDevice,
     pub device: vk::Device,
+    /// A family that draws and computes.
     pub family: u32,
     pub queue: u32,
 }
@@ -42,6 +76,74 @@ pub struct Gpu {
     pub driver: String,
     /// Drawn by the processor: only the plainest quality is bearable.
     pub software: bool,
+    lost: Arc<AtomicBool>,
+}
+
+/// wgpu's view of an instance and a card that somebody else keeps.
+struct Met {
+    raw: ash::Instance,
+    adapter: wgpu::Adapter,
+}
+
+impl Met {
+    /// # Safety
+    /// The handles are live and outlive what is returned.
+    unsafe fn new(
+        instance: vk::Instance,
+        api: u32,
+        card: vk::PhysicalDevice,
+    ) -> Result<Self, String> {
+        // SAFETY: as the caller says; the empty callback tells wgpu not to destroy what it
+        // does not own. No instance extension is named, on purpose: without
+        // `VK_KHR_get_physical_device_properties2` wgpu asks for no feature newer than Vulkan
+        // 1.0, so it relies on none that the maker may have left off (see `Gpu::adopt`).
+        let (raw, instance) = unsafe {
+            let entry = ash::Entry::load().map_err(|e| e.to_string())?;
+            let raw = ash::Instance::load(entry.static_fn(), instance);
+            let instance = hal::Instance::from_raw(
+                entry,
+                raw.clone(),
+                api,
+                0,
+                None,
+                Vec::new(),
+                wgpu::InstanceFlags::empty(),
+                Default::default(),
+                false,
+                Default::default(),
+                None,
+                Some(Box::new(|| {})),
+            );
+            (raw, instance.map_err(|e| e.to_string())?)
+        };
+        let exposed = instance
+            .expose_adapter(card)
+            .ok_or("wgpu cannot use this card")?;
+        let known = exposed.adapter.physical_device_capabilities().properties();
+        if known.api_version < OLDEST {
+            return Err("a card made ready elsewhere needs Vulkan 1.2".into());
+        }
+        // wgpu writes SPIR-V for the card's version, up to that of 1.3.
+        let version = |v| (vk::api_version_major(v), vk::api_version_minor(v));
+        if version(api) < version(known.api_version).min(version(vk::API_VERSION_1_3)) {
+            return Err("the instance was made for an older Vulkan than the card's".into());
+        }
+        // SAFETY: the card is this instance's.
+        let adapter = unsafe {
+            wgpu::Instance::from_hal::<Vulkan>(instance).create_adapter_from_hal::<Vulkan>(exposed)
+        };
+        Ok(Self { raw, adapter })
+    }
+}
+
+/// Lets the card's answers in, as `wgpu::Device::poll`. That one panics when it finds the card
+/// lost while it asks; it has noted the loss by then (`Gpu::lost`) and holds no lock.
+pub(crate) fn poll(device: &wgpu::Device, how: wgpu::PollType) -> Result<(), String> {
+    let polled = catch_unwind(AssertUnwindSafe(|| device.poll(how)));
+    match polled {
+        Ok(done) => done.map(drop).map_err(|e| e.to_string()),
+        Err(_) => Err("the card is lost".into()),
+    }
 }
 
 /// Timestamps where the card has them: they tell what a frame costs it. `more` is wanted
@@ -83,7 +185,13 @@ impl Gpu {
     fn new(adapter: &wgpu::Adapter, (device, queue): (wgpu::Device, wgpu::Queue)) -> Self {
         let info = adapter.get_info();
         // A mistake in one order costs that order, not the program.
-        device.on_uncaptured_error(std::sync::Arc::new(|error| log::error!("stage: {error}")));
+        device.on_uncaptured_error(Arc::new(|error| log::error!("stage: {error}")));
+        let lost = Arc::new(AtomicBool::new(false));
+        let told = lost.clone();
+        device.set_device_lost_callback(move |why, text| {
+            log::error!("stage: the card is lost ({why:?}) {text}");
+            told.store(true, Ordering::Release);
+        });
         log::info!("stage on {} {}", info.name, info.driver_info);
         Self {
             device,
@@ -91,7 +199,15 @@ impl Gpu {
             software: info.device_type == wgpu::DeviceType::Cpu,
             name: info.name,
             driver: info.driver_info,
+            lost,
         }
+    }
+
+    /// Whether the card is gone for good (its driver reset, or the device destroyed). Nothing
+    /// is drawn any more; every call stays safe. Drop all that was made with this `Gpu` and
+    /// begin with a new one. Known at the latest with the next `Stage::sent` or `finish`.
+    pub fn lost(&self) -> bool {
+        self.lost.load(Ordering::Acquire)
     }
 
     /// A device of the engine's own: for pictures without a window.
@@ -111,64 +227,86 @@ impl Gpu {
         Ok(Self::new(&adapter, made))
     }
 
-    /// The engine on somebody else's device, who keeps owning it.
-    ///
-    /// wgpu judges by what the card can do, not by what the maker switched on. It believes in
-    /// `robustBufferAccess2` and `robustImageAccess`, which Qt leaves off, and omits its own
-    /// bounds checks for buffers and images. So every index in the engine's shaders is bounded
-    /// by hand: loops of fixed length, `min` on what comes from data.
+    /// What whoever makes a device for `adopt` on `card` switches on in it. `api`: the
+    /// Vulkan version the instance was made for.
     ///
     /// # Safety
-    /// The handles are live and outlive what is returned; everything drawn is submitted on
-    /// the thread that also submits to that queue.
-    pub unsafe fn adopt(from: &Handles) -> Result<Self, String> {
-        let text = |e: &dyn std::fmt::Display| e.to_string();
-        unsafe {
-            let entry = ash::Entry::load().map_err(|e| text(&e))?;
-            let raw = ash::Instance::load(entry.static_fn(), from.instance);
-            // The empty callbacks tell wgpu not to destroy what it does not own.
-            let instance = hal::Instance::from_raw(
-                entry,
-                raw.clone(),
-                from.api,
-                0,
-                None,
-                Vec::new(),
-                wgpu::InstanceFlags::empty(),
-                Default::default(),
-                false,
-                Default::default(),
-                None,
-                Some(Box::new(|| {})),
-            )
-            .map_err(|e| text(&e))?;
-            let exposed = instance
-                .expose_adapter(from.card)
-                .ok_or("wgpu cannot use this card")?;
-            let instance = wgpu::Instance::from_hal::<Vulkan>(instance);
-            let wanted = exposed.features & wgpu::Features::TIMESTAMP_QUERY;
-            let extensions = exposed.adapter.required_device_extensions(wanted);
-            let adapter = instance.create_adapter_from_hal::<Vulkan>(exposed);
+    /// The handles are live during the call.
+    pub unsafe fn needs(
+        instance: vk::Instance,
+        api: u32,
+        card: vk::PhysicalDevice,
+    ) -> Result<Needs, String> {
+        // SAFETY: as the caller says; nothing of it is kept.
+        let met = unsafe { Met::new(instance, api, card) }?;
+        let features = describe(&met.adapter, wgpu::Features::empty()).required_features;
+        // SAFETY: only asked.
+        let known = unsafe { met.adapter.as_hal::<Vulkan>() }.ok_or("no Vulkan adapter")?;
+        let extensions = known.required_device_extensions(features);
+        Ok(Needs {
+            features: known.physical_device_features(&extensions, features),
+            extensions,
+        })
+    }
 
-            let what = describe(&adapter, wgpu::Features::empty());
-            let open = adapter
-                .as_hal::<Vulkan>()
-                .ok_or("no Vulkan adapter")?
+    /// The engine on somebody else's device, who keeps owning it.
+    ///
+    /// wgpu judges by what the card can do, not by what the maker switched on, and asks
+    /// nobody. The device is therefore made with
+    ///
+    /// - Vulkan 1.2 or newer, and an instance for the card's version or 1.3 (checked here);
+    /// - all of `Needs::extensions`, or `VK_KHR_swapchain` and all of `EXTENSIONS` that the
+    ///   card has;
+    /// - all of `Needs::features`, or, as Qt does, every feature the card has in Vulkan 1.0
+    ///   and in the structs of 1.1 up to its version. wgpu takes these as switched on:
+    ///   `independentBlend`, `sampleRateShading`, `imageCubeArray`, `multiDrawIndirect`,
+    ///   `samplerAnisotropy`, `fragmentStoresAndAtomics`, `depthBiasClamp`.
+    ///
+    /// `robustBufferAccess` may stay off, as Qt leaves it: every index buffer of the engine
+    /// is known to stay within its corners. Of features newer than Vulkan 1.0 wgpu learns
+    /// nothing here (see `Met::new`): it submits with fences instead of `timelineSemaphore`,
+    /// and checks the bounds of buffers and images in the shaders itself. On a device of the
+    /// engine's own it leaves both to the card.
+    ///
+    /// # Safety
+    /// The handles are live and outlive what is returned, the device made as above;
+    /// everything drawn is submitted on the thread that also submits to that queue.
+    pub unsafe fn adopt(from: &Handles) -> Result<Self, String> {
+        // SAFETY: as the caller says.
+        unsafe {
+            let met = Met::new(from.instance, from.api, from.card)?;
+            let device = ash::Device::load(met.raw.fp_v1_0(), from.device);
+            Self::on(&met, device, from)
+        }
+    }
+
+    /// The engine on `device`, which is that of `from`.
+    ///
+    /// # Safety
+    /// As `adopt`.
+    unsafe fn on(met: &Met, device: ash::Device, from: &Handles) -> Result<Self, String> {
+        let what = describe(&met.adapter, wgpu::Features::empty());
+        // SAFETY: as the caller says; the empty callback tells wgpu not to destroy what it
+        // does not own.
+        unsafe {
+            let known = met.adapter.as_hal::<Vulkan>().ok_or("no Vulkan adapter")?;
+            let open = known
                 .device_from_raw(
-                    ash::Device::load(raw.fp_v1_0(), from.device),
+                    device,
                     Some(Box::new(|| {})),
-                    &extensions,
+                    &known.required_device_extensions(what.required_features),
                     what.required_features,
                     &what.required_limits,
                     &what.memory_hints,
                     from.family,
                     from.queue,
                 )
-                .map_err(|e| text(&e))?;
-            let made = adapter
+                .map_err(|e| e.to_string())?;
+            let made = met
+                .adapter
                 .create_device_from_hal::<Vulkan>(open, &what)
-                .map_err(|e| text(&e))?;
-            Ok(Self::new(&adapter, made))
+                .map_err(|e| e.to_string())?;
+            Ok(Self::new(&met.adapter, made))
         }
     }
 
@@ -245,7 +383,7 @@ impl Gpu {
 
     /// Waits until the card has done everything, the device's maker's work included.
     pub fn finish(&self) {
-        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+        let _ = poll(&self.device, wgpu::PollType::wait_indefinitely());
         // SAFETY: on the thread that submits to this device (see `adopt`).
         unsafe {
             if let Some(device) = self.device.as_hal::<Vulkan>() {
@@ -254,6 +392,9 @@ impl Gpu {
         }
     }
 }
+
+#[cfg(test)]
+mod foreign;
 
 #[cfg(test)]
 mod tests {
@@ -324,7 +465,8 @@ mod tests {
         let gpu = match Gpu::own() {
             Ok(gpu) => gpu,
             Err(why) => {
-                assert!(std::env::var("KLANG_NO_VULKAN").is_ok(), "no Vulkan: {why}");
+                let skip = std::env::var("KLANG_NO_VULKAN").is_ok_and(|v| v == "skip");
+                assert!(skip, "no Vulkan: {why}");
                 return;
             }
         };

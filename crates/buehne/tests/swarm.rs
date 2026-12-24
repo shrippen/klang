@@ -4,7 +4,7 @@ mod common;
 
 use std::borrow::Cow;
 
-use common::gpu;
+use common::{gpu, gpu_metered};
 use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, vec3};
 use klang_buehne::gpu::Gpu;
 use klang_buehne::light::{Fog, Sun};
@@ -383,8 +383,7 @@ fn a_hit_throws_them_out() {
 
 #[test]
 fn no_swarms_cost_nothing() {
-    let Some(_) = gpu() else { return };
-    let gpu = Gpu::own_metered().expect("a card");
+    let Some(gpu) = gpu_metered() else { return };
     let spent = |mut scene: Dark| {
         let mut stage = Stage::new(&gpu, &scene, Quality::HIGH).expect("a scene");
         stage.meter(&gpu);

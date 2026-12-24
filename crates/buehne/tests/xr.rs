@@ -20,7 +20,7 @@ mod water;
 
 use std::borrow::Cow;
 
-use common::{FRAME, MOST, gpu, luminance, pound, riding, worst_swing};
+use common::{FRAME, MOST, gpu, gpu_metered, luminance, pound, riding, worst_swing};
 use field::Field;
 use klang_buehne::glam::{Affine3A, Quat, Vec2, Vec3, Vec4, vec2, vec3};
 use klang_buehne::gpu::Gpu;
@@ -329,10 +329,7 @@ fn passes(gpu: &Gpu, moment: &Moment, views: &[View]) -> Vec<&'static str> {
 
 #[test]
 fn what_both_eyes_share_is_made_once() {
-    if gpu().is_none() {
-        return;
-    }
-    let gpu = Gpu::own_metered().expect("a card");
+    let Some(gpu) = gpu_metered() else { return };
     let count = |all: &[&str], name: &str| all.iter().filter(|&&n| n == name).count();
     let same = |moment: &Moment, view: View, names: &[&str]| {
         let eyes = view.pair(fake::APART);

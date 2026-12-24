@@ -441,6 +441,12 @@ impl Clouds {
         }
     }
 
+    /// Gives back the eyes' textures and the light's; `fit` makes them anew.
+    pub fn release(&mut self) {
+        self.eyes.clear();
+        self.light = None;
+    }
+
     /// The light in the boxes as it stands: once a frame, after the shadow maps, before any
     /// eye draws. `sizes`: the eyes' pictures; `frame` and `maps`: groups 0 and 1.
     pub fn bake(

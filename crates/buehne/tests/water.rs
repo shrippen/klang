@@ -9,7 +9,7 @@ use pond::{Pond, ROUGH, STILL, Stuffed, floor, thing};
 #[path = "../examples/water/scenes.rs"]
 mod scenes;
 
-use common::{FRAME, MOST, gpu, luminance, pound, worst_swing};
+use common::{FRAME, MOST, gpu, gpu_metered, luminance, pound, worst_swing};
 use klang_buehne::glam::{Quat, Vec3, vec3};
 use klang_buehne::gpu::Gpu;
 use klang_buehne::mesh;
@@ -246,8 +246,7 @@ fn the_pattern_falls_only_where_the_light_does() {
 
 #[test]
 fn no_water_costs_nothing() {
-    let Some(_) = gpu() else { return };
-    let gpu = Gpu::own_metered().expect("a card");
+    let Some(gpu) = gpu_metered() else { return };
     let spent = |mut scene: Pond| {
         let mut stage = Stage::new(&gpu, &scene, Quality::HIGH).expect("a scene");
         stage.meter(&gpu);
@@ -603,6 +602,39 @@ fn a_change_of_quality_is_like_a_stage_built_anew() {
         let fresh = shoot(&gpu, &mut Pond::new(tower(), ROUGH), quality, &[over()]);
         assert!(lived == fresh, "{quality:?}");
     }
+}
+
+#[test]
+fn a_released_stage_keeps_no_picture_of_water_or_clouds() {
+    let Some(gpu) = gpu() else { return };
+    let mut scene = Pond::new(tower(), STILL);
+    scene.clouds.push(Cloud {
+        at: vec3(0.0, 1.5, -5.0),
+        half: Vec3::ONE,
+    });
+    // The pond's clouds and particles share their code.
+    scene.swarms.push(Swarm {
+        count: 1,
+        body: Body::Light,
+    });
+    let held = || {
+        gpu.finish();
+        gpu.device.get_internal_counters().hal.texture_memory.read()
+    };
+    let mut stage = Stage::new(&gpu, &scene, Quality::HIGH).unwrap_or_else(|why| panic!("{why}"));
+    stage.release(&gpu);
+    let empty = held();
+
+    let sound = Ear::default().sound;
+    let setting = scene.step(0.0, &sound);
+    let now = now(&scene, &setting, &sound);
+    let mut picture = || still(&gpu, &mut stage, &[over()], SIZE, &now).expect("a picture");
+    picture();
+    let before = picture();
+    stage.release(&gpu);
+    assert_eq!(held(), empty, "bytes of textures");
+    let after = still(&gpu, &mut stage, &[over()], SIZE, &now).expect("a picture");
+    assert!(before == after, "another picture");
 }
 
 /// The example's four pictures, pounded as hard as it goes.

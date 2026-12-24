@@ -4,7 +4,7 @@
 use glam::{Vec2, vec2};
 
 use super::store::EYES;
-use super::{DEPTH, LIGHT};
+use super::{DEPTH, LIGHT, filled};
 use crate::meter::Tally;
 use crate::view::Lens;
 
@@ -105,16 +105,8 @@ impl Mask {
         };
         let corners: Vec<Vec2> = rim.iter().map(|&at| placed(lens, at)).collect();
         *slot = (!corners.is_empty()).then(|| {
-            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("mask"),
-                size: size_of_val(&corners[..]) as u64,
-                usage: wgpu::BufferUsages::VERTEX,
-                mapped_at_creation: true,
-            });
-            if let Ok(mut to) = buffer.get_mapped_range_mut(..) {
-                to.copy_from_slice(bytemuck::cast_slice(&corners));
-            }
-            buffer.unmap();
+            let bytes = bytemuck::cast_slice(&corners);
+            let buffer = filled(device, "mask", bytes, wgpu::BufferUsages::VERTEX);
             (buffer, corners.len() as u32)
         });
     }
