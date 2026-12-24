@@ -7,9 +7,10 @@ use crate::gpu::Gpu;
 use crate::meter::{Probe, Rec, Spent};
 use crate::pass::after::{After, Trail};
 use crate::pass::cross::{Cross, Left};
+use crate::pass::mask::Mask;
 use crate::pass::shade::{self, Shade};
 use crate::pass::solid::{Canvas, Lit, Solid};
-use crate::pass::store::{Moment, Store};
+use crate::pass::store::{EYES, Moment, Store};
 use crate::pass::{DEPTH, LIGHT, sheet, whole};
 use crate::picture::{Picture, Refused};
 use crate::props::Props;
@@ -17,7 +18,7 @@ use crate::quality::Quality;
 use crate::scene::{Scene, Setting};
 use crate::sound::Sound;
 use crate::timer::Timer;
-use crate::view::View;
+use crate::view::{Lens, View};
 
 mod change;
 
@@ -61,6 +62,8 @@ pub struct Stage {
     quality: Quality,
     cost: Option<f32>,
     changing: Option<change::Changing>,
+    /// None but in a headset.
+    mask: Option<Mask>,
 }
 
 /// One picture to draw: from where, into what, how many pixels.
@@ -96,6 +99,7 @@ impl Stage {
             quality,
             cost: None,
             changing: None,
+            mask: None,
         })
     }
 
@@ -107,6 +111,9 @@ impl Stage {
         self.quality = quality;
         self.solid.refine(&gpu.device, quality.samples);
         self.eyes.clear();
+        if let Some(mask) = &mut self.mask {
+            mask.refine(&gpu.device, quality.samples);
+        }
         self.refine_change(&gpu.device);
     }
 
@@ -209,7 +216,7 @@ impl Stage {
     }
 
     /// Writes the frame's numbers for the eyes, fitted before. Returns how many lamps were
-    /// chosen (`from` the first eye) and the maps to draw.
+    /// chosen (as seen `from` there) and the maps to draw.
     fn tell(
         &self,
         queue: &wgpu::Queue,
@@ -250,7 +257,9 @@ impl Stage {
         now: &Now,
         end: End,
     ) {
-        let Some(first) = shots.first() else { return };
+        if shots.is_empty() {
+            return;
+        }
         for (i, shot) in shots.iter().enumerate() {
             self.fit(&gpu.device, i, shot.size);
         }
@@ -266,7 +275,9 @@ impl Stage {
             self.store
                 .pictures(&gpu.device, &gpu.queue, self.quality.close, &setting.close);
         }
-        let (lamps, sunmap, spotmaps) = self.tell(&gpu.queue, shots, first.view.at, now);
+        // Chosen from the middle of the head: no lamp differs from eye to eye.
+        let from = shots.iter().map(|s| s.view.at).sum::<Vec3>() / shots.len() as f32;
+        let (lamps, sunmap, spotmaps) = self.tell(&gpu.queue, shots, from, now);
 
         if let Some(timer) = self.timer.as_ref().filter(|_| own) {
             timer.begin(orders);
@@ -349,6 +360,7 @@ impl Stage {
             lit: &eye.lit,
             light: eye.light.as_ref(),
             depth: &eye.depth,
+            mask: self.mask.as_ref(),
         };
         self.solid.paint(device, rec, canvas, hidden, sparks);
         let drawn = eye.light.as_ref().unwrap_or(&eye.lit);
@@ -362,6 +374,27 @@ impl Stage {
 
         let air = self.quality.air > 0;
         self.after.light(rec, frame, &self.shade, &eye.trail, air);
+    }
+
+    /// Where the eyes are just before the frame is sent: a headset's head has moved on since
+    /// `draw`. Call after `draw` (same views, newer poses), before submitting. Nothing is
+    /// culled by the view, and lamps and shadows hang on it too little to tell.
+    pub fn late(&self, gpu: &Gpu, views: &[View]) {
+        for (i, view) in views.iter().take(EYES).enumerate() {
+            self.store.turn(&gpu.queue, i, view);
+            self.solid.turn(&gpu.queue, i, view);
+        }
+    }
+
+    /// The rim of eye `eye`'s picture that its lens never shows, from the next frame on:
+    /// triangles in tangents, as `lens` (OpenXR's visibility mask). Nothing there is shaded;
+    /// empty for none.
+    pub fn hide(&mut self, gpu: &Gpu, eye: usize, lens: Lens, rim: &[Vec2]) {
+        let samples = self.quality.samples;
+        let mask = self
+            .mask
+            .get_or_insert_with(|| Mask::new(&gpu.device, samples));
+        mask.set(&gpu.device, eye, lens, rim);
     }
 
     /// The orders are on their way: notes what an earlier frame cost.

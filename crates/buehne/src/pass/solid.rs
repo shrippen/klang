@@ -6,6 +6,7 @@ use super::batches::Batches;
 use super::cloud::Clouds;
 use super::figures;
 use super::flock::Flock;
+use super::mask::Mask;
 use super::store::{Moment, Store};
 use super::water::{self, Waters};
 use super::{DEPTH, LIGHT, colour, shade};
@@ -85,6 +86,8 @@ pub struct Canvas<'a> {
     pub lit: &'a wgpu::TextureView,
     pub light: Option<&'a wgpu::TextureView>,
     pub depth: &'a wgpu::TextureView,
+    /// A headset's: what no lens shows.
+    pub mask: Option<&'a Mask>,
 }
 
 /// How one pipeline differs from the others.
@@ -472,6 +475,13 @@ impl Solid {
         }
     }
 
+    /// Eye `eye` sees from `view` after all (`Waters::turn`).
+    pub fn turn(&self, queue: &wgpu::Queue, eye: usize, view: &View) {
+        if let Some(wet) = &self.wet {
+            wet.waters.turn(queue, eye, view);
+        }
+    }
+
     /// What comes after the scene's pass: the clouds, then the swarms of light, dimmed where
     /// they are behind the clouds' stuff.
     pub fn light(&self, device: &wgpu::Device, rec: &mut Rec, lit: Lit) {
@@ -517,6 +527,7 @@ impl Solid {
                 ..Default::default()
             };
             rec.pass("scene", what, |pass, tally| {
+                to.hide(pass, tally);
                 to.bind(pass);
                 self.things_into(pass, tally, hidden, &self.fine, Samples::Scene);
                 self.matter(pass, tally);
@@ -538,6 +549,7 @@ impl Solid {
             ..Default::default()
         };
         rec.pass("scene", what, |pass, tally| {
+            to.hide(pass, tally);
             to.bind(pass);
             self.things_into(pass, tally, hidden, &self.fine, Samples::Scene);
             self.matter(pass, tally);
@@ -661,6 +673,13 @@ enum Water {
 }
 
 impl Canvas<'_> {
+    /// Before anything else, so that nothing behind the mask is shaded.
+    fn hide(&self, pass: &mut wgpu::RenderPass, tally: &mut Tally) {
+        if let Some(mask) = self.mask {
+            mask.draw(pass, tally, self.eye);
+        }
+    }
+
     fn bind(&self, pass: &mut wgpu::RenderPass) {
         for (i, group) in (0..).zip(self.groups) {
             pass.set_bind_group(i, group, &[]);

@@ -6,6 +6,8 @@ use ash::vk;
 use wgpu::hal::api::Vulkan;
 use wgpu::hal::vulkan as hal;
 
+use crate::stage::FORMAT;
+
 /// The device extensions wgpu takes as switched on wherever the card has them. Whoever makes
 /// a device for `Gpu::adopt` asks for these; those the card lacks may be left out.
 pub const EXTENSIONS: [&str; 8] = [
@@ -170,6 +172,67 @@ impl Gpu {
         }
     }
 
+    /// An image somebody else made and keeps, to draw into: a headset's swapchain has them,
+    /// one of two layers (a `Shot` takes a view of one) or one an eye.
+    ///
+    /// # Safety
+    /// `image` is a live 2D image of this device with one sample and one mip level, `size`
+    /// large and `layers` deep, made as a colour attachment in `stage::FORMAT`, or in its
+    /// sRGB twin with `MUTABLE_FORMAT` (the values drawn are sRGB already). It outlives the
+    /// texture, and between two uses of the texture it is left in
+    /// `COLOR_ATTACHMENT_OPTIMAL`, as OpenXR does.
+    pub unsafe fn borrow(
+        &self,
+        image: vk::Image,
+        size: [u32; 2],
+        layers: u32,
+    ) -> Option<wgpu::Texture> {
+        let extent = wgpu::Extent3d {
+            width: size[0],
+            height: size[1],
+            depth_or_array_layers: layers,
+        };
+        let raw = wgpu::hal::TextureDescriptor {
+            label: Some("borrowed"),
+            size: extent,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: FORMAT,
+            usage: wgpu::TextureUses::COLOR_TARGET,
+            memory_flags: wgpu::hal::MemoryFlags::empty(),
+            view_formats: Vec::new(),
+            texture_binding_view_dimension: None,
+        };
+        let ours = wgpu::TextureDescriptor {
+            label: Some("borrowed"),
+            size: extent,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        };
+        // SAFETY: what the caller says of the image is what both descriptions say; the empty
+        // callback and `External` tell wgpu not to destroy or free it.
+        unsafe {
+            let texture = self.device.as_hal::<Vulkan>()?.texture_from_raw(
+                image,
+                &raw,
+                Some(Box::new(|| {})),
+                hal::TextureMemory::External,
+            );
+            Some(self.device.create_texture_from_hal::<Vulkan>(
+                texture,
+                &ours,
+                wgpu::TextureUses::UNINITIALIZED,
+                false,
+            ))
+        }
+    }
+
     /// The Vulkan image behind `texture`, for whoever made the device to sample.
     pub fn image(texture: &wgpu::Texture) -> vk::Image {
         // SAFETY: only the handle is read; the caller keeps the texture alive.
@@ -189,5 +252,133 @@ impl Gpu {
                 let _ = device.raw_device().device_wait_idle();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::quality::Quality;
+    use crate::ride::Ride;
+    use crate::scene::Scene;
+    use crate::sound::Ear;
+    use crate::stage::{Now, Shot, Stage};
+    use crate::still::still;
+
+    const SIZE: [u32; 2] = [96, 96];
+
+    /// An image of two layers, as a headset's swapchain has them: made by somebody else (here
+    /// by wgpu), known to the engine only as a Vulkan handle.
+    fn swapchain(gpu: &Gpu) -> wgpu::Texture {
+        gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("swapchain"),
+            size: wgpu::Extent3d {
+                width: SIZE[0],
+                height: SIZE[1],
+                depth_or_array_layers: 2,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        })
+    }
+
+    fn read(gpu: &Gpu, texture: &wgpu::Texture) -> Vec<u8> {
+        let row = SIZE[0] * 4;
+        let row = row.next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let out = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: u64::from(row * SIZE[1] * 2),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut orders = gpu.device.create_command_encoder(&Default::default());
+        let layout = wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(row),
+            rows_per_image: Some(SIZE[1]),
+        };
+        let to = wgpu::TexelCopyBufferInfo {
+            buffer: &out,
+            layout,
+        };
+        orders.copy_texture_to_buffer(texture.as_image_copy(), to, texture.size());
+        gpu.queue.submit([orders.finish()]);
+        out.map_async(wgpu::MapMode::Read, .., |_| {});
+        let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        let mapped = out.get_mapped_range(..).expect("mapped");
+        mapped
+            .chunks_exact(row as usize)
+            .flat_map(|line| line[..SIZE[0] as usize * 4].to_vec())
+            .collect()
+    }
+
+    #[test]
+    fn both_eyes_go_into_the_layers_of_an_image_made_elsewhere() {
+        let gpu = match Gpu::own() {
+            Ok(gpu) => gpu,
+            Err(why) => {
+                assert!(std::env::var("KLANG_NO_VULKAN").is_ok(), "no Vulkan: {why}");
+                return;
+            }
+        };
+        let theirs = swapchain(&gpu);
+        // Written once, so that wgpu does not clear it as new when it is read.
+        gpu.queue.write_texture(
+            theirs.as_image_copy(),
+            &vec![0; (SIZE[0] * SIZE[1] * 8) as usize],
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(SIZE[0] * 4),
+                rows_per_image: Some(SIZE[1]),
+            },
+            theirs.size(),
+        );
+        gpu.queue.submit([]);
+
+        // SAFETY: the image lives as long as `theirs` and is what the call asks for.
+        let ours = unsafe { gpu.borrow(Gpu::image(&theirs), SIZE, 2) }.expect("wrapped");
+        let layers = [0, 1].map(|layer| {
+            ours.create_view(&wgpu::TextureViewDescriptor {
+                dimension: Some(wgpu::TextureViewDimension::D2),
+                base_array_layer: layer,
+                array_layer_count: Some(1),
+                ..Default::default()
+            })
+        });
+
+        let mut ride = Ride::default();
+        let setting = ride.step(1.0 / 60.0, &Ear::default().sound);
+        let sound = Ear::default().sound;
+        let now = Now {
+            props: ride.props(),
+            setting: &setting,
+            sound: &sound,
+            time: ride.time(),
+        };
+        let views = Ride::seat().pair(0.4);
+        let mut stage = Stage::new(&gpu, &ride, Quality::PLAIN).expect("a stage");
+        let shots = [0, 1].map(|i| Shot {
+            view: views[i],
+            target: &layers[i],
+            size: SIZE,
+        });
+        let mut orders = gpu.device.create_command_encoder(&Default::default());
+        stage.draw(&gpu, &mut orders, &shots, &now);
+        gpu.queue.submit([orders.finish()]);
+        stage.sent(&gpu);
+        gpu.finish();
+
+        let wanted = still(&gpu, &mut stage, &views, SIZE, &now).expect("pictures");
+        assert!(wanted[0] != wanted[1] && wanted[0].iter().any(|&v| v > 40));
+        let seen = read(&gpu, &theirs);
+        let (left, right) = seen.split_at(seen.len() / 2);
+        assert!(left == wanted[0] && right == wanted[1]);
     }
 }

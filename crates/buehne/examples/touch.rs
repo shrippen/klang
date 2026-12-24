@@ -4,7 +4,9 @@
 
 #[path = "touch/play.rs"]
 mod play;
+// A headset's hands (`headset.rs`) are not used here.
 #[path = "touch/table.rs"]
+#[allow(dead_code)]
 mod table;
 
 use std::path::Path;

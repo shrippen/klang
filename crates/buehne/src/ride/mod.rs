@@ -30,6 +30,8 @@ use world::{Here, Kind, Mood, PERIOD, World};
 
 /// Picture ids: below `SIGNS` the platforms' signs, then the song's cover.
 const SIGNS: usize = 2;
+/// Metres the eyes of a seated rider are above the middle of the window.
+const EYE_HIGH: f32 = 0.04;
 pub const COVER: u32 = SIGNS as u32;
 /// A world's lamps come on between these weights of their place: they are out before it
 /// stops looking like their world.
@@ -106,7 +108,7 @@ impl Ride {
         let t = self.time;
         let jolt = ((t * 9.3).sin() * 0.0014 + (t * 5.1).sin() * 0.0018) * shake;
         View {
-            at: vec3(self.lean.x * 0.55, 0.04 - self.lean.y * 0.2 + jolt, 0.0),
+            at: vec3(self.lean.x * 0.55, EYE_HIGH - self.lean.y * 0.2 + jolt, 0.0),
             turned: Quat::from_euler(
                 EulerRot::YXZ,
                 -self.lean.x * 0.2,
@@ -114,6 +116,16 @@ impl Ride {
                 jolt * 0.5,
             ),
             lens: Lens::even(2.0 * (half / -carriage::WALL).atan(), aspect),
+        }
+    }
+
+    /// Where a headset sits (`View::carry`): level, and neither shaken nor leaning as
+    /// `view` is, for nothing but the head moves the eyes there. The lens is the head's.
+    pub fn seat() -> View {
+        View {
+            at: Vec3::Y * EYE_HIGH,
+            turned: Quat::IDENTITY,
+            lens: Lens::even(1.0, 1.0),
         }
     }
 

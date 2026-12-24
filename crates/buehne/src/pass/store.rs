@@ -263,6 +263,20 @@ impl Store {
         Self::write(queue, &self.frames[eye], seen, size, now);
     }
 
+    /// Writes anew where `eye` sees from, over what `eye()` wrote: nothing else changes.
+    pub fn turn(&self, queue: &wgpu::Queue, eye: usize, view: &View) {
+        let see = view.matrix();
+        Self::moved(queue, &self.frames[eye], [see, see.inverse()], view.at);
+    }
+
+    /// Writes where a view's numbers in `to` see from.
+    pub fn moved(queue: &wgpu::Queue, to: &wgpu::Buffer, see_back: [Mat4; 2], at: Vec3) {
+        const SEE: u64 = std::mem::offset_of!(Frame, see) as u64;
+        const AT: u64 = std::mem::offset_of!(Frame, at) as u64;
+        queue.write_buffer(to, SEE, bytemuck::cast_slice(&see_back));
+        queue.write_buffer(to, AT, bytemuck::bytes_of(&at));
+    }
+
     /// Writes into `to` the numbers of a view from `at`: `see` into the picture, `back` out
     /// of it, `size` pixels large.
     pub fn write(
