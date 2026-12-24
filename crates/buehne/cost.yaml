@@ -4,254 +4,254 @@ size:
 - 180
 looks:
   bahnsteig/high:
-    buffer_bytes: 6665256
-    copies: 8002
-    draws: 170
+    buffer_bytes: 6680772
+    copies: 7525
+    draws: 147
     fragment_runs: 271339
     lamps: 14
     texture_bytes: 111093248
-    triangles: 888952
-    vertex_runs: 1245266
+    triangles: 743936
+    vertex_runs: 1061946
   bahnsteig/low:
-    buffer_bytes: 6665256
-    copies: 3550
-    draws: 88
+    buffer_bytes: 6680772
+    copies: 3750
+    draws: 90
     fragment_runs: 117529
     lamps: 14
     texture_bytes: 44983040
-    triangles: 397463
-    vertex_runs: 572823
+    triangles: 406263
+    vertex_runs: 592023
   bahnsteig/middle:
-    buffer_bytes: 6665256
-    copies: 5208
-    draws: 116
+    buffer_bytes: 6680772
+    copies: 5508
+    draws: 119
     fragment_runs: 197833
     lamps: 14
     texture_bytes: 46913024
-    triangles: 561640
-    vertex_runs: 797666
+    triangles: 574840
+    vertex_runs: 826466
   bahnsteig/plain:
-    buffer_bytes: 6665256
-    copies: 2153
-    draws: 61
+    buffer_bytes: 6680772
+    copies: 2253
+    draws: 62
     fragment_runs: 84141
     lamps: 13
     texture_bytes: 29083648
-    triangles: 233807
-    vertex_runs: 349023
+    triangles: 238207
+    vertex_runs: 358623
   bergwerk/high:
-    buffer_bytes: 6665256
-    copies: 5443
-    draws: 103
+    buffer_bytes: 6680772
+    copies: 5743
+    draws: 106
     fragment_runs: 278989
     lamps: 24
     texture_bytes: 111093248
-    triangles: 512480
-    vertex_runs: 712528
+    triangles: 525680
+    vertex_runs: 741328
   bergwerk/low:
-    buffer_bytes: 6665256
-    copies: 2854
-    draws: 77
+    buffer_bytes: 6680772
+    copies: 3054
+    draws: 79
     fragment_runs: 116592
     lamps: 16
     texture_bytes: 44983040
-    triangles: 350251
-    vertex_runs: 490821
+    triangles: 359051
+    vertex_runs: 510021
   bergwerk/middle:
-    buffer_bytes: 6665256
-    copies: 4403
-    draws: 103
+    buffer_bytes: 6680772
+    copies: 4703
+    draws: 106
     fragment_runs: 204958
     lamps: 20
     texture_bytes: 46913024
-    triangles: 510400
-    vertex_runs: 708368
+    triangles: 523600
+    vertex_runs: 737168
   bergwerk/plain:
-    buffer_bytes: 6665256
-    copies: 1566
-    draws: 52
+    buffer_bytes: 6680772
+    copies: 1666
+    draws: 53
     fragment_runs: 83824
     lamps: 13
     texture_bytes: 29083648
-    triangles: 190623
-    vertex_runs: 274317
+    triangles: 195023
+    vertex_runs: 283917
   fahrt/high:
-    buffer_bytes: 6665256
-    copies: 6823
-    draws: 115
+    buffer_bytes: 6680772
+    copies: 7123
+    draws: 118
     fragment_runs: 273214
     lamps: 14
     texture_bytes: 111093248
-    triangles: 1517120
-    vertex_runs: 1301788
+    triangles: 1530320
+    vertex_runs: 1330588
   fahrt/low:
-    buffer_bytes: 6665256
-    copies: 5002
-    draws: 114
+    buffer_bytes: 6680772
+    copies: 5302
+    draws: 117
     fragment_runs: 116389
     lamps: 14
     texture_bytes: 44983040
-    triangles: 1513479
-    vertex_runs: 1294505
+    triangles: 1526679
+    vertex_runs: 1323305
   fahrt/middle:
-    buffer_bytes: 6665256
-    copies: 5783
-    draws: 115
+    buffer_bytes: 6680772
+    copies: 6083
+    draws: 118
     fragment_runs: 199955
     lamps: 14
     texture_bytes: 46913024
-    triangles: 1515040
-    vertex_runs: 1297628
+    triangles: 1528240
+    vertex_runs: 1326428
   fahrt/plain:
-    buffer_bytes: 6665256
-    copies: 3254
-    draws: 85
+    buffer_bytes: 6680772
+    copies: 3454
+    draws: 87
     fragment_runs: 83723
     lamps: 13
     texture_bytes: 29083648
-    triangles: 1018971
-    vertex_runs: 881581
+    triangles: 1027771
+    vertex_runs: 900781
   grenze/high:
-    buffer_bytes: 6665256
-    copies: 6248
-    draws: 116
+    buffer_bytes: 6680772
+    copies: 6548
+    draws: 119
     fragment_runs: 265347
     lamps: 14
     texture_bytes: 111093248
-    triangles: 563720
-    vertex_runs: 801826
+    triangles: 576920
+    vertex_runs: 830626
   grenze/low:
-    buffer_bytes: 6665256
-    copies: 4427
-    draws: 115
+    buffer_bytes: 6680772
+    copies: 4727
+    draws: 118
     fragment_runs: 116032
     lamps: 14
     texture_bytes: 44983040
-    triangles: 560079
-    vertex_runs: 794543
+    triangles: 573279
+    vertex_runs: 823343
   grenze/middle:
-    buffer_bytes: 6665256
-    copies: 5208
-    draws: 116
+    buffer_bytes: 6680772
+    copies: 5508
+    draws: 119
     fragment_runs: 193889
     lamps: 14
     texture_bytes: 46913024
-    triangles: 561640
-    vertex_runs: 797666
+    triangles: 574840
+    vertex_runs: 826466
   grenze/plain:
-    buffer_bytes: 6665256
-    copies: 3030
-    draws: 88
+    buffer_bytes: 6680772
+    copies: 3230
+    draws: 90
     fragment_runs: 83660
     lamps: 13
     texture_bytes: 29083648
-    triangles: 396423
-    vertex_runs: 570743
+    triangles: 405223
+    vertex_runs: 589943
   kaverne/high:
-    buffer_bytes: 6665256
-    copies: 5443
-    draws: 103
+    buffer_bytes: 6680772
+    copies: 5743
+    draws: 106
     fragment_runs: 278628
     lamps: 24
     texture_bytes: 111093248
-    triangles: 512480
-    vertex_runs: 712528
+    triangles: 525680
+    vertex_runs: 741328
   kaverne/low:
-    buffer_bytes: 6665256
-    copies: 2854
-    draws: 77
+    buffer_bytes: 6680772
+    copies: 3054
+    draws: 79
     fragment_runs: 116509
     lamps: 16
     texture_bytes: 44983040
-    triangles: 350251
-    vertex_runs: 490821
+    triangles: 359051
+    vertex_runs: 510021
   kaverne/middle:
-    buffer_bytes: 6665256
-    copies: 4403
-    draws: 103
+    buffer_bytes: 6680772
+    copies: 4703
+    draws: 106
     fragment_runs: 204326
     lamps: 20
     texture_bytes: 46913024
-    triangles: 510400
-    vertex_runs: 708368
+    triangles: 523600
+    vertex_runs: 737168
   kaverne/plain:
-    buffer_bytes: 6665256
-    copies: 1566
-    draws: 52
+    buffer_bytes: 6680772
+    copies: 1666
+    draws: 53
     fragment_runs: 83765
     lamps: 13
     texture_bytes: 29083648
-    triangles: 190623
-    vertex_runs: 274317
+    triangles: 195023
+    vertex_runs: 283917
   loch/high:
-    buffer_bytes: 6665256
-    copies: 4232
-    draws: 93
+    buffer_bytes: 6680772
+    copies: 4532
+    draws: 96
     fragment_runs: 272433
     lamps: 5
     texture_bytes: 111093248
-    triangles: 1099168
-    vertex_runs: 705274
+    triangles: 1112368
+    vertex_runs: 734074
   loch/low:
-    buffer_bytes: 6665256
-    copies: 2411
-    draws: 92
+    buffer_bytes: 6680772
+    copies: 2711
+    draws: 95
     fragment_runs: 115611
     lamps: 5
     texture_bytes: 44983040
-    triangles: 1095527
-    vertex_runs: 697991
+    triangles: 1108727
+    vertex_runs: 726791
   loch/middle:
-    buffer_bytes: 6665256
-    copies: 3192
-    draws: 93
+    buffer_bytes: 6680772
+    copies: 3492
+    draws: 96
     fragment_runs: 199161
     lamps: 5
     texture_bytes: 46913024
-    triangles: 1097088
-    vertex_runs: 701114
+    triangles: 1110288
+    vertex_runs: 729914
   loch/plain:
-    buffer_bytes: 6665256
-    copies: 1362
-    draws: 69
+    buffer_bytes: 6680772
+    copies: 1562
+    draws: 71
     fragment_runs: 83319
     lamps: 5
     texture_bytes: 29083648
-    triangles: 730227
-    vertex_runs: 465053
+    triangles: 739027
+    vertex_runs: 484253
   stadt/high:
-    buffer_bytes: 6665256
-    copies: 3657
-    draws: 94
+    buffer_bytes: 6680772
+    copies: 3957
+    draws: 97
     fragment_runs: 266909
     lamps: 16
     texture_bytes: 111093248
-    triangles: 145768
-    vertex_runs: 205312
+    triangles: 158968
+    vertex_runs: 234112
   stadt/low:
-    buffer_bytes: 6665256
-    copies: 1836
-    draws: 93
+    buffer_bytes: 6680772
+    copies: 2136
+    draws: 96
     fragment_runs: 116881
     lamps: 16
     texture_bytes: 44983040
-    triangles: 142127
-    vertex_runs: 198029
+    triangles: 155327
+    vertex_runs: 226829
   stadt/middle:
-    buffer_bytes: 6665256
-    copies: 2617
-    draws: 94
+    buffer_bytes: 6680772
+    copies: 2917
+    draws: 97
     fragment_runs: 194916
     lamps: 16
     texture_bytes: 46913024
-    triangles: 143688
-    vertex_runs: 201152
+    triangles: 156888
+    vertex_runs: 229952
   stadt/plain:
-    buffer_bytes: 6665256
-    copies: 1138
-    draws: 72
+    buffer_bytes: 6680772
+    copies: 1338
+    draws: 74
     fragment_runs: 84070
     lamps: 13
     texture_bytes: 29083648
-    triangles: 107679
-    vertex_runs: 154215
+    triangles: 116479
+    vertex_runs: 173415

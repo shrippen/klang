@@ -11,6 +11,8 @@
 const PERIOD = 420.0;
 // As `CUP` in `carriage.rs`.
 const CUP = vec2f(-.5, -1.55);
+// As `WALL` in `carriage.rs`.
+const WALL = -1.8;
 const HALFSPAN = 35.0;
 const CITY = 0u;
 const MINE = 1u;
@@ -126,6 +128,8 @@ const COVER = 2u;
 fn surface(p: Point) -> Stuff {
     var s = material(p);
     if p.home.y >= 0. {
+        // A world that comes apart stays outside: nothing of it shows within the wall.
+        if p.at.z > WALL { discard; }
         s.colour *= mix(vec3f(1.), tint(), .5);
         s.glow *= tint();
     }
