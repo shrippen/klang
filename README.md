@@ -4,7 +4,19 @@ An experimental music player for Linux with Navidrome as the library and AudioMu
 what sounds like what. No mode is the usual list; every mode is its own idea of listening
 (sketches in `skizzen/`). The modes share one engine and one player.
 
-How it is built: `ARCHITECTURE.md`. What the player offers a mode: `docs/PLAYER.md`.
+Besides the modes there is an everyday player (now playing, search, albums, playlists,
+listening statistics) and a miniplayer; media keys work over MPRIS. Modes include weather,
+fire, a garden, a sonar and a loom (`crates/ui/qml/modes/modes.yaml` lists them all).
+
+How it is built: [ARCHITECTURE.md](ARCHITECTURE.md). What the player offers a mode:
+[docs/PLAYER.md](docs/PLAYER.md).
+
+## Requirements
+
+Rust 1.95 or newer and Qt 6 with its shader tools (the build calls `/usr/lib/qt6/bin/qsb`,
+where Arch puts it). A Navidrome server; AudioMuse-AI for similar songs, descriptions and
+paths. The Secret Service key store (KWallet serves it). Optional: Intiface Central for
+haptics.
 
 The player page needs Kirigami 6.33 or newer (with 6.32 it does not load).
 
@@ -48,3 +60,11 @@ cargo run -p klang -- devices
 A mode is a QML page that talks only to `app` (`KlangApp`): what it can play, read and
 find is in `docs/PLAYER.md`, where its files go in `ARCHITECTURE.md`. The settings
 (output, sound, mix, haptics) are the same for every mode.
+
+## Develop
+
+No CI: run `cargo test`, `cargo clippy --all-targets` and `tools/structure-check.py` locally.
+
+## License
+
+EUPL-1.2 (`Cargo.toml`).
