@@ -47,6 +47,14 @@ const SIZE: [u32; 2] = [720, 720];
 const FRAME: f32 = 1.0 / 60.0;
 /// How far a player at the table looks down.
 const DOWN: f32 = -0.6;
+/// Where the passenger of the ride looks besides: name, turned around y, then around x.
+const AROUND: [(&str, f32, f32); 5] = [
+    ("unten", 0.0, -1.2),
+    ("oben", 0.0, 1.2),
+    ("hinten", 3.0, -0.2),
+    ("links", 1.5, -0.2),
+    ("rechts", -1.5, -0.2),
+];
 /// Where the hands rest.
 const PALMS: [Vec3; 2] = [vec3(-0.22, 0.42, 0.5), vec3(0.22, 0.42, 0.5)];
 const DIE: Vec3 = vec3(-0.12, 0.07, 0.19);
@@ -172,6 +180,24 @@ fn riding(gpu: &Gpu, folder: &Path) {
         let eyes = fake::eyes(&Ride::seat(), head, turned);
         let path = folder.join(format!("ride-{}.png", look.0));
         save(gpu, &mut stage, eyes, &now, &path);
+    }
+    looking_around(gpu, folder, &mut stage, &mut trip);
+}
+
+/// The room around the seat, as the ride ends.
+fn looking_around(gpu: &Gpu, folder: &Path, stage: &mut Stage, trip: &mut Trip) {
+    let setting = trip.frame(stage);
+    let now = Now {
+        props: trip.ride.props(),
+        setting: &setting,
+        sound: &trip.ear.sound,
+        time: trip.ride.time(),
+    };
+    for (name, round, up) in AROUND {
+        let turned = Quat::from_rotation_y(round) * Quat::from_rotation_x(up);
+        let eyes = fake::eyes(&Ride::seat(), Vec3::ZERO, turned);
+        let path = folder.join(format!("ride-around-{name}.png"));
+        save(gpu, stage, eyes, &now, &path);
     }
 }
 
