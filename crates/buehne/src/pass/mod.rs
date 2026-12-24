@@ -7,6 +7,7 @@ mod cloud;
 pub mod cross;
 mod figures;
 mod flock;
+pub mod land;
 mod places;
 pub mod shade;
 pub mod solid;

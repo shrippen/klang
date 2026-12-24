@@ -6,9 +6,11 @@ use super::batches::Batches;
 use super::cloud::Clouds;
 use super::figures;
 use super::flock::Flock;
+use super::land::{Grounds, Pictured};
 use super::store::{Moment, Store};
 use super::water::{self, Waters};
 use super::{DEPTH, LIGHT, colour, shade};
+use crate::light::Sun;
 use crate::mesh::Corner;
 use crate::meter::{Rec, Tally};
 use crate::model::{Sides, Vertex};
@@ -58,6 +60,8 @@ pub struct Solid {
     clouds: Option<Clouds>,
     /// None for a scene without water: it pays nothing.
     wet: Option<Wet>,
+    /// None for a scene without land: it pays nothing.
+    land: Option<Grounds>,
     /// The shader's parts, and the frame's layout: to build `models` from.
     parts: Vec<Cow<'static, str>>,
     frame: wgpu::BindGroupLayout,
@@ -320,6 +324,10 @@ fn parts(scene: &dyn Scene) -> Vec<Cow<'static, str>> {
         parts.push(include_str!("../../shaders/cloud_kit.wgsl").into());
         parts.push(include_str!("../../shaders/cloud.wgsl").into());
     }
+    if scene.land().is_some() {
+        parts.push(include_str!("../../shaders/land.wgsl").into());
+        parts.push(include_str!("../../shaders/plant.wgsl").into());
+    }
     if !swarms.is_empty() {
         parts.push(include_str!("../../shaders/flock_kit.wgsl").into());
         parts.push(include_str!("../../shaders/flock.wgsl").into());
@@ -368,6 +376,10 @@ impl Solid {
                 Ok::<_, String>(Wet { waters, mirror })
             })
             .transpose()?;
+        let land = scene
+            .land()
+            .map(|land| Grounds::new(device, &shader, frame, land, waters, samples))
+            .transpose()?;
         let things = Batches::new(device, scene.props());
         let water = if wet.is_some() {
             Water::Some
@@ -382,6 +394,7 @@ impl Solid {
             flock,
             clouds,
             wet,
+            land,
             things,
             parts,
             frame: frame.clone(),
@@ -403,6 +416,9 @@ impl Solid {
         }
         if let Some(wet) = &mut self.wet {
             wet.waters.refine(device, samples);
+        }
+        if let Some(land) = &mut self.land {
+            land.refine(device, samples);
         }
         if let Some(models) = self.models.as_mut().filter(|m| m.samples != samples) {
             models.draw = Models::drawn(device, &models.shader, &models.layout, samples);
@@ -430,6 +446,20 @@ impl Solid {
             self.models = Models::new(device, &self.frame, &self.parts, samples, water)
                 .inspect_err(|why| log::error!("stage: models: {why}"))
                 .ok();
+        }
+    }
+
+    /// What of the land this frame draws, for all `views` (`Grounds::roam`).
+    pub fn roam(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        views: &[View],
+        sun: &Sun,
+        quality: &Quality,
+    ) {
+        if let Some(land) = &mut self.land {
+            land.roam(device, queue, views, sun, quality);
         }
     }
 
@@ -489,6 +519,9 @@ impl Solid {
     }
 
     pub fn cast(&self, pass: &mut wgpu::RenderPass, tally: &mut Tally, hidden: u32) {
+        if let Some(land) = &self.land {
+            land.cast(pass, tally);
+        }
         pass.set_pipeline(&self.cast);
         self.things
             .draw(pass, tally, hidden, |layer| layer == Layer::Solid);
@@ -613,6 +646,13 @@ impl Solid {
             pass.set_pipeline(pipeline);
             self.things
                 .draw_models(pass, tally, hidden, sides, |_| true);
+        }
+        if let Some(land) = &self.land {
+            let pictured = match samples {
+                Samples::Scene => Pictured::Straight,
+                Samples::Mirror => Pictured::Mirrored,
+            };
+            land.draw(pass, tally, pictured);
         }
         pass.set_pipeline(&fine.sky);
         pass.draw(0..3, 0..1);

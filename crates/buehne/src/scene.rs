@@ -5,6 +5,7 @@ use std::borrow::Cow;
 
 use glam::{Vec2, Vec3, Vec4};
 
+use crate::land::Land;
 use crate::light::{Fog, Lamp, Sun};
 use crate::props::Props;
 use crate::sound::Sound;
@@ -102,6 +103,12 @@ pub trait Scene {
     /// in this list is `w` in the shader.
     fn waters(&self) -> &[Water] {
         &[]
+    }
+
+    /// Ground and plants, the same for the scene's whole life. The shader then has `ground`,
+    /// `wind` and `plant_glow` (`shaders/land.wgsl`).
+    fn land(&self) -> Option<&Land> {
+        None
     }
 
     /// Goes on by `seconds` and says how it stands.

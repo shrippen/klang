@@ -275,6 +275,10 @@ impl Stage {
         // Before the maps: a new thing throws its shadow in the same picture.
         self.solid
             .follow(&gpu.device, &gpu.queue, orders, now.props);
+        let views: Vec<_> = shots.iter().map(|shot| shot.view).collect();
+        let quality = &self.quality;
+        self.solid
+            .roam(&gpu.device, &gpu.queue, &views, &setting.sun, quality);
         let maps =
             std::iter::once(shines.then_some(sunmap)).chain(spotmaps.iter().copied().map(Some));
         // Out of `self` while the passes borrow it.

@@ -24,6 +24,8 @@ pub struct Quality {
     /// The mirrored picture's share of the drawn one, to each side (`Scene::waters`); 0:
     /// water mirrors the sky alone.
     pub mirror: f32,
+    /// Share of plants drawn, and how far they reach (`Scene::land`).
+    pub leaves: f32,
     /// What a scene does while the stage leaves it for another (`Stage::change`).
     pub leaving: Leaving,
 }
@@ -50,6 +52,7 @@ impl Quality {
         swarms: 1.0,
         close: 8,
         mirror: 0.5,
+        leaves: 1.0,
         leaving: Leaving::Lives,
     };
     pub const MIDDLE: Self = Self {
@@ -64,6 +67,7 @@ impl Quality {
         swarms: 0.5,
         close: 8,
         mirror: 0.4,
+        leaves: 0.6,
         leaving: Leaving::Lives,
     };
     /// A weak card.
@@ -79,6 +83,7 @@ impl Quality {
         swarms: 0.2,
         close: 4,
         mirror: 0.25,
+        leaves: 0.35,
         leaving: Leaving::Rests,
     };
     /// No card at all: the picture is there, that is all.
@@ -94,6 +99,7 @@ impl Quality {
         swarms: 0.05,
         close: 4,
         mirror: 0.0,
+        leaves: 0.15,
         leaving: Leaving::Rests,
     };
 }
