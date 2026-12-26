@@ -428,11 +428,16 @@ Item {
                 Kirigami.ListItemDragHandle {
                     objectName: "handle"
                     implicitWidth: Kirigami.Units.iconSizes.medium
-                    text: page.t("Verschieben", "Move")
                     listItem: row
                     listView: list
                     onMoveRequested: function (from, to) { page.moveRow(from, to) }
                     onDragActiveChanged: page.dragging = dragActive
+                    // Kirigami has it from 6.33 on; before, naming it kept the page from loading.
+                    Component.onCompleted: {
+                        if ("text" in this) {
+                            this.text = page.t("Verschieben", "Move")
+                        }
+                    }
                 }
                 KanteListRow {
                     objectName: "song"
