@@ -178,6 +178,11 @@ pub enum Load {
     Catalog {
         count: usize,
     },
+    /// The same, with the song `id` among them.
+    CatalogWith {
+        count: usize,
+        id: String,
+    },
     Sounds {
         ids: Vec<String>,
     },
@@ -229,7 +234,7 @@ impl Load {
     /// The kind its report carries.
     pub fn kind(&self) -> Kind {
         match self {
-            Load::Catalog { .. } | Load::Sounds { .. } => Kind::Catalog,
+            Load::Catalog { .. } | Load::CatalogWith { .. } | Load::Sounds { .. } => Kind::Catalog,
             Load::History | Load::Heard { .. } => self.past_kind(),
             Load::Describe { .. } => Kind::Describe,
             Load::Find { .. } => Kind::Find,

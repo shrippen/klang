@@ -104,15 +104,17 @@ Kirigami.ApplicationWindow {
         return null
     }
 
-    // The queue waits while a mode's ambience or scene sounds over it.
-    function underMode(now, queue) {
-        return typeof queue.waits === "number" && (!!now.ambience || (now.voices || []).length > 0)
+    // A mode's ambience or scene sounds; the queue, if there is one, waits under it.
+    function overQueue(now) {
+        return now.scene === true || !!now.ambience
     }
 
     // The queue stays on, or comes back as it was (a held one held); false: nothing to keep.
     // Without a scene `toQueue` does nothing.
     function keepsQueue(now, queue) {
-        if (now.rests || !underMode(now, queue) && (!now.song || now.paused)) {
+        var kept = overQueue(now) ? typeof queue.waits === "number" && !now.rests
+            : !!now.song && !now.paused
+        if (!kept) {
             return false
         }
         klang.toQueue(ambienceFadeS)
@@ -128,7 +130,7 @@ Kirigami.ApplicationWindow {
         if (now.song) {
             return now.song
         }
-        if (now.rests || !underMode(now, queue)) {
+        if (now.rests || !overQueue(now) || typeof queue.waits !== "number") {
             return null
         }
         klang.toQueue(ambienceFadeS)

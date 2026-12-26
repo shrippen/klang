@@ -131,6 +131,10 @@ fn loads() -> Vec<Load> {
     let writes = writes().into_iter().map(Load::Write);
     [
         Load::Catalog { count: 3 },
+        Load::CatalogWith {
+            count: 3,
+            id: "a".into(),
+        },
         Load::Sounds { ids: ids() },
         Load::History,
         Load::Heard {

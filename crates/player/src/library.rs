@@ -338,6 +338,14 @@ impl Library {
         self.sounds(self.random(count)?)
     }
 
+    /// `catalog` with `song` among them: its place holds beside the others'.
+    pub fn catalog_with(&self, count: usize, song: Song) -> Result<Vec<Sound>, Error> {
+        let mut songs = self.random(count)?;
+        songs.retain(|other| other.id != song.id);
+        songs.push(song);
+        self.sounds(songs)
+    }
+
     /// `songs` placed by how they sound; songs AudioMuse-AI does not know are left out.
     /// Blocking: one score request per song.
     pub fn sounds(&self, songs: Vec<Song>) -> Result<Vec<Sound>, Error> {

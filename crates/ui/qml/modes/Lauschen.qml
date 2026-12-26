@@ -224,10 +224,10 @@ ModePage {
     }
 
     onSongsChanged: begin()
-    Component.onCompleted: meetCarried(function () {
-        load.request = app.loadCatalog(300)
+    Component.onCompleted: {
+        load.request = askCatalog(300)
         begin()
-    })
+    }
 
     Timer {
         interval: page.sendMs

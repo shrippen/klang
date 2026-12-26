@@ -31,8 +31,6 @@ Kirigami.Page {
 
     /** The song this mode takes along as it opens (`opens: song` in modes.yaml), else null. */
     property var carried: null
-    // `carried` with AudioMuse's energy, valence and tempo; null if it has none.
-    property var carriedSound: null
 
     // It is the mode's first voice. Until then a song that follows it is taken along instead:
     // the ended one must not come back.
@@ -43,50 +41,30 @@ Kirigami.Page {
         }
     }
 
-    // Asks AudioMuse about the carried song, then calls `then`, which loads the mode's catalog:
-    // that is a sample of the library and may lack the song. Each load replaces `catalog`.
-    function meetCarried(then) {
-        if (!carried) {
-            then()
-            return
-        }
-        meeting.then = then
-        meeting.request = app.loadSounds(JSON.stringify([carried.id]))
+    // Asks for `count` songs to pick from, with the carried one among them: its energy and
+    // valence are ranks, true only beside the others'. Returns the request's id.
+    function askCatalog(count) {
+        return carried ? app.loadCatalogWith(count, carried.id) : app.loadCatalog(count)
     }
 
-    // The carried song as the first voice before `list`, the mode's catalog; null without one.
-    // Unknown to AudioMuse, it borrows the values of a song of `list` to get neighbours.
+    // The carried song as the first voice before `list`, songs of the mode's catalog; null
+    // without one. What AudioMuse does not know of it, it borrows from a song of `list`, to
+    // get neighbours.
     function firstVoice(list) {
         if (!carried) {
             return null
         }
         voiced = true
-        if (carriedSound && carriedSound.id === carried.id) {
-            return carriedSound
-        }
         var near = list[Math.floor(Math.random() * list.length)]
-        return Object.assign({}, carried, {
-            energy: near.energy, valence: near.valence,
-            bpm: carried.bpm || near.bpm, guessedBpm: !carried.bpm
+        var own = songOf(carried.id) || {}
+        var bpm = own.bpm || carried.bpm
+        return Object.assign({ energy: near.energy, valence: near.valence }, carried, own, {
+            bpm: bpm || near.bpm, guessedBpm: !bpm
         })
     }
 
-    LoadState {
-        id: meeting
-        property var then: null
-        app: page.app
-        display: false
-        onFinished: function (kind, outcome) {
-            var next = meeting.then
-            if (!next) {
-                return
-            }
-            meeting.then = null
-            if (outcome === "ok") {
-                page.carriedSound = JSON.parse(page.app.catalog)[0] || null
-            }
-            next()
-        }
+    function songOf(id) {
+        return JSON.parse(app.catalog).find(function (s) { return s.id === id }) || null
     }
 
     // What stands at the window's edge (text, legend, buttons) keeps this far from it; a stage

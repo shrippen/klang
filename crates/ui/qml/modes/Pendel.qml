@@ -212,10 +212,8 @@ ModePage {
 
     onSongsChanged: build()
     Component.onCompleted: {
-        meetCarried(function () {
-            load.request = app.loadCatalog(catalogSize)
-            build()
-        })
+        load.request = askCatalog(catalogSize)
+        build()
         stage.forceActiveFocus()
     }
 

@@ -325,6 +325,7 @@ pub(crate) fn status(status: &Status) -> Value {
         "position": status.position_s,
         "length": status.length_s,
         "paused": status.paused,
+        "scene": status.scene,
         "ambience": status.ambience,
         "rests": status.rests,
         "sleep": sleep(status.sleep),

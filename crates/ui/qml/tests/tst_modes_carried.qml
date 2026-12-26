@@ -25,15 +25,16 @@ Item {
         function playing() {
             return { status: JSON.stringify({ song: song, paused: false }) }
         }
-        // Answers the lookup of the carried song with `known`, then the catalog with `catalog`.
-        function answer(m, known, catalog) {
+        // Answers the mode's one load. As from the player, the song stands in it with its rank.
+        function answer(m, catalog) {
             if (m.app.pending.catalog === undefined) {
                 return
             }
-            m.app.catalog = known
-            m.app.end("catalog", known === "[]" ? "empty" : "ok", "")
             m.app.catalog = catalog
             m.app.end("catalog", catalog === "[]" ? "empty" : "ok", "")
+        }
+        function withSong(own) {
+            return JSON.stringify(JSON.parse(Data.songs("a", 12)).concat([own]))
         }
         function scenes(m) {
             return m.app.calls.filter(function (c) { return c.kind === "scene" })
@@ -57,7 +58,7 @@ Item {
         function test_a_song_that_ended_meanwhile_does_not_come_back(data) {
             var m = open(data.tag, playing(), { carried: song })
             m.app.status = JSON.stringify({ song: { id: "d", title: "Next", artist: "D", duration: 200 }, paused: false })
-            answer(m, JSON.stringify([sound]), Data.songs("a", 12))
+            answer(m, withSong(sound))
             verify(part(m, "d"), "the scene leaves the song that plays out")
             verify(!part(m, "c"), "the ended song comes back")
         }
@@ -65,7 +66,7 @@ Item {
         function test_the_first_scene_names_the_carried_song_data() { return data_() }
         function test_the_first_scene_names_the_carried_song(data) {
             var m = open(data.tag, playing(), { carried: song })
-            answer(m, JSON.stringify([sound]), Data.songs("a", 12))
+            answer(m, withSong(sound))
             verify(part(m, "c"), "the scene leaves the song out")
             compare(ends(m), [])
         }
@@ -73,7 +74,7 @@ Item {
         function test_a_song_audiomuse_does_not_know_is_still_taken_data() { return data_() }
         function test_a_song_audiomuse_does_not_know_is_still_taken(data) {
             var m = open(data.tag, playing(), { carried: song })
-            answer(m, "[]", Data.songs("a", 12))
+            answer(m, Data.songs("a", 12))
             verify(part(m, "c"), "the scene leaves the song out")
         }
 
@@ -81,11 +82,40 @@ Item {
         function test_without_a_catalog_nothing_ends_the_song_data() { return data_() }
         function test_without_a_catalog_nothing_ends_the_song(data) {
             var m = open(data.tag, playing(), { carried: song })
-            answer(m, "[]", "[]")
+            answer(m, "[]")
             verify(scenes(m).every(function (c) {
                 return JSON.parse(c.args[0]).some(function (p) { return p.id === "c" })
             }))
             compare(ends(m), [])
+        }
+
+        // Ranks count within one load: asked alone, every song was the calmest and saddest.
+        function test_the_song_is_ranked_within_the_catalog_data() {
+            return data_().filter(function (d) { return d.tag !== "Atemzug" })
+        }
+        function test_the_song_is_ranked_within_the_catalog(data) {
+            var m = open(data.tag, playing(), { carried: song })
+            var loads = m.app.calls.filter(function (c) { return c.kind === "catalog" })
+            compare(loads.length, 1)
+            compare(loads[0].args[1], "c")
+        }
+
+        function test_a_mode_says_that_it_loads_data() {
+            return data_().filter(function (d) { return d.tag !== "Atemzug" })
+        }
+        function test_a_mode_says_that_it_loads(data) {
+            var m = open(data.tag, playing(), { carried: song })
+            verify(["Lade", "Lädt", "Load"].some(function (w) { return says(m.page, w) }), "an empty page")
+        }
+
+        // AudioMuse knows the song, but no one its tempo.
+        function test_a_song_without_tempo_borrows_one_data() {
+            return [{ tag: "Dirigent", of: "refBpm" }, { tag: "Pendel", of: "tempo" }]
+        }
+        function test_a_song_without_tempo_borrows_one(data) {
+            var m = open(data.tag, playing(), { carried: song })
+            answer(m, withSong(Object.assign({}, sound, { bpm: 0 })))
+            verify(m.page[data.of] > 0, "at " + m.page[data.of] + " bpm")
         }
 
         function test_without_a_carried_song_only_the_catalog_is_asked_data() { return data_() }
@@ -100,7 +130,7 @@ Item {
         }
         function test_the_faced_and_the_focused_song_is_the_carried_one(data) {
             var m = open(data.tag, playing(), { carried: song })
-            answer(m, JSON.stringify([sound]), Data.songs("a", 12))
+            answer(m, withSong(sound))
             fuzzyCompare(part(m, "c").gain, 1, 0.001)
         }
 

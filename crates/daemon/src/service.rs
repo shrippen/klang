@@ -566,6 +566,16 @@ fn worked_out(core: &mut Core, kind: wire::Kind, id: &str) -> i32 {
     }
 }
 
+/// Songs placed by how they sound.
+fn by_sound(core: &mut Core, wanted: Load) -> i32 {
+    match wanted {
+        Load::CatalogWith { count, id } => core.load_catalog_with(count, &id),
+        Load::Sounds { ids } => core.load_sounds(&ids),
+        Load::Catalog { count } => core.load_catalog(count),
+        _ => 0,
+    }
+}
+
 /// What klang's listening log answers.
 fn from_log(core: &mut Core, wanted: Load) -> i32 {
     match wanted {
@@ -578,8 +588,9 @@ fn from_log(core: &mut Core, wanted: Load) -> i32 {
 fn load(core: &mut Core, wanted: Load) -> i32 {
     let kind = wanted.kind();
     match wanted {
-        Load::Catalog { count } => core.load_catalog(count),
-        Load::Sounds { ids } => core.load_sounds(&ids),
+        Load::Catalog { .. } | Load::CatalogWith { .. } | Load::Sounds { .. } => {
+            by_sound(core, wanted)
+        }
         Load::History | Load::Heard { .. } => from_log(core, wanted),
         Load::Describe { text, count } => core.describe(&text, count),
         Load::Find { text, count } => core.load_found(&text, count),

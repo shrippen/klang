@@ -242,10 +242,8 @@ ModePage {
 
     Component.onCompleted: {
         restore()
-        meetCarried(function () {
-            load.request = app.loadCatalog(catalogSize)
-            begin()
-        })
+        load.request = askCatalog(catalogSize)
+        begin()
         stage.forceActiveFocus()
     }
 

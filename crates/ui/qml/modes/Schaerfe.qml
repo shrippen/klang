@@ -172,10 +172,10 @@ ModePage {
         app.scene(JSON.stringify(parts), glideS)
     }
 
-    Component.onCompleted: meetCarried(function () {
-        load.request = app.loadCatalog(catalogSize)
+    Component.onCompleted: {
+        load.request = askCatalog(catalogSize)
         begin()
-    })
+    }
 
     Timer {
         interval: page.sendMs

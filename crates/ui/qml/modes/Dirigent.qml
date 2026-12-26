@@ -194,10 +194,8 @@ ModePage {
 
     onSongsChanged: begin()
     Component.onCompleted: {
-        meetCarried(function () {
-            load.request = app.loadCatalog(300)
-            begin()
-        })
+        load.request = askCatalog(300)
+        begin()
         room.forceActiveFocus()
     }
 

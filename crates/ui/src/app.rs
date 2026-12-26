@@ -142,6 +142,11 @@ pub mod qobject {
         #[cxx_name = "loadCatalog"]
         fn load_catalog(self: Pin<&mut KlangApp>, count: i32) -> i32;
 
+        /// The same, with the song `id` (one the app has seen) among them and in their ranks.
+        #[qinvokable]
+        #[cxx_name = "loadCatalogWith"]
+        fn load_catalog_with(self: Pin<&mut KlangApp>, count: i32, id: &QString) -> i32;
+
         /// The catalog for exactly these songs (JSON array of ids the app has seen).
         #[qinvokable]
         #[cxx_name = "loadSounds"]
