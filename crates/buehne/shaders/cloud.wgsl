@@ -151,16 +151,6 @@ fn depth_to(at: vec3f, way: vec3f, long: f32, steps: u32) -> f32 {
     return sum;
 }
 
-// One look into a shadow map: 1 where nothing is in the way.
-fn open_to(layer: u32, map: mat4x4f, at: vec3f) -> f32 {
-    let q = map * vec4f(at, 1.);
-    if q.w <= 0. { return 1.; }
-    let p = q.xyz / q.w;
-    let uv = p.xy * vec2f(.5, -.5) + .5;
-    if any(uv < vec2f(0.)) || any(uv > vec2f(1.)) || p.z > 1. { return 1.; }
-    return textureSampleCompareLevel(shade, shader_, uv, layer, p.z);
-}
-
 // How much more (or less) than evenly goes on at an angle of cosine `c` to the light:
 // mostly forwards, so what stands against the light has a bright rim.
 fn lobe(c: f32, g: f32) -> f32 {
@@ -184,7 +174,7 @@ fn lamp_light(at: vec3f, view: vec3f) -> vec3f {
         var open = 1.;
         if l.map.x >= 1. {
             let map = min(u32(l.map.x), SPOTS);
-            open = open_to(map, frame.spotmap[map - 1u], at);
+            open = seen_from(map, frame.spotmap[map - 1u] * vec4f(at, 1.));
         }
         if open <= 0. { continue; }
         let far = length(to);
@@ -204,7 +194,7 @@ fn arriving(at: vec3f) -> vec4f {
     if any(frame.sunlight > vec3f(0.)) {
         let depth = depth_to(at, frame.sun, leaves(at, frame.sun), SUN_STEPS);
         sun_left = exp(-depth);
-        sum += frame.sunlight * open_to(0u, frame.sunmap, at) * through(depth, dot(view, frame.sun)) / PI;
+        sum += frame.sunlight * seen_from(0u, frame.sunmap * vec4f(at, 1.)) * through(depth, dot(view, frame.sun)) / PI;
     }
     let up = exp(-.5 * depth_to(at, vec3f(0., 1., 0.), leaves(at, vec3f(0., 1., 0.)), SKY_STEPS));
     sum += mix(frame.ground, frame.skylight, up) * (.4 + .6 * up);
