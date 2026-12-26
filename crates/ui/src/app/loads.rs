@@ -79,6 +79,10 @@ impl qobject::KlangApp {
         self.id_of(Load::Genres)
     }
 
+    pub(super) fn load_outputs(self: Pin<&mut Self>) -> i32 {
+        self.id_of(Load::Outputs)
+    }
+
     pub(super) fn load_artist(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.id_of(Load::Artist { id: s(id) })
     }

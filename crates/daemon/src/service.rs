@@ -490,6 +490,7 @@ fn transport(core: &mut Core, button: Transport) {
         Transport::Pause => core.with_player(|player| player.pause()),
         Transport::Resume => core.with_player(|player| player.resume()),
         Transport::Stop => core.with_player(|player| player.stop()),
+        Transport::Reopen => core.with_player(|player| player.reopen_output()),
         Transport::Seek { seconds } => core.with_player(|player| player.seek(seconds)),
         Transport::TakeUp { id } => core.take_up(id),
         Transport::Undo => core.undo(),
@@ -567,6 +568,14 @@ fn worked_out(core: &mut Core, kind: wire::Kind, id: &str) -> i32 {
     }
 }
 
+/// A list to choose from: the genres or the sound cards.
+fn choices(core: &mut Core, kind: wire::Kind) -> i32 {
+    match kind {
+        wire::Kind::Outputs => core.load_outputs(),
+        _ => core.load_genres(),
+    }
+}
+
 /// What klang's listening log answers.
 fn from_log(core: &mut Core, wanted: Load) -> i32 {
     match wanted {
@@ -584,7 +593,7 @@ fn load(core: &mut Core, wanted: Load) -> i32 {
         Load::History | Load::Heard { .. } => from_log(core, wanted),
         Load::Describe { text, count } => core.describe(&text, count),
         Load::Find { text, count } => core.load_found(&text, count),
-        Load::Genres => core.load_genres(),
+        Load::Genres | Load::Outputs => choices(core, kind),
         Load::Artist { id } => core.load_artist(&id),
         Load::Playlists => core.load_playlists(),
         Load::Playlist { id } => core.load_playlist(&id),

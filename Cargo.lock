@@ -1740,6 +1740,7 @@ dependencies = [
  "cxx-qt-lib",
  "env_logger",
  "klang-daemon",
+ "klang-dsp",
  "klang-wire",
  "log",
  "serde_json",

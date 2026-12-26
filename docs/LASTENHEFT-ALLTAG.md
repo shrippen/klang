@@ -71,10 +71,10 @@ klang am 11.12.2026.
 - Mischen und Wiederholen (vorhanden)
 - Schlafzeit, auch bis Songende (vorhanden)
 - Warteschlange mit dem Server abgleichen
-- Ausgabegerät wählen (teilweise vorhanden)
+- Ausgabegerät wählen (vorhanden: in den Einstellungen; das Lied läuft dort weiter)
 - Überblenden (vorhanden)
 - Taktgenaue Übergänge (vorhanden)
-- Equalizer (teilweise vorhanden)
+- Equalizer (vorhanden: in den Einstellungen)
 - Exklusivmodus
 - Transkodieren, Bitrate wählen (vorhanden: Einstellung „Übertragung“; Start mitten im Song bleibt Sache des Servers)
 - Signalweg anzeigen (teilweise vorhanden)

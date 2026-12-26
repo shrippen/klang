@@ -12,6 +12,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use klang_dsp::Layout;
 use klang_player::{
     Edit, Ending, Event, Library, Made, Part, Pause, Place, Player, Settings, SettingsCell,
     Silence, Song, Spot, Start, Status, Strip,
@@ -551,4 +552,30 @@ fn a_song_cut_off_by_closing_is_still_to_be_counted() {
     stage.reopen();
     let kept = std::fs::read_to_string(stage.dir.join("begun.yaml")).unwrap();
     assert!(kept.contains("counted: false"), "{kept}");
+}
+
+/// Another output is taken at once, in the middle of a song.
+#[test]
+fn a_new_output_plays_the_song_on() {
+    let mut stage = Stage::new("output");
+    let songs = stage.songs(2);
+    stage.plays([&songs[0], &songs[1]]);
+    let moved = |status: &Status| playing(&songs[0].id)(status) && status.position_s > MOVED_S;
+    assert!(stage.until(moved), "it never began");
+    let before = stage.player.status().position_s;
+
+    let mut settings = stage.player.settings();
+    settings.output.layout = Layout::Quad;
+    stage.player.set(settings);
+    let end = Instant::now() + Duration::from_secs(10);
+    while stage.player.status().layout != Layout::Quad {
+        assert!(Instant::now() < end, "the layout stayed");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    let on =
+        |status: &Status| playing(&songs[0].id)(status) && status.position_s > before + MOVED_S;
+    assert!(stage.until(on), "the song stopped");
+    let at = stage.player.status().position_s;
+    assert!(at < before + 10.0, "it jumped from {before} to {at}");
 }

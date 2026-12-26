@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use klang_player::{Muse, Player, cache_dir};
+use klang_player::{Muse, Player, Settings, cache_dir};
 
 use super::{Core, Origin};
 
@@ -40,9 +40,15 @@ impl Core {
         if self.whose == Whose::Person {
             return;
         }
-        let mut settings = self.settings.get();
-        settings.output.device = Some(SILENT_DEVICE.to_string());
-        self.settings.set(settings);
+        self.settings.set(self.silenced(self.settings.get()));
+    }
+
+    /// `settings` with the silent device, for a test's core.
+    pub(super) fn silenced(&self, mut settings: Settings) -> Settings {
+        if self.whose == Whose::Test {
+            settings.output.device = Some(SILENT_DEVICE.to_string());
+        }
+        settings
     }
 
     /// The servers' player; a test's keeps its cache and history beside its settings.

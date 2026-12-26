@@ -54,6 +54,8 @@ pub mod qobject {
         #[qproperty(QString, albums)]
         /// The genres of the last `loadGenres`: [{name, albums}], `albums` their album count.
         #[qproperty(QString, genres)]
+        /// The sound cards of the last `loadOutputs`: [{id, name, isDefault, channels}].
+        #[qproperty(QString, outputs)]
         /// The artist of the last `loadArtist`: {id, name, count, cover, albums, bio,
         /// similar: [{id, name, cover}], top: [song]}.
         #[qproperty(QString, artist)]
@@ -194,6 +196,11 @@ pub mod qobject {
         #[cxx_name = "loadAlbums"]
         fn load_albums(self: Pin<&mut KlangApp>, order: &QString, count: i32, offset: i32) -> i32;
 
+        /// The outputs of this computer, into `outputs`; can be slow, needs no server.
+        #[qinvokable]
+        #[cxx_name = "loadOutputs"]
+        fn load_outputs(self: Pin<&mut KlangApp>) -> i32;
+
         /// An artist and their albums, into `artist`.
         #[qinvokable]
         #[cxx_name = "loadArtist"]
@@ -302,7 +309,7 @@ pub mod qobject {
         fn load_grid(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, heard, describe, find,
-        /// albums, genres, artist, playlists, playlist, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio.
+        /// albums, genres, artist, playlists, playlist, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio, outputs.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
@@ -439,6 +446,10 @@ pub mod qobject {
         fn resume(self: Pin<&mut KlangApp>);
         #[qinvokable]
         fn stop(self: Pin<&mut KlangApp>);
+        /// Opens the chosen output anew, e.g. once it is plugged in again.
+        #[qinvokable]
+        #[cxx_name = "reopenOutput"]
+        fn reopen_output(self: Pin<&mut KlangApp>);
         #[qinvokable]
         fn seek(self: Pin<&mut KlangApp>, seconds: f64);
     }
@@ -537,6 +548,12 @@ pub mod qobject {
         #[cxx_name = "setWindowActive"]
         fn set_window_active(self: Pin<&mut KlangApp>, active: bool);
 
+        /// The gain in dB the EQ `eq` (JSON as `dsp.eq`) has at each frequency of `hz`
+        /// (a JSON array of Hz), as a JSON array; "[]" if either is not that.
+        #[qinvokable]
+        #[cxx_name = "eqCurve"]
+        fn eq_curve(self: Pin<&mut KlangApp>, eq: &QString, hz: &QString) -> QString;
+
         /// Changes one setting (`key` like "output.volume", "mix.mode") and saves the file.
         #[qinvokable]
         #[cxx_name = "setSetting"]
@@ -552,6 +569,7 @@ use klang_wire::{Command, Query, Reply, Window};
 
 use crate::link::Link;
 
+mod eq;
 mod loads;
 mod marks;
 mod queue;
@@ -599,6 +617,7 @@ pub struct KlangAppRust {
     albums: QString,
     artist: QString,
     genres: QString,
+    outputs: QString,
     playlists: QString,
     playlist: QString,
     picks: QString,
@@ -645,6 +664,7 @@ impl Default for KlangAppRust {
             albums: QString::from("[]"),
             artist: QString::from(r#"{"albums":[],"similar":[],"top":[]}"#),
             genres: QString::from("[]"),
+            outputs: QString::from("[]"),
             playlists: QString::from("[]"),
             playlist: QString::from(r#"{"songs":[]}"#),
             picks: QString::from("[]"),
