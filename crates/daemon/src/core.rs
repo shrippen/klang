@@ -31,6 +31,7 @@ mod later;
 mod loads;
 mod marks;
 mod opening;
+mod outputs;
 mod playlists;
 mod queue;
 mod radio;
@@ -489,6 +490,17 @@ impl Core {
             return ticket.id;
         }
         self.run_waiting();
+        ticket.id
+    }
+
+    /// As `spawn`, for a load that needs no library: it runs at once, also without a
+    /// player, such as the one that failed to open on the chosen output.
+    fn spawn_now(&mut self, kind: Kind, load: impl FnOnce() -> Loaded + Send + 'static) -> i32 {
+        let ticket = self.book.ticket(kind);
+        let results = self.loads.0.clone();
+        std::thread::spawn(move || {
+            let _ = results.send(Arrived::Load(ticket, load()));
+        });
         ticket.id
     }
 

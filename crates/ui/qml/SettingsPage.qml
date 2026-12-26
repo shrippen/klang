@@ -148,8 +148,8 @@ Kirigami.ScrollablePage {
     // its own cards, about equally high; narrow, one column in the order written.
     //
     //   Bibliothek    | Ausgabe
-    //   Übergänge     | Klang
-    //   Haptik        | Meldungen, Darstellung
+    //   Equalizer     | Klang
+    //   Haptik        | Übergänge, Meldungen, Darstellung
     Item {
         id: cards
 
@@ -270,6 +270,13 @@ Kirigami.ScrollablePage {
                     onActivated: function (index) { page.set("output.layout", page.layouts[index]) }
                 }
             }
+            OutputRow {
+                Layout.fillWidth: true
+                app: page.app
+                // `get` answers the fallback for null, which is the default device.
+                chosen: page.get("output.device", null)
+                onPicked: function (device) { page.set("output.device", device) }
+            }
             LastRow {
                 KanteSettingRow {
                     width: parent.width
@@ -383,9 +390,37 @@ Kirigami.ScrollablePage {
         }
 
         Card {
-            id: transitions
+            id: equalizer
             width: cards.column
             y: cards.under(cards.two ? library : sound)
+            title: "Equalizer"
+            KanteSettingRow {
+                Layout.fillWidth: true
+                title: page.t("Eingeschaltet", "Enabled")
+                KanteSwitch {
+                    objectName: "eqOn"
+                    checked: page.get("dsp.eq.enabled", false)
+                    onToggled: page.set("dsp.eq.enabled", checked)
+                }
+            }
+            EqEditor {
+                objectName: "eqEditor"
+                Layout.fillWidth: true
+                Layout.topMargin: KanteStyle.unit(12)
+                app: page.app
+                eq: page.get("dsp.eq", ({}))
+                preampDb: page.get("dsp.preamp_db", 0)
+                limited: page.get("dsp.limiter.enabled", true)
+                onEnabledSet: function (on) { page.set("dsp.eq.enabled", on) }
+                onBandsSet: function (bands) { page.set("dsp.eq.bands", bands) }
+            }
+        }
+
+        Card {
+            id: transitions
+            width: cards.column
+            x: cards.second
+            y: cards.under(cards.two ? sound : equalizer)
             title: page.t("Übergänge", "Transitions")
             KanteSettingRow {
                 Layout.fillWidth: true
@@ -424,7 +459,7 @@ Kirigami.ScrollablePage {
             id: notices
             width: cards.column
             x: cards.second
-            y: cards.under(cards.two ? sound : transitions)
+            y: cards.under(transitions)
             title: page.t("Meldungen", "Notifications")
             LastRow {
                 KanteSettingRow {
@@ -442,7 +477,7 @@ Kirigami.ScrollablePage {
         Card {
             id: haptics
             width: cards.column
-            y: cards.under(cards.two ? transitions : notices)
+            y: cards.under(cards.two ? equalizer : notices)
             title: page.t("Haptik", "Haptics")
             KanteSettingRow {
                 Layout.fillWidth: true

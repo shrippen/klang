@@ -223,6 +223,8 @@ pub enum Load {
     },
     Albums(Shelves),
     Write(Write),
+    /// The sound cards to choose from; needs no server.
+    Outputs,
 }
 
 impl Load {
@@ -233,7 +235,7 @@ impl Load {
             Load::History | Load::Heard { .. } => self.past_kind(),
             Load::Describe { .. } => Kind::Describe,
             Load::Find { .. } => Kind::Find,
-            Load::Genres => Kind::Genres,
+            Load::Genres | Load::Outputs => self.list_kind(),
             Load::Artist { .. } => Kind::Artist,
             Load::Playlists => Kind::Playlists,
             Load::Playlist { .. } => Kind::Playlist,
@@ -244,6 +246,14 @@ impl Load {
             Load::Radio { .. } => Kind::Radio,
             Load::Albums(shelves) => shelves.kind(),
             Load::Write(_) => Kind::ToPlaylist,
+        }
+    }
+
+    /// Of the two plain lists a chooser offers.
+    fn list_kind(&self) -> Kind {
+        match self {
+            Load::Outputs => Kind::Outputs,
+            _ => Kind::Genres,
         }
     }
 
@@ -422,6 +432,7 @@ pub enum Page {
     Wave,
     Grid,
     AlbumNotes,
+    Outputs,
 }
 
 /// How the music sounds now.

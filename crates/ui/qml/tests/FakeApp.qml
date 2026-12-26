@@ -24,6 +24,7 @@ QtObject {
     property string found: '{"songs":[],"albums":[],"artists":[]}'
     property string albums: "[]"
     property string genres: "[]"
+    property string outputs: "[]"
     property string artist: '{"albums":[],"similar":[],"top":[]}'
     property string playlists: "[]"
     property string playlist: '{"songs":[]}'
@@ -80,6 +81,16 @@ QtObject {
         loaded(pending[kind], kind, outcome, reason || "")
     }
 
+    // A stand-in for klang-dsp's curve: each band a bell of its gain around its frequency.
+    function fakeCurve(eq, hz) {
+        return hz.map(function (f) {
+            return (eq.enabled ? eq.bands : []).reduce(function (db, b) {
+                var octaves = Math.log(f / b.hz) / Math.LN2
+                return db + b.gain_db / (1 + Math.pow(octaves * b.q * 2, 2))
+            }, 0)
+        })
+    }
+
     // The catalog's ids not in `skip` (a JSON list): the answer of the player's nearest-song
     // lookups, whose real maths the modes do not test here.
     function unskipped(skip) {
@@ -100,6 +111,8 @@ QtObject {
     function find(text, n) { return begin("find", [text, n]) }
     function loadAlbums(order, n, offset) { return begin("albums", [order, n, offset]) }
     function loadGenres() { return begin("genres", []) }
+    function loadOutputs() { return begin("outputs", []) }
+    function eqCurve(eq, hz) { return JSON.stringify(fakeCurve(JSON.parse(eq), JSON.parse(hz))) }
     function loadArtist(id) { return begin("artist", [id]) }
     function loadLately(n) { return begin("lately", [n]) }
     function loadUnheard(n) { return begin("unheard", [n]) }

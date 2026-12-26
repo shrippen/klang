@@ -169,8 +169,77 @@ Item {
             var order = cards(t.page).map(function (card) { return { y: card.mapToItem(t.page.contentItem, 0, 0).y, title: card.title } })
                 .sort(function (a, b) { return a.y - b.y }).map(function (c) { return c.title })
             compare(order, [Lang.t("Bibliothek", "Library"), Lang.t("Ausgabe", "Output"), Lang.t("Klang", "Sound"),
-                Lang.t("Übergänge", "Transitions"), Lang.t("Meldungen", "Notifications"), Lang.t("Haptik", "Haptics"),
+                "Equalizer", Lang.t("Übergänge", "Transitions"), Lang.t("Meldungen", "Notifications"), Lang.t("Haptik", "Haptics"),
                 Lang.t("Darstellung", "Look")])
+        }
+
+        // The device row asks for the list as the page opens, and again on the button.
+        function outputs(t, list) {
+            t.app.outputs = JSON.stringify(list)
+            t.app.end("outputs", "ok")
+        }
+        function lastSet(app) {
+            var sets = app.calls.filter(function (c) { return c.kind === "setSetting" })
+            var last = sets[sets.length - 1]
+            return { key: last.args[0], value: JSON.parse(last.args[1]) }
+        }
+        function labels(box) {
+            return box.model.map(function (c) { return c.label })
+        }
+        readonly property var cards_: [
+            { id: "alsa:hw:CARD=1,DEV=0", name: "ALC1220 Analog" },
+            { id: "alsa:null", name: "Discard all samples" },
+            { id: "alsa:front:CARD=Generic,DEV=0", name: "ALC1220 Analog" },
+            { id: "alsa:pipewire", name: "PipeWire Sound Server" },
+            { id: "alsa:hdmi:CARD=NVidia,DEV=0", name: "HDMI 0" }
+        ]
+
+        function test_the_devices_load_as_the_page_opens_and_on_the_button() {
+            var t = make({})
+            compare(t.app.count("outputs"), 1)
+            findChild(t.page, "devicesAnew").clicked()
+            compare(t.app.count("outputs"), 2)
+        }
+
+        function test_the_default_comes_first_and_the_silent_device_is_not_offered() {
+            var t = make({ output: { device: null } })
+            outputs(t, cards_)
+            var box = findChild(t.page, "device")
+            compare(box.currentIndex, 0)
+            compare(box.model.map(function (c) { return c.id }), [null, "alsa:pipewire",
+                "alsa:hdmi:CARD=NVidia,DEV=0", "alsa:front:CARD=Generic,DEV=0", "alsa:hw:CARD=1,DEV=0"])
+            compare(labels(box)[3], "ALC1220 Analog · " + Lang.t("Front", "front"))
+            compare(labels(box)[4], "ALC1220 Analog · " + Lang.t("direkt", "direct"))
+        }
+
+        function test_a_chosen_device_is_saved_and_the_default_as_null() {
+            var t = make({ output: { device: null } })
+            outputs(t, cards_)
+            var box = findChild(t.page, "device")
+            box.activated(1)
+            compare(lastSet(t.app), { key: "output.device", value: "alsa:pipewire" })
+            box.activated(0)
+            compare(lastSet(t.app), { key: "output.device", value: null })
+        }
+
+        function test_a_device_that_is_gone_is_said() {
+            var t = make({ output: { device: "alsa:hw:CARD=9,DEV=0" } })
+            var gone = Lang.t("ist nicht da", "is not there")
+            var row = rowOf(t.page, Lang.t("Ausgabegerät", "Output device"))
+            verify(row.hint.indexOf(gone) < 0, "before the list came")
+            outputs(t, cards_)
+            verify(row.hint.indexOf(gone) >= 0, row.hint)
+            var box = findChild(t.page, "device")
+            compare(box.model[box.currentIndex].id, "alsa:hw:CARD=9,DEV=0")
+        }
+
+        function test_the_silent_device_is_shown_when_set() {
+            var t = make({ output: { device: "alsa:null" } })
+            outputs(t, cards_)
+            var box = findChild(t.page, "device")
+            compare(box.model[box.currentIndex].id, "alsa:null")
+            var row = rowOf(t.page, Lang.t("Ausgabegerät", "Output device"))
+            verify(row.hint.indexOf(Lang.t("ist nicht da", "is not there")) < 0, row.hint)
         }
 
         function test_a_missing_transcode_shows_original() {

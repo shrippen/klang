@@ -147,6 +147,7 @@ fn loads() -> Vec<Load> {
             count: 2,
         },
         Load::Genres,
+        Load::Outputs,
         Load::Artist { id: id() },
         Load::Playlists,
         Load::Playlist { id: id() },

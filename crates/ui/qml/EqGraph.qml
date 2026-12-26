@@ -1,0 +1,226 @@
+import QtQuick
+import QtQuick.Shapes
+import Kante
+import "eq.js" as Eq
+import "lang.js" as Lang
+
+// The EQ's frequency response: hertz across (logarithmic), dB up, each band a handle to drag
+// or to move with the keys. Holds nothing: it shows `bands` and asks for changes.
+//
+//   +12 ┤        ▢
+//     0 ┤───▢──╱──╲────▢──
+//   -12 ┤
+//       20   100   1k   10k
+Item {
+    id: graph
+
+    property var bands: []
+    /** The gain at each of `frequencies`, in dB. */
+    property var curve: []
+    property var frequencies: []
+    property int selected: 0
+    /** The EQ is off: the curve is drawn faint. */
+    property bool dimmed: false
+    /** A handle is held by the pointer. */
+    property bool dragging: false
+
+    signal picked(int index)
+    /** A band with new values, `at` its index. */
+    signal moved(int at, var band)
+    signal removed(int at)
+    /** The pointer let go. */
+    signal released()
+
+    readonly property real handle: KanteStyle.unit(16)
+    readonly property real padLeft: KanteStyle.unit(44)
+    readonly property real padBottom: KanteStyle.unit(40)
+    readonly property real plotW: Math.max(1, width - padLeft - handle)
+    readonly property real plotH: Math.max(1, height - padBottom - handle)
+
+    function xOf(hz) { return padLeft + Eq.across(hz) * plotW }
+    function yOf(db) { return handle / 2 + (Eq.MAX_DB - Eq.clamp(db, -Eq.MAX_DB, Eq.MAX_DB)) / (2 * Eq.MAX_DB) * plotH }
+    function hzOf(x) { return Eq.hzAt((x - padLeft) / plotW) }
+    function dbOf(y) { return Eq.MAX_DB - (y - handle / 2) / plotH * 2 * Eq.MAX_DB }
+    /** The handle of band `index`, for the focus. */
+    function handleAt(index) { return handles.itemAt(index) }
+
+    function axisText(hz) { return hz >= 1000 ? hz / 1000 + "k" : String(hz) }
+
+    /** `band` after a key; null if the key is none of the graph's. */
+    function keyed(band, event) {
+        var next = Eq.tidy(band)
+        var leap = event.modifiers & Qt.ShiftModifier ? Eq.HZ_LEAP : Eq.HZ_STEP
+        if (event.key === Qt.Key_Left) {
+            next.hz = band.hz / leap
+        } else if (event.key === Qt.Key_Right) {
+            next.hz = band.hz * leap
+        } else if (event.key === Qt.Key_Up && Eq.hasGain(band.kind)) {
+            next.gain_db = band.gain_db + Eq.DB_STEP
+        } else if (event.key === Qt.Key_Down && Eq.hasGain(band.kind)) {
+            next.gain_db = band.gain_db - Eq.DB_STEP
+        } else if (event.key === Qt.Key_Plus) {
+            next.q = band.q * Eq.Q_STEP
+        } else if (event.key === Qt.Key_Minus) {
+            next.q = band.q / Eq.Q_STEP
+        } else {
+            return null
+        }
+        return Eq.tidy(next)
+    }
+
+    implicitHeight: KanteStyle.unit(240)
+
+    Rectangle {
+        x: graph.padLeft
+        y: graph.handle / 2
+        width: graph.plotW
+        height: graph.plotH
+        color: KanteStyle.sunkenColor
+        border.width: 1
+        border.color: KanteStyle.frameColor
+    }
+    Repeater {
+        model: Eq.DB_MARKS
+        delegate: Item {
+            required property real modelData
+            Rectangle {
+                x: graph.padLeft
+                y: graph.yOf(modelData)
+                width: graph.plotW
+                height: 1
+                color: modelData === 0 ? KanteStyle.frameColor : KanteStyle.ruleColor
+            }
+            Text {
+                x: graph.padLeft - width - KanteStyle.unit(6)
+                y: graph.yOf(modelData) - height / 2
+                text: (modelData > 0 ? "+" : "") + modelData
+                color: KanteStyle.mutedTextColor
+                font: KanteStyle.monoFont(KanteStyle.labelFont().pointSize, false)
+            }
+        }
+    }
+    Repeater {
+        model: Eq.HZ_MARKS
+        delegate: Item {
+            required property real modelData
+            Rectangle {
+                x: graph.xOf(modelData)
+                y: graph.handle / 2
+                width: 1
+                height: graph.plotH
+                color: KanteStyle.ruleColor
+            }
+            Text {
+                x: Math.min(graph.width - width, graph.xOf(modelData) - width / 2)
+                y: graph.handle / 2 + graph.plotH + KanteStyle.unit(6)
+                text: graph.axisText(modelData)
+                color: KanteStyle.mutedTextColor
+                font: KanteStyle.monoFont(KanteStyle.labelFont().pointSize, false)
+            }
+        }
+    }
+    Text {
+        objectName: "hzTitle"
+        x: graph.padLeft + (graph.plotW - width) / 2
+        y: graph.height - height
+        text: Lang.t("Frequenz (Hz)", "Frequency (Hz)")
+        color: KanteStyle.mutedTextColor
+        font: KanteStyle.smallFont
+    }
+    Text {
+        objectName: "dbTitle"
+        x: -width / 2 + height / 2
+        y: graph.handle / 2 + (graph.plotH - height) / 2
+        rotation: -90
+        text: Lang.t("Verstärkung (dB)", "Gain (dB)")
+        color: KanteStyle.mutedTextColor
+        font: KanteStyle.smallFont
+    }
+
+    Shape {
+        anchors.fill: parent
+        antialiasing: true
+        opacity: graph.dimmed ? 0.4 : 1
+        ShapePath {
+            strokeColor: KanteStyle.dataColor(0)
+            strokeWidth: 2
+            fillColor: "transparent"
+            joinStyle: ShapePath.MiterJoin
+            PathPolyline {
+                path: graph.curve.map(function (db, i) { return Qt.point(graph.xOf(graph.frequencies[i]), graph.yOf(db)) })
+            }
+        }
+    }
+
+    Repeater {
+        id: handles
+        model: graph.bands.length
+        delegate: Rectangle {
+            id: dot
+            required property int index
+            readonly property var band: graph.bands[index] || ({ kind: "peak", hz: Eq.MIN_HZ, gain_db: 0, q: 1 })
+            readonly property bool chosen: graph.selected === index
+            readonly property string words: Lang.t("Band ", "Band ") + (index + 1) + ": " + Eq.said(band, Lang.de)
+
+            objectName: "handle" + index
+            width: graph.handle
+            height: graph.handle
+            x: graph.xOf(band.hz) - width / 2
+            y: graph.yOf(Eq.hasGain(band.kind) ? band.gain_db : 0) - height / 2
+            z: chosen ? 2 : 1
+            color: chosen ? KanteStyle.focusColor : KanteStyle.cardColor
+            border.width: activeFocus ? 3 : 2
+            border.color: chosen ? KanteStyle.strongTextColor : KanteStyle.textColor
+
+            activeFocusOnTab: true
+            Accessible.role: Accessible.Slider
+            Accessible.name: words
+            Accessible.description: words
+            onActiveFocusChanged: if (activeFocus) graph.picked(index)
+
+            Keys.onPressed: function (event) {
+                if (event.key === Qt.Key_Delete) {
+                    graph.removed(dot.index)
+                    event.accepted = true
+                    return
+                }
+                var next = graph.keyed(dot.band, event)
+                if (next) {
+                    graph.moved(dot.index, next)
+                    event.accepted = true
+                }
+            }
+
+            KanteHoverTip { text: dot.words }
+
+            MouseArea {
+                anchors.fill: parent
+                // A finger takes more than the square.
+                anchors.margins: -KanteStyle.unit(6)
+                preventStealing: true
+                onPressed: {
+                    dot.forceActiveFocus()
+                    graph.picked(dot.index)
+                }
+                onPositionChanged: function (mouse) {
+                    var at = mapToItem(graph, mouse.x, mouse.y)
+                    var next = Eq.tidy(dot.band)
+                    next.hz = graph.hzOf(at.x)
+                    if (Eq.hasGain(next.kind)) {
+                        next.gain_db = graph.dbOf(at.y)
+                    }
+                    graph.dragging = true
+                    graph.moved(dot.index, Eq.tidy(next))
+                }
+                onReleased: {
+                    graph.dragging = false
+                    graph.released()
+                }
+                onCanceled: {
+                    graph.dragging = false
+                    graph.released()
+                }
+            }
+        }
+    }
+}
