@@ -141,6 +141,14 @@ pub enum Window {
     Mini,
 }
 
+/// Whether the service sends the samples heard ([`crate::Wave`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum Feed {
+    #[default]
+    Off,
+    On,
+}
+
 /// What a load fetches, named as QML sees it (`loaded`'s `kind`).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 pub enum Kind {

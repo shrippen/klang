@@ -31,7 +31,7 @@ pub mod upmix;
 mod util;
 pub mod width;
 
-pub use analysis::{Analyzer, Levels};
+pub use analysis::{Analyzer, Levels, WAVE_FRAMES, Wave};
 pub use chain::Chain;
 pub use layout::Layout;
 pub use mix::{Bands, DeckCurves, DeckFilter, DeckState, End, Plan};

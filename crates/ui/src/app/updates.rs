@@ -19,6 +19,7 @@ impl qobject::KlangApp {
         match update {
             Update::Set { property, value } => self.put(property, QString::from(value.text())),
             Update::Levels(levels) => self.levels(levels),
+            Update::Wave(wave) => self.heard_samples(wave),
             Update::Trouble(why) => self.set_trouble(QString::from(&why)),
             Update::Haptik(said) => self.haptik(said.text()),
             Update::Loaded { id, kind, outcome } => self.loaded(

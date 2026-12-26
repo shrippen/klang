@@ -39,6 +39,7 @@ QtObject {
     property string albumNotes: '{"id":"","notes":""}'
     property string marks: "{}"
     property string spectrum: "[]"
+    property string samples: '{"rate":0,"samples":[]}'
     property real level: 0
     property real low: 0
     property real mid: 0
@@ -59,6 +60,9 @@ QtObject {
     // The id each kind of load was last given.
     property var pending: ({})
     property int lastId: 0
+
+    // Displays that asked for `samples` and have not let go.
+    property int watchers: 0
 
     function record(kind, args) {
         calls = calls.concat([{ kind: kind, args: args }])
@@ -148,6 +152,8 @@ QtObject {
     }
 
     function setWindowMini() { record("setWindowMini", []) }
+    function watchSamples() { watchers++; record("watchSamples", []) }
+    function unwatchSamples() { watchers--; record("unwatchSamples", []) }
     function playList(ids, fade, after) { record("playList", [ids]) }
     function queueList(ids) { record("queueList", [ids]) }
     function playFrom(ids, at, after) { record("playFrom", [ids, at, after]) }

@@ -8,6 +8,8 @@ QtObject {
     readonly property string spectrogram: Lang.t("Spektrogramm", "Spectrogram")
     readonly property string loudness: Lang.t("Lautheit", "Loudness")
     readonly property string vu: "VU"
+    readonly property string oscilloscope: Lang.t("Oszilloskop", "Oscilloscope")
+    readonly property string stereo: Lang.t("Stereofeld", "Stereo field")
     readonly property string night: Lang.t("Nachtstadt", "Night city")
     readonly property string mountains: Lang.t("Gebirge", "Mountains")
     readonly property string prism: Lang.t("Prisma", "Prism")

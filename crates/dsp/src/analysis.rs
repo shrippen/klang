@@ -42,6 +42,14 @@ const SPECTRUM_MAX_HZ: f32 = 16_000.0;
 /// Spectrum bins show this many dB below full scale as 0.
 const SPECTRUM_FLOOR_DB: f32 = -70.0;
 
+/// Frames of [`Levels::wave`]: this window and the one before, about 43 ms at 48 kHz, more
+/// than one round of the lowest bass.
+pub const WAVE_FRAMES: usize = 2 * WINDOW;
+
+/// The samples heard, left and right per frame, full scale being `i16::MAX`. A fixed size:
+/// the mixer must not allocate. Also what a projectM visualizer would be fed later.
+pub type Wave = [[i16; 2]; WAVE_FRAMES];
+
 /// One analysis window.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Levels {
@@ -61,6 +69,10 @@ pub struct Levels {
     pub beat: bool,
     /// Magnitude per bin, 0 to about 1.
     pub spectrum: [f32; SPECTRUM_BINS],
+    /// The last [`WAVE_FRAMES`] stereo frames, up to the window's end.
+    pub wave: Wave,
+    /// Frames a second of `wave`; 0 in silence that was never measured.
+    pub rate: u32,
 }
 
 impl Levels {
@@ -73,6 +85,8 @@ impl Levels {
         onset: 0.0,
         beat: false,
         spectrum: [0.0; SPECTRUM_BINS],
+        wave: [[0; 2]; WAVE_FRAMES],
+        rate: 0,
     };
 }
 
@@ -81,7 +95,9 @@ pub struct Analyzer {
     low_coef: f32,
     high_coef: f32,
     beat_gap: usize,
+    rate: u32,
     mono: [f32; WINDOW],
+    wave: Wave,
     fill: usize,
     below_low: f32,
     below_high: f32,
@@ -106,6 +122,11 @@ fn one_pole(cutoff: f32, rate: f32) -> f32 {
     1.0 - (-2.0 * std::f32::consts::PI * cutoff / rate).exp()
 }
 
+/// A sample as [`Wave`] holds it.
+fn quantize(x: f32) -> i16 {
+    (x.clamp(-1.0, 1.0) * f32::from(i16::MAX)).round() as i16
+}
+
 /// FFT bin range of each log-spaced spectrum bin.
 fn bin_ranges(rate: f32) -> [(usize, usize); SPECTRUM_BINS] {
     let per_bin = rate / WINDOW as f32;
@@ -121,6 +142,7 @@ fn bin_ranges(rate: f32) -> [(usize, usize); SPECTRUM_BINS] {
 
 impl Analyzer {
     pub fn new(rate: u32) -> Analyzer {
+        let frames_a_second = rate;
         let rate = rate as f32;
         let fft = RealFftPlanner::<f32>::new().plan_fft_forward(WINDOW);
         let window: Vec<f32> = (0..WINDOW)
@@ -131,7 +153,9 @@ impl Analyzer {
             low_coef: one_pole(LOW_HZ, rate),
             high_coef: one_pole(HIGH_HZ, rate),
             beat_gap: (rate * BEAT_GAP_SECONDS) as usize,
+            rate: frames_a_second,
             mono: [0.0; WINDOW],
+            wave: [[0; 2]; WAVE_FRAMES],
             fill: 0,
             below_low: 0.0,
             below_high: 0.0,
@@ -167,13 +191,14 @@ impl Analyzer {
         self.fill = 0;
         self.squares = [0.0; 4];
         self.peak = 0.0;
+        self.wave = [[0; 2]; WAVE_FRAMES];
         self.previous = None;
         self.onsets_len = 0;
         self.onsets_pos = 0;
         self.since_beat = usize::MAX / 2;
     }
 
-    /// Folds one frame into the window: mono, bands, peak.
+    /// Folds one frame into the window: mono, bands, peak, wave.
     fn push(&mut self, l: f32, r: f32) {
         let mono = (l + r) / 2.0;
         self.peak = self.peak.max(l.abs()).max(r.abs());
@@ -189,6 +214,7 @@ impl Analyzer {
             *sum += band * band;
         }
         self.mono[self.fill] = mono;
+        self.wave[WINDOW + self.fill] = [quantize(l), quantize(r)];
         self.fill += 1;
     }
 
@@ -240,7 +266,10 @@ impl Analyzer {
             onset,
             beat,
             spectrum: self.spectrum(),
+            wave: self.wave,
+            rate: self.rate,
         };
+        self.wave.copy_within(WINDOW.., 0);
         self.previous = Some(bands);
         self.fill = 0;
         self.squares = [0.0; 4];
@@ -304,6 +333,32 @@ mod tests {
             a.feed(chunk, |_| count += 1);
         }
         assert_eq!(count, 4800 / WINDOW);
+    }
+
+    /// This window and the one before, left and right apart: a sine left, silence right.
+    #[test]
+    fn the_wave_is_the_last_two_windows() {
+        let left: Vec<f32> = (0..3 * WINDOW)
+            .map(|n| 0.5 * (2.0 * PI * 1000.0 * n as f32 / RATE as f32).sin())
+            .collect();
+        let audio: Vec<f32> = left.iter().flat_map(|x| [*x, 0.0]).collect();
+        let w = run(&audio)[2];
+        assert_eq!(w.rate, RATE);
+        for (k, [l, r]) in w.wave.iter().enumerate() {
+            let expected = left[3 * WINDOW - WAVE_FRAMES + k] * f32::from(i16::MAX);
+            assert!(
+                (f32::from(*l) - expected).abs() <= 1.0,
+                "{k}: {l} {expected}"
+            );
+            assert_eq!(*r, 0, "{k}");
+        }
+    }
+
+    /// Beyond full scale the wave stops at it.
+    #[test]
+    fn the_wave_clips_at_full_scale() {
+        let w = run(&[2.0, -2.0].repeat(WINDOW))[0];
+        assert_eq!(w.wave[WINDOW], [i16::MAX, -i16::MAX]);
     }
 
     #[test]

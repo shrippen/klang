@@ -5,11 +5,12 @@
 // spectrum's frequencies.
 
 // The displays one can choose, in the order the popup shows them.
-var NAMES = ["wave", "spectrum", "spectrogram", "loudness", "vu"]
+var NAMES = ["wave", "spectrum", "spectrogram", "loudness", "vu", "oscilloscope"]
 
-// klang's own visualizers, and all the cover can show: they first.
+// klang's own visualizers, and all the cover can show: they first. The stereo field needs a
+// square, so only the cover has it.
 var VISUALS = ["night", "mountains", "prism", "clock"]
-var COVER = VISUALS.concat(NAMES)
+var COVER = VISUALS.concat(NAMES, ["stereo"])
 
 // The VU meter is wider than high: its height in a room of this size.
 var VU_SHAPE = 0.62
