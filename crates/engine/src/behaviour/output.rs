@@ -206,7 +206,7 @@ fn nothing_is_skipped_while_the_decks_open() {
 }
 
 #[test]
-fn a_song_still_loading_loses_nothing_to_another_rate() {
+fn a_song_still_loading_plays_on_at_another_rate() {
     let dir = crate::testwav::dir("rate-growing");
     let download = Download::new(&dir);
     let engine = engine();
@@ -215,17 +215,14 @@ fn a_song_still_loading_loses_nothing_to_another_rate() {
     solo(&engine, download.track());
     let _ = render(&engine, 2.0);
     engine.move_to(OTHER);
-    // A fresh deck begins inside the file only once it is whole.
-    let _ = other(&engine, 3.0);
-    let waited = engine.status().position_s;
-    download.finish();
-    let out = other(&engine, 1.0);
+    let out = other(&engine, 3.0);
     let position = engine.status().position_s;
     let _ = std::fs::remove_dir_all(dir);
 
-    assert!((waited - 2.0).abs() < 0.03, "it ran on to {waited} s");
-    assert!(at(&out, A_HZ * SHIFT, 0.5) > THERE, "silence once loaded");
-    assert!((position - 3.0).abs() < 0.05, "at {position} s");
+    for second in [0.1, 1.0, 2.5] {
+        assert!(at(&out, A_HZ * SHIFT, second) > THERE, "silent at {second} s");
+    }
+    assert!((position - 5.0).abs() < 0.05, "at {position} s");
 }
 
 #[test]
@@ -247,6 +244,25 @@ fn a_song_still_loading_does_not_hold_up_another() {
     let _ = std::fs::remove_dir_all(dir);
 
     assert!(at(&out, B_HZ * SHIFT, 1.0) > THERE, "the other waits too");
+}
+
+#[test]
+fn a_fade_into_a_song_still_loading_stays_heard() {
+    let dir = crate::testwav::dir("rate-fade");
+    let b = tone_at(&dir, "b", 10, B_HZ);
+    let download = Download::new(&dir);
+    let engine = engine();
+    download.write_to(download.whole.len() * 3 / 4);
+
+    sing(&engine, vec![Source::new("b", track(&b, "b"))], 0.0);
+    let _ = render(&engine, 1.0);
+    sing(&engine, vec![Source::new("g", download.track())], 1.0);
+    let _ = render(&engine, 0.5);
+    engine.move_to(OTHER);
+    let out = other(&engine, 6.0);
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(at(&out, A_HZ * SHIFT, 5.0) > THERE, "silent while it loads");
 }
 
 /// The largest step between two frames of the left channel.

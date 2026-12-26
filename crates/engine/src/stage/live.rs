@@ -114,17 +114,11 @@ impl Live {
         self.next = None;
     }
 
-    /// Plays on at the rate of `opener` from where it stands, after the rate `was`. Sounding,
-    /// it catches up in time with the others, so that a mix stays on its beat.
-    /// `clock` is the frame it is now, at the new rate.
-    pub(super) fn move_to(&mut self, opener: Opener, was: u32, clock: u64, spot: Spot) {
-        let rate = opener.rate;
-        self.length_s = self.length();
-        self.at_s = self.position();
-        self.next = None;
-        if self.deck.is_some() {
-            self.deck = Some(deck_at(&self.source, opener, self.at_s));
-            self.catching_up = self.state != State::Waiting;
+    /// Plays on at `rate` after the rate `was`; `clock` is the frame it is now, at the new
+    /// one.
+    pub(super) fn move_to(&mut self, rate: u32, was: u32, clock: u64, spot: Spot) {
+        for deck in self.deck.iter_mut().chain(&mut self.next) {
+            deck.play_at(rate);
         }
 
         if self.glide < 1.0 {
@@ -352,25 +346,6 @@ impl Live {
             .unwrap_or_else(|| deck_at(&self.source, opener, 0.0));
         deck.carry_on(next);
         read + deck.read(speed, &mut scratch[read * 2..])
-    }
-
-    /// Whether its deck is where its time is, or never will be.
-    pub(super) fn caught_up(&mut self, opener: Opener) -> bool {
-        self.catch_up(opener);
-        !self.catching_up || self.failure().is_some()
-    }
-
-    /// It sounds, from a deck that is where its time is.
-    pub(super) fn ready(&self) -> bool {
-        self.state != State::Waiting && self.deck.is_some() && !self.catching_up
-    }
-
-    /// Its deck is still on its way: it will glide in from silence, `glide` a frame.
-    pub(super) fn leave_behind(&mut self, glide: f32) {
-        if self.catching_up {
-            self.now = 0.0;
-            self.glide = glide;
-        }
     }
 
     /// A fresh deck moves on to the source's time; a loop that came round meanwhile

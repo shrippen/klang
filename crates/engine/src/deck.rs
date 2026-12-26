@@ -102,6 +102,8 @@ pub(crate) struct Deck {
     inline: Option<Inline>,
     shared: Arc<Shared>,
     rate: u32,
+    /// Its frames per frame of the output: not 1 once the output's rate changed.
+    pace: f64,
     start_s: f64,
     /// Frames taken from the ring so far.
     taken: u64,
@@ -176,6 +178,7 @@ impl Deck {
             inline,
             shared,
             rate,
+            pace: 1.0,
             start_s,
             taken: 0,
             taps: [[0.0; 2]; TAPS],
@@ -185,6 +188,12 @@ impl Deck {
             endless: false,
             skip: false,
         }
+    }
+
+    /// Is read for an output of `rate` from now on. What it decodes stays as it is: it plays
+    /// on without a gap, interpolated between its frames.
+    pub(crate) fn play_at(&mut self, rate: u32) {
+        self.pace = f64::from(self.rate) / f64::from(rate);
     }
 
     /// Seconds into the track of the frame heard next.
@@ -265,7 +274,7 @@ impl Deck {
             out[index * 2] = frame[0];
             out[index * 2 + 1] = frame[1];
 
-            self.frac += speed;
+            self.frac += speed * self.pace;
             while self.frac >= 1.0 {
                 self.frac -= 1.0;
                 self.shift();
