@@ -89,15 +89,6 @@ fn grown(i: Sprig) -> Grown {
     return out;
 }
 
-// One look into the sun's map.
-fn sunlit_once(at: vec3f) -> f32 {
-    let q = frame.sunmap * vec4f(at, 1.);
-    let p = q.xyz / q.w;
-    let uv = p.xy * vec2f(.5, -.5) + .5;
-    if any(uv < vec2f(0.)) || any(uv > vec2f(1.)) || p.z > 1. { return 1.; }
-    return textureSampleCompareLevel(shade, shader_, uv, 0u, p.z);
-}
-
 // The light a corner sends to the eye, lit from both sides.
 fn greenery(g: Grown, i: Sprig) -> vec3f {
     let jitter = hash1(g.seed + 1.7) - .5;
@@ -109,7 +100,7 @@ fn greenery(g: Grown, i: Sprig) -> vec3f {
     let shade_ = i.data.w;
     var sum = base * mix(frame.ground, frame.skylight, n.y * .35 + .65) * shade_;
     if any(frame.sunlight > vec3f(0.)) {
-        let seen = sunlit_once(g.at + frame.sun * .18) * horizon(g.at, 7u, 2.1) * (.4 + .6 * shade_);
+        let seen = seen_from(0u, frame.sunmap * vec4f(g.at + frame.sun * .18, 1.)) * horizon(g.at, 7u, 2.1) * (.4 + .6 * shade_);
         let nl = dot(n, frame.sun);
         let glint = brood.gloss * pow(saturate(dot(n, normalize(v + frame.sun + vec3f(1e-6)))), 30.) * step(0., nl);
         // Through the leaf: from behind, and brightest towards the sun.

@@ -176,6 +176,15 @@ fn lit(layer: u32, map: mat4x4f, at: vec3f, turn: f32, wide: f32, slope: vec2f) 
     return sum / 8.;
 }
 
+// One look into map `layer` at `q`, a place already turned into it: 1 where light arrives.
+fn seen_from(layer: u32, q: vec4f) -> f32 {
+    if q.w <= 0. { return 1.; }
+    let p = q.xyz / q.w;
+    let uv = p.xy * vec2f(.5, -.5) + .5;
+    if any(uv < vec2f(0.)) || any(uv > vec2f(1.)) || p.z > 1. { return 1.; }
+    return textureSampleCompareLevel(shade, shader_, uv, layer, p.z);
+}
+
 // The sun's `slope` of a surface with normal `n`: its map is even, so this is one plane.
 // Without it the wide ring of samples dips under a floor that lies aslant to the sun.
 fn sunslope(n: vec3f) -> vec2f {
