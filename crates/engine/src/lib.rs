@@ -26,6 +26,7 @@ mod offline;
 mod output;
 mod pace;
 mod render;
+mod resample;
 mod scene;
 mod spatial;
 mod stage;

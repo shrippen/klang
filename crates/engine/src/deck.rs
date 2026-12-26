@@ -20,6 +20,9 @@ use crate::growing::Growing;
 const AHEAD_S: usize = 1;
 /// Frames the interpolation looks at: one behind, the current one, two ahead.
 const TAPS: usize = 4;
+/// Seconds a deck holds before it takes another's place: more than the render thread mixes at
+/// once after it moved to another output.
+const STOCK_S: f64 = 0.25;
 
 /// What the decoder tells the deck, and the deck the decoder.
 pub(crate) struct Shared {
@@ -292,9 +295,14 @@ impl Deck {
         false
     }
 
-    /// Whether it could be heard now.
+    /// Whether it can take another's place: it has some stock, or all there is. An inline
+    /// deck decodes as it is read.
     pub(crate) fn ready(&mut self) -> bool {
-        self.prime()
+        let stock = (STOCK_S * f64::from(self.rate)) as usize * 2;
+        let stocked = self.inline.is_some()
+            || self.shared.done.load(Ordering::Acquire)
+            || self.ring.slots() >= stock;
+        stocked && self.prime()
     }
 
     /// Fills the window; false while the ring is empty and the track not over.
@@ -653,6 +661,41 @@ mod tests {
             playing, DECKS,
             "decks held up behind a file that would not open"
         );
+    }
+
+    fn nowhere() -> Track {
+        Track {
+            id: "none".into(),
+            path: "none".into(),
+            gain_db: 0.0,
+            length_s: None,
+            growing: None,
+        }
+    }
+
+    /// A deck that takes the place of another must not run dry at once.
+    #[test]
+    fn a_deck_is_ready_with_some_stock() {
+        let (mut fill, ring) = RingBuffer::new(RATE as usize * 2);
+        let shared = Arc::new(Shared::default());
+        let mut deck = Deck::with(nowhere(), ring, None, shared.clone(), RATE, 0.0);
+        let mut push = |frames: usize| (0..frames * 2).for_each(|_| fill.push(0.1).unwrap());
+
+        push(100);
+        assert!(!deck.ready(), "ready with 100 frames");
+        push((STOCK_S * f64::from(RATE)) as usize);
+        assert!(deck.ready(), "waits for more");
+    }
+
+    #[test]
+    fn a_short_rest_is_ready_once_decoded() {
+        let (mut fill, ring) = RingBuffer::new(RATE as usize * 2);
+        let shared = Arc::new(Shared::default());
+        let mut deck = Deck::with(nowhere(), ring, None, shared.clone(), RATE, 0.0);
+        (0..200).for_each(|_| fill.push(0.1).unwrap());
+
+        shared.done.store(true, Ordering::Release);
+        assert!(deck.ready());
     }
 
     #[test]
