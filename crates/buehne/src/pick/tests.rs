@@ -3,8 +3,9 @@
 use glam::{Mat4, Quat, vec2, vec3};
 
 use super::*;
-use crate::mesh::{ball, block, hash, tube};
+use crate::mesh::{ball, block, boulder, hash, tube};
 use crate::props::Thing;
+use crate::tree::tried;
 use crate::view::{Lens, View};
 
 const BOX: u32 = 1;
@@ -318,4 +319,58 @@ fn agrees_with_trying_every_triangle() {
         }
     }
     assert!(hits > 100, "only {hits} hits");
+}
+
+/// What a ray costs must not grow with the triangles of a mesh: counted, not timed.
+#[test]
+fn a_ray_tries_few_of_many_triangles() {
+    let mut flat = Mesh::default();
+    flat.face([
+        vec3(-1.0, -1.0, 0.0),
+        vec3(1.0, -1.0, 0.0),
+        vec3(1.0, 1.0, 0.0),
+        vec3(-1.0, 1.0, 0.0),
+    ]);
+    let fine = flat.refined(|_| 0.04);
+    let triangles = fine.order.len() / 3;
+    assert!(triangles > 5000, "{triangles}");
+    let mut props = Props::default();
+    props.add(BOX, Layer::Solid, fine, vec![cube(vec3(0.0, 0.0, -3.0))]);
+    let scene = Picker::new(&props);
+
+    for (x, y) in [(0.0, 0.0), (0.31, -0.17), (-0.9, 0.9), (0.99, 0.0)] {
+        let before = tried();
+        let ray = Ray::new(Vec3::ZERO, vec3(x, y, -3.0));
+        assert!(scene.pick(ray, 0.0, all).is_some(), "{x} {y}");
+        let count = tried() - before;
+        assert!(count <= 100, "{count} of {triangles} triangles tried");
+    }
+}
+
+/// The boxes change what a ray costs, never what it meets.
+#[test]
+fn the_tree_meets_what_trying_every_triangle_meets() {
+    let mut n = 0.0;
+    let mut hits = 0;
+    for layer in [Layer::Solid, Layer::Sheet] {
+        let mut props = Props::default();
+        props.add(BOX, layer, boulder(3.0, 24), vec![cube(Vec3::ZERO)]);
+        let scene = Picker::new(&props);
+        let shapes = &scene.groups[0];
+        let stand = shapes.stands[0].as_ref().expect("stands");
+        for i in 0..2000 {
+            // From outside and from inside.
+            let from = spread(&mut n, if i % 2 == 0 { 4.0 } else { 0.4 });
+            let ray = Ray::new(from, spread(&mut n, 0.8) - from);
+            let (from, way) = (Vec3A::from(ray.from()), Vec3A::from(ray.way()));
+            let known = shapes
+                .faces
+                .iter()
+                .filter_map(|face| Some((met(face, from, way, shapes.sides)?, *face)))
+                .min_by(|a, b| a.0.total_cmp(&b.0));
+            assert_eq!(stand.meet(shapes, &ray, f32::INFINITY), known, "ray {i}");
+            hits += usize::from(known.is_some());
+        }
+    }
+    assert!(hits > 1000, "only {hits} hits");
 }

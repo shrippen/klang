@@ -18,6 +18,9 @@ pub struct Corner {
     pub hub: Vec3,
     /// What the corner is made of beside its instance's tint, e.g. skin over a coat's cloth.
     pub paint: Vec3,
+    /// How open it lies, 1 to 0: what of the lamps' light and of the light from all around
+    /// gets there. Worked out once for things that keep their places (`open.rs`).
+    pub open: f32,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -25,6 +28,22 @@ pub struct Mesh {
     pub corners: Vec<Corner>,
     pub order: Vec<u32>,
 }
+
+impl Corner {
+    /// The corner `share` of the way to `other` on the same piece.
+    fn towards(&self, other: &Self, share: f32) -> Self {
+        Self {
+            at: self.at.lerp(other.at, share),
+            normal: self.normal.lerp(other.normal, share).normalize_or_zero(),
+            uv: self.uv.lerp(other.uv, share),
+            paint: self.paint.lerp(other.paint, share),
+            ..*self
+        }
+    }
+}
+
+/// Corners made where the edge between two others meets a plane.
+type Edges = std::collections::HashMap<(u32, u32, i32), u32>;
 
 const WHITE: Vec3 = Vec3::ONE;
 
@@ -36,6 +55,7 @@ impl Mesh {
             uv,
             hub: Vec3::ZERO,
             paint: WHITE,
+            open: 1.0,
         });
         self.corners.len() as u32 - 1
     }
@@ -71,6 +91,104 @@ impl Mesh {
             ..*c
         }));
         self.order.extend(other.order.iter().map(|at| first + at));
+        self
+    }
+
+    /// The same surface cut by planes `step` metres apart along each axis: long thin pieces
+    /// fall into short ones and stay few.
+    pub fn sliced(mut self, step: f32) -> Self {
+        let mut met = Edges::new();
+        for axis in 0..3 {
+            met.clear();
+            for face in std::mem::take(&mut self.order).as_chunks::<3>().0 {
+                self.slice(*face, axis, step, &mut met);
+            }
+        }
+        self
+    }
+
+    /// Adds a face again, in the pieces that lie between two planes each.
+    fn slice(&mut self, face: [u32; 3], axis: usize, step: f32, met: &mut Edges) {
+        /// Share of a step within which a corner lies on a plane.
+        const ON: f32 = 1e-3;
+        let along = face.map(|i| {
+            let v = self.corners[i as usize].at[axis] / step;
+            if (v - v.round()).abs() <= ON {
+                v.round()
+            } else {
+                v
+            }
+        });
+        let first = along.into_iter().fold(f32::MAX, f32::min).floor();
+        let last = along.into_iter().fold(f32::MIN, f32::max).ceil();
+        if last - first <= 1.0 {
+            self.order.extend(face);
+            return;
+        }
+
+        for low in first as i32..last as i32 {
+            // Around the face: its corners in here, and where its edges come in and go out.
+            let bounds = [low as f32, low as f32 + 1.0];
+            let mut piece = Vec::with_capacity(5);
+            for (a, b) in [(0, 1), (1, 2), (2, 0)] {
+                let (from, to) = (along[a], along[b]);
+                if (bounds[0]..=bounds[1]).contains(&from) {
+                    piece.push(face[a]);
+                }
+                let [near, far] = if from < to { [0, 1] } else { [1, 0] };
+                for plane in [bounds[near], bounds[far]] {
+                    let share = (plane - from) / (to - from);
+                    if share > 0.0 && share < 1.0 {
+                        piece.push(self.crossing([face[a], face[b]], plane as i32, share, met));
+                    }
+                }
+            }
+            for i in 2..piece.len() {
+                self.order.extend([piece[0], piece[i - 1], piece[i]]);
+            }
+        }
+    }
+
+    /// The corner where an edge meets a plane: the same one for both faces at the edge.
+    fn crossing(&mut self, edge: [u32; 2], plane: i32, share: f32, met: &mut Edges) -> u32 {
+        let [a, b] = edge;
+        *met.entry((a.min(b), a.max(b), plane)).or_insert_with(|| {
+            let [from, to] = edge.map(|i| self.corners[i as usize]);
+            self.corners.push(from.towards(&to, share));
+            self.corners.len() as u32 - 1
+        })
+    }
+
+    /// The same surface with no edge longer than `most` metres around its middle: what differs from corner to
+    /// corner (`Corner::open`) then follows the shapes nearby. Every edge is halved on its
+    /// own, so pieces that shared one still do.
+    pub fn refined(mut self, most: impl Fn(Vec3) -> f32) -> Self {
+        let mut middles = std::collections::HashMap::new();
+        let mut left: Vec<[u32; 3]> = self.order.as_chunks::<3>().0.to_vec();
+        self.order.clear();
+        while let Some([a, b, c]) = left.pop() {
+            let long = |a: u32, b: u32| {
+                let [a, b] = [a, b].map(|i| self.corners[i as usize].at);
+                a.distance_squared(b)
+            };
+            // Turned so that the longest edge is a-b.
+            let turns = [[a, b, c], [b, c, a], [c, a, b]];
+            let [a, b, c] = turns
+                .into_iter()
+                .max_by(|x, y| long(x[0], x[1]).total_cmp(&long(y[0], y[1])))
+                .unwrap_or([a, b, c]);
+            let [from, to] = [a, b].map(|i| self.corners[i as usize].at);
+            if from.distance(to) <= most((from + to) * 0.5) {
+                self.order.extend([a, b, c]);
+                continue;
+            }
+            let middle = *middles.entry((a.min(b), a.max(b))).or_insert_with(|| {
+                let [a, b] = [a, b].map(|i| self.corners[i as usize]);
+                self.corners.push(a.towards(&b, 0.5));
+                self.corners.len() as u32 - 1
+            });
+            left.extend([[a, middle, c], [middle, b, c]]);
+        }
         self
     }
 
@@ -148,34 +266,86 @@ fn corner_cut(mesh: &mut Mesh, to: Vec3, h: f32, i: f32) {
     });
 }
 
-/// A profile of (radius, height) from bottom to top, turned around the y axis. Corners of the
-/// profile sharper than about 40 degrees stay sharp.
-pub fn lathe(profile: &[Vec2], sides: u32) -> Mesh {
-    const SHARP: f32 = 0.76;
+/// A block `size` metres large whose edges and corners are round by `radius`, each in
+/// `steps` pieces: a cushion, a board, a book.
+pub fn soft_block(size: Vec3, radius: f32, steps: u32) -> Mesh {
+    let half = size * 0.5;
+    // Along one side: the round begins where the flat ends; steps of even angles.
+    let stops = |half: f32| {
+        let round = |i: u32| radius * (1.0 - (PI / 4.0 * (1.0 - i as f32 / steps as f32)).tan());
+        let low = (0..=steps).map(|i| round(i) - half);
+        let high = (0..=steps).rev().map(|i| half - round(i));
+        low.chain(high).collect::<Vec<f32>>()
+    };
     let mut mesh = Mesh::default();
+    let axes = [
+        (Vec3::X, Vec3::Y, Vec3::Z),
+        (Vec3::Y, Vec3::Z, Vec3::X),
+        (Vec3::Z, Vec3::X, Vec3::Y),
+    ];
+    for (n, u, v) in axes {
+        let (across, up) = (stops(half.dot(u)), stops(half.dot(v)));
+        for side in [1.0, -1.0] {
+            let first = mesh.corners.len() as u32;
+            for y in &up {
+                for x in &across {
+                    let on = n * side * half + u * side * *x + v * *y;
+                    let inner = on.clamp(-half + radius, half - radius);
+                    let normal = (on - inner).normalize_or(n * side);
+                    mesh.corner(inner + normal * radius, normal, vec2(*x, *y));
+                }
+            }
+            grid(&mut mesh, first, across.len() as u32, up.len() as u32);
+        }
+    }
+    mesh
+}
+
+/// The faces between `wide` times `high` corners, row upon row from `first` on.
+pub fn grid(mesh: &mut Mesh, first: u32, wide: u32, high: u32) {
+    for y in 0..high - 1 {
+        for x in 0..wide - 1 {
+            let a = first + y * wide + x;
+            let (b, c, d) = (a + 1, a + wide + 1, a + wide);
+            mesh.order.extend([a, b, c, a, c, d]);
+        }
+    }
+}
+
+/// The normals at both ends of piece `i` of a profile that runs from bottom to top with its
+/// outside to the right. Corners sharper than about 40 degrees stay sharp.
+pub(crate) fn outside(profile: &[Vec2], i: usize) -> [Vec2; 2] {
+    const SHARP: f32 = 0.76;
     let way = |i: usize| (profile[i + 1] - profile[i]).normalize_or_zero();
-    let out = |w: Vec2| vec2(w.y, -w.x);
+    let steps = profile.len() - 1;
+    let here = way(i);
+    let soft = |other: usize| {
+        let there = way(other);
+        if here.dot(there) > SHARP {
+            (here + there).normalize()
+        } else {
+            here
+        }
+    };
+    let ends = [
+        if i > 0 { soft(i - 1) } else { here },
+        if i + 1 < steps { soft(i + 1) } else { here },
+    ];
+    ends.map(|w| vec2(w.y, -w.x))
+}
+
+/// A profile of (radius, height) from bottom to top, turned around the y axis (`outside`).
+pub fn lathe(profile: &[Vec2], sides: u32) -> Mesh {
+    let mut mesh = Mesh::default();
     let steps = profile.len() - 1;
     let mut along = 0.0;
     for i in 0..steps {
-        let here = way(i);
-        let soft = |other: usize| {
-            let there = way(other);
-            if here.dot(there) > SHARP {
-                (here + there).normalize()
-            } else {
-                here
-            }
-        };
-        let ends = [
-            if i > 0 { soft(i - 1) } else { here },
-            if i + 1 < steps { soft(i + 1) } else { here },
-        ];
+        let ends = outside(profile, i);
         let first = mesh.corners.len() as u32;
         for s in 0..=sides {
             let (sin, cos) = (s as f32 / sides as f32 * TAU).sin_cos();
-            for (end, facing) in ends.into_iter().enumerate() {
-                let (p, n) = (profile[i + end], out(facing));
+            for (end, n) in ends.into_iter().enumerate() {
+                let p = profile[i + end];
                 let far = along + end as f32 * profile[i].distance(profile[i + 1]);
                 mesh.corner(
                     vec3(p.x * cos, p.y, p.x * sin),
@@ -202,6 +372,57 @@ pub fn tube(top: f32, sides: u32) -> Mesh {
     lathe(&profile, sides)
 }
 
+/// A smooth line through all `points`, `steps` pieces from each to the next.
+pub fn curve(points: &[Vec3], steps: u32) -> Vec<Vec3> {
+    let last = points.len() - 1;
+    let mut line = Vec::new();
+    for i in 0..last {
+        // The ends' missing neighbours: the ends themselves.
+        let [a, b, c, d] = [i.saturating_sub(1), i, i + 1, (i + 2).min(last)].map(|i| points[i]);
+        for step in 0..steps {
+            let t = step as f32 / steps as f32;
+            let bent = (a * 2.0 - b * 5.0 + c * 4.0 - d) * t + (b * 3.0 - a - c * 3.0 + d) * t * t;
+            line.push(b + ((c - a) + bent) * t * 0.5);
+        }
+    }
+    line.push(points[last]);
+    line
+}
+
+/// A round rod along `line`, closed at its ends: a handle, a wire.
+pub fn rod(line: &[Vec3], radius: f32, sides: u32) -> Mesh {
+    let mut mesh = Mesh::default();
+    let last = line.len() - 1;
+    let way = |i: usize| (line[(i + 1).min(last)] - line[i.saturating_sub(1)]).normalize_or_zero();
+    let mut side = way(0).any_orthonormal_vector();
+    // The first and last ring twice: once drawn together to a point.
+    let rings = std::iter::once((0, 0.0))
+        .chain((0..=last).map(|i| (i, radius)))
+        .chain([(last, 0.0)]);
+    for (i, wide) in rings {
+        // Carried along the line, so the rod does not twist.
+        side = side.reject_from(way(i)).normalize_or(side);
+        let up = way(i).cross(side);
+        for s in 0..sides {
+            let (sin, cos) = (s as f32 / sides as f32 * TAU).sin_cos();
+            let at = line[i] + (side * cos + up * sin) * wide;
+            mesh.corner(at, side, Vec2::ZERO);
+        }
+    }
+    for ring in 0..last as u32 + 2 {
+        for s in 0..sides {
+            let next = (s + 1) % sides;
+            let [a, b] = [ring * sides + s, ring * sides + next];
+            mesh.order
+                .extend([a, b, b + sides, a, b + sides, a + sides]);
+        }
+    }
+    weld(&mut mesh);
+    mesh.smooth();
+    mesh
+}
+
+/// A ball of one metre.
 pub fn ball(rings: u32) -> Mesh {
     let profile: Vec<Vec2> = (0..=rings)
         .map(|i| {
@@ -324,10 +545,48 @@ mod tests {
     fn shapes_face_outwards() {
         faces_out(&block(0.0));
         faces_out(&block(0.05));
+        faces_out(&soft_block(vec3(1.0, 0.3, 0.6), 0.1, 3));
         faces_out(&ball(8));
         faces_out(&tube(0.5, 12));
         faces_out(&tube(0.0, 6));
         faces_out(&boulder(4.0, 10));
+        faces_out(&rod(&[Vec3::NEG_X, Vec3::ZERO, Vec3::X], 0.1, 8));
+    }
+
+    #[test]
+    fn a_mesh_cut_small_is_the_same_surface() {
+        let area = |mesh: &Mesh| -> f32 {
+            let faces = mesh.order.as_chunks::<3>().0;
+            let at = |i: u32| mesh.corners[i as usize].at;
+            let twice = faces
+                .iter()
+                .map(|f| (at(f[1]) - at(f[0])).cross(at(f[2]) - at(f[0])).length());
+            twice.sum::<f32>() / 2.0
+        };
+        let fine = block(0.05).refined(|_| 0.1);
+        assert!((area(&fine) - area(&block(0.05))).abs() < 1e-3);
+        faces_out(&fine);
+        for f in fine.order.as_chunks::<3>().0 {
+            let [a, b] = [f[0], f[1]].map(|i| fine.corners[i as usize].at);
+            assert!(a.distance(b) <= 0.1);
+        }
+
+        let slices = block(0.05).sliced(0.1);
+        assert!((area(&slices) - area(&block(0.05))).abs() < 1e-3);
+        faces_out(&slices);
+        for f in slices.order.as_chunks::<3>().0 {
+            let [a, b] = [f[0], f[1]].map(|i| slices.corners[i as usize].at);
+            assert!((a - b).abs().max_element() <= 0.101);
+        }
+    }
+
+    #[test]
+    fn a_curve_goes_through_its_points() {
+        let points = [Vec3::ZERO, Vec3::Y, vec3(1.0, 1.0, 0.0), Vec3::X];
+        let line = curve(&points, 6);
+        for point in points {
+            assert!(line.iter().any(|at| at.distance(point) < 1e-5), "{point}");
+        }
     }
 
     #[test]

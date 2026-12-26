@@ -12,6 +12,7 @@ use glam::{Affine3A, Vec3, Vec3A};
 
 use crate::mesh::Mesh;
 use crate::props::{Group, Id, Layer, Props};
+use crate::tree::Tree;
 
 /// How far off a triangle's edge still counts, as a share of it: no ray slips between two.
 const EDGE: f32 = 1e-5;
@@ -70,7 +71,9 @@ struct Stand {
 struct Shapes {
     part: u32,
     sides: Sides,
+    /// As the mesh orders them, for `beside`; the tree has its own order.
     faces: Vec<[Vec3A; 3]>,
+    tree: Tree,
     hull: Hull,
     /// None: flattened to nothing.
     stands: Vec<Option<Stand>>,
@@ -210,31 +213,8 @@ impl Stand {
         // In the mesh's own space; the distance along the ray stays what it is.
         let from = self.back.transform_point3a(ray.from.into());
         let way = self.back.transform_vector3a(ray.way.into());
-        let mut best = None;
-        let mut limit = limit;
-        for face in &shapes.faces {
-            let [a, b, c] = *face;
-            let (one, two) = (b - a, c - a);
-            let across = way.cross(two);
-            let det = one.dot(across);
-            let shown = shapes.sides == Sides::Both || det > 0.0;
-            if !shown || det.abs() < f32::MIN_POSITIVE {
-                continue;
-            }
-            let start = from - a;
-            let u = start.dot(across) / det;
-            let turned = start.cross(one);
-            let v = way.dot(turned) / det;
-            if u < -EDGE || v < -EDGE || u + v > 1.0 + EDGE {
-                continue;
-            }
-            let distance = two.dot(turned) / det;
-            if distance >= 0.0 && distance < limit {
-                limit = distance;
-                best = Some((distance, *face));
-            }
-        }
-        best
+        let met = |face: &[Vec3A; 3]| met(face, from, way, shapes.sides);
+        shapes.tree.nearest(from, way, limit, met)
     }
 
     /// The point on the thing's edges at the smallest angle to the ray.
@@ -282,6 +262,27 @@ impl Stand {
     }
 }
 
+/// How far along the ray a triangle is met on a side that counts, its edges a hair wider.
+fn met(face: &[Vec3A; 3], from: Vec3A, way: Vec3A, sides: Sides) -> Option<f32> {
+    let [a, b, c] = *face;
+    let (one, two) = (b - a, c - a);
+    let across = way.cross(two);
+    let det = one.dot(across);
+    let shown = sides == Sides::Both || det > 0.0;
+    if !shown || det.abs() < f32::MIN_POSITIVE {
+        return None;
+    }
+    let start = from - a;
+    let u = start.dot(across) / det;
+    let turned = start.cross(one);
+    let v = way.dot(turned) / det;
+    if u < -EDGE || v < -EDGE || u + v > 1.0 + EDGE {
+        return None;
+    }
+    let distance = two.dot(turned) / det;
+    (distance >= 0.0).then_some(distance)
+}
+
 /// The point of the line piece a-b (seen from the ray's start) at the smallest angle to
 /// `way`: where the tangent of the angle has its only low, or one of the ends.
 fn closest(a: Vec3A, b: Vec3A, way: Vec3A) -> Vec3A {
@@ -314,6 +315,7 @@ impl Shapes {
                 Layer::Solid | Layer::Bare => Sides::Front,
             },
             faces: Vec::new(),
+            tree: Tree::new(Vec::new(), EDGE),
             hull: Hull::around(group.mesh()),
             stands: Vec::new(),
         }
@@ -328,6 +330,7 @@ impl Shapes {
             let at = |i: u32| Vec3A::from(mesh.corners[i as usize].at);
             let faces = mesh.order.as_chunks::<3>().0;
             self.faces = faces.iter().map(|f| f.map(at)).collect();
+            self.tree = Tree::new(self.faces.clone(), EDGE);
             self.hull = Hull::around(mesh);
         }
 
