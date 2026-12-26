@@ -71,7 +71,7 @@ klang am 11.12.2026.
 - Mischen und Wiederholen (vorhanden)
 - Schlafzeit, auch bis Songende (vorhanden)
 - Warteschlange mit dem Server abgleichen
-- Ausgabegerät wählen (vorhanden: in den Einstellungen; gilt nach „Verbinden“)
+- Ausgabegerät wählen (vorhanden: in den Einstellungen; das Lied läuft dort weiter)
 - Überblenden (vorhanden)
 - Taktgenaue Übergänge (vorhanden)
 - Equalizer (vorhanden: in den Einstellungen)

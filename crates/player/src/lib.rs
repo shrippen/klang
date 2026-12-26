@@ -274,7 +274,7 @@ impl Player {
         // Test runs play into a silent device: KLANG_DEVICE=alsa:null.
         settings.edit(|settings| {
             let named = settings.output.device.take();
-            settings.output.device = demo_device(named, std::env::var("KLANG_DEVICE").ok());
+            settings.output.device = output_device(named);
         });
         Player::with_library(settings.clone(), library, cache)
     }
@@ -478,9 +478,8 @@ impl Player {
     }
 
     /// New settings, the whole set, kept in the shared cell at once: what changed is
-    /// applied at once (volume, sound, loudness, mix, haptics prefs; a changed layout on
-    /// the next open, servers, device and cache on the next start). Saving the file is
-    /// the caller's.
+    /// applied at once (output, volume, sound, loudness, mix, haptics prefs; servers and
+    /// cache on the next start). Saving the file is the caller's.
     pub fn set(&self, settings: Settings) {
         self.settings.set(settings.clone());
         self.send(Command::Settings(Box::new(settings)));
@@ -559,6 +558,14 @@ impl Drop for Player {
             let _ = worker.join();
         }
     }
+}
+
+/// The output to play into: in a demo build a headless run stays silent, whatever is chosen
+/// while it runs.
+fn output_device(named: Option<String>) -> Option<String> {
+    #[cfg(feature = "demo")]
+    let named = demo_device(named, std::env::var("KLANG_DEVICE").ok());
+    named
 }
 
 /// The demo's output: the one the settings name, else `KLANG_DEVICE` (headless runs).

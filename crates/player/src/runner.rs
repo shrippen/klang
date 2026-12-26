@@ -405,6 +405,11 @@ impl Runner {
         if new.output.volume != old.output.volume {
             self.parts.engine.set_volume(new.output.volume * self.hush);
         }
+        let output = |settings: &Settings| (settings.output.device.clone(), settings.output.layout);
+        if output(&new) != output(&old) {
+            let device = crate::output_device(new.output.device.clone());
+            self.parts.engine.set_output(device, new.output.layout);
+        }
         if new.dsp != old.dsp {
             self.parts.engine.set_dsp(&new.dsp);
         }

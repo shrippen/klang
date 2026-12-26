@@ -7,7 +7,7 @@ import "lang.js" as Lang
 import "volume.js" as Volume
 
 // The settings every mode shares: library, output, sound, mixing, haptics, look.
-// Sound and mixing apply at once; library, device and layout after "Connect".
+// All apply at once but the library: after "Connect".
 Kirigami.ScrollablePage {
     id: page
     property var app
@@ -263,7 +263,7 @@ Kirigami.ScrollablePage {
             KanteSettingRow {
                 Layout.fillWidth: true
                 title: page.t("Kanäle", "Channels")
-                hint: page.t("Mehr als zwei: Stereo wird hochgemischt. Gilt nach „Verbinden“.", "More than two: stereo is upmixed. Takes effect after “Connect”.")
+                hint: page.t("Mehr als zwei: Stereo wird hochgemischt.", "More than two: stereo is upmixed.")
                 KanteSegmented {
                     model: ["2.0", "2.1", "4.0", "5.1", "7.1"]
                     currentIndex: Math.max(0, page.layouts.indexOf(page.get("output.layout", "stereo")))

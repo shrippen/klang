@@ -34,7 +34,7 @@ KanteSettingRow {
     }
 
     function said() {
-        var lines = [Lang.t("Der Wechsel gilt nach „Verbinden“.", "A change takes effect after “Connect”.")]
+        var lines = []
         if (gone) {
             lines.push(Lang.t("Das gewählte Gerät ist nicht da. klang spielt solange auf dem Standardgerät.",
                               "The chosen device is not there. Until it is, klang plays on the default device."))
