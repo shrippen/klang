@@ -1,0 +1,88 @@
+//! The worlds the train rides through. A new one: a kind here, a file of things and light
+//! beside `city.rs`, its shader code beside `city.wgsl`, named in `ride.wgsl`'s switches.
+
+use glam::{Vec3, Vec4};
+
+use crate::light::{Fog, Lamp};
+use crate::props::Props;
+use crate::sound::Sound;
+
+/// The numbers are the shader's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Kind {
+    City = 0,
+    Mine = 1,
+    Hole = 2,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 3] = [Kind::City, Kind::Mine, Kind::Hole];
+
+    /// The weights of a place where this is all there is.
+    pub fn only(self) -> Vec4 {
+        let mut only = [0.0; 4];
+        only[self as usize] = 1.0;
+        only.into()
+    }
+
+    /// The group of props (`Group::part`) of this world.
+    pub fn part(self) -> u32 {
+        FIRST_PART + self as u32
+    }
+}
+
+/// Parts before the worlds': the carriage, the track with its platforms.
+pub const CARRIAGE: u32 = 0;
+pub const TRACK: u32 = 1;
+const FIRST_PART: u32 = 2;
+
+/// Every world repeats after so many metres, and nothing of it is seen that far.
+pub const PERIOD: f32 = 420.0;
+
+/// Light of a world where the train is.
+pub struct Mood {
+    pub sun: Vec3,
+    /// Towards the sun.
+    pub way: Vec3,
+    pub beams: f32,
+    pub sky: Vec3,
+    pub ground: Vec3,
+    pub fog: Fog,
+    /// Light of the world that falls into the carriage.
+    pub glow: Vec3,
+    /// How much of the carriage's own light reaches what passes by, 0..1: where it is dark
+    /// outside, a flood from the viewer's side would flatten everything.
+    pub spill: f32,
+}
+
+/// Where the train is when a world is asked for its light.
+pub struct Here<'a> {
+    pub at: f64,
+    pub time: f32,
+    pub sound: &'a Sound,
+    /// How far a drop lights the world, 0..1.
+    pub glory: f32,
+}
+
+impl Here<'_> {
+    /// Things of a world stand every `step` metres (which divides `PERIOD`), the first at
+    /// `first`: where the `count` nearest are, seen from the train.
+    pub fn every(&self, first: f32, step: f32, count: i32) -> impl Iterator<Item = f32> {
+        let (step, first) = (f64::from(step), f64::from(first));
+        let near = ((self.at - first) / step).round() as i64;
+        let at = self.at;
+        (0..i64::from(count)).map(move |i| {
+            let n = near + i - i64::from(count) / 2;
+            (n as f64 * step + first - at) as f32
+        })
+    }
+}
+
+pub trait World {
+    fn props(&self, props: &mut Props);
+
+    fn mood(&self, here: &Here) -> Mood;
+
+    /// Adds its lamps; `weight` tells how bright they may be at a place, 0..1.
+    fn lamps(&self, here: &Here, weight: &dyn Fn(f32) -> f32, lamps: &mut Vec<Lamp>);
+}

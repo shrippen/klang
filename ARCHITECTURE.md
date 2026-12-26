@@ -30,7 +30,9 @@ and one engine.
 | `crates/daemon/src/notify.rs` | A desktop notification (`org.freedesktop.Notifications`): a new song, or that klang plays on without a window. Knows D-Bus, not the player; `core/herald.rs` decides and joins the two. |
 | `crates/daemon/src/icons.rs`, `icons/` | klang's own icons for the panel, written into the cache folder at `klangd`'s start. |
 | `crates/daemon/src/lang.rs` | German or English for the texts `klangd` shows itself (panel, notices). |
-| `crates/ui/src/offline.rs`, `offline.cpp` | QML loads nothing over the network: texts and pictures come from the service, pictures as files. The only C++ here. |
+| `crates/ui/src/offline.rs`, `offline.cpp` | QML loads nothing over the network: texts and pictures come from the service, pictures as files. |
+| `crates/buehne` | The stage, klang's 3D engine (Rust, wgpu on Vulkan): draws a **scene** the way it sounds, for one eye or two. Knows scenes, light, cameras and values from 0 to 1; no songs, no player, no Qt. A scene names what it wants (things, models, swarms, clouds, water, land with plants, pictures, lamps) and says in its own WGSL what they are made of; the passes draw it. Around that: values from the sound (`sound`), pointing and taking by mouse or hand (`pick`, `hands`), and what keeps the frame rate (`quality`). `ride` holds the train ride: the track, the carriage and one file per world. |
+| `crates/ui/src` (the stage's item) | Puts the stage's picture into the window: Qt's Vulkan device in, a texture out, and words turned into what a scene understands (a song into a world). Besides `offline.cpp` the only C++ here. |
 | `crates/ui/qml` | The shell: `App.qml` (holds `KlangApp`; `Windows.qml` its windows: the big one, `Main.qml`, the miniplayer, `MiniPlayer.qml` in `MiniWindow.qml`, on Wayland `MiniCorner.qml`, or both), the way from page to page (`ShellWindow`), the everyday player (`PlayerPage`: one card with the tabs `NowTab`, `SearchTab`, `AlbumsTab`, `ModesTab`; drawn wide, `NowTab` beside the others, with the song's `Booklet` opening in the side card), `PlaylistView`, `LookBack` (the listening statistics), `ModePage` with its `ModeBar`, `LoadState`, `Cover`, settings page. Uses Kante as it is. |
 | `crates/ui/qml/modes`, `shaders` | One page per mode and its shaders; what several modes share lies beside them (`labels.js`: a free spot for each song title). A mode may leave Kante (`agent.md`). |
 | `crates/ui/qml/Kante` | Synced copy of Kante (`tools/sync-kante.sh`). Never edited here. |
@@ -63,11 +65,22 @@ and one engine.
    spatial:     the one seam to audionimbus (Steam Audio): binaural, ambisonics
         │
  klang-dsp      vocabulary of all crates; depends on none of them
+
+ modes (QML) ──► the stage's item (ui/src) ──► klang-buehne   beside the column above
+   klang-buehne:  scene (ride, …) ─► stage ─► passes ─► gpu
 ```
 
 - Each layer talks only to the one directly below. QML never reaches past `KlangApp`;
   `KlangApp` never names the player; the service and the CLI never name a server client, the
   engine or the haptics.
+- `KlangApp` and the stage's item are all QML may talk to. The two do not know each other: a
+  mode hands the sound's values from one to the other.
+- Only `crates/ui` uses `klang-buehne`, which uses no other crate of klang. Its core never
+  names a scene; a scene never names a pass; only `gpu.rs` holds raw Vulkan handles.
+- Whoever shows the stage gives it cameras, targets and the time: a window one of each, a
+  headset two. The stage never asks for a window.
+- klang draws with Vulkan where a card has it, else with OpenGL as before; a mode with a
+  stage then shows its page without one.
 - What must go on without a window lives in the service. The service never waits for the window.
 - Passwords and tokens cross only the socket, never the session bus.
 - The service sees the library only as the player hands it out; it never builds one.
@@ -96,6 +109,9 @@ and one engine.
 | A new server or library feature | The client (`crates/navidrome` or `crates/audiomuse`, with a fixture), then the `Source` trait and both implementations (`player/src/source.rs`, `player/src/demo/source.rs`), and `Library` if every caller needs it. |
 | A new setting | `crates/player/src/settings.rs` (the YAML file), what the player does with a change in `runner.rs` (`Runner::settings`) or `core.rs` (`Tuning`), and a row in `SettingsPage.qml`. |
 | A new shader | `crates/ui/qml/shaders/<mode>-<what>.frag`; the build compiles the folder. |
+| A new world of the train ride | `crates/buehne/src/ride/<world>.rs` (things, mood, lamps), `crates/buehne/shaders/<world>.wgsl`, its `Kind` in `ride/world.rs`, its cases in `ride/mod.rs` and `ride.wgsl`, its row in the table that gives songs their world (`crates/ui/src`). |
+| A new scene for another mode | A module of `crates/buehne` that implements `Scene`; the core stays as it is. |
+| A new kind of thing every scene can have (like clouds or water) | Its description in `crates/buehne/src/<kind>.rs` or `scene.rs`, a method of `Scene` that is empty by default, a pass in `src/pass`, its WGSL in `shaders`, what a weak card leaves out in `quality.rs`, a test file. A scene without it pays nothing. |
 | A new Kante component | The Kante repo, then `tools/sync-kante.sh`. What only one mode needs stays in `qml/modes`. |
 | A test of playback behaviour | What the player decides: a test of its core (inputs in, effects out). What is heard: an offline engine test (render frames, check samples). The whole path: `crates/player/tests/scenes.rs` on the demo library. |
 | A test of a shell piece or a mode (QML) | `crates/ui/qml/tests/tst_<piece>.qml`, or for a mode `tst_modes_<group>.qml` with `ModeCase` (loads the real mode file); both against the fake app `FakeApp.qml`. Run with `tools/qml-test.sh`. |
@@ -107,6 +123,8 @@ Numbers are findings of the audit of 30.11.2026 (`AUDIT.md`). Steps: 1 offline e
 2 player seams, 3 scene in engine, 4 player core, 5 scale, 6 place, 7 audionimbus. No PR
 changes the engine's render path and the player's runner together.
 
+- The stage's item and the table that gives songs their world do not exist yet; nothing
+  uses `crates/buehne` but its tests and examples. They come with the mode Linie (#184).
 - Opening a deck (a source begins, a loop's next round, a virtual source heard again)
   allocates its ring on the render thread; offline, decks decode inside the mixer core.
 - On headphones Steam Audio's decoder runs in the mixer core once per block; that it
