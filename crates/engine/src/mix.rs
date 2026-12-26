@@ -10,7 +10,7 @@
 //! starts on the exact frame its plan names.
 
 use crossbeam_channel::Sender;
-use klang_dsp::{Analyzer, Chain, Layout, Levels};
+use klang_dsp::{Analyzer, Chain, DspSettings, Layout, Levels};
 
 use crate::deck::Opener;
 use crate::stage::Stage;
@@ -34,6 +34,8 @@ pub(crate) struct Mixer {
     opener: Opener,
     layout: Layout,
     events: Sender<Event>,
+    /// What `chain` is set to.
+    dsp: DspSettings,
     chain: Chain,
     analyzer: Analyzer,
     /// Volume ramp: the gain now and where it heads.
@@ -65,6 +67,7 @@ impl Mixer {
             layout,
             stage: Stage::new(opener, config.dsp.hearing),
             events,
+            dsp: config.dsp.clone(),
             chain: Chain::new(opener.rate, layout, &config.dsp),
             analyzer: Analyzer::new(opener.rate),
             volume: config.volume,
@@ -116,10 +119,30 @@ impl Mixer {
             Command::Dsp(settings) => {
                 self.stage.hear(settings.hearing);
                 self.chain.update(&settings);
+                self.dsp = *settings;
             }
+            // The render thread opens the device and moves the mixer there itself.
+            Command::Output(wanted) => self.move_to(self.opener.rate, wanted.layout),
             Command::Quit => return Flow::Quit,
         }
         Flow::Go
+    }
+
+    /// Goes on at another output's rate and layout, every source from where it stands. It
+    /// comes in over the pause fade.
+    pub(crate) fn move_to(&mut self, rate: u32, layout: Layout) {
+        self.pause_gain = 0.0;
+        if rate == self.opener.rate && layout == self.layout {
+            return;
+        }
+        if rate != self.opener.rate {
+            self.opener.rate = rate;
+            self.stage.move_to(rate);
+            self.analyzer = Analyzer::new(rate);
+        }
+        self.layout = layout;
+        self.chain = Chain::new(rate, layout, &self.dsp);
+        self.rendered = vec![0.0; BLOCK * layout.channels()];
     }
 
     /// Renders one block of `BLOCK` frames in the output layout. `levels` gets what the

@@ -17,7 +17,7 @@ use klang_dsp::Levels;
 
 use crate::deck::{Decoding, Opener};
 use crate::mix::{BLOCK, Flow, Mixer};
-use crate::output::{self, Output};
+use crate::output::{self, Output, Wanted};
 use crate::pace::Pace;
 use crate::{Command, Config, Error, Event, Status};
 
@@ -43,11 +43,11 @@ pub(crate) fn spawn(config: Config, wires: Wires) -> Result<JoinHandle<()>, Erro
     let thread = std::thread::Builder::new()
         .name("klang-render".into())
         .spawn(move || {
-            let out = match output::open(
-                config.device.as_deref(),
-                config.layout,
-                wires.events.clone(),
-            ) {
+            let wanted = Wanted {
+                device: config.device.clone(),
+                layout: config.layout,
+            };
+            let out = match output::open(&wanted, wires.events.clone()) {
                 Ok(out) => out,
                 Err(error) => {
                     let _ = ready_tx.send(Err(error));
@@ -56,7 +56,7 @@ pub(crate) fn spawn(config: Config, wires: Wires) -> Result<JoinHandle<()>, Erro
             };
             // The status is whole before the caller reads it: e.g. whether points can be
             // heard binaurally, known once the mixer is made.
-            let render = Render::new(out, &config, wires);
+            let render = Render::new(out, wanted, &config, wires);
             render.publish();
             let _ = ready_tx.send(Ok(()));
             render.run();
@@ -72,6 +72,8 @@ pub(crate) fn spawn(config: Config, wires: Wires) -> Result<JoinHandle<()>, Erro
 
 struct Render {
     out: Output,
+    /// What `out` was opened as.
+    wanted: Wanted,
     wires: Wires,
     mixer: Mixer,
     pace: Pace,
@@ -79,7 +81,7 @@ struct Render {
 }
 
 impl Render {
-    fn new(out: Output, config: &Config, wires: Wires) -> Render {
+    fn new(out: Output, wanted: Wanted, config: &Config, wires: Wires) -> Render {
         let opener = Opener {
             rate: out.rate,
             decoding: Decoding::Pool,
@@ -88,6 +90,7 @@ impl Render {
         Render {
             pace: Pace::new(out.rate, AHEAD_S, Instant::now()),
             out,
+            wanted,
             wires,
             mixer,
             heard: VecDeque::new(),
@@ -97,7 +100,7 @@ impl Render {
     fn run(mut self) {
         loop {
             while let Ok(command) = self.wires.commands.try_recv() {
-                if self.mixer.handle(command) == Flow::Quit {
+                if self.obey(command) == Flow::Quit {
                     return;
                 }
             }
@@ -106,7 +109,7 @@ impl Render {
                 self.render_block();
             } else {
                 let flow = match self.wires.commands.recv_timeout(IDLE) {
-                    Ok(command) => self.mixer.handle(command),
+                    Ok(command) => self.obey(command),
                     Err(RecvTimeoutError::Disconnected) => Flow::Quit,
                     Err(RecvTimeoutError::Timeout) => Flow::Go,
                 };
@@ -118,6 +121,50 @@ impl Render {
             self.release_levels();
             self.publish();
         }
+    }
+
+    fn obey(&mut self, command: Command) -> Flow {
+        let Command::Output(wanted) = command else {
+            return self.mixer.handle(command);
+        };
+        self.switch(wanted);
+        Flow::Go
+    }
+
+    /// Plays on through `wanted`, or through the output before if that cannot be opened.
+    /// The old one closes first: some devices can be opened only once.
+    fn switch(&mut self, wanted: Wanted) {
+        self.out.close();
+        let error = match output::open(&wanted, self.wires.events.clone()) {
+            Ok(out) => {
+                self.wanted = wanted;
+                self.play_on(out);
+                return;
+            }
+            Err(error) => error,
+        };
+
+        let event = match output::open(&self.wanted, self.wires.events.clone()) {
+            Ok(out) => {
+                self.play_on(out);
+                Event::OutputFailed {
+                    why: error.to_string(),
+                }
+            }
+            Err(error) => Event::DeviceLost {
+                why: error.to_string(),
+            },
+        };
+        let _ = self.wires.events.send(event);
+    }
+
+    /// Through `out` from now on. What the old output had not played yet (`AHEAD_S` at
+    /// most) is lost.
+    fn play_on(&mut self, out: Output) {
+        self.mixer.move_to(out.rate, out.layout);
+        self.pace = Pace::new(out.rate, AHEAD_S, Instant::now());
+        self.heard.clear();
+        self.out = out;
     }
 
     /// Room in the ring, not too far ahead, and not paused to silence.

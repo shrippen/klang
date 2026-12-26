@@ -29,6 +29,11 @@ impl Core {
             EngineEvent::DeviceLost { why } => {
                 self.emit(Event::Trouble(format!("audio device: {why}")));
             }
+            EngineEvent::OutputFailed { why } => {
+                self.emit(Event::Trouble(format!(
+                    "the chosen output did not open: {why}"
+                )));
+            }
         }
     }
 
