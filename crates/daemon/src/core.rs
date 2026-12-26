@@ -11,7 +11,7 @@ use klang_player::{
     AlbumOrder, Begun, Event, Haptics, KeyStore, Library, LibraryError, Muse, Part, Player, Queue, Settings,
     SettingsCell, Song, Sound, today,
 };
-use klang_wire::{Json, Levels, Live, Update};
+use klang_wire::{Feed, Json, Levels, Live, Update, Wave};
 use serde_json::{Value, json};
 
 use klang_player::connect::{self, Check, Checks};
@@ -133,6 +133,8 @@ pub(crate) struct Core {
     haptics: Haptics,
     /// Beats heard so far: the window is told the running total.
     beats: i32,
+    /// Whether a display of the window reads the samples; off without a window.
+    wave: Feed,
     /// The queue QML was last told.
     queue: Arc<Queue>,
     /// The queues laid aside QML was last told.
@@ -194,6 +196,7 @@ impl Core {
             handover: None,
             haptics: Haptics::Rest,
             beats: 0,
+            wave: Feed::Off,
             queue: Arc::default(),
             begun: Arc::default(),
         }
@@ -364,8 +367,10 @@ impl Core {
             return updates;
         };
 
-        let levels = levels(player);
-        updates.extend(levels.map(|levels| tell::counted(&mut self.beats, levels)));
+        if let Some((levels, wave)) = levels(player, self.wave) {
+            updates.push(tell::counted(&mut self.beats, levels));
+            updates.extend(wave.map(Update::Wave));
+        }
         for event in player.events().try_iter() {
             match event {
                 Event::Failed { song, why } => {
@@ -684,8 +689,9 @@ fn album_by_id(library: &Library, id: &str) -> Loaded {
     }
 }
 
-/// The latest levels since the last poll, and how many beats came with them.
-fn levels(player: &Player) -> Option<Levels> {
+/// The latest levels since the last poll, and how many beats came with them; with them the
+/// latest samples, if `feed` asks.
+fn levels(player: &Player, feed: Feed) -> Option<(Levels, Option<Wave>)> {
     let mut latest = None;
     let mut beats = 0;
     for levels in player.levels().try_iter() {
@@ -693,19 +699,24 @@ fn levels(player: &Player) -> Option<Levels> {
         latest = Some(levels);
     }
     let levels = latest?;
+    let wave = (feed == Feed::On).then(|| Wave {
+        rate: levels.rate,
+        samples: levels.wave.as_flattened().to_vec(),
+    });
     let spectrum: Vec<f64> = levels
         .spectrum
         .iter()
         .map(|v| (f64::from(*v) * 100.0).round() / 100.0)
         .collect();
-    Some(Levels {
+    let levels = Levels {
         level: f64::from(levels.level),
         low: f64::from(levels.low),
         mid: f64::from(levels.mid),
         high: f64::from(levels.high),
         beats,
         spectrum: Json::new(json!(spectrum).to_string()),
-    })
+    };
+    Some((levels, wave))
 }
 
 fn origin() -> Origin {

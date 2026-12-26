@@ -446,6 +446,7 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
             ];
         }
         Command::SetWindow(window) => core.set_window(window),
+        Command::Wave(feed) => core.send_wave(feed),
         Command::Cover { id, size } => {
             let url = core.cover(&id, size);
             // Loaded before: no report will come from the core.

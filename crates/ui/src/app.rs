@@ -37,6 +37,9 @@ pub mod qobject {
         #[qproperty(i32, beats)]
         /// 32 values 0..1 from 30 Hz to 16 kHz.
         #[qproperty(QString, spectrum)]
+        /// The samples heard last: {rate, samples: [l, r, l, r, ...]}, -32767..32767 being
+        /// full scale; empty without a `watchSamples`.
+        #[qproperty(QString, samples)]
         /// [{id, title, artist, album, albumId, year, genre, duration, energy, valence, bpm}].
         #[qproperty(QString, catalog)]
         /// [{id, name, artist, year, genre, duration, plays, lastDays, starred, songs: [...]}].
@@ -132,6 +135,15 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "connectHaptik"]
         fn connect_haptik(self: Pin<&mut KlangApp>);
+
+        /// A display wants `samples`; every call needs its `unwatchSamples`.
+        #[qinvokable]
+        #[cxx_name = "watchSamples"]
+        fn watch_samples(self: Pin<&mut KlangApp>);
+
+        #[qinvokable]
+        #[cxx_name = "unwatchSamples"]
+        fn unwatch_samples(self: Pin<&mut KlangApp>);
 
         /// Drains levels, events and finished loads into the properties.
         #[qinvokable]
@@ -543,6 +555,7 @@ use crate::link::Link;
 mod loads;
 mod marks;
 mod queue;
+mod samples;
 mod sounds;
 mod transport;
 mod updates;
@@ -576,6 +589,8 @@ pub struct KlangAppRust {
     high: f64,
     beats: i32,
     spectrum: QString,
+    samples: QString,
+    watchers: samples::Watchers,
     catalog: QString,
     shelf: QString,
     history: QString,
@@ -620,6 +635,8 @@ impl Default for KlangAppRust {
             high: 0.0,
             beats: 0,
             spectrum: QString::from("[]"),
+            samples: QString::from(samples::NO_SAMPLES),
+            watchers: samples::Watchers::default(),
             catalog: QString::from("[]"),
             shelf: QString::from("[]"),
             history: QString::from("[]"),

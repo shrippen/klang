@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use klang_wire::Show;
 use klang_wire::{Command, Lines, Query, Reply, ToService, ToWindow, Update, send};
 #[cfg(feature = "demo")]
-use klang_wire::{Found, Live, Load, Play, Property, Shelves, What};
+use klang_wire::{Feed, Found, Live, Load, Play, Property, Shelves, What};
 
 #[cfg(feature = "demo")]
 use super::window_gone;
@@ -186,6 +186,54 @@ fn a_second_window_gets_the_state_and_the_music_goes_on() {
     second.status(|status| {
         status["song"]["id"] == a.as_str() && status["position"].as_f64() > Some(before + HEARD_S)
     });
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Long enough for some levels of a song that plays.
+#[cfg(feature = "demo")]
+const SOME_LEVELS: Duration = Duration::from_millis(500);
+
+/// What came in a while of music: how many levels, and how many samples.
+#[cfg(feature = "demo")]
+fn heard_for_a_while(window: &mut Window) -> (usize, usize) {
+    std::thread::sleep(SOME_LEVELS);
+    let told = window.settled();
+    let count = |wanted: fn(&Update) -> bool| told.iter().filter(|u| wanted(u)).count();
+    (
+        count(|u| matches!(u, Update::Levels(_))),
+        count(|u| matches!(u, Update::Wave(_))),
+    )
+}
+
+/// The samples go only to a window that asked, only while it asks.
+#[cfg(feature = "demo")]
+#[test]
+fn samples_are_sent_only_while_the_window_asks() {
+    let dir = temp_dir("samples");
+    let service = demo(&dir);
+    let mut first = Window::open(&service);
+    first.put_on();
+
+    let (levels, waves) = heard_for_a_while(&mut first);
+    assert!(levels > 0 && waves == 0, "unasked: {levels} {waves}");
+
+    first.send(Command::Wave(Feed::On));
+    first.settled();
+    let (_, waves) = heard_for_a_while(&mut first);
+    assert!(waves > 0);
+
+    first.send(Command::Wave(Feed::Off));
+    first.settled();
+    let (levels, waves) = heard_for_a_while(&mut first);
+    assert!(levels > 0 && waves == 0, "after off: {levels} {waves}");
+
+    // The next window has not asked.
+    first.send(Command::Wave(Feed::On));
+    first.leave();
+    let mut second = Window::open(&service);
+    second.settled();
+    let (levels, waves) = heard_for_a_while(&mut second);
+    assert!(levels > 0 && waves == 0, "next window: {levels} {waves}");
     let _ = std::fs::remove_dir_all(dir);
 }
 
