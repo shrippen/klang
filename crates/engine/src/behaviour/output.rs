@@ -5,6 +5,9 @@ use std::time::{Duration, Instant};
 use klang_dsp::Layout;
 
 use super::*;
+use crate::deck::{Decoding, Opener};
+use crate::mix::{BLOCK, Mixer};
+use crate::{Command, Event as Told};
 
 /// The other common rate.
 const OTHER: u32 = 44_100;
@@ -114,6 +117,100 @@ fn the_render_thread_moves_to_another_output() {
 
     assert!(then > 0.25, "it began anew, at {then} s");
     assert_eq!(events(&engine), vec![Event::Started { id: "a".into() }]);
+}
+
+#[test]
+fn another_rate_comes_in_without_a_click() {
+    let dir = crate::testwav::dir("rate-click");
+    let a = tone_at(&dir, "a", 4, A_HZ);
+    for rate in [OTHER, 96_000] {
+        let engine = engine();
+        solo(&engine, track(&a, "a"));
+        // Not on a zero crossing.
+        let _ = render(&engine, 1.0013);
+        engine.move_to(rate);
+        let out = render(&engine, 0.2);
+        let step = steepest(&out);
+        assert!(step < MAX_STEP, "a step of {step} at {rate} Hz");
+        assert!(peak(&out, frames(0.1), WINDOW) > THERE, "silence");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_mix_keeps_its_bass_down_at_another_rate() {
+    const BASS_HZ: f32 = 60.0;
+    let dir = crate::testwav::dir("rate-bass");
+    let a = tone_at(&dir, "a", 4, BASS_HZ);
+    let b = tone_at(&dir, "b", 4, B_HZ);
+    let engine = engine();
+    let mut plan = Plan::crossfade(3.0, 2.0);
+    plan.outgoing.volume.fill(1.0);
+    plan.outgoing.bass_db.fill(-26.0);
+    plan.incoming.volume.fill(0.0);
+
+    let mut lineup = solo(&engine, track(&a, "a"));
+    follow(&engine, &mut lineup, track(&b, "b"), Join::Plan(plan));
+    let _ = render(&engine, 1.5);
+    let before = peak(&render(&engine, 0.1), 0, frames(0.1));
+    engine.move_to(OTHER);
+    let after = peak(&other(&engine, 0.2), 0, WINDOW * 4);
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(before > 0.005, "no bass at all: {before}");
+    assert!(after < before * 1.5, "{before} before, {after} after");
+}
+
+/// The decks decode beside the render thread: until they have something, time stands.
+#[test]
+fn nothing_is_skipped_while_the_decks_open() {
+    let dir = crate::testwav::dir("rate-pool");
+    let a = tone_at(&dir, "a", 10, A_HZ);
+    let (events, _told) = crossbeam_channel::unbounded::<Told>();
+    let opener = Opener {
+        rate: RATE,
+        decoding: Decoding::Pool,
+    };
+    let config = Config {
+        volume: 1.0,
+        ..Config::default()
+    };
+    let mut mixer = Mixer::new(opener, Layout::Stereo, &config, events);
+    let _ = mixer.handle(Command::Set(Scene {
+        sources: vec![Source::new("a", track(&a, "a"))],
+        glide_s: 0.0,
+    }));
+    let mut status = crate::Status::default();
+    while status.position_s < 1.0 {
+        let _ = mixer.render(|_| ());
+        mixer.publish(&mut status);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+
+    let before = status.position_s;
+    mixer.move_to(OTHER, Layout::Stereo);
+    // As fast as the render thread fills an empty ring.
+    let mut silent = 0;
+    while mixer.render(|_| ()).iter().all(|sample| *sample == 0.0) {
+        silent += 1;
+        assert!(silent < 1000, "never heard again");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    mixer.publish(&mut status);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let skipped = status.position_s - before;
+    // The filters find in unheard.
+    let few = 4.0 * BLOCK as f64 / f64::from(OTHER);
+    assert!(skipped < few, "{skipped} s skipped");
+}
+
+/// The largest step between two frames of the left channel.
+fn steepest(out: &[f32]) -> f32 {
+    let left: Vec<f32> = out.iter().step_by(2).copied().collect();
+    left.windows(2)
+        .map(|pair| (pair[1] - pair[0]).abs())
+        .fold(0.0, f32::max)
 }
 
 /// Until `done`, 5 s at most.
