@@ -187,6 +187,7 @@ QtObject {
     function pause() { record("pause", []) }
     function resume() { record("resume", []) }
     function stop() { record("stop", []) }
+    function reopenOutput() { record("reopenOutput", []) }
     function setSetting(key, value) { record("setSetting", [key, value]) }
     function setWindowActive(active) { record("setWindowActive", [active]) }
     function start() { record("start", []) }

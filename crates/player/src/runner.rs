@@ -22,7 +22,7 @@ use klang_navidrome::Song;
 
 use crate::ambience::{self, Kept};
 use crate::chooser::{Chooser, Radio, Shuffle};
-use crate::core::{Core, Effect, Input, Tuning, mode_of};
+use crate::core::{Core, Effect, Input, Outlet, Tuning, mode_of};
 use crate::date::clock_now;
 use crate::history::{self, Listen};
 use crate::keep::Keeper;
@@ -218,6 +218,7 @@ impl Runner {
                 self.halt();
                 self.step(Input::Stop);
             }
+            Transport::Reopen => self.output(Outlet::Chosen),
         }
     }
 
@@ -289,11 +290,14 @@ impl Runner {
                 history,
             } => self.ask(ask, queued, current, history),
             Effect::Seek(seconds) => self.parts.engine.seek(seconds),
+            Effect::Output(outlet) => self.output(outlet),
             Effect::Resume => self.awake(),
             Effect::Pause => self.pause(),
             Effect::Hush(share) => {
                 self.hush = share;
-                self.parts.engine.set_volume(self.applied.output.volume * share);
+                self.parts
+                    .engine
+                    .set_volume(self.applied.output.volume * share);
             }
             Effect::Emit(event) => {
                 let _ = self.wires.events.send(event);
@@ -407,8 +411,7 @@ impl Runner {
         }
         let output = |settings: &Settings| (settings.output.device.clone(), settings.output.layout);
         if output(&new) != output(&old) {
-            let device = crate::output_device(new.output.device.clone());
-            self.parts.engine.set_output(device, new.output.layout);
+            self.output(Outlet::Chosen);
         }
         if new.dsp != old.dsp {
             self.parts.engine.set_dsp(&new.dsp);
@@ -421,6 +424,17 @@ impl Runner {
         }
         let tuned = tuning(&new);
         self.step(Input::Settings(tuned));
+    }
+
+    /// Plays on through the output of the settings, or the default one.
+    fn output(&self, outlet: Outlet) {
+        let output = &self.applied.output;
+        let named = match outlet {
+            Outlet::Chosen => output.device.clone(),
+            Outlet::Default => None,
+        };
+        let device = crate::output_device(named);
+        self.parts.engine.set_output(device, output.layout);
     }
 
     /// The running haptics follow the new prefs; none running: they are used on connect.

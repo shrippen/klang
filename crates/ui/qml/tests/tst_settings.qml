@@ -218,6 +218,7 @@ Item {
             var box = findChild(t.page, "device")
             box.activated(1)
             compare(lastSet(t.app), { key: "output.device", value: "alsa:pipewire" })
+            t.app.settings = JSON.stringify({ output: { device: "alsa:pipewire" } })
             box.activated(0)
             compare(lastSet(t.app), { key: "output.device", value: null })
         }
@@ -231,6 +232,24 @@ Item {
             verify(row.hint.indexOf(gone) >= 0, row.hint)
             var box = findChild(t.page, "device")
             compare(box.model[box.currentIndex].id, "alsa:hw:CARD=9,DEV=0")
+        }
+
+        // Plugged in again: the setting is the same, the sound is still elsewhere.
+        function test_the_same_device_chosen_again_is_opened_anew() {
+            var t = make({ output: { device: "alsa:pipewire" } })
+            outputs(t, cards_)
+            findChild(t.page, "device").activated(1)
+            compare(t.app.count("reopenOutput"), 1)
+            compare(t.app.count("setSetting"), 0)
+        }
+
+        function test_without_a_player_a_device_waits_for_connect() {
+            var t = make({ output: { device: null } })
+            var row = rowOf(t.page, Lang.t("Ausgabegerät", "Output device"))
+            var says = Lang.t("Verbinden", "Connect")
+            verify(row.hint.indexOf(says) < 0, row.hint)
+            t.app.ready = false
+            verify(row.hint.indexOf(says) >= 0, "nothing said")
         }
 
         function test_the_silent_device_is_shown_when_set() {

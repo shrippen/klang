@@ -6,6 +6,10 @@ use crate::biquad::{Biquad, Coeffs, IDENTITY, design};
 use crate::settings::EqSettings;
 use crate::util::glide_frames;
 
+/// Bands there is room for from the start, as many as the settings page offers: a new one
+/// allocates nothing while music renders.
+const ROOM: usize = 10;
+
 pub struct Eq {
     rate: u32,
     bands: Vec<Biquad<2>>,
@@ -15,7 +19,7 @@ impl Eq {
     pub fn new(rate: u32, settings: &EqSettings) -> Eq {
         let mut eq = Eq {
             rate,
-            bands: Vec::new(),
+            bands: Vec::with_capacity(ROOM),
         };
         eq.apply(settings, 0);
         eq

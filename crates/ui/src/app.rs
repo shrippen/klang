@@ -434,6 +434,10 @@ pub mod qobject {
         fn resume(self: Pin<&mut KlangApp>);
         #[qinvokable]
         fn stop(self: Pin<&mut KlangApp>);
+        /// Opens the chosen output anew, e.g. once it is plugged in again.
+        #[qinvokable]
+        #[cxx_name = "reopenOutput"]
+        fn reopen_output(self: Pin<&mut KlangApp>);
         #[qinvokable]
         fn seek(self: Pin<&mut KlangApp>, seconds: f64);
     }

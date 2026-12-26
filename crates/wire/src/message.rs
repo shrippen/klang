@@ -143,6 +143,8 @@ pub enum Transport {
     Pause,
     Resume,
     Stop,
+    /// Opens the chosen output anew.
+    Reopen,
     Seek {
         #[serde(deserialize_with = "number")]
         seconds: f64,

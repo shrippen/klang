@@ -33,11 +33,23 @@ KanteSettingRow {
         request = app.loadOutputs()
     }
 
+    // The same one again: it was gone and is to be opened anew.
+    function pick(device) {
+        if (device === chosen) {
+            app.reopenOutput()
+            return
+        }
+        picked(device)
+    }
+
     function said() {
         var lines = []
         if (gone) {
-            lines.push(Lang.t("Das gewählte Gerät ist nicht da. klang spielt solange auf dem Standardgerät.",
-                              "The chosen device is not there. Until it is, klang plays on the default device."))
+            lines.push(Lang.t("Das gewählte Gerät ist nicht da, klang nimmt das Standardgerät. Ist es wieder da, wähle es noch einmal.",
+                              "The chosen device is not there, klang takes the default. Once it is back, choose it again."))
+        }
+        if (app && !app.ready) {
+            lines.push(Lang.t("Gilt nach „Verbinden“.", "Applies after “Connect”."))
         }
         if (failure !== "") {
             lines.push(Lang.t("Geräte nicht geladen: ", "Devices not loaded: ") + failure)
@@ -74,7 +86,7 @@ KanteSettingRow {
             textRole: "label"
             model: row.choices
             currentIndex: Math.max(0, row.choices.findIndex(function (c) { return c.id === row.chosen }))
-            onActivated: function (index) { row.picked(row.choices[index].id) }
+            onActivated: function (index) { row.pick(row.choices[index].id) }
         }
         KanteButton {
             objectName: "devicesAnew"

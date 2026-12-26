@@ -99,6 +99,7 @@ fn transports() -> Vec<Transport> {
     vec![
         Transport::Resume,
         Transport::Stop,
+        Transport::Reopen,
         Transport::Seek { seconds: 12.5 },
         Transport::TakeUp { id: 1 },
         Transport::Undo,

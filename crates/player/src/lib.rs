@@ -177,6 +177,7 @@ pub(crate) enum Transport {
     Resume,
     Seek(f64),
     Stop,
+    Reopen,
 }
 
 /// How a song started by [`Player::start`] comes in.
@@ -477,6 +478,11 @@ impl Player {
         self.send(Command::Transport(Transport::Stop));
     }
 
+    /// Opens the chosen output anew: it was gone and is there again.
+    pub fn reopen_output(&self) {
+        self.send(Command::Transport(Transport::Reopen));
+    }
+
     /// New settings, the whole set, kept in the shared cell at once: what changed is
     /// applied at once (output, volume, sound, loudness, mix, haptics prefs; servers and
     /// cache on the next start). Saving the file is the caller's.
@@ -568,10 +574,18 @@ fn output_device(named: Option<String>) -> Option<String> {
     named
 }
 
-/// The demo's output: the one the settings name, else `KLANG_DEVICE` (headless runs).
+/// The device that plays to nowhere.
+#[cfg(feature = "demo")]
+const SILENT: &str = "alsa:null";
+
+/// The demo's output: `KLANG_DEVICE` (headless runs), else the one the settings name. If
+/// either is the silent one, that.
 #[cfg(feature = "demo")]
 fn demo_device(named: Option<String>, env: Option<String>) -> Option<String> {
-    named.or(env)
+    match named {
+        Some(named) if named == SILENT => Some(named),
+        named => env.or(named),
+    }
 }
 
 #[cfg(all(test, feature = "demo"))]
@@ -592,10 +606,17 @@ mod demo_device_tests {
         assert!(kept);
     }
 
-    /// A device the settings name wins: a test build's silent one stays, whatever the
-    /// environment says.
+    /// A real card chosen in the settings of a headless run is not opened.
     #[test]
-    fn the_named_device_wins_over_the_environment() {
+    fn a_headless_run_stays_silent_whatever_is_chosen() {
+        let silent = Some("alsa:null".to_string());
+        let chosen = super::demo_device(Some("alsa:hw:0".to_string()), silent.clone());
+        assert_eq!(chosen, silent);
+    }
+
+    /// A test build's silent device stays, whatever the environment says.
+    #[test]
+    fn the_silent_device_wins_over_the_environment() {
         let named = Some("alsa:null".to_string());
         let chosen = super::demo_device(named, Some("alsa:hw:0".to_string()));
         assert_eq!(chosen.as_deref(), Some("alsa:null"));
