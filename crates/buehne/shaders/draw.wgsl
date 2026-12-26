@@ -25,6 +25,8 @@ struct Point {
     @location(5) @interpolate(flat) tint: vec4f,
     @location(6) @interpolate(flat) stuff: vec4f,
     @location(7) @interpolate(flat) home: vec4f,
+    // How open it lies (`Corner::open`).
+    @location(8) open: f32,
 }
 
 struct Stuff { colour: vec3f, rough: f32, metal: f32, glow: vec3f, normal: vec3f }
@@ -89,7 +91,11 @@ fn lighted(stuff: Stuff, p: Point) -> vec3f {
         let much = arrives(l, to);
         if much > 1e-4 {
             let light = shine(s, n, v, normalize(to));
-            if any(light > vec3f(0.)) { sum += light * l.colour * much * lamplit(l, p.at + n * .04, turn) * wet; }
+            // Off the surface by what a step of the map may span there: little on a table.
+            let lift = min(.012 + .014 * length(to), .04);
+            // A crease gets less of it too: no lamp is a point, few have a map, and a map is
+            // too coarse for where things touch.
+            if any(light > vec3f(0.)) { sum += light * l.colour * much * p.open * lamplit(l, p.at + n * lift, turn) * wet; }
         }
     }
 
@@ -100,7 +106,7 @@ fn lighted(stuff: Stuff, p: Point) -> vec3f {
     // A rough surface shows next to nothing of a mirror: not worth a look into it.
     var mirror = round_;
     if s.rough < .85 { mirror = mix(glance(reflect(-v, n)), round_, s.rough); }
-    sum += s.colour * (1. - s.metal) * round_ + f * mirror * (1. - s.rough * .55);
+    sum += (s.colour * (1. - s.metal) * round_ + f * mirror * (1. - s.rough * .55)) * p.open;
     return sum;
 }
 
@@ -118,6 +124,7 @@ struct In {
     @location(8) tint: vec4f,
     @location(9) stuff: vec4f,
     @location(10) home: vec4f,
+    @location(11) open: f32,
 }
 
 fn put(i: In) -> Corner {
@@ -151,10 +158,14 @@ fn put(i: In) -> Corner {
     p.tint = c.tint;
     p.stuff = c.stuff;
     p.home = c.home;
+    p.open = i.open;
     return p;
 }
 
-@fragment fn solid(p: Point) -> @location(0) vec4f {
+@fragment fn solid(seen: Point) -> @location(0) vec4f {
+    // At a face's edge the values are guessed a little beyond it.
+    var p = seen;
+    p.open = saturate(p.open);
     let s = surface(p);
     return vec4f(min(fogged(lighted(s, p), p.at), vec3f(200.)), distance(p.at, frame.at));
 }
