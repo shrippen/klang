@@ -1,8 +1,8 @@
 //! Flat outlines pushed out to solid bodies: a window frame, a car's side.
 
-use glam::{Vec2, Vec3, vec2};
+use glam::{Vec2, Vec3, vec2, vec3};
 
-use crate::mesh::Mesh;
+use crate::mesh::{Mesh, outside};
 
 /// Twice the area; above 0 when the outline runs counter-clockwise.
 fn area(outline: &[Vec2]) -> f32 {
@@ -92,6 +92,104 @@ fn walls(mesh: &mut Mesh, outline: &[Vec2], deep: f32) {
     }
 }
 
+/// The line with its inner corners rounded: each by an arc of `steps` pieces that begins
+/// `soft` before it, or halfway to the next corner where that is nearer.
+pub fn rounded(line: &[Vec2], soft: f32, steps: u32) -> Vec<Vec2> {
+    let mut out = vec![line[0]];
+    for three in line.windows(3) {
+        let [a, b, c] = [three[0], three[1], three[2]];
+        let towards = |to: Vec2| b + (to - b).clamp_length_max(soft.min(b.distance(to) * 0.5));
+        let (from, to) = (towards(a), towards(c));
+        out.extend((0..=steps).map(|i| {
+            let t = i as f32 / steps as f32;
+            from.lerp(b, t).lerp(b.lerp(to, t), t)
+        }));
+    }
+    out.extend(line.last());
+    out.dedup_by(|a, b| a.distance(*b) < 1e-5);
+    out
+}
+
+/// `rounded` for a closed outline: every corner is.
+pub fn softened(outline: &[Vec2], soft: f32, steps: u32) -> Vec<Vec2> {
+    let (first, last) = (outline[0], outline[outline.len() - 1]);
+    let mut line = vec![last];
+    line.extend(outline);
+    line.push(first);
+    let mut round = rounded(&line, soft, steps);
+    round.pop();
+    round.remove(0);
+    round
+}
+
+/// The surface a profile leaves on its way. `ends`, where the way begins and where it stops:
+/// a point of the profile put there, and the same as a direction.
+fn drawn(mesh: &mut Mesh, profile: &[Vec2], ends: [&dyn Fn(Vec2) -> [Vec3; 2]; 2]) {
+    for (i, piece) in profile.windows(2).enumerate() {
+        let normals = outside(profile, i);
+        let first = mesh.corners.len() as u32;
+        for end in ends {
+            for (p, normal) in piece.iter().zip(normals) {
+                let ([at, _], [_, normal]) = (end(*p), end(normal));
+                mesh.corner(at, normal, *p);
+            }
+        }
+        mesh.order
+            .extend([0, 2, 3, 0, 3, 1].map(|step| first + step));
+    }
+}
+
+/// A moulding around `outline` (counter-clockwise, in x and y). `profile`: metres outwards
+/// from the outline and height in z, from its outer foot over the top to the inner one. Its
+/// `uv`: 1 where a side runs up more than across, 0 else; and the metres outwards.
+pub fn moulding(outline: &[Vec2], profile: &[Vec2]) -> Mesh {
+    /// Sides that meet at less than about 30 degrees are one round.
+    const ROUND: f32 = 0.86;
+    debug_assert!(area(outline) > 0.0, "clockwise outline");
+    let mut mesh = Mesh::default();
+    let n = outline.len();
+    let along = |i: usize| (outline[(i + 1) % n] - outline[i % n]).normalize();
+    let out = |i: usize| -along(i).perp();
+    // Where two sides meet, both are cut at half the angle.
+    let mitre = |i: usize| {
+        let (a, b) = (out(i + n - 1), out(i));
+        (a + b) / (1.0 + a.dot(b))
+    };
+    let facing = |i: usize, side: Vec2| {
+        let (a, b) = (out(i + n - 1), out(i));
+        if a.dot(b) > ROUND {
+            (a + b).normalize()
+        } else {
+            side
+        }
+    };
+    for i in 0..n {
+        let j = (i + 1) % n;
+        let end = |k: usize| {
+            let (at, cut, facing) = (outline[k], mitre(k), facing(k, out(i)));
+            move |p: Vec2| [(at + cut * p.x).extend(p.y), (facing * p.x).extend(p.y)]
+        };
+        let (begin, stop) = (end(i), end(j));
+        let first = mesh.corners.len();
+        drawn(&mut mesh, profile, [&begin, &stop]);
+        let up = along(i).y.abs() > along(i).x.abs();
+        for corner in &mut mesh.corners[first..] {
+            corner.uv.x = f32::from(u8::from(up));
+        }
+    }
+    mesh
+}
+
+/// A straight moulding along x, `long` metres, open at its ends. `profile`: how far it
+/// stands out (z) and its height (y), from bottom to top.
+pub fn rail(profile: &[Vec2], long: f32) -> Mesh {
+    let mut mesh = Mesh::default();
+    let begin = |p: Vec2| [vec3(-long / 2.0, p.y, p.x), vec3(0.0, p.y, p.x)];
+    let end = |p: Vec2| [vec3(long / 2.0, p.y, p.x), vec3(0.0, p.y, p.x)];
+    drawn(&mut mesh, profile, [&begin, &end]);
+    mesh
+}
+
 /// A rectangle around the origin with two opposite corners cut by `cut`: Kante's shape.
 pub fn cut_corner(wide: f32, high: f32, cut: f32) -> Vec<Vec2> {
     let (x, y) = (wide / 2.0, high / 2.0);
@@ -120,6 +218,42 @@ mod tests {
                 a.dot(b.cross(c)) / 6.0
             })
             .sum()
+    }
+
+    /// Every face is wound to the side its normals look to: else the card leaves it out.
+    fn sides_agree(mesh: &Mesh) {
+        for f in mesh.order.as_chunks::<3>().0 {
+            let [a, b, c] = [0, 1, 2].map(|i| mesh.corners[f[i] as usize]);
+            let across = (b.at - a.at).cross(c.at - a.at);
+            assert!(across.dot(a.normal) >= 0.0, "inside out at {}", a.at);
+        }
+    }
+
+    #[test]
+    fn a_moulding_shows_its_front_and_keeps_its_width_around_corners() {
+        let profile = [
+            vec2(0.2, 0.0),
+            vec2(0.2, 0.1),
+            vec2(0.0, 0.1),
+            vec2(0.0, 0.0),
+        ];
+        let around = moulding(&cut_corner(2.0, 1.0, 0.3), &profile);
+        sides_agree(&around);
+
+        let along = rail(&profile, 3.0);
+        assert!(along.corners.iter().all(|c| c.at.x.abs() == 1.5));
+        assert!(around.corners.iter().all(|c| c.at.x.abs() < 1.2 + 1e-4));
+    }
+
+    #[test]
+    fn a_rounded_line_keeps_its_ends_and_has_no_sharp_corner() {
+        let line = [vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(1.0, 1.0)];
+        let soft = rounded(&line, 0.2, 4);
+        assert_eq!((soft[0], soft.last()), (line[0], line.last()));
+        for three in soft.windows(3) {
+            let turn = (three[1] - three[0]).angle_to(three[2] - three[1]);
+            assert!(turn.abs() < 0.7, "{turn} at {}", three[1]);
+        }
     }
 
     #[test]

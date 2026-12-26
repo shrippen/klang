@@ -171,6 +171,34 @@ fn a_thing_that_stands_darkens_the_floor_at_its_foot() {
     }
 }
 
+/// What a mesh knows of how open it lies dims every lamp and the light from around alike.
+#[test]
+fn a_closed_corner_gets_less_light() {
+    let Some(gpu) = gpu() else { return };
+    let lit = |around: f32, lamps: Vec<Lamp>, open: f32| {
+        let mut scene = Room::new();
+        (scene.around, scene.lamps) = (around, lamps);
+        let mut floor = mesh::block(0.0);
+        for corner in &mut floor.corners {
+            corner.open = open;
+        }
+        let place = thing(vec3(20.0, 0.2, 20.0), vec3(0.0, FLOOR - 0.1, -6.0));
+        scene.props = Props::default();
+        scene.props.add(0, Layer::Solid, floor, vec![place]);
+        let picture = shoot(&gpu, &mut scene, Quality::PLAIN, head());
+        bright(&picture, &head(), vec3(0.0, FLOOR, -4.0))
+    };
+    let lamp = || vec![Lamp::bulb(vec3(0.0, 1.0, -4.0), 8.0, Vec3::splat(4.0))];
+    for (name, around, lamps) in [("around", 0.3, vec![]), ("a lamp", 0.0, lamp())] {
+        let (free, closed) = (lit(around, lamps.clone(), 1.0), lit(around, lamps, 0.3));
+        assert!(free > 20.0, "no light from {name}: {free}");
+        assert!(
+            closed < free * 0.75,
+            "{name}: {free} in the open, {closed} closed"
+        );
+    }
+}
+
 /// Mean change a pixel sees as the eye turns by quarters of a pixel.
 fn glitter(mut picture: impl FnMut(f32) -> Vec<u8>) -> f32 {
     let steps: Vec<_> = (0..4).map(|i| picture(i as f32 * 0.25)).collect();

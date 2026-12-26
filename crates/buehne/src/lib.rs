@@ -20,6 +20,7 @@ pub mod light;
 pub mod mesh;
 pub mod meter;
 pub mod model;
+mod open;
 mod pass;
 pub mod pick;
 pub mod picture;
