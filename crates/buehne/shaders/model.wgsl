@@ -70,6 +70,7 @@ fn model_posed(i: ModelIn, thing: u32) -> ModelPosed {
     p.tint = vec4f(i.glow * i.tint.rgb + p.paint * i.stuff.y, 0.);
     p.stuff = vec4f(i.surface.x, i.surface.z, i.surface.y, 0.);
     p.home = i.home;
+    p.open = 1.;
     return p;
 }
 

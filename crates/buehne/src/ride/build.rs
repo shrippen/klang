@@ -55,7 +55,10 @@ pub fn platform(by: Affine3A, tint: Vec3) -> Thing {
 /// Surfaces of `ride.wgsl` and the worlds' shaders (`Thing::kind`).
 #[derive(Clone, Copy)]
 pub enum Look {
+    /// Rough beams.
     Wood = 1,
+    /// Boards aboard, with their grain (`Kit::wood`).
+    Planed = 13,
     Cloth = 2,
     Pane = 3,
     Concrete = 4,

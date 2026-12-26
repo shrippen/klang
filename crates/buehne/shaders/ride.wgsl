@@ -10,8 +10,8 @@
 //   own[10] the colour the song's mood gives a world
 
 const PERIOD = 420.0;
-// As `CUP` in `carriage.rs`.
-const CUP = vec2f(-.5, -1.55);
+// As `CUP` and `TOP` in `carriage/table.rs`.
+const CUP = vec3f(-.5, -.9, -1.55);
 // As `WALL` in `carriage.rs`.
 const WALL = -1.8;
 const HALFSPAN = 35.0;
@@ -46,6 +46,9 @@ fn counted() -> f32 { return floor(frame.beat.z + .5); }
 // as often as the beat (below three times a second).
 fn takes_turn(id: f32) -> f32 { return step(.25, fract((counted() + floor(id)) * .5)); }
 fn pulse(id: f32) -> f32 { return frame.beat.x * takes_turn(id); }
+
+// How bright a lamp that follows the bass is now: the lamp itself and its likeness in the pane.
+fn lampglow() -> f32 { return .6 + .8 * frame.sound.x + .2 * frame.hits.x; }
 
 fn turn2(a: f32) -> mat2x2f { return mat2x2f(cos(a), sin(a), -sin(a), cos(a)); }
 
@@ -110,20 +113,56 @@ fn tilted(n: vec3f, g: vec3f, much: f32) -> vec3f {
     return normalize(n - (g - n * dot(g, n)) * much * .05);
 }
 
+// Rough timber: beams in the mine.
 fn wood(p: Point, plain: Stuff) -> Stuff {
     var s = plain;
-    // The grain runs along the longer side of the board.
-    let q = p.raw * vec3f(1., 1., 1.) + p.stuff.w * 7.;
+    let q = p.raw + p.stuff.w * 7.;
     let lines = noise(vec3f(q.x * 1.6, q.y * 34., q.z * 34.));
     let rings = noise(vec3f(q.x * .5, q.y * 7. + noise(q * 2.) * 1.5, q.z * 7.));
     s.colour *= .55 + .55 * lines + .5 * smoothstep(.35, .75, rings);
-    // The cup's soft shadow on the table, away from the lamp: the same in every quality.
-    if p.home.y < 0. && abs(p.at.y + .9) < .004 {
-        let off = (p.at.xz - CUP - vec2f(-.11, .0)) / vec2f(1.8, 1.);
-        let close = 1. - smoothstep(.04, .13, length(off));
-        s.colour *= 1. - .75 * close;
-    }
     s.rough = saturate(s.rough + .22 * (lines - .5));
+    return s;
+}
+
+// The normal of what is seen from its front only. At the edge of a fold or a round it is
+// guessed a little beyond it: there it stops, instead of catching light from behind.
+fn shown(p: Point) -> vec3f {
+    let v = normalize(frame.at - p.at);
+    let n = normalize(p.normal);
+    return normalize(n - v * min(dot(n, v), 0.));
+}
+
+// Smooth noise on a plane, another for each `layer`: half the work of `noise`.
+fn grain(p: vec2f, layer: f32) -> f32 {
+    let i = vec3f(floor(p), layer * 17.);
+    let share = fract(p);
+    let f = share * share * (3. - 2. * share);
+    return mix(mix(hash3(i), hash3(i + vec3f(1, 0, 0)), f.x), mix(hash3(i + vec3f(0, 1, 0)), hash3(i + vec3f(1, 1, 0)), f.x), f.y);
+}
+
+// Planed wood. `uv` (see `Kit::wood`): which way the grain runs, along x, y or z, and a seed.
+fn planed(p: Point, plain: Stuff) -> Stuff {
+    var s = plain;
+    let way = u32(p.uv.x + .5);
+    var q = select(select(p.raw, p.raw.zxy, way == 2u), p.raw.yzx, way == 1u);
+    q += p.uv.y * vec3f(17., 9., 5.);
+    // Along the grain and across it: a board's faces turn about the first.
+    let f = vec2f(q.x, q.y + q.z * .8);
+    // Years as rings that wander, fibres along them, and pores as fine as the eye can follow.
+    let wander = sin(f.x * 1.9 + p.uv.y * 40.) * sin(f.x * 4.3 + f.y * 5.) * .5 + .5;
+    let rings = grain(vec2f(f.x * .5, f.y * 13. + wander * 1.6), 1.);
+    let fibres = grain(f * vec2f(2.6, 70.), 2.);
+    let seen = saturate(1.6 - pixel(p.at) * 700.);
+    var pores = .5;
+    if seen > 0. { pores = mix(.5, grain(f * vec2f(14., 420.), 3.), seen); }
+    s.colour *= .62 + .5 * smoothstep(.3, .8, rings) + .36 * (fibres - .5) + .2 * wander;
+    s.colour *= 1. - .3 * smoothstep(.62, .8, pores);
+    s.rough = saturate(s.rough + .16 * (fibres - .5) + .1 * (pores - .5));
+    // The cup's soft shadow on the table, away from the lamp: the same in every quality.
+    if abs(p.at.y - CUP.y) < .004 {
+        let off = (p.at.xz - CUP.xz - vec2f(-.11, 0.)) / vec2f(1.8, 1.);
+        s.colour *= 1. - .6 * (1. - smoothstep(.03, .13, length(off)));
+    }
     return s;
 }
 
@@ -138,6 +177,10 @@ fn surface(p: Point) -> Stuff {
         if p.at.z > WALL { discard; }
         s.colour *= mix(vec3f(1.), tint(), .5);
         s.glow *= tint();
+    } else {
+        // Light thrown back reaches no crease either.
+        s.glow *= p.open;
+        s.normal = shown(p);
     }
     return s;
 }
@@ -154,11 +197,12 @@ fn material(p: Point) -> Stuff {
 
     switch u32(p.stuff.z + .5) {
         case 1u: { return wood(p, plain); }
+        case 13u: { return planed(p, plain); }
         case 2u: {
-            // Velvet: deep in the folds' valleys, a sheen where it is seen from the side.
+            // Velvet: a sheen where it is seen from the side. The folds' valleys lie dark by
+            // themselves (`Corner::open`).
             let v = normalize(frame.at - p.at);
-            s.normal = select(-p.normal, p.normal, dot(p.normal, v) > 0.);
-            s.colour *= mix(.18, 1.5, smoothstep(-.04, .045, p.raw.z));
+            s.colour *= 1.7;
             s.glow = s.colour * pow(saturate(1. - abs(dot(normalize(s.normal), v))), 3.) * .2;
         }
         case 4u: {
@@ -168,7 +212,7 @@ fn material(p: Point) -> Stuff {
             s.rough = .55 + .4 * ringed_fbm(q * .9, RING * .9);
         }
         case 5u: { s.colour = sign * step(-.5, slot); s.glow = s.colour * (.55 + .25 * frame.sound.w); }
-        case 6u: { s.glow *= .6 + .8 * frame.sound.x + .2 * frame.hits.x; }
+        case 6u: { s.glow *= lampglow(); }
         case 7u: { s.glow *= .75 + .6 * frame.sound.y; }
         case 8u: { s.glow *= .35 + 2.4 * frame.sound.z; }
         case 12u: {
@@ -206,6 +250,11 @@ fn board(p: vec2f, seed: f32) -> vec3f {
 // Drops in a row on the pane until the first comes again: more than are seen at once.
 const DROPS = 64.;
 
+// What the pane throws back of the lamp.
+const LIKENESS = .06;
+// And of the light that falls on its shade from elsewhere, as a share of its glow.
+const LIT = .18;
+
 // The window pane: a faint mirror of the lamp, streaks, and drops when the city is wet.
 fn sheet(p: Point) -> vec4f {
     let u = p.raw.xy;
@@ -217,7 +266,7 @@ fn sheet(p: Point) -> vec4f {
     let half_ = mix(.13, .062, saturate(lamp.y / .14 + .5));
     let hood = smoothstep(.012, -.012, abs(lamp.x) - half_) * smoothstep(.012, -.012, abs(lamp.y) - .07);
     let stem = smoothstep(.016, .006, abs(lamp.x)) * step(-.2, lamp.y) * step(lamp.y, -.07);
-    var shine_ = vec3f(1., .5, .18) * (hood * (.7 - 2.5 * lamp.y) + .6 * stem) * (.02 + .008 * frame.sound.x);
+    var shine_ = vec3f(1., .42, .1) * (hood * (.7 - 2.5 * lamp.y) + .6 * stem) * LIKENESS * (lampglow() + LIT);
     let slant = u.x + u.y * .35;
     shine_ += vec3f(.5, .6, .8) * (smoothstep(.12, 0., abs(slant + .75)) + smoothstep(.04, 0., abs(slant + .5))) * .006;
 
@@ -263,8 +312,13 @@ fn sky(way: vec3f) -> vec3f {
 }
 
 fn glance(way: vec3f) -> vec3f {
+    // Only of the worlds that are there.
     let w = weights(0.);
-    return city_glance(way) * w.x + mine_glance(way) * w.y + hole_glance(way) * w.z;
+    var sum = vec3f(0.);
+    if w.x > .002 { sum += city_glance(way) * w.x; }
+    if w.y > .002 { sum += mine_glance(way) * w.y; }
+    if w.z > .002 { sum += hole_glance(way) * w.z; }
+    return sum;
 }
 
 // ---- dust, sparks, rain ----------------------------------------------------------------------

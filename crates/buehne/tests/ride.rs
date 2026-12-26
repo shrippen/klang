@@ -13,7 +13,7 @@ use klang_buehne::ride::Ride;
 use klang_buehne::ride::track::Motion;
 use klang_buehne::ride::world::{CARRIAGE, Kind};
 use klang_buehne::scene::{Scene, Setting};
-use klang_buehne::sound::Ear;
+use klang_buehne::sound::{Ear, Sound};
 use klang_buehne::stage::{Now, Stage};
 use klang_buehne::still::still;
 use klang_buehne::view::{Lens, View};
@@ -46,6 +46,58 @@ fn the_curtains_hang_in_every_world() {
             "no curtain in {kind:?}: red {r}, green {g}"
         );
     }
+}
+
+/// The light that `developed` (`after.wgsl`) turns into the value `shown`, 0..1.
+fn undeveloped(shown: f32) -> f32 {
+    let c = shown.powf(2.2);
+    let (a, b) = (2.51 - 2.43 * c, 0.03 - 0.59 * c);
+    ((b * b + 4.0 * a * 0.14 * c).sqrt() - b) / (2.0 * a)
+}
+
+/// The red of the picture around `at`, as light.
+fn redness(picture: &[u8], view: &View, size: [u32; 2], at: Vec3) -> f32 {
+    let p = view.matrix().project_point3(at);
+    let x = ((p.x * 0.5 + 0.5) * size[0] as f32) as usize;
+    let y = ((0.5 - p.y * 0.5) * size[1] as f32) as usize;
+    let around = (y - 1..=y + 1).flat_map(|y| (x - 1..=x + 1).map(move |x| (x, y)));
+    // The picture's darker corners taken out.
+    let off = vec2(p.x, p.y) * 0.5;
+    let corner = 1.0 - off.length_squared() * 0.55;
+    let red =
+        |(x, y)| undeveloped(f32::from(picture[(y * size[0] as usize + x) * 4]) / 255.0 / corner);
+    around.map(red).sum::<f32>() / 9.0
+}
+
+/// The lamp on the table follows the bass; so does its likeness in the pane.
+#[test]
+fn the_lamp_in_the_pane_flickers_with_the_lamp() {
+    let Some(gpu) = gpu() else { return };
+    let mut ride = riding(Kind::Hole, Motion::Reduced);
+    let mut stage = Stage::new(&gpu, &ride, Quality::PLAIN).unwrap_or_else(|why| panic!("{why}"));
+    let size = [960, 400];
+    let view = ride.view(2.4);
+    // The shade, and where the pane shows it: as far behind the glass as it stands before.
+    let shade = vec3(1.08, -0.66, -1.45);
+    let likeness = vec3(shade.x, shade.y, 2.0 * PANES - shade.z);
+    let mut seen = |low: f32| {
+        let sound = Sound {
+            low,
+            onset: [low, 0.0, 0.0],
+            ..Ear::default().sound
+        };
+        let picture = shoot(&gpu, &mut stage, &mut ride, &sound, size);
+        let red = |at| redness(&picture, &view, size, at);
+        // Without what lies behind the glass, seen beside it.
+        let [left, right] = [-0.2, 0.2].map(|by| red(likeness + Vec3::X * by));
+        [red(shade), red(likeness) - (left + right) / 2.0]
+    };
+    let (quiet, loud) = (seen(0.0), seen(1.0));
+    let [lamp, mirrored] = [0, 1].map(|i| loud[i] / quiet[i]);
+    assert!(
+        (mirrored / lamp - 1.0).abs() < 0.2,
+        "the lamp grows {lamp} times as bright, its likeness {mirrored} times"
+    );
 }
 
 /// Ways to look, spread evenly over all directions.

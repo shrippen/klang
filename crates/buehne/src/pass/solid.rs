@@ -116,8 +116,9 @@ enum Feed {
     Model(Sides),
 }
 
-const CORNER: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![
-    0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Float32x3, 4 => Float32x3];
+const CORNER: [wgpu::VertexAttribute; 6] = wgpu::vertex_attr_array![
+    0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Float32x3, 4 => Float32x3,
+    11 => Float32];
 const THING: [wgpu::VertexAttribute; 6] = wgpu::vertex_attr_array![
     5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4, 9 => Float32x4, 10 => Float32x4];
 const VERTEX: [wgpu::VertexAttribute; 8] = wgpu::vertex_attr_array![
