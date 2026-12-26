@@ -29,6 +29,66 @@ Kirigami.Page {
 
     function t(de, en) { return Lang.t(de, en) }
 
+    /** The song this mode takes along as it opens (`opens: song` in modes.yaml), else null. */
+    property var carried: null
+    // `carried` with AudioMuse's energy, valence and tempo; null if it has none.
+    property var carriedSound: null
+
+    // It is the mode's first voice. Until then a song that follows it is taken along instead:
+    // the ended one must not come back.
+    property bool voiced: false
+    onSongChanged: {
+        if (carried && !voiced && song && song.id !== carried.id) {
+            carried = song
+        }
+    }
+
+    // Asks AudioMuse about the carried song, then calls `then`, which loads the mode's catalog:
+    // that is a sample of the library and may lack the song. Each load replaces `catalog`.
+    function meetCarried(then) {
+        if (!carried) {
+            then()
+            return
+        }
+        meeting.then = then
+        meeting.request = app.loadSounds(JSON.stringify([carried.id]))
+    }
+
+    // The carried song as the first voice before `list`, the mode's catalog; null without one.
+    // Unknown to AudioMuse, it borrows the values of a song of `list` to get neighbours.
+    function firstVoice(list) {
+        if (!carried) {
+            return null
+        }
+        voiced = true
+        if (carriedSound && carriedSound.id === carried.id) {
+            return carriedSound
+        }
+        var near = list[Math.floor(Math.random() * list.length)]
+        return Object.assign({}, carried, {
+            energy: near.energy, valence: near.valence,
+            bpm: carried.bpm || near.bpm, guessedBpm: !carried.bpm
+        })
+    }
+
+    LoadState {
+        id: meeting
+        property var then: null
+        app: page.app
+        display: false
+        onFinished: function (kind, outcome) {
+            var next = meeting.then
+            if (!next) {
+                return
+            }
+            meeting.then = null
+            if (outcome === "ok") {
+                page.carriedSound = JSON.parse(page.app.catalog)[0] || null
+            }
+            next()
+        }
+    }
+
     // What stands at the window's edge (text, legend, buttons) keeps this far from it; a stage
     // or picture is drawn to the edge.
     readonly property real margin: KanteStyle.unit(20)

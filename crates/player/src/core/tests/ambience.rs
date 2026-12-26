@@ -167,6 +167,7 @@ fn from_mode_to_mode_the_queue_keeps_its_place() {
 
     assert_eq!(run.ids(), ["ambience:garten"]);
     assert_eq!(run.core.queue().waits(), Some(AT_S));
+    assert!(!run.core.rests());
 }
 
 #[test]
@@ -181,6 +182,7 @@ fn a_paused_queue_is_paused_again_once_the_mode_is_left() {
         effects.iter().any(|e| matches!(e, Effect::Resume)),
         "silent"
     );
+    assert!(run.core.rests());
 
     let effects = run.leave();
     assert!(matches!(effects.last(), Some(Effect::Pause)));
@@ -194,7 +196,9 @@ fn a_silent_queue_does_not_start_as_the_mode_is_left() {
     run.step(Input::Stop);
     run.ambience();
     run.rendered();
+    assert!(run.core.rests());
     run.leave();
+    assert!(!run.core.rests());
 
     assert!(run.ids().is_empty(), "{:?}", run.ids());
     assert!(run.core.queue().waits().is_some());

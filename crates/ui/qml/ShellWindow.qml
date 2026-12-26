@@ -13,7 +13,8 @@ Kirigami.ApplicationWindow {
 
     /** The KlangApp object. */
     required property var klang
-    /** The player first ("jetzt"), then the modes: [{id, file, de, en}], `file` under modes/. */
+    /** The player first ("jetzt"), then the modes: [{id, file, de, en, opens}], `file` under
+     *  modes/, `opens` see modes.yaml. */
     property var modes: []
     /** The id of the open one. */
     property string mode: "jetzt"
@@ -67,20 +68,72 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    // Asked before the page is made: what the mode itself plays on opening wins.
-    function askAmbience(id) {
+    // What is heard as the mode `found` opens, decided before its page is made: what the mode
+    // itself plays wins. Returns the song its page takes along, else null.
+    //
+    //   opens      heard            under a mode (queue waits)   silent, paused
+    //   queue      goes on          toQueue                      ambience
+    //   song       takes it along   toQueue, takes it along      ambience
+    //   ambience   ambience         ambience                     ambience
+    //
+    // A queue that was paused or silent before the mode over it (`status.rests`) counts as that.
+    function arriveIn(found) {
         awaited = ""
         var first = beginning
         beginning = false
-        if (id === "jetzt") {
-            return
+        if (found.id === "jetzt") {
+            return null
         }
-        if (!first) {
-            klang.ambience(id, ambienceFadeS)
-            return
+        if (first) {
+            awaited = found.id
+            askAwaited()
+            return null
         }
-        awaited = id
-        askAwaited()
+        var now = JSON.parse(klang.status)
+        var queue = JSON.parse(klang.queue)
+        if (found.opens === "queue" && keepsQueue(now, queue)) {
+            return null
+        }
+        if (found.opens === "song") {
+            var along = takeAlong(now, queue)
+            if (along) {
+                return along
+            }
+        }
+        klang.ambience(found.id, ambienceFadeS)
+        return null
+    }
+
+    // The queue waits while a mode's ambience or scene sounds over it.
+    function underMode(now, queue) {
+        return typeof queue.waits === "number" && (!!now.ambience || (now.voices || []).length > 0)
+    }
+
+    // The queue stays on, or comes back as it was (a held one held); false: nothing to keep.
+    // Without a scene `toQueue` does nothing.
+    function keepsQueue(now, queue) {
+        if (now.rests || !underMode(now, queue) && (!now.song || now.paused)) {
+            return false
+        }
+        klang.toQueue(ambienceFadeS)
+        return true
+    }
+
+    // The song that sounds, else the one waiting under a mode; null while paused or silent.
+    // A song heard under a scene plays on into the next one.
+    function takeAlong(now, queue) {
+        if (now.paused) {
+            return null
+        }
+        if (now.song) {
+            return now.song
+        }
+        if (now.rests || !underMode(now, queue)) {
+            return null
+        }
+        klang.toQueue(ambienceFadeS)
+        var entry = queue.entries.find(function (e) { return e.key === queue.playing })
+        return entry ? entry.song : null
     }
 
     function modeOf(id) {
@@ -118,12 +171,12 @@ Kirigami.ApplicationWindow {
         if (component.status === Component.Loading) {
             return
         }
-        askAmbience(found.id)
+        var carried = arriveIn(found)
         if (component.status === Component.Error) {
             showModeError(found, component.errorString())
             return
         }
-        pageStack.push(component, { app: klang, window: root })
+        pageStack.push(component, { app: klang, window: root, carried: carried })
     }
 
     // Tells the person which mode failed and why; screenshot and perf runs stop with exit

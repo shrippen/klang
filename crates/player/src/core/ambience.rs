@@ -90,6 +90,11 @@ impl Core {
         self.resume |= std::mem::take(&mut self.wakes) && self.paused;
     }
 
+    /// Leaving the mode would bring no music back: the queue under it was paused or silent.
+    pub(crate) fn rests(&self) -> bool {
+        matches!(self.before, Some(Before::Paused | Before::Silent))
+    }
+
     /// The mode has no sound, or it cannot be made: as if the mode were left.
     pub(super) fn no_ambience(&mut self, song: &Song, why: &str) {
         log::warn!("{}: {why}", song.id);

@@ -326,6 +326,7 @@ pub(crate) fn status(status: &Status) -> Value {
         "length": status.length_s,
         "paused": status.paused,
         "ambience": status.ambience,
+        "rests": status.rests,
         "sleep": sleep(status.sleep),
         "repeat": status.queue.repeat().name(),
         "undo": undo(status.undo.as_deref()),

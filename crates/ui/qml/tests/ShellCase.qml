@@ -20,10 +20,10 @@ TestCase {
         var request = new XMLHttpRequest()
         request.open("GET", Qt.resolvedUrl("../modes/modes.yaml"), false)
         request.send()
-        var form = /^- \{id: ([a-z]+), file: (\w+), de: "([^"]*)", en: "([^"]*)"\}/
+        var form = /^- \{id: ([a-z]+), file: (\w+), de: "([^"]*)", en: "([^"]*)", opens: (\w+)\}/
         return request.responseText.split("\n").map(function (line) { return form.exec(line) })
             .filter(function (hit) { return hit !== null })
-            .map(function (hit) { return { id: hit[1], file: hit[2], de: hit[3], en: hit[4] } })
+            .map(function (hit) { return { id: hit[1], file: hit[2], de: hit[3], en: hit[4], opens: hit[5] } })
     }
 
     // The window started on the mode `id`; returns {app, window}. `props` sets the window's.

@@ -373,19 +373,7 @@ Item {
             verify(!/\d\d:\d\d/.test(said(m)), said(m))
         }
 
-        // Opened again under another mode's scene: the rung queue comes back, as in Linie.
-        function test_opened_under_a_scene_the_rung_queue_comes_back() {
-            var m = move_in()
-            ring(m, "c")
-            sound(m, "c", 1, 50)
-            wait_at(m, 50, 1, "a")
-            var queue = m.app.queue
-            var status = m.app.status
-            m.page.destroy()
-            var again = open("Block", { queue: queue, status: status })
-            compare(again.app.count("toQueue"), 1)
-        }
-
+        // The window brings the queue back (tst_ambience); the page does not resume another one.
         function test_opened_under_a_scene_another_queue_stays_waiting() {
             var m = move_in()
             sound(m, "c", 1, 50)

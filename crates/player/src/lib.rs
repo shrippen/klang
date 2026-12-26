@@ -100,6 +100,8 @@ pub struct Status {
     pub scene: bool,
     /// The mode whose ambience is the scene.
     pub ambience: Option<String>,
+    /// Under a mode: leaving it brings no music back, the queue was paused or silent before.
+    pub rests: bool,
     /// The songs played and to come. A change makes a new one (`Arc::ptr_eq`).
     pub queue: Arc<Queue>,
     /// The queues laid aside, newest first; a change makes a new list too.

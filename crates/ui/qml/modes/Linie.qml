@@ -26,7 +26,6 @@ ModePage {
         "Die Warteschlange und die Länge jedes Lieds. Um die Strecke zu verlängern: Stimmung, Energie und Tempo aus AudioMuse-AI (ähnliche Lieder aus einer Stichprobe der Sammlung).",
         "The queue and every song's length. To lengthen the line: mood, energy and tempo from AudioMuse-AI (similar songs from a sample of the library).")
 
-    readonly property real fadeBackS: 1.5
     readonly property int catalogCount: 300
     readonly property int narrowBelow: KanteStyle.unit(700)
     // Stops closer than this would let their labels touch.
@@ -289,10 +288,6 @@ ModePage {
     }
     onDragTChanged: note = ""
     Component.onCompleted: {
-        // With ambience on, the mode's own sound has taken the last scene's place.
-        if (!settings.ambience) {
-            app.toQueue(fadeBackS)
-        }
         load.request = app.loadCatalog(catalogCount)
         stage.forceActiveFocus()
     }

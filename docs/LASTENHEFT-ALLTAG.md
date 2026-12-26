@@ -58,7 +58,7 @@ klang am 11.12.2026.
 - Spielen, während noch geladen wird (vorhanden)
 - Navidrome und OpenSubsonic (vorhanden)
 - Experimentelle Modi (vorhanden)
-- Laufenden Song in einen Modus mitnehmen (teilweise vorhanden)
+- Laufenden Song in einen Modus mitnehmen (vorhanden)
 - Zurück zur wartenden Warteschlange
 - Weiterlaufen ohne Fenster
 - Mitwirkende, alles verlinkt (teilweise vorhanden)

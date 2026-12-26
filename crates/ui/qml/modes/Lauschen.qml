@@ -162,13 +162,14 @@ ModePage {
         send()
     }
 
-    // The first circle: round the song playing now if the catalog has it, else a random one.
+    // The first circle: round the carried song, else the one playing now if the catalog has
+    // it, else a random one.
     function begin() {
         if (spots.length > 0 || songs.length === 0) {
             return
         }
         var playing = song ? songs.find(function (s) { return s.id === song.id }) : null
-        enter(playing || songs[Math.floor(Math.random() * songs.length)], [])
+        enter(firstVoice(songs) || playing || songs[Math.floor(Math.random() * songs.length)], [])
         if (act === "turn" && spots.length > 2) {
             facing = Math.atan2(spots[2].x, spots[2].y)
         }
@@ -223,10 +224,10 @@ ModePage {
     }
 
     onSongsChanged: begin()
-    Component.onCompleted: {
+    Component.onCompleted: meetCarried(function () {
         load.request = app.loadCatalog(300)
         begin()
-    }
+    })
 
     Timer {
         interval: page.sendMs
