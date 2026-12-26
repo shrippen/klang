@@ -50,20 +50,15 @@ Item {
     function keyed(band, event) {
         var next = Eq.tidy(band)
         var leap = event.modifiers & Qt.ShiftModifier ? Eq.HZ_LEAP : Eq.HZ_STEP
-        if (event.key === Qt.Key_Left) {
-            next.hz = band.hz / leap
-        } else if (event.key === Qt.Key_Right) {
-            next.hz = band.hz * leap
-        } else if (event.key === Qt.Key_Up && Eq.hasGain(band.kind)) {
-            next.gain_db = band.gain_db + Eq.DB_STEP
-        } else if (event.key === Qt.Key_Down && Eq.hasGain(band.kind)) {
-            next.gain_db = band.gain_db - Eq.DB_STEP
-        } else if (event.key === Qt.Key_Plus) {
-            next.q = band.q * Eq.Q_STEP
-        } else if (event.key === Qt.Key_Minus) {
-            next.q = band.q / Eq.Q_STEP
-        } else {
-            return null
+        var rise = Eq.hasGain(band.kind) ? Eq.DB_STEP : 0
+        switch (event.key) {
+        case Qt.Key_Left: next.hz = band.hz / leap; break
+        case Qt.Key_Right: next.hz = band.hz * leap; break
+        case Qt.Key_Up: next.gain_db = band.gain_db + rise; break
+        case Qt.Key_Down: next.gain_db = band.gain_db - rise; break
+        case Qt.Key_Plus: next.q = band.q * Eq.Q_STEP; break
+        case Qt.Key_Minus: next.q = band.q / Eq.Q_STEP; break
+        default: return null
         }
         return Eq.tidy(next)
     }
