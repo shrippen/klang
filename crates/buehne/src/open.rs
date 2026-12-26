@@ -8,12 +8,12 @@
 //!    __\_|_/__   what they meet nearby closes it, the nearer the more
 //! ```
 
-use std::cmp::Ordering;
 use std::sync::{Mutex, PoisonError};
 
 use glam::{Vec3, Vec3A, vec3};
 
 use crate::mesh::{Corner, Mesh};
+use crate::tree::Tree;
 
 /// Metres within which a thing closes another.
 const REACH: f32 = 0.4;
@@ -22,163 +22,53 @@ const RAYS: usize = 40;
 const DEEPER: f32 = 1.6;
 /// Metres a ray starts off its surface.
 const LIFT: f32 = 0.0012;
-/// Triangles in a box that is not cut any further.
-const FEW: usize = 6;
 
-struct Triangle {
-    at: Vec3A,
-    one: Vec3A,
-    two: Vec3A,
+/// How far along the ray a triangle is met, from either side.
+fn met(triangle: &[Vec3A; 3], from: Vec3A, way: Vec3A) -> Option<f32> {
+    let [at, b, c] = *triangle;
+    let (one, two) = (b - at, c - at);
+    let across = way.cross(two);
+    let det = one.dot(across);
+    if det.abs() < f32::MIN_POSITIVE {
+        return None;
+    }
+    let start = from - at;
+    let u = start.dot(across) / det;
+    let turned = start.cross(one);
+    let v = way.dot(turned) / det;
+    let far = two.dot(turned) / det;
+    (u >= 0.0 && v >= 0.0 && u + v <= 1.0 && far > 0.0).then_some(far)
 }
 
-/// A box of the tree: its triangles, or else the two boxes it holds.
-struct Knot {
-    low: Vec3A,
-    high: Vec3A,
-    from: usize,
-    /// 0: the boxes at `from` and `from + 1`.
-    count: usize,
+/// The tree of all triangles of `meshes`.
+fn tree(meshes: &[Mesh]) -> Tree {
+    let mut triangles = Vec::new();
+    for mesh in meshes {
+        let at = |i: u32| Vec3A::from(mesh.corners[i as usize].at);
+        let faces = mesh.order.as_chunks::<3>().0;
+        triangles.extend(faces.iter().map(|f| f.map(at)));
+    }
+    Tree::new(triangles, 0.0)
 }
 
-/// Triangles in boxes in boxes.
-struct Tree {
-    triangles: Vec<Triangle>,
-    knots: Vec<Knot>,
+/// Metres to the nearest thing along the ray, at most `REACH`.
+fn free(tree: &Tree, from: Vec3A, way: Vec3A) -> f32 {
+    let nearest = tree.nearest(from, way, REACH, |triangle| met(triangle, from, way));
+    nearest.map_or(REACH, |(far, _)| far)
 }
 
-impl Triangle {
-    fn bounds(&self) -> [Vec3A; 2] {
-        let (b, c) = (self.at + self.one, self.at + self.two);
-        [self.at.min(b).min(c), self.at.max(b).max(c)]
-    }
-
-    fn middle(&self) -> Vec3A {
-        self.at + (self.one + self.two) / 3.0
-    }
-
-    /// How far along the ray it is met, from either side.
-    fn met(&self, from: Vec3A, way: Vec3A) -> Option<f32> {
-        let across = way.cross(self.two);
-        let det = self.one.dot(across);
-        if det.abs() < f32::MIN_POSITIVE {
-            return None;
-        }
-        let start = from - self.at;
-        let u = start.dot(across) / det;
-        let turned = start.cross(self.one);
-        let v = way.dot(turned) / det;
-        let far = self.two.dot(turned) / det;
-        (u >= 0.0 && v >= 0.0 && u + v <= 1.0 && far > 0.0).then_some(far)
-    }
-}
-
-impl Tree {
-    fn new(meshes: &[Mesh]) -> Self {
-        let mut triangles = Vec::new();
-        for mesh in meshes {
-            for face in mesh.order.as_chunks::<3>().0 {
-                let [a, b, c] = face.map(|i| Vec3A::from(mesh.corners[i as usize].at));
-                triangles.push(Triangle {
-                    at: a,
-                    one: b - a,
-                    two: c - a,
-                });
-            }
-        }
-        let mut tree = Self {
-            triangles,
-            knots: vec![Knot {
-                low: Vec3A::ZERO,
-                high: Vec3A::ZERO,
-                from: 0,
-                count: 0,
-            }],
-        };
-        tree.knots[0].count = tree.triangles.len();
-        let mut next = 0;
-        while next < tree.knots.len() {
-            tree.cut(next);
-            next += 1;
-        }
-        tree
-    }
-
-    /// Fits a box around its triangles and halves it, if they are many.
-    fn cut(&mut self, knot: usize) {
-        let (from, count) = (self.knots[knot].from, self.knots[knot].count);
-        let own = &mut self.triangles[from..from + count];
-        let (mut low, mut high) = (Vec3A::MAX, Vec3A::MIN);
-        for triangle in own.iter() {
-            let [l, h] = triangle.bounds();
-            (low, high) = (low.min(l), high.max(h));
-        }
-        self.knots[knot].low = low;
-        self.knots[knot].high = high;
-        if count <= FEW {
-            return;
-        }
-
-        let axis = (high - low).max_position();
-        let half = count / 2;
-        own.select_nth_unstable_by(half, |a, b| a.middle()[axis].total_cmp(&b.middle()[axis]));
-        let first = self.knots.len();
-        for (from, count) in [(from, half), (from + half, count - half)] {
-            self.knots.push(Knot {
-                low,
-                high,
-                from,
-                count,
-            });
-        }
-        self.knots[knot].from = first;
-        self.knots[knot].count = 0;
-    }
-
-    /// Metres to the nearest thing along the ray, at most `REACH`.
-    /// `left`: room to keep the boxes still to look at.
-    fn free(&self, from: Vec3A, way: Vec3A, left: &mut Vec<(f32, usize)>) -> f32 {
-        let per = way.recip();
-        let mut nearest = REACH;
-        // Where the ray enters a box, if it does.
-        let entry = |i: usize| {
-            let knot = &self.knots[i];
-            let (a, b) = ((knot.low - from) * per, (knot.high - from) * per);
-            let enter = a.min(b).max_element().max(0.0);
-            (enter <= a.max(b).min_element()).then_some((enter, i))
-        };
-        left.extend(entry(0));
-        while let Some((enter, i)) = left.pop() {
-            if enter >= nearest {
-                continue;
-            }
-            let knot = &self.knots[i];
-            if knot.count == 0 {
-                // The nearer one on top: what it holds may spare the other.
-                let mut both = [entry(knot.from), entry(knot.from + 1)];
-                both.sort_by(|a, b| b.partial_cmp(a).unwrap_or(Ordering::Equal));
-                left.extend(both.into_iter().flatten());
-                continue;
-            }
-            for triangle in &self.triangles[knot.from..knot.from + knot.count] {
-                nearest = nearest.min(triangle.met(from, way).unwrap_or(REACH));
-            }
-        }
-        nearest
-    }
-
-    fn open(&self, at: Vec3, normal: Vec3, rays: &[Vec3]) -> f32 {
-        let normal = normal.normalize_or(Vec3::Y);
-        let side = normal.any_orthonormal_vector();
-        let up = normal.cross(side);
-        let from = Vec3A::from(at + normal * LIFT);
-        let mut left = Vec::with_capacity(64);
-        let free = |ray: &Vec3| {
-            let way = side * ray.x + up * ray.y + normal * ray.z;
-            self.free(from, way.into(), &mut left)
-        };
-        let open = rays.iter().map(free).sum::<f32>() / (REACH * rays.len() as f32);
-        open.powf(DEEPER)
-    }
+/// How open a corner at `at` lies in `tree`: 1 to 0.
+fn open(tree: &Tree, at: Vec3, normal: Vec3, rays: &[Vec3]) -> f32 {
+    let normal = normal.normalize_or(Vec3::Y);
+    let side = normal.any_orthonormal_vector();
+    let up = normal.cross(side);
+    let from = Vec3A::from(at + normal * LIFT);
+    let free = |ray: &Vec3| {
+        let way = side * ray.x + up * ray.y + normal * ray.z;
+        free(tree, from, way.into())
+    };
+    let open = rays.iter().map(free).sum::<f32>() / (REACH * rays.len() as f32);
+    open.powf(DEEPER)
 }
 
 /// Ways around +z, thickest there: each stands for as much light as the next.
@@ -202,7 +92,7 @@ pub fn settle(meshes: &mut [Mesh], others: &[Mesh], seen: impl Fn(&Corner) -> bo
     if others.iter().all(|mesh| mesh.order.is_empty()) {
         return;
     }
-    let tree = Tree::new(others);
+    let tree = tree(others);
     let rays = rays();
     let corners = meshes.iter_mut().flat_map(|m| &mut m.corners);
     let mut corners: Vec<_> = corners.filter(|corner| seen(corner)).collect();
@@ -211,7 +101,7 @@ pub fn settle(meshes: &mut [Mesh], others: &[Mesh], seen: impl Fn(&Corner) -> bo
     let work = || {
         while let Some(some) = next() {
             for corner in some {
-                corner.open = tree.open(corner.at, corner.normal, &rays);
+                corner.open = open(&tree, corner.at, corner.normal, &rays);
             }
         }
     };

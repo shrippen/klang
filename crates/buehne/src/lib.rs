@@ -33,6 +33,7 @@ pub mod sound;
 pub mod stage;
 pub mod still;
 mod timer;
+mod tree;
 pub mod view;
 
 pub use ash::vk;
