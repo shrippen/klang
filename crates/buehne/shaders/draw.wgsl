@@ -83,6 +83,7 @@ fn lighted(stuff: Stuff, p: Point) -> vec3f {
         sum += shine(s, n, v, frame.sun) * frame.sunlight * sunlit(lift, turn, .12, sunslope(normalize(p.normal))) * wet;
     }
     for (var i = 0u; i < min(frame.lamps, LAMPS); i++) {
+        if !reaches(i, p.at) { continue; }
         let l = lamplist[i];
         let to = l.at - p.at;
         let much = arrives(l, to);

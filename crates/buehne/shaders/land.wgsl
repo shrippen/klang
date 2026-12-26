@@ -162,6 +162,7 @@ fn earthlit(stuff: Stuff, h: Hill, own: vec3f, cover: f32) -> vec3f {
         sum += shine(s, n, v, frame.sun) * frame.sunlight * sun * wet;
     }
     for (var i = 0u; i < min(frame.lamps, LAMPS); i++) {
+        if !reaches(i, h.at) { continue; }
         let l = lamplist[i];
         let to = l.at - h.at;
         let much = arrives(l, to);

@@ -33,7 +33,9 @@ const SIZE: [u32; 2] = [800, 450];
 const FRAME: f32 = 1.0 / 60.0;
 /// Before the pictures, frames go by this far apart: the most one frame steps.
 const HURRY: f32 = 4.0 * FRAME;
-const MOST_TIMED: usize = 9;
+const MOST_TIMED: usize = 60;
+/// Frames until an idle card runs at full speed.
+const WARM: usize = 120;
 const TIERS: [(&str, Quality); 4] = [
     ("high", Quality::HIGH),
     ("middle", Quality::MIDDLE),
@@ -221,6 +223,9 @@ fn timed(gpu: &Gpu, kind: Kind, quality: Quality, size: [u32; 2], ground: Ground
     // The plants are sown with the first frame.
     for _ in 0..3 {
         draw(&mut play, HURRY);
+    }
+    for _ in 0..WARM {
+        draw(&mut play, FRAME);
     }
     play.stage.meter(gpu);
 

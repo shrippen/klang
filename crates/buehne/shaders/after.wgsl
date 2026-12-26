@@ -76,6 +76,59 @@ fn corners(uv: vec2f, way: vec3f, end: f32, turn: f32) -> f32 {
     return open * sqrt(open);
 }
 
+// A step `i` of `count` along a ray `long`: how far it is (x) and what length it stands for (y).
+// Closer steps near the eye.
+fn step_at(i: u32, count: u32, long: f32, turn: f32) -> vec2f {
+    let share = (f32(i) + turn) / f32(count);
+    return vec2f(long * share * share, long * 2. * share / f32(count));
+}
+
+// Beams: does light reach this spot of air, step by step. One look into a map each: every
+// pixel steps elsewhere, and `airat` brings sixteen of them together.
+fn beams(way: vec3f, long: f32, turn: f32) -> vec3f {
+    let steps = min(frame.airsteps, 64u);
+    var sum = vec3f(0.);
+    if frame.beams > 0. && any(frame.sunlight > vec3f(0.)) {
+        // The way through the map is straight: begin and direction do.
+        let start = frame.sunmap * vec4f(frame.at, 1.);
+        let along = frame.sunmap * vec4f(way, 0.);
+        var open = 0.;
+        for (var i = 0u; i < steps; i++) {
+            let t = step_at(i, steps, long, turn);
+            open += seen_from(0u, start + along * t.x) * t.y;
+        }
+        let g = pow(saturate(dot(way, frame.sun)), 6.) * 1.4 + .12;
+        sum += frame.sunlight * open * frame.beams * g * .012;
+    }
+    for (var k = 0u; k < min(frame.lamps, LAMPS); k++) {
+        let l = lamplist[k];
+        if l.halo > 0. && l.spread > -.99 { sum += l.colour * l.halo * beam(l, way, long, turn) * .06; }
+    }
+    return sum;
+}
+
+// The light of one lamp's cone along the ray.
+fn beam(l: Lamp, way: vec3f, long: f32, turn: f32) -> f32 {
+    // The ray's nearest place to the lamp out of its reach: no light on all of it.
+    let to = l.at - frame.at;
+    let miss = to - way * clamp(dot(to, way), 0., long);
+    if dot(miss, miss) >= l.reach * l.reach { return 0.; }
+
+    let map = min(u32(l.map.x), SPOTS);
+    let own = frame.spotmap[max(map, 1u) - 1u];
+    let start = own * vec4f(frame.at, 1.);
+    let along = own * vec4f(way, 0.);
+    let steps = min(frame.airsteps, 64u);
+    var sum = 0.;
+    for (var i = 0u; i < steps; i++) {
+        let t = step_at(i, steps, long, turn);
+        var much = arrives(l, to - way * t.x) * t.y;
+        if much > 0. && map > 0u { much *= mix(1., seen_from(map, start + along * t.x), l.map.y); }
+        sum += much;
+    }
+    return sum;
+}
+
 @fragment fn air(s: Seen) -> @location(0) vec4f {
     let way = wayto(s.uv);
     let end = far(s.uv);
@@ -86,26 +139,7 @@ fn corners(uv: vec2f, way: vec3f, end: f32, turn: f32) -> f32 {
         if l.halo > 0. && l.spread < -.99 { sum += l.colour * l.halo * halo(l, way, end) * .02; }
     }
 
-    // Beams: does light reach this spot of air, step by step.
-    let steps = min(frame.airsteps, 64u);
-    let long = min(end, 90.);
-    for (var i = 0u; i < steps; i++) {
-        let share = (f32(i) + turn) / f32(steps);
-        // Closer steps near the eye.
-        let t = long * share * share;
-        let piece = long * 2. * share / f32(steps);
-        let at = frame.at + way * t;
-        if frame.beams > 0. {
-            let g = pow(saturate(dot(way, frame.sun)), 6.) * 1.4 + .12;
-            sum += frame.sunlight * sunlit(at, turn, .02, vec2f(0.)) * frame.beams * g * piece * .012;
-        }
-        for (var k = 0u; k < min(frame.lamps, LAMPS); k++) {
-            let l = lamplist[k];
-            if l.halo > 0. && l.spread > -.99 {
-                sum += l.colour * l.halo * arrives(l, l.at - at) * lamplit(l, at, turn) * piece * .06;
-            }
-        }
-    }
+    sum += beams(way, min(end, 90.), turn);
     return vec4f(min(sum, vec3f(60.)), corners(s.uv, way, end, turn));
 }
 

@@ -328,16 +328,6 @@ fn from_below(hit: Hit, way: vec3f, uv: vec2f, back: vec4f) -> vec3f {
     return mix(above, turned_back, fresnel);
 }
 
-// One look into the sun's shadow map: 1 where nothing is in the way. Enough for shafts.
-fn open_water(at: vec3f) -> f32 {
-    let q = frame.sunmap * vec4f(at, 1.);
-    if q.w <= 0. { return 1.; }
-    let p = q.xyz / q.w;
-    let uv = p.xy * vec2f(.5, -.5) + .5;
-    if any(uv < vec2f(0.)) || any(uv > vec2f(1.)) || p.z > 1. { return 1.; }
-    return textureSampleCompareLevel(shade, shader_, uv, 0u, p.z);
-}
-
 // The gaps in the surface that let shafts through, 0..1, at `top` of it.
 fn gaps(top: vec2f, t: f32) -> f32 {
     let broad = noise(vec3f(top * .8, t));
@@ -363,7 +353,7 @@ fn shafts(w: u32, l: Liquid, way: vec3f, long: f32) -> vec3f {
         let deep = max(level - at.y, 0.);
         let top = at.xz + lean * deep;
         // Where its light came in: what stands over the water takes the shaft away.
-        let open_ = open_water(vec3f(top.x, level + .02, top.y));
+        let open_ = seen_from(0u, frame.sunmap * vec4f(top.x, level + .02, top.y, 1.));
         sum += exp(-l.absorb * (deep + t)) * gaps(top, l.web.y * .25) * open_ * piece;
     }
     return sum * frame.sunlight * l.web.x * .022;

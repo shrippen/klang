@@ -97,20 +97,17 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
 
 // ---- surfaces -----------------------------------------------------------------------------
 
-// Fine unevenness: turns the normal by the slope of `height` noise at `p`.
-const FINE = .02;
+// Fine unevenness: turns the normal by the slope of the noise at `p`.
 fn uneven(n: vec3f, p: vec3f, much: f32) -> vec3f {
-    let e = vec2f(FINE, 0.);
-    return tilted(n, vec3f(noise(p + e.xyy), noise(p + e.yxy), noise(p + e.yyx)) - noise(p), much);
+    let i = floor(p);
+    return tilted(n, cell_slope(i, i + vec3f(1, 0, 0), p - i), much);
 }
 // The same along the track, see `ringed`.
 fn uneven_ring(n: vec3f, p: vec3f, much: f32, ring: vec3f) -> vec3f {
-    let e = vec2f(FINE, 0.);
-    let g = vec3f(ringed(p + e.xyy, ring), ringed(p + e.yxy, ring), ringed(p + e.yyx, ring));
-    return tilted(n, g - ringed(p, ring), much);
+    return tilted(n, ringed_slope(p, ring), much);
 }
 fn tilted(n: vec3f, g: vec3f, much: f32) -> vec3f {
-    return normalize(n - (g - n * dot(g, n)) * much / FINE * .05);
+    return normalize(n - (g - n * dot(g, n)) * much * .05);
 }
 
 fn wood(p: Point, plain: Stuff) -> Stuff {
