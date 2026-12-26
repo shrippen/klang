@@ -1,6 +1,6 @@
 //! Draws the ride into PNG files, without a window: for looking at a scene while building it.
 //!
-//!   cargo run --release -p klang-buehne --example look -- <folder> [width height] [high|low|plain]
+//!   cargo run --release -p klang-buehne --example look -- <folder> [width height] [high|middle|low|plain]
 
 use std::path::Path;
 
@@ -30,6 +30,7 @@ fn main() {
     let size = [number(1, 960), number(2, 400)];
     let quality = match args.get(3).map(String::as_str) {
         Some("plain") => Quality::PLAIN,
+        Some("middle") => Quality::MIDDLE,
         Some("low") => Quality::LOW,
         _ => Quality::HIGH,
     };
