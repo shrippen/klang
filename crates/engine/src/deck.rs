@@ -102,6 +102,8 @@ pub(crate) struct Deck {
     inline: Option<Inline>,
     shared: Arc<Shared>,
     rate: u32,
+    /// Its frames per frame of the output: not 1 once the output's rate changed.
+    pace: f64,
     start_s: f64,
     /// Frames taken from the ring so far.
     taken: u64,
@@ -176,6 +178,7 @@ impl Deck {
             inline,
             shared,
             rate,
+            pace: 1.0,
             start_s,
             taken: 0,
             taps: [[0.0; 2]; TAPS],
@@ -185,6 +188,12 @@ impl Deck {
             endless: false,
             skip: false,
         }
+    }
+
+    /// Is read for an output of `rate` from now on. What it decodes stays as it is: it plays
+    /// on without a gap, interpolated between its frames.
+    pub(crate) fn play_at(&mut self, rate: u32) {
+        self.pace = f64::from(self.rate) / f64::from(rate);
     }
 
     /// Seconds into the track of the frame heard next.
@@ -258,20 +267,34 @@ impl Deck {
         let frames = out.len() / 2;
 
         for index in 0..frames {
-            if !self.prime() {
+            if !self.arrive() {
                 return index;
             }
             let frame = cubic(&self.taps, self.frac as f32);
             out[index * 2] = frame[0];
             out[index * 2 + 1] = frame[1];
 
-            self.frac += speed;
-            while self.frac >= 1.0 {
-                self.frac -= 1.0;
-                self.shift();
-            }
+            self.frac += speed * self.pace;
         }
         frames
+    }
+
+    /// Moves the window on by the whole frames `frac` holds, which may be more than it is
+    /// wide; false while the ring runs dry on the way: the rest is left for the next call.
+    fn arrive(&mut self) -> bool {
+        while self.prime() {
+            if self.frac < 1.0 {
+                return true;
+            }
+            self.frac -= 1.0;
+            self.shift();
+        }
+        false
+    }
+
+    /// Whether it could be heard now.
+    pub(crate) fn ready(&mut self) -> bool {
+        self.prime()
     }
 
     /// Fills the window; false while the ring is empty and the track not over.

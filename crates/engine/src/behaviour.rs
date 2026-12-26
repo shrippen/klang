@@ -762,5 +762,6 @@ fn a_volume_change_glides_without_a_jump() {
 }
 
 mod handover;
+mod output;
 mod place;
 mod scale;

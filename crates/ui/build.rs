@@ -65,6 +65,8 @@ fn shaders() -> std::path::PathBuf {
     let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("shaders");
     std::fs::create_dir_all(&out).unwrap();
     println!("cargo:rerun-if-changed=qml/shaders");
+    println!("cargo:rerun-if-env-changed={QSB_VAR}");
+    let qsb = std::env::var(QSB_VAR).unwrap_or(QSB.into());
 
     let mut files = String::new();
     let mut sources: Vec<_> = std::fs::read_dir("qml/shaders")
@@ -79,7 +81,7 @@ fn shaders() -> std::path::PathBuf {
             continue;
         }
         let target = out.join(format!("{name}.qsb"));
-        let status = std::process::Command::new(QSB)
+        let status = std::process::Command::new(&qsb)
             .args([
                 "--glsl",
                 "100es,120,150",
@@ -109,6 +111,8 @@ fn shaders() -> std::path::PathBuf {
 
 /// Qt's shader baker, as Arch installs it.
 const QSB: &str = "/usr/lib/qt6/bin/qsb";
+/// Names another one, where a distribution keeps it elsewhere (Fedora: /usr/lib64).
+const QSB_VAR: &str = "QSB";
 
 /// The QML files besides the modes' pages.
 const SHELL: &[&str] = &[

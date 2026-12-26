@@ -57,6 +57,19 @@ impl Stage {
         self.spatial.hear(hearing);
     }
 
+    /// Counts in frames of `rate` from now on: the clock and every moment on it, the glides,
+    /// the filters, how fast each deck is read.
+    pub(crate) fn move_to(&mut self, rate: u32) {
+        let was = self.opener.rate;
+        self.opener.rate = rate;
+        self.spatial = Spatial::new(rate, self.spatial.wanted());
+        self.clock = rescaled(self.clock, was, rate);
+        for live in &mut self.lives {
+            let spot = self.spatial.spot(rate, live.source.place);
+            live.move_to(self.opener, was, self.clock, spot);
+        }
+    }
+
     /// Points can be heard binaurally at this rate.
     pub(crate) fn binaural(&self) -> bool {
         self.spatial.binaural()
@@ -518,6 +531,11 @@ fn anchor(begin: &Begin) -> Option<&str> {
             Some(source)
         }
     }
+}
+
+/// `frames` at `from` per second, the same time in frames at `to`.
+fn rescaled(frames: u64, from: u32, to: u32) -> u64 {
+    (frames as f64 * f64::from(to) / f64::from(from)).round() as u64
 }
 
 /// Share of the gap closed per frame to settle in `seconds`; 1 cuts.

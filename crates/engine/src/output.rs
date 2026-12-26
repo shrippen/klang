@@ -60,10 +60,18 @@ pub fn devices() -> Vec<OutputDevice> {
         .collect()
 }
 
+/// The output asked for; the device may offer less (see [`open`]).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Wanted {
+    /// cpal's `host:device` id; none: the system's default.
+    pub(crate) device: Option<String>,
+    pub(crate) layout: Layout,
+}
+
 /// An open output: the render thread writes into `ring`.
 pub(crate) struct Output {
-    /// Kept alive; dropping it stops the sound.
-    _stream: cpal::Stream,
+    /// Kept alive; dropping it stops the sound. None once closed.
+    stream: Option<cpal::Stream>,
     pub(crate) ring: Producer<f32>,
     pub(crate) rate: u32,
     pub(crate) layout: Layout,
@@ -71,13 +79,16 @@ pub(crate) struct Output {
     pub(crate) latency_us: Arc<AtomicU64>,
 }
 
-pub(crate) fn open(
-    device: Option<&str>,
-    wanted: Layout,
-    events: Sender<Event>,
-) -> Result<Output, Error> {
-    let device = find(device)?;
-    let config = pick_config(&device, wanted)?;
+impl Output {
+    /// Lets the device go: some can be opened only once.
+    pub(crate) fn close(&mut self) {
+        self.stream = None;
+    }
+}
+
+pub(crate) fn open(wanted: &Wanted, events: Sender<Event>) -> Result<Output, Error> {
+    let device = find(wanted.device.as_deref())?;
+    let config = pick_config(&device, wanted.layout)?;
     let layout = Layout::for_channels(config.channels as usize);
     let channels = layout.channels();
     let config = cpal::StreamConfig {
@@ -94,7 +105,7 @@ pub(crate) fn open(
 
     log::info!("output: {} Hz, {:?}", config.sample_rate, layout);
     Ok(Output {
-        _stream: stream,
+        stream: Some(stream),
         ring,
         rate: config.sample_rate,
         layout,
