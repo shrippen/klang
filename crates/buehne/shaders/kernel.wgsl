@@ -69,6 +69,28 @@ fn cell_noise(i: vec3f, j: vec3f, share: vec3f) -> f32 {
     let d = mix(hash3(i + vec3f(0, 1, 1)), hash3(j + vec3f(0, 1, 1)), f.x);
     return mix(mix(a, b, f.y), mix(c, d, f.y), f.z);
 }
+// How `cell_noise` climbs at `share`, per cell along each axis: all three from the same eight
+// corners, where asking the noise around the place would take four times as many.
+fn cell_slope(i: vec3f, j: vec3f, share: vec3f) -> vec3f {
+    let f = share * share * (3. - 2. * share);
+    let climb = 6. * share * (1. - share);
+    // x: at the lower corner of an edge along x, y: how much higher its other end is.
+    let a = edge_of(i, j, vec3f(0.));
+    let b = edge_of(i, j, vec3f(0, 1, 0));
+    let c = edge_of(i, j, vec3f(0, 0, 1));
+    let d = edge_of(i, j, vec3f(0, 1, 1));
+    let ab = mix(a, b, f.y);
+    let cd = mix(c, d, f.y);
+    let low = b - a;
+    let high = d - c;
+    let up = mix(low.x + low.y * f.x, high.x + high.y * f.x, f.z);
+    let deep = (cd.x + cd.y * f.x) - (ab.x + ab.y * f.x);
+    return climb * vec3f(mix(ab.y, cd.y, f.z), up, deep);
+}
+fn edge_of(i: vec3f, j: vec3f, at: vec3f) -> vec2f {
+    let low = hash3(i + at);
+    return vec2f(low, hash3(j + at) - low);
+}
 fn fbm(p: vec3f) -> f32 {
     return .5 * noise(p) + .27 * noise(p * 2.1) + .14 * noise(p * 4.3) + .07 * noise(p * 8.7);
 }
@@ -208,12 +230,21 @@ fn lamplit(l: Lamp, at: vec3f, turn: f32) -> f32 {
     return mix(1., lit(i, frame.spotmap[i - 1u], at, turn, .006, vec2f(0.)), l.map.y);
 }
 
+// Whether lamp `i` can light `at` at all. Asked before the whole lamp is loaded: of the many
+// in the list, few reach a pixel.
+fn reaches(i: u32, at: vec3f) -> bool {
+    let to = lamplist[i].at - at;
+    let reach = lamplist[i].reach;
+    return dot(to, to) < reach * reach;
+}
+
 // How much of a lamp arrives over the way `to`: none beyond its reach or outside its cone.
 fn arrives(l: Lamp, to: vec3f) -> f32 {
     let d2 = dot(to, to);
     // Most lamps do not reach: out before the cone is looked at.
     if d2 >= l.reach * l.reach { return 0.; }
-    let edge = saturate(1. - pow(d2 / (l.reach * l.reach), 2.));
+    let share = d2 / (l.reach * l.reach);
+    let edge = saturate(1. - share * share);
     var cone = 1.;
     if l.spread > -.99 {
         let c = dot(-normalize(to), l.way);

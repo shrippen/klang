@@ -15,6 +15,13 @@ fn ringed(p: vec3f, ring: vec3f) -> f32 {
     let j = i + vec3f(1, 0, 0);
     return cell_noise(i, j - r * step(r.x, j.x), fract(p));
 }
+// How it climbs there (`cell_slope`).
+fn ringed_slope(p: vec3f, ring: vec3f) -> vec3f {
+    let r = round(ring);
+    let i = floor(p) - r * floor(p.x / r.x);
+    let j = i + vec3f(1, 0, 0);
+    return cell_slope(i, j - r * step(r.x, j.x), fract(p));
+}
 // The same of `fbm`: `ring` in tens of cells, for its octaves are in tenths.
 fn ringed_fbm(p: vec3f, ring: vec3f) -> f32 {
     return .5 * ringed(p, ring) + .27 * ringed(p * 2.1, ring * 2.1) + .14 * ringed(p * 4.3, ring * 4.3) + .07 * ringed(p * 8.7, ring * 8.7);

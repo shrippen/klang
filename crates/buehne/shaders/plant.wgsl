@@ -110,6 +110,7 @@ fn greenery(g: Grown, i: Sprig) -> vec3f {
             * ((base * saturate(nl * .8 + .2 * step(0., nl)) + base * vec3f(1.4, 1.6, .5) * through) / PI + vec3f(glint * .15));
     }
     for (var k = 0u; k < min(frame.lamps, LAMPS); k++) {
+        if !reaches(k, g.at) { continue; }
         let l = lamplist[k];
         let to = l.at - g.at;
         let much = arrives(l, to);
