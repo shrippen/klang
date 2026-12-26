@@ -43,6 +43,9 @@ pub(super) struct Live {
     deck: Option<Deck>,
     /// A loop's next round, opened ahead of the seam.
     next: Option<Deck>,
+    /// Waiting while the output's rate changed: the same start at the new rate, taking over
+    /// once it has something to play.
+    fresh: Option<Deck>,
     /// Seconds into the track while virtual.
     at_s: f64,
     /// The track's length as its deck last told it.
@@ -81,6 +84,7 @@ impl Live {
             source,
             deck: Some(deck),
             next: None,
+            fresh: None,
             length_s: None,
             catching_up: false,
             state: State::Waiting,
@@ -112,14 +116,18 @@ impl Live {
         self.at_s = seconds.max(0.0);
         self.deck = Some(deck_at(&self.source, opener, self.at_s));
         self.next = None;
+        self.fresh = None;
     }
 
-    /// Plays on at `rate` after the rate `was`; `clock` is the frame it is now, at the new
-    /// one.
-    pub(super) fn move_to(&mut self, rate: u32, was: u32, clock: u64, spot: Spot) {
+    /// Plays on at the rate of `opener` after the rate `was`; `clock` is the frame it is
+    /// now, at the new one.
+    pub(super) fn move_to(&mut self, opener: Opener, was: u32, clock: u64, spot: Spot) {
+        let rate = opener.rate;
         for deck in self.deck.iter_mut().chain(&mut self.next) {
             deck.play_at(rate);
         }
+        let waits = self.state == State::Waiting && self.deck.is_some();
+        self.fresh = waits.then(|| deck_at(&self.source, opener, self.at_s));
 
         if self.glide < 1.0 {
             self.glide = (self.glide * was as f32 / rate as f32).min(1.0);
@@ -224,8 +232,13 @@ impl Live {
     /// length is unknown (its time could not end or come round).
     pub(super) fn settle(&mut self, opener: Opener, clock: u64, rate: u32) {
         if self.state == State::Waiting {
+            if self.fresh.as_mut().is_some_and(Deck::ready) {
+                self.deck = self.fresh.take();
+            }
             return;
         }
+        // It began before that one was there.
+        self.fresh = None;
         let scale = self.curve(clock, rate).map_or(1.0, |state| state.volume);
         let audible = self.now.max(self.target()) * scale >= AUDIBLE;
         match (&self.deck, audible) {

@@ -66,7 +66,7 @@ impl Stage {
         self.clock = rescaled(self.clock, was, rate);
         for live in &mut self.lives {
             let spot = self.spatial.spot(rate, live.source.place);
-            live.move_to(rate, was, self.clock, spot);
+            live.move_to(self.opener, was, self.clock, spot);
         }
     }
 

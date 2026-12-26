@@ -220,7 +220,10 @@ fn a_song_still_loading_plays_on_at_another_rate() {
     let _ = std::fs::remove_dir_all(dir);
 
     for second in [0.1, 1.0, 2.5] {
-        assert!(at(&out, A_HZ * SHIFT, second) > THERE, "silent at {second} s");
+        assert!(
+            at(&out, A_HZ * SHIFT, second) > THERE,
+            "silent at {second} s"
+        );
     }
     assert!((position - 5.0).abs() < 0.05, "at {position} s");
 }
@@ -263,6 +266,51 @@ fn a_fade_into_a_song_still_loading_stays_heard() {
     let _ = std::fs::remove_dir_all(dir);
 
     assert!(at(&out, A_HZ * SHIFT, 5.0) > THERE, "silent while it loads");
+}
+
+#[test]
+fn a_far_lower_rate_plays_on() {
+    // More than the four frames the interpolation holds, per frame of the output.
+    const HIGH: u32 = 192_000;
+    let dir = crate::testwav::dir("rate-far");
+    let a = tone_at(&dir, "a", 4, A_HZ);
+    let engine = engine();
+    engine.move_to(HIGH);
+    solo(&engine, track(&a, "a"));
+    let _ = engine.render(HIGH as usize);
+    engine.move_to(OTHER);
+    let out = other(&engine, 1.0);
+    let position = engine.status().position_s;
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(at(&out, A_HZ * SHIFT, 0.5) > THERE, "silent");
+    assert!((position - 2.0).abs() < 0.05, "at {position} s");
+}
+
+/// Only what sounds is read between its frames; what waits opens anew.
+#[test]
+fn the_next_song_is_clean_at_another_rate() {
+    const TREBLE_HZ: f32 = 15_000.0;
+    let dir = crate::testwav::dir("rate-next");
+    let a = tone_at(&dir, "a", 2, A_HZ);
+    let b = tone_at(&dir, "b", 4, TREBLE_HZ);
+    let level = |out: &[f32]| at(out, TREBLE_HZ * SHIFT, 2.0);
+
+    let engine = engine();
+    engine.move_to(OTHER);
+    solo(&engine, track(&b, "b"));
+    let clean = level(&other(&engine, 3.0));
+
+    let engine = super::engine();
+    let mut lineup = solo(&engine, track(&a, "a"));
+    follow(&engine, &mut lineup, track(&b, "b"), Join::Gapless);
+    let _ = render(&engine, 1.0);
+    engine.move_to(OTHER);
+    let next = level(&other(&engine, 3.0));
+    let _ = std::fs::remove_dir_all(dir);
+
+    // Interpolated it loses over a tenth.
+    assert!(next > 0.98 * clean, "{next} instead of {clean}");
 }
 
 /// The largest step between two frames of the left channel.
