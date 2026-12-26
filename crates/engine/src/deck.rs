@@ -267,7 +267,7 @@ impl Deck {
         let frames = out.len() / 2;
 
         for index in 0..frames {
-            if !self.prime() {
+            if !self.arrive() {
                 return index;
             }
             let frame = cubic(&self.taps, self.frac as f32);
@@ -275,12 +275,26 @@ impl Deck {
             out[index * 2 + 1] = frame[1];
 
             self.frac += speed * self.pace;
-            while self.frac >= 1.0 {
-                self.frac -= 1.0;
-                self.shift();
-            }
         }
         frames
+    }
+
+    /// Moves the window on by the whole frames `frac` holds, which may be more than it is
+    /// wide; false while the ring runs dry on the way: the rest is left for the next call.
+    fn arrive(&mut self) -> bool {
+        while self.prime() {
+            if self.frac < 1.0 {
+                return true;
+            }
+            self.frac -= 1.0;
+            self.shift();
+        }
+        false
+    }
+
+    /// Whether it could be heard now.
+    pub(crate) fn ready(&mut self) -> bool {
+        self.prime()
     }
 
     /// Fills the window; false while the ring is empty and the track not over.
