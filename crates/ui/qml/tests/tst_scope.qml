@@ -80,6 +80,19 @@ Item {
             }
         }
 
+        // The picture is a number of frames: at a higher rate it is shorter.
+        function test_the_marks_lie_within_the_picture_data() {
+            return [{ tag: "44100" }, { tag: "48000" }, { tag: "96000" }, { tag: "192000" }]
+        }
+        function test_the_marks_lie_within_the_picture(data) {
+            var t = open("oscilloscope")
+            t.app.samples = JSON.stringify({ rate: Number(data.tag), samples: sine(100, 0) })
+            tryCompare(t.view, "rate", Number(data.tag))
+            var marks = t.view.marks
+            verify(marks.length >= 3, marks.length + " marks")
+            verify(marks[marks.length - 1] <= 0.85 * t.view.milliseconds, marks + " in " + t.view.milliseconds + " ms")
+        }
+
         function test_without_a_crossing_it_begins_at_the_start() {
             var flat = sine(100, 0, 1).map(function () { return 1000 })
             compare(Scope.trigger(Scope.mids(flat), []), 0)

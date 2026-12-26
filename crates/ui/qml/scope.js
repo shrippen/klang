@@ -6,7 +6,8 @@
 
 var FULL = 32767
 // Frames of one report, and those of the oscilloscope's picture: the rest is room to find
-// where it begins, more than one round of 30 Hz.
+// where it begins, more than one round of 30 Hz at 48 kHz (of 120 Hz at 192 kHz: below that
+// a bass may jump there).
 var FRAMES = 2048
 var SHOWN = 384
 // The stereo field draws the last of them, no more than it can glow.
@@ -18,6 +19,15 @@ var RATE = 48000
 
 function seconds(rate) {
     return SHOWN / (rate || RATE)
+}
+
+// The times to mark in a picture of `ms`: four at most, clear of the "ms" at its right end.
+function marks(ms) {
+    var step = 2
+    while (step * 3 > ms) {
+        step /= 2
+    }
+    return [0, 1, 2, 3].map(function (n) { return n * step })
 }
 
 // The mean of both channels per frame, -1..1.

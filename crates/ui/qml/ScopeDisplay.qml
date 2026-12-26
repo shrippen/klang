@@ -2,9 +2,8 @@ import QtQuick
 import QtQuick.Shapes
 import Kante
 import "scope.js" as Scope
-import "lang.js" as Lang
 
-// An oscilloscope: the mean of left and right over 8 ms, beginning where it rises through zero,
+// An oscilloscope: the mean of left and right over 8 ms (less above 48 kHz), beginning where it rises through zero,
 // so a steady tone stands still.
 //
 //    1 │    ╭╮      ╭╮
@@ -19,6 +18,8 @@ SampleDisplay {
     // How high it still stands, on the way to rest.
     property real held: 1
     readonly property real milliseconds: Scope.seconds(rate) * 1000
+    /** Where the time is marked, ms. */
+    readonly property var marks: Scope.marks(milliseconds)
     /** Seconds the curve takes to sink. */
     readonly property real sink: 0.15
 
@@ -111,9 +112,9 @@ SampleDisplay {
         }
     }
     Repeater {
-        model: [0, 2, 4, 6]
+        model: display.marks
         DisplayMark {
-            required property int modelData
+            required property real modelData
             text: modelData
             x: display.gutter + plot.width * modelData / display.milliseconds - (modelData ? width / 2 : 0)
             anchors.bottom: parent.bottom
