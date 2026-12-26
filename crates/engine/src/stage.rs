@@ -58,7 +58,7 @@ impl Stage {
     }
 
     /// Counts in frames of `rate` from now on: the clock and every moment on it, the glides,
-    /// the filters, and a fresh deck for each source where it stands.
+    /// the filters, how fast each deck is read.
     pub(crate) fn move_to(&mut self, rate: u32) {
         let was = self.opener.rate;
         self.opener.rate = rate;
@@ -66,31 +66,7 @@ impl Stage {
         self.clock = rescaled(self.clock, was, rate);
         for live in &mut self.lives {
             let spot = self.spatial.spot(rate, live.source.place);
-            live.move_to(self.opener, was, self.clock, spot);
-        }
-    }
-
-    /// Brings decks on their way to where their source stands; whether all are there.
-    pub(crate) fn caught_up(&mut self) -> bool {
-        let opener = self.opener;
-        // Each is asked, also after one that is not there yet: all move on.
-        let mut there = true;
-        for live in &mut self.lives {
-            there &= live.caught_up(opener);
-        }
-        there
-    }
-
-    /// Whether any source could be heard now.
-    pub(crate) fn any_ready(&self) -> bool {
-        self.lives.iter().any(Live::ready)
-    }
-
-    /// The others play on: a deck still on its way glides in from silence over `seconds`.
-    pub(crate) fn leave_behind(&mut self, seconds: f32) {
-        let glide = glide(seconds, self.opener.rate);
-        for live in &mut self.lives {
-            live.leave_behind(glide);
+            live.move_to(rate, was, self.clock, spot);
         }
     }
 

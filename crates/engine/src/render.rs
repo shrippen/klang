@@ -159,8 +159,7 @@ impl Render {
     }
 
     /// Through `out` from now on. Lost is what the old output had not played yet (`AHEAD_S`
-    /// at most) and the moment new filters take to find in; decks that open cost silence,
-    /// no music.
+    /// at most) and the moment new filters take to find in.
     fn play_on(&mut self, out: Output) {
         self.mixer.move_to(out.rate, out.layout);
         self.pace = Pace::new(out.rate, AHEAD_S, Instant::now());
