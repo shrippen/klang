@@ -116,7 +116,8 @@ impl Live {
 
     /// Plays on at the rate of `opener` from where it stands, after the rate `was`. Sounding,
     /// it catches up in time with the others, so that a mix stays on its beat.
-    pub(super) fn move_to(&mut self, opener: Opener, was: u32, spot: Spot) {
+    /// `clock` is the frame it is now, at the new rate.
+    pub(super) fn move_to(&mut self, opener: Opener, was: u32, clock: u64, spot: Spot) {
         let rate = opener.rate;
         self.length_s = self.length();
         self.at_s = self.position();
@@ -132,7 +133,11 @@ impl Live {
         self.began = self.began.map(|frame| rescaled(frame, was, rate));
         for (ramp, run) in self.source.ramps.iter().zip(&mut self.runs) {
             run.start = run.start.map(|frame| rescaled(frame, was, rate));
-            run.filter = run.start.map(|_| DeckFilter::new(rate, ramp.plan.bands));
+            // On its curve at once: from flat, a bass taken down would come through.
+            run.filter = run.start.map(|start| {
+                let t = clock.saturating_sub(start) as f64 / f64::from(rate);
+                DeckFilter::starting(rate, ramp.plan.bands, &side_at(ramp, t))
+            });
         }
         self.replace(rate, spot);
     }
@@ -347,6 +352,25 @@ impl Live {
             .unwrap_or_else(|| deck_at(&self.source, opener, 0.0));
         deck.carry_on(next);
         read + deck.read(speed, &mut scratch[read * 2..])
+    }
+
+    /// Whether its deck is where its time is, or never will be.
+    pub(super) fn caught_up(&mut self, opener: Opener) -> bool {
+        self.catch_up(opener);
+        !self.catching_up || self.failure().is_some()
+    }
+
+    /// It sounds, from a deck that is where its time is.
+    pub(super) fn ready(&self) -> bool {
+        self.state != State::Waiting && self.deck.is_some() && !self.catching_up
+    }
+
+    /// Its deck is still on its way: it will glide in from silence, `glide` a frame.
+    pub(super) fn leave_behind(&mut self, glide: f32) {
+        if self.catching_up {
+            self.now = 0.0;
+            self.glide = glide;
+        }
     }
 
     /// A fresh deck moves on to the source's time; a loop that came round meanwhile

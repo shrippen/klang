@@ -20,6 +20,11 @@ use crate::{Command, Config, Event, Status};
 pub(crate) const BLOCK: usize = 512;
 /// Seconds a pause or resume fades.
 const PAUSE_FADE_S: f32 = 0.02;
+/// Seconds everything waits, silent, for the decks a new rate opened. One later than this (a
+/// file still loading) comes in by itself, if another can play on meanwhile.
+const OPENING_S: f32 = 0.5;
+/// Seconds filters begun anew sound wrong: they start from silence.
+const FILTERS_S: f32 = 0.02;
 /// Seconds a full-scale volume change takes: long enough that a jump (0.04 to 1.0 is
 /// 28 dB) does not click, short enough to feel direct.
 const VOLUME_GLIDE_S: f32 = 0.05;
@@ -44,6 +49,10 @@ pub(crate) struct Mixer {
     /// Pause ramp: the gain now and where it heads.
     pause_gain: f32,
     pause_target: f32,
+    /// While decks open, time standing: frames until those that are open play on.
+    opening: Option<usize>,
+    /// Frames still kept silent while the filters find in.
+    muted: usize,
     stage: Stage,
     mix: Vec<f32>,
     /// What the ears hear of the points on headphones: it joins the chain after width
@@ -74,6 +83,8 @@ impl Mixer {
             volume_target: config.volume,
             pause_gain: 1.0,
             pause_target: 1.0,
+            opening: None,
+            muted: 0,
             mix: vec![0.0; BLOCK * 2],
             ears: vec![0.0; BLOCK * 2],
             heard: vec![0.0; BLOCK * 2],
@@ -129,7 +140,7 @@ impl Mixer {
     }
 
     /// Goes on at another output's rate and layout, every source from where it stands. It
-    /// comes in over the pause fade.
+    /// comes in over the pause fade, once the decks a new rate needs have something to play.
     pub(crate) fn move_to(&mut self, rate: u32, layout: Layout) {
         self.pause_gain = 0.0;
         if rate == self.opener.rate && layout == self.layout {
@@ -138,16 +149,22 @@ impl Mixer {
         if rate != self.opener.rate {
             self.opener.rate = rate;
             self.stage.move_to(rate);
+            self.opening = Some((OPENING_S * rate as f32) as usize);
             self.analyzer = Analyzer::new(rate);
         }
         self.layout = layout;
         self.chain = Chain::new(rate, layout, &self.dsp);
+        self.muted = self.chain.latency() + (FILTERS_S * rate as f32) as usize;
         self.rendered = vec![0.0; BLOCK * layout.channels()];
     }
 
     /// Renders one block of `BLOCK` frames in the output layout. `levels` gets what the
     /// analyzer measured, in order.
     pub(crate) fn render(&mut self, levels: impl FnMut(Levels)) -> &[f32] {
+        if self.waits() {
+            self.rendered.fill(0.0);
+            return &self.rendered;
+        }
         self.mix.fill(0.0);
         let mut done = 0;
         while done < BLOCK {
@@ -172,6 +189,24 @@ impl Mixer {
         &self.rendered
     }
 
+    /// Whether this block passes in silence, no time with it, as decks still open.
+    fn waits(&mut self) -> bool {
+        let Some(left) = self.opening else {
+            return false;
+        };
+        if self.stage.caught_up() {
+            self.opening = None;
+            return false;
+        }
+        if left == 0 && self.stage.any_ready() {
+            self.stage.leave_behind(PAUSE_FADE_S);
+            self.opening = None;
+            return false;
+        }
+        self.opening = Some(left.saturating_sub(BLOCK));
+        true
+    }
+
     /// Volume and the pause ramp, per frame so neither clicks.
     fn apply_gain(&mut self) {
         let channels = self.layout.channels();
@@ -179,7 +214,11 @@ impl Mixer {
         let step = 1.0 / (PAUSE_FADE_S * rate);
         let volume_step = 1.0 / (VOLUME_GLIDE_S * rate);
 
-        for frame in self.rendered.chunks_exact_mut(channels) {
+        let muted = self.muted.min(BLOCK);
+        self.muted -= muted;
+        let (silent, heard) = self.rendered.split_at_mut(muted * channels);
+        silent.fill(0.0);
+        for frame in heard.chunks_exact_mut(channels) {
             self.pause_gain = match self.pause_gain < self.pause_target {
                 true => (self.pause_gain + step).min(self.pause_target),
                 false => (self.pause_gain - step).max(self.pause_target),
