@@ -12,6 +12,8 @@ use crate::deck::{Deck, Opener};
 use crate::scene::{Ending, Ramp, Side, Source};
 use crate::spatial::{Spatial, Spot};
 
+use super::rescaled;
+
 /// Below this level, curves included, a source cannot be heard: it gives up its deck.
 const AUDIBLE: f32 = 1e-3;
 /// A loop opens its next round this long before the end, so the seam has frames ready.
@@ -93,8 +95,8 @@ impl Live {
         }
     }
 
-    /// Not begun yet: it begins at its new place and through its new strip, as one
-    /// opened with them would, not gliding from the old ones.
+    /// Its strip and place as if opened with them, not gliding from the old ones: it has
+    /// not begun yet, or begins anew at another rate.
     pub(super) fn replace(&mut self, rate: u32, spot: Spot) {
         self.strip = (!self.source.strip.is_neutral()).then(|| {
             (
@@ -110,6 +112,29 @@ impl Live {
         self.at_s = seconds.max(0.0);
         self.deck = Some(deck_at(&self.source, opener, self.at_s));
         self.next = None;
+    }
+
+    /// Plays on at the rate of `opener` from where it stands, after the rate `was`. Sounding,
+    /// it catches up in time with the others, so that a mix stays on its beat.
+    pub(super) fn move_to(&mut self, opener: Opener, was: u32, spot: Spot) {
+        let rate = opener.rate;
+        self.length_s = self.length();
+        self.at_s = self.position();
+        self.next = None;
+        if self.deck.is_some() {
+            self.deck = Some(deck_at(&self.source, opener, self.at_s));
+            self.catching_up = self.state != State::Waiting;
+        }
+
+        if self.glide < 1.0 {
+            self.glide = (self.glide * was as f32 / rate as f32).min(1.0);
+        }
+        self.began = self.began.map(|frame| rescaled(frame, was, rate));
+        for (ramp, run) in self.source.ramps.iter().zip(&mut self.runs) {
+            run.start = run.start.map(|frame| rescaled(frame, was, rate));
+            run.filter = run.start.map(|_| DeckFilter::new(rate, ramp.plan.bands));
+        }
+        self.replace(rate, spot);
     }
 
     pub(super) fn target(&self) -> f32 {
