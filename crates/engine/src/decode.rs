@@ -10,7 +10,6 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use rubato::{FftFixedIn, Resampler};
 use symphonia::core::audio::GenericAudioBufferRef;
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
 use symphonia::core::codecs::registry::RegisterableAudioDecoder;
@@ -22,11 +21,8 @@ use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::Time;
 
 use crate::growing::{Gate, Growing, State, Tracked};
+use crate::resample::Converter;
 
-/// Input frames per resampler call.
-const CHUNK: usize = 1024;
-/// rubato's FFT resampler splits a chunk into this many parts.
-const SUB_CHUNKS: usize = 2;
 /// Centre and surrounds go into each side at -3 dB when a file has more than two channels.
 const SIDE_SHARE: f32 = std::f32::consts::FRAC_1_SQRT_2;
 
@@ -43,7 +39,7 @@ pub(crate) struct Decoder {
     track_id: u32,
     rate_in: u32,
     time_base: Option<symphonia::core::units::TimeBase>,
-    resampler: Option<FftFixedIn<f32>>,
+    converter: Option<Converter>,
     /// Stereo planes waiting for a full resampler chunk.
     pending: [Vec<f32>; 2],
     interleaved: Vec<f32>,
@@ -219,12 +215,9 @@ impl Decoder {
         let rate_in = sample_rate.unwrap_or(rate_out);
         let length_s = num_frames.map(|frames| frames as f64 / f64::from(rate_in));
 
-        let resampler = match rate_in == rate_out {
+        let converter = match rate_in == rate_out {
             true => None,
-            false => Some(
-                FftFixedIn::new(rate_in as usize, rate_out as usize, CHUNK, SUB_CHUNKS, 2)
-                    .map_err(|e| e.to_string())?,
-            ),
+            false => Some(Converter::new(rate_in, rate_out)?),
         };
 
         if start_s > 0.0 {
@@ -245,7 +238,7 @@ impl Decoder {
             track_id,
             rate_in,
             time_base,
-            resampler,
+            converter,
             pending: [Vec::new(), Vec::new()],
             interleaved: Vec::new(),
             skip_until: start_s,
@@ -282,7 +275,7 @@ impl Decoder {
 
         let skip = ((self.skip_until - start).max(0.0) * f64::from(self.rate_in)) as usize;
         stereo_planes(&decoded, &mut self.interleaved, skip, &mut self.pending);
-        self.resample(out, Tail::Keep)?;
+        self.give(out)?;
         Ok(Step::More)
     }
 
@@ -293,44 +286,23 @@ impl Decoder {
         ticks as f64 * f64::from(base.numer.get()) / f64::from(base.denom.get())
     }
 
+    /// The file is over: what the resampler still holds comes out.
     fn flush(&mut self, out: &mut Vec<f32>) -> Result<Step, String> {
-        self.resample(out, Tail::Flush)?;
+        if let Some(converter) = &mut self.converter {
+            converter.finish(&mut self.pending, out)?;
+        }
         Ok(Step::End)
     }
 
     /// Moves pending frames to `out`, through the resampler when the rates differ.
-    fn resample(&mut self, out: &mut Vec<f32>, tail: Tail) -> Result<(), String> {
-        let Some(resampler) = self.resampler.as_mut() else {
-            interleave(&self.pending, out);
-            self.pending.iter_mut().for_each(Vec::clear);
-            return Ok(());
-        };
-
-        while self.pending[0].len() >= resampler.input_frames_next() {
-            let need = resampler.input_frames_next();
-            let input = [&self.pending[0][..need], &self.pending[1][..need]];
-            let output = resampler.process(&input, None).map_err(|e| e.to_string())?;
-            interleave(&output, out);
-            self.pending.iter_mut().for_each(|plane| {
-                plane.drain(..need);
-            });
+    fn give(&mut self, out: &mut Vec<f32>) -> Result<(), String> {
+        if let Some(converter) = &mut self.converter {
+            return converter.take(&mut self.pending, out);
         }
-
-        if matches!(tail, Tail::Flush) && !self.pending[0].is_empty() {
-            let input = [&self.pending[0][..], &self.pending[1][..]];
-            let output = resampler
-                .process_partial(Some(&input), None)
-                .map_err(|e| e.to_string())?;
-            interleave(&output, out);
-            self.pending.iter_mut().for_each(Vec::clear);
-        }
+        interleave(&self.pending, out);
+        self.pending.iter_mut().for_each(Vec::clear);
         Ok(())
     }
-}
-
-enum Tail {
-    Keep,
-    Flush,
 }
 
 /// A decoded buffer as two planes, dropping its first `skip` frames.
@@ -388,5 +360,35 @@ fn interleave(planes: &[impl AsRef<[f32]>], out: &mut Vec<f32>) {
     for (l, r) in left.iter().zip(right) {
         out.push(*l);
         out.push(*r);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testwav::{dir, tone_at};
+
+    const HZ: f32 = 440.0;
+
+    #[test]
+    fn another_rate_keeps_begin_and_length() {
+        let dir = dir("convert");
+        let path = tone_at(&dir, "a", 1, HZ);
+        for rate in [44_100, 96_000, 192_000, 8_000] {
+            let mut decoder = Decoder::try_open(&path, rate, 0.0, None).unwrap().unwrap();
+            let mut out = Vec::new();
+            while matches!(decoder.next(&mut out).unwrap(), Step::More) {}
+
+            assert_eq!(out.len() / 2, rate as usize, "frames at {rate} Hz");
+            // Away from the edges, where the tone is cut hard.
+            let off = (rate as usize / 10..rate as usize * 9 / 10)
+                .map(|frame| {
+                    let t = frame as f32 / rate as f32;
+                    ((t * HZ * std::f32::consts::TAU).sin() * 0.25 - out[frame * 2]).abs()
+                })
+                .fold(0.0, f32::max);
+            assert!(off < 0.005, "{off} off the tone at {rate} Hz");
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

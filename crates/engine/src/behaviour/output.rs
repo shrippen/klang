@@ -313,6 +313,29 @@ fn the_next_song_is_clean_at_another_rate() {
     assert!(next > 0.98 * clean, "{next} instead of {clean}");
 }
 
+/// Files at another rate than the output's, as a CD's on most devices.
+#[test]
+fn a_gapless_song_follows_at_another_rate_too() {
+    let dir = crate::testwav::dir("rate-gapless");
+    let a = tone_at(&dir, "a", 1, A_HZ);
+    let b = tone_at(&dir, "b", 2, B_HZ);
+    for rate in [OTHER, 96_000] {
+        let engine = engine();
+        engine.move_to(rate);
+        let mut lineup = solo(&engine, track(&a, "a"));
+        follow(&engine, &mut lineup, track(&b, "b"), Join::Gapless);
+        let out = engine.render(rate as usize * 3 / 2).expect("offline");
+
+        let seam = rate as usize;
+        let gap = (seam / 2..seam * 7 / 5)
+            .step_by(STEP)
+            .filter(|&frame| peak(&out, frame, STEP * 2) < THERE)
+            .count();
+        assert_eq!(gap * STEP, 0, "frames of silence at {rate} Hz");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// The largest step between two frames of the left channel.
 fn steepest(out: &[f32]) -> f32 {
     let left: Vec<f32> = out.iter().step_by(2).copied().collect();
