@@ -20,8 +20,8 @@ use crate::{Command, Config, Event, Status};
 pub(crate) const BLOCK: usize = 512;
 /// Seconds a pause or resume fades.
 const PAUSE_FADE_S: f32 = 0.02;
-/// Seconds everything waits, silent, for the decks a new rate opened; one later than this
-/// (a file still loading) comes in by itself.
+/// Seconds everything waits, silent, for the decks a new rate opened. One later than this (a
+/// file still loading) comes in by itself, if another can play on meanwhile.
 const OPENING_S: f32 = 0.5;
 /// Seconds filters begun anew sound wrong: they start from silence.
 const FILTERS_S: f32 = 0.02;
@@ -49,8 +49,8 @@ pub(crate) struct Mixer {
     /// Pause ramp: the gain now and where it heads.
     pause_gain: f32,
     pause_target: f32,
-    /// Frames it still waits at most for decks to open, time standing.
-    opening: usize,
+    /// While decks open, time standing: frames until those that are open play on.
+    opening: Option<usize>,
     /// Frames still kept silent while the filters find in.
     muted: usize,
     stage: Stage,
@@ -83,7 +83,7 @@ impl Mixer {
             volume_target: config.volume,
             pause_gain: 1.0,
             pause_target: 1.0,
-            opening: 0,
+            opening: None,
             muted: 0,
             mix: vec![0.0; BLOCK * 2],
             ears: vec![0.0; BLOCK * 2],
@@ -149,7 +149,7 @@ impl Mixer {
         if rate != self.opener.rate {
             self.opener.rate = rate;
             self.stage.move_to(rate);
-            self.opening = (OPENING_S * rate as f32) as usize;
+            self.opening = Some((OPENING_S * rate as f32) as usize);
             self.analyzer = Analyzer::new(rate);
         }
         self.layout = layout;
@@ -191,18 +191,20 @@ impl Mixer {
 
     /// Whether this block passes in silence, no time with it, as decks still open.
     fn waits(&mut self) -> bool {
-        if self.opening == 0 {
+        let Some(left) = self.opening else {
             return false;
-        }
+        };
         if self.stage.caught_up() {
-            self.opening = 0;
+            self.opening = None;
             return false;
         }
-        self.opening = self.opening.saturating_sub(BLOCK);
-        if self.opening == 0 {
+        if left == 0 && self.stage.any_ready() {
             self.stage.leave_behind(PAUSE_FADE_S);
+            self.opening = None;
+            return false;
         }
-        self.opening > 0
+        self.opening = Some(left.saturating_sub(BLOCK));
+        true
     }
 
     /// Volume and the pause ramp, per frame so neither clicks.

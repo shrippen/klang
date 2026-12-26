@@ -81,6 +81,11 @@ impl Stage {
         there
     }
 
+    /// Whether any source could be heard now.
+    pub(crate) fn any_ready(&self) -> bool {
+        self.lives.iter().any(Live::ready)
+    }
+
     /// The others play on: a deck still on its way glides in from silence over `seconds`.
     pub(crate) fn leave_behind(&mut self, seconds: f32) {
         let glide = glide(seconds, self.opener.rate);

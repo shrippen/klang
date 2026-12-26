@@ -360,6 +360,11 @@ impl Live {
         !self.catching_up || self.failure().is_some()
     }
 
+    /// It sounds, from a deck that is where its time is.
+    pub(super) fn ready(&self) -> bool {
+        self.state != State::Waiting && self.deck.is_some() && !self.catching_up
+    }
+
     /// Its deck is still on its way: it will glide in from silence, `glide` a frame.
     pub(super) fn leave_behind(&mut self, glide: f32) {
         if self.catching_up {
