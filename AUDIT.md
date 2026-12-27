@@ -113,6 +113,7 @@ Seit dem letzten Audit gibt es eine Liste aller Tasten (Fund 8, behoben). Der Pl
 **Beleg:** `crates/ui/qml/ModeBar.qml:155-158`, `ModeBar.qml:161`, `ModeBar.qml:362`; Liste `crates/ui/qml/commands.js:17-25`; Vorbild `crates/ui/qml/PlayerPage.qml:111-115`
 
 ### 8. Das Laden ist im Dienst nur halb nach Themen geordnet
+Behoben: #236
 Alben, Wiedergabelisten, Stationen und „Später hören“ haben eigene Dateien. 14 weitere Ladefunktionen stehen noch in der Hauptdatei des Dienstes, darunter welche für einzelne Alben und Wiedergabelisten.
 
 **Was es teurer macht:** Neue Listen. Wer etwas zu Alben oder Wiedergabelisten sucht, muss in zwei Dateien schauen. Die Hauptdatei hat 762 Zeilen, also noch Platz für etwa zwei Ladearten.
