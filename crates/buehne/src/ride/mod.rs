@@ -17,7 +17,8 @@ pub mod world;
 
 use std::borrow::Cow;
 use std::f32::consts::TAU;
-use std::sync::LazyLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{LazyLock, Once};
 
 use glam::{EulerRot, Quat, Vec2, Vec3, Vec4, vec3, vec4};
 
@@ -80,6 +81,25 @@ static BUILT: LazyLock<Props> = LazyLock::new(|| {
     }
     props
 });
+
+/// Whether the ride's things are built. The first to ask has them built beside, on a thread
+/// of its own; whoever takes a ride before that waits.
+pub fn ready() -> bool {
+    static DONE: AtomicBool = AtomicBool::new(false);
+    static ASKED: Once = Once::new();
+    let build = || {
+        LazyLock::force(&BUILT);
+        DONE.store(true, Ordering::Release);
+    };
+    ASKED.call_once(|| {
+        let beside = std::thread::Builder::new().name("klang-ride".into());
+        if let Err(why) = beside.spawn(build) {
+            log::warn!("the ride is built by whoever draws it: {why}");
+            DONE.store(true, Ordering::Release);
+        }
+    });
+    DONE.load(Ordering::Acquire)
+}
 
 fn world(kind: Kind) -> &'static dyn World {
     match kind {

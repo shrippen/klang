@@ -15,7 +15,7 @@ use klang_buehne::gpu::{self, Gpu, Handles};
 use klang_buehne::picture::Picture;
 use klang_buehne::quality::{Governor, Quality};
 use klang_buehne::ride::track::Motion;
-use klang_buehne::ride::{COVER, Ride};
+use klang_buehne::ride::{self, COVER, Ride};
 use klang_buehne::scene::Scene;
 use klang_buehne::stage::{FORMAT, Now, Shot, Stage};
 use klang_buehne::vk::{self, Handle};
@@ -35,6 +35,8 @@ const OUTLIVES: u32 = 4;
 const BUDGET: f32 = 0.6;
 /// Drawn by the processor, a frame waits this many times its own length for the next.
 const REST: f32 = 3.0;
+/// Until the next look whether the ride is built.
+const BUILDING_MS: u32 = 50;
 /// Seconds until the next look for a picture still being prepared.
 const LOOK_AGAIN: f32 = 0.004;
 
@@ -494,6 +496,15 @@ unsafe extern "C" fn klang_journey_draw(
     refresh: f32,
 ) -> Drawn {
     let journey = unsafe { &mut *journey };
+    // The window waits for this thread: the ride is built beside it, and asked for again.
+    if !ride::ready() {
+        return Drawn {
+            world: -1,
+            wait_ms: BUILDING_MS,
+            moving: true,
+            ..Default::default()
+        };
+    }
     CORE.with_borrow_mut(|core| {
         let known = |core: &Result<Core, u64>| match core {
             Ok(core) => core.device,
@@ -501,7 +512,9 @@ unsafe extern "C" fn klang_journey_draw(
         };
         if core.as_ref().map(known) != Some(device.device) {
             // SAFETY: see above.
+            let begun = Instant::now();
             let made = unsafe { Core::new(device, refresh) };
+            log::info!("the ride's engine: {} ms", begun.elapsed().as_millis());
             *core = Some(made.map_err(|why| {
                 log::error!("no 3D ride: {why}");
                 device.device
