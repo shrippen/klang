@@ -136,7 +136,7 @@ impl Library {
     }
 
     /// The source, or why there is none.
-    fn source(&self) -> Result<&dyn Source, Error> {
+    pub(crate) fn source(&self) -> Result<&dyn Source, Error> {
         self.source.as_deref().map_err(Error::clone)
     }
 

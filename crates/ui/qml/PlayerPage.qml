@@ -6,6 +6,7 @@ import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
 import "commands.js" as Commands
+import "stations.js" as Stations
 import "volume.js" as Volume
 
 // The everyday player: one narrow card with tabs, in some of the cover's colour. Drawn wider,
@@ -13,7 +14,7 @@ import "volume.js" as Volume
 //
 //   ┌──────────────────────────┐      ┌───────────┐ ┌──────────────────────┐
 //   │  the open tab            │      │           │ │ [ search field     ] │
-//   │                          │      │  Jetzt    │ │ Start  Albums  Modes │
+//   │                          │      │  Jetzt    │ │ Start Albums … Modes │
 //   ├──────────────────────────┤      │           │ ├──────────────────────┤
 //   │ Now Search Albums Modes  │      │           │ │  the open tab        │
 //   └──────────────────────────┘      └───────────┘ └──────────────────────┘
@@ -29,6 +30,7 @@ Kirigami.Page {
         Now,
         Search,
         Albums,
+        Stations,
         Modes
     }
     property int tab: PlayerPage.Tab.Now
@@ -39,7 +41,7 @@ Kirigami.Page {
 
     readonly property var names: Commands.TABS.map(function (tab) { return Lang.t(tab.de, tab.en) })
 
-    readonly property var icons: ["media-playback-start", "search", "view-media-album-cover", "view-grid"]
+    readonly property var icons: ["media-playback-start", "search", "view-media-album-cover", "radio", "view-grid"]
 
     // Every mode but this player.
     readonly property string self: "jetzt"
@@ -59,11 +61,21 @@ Kirigami.Page {
     }
 
     // As KanteTabBar draws a tab: icon, gap, word, padding.
-    function iconsFit(room) {
-        var around = Kirigami.Units.iconSizes.small + KanteStyle.unit(8) + KanteStyle.unit(24)
-        return names.reduce(function (sum, name) {
+    readonly property real tabPad: KanteStyle.unit(24)
+    function barWidth(words, around) {
+        return words.reduce(function (sum, name) {
             return sum + around + tabWords.advanceWidth(KanteStyle.caps(name, tabWords.font))
-        }, 0) <= room
+        }, 0)
+    }
+    function iconsFit(words, room) {
+        return barWidth(words, Kirigami.Units.iconSizes.small + KanteStyle.unit(8) + tabPad) <= room
+    }
+    // The narrow bar: where its five words do not fit, "Now playing" is "Now".
+    function barNames(room) {
+        if (barWidth(names, tabPad) <= room) {
+            return names
+        }
+        return [Lang.t("Jetzt", "Now")].concat(names.slice(1))
     }
     FontMetrics {
         id: tabWords
@@ -106,9 +118,15 @@ Kirigami.Page {
     Key { sequence: Commands.keys("tab:now", "en"); onActivated: page.goTo("now") }
     Key { sequence: Commands.keys("tab:search", "en"); onActivated: page.goTo("search") }
     Key { sequence: Commands.keys("tab:albums", "en"); onActivated: page.goTo("albums") }
+    Key { sequence: Commands.keys("tab:stations", "en"); onActivated: page.goTo("stations") }
     Key { sequence: Commands.keys("tab:modes", "en"); onActivated: page.goTo("modes") }
 
     function playPause() { now.toggle() }
+    // From the palette: the station plays, and its dial is shown.
+    function tuneTo(station) {
+        app.tune(station)
+        goTo("stations")
+    }
     // The search tab with these words typed in.
     function searchFor(words) {
         searching().home()
@@ -119,7 +137,14 @@ Kirigami.Page {
     KanteCommandPalette {
         id: palette
         objectName: "palette"
-        commands: Commands.commands({ modes: page.others }, Lang.t("de", "en"))
+        commands: Commands.commands({ modes: page.others, stations: Stations.sorted(JSON.parse(page.app.stations)) },
+                                    Lang.t("de", "en"))
+        // The stations are asked for when the list of them is first wanted.
+        onOpenedChanged: {
+            if (opened && page.app.stations === "[]") {
+                page.app.loadStations()
+            }
+        }
         fallback: Commands.fallback(query, Lang.t("de", "en"))
         placeholderText: Lang.t("Befehl suchen …", "Search commands …")
         emptyText: Lang.t("Keine Treffer", "No matches")
@@ -152,7 +177,7 @@ Kirigami.Page {
         if (index === PlayerPage.Tab.Search) {
             field.clear()
         }
-        if (index !== PlayerPage.Tab.Modes) {
+        if (index === PlayerPage.Tab.Search || index === PlayerPage.Tab.Albums) {
             [search, albums][stack.currentIndex].item.home()
         }
     }
@@ -322,7 +347,7 @@ Kirigami.Page {
                 look: KanteTabBar.Look.Underline
                 edgeColor: side.fillColor
                 accessibleName: Lang.t("Bereiche", "Sections")
-                model: [Lang.t("Start", "Start"), page.names[PlayerPage.Tab.Albums], page.names[PlayerPage.Tab.Modes]]
+                model: [Lang.t("Start", "Start")].concat(page.names.slice(PlayerPage.Tab.Albums))
                 icons: page.icons.slice(PlayerPage.Tab.Search)
                 onActivated: function (index) { page.openSide(index + PlayerPage.Tab.Search) }
                 // Over hits or an album's page no section is chosen, so a tap on it leads back.
@@ -366,6 +391,11 @@ Kirigami.Page {
                 }
             }
             LateTab {
+                sourceComponent: StationsTab {
+                    app: page.app
+                }
+            }
+            LateTab {
                 sourceComponent: ModesTab {
                     modes: page.others
                     onPicked: function (id) { page.leaveFor(id) }
@@ -384,9 +414,9 @@ Kirigami.Page {
         look: KanteTabBar.Look.Underline
         edgeColor: card.fillColor
         accessibleName: Lang.t("Bereiche", "Sections")
-        model: page.names
+        model: page.barNames(gear.x - card.x)
         // Beside the gear the words may not fit with their icons: the icons go then.
-        icons: page.iconsFit(gear.x - card.x) ? page.icons : []
+        icons: page.iconsFit(model, gear.x - card.x) ? page.icons : []
         onActivated: function (index) { page.tab = index }
         // The bar sets its index itself on a tap, which would end a plain binding.
         Binding on currentIndex {

@@ -40,6 +40,7 @@ mod scene;
 mod settings;
 mod sleep;
 mod sounds;
+mod station;
 mod tell;
 mod window;
 
@@ -448,6 +449,7 @@ impl Core {
             Then::Nothing => {}
             Then::KeepSounds(sounds) => self.sounds = sounds,
             Then::StartRadio(seeds) => self.start_radio(&seeds),
+            Then::Tune(station, pool) => self.with_player(|player| player.tune(station, pool)),
         }
         let mut updates: Vec<Update> = brought.told.into_iter().collect();
         updates.push(tell::loaded(ticket, brought.outcome));

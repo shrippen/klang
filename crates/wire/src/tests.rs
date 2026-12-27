@@ -159,6 +159,8 @@ fn loads() -> Vec<Load> {
             what: What::Album,
             id: id(),
         },
+        Load::Stations,
+        Load::Tune { id: id() },
     ]
     .into_iter()
     .chain(albums)

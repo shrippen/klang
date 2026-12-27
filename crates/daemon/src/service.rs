@@ -567,6 +567,15 @@ fn worked_out(core: &mut Core, kind: wire::Kind, id: &str) -> i32 {
     }
 }
 
+/// Music that goes on by itself: a radio, or a station and the list of them.
+fn endless(core: &mut Core, wanted: Load) -> i32 {
+    match wanted {
+        Load::Radio { what, id } => core.radio(what, &id),
+        Load::Tune { id } => core.tune(&id),
+        _ => core.load_stations(),
+    }
+}
+
 /// What klang's listening log answers.
 fn from_log(core: &mut Core, wanted: Load) -> i32 {
     match wanted {
@@ -591,7 +600,7 @@ fn load(core: &mut Core, wanted: Load) -> i32 {
         Load::Lyrics { id } => core.load_lyrics(&id),
         Load::Wave { id } | Load::Grid { id } => worked_out(core, kind, &id),
         Load::AlbumNotes { id } => core.load_album_notes(&id),
-        Load::Radio { what, id } => core.radio(what, &id),
+        Load::Radio { .. } | Load::Stations | Load::Tune { .. } => endless(core, wanted),
         Load::Albums(wanted) => albums(core, wanted),
         Load::Write(wanted) => write(core, wanted),
     }

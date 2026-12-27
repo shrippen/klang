@@ -92,7 +92,7 @@ Item {
                 "Nicht wiederholen", "Alles wiederholen", "Song wiederholen",
                 "Schlafzeit aus", "Schlafzeit: 15 Minuten", "Schlafzeit: 30 Minuten", "Schlafzeit: 45 Minuten",
                 "Schlafzeit: 60 Minuten", "Schlafzeit: 90 Minuten", "Schlafzeit: bis Songende",
-                "Gehe zu: Jetzt [Strg+1]", "Gehe zu: Suchen [Strg+2]", "Gehe zu: Alben [Strg+3]", "Gehe zu: Modi [Strg+4]",
+                "Gehe zu: Jetzt [Strg+1]", "Gehe zu: Suchen [Strg+2]", "Gehe zu: Alben [Strg+3]", "Gehe zu: Sender [Strg+4]", "Gehe zu: Modi [Strg+5]",
                 "Rückblick", "Einstellungen öffnen [Strg+,]", "Beenden [Strg+Q]"])
             compare(shown("en"), [
                 "Play / pause [Space]", "Next song [Ctrl+Right]", "Previous song [Ctrl+Left]",
@@ -100,7 +100,8 @@ Item {
                 "Repeat off", "Repeat all", "Repeat song",
                 "Sleep timer off", "Sleep timer: 15 minutes", "Sleep timer: 30 minutes", "Sleep timer: 45 minutes",
                 "Sleep timer: 60 minutes", "Sleep timer: 90 minutes", "Sleep timer: until the song ends",
-                "Go to: Now playing [Ctrl+1]", "Go to: Search [Ctrl+2]", "Go to: Albums [Ctrl+3]", "Go to: Modes [Ctrl+4]",
+                "Go to: Now playing [Ctrl+1]", "Go to: Search [Ctrl+2]", "Go to: Albums [Ctrl+3]", "Go to: Stations [Ctrl+4]",
+                "Go to: Modes [Ctrl+5]",
                 "Looking back", "Open settings [Ctrl+,]", "Quit [Ctrl+Q]"])
         }
 
@@ -116,7 +117,7 @@ Item {
                 "Quieter": function () { return t.app.count("setSetting") },
                 "Open settings": function () { return fakeWindow.settingsOpened }
             }
-            var tabs = ["Go to: Now playing", "Go to: Search", "Go to: Albums", "Go to: Modes"]
+            var tabs = ["Go to: Now playing", "Go to: Search", "Go to: Albums", "Go to: Stations", "Go to: Modes"]
             var after = ["Open settings"]
             compare(keyed.map(function (c) { return c.text }),
                     Object.keys(effects).filter(function (name) { return after.indexOf(name) < 0 }).concat(tabs, after))
@@ -137,7 +138,7 @@ Item {
 
         function test_each_tab_entry_opens_its_tab() {
             var t = open()
-            var names = ["Now playing", "Search", "Albums", "Modes"]
+            var names = ["Now playing", "Search", "Albums", "Stations", "Modes"]
             names.forEach(function (name, tab) {
                 t.page.tab = (tab + 1) % names.length
                 t.page.forceActiveFocus()
@@ -148,6 +149,20 @@ Item {
                 tryCompare(t.page, "tab", tab)
                 tryVerify(function () { return !popup(t).visible })
             })
+        }
+
+        // Each station is a command of its own; the list is asked for with the palette.
+        function test_a_station_entry_tunes_and_opens_the_stations() {
+            var t = open()
+            openPalette(t)
+            compare(t.app.count("stations"), 1)
+            t.app.stations = JSON.stringify([{ id: "decade:1990", kind: "decade", songs: 20 }])
+            field(t).text = "station: 90s"
+            compare(popup(t).entries.length, 1)
+            keyClick(Qt.Key_Return)
+            tryCompare(t.page, "tab", 3)
+            compare(t.app.calls.filter(function (c) { return c.kind === "tune" }).map(function (c) { return c.args[0] }),
+                    ["decade:1990"])
         }
 
         function test_the_quit_entry_asks_the_window_to_quit() {
@@ -190,7 +205,8 @@ Item {
         function test_the_tab_bar_names_the_tabs() {
             var t = open()
             compare(findChild(t.page, "tabBar").model,
-                    german ? ["Jetzt", "Suchen", "Alben", "Modi"] : ["Now playing", "Search", "Albums", "Modes"])
+                    german ? ["Jetzt", "Suchen", "Alben", "Sender", "Modi"]
+                           : ["Now playing", "Search", "Albums", "Stations", "Modes"])
         }
 
         function test_fallback_names_the_text() {

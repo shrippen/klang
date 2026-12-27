@@ -89,6 +89,7 @@ impl qobject::KlangApp {
             Page::Wave => self.set_wave(json),
             Page::Grid => self.set_grid(json),
             Page::AlbumNotes => self.set_album_notes(json),
+            Page::Stations => self.set_stations(json),
         }
     }
 

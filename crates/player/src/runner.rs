@@ -30,6 +30,7 @@ use crate::library::Library;
 use crate::mixer::Mixer;
 use crate::pool::{Lane, Pool};
 use crate::settings::{Settings, SettingsCell};
+use crate::station::Station;
 use crate::{Command, Event, Haptics, Status, Transport};
 
 mod next;
@@ -70,6 +71,8 @@ struct Runner {
     plans: Pool,
     mixer: Arc<Mixer>,
     chooser: Arc<Mutex<Box<dyn Chooser>>>,
+    /// The chooser's station; kept apart, its lock is held while the chooser asks.
+    station: Option<Station>,
     /// The chooser's latest ask, so stale plans stop early.
     latest: Arc<AtomicU64>,
     /// Results of background jobs, as inputs for the core.
@@ -99,6 +102,7 @@ pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
         plans: Pool::new(Lane::Plans),
         mixer,
         chooser: Arc::new(Mutex::new(shuffle)),
+        station: None,
         latest: Arc::new(AtomicU64::new(0)),
         facts: crossbeam_channel::unbounded(),
     };
@@ -390,10 +394,11 @@ impl Runner {
     }
 
     /// Without a new one the old one stays.
-    fn set_chooser(&self, chooser: impl Into<Option<Box<dyn Chooser>>>) {
+    fn set_chooser(&mut self, chooser: impl Into<Option<Box<dyn Chooser>>>) {
         let Some(chooser) = chooser.into() else {
             return;
         };
+        self.station = chooser.station();
         if let Ok(mut current) = self.chooser.lock() {
             *current = chooser;
         }
@@ -446,6 +451,8 @@ impl Runner {
             keeper.write_begun(self.core.begun());
         }
 
+        // A mode's scene plays other music; back from it the station goes on.
+        let station = self.station.filter(|_| !self.core.in_scene());
         let Ok(mut status) = self.wires.status.lock() else {
             return;
         };
@@ -453,6 +460,7 @@ impl Runner {
             song: self.core.playing(engine.playing.as_deref()),
             scene: self.core.in_scene(),
             ambience: self.core.ambient().map(str::to_string),
+            station,
             next: self.core.next(),
             queue: self.core.queue(),
             begun: self.core.begun(),

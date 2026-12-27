@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 
 use klang_player::history::{Found, Heard, Missing, YearShare};
 use klang_player::{
-    Album, Artist, ArtistInfo, Genre, HeardHour, HeardSong, Hits, KeyStore, Line, LookBack, Lyrics,
-    Playlist, Reason, Song, Sound,
+    Album, Artist, ArtistInfo, Genre, HeardHour, HeardSong, Hits, KeyStore, Line, Listed, LookBack,
+    Lyrics, Playlist, Reason, Song, Sound, Station,
 };
 use klang_wire::{Live, Property};
 use serde_json::Value;
@@ -378,6 +378,30 @@ fn radio_case() -> Case {
     }
 }
 
+fn stations_case() -> Case {
+    let listed = vec![Listed {
+        station: Station::Mixed,
+        songs: Some(20),
+    }];
+    let json = views::stations(&listed);
+    let full = Ok(Brought::stations(listed));
+    let empty = Ok(Brought::stations(Vec::new()));
+    let told = told("stations", json, views::stations(&[]));
+    case(Kind::Stations, full, empty, told)
+}
+
+fn tune_case() -> Case {
+    let full = Ok(Brought::tuned((
+        Station::Mixed,
+        vec![song("s1"), song("s2")],
+    )));
+    let empty = Ok(Brought::tuned((Station::Mixed, Vec::new())));
+    Case {
+        songs: &SONGS,
+        ..case(Kind::Tune, full, empty, None)
+    }
+}
+
 fn cases() -> Vec<Case> {
     let mut cases = vec![
         catalog_case(),
@@ -396,6 +420,8 @@ fn cases() -> Vec<Case> {
         wave_case(),
         grid_case(),
         radio_case(),
+        stations_case(),
+        tune_case(),
     ];
     cases.extend(albums_cases());
     cases.extend(playlists_cases());

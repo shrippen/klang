@@ -3,7 +3,7 @@
 
 use klang_player::history::Heard;
 use klang_player::{
-    Album, Genre, Hits, LookBack, Lyrics, Playlist, Reason, Song, SongBeats, Sound,
+    Album, Genre, Hits, Listed, LookBack, Lyrics, Playlist, Reason, Song, SongBeats, Sound, Station,
 };
 use klang_wire::{Found, Page, Property};
 use serde_json::Value;
@@ -31,6 +31,7 @@ pub(super) enum Then {
     Nothing,
     KeepSounds(Vec<Sound>),
     StartRadio(Vec<Song>),
+    Tune(Station, Vec<Song>),
 }
 
 impl Brought {
@@ -259,6 +260,29 @@ impl Brought {
             songs: Vec::new(),
             said: Vec::new(),
             then: Then::Nothing,
+        }
+    }
+
+    /// The stations on the dial.
+    pub(super) fn stations(listed: Vec<Listed>) -> Brought {
+        Brought {
+            told: told(Property::Page(Page::Stations), views::stations(&listed)),
+            outcome: filled(listed.len()),
+            songs: Vec::new(),
+            said: Vec::new(),
+            then: Then::Nothing,
+        }
+    }
+
+    /// The songs of the station tuned to.
+    pub(super) fn tuned((station, pool): (Station, Vec<Song>)) -> Brought {
+        Brought {
+            told: None,
+            outcome: filled(pool.len()),
+            songs: pool.clone(),
+            // None: the song playing is asked anew.
+            said: Vec::new(),
+            then: Then::Tune(station, pool),
         }
     }
 

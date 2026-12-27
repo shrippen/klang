@@ -19,7 +19,7 @@ klang am 11.12.2026.
 | 2 | Karte | Schmales Fenster: Cover, Song, die Warteschlange darunter; Aufteilung siehe Hauptfenster unten. |
 | 3 | Suchzeile | Ein Feld für Songs, Alben, Künstler und Modi; Befehle mit `>`. |
 | 5 | Drei Platten | Drei vorgeschlagene Alben mit Begründung: oft gehört, lange her, kaum bekannt. |
-| 6 | Sender | Drehregler über feste Ausschnitte der Bibliothek, läuft endlos. |
+| 6 | Sender | Drehregler über feste Ausschnitte der Bibliothek, läuft endlos. (vorhanden: Querbeet, Lieblinge, Neu dabei, Lange nicht gehört, Jahrzehnte, Stimmungen; Internetradio fehlt) |
 | 7 | Weiterhören | Mehrere angefangene Alben und Radios, jedes merkt sich seine Stelle. |
 | 10 | Plasma-Widget | Symbol in der Kontrollleiste mit Steuerung zum Ausklappen. |
 | 11 | Drehbühne | Der laufende Song geht in einen Modus mit; für die Warteschlange gilt die Entscheidung unten. |
@@ -84,7 +84,7 @@ klang am 11.12.2026.
 - Lange nicht gehört (vorhanden)
 - Filtern und mehrstufig sortieren (vorhanden)
 - Radio ab Album oder Künstler (vorhanden)
-- Radio nach Stimmung oder Jahrzehnt (teilweise vorhanden)
+- Radio nach Stimmung oder Jahrzehnt (vorhanden: Sender)
 - Playlists abspielen (vorhanden)
 - Hörstatistik (vorhanden)
 - Intelligente Playlists
@@ -157,7 +157,7 @@ klang am 11.12.2026.
 - **Hauptfenster:** ein normaler Player, angelehnt an die untersuchten (Feishin, Kopuz, Plexamp,
   Roon), als ein Fenster mit zwei Breiten
   (Entwurf: <https://claude.ai/artifact/9u1doftHrreqhfd9DuMDAu>, privat):
-  - Schmal ist es die Karte mit den Reitern Jetzt, Suchen, Alben und Modi; die Farben kommen
+  - Schmal ist es die Karte mit den Reitern Jetzt, Suchen, Alben, Sender und Modi; die Farben kommen
     aus dem Cover. „Jetzt“ lässt sich scrollen: oben Cover und Steuerung, darunter die
     Warteschlange.
   - „Suchen“ zeigt ohne Eingabe, was breit der Start zeigt, darunter Weiterhören (7) und

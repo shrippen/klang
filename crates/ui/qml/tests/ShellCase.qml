@@ -74,7 +74,7 @@ TestCase {
     // From the player, over its modes tab.
     function openFromPlayer(t, id) {
         var player = page(t)
-        player.tab = 3
+        player.tab = 4
         var tab = null
         tryVerify(function () { tab = findChild(player, "modes"); return tab !== null && tab.width > 0 })
         mouseClick(row(tab, id))

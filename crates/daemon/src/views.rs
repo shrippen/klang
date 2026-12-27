@@ -3,8 +3,8 @@
 use klang_player::connect::{Check, Checks, Problem};
 use klang_player::history::{Heard, Missing};
 use klang_player::{
-    Album, Artist, ArtistInfo, Begun, Genre, Hits, Made, Person, Playlist, Queue, Reason, Release,
-    Rest, Song, Sound, Status, Undo, What, days_from_civil, today,
+    Album, Artist, ArtistInfo, Begun, Genre, Hits, Listed, Made, Person, Playlist, Queue, Reason,
+    Release, Rest, Song, Sound, Station, Status, Undo, What, days_from_civil, today,
 };
 use klang_player::{Device, HaptikStatus};
 use serde_json::{Value, json};
@@ -326,6 +326,7 @@ pub(crate) fn status(status: &Status) -> Value {
         "length": status.length_s,
         "paused": status.paused,
         "ambience": status.ambience,
+        "station": status.station.map(Station::id),
         "sleep": sleep(status.sleep),
         "repeat": status.queue.repeat().name(),
         "undo": undo(status.undo.as_deref()),
@@ -364,6 +365,24 @@ fn undo(undo: Option<&Undo>) -> Value {
     };
     let (kind, named, count) = named(undo.what());
     json!({"kind": kind, "count": count, "named": named.map(song)})
+}
+
+/// The stations on the dial: [{id, kind: "mix"|"decade"|"mood", songs?}]; the window names
+/// them.
+pub(crate) fn stations(listed: &[Listed]) -> Value {
+    let one = |listed: &Listed| {
+        let kind = match listed.station {
+            Station::Mixed | Station::Loved | Station::Fresh | Station::Dusty => "mix",
+            Station::Decade(_) => "decade",
+            Station::Mood(_) => "mood",
+        };
+        let mut value = json!({"id": listed.station.id(), "kind": kind});
+        if let Some(songs) = listed.songs {
+            value["songs"] = json!(songs);
+        }
+        value
+    };
+    listed.iter().map(one).collect()
 }
 
 /// The queues laid aside: [{id, kind, count, named, song, position}]. `named` is the song its

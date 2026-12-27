@@ -427,6 +427,18 @@ fn random_and_starred_give_songs() {
 }
 
 #[test]
+fn random_songs_of_some_years_name_them() {
+    let fake = Fake::default().json("getRandomSongs", RANDOM);
+
+    let songs = fake.client().random_years(7, 1990, 1999).unwrap();
+
+    assert_eq!(fake.param("size").as_deref(), Some("7"));
+    assert_eq!(fake.param("fromYear").as_deref(), Some("1990"));
+    assert_eq!(fake.param("toYear").as_deref(), Some("1999"));
+    assert_eq!(songs[0].id, "s-9");
+}
+
+#[test]
 fn albums_pass_order_count_and_offset() {
     let fake = Fake::default().json("getAlbumList2", ALBUMS);
     let albums = fake

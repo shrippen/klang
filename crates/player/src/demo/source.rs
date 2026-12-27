@@ -30,6 +30,14 @@ impl Source for Demo {
         Ok(Demo::random(self, count))
     }
 
+    fn random_years(&self, count: usize, from: u32, to: u32) -> Result<Vec<Song>, Error> {
+        Ok(Demo::random_years(self, count, from, to))
+    }
+
+    fn starred(&self) -> Result<Vec<Song>, Error> {
+        Ok(Demo::starred(self))
+    }
+
     fn albums(&self, order: AlbumOrder, count: usize, offset: usize) -> Result<Vec<Album>, Error> {
         Ok(Demo::albums(self, order, count, offset))
     }

@@ -391,6 +391,18 @@ impl Demo {
             .collect()
     }
 
+    pub(crate) fn random_years(&self, count: usize, from: u32, to: u32) -> Vec<Song> {
+        let mut songs = self.random(self.tracks.len());
+        songs.retain(|song| song.year.is_some_and(|year| (from..=to).contains(&year)));
+        songs.truncate(count);
+        songs
+    }
+
+    pub(crate) fn starred(&self) -> Vec<Song> {
+        let songs = self.tracks.iter().map(|track| self.song_now(&track.song));
+        songs.filter(|song| song.starred).collect()
+    }
+
     pub(crate) fn albums(&self, order: AlbumOrder, count: usize, offset: usize) -> Vec<Album> {
         let mut albums: Vec<Album> = self.albums.iter().map(|a| self.album_now(a)).collect();
         match order {

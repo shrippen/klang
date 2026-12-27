@@ -45,6 +45,12 @@ pub(crate) trait Source: Send + Sync {
 
     fn random(&self, count: usize) -> Result<Vec<Song>, Error>;
 
+    /// Songs of the years `from` to `to`, both included, in random order.
+    fn random_years(&self, count: usize, from: u32, to: u32) -> Result<Vec<Song>, Error>;
+
+    /// The songs with a heart.
+    fn starred(&self) -> Result<Vec<Song>, Error>;
+
     fn albums(&self, order: AlbumOrder, count: usize, offset: usize) -> Result<Vec<Album>, Error>;
 
     fn genres(&self) -> Result<Vec<Genre>, Error>;
@@ -158,6 +164,14 @@ impl Source for Servers {
 
     fn random(&self, count: usize) -> Result<Vec<Song>, Error> {
         self.navidrome.random(count).map_err(nd)
+    }
+
+    fn random_years(&self, count: usize, from: u32, to: u32) -> Result<Vec<Song>, Error> {
+        self.navidrome.random_years(count, from, to).map_err(nd)
+    }
+
+    fn starred(&self) -> Result<Vec<Song>, Error> {
+        self.navidrome.starred().map_err(nd)
     }
 
     fn albums(&self, order: AlbumOrder, count: usize, offset: usize) -> Result<Vec<Album>, Error> {
