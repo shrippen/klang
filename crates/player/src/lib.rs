@@ -66,8 +66,8 @@ pub use mixer::Made;
 pub use picks::Reason;
 pub use secrets::KeyStore;
 pub use settings::{
-    AskServer, Loudness, Mix, MixMode, OutputSharing, Settings, SettingsCell, Transcode, TransferFormat,
-    cache_dir, path as settings_path,
+    AskServer, Loudness, Mix, MixMode, OutputSharing, Settings, SettingsCell, Transcode,
+    TransferFormat, cache_dir, path as settings_path,
 };
 pub use station::{Listed, MIN_SONGS, Mood, Station};
 
@@ -140,6 +140,8 @@ pub struct Status {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotAlone {
     Denied(Denied),
+    /// Another program asked for it and got it.
+    Taken,
     /// Anything else the device said.
     Failed,
 }

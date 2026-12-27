@@ -39,6 +39,7 @@ KanteSettingRow {
         case "busy": return Lang.t("Ein anderes Programm benutzt das Gerät.", "Another program is using the device.")
         case "reserved": return Lang.t("Ein anderes Programm gibt das Gerät nicht frei.",
                                        "Another program does not give the device up.")
+        case "taken": return Lang.t("Ein anderes Programm wollte das Gerät haben.", "Another program wanted the device.")
         case "no-card": return Lang.t("Dieser Ausgang ist kein eigenes Gerät.", "This output is not a device of its own.")
         }
         return Lang.t("Das Gerät ließ sich nicht allein öffnen.", "The device did not open for klang alone.")

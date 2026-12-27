@@ -217,3 +217,35 @@ fn the_same_card_stays_reserved() {
     let first = bus.take().unwrap().expect("a bus");
     assert!(still_ours(Some(first), CARD + 1).is_none());
 }
+
+/// cpal takes `Fixed(n)` as a period of `n` and a buffer of two: 48 ms of it.
+#[test]
+fn the_buffer_holds_about_48_ms_at_any_rate() {
+    let wide = SupportedBufferSize::Range {
+        min: 16,
+        max: 65_536,
+    };
+    for (rate, frames) in [
+        (44_100, 1058),
+        (48_000, 1152),
+        (96_000, 2304),
+        (192_000, 4608),
+    ] {
+        assert_eq!(
+            period(&wide, rate),
+            cpal::BufferSize::Fixed(frames),
+            "{rate}"
+        );
+    }
+}
+
+#[test]
+fn the_buffer_stays_within_what_the_card_offers() {
+    let of = |min, max| period(&SupportedBufferSize::Range { min, max }, 48_000);
+    assert_eq!(of(16, 512), cpal::BufferSize::Fixed(512));
+    assert_eq!(of(2048, 4096), cpal::BufferSize::Fixed(2048));
+    assert_eq!(
+        period(&SupportedBufferSize::Unknown, 48_000),
+        cpal::BufferSize::Default
+    );
+}

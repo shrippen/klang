@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, Sender, select};
 use klang_dsp::Levels;
-use klang_engine::{Engine, Event as EngineEvent, Held, Opened, Sharing};
+use klang_engine::{Engine, Event as EngineEvent};
 use klang_navidrome::Song;
 
 use crate::ambience::{self, Kept};
@@ -32,12 +32,14 @@ use crate::pool::{Lane, Pool};
 use crate::serverqueue::Sound;
 use crate::settings::{Settings, SettingsCell};
 use crate::station::Station;
-use crate::{Command, Event, Haptics, NotAlone, Status, Transport};
+use crate::{Command, Event, Haptics, Status, Transport};
 
 mod next;
+mod refusal;
 mod sync;
 
 use next::NextJob;
+use refusal::Refusal;
 use sync::Sync;
 
 /// How often positions and the status refresh without anything else happening.
@@ -66,8 +68,8 @@ struct Runner {
     applied: Settings,
     /// What the engine was last asked to play into.
     outlet: Outlet,
-    /// Why the card asked for alone is not open so; kept until it is, or another is asked.
-    not_alone: Option<NotAlone>,
+    /// Why the card asked for alone is not open so.
+    refusal: Refusal,
     wires: Wires,
     core: Core,
     /// The share of the volume the sleep timer leaves.
@@ -104,7 +106,7 @@ pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
         haptics: Haptics::Follow,
         applied,
         outlet: Outlet::Chosen,
-        not_alone: None,
+        refusal: Refusal::default(),
         wires,
         core: Core::new(tuning),
         hush: 1.0,
@@ -161,27 +163,9 @@ impl Runner {
     }
 
     fn engine(&mut self, event: EngineEvent) {
-        self.note_refusal(&event);
+        self.refusal
+            .note(&event, self.outlet.wants(&self.applied.output).1);
         self.step(Input::Engine(event));
-    }
-
-    /// An output that did not open while the card was wanted alone: the reason stays.
-    fn note_refusal(&mut self, event: &EngineEvent) {
-        let EngineEvent::OutputFailed { denied, .. } = event else {
-            return;
-        };
-        if self.outlet.wants(&self.applied.output).1 == Sharing::Exclusive {
-            self.not_alone = Some(denied.map_or(NotAlone::Failed, NotAlone::Denied));
-        }
-    }
-
-    /// The reason to tell: none once the card is open alone, or where it is not wanted so.
-    fn refusal(&mut self, open: Option<&Opened>) -> Option<NotAlone> {
-        let alone = |o: &Opened| o.sharing == Sharing::Exclusive && o.held == Held::Asked;
-        if open.is_some_and(alone) || self.applied.output.asked() == Sharing::Shared {
-            self.not_alone = None;
-        }
-        self.not_alone
     }
 
     fn command(&mut self, command: Command) -> Flow {
@@ -463,8 +447,7 @@ impl Runner {
             (out.device.clone(), out.layout, out.asked())
         };
         if output(&new) != output(&old) {
-            // Another wish: what was said of the old one does not hold.
-            self.not_alone = None;
+            self.refusal.forget();
             self.output(Outlet::Chosen);
         }
         if new.dsp != old.dsp {
@@ -486,9 +469,7 @@ impl Runner {
         let output = &self.applied.output;
         let (named, sharing) = outlet.wants(output);
         let device = crate::output_device(named);
-        self.parts
-            .engine
-            .set_output(device, sharing, output.layout);
+        self.parts.engine.set_output(device, sharing, output.layout);
     }
 
     /// The running haptics follow the new prefs; none running: they are used on connect.
@@ -528,7 +509,8 @@ impl Runner {
         let output = engine
             .output
             .map(|open| heard_on(open, chosen.as_deref(), self.outlet));
-        let not_alone = self.refusal(output.as_ref());
+        let wanted = self.applied.output.asked();
+        let not_alone = self.refusal.now(output.as_ref(), wanted);
 
         // A mode's scene plays other music; back from it the station goes on.
         let station = self.station.filter(|_| !self.core.in_scene());

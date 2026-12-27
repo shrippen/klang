@@ -123,6 +123,7 @@ Item {
             return [ { tag: "busy", refused: "busy", de: "Ein anderes Programm benutzt das Gerät.", en: "Another program is using the device." },
                      { tag: "reserved", refused: "reserved", de: "Ein anderes Programm gibt das Gerät nicht frei.", en: "Another program does not give the device up." },
                      { tag: "no card", refused: "no-card", de: "Dieser Ausgang ist kein eigenes Gerät.", en: "This output is not a device of its own." },
+                     { tag: "taken", refused: "taken", de: "Ein anderes Programm wollte das Gerät haben.", en: "Another program wanted the device." },
                      { tag: "other", refused: "failed", de: "Das Gerät ließ sich nicht allein öffnen.", en: "The device did not open for klang alone." } ]
         }
         function test_why_it_is_not_open_alone_stays(data) {

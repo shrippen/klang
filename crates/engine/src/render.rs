@@ -19,7 +19,7 @@ use crate::deck::{Decoding, Opener};
 use crate::mix::{BLOCK, Flow, Mixer};
 use crate::output::{self, Output, Wanted};
 use crate::pace::Pace;
-use crate::{Command, Config, Error, Event, Sharing, Status};
+use crate::{Command, Config, Error, Event, Loss, Sharing, Status};
 
 /// Rendered audio kept ahead of the speaker. More is safer, less reacts faster.
 const AHEAD_S: f64 = 0.12;
@@ -53,7 +53,8 @@ pub(crate) fn spawn(config: Config, wires: Wires) -> Result<JoinHandle<()>, Erro
                 sharing: config.sharing,
                 layout: config.layout,
             };
-            let (out, wanted) = match first(wanted, &wires.events) {
+            let open = |wanted: &Wanted| output::open(wanted, None, wires.events.clone());
+            let (out, wanted) = match first(wanted, &wires.events, open) {
                 Ok(open) => open,
                 Err(error) => {
                     let _ = ready_tx.send(Err(error));
@@ -76,25 +77,50 @@ pub(crate) fn spawn(config: Config, wires: Wires) -> Result<JoinHandle<()>, Erro
     }
 }
 
-/// The first output. A card that cannot be had alone is shared instead, and said so:
-/// music comes either way.
-fn first(wanted: Wanted, events: &Sender<Event>) -> Result<(Output, Wanted), Error> {
-    let error = match output::open(&wanted, None, events.clone()) {
+/// The first output. Music comes either way: a card that cannot be had alone is shared, one
+/// that does not open at all (another program holds it) leaves the default to play on. What
+/// was said of the first try is told.
+///
+/// ```text
+///  asked ─✗─▶ same device, shared ─✗─▶ default device ─✗─▶ the first error
+///             (only if asked alone)
+/// ```
+fn first(
+    wanted: Wanted,
+    events: &Sender<Event>,
+    mut open: impl FnMut(&Wanted) -> Result<Output, Error>,
+) -> Result<(Output, Wanted), Error> {
+    let error = match open(&wanted) {
         Ok(out) => return Ok((out, wanted)),
         Err(error) => error,
     };
-    if wanted.sharing == Sharing::Shared {
-        return Err(error);
-    }
-
     log::warn!("{error}");
     let shared = Wanted {
         sharing: Sharing::Shared,
-        ..wanted
+        ..wanted.clone()
     };
-    let out = output::open(&shared, None, events.clone())?;
+    if wanted.sharing == Sharing::Exclusive
+        && let Ok(out) = open(&shared)
+    {
+        let _ = events.send(Event::output_failed(&error));
+        return Ok((out, shared));
+    }
+    if wanted.device.is_none() {
+        return Err(error);
+    }
+
+    let default = Wanted {
+        device: None,
+        ..shared
+    };
+    let Ok(mut out) = open(&default) else {
+        return Err(error);
+    };
+    if let Some(opened) = &mut out.opened {
+        opened.held = output::held(wanted.device.as_deref(), &opened.id);
+    }
     let _ = events.send(Event::output_failed(&error));
-    Ok((out, shared))
+    Ok((out, default))
 }
 
 struct Render {
@@ -159,6 +185,7 @@ impl Render {
         drop(self.out.close());
         let _ = self.wires.events.send(Event::DeviceLost {
             why: ASKED_BACK.into(),
+            cause: Loss::TakenBack,
         });
     }
 
@@ -194,6 +221,7 @@ impl Render {
             }
             Err(error) => Event::DeviceLost {
                 why: error.to_string(),
+                cause: Loss::Gone,
             },
         };
         let _ = self.wires.events.send(event);
@@ -269,7 +297,67 @@ mod tests {
     use klang_dsp::Layout;
 
     use super::*;
+    use crate::Denied;
+    use crate::output::Held;
     use crate::reserve::tests::{Bus, ask_release};
+
+    /// Stands in for the default device, which a test never opens.
+    fn silent(events: &Sender<Event>) -> Result<Output, Error> {
+        let wanted = Wanted {
+            device: Some("alsa:null".into()),
+            sharing: Sharing::Shared,
+            layout: Layout::Stereo,
+        };
+        output::open(&wanted, None, events.clone())
+    }
+
+    fn busy_card() -> Wanted {
+        Wanted {
+            device: Some("alsa:front:CARD=Busy,DEV=0".into()),
+            sharing: Sharing::Exclusive,
+            layout: Layout::Stereo,
+        }
+    }
+
+    /// Held by another program at the start, neither alone nor shared.
+    #[test]
+    fn a_card_busy_at_the_start_leaves_the_default_to_play_on() {
+        let (events, told) = crossbeam_channel::unbounded();
+        let mut asked = Vec::new();
+        let opener = |wanted: &Wanted| {
+            asked.push((wanted.device.clone(), wanted.sharing));
+            match (&wanted.device, wanted.sharing) {
+                (None, _) => silent(&events),
+                (_, Sharing::Exclusive) => Err(Error::NotExclusive(Denied::Busy)),
+                _ => Err(Error::Device("busy".into())),
+            }
+        };
+        let (out, wanted) = first(busy_card(), &events, opener).expect("the default");
+
+        let card = busy_card().device;
+        assert_eq!(
+            asked,
+            [
+                (card.clone(), Sharing::Exclusive),
+                (card, Sharing::Shared),
+                (None, Sharing::Shared)
+            ]
+        );
+        assert_eq!((wanted.device, wanted.sharing), (None, Sharing::Shared));
+        assert_eq!(out.opened().map(|open| open.held), Some(Held::Fallback));
+        let why = Error::NotExclusive(Denied::Busy);
+        assert_eq!(
+            told.try_iter().collect::<Vec<_>>(),
+            [Event::output_failed(&why)]
+        );
+    }
+
+    #[test]
+    fn with_no_default_either_the_start_fails() {
+        let (events, _told) = crossbeam_channel::unbounded();
+        let none = |_: &Wanted| Err(Error::NoDevice);
+        assert!(first(busy_card(), &events, none).is_err());
+    }
 
     /// A card asked for by a higher priority is closed, then given up: the engine tells
     /// of it as of a lost device. Opens the silent device only.
@@ -307,6 +395,7 @@ mod tests {
         render.give_back();
         let lost = Event::DeviceLost {
             why: ASKED_BACK.into(),
+            cause: Loss::TakenBack,
         };
         assert_eq!(told.try_iter().collect::<Vec<_>>(), [lost]);
     }

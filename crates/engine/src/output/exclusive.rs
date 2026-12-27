@@ -8,7 +8,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use cpal::traits::DeviceTrait;
-use cpal::{SampleFormat, SupportedStreamConfigRange as Offer};
+use cpal::{SampleFormat, SupportedBufferSize, SupportedStreamConfigRange as Offer};
 use crossbeam_channel::Sender;
 use klang_dsp::Layout;
 
@@ -20,6 +20,10 @@ const ASOUND: &str = "/proc/asound";
 /// What klang renders at, where the card can.
 const RATE: u32 = 48_000;
 const STEREO: u16 = 2;
+/// The buffer of a card open alone. Levels follow it: they wait for the device's latency.
+const BUFFER_MS: u32 = 48;
+/// Periods in cpal's ALSA buffer.
+const PERIODS: u32 = 2;
 /// The longest a sound server that gave the card up takes to close it (seen: 0.1 s).
 const CLOSING: Duration = Duration::from_secs(1);
 const RETRY: Duration = Duration::from_millis(20);
@@ -233,12 +237,26 @@ fn choose(offers: &[Offer], channels: u16, rate: u32) -> Option<(cpal::StreamCon
         .into_iter()
         .find(|&(sample, _)| offers.iter().any(|offer| fits(&offer, sample)))?;
 
+    let rate = nearest_rate(offers.iter().filter(|offer| fits(offer, sample)), rate)?;
+    let offer = offers.iter().find(|offer| {
+        fits(offer, sample) && (offer.min_sample_rate()..=offer.max_sample_rate()).contains(&rate)
+    })?;
     let config = cpal::StreamConfig {
         channels,
-        sample_rate: nearest_rate(offers.iter().filter(|offer| fits(offer, sample)), rate)?,
-        buffer_size: cpal::BufferSize::Default,
+        sample_rate: rate,
+        buffer_size: period(offer.buffer_size(), rate),
     };
     Some((config, format))
+}
+
+/// The period to ask cpal for, so that the buffer holds [`BUFFER_MS`], within what the card
+/// offers. On ALSA, cpal takes `Fixed(n)` as a period of n frames and a buffer of
+/// [`PERIODS`] such; its own default on a card is about 10 ms, which underran under load.
+fn period(offered: &SupportedBufferSize, rate: u32) -> cpal::BufferSize {
+    let SupportedBufferSize::Range { min, max } = *offered else {
+        return cpal::BufferSize::Default;
+    };
+    cpal::BufferSize::Fixed((rate * BUFFER_MS / 1000 / PERIODS).clamp(min, max))
 }
 
 /// The offered rate nearest `want`; of two as near, the higher.

@@ -18,7 +18,7 @@ use klang_dsp::Layout;
 use rtrb::{Consumer, Producer, RingBuffer};
 
 use crate::reserve::Reserved;
-use crate::{Error, Event, Sharing};
+use crate::{Error, Event, Loss, Sharing};
 
 /// Seconds of rendered audio the ring can hold; the render thread keeps it fuller than
 /// [`crate::render`]'s target only briefly.
@@ -378,6 +378,7 @@ fn build<T: cpal::SizedSample>(
         lost.store(true, Ordering::Relaxed);
         let _ = events.send(Event::DeviceLost {
             why: err.to_string(),
+            cause: Loss::Gone,
         });
     };
 

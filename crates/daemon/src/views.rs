@@ -369,12 +369,13 @@ pub(crate) fn status(status: &Status) -> Value {
     })
 }
 
-/// "busy" | "reserved" | "no-card" | "failed": why the card is not open alone.
+/// "busy" | "reserved" | "no-card" | "taken" | "failed": why the card is not open alone.
 fn not_alone(why: NotAlone) -> &'static str {
     match why {
         NotAlone::Denied(Denied::Busy) => "busy",
         NotAlone::Denied(Denied::Reserved) => "reserved",
         NotAlone::Denied(Denied::NoCard) => "no-card",
+        NotAlone::Taken => "taken",
         NotAlone::Failed => "failed",
     }
 }

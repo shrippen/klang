@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use klang_engine::{Begin, Ending, Event as EngineEvent, Side};
+use klang_engine::{Begin, Ending, Event as EngineEvent, Loss, Side};
 use klang_navidrome::{Scrobble, Song};
 
 use super::next::{waiting, waits_on};
@@ -28,9 +28,9 @@ impl Core {
                     self.emit(Event::Idle);
                 }
             }
-            EngineEvent::DeviceLost { why } => {
+            EngineEvent::DeviceLost { why, cause } => {
                 self.emit(Event::Trouble(format!("audio device: {why}")));
-                self.lost(now);
+                self.lost(cause, now);
             }
             EngineEvent::OutputFailed { why, .. } => {
                 self.emit(Event::Trouble(format!(
@@ -41,11 +41,16 @@ impl Core {
     }
 
     /// The output is gone. Opened anew: the chosen device, then the default one (a card just
-    /// pulled out may still be listed), then no more.
-    fn lost(&mut self, now: Instant) {
+    /// pulled out may still be listed), then no more. A card another program asked for is
+    /// left to it: the default one at once.
+    fn lost(&mut self, cause: Loss, now: Instant) {
         let (last, count) = self.losses;
         let again = last.is_some_and(|last| now.duration_since(last) < LOST_AGAIN);
-        let count = if again { count + 1 } else { 0 };
+        let count = match cause {
+            Loss::TakenBack => 1,
+            Loss::Gone if again => count + 1,
+            Loss::Gone => 0,
+        };
         self.losses = (Some(now), count);
 
         let outlet = match count {

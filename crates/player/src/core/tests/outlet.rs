@@ -1,6 +1,6 @@
 //! The sound card goes away while music plays.
 
-use klang_engine::{Format, Held, Opened, Sharing};
+use klang_engine::{Format, Held, Loss, Opened, Sharing};
 
 use super::*;
 use crate::OutputSharing;
@@ -8,8 +8,12 @@ use crate::core::heard_on;
 use crate::settings::Output;
 
 fn lost(run: &mut Run) -> Vec<Outlet> {
+    taken(run, Loss::Gone)
+}
+
+fn taken(run: &mut Run, cause: Loss) -> Vec<Outlet> {
     let why = "gone".into();
-    let effects = run.engine(EngineEvent::DeviceLost { why });
+    let effects = run.engine(EngineEvent::DeviceLost { why, cause });
     effects
         .into_iter()
         .filter_map(|effect| match effect {
@@ -91,4 +95,14 @@ fn after_a_loss_the_chosen_card_is_asked_alone_again() {
         .map(|outlet| outlet.wants(&usb).1)
         .collect();
     assert_eq!(asked, [Sharing::Exclusive, Sharing::Shared]);
+}
+
+/// Another program asked for the card: it is not snatched back.
+#[test]
+fn a_card_taken_back_is_left_to_the_other_program() {
+    let mut run = Run::new();
+    run.playing("a");
+    assert_eq!(taken(&mut run, Loss::TakenBack), [Outlet::Default]);
+    // The default lost right after: the card is still not asked for.
+    assert_eq!(lost(&mut run), []);
 }

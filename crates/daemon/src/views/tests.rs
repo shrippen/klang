@@ -170,6 +170,7 @@ fn the_status_says_why_the_card_is_not_open_alone() {
         (NotAlone::Denied(Denied::Busy), "busy"),
         (NotAlone::Denied(Denied::Reserved), "reserved"),
         (NotAlone::Denied(Denied::NoCard), "no-card"),
+        (NotAlone::Taken, "taken"),
         (NotAlone::Failed, "failed"),
     ] {
         assert_eq!(told(Some(why)), word);
@@ -185,7 +186,10 @@ fn the_outputs_say_which_can_be_had_alone() {
         channels: 2,
         alone,
     };
-    let told = super::outputs(&[one("alsa:front:CARD=USB,DEV=0", true), one("alsa:pipewire", false)]);
+    let told = super::outputs(&[
+        one("alsa:front:CARD=USB,DEV=0", true),
+        one("alsa:pipewire", false),
+    ]);
     assert_eq!(told[0]["exclusive"], true);
     assert_eq!(told[1]["exclusive"], false);
 }
