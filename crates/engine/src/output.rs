@@ -18,8 +18,9 @@ use crossbeam_channel::Sender;
 use klang_dsp::Layout;
 use rtrb::{Consumer, Producer, RingBuffer};
 
+use crate::rates::Offered;
 use crate::reserve::Reserved;
-use crate::{Error, Event, Loss, Sharing};
+use crate::{Error, Event, Loss, Rates, Sharing};
 pub(crate) use linger::Lingering;
 
 /// Seconds of rendered audio the ring can hold; the render thread keeps it fuller than
@@ -135,6 +136,9 @@ pub(crate) struct Wanted {
     /// cpal's `host:device` id; none: the system's default.
     pub(crate) device: Option<String>,
     pub(crate) sharing: Sharing,
+    pub(crate) rates: Rates,
+    /// The rate a card open alone is asked for; none: its usual one.
+    pub(crate) rate: Option<u32>,
     pub(crate) layout: Layout,
 }
 
@@ -146,9 +150,13 @@ pub(crate) struct Output {
     reserved: Option<Reserved>,
     pub(crate) ring: Producer<f32>,
     pub(crate) rate: u32,
+    /// The rates the card could be opened at instead; none while shared.
+    pub(crate) offered: Offered,
     pub(crate) layout: Layout,
     /// Microseconds from a callback to its samples reaching the speaker.
     pub(crate) latency_us: Arc<AtomicU64>,
+    /// Microseconds of audio the last callback took.
+    pub(crate) period_us: Arc<AtomicU64>,
     /// Which device this is. None once closed.
     pub(crate) opened: Option<Opened>,
     /// The device is gone: the stream is dead.
@@ -178,6 +186,7 @@ impl Output {
     pub(crate) fn close(&mut self) -> Option<Reserved> {
         self.stream = None;
         self.opened = None;
+        self.offered = Offered::default();
         self.reserved.take()
     }
 }
@@ -246,11 +255,13 @@ fn start(plan: &Plan, events: Sender<Event>) -> Result<Output, cpal::Error> {
     let frames = (config.sample_rate as f32 * RING_S) as usize;
     let (ring, consumer) = RingBuffer::new(frames * layout.channels());
     let latency_us = Arc::new(AtomicU64::new(0));
+    let period_us = Arc::new(AtomicU64::new(0));
 
     let lost = Arc::new(AtomicBool::new(false));
     let feed = Feed {
         ring: consumer,
         latency_us: latency_us.clone(),
+        period_us: period_us.clone(),
         lost: lost.clone(),
         events,
     };
@@ -277,8 +288,10 @@ fn start(plan: &Plan, events: Sender<Event>) -> Result<Output, cpal::Error> {
         reserved: None,
         ring,
         rate: config.sample_rate,
+        offered: Offered::default(),
         layout: *layout,
         latency_us,
+        period_us,
         opened: Some(opened.clone()),
         lost,
     })
@@ -344,10 +357,13 @@ fn pick_config(device: &cpal::Device, wanted: Layout) -> Result<cpal::StreamConf
     })
 }
 
+const MICROS_PER_S: u64 = 1_000_000;
+
 /// What a stream's callbacks hold.
 struct Feed {
     ring: Consumer<f32>,
     latency_us: Arc<AtomicU64>,
+    period_us: Arc<AtomicU64>,
     /// Set and told of when the device vanished.
     lost: Arc<AtomicBool>,
     events: Sender<Event>,
@@ -363,14 +379,19 @@ fn build<T: cpal::SizedSample>(
     let Feed {
         mut ring,
         latency_us,
+        period_us,
         lost,
         events,
     } = feed;
+    // Samples per second.
+    let pace = u64::from(config.sample_rate) * u64::from(config.channels);
     let data = move |out: &mut [T], info: &cpal::OutputCallbackInfo| {
         let stamps = info.timestamp();
         if let Some(ahead) = stamps.playback.checked_duration_since(stamps.callback) {
             latency_us.store(ahead.as_micros() as u64, Ordering::Relaxed);
         }
+
+        period_us.store(out.len() as u64 * MICROS_PER_S / pace, Ordering::Relaxed);
 
         // An empty ring plays silence: paused, or the render thread fell behind.
         for sample in out.iter_mut() {
@@ -448,6 +469,8 @@ mod tests {
         let wanted = Wanted {
             device: Some("alsa:null".to_string()),
             sharing: Sharing::Shared,
+            rates: Rates::Fixed,
+            rate: None,
             layout: Layout::Stereo,
         };
         let out =

@@ -26,6 +26,7 @@ mod mix;
 mod offline;
 mod output;
 mod pace;
+mod rates;
 mod render;
 mod resample;
 mod reserve;
@@ -132,7 +133,7 @@ pub struct Status {
     /// The device played into; none without one (offline, or none would open).
     pub output: Option<Opened>,
     /// How many outputs have opened: tells a new one from the one before, also where both
-    /// read the same. 0 offline.
+    /// read the same; the card taking another song's rate is none. 0 offline.
     pub openings: u64,
 }
 
@@ -144,6 +145,16 @@ pub enum Sharing {
     Shared,
     /// The card alone and unconverted (ALSA's `front:` device): no other program is heard.
     Exclusive,
+}
+
+/// The rate of a card open alone; a shared output keeps the sound server's either way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Rates {
+    /// One rate for every song, others are converted.
+    #[default]
+    Fixed,
+    /// The card takes the next song's rate where nothing else sounds, never mid-song.
+    Follow,
 }
 
 /// Why a card cannot be had alone.
@@ -163,6 +174,7 @@ pub struct Config {
     pub device: Option<String>,
     /// Whether the device is opened through the sound server or alone.
     pub sharing: Sharing,
+    pub rates: Rates,
     /// The layout wanted; the device may offer fewer channels, then it falls back.
     pub layout: Layout,
     pub dsp: DspSettings,
@@ -283,6 +295,8 @@ impl Engine {
             commands: command_rx,
             levels: level_tx,
             status: status.clone(),
+            #[cfg(test)]
+            card: None,
         };
         Engine {
             commands,
@@ -313,6 +327,31 @@ impl Engine {
         let mut offline = offline.lock().unwrap();
         let layout = self.status().layout;
         offline.mixer.move_to(rate, layout);
+    }
+
+    /// Stands in for a card open alone that offers `rates`; `opens` whether it opens at one.
+    #[cfg(test)]
+    fn card(&self, rates: &[u32], opens: fn(u32) -> bool) {
+        let Drive::Offline(offline) = &self.drive else {
+            return;
+        };
+        let mut offline = offline.lock().unwrap();
+        offline.mixer.follow(rates::Offered::exact(rates));
+        offline.card = Some(offline::Card {
+            opens,
+            switched: Vec::new(),
+        });
+    }
+
+    /// Each change of the card's rate: after how many frames of that render, and to what.
+    #[cfg(test)]
+    fn switched(&self) -> Vec<(usize, u32)> {
+        let Drive::Offline(offline) = &self.drive else {
+            return Vec::new();
+        };
+        let mut offline = offline.lock().unwrap();
+        let card = offline.card.as_mut().expect("a card");
+        std::mem::take(&mut card.switched)
     }
 
     /// What sounds from now on: sources already sounding keep playing, new ones begin as
@@ -346,10 +385,18 @@ impl Engine {
     ///
     /// [`Sharing::Exclusive`] needs a card of its own; where it cannot be had,
     /// [`Event::OutputFailed`] says why and the output before plays on.
-    pub fn set_output(&self, device: Option<String>, sharing: Sharing, layout: Layout) {
+    pub fn set_output(
+        &self,
+        device: Option<String>,
+        sharing: Sharing,
+        rates: Rates,
+        layout: Layout,
+    ) {
         self.send(Command::Output(output::Wanted {
             device,
             sharing,
+            rates,
+            rate: None,
             layout,
         }));
     }

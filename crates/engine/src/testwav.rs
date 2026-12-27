@@ -96,8 +96,22 @@ pub(crate) fn adpcm(dir: &Path, name: &str, blocks: &[Option<u8>]) -> PathBuf {
     path
 }
 
+/// `<dir>/<name>.wav`: `frames` frames at `rate`, a tone at `hz`.
+pub(crate) fn tone_rated(dir: &Path, name: &str, frames: u32, rate: u32, hz: f32) -> PathBuf {
+    let path = dir.join(format!("{name}.wav"));
+    write_at(&path, frames, rate, |frame| {
+        let t = f64::from(frame) / f64::from(rate);
+        let turn = (t * f64::from(hz)).fract() as f32 * std::f32::consts::TAU;
+        (turn.sin() * TONE_LEVEL * f32::from(i16::MAX)) as i16
+    });
+    path
+}
+
 fn write(path: &Path, seconds: u32, sample: impl Fn(u32) -> i16) {
-    let frames = RATE * seconds;
+    write_at(path, RATE * seconds, RATE, sample);
+}
+
+fn write_at(path: &Path, frames: u32, rate: u32, sample: impl Fn(u32) -> i16) {
     let data = frames * 4;
     let mut bytes = Vec::with_capacity(44 + data as usize);
     bytes.extend_from_slice(b"RIFF");
@@ -106,8 +120,8 @@ fn write(path: &Path, seconds: u32, sample: impl Fn(u32) -> i16) {
     bytes.extend_from_slice(&16u32.to_le_bytes());
     bytes.extend_from_slice(&1u16.to_le_bytes());
     bytes.extend_from_slice(&2u16.to_le_bytes());
-    bytes.extend_from_slice(&RATE.to_le_bytes());
-    bytes.extend_from_slice(&(RATE * 4).to_le_bytes());
+    bytes.extend_from_slice(&rate.to_le_bytes());
+    bytes.extend_from_slice(&(rate * 4).to_le_bytes());
     bytes.extend_from_slice(&4u16.to_le_bytes());
     bytes.extend_from_slice(&16u16.to_le_bytes());
     bytes.extend_from_slice(b"data");

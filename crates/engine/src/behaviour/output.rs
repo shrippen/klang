@@ -7,7 +7,7 @@ use klang_dsp::Layout;
 use super::*;
 use crate::deck::{Decoding, Opener};
 use crate::mix::{BLOCK, Mixer};
-use crate::{Command, Denied, Error, Event as Told, Sharing};
+use crate::{Command, Denied, Error, Event as Told, Rates, Sharing};
 
 /// The other common rate.
 const OTHER: u32 = 44_100;
@@ -78,7 +78,7 @@ fn another_layout_fills_its_channels() {
 
     solo(&engine, track(&a, "a"));
     let _ = render(&engine, 1.0);
-    engine.set_output(None, Sharing::Shared, Layout::Surround51);
+    engine.set_output(None, Sharing::Shared, Rates::Fixed, Layout::Surround51);
     let out = render(&engine, 1.0);
     let _ = std::fs::remove_dir_all(dir);
 
@@ -105,7 +105,12 @@ fn the_render_thread_moves_to_another_output() {
     solo(&engine, track(&a, "a"));
     wait(&engine, "the song", |status| status.position_s > 0.3);
 
-    engine.set_output(Some(SILENT.into()), Sharing::Shared, Layout::Quad);
+    engine.set_output(
+        Some(SILENT.into()),
+        Sharing::Shared,
+        Rates::Fixed,
+        Layout::Quad,
+    );
     wait(&engine, "the layout", |status| {
         status.layout == Layout::Quad
     });
@@ -147,7 +152,12 @@ fn asking_for_the_card_alone_in_vain_plays_on() {
     solo(&engine, track(&a, "a"));
     wait(&engine, "the song", |status| status.position_s > 0.3);
 
-    engine.set_output(Some(SILENT.into()), Sharing::Exclusive, Layout::Stereo);
+    engine.set_output(
+        Some(SILENT.into()),
+        Sharing::Exclusive,
+        Rates::Follow,
+        Layout::Stereo,
+    );
     let then = engine.status().position_s;
     wait(&engine, "the song after", |status| {
         status.position_s > then + 0.3
@@ -176,7 +186,12 @@ fn every_output_opened_is_counted() {
     };
     let engine = Engine::start(config).expect("the silent device");
     assert_eq!(engine.status().openings, 1);
-    engine.set_output(Some(SILENT.into()), Sharing::Shared, Layout::Stereo);
+    engine.set_output(
+        Some(SILENT.into()),
+        Sharing::Shared,
+        Rates::Fixed,
+        Layout::Stereo,
+    );
     wait(&engine, "the output again", |status| status.openings == 2);
 }
 

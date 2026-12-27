@@ -7,7 +7,7 @@
 //! Speed 1 passes frames through unchanged; a plan's 0.98 or 1.03 bends pitch with tempo,
 //! like a turntable.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use rtrb::{Consumer, Producer, RingBuffer};
@@ -38,6 +38,8 @@ pub(crate) struct Shared {
     failure: Mutex<Option<String>>,
     /// The track's length in seconds as f64 bits; `UNKNOWN` until the decoder tells it.
     length_bits: AtomicU64,
+    /// The file's own rate; 0 until the decoder tells it.
+    file_rate: AtomicU32,
 }
 
 /// `length_bits` before the decoder tells the length.
@@ -51,13 +53,16 @@ impl Default for Shared {
             failed: AtomicBool::new(false),
             failure: Mutex::new(None),
             length_bits: AtomicU64::new(UNKNOWN),
+            file_rate: AtomicU32::new(0),
         }
     }
 }
 
 impl Shared {
-    fn set_length(&self, length_s: Option<f64>) {
-        let bits = length_s.map_or(UNKNOWN, f64::to_bits);
+    /// What the decoder learnt on opening the file.
+    fn told(&self, decoder: &Decoder) {
+        self.file_rate.store(decoder.file_rate(), Ordering::Release);
+        let bits = decoder.length_s.map_or(UNKNOWN, f64::to_bits);
         self.length_bits.store(bits, Ordering::Release);
     }
 
@@ -152,7 +157,7 @@ impl Deck {
         let inline = match opened {
             Ok(decoder) => {
                 if let Some(decoder) = &decoder {
-                    shared.set_length(decoder.length_s);
+                    shared.told(decoder);
                 }
                 Some(Inline {
                     decoder,
@@ -200,6 +205,17 @@ impl Deck {
     /// on without a gap, interpolated between its frames.
     pub(crate) fn play_at(&mut self, rate: u32) {
         self.pace = f64::from(self.rate) / f64::from(rate);
+    }
+
+    /// The rate it decodes to.
+    pub(crate) fn rate(&self) -> u32 {
+        self.rate
+    }
+
+    /// The rate of its file, once the decoder has opened it.
+    pub(crate) fn file_rate(&self) -> Option<u32> {
+        let rate = self.shared.file_rate.load(Ordering::Acquire);
+        (rate != 0).then_some(rate)
     }
 
     /// Seconds into the track of the frame heard next.
@@ -379,7 +395,7 @@ impl Deck {
                     self.track.growing.as_ref(),
                 ) {
                     Ok(Some(decoder)) => {
-                        self.shared.set_length(decoder.length_s);
+                        self.shared.told(&decoder);
                         inline.decoder = Some(decoder);
                         continue;
                     }
@@ -490,7 +506,7 @@ impl Feed {
     fn open(&mut self) -> (bool, bool) {
         match Decoder::try_open(&self.path, self.rate, self.start_s, self.growing.as_ref()) {
             Ok(Some(decoder)) => {
-                self.shared.set_length(decoder.length_s);
+                self.shared.told(&decoder);
                 self.file = File::Open(Box::new(decoder));
                 (true, true)
             }

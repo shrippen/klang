@@ -13,10 +13,12 @@ use klang_dsp::{DeckFilter, Hearing};
 
 use crate::Event;
 use crate::deck::Opener;
+use crate::rates::Offered;
 use crate::scene::{Begin, Ending, Ramp, Scene, Side, Source};
 use crate::spatial::Spatial;
 
 mod live;
+mod retune;
 
 use live::{Live, Run, State};
 
@@ -39,6 +41,8 @@ pub(crate) struct Stage {
     /// Frames of the current block mixed so far.
     in_block: usize,
     outbox: Vec<Event>,
+    /// The rates the card can follow songs with; none: the rate stays.
+    offered: Offered,
 }
 
 impl Stage {
@@ -50,6 +54,7 @@ impl Stage {
             clock: 0,
             in_block: 0,
             outbox: Vec::new(),
+            offered: Offered::default(),
         }
     }
 
@@ -116,9 +121,13 @@ impl Stage {
             }
         }
 
+        let mut held_dropped = false;
         for mut live in std::mem::take(&mut self.lives) {
             match live.state {
-                State::Waiting => continue,
+                State::Waiting => {
+                    held_dropped |= live.held.is_some();
+                    continue;
+                }
                 State::Leaving => {}
                 State::Sounding if glide >= 1.0 => continue,
                 State::Sounding => {
@@ -129,6 +138,10 @@ impl Stage {
             next.push(live);
         }
         self.lives = next;
+        // A held source has nothing to glide out: nothing left would ever end.
+        if held_dropped && self.lives.is_empty() && glide < 1.0 {
+            self.outbox.push(Event::Idle);
+        }
         self.thin_out();
         self.begin_due();
     }
@@ -139,6 +152,10 @@ impl Stage {
         let (clock, rate) = (self.clock, self.opener.rate);
         if live.state == State::Waiting && live.source.start_s != source.start_s {
             live.reopen(self.opener, source.start_s);
+        }
+        // Its turn is another now: judged afresh when that comes, its old wish with it.
+        if live.source.begin != source.begin && live.held.take().is_some() {
+            live.unprepare(self.opener);
         }
         if live.source.gain != source.gain || live.state == State::Leaving {
             live.glide = glide;
@@ -201,16 +218,24 @@ impl Stage {
         }
     }
 
-    /// Waiting sources whose moment has come begin, on this frame.
+    /// Waiting sources whose moment has come begin, on this frame, unless one is held for
+    /// the card's rate.
     pub(crate) fn begin_due(&mut self) {
+        let mut from = 0;
         loop {
-            let due = self.lives.iter().position(|live| {
+            let due = self.lives.iter().skip(from).position(|live| {
                 live.state == State::Waiting && self.until(&live.source.begin) == Some(0)
             });
-            let Some(index) = due else {
+            let Some(index) = due.map(|index| from + index) else {
                 return;
             };
+            if !self.admit(index) {
+                from = index + 1;
+                continue;
+            }
             self.begin(index);
+            // It may have made others due.
+            from = 0;
         }
     }
 
@@ -225,6 +250,10 @@ impl Stage {
         let Some(anchor) = self.lives.iter().find(|live| live.source.id == anchor) else {
             return Some(0);
         };
+        // Not begun yet: nothing counts from it.
+        if anchor.held.is_some() {
+            return None;
+        }
         let position = anchor.position();
         match begin {
             Begin::Now => Some(0),
@@ -287,7 +316,7 @@ impl Stage {
         for live in self
             .lives
             .iter()
-            .filter(|live| live.state == State::Waiting)
+            .filter(|live| live.state == State::Waiting && live.held.is_none())
         {
             if let Some(until) = self.until(&live.source.begin) {
                 frames = frames.min(until.max(1));
@@ -309,6 +338,10 @@ impl Stage {
         while let Some((index, at)) = self.follower(frames) {
             // It begins on the frame after the end: its clock and curves start there.
             self.clock += at as u64;
+            if !self.admit(index) {
+                self.clock -= at as u64;
+                continue;
+            }
             self.begin(index);
             self.clock -= at as u64;
             self.mix(index, at, out, scratch);
@@ -340,7 +373,7 @@ impl Stage {
             let Begin::AfterEnd(anchor) = &live.source.begin else {
                 return None;
             };
-            if live.state != State::Waiting {
+            if live.state != State::Waiting || live.held.is_some() {
                 return None;
             }
             let anchor = self.lives.iter().find(|other| &other.source.id == anchor)?;
@@ -496,6 +529,7 @@ impl Stage {
     /// curves in end. A mix it waits to lead out of stays prepared.
     pub(crate) fn seek(&mut self, seconds: f64) {
         let Some(id) = self.lead_id().map(str::to_string) else {
+            self.seek_held(seconds);
             return;
         };
         let (clock, rate, opener) = (self.clock, self.opener.rate, self.opener);

@@ -6,6 +6,8 @@
 //! ```
 //! Renders only while the ring has room and no more than `AHEAD_S` ahead of the speaker.
 
+mod retune;
+
 use std::collections::VecDeque;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -52,6 +54,8 @@ pub(crate) fn spawn(config: Config, wires: Wires) -> Result<JoinHandle<()>, Erro
             let wanted = Wanted {
                 device: config.device.clone(),
                 sharing: config.sharing,
+                rates: config.rates,
+                rate: None,
                 layout: config.layout,
             };
             let mut lingering = Lingering::default();
@@ -93,6 +97,8 @@ fn attempts(wanted: &Wanted, before: Option<&Wanted>) -> Vec<Wanted> {
     let shared = |device| Wanted {
         device,
         sharing: Sharing::Shared,
+        rates: wanted.rates,
+        rate: None,
         layout: wanted.layout,
     };
     let mut attempts = vec![wanted.clone()];
@@ -166,6 +172,8 @@ struct Render {
     mixer: Mixer,
     pace: Pace,
     heard: VecDeque<(Instant, Levels)>,
+    /// While the card plays out to change its rate.
+    drain: Option<retune::Drain>,
     /// Outputs opened, `out` included: [`Status::openings`].
     openings: u64,
     /// Given up only once their cards are free; let go with the thread.
@@ -178,7 +186,8 @@ impl Render {
             rate: out.rate,
             decoding: Decoding::Pool,
         };
-        let mixer = Mixer::new(opener, out.layout, config, wires.events.clone());
+        let mut mixer = Mixer::new(opener, out.layout, config, wires.events.clone());
+        mixer.follow(retune::follows(&out, &wanted));
         Render {
             pace: Pace::new(out.rate, AHEAD_S, Instant::now()),
             out,
@@ -186,12 +195,17 @@ impl Render {
             wires,
             mixer,
             heard: VecDeque::with_capacity(WINDOWS_AHEAD),
+            drain: None,
             openings: 1,
             lingering: Lingering::default(),
         }
     }
 
     fn run(mut self) {
+        let events = self.wires.events.clone();
+        let mut open = |wanted: &Wanted, kept: Option<Reserved>, lingering: &mut Lingering| {
+            output::open(wanted, kept, lingering, events.clone())
+        };
         loop {
             while let Ok(command) = self.wires.commands.try_recv() {
                 if self.obey(command) == Flow::Quit {
@@ -200,7 +214,8 @@ impl Render {
             }
 
             self.give_back();
-            if self.wants_block() {
+            let card = self.tune(Instant::now(), &mut open);
+            if card == retune::Card::Takes && self.wants_block() {
                 self.render_block();
             } else {
                 let flow = match self.wires.commands.recv_timeout(IDLE) {
@@ -237,6 +252,7 @@ impl Render {
         let Command::Output(wanted) = command else {
             return self.mixer.handle(command);
         };
+        let wanted = self.keeping_rate(wanted);
         self.switch(wanted);
         Flow::Go
     }
@@ -283,6 +299,9 @@ impl Render {
         self.pace = Pace::new(out.rate, AHEAD_S, Instant::now());
         self.heard.clear();
         self.out = out;
+        self.drain = None;
+        self.mixer.forget_refused();
+        self.mixer.follow(retune::follows(&self.out, &self.wanted));
         self.openings += 1;
     }
 
@@ -349,6 +368,7 @@ mod tests {
 
     use super::*;
     use crate::Denied;
+    use crate::Rates;
     use crate::output::Held;
     use crate::reserve::tests::{Bus, ask_release};
 
@@ -357,6 +377,8 @@ mod tests {
         let wanted = Wanted {
             device: Some("alsa:null".into()),
             sharing: Sharing::Shared,
+            rates: Rates::Fixed,
+            rate: None,
             layout: Layout::Stereo,
         };
         output::open(&wanted, None, &mut Lingering::default(), events.clone())
@@ -366,6 +388,8 @@ mod tests {
         Wanted {
             device: Some("alsa:front:CARD=Busy,DEV=0".into()),
             sharing: Sharing::Exclusive,
+            rates: Rates::Fixed,
+            rate: None,
             layout: Layout::Stereo,
         }
     }
@@ -417,6 +441,8 @@ mod tests {
         Wanted {
             device: device.map(String::from),
             sharing,
+            rates: Rates::Fixed,
+            rate: None,
             layout: Layout::Stereo,
         }
     }
@@ -576,6 +602,8 @@ mod tests {
         let wanted = Wanted {
             device: Some("alsa:null".into()),
             sharing: Sharing::Shared,
+            rates: Rates::Fixed,
+            rate: None,
             layout: Layout::Stereo,
         };
         let mut out = output::open(

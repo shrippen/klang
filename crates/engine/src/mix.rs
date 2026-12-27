@@ -13,6 +13,7 @@ use crossbeam_channel::Sender;
 use klang_dsp::{Analyzer, Chain, DspSettings, Layout, Levels};
 
 use crate::deck::Opener;
+use crate::rates::Offered;
 use crate::stage::Stage;
 use crate::{Command, Config, Event, Status};
 
@@ -48,6 +49,8 @@ pub(crate) struct Mixer {
     pause_target: f32,
     /// Frames still kept silent while the filters find in.
     muted: usize,
+    /// Frames of silence rendered since the stage wished for another rate.
+    quiet: usize,
     stage: Stage,
     mix: Vec<f32>,
     /// What the ears hear of the points on headphones: it joins the chain after width
@@ -79,12 +82,18 @@ impl Mixer {
             pause_gain: 1.0,
             pause_target: 1.0,
             muted: 0,
+            quiet: 0,
             mix: vec![0.0; BLOCK * 2],
             ears: vec![0.0; BLOCK * 2],
             heard: vec![0.0; BLOCK * 2],
             scratch: vec![0.0; BLOCK * 2],
             rendered: vec![0.0; BLOCK * layout.channels()],
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn layout(&self) -> Layout {
+        self.layout
     }
 
     pub(crate) fn channels(&self) -> usize {
@@ -151,6 +160,47 @@ impl Mixer {
         self.rendered = vec![0.0; BLOCK * layout.channels()];
     }
 
+    /// The card offers these rates to follow songs with; none: the rate stays.
+    pub(crate) fn follow(&mut self, offered: Offered) {
+        self.stage.follow(offered);
+        // The next wish waits for its own silence.
+        self.quiet = 0;
+    }
+
+    /// The output is asked for anew: refused rates may be tried again.
+    pub(crate) fn forget_refused(&mut self) {
+        self.stage.forget_refused();
+    }
+
+    /// The rate the card should change to now: nothing sounds, what the chain held back
+    /// is rendered. None while paused.
+    pub(crate) fn wish(&self) -> Option<u32> {
+        // The block the wish came in may still hold the last frames.
+        let flushed = self.quiet >= self.chain.latency() + BLOCK;
+        self.stage
+            .wish()
+            .filter(|_| flushed && self.pause_target > 0.0)
+    }
+
+    /// The card changed its rate from silence: no fade, the next song's first frame is
+    /// heard as it is.
+    pub(crate) fn retune(&mut self, rate: u32, layout: Layout) {
+        self.move_to(rate, layout);
+        self.pause_gain = self.pause_target;
+        self.muted = 0;
+        self.quiet = 0;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn offers(&self, rate: u32) -> bool {
+        self.stage.offers(rate)
+    }
+
+    /// The card did not open at `rate`: what waits for it is converted instead.
+    pub(crate) fn refuse(&mut self, rate: u32) {
+        self.stage.refuse(rate);
+    }
+
     /// Renders one block of `BLOCK` frames in the output layout. `levels` gets what the
     /// analyzer measured, in order.
     pub(crate) fn render(&mut self, levels: impl FnMut(Levels)) -> &[f32] {
@@ -166,6 +216,10 @@ impl Mixer {
         }
         self.stage.finish(&mut self.ears);
         self.send_events();
+        self.quiet = match self.stage.wish() {
+            Some(_) => self.quiet.saturating_add(BLOCK),
+            None => 0,
+        };
 
         // The levels are of all that is heard: the flat mix and the ears.
         for ((heard, mix), ear) in self.heard.iter_mut().zip(&self.mix).zip(&self.ears) {
