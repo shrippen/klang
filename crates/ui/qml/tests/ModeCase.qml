@@ -18,12 +18,13 @@ TestCase {
     }
 
     // The page of modes/<file>.qml on a new fake app; `props` sets the fake's properties
-    // before the page starts. Returns {app, page}.
-    function open(file, props) {
+    // before the page starts, `given` more of the page's. Returns {app, page}.
+    function open(file, props, given) {
         var app = createTemporaryObject(fakeMaker, host, props || {})
         verify(app, fakeMaker.errorString())
         var maker = Qt.createComponent(Qt.resolvedUrl("../modes/" + file + ".qml"))
-        var page = createTemporaryObject(maker, host, { app: app, window: win, width: 800, height: 600 })
+        var values = Object.assign({ app: app, window: win, width: 800, height: 600 }, given || {})
+        var page = createTemporaryObject(maker, host, values)
         verify(page, maker.errorString())
         return { app: app, page: page }
     }

@@ -99,16 +99,17 @@ ModePage {
         return h / 360
     }
 
-    // The playing song (else the first catalog song) and its six nearest neighbours by
-    // mood and energy, nearest first: the nearest stands in front.
+    // The carried or playing song (else the first catalog song) and its six nearest neighbours
+    // by mood and energy, nearest first: the nearest stands in front, a carried one always.
     function pick(list) {
         if (list.length === 0) {
             return []
         }
-        var anchor = list[0]
+        var first = firstVoice(list)
+        var anchor = first || list[0]
         var playing = page.song ? page.song.id : ""
         for (var i = 0; i < list.length; i++) {
-            if (list[i].id === playing) {
+            if (!first && list[i].id === playing) {
                 anchor = list[i]
             }
         }
@@ -117,6 +118,9 @@ ModePage {
         var ids = JSON.parse(app.nearestMany(anchor.valence, anchor.energy, 0, lineupSize, "[]")).map(function (f) { return f.id })
         // Only songs this page knows: the player's catalog may hold more than `list`.
         var chosen = ids.filter(function (id) { return byId[id] }).map(function (id) { return byId[id] })
+        if (first) {
+            chosen = [first].concat(chosen.filter(function (c) { return c.id !== first.id })).slice(0, lineupSize)
+        }
         return chosen.map(function (c, k) {
             // Sideways: a fixed scatter in -1..1, so the same song keeps its side.
             return {
@@ -139,6 +143,10 @@ ModePage {
             return
         }
         lineup = pick(list)
+        // The carried song stands in front: it starts in focus.
+        if (carried) {
+            focusAt = lineup[0].depth
+        }
         if (act === "far") {
             focusAt = 0.85
             aperture = 0.15
@@ -165,7 +173,7 @@ ModePage {
     }
 
     Component.onCompleted: {
-        load.request = app.loadCatalog(catalogSize)
+        load.request = askCatalog(catalogSize)
         begin()
     }
 

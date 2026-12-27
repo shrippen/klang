@@ -81,13 +81,14 @@ ModePage {
         return h / 360
     }
 
-    // The song playing now (else the first one in the catalog) and its nearest by valence,
-    // energy and tempo; the seed itself is nearest and so thread one.
+    // The carried or playing song (else the first one in the catalog) and its nearest by
+    // valence, energy and tempo; the seed itself is thread one.
     function pick(list) {
-        var seed = list[0]
+        var first = firstVoice(list)
+        var seed = first || list[0]
         var playing = page.song ? page.song.id : ""
         for (var i = 0; i < list.length; i++) {
-            if (list[i].id === playing) {
+            if (!first && list[i].id === playing) {
                 seed = list[i]
             }
         }
@@ -95,8 +96,11 @@ ModePage {
         list.forEach(function (s) { byId[s.id] = s })
         var found = JSON.parse(app.nearestMany(seed.valence, seed.energy, seed.bpm || 0, list.length, "[]"))
         // Only songs this page knows: the player's catalog may hold more than `list`.
-        return found.filter(function (f) { return byId[f.id] }).slice(0, threads).map(function (f) {
-            var s = byId[f.id]
+        var near = found.filter(function (f) { return byId[f.id] }).map(function (f) { return byId[f.id] })
+        if (first) {
+            near = [first].concat(near.filter(function (s) { return s.id !== first.id }))
+        }
+        return near.slice(0, threads).map(function (s) {
             return { id: s.id, title: s.title, artist: s.artist, bpm: s.bpm, hue: hueOf(s.id) }
         })
     }
@@ -113,6 +117,10 @@ ModePage {
         }
         lineup = pick(list)
         started = true
+        // The carried song is the loom's voice until one weaves.
+        if (carried) {
+            app.scene(JSON.stringify([{ id: carried.id, gain: 1 }]), glideS)
+        }
         if (act === "weave") {
             weave()
             head = 4
@@ -234,7 +242,7 @@ ModePage {
 
     Component.onCompleted: {
         restore()
-        load.request = app.loadCatalog(catalogSize)
+        load.request = askCatalog(catalogSize)
         begin()
         stage.forceActiveFocus()
     }

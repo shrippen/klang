@@ -115,6 +115,9 @@ ModePage {
     property bool touched: false
     // The sentence slipped by itself and the answer waits to become what follows.
     property bool slipped: false
+    // The person has turned a word or played from the sentence. Before that it leaves the
+    // queue alone.
+    property bool chosen: false
     property real clock: 0
 
     // The text search is out and not answered.
@@ -236,6 +239,7 @@ ModePage {
     }
 
     function playFrom(i) {
+        chosen = true
         var ids = found.slice(i).map(function (s) { return s.id })
         app.playList(JSON.stringify(ids), fadeS, "next")
     }
@@ -244,7 +248,7 @@ ModePage {
     // brings the sentence nearest to the song. Nothing moves when no change helps.
     function slip() {
         var now = known[songId]
-        if (touched || paused || !now) {
+        if (!chosen || touched || paused || !now) {
             return
         }
         var best = null
@@ -488,6 +492,7 @@ ModePage {
 
             function next() {
                 page.touched = true
+                page.chosen = true
                 page.pickAt(slot, (page.pick[slot] + 1) % page.slots[slot].length)
             }
 

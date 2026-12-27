@@ -32,7 +32,6 @@ ModePage {
         "Alben, Lieder, Mitwirkende und Weiterhören aus Navidrome. Für „ruhiger“, „mehr Druck“ und freie Beschreibungen: AudioMuse-AI.",
         "Albums, songs, credits and what was left off, from Navidrome. For \"calmer\", \"more push\" and free descriptions: AudioMuse-AI.")
 
-    readonly property real fadeBackS: 1.5
     readonly property int narrowBelow: KanteStyle.unit(700)
     readonly property real sceneShare: 0.55
     readonly property real narrowShare: 0.4
@@ -554,10 +553,6 @@ ModePage {
     }
 
     Component.onCompleted: {
-        // With ambience on, the mode's own sound has taken the last scene's place.
-        if (!settings.ambience) {
-            app.toQueue(fadeBackS)
-        }
         greet()
         if (song && song.albumId) {
             sleeve.request = app.loadAlbum(song.albumId)

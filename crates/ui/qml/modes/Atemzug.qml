@@ -13,10 +13,10 @@ import ".."
 //      (   ( o )   )   rings: your lung, swelling while you hold
 //        ' - . '       word inside: gedrückt halten (two lines) / einatmen / ausatmen
 //
-// The song is the calmest of the catalog (AudioMuse energy); without AudioMuse the song that
-// plays, else one from the shelf. The breath is sent as a scene (app.scene) with one part and
-// its strip, glided. The player has no playback speed per song: the breath's tempo is only
-// shown, the song keeps its own.
+// The song is the one carried into the mode; without one the calmest of the catalog (AudioMuse
+// energy), without AudioMuse the song that plays, else one from the shelf. The breath is sent
+// as a scene (app.scene) with one part and its strip, glided. The player has no playback speed
+// per song: the breath's tempo is only shown, the song keeps its own.
 //
 // Screenshot hook (demo build only): --act in | out shows the breath held or let go.
 ModePage {
@@ -27,8 +27,8 @@ ModePage {
         "Musik begleitet den Körper meistens von außen. Hier ist die Lunge der Regler: wer einatmet, öffnet den Klang, wer ausatmet, schließt ihn. Ein ruhiges Stück genügt, und der Atem wird hörbar.",
         "Music mostly accompanies the body from outside. Here the lung is the control: breathing in opens the sound, breathing out closes it. One calm song is enough, and the breath becomes audible.")
     needs: t(
-        "Das ruhigste Stück aus der Energie von AudioMuse; ohne spielt das laufende Stück oder eines aus dem Regal. Das Stück behält sein Tempo.",
-        "The calmest song by AudioMuse's energy; without it the song that plays, or one from the shelf. The song keeps its tempo.")
+        "Das laufende Stück; läuft keins, das ruhigste aus der Energie von AudioMuse, ohne diese eines aus dem Regal. Das Stück behält sein Tempo.",
+        "The song that plays; with none, the calmest by AudioMuse's energy, without that one from the shelf. The song keeps its tempo.")
 
     // The breath: lung 0 (empty) to 1 (full). It fills slowly while held, empties a bit faster.
     readonly property real lungEmpty: 0.3
@@ -56,7 +56,7 @@ ModePage {
     readonly property var songs: app ? JSON.parse(app.catalog) : []
 
     property var calm: null
-    // Where the song comes from: "muse" (calmest), "playing", "shelf".
+    // Where the song comes from: "carried", "muse" (calmest), "playing", "shelf".
     property string origin: ""
     property bool asked: false
 
@@ -190,7 +190,18 @@ ModePage {
         load.request = app.loadCatalog(300)
     }
 
+    // The carried song sounds on unchanged until the first breath.
+    function takeCarried() {
+        calm = carried
+        origin = "carried"
+        app.scene(JSON.stringify([{ id: carried.id, gain: 1 }]), glideS)
+        begin()
+    }
+
     Component.onCompleted: {
+        if (carried) {
+            takeCarried()
+        }
         search()
         stage.forceActiveFocus()
     }
@@ -353,7 +364,8 @@ ModePage {
                 wrapMode: Text.WordWrap
                 color: KanteStyle.mutedTextColor
                 font: Kirigami.Theme.smallFont
-                text: page.origin === "muse" ? page.t("das ruhigste Stück der Sammlung (AudioMuse)", "the calmest song of the library (AudioMuse)")
+                text: page.origin === "carried" ? page.t("das laufende Stück", "the song that was playing")
+                    : page.origin === "muse" ? page.t("das ruhigste Stück der Sammlung (AudioMuse)", "the calmest song of the library (AudioMuse)")
                     : page.origin === "playing" ? page.t("AudioMuse-AI fehlt: das laufende Stück", "AudioMuse-AI is missing: the song that was playing")
                     : page.t("AudioMuse-AI fehlt: ein Stück aus dem Regal", "AudioMuse-AI is missing: a song from the shelf")
             }

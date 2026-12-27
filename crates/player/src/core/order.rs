@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use super::ambience::BACK_S;
 use super::begun::LOOKED_INTO_S;
-use super::{Before, Core, Edit, Effect, Input, Kept, Lead, Owed, Pause, Pick, Queue, Want};
+use super::{Before, Core, Edit, Effect, Home, Input, Kept, Lead, Owed, Pause, Pick, Queue, Want};
 use crate::{Event, Song, Start};
 
 /// Going back later than this into a song starts it over instead.
@@ -101,8 +101,14 @@ impl Core {
     /// back. Not over a mode's own scene, nor while something is on its way.
     fn go_on(&mut self) {
         self.paused = false;
-        self.before = None;
-        if self.ambient().is_some() && self.queue.waits().is_some() {
+        let back = self.ambient().is_some() && self.queue.waits().is_some();
+        // Asked for: whatever it was before the mode, it plays from now on. A silent queue stays
+        // so if it is empty, or if it is the mode's own sound that goes on.
+        let stays = self.parts_sound() || self.queue.entries().is_empty();
+        if back || !stays || self.before != Some(Before::Silent) {
+            self.before = self.before.map(|_| Before::Playing);
+        }
+        if back {
             return self.give_way(BACK_S);
         }
         let scene = self.in_scene();
@@ -119,45 +125,64 @@ impl Core {
 
     /// What the queue plays once a scene is over: what the scene kept from playing, else the
     /// song that waits.
-    fn due(&self, owed: &Owed) -> Option<u32> {
-        match owed {
-            Owed::Asked(key, _) => Some(*key),
-            Owed::Next => self.queue.next().map(|entry| entry.key),
+    fn due(&self) -> Option<u32> {
+        match self.owed {
+            Owed::Asked(key, _) => Some(key),
+            Owed::Next(_) => self.queue.next().map(|entry| entry.key),
             Owed::Nothing => self.queue.waits().and(self.queue.playing()),
         }
     }
 
-    /// The mode's scene is over, what of it still loads never sounds. What it kept from
-    /// playing comes now, else voices that sound give way to the queue's song where that
-    /// waits. Without any of it, the song playing plays on, and silence stays. A pause
-    /// stays too.
+    /// What leaving the mode brings, decided here alone: `give_way` does it, `rests` tells it.
+    ///
+    /// ```text
+    ///  asked for, or next after a song that ended ──▶ Comes
+    ///  voices sound over a queue that waits       ──▶ Comes, unless it was silent before
+    ///  none of it                                 ──▶ Stays: the song playing, else silence
+    /// ```
+    pub(super) fn homeward(&self) -> Home {
+        let owed = !matches!(self.owed, Owed::Nothing);
+        if !owed && (!self.parts_sound() || self.before == Some(Before::Silent)) {
+            return Home::Stays;
+        }
+        let Some(key) = self.due().filter(|key| self.queue.song(*key).is_some()) else {
+            return Home::Stays;
+        };
+
+        let pause = match self.owed {
+            Owed::Asked(_, pause) | Owed::Next(pause) => pause,
+            Owed::Nothing => Pause::Keep,
+        };
+        Home::Comes { key, pause }
+    }
+
+    /// The mode's scene is over, what of it still loads never sounds, and what `homeward`
+    /// says comes: voices that sound give way to it. A pause stays.
     pub(super) fn give_way(&mut self, fade_s: f32) {
         if !matches!(self.want, Want::Scene { .. }) {
             return;
         }
+        let home = self.homeward();
         let voices = self.parts_sound();
         let before = self.before.take();
         let owed = std::mem::replace(&mut self.owed, Owed::Nothing);
-        let key = match owed {
-            Owed::Nothing if !voices || before == Some(Before::Silent) => None,
-            _ => self.due(&owed),
+        let next = matches!(owed, Owed::Next(_));
+
+        let coming = match home {
+            Home::Comes { key, .. } => self.queue.song(key),
+            Home::Stays => None,
         };
-        let song = key.and_then(|key| self.queue.song(key));
         // Into a song still to be fetched nothing blends: it may never come.
-        if voices && song.is_none_or(|song| self.fetches.path(&song.id).is_none()) {
+        if voices && coming.is_none_or(|song| self.fetches.path(&song.id).is_none()) {
             self.sing(Vec::new(), fade_s);
         }
-        if let Some(key) = key {
-            if matches!(owed, Owed::Next) {
+        if let Home::Comes { key, pause } = home {
+            if next {
                 self.queue_mut().go(key);
             }
             let how = match voices {
                 true => Start::Fade(f64::from(fade_s)),
                 false => Start::Cut,
-            };
-            let pause = match owed {
-                Owed::Asked(_, pause) => pause,
-                _ => Pause::Keep,
             };
             self.repause = before == Some(Before::Paused) && pause == Pause::Keep;
             return self.call(key, how, pause);
@@ -170,8 +195,12 @@ impl Core {
             .map_or(Want::Nothing, |lead| Want::Single(lead.song.clone()));
         // The queue is at its end: what the chooser finds follows the song that ended.
         // It may take a while: another scene until then still owes it.
-        self.skip = matches!(owed, Owed::Next);
-        self.owed = owed;
+        self.skip = next;
+        if let Owed::Next(pause) = owed {
+            self.owed = owed;
+            self.wake = pause == Pause::End;
+            self.repause = before == Some(Before::Paused) && pause == Pause::Keep;
+        }
         if self.skip || self.lead.is_some() {
             self.ask();
         }
@@ -252,7 +281,7 @@ impl Core {
                 (&self.want, &self.owed),
                 (Want::Scene { .. }, Owed::Nothing)
             ) {
-                self.owed = Owed::Next;
+                self.owed = Owed::Next(Pause::Keep);
             }
             return;
         }
@@ -273,13 +302,13 @@ impl Core {
             }
         }
         // A scene that comes before what follows is there takes its place meanwhile.
-        self.owed = Owed::Next;
+        self.owed = Owed::Next(Pause::Keep);
     }
 
     /// Nothing follows for now: the wish to go on is over, not a jump still on its way.
     pub(super) fn run_dry(&mut self) {
         self.skip = false;
-        if matches!(self.owed, Owed::Next) {
+        if matches!(self.owed, Owed::Next(_)) {
             self.owed = Owed::Nothing;
         }
         self.wake &= matches!(self.want, Want::Single(_)) && self.coming();
@@ -317,7 +346,7 @@ impl Core {
             return self.jump(key);
         }
         self.skip = true;
-        self.owed = Owed::Next;
+        self.owed = Owed::Next(Pause::End);
         // At the queue's end the copy of itself goes: the chooser's song comes at once.
         if again {
             self.drop_next();

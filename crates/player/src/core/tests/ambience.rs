@@ -167,6 +167,7 @@ fn from_mode_to_mode_the_queue_keeps_its_place() {
 
     assert_eq!(run.ids(), ["ambience:garten"]);
     assert_eq!(run.core.queue().waits(), Some(AT_S));
+    assert!(!run.core.rests());
 }
 
 #[test]
@@ -181,6 +182,7 @@ fn a_paused_queue_is_paused_again_once_the_mode_is_left() {
         effects.iter().any(|e| matches!(e, Effect::Resume)),
         "silent"
     );
+    assert!(run.core.rests());
 
     let effects = run.leave();
     assert!(matches!(effects.last(), Some(Effect::Pause)));
@@ -194,7 +196,9 @@ fn a_silent_queue_does_not_start_as_the_mode_is_left() {
     run.step(Input::Stop);
     run.ambience();
     run.rendered();
+    assert!(run.core.rests());
     run.leave();
+    assert!(!run.core.rests());
 
     assert!(run.ids().is_empty(), "{:?}", run.ids());
     assert!(run.core.queue().waits().is_some());
@@ -312,4 +316,39 @@ fn a_song_asked_for_before_the_mode_ends_the_pause() {
     effects.extend(run.local("b"));
 
     assert!(!effects.iter().any(|e| matches!(e, Effect::Pause)));
+}
+
+/// Whether leaving a mode brings music back, before and while its scene sounds.
+#[test]
+fn the_queue_is_known_to_come_back_or_not() {
+    let scene = |run: &mut Run| {
+        run.step(Input::Scene {
+            parts: vec![voice("b", 1.0)],
+            fade_s: FADE_S,
+        })
+    };
+
+    // Only asked for: the queue's song still plays.
+    let mut run = Run::new();
+    run.playing("a");
+    scene(&mut run);
+    assert!(!run.core.rests(), "\"a\" plays");
+    run.local("b");
+    assert!(!run.core.rests(), "\"a\" waits");
+
+    let mut run = Run::new();
+    run.playing("a");
+    run.ambience();
+    assert!(!run.core.rests(), "\"a\" plays under the ambience asked for");
+
+    let mut run = Run::new();
+    scene(&mut run);
+    run.local("b");
+    assert!(run.core.rests(), "there is no queue");
+
+    let mut run = Run::new();
+    run.playing("a");
+    run.step(Input::Paused);
+    scene(&mut run);
+    assert!(run.core.rests(), "\"a\" was paused");
 }

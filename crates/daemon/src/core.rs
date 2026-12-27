@@ -8,8 +8,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use klang_player::{
-    AlbumOrder, Begun, Event, Haptics, KeyStore, Library, LibraryError, Muse, Part, Player, Queue, Settings,
-    SettingsCell, Song, Sound, today,
+    AlbumOrder, Begun, Event, Haptics, KeyStore, Library, LibraryError, Muse, Part, Player, Queue,
+    Settings, SettingsCell, Song, Sound, today,
 };
 use klang_wire::{Feed, Json, Levels, Live, Update, Wave};
 use serde_json::{Value, json};
@@ -528,6 +528,17 @@ impl Core {
     pub(crate) fn load_catalog(&mut self, count: usize) -> i32 {
         self.spawn(Kind::Catalog, move |library| {
             let catalog = library.catalog(count).map(Brought::catalog);
+            catalog.map_err(|e| e.to_string())
+        })
+    }
+
+    /// The same with a song QML has seen among them; an unknown id is left out.
+    pub(crate) fn load_catalog_with(&mut self, count: usize, id: &str) -> i32 {
+        let Some(song) = self.songs.get(id).cloned() else {
+            return self.load_catalog(count);
+        };
+        self.spawn(Kind::Catalog, move |library| {
+            let catalog = library.catalog_with(count, song).map(Brought::catalog);
             catalog.map_err(|e| e.to_string())
         })
     }

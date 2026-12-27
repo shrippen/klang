@@ -107,6 +107,7 @@ QtObject {
 
     function loadShelf(order, n) { return begin("shelf", [order, n]) }
     function loadCatalog(n) { return begin("catalog", [n]) }
+    function loadCatalogWith(n, id) { return begin("catalog", [n, id]) }
     function loadSounds(ids) { return begin("catalog", [ids]) }
     function loadAlbum(id) { return begin("album", [id]) }
     function loadAlbumNotes(id) { return begin("albumNotes", [id]) }

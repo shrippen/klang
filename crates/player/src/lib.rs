@@ -104,6 +104,9 @@ pub struct Status {
     pub scene: bool,
     /// The mode whose ambience is the scene.
     pub ambience: Option<String>,
+    /// Under a mode: leaving it brings no music back, the queue was paused or silent before, or
+    /// there is none.
+    pub rests: bool,
     /// The station tuned to; none while a mode's scene is on.
     pub station: Option<Station>,
     /// The songs played and to come. A change makes a new one (`Arc::ptr_eq`).
