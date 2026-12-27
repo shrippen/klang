@@ -1,5 +1,5 @@
-//! What the examples of small pictures share (`swarm.rs`, `clouds.rs`): a song, and sheets
-//! of pictures.
+//! What the examples of small pictures and `headset.rs` share: a song, and sheets of
+//! pictures.
 // Each of them uses a part.
 #![allow(dead_code)]
 

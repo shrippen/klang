@@ -10,38 +10,29 @@
 // An example that reports numbers prints them.
 #![allow(clippy::print_stdout)]
 
+#[path = "shared/gallery.rs"]
+mod gallery;
 #[path = "land/scenes.rs"]
 mod scenes;
 #[path = "shared/small.rs"]
 mod small;
 
-use std::path::Path;
-
+use gallery::{Also, FRAME, HURRY, Hurried, Play, Sheets, TIERS};
 use klang_buehne::gpu::Gpu;
 use klang_buehne::land::Land;
 use klang_buehne::meter::Spent;
 use klang_buehne::quality::Quality;
 use klang_buehne::scene::Scene;
-use klang_buehne::sound::Ear;
-use klang_buehne::stage::{Now, Shot, Stage};
-use klang_buehne::still::still;
 use scenes::{Kind, Small};
-use small::{canvas, heard, median, sheet};
 
-/// One tile of a sheet.
-const SIZE: [u32; 2] = [800, 450];
-const FRAME: f32 = 1.0 / 60.0;
-/// Before the pictures, frames go by this far apart: the most one frame steps.
-const HURRY: f32 = 4.0 * FRAME;
+const SHEETS: Sheets = Sheets {
+    size: [800, 450],
+    also: Also::LowAndPlain,
+    hurried: Hurried::Unseen,
+};
 const MOST_TIMED: usize = 60;
 /// Frames until an idle card runs at full speed.
 const WARM: usize = 120;
-const TIERS: [(&str, Quality); 4] = [
-    ("high", Quality::HIGH),
-    ("middle", Quality::MIDDLE),
-    ("low", Quality::LOW),
-    ("plain", Quality::PLAIN),
-];
 
 const TYPES: &str = "
 struct Soil { at: vec3f, normal: vec3f, slope: f32, hollow: f32, cover: f32, far: f32 }
@@ -85,102 +76,15 @@ impl Scene for Bared {
     }
 }
 
-/// A picture on its stage, and the song it hears.
-struct Play {
-    stage: Stage,
-    scene: Bared,
-    ear: Ear,
-    time: f32,
+fn play(gpu: &Gpu, scene: Small, quality: Quality, ground: Ground) -> Play<Bared> {
+    Play::new(gpu, Bared { scene, ground }, quality)
 }
 
-impl Play {
-    fn new(gpu: &Gpu, scene: Small, quality: Quality) -> Self {
-        let scene = Bared {
-            scene,
-            ground: Ground::Shown,
-        };
-        let stage = Stage::new(gpu, &scene, quality).unwrap_or_else(|why| panic!("{why}"));
-        Self {
-            stage,
-            scene,
-            ear: Ear::default(),
-            time: 0.0,
-        }
-    }
-
-    /// Hears on `seconds` and draws what is then seen by `draw`.
-    fn frame<T>(&mut self, seconds: f32, draw: impl FnOnce(&mut Stage, &Now) -> T) -> T {
-        // Scene and ear at the pace of frames, however far apart the pictures are.
-        let steps = (seconds / FRAME).round().max(1.0);
-        let step = seconds / steps;
-        let mut setting = None;
-        for _ in 0..steps as u32 {
-            self.time += step;
-            self.ear.hear(&heard(self.time), step);
-            setting = Some(self.scene.step(step, &self.ear.sound));
-        }
-        let setting = setting.expect("a step");
-        let now = Now {
-            props: self.scene.props(),
-            setting: &setting,
-            sound: &self.ear.sound,
-            time: self.time,
-        };
-        draw(&mut self.stage, &now)
-    }
-}
-
-/// `count` moments of one picture.
 fn moments(gpu: &Gpu, kind: Kind, quality: Quality, count: usize) -> Vec<Vec<u8>> {
     let small = Small::new(kind);
-    let view = kind.view(small.land().expect("land"), SIZE[0] as f32 / SIZE[1] as f32);
-    let mut play = Play::new(gpu, small, quality);
-    let picture = |play: &mut Play| {
-        play.frame(FRAME, |stage, now| {
-            still(gpu, stage, &[view], SIZE, now)
-                .expect("a picture")
-                .remove(0)
-        })
-    };
-    let (first, apart) = kind.times();
-    (0..count)
-        .map(|i| {
-            let mut left = if i == 0 { first } else { apart };
-            while left > HURRY {
-                // Only the last frame is drawn: the scene remembers nothing of the card.
-                play.frame(HURRY, |_, _| ());
-                left -= HURRY;
-            }
-            picture(&mut play)
-        })
-        .collect()
-}
-
-fn pictures(gpu: &Gpu, folder: &Path, only: Option<&str>) {
-    std::fs::create_dir_all(folder).expect("a folder");
-    let mut all = Vec::new();
-    for kind in Kind::ALL {
-        if only.is_some_and(|name| name != kind.name()) {
-            continue;
-        }
-        let tiles = moments(gpu, kind, Quality::HIGH, 4);
-        sheet(
-            &folder.join(format!("{}.png", kind.name())),
-            SIZE,
-            2,
-            &tiles,
-        );
-        for (tier, quality) in &TIERS[2..] {
-            let one = moments(gpu, kind, *quality, 1);
-            let file = format!("{}-{tier}.png", kind.name());
-            sheet(&folder.join(file), SIZE, 1, &one);
-        }
-        println!("{}", kind.name());
-        all.extend(tiles);
-    }
-    if only.is_none() {
-        sheet(&folder.join("alle.png"), SIZE, 4, &all);
-    }
+    let view = kind.view(small.land().expect("land"), SHEETS.aspect());
+    let play = play(gpu, small, quality, Ground::Shown);
+    SHEETS.moments(gpu, play, view, kind.times(), count)
 }
 
 /// What a frame took: all of it, the shadow maps, and the triangles drawn.
@@ -195,66 +99,22 @@ struct Timed {
 fn timed(gpu: &Gpu, kind: Kind, quality: Quality, size: [u32; 2], ground: Ground) -> Timed {
     let small = Small::new(kind);
     let view = kind.view(small.land().expect("land"), size[0] as f32 / size[1] as f32);
-    let scene = Bared {
-        scene: small,
-        ground,
-    };
-    let stage = Stage::new(gpu, &scene, quality).unwrap_or_else(|why| panic!("{why}"));
-    let mut play = Play {
-        stage,
-        scene,
-        ear: Ear::default(),
-        time: 0.0,
-    };
-    let target = canvas(gpu, size);
-    let draw = |play: &mut Play, seconds| {
-        play.frame(seconds, |stage, now| {
-            let mut orders = gpu.device.create_command_encoder(&Default::default());
-            let shot = Shot {
-                view,
-                target: &target,
-                size,
-            };
-            stage.draw(gpu, &mut orders, &[shot], now);
-            gpu.queue.submit([orders.finish()]);
-            stage.sent(gpu);
-        })
-    };
     // The plants are sown with the first frame.
-    for _ in 0..3 {
-        draw(&mut play, HURRY);
-    }
-    for _ in 0..WARM {
-        draw(&mut play, FRAME);
-    }
-    play.stage.meter(gpu);
-
-    let (mut all, mut shade) = (Vec::new(), Vec::new());
-    let (mut triangles, mut draws) = (0, 0);
-    for _ in 0..MOST_TIMED {
-        draw(&mut play, FRAME);
-        let spent: Spent = play.stage.spent(gpu);
-        all.push(spent.card_ms.unwrap_or(0.0));
-        let maps = spent.passes.iter().filter(|p| p.0 == "shade");
-        shade.push(maps.fold(0.0, |sum, p| sum + p.1));
-        (triangles, draws) = (spent.tally.triangles, spent.tally.draws);
-    }
+    let warm = [(3, HURRY), (WARM, FRAME)];
+    let play = play(gpu, small, quality, ground);
+    let frames = gallery::metered(gpu, play, view, size, &warm, MOST_TIMED);
+    let (all, [shade]) = gallery::medians(&frames, ["shade"]);
+    let tally = |of: fn(&Spent) -> u64| frames.last().map_or(0, of);
     Timed {
-        all: median(all),
-        shade: median(shade),
-        triangles,
-        draws,
+        all,
+        shade,
+        triangles: tally(|spent| spent.tally.triangles),
+        draws: tally(|spent| spent.tally.draws),
     }
 }
 
 fn cost(size: [u32; 2]) {
-    let gpu = Gpu::own_metered().expect("a Vulkan driver");
-    println!("Card:   {}", gpu.name);
-    println!("Driver: {}", gpu.driver);
-    println!(
-        "Size:   {}x{}, median of {MOST_TIMED} frames, ms",
-        size[0], size[1]
-    );
+    let gpu = gallery::card(size, MOST_TIMED, "");
     for kind in Kind::ALL {
         let start = std::time::Instant::now();
         drop(Small::new(kind));
@@ -291,19 +151,10 @@ fn row(gpu: &Gpu, kind: Kind, (tier, quality): (&str, Quality), size: [u32; 2]) 
 }
 
 fn main() {
-    let words: Vec<String> = std::env::args().skip(1).collect();
-    let words: Vec<&str> = words.iter().map(String::as_str).collect();
-    match words[..] {
-        ["cost"] => cost([3840, 2160]),
-        ["cost", width, height] => {
-            let number = |n: &str| n.parse().expect("width and height");
-            cost([number(width), number(height)]);
-        }
-        [folder] => pictures(&Gpu::own().expect("a Vulkan driver"), folder.as_ref(), None),
-        [folder, name] => {
-            let gpu = Gpu::own().expect("a Vulkan driver");
-            pictures(&gpu, folder.as_ref(), Some(name));
-        }
-        _ => println!("land <folder> [name] | land cost [width height]"),
-    }
+    gallery::run("land", cost, |gpu, folder, only| {
+        let kinds = Kind::ALL.map(|kind| (kind.name(), kind));
+        SHEETS.save(folder, only, &kinds, |kind, quality, count| {
+            moments(gpu, kind, quality, count)
+        });
+    });
 }
