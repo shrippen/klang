@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use klang_dsp::Plan;
-use klang_engine::{Event as EngineEvent, Growing, Ramp, Scene, Side, Source};
+use klang_engine::{Event as EngineEvent, Growing, Held, Opened, Ramp, Scene, Side, Source};
 use klang_navidrome::{Scrobble, Song};
 
 use crate::fetches::Fetches;
@@ -104,6 +104,8 @@ pub(crate) enum Input {
     Restore(Kept),
     /// The queues laid aside in the last run, newest first.
     LayAside(Vec<Kept>),
+    /// The queue another device saved on the server, to be listed among those laid aside.
+    FromServer(Kept),
     /// The person puts on these songs, from the one at `at`.
     PutOn {
         songs: Vec<Song>,
@@ -193,6 +195,19 @@ pub(crate) enum Outlet {
     /// The device the settings name; the engine takes the default where that is missing.
     Chosen,
     Default,
+}
+
+/// The engine's output as the person chose: after a loss the default is asked for, which
+/// the engine takes for the wish itself.
+pub(crate) fn heard_on(open: Opened, chosen: Option<&str>, outlet: Outlet) -> Opened {
+    if outlet == Outlet::Chosen {
+        return open;
+    }
+    let held = match chosen {
+        Some(chosen) if chosen != open.id => Held::Fallback,
+        _ => open.held,
+    };
+    Opened { held, ..open }
 }
 
 /// A device lost again within this time did not come back.

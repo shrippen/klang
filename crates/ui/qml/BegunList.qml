@@ -33,8 +33,9 @@ ColumnLayout {
             required property var modelData
             objectName: "begun"
             Layout.fillWidth: true
+            readonly property string origin: Begun.origin(modelData, new Date())
             text: Begun.title(modelData)
-            subtitle: modelData.song.title
+            subtitle: origin ? origin + " · " + modelData.song.title : modelData.song.title
             meta: Coming.clock(modelData.position)
             onClicked: {
                 list.app.takeUp(modelData.id)

@@ -1,6 +1,9 @@
 //! The sound card goes away while music plays.
 
+use klang_engine::{Held, Opened};
+
 use super::*;
+use crate::core::heard_on;
 
 fn lost(run: &mut Run) -> Vec<Outlet> {
     let why = "gone".into();
@@ -26,4 +29,24 @@ fn a_lost_card_is_opened_again_then_the_default() {
 
     run.now += LOST_AGAIN * 2;
     assert_eq!(lost(&mut run), [Outlet::Chosen], "later it counts anew");
+}
+
+/// The device that did not come back stays the chosen one: what plays is the fallback.
+#[test]
+fn the_default_after_a_loss_is_not_the_chosen_one() {
+    let held = |id: &str, chosen, outlet| {
+        let open = Opened {
+            id: id.into(),
+            held: Held::Asked,
+        };
+        heard_on(open, chosen, outlet).held
+    };
+    let usb = Some("alsa:usb");
+
+    assert_eq!(held("alsa:default", usb, Outlet::Default), Held::Fallback);
+    // The default is the chosen one itself.
+    assert_eq!(held("alsa:usb", usb, Outlet::Default), Held::Asked);
+    assert_eq!(held("alsa:default", None, Outlet::Default), Held::Asked);
+    // A choice the engine has not opened yet is not missed.
+    assert_eq!(held("alsa:default", usb, Outlet::Chosen), Held::Asked);
 }

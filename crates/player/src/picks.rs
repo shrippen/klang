@@ -1,6 +1,6 @@
 //! Three albums to put on today, each with the reason it was picked.
 
-use klang_navidrome::{Album, AlbumOrder};
+use klang_navidrome::{Album, AlbumOrder, Song};
 
 use crate::date::parse_day;
 use crate::library::{Error, Library};
@@ -51,6 +51,21 @@ impl Library {
             }
         }
         Ok(unheard_of(often, day, count))
+    }
+
+    /// The songs of the `unheard` albums (up to `albums`) that were played, and not since
+    /// `UNHEARD_DAYS` before `day`.
+    pub(crate) fn long_unplayed(&self, day: i64, albums: usize) -> Result<Vec<Song>, Error> {
+        let mut songs = Vec::new();
+        for album in self.unheard(day, albums)? {
+            songs.extend(self.album(&album.id)?.1);
+        }
+        songs.retain(|song| {
+            let last = song.played.as_deref().and_then(parse_day);
+            // A server that tells no time per song: its album rested.
+            song.play_count > 0 && last.is_none_or(|last| day - last >= UNHEARD_DAYS)
+        });
+        Ok(songs)
     }
 }
 

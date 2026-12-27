@@ -197,4 +197,12 @@ impl qobject::KlangApp {
     pub(super) fn load_grid(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.id_of(Load::Grid { id: s(id) })
     }
+
+    pub(super) fn load_stations(self: Pin<&mut Self>) -> i32 {
+        self.id_of(Load::Stations)
+    }
+
+    pub(super) fn tune(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.id_of(Load::Tune { id: s(id) })
+    }
 }

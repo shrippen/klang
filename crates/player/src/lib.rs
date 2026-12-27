@@ -32,8 +32,10 @@ mod picks;
 mod pool;
 mod runner;
 mod secrets;
+mod serverqueue;
 mod settings;
 mod source;
+mod station;
 mod waveform;
 
 use std::sync::{Arc, Mutex};
@@ -43,13 +45,13 @@ use crossbeam_channel::{Receiver, Sender};
 use klang_dsp::{Layout, Levels};
 
 pub use catalog::Sound;
-pub use chooser::{Chooser, Context, Path, Radio, Seeded, Shuffle, Silence};
+pub use chooser::{Chooser, Context, Path, Radio, Seeded, Shuffle, Silence, Tuned};
 pub use core::{Begun, Edit, Entry, Pause, Queue, Repeat, Rest, Sleep, Spot, Undo, What};
 pub use date::{days_from_civil, today};
 pub use keep::path as queue_path;
 pub use klang_audiomuse::FadeStyle;
 pub use klang_dsp::{Place, Position, Strip};
-pub use klang_engine::{Ending, OutputDevice, devices};
+pub use klang_engine::{Ending, Held, Opened, OutputDevice, devices};
 pub use klang_haptik::{Device, Status as HaptikStatus};
 pub use klang_navidrome::{
     Album, AlbumOrder, Also, Artist, ArtistInfo, Contributor, DiscTitle, Genre, Hits, Line, Lyrics,
@@ -66,6 +68,7 @@ pub use settings::{
     AskServer, Loudness, Mix, MixMode, Settings, SettingsCell, Transcode, TransferFormat,
     cache_dir, path as settings_path,
 };
+pub use station::{Listed, MIN_SONGS, Mood, Station};
 
 use crate::core::Input;
 
@@ -103,6 +106,8 @@ pub struct Status {
     /// Under a mode: leaving it brings no music back, the queue was paused or silent before, or
     /// there is none.
     pub rests: bool,
+    /// The station tuned to; none while a mode's scene is on.
+    pub station: Option<Station>,
     /// The songs played and to come. A change makes a new one (`Arc::ptr_eq`).
     pub queue: Arc<Queue>,
     /// The queues laid aside, newest first; a change makes a new list too.
@@ -120,6 +125,8 @@ pub struct Status {
     /// Points can be heard binaurally on this device; without it (above 48 kHz)
     /// headphones are heard on speakers.
     pub binaural: bool,
+    /// The output played into; `held` says whether it is the chosen one.
+    pub output: Option<Opened>,
     pub haptik: Option<HaptikStatus>,
     /// While several songs play at once: each song id with its level and how loud it
     /// sounds now.
@@ -168,6 +175,8 @@ pub(crate) enum Command {
     Step(Input),
     Back,
     Keep(std::path::PathBuf),
+    /// Look at the queue the server keeps.
+    Look,
     Transport(Transport),
     Settings(Box<Settings>),
     Haptics(Haptics),
@@ -379,6 +388,24 @@ impl Player {
         self.send(Command::PutOn { songs, at, then });
     }
 
+    /// The person tunes to a station: one song of `pool` (not the one playing) is put on as
+    /// `put_on` does, and the station's further songs follow; `Status::station` names it until
+    /// other music is chosen. An empty pool changes nothing.
+    pub fn tune(&self, station: Station, pool: Vec<Song>) {
+        let mut tuned = Tuned::new(station, pool);
+        let Some(first) = tuned.first(self.status().song.as_ref()) else {
+            return;
+        };
+        self.put_on_endless(first, Box::new(tuned));
+    }
+
+    /// As `put_on` with the one song, after which `then` goes on without end. Repeating is
+    /// turned off: "all" would play this queue of one song over and over.
+    pub fn put_on_endless(&self, first: Song, then: Box<dyn Chooser>) {
+        self.edit(Edit::Repeat(Repeat::Off));
+        self.put_on(vec![first], 0, then);
+    }
+
     /// A queue laid aside plays on from its place, also out of a pause. `then` as in `put_on`.
     pub fn take_up(&self, id: u32, then: Box<dyn Chooser>) {
         self.send(Command::Again(Input::TakeUp(id), then));
@@ -444,6 +471,13 @@ impl Player {
     /// Goes to the next song at once, also out of a pause.
     pub fn skip(&self) {
         self.send(Command::Step(Input::Skip));
+    }
+
+    /// Looks whether another device saved a newer queue on the server; it is then listed in
+    /// `Status::begun`. At most once a minute, and only for a queue that is kept
+    /// (`keep_queue`), which also looks by itself.
+    pub fn look_at_server_queue(&self) {
+        self.send(Command::Look);
     }
 
     /// Brings back the queue kept in `file`, silent (`Queue::waits`), and those laid aside

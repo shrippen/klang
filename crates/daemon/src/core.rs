@@ -41,6 +41,7 @@ mod scene;
 mod settings;
 mod sleep;
 mod sounds;
+mod station;
 mod tell;
 mod window;
 
@@ -449,6 +450,7 @@ impl Core {
             Then::Nothing => {}
             Then::KeepSounds(sounds) => self.sounds = sounds,
             Then::StartRadio(seeds) => self.start_radio(&seeds),
+            Then::Tune(station, pool) => self.with_player(|player| player.tune(station, pool)),
         }
         let mut updates: Vec<Update> = brought.told.into_iter().collect();
         updates.push(tell::loaded(ticket, brought.outcome));
@@ -666,6 +668,11 @@ impl Core {
 
     /// The mode's own sound, see `Player::ambience`.
     pub(crate) fn ambience(&mut self, mode: &str, fade_s: f32) {
+        // Turned off it brings nothing: a station still loading may come.
+        let on = |player: &Player| player.settings().ambience;
+        if self.player.as_ref().is_some_and(on) {
+            self.book.chosen();
+        }
         self.with_player(|player| player.ambience(mode, fade_s));
     }
 
@@ -673,6 +680,7 @@ impl Core {
     /// highpass, lowpass}}] of catalog songs; all but `id` may be left out (a looping,
     /// flat voice at full level). Unknown ids are left out.
     pub(crate) fn scene(&mut self, parts: &[Value], fade_s: f32) {
+        self.book.chosen();
         let parts: Vec<Part> = parts
             .iter()
             .filter_map(|value| Some(part(self.song(value["id"].as_str()?)?, value)))

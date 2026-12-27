@@ -3,10 +3,10 @@
 use klang_player::connect::{Check, Checks, Problem};
 use klang_player::history::{Heard, Missing};
 use klang_player::{
-    Album, Artist, ArtistInfo, Begun, Genre, Hits, Made, Person, Playlist, Queue, Reason, Release,
-    Rest, Song, Sound, Status, Undo, What, days_from_civil, today,
+    Album, Artist, ArtistInfo, Begun, Genre, Hits, Listed, Made, Person, Playlist, Queue, Reason,
+    Release, Rest, Song, Sound, Station, Status, Undo, What, days_from_civil, today,
 };
-use klang_player::{Device, HaptikStatus, OutputDevice};
+use klang_player::{Device, HaptikStatus, Held, Opened, OutputDevice};
 use serde_json::{Value, json};
 
 mod lookback;
@@ -336,15 +336,26 @@ pub(crate) fn status(status: &Status) -> Value {
         "scene": status.scene,
         "ambience": status.ambience,
         "rests": status.rests,
+        "station": status.station.map(Station::id),
         "sleep": sleep(status.sleep),
         "repeat": status.queue.repeat().name(),
         "undo": undo(status.undo.as_deref()),
         "mixing": status.mixing,
         "layout": serde_json::to_value(status.layout).unwrap_or(Value::Null),
         "binaural": status.binaural,
+        "output": status.output.as_ref().map(opened),
         "haptik": status.haptik.as_ref().map(haptik),
         "voices": status.voices.iter().map(|(id, level, heard)| json!({"id": id, "level": level, "heard": heard})).collect::<Vec<_>>(),
     })
+}
+
+/// {id, held: "asked" | "fallback"}: the output open and whether it is the chosen one.
+fn opened(open: &Opened) -> Value {
+    let held = match open.held {
+        Held::Asked => "asked",
+        Held::Fallback => "fallback",
+    };
+    json!({"id": open.id, "held": held})
 }
 
 /// {playing: key or null, waits: seconds or null, entries: [{key, broken, next, song}]}, in
@@ -376,20 +387,43 @@ fn undo(undo: Option<&Undo>) -> Value {
     json!({"kind": kind, "count": count, "named": named.map(song)})
 }
 
-/// The queues laid aside: [{id, kind, count, named, song, position}]. `named` is the song its
+/// The stations on the dial: [{id, kind: "mix"|"decade"|"mood", songs?}]; the window names
+/// them.
+pub(crate) fn stations(listed: &[Listed]) -> Value {
+    let one = |listed: &Listed| {
+        let kind = match listed.station {
+            Station::Mixed | Station::Loved | Station::Fresh | Station::Dusty => "mix",
+            Station::Decade(_) => "decade",
+            Station::Mood(_) => "mood",
+        };
+        let mut value = json!({"id": listed.station.id(), "kind": kind});
+        if let Some(songs) = listed.songs {
+            value["songs"] = json!(songs);
+        }
+        value
+    };
+    listed.iter().map(one).collect()
+}
+
+/// The queues laid aside: [{id, kind, count, named, song, position, from?, changed?}]. `named` is the song its
 /// name comes from (one of the album, the radio's first), none for `songs`; `song` the one it
-/// waits at.
+/// waits at. `from` (a device) and `changed` (Unix seconds): only for one from the server.
 pub(crate) fn begun(begun: &[Begun]) -> Value {
     let one = |begun: &Begun| {
         let (kind, named, count) = named(begun.what());
-        json!({
+        let mut value = json!({
             "id": begun.id,
             "kind": kind,
             "count": count,
             "named": named.map(song),
             "song": begun.song().map(song),
             "position": begun.position_s(),
-        })
+        });
+        if let Some(device) = begun.device() {
+            value["from"] = json!(device);
+            value["changed"] = json!(begun.saved_at());
+        }
+        value
     };
     begun.iter().map(one).collect()
 }
@@ -598,6 +632,23 @@ mod tests {
             ..Status::default()
         };
         assert_eq!(super::status(&status)["binaural"], true);
+    }
+
+    #[test]
+    fn the_status_says_what_output_is_open() {
+        let status = Status {
+            output: Some(Opened {
+                id: "alsa:default".into(),
+                held: Held::Fallback,
+            }),
+            ..Status::default()
+        };
+        let told = super::status(&status);
+        assert_eq!(
+            told["output"],
+            json!({"id": "alsa:default", "held": "fallback"})
+        );
+        assert_eq!(super::status(&Status::default())["output"], Value::Null);
     }
 
     /// The artist page carries what the info and the top songs add.

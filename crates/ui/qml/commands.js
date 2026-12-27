@@ -9,7 +9,8 @@ var TABS = [
     { name: "now", de: "Jetzt", en: "Now playing", digit: 1 },
     { name: "search", de: "Suchen", en: "Search", digit: 2 },
     { name: "albums", de: "Alben", en: "Albums", digit: 3 },
-    { name: "modes", de: "Modi", en: "Modes", digit: 4 }
+    { name: "stations", de: "Sender", en: "Stations", digit: 4 },
+    { name: "modes", de: "Modi", en: "Modes", digit: 5 }
 ]
 
 // The window's keys by command id: `en` is what Qt takes and English shows.
@@ -76,7 +77,10 @@ function tabEntries() {
     })
 }
 
-/** All commands. `context.modes`: [{id, de, en}], the modes the page can open. */
+/**
+ * All commands. `context.modes`: [{id, de, en}], the modes the page can open;
+ * `context.stations`: the same of the stations there are.
+ */
 function entries(context) {
     var list = [
         entry("toggle", "Abspielen / Pause", "Play / pause"),
@@ -92,6 +96,9 @@ function entries(context) {
     list = list.concat(sleepEntries(), tabEntries())
     list.push(entry("lookback", "Rückblick", "Looking back"))
     list.push(entry("settings", "Einstellungen öffnen", "Open settings"))
+    ;((context && context.stations) || []).forEach(function (station) {
+        list.push(entry("station:" + station.id, "Sender: " + station.de, "Station: " + station.en))
+    })
     ;((context && context.modes) || []).forEach(function (mode) {
         list.push(entry("mode:" + mode.id, "Modus: " + mode.de, "Mode: " + mode.en))
     })
@@ -136,7 +143,9 @@ var RUNNERS = {
     settings: function (page) { Qt.callLater(page.window.openSettings) },
     quit: function (page) { page.window.quit() },
     mode: function (page, parts) { page.leaveFor(parts[1]) },
-    lookback: function (page) { page.openLookBack() }
+    lookback: function (page) { page.openLookBack() },
+    // A station's id has a colon of its own.
+    station: function (page, parts) { page.tuneTo(parts.slice(1).join(":")) }
 }
 
 /** Runs the command `id` (the search: for the words in `query`) on the PlayerPage. */

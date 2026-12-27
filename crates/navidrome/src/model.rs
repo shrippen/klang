@@ -265,6 +265,20 @@ pub struct Playlist {
     pub readonly: bool,
 }
 
+/// The play queue the server keeps for the person, saved by whichever program was last.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PlayQueue {
+    pub songs: Vec<Song>,
+    /// Id of the song it stands at.
+    pub current: Option<String>,
+    /// The second of that song.
+    pub position_s: f64,
+    /// When it was saved, by the server's clock (ISO time).
+    pub changed: String,
+    /// The name of the program that saved it.
+    pub changed_by: String,
+}
+
 /// What a search found, best first.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Hits {

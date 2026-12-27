@@ -10,6 +10,7 @@ mod albums;
 mod classic;
 mod lyrics;
 mod playlists;
+mod playqueue;
 
 const PASSWORD: &str = "hunter2-secret";
 const USER: &str = "ada";
@@ -424,6 +425,18 @@ fn random_and_starred_give_songs() {
     let starred = client.starred().unwrap();
     assert_eq!(starred.len(), 1);
     assert!(starred[0].starred);
+}
+
+#[test]
+fn random_songs_of_some_years_name_them() {
+    let fake = Fake::default().json("getRandomSongs", RANDOM);
+
+    let songs = fake.client().random_years(7, 1990, 1999).unwrap();
+
+    assert_eq!(fake.param("size").as_deref(), Some("7"));
+    assert_eq!(fake.param("fromYear").as_deref(), Some("1990"));
+    assert_eq!(fake.param("toYear").as_deref(), Some("1999"));
+    assert_eq!(songs[0].id, "s-9");
 }
 
 #[test]

@@ -23,6 +23,8 @@ ColumnLayout {
     property string phase: "idle"
     /** Why the request failed; empty otherwise. */
     property string reason: ""
+    /** It "failed" only because a newer load took its place. */
+    property bool replaced: false
     /** A request is out and not yet answered. */
     readonly property bool running: phase === "loading"
 
@@ -55,6 +57,7 @@ ColumnLayout {
     onRequestChanged: {
         phase = request > 0 ? "loading" : "idle"
         reason = ""
+        replaced = false
     }
 
     Connections {
@@ -64,9 +67,9 @@ ColumnLayout {
                 return
             }
             // Its own load taken over by a newer one of another caller: no data comes for it.
-            var replaced = outcome === "replaced"
-            load.phase = replaced ? "failed" : outcome
-            load.reason = replaced ? Lang.t("Eine neuere Anfrage hat sie ersetzt", "A newer request replaced it") : why
+            load.replaced = outcome === "replaced"
+            load.phase = load.replaced ? "failed" : outcome
+            load.reason = load.replaced ? Lang.t("Eine neuere Anfrage hat sie ersetzt", "A newer request replaced it") : why
             load.finished(kind, load.phase, load.reason)
         }
     }

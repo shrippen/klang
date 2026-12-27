@@ -16,8 +16,8 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::{Receiver, Sender};
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, Delivery, Genre, Hits, Lyrics, Mark, Markable, Playlist, Scrobble,
-    Song,
+    Album, AlbumOrder, Artist, Delivery, Genre, Hits, Lyrics, Mark, Markable, PlayQueue, Playlist,
+    Scrobble, Song,
 };
 
 use super::Library;
@@ -93,6 +93,14 @@ impl Source for Held {
         Source::random(&self.demo, count)
     }
 
+    fn random_years(&self, count: usize, from: u32, to: u32) -> Result<Vec<Song>, Error> {
+        Source::random_years(&self.demo, count, from, to)
+    }
+
+    fn starred(&self) -> Result<Vec<Song>, Error> {
+        Source::starred(&self.demo)
+    }
+
     fn albums(&self, order: AlbumOrder, count: usize, offset: usize) -> Result<Vec<Album>, Error> {
         Source::albums(&self.demo, order, count, offset)
     }
@@ -155,6 +163,20 @@ impl Source for Held {
 
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
         Source::scrobble(&self.demo, id, kind)
+    }
+
+    fn play_queue(&self) -> Result<Option<PlayQueue>, Error> {
+        Source::play_queue(&self.demo)
+    }
+
+    fn save_play_queue(
+        &self,
+        song_ids: &[String],
+        current: Option<&str>,
+        position_s: f64,
+        device: &str,
+    ) -> Result<(), Error> {
+        Source::save_play_queue(&self.demo, song_ids, current, position_s, device)
     }
 
     fn mark(&self, what: Markable, id: &str, mark: Mark) -> Result<(), Error> {

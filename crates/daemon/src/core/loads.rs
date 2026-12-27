@@ -30,6 +30,8 @@ fn last_counts(kind: Kind) -> bool {
         | Kind::Wave
         | Kind::Grid
         | Kind::Radio
+        | Kind::Stations
+        | Kind::Tune
         | Kind::Outputs => true,
         Kind::Catalog
         | Kind::Shelf
@@ -126,6 +128,12 @@ impl Book {
         last_counts(ticket.kind) && self.newest.get(&ticket.kind) != Some(&ticket.id)
     }
 
+    /// The person chose other music: a radio or a station still loading must not take over.
+    pub(super) fn chosen(&mut self) {
+        self.newest.remove(&Kind::Radio);
+        self.newest.remove(&Kind::Tune);
+    }
+
     /// Queues a load for the player; the loads of its kind still waiting are replaced and
     /// returned.
     pub(super) fn wait(&mut self, ticket: Ticket, load: Waiting) -> Vec<Ticket> {
@@ -163,7 +171,7 @@ impl Book {
 /// All kinds, for the tests. A new kind breaks the match: add it to both lists here and to
 /// `NAMES` in the wire.
 #[cfg(test)]
-pub(super) fn every_kind() -> [Kind; 23] {
+pub(super) fn every_kind() -> [Kind; 25] {
     let listed = |kind: Kind| match kind {
         Kind::Catalog
         | Kind::Shelf
@@ -187,6 +195,8 @@ pub(super) fn every_kind() -> [Kind; 23] {
         | Kind::Wave
         | Kind::Grid
         | Kind::Radio
+        | Kind::Stations
+        | Kind::Tune
         | Kind::Outputs => kind,
     };
     [
@@ -212,6 +222,8 @@ pub(super) fn every_kind() -> [Kind; 23] {
         Kind::Wave,
         Kind::Grid,
         Kind::Radio,
+        Kind::Stations,
+        Kind::Tune,
         Kind::Outputs,
     ]
     .map(listed)

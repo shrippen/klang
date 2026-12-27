@@ -215,7 +215,7 @@ Item {
 
         function test_the_modes_stand_in_columns() {
             var t = open()
-            find(t, "sideBar").select(2)
+            find(t, "sideBar").select(3)
             var modes = find(t, "modes")
             tryVerify(function () { return modes.itemAtIndex(1) !== null })
             compare(modes.itemAtIndex(0).y, modes.itemAtIndex(1).y)

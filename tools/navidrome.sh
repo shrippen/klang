@@ -3,6 +3,8 @@
 #
 #   tools/navidrome.sh up      make the music if missing, start, wait for the scan
 #   tools/navidrome.sh test    the live tests (crates/navidrome/tests/live.rs) against it
+#   tools/navidrome.sh devices  the queue carried between two devices, each under a machine
+#                               name of its own (crates/player/tests/server_queue.rs)
 #   tools/navidrome.sh down    stop and remove the container; music and data stay
 #   tools/navidrome.sh reset   down, and delete music and data
 #
@@ -164,6 +166,33 @@ live_tests() {
         cargo test -p klang-navidrome --test live -- --ignored "$@"
 }
 
+# One part of the two-device test, on a machine named `name` (needs user namespaces).
+device_part() {
+    local part=$1 name=$2
+    shift 2
+    KLANG_TEST_PART="$part" unshare --user --map-root-user --uts \
+        sh -c 'hostname "$1" && shift && exec "$@"' sh "$name" "$@"
+}
+
+device_tests() {
+    local dir="$DIR/tmp/devices"
+    rm -rf "${dir:?}"
+    mkdir -p "$dir"
+    local run=(cargo test -p klang-player --test server_queue -- --ignored)
+    # Built before the names change.
+    cargo test -p klang-player --test server_queue --no-run
+    (
+        export DBUS_SESSION_BUS_ADDRESS='' TMPDIR="$DIR/tmp" KLANG_TEST_DIR="$dir" \
+            KLANG_TEST_NAVIDROME_URL="$URL" \
+            KLANG_TEST_NAVIDROME_USER="$USER_NAME" \
+            KLANG_TEST_NAVIDROME_PASSWORD="$PASSWORD"
+        device_part a geralt-a "${run[@]}"
+        device_part b geralt-b "${run[@]}"
+        device_part back geralt-a "${run[@]}"
+    )
+    rm -rf "${dir:?}"
+}
+
 command=${1:-}
 shift || true
 case "$command" in
@@ -171,8 +200,9 @@ case "$command" in
     down) remove_container ;;
     reset) reset ;;
     test) live_tests "$@" ;;
+    devices) device_tests ;;
     *)
-        echo "usage: tools/navidrome.sh up|down|reset|test" >&2
+        echo "usage: tools/navidrome.sh up|down|reset|test|devices" >&2
         exit 2
         ;;
 esac

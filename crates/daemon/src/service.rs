@@ -489,7 +489,7 @@ fn transport(core: &mut Core, button: Transport) {
     match button {
         Transport::Pause => core.with_player(|player| player.pause()),
         Transport::Resume => core.with_player(|player| player.resume()),
-        Transport::Stop => core.with_player(|player| player.stop()),
+        Transport::Stop => core.stop(),
         Transport::Reopen => core.with_player(|player| player.reopen_output()),
         Transport::Seek { seconds } => core.with_player(|player| player.seek(seconds)),
         Transport::TakeUp { id } => core.take_up(id),
@@ -578,6 +578,15 @@ fn by_sound(core: &mut Core, wanted: Load) -> i32 {
     }
 }
 
+/// Music that goes on by itself: a radio, or a station and the list of them.
+fn endless(core: &mut Core, wanted: Load) -> i32 {
+    match wanted {
+        Load::Radio { what, id } => core.radio(what, &id),
+        Load::Tune { id } => core.tune(&id),
+        _ => core.load_stations(),
+    }
+}
+
 /// A list to choose from: the genres or the sound cards.
 fn choices(core: &mut Core, kind: wire::Kind) -> i32 {
     match kind {
@@ -611,7 +620,7 @@ fn load(core: &mut Core, wanted: Load) -> i32 {
         Load::Lyrics { id } => core.load_lyrics(&id),
         Load::Wave { id } | Load::Grid { id } => worked_out(core, kind, &id),
         Load::AlbumNotes { id } => core.load_album_notes(&id),
-        Load::Radio { what, id } => core.radio(what, &id),
+        Load::Radio { .. } | Load::Stations | Load::Tune { .. } => endless(core, wanted),
         Load::Albums(wanted) => albums(core, wanted),
         Load::Write(wanted) => write(core, wanted),
     }

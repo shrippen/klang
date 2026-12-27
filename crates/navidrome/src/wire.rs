@@ -16,7 +16,7 @@ use release::{RawName, RawRelease, each, names};
 use crate::error::Error;
 use crate::html;
 use crate::model::{
-    Album, Artist, ArtistInfo, Contributor, Genre, Person, Playlist, ReplayGain, Song,
+    Album, Artist, ArtistInfo, Contributor, Genre, Person, PlayQueue, Playlist, ReplayGain, Song,
 };
 
 const OK: &str = "ok";
@@ -205,6 +205,29 @@ pub(crate) struct RawPlaylist {
     cover_art: Option<String>,
     readonly: bool,
     entry: Vec<RawSong>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct RawPlayQueue {
+    entry: Vec<RawSong>,
+    current: Option<String>,
+    /// Milliseconds.
+    position: u64,
+    changed: String,
+    changed_by: String,
+}
+
+impl From<RawPlayQueue> for PlayQueue {
+    fn from(raw: RawPlayQueue) -> Self {
+        PlayQueue {
+            songs: raw.entry.into_iter().map(Song::from).collect(),
+            current: raw.current,
+            position_s: raw.position as f64 / MS_PER_S,
+            changed: raw.changed,
+            changed_by: raw.changed_by,
+        }
+    }
 }
 
 /// Servers write an empty id for no picture.

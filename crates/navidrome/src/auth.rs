@@ -24,6 +24,11 @@ pub(crate) fn salt() -> String {
     format!("{:016x}{:016x}", word(), word())
 }
 
+/// klang on one machine, e.g. "klang (geralt)".
+pub(crate) fn named(device: &str) -> String {
+    format!("{CLIENT_NAME} ({device})")
+}
+
 /// The parameters every request starts with.
 pub(crate) fn params(user: &str, password: &str, salt: &str) -> Vec<(String, String)> {
     let pair = |key: &str, value: &str| (key.to_string(), value.to_string());

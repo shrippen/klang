@@ -4,8 +4,8 @@ use std::path::Path;
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, Lyrics, Mark, Markable, Playlist,
-    Scrobble, Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, Lyrics, Mark, Markable,
+    PlayQueue, Playlist, Scrobble, Song,
 };
 
 use super::Demo;
@@ -28,6 +28,14 @@ impl Source for Demo {
 
     fn random(&self, count: usize) -> Result<Vec<Song>, Error> {
         Ok(Demo::random(self, count))
+    }
+
+    fn random_years(&self, count: usize, from: u32, to: u32) -> Result<Vec<Song>, Error> {
+        Ok(Demo::random_years(self, count, from, to))
+    }
+
+    fn starred(&self) -> Result<Vec<Song>, Error> {
+        Ok(Demo::starred(self))
     }
 
     fn albums(&self, order: AlbumOrder, count: usize, offset: usize) -> Result<Vec<Album>, Error> {
@@ -88,6 +96,21 @@ impl Source for Demo {
 
     fn set_playlist_songs(&self, id: &str, song_ids: &[String]) -> Result<(), Error> {
         Demo::set_playlist_songs(self, id, song_ids).ok_or(Error::NotFound)
+    }
+
+    /// The demo has no other devices: it keeps no queue.
+    fn play_queue(&self) -> Result<Option<PlayQueue>, Error> {
+        Ok(None)
+    }
+
+    fn save_play_queue(
+        &self,
+        _song_ids: &[String],
+        _current: Option<&str>,
+        _position_s: f64,
+        _device: &str,
+    ) -> Result<(), Error> {
+        Ok(())
     }
 
     fn scrobble(&self, _id: &str, _kind: Scrobble) -> Result<(), Error> {
