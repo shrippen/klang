@@ -182,6 +182,7 @@ Ebenso mehrfach vorhanden sind:
 - Farbe aus Kennung: `modes/Schaerfe.qml:94`, `Webstuhl.qml:76`
 
 ### 12. Taktanalysen werden zweimal fast gleich gebaut und abgelegt
+Behoben: #230
 klang analysiert den Takt eines ganzen Liedes und den Takt an Anfang und Ende für Übergänge. Beide Wege haben eigene Fassungen von drei Dingen: dem Ergebnis („Takt gefunden“ oder „nicht vertrauenswürdig, weil …“), der Vorbereitung und dem Ablegen auf der Platte. Die Wellenform legt ihre Werte auf eine dritte Art ab.
 
 **Was es teurer macht:** Änderungen an der Ablage, etwa eine Versionsnummer, damit alte Ergebnisse nach einer besseren Analyse verfallen. Sie wären an drei Stellen nötig. Vergisst man eine, benutzt klang dort weiter alte Werte.
