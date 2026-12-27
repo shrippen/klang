@@ -101,6 +101,8 @@ impl Here<'_> {
 
     /// Which of the lamps in a row take their turn on this beat: every second one, the
     /// others on the next. So a hit moves the light about and in sum hardly changes it.
+    /// `takes_turn` of `ride.wgsl` picks the other half: what shines there with a lamp from
+    /// here takes its number plus one.
     pub fn takes_turn(&self, place: f32) -> bool {
         (place + self.sound.count.round()).rem_euclid(2.0) < 1.0
     }
