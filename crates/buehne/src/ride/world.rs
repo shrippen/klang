@@ -1,5 +1,5 @@
-//! The worlds the train rides through. A new one: a kind here, a file of things and light
-//! beside `city.rs`, its shader code beside `city.wgsl` and its row in `shader.rs`.
+//! The worlds the train rides through. What a new one needs, `ARCHITECTURE.md` lists under
+//! "Where new things go".
 
 use glam::Vec3;
 
