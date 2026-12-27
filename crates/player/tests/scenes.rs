@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 
 use klang_dsp::Layout;
 use klang_player::{
-    Edit, Ending, Event, Library, Made, Part, Pause, Place, Player, Repeat, Settings, SettingsCell,
-    Silence, Song, Spot, Start, Station, Status, Strip,
+    Edit, Ending, Event, Held, Library, Made, Opened, Part, Pause, Place, Player, Repeat, Settings,
+    SettingsCell, Silence, Song, Spot, Start, Station, Status, Strip,
 };
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
@@ -588,6 +588,18 @@ fn a_station_goes_on_despite_repeat() {
     stage.player.skip();
     let other = |status: &Status| status.song.as_ref().is_some_and(|song| song.id != first);
     assert!(stage.until(other), "the first song again");
+}
+
+/// The status names the output open; the one of the settings is the asked one.
+#[test]
+fn the_status_names_the_open_output() {
+    let mut stage = Stage::new("open-output");
+    let asked = Opened {
+        id: SILENT.to_string(),
+        held: Held::Asked,
+    };
+    let told = |status: &Status| status.output.as_ref() == Some(&asked);
+    assert!(stage.until(told), "{:?}", stage.player.status().output);
 }
 
 /// Another output is taken at once, in the middle of a song.

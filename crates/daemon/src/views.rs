@@ -6,7 +6,7 @@ use klang_player::{
     Album, Artist, ArtistInfo, Begun, Genre, Hits, Listed, Made, Person, Playlist, Queue, Reason,
     Release, Rest, Song, Sound, Station, Status, Undo, What, days_from_civil, today,
 };
-use klang_player::{Device, HaptikStatus, OutputDevice};
+use klang_player::{Device, HaptikStatus, Held, Opened, OutputDevice};
 use serde_json::{Value, json};
 
 mod lookback;
@@ -341,9 +341,19 @@ pub(crate) fn status(status: &Status) -> Value {
         "mixing": status.mixing,
         "layout": serde_json::to_value(status.layout).unwrap_or(Value::Null),
         "binaural": status.binaural,
+        "output": status.output.as_ref().map(opened),
         "haptik": status.haptik.as_ref().map(haptik),
         "voices": status.voices.iter().map(|(id, level, heard)| json!({"id": id, "level": level, "heard": heard})).collect::<Vec<_>>(),
     })
+}
+
+/// {id, held: "asked" | "fallback"}: the output open and whether it is the chosen one.
+fn opened(open: &Opened) -> Value {
+    let held = match open.held {
+        Held::Asked => "asked",
+        Held::Fallback => "fallback",
+    };
+    json!({"id": open.id, "held": held})
 }
 
 /// {playing: key or null, waits: seconds or null, entries: [{key, broken, next, song}]}, in
@@ -620,6 +630,23 @@ mod tests {
             ..Status::default()
         };
         assert_eq!(super::status(&status)["binaural"], true);
+    }
+
+    #[test]
+    fn the_status_says_what_output_is_open() {
+        let status = Status {
+            output: Some(Opened {
+                id: "alsa:default".into(),
+                held: Held::Fallback,
+            }),
+            ..Status::default()
+        };
+        let told = super::status(&status);
+        assert_eq!(
+            told["output"],
+            json!({"id": "alsa:default", "held": "fallback"})
+        );
+        assert_eq!(super::status(&Status::default())["output"], Value::Null);
     }
 
     /// The artist page carries what the info and the top songs add.

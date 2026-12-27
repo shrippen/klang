@@ -2,7 +2,7 @@
 
 use std::str::FromStr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use crossbeam_channel::Sender;
@@ -69,6 +69,29 @@ fn most(offered: Result<impl Iterator<Item = u16>, cpal::Error>) -> Option<u16> 
     }
 }
 
+/// The output that is open, as [`crate::Status`] tells it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Opened {
+    /// As [`OutputDevice::id`].
+    pub id: String,
+    pub held: Held,
+}
+
+/// Whether the open output is the one asked for, or stands in for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Held {
+    Asked,
+    Fallback,
+}
+
+/// `opened`, playing on since the one asked for did not open; asking for none takes any.
+pub(crate) fn held(asked: Option<&str>, opened: &str) -> Held {
+    match asked {
+        Some(asked) if asked != opened => Held::Fallback,
+        _ => Held::Asked,
+    }
+}
+
 /// The output asked for; the device may offer less (see [`open`]).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Wanted {
@@ -86,17 +109,28 @@ pub(crate) struct Output {
     pub(crate) layout: Layout,
     /// Microseconds from a callback to its samples reaching the speaker.
     pub(crate) latency_us: Arc<AtomicU64>,
+    /// Which device this is. None once closed.
+    pub(crate) opened: Option<Opened>,
+    /// The device is gone: the stream is dead.
+    lost: Arc<AtomicBool>,
 }
 
 impl Output {
+    /// The device that still plays.
+    pub(crate) fn opened(&self) -> Option<&Opened> {
+        let opened = self.opened.as_ref();
+        opened.filter(|_| !self.lost.load(Ordering::Relaxed))
+    }
+
     /// Lets the device go: some can be opened only once.
     pub(crate) fn close(&mut self) {
         self.stream = None;
+        self.opened = None;
     }
 }
 
 pub(crate) fn open(wanted: &Wanted, events: Sender<Event>) -> Result<Output, Error> {
-    let device = find(wanted.device.as_deref())?;
+    let (device, held) = find(wanted.device.as_deref())?;
     let config = pick_config(&device, wanted.layout)?;
     let layout = Layout::for_channels(config.channels as usize);
     let channels = layout.channels();
@@ -109,30 +143,54 @@ pub(crate) fn open(wanted: &Wanted, events: Sender<Event>) -> Result<Output, Err
         RingBuffer::new((config.sample_rate as f32 * RING_S) as usize * channels);
     let latency_us = Arc::new(AtomicU64::new(0));
 
-    let stream = build(&device, &config, consumer, latency_us.clone(), events)?;
+    let lost = Arc::new(AtomicBool::new(false));
+    let gone = Gone {
+        lost: lost.clone(),
+        events,
+    };
+    let stream = build(&device, &config, consumer, latency_us.clone(), gone)?;
     stream.play().map_err(|e| Error::Device(e.to_string()))?;
 
     log::info!("output: {} Hz, {:?}", config.sample_rate, layout);
+    let id = device.id().map(|id| id.to_string()).unwrap_or_default();
     Ok(Output {
         stream: Some(stream),
         ring,
         rate: config.sample_rate,
         layout,
         latency_us,
+        opened: Some(Opened { id, held }),
+        lost,
     })
 }
 
-fn find(id: Option<&str>) -> Result<cpal::Device, Error> {
+/// The device asked for, else the default and that it stands in.
+fn find(id: Option<&str>) -> Result<(cpal::Device, Held), Error> {
     let host = cpal::default_host();
-    let chosen = id
-        .and_then(|id| cpal::DeviceId::from_str(id).ok())
-        .and_then(|id| host.device_by_id(&id));
-    if id.is_some() && chosen.is_none() {
+    if let Some(chosen) = id.and_then(|id| named(&host, id)) {
+        return Ok((chosen, Held::Asked));
+    }
+
+    let held = match id {
+        Some(_) => Held::Fallback,
+        None => Held::Asked,
+    };
+    if held == Held::Fallback {
         log::warn!("output device not found, using the default");
     }
-    chosen
-        .or_else(|| host.default_output_device())
-        .ok_or(Error::NoDevice)
+    let default = host.default_output_device().ok_or(Error::NoDevice)?;
+    Ok((default, held))
+}
+
+/// By the id as listed: cpal completes an id before it looks (`,DEV=0`) and then misses
+/// `alsa:sysdefault:CARD=…`. Its own way finds short forms (`alsa:hw:1,0`).
+fn named(host: &cpal::Host, id: &str) -> Option<cpal::Device> {
+    let id = cpal::DeviceId::from_str(id).ok()?;
+    let listed = host
+        .devices()
+        .ok()?
+        .find(|device| device.id().is_ok_and(|own| own == id));
+    listed.or_else(|| host.device_by_id(&id))
 }
 
 /// The device's own rate, with the wanted channel count if it offers it in f32, else its default.
@@ -166,12 +224,18 @@ fn pick_config(device: &cpal::Device, wanted: Layout) -> Result<cpal::StreamConf
     })
 }
 
+/// Who is told that the device vanished.
+struct Gone {
+    lost: Arc<AtomicBool>,
+    events: Sender<Event>,
+}
+
 fn build(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
     mut ring: Consumer<f32>,
     latency_us: Arc<AtomicU64>,
-    events: Sender<Event>,
+    gone: Gone,
 ) -> Result<cpal::Stream, Error> {
     let data = move |out: &mut [f32], info: &cpal::OutputCallbackInfo| {
         let stamps = info.timestamp();
@@ -190,7 +254,8 @@ fn build(
             log::warn!("output: {err}");
             return;
         }
-        let _ = events.send(Event::DeviceLost {
+        gone.lost.store(true, Ordering::Relaxed);
+        let _ = gone.events.send(Event::DeviceLost {
             why: err.to_string(),
         });
     };
@@ -219,7 +284,59 @@ mod tests {
     #[test]
     fn the_silent_test_device_is_found() {
         const SILENT: &str = "alsa:null";
-        let device = find(Some(SILENT)).expect("an output");
+        let (device, _) = find(Some(SILENT)).expect("an output");
         assert_eq!(device.id().unwrap().to_string(), SILENT);
+    }
+
+    #[test]
+    fn another_device_than_the_asked_one_is_the_fallback() {
+        let opened = "alsa:default";
+        assert_eq!(held(Some("alsa:gone"), opened), Held::Fallback);
+        assert_eq!(held(Some(opened), opened), Held::Asked);
+        assert_eq!(held(None, opened), Held::Asked);
+    }
+
+    /// What the list offers is found again under its own id (cpal alone misses
+    /// `alsa:sysdefault:CARD=…`).
+    /// Looks devices up only; opens no stream.
+    #[test]
+    fn every_listed_device_finds_itself() {
+        let host = cpal::default_host();
+        for device in host.devices().expect("a list") {
+            let id = device.id().unwrap().to_string();
+            let (found, held) = find(Some(&id)).expect("an output");
+            assert_eq!((found.id().unwrap().to_string(), held), (id, Held::Asked));
+        }
+        let (_, held) = find(Some("alsa:gone")).expect("an output");
+        assert_eq!(held, Held::Fallback);
+    }
+
+    #[test]
+    fn a_lost_output_is_not_open() {
+        let (events, _heard) = crossbeam_channel::unbounded();
+        let wanted = Wanted {
+            device: Some("alsa:null".to_string()),
+            layout: Layout::Stereo,
+        };
+        let out = open(&wanted, events).expect("the silent device");
+        assert!(out.opened().is_some());
+        out.lost.store(true, Ordering::Relaxed);
+        assert_eq!(out.opened(), None);
+    }
+
+    /// Opens the silent device only.
+    #[test]
+    fn the_engine_says_which_output_is_open() {
+        let silent = "alsa:null".to_string();
+        let config = crate::Config {
+            device: Some(silent.clone()),
+            ..crate::Config::default()
+        };
+        let engine = crate::Engine::start(config).expect("the silent device");
+        let asked = Opened {
+            id: silent,
+            held: Held::Asked,
+        };
+        assert_eq!(engine.status().output, Some(asked));
     }
 }
