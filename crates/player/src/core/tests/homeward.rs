@@ -114,7 +114,8 @@ impl Way {
         });
     }
 
-    fn take(&mut self, one: Do) {
+    /// Notes whether `one` asks for a song of the queue.
+    fn wish(&mut self, one: Do) {
         // Resumed while the mode's own voices sound, it is them that go on.
         let voices = one == Do::Resume && self.quiet && self.sounds(VOICE);
         // Without a queue there is nothing to resume.
@@ -123,6 +124,10 @@ impl Way {
             self.asked = true;
             self.quiet = false;
         }
+    }
+
+    fn take(&mut self, one: Do) {
+        self.wish(one);
         match one {
             Do::Play => {
                 self.list("a");
