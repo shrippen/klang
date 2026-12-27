@@ -1,0 +1,371 @@
+use super::*;
+use crate::secrets;
+
+/// A settings file of its own for a test.
+fn file(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("klang-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir.join("settings.yaml")
+}
+
+#[test]
+fn notify_is_on_unless_the_file_says_off() {
+    assert!(Settings::default().notify);
+    let file = file("notify");
+    std::fs::write(&file, "output: { volume: 0.5 }\n").unwrap();
+    let kept = Settings::load(&file, KeyStore::Memory).unwrap();
+    std::fs::write(&file, "notify: false\n").unwrap();
+    let off = Settings::load(&file, KeyStore::Memory).unwrap();
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    assert!(kept.notify);
+    assert!(!off.notify);
+}
+
+#[test]
+fn the_output_is_shared_unless_the_file_says_exclusive() {
+    let file = file("sharing");
+    // A file from before the value.
+    std::fs::write(&file, "output: { volume: 0.5 }\n").unwrap();
+    let old = Settings::load(&file, KeyStore::Memory).unwrap();
+    assert_eq!(old.output.sharing, OutputSharing::Shared);
+
+    let mut set = old;
+    set.output.device = Some("alsa:front:CARD=USB,DEV=0".into());
+    set.output.sharing = OutputSharing::Exclusive;
+    set.save(&file, KeyStore::Memory).unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+    let back = Settings::load(&file, KeyStore::Memory).unwrap();
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+
+    assert!(text.contains("sharing: exclusive"), "{text}");
+    assert_eq!(back.output, set.output);
+    assert_eq!(back.engine().sharing, klang_engine::Sharing::Exclusive);
+}
+
+#[test]
+fn a_card_alone_follows_the_songs_rates_unless_the_file_says_fixed() {
+    let file = file("rates");
+    // A file from before the value.
+    std::fs::write(&file, "output: { sharing: exclusive }\n").unwrap();
+    let old = Settings::load(&file, KeyStore::Memory).unwrap();
+    assert_eq!(old.output.rates, OutputRates::Follow);
+    assert_eq!(old.engine().rates, klang_engine::Rates::Follow);
+
+    let mut set = old;
+    set.output.rates = OutputRates::Fixed;
+    set.save(&file, KeyStore::Memory).unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+    let back = Settings::load(&file, KeyStore::Memory).unwrap();
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+
+    assert!(text.contains("rates: fixed"), "{text}");
+    assert_eq!(back.engine().rates, klang_engine::Rates::Fixed);
+}
+
+/// The default device is never taken alone; the wish stays kept.
+#[test]
+fn the_engine_starts_shared_without_a_chosen_device() {
+    let mut settings = Settings::default();
+    settings.output.sharing = OutputSharing::Exclusive;
+    assert_eq!(settings.engine().sharing, klang_engine::Sharing::Shared);
+}
+
+#[test]
+fn transcode_is_original_unless_the_file_says_otherwise() {
+    let file = file("transcode");
+    std::fs::write(&file, "notify: false\n").unwrap();
+    let missing = Settings::load(&file, KeyStore::Memory).unwrap();
+    assert_eq!(missing.transcode.delivery(), Delivery::Original);
+
+    let mut set = Settings {
+        transcode: Transcode {
+            format: TransferFormat::Mp3,
+            kbps: 320,
+        },
+        ..Settings::default()
+    };
+    set.save(&file, KeyStore::Memory).unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+    let back = Settings::load(&file, KeyStore::Memory).unwrap();
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+
+    assert!(text.contains("format: mp3"), "{text}");
+    assert_eq!(back.transcode, set.transcode);
+    assert_eq!(
+        back.transcode.delivery(),
+        Delivery::Transcoded {
+            codec: Codec::Mp3,
+            max_kbps: 320
+        }
+    );
+}
+
+#[test]
+fn the_password_is_kept_but_never_written_to_the_file() {
+    let file = file("secret-save");
+    let mut settings = Settings::default();
+    settings.navidrome.password = "hunter2".into();
+    settings.audiomuse.token = "t0ken".into();
+    settings.save(&file, KeyStore::Memory).unwrap();
+
+    let text = std::fs::read_to_string(&file).unwrap();
+    let loaded = Settings::load(&file, KeyStore::Memory).unwrap();
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    assert!(
+        !text.contains("hunter2") && !text.contains("t0ken"),
+        "{text}"
+    );
+    assert_eq!(loaded.navidrome.password, "hunter2");
+    assert_eq!(loaded.audiomuse.token, "t0ken");
+}
+
+#[test]
+fn a_password_in_the_file_moves_to_the_key_store() {
+    let file = file("secret-move");
+    std::fs::write(
+        &file,
+        "navidrome: {url: http://x, user: me, password: hunter2}",
+    )
+    .unwrap();
+
+    let loaded = Settings::load(&file, KeyStore::Memory).unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    assert_eq!(loaded.navidrome.password, "hunter2");
+    assert!(!text.contains("hunter2"), "still in the file: {text}");
+    assert!(text.contains("http://x"), "the rest was lost: {text}");
+}
+
+#[test]
+fn a_password_moved_leaves_the_kept_token() {
+    let file = file("secret-move-one");
+    let mut settings = Settings::default();
+    settings.audiomuse.token = "t0ken".into();
+    settings.save(&file, KeyStore::Memory).unwrap();
+    std::fs::write(&file, "navidrome: {password: hunter2}").unwrap();
+
+    let loaded = Settings::load(&file, KeyStore::Memory).unwrap();
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    assert_eq!(loaded.navidrome.password, "hunter2");
+    assert_eq!(loaded.audiomuse.token, "t0ken");
+}
+
+#[test]
+fn a_closed_key_store_fails_the_load_and_keeps_the_secret() {
+    let file = file("secret-closed");
+    let mut settings = Settings::default();
+    settings.navidrome.password = "hunter2".into();
+    settings.save(&file, KeyStore::Memory).unwrap();
+
+    secrets::memory::close(true);
+    let why = Settings::load(&file, KeyStore::Memory).unwrap_err();
+    secrets::memory::close(false);
+    let loaded = Settings::load(&file, KeyStore::Memory).unwrap();
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    assert!(why.contains("key store"), "{why}");
+    assert_eq!(loaded.navidrome.password, "hunter2");
+}
+
+#[test]
+fn a_settings_file_that_is_a_link_keeps_its_password() {
+    let file = file("secret-linked");
+    let dir = file.parent().unwrap().to_path_buf();
+    let target = dir.join("dotfiles.yaml");
+    std::fs::write(&target, "navidrome: {password: hunter2}").unwrap();
+    std::os::unix::fs::symlink(&target, &file).unwrap();
+
+    let moved = Settings::load(&file, KeyStore::Memory).unwrap();
+    let again = Settings::load(&file, KeyStore::Memory).unwrap();
+    let still_link = std::fs::symlink_metadata(&file).unwrap().is_symlink();
+    let target_text = std::fs::read_to_string(&target).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+    assert_eq!(moved.navidrome.password, "hunter2");
+    assert_eq!(again.navidrome.password, "hunter2");
+    assert!(still_link, "the link became a file");
+    assert!(
+        !target_text.contains("hunter2"),
+        "still in the link's target: {target_text}"
+    );
+}
+
+#[test]
+fn a_file_that_cannot_lose_its_password_says_so() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let file = file("secret-read-only");
+    let dir = file.parent().unwrap().to_path_buf();
+    std::fs::write(&file, "navidrome: {password: hunter2}").unwrap();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o500)).unwrap();
+
+    let why = Settings::load(&file, KeyStore::Memory).unwrap_err();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+    assert!(why.contains("by hand"), "{why}");
+    assert!(!why.contains("hunter2"), "{why}");
+}
+
+#[test]
+fn a_change_beside_the_secrets_needs_no_key_store() {
+    let file = file("secret-untouched");
+    let mut settings = Settings::default();
+    settings.navidrome.password = "hunter2".into();
+    settings.save(&file, KeyStore::Memory).unwrap();
+
+    settings.output.volume = 0.5;
+    secrets::memory::close(true);
+    let saved = settings.save(&file, KeyStore::Memory);
+    secrets::memory::close(false);
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    assert!(saved.is_ok(), "{saved:?}");
+}
+
+#[test]
+fn a_secret_refused_by_a_locked_store_does_not_stop_the_file() {
+    let file = file("secret-refused");
+    let mut settings = Settings::default();
+
+    secrets::memory::close(true);
+    settings.navidrome.password = "hunter2".into();
+    let refused = settings.save(&file, KeyStore::Memory);
+    settings.output.volume = 0.5;
+    let volume = settings.save(&file, KeyStore::Memory);
+    secrets::memory::close(false);
+    let loaded = Settings::load(&file, KeyStore::Memory).unwrap();
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    assert!(
+        refused.is_err() && volume.is_err(),
+        "the locked store is not reported"
+    );
+    assert_eq!(loaded.output.volume, 0.5);
+}
+
+#[test]
+fn a_file_that_cannot_be_written_is_named() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let file = file("secret-unwritable");
+    let dir = file.parent().unwrap().to_path_buf();
+    let locked = dir.join("dotfiles");
+    std::fs::create_dir_all(&locked).unwrap();
+    let target = locked.join("klang.yaml");
+    std::fs::write(&target, "{}").unwrap();
+    std::os::unix::fs::symlink(&target, &file).unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
+
+    let why = Settings::default()
+        .save(&file, KeyStore::Memory)
+        .unwrap_err();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+    assert!(why.contains("klang.yaml"), "{why}");
+}
+
+#[test]
+fn clearing_a_password_in_a_closed_key_store_fails() {
+    let file = file("secret-clear-closed");
+    let mut settings = Settings::default();
+    settings.navidrome.password = "hunter2".into();
+    settings.save(&file, KeyStore::Memory).unwrap();
+
+    settings.navidrome.password.clear();
+    secrets::memory::close(true);
+    let cleared = settings.save(&file, KeyStore::Memory);
+    secrets::memory::close(false);
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    assert!(cleared.is_err(), "the old password would come back");
+}
+
+#[test]
+fn a_password_cleared_is_gone_from_the_key_store() {
+    let file = file("secret-clear");
+    let mut settings = Settings::default();
+    settings.navidrome.password = "hunter2".into();
+    settings.save(&file, KeyStore::Memory).unwrap();
+    settings.navidrome.password.clear();
+    settings.save(&file, KeyStore::Memory).unwrap();
+
+    let loaded = Settings::load(&file, KeyStore::Memory).unwrap();
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    assert_eq!(loaded.navidrome.password, "");
+}
+
+#[test]
+fn an_empty_file_is_the_defaults() {
+    let settings: Settings = serde_norway::from_str("{}").unwrap();
+    assert_eq!(settings, Settings::default());
+}
+
+#[test]
+fn settings_round_trip() {
+    let mut settings = Settings::default();
+    settings.output.layout = Layout::Surround51;
+    settings.mix.mode = MixMode::Crossfade;
+    let text = serde_norway::to_string(&settings).unwrap();
+    assert_eq!(serde_norway::from_str::<Settings>(&text).unwrap(), settings);
+}
+
+#[test]
+fn save_leaves_an_existing_file_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = std::env::temp_dir().join(format!("klang-settings-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("settings.yaml");
+    std::fs::write(&file, "{}").unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+    Settings::default().save(&file, KeyStore::Memory).unwrap();
+
+    let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+    let _ = std::fs::remove_dir_all(dir);
+    assert_eq!(mode, 0o600);
+}
+
+#[test]
+fn a_load_error_does_not_quote_the_values() {
+    let dir = std::env::temp_dir().join(format!("klang-settings-bad-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("settings.yaml");
+    std::fs::write(&file, "output: {volume: hunter2}").unwrap();
+
+    let why = Settings::load(&file, KeyStore::Memory).unwrap_err();
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(!why.contains("hunter2"), "{why}");
+    assert!(why.contains("line 1"), "{why}");
+}
+
+#[test]
+fn a_temp_file_left_behind_is_taken_over_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = std::env::temp_dir().join(format!("klang-settings-temp-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let file = dir.join("new").join("settings.yaml");
+    // The folder is made with the first save.
+    Settings::default().save(&file, KeyStore::Memory).unwrap();
+    let temp = dir.join("new").join("settings.yaml.tmp");
+    std::fs::write(&temp, "x".repeat(10_000)).unwrap();
+    std::fs::set_permissions(&temp, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+    Settings::default().save(&file, KeyStore::Memory).unwrap();
+    let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+    let back = Settings::load(&file, KeyStore::Memory);
+    let left = temp.exists();
+    let _ = std::fs::remove_dir_all(dir);
+    assert_eq!(mode, 0o600);
+    assert_eq!(back, Ok(Settings::default()));
+    assert!(!left);
+}
+
+/// `klang.conf` and `klang.yaml` beside each other do not share a temp file.
+#[test]
+fn the_temp_file_is_named_after_the_whole_file_name() {
+    let dir = std::env::temp_dir().join(format!("klang-settings-name-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("klang.yaml.tmp")).unwrap();
+
+    let saved = Settings::default().save(&dir.join("klang.conf"), KeyStore::Memory);
+    let _ = std::fs::remove_dir_all(dir);
+    assert_eq!(saved, Ok(()));
+}
