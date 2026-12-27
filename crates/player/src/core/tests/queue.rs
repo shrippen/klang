@@ -3,6 +3,7 @@
 use klang_engine::Event as EngineEvent;
 
 use super::{Run, emitted, fetched, path, song};
+use crate::core::Piece;
 use crate::core::{Edit, Effect, Input, Pause, Queue, Spot};
 use crate::mixer::{Made, Transition};
 use crate::{Event, Song, Start};
@@ -420,7 +421,7 @@ fn a_failed_jump_leaves_the_mark_on_the_song_playing() {
     let (a, c) = (run.key("a"), run.key("c"));
     run.step(Input::Jump(c));
     let effects = run.step(Input::FetchFailed {
-        song: song("c"),
+        piece: Piece::Song(song("c")),
         why: "gone".into(),
     });
     assert_eq!(run.order(), "[a] b c! d");
@@ -490,7 +491,7 @@ fn songs_to_follow_play_after_the_music_ended() {
 fn after_a_failed_jump_the_next_entry_follows_whatever_was_picked() {
     let fails = |run: &mut Run| {
         run.step(Input::FetchFailed {
-            song: song("c"),
+            piece: Piece::Song(song("c")),
             why: "gone".into(),
         })
     };

@@ -18,7 +18,15 @@ impl Run {
 
     /// The ambience's file is rendered.
     fn rendered(&mut self) -> Vec<Effect> {
-        self.local(FIRE)
+        self.rendered_of("feuer")
+    }
+
+    fn rendered_of(&mut self, mode: &str) -> Vec<Effect> {
+        self.step(Input::Local {
+            piece: Piece::ambience(mode),
+            path: path(mode),
+            growing: None,
+        })
     }
 
     fn leave(&mut self) -> Vec<Effect> {
@@ -145,6 +153,7 @@ fn the_ambience_is_no_song_heard() {
         )
     };
     assert!(!effects.iter().any(told));
+    assert!(run.core.heard.is_empty(), "{:?}", run.core.heard);
 }
 
 impl Run {
@@ -163,7 +172,7 @@ fn from_mode_to_mode_the_queue_keeps_its_place() {
         mode: "garten".into(),
         fade_s: FADE_S,
     });
-    run.local("ambience:garten");
+    run.rendered_of("garten");
 
     assert_eq!(run.ids(), ["ambience:garten"]);
     assert_eq!(run.core.queue().waits(), Some(AT_S));
@@ -215,7 +224,7 @@ fn a_mode_without_a_sound_ends_the_scene_before() {
         fade_s: FADE_S,
     });
     run.step(Input::FetchFailed {
-        song: song("ambience:garten"),
+        piece: Piece::ambience("garten"),
         why: "no sound".into(),
     });
 
@@ -274,7 +283,7 @@ fn a_late_file_of_another_mode_does_not_end_a_pause() {
         mode: "garten".into(),
         fade_s: FADE_S,
     });
-    run.local("ambience:garten");
+    run.rendered_of("garten");
     run.step(Input::Paused);
     let effects = run.rendered();
 
@@ -339,7 +348,10 @@ fn the_queue_is_known_to_come_back_or_not() {
     let mut run = Run::new();
     run.playing("a");
     run.ambience();
-    assert!(!run.core.rests(), "\"a\" plays under the ambience asked for");
+    assert!(
+        !run.core.rests(),
+        "\"a\" plays under the ambience asked for"
+    );
 
     let mut run = Run::new();
     scene(&mut run);
@@ -351,4 +363,99 @@ fn the_queue_is_known_to_come_back_or_not() {
     run.step(Input::Paused);
     scene(&mut run);
     assert!(run.core.rests(), "\"a\" was paused");
+}
+
+/// What the person reads, however it is told.
+fn shown(effects: &[Effect]) -> Vec<String> {
+    emitted(effects)
+        .into_iter()
+        .filter_map(|event| match event {
+            Event::Failed { song, why } => Some(format!("{}: {why}", song.title)),
+            Event::Trouble(why) => Some(why.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_ambience_is_no_title_no_history_and_in_no_queue() {
+    let mut run = over_a();
+    run.engine(EngineEvent::Started { id: FIRE.into() });
+    assert!(run.core.named(Some(FIRE)).is_none());
+    assert!(run.core.named(None).is_none());
+    let queued: Vec<_> = run
+        .core
+        .queue()
+        .entries()
+        .iter()
+        .map(|e| e.song.id.clone())
+        .collect();
+    assert_eq!(queued, ["a"]);
+    let kept = run.core.kept();
+    assert!(!format!("{kept:?}").contains("feuer"), "{kept:?}");
+
+    // The sound is cut away by the next songs: none of it is in what was heard before.
+    run.playing("c");
+    run.engine(EngineEvent::Ended { id: FIRE.into() });
+    run.step(Input::Start {
+        song: song("d"),
+        how: Start::Cut,
+    });
+    run.local("d");
+    let id = run.id_of("d");
+    let effects = run.engine(EngineEvent::Started { id });
+    let history = effects.iter().find_map(|e| match e {
+        Effect::Ask { history, .. } => Some(history),
+        _ => None,
+    });
+    let ids: Vec<_> = history
+        .expect("asked")
+        .iter()
+        .map(|song| &song.id)
+        .collect();
+    assert_eq!(ids, ["c"]);
+}
+
+#[test]
+fn a_sound_that_will_not_play_is_made_anew_and_then_reported() {
+    let mut run = over_a();
+    let broken = || EngineEvent::Failed {
+        id: FIRE.into(),
+        why: "broken".into(),
+    };
+    let effects = run.engine(broken());
+    let anew = effects.iter().any(|e| matches!(e, Effect::Refetch(_)));
+    assert!(anew, "{effects:?}");
+    assert!(shown(&effects).is_empty());
+
+    run.rendered();
+    let effects = run.engine(broken());
+    assert_eq!(shown(&effects), ["feuer: broken"]);
+    assert!(!effects.iter().any(|e| matches!(e, Effect::Listen(..))));
+}
+
+#[test]
+fn a_sound_that_cannot_be_made_is_not_reported_as_a_song() {
+    let mut run = Run::new();
+    run.ambience();
+    let effects = run.step(Input::FetchFailed {
+        piece: Piece::ambience("feuer"),
+        why: "no sound".into(),
+    });
+
+    assert!(emitted(&effects).is_empty(), "{:?}", emitted(&effects));
+    assert_eq!(run.core.ambient(), None);
+}
+
+#[test]
+fn switched_off_a_sounding_ambience_ends() {
+    let mut run = over_a();
+    run.step(Input::Settings(Tuning {
+        loudness: Loudness::Off,
+        crossfade_s: CROSSFADE_S,
+        ambience: false,
+    }));
+
+    assert_eq!(run.core.ambient(), None);
+    assert_eq!(run.id_of("a"), run.ids()[0]);
 }

@@ -58,6 +58,7 @@ Behoben: #225
 **Beleg:** `crates/player/src/settings.rs:340-458` (Laden und Speichern), `:461-798` (Tests), `:440-459` neben `crates/daemon/src/note.rs:49-62`.
 
 ### 4. Eine falsch einsortierte Ladeart lädt still etwas anderes
+Behoben: #228
 Die Oberfläche bittet den Dienst um Daten, zum Beispiel Genres oder den Verlauf. Eine Stelle verteilt diese Bitten zuerst vollständig auf Gruppen. Fünf Helfer deuten sie danach noch einmal, mit einem „alles andere“ am Ende. Ein sechster gibt dann nur eine 0 zurück.
 
 **Was es teurer macht:** Jede neue Ladeart, etwa „Radiosender suchen“. Wird sie einer Gruppe zugeordnet, aber im Helfer vergessen, lädt klang die Stationsliste oder die Genres. Weder der Compiler noch eine Meldung weist darauf hin.
@@ -71,6 +72,7 @@ Die Oberfläche bittet den Dienst um Daten, zum Beispiel Genres oder den Verlauf
 Die Leitung zum Fenster sortiert dieselben Gruppen ebenso, mit demselben „alles andere ist …“ am Ende (gemeldet vom Prüfer der Oberfläche): `crates/wire/src/message.rs:251-303`, Vorbild `message.rs:305-317`. Am besten beides zusammen beheben; dann ist der Aufwand mittel.
 
 ### 5. Alles Spielbare muss ein Lied mit Datei sein
+Behoben: #231 (erster Schritt; der Sender kommt mit #202)
 Der Player kennt nur Lieder aus der Bibliothek, die als Datei geladen werden. Der Klang eines Modus (Ambience) ist kein Lied und verkleidet sich deshalb als eines, mit einer erfundenen Kennung `ambience:…`. An sieben Stellen außerhalb seiner eigenen Datei fragt der Player darum: „Ist das wirklich ein Lied?“
 
 **Was es teurer macht:** Livestreams. Ein Sender hat kein Ende, keine fertige Datei und kein Springen. Er gehört nicht in den Hörverlauf und nicht in die Warteschlange auf dem Server. Käme er auf demselben Weg, bräuchten alle diese Stellen eine zweite Ausnahme. Wer eine vergisst, meldet einen Sender als gehörtes Lied. Die Rechnung dafür ist bei Länge 0 sofort erfüllt (`crates/player/src/core/engine.rs:323`).
@@ -111,6 +113,7 @@ Seit dem letzten Audit gibt es eine Liste aller Tasten (Fund 8, behoben). Der Pl
 **Beleg:** `crates/ui/qml/ModeBar.qml:155-158`, `ModeBar.qml:161`, `ModeBar.qml:362`; Liste `crates/ui/qml/commands.js:17-25`; Vorbild `crates/ui/qml/PlayerPage.qml:111-115`
 
 ### 8. Das Laden ist im Dienst nur halb nach Themen geordnet
+Behoben: #236
 Alben, Wiedergabelisten, Stationen und „Später hören“ haben eigene Dateien. 14 weitere Ladefunktionen stehen noch in der Hauptdatei des Dienstes, darunter welche für einzelne Alben und Wiedergabelisten.
 
 **Was es teurer macht:** Neue Listen. Wer etwas zu Alben oder Wiedergabelisten sucht, muss in zwei Dateien schauen. Die Hauptdatei hat 762 Zeilen, also noch Platz für etwa zwei Ladearten.
@@ -157,6 +160,7 @@ Für das Wasser ist das schon besser gelöst: Dort schreibt das Programm die Wer
 - Vorbild: `crates/buehne/src/pass/water.rs:51`
 
 ### 11. Kleine Rechenhilfen baut fast jeder Modus selbst, die Zeitanzeige inzwischen sechsmal
+Behoben: #233
 Das letzte Audit nannte fünf Fassungen der Zeitanzeige „4:08“ und warnte, der nächste Modus baue die sechste. Das ist mit Block geschehen. Nur die Fassung des Players kennt Stunden: Ein Stück von 75 Minuten heißt im Player „1:15:00“, in Deck „75:00“. Die Fassungen runden auch verschieden.
 
 Ebenso mehrfach vorhanden sind:
@@ -181,6 +185,7 @@ Ebenso mehrfach vorhanden sind:
 - Farbe aus Kennung: `modes/Schaerfe.qml:94`, `Webstuhl.qml:76`
 
 ### 12. Taktanalysen werden zweimal fast gleich gebaut und abgelegt
+Behoben: #230
 klang analysiert den Takt eines ganzen Liedes und den Takt an Anfang und Ende für Übergänge. Beide Wege haben eigene Fassungen von drei Dingen: dem Ergebnis („Takt gefunden“ oder „nicht vertrauenswürdig, weil …“), der Vorbereitung und dem Ablegen auf der Platte. Die Wellenform legt ihre Werte auf eine dritte Art ab.
 
 **Was es teurer macht:** Änderungen an der Ablage, etwa eine Versionsnummer, damit alte Ergebnisse nach einer besseren Analyse verfallen. Sie wären an drei Stellen nötig. Vergisst man eine, benutzt klang dort weiter alte Werte.
@@ -192,6 +197,7 @@ klang analysiert den Takt eines ganzen Liedes und den Takt an Anfang und Ende f�
 **Beleg:** `crates/player/src/grid.rs:14-68`, `crates/player/src/mixer.rs:126-132`, `:181-207`, `:261-276`, `crates/player/src/waveform.rs:12-30`.
 
 ### 13. Der Kopfhörer-Hinweis wird in zehn Modi einzeln gezeichnet
+Behoben: #229
 Den Text liefert seit dem letzten Audit die gemeinsame Grundseite (Fund 5, behoben). Das Feld, das ihn zeigt, hat jeder der zehn Modi noch selbst: in fünf wortgleich, in zweien als dieselbe größere Fläche, in drei leicht abweichend.
 
 **Was es teurer macht:** Soll der Hinweis anders aussehen, einen Knopf zu den Einstellungen bekommen oder sich wegklicken lassen, sind zehn Dateien zu ändern.
@@ -206,6 +212,7 @@ Den Text liefert seit dem letzten Audit die gemeinsame Grundseite (Fund 5, behob
 - abweichend: `Klangkarte.qml:415`, `Pendel.qml:310`, `Treppenhaus.qml:369`
 
 ### 14. Dasselbe Rauschen steht in 16 Grafikprogrammen
+Behoben: #235
 Feuer, Wasser, Stein, Himmel und Regen werden von kleinen Programmen auf der Grafikkarte gezeichnet. Sie brauchen ein Zufallsmuster. Die Formel dafür steht wortgleich in 16 Dateien, ihr Zufallskern in 22.
 
 **Was es teurer macht:** Zeigt das Muster auf einer Grafikkarte Streifen oder soll es schneller werden, sind 16 bis 22 Dateien zu ändern. Jedes neue Bild kopiert den Block noch einmal, zuletzt bei Block und Linie.
@@ -242,6 +249,7 @@ Das stand in der letzten `AUDIT.md` unter „Kleineres“ und nicht zur Wahl. Es
 **Beleg:** zum Beispiel `crates/player/src/grid.rs:74-88`, `crates/player/src/waveform.rs:38-45`, `crates/player/src/settings.rs:466`; alle Stellen findet die Suche nach `env::temp_dir`.
 
 ### 17. Vier Beispielprogramme enthalten denselben Ablauf
+Behoben: #234
 Die Programme, die Wolken, Wasser, Schwärme und Land als Bilder ausgeben und ihre Kosten messen, haben denselben Ablauf: Lied abspielen, Bilder machen, Bögen speichern, Aufruf lesen. Bei Wolken und Wasser sind 202 von 217 Zeilen gleich. Eine gemeinsame Datei gibt es schon, sie enthält aber nur einen kleinen Teil davon.
 
 **Was es teurer macht:** Jede Änderung an der Bedienung der Engine muss in allen vier Programmen nachgezogen werden. Das nächste Beispiel wird die fünfte Kopie.

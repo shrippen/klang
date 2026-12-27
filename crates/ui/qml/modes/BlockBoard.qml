@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import Kante
 import ".."
 import "../albums.js" as Albums
+import "../time.js" as Time
 
 // The bell board: the album rung, its songs and how far it is, when the silence comes, and
 // the bell into the dark.
@@ -30,10 +31,6 @@ Rectangle {
     readonly property int pad: KanteStyle.unit(14)
     // Too low for the cover, as on a narrow page before any ring.
     readonly property bool shut: album === null && height < KanteStyle.unit(160)
-
-    function length(seconds) {
-        return Math.floor(seconds / 60) + ":" + ("0" + Math.floor(seconds % 60)).slice(-2)
-    }
 
     // "5 songs · 19 min": how long the album takes.
     readonly property string takes: {
@@ -158,7 +155,7 @@ Rectangle {
                 height: KanteStyle.unit(34)
                 activeFocusOnTab: true
                 Accessible.role: Accessible.Button
-                Accessible.name: (index + 1) + ", " + modelData.title + ", " + board.length(modelData.duration || 0)
+                Accessible.name: (index + 1) + ", " + modelData.title + ", " + Time.clock(modelData.duration)
                     + (now ? board.host.t(", läuft", ", playing") : done ? board.host.t(", gehört", ", heard") : "")
                 Accessible.onPressAction: board.host.pick(index)
                 Keys.onReturnPressed: board.host.pick(index)
@@ -198,7 +195,7 @@ Rectangle {
                         font: KanteStyle.defaultFont
                     }
                     Text {
-                        text: board.length(row.modelData.duration || 0)
+                        text: Time.clock(row.modelData.duration)
                         color: board.faded
                         font: KanteStyle.smallFont
                     }

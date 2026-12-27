@@ -10,8 +10,8 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use klang_wire::{
-    After, Command as Ask, Found, Lines, Live, Load, Play, Property, Query, Show, ToService,
-    ToWindow, Transport, Update, send,
+    After, BySound, Command as Ask, Found, Lines, Live, Load, Play, Property, Query, Show,
+    ToService, ToWindow, Transport, Update, send,
 };
 use serde_json::Value;
 
@@ -195,7 +195,7 @@ impl Window {
     /// Puts on a song of the demo library and waits until it is heard.
     fn play(&mut self) {
         self.send(Ask::Start);
-        let query = Query::Load(Load::Catalog { count: 1 });
+        let query = Query::Load(Load::BySound(BySound::Catalog { count: 1 }));
         send(&mut self.to, &ToService::Ask { id: 2, query }).unwrap();
         let catalog = self.told(Property::Library(Found::Catalog), |_| true);
         let id = catalog[0]["id"].as_str().unwrap().to_string();

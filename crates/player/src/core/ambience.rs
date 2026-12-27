@@ -1,5 +1,5 @@
-//! A mode's ambience: a scene of one looping part whose track is a generated sound. It is
-//! no song: never heard, told or shown as one. The queue waits under it as under any scene.
+//! A mode's ambience: a scene of one looping part whose track is a generated sound
+//! (`Piece::Ambience`, no song). The queue waits under it as under any scene.
 //!
 //! ```text
 //!  queue plays ──ambience──▶ waits ──toQueue──▶ plays on
@@ -7,15 +7,7 @@
 //!  queue silent ─ambience──▶ waits ──toQueue──▶ still silent
 //! ```
 
-use klang_dsp::{Place, Strip};
-use klang_engine::Ending;
-use klang_navidrome::Song;
-
-use super::{Core, Home, Owed, Pause, Want};
-use crate::Part;
-
-/// Marks the made-up song that carries a mode's sound: `ambience:<mode>`.
-const PREFIX: &str = "ambience:";
+use super::{Core, Home, Owed, Pause, Piece, ScenePart, Want};
 
 /// How the music was when the first mode came over it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -26,26 +18,8 @@ pub(super) enum Before {
     Silent,
 }
 
-fn song(mode: &str) -> Song {
-    Song {
-        id: format!("{PREFIX}{mode}"),
-        title: mode.to_string(),
-        ..Song::default()
-    }
-}
-
 /// How long the music takes to come back when the person asks for it.
 pub(super) const BACK_S: f32 = 1.5;
-
-/// The mode whose ambience `song` carries; none for a real song.
-pub(crate) fn mode_of(song: &Song) -> Option<&str> {
-    song.id.strip_prefix(PREFIX)
-}
-
-/// Whether a source or song id is an ambience's.
-pub(super) fn is_ambience(id: &str) -> bool {
-    id.starts_with(PREFIX)
-}
 
 impl Core {
     /// The mode's sound is wanted from now on; it comes once its file is there.
@@ -53,25 +27,17 @@ impl Core {
         if !self.tuning.ambience {
             return;
         }
-        let song = song(mode);
+        let part = ScenePart::ambience(mode);
         self.wakes = true;
         // It failed before: tried again.
-        self.fetches.forgive(&song.id);
-        let part = Part {
-            song,
-            gain: 1.0,
-            start_s: 0.0,
-            ending: Ending::Loop,
-            place: Place::Flat,
-            strip: Strip::default(),
-        };
+        self.fetches.forgive(part.piece.id());
         self.sing(vec![part], fade_s);
     }
 
     /// The mode whose ambience is wanted.
     pub(crate) fn ambient(&self) -> Option<&str> {
         match &self.want {
-            Want::Scene { parts, .. } => parts.first().and_then(|part| mode_of(&part.song)),
+            Want::Scene { parts, .. } => parts.first().and_then(|part| part.piece.mode()),
             _ => None,
         }
     }
@@ -120,10 +86,10 @@ impl Core {
     }
 
     /// The mode has no sound, or it cannot be made: as if the mode were left.
-    pub(super) fn no_ambience(&mut self, song: &Song, why: &str) {
-        log::warn!("{}: {why}", song.id);
-        self.fetches.failed(&song.id);
-        if self.ambient() == mode_of(song)
+    pub(super) fn no_ambience(&mut self, piece: &Piece, why: &str) {
+        log::warn!("{}: {why}", piece.id());
+        self.fetches.failed(piece.id());
+        if self.ambient() == piece.mode()
             && let Want::Scene { fade_s, .. } = self.want
         {
             self.give_way(fade_s);

@@ -6,9 +6,9 @@
 use klang_engine::{Ending, Source, Track};
 use klang_navidrome::Song;
 
-use super::{Core, Pause, Want, is_ambience};
+use super::{Core, Pause, Piece, ScenePart, Want};
+use crate::Event;
 use crate::settings::Loudness;
-use crate::{Event, Part};
 
 /// What a mode's scene kept from playing: it comes once the scene is over.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -33,7 +33,7 @@ pub(super) enum Home {
 
 impl Core {
     /// The parts are wanted from now on; those not local yet join as they come.
-    pub(super) fn sing(&mut self, parts: Vec<Part>, fade_s: f32) {
+    pub(super) fn sing(&mut self, parts: Vec<ScenePart>, fade_s: f32) {
         self.aside.undo = None;
         if let (Want::Single(song), Some(key)) = (&self.want, self.queue.playing())
             && self.coming()
@@ -53,20 +53,22 @@ impl Core {
         self.wake = false;
         let parts = self.still_to_play(parts);
         for part in &parts {
-            self.fetch(&part.song);
+            self.fetch(&part.piece);
         }
         self.want = Want::Scene { parts, fade_s };
         self.parts_scene();
     }
 
-    /// A source of `song`'s file; a file still being downloaded comes with its handle.
-    pub(super) fn source(&self, id: &str, song: &Song, path: &std::path::Path) -> Source {
+    /// A source of `piece`'s file; a file still being downloaded comes with its handle.
+    pub(super) fn source(&self, id: &str, piece: &Piece, path: &std::path::Path) -> Source {
         let track = Track {
-            id: song.id.clone(),
+            id: piece.id().to_string(),
             path: path.to_path_buf(),
-            gain_db: gain_db(song, self.tuning.loudness),
+            gain_db: piece
+                .song()
+                .map_or(0.0, |song| gain_db(song, self.tuning.loudness)),
             length_s: None,
-            growing: self.fetches.growing(&song.id),
+            growing: self.fetches.growing(piece.id()),
             stream: None,
         };
         Source::new(id, track)
@@ -85,14 +87,14 @@ impl Core {
         }
         let mut sources = Vec::new();
         for part in parts {
-            let Some(path) = self.fetches.path(&part.song.id).cloned() else {
+            let Some(path) = self.fetches.path(part.piece.id()).cloned() else {
                 continue;
             };
             let id = self
-                .sounding_id(&part.song)
-                .unwrap_or_else(|| part.song.id.clone());
-            self.names.insert(id.clone(), part.song.clone());
-            let mut source = self.source(&id, &part.song, &path);
+                .sounding_id(part.piece.id())
+                .unwrap_or_else(|| part.piece.id().to_string());
+            self.names.insert(id.clone(), part.piece.clone());
+            let mut source = self.source(&id, &part.piece, &path);
             source.gain = part.gain;
             source.start_s = part.start_s;
             source.ending = part.ending;
@@ -116,13 +118,14 @@ impl Core {
     /// What of `parts` is to play: each song once (the first part counts, one source per
     /// song), and no part that played once to its end while the mode kept listing it.
     /// A mode sends the same list again and again; left out once, a part plays anew.
-    pub(super) fn still_to_play(&mut self, parts: Vec<Part>) -> Vec<Part> {
+    pub(super) fn still_to_play(&mut self, parts: Vec<ScenePart>) -> Vec<ScenePart> {
         self.over
-            .retain(|song| parts.iter().any(|part| &part.song.id == song));
-        let mut kept: Vec<Part> = Vec::new();
+            .retain(|id| parts.iter().any(|part| part.piece.id() == id));
+        let mut kept: Vec<ScenePart> = Vec::new();
         for part in parts {
-            let twice = kept.iter().any(|other| other.song.id == part.song.id);
-            let over = part.ending == Ending::Once && self.over.contains(&part.song.id);
+            let id = part.piece.id();
+            let twice = kept.iter().any(|other| other.piece.id() == id);
+            let over = part.ending == Ending::Once && self.over.iter().any(|over| over == id);
             if !twice && !over {
                 kept.push(part);
             }
@@ -178,11 +181,11 @@ impl Core {
         // Only a part meant to play once is over; a voice gliding out is just gone.
         let once = parts
             .iter()
-            .any(|part| part.song.id == song.id && part.ending == Ending::Once);
+            .any(|part| part.piece.id() == song.id && part.ending == Ending::Once);
         if !once {
             return;
         }
-        parts.retain(|part| part.song.id != song.id);
+        parts.retain(|part| part.piece.id() != song.id);
         self.over.push(song.id);
         self.tell_loudest();
     }
@@ -194,11 +197,10 @@ impl Core {
         };
         let loudest = parts
             .iter()
-            .filter(|part| self.fetches.path(&part.song.id).is_some())
-            .max_by(|a, b| a.gain.total_cmp(&b.gain))
-            .map(|part| part.song.clone());
+            .filter(|part| self.fetches.path(part.piece.id()).is_some())
+            .max_by(|a, b| a.gain.total_cmp(&b.gain));
         // An ambience is no song.
-        let Some(song) = loudest.filter(|song| !is_ambience(&song.id)) else {
+        let Some(song) = loudest.and_then(|part| part.piece.song()).cloned() else {
             return;
         };
         if self.loudest.as_deref() == Some(song.id.as_str()) {

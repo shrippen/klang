@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import Kante
 import ".."
+import "../range.js" as Range
 
 // Hautmusik: music you feel. A body map with three zones, each pulsing with one band of
 // what is heard.
@@ -71,7 +72,6 @@ ModePage {
     // The album found for "start a song" held no song.
     property bool noSong: false
 
-    function clamp(v) { return Math.max(0, Math.min(1, v)) }
     function valueOf(i) { return [lowNow, midNow, highNow][i] }
 
     function followText() {
@@ -169,9 +169,9 @@ ModePage {
         repeat: true
         onTriggered: {
             var live = page.song !== null && !page.paused
-            page.lowNow += ((live ? page.clamp(page.app.low * page.bandGain) : 0) - page.lowNow) * page.smoothing
-            page.midNow += ((live ? page.clamp(page.app.mid * page.bandGain) : 0) - page.midNow) * page.smoothing
-            page.highNow += ((live ? page.clamp(page.app.high * page.bandGain) : 0) - page.highNow) * page.smoothing
+            page.lowNow += ((live ? Range.clamp(page.app.low * page.bandGain) : 0) - page.lowNow) * page.smoothing
+            page.midNow += ((live ? Range.clamp(page.app.mid * page.bandGain) : 0) - page.midNow) * page.smoothing
+            page.highNow += ((live ? Range.clamp(page.app.high * page.bandGain) : 0) - page.highNow) * page.smoothing
         }
     }
 
@@ -183,7 +183,7 @@ ModePage {
         required property int slot
         readonly property var info: host.bands[slot]
         readonly property real touch: host.touched === slot ? host.touchBoost : 0
-        readonly property real value: host.clamp(host.valueOf(slot) + touch)
+        readonly property real value: Range.clamp(host.valueOf(slot) + touch)
         readonly property real reach: KanteStyle.unit(28)
 
         width: reach * 2

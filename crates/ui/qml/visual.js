@@ -1,4 +1,5 @@
 .pragma library
+.import "range.js" as Range
 
 // The maths of klang's own visualizers: smoothing, bands of the spectrum, stable noise.
 
@@ -12,9 +13,7 @@ function zeros(n) {
     return out
 }
 
-function clamp(value) {
-    return Math.max(0, Math.min(1, value))
-}
+var clamp = Range.clamp
 
 // `value` on its way to `target` after `seconds`: `up` and `down` are the time constants.
 function follow(value, target, seconds, up, down) {
