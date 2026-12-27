@@ -135,6 +135,15 @@ impl Governor {
         }
     }
 
+    /// Another screen, another frame time. With more of it, what was too much gets another
+    /// try. Called for every frame.
+    pub fn aim(&mut self, budget: f32) {
+        if budget > self.budget {
+            self.failed = [0; TIERS.len()];
+        }
+        self.budget = budget;
+    }
+
     pub fn quality(&self) -> Quality {
         TIERS[self.tier]
     }
@@ -318,6 +327,26 @@ mod tests {
         run(&mut governor, cost, 60.0);
         assert_eq!(governor.quality(), Quality::MIDDLE);
         assert_eq!(run(&mut governor, cost, 120.0), 0);
+    }
+
+    #[test]
+    fn a_faster_screen_asks_for_less() {
+        let mut governor = Governor::new(false, 10.0);
+        assert_eq!(run(&mut governor, |_| 6.0, 5.0), 0);
+        governor.aim(4.0);
+        assert!(run(&mut governor, |_| 6.0, 5.0) > 0);
+    }
+
+    #[test]
+    fn a_slower_screen_gives_the_finest_another_try() {
+        let mut governor = Governor::new(false, 4.0);
+        let cost = |q: &Quality| if q.air > 12 { 5.0 } else { 1.0 };
+        run(&mut governor, cost, 60.0);
+        assert_eq!(governor.quality(), Quality::MIDDLE);
+
+        governor.aim(10.0);
+        run(&mut governor, cost, 60.0);
+        assert_eq!(governor.quality(), Quality::HIGH);
     }
 
     #[test]

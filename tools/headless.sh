@@ -3,12 +3,14 @@
 # shaders render as on a desktop while no window shows on the owner's screen.
 #
 #   tools/headless.sh target/release/klang-ui --demo --mode wetter --shot out.png
+#
+# KLANG_RHI=vulkan draws with Mesa's software Vulkan instead: the 3D ride of Linie.
 set -euo pipefail
 
 unset WAYLAND_DISPLAY
 export QT_QPA_PLATFORM=xcb
 export LIBGL_ALWAYS_SOFTWARE=1
-export QSG_RHI_BACKEND=opengl
+export QSG_RHI_BACKEND="${KLANG_RHI:-opengl}"
 # Steam Audio's library, fetched by the build of the binary's profile: cargo finds it on
 # its own, a binary started directly does not.
 # The newest, should an update have left an older one beside it. KLANG_APP: the binary,

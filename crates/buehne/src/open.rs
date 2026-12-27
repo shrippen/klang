@@ -105,7 +105,8 @@ pub fn settle(meshes: &mut [Mesh], others: &[Mesh], seen: impl Fn(&Corner) -> bo
             }
         }
     };
-    let hands = std::thread::available_parallelism().map_or(1, usize::from);
+    // Half of them: it runs beside a window that is in use.
+    let hands = std::thread::available_parallelism().map_or(1, |n| usize::from(n).div_ceil(2));
     std::thread::scope(|scope| {
         for _ in 0..hands {
             scope.spawn(work);

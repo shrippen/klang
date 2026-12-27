@@ -9,11 +9,13 @@ import "linie.js" as Line
 // person sits in the train and says how far it goes. It holds the queue: never a scene.
 //
 //   [ sign: next stop, terminus ]   LinieSign
-//   [ carriage and landscape    ]   LinieCarriage, shaders/linie-land.frag
+//   [ carriage and landscape    ]   LinieRide: the 3D ride (LinieStage, Vulkan) or
+//                                   LinieCarriage, shaders/linie-land.frag
 //   [ map, or rows when narrow  ]   LinieMap, LinieRows (stops dragged by LinieGrip)
 //   [ platform: queues aside    ]   LiniePlatform
 //
 // Screenshot hooks (demo build only, window.arg): --hour 23  the sky at that hour.
+//   --act play|pause  the library's songs are put on (and held), from the --from'th.
 ModePage {
     id: page
     byPointer: true
@@ -67,6 +69,7 @@ ModePage {
     property real forcedHour: window && window.arg ? Number(window.arg("--hour", "-1")) : -1
     readonly property real hour: forcedHour >= 0 ? forcedHour
         : new Date(now * 1000).getHours() + new Date(now * 1000).getMinutes() / 60
+    readonly property string act: window && window.arg ? window.arg("--act", "") : ""
 
     // The stop the keys chose (a key); the song playing until then.
     property int picked: -1
@@ -96,6 +99,19 @@ ModePage {
     }
 
     // ---- what the person does with the line -------------------------------------------
+
+    // The hook `--act`: the screenshots and tools/modes-check.sh need a train under way.
+    function perform() {
+        if (act === "" || catalog.length === 0) {
+            return
+        }
+        var ids = catalog.map(function (s) { return s.id })
+        app.playFrom(JSON.stringify(ids), Number(window.arg("--from", "0")), 0)
+        if (act === "pause") {
+            app.pause()
+        }
+    }
+    onCatalogChanged: perform()
 
     function jump(key) {
         if (key >= 0) {
@@ -330,8 +346,8 @@ ModePage {
             visible: !page.empty
             Layout.fillWidth: true
         }
-        LinieCarriage {
-            objectName: "carriage"
+        LinieRide {
+            objectName: "ride"
             host: page
             Layout.fillWidth: true
             Layout.fillHeight: !page.narrow || page.empty

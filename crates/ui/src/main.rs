@@ -8,8 +8,12 @@
 //!   ./start.sh demo --shot out.png --mode wetter
 
 mod app;
+mod journey;
 mod link;
 mod offline;
+mod pictures;
+mod stage;
+mod worlds;
 
 #[cfg(test)]
 mod build_test;
@@ -17,18 +21,22 @@ mod build_test;
 mod fakeapp_test;
 #[cfg(test)]
 mod scroll_test;
+#[cfg(test)]
+mod stage_test;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 
 fn main() {
     let log = env_logger::Env::default().default_filter_or("info");
     env_logger::Builder::from_env(log).init();
+    stage::environment();
     // Before anything of Qt: a second window shows nothing.
     if app::meet() == app::Meeting::Taken {
         log::info!("klang is open already");
         return;
     }
 
+    stage::register();
     let mut app = QGuiApplication::new();
     // QML's Settings store under these names (mode, style, per-mode state).
     if let Some(mut app) = app.as_mut() {
