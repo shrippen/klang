@@ -36,9 +36,23 @@ enum Verdict {
 }
 
 impl Stage {
-    /// The rates the card can follow songs with; none: the rate stays.
+    /// The rates the card can follow songs with; none: the rate stays. A wish made of the
+    /// ones before is off: what waits is judged anew. Refused rates stay refused.
     pub(crate) fn follow(&mut self, offered: Offered) {
-        self.offered = offered;
+        self.offered = offered.refusing_as(&self.offered);
+        for held in self.lives.iter_mut().filter_map(|live| live.held.as_mut()) {
+            held.wish = None;
+        }
+    }
+
+    /// The output is asked for anew: every rate may be tried again.
+    pub(crate) fn forget_refused(&mut self) {
+        self.offered.forget_refused();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn offers(&self, rate: u32) -> bool {
+        self.offered.has(rate)
     }
 
     pub(crate) fn refuse(&mut self, rate: u32) {

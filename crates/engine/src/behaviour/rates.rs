@@ -409,3 +409,21 @@ fn a_waiting_source_moved_behind_another_wishes_no_more() {
     assert_eq!(engine.switched(), [], "switched while B sounds");
     assert_eq!(events(&engine), [started("b")]);
 }
+
+#[test]
+fn a_scene_emptied_while_its_source_waits_is_idle() {
+    let dir = dir("rates-emptied");
+    let a = song(&dir, "a", CD);
+    let engine = following(RATE);
+
+    solo(&engine, track(&a, "a"));
+    engine.set(Scene {
+        sources: Vec::new(),
+        glide_s: 0.2,
+    });
+    let _ = render(&engine, 0.5);
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_eq!(engine.switched(), []);
+    assert_eq!(events(&engine), [Event::Idle]);
+}

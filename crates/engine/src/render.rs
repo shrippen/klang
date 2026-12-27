@@ -299,6 +299,8 @@ impl Render {
         self.pace = Pace::new(out.rate, AHEAD_S, Instant::now());
         self.heard.clear();
         self.out = out;
+        self.drain = None;
+        self.mixer.forget_refused();
         self.mixer.follow(retune::follows(&self.out, &self.wanted));
         self.openings += 1;
     }

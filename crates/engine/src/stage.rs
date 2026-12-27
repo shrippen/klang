@@ -121,9 +121,13 @@ impl Stage {
             }
         }
 
+        let mut held_dropped = false;
         for mut live in std::mem::take(&mut self.lives) {
             match live.state {
-                State::Waiting => continue,
+                State::Waiting => {
+                    held_dropped |= live.held.is_some();
+                    continue;
+                }
                 State::Leaving => {}
                 State::Sounding if glide >= 1.0 => continue,
                 State::Sounding => {
@@ -134,6 +138,10 @@ impl Stage {
             next.push(live);
         }
         self.lives = next;
+        // A held source has nothing to glide out: nothing left would ever end.
+        if held_dropped && self.lives.is_empty() && glide < 1.0 {
+            self.outbox.push(Event::Idle);
+        }
         self.thin_out();
         self.begin_due();
     }

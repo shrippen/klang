@@ -408,17 +408,27 @@ it.
 
 ## The engine's output
 
-`Config::sharing` and `Engine::set_output(device, sharing, layout)` take `Sharing::Shared`
-(`f32` at the device's rate; through the sound server where the id is
+`Config::sharing`, `Config::rates` and `Engine::set_output(device, sharing, rates, layout)`
+take `Sharing::Shared` (`f32` at the device's rate; through the sound server where the id is
 one of its devices, such as `default` or `pipewire`, while a card's own id is opened as it
-is) or `Sharing::Exclusive`. The player
-asks for `Exclusive` for the chosen device while `output.sharing` says so, never for the
-default one, also not after a loss. The rate stays as below, not the song's (#190).
+is) or `Sharing::Exclusive`, and `Rates::Fixed` or `Rates::Follow`. The player asks for `Exclusive`
+for the chosen device while `output.sharing` says so, never for the default one, also not
+after a loss, and for `Rates::Fixed` so far (#190).
+
+**The song's rate** (`Follow`, exclusive only). Between two songs the card takes the next
+file's rate, if it offers it exactly: only from silence, never mid-song. Not while anything
+else sounds (a crossfade or smart mix, voices, a scene of several parts) nor for a loop; then
+the song is converted. A song that follows one of another rate, or comes from silence, waits
+while the card plays out and opens anew (about 0.1 s closed); after a fade of up to 0.5 s it
+also waits for the old one to be gone (about three times the fade); over a longer fade it is
+converted to its end. A rate unknown after 2 s, or a card that does not open at it, means
+converting; such a rate is not tried again until the output is asked for anew. Events then
+come as `Ended` of the old song, then `Started` of the new one.
 
 `Exclusive` needs a card in the id (`front`, `sysdefault`, `hw`, `plughw`, `surround…`, with
 `CARD=`; not `default`, `pipewire`, HDMI or S/PDIF). The engine opens `alsa:front:CARD=…,DEV=…`,
 unconverted, in the best of `f32`, `i32`, `i24`, `i16` (TPDF dither for `i16`), at 48 kHz or
-the offered rate nearest to it. Channels it lacks fall back to stereo, else to the fewest a
+the offered rate nearest to it (following, the songs' from then on). Channels it lacks fall back to stereo, else to the fewest a
 layout fills (3, 4, 6, 8); a card with none of these is refused. Before that it reserves the card
 (`org.freedesktop.ReserveDevice1.Audio<n>` on the session bus, priority 10), so WirePlumber
 lets go; without a session bus it opens unreserved, and one that ends takes nothing away. One who asks with a higher priority gets
@@ -442,7 +452,8 @@ Option<Denied>`; only with no default either is it `DeviceLost`.
 
 A lost device is asked for again; lost once more in a row, the default one is, and after
 that none. In a row: no output opened since the last loss, or one that held less than 2 s
-(`Status::openings` of the engine counts them).
+(`Status::openings` of the engine counts them, a change of rate between songs not among
+them).
 After `TakenBack` the card is
 not asked for again until the person does (`reopen`, another device or sharing), not by a
 change of layout either.

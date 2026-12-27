@@ -155,6 +155,8 @@ pub(crate) struct Output {
     pub(crate) layout: Layout,
     /// Microseconds from a callback to its samples reaching the speaker.
     pub(crate) latency_us: Arc<AtomicU64>,
+    /// Microseconds of audio the last callback took.
+    pub(crate) period_us: Arc<AtomicU64>,
     /// Which device this is. None once closed.
     pub(crate) opened: Option<Opened>,
     /// The device is gone: the stream is dead.
@@ -253,11 +255,13 @@ fn start(plan: &Plan, events: Sender<Event>) -> Result<Output, cpal::Error> {
     let frames = (config.sample_rate as f32 * RING_S) as usize;
     let (ring, consumer) = RingBuffer::new(frames * layout.channels());
     let latency_us = Arc::new(AtomicU64::new(0));
+    let period_us = Arc::new(AtomicU64::new(0));
 
     let lost = Arc::new(AtomicBool::new(false));
     let feed = Feed {
         ring: consumer,
         latency_us: latency_us.clone(),
+        period_us: period_us.clone(),
         lost: lost.clone(),
         events,
     };
@@ -287,6 +291,7 @@ fn start(plan: &Plan, events: Sender<Event>) -> Result<Output, cpal::Error> {
         offered: Offered::default(),
         layout: *layout,
         latency_us,
+        period_us,
         opened: Some(opened.clone()),
         lost,
     })
@@ -352,10 +357,13 @@ fn pick_config(device: &cpal::Device, wanted: Layout) -> Result<cpal::StreamConf
     })
 }
 
+const MICROS_PER_S: u64 = 1_000_000;
+
 /// What a stream's callbacks hold.
 struct Feed {
     ring: Consumer<f32>,
     latency_us: Arc<AtomicU64>,
+    period_us: Arc<AtomicU64>,
     /// Set and told of when the device vanished.
     lost: Arc<AtomicBool>,
     events: Sender<Event>,
@@ -371,14 +379,19 @@ fn build<T: cpal::SizedSample>(
     let Feed {
         mut ring,
         latency_us,
+        period_us,
         lost,
         events,
     } = feed;
+    // Samples per second.
+    let pace = u64::from(config.sample_rate) * u64::from(config.channels);
     let data = move |out: &mut [T], info: &cpal::OutputCallbackInfo| {
         let stamps = info.timestamp();
         if let Some(ahead) = stamps.playback.checked_duration_since(stamps.callback) {
             latency_us.store(ahead.as_micros() as u64, Ordering::Relaxed);
         }
+
+        period_us.store(out.len() as u64 * MICROS_PER_S / pace, Ordering::Relaxed);
 
         // An empty ring plays silence: paused, or the render thread fell behind.
         for sample in out.iter_mut() {
