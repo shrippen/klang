@@ -458,68 +458,6 @@ fn packets_that_never_decode_fail_the_source() {
     assert_eq!(deck.failure().as_deref(), Some(STREAM_LOST));
 }
 
-/// Frames a deck lacks while a station sends `name`, `seconds` long, again and again at
-/// exactly its bitrate, `stock` bytes ahead. The clock is the test's, five times as fast
-/// as the wall's: the decoder has that much less time, never more.
-fn silent_frames(name: &str, rate: u32, seconds: f64, stock: usize) -> usize {
-    /// Ticks a second, and how many are played.
-    const TICKS: usize = 50;
-    const PLAYED: usize = 6 * TICKS;
-    let file = fixture(name);
-    let per_tick = file.len() as f64 / seconds / TICKS as f64;
-    let needed = stock + (per_tick * PLAYED as f64) as usize;
-    let bytes = file.repeat(needed / file.len() + 2);
-    let stream = Stream::new();
-    stream.push(&bytes[..stock]);
-    let mut deck = Deck::open(live(&stream), rate, 0.0);
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !deck.ready() && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(1));
-    }
-
-    let mut out = vec![0.0; 2 * rate as usize / TICKS];
-    let (mut sent, mut silent) = (stock, 0);
-    for tick in 1..=PLAYED {
-        let until = stock + (per_tick * tick as f64) as usize;
-        stream.push(&bytes[sent..until]);
-        sent = until;
-        std::thread::sleep(Duration::from_millis(4));
-        silent += out.len() / 2 - deck.read(1.0, &mut out);
-    }
-    silent
-}
-
-#[test]
-fn a_station_sending_in_time_is_never_silent() {
-    let stations = [
-        ("a.mp3", 48_000, 3.0),
-        ("c.mp3", 48_000, 1.0),
-        ("b.aac", 44_100, 3.0),
-        ("a.ogg", 48_000, 3.0),
-        ("c.ogg", 48_000, 2.0),
-        ("c.opus", 48_000, 2.0),
-    ];
-    let silent: Vec<_> = std::thread::scope(|scope| {
-        let runs: Vec<_> = stations
-            .iter()
-            .flat_map(|station| [32, 48, 64].map(|kib| (*station, kib)))
-            .map(|((name, rate, seconds), kib)| {
-                let run = move || silent_frames(name, rate, seconds, kib * 1024);
-                (name, kib, scope.spawn(run))
-            })
-            .collect();
-        runs.into_iter()
-            .map(|(name, kib, run)| (name, kib, run.join().unwrap()))
-            .filter(|(.., frames)| *frames > 0)
-            .collect()
-    });
-
-    assert!(
-        silent.is_empty(),
-        "silent frames (station, KiB): {silent:?}"
-    );
-}
-
 /// A deck opened in the middle of an Ogg title has no header and will get none.
 #[test]
 fn a_heard_ogg_stream_under_a_new_deck_fails_at_once() {

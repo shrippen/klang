@@ -24,7 +24,7 @@ use symphonia::core::units::Time;
 use crate::Track;
 use crate::growing::{Gate, Growing, State, Tracked};
 use crate::resample::Converter;
-use crate::stream::{self, After, Dry, Opening as Ready, STREAM_LOST, Stream};
+use crate::stream::{self, After, Dry, Flow, Opening as Ready, Ring, STREAM_LOST, Stream};
 
 /// Centre and surrounds go into each side at -3 dB when a file has more than two channels.
 const SIDE_SHARE: f32 = std::f32::consts::FRAC_1_SQRT_2;
@@ -46,16 +46,11 @@ pub(crate) enum Opening {
     Over,
 }
 
-/// The stream a decoder reads one connection of.
+/// The stream connection a decoder reads.
 struct Connection {
-    stream: Stream,
-    start: u64,
-    starved: bool,
+    supply: stream::Supply,
     /// The last packet did not decode.
     refused: bool,
-    claim: u64,
-    meter: Arc<stream::Meter>,
-    dry: Dry,
 }
 
 pub(crate) struct Decoder {
@@ -279,31 +274,26 @@ impl Decoder {
         dry: Dry,
         rate_out: u32,
     ) -> Result<Opening, String> {
-        let reader = match stream.open(claim, from, dry.clone()) {
+        let reader = match stream.open(claim, from, dry) {
             Ready::Wait => return Ok(Opening::Wait),
             Ready::Over => return Ok(Opening::Over),
             Ready::Failed(why) => return Err(why),
             Ready::Go(reader) => reader,
         };
         let (start, at) = (reader.start, reader.at);
-        let (meter, hint) = (reader.meter(), reader.hint());
+        let (supply, hint) = (reader.supply(), reader.hint());
         let decoder = probe(Box::new(reader), &hint)
             .and_then(audio_track)
             .and_then(|track| Decoder::over(track, rate_out));
 
         match decoder {
             Ok(mut decoder) => {
-                meter.opened();
+                supply.opened();
                 // A station's container may claim a length, e.g. of its first title.
                 decoder.length_s = None;
                 decoder.stream = Some(Connection {
-                    stream: stream.clone(),
-                    start,
-                    starved: false,
+                    supply,
                     refused: false,
-                    claim,
-                    meter,
-                    dry,
                 });
                 Ok(Opening::Ready(Box::new(decoder)))
             }
@@ -352,11 +342,10 @@ impl Decoder {
         self.rate_in
     }
 
-    /// The deck has played all that was decoded: a stream then waits for stock.
-    pub(crate) fn ran_dry(&mut self) {
-        if let Some(c) = &mut self.stream {
-            c.starved |= c.stream.ran_dry(c.start, &c.dry);
-        }
+    /// Whether what it decodes may go into the ring now: a file's always.
+    pub(crate) fn flow(&mut self, ring: Ring) -> Flow {
+        let stream = self.stream.as_mut();
+        stream.map_or(Flow::Playing, |c| c.supply.flow(ring))
     }
 
     /// Whether the source has got far enough for the next packet.
@@ -364,12 +353,8 @@ impl Decoder {
         if let Some((growing, read)) = &self.growing {
             return growing.before_packet(read.load(Ordering::Acquire));
         }
-        let Some(connection) = &mut self.stream else {
-            return Gate::Go;
-        };
-        connection
-            .stream
-            .before_packet(connection.start, &mut connection.starved)
+        let failure = self.stream.as_ref().and_then(|c| c.supply.failure());
+        failure.map_or(Gate::Go, Gate::Failed)
     }
 
     /// Decodes the next packet and appends its frames (interleaved stereo) to `out`.
@@ -400,7 +385,8 @@ impl Decoder {
         };
         if let Some(connection) = &mut self.stream {
             connection.refused = false;
-            connection.meter.packet();
+            let seconds = decoded.frames() as f64 / f64::from(self.rate_in);
+            connection.supply.packet(packet.data.len(), seconds);
         }
 
         let skip = ((self.skip_until - start).max(0.0) * f64::from(self.rate_in)) as usize;
@@ -444,7 +430,7 @@ impl Decoder {
     /// A newer deck reads the stream: this one is over.
     fn superseded(&self) -> bool {
         let stream = self.stream.as_ref();
-        stream.is_some_and(|c| !c.stream.owns(c.claim))
+        stream.is_some_and(|c| !c.supply.owned())
     }
 
     /// No more packets: the end, or a stream's next connection, or its thread is lost.
@@ -453,14 +439,14 @@ impl Decoder {
         let Some(c) = self.stream.as_ref().filter(|_| !self.superseded()) else {
             return Ok(end);
         };
-        if c.meter.lost() {
+        if c.supply.lost() {
             // Ogg has its header at a title's start only: no use to look for one here.
             // Nor where the packets are there and do not decode.
             if c.refused || self.format.format_info().format == FORMAT_ID_OGG {
                 return Err(STREAM_LOST.into());
             }
         }
-        match c.stream.after(c.start) {
+        match c.supply.after() {
             After::More => Ok(Step::Again),
             After::Nothing => Ok(end),
         }

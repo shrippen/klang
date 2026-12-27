@@ -412,7 +412,9 @@ A track may instead be a **stream** (`Track::stream`, `klang_engine::Stream`), a
 without end that someone fills: `connect(content type)` per connection, `push(bytes)`,
 `ended()`, `failed(why)`. It keeps the newest 1 MiB in memory (a full buffer drops the oldest
 and never holds up the filler). It opens with 32 KiB (4 s at 64 kbit/s, 0.8 s at 320); it
-goes silent only once all it had is played, and on again with 32 KiB; meanwhile `status.waiting` is true. It has no length, plays once, ignores seek and
+goes silent only once all it had is played, and on again with 3 s of audio (at least 32 KiB,
+at most 256 KiB), so that a station too slow pauses seldom; meanwhile `status.waiting` is
+true. It has no length, plays once, ignores seek and
 start point; the position counts seconds heard. A new connection, also of another format, and
 each title of a chained Ogg go on in the same source. Behind dropped bytes MP3 and AAC go
 on at the next frame, Ogg at the next page. After 512 KiB without audio (an Ogg title whose

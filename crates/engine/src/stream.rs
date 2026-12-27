@@ -27,20 +27,21 @@ use std::time::Duration;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::io::MediaSource;
 
-use crate::growing::Gate;
-
 /// Why a source failed whose stream lost its thread: connecting anew helps.
 pub const STREAM_LOST: &str = "the stream lost its thread, connect anew";
 /// Bytes kept at most: 65 s at 128 kbit/s.
 const CAPACITY: usize = 1024 * 1024;
-/// Unread bytes before a connection is opened, or played again after it ran dry: 4 s at
-/// 64 kbit/s, 2 s at 128, 0.8 s at 320. A deck holds 1 s decoded on top; what a station
+/// Unread bytes before a connection is opened, and the least wanted after running out: 4 s
+/// at 64 kbit/s, 2 s at 128, 0.8 s at 320. A deck holds 1 s decoded on top; what a station
 /// sends ahead of time stays as a cushion.
 const STOCK: u64 = 32 * 1024;
-/// A deck that ran out with less than this unread has run dry: under one packet at
-/// 320 kbit/s and two at 64.
-const DRY: u64 = 2 * 1024;
-/// The same where a read cannot wait for more: more than a packet or page takes.
+/// Seconds of audio wanted to go on after running out, at the bitrate of the packets so
+/// far: a station late by 2 s once is likely to be late again.
+const REFILL_S: f64 = 3.0;
+/// The most bytes wanted for that: 6 s at 320 kbit/s.
+const REFILL_MOST: u64 = CAPACITY as u64 / 4;
+/// Where a read cannot wait (decoding inside the mixer core), less than this unread is
+/// short: more than a packet or page takes.
 const WHOLE: u64 = 16 * 1024;
 /// After opening failed, so much more is waited for before the next try.
 const RETRY: u64 = 16 * 1024;
@@ -172,6 +173,8 @@ pub(crate) struct Meter {
     opened: AtomicBool,
     /// Bytes read since the last decoded packet.
     read: AtomicU64,
+    /// A read went to wait for bytes since [`Supply::flow`] last looked.
+    waited: AtomicBool,
 }
 
 impl Meter {
@@ -197,6 +200,107 @@ pub(crate) enum Dry {
     Report,
     /// It waits for more until the flag says its deck is gone.
     Wait(Arc<dyn Fn() -> bool + Send + Sync>),
+}
+
+/// Whether a deck's stream plays or fills up. [`Supply::flow`] alone decides it, for the
+/// decode pool and for decoding inside the mixer core.
+///
+/// ```text
+///  Playing ── the ring ran out and the decoder was short of bytes ──▶ Filling
+///     ▲               (nothing is decoded, nothing goes into the ring)    │
+///     └── REFILL_S unread, or no byte will follow, or another deck reads ─┘
+/// ```
+/// Short: a read had to wait (pool), or would have had to (less than [`WHOLE`] unread).
+/// REFILL_S is at least STOCK, which is also what [`Stream::open`] asks for.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub(crate) enum Flow {
+    #[default]
+    Playing,
+    Filling,
+}
+
+/// What the deck's ring holds when its decoder is about to add to it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Ring {
+    Empty,
+    Holds,
+}
+
+/// A decoder's side of the connection it reads.
+pub(crate) struct Supply {
+    stream: Stream,
+    claim: u64,
+    start: u64,
+    dry: Dry,
+    meter: Arc<Meter>,
+    flow: Flow,
+    /// Of the packets decoded: their bytes and seconds, for the bitrate.
+    bytes: u64,
+    seconds: f64,
+}
+
+impl Supply {
+    /// Unread bytes wanted to go on.
+    fn refill(&self) -> u64 {
+        if self.seconds <= 0.0 {
+            return STOCK;
+        }
+        let wanted = REFILL_S * self.bytes as f64 / self.seconds;
+        (wanted as u64).clamp(STOCK, REFILL_MOST)
+    }
+
+    /// Whether decoded audio may go on into the ring.
+    pub(crate) fn flow(&mut self, ring: Ring) -> Flow {
+        let waited = self.meter.waited.swap(false, Ordering::AcqRel);
+        let inner = self.stream.lock();
+        let unread = inner.unread(self.start);
+        let short = match self.dry {
+            Dry::Report => unread < WHOLE,
+            Dry::Wait(_) => waited,
+        };
+        if ring == Ring::Empty && short {
+            self.flow = Flow::Filling;
+        }
+        if unread >= self.refill() || inner.closed(self.start) || !self.stream.owns(self.claim) {
+            self.flow = Flow::Playing;
+        }
+        self.flow
+    }
+
+    /// Why the source failed, if its filler said so.
+    pub(crate) fn failure(&self) -> Option<String> {
+        match &self.stream.lock().over {
+            Some(Over::Failed(why)) => Some(why.clone()),
+            _ => None,
+        }
+    }
+
+    /// Whether this deck is still the one that reads.
+    pub(crate) fn owned(&self) -> bool {
+        self.stream.owns(self.claim)
+    }
+
+    /// The header is read.
+    pub(crate) fn opened(&self) {
+        self.meter.opened();
+    }
+
+    /// A packet was decoded.
+    pub(crate) fn packet(&mut self, bytes: usize, seconds: f64) {
+        self.meter.packet();
+        self.bytes += bytes as u64;
+        self.seconds += seconds;
+    }
+
+    /// Too much was read without audio.
+    pub(crate) fn lost(&self) -> bool {
+        self.meter.lost()
+    }
+
+    /// What follows the connection, which the decoder is through with.
+    pub(crate) fn after(&self) -> After {
+        self.stream.after(self.start)
+    }
 }
 
 /// Whether a connection can be opened now.
@@ -339,28 +443,6 @@ impl Stream {
         Opening::Wait
     }
 
-    /// Whether the next packet of the connection at `start` may be decoded; `starved`
-    /// holds from [`Stream::ran_dry`] until there is stock again.
-    pub(crate) fn before_packet(&self, start: u64, starved: &mut bool) -> Gate {
-        let inner = self.lock();
-        if let Some(Over::Failed(why)) = &inner.over {
-            return Gate::Failed(why.clone());
-        }
-        *starved = *starved && !inner.closed(start) && inner.unread(start) < STOCK;
-        if *starved { Gate::Wait } else { Gate::Go }
-    }
-
-    /// The deck has played all it had: whether it now waits for stock, so as not to
-    /// stutter from packet to packet.
-    pub(crate) fn ran_dry(&self, start: u64, read: &Dry) -> bool {
-        let least = match read {
-            Dry::Report => WHOLE,
-            Dry::Wait(_) => DRY,
-        };
-        let inner = self.lock();
-        !inner.closed(start) && inner.unread(start) < least
-    }
-
     /// What follows the connection at `start`, which a decoder is through with.
     pub(crate) fn after(&self, start: u64) -> After {
         let inner = self.lock();
@@ -400,8 +482,18 @@ impl Reader {
         hint
     }
 
-    pub(crate) fn meter(&self) -> Arc<Meter> {
-        self.meter.clone()
+    /// For the decoder that was opened on this reader.
+    pub(crate) fn supply(&self) -> Supply {
+        Supply {
+            stream: self.stream.clone(),
+            claim: self.claim,
+            start: self.start,
+            dry: self.dry.clone(),
+            meter: self.meter.clone(),
+            flow: Flow::Playing,
+            bytes: 0,
+            seconds: 0.0,
+        }
     }
 
     fn may_wait(&self) -> bool {
@@ -437,6 +529,7 @@ impl Read for Reader {
             if inner.closed(self.start) || !self.may_wait() {
                 return Ok(0);
             }
+            self.meter.waited.store(true, Ordering::Release);
             inner = self
                 .stream
                 .0
@@ -554,7 +647,7 @@ mod tests {
         let Opening::Go(mut reader) = stream.open(stream.claim(), From::Start, dry) else {
             panic!("not opened");
         };
-        reader.meter().opened();
+        reader.supply().opened();
 
         let (done, returned) = std::sync::mpsc::channel();
         std::thread::spawn(move || done.send(read_all(&mut reader).len()));
