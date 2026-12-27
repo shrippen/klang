@@ -44,6 +44,7 @@ Jeder Befehl und jeder Wert, den eine Seite benutzt, wird in `app.rs` eingetrage
 **Beleg:** `crates/ui/src/app.rs:619-729` (zu verschieben), `app.rs:23-115` (Werte), `app.rs:117-596` (Befehle), `crates/ui/src/fakeapp_test.rs:7`
 
 ### 3. Die Einstellungsdatei ist voll, und das sichere Speichern gibt es doppelt
+Behoben: #225
 `settings.rs` hat 798 von 800 erlaubten Zeilen. Darin stehen die Werte, das Laden und Speichern samt Schlüsselbund und gut 330 Zeilen Tests. Das sichere Schreiben (erst eine Zwischendatei, nur für den Eigentümer lesbar, dann umbenennen) ist im Dienst fast gleich noch einmal gebaut.
 
 **Was es teurer macht:** Schon die nächste Einstellung mit drei Zeilen bricht die Strukturprüfung. Eine Verbesserung am sicheren Schreiben muss an zwei Stellen gemacht werden.

@@ -67,7 +67,7 @@ pub use picks::Reason;
 pub use secrets::KeyStore;
 pub use settings::{
     AskServer, Loudness, Mix, MixMode, OutputRates, OutputSharing, Settings, SettingsCell,
-    Transcode, TransferFormat, cache_dir, path as settings_path,
+    Transcode, TransferFormat, cache_dir, path as settings_path, write_private,
 };
 pub use station::{Listed, MIN_SONGS, Mood, Station};
 
