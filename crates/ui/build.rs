@@ -212,6 +212,7 @@ const SHELL: &[&str] = &[
     "qml/LoadState.qml",
     "qml/SettingsPage.qml",
     "qml/OutputRow.qml",
+    "qml/ExclusiveRow.qml",
     "qml/EqEditor.qml",
     "qml/EqGraph.qml",
     "qml/eq.js",

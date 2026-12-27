@@ -32,5 +32,9 @@ demo = []
 
 # The real player on the demo library, driven like the modes drive it.
 [[test]]
+name = "alone"
+required-features = ["demo"]
+
+[[test]]
 name = "scenes"
 required-features = ["demo"]

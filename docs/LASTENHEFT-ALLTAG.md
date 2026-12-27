@@ -76,7 +76,7 @@ klang am 11.12.2026.
 - Überblenden (vorhanden)
 - Taktgenaue Übergänge (vorhanden)
 - Equalizer (vorhanden: in den Einstellungen)
-- Exklusivmodus
+- Exklusivmodus (vorhanden: in den Einstellungen; die Rate je Song folgt)
 - Transkodieren, Bitrate wählen (vorhanden: Einstellung „Übertragung“; Start mitten im Song bleibt Sache des Servers)
 - Signalweg anzeigen (teilweise vorhanden)
 - Befehlspalette (vorhanden)

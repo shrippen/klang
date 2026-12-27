@@ -1,6 +1,8 @@
 use klang_player::DiscTitle;
 use klang_player::history::{Found, YearShare};
-use klang_player::{Contributor, FadeStyle, Format, Movement, ReplayGain, Sharing};
+use klang_player::{
+    Contributor, Denied, FadeStyle, Format, Movement, NotAlone, OutputDevice, ReplayGain, Sharing,
+};
 
 use super::*;
 
@@ -149,9 +151,47 @@ fn the_status_says_what_output_is_open() {
     let told = super::status(&status);
     assert_eq!(
         told["output"],
-        json!({"id": "alsa:default", "held": "fallback"})
+        json!({"id": "alsa:default", "held": "fallback", "sharing": "shared", "rate": 48000, "format": "f32"})
     );
     assert_eq!(super::status(&Status::default())["output"], Value::Null);
+}
+
+#[test]
+fn the_status_says_why_the_card_is_not_open_alone() {
+    let told = |not_alone| {
+        let status = Status {
+            not_alone,
+            ..Status::default()
+        };
+        super::status(&status)["notExclusive"].clone()
+    };
+    assert_eq!(told(None), Value::Null);
+    for (why, word) in [
+        (NotAlone::Denied(Denied::Busy), "busy"),
+        (NotAlone::Denied(Denied::Reserved), "reserved"),
+        (NotAlone::Denied(Denied::NoCard), "no-card"),
+        (NotAlone::Taken, "taken"),
+        (NotAlone::Failed, "failed"),
+    ] {
+        assert_eq!(told(Some(why)), word);
+    }
+}
+
+#[test]
+fn the_outputs_say_which_can_be_had_alone() {
+    let one = |id: &str, alone| OutputDevice {
+        id: id.into(),
+        name: "Card".into(),
+        is_default: false,
+        channels: 2,
+        alone,
+    };
+    let told = super::outputs(&[
+        one("alsa:front:CARD=USB,DEV=0", true),
+        one("alsa:pipewire", false),
+    ]);
+    assert_eq!(told[0]["exclusive"], true);
+    assert_eq!(told[1]["exclusive"], false);
 }
 
 /// The artist page carries what the info and the top songs add.

@@ -70,7 +70,7 @@ fn wait_started(engine: &Engine, id: &str) -> Result<(), String> {
         match event {
             EngineEvent::Started { id: started } if started == id => return Ok(()),
             EngineEvent::Failed { why, .. } => return Err(why),
-            EngineEvent::DeviceLost { why } => return Err(why),
+            EngineEvent::DeviceLost { why, .. } => return Err(why),
             _ => {}
         }
     }

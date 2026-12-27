@@ -78,10 +78,37 @@ pub enum Event {
     /// Nothing is playing and nothing is queued.
     Idle,
     /// The output device went away and nothing is heard: [`Engine::set_output`] plays on.
-    DeviceLost { why: String },
+    DeviceLost { why: String, cause: Loss },
     /// The output asked for could not be opened; the one before plays on. At the start,
-    /// a card that cannot be had alone is shared instead.
-    OutputFailed { why: String },
+    /// a card that cannot be had alone is shared instead, and the default device stands in
+    /// for one that does not open at all.
+    OutputFailed {
+        why: String,
+        /// Why the card could not be had alone; none: something else failed.
+        denied: Option<Denied>,
+    },
+}
+
+impl Event {
+    fn output_failed(error: &Error) -> Event {
+        let denied = match error {
+            Error::NotExclusive(why) => Some(*why),
+            _ => None,
+        };
+        Event::OutputFailed {
+            why: error.to_string(),
+            denied,
+        }
+    }
+}
+
+/// What took the output away.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Loss {
+    /// It vanished, or would not open again.
+    Gone,
+    /// Another program asked for the card and got it.
+    TakenBack,
 }
 
 /// Where playback stands, refreshed by the render thread.
@@ -104,6 +131,9 @@ pub struct Status {
     pub binaural: bool,
     /// The device played into; none without one (offline, or none would open).
     pub output: Option<Opened>,
+    /// How many outputs have opened: tells a new one from the one before, also where both
+    /// read the same. 0 offline.
+    pub openings: u64,
 }
 
 /// Who else plays through the output.
