@@ -3,8 +3,8 @@
 
 use klang_player::history::Heard;
 use klang_player::{
-    Album, Genre, Hits, Listed, LookBack, Lyrics, OutputDevice, Playlist, Reason, Song, SongBeats,
-    Sound, Station,
+    Album, Genre, Hits, Listed, LookBack, Lyrics, OutputDevice, Playlist, Reason, RulesPage, Song,
+    SongBeats, Sound, Station,
 };
 use klang_wire::{Found, Page, Property};
 use serde_json::Value;
@@ -190,6 +190,17 @@ impl Brought {
             outcome: filled(songs.len()),
             said: songs.iter().map(Said::from).collect(),
             songs,
+            then: Then::Nothing,
+        }
+    }
+
+    /// What the editor of rules opens; `id` "" for a playlist to be made.
+    pub(super) fn rules(id: &str, page: &RulesPage) -> Brought {
+        Brought {
+            told: told(Property::Page(Page::Rules), views::rules(id, page)),
+            outcome: Outcome::Ok,
+            songs: Vec::new(),
+            said: Vec::new(),
             then: Then::Nothing,
         }
     }

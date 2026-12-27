@@ -604,8 +604,7 @@ fn load(core: &mut Core, wanted: Load) -> i32 {
         Load::Find { text, count } => core.load_found(&text, count),
         Load::Genres | Load::Outputs => choices(core, kind),
         Load::Artist { id } => core.load_artist(&id),
-        Load::Playlists => core.load_playlists(),
-        Load::Playlist { id } => core.load_playlist(&id),
+        Load::Playlists | Load::Playlist { .. } | Load::Rules { .. } => playlists(core, wanted),
         Load::Lyrics { id } => core.load_lyrics(&id),
         Load::Wave { id } | Load::Grid { id } => worked_out(core, kind, &id),
         Load::AlbumNotes { id } => core.load_album_notes(&id),
@@ -631,12 +630,21 @@ fn albums(core: &mut Core, wanted: Shelves) -> i32 {
     }
 }
 
+fn playlists(core: &mut Core, wanted: Load) -> i32 {
+    match wanted {
+        Load::Playlist { id } => core.load_playlist(&id),
+        Load::Rules { id } => core.load_rules(id),
+        _ => core.load_playlists(),
+    }
+}
+
 fn write(core: &mut Core, wanted: Write) -> i32 {
     match wanted {
         Write::Add { id, ids } => core.add_to_playlist(&id, ids),
         Write::New { name, ids } => core.new_playlist(&name, ids),
         Write::Rename { id, name } => core.rename_playlist(&id, &name),
         Write::Delete { id } => core.delete_playlist(&id),
+        Write::SaveRules { id, name, rules } => core.save_rules(id, &name, rules),
         Write::Remove { id, index, song } => core.remove_from_playlist(&id, index, &song),
         Write::Move { id, from, to, song } => core.move_in_playlist(&id, from, to, &song),
     }

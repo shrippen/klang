@@ -164,6 +164,7 @@ pub enum Kind {
     Artist,
     Playlists,
     Playlist,
+    Rules,
     ToPlaylist,
     Picks,
     Lately,
@@ -180,7 +181,7 @@ pub enum Kind {
 }
 
 /// Every kind with its name as QML sees it.
-const NAMES: [(Kind, &str); 25] = [
+const NAMES: [(Kind, &str); 26] = [
     (Kind::Catalog, "catalog"),
     (Kind::Shelf, "shelf"),
     (Kind::Album, "album"),
@@ -193,6 +194,7 @@ const NAMES: [(Kind, &str); 25] = [
     (Kind::Artist, "artist"),
     (Kind::Playlists, "playlists"),
     (Kind::Playlist, "playlist"),
+    (Kind::Rules, "rules"),
     (Kind::ToPlaylist, "toPlaylist"),
     (Kind::Picks, "picks"),
     (Kind::Lately, "lately"),

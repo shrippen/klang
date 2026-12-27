@@ -1,7 +1,8 @@
-//! Songs into the server's playlists, and edits of them: a write in the background that ends as a load, so QML
-//! learns by `loaded` (kind `toPlaylist`) that it went through or why not.
+//! Songs into the server's playlists, edits of them and the rules of smart ones: a write in the
+//! background that ends as a load, so QML learns by `loaded` (kind `toPlaylist`) that it went
+//! through or why not.
 
-use klang_player::{Library, LibraryError};
+use klang_player::{Library, LibraryError, Rules};
 
 use super::{Arrived, Brought, Core, Kind, Loaded, NO_PLAYER, Outcome, Update, tell};
 
@@ -40,6 +41,30 @@ impl Core {
     pub(crate) fn move_in_playlist(&mut self, id: &str, from: usize, to: usize, song: &str) -> i32 {
         let (id, song) = (id.to_string(), song.to_string());
         self.write(move |library| reported(library.move_in_playlist(&id, from, to, &song)))
+    }
+
+    /// The rules of the playlist `id`; without one, of a playlist to be made.
+    pub(crate) fn load_rules(&mut self, id: Option<String>) -> i32 {
+        let yes = self.settings.get().navidrome.plain_login;
+        self.spawn(Kind::Rules, move |library| {
+            library.allow_plain_login(&yes);
+            let page = library.rules_page(id.as_deref()).map_err(|e| e.to_string());
+            page.map(|page| Brought::rules(id.as_deref().unwrap_or_default(), &page))
+        })
+    }
+
+    /// Writes `rules` (JSON) and `name` to the playlist `id`, or makes one of them.
+    pub(crate) fn save_rules(&mut self, id: Option<String>, name: &str, rules: String) -> i32 {
+        let name = name.to_string();
+        let yes = self.settings.get().navidrome.plain_login;
+        self.write(move |library| {
+            library.allow_plain_login(&yes);
+            let rules: Rules = serde_json::from_str(&rules).map_err(|why| why.to_string())?;
+            reported(match id {
+                Some(id) => library.update_smart(&id, &name, &rules),
+                None => library.create_smart(&name, &rules),
+            })
+        })
     }
 
     /// Runs `write` at once. Unlike a load it never waits for the player: one that opens

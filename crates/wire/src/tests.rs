@@ -153,6 +153,7 @@ fn loads() -> Vec<Load> {
         Load::Artist { id: id() },
         Load::Playlists,
         Load::Playlist { id: id() },
+        Load::Rules { id: None },
         Load::Lyrics { id: id() },
         Load::Wave { id: id() },
         Load::Grid { id: id() },
@@ -206,6 +207,11 @@ fn writes() -> Vec<Write> {
             name: id(),
         },
         Write::Delete { id: id() },
+        Write::SaveRules {
+            id: Some(id()),
+            name: id(),
+            rules: id(),
+        },
         Write::Remove {
             id: id(),
             index: 1,

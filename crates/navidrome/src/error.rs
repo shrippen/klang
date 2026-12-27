@@ -8,11 +8,22 @@ pub enum Error {
     Unreachable,
     TimedOut,
     Auth,
-    Server { code: u32, message: String },
+    Server {
+        code: u32,
+        message: String,
+    },
     Status(u16),
     Malformed,
+    /// The address of the sign-in leads somewhere else.
+    LedAway,
+    /// The sign-in would send the password over http, and nobody said yes to that.
+    PlainLogin,
     NotFound,
     BadUrl,
+    /// Rules that are not complete, e.g. no condition or an empty value.
+    BadRules,
+    /// Rules klang cannot express: it never writes over them.
+    ForeignRules,
     Io(String),
 }
 
@@ -32,10 +43,18 @@ impl fmt::Display for Error {
             ),
             Error::Status(status) => write!(f, "Navidrome answered with an error (HTTP {status})"),
             Error::Malformed => f.write_str("Navidrome sent an answer that cannot be read"),
+            Error::LedAway => f.write_str(
+                "The Navidrome address leads elsewhere, so klang did not sign in; check the address in the settings",
+            ),
+            Error::PlainLogin => f.write_str(
+                "Navidrome is reached over http, so the password would be readable in the network; klang did not sign in",
+            ),
             Error::NotFound => f.write_str("Navidrome does not have that item"),
             Error::BadUrl => {
                 f.write_str("The Navidrome address must start with http:// or https://")
             }
+            Error::BadRules => f.write_str("The rules are not complete"),
+            Error::ForeignRules => f.write_str("These rules cannot be changed here"),
             Error::Io(message) => write!(f, "Could not write the file: {message}"),
         }
     }

@@ -209,6 +209,10 @@ pub enum Load {
     Playlist {
         id: String,
     },
+    /// The rules of a smart playlist; without an id, of one to be made.
+    Rules {
+        id: Option<String>,
+    },
     Lyrics {
         id: String,
     },
@@ -247,8 +251,7 @@ impl Load {
             Load::Find { .. } => Kind::Find,
             Load::Genres | Load::Outputs => self.list_kind(),
             Load::Artist { .. } => Kind::Artist,
-            Load::Playlists => Kind::Playlists,
-            Load::Playlist { .. } => Kind::Playlist,
+            Load::Playlists | Load::Playlist { .. } | Load::Rules { .. } => self.playlist_kind(),
             Load::Lyrics { .. } => Kind::Lyrics,
             Load::Wave { .. } => Kind::Wave,
             Load::Grid { .. } => Kind::Grid,
@@ -256,6 +259,15 @@ impl Load {
             Load::Radio { .. } | Load::Stations | Load::Tune { .. } => self.endless_kind(),
             Load::Albums(shelves) => shelves.kind(),
             Load::Write(_) => Kind::ToPlaylist,
+        }
+    }
+
+    /// Of the loads about playlists.
+    fn playlist_kind(&self) -> Kind {
+        match self {
+            Load::Playlist { .. } => Kind::Playlist,
+            Load::Rules { .. } => Kind::Rules,
+            _ => Kind::Playlists,
         }
     }
 
@@ -346,6 +358,12 @@ pub enum Write {
         id: String,
         index: usize,
         song: String,
+    },
+    /// A smart playlist of `rules` (klang's JSON of them): new without an id, else changed.
+    SaveRules {
+        id: Option<String>,
+        name: String,
+        rules: String,
     },
     Move {
         id: String,
@@ -441,6 +459,7 @@ pub enum Found {
 pub enum Page {
     Playlists,
     Playlist,
+    Rules,
     Picks,
     Lately,
     Later,

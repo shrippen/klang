@@ -14,6 +14,7 @@ fn post(port: u16, timeout: Option<Duration>) -> Result<u16, Failure> {
         query: &[],
         body: Body::Form(&form()),
         bearer: "",
+        header: None,
         timeout,
     };
 
@@ -64,6 +65,7 @@ fn a_redirect_to_another_host_is_the_answer_and_gets_nothing() {
             query: &[],
             body,
             bearer: "s3cret",
+            header: None,
             timeout: None,
         };
 
@@ -149,4 +151,25 @@ fn dots_in_a_redirect_are_resolved() {
     assert_eq!(to("/a/b/../../../c/"), "http://nas/c/");
     assert_eq!(to("http://nas/x/../y"), "http://nas/y");
     assert_eq!(to("?n=3"), "http://nas/api/similar?n=3");
+}
+
+/// A server with its own sign-in asks for its own header, and replaces with PUT.
+#[test]
+fn a_put_carries_its_header_and_body() {
+    let (port, seen) = answers(vec![ok("{}")]);
+    let call = Call {
+        url: &format!("http://127.0.0.1:{port}/api/playlist/1"),
+        query: &[],
+        body: Body::Put(r#"{"name":"x"}"#),
+        bearer: "",
+        header: Some(("x-own-authorization", "Bearer t0k")),
+        timeout: None,
+    };
+
+    Agent::new().send(&call).unwrap();
+
+    let sent = seen.recv().unwrap();
+    assert_eq!(sent.line, "PUT /api/playlist/1 HTTP/1.1");
+    assert!(sent.headers.contains("x-own-authorization: bearer t0k"));
+    assert_eq!(sent.body, r#"{"name":"x"}"#);
 }

@@ -362,6 +362,21 @@ Item {
             verify(outputRow(t).hint.indexOf(says) >= 0, "nothing said")
         }
 
+        // The yes to a readable sign-in shows where it was given, and is taken back.
+        function test_a_plain_sign_in_is_taken_back() {
+            var none = make({ navidrome: { url: "http://a.lan", plain_login: "" } })
+            verify(!find(none.page, "plainLogin").visible)
+
+            var t = make({ navidrome: { url: "http://b.lan", plain_login: "http://a.lan" } })
+            var row = find(t.page, "plainLogin")
+            verify(row.visible)
+            verify(row.hint.indexOf("http://a.lan") >= 0, row.hint)
+            find(t.page, "plainLoginOff").clicked()
+            var set = t.app.calls.filter(function (call) { return call.kind === "setSetting" })
+            compare(set.length, 1)
+            compare(set[0].args, ["navidrome.plain_login", JSON.stringify("")])
+        }
+
         // Navidrome away, the player open: the choice applies at once.
         function test_an_open_player_without_navidrome_takes_a_device_at_once() {
             var t = make({ output: { device: null } })
