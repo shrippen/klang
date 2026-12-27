@@ -459,3 +459,77 @@ fn switched_off_a_sounding_ambience_ends() {
     assert_eq!(run.core.ambient(), None);
     assert_eq!(run.id_of("a"), run.ids()[0]);
 }
+
+/// Reported as broken for good, the sound gives the music its place back at once.
+#[test]
+fn a_sound_broken_for_good_gives_the_music_its_place_back() {
+    let mut run = over_a();
+    let broken = || EngineEvent::Failed {
+        id: FIRE.into(),
+        why: "broken".into(),
+    };
+    run.engine(broken());
+    run.rendered();
+    run.engine(broken());
+    assert_eq!(run.core.ambient(), None);
+
+    run.leave();
+    let scene = run.scene.as_ref().expect("a scene was set");
+    let song = scene.sources.iter().find(|source| source.track.id == "a");
+    assert_eq!(song.expect("a is back").start_s, AT_S);
+}
+
+#[test]
+fn a_broken_sound_that_cannot_be_made_anew_gives_the_music_back() {
+    let mut run = over_a();
+    run.engine(EngineEvent::Failed {
+        id: FIRE.into(),
+        why: "broken".into(),
+    });
+    run.step(Input::FetchFailed {
+        piece: Piece::ambience("feuer"),
+        why: "no sound".into(),
+    });
+
+    assert_eq!(run.core.ambient(), None);
+    assert_eq!(run.ids().len(), 1, "{:?}", run.ids());
+    assert_eq!(run.id_of("a"), run.ids()[0]);
+}
+
+#[test]
+fn a_mode_left_while_its_broken_sound_is_made_anew_brings_the_music_back() {
+    let mut run = over_a();
+    run.engine(EngineEvent::Failed {
+        id: FIRE.into(),
+        why: "broken".into(),
+    });
+    run.leave();
+
+    assert_eq!(run.ids().len(), 1, "{:?}", run.ids());
+    assert_eq!(run.id_of("a"), run.ids()[0]);
+}
+
+#[test]
+fn a_scene_whose_songs_all_broke_leaves_the_music_to_come_back() {
+    let mut run = Run::new();
+    run.playing("a");
+    run.step(Input::Scene {
+        parts: vec![voice("b", 1.0)],
+        fade_s: FADE_S,
+    });
+    run.local("b");
+    let broken = |run: &mut Run| {
+        let id = run.id_of("b");
+        run.engine(EngineEvent::Failed {
+            id,
+            why: "broken".into(),
+        });
+    };
+    broken(&mut run);
+    run.local("b");
+    broken(&mut run);
+    run.leave();
+
+    assert_eq!(run.ids().len(), 1, "{:?}", run.ids());
+    assert_eq!(run.id_of("a"), run.ids()[0]);
+}

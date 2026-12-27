@@ -145,7 +145,10 @@ impl Core {
     /// ```
     pub(super) fn homeward(&self) -> Home {
         let owed = !matches!(self.owed, Owed::Nothing);
-        if !owed && (!self.parts_sound() || self.before == Some(Before::Silent)) {
+        // The scene has the music's place while it sounds, and after what of it sounded broke
+        // (a part that ran out is no longer in `parts`).
+        let displaced = self.parts_sound() || (self.lead.is_none() && !self.parts.is_empty());
+        if !owed && (!displaced || self.before == Some(Before::Silent)) {
             return Home::Stays;
         }
         let Some(key) = self.due().filter(|key| self.queue.song(*key).is_some()) else {

@@ -2,6 +2,7 @@
 //! where a song has several (the beats of its two ends). The id is made a safe name here.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -23,13 +24,30 @@ impl Slot {
     /// What was kept; `None` if nothing was, or the file does not read as a `T`.
     pub(crate) fn read<T: DeserializeOwned>(&self) -> Option<T> {
         let text = std::fs::read_to_string(&self.0).ok()?;
+        // Written text ends with a line break. Without it the write was cut off, and what
+        // is left may still read: `!untrusted no stea`.
+        if !text.ends_with('\n') {
+            return None;
+        }
         serde_norway::from_str(&text).ok()
     }
 
     /// Keeps `value`; without the folder it is just not kept.
     pub(crate) fn write<T: Serialize + ?Sized>(&self, value: &T) {
-        if let Ok(text) = serde_norway::to_string(value) {
-            let _ = std::fs::write(&self.0, text);
+        let Ok(text) = serde_norway::to_string(value) else {
+            return;
+        };
+
+        // Under another name until it is whole. The name is this write's own: two jobs may
+        // keep the same result at once.
+        static WRITES: AtomicUsize = AtomicUsize::new(0);
+        let write = WRITES.fetch_add(1, Ordering::Relaxed);
+        let temp = self
+            .0
+            .with_added_extension(format!("{}-{write}.tmp", std::process::id()));
+        let kept = std::fs::write(&temp, text).and_then(|()| std::fs::rename(&temp, &self.0));
+        if kept.is_err() {
+            let _ = std::fs::remove_file(&temp);
         }
     }
 }
@@ -50,5 +68,34 @@ mod tests {
         assert_eq!(Slot::of(dir, "aB3_-").0, dir.join("aB3_-.yaml"));
         let tail = Slot::part(dir, "aB3_-", "tail");
         assert_eq!(tail.0, dir.join("aB3_--tail.yaml"));
+    }
+
+    /// A write cut off by klang's end still reads as YAML: `!untrusted no stea`.
+    #[test]
+    fn a_cut_off_file_is_not_a_result() {
+        let dir = tempfile::tempdir().unwrap();
+        let slot = Slot::of(dir.path(), "a");
+
+        for cut in ["", "no stea", "- 0.1\n- 0.1"] {
+            std::fs::write(&slot.0, cut).unwrap();
+            assert_eq!(slot.read::<serde_norway::Value>(), None, "{cut:?}");
+        }
+    }
+
+    /// Replaced whole, never written in place: a second name of the old file keeps it.
+    #[test]
+    fn a_result_replaces_the_file_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let slot = Slot::of(dir.path(), "a");
+        let old = dir.path().join("old");
+        slot.write("first");
+        std::fs::hard_link(&slot.0, &old).unwrap();
+
+        slot.write("second");
+
+        assert_eq!(std::fs::read_to_string(&old).unwrap(), "first\n");
+        assert_eq!(slot.read::<String>().as_deref(), Some("second"));
+        let files = std::fs::read_dir(dir.path()).unwrap().count();
+        assert_eq!(files, 2, "no temp file stays");
     }
 }
