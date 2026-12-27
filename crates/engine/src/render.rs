@@ -148,7 +148,11 @@ impl Render {
         };
 
         let event = match output::open(&self.wanted, self.wires.events.clone()) {
-            Ok(out) => {
+            Ok(mut out) => {
+                // The one before stands in for the one that did not open.
+                if let Some(opened) = &mut out.opened {
+                    opened.held = output::held(wanted.device.as_deref(), &opened.id);
+                }
                 self.play_on(out);
                 Event::OutputFailed {
                     why: error.to_string(),
@@ -219,5 +223,9 @@ impl Render {
             return;
         };
         self.mixer.publish(&mut status);
+        // Compared first: the render thread does not copy the id on every round.
+        if status.output != self.out.opened {
+            status.output.clone_from(&self.out.opened);
+        }
     }
 }

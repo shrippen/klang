@@ -22,7 +22,7 @@ use klang_navidrome::Song;
 
 use crate::ambience::{self, Kept};
 use crate::chooser::{Chooser, Radio, Shuffle};
-use crate::core::{Core, Effect, Input, Outlet, Tuning, mode_of};
+use crate::core::{Core, Effect, Input, Outlet, Tuning, heard_on, mode_of};
 use crate::date::clock_now;
 use crate::history::{self, Listen};
 use crate::keep::Keeper;
@@ -64,6 +64,8 @@ struct Runner {
     haptics: Haptics,
     /// What the engine and the core were last set to, to tell what changed.
     applied: Settings,
+    /// What the engine was last asked to play into.
+    outlet: Outlet,
     wires: Wires,
     core: Core,
     /// The share of the volume the sleep timer leaves.
@@ -99,6 +101,7 @@ pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
         parts,
         haptics: Haptics::Follow,
         applied,
+        outlet: Outlet::Chosen,
         wires,
         core: Core::new(tuning),
         hush: 1.0,
@@ -446,7 +449,8 @@ impl Runner {
     }
 
     /// Plays on through the output of the settings, or the default one.
-    fn output(&self, outlet: Outlet) {
+    fn output(&mut self, outlet: Outlet) {
+        self.outlet = outlet;
         let output = &self.applied.output;
         let named = match outlet {
             Outlet::Chosen => output.device.clone(),
@@ -488,6 +492,12 @@ impl Runner {
             false => Sound::On,
         });
 
+        // Against what was asked: in a test run `KLANG_DEVICE` stands for the choice.
+        let chosen = crate::output_device(self.applied.output.device.clone());
+        let output = engine
+            .output
+            .map(|open| heard_on(open, chosen.as_deref(), self.outlet));
+
         // A mode's scene plays other music; back from it the station goes on.
         let station = self.station.filter(|_| !self.core.in_scene());
         let Ok(mut status) = self.wires.status.lock() else {
@@ -509,6 +519,7 @@ impl Runner {
             mixing: engine.mixing,
             layout: engine.layout,
             binaural: engine.binaural,
+            output,
             haptik: self.haptik().map(|haptik| haptik.status()),
             voices: self.core.voices(engine.voices),
         };

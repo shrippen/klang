@@ -69,6 +69,29 @@ fn most(offered: Result<impl Iterator<Item = u16>, cpal::Error>) -> Option<u16> 
     }
 }
 
+/// The output that is open, as [`crate::Status`] tells it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Opened {
+    /// As [`OutputDevice::id`].
+    pub id: String,
+    pub held: Held,
+}
+
+/// Whether the open output is the one asked for, or stands in for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Held {
+    Asked,
+    Fallback,
+}
+
+/// `opened` against the device asked for; asking for none takes any.
+pub(crate) fn held(asked: Option<&str>, opened: &str) -> Held {
+    match asked {
+        Some(asked) if asked != opened => Held::Fallback,
+        _ => Held::Asked,
+    }
+}
+
 /// The output asked for; the device may offer less (see [`open`]).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Wanted {
@@ -86,12 +109,15 @@ pub(crate) struct Output {
     pub(crate) layout: Layout,
     /// Microseconds from a callback to its samples reaching the speaker.
     pub(crate) latency_us: Arc<AtomicU64>,
+    /// Which device this is. None once closed.
+    pub(crate) opened: Option<Opened>,
 }
 
 impl Output {
     /// Lets the device go: some can be opened only once.
     pub(crate) fn close(&mut self) {
         self.stream = None;
+        self.opened = None;
     }
 }
 
@@ -113,12 +139,15 @@ pub(crate) fn open(wanted: &Wanted, events: Sender<Event>) -> Result<Output, Err
     stream.play().map_err(|e| Error::Device(e.to_string()))?;
 
     log::info!("output: {} Hz, {:?}", config.sample_rate, layout);
+    let id = device.id().map(|id| id.to_string()).unwrap_or_default();
+    let held = held(wanted.device.as_deref(), &id);
     Ok(Output {
         stream: Some(stream),
         ring,
         rate: config.sample_rate,
         layout,
         latency_us,
+        opened: Some(Opened { id, held }),
     })
 }
 
@@ -221,5 +250,29 @@ mod tests {
         const SILENT: &str = "alsa:null";
         let device = find(Some(SILENT)).expect("an output");
         assert_eq!(device.id().unwrap().to_string(), SILENT);
+    }
+
+    #[test]
+    fn another_device_than_the_asked_one_is_the_fallback() {
+        let opened = "alsa:default";
+        assert_eq!(held(Some("alsa:gone"), opened), Held::Fallback);
+        assert_eq!(held(Some(opened), opened), Held::Asked);
+        assert_eq!(held(None, opened), Held::Asked);
+    }
+
+    /// Opens the silent device only.
+    #[test]
+    fn the_engine_says_which_output_is_open() {
+        let silent = "alsa:null".to_string();
+        let config = crate::Config {
+            device: Some(silent.clone()),
+            ..crate::Config::default()
+        };
+        let engine = crate::Engine::start(config).expect("the silent device");
+        let asked = Opened {
+            id: silent,
+            held: Held::Asked,
+        };
+        assert_eq!(engine.status().output, Some(asked));
     }
 }

@@ -223,15 +223,85 @@ Item {
             compare(lastSet(t.app), { key: "output.device", value: null })
         }
 
+        // klang plays on `id`; `held` "fallback": not on the chosen one.
+        function playsOn(t, id, held) {
+            t.app.status = JSON.stringify({ output: { id: id, held: held } })
+        }
+        function outputRow(t) {
+            return rowOf(t.page, Lang.t("Ausgabegerät", "Output device"))
+        }
+        function back(t) {
+            return findChild(t.page, "backToDevice")
+        }
+
+        function test_playing_on_the_chosen_device_says_nothing() {
+            var t = make({ output: { device: "alsa:pipewire" } })
+            playsOn(t, "alsa:pipewire", "asked")
+            outputs(t, cards_)
+            compare(outputRow(t).hint, "")
+            verify(!back(t).visible)
+        }
+
+        // A test run plays on KLANG_DEVICE whatever is chosen: nothing is missed.
+        function test_a_device_of_the_environment_says_nothing() {
+            var t = make({ output: { device: "alsa:hw:CARD=9,DEV=0" } })
+            playsOn(t, "alsa:null", "asked")
+            outputs(t, cards_)
+            compare(outputRow(t).hint, "")
+            verify(!back(t).visible)
+        }
+
         function test_a_device_that_is_gone_is_said() {
             var t = make({ output: { device: "alsa:hw:CARD=9,DEV=0" } })
-            var gone = Lang.t("ist nicht da", "is not there")
-            var row = rowOf(t.page, Lang.t("Ausgabegerät", "Output device"))
-            verify(row.hint.indexOf(gone) < 0, "before the list came")
+            playsOn(t, "alsa:default", "fallback")
+            compare(outputRow(t).hint, "", "before the list came")
             outputs(t, cards_)
-            verify(row.hint.indexOf(gone) >= 0, row.hint)
+            compare(outputRow(t).hint, Lang.t("Das gewählte Gerät ist nicht da, klang spielt auf dem Standardgerät.",
+                                              "The chosen device is not there, klang plays on the default device."))
+            verify(!back(t).visible)
             var box = findChild(t.page, "device")
             compare(box.model[box.currentIndex].id, "alsa:hw:CARD=9,DEV=0")
+        }
+
+        // Plugged in again: klang stays where it is until asked.
+        function test_a_device_that_is_back_is_offered() {
+            var t = make({ output: { device: "alsa:pipewire" } })
+            playsOn(t, "alsa:default", "fallback")
+            outputs(t, cards_)
+            compare(outputRow(t).hint, Lang.t("klang spielt noch auf dem Standardgerät.",
+                                              "klang still plays on the default device."))
+            verify(back(t).visible)
+            compare(back(t).text, Lang.t("Zurück zu PipeWire Sound Server", "Back to PipeWire Sound Server"))
+            compare(t.app.count("reopenOutput"), 0)
+            back(t).clicked()
+            compare(t.app.count("reopenOutput"), 1)
+        }
+
+        // The chosen one did not open: the one before plays on, by its name.
+        function test_the_device_klang_plays_on_is_named() {
+            var t = make({ output: { device: "alsa:pipewire" } })
+            playsOn(t, "alsa:hdmi:CARD=NVidia,DEV=0", "fallback")
+            outputs(t, cards_)
+            compare(outputRow(t).hint, Lang.t("klang spielt noch auf HDMI 0.", "klang still plays on HDMI 0."))
+        }
+
+        // Pulled while the settings are open: the old list still has it.
+        function test_a_lost_device_asks_for_the_list_again() {
+            var t = make({ output: { device: "alsa:pipewire" } })
+            playsOn(t, "alsa:pipewire", "asked")
+            outputs(t, cards_)
+            compare(t.app.count("outputs"), 1)
+            playsOn(t, "alsa:default", "fallback")
+            compare(t.app.count("outputs"), 2)
+        }
+
+        // Without a player nothing plays anywhere.
+        function test_a_device_missing_without_a_player_is_said() {
+            var t = make({ output: { device: "alsa:hw:CARD=9,DEV=0" } })
+            t.app.ready = false
+            outputs(t, cards_)
+            var gone = Lang.t("Das gewählte Gerät ist nicht da.", "The chosen device is not there.")
+            compare(outputRow(t).hint.split("\n")[0], gone)
         }
 
         // Plugged in again: the setting is the same, the sound is still elsewhere.
@@ -245,11 +315,20 @@ Item {
 
         function test_without_a_player_a_device_waits_for_connect() {
             var t = make({ output: { device: null } })
-            var row = rowOf(t.page, Lang.t("Ausgabegerät", "Output device"))
             var says = Lang.t("Verbinden", "Connect")
-            verify(row.hint.indexOf(says) < 0, row.hint)
             t.app.ready = false
-            verify(row.hint.indexOf(says) >= 0, "nothing said")
+            t.app.connection = JSON.stringify({ player: { state: "ok" } })
+            verify(outputRow(t).hint.indexOf(says) < 0, outputRow(t).hint)
+            t.app.connection = JSON.stringify({ player: { state: "failed" } })
+            verify(outputRow(t).hint.indexOf(says) >= 0, "nothing said")
+        }
+
+        // Navidrome away, the player open: the choice applies at once.
+        function test_an_open_player_without_navidrome_takes_a_device_at_once() {
+            var t = make({ output: { device: null } })
+            t.app.ready = false
+            t.app.connection = JSON.stringify({ navidrome: { state: "failed" }, player: { state: "ok" } })
+            compare(outputRow(t).hint, "")
         }
 
         function test_the_silent_device_is_shown_when_set() {

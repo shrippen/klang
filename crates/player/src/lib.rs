@@ -51,7 +51,7 @@ pub use date::{days_from_civil, today};
 pub use keep::path as queue_path;
 pub use klang_audiomuse::FadeStyle;
 pub use klang_dsp::{Place, Position, Strip};
-pub use klang_engine::{Ending, OutputDevice, devices};
+pub use klang_engine::{Ending, Held, Opened, OutputDevice, devices};
 pub use klang_haptik::{Device, Status as HaptikStatus};
 pub use klang_navidrome::{
     Album, AlbumOrder, Also, Artist, ArtistInfo, Contributor, DiscTitle, Genre, Hits, Line, Lyrics,
@@ -122,6 +122,8 @@ pub struct Status {
     /// Points can be heard binaurally on this device; without it (above 48 kHz)
     /// headphones are heard on speakers.
     pub binaural: bool,
+    /// The output played into; `held` says whether it is the chosen one.
+    pub output: Option<Opened>,
     pub haptik: Option<HaptikStatus>,
     /// While several songs play at once: each song id with its level and how loud it
     /// sounds now.
