@@ -23,6 +23,11 @@ impl qobject::KlangApp {
         self.id_of(Load::Catalog { count })
     }
 
+    pub(super) fn load_catalog_with(self: Pin<&mut Self>, count: i32, id: &QString) -> i32 {
+        let count = count.max(1) as usize;
+        self.id_of(Load::CatalogWith { count, id: s(id) })
+    }
+
     pub(super) fn load_sounds(self: Pin<&mut Self>, ids: &QString) -> i32 {
         self.id_of(Load::Sounds { ids: list(ids) })
     }

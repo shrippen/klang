@@ -509,6 +509,7 @@ impl Runner {
             song: self.core.playing(engine.playing.as_deref()),
             scene: self.core.in_scene(),
             ambience: self.core.ambient().map(str::to_string),
+            rests: self.core.rests(),
             station,
             next: self.core.next(),
             queue: self.core.queue(),

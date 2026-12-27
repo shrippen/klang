@@ -15,6 +15,7 @@ fn modes() -> (std::path::PathBuf, Vec<String>) {
     let text = std::fs::read_to_string(MODES_FILE).expect("modes file reads");
     let list: serde_json::Value = serde_norway::from_str(&text).expect("modes file is YAML");
     sed_form(&text, list.as_array().map_or(0, Vec::len));
+    opens_known(list.as_array().map_or(&[], Vec::as_slice));
     let pages = list
         .as_array()
         .expect("modes file is a list")
@@ -36,6 +37,18 @@ fn modes() -> (std::path::PathBuf, Vec<String>) {
     );
     std::fs::write(&qrc, text).unwrap();
     (qrc, pages)
+}
+
+/// What a mode's `opens` may say, see `MODES_FILE`.
+const OPENS: [&str; 3] = ["queue", "song", "ambience"];
+
+/// `ShellWindow` acts on `opens`: a missing or unknown value fails the build.
+fn opens_known(modes: &[serde_json::Value]) {
+    for mode in modes {
+        if !mode["opens"].as_str().is_some_and(|o| OPENS.contains(&o)) {
+            panic!("{MODES_FILE}: `opens` must be one of {OPENS:?}: {mode}");
+        }
+    }
 }
 
 /// The shell tools read the ids with sed, so every mode line must keep the one-line form

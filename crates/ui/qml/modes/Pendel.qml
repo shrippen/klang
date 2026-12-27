@@ -92,7 +92,8 @@ ModePage {
         return Qt.rgba((a.r + b.r) / 2, (a.g + b.g) / 2, (a.b + b.b) / 2, 1)
     }
 
-    // Eight songs of about one tempo: the playing one's, else the middle of the library's.
+    // Eight songs of about one tempo: the carried or playing one's, else the middle of the
+    // library's. A carried song is heard on, alone, until the pendulums swing.
     function build() {
         if (swingers.length > 0 || songs.length === 0) {
             return
@@ -102,8 +103,12 @@ ModePage {
             return
         }
         var playing = song ? timed.find(function (s) { return s.id === song.id }) : null
-        var seed = playing || timed.slice().sort(function (a, b) { return a.bpm - b.bpm })[Math.floor(timed.length / 2)]
+        var seed = firstVoice(timed) || playing
+            || timed.slice().sort(function (a, b) { return a.bpm - b.bpm })[Math.floor(timed.length / 2)]
         pick(seed)
+        if (carried && !swinging) {
+            app.scene(JSON.stringify([{ id: carried.id, gain: 1 }]), stopFadeS)
+        }
     }
 
     function pick(seed) {
@@ -207,7 +212,7 @@ ModePage {
 
     onSongsChanged: build()
     Component.onCompleted: {
-        load.request = app.loadCatalog(catalogSize)
+        load.request = askCatalog(catalogSize)
         build()
         stage.forceActiveFocus()
     }
@@ -438,7 +443,8 @@ ModePage {
         }
         KanteHoverTip {
             target: touch
-            text: pend.modelData.song.title + " · " + pend.modelData.song.artist + " · " + Math.round(pend.modelData.song.bpm) + " bpm"
+            text: pend.modelData.song.title + " · " + pend.modelData.song.artist + " · "
+                + (pend.modelData.song.guessedBpm ? "?" : Math.round(pend.modelData.song.bpm)) + " bpm"
         }
     }
 

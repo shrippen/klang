@@ -59,9 +59,10 @@ Item {
             return find(m, "grip" + b).mapToItem(root, 0, 0).x - find(m, "grip" + a).mapToItem(root, 0, 0).x
         }
 
-        function test_opening_holds_the_queue() {
+        // The window brings the queue back (tst_ambience), not the page.
+        function test_opening_sends_nothing() {
             var m = ride()
-            compare(m.app.count("toQueue"), 1)
+            compare(m.app.count("toQueue"), 0)
             compare(said(m.app), "")
         }
 
