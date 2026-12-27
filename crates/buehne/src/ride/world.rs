@@ -86,6 +86,24 @@ impl Here<'_> {
             (n as f64 * step + first - at) as f32
         })
     }
+
+    /// Metres along the track, within `PERIOD`, of what is seen `x` metres from the train.
+    pub fn along(&self, x: f32) -> f32 {
+        (self.at + f64::from(x)).rem_euclid(f64::from(PERIOD)) as f32
+    }
+
+    /// How far from the train what stands at `place` of the track is, the shorter way round.
+    pub fn nearest(&self, place: f32) -> f32 {
+        let period = f64::from(PERIOD);
+        let x = f64::from(place) - self.at;
+        ((x / period + 0.5).rem_euclid(1.0) * period - period * 0.5) as f32
+    }
+
+    /// Which of the lamps in a row take their turn on this beat: every second one, the
+    /// others on the next. So a hit moves the light about and in sum hardly changes it.
+    pub fn takes_turn(&self, place: f32) -> bool {
+        (place + self.sound.count.round()).rem_euclid(2.0) < 1.0
+    }
 }
 
 pub trait World {

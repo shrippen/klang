@@ -53,13 +53,11 @@ impl World for City {
 
     fn lamps(&self, here: &Here, weight: &dyn Fn(f32) -> f32, lamps: &mut Vec<Lamp>) {
         let sodium = kelvin(2100.0);
-        let beat = here.sound.count.round();
         for x in here.every(LAMPS / 2.0, LAMPS, 5) {
             // A hit of the bass jumps in every second lantern while the others duck, and
             // the other way round on the next beat: the street moves, its light in sum
             // hardly does.
-            let along = (here.at + f64::from(x)).rem_euclid(f64::from(PERIOD)) as f32;
-            let answers = ((along / LAMPS).floor() + beat).rem_euclid(2.0) < 1.0;
+            let answers = here.takes_turn((here.along(x) / LAMPS).floor());
             let hit = here.sound.onset[0] * if answers { 1.0 } else { -0.6 };
             let bass = 4.0 * here.sound.low + 24.0 * hit;
             let much = weight(x) * (34.0 + bass);
@@ -100,10 +98,8 @@ fn driver(lane: usize, i: usize) -> (Vec3, f32) {
 
 /// What the cars near the window throw on the wet road ahead of them.
 fn headlights(here: &Here, weight: &dyn Fn(f32) -> f32, lamps: &mut Vec<Lamp>) {
-    let period = f64::from(PERIOD);
     for (place, speed) in (0..2).flat_map(|lane| (0..CARS).map(move |i| driver(lane, i))) {
-        let x = f64::from(place.x + speed * here.time) - here.at;
-        let x = ((x / period + 0.5).rem_euclid(1.0) * period - period * 0.5) as f32;
+        let x = here.nearest(place.x + speed * here.time);
         // Fades before it is left out.
         let near = 1.0 - smoothstep(16.0, 24.0, x.abs());
         if near <= 0.0 {

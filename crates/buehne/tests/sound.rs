@@ -224,6 +224,12 @@ macro_rules! worlds {
                 fulness: Full,
             })*
         }
+
+        /// A world without its line below would go unchecked.
+        #[test]
+        fn every_world_is_checked() {
+            assert_eq!([$(Kind::$kind),*], Kind::ALL);
+        }
     };
 }
 

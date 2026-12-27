@@ -8,7 +8,6 @@ use super::world::{Here, Kind, Mood, PERIOD, World};
 use crate::light::{Fog, Lamp, kelvin, smoothstep};
 use crate::mesh::{self, Mesh, fbm, hash, noise};
 use crate::props::{Layer, Props};
-use crate::sound::Sound;
 
 pub struct Mine;
 
@@ -66,9 +65,8 @@ impl World for Mine {
         // on the next beat: the tunnel's light moves, in sum it hardly does.
         // Islands of light, dark rock between them.
         for x in here.every(FRAMES / 2.0, FRAMES, 3) {
-            let along = (here.at + f64::from(x)).rem_euclid(f64::from(PERIOD)) as f32;
             let hit = sound.onset[0]
-                * if answers((along / FRAMES).floor(), sound) {
+                * if here.takes_turn((here.along(x) / FRAMES).floor()) {
                     1.8
                 } else {
                     -1.6
@@ -93,7 +91,7 @@ impl World for Mine {
         }
         // Low lamps close under the rock: their light creeps up it and draws the relief.
         for x in here.every(2.0, FRAMES * 0.75, 5) {
-            let along = (here.at + f64::from(x)).rem_euclid(f64::from(PERIOD)) as f32;
+            let along = here.along(x);
             let lit = 30.0 * course + 2.0 * bass * steady;
             let much = fading(x, FRAMES * 0.75, 5) * weight(x) * lit;
             let place = wall(along, -0.3) + vec3(x - along, -0.2, 1.3);
@@ -115,27 +113,21 @@ impl World for Mine {
     }
 }
 
-/// Which of the lamps in a row take their turn on this beat: every second one.
-fn answers(place: f32, sound: &Sound) -> bool {
-    (place + sound.count.round()).rem_euclid(2.0) < 1.0
-}
-
 /// The crystals light the rock behind them in their own colours. `course`: how far up the
 /// song's course has the cavern.
 fn crystal_lamps(here: &Here, weight: &dyn Fn(f32) -> f32, course: f32, lamps: &mut Vec<Lamp>) {
     let sound = here.sound;
     let steady = 1.0 - 0.35 * sound.calm;
-    let near = (here.at.rem_euclid(f64::from(PERIOD)) as f32 / PERIOD * CLUSTERS as f32) as usize;
+    let near = (here.along(0.0) / PERIOD * CLUSTERS as f32) as usize;
     for n in (near + CLUSTERS - 5..near + CLUSTERS + 6).map(|n| n % CLUSTERS) {
         let cluster = Cluster::new(n);
-        let x = (f64::from(cluster.x) - here.at).rem_euclid(f64::from(PERIOD)) as f32;
-        let x = if x > PERIOD / 2.0 { x - PERIOD } else { x };
+        let x = here.nearest(cluster.x);
         // Fades before its cluster leaves the ones looked at.
         let near = 1.0 - smoothstep(20.0, 28.0, x.abs());
         // A build lights them one after another, from the left.
         let turn = smoothstep(-20.0, 16.0, x);
         let built = smoothstep(turn, turn + 0.15, sound.build * 1.15);
-        let hit = if answers(n as f32, sound) {
+        let hit = if here.takes_turn(n as f32) {
             4.0 * sound.onset[1]
         } else {
             0.0
@@ -190,8 +182,7 @@ const CAVERN: f32 = 70.0;
 /// How far the walls are, 0 a tunnel, 1 a cavern. Meets itself after `PERIOD`.
 fn cavern(x: f32) -> f32 {
     let wave = (x - CAVERN) / PERIOD * 3.0 * std::f32::consts::TAU;
-    let t = ((0.5 + 0.5 * wave.cos() - 0.22) / 0.6).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
+    smoothstep(0.22, 0.82, 0.5 + 0.5 * wave.cos())
 }
 
 /// Where the rock is, `x` metres along and `a` radians up from the back wall's middle.
