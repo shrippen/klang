@@ -56,9 +56,9 @@ pub use klang_dsp::{Place, Position, Strip};
 pub use klang_engine::{Denied, Ending, Format, Held, Opened, OutputDevice, Sharing, devices};
 pub use klang_haptik::{Device, Status as HaptikStatus};
 pub use klang_navidrome::{
-    Album, AlbumOrder, Also, Artist, ArtistInfo, Contributor, DiscTitle, Genre, Hits, Line, Lyrics,
-    Mark, Markable, Movement, Person, Playlist, Release, ReplayGain, Rules, Song, Translation,
-    Word,
+    Album, AlbumOrder, Also, Artist, ArtistInfo, Contributor, DiscTitle, Genre, Hits,
+    InternetRadio, Line, Lyrics, Mark, Markable, Movement, Person, Playlist, Release, ReplayGain,
+    Rules, Song, Translation, Word,
 };
 pub use klang_smartmix::SongBeats;
 pub use later::Noted;

@@ -135,8 +135,8 @@ Numbers are findings of the audit of 30.11.2026 (`AUDIT.md`). Steps: 1 offline e
 2 player seams, 3 scene in engine, 4 player core, 5 scale, 6 place, 7 audionimbus. No PR
 changes the engine's render path and the player's runner together.
 
-- Nothing uses `crates/live` or the engine's `Stream` yet; they come with internet radio
-  (#202).
+- Nothing uses `crates/live`, the engine's `Stream` or `Library::internet_radios` yet; they
+  come with internet radio (#202).
 - Nothing uses `crates/milkdrop` yet but its tests and example; the window that shows
   it comes next (#186).
 - Opening a deck (a source begins, a loop's next round, a virtual source heard again)

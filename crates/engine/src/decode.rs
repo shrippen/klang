@@ -455,6 +455,9 @@ impl Decoder {
     /// The format goes on with a new track, perhaps of another codec or rate.
     fn chain(&mut self, out: &mut Vec<f32>) -> Result<Step, String> {
         self.flush(out)?;
+        if let Some(connection) = &mut self.stream {
+            connection.supply.new_title();
+        }
         let track = self
             .format
             .first_track(TrackType::Audio)
