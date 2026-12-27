@@ -6,6 +6,9 @@ import org.kde.kirigami as Kirigami
 import Kante
 import ".."
 import "labels.js" as Labels
+import "../range.js" as Range
+import "../colors.js" as Colors
+import "../songs.js" as Songs
 
 // Wetter: the sky is the space valence (overcast to bright) x energy (calm to storm).
 // The person drags or taps to set the weather. Music never stops:
@@ -103,11 +106,6 @@ ModePage {
         return levels
     }
 
-    function clamp(v) { return Math.max(0, Math.min(1, v)) }
-
-    function mix(a, b, share) {
-        return Qt.rgba(a.r + (b.r - a.r) * share, a.g + (b.g - a.g) * share, a.b + (b.b - a.b) * share, 1)
-    }
 
     function dist(song) { return Math.hypot(song.valence - valence, song.energy - energy) }
 
@@ -127,8 +125,8 @@ ModePage {
     }
 
     function setPoint(x, y) {
-        valence = clamp(x / sky.width)
-        energy = clamp(1 - y / sky.height)
+        valence = Range.clamp(x / sky.width)
+        energy = Range.clamp(1 - y / sky.height)
     }
 
     // A new ground song: the one nearest the point, not one of the last few.
@@ -148,7 +146,7 @@ ModePage {
 
     // How many gusts the wind carries now: one in calm, up to `maxGusts` in a storm.
     function gustsWanted() {
-        return 1 + Math.round(clamp((energy - 0.4) / 0.6) * (maxGusts - 1))
+        return 1 + Math.round(Range.clamp((energy - 0.4) / 0.6) * (maxGusts - 1))
     }
 
     // A gust's level at `now`: a swell and a fade, sin^1.5 over its life.
@@ -165,7 +163,7 @@ ModePage {
         var now = Date.now()
         for (var i = 0; i < gusts.length; i++) {
             if (gusts[i].song.id === id) {
-                return clamp((now - gusts[i].born) / 1000 / gusts[i].life)
+                return Range.clamp((now - gusts[i].born) / 1000 / gusts[i].life)
             }
         }
         return -1
@@ -222,10 +220,10 @@ ModePage {
             spawnGust(now)
         }
 
-        var fadeIn = clamp((now - pickedAt) / 1000 / groundFadeS)
+        var fadeIn = Range.clamp((now - pickedAt) / 1000 / groundFadeS)
         var voices = [{ id: current.id, gain: groundGain * fadeIn, start: 0 }]
         if (leaving) {
-            var fadeOut = 1 - clamp((now - leaving.since) / 1000 / groundFadeS)
+            var fadeOut = 1 - Range.clamp((now - leaving.since) / 1000 / groundFadeS)
             if (fadeOut > 0) {
                 voices.push({ id: leaving.song.id, gain: groundGain * fadeOut, start: 0 })
             } else {
@@ -257,8 +255,8 @@ ModePage {
     function tick() {
         clock += tickMs / 1000
         if (!held && act === "") {
-            valence = clamp(valence + Math.sin(clock * driftValenceRate) * driftStep)
-            energy = clamp(energy + Math.cos(clock * driftEnergyRate) * driftStep)
+            valence = Range.clamp(valence + Math.sin(clock * driftValenceRate) * driftStep)
+            energy = Range.clamp(energy + Math.cos(clock * driftEnergyRate) * driftStep)
         }
         if (!started) {
             return
@@ -271,16 +269,9 @@ ModePage {
 
     // The song under the pointer, for the tooltip.
     function songAt(x, y) {
-        var best = null
-        var bestD = hoverReach
-        for (var i = 0; i < songs.length; i++) {
-            var d = Math.hypot(songs[i].valence * sky.width - x, (1 - songs[i].energy) * sky.height - y)
-            if (d < bestD) {
-                best = songs[i]
-                bestD = d
-            }
-        }
-        return best
+        return Songs.closest(songs, hoverReach, function (song) {
+            return Math.hypot(song.valence * sky.width - x, (1 - song.energy) * sky.height - y)
+        })
     }
 
     onSongsChanged: begin()
@@ -310,8 +301,8 @@ ModePage {
 
         // Overcast is blue, half way cyan, bright yellow.
         readonly property color weather: page.valence < 0.5
-            ? page.mix(KanteStyle.stageLabelColor("blue"), KanteStyle.stageLabelColor("cyan"), page.valence * 2)
-            : page.mix(KanteStyle.stageLabelColor("cyan"), KanteStyle.stageLabelColor("yellow"), page.valence * 2 - 1)
+            ? Colors.mix(KanteStyle.stageLabelColor("blue"), KanteStyle.stageLabelColor("cyan"), page.valence * 2)
+            : Colors.mix(KanteStyle.stageLabelColor("cyan"), KanteStyle.stageLabelColor("yellow"), page.valence * 2 - 1)
         readonly property color ink: KanteStyle.stageTextColor
 
         // The near clouds that show their title: nearest first, none on another.
@@ -343,9 +334,9 @@ ModePage {
             property real cover: 1 - page.valence
             property real light: page.valence
             property real aspect: width / Math.max(1, height)
-            property color dull: page.mix(sky.weather, KanteStyle.stageColor, 0.75)
-            property color bright: page.mix(sky.weather, KanteStyle.stageColor, 0.35)
-            property color cloud: page.mix(sky.ink, KanteStyle.stageColor, 0.55)
+            property color dull: Colors.mix(sky.weather, KanteStyle.stageColor, 0.75)
+            property color bright: Colors.mix(sky.weather, KanteStyle.stageColor, 0.35)
+            property color cloud: Colors.mix(sky.ink, KanteStyle.stageColor, 0.55)
             fragmentShader: "qrc:/klang/shaders/sky.frag.qsb"
         }
 
@@ -372,7 +363,7 @@ ModePage {
                 property real glow: Math.min(1, level * 1.4)
                 property real seed: (modelData.valence * 7.3 + modelData.energy * 3.1) % 1
                 property real density: 0.18 + near * 0.3 + level * 0.4
-                property color colour: page.mix(sky.ink, KanteStyle.stageColor, 0.35)
+                property color colour: Colors.mix(sky.ink, KanteStyle.stageColor, 0.35)
                 property color core: sky.ink
                 fragmentShader: "qrc:/klang/shaders/puff.frag.qsb"
 

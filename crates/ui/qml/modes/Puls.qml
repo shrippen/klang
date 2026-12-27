@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import ".."
+import "../songs.js" as Songs
 
 // Puls: the person taps a tempo (pointer or Space); after three taps the bpm shows, the song
 // nearest in tempo plays, and a heart beats. Every song sits on a labelled tempo ring.
@@ -192,16 +193,9 @@ ModePage {
     }
 
     function songAt(x, y) {
-        var best = null
-        var bestD = hoverReach
-        for (var i = 0; i < songs.length; i++) {
-            var d = Math.hypot(dotX(songs[i], i) - x, dotY(songs[i], i) - y)
-            if (d < bestD) {
-                best = songs[i]
-                bestD = d
-            }
-        }
-        return best
+        return Songs.closest(songs, hoverReach, function (song, i) {
+            return Math.hypot(dotX(song, i) - x, dotY(song, i) - y)
+        })
     }
 
     function hurry() {

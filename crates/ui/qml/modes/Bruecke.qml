@@ -5,6 +5,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import ".."
+import "../songs.js" as Songs
 
 // Bruecke: a map of the library (valence x energy), drawn as water: dark and deep on the left,
 // bright and shallow on the right, glassy at the bottom, choppy at the top. Tap a start (it
@@ -115,20 +116,13 @@ ModePage {
     }
 
     function songAt(x, y) {
-        var best = null
-        var bestD = hoverReach
-        for (var i = 0; i < songs.length; i++) {
-            var d = Math.hypot(px(songs[i]) - x, py(songs[i]) - y)
-            if (d < bestD) {
-                best = songs[i]
-                bestD = d
-            }
-        }
-        return best
+        return Songs.closest(songs, hoverReach, function (song) {
+            return Math.hypot(px(song) - x, py(song) - y)
+        })
     }
 
     function byId(id) {
-        return songs.find(function (s) { return s.id === id })
+        return Songs.byId(songs, id)
     }
 
     function begin(song) {

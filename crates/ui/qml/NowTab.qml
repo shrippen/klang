@@ -5,6 +5,7 @@ import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
 import "comingqueue.js" as Coming
+import "time.js" as Time
 import "commands.js" as Commands
 
 // "Jetzt": on top the cover and the controls, below them what comes next. It scrolls.
@@ -444,7 +445,7 @@ Item {
                     Layout.fillWidth: true
                     text: model.title
                     subtitle: model.broken ? page.t("Nicht abspielbar", "Cannot be played") : model.artist
-                    meta: Coming.clock(model.duration)
+                    meta: Time.clock(model.duration)
                     rule: false
                     opacity: model.broken ? KanteStyle.dimOpacity : 1
                     onClicked: page.app.jump(slot.key)

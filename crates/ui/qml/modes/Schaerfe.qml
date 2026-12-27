@@ -4,6 +4,8 @@ import QtQuick.Shapes
 import QtQuick.Controls as QQC2
 import Kante
 import ".."
+import "../range.js" as Range
+import "../colors.js" as Colors
 
 // Schärfe: listening like a lens. Seven related songs stand one behind the other in the
 // room; the person picks which depth is sharp and how deep the sharp zone is.
@@ -76,9 +78,8 @@ ModePage {
     readonly property var sharpNames: lineup.filter(function (s) { return sharpOf(s) > namedAt })
         .map(function (s) { return s.title })
 
-    function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)) }
 
-    function blurOf(s) { return clamp(Math.abs(s.depth - focusAt) / zone, 0, 1) }
+    function blurOf(s) { return Range.clamp(Math.abs(s.depth - focusAt) / zone, 0, 1) }
 
     // A bell from 1 (in focus) to exactly 0 (fully blurred): the unscaled one stops at
     // exp(-bellWidth), and the most blurred song would never reach `blurHz` and `blurGain`.
@@ -89,15 +90,6 @@ ModePage {
     }
 
     function metres(depth) { return nearM + depth * (farM - nearM) }
-
-    // A hue from the song's id, so a song keeps its colour.
-    function hueOf(id) {
-        var h = 0
-        for (var i = 0; i < id.length; i++) {
-            h = (h * 31 + id.charCodeAt(i)) % 360
-        }
-        return h / 360
-    }
 
     // The carried or playing song (else the first catalog song) and its six nearest neighbours
     // by mood and energy, nearest first: the nearest stands in front, a carried one always.
@@ -127,7 +119,7 @@ ModePage {
                 id: c.id, title: c.title, artist: c.artist,
                 side: ((k * 47) % 76) / 38 - 1,
                 depth: chosen.length > 1 ? k / (chosen.length - 1) : 0,
-                hue: hueOf(c.id)
+                hue: Colors.hueOf(c.id)
             }
         })
     }
@@ -263,16 +255,16 @@ ModePage {
         Accessible.role: Accessible.Pane
         Accessible.name: page.t("Bühne: Tiefe nach oben, der Fokus ist die gestrichelte Linie. Pfeil hoch und runter verschiebt den Fokus, plus und minus die Blende.",
                                 "Stage: depth upwards, the focus is the dashed line. Arrow up and down move the focus, plus and minus the aperture.")
-        Keys.onUpPressed: page.focusAt = page.clamp(page.focusAt + page.focusStep, 0, 1)
-        Keys.onRightPressed: page.focusAt = page.clamp(page.focusAt + page.focusStep, 0, 1)
-        Keys.onDownPressed: page.focusAt = page.clamp(page.focusAt - page.focusStep, 0, 1)
-        Keys.onLeftPressed: page.focusAt = page.clamp(page.focusAt - page.focusStep, 0, 1)
+        Keys.onUpPressed: page.focusAt = Range.clamp(page.focusAt + page.focusStep, 0, 1)
+        Keys.onRightPressed: page.focusAt = Range.clamp(page.focusAt + page.focusStep, 0, 1)
+        Keys.onDownPressed: page.focusAt = Range.clamp(page.focusAt - page.focusStep, 0, 1)
+        Keys.onLeftPressed: page.focusAt = Range.clamp(page.focusAt - page.focusStep, 0, 1)
         Keys.onPressed: function (e) {
             var lowest = page.minAperture / page.apertureScale
             if (e.key === Qt.Key_Plus || e.key === Qt.Key_Equal) {
-                page.aperture = page.clamp(page.aperture + page.apertureStep, lowest, 1)
+                page.aperture = Range.clamp(page.aperture + page.apertureStep, lowest, 1)
             } else if (e.key === Qt.Key_Minus) {
-                page.aperture = page.clamp(page.aperture - page.apertureStep, lowest, 1)
+                page.aperture = Range.clamp(page.aperture - page.apertureStep, lowest, 1)
             } else if (e.key === Qt.Key_Home) {
                 page.focusAt = 0
             } else if (e.key === Qt.Key_End) {
@@ -286,7 +278,7 @@ ModePage {
         readonly property real usableH: height - page.stageTop - page.stagePad
         function yPx(depth) { return page.stageTop + (1 - depth) * usableH }
         function xPx(side) { return page.axisW + (width - page.axisW) * (0.5 + side * 0.42) }
-        function setFrom(y) { page.focusAt = page.clamp(1 - (y - page.stageTop) / usableH, 0, 1) }
+        function setFrom(y) { page.focusAt = Range.clamp(1 - (y - page.stageTop) / usableH, 0, 1) }
 
         Rectangle {
             anchors { fill: parent; leftMargin: page.axisW }

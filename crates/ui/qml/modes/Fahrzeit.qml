@@ -5,6 +5,7 @@ import org.kde.kirigami as Kirigami
 import Kante
 import ".."
 import "labels.js" as Labels
+import "../time.js" as Time
 
 // Fahrzeit: the person says how long the way is and what shape the energy should take; the
 // player lays songs along that arc so that their lengths add up to the time.
@@ -178,10 +179,6 @@ ModePage {
 
     function clockText(d) {
         return Qt.formatTime(d, "hh:mm")
-    }
-
-    function minuteText(seconds) {
-        return Math.floor(seconds / 60) + ":" + ("0" + Math.floor(seconds % 60)).slice(-2)
     }
 
     // A drive keeps the plan it set off with.
@@ -392,8 +389,8 @@ ModePage {
                 target: touch
                 text: page.pointedAt < 0 ? "" : page.plan[page.pointedAt].song.title + " · "
                     + page.plan[page.pointedAt].song.artist + "\n"
-                    + page.t("ab ", "from ") + page.minuteText(page.plan[page.pointedAt].at) + ", "
-                    + page.minuteText(page.plan[page.pointedAt].len) + " min, "
+                    + page.t("ab ", "from ") + Time.clock(page.plan[page.pointedAt].at) + ", "
+                    + Time.clock(page.plan[page.pointedAt].len) + " min, "
                     + page.t("Energie ", "energy ") + page.plan[page.pointedAt].song.energy.toFixed(2)
                     + (page.plan[page.pointedAt].cut ? page.t(" (gekappt)", " (cut)") : "")
             }
@@ -452,7 +449,7 @@ ModePage {
             QQC2.Label {
                 visible: page.running
                 color: KanteStyle.mutedTextColor
-                text: page.minuteText(page.elapsed) + " / " + page.minuteText(page.total)
+                text: Time.clock(page.elapsed) + " / " + Time.clock(page.total)
                 font: KanteStyle.monoFont(Kirigami.Theme.defaultFont.pointSize)
             }
             KanteButton {

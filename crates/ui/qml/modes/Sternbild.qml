@@ -6,6 +6,7 @@ import org.kde.kirigami as Kirigami
 import Kante
 import ".."
 import "labels.js" as Labels
+import "../range.js" as Range
 
 // Sternbild: the night sky is the catalog. Each song is a star: x by mood, y by energy, size
 // and brightness by energy, colour by mood. Tap stars one after another to join them into a
@@ -94,8 +95,8 @@ ModePage {
                 var jy = (((h / 1000) % 1000 | 0) / 1000 - 0.5) * scatter
                 return {
                     id: s.id, title: s.title, artist: s.artist, energy: s.energy, valence: s.valence,
-                    ux: skyInset + (1 - 2 * skyInset) * clamp(s.valence + jx),
-                    uy: skyInset + (1 - 2 * skyInset) * (1 - clamp(s.energy + jy)),
+                    ux: skyInset + (1 - 2 * skyInset) * Range.clamp(s.valence + jx),
+                    uy: skyInset + (1 - 2 * skyInset) * (1 - Range.clamp(s.energy + jy)),
                     twinkle: (h % 628) / 100
                 }
             })
@@ -112,7 +113,6 @@ ModePage {
     // The kept constellations: [{name, ids, p: [[ux, uy]]}].
     property var kept: []
 
-    function clamp(v) { return Math.max(0, Math.min(1, v)) }
 
     // A stable number out of a song id (djb2).
     function seed(text) {
@@ -124,7 +124,7 @@ ModePage {
     }
 
     function moodColor(star, alpha) {
-        return Qt.hsla(hueSad - hueSpan * clamp(star.valence), 0.75, 0.72, alpha)
+        return Qt.hsla(hueSad - hueSpan * Range.clamp(star.valence), 0.75, 0.72, alpha)
     }
 
     function indexOfId(id) {
