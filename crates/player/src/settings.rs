@@ -104,6 +104,8 @@ pub struct Output {
     pub heard: f32,
     /// How the chosen device is opened.
     pub sharing: OutputSharing,
+    /// The sample rate of a card open alone.
+    pub rates: OutputRates,
 }
 
 impl Default for Output {
@@ -114,6 +116,7 @@ impl Default for Output {
             volume: 0.8,
             heard: 0.0,
             sharing: OutputSharing::Shared,
+            rates: OutputRates::Follow,
         }
     }
 }
@@ -126,6 +129,26 @@ pub enum OutputSharing {
     Shared,
     /// The card alone: no other program is heard on it.
     Exclusive,
+}
+
+/// The sample rate of a card open alone; a shared one keeps the sound server's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum OutputRates {
+    /// Each song's own, with a short pause where it changes.
+    #[default]
+    Follow,
+    /// One for all songs, the others are converted.
+    Fixed,
+}
+
+impl OutputRates {
+    pub(crate) fn engine(self) -> klang_engine::Rates {
+        match self {
+            OutputRates::Follow => klang_engine::Rates::Follow,
+            OutputRates::Fixed => klang_engine::Rates::Fixed,
+        }
+    }
 }
 
 impl Output {
@@ -324,7 +347,7 @@ impl Settings {
     /// What the engine is started with: output device, layout, sound and volume.
     pub(crate) fn engine(&self) -> klang_engine::Config {
         klang_engine::Config {
-            rates: klang_engine::Rates::Fixed,
+            rates: self.output.rates.engine(),
             device: self.output.device.clone(),
             sharing: self.output.asked(),
             layout: self.output.layout,
@@ -478,6 +501,26 @@ mod tests {
         assert!(text.contains("sharing: exclusive"), "{text}");
         assert_eq!(back.output, set.output);
         assert_eq!(back.engine().sharing, klang_engine::Sharing::Exclusive);
+    }
+
+    #[test]
+    fn a_card_alone_follows_the_songs_rates_unless_the_file_says_fixed() {
+        let file = file("rates");
+        // A file from before the value.
+        std::fs::write(&file, "output: { sharing: exclusive }\n").unwrap();
+        let old = Settings::load(&file, KeyStore::Memory).unwrap();
+        assert_eq!(old.output.rates, OutputRates::Follow);
+        assert_eq!(old.engine().rates, klang_engine::Rates::Follow);
+
+        let mut set = old;
+        set.output.rates = OutputRates::Fixed;
+        set.save(&file, KeyStore::Memory).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        let back = Settings::load(&file, KeyStore::Memory).unwrap();
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+
+        assert!(text.contains("rates: fixed"), "{text}");
+        assert_eq!(back.engine().rates, klang_engine::Rates::Fixed);
     }
 
     /// The default device is never taken alone; the wish stays kept.

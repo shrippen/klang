@@ -171,6 +171,25 @@ Item {
             verify(out.indexOf(Lang.t("geteilt, 48 kHz", "shared, 48 kHz")) >= 0, out)
         }
 
+        // The card at the song's own rate, or converted to another.
+        function test_the_output_says_whether_the_song_is_converted_data() {
+            return [ { tag: "followed", sharing: "exclusive", rate: 96000,
+                       says: Lang.t("exklusiv, 96 kHz, wie die Datei", "exclusive, 96 kHz, as the file") },
+                     { tag: "fixed", sharing: "exclusive", rate: 48000,
+                       says: Lang.t("exklusiv, 48 kHz, umgerechnet von 96 kHz", "exclusive, 48 kHz, converted from 96 kHz") },
+                     { tag: "shared converted", sharing: "shared", rate: 48000,
+                       says: Lang.t("geteilt, 48 kHz, umgerechnet von 96 kHz", "shared, 48 kHz, converted from 96 kHz") },
+                     { tag: "shared alike", sharing: "shared", rate: 96000,
+                       says: Lang.t("geteilt, 96 kHz", "shared, 96 kHz") } ]
+        }
+        function test_the_output_says_whether_the_song_is_converted(data) {
+            var song = { id: "s-1", title: "x", file: { format: "flac", rate: 96000 } }
+            var view = soundBooklet(song, { song: { id: "s-1" },
+                                            output: { sharing: data.sharing, rate: data.rate } }, {})
+            var out = stepText(view, "out")
+            verify(out.endsWith(data.says), out)
+        }
+
         // The engine upmixes by the output layout, not by dsp.upmix.layout.
         function test_upmix_follows_the_output_layout() {
             var wide = soundBooklet(heard, { song: { id: "s-1" }, layout: "surround51" }, {})

@@ -5,8 +5,8 @@ use std::time::Instant;
 use klang_engine::{Begin, Ramp, Side, Source};
 
 use super::{
-    Core, Edit, Effect, Entry, GAPLESS_FADE_S, Lead, Next, Owed, PICK_TRIES, PLAN_MARGIN_S, Pick,
-    Repeat, Want,
+    Core, Edit, Effect, Entry, GAPLESS_FADE_S, Lead, Next, Onset, Owed, PICK_TRIES, PLAN_MARGIN_S,
+    Pick, Repeat, Want,
 };
 use crate::mixer::{Made, Transition};
 use crate::{Event, Song, Start};
@@ -117,7 +117,11 @@ impl Core {
         if std::mem::take(&mut self.skip) {
             return self.take_next();
         }
-        if self.lead.as_ref().is_some_and(|lead| lead.sounding) {
+        if self
+            .lead
+            .as_ref()
+            .is_some_and(|lead| lead.onset == Onset::Begun)
+        {
             self.queue_next();
         }
     }

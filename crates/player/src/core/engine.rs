@@ -7,7 +7,8 @@ use klang_navidrome::{Scrobble, Song};
 
 use super::next::{waiting, waits_on};
 use super::{
-    Core, Effect, LOST_AGAIN, Lead, Outlet, PLAYED_MAX_S, PLAYED_SHARE, Pick, Want, is_ambience,
+    Core, Effect, LOST_AGAIN, Lead, Onset, Outlet, PLAYED_MAX_S, PLAYED_SHARE, Pick, Want,
+    is_ambience,
 };
 use crate::Event;
 use crate::fetches::Unplayable;
@@ -66,25 +67,13 @@ impl Core {
         if let Some(source) = self.scene.iter_mut().find(|source| source.id == id) {
             source.begin = Begin::Now;
         }
-        let promoted = matches!(&self.pick, Pick::Ready(next) if next.id == id);
-        if promoted && let Pick::Ready(next) = std::mem::replace(&mut self.pick, Pick::None) {
-            if let Some(old) = self.lead.take() {
-                self.history.push(old.song);
-            }
-            self.advance(&next);
-            self.want = Want::Single(next.song.clone());
-            self.lead = Some(Lead {
-                id: next.id,
-                song: next.song,
-                key: self.queue.playing(),
-                position_s: 0.0,
-                sounding: false,
-            });
+        if matches!(&self.pick, Pick::Ready(next) if next.id == id) {
+            self.take_over();
         }
         let Some(lead) = self.lead.as_mut().filter(|lead| lead.id == id) else {
             return;
         };
-        lead.sounding = true;
+        lead.onset = Onset::Begun;
         let song = lead.song.clone();
         self.effects
             .push(Effect::Scrobble(song.clone(), Scrobble::NowPlaying));
@@ -95,6 +84,25 @@ impl Core {
             Pick::Asking(_) | Pick::Empty | Pick::Failed => {}
             Pick::None => self.ask(),
         }
+    }
+
+    /// What follows is the lead from now on, not begun yet.
+    fn take_over(&mut self) {
+        let Pick::Ready(next) = std::mem::replace(&mut self.pick, Pick::None) else {
+            return;
+        };
+        if let Some(old) = self.lead.take() {
+            self.history.push(old.song);
+        }
+        self.advance(&next);
+        self.want = Want::Single(next.song.clone());
+        self.lead = Some(Lead {
+            id: next.id,
+            song: next.song,
+            key: self.queue.playing(),
+            position_s: 0.0,
+            onset: Onset::Follows,
+        });
     }
 
     /// Source `id` left the engine. The mix it led out of is over: the song that came
@@ -126,14 +134,17 @@ impl Core {
         if self.own_lead().is_some_and(|lead| lead.id == id) {
             self.queue_mut().end();
         }
-        // What follows is in place and begins on its own (gapless: right after this).
+        if self.lead.as_ref().is_none_or(|lead| lead.id != id) {
+            return;
+        }
+        // What follows is in place and begins on its own: it leads already, so that what
+        // is shown and done until it does (the card may change its rate first) is its.
         let queued = matches!(&self.pick, Pick::Ready(next)
             if self.scene.iter().any(|source| source.id == next.id));
-        if self.lead.as_ref().is_some_and(|lead| lead.id == id) && !queued {
-            match self.ends_here() {
-                true => self.rest_here(),
-                false => self.move_on(),
-            }
+        match (queued, self.ends_here()) {
+            (true, _) => self.take_over(),
+            (false, true) => self.rest_here(),
+            (false, false) => self.move_on(),
         }
     }
 
@@ -150,27 +161,16 @@ impl Core {
         self.scene
             .retain(|source| source.id != id && !waits_on(source, id));
         self.dirty = true;
+        if self.took_over(id) {
+            return self.drop_follower(song, why);
+        }
         let lead = self.lead.as_ref().is_some_and(|lead| lead.id == id);
         if lead {
             self.park();
             self.lead = None;
         }
-        // What follows failed before it began: reported, and another is asked. With the
-        // lead already over that is the next lead.
         if matches!(&self.pick, Pick::Ready(next) if next.id == id) {
-            self.pick = Pick::None;
-            if let Some(key) = self.follows.take() {
-                self.queue_mut().mark(key, true);
-            }
-            self.emit(Event::Failed { song, why });
-            let over = self
-                .lead
-                .as_ref()
-                .is_none_or(|lead| !self.scene.iter().any(|source| source.id == lead.id));
-            if over {
-                return self.move_on();
-            }
-            return self.ask();
+            return self.drop_failed_next(song, why);
         }
         // A song on its way out that nobody wants any more is not fetched again.
         let voice = matches!(&self.want, Want::Scene { parts, .. }
@@ -191,6 +191,39 @@ impl Core {
                 }
             }
         }
+    }
+
+    /// What follows failed before it began: reported, and another is asked. With the lead
+    /// already over that is the next lead.
+    fn drop_failed_next(&mut self, song: Song, why: String) {
+        self.pick = Pick::None;
+        if let Some(key) = self.follows.take() {
+            self.queue_mut().mark(key, true);
+        }
+        self.emit(Event::Failed { song, why });
+        let over = self
+            .lead
+            .as_ref()
+            .is_none_or(|lead| !self.scene.iter().any(|source| source.id == lead.id));
+        if over {
+            return self.move_on();
+        }
+        self.ask();
+    }
+
+    /// Whether `id` took over as the lead and never began.
+    fn took_over(&self, id: &str) -> bool {
+        let lead = self.lead.as_ref();
+        lead.is_some_and(|lead| lead.id == id && lead.onset == Onset::Follows)
+    }
+
+    /// The lead that never began would not play: reported and passed over, like any song
+    /// that failed while it waited.
+    fn drop_follower(&mut self, song: Song, why: String) {
+        self.lead = None;
+        self.spoil(&song);
+        self.emit(Event::Failed { song, why });
+        self.move_on();
     }
 
     /// Nothing more is coming: no lead, no song on its way, nothing being chosen.

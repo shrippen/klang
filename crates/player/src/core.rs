@@ -18,7 +18,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use klang_dsp::Plan;
-use klang_engine::{Event as EngineEvent, Growing, Held, Opened, Ramp, Scene, Sharing, Side, Source};
+use klang_engine::{
+    Event as EngineEvent, Growing, Held, Opened, Ramp, Scene, Sharing, Side, Source,
+};
 use klang_navidrome::{Scrobble, Song};
 
 use crate::fetches::Fetches;
@@ -29,6 +31,7 @@ use crate::{Event, Part, Start};
 mod ambience;
 mod begun;
 mod engine;
+mod lead;
 mod next;
 mod order;
 mod parts;
@@ -40,6 +43,7 @@ pub(crate) use ambience::mode_of;
 use ambience::{Before, is_ambience};
 use begun::Aside;
 pub use begun::{Begun, What};
+use lead::{Lead, Onset};
 use next::waiting;
 use parts::{Home, Owed, gain_db};
 pub(crate) use queue::Kept;
@@ -150,6 +154,8 @@ pub(crate) enum Input {
     NothingMore {
         ask: u64,
     },
+    /// The person seeked: a song not begun yet starts there.
+    Sought(f64),
     /// Where a source is, seconds into its song.
     Position {
         id: String,
@@ -249,18 +255,6 @@ enum Want {
         parts: Vec<Part>,
         fade_s: f32,
     },
-}
-
-/// The song leading the scene.
-struct Lead {
-    id: String,
-    song: Song,
-    /// Its entry in the queue.
-    key: Option<u32>,
-    /// Where it is now (not the furthest second heard).
-    position_s: f64,
-    /// The engine said it began.
-    sounding: bool,
 }
 
 /// What follows the lead.
@@ -455,6 +449,7 @@ impl Core {
             Input::PickFailed { ask, song, why } => self.pick_failed(ask, song, why),
             Input::NothingMore { ask } => self.nothing_more(ask),
             Input::Position { id, seconds } => self.position(id, seconds),
+            Input::Sought(seconds) => self.sought(seconds),
             // The person's wishes went to `person`.
             _ => {}
         }
@@ -550,8 +545,10 @@ impl Core {
         if !waited {
             return;
         }
-        // The song before still plays: it stays the lead, and what follows it is asked.
-        if let Some(lead) = self.lead.as_ref().filter(|lead| lead.sounding) {
+        // The song before still plays, or is about to: it stays the lead, and what follows
+        // it is asked.
+        let placed = |lead: &&Lead| self.scene.iter().any(|source| source.id == lead.id);
+        if let Some(lead) = self.lead.as_ref().filter(placed) {
             self.want = Want::Single(lead.song.clone());
             // So does its mark in the queue, unless a new list took its place.
             if let Some(key) = lead.key {
@@ -607,7 +604,11 @@ impl Core {
                 self.set_scene(vec![lead], 0.0);
             }
         }
+        let mut onset = Onset::Awaited;
         if let Some(old) = self.lead.take() {
+            if old.onset.on() {
+                onset = Onset::Replaces;
+            }
             self.history.push(old.song);
         }
         self.lead = Some(Lead {
@@ -615,7 +616,7 @@ impl Core {
             song,
             key: self.queue.playing(),
             position_s,
-            sounding: false,
+            onset,
         });
         self.resume = std::mem::take(&mut self.wake);
     }
@@ -702,11 +703,11 @@ impl Core {
 
     // ── what the status shows ────────────────────────────────────────────────────────
 
-    /// The song playing: the lead once it sounds, or the loudest voice.
+    /// The song playing: the lead once it is on, or the loudest voice.
     /// `followed` is the source whose position and length the engine reports: a part
     /// played once, it is the song shown, so title and progress belong together.
     pub(crate) fn playing(&self, followed: Option<&str>) -> Option<Song> {
-        if let Some(lead) = self.lead.as_ref().filter(|lead| lead.sounding) {
+        if let Some(lead) = self.lead.as_ref().filter(|lead| lead.onset.on()) {
             return Some(lead.song.clone());
         }
         let song_part = |id: &&str| !is_ambience(id) && self.parts.iter().any(|part| part == id);

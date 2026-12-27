@@ -2,6 +2,7 @@
 
 use klang_engine::{Event as EngineEvent, Held, Loss, Opened, Sharing};
 
+use super::reopen::Card;
 use crate::NotAlone;
 
 #[derive(Default)]
@@ -40,6 +41,14 @@ impl Refusal {
             self.why = None;
         }
         self.why
+    }
+
+    /// Whether the card wanted alone is so, as far as was told.
+    pub(super) fn card(&self) -> Card {
+        match self.why {
+            Some(_) => Card::Refused,
+            None => Card::Had,
+        }
     }
 
     /// Another wish: what was said of the old one does not hold.
