@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
+import "commands.js" as Commands
 import "volume.js" as Volume
 
 // The bar over a mode: the way back to the player, to every other mode and to the settings,
@@ -152,13 +153,13 @@ Item {
         enabled: bar.able && bar.page.isCurrentPage
         autoRepeat: false
     }
-    Key { sequence: "Ctrl+Right"; onActivated: bar.page.app.skip() }
-    Key { sequence: "Ctrl+Left"; onActivated: bar.page.app.back() }
-    Key { sequence: "Ctrl+Up"; autoRepeat: true; onActivated: Volume.nudge(bar.page.app, Volume.STEP) }
-    Key { sequence: "Ctrl+Down"; autoRepeat: true; onActivated: Volume.nudge(bar.page.app, -Volume.STEP) }
+    Key { sequence: Commands.keys("skip", "en"); onActivated: bar.page.app.skip() }
+    Key { sequence: Commands.keys("back", "en"); onActivated: bar.page.app.back() }
+    Key { sequence: Commands.keys("louder", "en"); autoRepeat: true; onActivated: Volume.nudge(bar.page.app, Volume.STEP) }
+    Key { sequence: Commands.keys("quieter", "en"); autoRepeat: true; onActivated: Volume.nudge(bar.page.app, -Volume.STEP) }
     // Also where Esc is the mode's own.
     Key { sequence: "F10"; onActivated: bar.toKeys() }
-    Key { sequence: "Ctrl+,"; onActivated: bar.window.openSettings() }
+    Key { sequence: Commands.keys("settings", "en"); onActivated: bar.window.openSettings() }
 
     // Opening a mode removes this page: not from within its own handler.
     function leaveFor(id) { Qt.callLater(window.openMode, id) }
@@ -359,7 +360,7 @@ Item {
             Part {
                 objectName: "barSettings"
                 icon.name: "settings-configure"
-                text: bar.t("Einstellungen (Strg+,)", "Settings (Ctrl+,)")
+                text: bar.t("Einstellungen", "Settings") + " (" + Commands.keys("settings", Lang.t("de", "en")) + ")"
                 onClicked: bar.window.openSettings()
             }
         }
