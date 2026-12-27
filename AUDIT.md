@@ -126,6 +126,7 @@ Alben, Wiedergabelisten, Stationen und „Später hören“ haben eigene Dateien
 **Beleg:** `crates/daemon/src/core.rs:528-640`, zum Beispiel `load_album` (`:567`) neben `core/albums.rs:9-35` und `load_playlist` (`:617`) neben `core/playlists.rs:47`.
 
 ### 9. Stadt und Bergwerk haben gleiche Bausteine je selbst gebaut
+Behoben: #240
 Beide Welten lassen bei einem Basston jede zweite Laterne aufleuchten und beim nächsten Schlag die anderen. Beide rechnen aus, wo ein Ding auf der sich wiederholenden Strecke steht und wie weit es auf dem kürzeren Weg vom Zug entfernt ist. Jede tut das mit eigenem Code. Auch die weiche Blende zwischen zwei Werten gibt es dreimal, obwohl eine gemeinsame Funktion vorhanden ist.
 
 **Was es teurer macht:** Neun neue Welten werden von einer dieser beiden abgeschaut. Der Wechsel der Laternen sorgt auch dafür, dass das Bild nicht blitzt. Eine Korrektur daran müsste dann in jeder Welt einzeln gemacht werden.
