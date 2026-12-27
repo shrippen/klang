@@ -92,6 +92,8 @@ pub mod qobject {
         #[qproperty(QString, grid)]
         /// The notes of the last `loadAlbumNotes`: {id, notes}; `id` is the album's.
         #[qproperty(QString, album_notes, cxx_name = "albumNotes")]
+        /// The stations there are: [{id, kind: "mix"|"decade"|"mood", songs?}].
+        #[qproperty(QString, stations)]
         /// {id: {starred, rating}}: hearts and stars that lie over what the songs and albums
         /// above say of themselves; what is missing here is as they say.
         #[qproperty(QString, marks)]
@@ -309,7 +311,7 @@ pub mod qobject {
         fn load_grid(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, heard, describe, find,
-        /// albums, genres, artist, playlists, playlist, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio, outputs.
+        /// albums, genres, artist, playlists, playlist, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio, stations, tune, outputs.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
@@ -388,6 +390,16 @@ pub mod qobject {
         /// the load (`loaded`, kind "radio"). Without AudioMuse-AI the songs after are random.
         #[qinvokable]
         fn radio(self: Pin<&mut KlangApp>, what: &QString, id: &QString) -> i32;
+
+        /// The stations with enough songs, into `stations`.
+        #[qinvokable]
+        #[cxx_name = "loadStations"]
+        fn load_stations(self: Pin<&mut KlangApp>) -> i32;
+
+        /// Plays the station `id` (from `stations`) from now on, without end; `status.station`
+        /// names it while it plays. Returns the id of the load (`loaded`, kind "tune").
+        #[qinvokable]
+        fn tune(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// Plays the songs of `ids` (a JSON array) in order, the first faded in over `fade`
         /// seconds (0 cuts), then `after`: "next" songs that sound alike, "stop" nothing (the
@@ -630,6 +642,7 @@ pub struct KlangAppRust {
     wave: QString,
     grid: QString,
     album_notes: QString,
+    stations: QString,
     marks: QString,
     trouble: QString,
     ready: bool,
@@ -677,6 +690,7 @@ impl Default for KlangAppRust {
             wave: QString::from(NO_WAVE),
             grid: QString::from(NO_GRID),
             album_notes: QString::from(NO_NOTES),
+            stations: QString::from("[]"),
             marks: QString::from("{}"),
             trouble: QString::default(),
             ready: false,

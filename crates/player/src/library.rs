@@ -6,6 +6,8 @@
 //!          └─▶ why not      (servers not usable: what needs one fails with that)
 //! ```
 
+mod cuts;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};

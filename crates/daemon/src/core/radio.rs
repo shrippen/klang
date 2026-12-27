@@ -19,6 +19,7 @@ impl Core {
     /// `what`: album or artist; a song loads nothing. The seeds load in the
     /// background; the first one plays when they arrive (`start_radio`).
     pub(crate) fn radio(&mut self, what: What, id: &str) -> i32 {
+        self.book.chosen();
         let id = id.to_string();
         let origin = match what {
             What::Album => Origin::Album,
@@ -39,7 +40,7 @@ impl Core {
         };
         let ids = seeds.iter().map(|song| song.id.clone()).collect();
         let first = first.clone();
-        self.with_player(|player| player.put_on(vec![first], 0, Box::new(Seeded::new(ids))));
+        self.with_player(|player| player.put_on_endless(first, Box::new(Seeded::new(ids))));
     }
 }
 

@@ -93,6 +93,14 @@ impl Source for Held {
         Source::random(&self.demo, count)
     }
 
+    fn random_years(&self, count: usize, from: u32, to: u32) -> Result<Vec<Song>, Error> {
+        Source::random_years(&self.demo, count, from, to)
+    }
+
+    fn starred(&self) -> Result<Vec<Song>, Error> {
+        Source::starred(&self.demo)
+    }
+
     fn albums(&self, order: AlbumOrder, count: usize, offset: usize) -> Result<Vec<Album>, Error> {
         Source::albums(&self.demo, order, count, offset)
     }

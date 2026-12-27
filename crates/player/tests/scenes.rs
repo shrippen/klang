@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 
 use klang_dsp::Layout;
 use klang_player::{
-    Edit, Ending, Event, Library, Made, Part, Pause, Place, Player, Settings, SettingsCell,
-    Silence, Song, Spot, Start, Status, Strip,
+    Edit, Ending, Event, Library, Made, Part, Pause, Place, Player, Repeat, Settings, SettingsCell,
+    Silence, Song, Spot, Start, Station, Status, Strip,
 };
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
@@ -552,6 +552,42 @@ fn a_song_cut_off_by_closing_is_still_to_be_counted() {
     stage.reopen();
     let kept = std::fs::read_to_string(stage.dir.join("begun.yaml")).unwrap();
     assert!(kept.contains("counted: false"), "{kept}");
+}
+
+/// A station is named while it plays; a mode's scene hides it until the queue is back, any
+/// other choice of music ends it.
+#[test]
+fn a_station_plays_until_other_music_is_chosen() {
+    let stage = &mut Stage::new("station");
+    let pool = stage.songs(40);
+    let other = pool[0].clone();
+    stage.player.tune(Station::Mixed, pool);
+    assert!(
+        stage.until(|status| { status.station == Some(Station::Mixed) && status.song.is_some() })
+    );
+
+    stage.player.scene(vec![voice(&other)], 0.1);
+    assert!(stage.until(|status| { status.scene && status.station.is_none() }));
+    stage.player.to_queue(0.1);
+    assert!(stage.until(|status| { status.station == Some(Station::Mixed) }));
+
+    stage.player.follow(Vec::new(), Box::new(Silence));
+    assert!(stage.until(|status| status.station.is_none()));
+}
+
+/// "Repeat all", kept from before, must not hold a station on its first song.
+#[test]
+fn a_station_goes_on_despite_repeat() {
+    let stage = &mut Stage::new("station-repeat");
+    let pool = stage.songs(40);
+    stage.player.edit(Edit::Repeat(Repeat::All));
+    stage.player.tune(Station::Mixed, pool);
+    assert!(stage.until(|status| status.station.is_some() && status.song.is_some()));
+
+    let first = stage.player.status().song.expect("a song").id;
+    stage.player.skip();
+    let other = |status: &Status| status.song.as_ref().is_some_and(|song| song.id != first);
+    assert!(stage.until(other), "the first song again");
 }
 
 /// Another output is taken at once, in the middle of a song.

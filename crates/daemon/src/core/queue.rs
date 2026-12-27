@@ -8,6 +8,7 @@ use super::{Core, Update};
 
 impl Core {
     pub(crate) fn play_list(&mut self, ids: &[String], fade: f64, after: After) {
+        self.book.chosen();
         let songs = self.known(ids);
         if songs.is_empty() {
             self.with_player(|player| player.stop());
@@ -31,6 +32,7 @@ impl Core {
             self.pending.push(Update::Trouble(why));
             return;
         }
+        self.book.chosen();
         // Songs the library does not know are left out, so the place may have moved.
         let mut songs = self.known(&ids[..at]);
         let first = songs.len();
@@ -40,18 +42,27 @@ impl Core {
     }
 
     /// A queue laid aside plays on; after it come alike songs, as after any list.
-    pub(crate) fn take_up(&self, id: u32) {
+    pub(crate) fn take_up(&mut self, id: u32) {
+        self.book.chosen();
         let then = self.after(After::Next);
         self.with_player(|player| player.take_up(id, then));
     }
 
     /// The queue the last put on replaced plays again; after it come alike songs.
-    pub(crate) fn undo(&self) {
+    pub(crate) fn undo(&mut self) {
+        self.book.chosen();
         let then = self.after(After::Next);
         self.with_player(|player| player.undo(then));
     }
 
+    /// Silence, also instead of a radio or a station still loading.
+    pub(crate) fn stop(&mut self) {
+        self.book.chosen();
+        self.with_player(|player| player.stop());
+    }
+
     pub(crate) fn queue_list(&mut self, ids: &[String]) {
+        self.book.chosen();
         let songs = self.known(ids);
         let then = self.after(After::Next);
         self.with_player(|player| player.follow(songs, then));
@@ -61,6 +72,7 @@ impl Core {
         let Some(song) = self.song(id) else {
             return;
         };
+        self.book.chosen();
         let then = self.after(After::Next);
         self.with_player(|player| player.start(song, Some(then), start(fade)));
     }

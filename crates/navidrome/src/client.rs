@@ -207,6 +207,18 @@ impl Client {
         songs_in(&answer, "randomSongs")
     }
 
+    /// Songs of the years `from` to `to`, both included, in random order.
+    pub fn random_years(&self, count: usize, from: u32, to: u32) -> Result<Vec<Song>, Error> {
+        let params = [
+            ("size", count.to_string()),
+            ("fromYear", from.to_string()),
+            ("toYear", to.to_string()),
+        ];
+        let answer = self.call("getRandomSongs", &params)?;
+
+        songs_in(&answer, "randomSongs")
+    }
+
     pub fn albums(
         &self,
         order: AlbumOrder,

@@ -227,6 +227,12 @@ pub enum Load {
     },
     Albums(Shelves),
     Write(Write),
+    /// The stations there are.
+    Stations,
+    /// Plays the station with this id.
+    Tune {
+        id: String,
+    },
     /// The sound cards to choose from; needs no server.
     Outputs,
 }
@@ -247,9 +253,18 @@ impl Load {
             Load::Wave { .. } => Kind::Wave,
             Load::Grid { .. } => Kind::Grid,
             Load::AlbumNotes { .. } => Kind::AlbumNotes,
-            Load::Radio { .. } => Kind::Radio,
+            Load::Radio { .. } | Load::Stations | Load::Tune { .. } => self.endless_kind(),
             Load::Albums(shelves) => shelves.kind(),
             Load::Write(_) => Kind::ToPlaylist,
+        }
+    }
+
+    /// Of the loads for music that goes on by itself.
+    fn endless_kind(&self) -> Kind {
+        match self {
+            Load::Stations => Kind::Stations,
+            Load::Tune { .. } => Kind::Tune,
+            _ => Kind::Radio,
         }
     }
 
@@ -436,6 +451,7 @@ pub enum Page {
     Wave,
     Grid,
     AlbumNotes,
+    Stations,
     Outputs,
 }
 
