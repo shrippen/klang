@@ -186,13 +186,47 @@ Item {
             compare(t.app.count("reopenOutput"), 1)
         }
 
+        // "Always convert": the card keeps one rate. Only with "Exclusive" on.
+        function rates(t) { return findChild(t.page, "ratesRow") }
+        function always(t) { return findChild(t.page, "alwaysConvert") }
+        function follows(rates) {
+            var t = make(card, "exclusive")
+            t.app.settings = JSON.stringify({ output: { device: card, sharing: "exclusive", rates: rates } })
+            return t
+        }
+
+        function test_always_convert_shows_only_while_exclusive_is_on() {
+            verify(!rates(make(card, "shared")).visible)
+            var t = make(card, "exclusive")
+            verify(rates(t).visible)
+            compare(rates(t).title, Lang.t("Immer umrechnen", "Always convert"))
+            compare(rates(t).hint, Lang.t("Aus: Das Gerät wechselt mit jedem Song auf dessen Abtastrate, mit einer kurzen Pause, wenn sie sich ändert. An: ohne Pause, alles in einer Rate.",
+                                          "Off: the device takes each song's sample rate, with a short pause when it changes. On: no pause, everything at one rate."))
+            compare(always(t).Accessible.name, rates(t).title)
+            verify(!always(t).checked, "off unless set")
+            verify(follows("fixed").page)
+            verify(always(follows("fixed")).checked)
+        }
+
+        function test_always_convert_sets_the_value() {
+            var t = make(card, "exclusive")
+            waitForRendering(t.page)
+            mouseClick(always(t))
+            compare(lastSet(t.app), { key: "output.rates", value: "fixed" })
+            mouseClick(always(t))
+            compare(lastSet(t.app), { key: "output.rates", value: "follow" })
+            always(t).forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Space)
+            compare(lastSet(t.app), { key: "output.rates", value: "fixed" })
+        }
+
         // Narrow, the row keeps within the page.
         function test_nothing_overflows_a_narrow_page() {
             var t = make(card, "exclusive", 360)
             plays(t, "shared", "reserved")
             var found = row(t)
             waitForRendering(t.page)
-            var parts = [found, toggle(t), again(t)]
+            var parts = [found, toggle(t), again(t), rates(t), always(t)]
             parts.forEach(function (part) {
                 var at = part.mapToItem(t.page, 0, 0)
                 verify(at.x >= 0 && at.x + part.width <= t.page.width + 0.5,

@@ -323,13 +323,18 @@ impl Core {
         if matches!(self.want, Want::Scene { .. }) {
             return;
         }
+        // A song not begun yet has no position in the engine.
+        let position_s = self.unbegun_s().unwrap_or(position_s);
         let begun = match &self.want {
             Want::Single(song) => self.leads(&song.id) && position_s > RESTART_S,
             _ => false,
         };
         match self.queue.previous().map(|entry| entry.key) {
             Some(key) if !begun => self.jump(key),
-            _ if self.lead.is_some() => self.effects.push(Effect::Seek(0.0)),
+            _ if self.lead.is_some() => {
+                self.sought(0.0);
+                self.effects.push(Effect::Seek(0.0));
+            }
             _ => {}
         }
     }
