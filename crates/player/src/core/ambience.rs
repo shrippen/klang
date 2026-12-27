@@ -82,20 +82,22 @@ impl Core {
         let silent =
             self.lead.is_none() && !self.parts_sound() && matches!(self.owed, Owed::Nothing);
 
-        match (self.paused, silent) {
-            (true, _) => Before::Paused,
-            (false, true) => Before::Silent,
+        match (silent, self.paused) {
+            (true, _) => Before::Silent,
+            (false, true) => Before::Paused,
             (false, false) => Before::Playing,
         }
     }
 
     /// The ambience is about to sound, a pause or not. One it ends counts as made before the
-    /// mode: the music under it is held.
+    /// mode: the music under it is held. What was silent stays silent.
     pub(super) fn dip(&mut self) {
         // Once: a pause made since is the person's.
         if std::mem::take(&mut self.wakes) && self.paused {
             self.resume = true;
-            self.before = Some(Before::Paused);
+            if self.before != Some(Before::Silent) {
+                self.before = Some(Before::Paused);
+            }
         }
     }
 

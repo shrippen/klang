@@ -57,6 +57,9 @@ struct Way {
     asleep: bool,
     /// Nothing played as the first mode opened, and nothing was asked for since.
     quiet: bool,
+    /// Nothing played as the first mode opened, whatever was asked for since: a pause from
+    /// then holds nothing back.
+    idle: bool,
     /// Something was asked for that has not come yet.
     asked: bool,
 }
@@ -68,6 +71,7 @@ impl Way {
             engine_paused: false,
             asleep: false,
             quiet: false,
+            idle: false,
             asked: false,
         }
     }
@@ -84,7 +88,7 @@ impl Way {
                 // As the runner does: the core hears of it.
                 Effect::Pause => self.step(Input::Paused),
                 Effect::Resume => {
-                    self.asleep |= self.engine_paused && mode && self.in_mode();
+                    self.asleep |= self.engine_paused && mode && self.in_mode() && !self.idle;
                     self.engine_paused = false;
                 }
                 _ => {}
@@ -111,7 +115,11 @@ impl Way {
     }
 
     fn take(&mut self, one: Do) {
-        if matches!(one, Do::Play | Do::Tap | Do::Resume | Do::Skip) {
+        // Resumed while the mode's own voices sound, it is them that go on.
+        let voices = one == Do::Resume && self.quiet && self.sounds(VOICE);
+        // Without a queue there is nothing to resume.
+        let empty = one == Do::Resume && self.run.core.queue().entries().is_empty();
+        if matches!(one, Do::Play | Do::Tap | Do::Resume | Do::Skip) && !voices && !empty {
             self.asked = true;
             self.quiet = false;
         }
@@ -170,8 +178,9 @@ impl Way {
     /// A mode is opened: from mode to mode the music is as before the first.
     fn enter(&mut self) {
         if !self.in_mode() {
-            self.asleep = self.engine_paused;
             self.quiet = self.songs().is_empty() && !self.asked;
+            self.idle = self.quiet;
+            self.asleep = self.engine_paused && !self.idle;
         }
     }
 
@@ -184,6 +193,11 @@ impl Way {
         for id in self.songs() {
             self.step(Input::Engine(EngineEvent::Started { id }));
         }
+    }
+
+    fn sounds(&self, track: &str) -> bool {
+        let scene = self.run.scene.as_ref();
+        scene.is_some_and(|scene| scene.sources.iter().any(|source| source.track.id == track))
     }
 
     /// The source ids of the queue's songs in the scene.
@@ -246,6 +260,27 @@ fn a_pause_ended_by_a_modes_sound_is_one_before_the_mode() {
 
     assert!(!way.engine_paused);
     assert!(way.run.core.rests());
+}
+
+/// Silent before the mode, paused in it, and the next mode's sound ends that pause: the queue
+/// stays silent, it does not come back held.
+#[test]
+fn a_silent_queue_stays_silent_after_a_pause_in_a_mode() {
+    let mut way = Way::new();
+    for one in [
+        Do::Restore,
+        Do::Voices,
+        Do::VoicesLocal,
+        Do::Pause,
+        Do::Ambience,
+        Do::AmbienceLocal,
+    ] {
+        way.take(one);
+    }
+    way.leave();
+
+    assert_eq!(way.songs(), Vec::<String>::new());
+    assert!(!way.engine_paused);
 }
 
 #[test]

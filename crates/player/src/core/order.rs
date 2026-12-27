@@ -101,9 +101,14 @@ impl Core {
     /// back. Not over a mode's own scene, nor while something is on its way.
     fn go_on(&mut self) {
         self.paused = false;
-        // Asked for: whatever it was before the mode, it plays from now on.
-        self.before = self.before.map(|_| Before::Playing);
-        if self.ambient().is_some() && self.queue.waits().is_some() {
+        let back = self.ambient().is_some() && self.queue.waits().is_some();
+        // Asked for: whatever it was before the mode, it plays from now on. A silent queue stays
+        // so if it is empty, or if it is the mode's own sound that goes on.
+        let stays = self.parts_sound() || self.queue.entries().is_empty();
+        if back || !stays || self.before != Some(Before::Silent) {
+            self.before = self.before.map(|_| Before::Playing);
+        }
+        if back {
             return self.give_way(BACK_S);
         }
         let scene = self.in_scene();
