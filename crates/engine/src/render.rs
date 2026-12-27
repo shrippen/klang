@@ -19,7 +19,7 @@ use crate::deck::{Decoding, Opener};
 use crate::mix::{BLOCK, Flow, Mixer};
 use crate::output::{self, Output, Wanted};
 use crate::pace::Pace;
-use crate::{Command, Config, Error, Event, Status};
+use crate::{Command, Config, Error, Event, Sharing, Status};
 
 /// Rendered audio kept ahead of the speaker. More is safer, less reacts faster.
 const AHEAD_S: f64 = 0.12;
@@ -28,6 +28,8 @@ const AHEAD_S: f64 = 0.12;
 const WINDOWS_AHEAD: usize = 32;
 /// How long the thread sleeps when there is nothing to render.
 const IDLE: Duration = Duration::from_millis(4);
+/// What [`Event::DeviceLost`] says of a card another program asked for.
+const ASKED_BACK: &str = "another program asked for the device";
 
 pub(crate) struct Wires {
     pub(crate) commands: Receiver<Command>,
@@ -48,10 +50,11 @@ pub(crate) fn spawn(config: Config, wires: Wires) -> Result<JoinHandle<()>, Erro
         .spawn(move || {
             let wanted = Wanted {
                 device: config.device.clone(),
+                sharing: config.sharing,
                 layout: config.layout,
             };
-            let out = match output::open(&wanted, wires.events.clone()) {
-                Ok(out) => out,
+            let (out, wanted) = match first(wanted, &wires.events) {
+                Ok(open) => open,
                 Err(error) => {
                     let _ = ready_tx.send(Err(error));
                     return;
@@ -71,6 +74,29 @@ pub(crate) fn spawn(config: Config, wires: Wires) -> Result<JoinHandle<()>, Erro
         Ok(Err(error)) => Err(error),
         Err(_) => Err(Error::Device("the render thread ended".into())),
     }
+}
+
+/// The first output. A card that cannot be had alone is shared instead, and said so:
+/// music comes either way.
+fn first(wanted: Wanted, events: &Sender<Event>) -> Result<(Output, Wanted), Error> {
+    let error = match output::open(&wanted, None, events.clone()) {
+        Ok(out) => return Ok((out, wanted)),
+        Err(error) => error,
+    };
+    if wanted.sharing == Sharing::Shared {
+        return Err(error);
+    }
+
+    log::warn!("{error}");
+    let shared = Wanted {
+        sharing: Sharing::Shared,
+        ..wanted
+    };
+    let out = output::open(&shared, None, events.clone())?;
+    let _ = events.send(Event::OutputFailed {
+        why: error.to_string(),
+    });
+    Ok((out, shared))
 }
 
 struct Render {
@@ -108,6 +134,7 @@ impl Render {
                 }
             }
 
+            self.give_back();
             if self.wants_block() {
                 self.render_block();
             } else {
@@ -126,6 +153,17 @@ impl Render {
         }
     }
 
+    /// Closes a card another program asked for: heard like a lost device.
+    fn give_back(&mut self) {
+        if !self.out.asked_back() {
+            return;
+        }
+        drop(self.out.close());
+        let _ = self.wires.events.send(Event::DeviceLost {
+            why: ASKED_BACK.into(),
+        });
+    }
+
     fn obey(&mut self, command: Command) -> Flow {
         let Command::Output(wanted) = command else {
             return self.mixer.handle(command);
@@ -137,8 +175,8 @@ impl Render {
     /// Plays on through `wanted`, or through the output before if that cannot be opened.
     /// The old one closes first: some devices can be opened only once.
     fn switch(&mut self, wanted: Wanted) {
-        self.out.close();
-        let error = match output::open(&wanted, self.wires.events.clone()) {
+        let kept = self.out.close();
+        let error = match output::open(&wanted, kept, self.wires.events.clone()) {
             Ok(out) => {
                 self.wanted = wanted;
                 self.play_on(out);
@@ -147,7 +185,7 @@ impl Render {
             Err(error) => error,
         };
 
-        let event = match output::open(&self.wanted, self.wires.events.clone()) {
+        let event = match output::open(&self.wanted, None, self.wires.events.clone()) {
             Ok(mut out) => {
                 // The one before stands in for the one that did not open.
                 if let Some(opened) = &mut out.opened {
@@ -227,5 +265,53 @@ impl Render {
         if status.output.as_ref() != self.out.opened() {
             status.output = self.out.opened().cloned();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use klang_dsp::Layout;
+
+    use super::*;
+    use crate::reserve::tests::{Bus, ask_release};
+
+    /// A card asked for by a higher priority is closed, then given up: the engine tells
+    /// of it as of a lost device. Opens the silent device only.
+    #[test]
+    fn a_card_asked_back_is_closed_and_told_of() {
+        let bus = Bus::start("asked-back");
+        let (_commands, commands) = crossbeam_channel::unbounded();
+        let (events, told) = crossbeam_channel::unbounded();
+        let (levels, _heard) = crossbeam_channel::bounded(1);
+        let wires = Wires {
+            commands,
+            events,
+            levels,
+            status: Arc::default(),
+        };
+        let wanted = Wanted {
+            device: Some("alsa:null".into()),
+            sharing: Sharing::Shared,
+            layout: Layout::Stereo,
+        };
+        let mut out = output::open(&wanted, None, wires.events.clone()).expect("the silent device");
+        out.hold(bus.take().unwrap().expect("a bus"));
+        let mut render = Render::new(out, wanted, &Config::default(), wires);
+
+        let client = bus.client();
+        let asking = std::thread::spawn(move || ask_release(&client, 11));
+        let limit = Instant::now() + Duration::from_secs(5);
+        while render.out.opened().is_some() {
+            assert!(Instant::now() < limit, "never closed");
+            render.give_back();
+            std::thread::sleep(IDLE);
+        }
+
+        assert!(asking.join().unwrap(), "not given up");
+        render.give_back();
+        let lost = Event::DeviceLost {
+            why: ASKED_BACK.into(),
+        };
+        assert_eq!(told.try_iter().collect::<Vec<_>>(), [lost]);
     }
 }

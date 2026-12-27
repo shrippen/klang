@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, Sender, select};
 use klang_dsp::Levels;
-use klang_engine::Engine;
+use klang_engine::{Engine, Sharing};
 use klang_navidrome::Song;
 
 use crate::ambience::{self, Kept};
@@ -457,7 +457,9 @@ impl Runner {
             Outlet::Default => None,
         };
         let device = crate::output_device(named);
-        self.parts.engine.set_output(device, output.layout);
+        self.parts
+            .engine
+            .set_output(device, Sharing::Shared, output.layout);
     }
 
     /// The running haptics follow the new prefs; none running: they are used on connect.
