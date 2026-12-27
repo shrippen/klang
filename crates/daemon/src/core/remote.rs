@@ -124,7 +124,6 @@ fn act(player: &Player, wish: &Wish) {
         Wish::Play => player.resume(),
         Wish::PlayPause if !running => player.resume(),
         Wish::Pause | Wish::PlayPause => player.pause(),
-        Wish::Stop => player.stop(),
         Wish::Next if !status.scene => player.skip(),
         Wish::Back if !status.scene => player.back(),
         Wish::SeekBy(_) | Wish::SeekTo { .. } if seekable(&status) => {
@@ -187,6 +186,10 @@ impl Core {
                     Ok(()) => Some(live(Live::Settings, self.settings_json())),
                     Err(why) => Some(Update::Trouble(why)),
                 }
+            }
+            Wish::Stop => {
+                self.stop();
+                None
             }
             _ => {
                 self.with_player(|player| act(player, wish));

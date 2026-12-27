@@ -128,6 +128,12 @@ impl Book {
         last_counts(ticket.kind) && self.newest.get(&ticket.kind) != Some(&ticket.id)
     }
 
+    /// The person chose other music: a radio or a station still loading must not take over.
+    pub(super) fn chosen(&mut self) {
+        self.newest.remove(&Kind::Radio);
+        self.newest.remove(&Kind::Tune);
+    }
+
     /// Queues a load for the player; the loads of its kind still waiting are replaced and
     /// returned.
     pub(super) fn wait(&mut self, ticket: Ticket, load: Waiting) -> Vec<Ticket> {

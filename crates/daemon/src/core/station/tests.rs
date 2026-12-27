@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use klang_player::KeyStore;
-use klang_wire::{Live, Page, Property};
+use klang_wire::{Found, Live, Page, Property};
 use serde_json::Value;
 
 use super::super::{Core, Kind, Origin, Outcome, Update};
@@ -103,4 +103,29 @@ fn a_station_that_is_none_fails() {
     let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(report, Some(Outcome::Failed("no such station".into())));
+}
+
+/// A station may load for seconds: music chosen meanwhile stays.
+#[test]
+fn a_late_station_leaves_other_music_alone() {
+    let (mut core, dir) = demo_core("late");
+    core.load_catalog(5);
+    let songs = until(&mut core, |update| {
+        set_to(update, Property::Library(Found::Catalog))
+    });
+    let songs = songs.expect("no catalog");
+    let id = songs[0]["id"].as_str().expect("an id").to_string();
+
+    core.tune("decade:1980");
+    core.play_from(&[id], 0, super::super::After::Stop);
+    let tuned = until(&mut core, |update| outcome(update, Kind::Tune));
+
+    core.radio(klang_wire::What::Album, "none");
+    core.tune("decade:1980");
+    let radio = until(&mut core, |update| outcome(update, Kind::Radio));
+    core.player = None;
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_eq!(tuned, Some(Outcome::Replaced));
+    assert_eq!(radio, Some(Outcome::Replaced), "a station after a radio");
 }

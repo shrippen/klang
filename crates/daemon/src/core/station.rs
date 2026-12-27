@@ -15,6 +15,7 @@ impl Core {
 
     /// The station's songs load in the background; then it plays.
     pub(crate) fn tune(&mut self, id: &str) -> i32 {
+        self.book.chosen();
         let station = Station::parse(id);
         self.spawn(Kind::Tune, move |library| {
             let station = station.ok_or("no such station")?;
