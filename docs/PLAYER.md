@@ -370,7 +370,8 @@ the big window and close the miniplayer. Tests: `tst_mini.qml`, `tst_mini_window
 - **Look:** `tools/headless.sh` runs the app on its own Xvfb, so shaders render; it takes
   `--shot` and `--perf` (demo builds only; `--mini --shot` pictures the miniplayer; neither shows a mode's bar unless
   `--shot` has `--bar`). `tools/perf.sh` measures fps and CPU per mode.
-  `tools/modes-check.sh` opens every mode and fails, naming the ones that do not load
+  `tools/modes-check.sh` opens every mode (and `ride`: Linie's 3D ride on Vulkan with a song, which
+  must come up) and fails, naming the ones that do not load
   (a QML error shows on the page, in the log, and ends `--shot`/`--perf` runs with exit 1).
 - **Service:** `crates/daemon/tests/process.rs` starts the real `klangd` (feature `demo`):
   `cargo test -p klang-daemon --features demo --test process`. A `klangd` or `klang-ui`

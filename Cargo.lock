@@ -1740,6 +1740,7 @@ dependencies = [
  "cxx-qt-build",
  "cxx-qt-lib",
  "env_logger",
+ "klang-buehne",
  "klang-daemon",
  "klang-dsp",
  "klang-wire",
