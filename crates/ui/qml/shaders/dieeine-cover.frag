@@ -1,4 +1,5 @@
 #version 440
+#extension GL_GOOGLE_include_directive : enable
 // A glossy print over the cover: paper grain, a soft vignette and a diagonal sheen that
 // glides across while the record plays (`time` stands still otherwise). Transparent
 // except for those; premultiplied.
@@ -14,9 +15,7 @@ layout(std140, binding = 0) uniform buf {
     vec2 size;
 };
 
-float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
+#include "noise.glsl"
 
 void main() {
     vec2 uv = qt_TexCoord0;

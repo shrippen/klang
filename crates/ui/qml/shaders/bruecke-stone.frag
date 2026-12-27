@@ -1,4 +1,5 @@
 #version 440
+#extension GL_GOOGLE_include_directive : enable
 // Bruecke: a stepping stone seen from above: a worn disc with its shadow on the water. While
 // it sounds (`glow` 1) rings spread from it, in step with the music (`level`). Colours come
 // opaque; the water around is transparent.
@@ -22,17 +23,7 @@ layout(std140, binding = 0) uniform buf {
 const float BODY = 0.3;
 const int RINGS = 3;
 
-float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
+#include "noise.glsl"
 
 void main() {
     vec2 p = qt_TexCoord0 * 2.0 - 1.0;

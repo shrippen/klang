@@ -406,13 +406,12 @@ ModePage {
         }
 
         // The headphones line: what the person misses on speakers.
-        QQC2.Label {
-            visible: page.earsHint !== ""
-            anchors { top: parent.top; left: parent.left; right: parent.right; margins: page.margin; topMargin: page.headRoom }
+        EarsHint {
+            page: page
+            // The size of the map's own words, centred over it.
+            look: EarsHint.Look.Text
             horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
-            text: page.earsHint
-            color: KanteStyle.mutedTextColor
+            anchors { top: parent.top; left: parent.left; right: parent.right; margins: page.margin; topMargin: page.headRoom }
         }
 
         // The nearest song.

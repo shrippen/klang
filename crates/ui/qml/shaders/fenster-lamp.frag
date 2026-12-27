@@ -1,4 +1,5 @@
 #version 440
+#extension GL_GOOGLE_include_directive : enable
 // A street lamp's light over the person: a halo at the top, a cone down to the road,
 // dust and moths drifting in it. Added to what is behind (alpha 0).
 
@@ -14,9 +15,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 glow;
 };
 
-float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
+#include "noise.glsl"
 
 void main() {
     vec2 uv = qt_TexCoord0;

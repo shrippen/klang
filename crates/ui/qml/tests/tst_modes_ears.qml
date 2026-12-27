@@ -94,6 +94,18 @@ Item {
             verify(labelSays(m.page, root.noBinaural))
         }
 
+        // Without a line the piece takes no room, the band of its own included.
+        function test_gone_without_a_line_data() { return root.spatial }
+        function test_gone_without_a_line(row) {
+            var m = loaded(row.tag, { settings: root.settingsFor("headphones"), status: JSON.stringify({ binaural: true }) })
+            var hint = findChild(m.page, "earsHint")
+            verify(hint)
+            verify(!hint.visible)
+            m.app.settings = root.settingsFor("speakers")
+            tryCompare(hint, "visible", true)
+            verify(labelSays(m.page, row.missed))
+        }
+
         function test_heard_data() {
             return ["Dirigent", "Echolot", "Flur", "Klangkarte", "Lauschen", "Ouija", "Treppenhaus", "Warp"]
                 .map(function (file) { return { tag: file } })

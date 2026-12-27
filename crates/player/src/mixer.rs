@@ -14,11 +14,12 @@ use klang_dsp::End;
 use klang_dsp::Plan;
 use klang_engine::Begin;
 use klang_navidrome::Song;
-use klang_smartmix::{Clip, EndBeats};
-use serde::{Deserialize, Serialize};
+use klang_smartmix::EndBeats;
 
+use crate::kept::Slot;
 use crate::library::Library;
 use crate::settings::{AskServer, Mix, MixMode};
+use crate::verdict::{self, Verdict};
 
 /// How the song after the lead joins it.
 // One value per transition; a box would only add a step for every reader.
@@ -123,14 +124,6 @@ fn from_server(planned: ServerPlan) -> (Transition, Made) {
     (Transition::Plan(planned.plan), made)
 }
 
-/// One end's analysis as cached: the beats, or why there are none worth mixing on.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-enum Analysed {
-    Beats(EndBeats),
-    Untrusted(String),
-}
-
 pub(crate) struct Mixer {
     library: Library,
     beats_dir: PathBuf,
@@ -179,31 +172,17 @@ impl Mixer {
 
     /// One end's beats, from the cache or analysed now and cached.
     fn beats(&self, (song, path): (&Song, &Path), end: End) -> Result<EndBeats, String> {
-        let file = self.beats_dir.join(beats_file(&song.id, end));
-        let cached = std::fs::read_to_string(&file)
-            .ok()
-            .and_then(|text| serde_norway::from_str::<Analysed>(&text).ok());
-
-        let analysed = match cached {
-            Some(analysed) => analysed,
+        let slot = Slot::part(&self.beats_dir, &song.id, end_name(end));
+        let verdict = match slot.read() {
+            Some(kept) => kept,
             None => {
                 let analysed = analyse(song, path, end)?;
-                if let Ok(text) = serde_norway::to_string(&analysed) {
-                    let _ = std::fs::write(&file, text);
-                }
+                slot.write(&analysed);
                 analysed
             }
         };
-        match analysed {
-            Analysed::Beats(beats) => Ok(beats),
-            Analysed::Untrusted(why) => Err(why),
-        }
+        verdict.result()
     }
-}
-
-/// The file name of one end's beats.
-fn beats_file(id: &str, end: End) -> String {
-    format!("{}-{}.yaml", crate::names::safe(id), end_name(end))
 }
 
 /// A smart mix of two local files, analysed fresh, without server or cache.
@@ -213,10 +192,7 @@ pub(crate) fn plan_files(a: &Path, b: &Path, mix: &Mix) -> (Transition, Made) {
         title: path.display().to_string(),
         ..Default::default()
     };
-    let beats = |path: &Path, end| match analyse(&song(path), path, end)? {
-        Analysed::Beats(beats) => Ok(beats),
-        Analysed::Untrusted(why) => Err(why),
-    };
+    let beats = |path: &Path, end| analyse(&song(path), path, end)?.result();
     let tail = || beats(a, End::Tail);
     let head = || beats(b, End::Head);
     smart(("A", tail), ("B", head), mix)
@@ -258,36 +234,160 @@ fn end_name(end: End) -> &'static str {
 }
 
 /// Decodes the excerpt and analyses it. A decode failure is not cached: it may be passing.
-fn analyse(song: &Song, path: &Path, end: End) -> Result<Analysed, String> {
+fn analyse(song: &Song, path: &Path, end: End) -> Result<Verdict<EndBeats>, String> {
     let excerpt = klang_engine::excerpt(path, end, klang_smartmix::EXCERPT_SECONDS)
         .map_err(|e| e.to_string())?;
-    let clip = Clip {
-        mono: excerpt.mono,
-        rate: excerpt.rate,
-        start: excerpt.start,
-    };
-    let tag = song.bpm.filter(|bpm| *bpm > 0).map(|bpm| bpm as f32);
-
-    Ok(match klang_smartmix::analyse(&clip, end, tag) {
-        Ok(beats) => Analysed::Beats(beats),
-        Err(why) => Analysed::Untrusted(why.to_string()),
-    })
+    let beats = klang_smartmix::analyse(&verdict::clip(excerpt), end, verdict::tempo_tag(song));
+    Ok(Verdict::of(beats))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn beats_cannot_leave_their_folder() {
-        for id in ["../../etc/x", "a/b", "/etc/x"] {
-            let name = beats_file(id, End::Tail);
-            assert!(!name.contains(['/', '\\']), "{id:?} -> {name}");
+    const RATE: u32 = 11_025;
+
+    /// A mixer over an empty cache folder of its own, without servers.
+    fn mixer(name: &str) -> (Mixer, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("klang-beats-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let settings = crate::Settings::default();
+        let library = Library::open(&settings, &dir, dir.join("history.yaml")).unwrap();
+        (Mixer::new(library, &dir), dir)
+    }
+
+    /// `samples` as a 16-bit mono WAV file.
+    fn wav(path: &Path, samples: &[f32]) {
+        let data = samples.len() as u32 * 2;
+        let mut bytes = b"RIFF".to_vec();
+        bytes.extend((36 + data).to_le_bytes());
+        bytes.extend(b"WAVEfmt ");
+        bytes.extend(16u32.to_le_bytes());
+        bytes.extend([1, 0, 1, 0]);
+        bytes.extend(RATE.to_le_bytes());
+        bytes.extend((RATE * 2).to_le_bytes());
+        bytes.extend([2, 0, 16, 0]);
+        bytes.extend(b"data");
+        bytes.extend(data.to_le_bytes());
+        for sample in samples {
+            bytes.extend(((sample.clamp(-1.0, 1.0) * 32_000.0) as i16).to_le_bytes());
         }
-        assert_eq!(
-            beats_file("aB3_-", End::Tail),
-            format!("aB3_--{}.yaml", end_name(End::Tail))
-        );
+        std::fs::write(path, bytes).unwrap();
+    }
+
+    /// A minute of thumps at 120 beats a minute, the first of each bar louder, a snare on
+    /// beats 2 and 4: without it the bar's first beat is not sure.
+    fn thumps() -> Vec<f32> {
+        let beat = RATE as usize / 2;
+        let ring = RATE as usize / 8;
+        let mut out = vec![0.0; RATE as usize * 60];
+        for (index, from) in (0..out.len() - ring).step_by(beat).enumerate() {
+            let gain = if index % 4 == 0 { 1.0 } else { 0.5 };
+            for n in 0..ring {
+                let t = n as f32 / RATE as f32;
+                out[from + n] = gain * (std::f32::consts::TAU * 60.0 * t).sin() * (-t * 25.0).exp();
+            }
+        }
+        add_snares(&mut out, beat);
+        out
+    }
+
+    fn add_snares(out: &mut [f32], beat: usize) {
+        let ring = RATE as usize / 8;
+        let mut noise = 12_345u32;
+        for from in (beat..out.len() - ring).step_by(beat * 2) {
+            for n in 0..ring {
+                noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let hiss = (noise >> 16) as f32 / 32_768.0 - 1.0;
+                out[from + n] += 0.5 * hiss * (1.0 - n as f32 / ring as f32);
+            }
+        }
+    }
+
+    fn beats(mixer: &Mixer, path: &Path) -> Result<EndBeats, String> {
+        let song = Song {
+            id: "s".into(),
+            ..Song::default()
+        };
+        mixer.beats((&song, path), End::Tail)
+    }
+
+    /// Files as klang wrote them before; no audio is needed to read them.
+    #[test]
+    fn kept_beats_of_an_old_file_are_read() {
+        let (mixer, dir) = mixer("old");
+        let file = dir.join("beats").join("s-tail.yaml");
+        let gone = dir.join("no-such.wav");
+
+        std::fs::write(
+            &file,
+            "!beats\nbpm: 120.0\nconfidence: 0.75\nresidual_ms: 4.25\n\
+             downbeat_confidence: 0.5\nkey:\n  tonic: 9\n  mode: minor\n\
+             downbeats:\n- 10.5\n- 12.5\nloudness_db:\n- -14.5\n",
+        )
+        .unwrap();
+        let kept = beats(&mixer, &gone);
+        std::fs::write(&file, "!untrusted no steady beat\n").unwrap();
+        let none = beats(&mixer, &gone);
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let kept = kept.expect("the old file is read");
+        assert_eq!((kept.bpm, kept.downbeats), (120.0, vec![10.5, 12.5]));
+        assert_eq!(none, Err("no steady beat".to_string()));
+    }
+
+    #[test]
+    fn a_verdict_is_written_and_read_again() {
+        let (mixer, dir) = mixer("verdict");
+        let file = dir.join("beats").join("s-tail.yaml");
+        let audio = dir.join("silence.wav");
+        wav(&audio, &vec![0.0; RATE as usize]);
+
+        let first = beats(&mixer, &audio);
+        let text = std::fs::read_to_string(&file).unwrap();
+        let again = beats(&mixer, &dir.join("no-such.wav"));
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let why = first.expect_err("silence has no beat");
+        assert_eq!(text, format!("!untrusted {why}\n"));
+        assert_eq!(again, Err(why));
+    }
+
+    #[test]
+    fn found_beats_are_written_and_read_again() {
+        let (mixer, dir) = mixer("found");
+        let audio = dir.join("thumps.wav");
+        wav(&audio, &thumps());
+
+        let first = beats(&mixer, &audio);
+        let text = std::fs::read_to_string(dir.join("beats").join("s-tail.yaml")).unwrap();
+        let again = beats(&mixer, &dir.join("no-such.wav"));
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert!(first.is_ok(), "{first:?}");
+        assert!(text.starts_with("!beats\nbpm: "), "{text}");
+        assert_eq!(again, first);
+    }
+
+    #[test]
+    fn a_broken_or_empty_beats_file_is_analysed_anew() {
+        let (mixer, dir) = mixer("broken");
+        let file = dir.join("beats").join("s-tail.yaml");
+        let audio = dir.join("silence.wav");
+        wav(&audio, &vec![0.0; RATE as usize]);
+
+        for broken in ["", "!beats [", "!beats\nbpm: 1.0\n", "nonsense"] {
+            std::fs::write(&file, broken).unwrap();
+            // Without audio there is no verdict, and the file stays as it is.
+            let without = beats(&mixer, &dir.join("no-such.wav"));
+            assert!(without.is_err(), "{broken:?}");
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), broken);
+
+            assert!(beats(&mixer, &audio).is_err(), "{broken:?}");
+            let text = std::fs::read_to_string(&file).unwrap();
+            assert!(text.starts_with("!untrusted "), "{broken:?}: {text}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

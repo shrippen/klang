@@ -208,6 +208,7 @@ const SHELL: &[&str] = &[
     "qml/TroubleMessage.qml",
     "qml/UndoToast.qml",
     "qml/ModePage.qml",
+    "qml/EarsHint.qml",
     "qml/ModeBar.qml",
     "qml/LoadState.qml",
     "qml/SettingsPage.qml",
@@ -287,9 +288,12 @@ fn main() {
     // What QML may load (`src/offline.rs`).
     .qt_module("Network")
     .cpp_file("src/offline.cpp")
-    // The 3D ride's item (`src/stage.rs`).
+    // The items whose pictures Rust draws (`src/stage.rs`).
     .qt_module("Quick")
-    .cpp_file("src/stage.h")
+    .cpp_file("src/vulkan_item.h")
+    .cpp_file("src/vulkan_item.cpp")
+    .cpp_file("src/train_ride.h")
+    .cpp_file("src/train_ride.cpp")
     .cpp_file("src/stage.cpp")
     .build();
 }
