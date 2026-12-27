@@ -96,6 +96,7 @@ Außerdem stehen Himmel, Spiegelung und Funken aller Welten zusammen in gemeinsa
 - Namen: `crates/ui/qml/modes/LinieRide.qml:45-49`; Wegweiser: `ARCHITECTURE.md:115`
 
 ### 7. Die Leiste über den Modi hat ihre Tasten wieder selbst aufgeschrieben
+Behoben: #227
 Seit dem letzten Audit gibt es eine Liste aller Tasten (Fund 8, behoben). Der Player liest seine Tasten daraus. Die einen Tag später gebaute Leiste über den Modi tut es nicht: Nächstes Lied, voriges Lied, lauter, leiser und Einstellungen stehen dort noch einmal fest, die Einstellungen zusätzlich im Text des Knopfs.
 
 **Was es teurer macht:** Wer eine Taste umlegt, ändert die Liste und den Player. Im Modus gilt weiter die alte Taste, ohne Meldung.
