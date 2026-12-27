@@ -41,7 +41,7 @@ use ambience::{Before, is_ambience};
 use begun::Aside;
 pub use begun::{Begun, What};
 use next::waiting;
-use parts::{Owed, gain_db};
+use parts::{Home, Owed, gain_db};
 pub(crate) use queue::Kept;
 pub use queue::{Edit, Entry, Queue, Repeat, Spot};
 use sleep::Timer;
@@ -298,6 +298,8 @@ pub(crate) struct Core {
     paused: bool,
     /// How the queue was before the ambience that is on, or that a mode's scene followed.
     before: Option<Before>,
+    /// The music was paused already as the first of the modes opened, and still is.
+    asleep: bool,
     /// An ambience was asked for and has not sounded yet: it ends a pause made before.
     wakes: bool,
     /// A pause the ambience ended comes back once the scene is sent.
@@ -352,6 +354,7 @@ impl Core {
             resume: false,
             paused: false,
             before: None,
+            asleep: false,
             wakes: false,
             repause: false,
             skip: false,

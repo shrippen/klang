@@ -11,7 +11,7 @@ use klang_dsp::{Place, Strip};
 use klang_engine::Ending;
 use klang_navidrome::Song;
 
-use super::{Core, Owed, Want};
+use super::{Core, Home, Owed, Pause, Want};
 use crate::Part;
 
 /// Marks the made-up song that carries a mode's sound: `ambience:<mode>`.
@@ -90,16 +90,17 @@ impl Core {
         self.resume |= std::mem::take(&mut self.wakes) && self.paused;
     }
 
-    /// Leaving the mode would bring no music back: the queue under it was paused or silent,
-    /// or there is none. While its scene is only asked for, the queue's song still plays.
+    /// Leaving the mode would bring no music: `homeward` has none, or music that was paused
+    /// before the mode. A pause made in the mode is no such: its song comes back held.
     pub(crate) fn rests(&self) -> bool {
         if !matches!(self.want, Want::Scene { .. }) {
             return false;
         }
-        match (self.before, &self.lead) {
-            (Some(Before::Paused | Before::Silent), _) => true,
-            (_, Some(_)) => self.paused,
-            (_, None) => self.queue.waits().is_none() && matches!(self.owed, Owed::Nothing),
+        match self.homeward() {
+            Home::Comes { pause, .. } => self.asleep && pause == Pause::Keep,
+            // The chooser is asked: its song comes.
+            Home::Stays if matches!(self.owed, Owed::Next) => self.asleep,
+            Home::Stays => self.asleep || self.lead.is_none(),
         }
     }
 

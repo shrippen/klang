@@ -20,6 +20,15 @@ pub(super) enum Owed {
     Next,
 }
 
+/// What leaving a mode brings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Home {
+    /// The queue's entry with this key, and what that is worth against a pause.
+    Comes { key: u32, pause: Pause },
+    /// Nothing new: a song that plays under the scene plays on, silence stays.
+    Stays,
+}
+
 impl Core {
     /// The parts are wanted from now on; those not local yet join as they come.
     pub(super) fn sing(&mut self, parts: Vec<Part>, fade_s: f32) {
@@ -33,6 +42,9 @@ impl Core {
                 false => Pause::Keep,
             };
             self.owed = Owed::Asked(key, pause);
+        }
+        if !matches!(self.want, Want::Scene { .. }) {
+            self.asleep = self.paused;
         }
         self.drop_next();
         self.skip = false;
