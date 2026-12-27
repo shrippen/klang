@@ -5,8 +5,6 @@
 //!        └─ cost [w h] ──────► card ─────────► metered ─────────┘
 // Each of them uses a part.
 #![allow(dead_code)]
-// The names of the pictures and the card are printed.
-#![allow(clippy::print_stdout)]
 
 use std::path::{Path, PathBuf};
 
@@ -33,29 +31,20 @@ pub const TIERS: [(&str, Quality); 4] = [
 /// What `cost` measures without a size.
 const COST_SIZE: [u32; 2] = [3840, 2160];
 
-/// How a scene goes through a frame longer than `FRAME`; the ear always goes frame by frame.
-#[derive(Clone, Copy)]
-pub enum Steps {
-    EachFrame,
-    Once,
-}
-
 /// A picture on its stage, and the song it hears.
 pub struct Play<S: Scene> {
     stage: Stage,
     scene: S,
-    steps: Steps,
     ear: Ear,
     time: f32,
 }
 
 impl<S: Scene> Play<S> {
-    pub fn new(gpu: &Gpu, scene: S, quality: Quality, steps: Steps) -> Self {
+    pub fn new(gpu: &Gpu, scene: S, quality: Quality) -> Self {
         let stage = Stage::new(gpu, &scene, quality).unwrap_or_else(|why| panic!("{why}"));
         Self {
             stage,
             scene,
-            steps,
             ear: Ear::default(),
             time: 0.0,
         }
@@ -69,11 +58,9 @@ impl<S: Scene> Play<S> {
         for _ in 0..count as u32 {
             self.time += step;
             self.ear.hear(&heard(self.time), step);
-            if let Steps::EachFrame = self.steps {
-                setting = Some(self.scene.step(step, &self.ear.sound));
-            }
+            setting = Some(self.scene.step(step, &self.ear.sound));
         }
-        let setting = setting.unwrap_or_else(|| self.scene.step(seconds, &self.ear.sound));
+        let setting = setting.expect("a frame at least");
         let now = Now {
             props: self.scene.props(),
             setting: &setting,

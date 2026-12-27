@@ -17,7 +17,7 @@ mod scenes;
 #[path = "shared/small.rs"]
 mod small;
 
-use gallery::{Also, FRAME, HURRY, Hurried, Play, Sheets, Steps, TIERS};
+use gallery::{Also, FRAME, HURRY, Hurried, Play, Sheets, TIERS};
 use klang_buehne::gpu::Gpu;
 use klang_buehne::land::Land;
 use klang_buehne::meter::Spent;
@@ -77,7 +77,7 @@ impl Scene for Bared {
 }
 
 fn play(gpu: &Gpu, scene: Small, quality: Quality, ground: Ground) -> Play<Bared> {
-    Play::new(gpu, Bared { scene, ground }, quality, Steps::EachFrame)
+    Play::new(gpu, Bared { scene, ground }, quality)
 }
 
 fn moments(gpu: &Gpu, kind: Kind, quality: Quality, count: usize) -> Vec<Vec<u8>> {

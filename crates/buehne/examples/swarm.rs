@@ -16,7 +16,7 @@ mod scenes;
 #[path = "shared/small.rs"]
 mod small;
 
-use gallery::{Also, HURRY, Hurried, Play, Sheets, Steps};
+use gallery::{Also, HURRY, Hurried, Play, Sheets};
 use klang_buehne::gpu::Gpu;
 use klang_buehne::quality::Quality;
 use scenes::{Kind, Small};
@@ -30,7 +30,7 @@ const MOST_TIMED: usize = 40;
 const COUNTS: [u32; 3] = [0, 10_000, 100_000];
 
 fn play(gpu: &Gpu, scene: Small, quality: Quality) -> Play<Small> {
-    Play::new(gpu, scene, quality, Steps::Once)
+    Play::new(gpu, scene, quality)
 }
 
 fn moments(gpu: &Gpu, kind: Kind, quality: Quality, count: usize) -> Vec<Vec<u8>> {
