@@ -25,5 +25,6 @@ zbus = { version = "6", default-features = false, features = ["default-rt", "ser
 audionimbus = { version = "0.18.0", default-features = false, features = ["static", "linking-dynamic", "auto-install"] }
 
 [dev-dependencies]
+tempfile.workspace = true
 # O_NONBLOCK, so a test never waits on a named pipe nobody reads.
 libc = "0.2"

@@ -9,7 +9,7 @@
 //!
 //! Runs in real time (the engine renders at the speed it plays): a scene takes seconds.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use klang_dsp::Layout;
@@ -35,16 +35,13 @@ const MOVED_S: f64 = 0.5;
 /// The player of one scene, with its own cache.
 struct Stage {
     player: Player,
-    dir: PathBuf,
     events: Vec<Event>,
+    dir: tempfile::TempDir,
 }
 
 impl Stage {
-    fn new(name: &str) -> Stage {
-        let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
-        let dir = base.join(format!("klang-scene-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+    fn new() -> Stage {
+        let dir = tempfile::tempdir().unwrap();
 
         // Silent or not at all: without the null device the engine would fall back to a
         // real one.
@@ -54,15 +51,15 @@ impl Stage {
         assert!(silent, "no {SILENT} device: scenes would be heard");
 
         Stage {
-            player: Stage::open(&dir),
-            dir,
+            player: Stage::open(dir.path()),
             events: Vec::new(),
+            dir,
         }
     }
 
     /// Opens another player on the same folder; the old one closes as it is replaced.
     fn reopen(&mut self) {
-        self.player = Stage::open(&self.dir);
+        self.player = Stage::open(self.dir.path());
     }
 
     fn open(dir: &Path) -> Player {
@@ -88,7 +85,7 @@ impl Stage {
     /// Puts a file that will not play where the song's download would be, as if the cache
     /// had been cut short or trimmed under it.
     fn spoil(&self, song: &Song) {
-        let audio = self.dir.join("audio");
+        let audio = self.dir.path().join("audio");
         std::fs::create_dir_all(&audio).unwrap();
         std::fs::write(
             audio.join(format!("{}.{}", song.id, song.suffix)),
@@ -130,12 +127,6 @@ impl Stage {
     }
 }
 
-impl Drop for Stage {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
 fn playing(id: &str) -> impl Fn(&Status) -> bool + '_ {
     move |status| status.song.as_ref().is_some_and(|song| song.id == id)
 }
@@ -164,7 +155,7 @@ fn voice(song: &Song) -> Part {
 /// its file has to be fetched again the old choir must not come back.
 #[test]
 fn a_stale_choir_does_not_return_after_a_list_takes_over() {
-    let mut stage = Stage::new("stale-choir");
+    let mut stage = Stage::new();
     let songs = stage.songs(3);
     let (a, b, c) = (&songs[0], &songs[1], &songs[2]);
 
@@ -194,7 +185,7 @@ const NEAR_END_S: f64 = 2.0;
 /// follows, and the player idles.
 #[test]
 fn a_list_without_a_follow_up_ends_in_silence() {
-    let mut stage = Stage::new("list-ends");
+    let mut stage = Stage::new();
     let songs = stage.songs(2);
     let (first, last) = (&songs[0], &songs[1]);
 
@@ -221,7 +212,7 @@ fn a_list_without_a_follow_up_ends_in_silence() {
 /// added next is the one that follows.
 #[test]
 fn the_queue_is_played_by_hand() {
-    let mut stage = Stage::new("queue");
+    let mut stage = Stage::new();
     let songs = stage.songs(4);
     let (a, b, c, x) = (&songs[0], &songs[1], &songs[2], &songs[3]);
     stage.player.play_list(
@@ -260,7 +251,7 @@ fn the_queue_is_played_by_hand() {
 /// Puls tapping between two tempos: X, Y, X while X is still on its way. X plays.
 #[test]
 fn a_song_asked_for_again_while_on_its_way_plays() {
-    let mut stage = Stage::new("asked-again");
+    let mut stage = Stage::new();
     let songs = stage.songs(2);
     let (x, y) = (&songs[0], &songs[1]);
 
@@ -275,7 +266,7 @@ fn a_song_asked_for_again_while_on_its_way_plays() {
 /// waits instead of filling the gap.
 #[test]
 fn a_started_song_with_a_spoiled_file_plays() {
-    let mut stage = Stage::new("spoiled-start");
+    let mut stage = Stage::new();
     let songs = stage.songs(2);
     let (song, after) = (&songs[0], &songs[1]);
 
@@ -299,7 +290,7 @@ fn a_started_song_with_a_spoiled_file_plays() {
 /// is reported once, and the chooser's next song follows: the music goes on.
 #[test]
 fn a_lost_song_is_reported_and_the_next_one_follows() {
-    let mut stage = Stage::new("lost");
+    let mut stage = Stage::new();
     let songs = stage.songs(2);
     let after = &songs[1];
     let lost = Song {
@@ -317,7 +308,7 @@ fn a_lost_song_is_reported_and_the_next_one_follows() {
 /// singing.
 #[test]
 fn a_voice_with_a_spoiled_file_comes_back() {
-    let mut stage = Stage::new("spoiled-voice");
+    let mut stage = Stage::new();
     let songs = stage.songs(2);
     let (a, b) = (&songs[0], &songs[1]);
 
@@ -332,7 +323,7 @@ fn a_voice_with_a_spoiled_file_comes_back() {
 /// a break or a second download.
 #[test]
 fn voices_asked_for_again_and_again_keep_singing() {
-    let mut stage = Stage::new("again-and-again");
+    let mut stage = Stage::new();
     let songs = stage.songs(2);
     let (a, b) = (&songs[0], &songs[1]);
 
@@ -358,7 +349,7 @@ fn voices_asked_for_again_and_again_keep_singing() {
 
 #[test]
 fn whether_points_are_heard_binaurally_is_known_from_the_start() {
-    let mut stage = Stage::new("binaural-start");
+    let mut stage = Stage::new();
     let first = stage.player.status().binaural;
 
     // A few ticks later the runner has read the engine's status for sure.
@@ -369,7 +360,7 @@ fn whether_points_are_heard_binaurally_is_known_from_the_start() {
 
 #[test]
 fn sounds_come_back_for_exactly_the_songs_named() {
-    let stage = Stage::new("sounds");
+    let stage = Stage::new();
     let songs = stage.songs(5);
     let named: Vec<Song> = songs.iter().take(3).cloned().collect();
 
@@ -383,25 +374,23 @@ fn sounds_come_back_for_exactly_the_songs_named() {
 }
 
 /// A player over servers that cannot answer: its own cache, the silent device.
-fn offline_player(name: &str, url: &str) -> (Player, SettingsCell, PathBuf) {
-    let dir = std::env::temp_dir().join(format!("klang-offline-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+fn offline_player(url: &str) -> (tempfile::TempDir, Player, SettingsCell) {
+    let dir = tempfile::tempdir().unwrap();
 
     let mut settings = Settings::default();
     settings.output.device = Some(SILENT.to_string());
     settings.navidrome.url = url.to_string();
     let cell = SettingsCell::new(settings.clone());
-    let library = Library::open(&settings, &dir, dir.join("history.yaml")).unwrap();
-    let player = Player::with_library(cell.clone(), library, dir.clone()).unwrap();
-    (player, cell, dir)
+    let library = Library::open(&settings, dir.path(), dir.path().join("history.yaml")).unwrap();
+    let player = Player::with_library(cell.clone(), library, dir.path().to_path_buf()).unwrap();
+    (dir, player, cell)
 }
 
 /// No server set up: the player opens, every load says why it fails.
 #[test]
 fn a_player_opens_without_servers_and_loads_fail() {
-    let (player, _, dir) = offline_player("unset", "");
+    let (_dir, player, _) = offline_player("");
     let failed = player.library().random(1);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(failed.is_err(), "a library without servers gave songs");
     assert!(!player.library().has_audiomuse());
@@ -410,9 +399,8 @@ fn a_player_opens_without_servers_and_loads_fail() {
 /// Servers that nothing listens on: the player opens, loads fail with the server's name.
 #[test]
 fn a_player_opens_with_unreachable_servers() {
-    let (player, _, dir) = offline_player("unreachable", "http://127.0.0.1:9");
+    let (_dir, player, _) = offline_player("http://127.0.0.1:9");
     let failed = player.library().random(1);
-    let _ = std::fs::remove_dir_all(dir);
 
     let Err(why) = failed else {
         panic!("an unreachable server gave songs");
@@ -425,12 +413,11 @@ fn a_player_opens_with_unreachable_servers() {
 #[test]
 fn the_player_shares_its_settings_cell() {
     const VOLUME: f32 = 0.25;
-    let (player, cell, dir) = offline_player("cell", "");
+    let (_dir, player, cell) = offline_player("");
     let mut settings = cell.get();
     settings.output.volume = VOLUME;
     player.set(settings);
     let seen = cell.get().output.volume;
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(seen, VOLUME);
 }
@@ -439,7 +426,7 @@ fn the_player_shares_its_settings_cell() {
 /// (the default is a smart mix). Out of order its songs mix as ever.
 #[test]
 fn an_album_played_in_order_is_never_faded() {
-    let mut stage = Stage::new("album");
+    let mut stage = Stage::new();
     let album = stage.songs(1)[0].album_id.clone();
     let (_, songs) = stage.player.library().album(&album).unwrap();
     let joined = |id: &str, status: &Status| {
@@ -472,7 +459,7 @@ fn an_album_played_in_order_is_never_faded() {
 #[test]
 fn an_ambience_gives_the_queue_back() {
     const SOMEWHERE_S: f64 = 30.0;
-    let mut stage = Stage::new("ambience");
+    let mut stage = Stage::new();
     let songs = stage.songs(2);
     stage.plays([&songs[0], &songs[1]]);
     assert!(stage.until(playing(&songs[0].id)), "it never began");
@@ -490,7 +477,7 @@ fn an_ambience_gives_the_queue_back() {
     let status = stage.player.status();
     assert_eq!(status.ambience.as_deref(), Some("feuer"));
     assert_eq!(status.song, None);
-    assert!(stage.dir.join("ambience/feuer.wav").is_file());
+    assert!(stage.dir.path().join("ambience/feuer.wav").is_file());
 
     stage.player.to_queue(0.2);
     let back = |status: &Status| playing(&songs[0].id)(status) && status.position_s > SOMEWHERE_S;
@@ -504,9 +491,9 @@ fn an_ambience_gives_the_queue_back() {
 #[test]
 fn the_queue_survives_a_restart() {
     const SOMEWHERE_S: f64 = 30.0;
-    let mut stage = Stage::new("restart");
+    let mut stage = Stage::new();
     let songs = stage.songs(3);
-    stage.player.keep_queue(stage.dir.join("queue.yaml"));
+    stage.player.keep_queue(stage.dir.path().join("queue.yaml"));
     stage
         .player
         .play_list(songs.clone(), 1, Box::new(Silence), Start::Cut, Pause::Keep);
@@ -516,7 +503,7 @@ fn the_queue_survives_a_restart() {
     assert!(stage.until(there), "the seek went nowhere");
 
     stage.reopen();
-    stage.player.keep_queue(stage.dir.join("queue.yaml"));
+    stage.player.keep_queue(stage.dir.path().join("queue.yaml"));
     let back = |status: &Status| status.queue.entries().len() == songs.len();
     assert!(stage.until(back), "the queue is gone");
     let status = stage.player.status();
@@ -534,9 +521,9 @@ fn the_queue_survives_a_restart() {
 #[test]
 fn a_song_cut_off_by_closing_is_still_to_be_counted() {
     const MOST: f64 = 0.8;
-    let mut stage = Stage::new("uncounted");
+    let mut stage = Stage::new();
     let songs = stage.songs(2);
-    stage.player.keep_queue(stage.dir.join("queue.yaml"));
+    stage.player.keep_queue(stage.dir.path().join("queue.yaml"));
     stage
         .player
         .put_on(songs[..1].to_vec(), 0, Box::new(Silence));
@@ -550,7 +537,7 @@ fn a_song_cut_off_by_closing_is_still_to_be_counted() {
         .player
         .put_on(songs[1..].to_vec(), 0, Box::new(Silence));
     stage.reopen();
-    let kept = std::fs::read_to_string(stage.dir.join("begun.yaml")).unwrap();
+    let kept = std::fs::read_to_string(stage.dir.path().join("begun.yaml")).unwrap();
     assert!(kept.contains("counted: false"), "{kept}");
 }
 
@@ -558,7 +545,7 @@ fn a_song_cut_off_by_closing_is_still_to_be_counted() {
 /// other choice of music ends it.
 #[test]
 fn a_station_plays_until_other_music_is_chosen() {
-    let stage = &mut Stage::new("station");
+    let stage = &mut Stage::new();
     let pool = stage.songs(40);
     let other = pool[0].clone();
     stage.player.tune(Station::Mixed, pool);
@@ -578,7 +565,7 @@ fn a_station_plays_until_other_music_is_chosen() {
 /// "Repeat all", kept from before, must not hold a station on its first song.
 #[test]
 fn a_station_goes_on_despite_repeat() {
-    let stage = &mut Stage::new("station-repeat");
+    let stage = &mut Stage::new();
     let pool = stage.songs(40);
     stage.player.edit(Edit::Repeat(Repeat::All));
     stage.player.tune(Station::Mixed, pool);
@@ -593,7 +580,7 @@ fn a_station_goes_on_despite_repeat() {
 /// The status names the output open; the one of the settings is the asked one.
 #[test]
 fn the_status_names_the_open_output() {
-    let mut stage = Stage::new("open-output");
+    let mut stage = Stage::new();
     let asked = Opened {
         id: SILENT.to_string(),
         held: Held::Asked,
@@ -609,7 +596,7 @@ fn the_status_names_the_open_output() {
 /// Another output is taken at once, in the middle of a song.
 #[test]
 fn a_new_output_plays_the_song_on() {
-    let mut stage = Stage::new("output");
+    let mut stage = Stage::new();
     let songs = stage.songs(2);
     stage.plays([&songs[0], &songs[1]]);
     let moved = |status: &Status| playing(&songs[0].id)(status) && status.position_s > MOVED_S;

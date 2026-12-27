@@ -22,9 +22,8 @@ mod tests {
     /// The list is there to choose a device when none opens: it waits for no player.
     #[test]
     fn the_outputs_are_listed_without_a_player() {
-        let dir = std::env::temp_dir().join(format!("klang-outputs-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
         let id = core.load_outputs();
 
         let asked = Instant::now();
@@ -36,7 +35,6 @@ mod tests {
                 .any(|u| matches!(u, Update::Loaded { id: told, .. } if *told == id));
             std::thread::sleep(Duration::from_millis(10));
         }
-        let _ = std::fs::remove_dir_all(dir);
         assert!(reported);
     }
 }

@@ -29,15 +29,13 @@ mod tests {
 
     #[test]
     fn values_are_kept_rounded_and_read_back() {
-        let dir = std::env::temp_dir().join(format!("klang-wave-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile::tempdir().unwrap();
         let points = vec![0.123_456; POINTS];
 
-        let written = write(&dir, "../x", &points);
-        let text = std::fs::read_to_string(dir.join("%2E%2E%2Fx.yaml")).unwrap();
-        let read = read(&dir, "../x");
-        let names: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().collect();
-        let _ = std::fs::remove_dir_all(&dir);
+        let written = write(dir.path(), "../x", &points);
+        let text = std::fs::read_to_string(dir.path().join("%2E%2E%2Fx.yaml")).unwrap();
+        let read = read(dir.path(), "../x");
+        let names: Vec<_> = std::fs::read_dir(dir.path()).unwrap().flatten().collect();
 
         assert_eq!(text, "- 0.12\n".repeat(POINTS));
         assert_eq!(written[0], 0.12);

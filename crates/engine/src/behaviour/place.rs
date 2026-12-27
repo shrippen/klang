@@ -33,12 +33,11 @@ fn sides(out: &[f32], hz: f32, seconds: f64) -> [f32; 2] {
 
 #[test]
 fn a_source_to_the_right_is_heard_right() {
-    let dir = crate::testwav::dir("right");
-    let a = tone_at(&dir, "a", 2, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 2, A_HZ);
     let engine = engine();
     engine.set(one(&a, at(1.0, 0.0), Strip::default()));
     let out = render(&engine, 0.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     let [left, right] = sides(&out, A_HZ, 0.3);
     assert!(right > THERE, "not heard: {right}");
@@ -47,14 +46,13 @@ fn a_source_to_the_right_is_heard_right() {
 
 #[test]
 fn four_metres_away_is_a_quarter_as_loud() {
-    let dir = crate::testwav::dir("far");
-    let a = tone_at(&dir, "a", 2, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 2, A_HZ);
     let near = engine();
     near.set(one(&a, at(0.0, 1.0), Strip::default()));
     let far = engine();
     far.set(one(&a, at(0.0, 4.0), Strip::default()));
     let (near, far) = (render(&near, 0.5), render(&far, 0.5));
-    let _ = std::fs::remove_dir_all(dir);
 
     let ratio = sides(&far, A_HZ, 0.3)[0] / sides(&near, A_HZ, 0.3)[0];
     assert!((ratio - 0.25).abs() < 0.02, "{ratio}");
@@ -78,14 +76,13 @@ fn clicks(out: &[f32], hz: f32, amplitude_from: &[f32]) -> f32 {
 
 #[test]
 fn a_source_moved_across_glides_without_a_click() {
-    let dir = crate::testwav::dir("move");
-    let a = tone_at(&dir, "a", 2, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 2, A_HZ);
     let engine = engine();
     engine.set(one(&a, at(-1.0, 0.0), Strip::default()));
     let before = render(&engine, 0.2);
     engine.set(one(&a, at(1.0, 0.0), Strip::default()));
     let after = render(&engine, 0.1);
-    let _ = std::fs::remove_dir_all(dir);
 
     let whole = [before.as_slice(), &after].concat();
     let click = clicks(&whole, A_HZ, &before);
@@ -95,9 +92,9 @@ fn a_source_moved_across_glides_without_a_click() {
 
 #[test]
 fn a_move_cut_short_by_a_trigger_still_glides() {
-    let dir = crate::testwav::dir("move-cut");
-    let a = tone_at(&dir, "a", 2, A_HZ);
-    let b = tone_at(&dir, "b", 2, B_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 2, A_HZ);
+    let b = tone_at(dir.path(), "b", 2, B_HZ);
     let engine = engine();
     engine.set(one(&a, at(-1.0, 0.0), Strip::default()));
     let before = render(&engine, 0.2);
@@ -115,7 +112,6 @@ fn a_move_cut_short_by_a_trigger_still_glides() {
     });
     engine.set(moved);
     let after = render(&engine, 0.1);
-    let _ = std::fs::remove_dir_all(dir);
 
     let whole = [before.as_slice(), &after].concat();
     let click = clicks(&whole, A_HZ, &before);
@@ -124,14 +120,13 @@ fn a_move_cut_short_by_a_trigger_still_glides() {
 
 #[test]
 fn a_flat_source_put_at_a_point_glides_there() {
-    let dir = crate::testwav::dir("flat-to-point");
-    let a = tone_at(&dir, "a", 2, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 2, A_HZ);
     let engine = engine();
     engine.set(one(&a, Place::Flat, Strip::default()));
     let before = render(&engine, 0.2);
     engine.set(one(&a, at(1.0, 0.0), Strip::default()));
     let after = render(&engine, 0.1);
-    let _ = std::fs::remove_dir_all(dir);
 
     let whole = [before.as_slice(), &after].concat();
     let click = clicks(&whole, A_HZ, &before);
@@ -141,8 +136,8 @@ fn a_flat_source_put_at_a_point_glides_there() {
 
 #[test]
 fn a_strip_holds_from_the_first_frame() {
-    let dir = crate::testwav::dir("strip-first");
-    let high = tone_at(&dir, "a", 2, 4000.0);
+    let dir = tempfile::tempdir().unwrap();
+    let high = tone_at(dir.path(), "a", 2, 4000.0);
     let plain = engine();
     plain.set(one(&high, Place::Flat, Strip::default()));
     let muffled = engine();
@@ -152,7 +147,6 @@ fn a_strip_holds_from_the_first_frame() {
     };
     muffled.set(one(&high, Place::Flat, strip));
     let (plain, muffled) = (render(&plain, 0.1), render(&muffled, 0.1));
-    let _ = std::fs::remove_dir_all(dir);
 
     // The first 10 ms: forty periods of 4 kHz.
     let first = |out: &[f32]| heard(out, 2, 4000.0, 0, 480);
@@ -162,8 +156,8 @@ fn a_strip_holds_from_the_first_frame() {
 
 #[test]
 fn a_low_pass_on_a_source_takes_its_highs() {
-    let dir = crate::testwav::dir("strip");
-    let high = tone_at(&dir, "a", 2, 4000.0);
+    let dir = tempfile::tempdir().unwrap();
+    let high = tone_at(dir.path(), "a", 2, 4000.0);
     let plain = engine();
     plain.set(one(&high, Place::Flat, Strip::default()));
     let muffled = engine();
@@ -173,7 +167,6 @@ fn a_low_pass_on_a_source_takes_its_highs() {
     };
     muffled.set(one(&high, Place::Flat, strip));
     let (plain, muffled) = (render(&plain, 0.5), render(&muffled, 0.5));
-    let _ = std::fs::remove_dir_all(dir);
 
     let ratio = sides(&muffled, 4000.0, 0.3)[0] / sides(&plain, 4000.0, 0.3)[0];
     assert!(ratio < 0.02, "{ratio}");
@@ -181,8 +174,8 @@ fn a_low_pass_on_a_source_takes_its_highs() {
 
 #[test]
 fn a_strip_put_on_a_sounding_source_glides_in() {
-    let dir = crate::testwav::dir("strip-later");
-    let a = tone_at(&dir, "a", 2, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 2, A_HZ);
     let engine = engine();
     engine.set(one(&a, Place::Flat, Strip::default()));
     let before = render(&engine, 0.2);
@@ -192,7 +185,6 @@ fn a_strip_put_on_a_sounding_source_glides_in() {
     };
     engine.set(one(&a, Place::Flat, strip));
     let after = render(&engine, 0.1);
-    let _ = std::fs::remove_dir_all(dir);
 
     let whole = [before.as_slice(), &after].concat();
     let click = clicks(&whole, A_HZ, &before);
@@ -211,12 +203,11 @@ fn on_headphones() -> Engine {
 
 #[test]
 fn on_headphones_a_point_to_the_right_is_heard_with_both_ears() {
-    let dir = crate::testwav::dir("ears-right");
-    let a = tone_at(&dir, "a", 2, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 2, A_HZ);
     let engine = on_headphones();
     engine.set(one(&a, at(1.0, 0.0), Strip::default()));
     let out = render(&engine, 0.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     let [left, right] = sides(&out, A_HZ, 0.3);
     assert!(right > THERE, "not heard: {right}");
@@ -228,12 +219,11 @@ fn on_headphones_a_point_to_the_right_is_heard_with_both_ears() {
 
 #[test]
 fn on_headphones_a_point_ahead_is_even() {
-    let dir = crate::testwav::dir("ears-ahead");
-    let a = tone_at(&dir, "a", 2, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 2, A_HZ);
     let engine = on_headphones();
     engine.set(one(&a, at(0.0, 2.0), Strip::default()));
     let out = render(&engine, 0.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     let [left, right] = sides(&out, A_HZ, 0.3);
     assert!(left > THERE / 2.0, "not heard: {left}");
@@ -245,14 +235,13 @@ fn on_headphones_a_point_ahead_is_even() {
 
 #[test]
 fn on_headphones_a_move_glides_without_a_click() {
-    let dir = crate::testwav::dir("ears-move");
-    let a = tone_at(&dir, "a", 2, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 2, A_HZ);
     let engine = on_headphones();
     engine.set(one(&a, at(-1.0, 0.0), Strip::default()));
     let before = render(&engine, 0.2);
     engine.set(one(&a, at(1.0, 0.0), Strip::default()));
     let after = render(&engine, 0.1);
-    let _ = std::fs::remove_dir_all(dir);
 
     let whole = [before.as_slice(), &after].concat();
     let click = clicks(&whole, A_HZ, &before);
@@ -261,14 +250,13 @@ fn on_headphones_a_move_glides_without_a_click() {
 
 #[test]
 fn on_headphones_a_flat_source_is_as_on_speakers() {
-    let dir = crate::testwav::dir("ears-flat");
-    let a = tone_at(&dir, "a", 2, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 2, A_HZ);
     let speakers = engine();
     speakers.set(one(&a, Place::Flat, Strip::default()));
     let headphones = on_headphones();
     headphones.set(one(&a, Place::Flat, Strip::default()));
     let (speakers, headphones) = (render(&speakers, 0.3), render(&headphones, 0.3));
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(speakers, headphones);
 }
@@ -285,8 +273,8 @@ fn the_status_says_whether_points_can_be_heard_binaurally() {
 
 #[test]
 fn on_headphones_width_zero_leaves_a_point_where_it_is() {
-    let dir = crate::testwav::dir("ears-width");
-    let a = tone_at(&dir, "a", 2, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 2, A_HZ);
     let mut config = Config {
         volume: 1.0,
         ..Config::default()
@@ -296,7 +284,6 @@ fn on_headphones_width_zero_leaves_a_point_where_it_is() {
     let engine = Engine::offline(config, crate::testwav::RATE);
     engine.set(one(&a, at(1.0, 0.0), Strip::default()));
     let out = render(&engine, 0.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     // Width 0 makes the flat mix mono; the ears join after it and keep their difference.
     let [left, right] = sides(&out, A_HZ, 0.3);
@@ -305,9 +292,9 @@ fn on_headphones_width_zero_leaves_a_point_where_it_is() {
 
 #[test]
 fn a_waiting_source_moved_and_filtered_begins_as_set() {
-    let dir = crate::testwav::dir("waiting-moved");
-    let a = tone_at(&dir, "a", 2, A_HZ);
-    let b = tone_at(&dir, "b", 2, B_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 2, A_HZ);
+    let b = tone_at(dir.path(), "b", 2, B_HZ);
     let engine = engine();
     let scene = |place, strip| Scene {
         sources: vec![
@@ -339,7 +326,6 @@ fn a_waiting_source_moved_and_filtered_begins_as_set() {
     let set = super::engine();
     set.set(scene(at(1.0, 0.0), wall));
     let wanted = render(&set, 0.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     // Its first 10 ms, left and right, as if it had always been there.
     for side in 0..2 {
@@ -354,8 +340,8 @@ fn a_waiting_source_moved_and_filtered_begins_as_set() {
 
 #[test]
 fn a_place_or_strip_that_is_no_number_is_heard_flat_and_unfiltered() {
-    let dir = crate::testwav::dir("not-a-number");
-    let a = tone_at(&dir, "a", 2, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 2, A_HZ);
     let engine = engine();
     let broken = Strip {
         lowpass_hz: Some(f32::NAN),
@@ -367,7 +353,6 @@ fn a_place_or_strip_that_is_no_number_is_heard_flat_and_unfiltered() {
     let flat = super::engine();
     flat.set(one(&a, Place::Flat, Strip::default()));
     let wanted = render(&flat, 0.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(out.iter().all(|x| x.is_finite()), "the mix is no number");
     assert_eq!(sides(&out, A_HZ, 0.3), sides(&wanted, A_HZ, 0.3));
@@ -396,10 +381,10 @@ fn reported(engine: &Engine, seconds: f64, block: usize) -> Vec<(String, f32)> {
 
 #[test]
 fn voices_report_how_loud_they_sound() {
-    let dir = crate::testwav::dir("heardvoices");
-    let a = tone_at(&dir, "a", 3, A_HZ);
-    let b = tone_at(&dir, "b", 3, B_HZ);
-    let c = tone_at(&dir, "c", 3, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 3, A_HZ);
+    let b = tone_at(dir.path(), "b", 3, B_HZ);
+    let c = tone_at(dir.path(), "c", 3, A_HZ);
     let walled = Strip {
         lowpass_hz: Some(60.0),
         ..Strip::default()
@@ -416,7 +401,6 @@ fn voices_report_how_loud_they_sound() {
         0.0,
     );
     let heard = reported(&engine, 1.0, 128);
-    let _ = std::fs::remove_dir_all(dir);
 
     let of = |id: &str| heard.iter().find(|(name, _)| name == id).unwrap().1;
     assert!(of("near") > 0.2, "{heard:?}");

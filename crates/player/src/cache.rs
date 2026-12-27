@@ -216,11 +216,10 @@ mod tests {
 
     use super::*;
 
-    fn cache(name: &str, bytes: u64) -> (PathBuf, AudioCache) {
-        let dir = std::env::temp_dir().join(format!("klang-cache-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        (dir.clone(), AudioCache::new(dir, bytes))
+    fn cache(bytes: u64) -> (tempfile::TempDir, AudioCache) {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = AudioCache::new(dir.path().to_path_buf(), bytes);
+        (dir, cache)
     }
 
     /// A slow download writing `bytes` bytes, counted in `made`.
@@ -234,21 +233,20 @@ mod tests {
 
     #[test]
     fn two_callers_at_once_download_a_song_once() {
-        let (dir, cache) = cache("once", u64::MAX);
+        let (_dir, cache) = cache(u64::MAX);
         let made = AtomicUsize::new(0);
         std::thread::scope(|scope| {
             for _ in 0..3 {
                 scope.spawn(|| cache.get("a", "flac", slow(&made, 10)).unwrap());
             }
         });
-        let _ = std::fs::remove_dir_all(dir);
         assert_eq!(made.load(Ordering::SeqCst), 1, "downloaded more than once");
     }
 
     #[test]
     fn a_file_in_use_is_not_trimmed_first() {
         // "old" was downloaded first but is asked for again: "mid" is the stale one.
-        let (dir, cache) = cache("fresh", 25);
+        let (dir, cache) = cache(25);
         let made = AtomicUsize::new(0);
         cache.get("old", "flac", slow(&made, 10)).unwrap();
         std::thread::sleep(Duration::from_millis(20));
@@ -258,27 +256,25 @@ mod tests {
         std::thread::sleep(Duration::from_millis(20));
         cache.get("new", "flac", slow(&made, 10)).unwrap();
 
-        let old = dir.join("old.flac").exists();
-        let mid = dir.join("mid.flac").exists();
-        let _ = std::fs::remove_dir_all(dir);
+        let old = dir.path().join("old.flac").exists();
+        let mid = dir.path().join("mid.flac").exists();
         assert!(old && !mid, "old kept: {old}, mid kept: {mid}");
     }
 
     #[test]
     fn a_forgotten_song_is_downloaded_again() {
-        let (dir, cache) = cache("forget", u64::MAX);
+        let (_dir, cache) = cache(u64::MAX);
         let made = AtomicUsize::new(0);
         cache.get("a", "flac", slow(&made, 10)).unwrap();
         cache.forget("a");
         cache.get("a", "flac", slow(&made, 10)).unwrap();
-        let _ = std::fs::remove_dir_all(dir);
         assert_eq!(made.load(Ordering::SeqCst), 2);
     }
 
     #[test]
     fn a_marker_lies_beside_a_file_while_it_is_written() {
-        let (dir, cache) = cache("marker", u64::MAX);
-        let file = dir.join("a.flac");
+        let (dir, cache) = cache(u64::MAX);
+        let file = dir.path().join("a.flac");
         let seen = cache
             .get("a", "flac", |path| {
                 assert_eq!(path, file);
@@ -288,27 +284,25 @@ mod tests {
             })
             .map(|_| marker_of(&file).exists());
         let kept = file.exists();
-        let _ = std::fs::remove_dir_all(dir);
         assert_eq!(seen, Ok(false), "marker stayed after success");
         assert!(kept);
     }
 
     #[test]
     fn a_failed_download_leaves_neither_file_nor_marker() {
-        let (dir, cache) = cache("failed", u64::MAX);
+        let (dir, cache) = cache(u64::MAX);
         let failed = cache.get("a", "flac", |path| {
             std::fs::write(path, b"half").unwrap();
             Err("cut off")
         });
-        let left = std::fs::read_dir(&dir).unwrap().count();
-        let _ = std::fs::remove_dir_all(dir);
+        let left = std::fs::read_dir(dir.path()).unwrap().count();
         assert_eq!(failed, Err("cut off"));
         assert_eq!(left, 0);
     }
 
     #[test]
     fn find_waits_for_a_download_and_never_starts_one() {
-        let (dir, cache) = cache("find", u64::MAX);
+        let (_dir, cache) = cache(u64::MAX);
         assert_eq!(cache.find("a", "flac"), None);
 
         let made = AtomicUsize::new(0);
@@ -318,30 +312,31 @@ mod tests {
             std::thread::sleep(Duration::from_millis(30));
             cache.find("a", "flac")
         });
-        let _ = std::fs::remove_dir_all(dir);
         assert!(found.is_some(), "did not wait for the download");
         assert_eq!(made.load(Ordering::SeqCst), 1);
     }
 
     #[test]
     fn a_crash_leftover_is_deleted_at_start() {
-        let (dir, _) = cache("sweep", u64::MAX);
-        std::fs::write(dir.join("a.flac"), b"half").unwrap();
-        std::fs::write(dir.join("a.flac.loading"), b"").unwrap();
-        std::fs::write(dir.join("b.flac"), b"whole").unwrap();
+        let (dir, _) = cache(u64::MAX);
+        std::fs::write(dir.path().join("a.flac"), b"half").unwrap();
+        std::fs::write(dir.path().join("a.flac.loading"), b"").unwrap();
+        std::fs::write(dir.path().join("b.flac"), b"whole").unwrap();
 
-        let cache = AudioCache::new(dir.clone(), u64::MAX);
+        let cache = AudioCache::new(dir.path().to_path_buf(), u64::MAX);
         let made = AtomicUsize::new(0);
         cache.get("a", "flac", slow(&made, 10)).unwrap();
-        let (b, gone) = (dir.join("b.flac").exists(), made.load(Ordering::SeqCst));
-        let _ = std::fs::remove_dir_all(dir);
+        let (b, gone) = (
+            dir.path().join("b.flac").exists(),
+            made.load(Ordering::SeqCst),
+        );
         assert!(b, "a whole file was swept");
         assert_eq!(gone, 1, "the half file counted as there");
     }
 
     #[test]
     fn trimming_leaves_a_file_being_written() {
-        let (dir, cache) = cache("busy", 15);
+        let (_dir, cache) = cache(15);
         let made = AtomicUsize::new(0);
         let mut alive = false;
         cache
@@ -354,23 +349,21 @@ mod tests {
                 Ok::<_, String>(())
             })
             .unwrap();
-        let _ = std::fs::remove_dir_all(dir);
         assert!(alive, "trimmed while it was written");
     }
 
     /// The ending comes from the server: `loading` does not make a song a marker.
     #[test]
     fn a_song_ending_like_a_marker_is_a_song() {
-        let (dir, cache) = cache("ending", 15);
+        let (dir, cache) = cache(15);
         let made = AtomicUsize::new(0);
         cache.get("x", "loading", slow(&made, 10)).unwrap();
-        let swept = AudioCache::new(dir.clone(), 15)
+        let swept = AudioCache::new(dir.path().to_path_buf(), 15)
             .peek("x", "loading")
             .is_none();
         std::thread::sleep(Duration::from_millis(20));
         cache.get("y", "flac", slow(&made, 10)).unwrap();
-        let kept = dir.join("x.loading").exists();
-        let _ = std::fs::remove_dir_all(dir);
+        let kept = dir.path().join("x.loading").exists();
         assert!(!swept, "swept at start");
         assert!(!kept, "never trimmed");
     }
@@ -378,12 +371,11 @@ mod tests {
     #[test]
     fn two_callers_finishing_together_leave_no_lock_behind() {
         // Both hold the flight; each lands. The second must see the first one gone.
-        let (dir, cache) = cache("land", u64::MAX);
+        let (_dir, cache) = cache(u64::MAX);
         let (one, two) = (cache.flight("a"), cache.flight("a"));
         cache.land("a", one);
         cache.land("a", two);
         let left = cache.flights.lock().unwrap().len();
-        let _ = std::fs::remove_dir_all(dir);
         assert_eq!(left, 0);
     }
 }

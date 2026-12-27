@@ -15,7 +15,7 @@ fn song(id: &str) -> Song {
 }
 
 /// A core whose first song plays, and a sync that began with it.
-fn playing() -> (Core, Sync) {
+fn playing() -> (tempfile::TempDir, Core, Sync) {
     let mut core = Core::new(Tuning {
         loudness: Loudness::Off,
         crossfade_s: 0.0,
@@ -39,15 +39,16 @@ fn playing() -> (Core, Sync) {
         },
         Instant::now(),
     );
-    let file = std::env::temp_dir().join(format!("klang-sync-{}/queue.yaml", std::process::id()));
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("queue.yaml");
     let sync = Sync::open(&file, core.queue(), &core.kept(), "here".to_string());
 
-    (core, sync)
+    (dir, core, sync)
 }
 
 #[test]
 fn a_stop_is_saved() {
-    let (mut core, mut sync) = playing();
+    let (_dir, mut core, mut sync) = playing();
     core.step(Input::Stop, Instant::now());
     sync.note(core.queue(), Sound::On, || core.kept());
 
@@ -56,7 +57,7 @@ fn a_stop_is_saved() {
 
 #[test]
 fn closing_tries_again_after_a_failed_save() {
-    let (core, mut sync) = playing();
+    let (_dir, core, mut sync) = playing();
     sync.missed(Aim::Save, &Error::Navidrome("away".to_string()));
 
     assert!(sync.unsent(&core.kept()));
@@ -65,7 +66,7 @@ fn closing_tries_again_after_a_failed_save() {
 /// The Wi-Fi is away as the person pauses: the pause is saved once it is back.
 #[test]
 fn a_failed_save_is_tried_again_later() {
-    let (mut core, mut sync) = playing();
+    let (_dir, mut core, mut sync) = playing();
     let now = Instant::now();
     sync.saved = Some(now);
     sync.missed(Aim::Save, &Error::Navidrome("away".to_string()));
@@ -80,7 +81,7 @@ fn a_failed_save_is_tried_again_later() {
 /// What changed while a save was on its way is not that save's failure.
 #[test]
 fn a_change_during_a_failed_save_waits_its_turn() {
-    let (_, mut sync) = playing();
+    let (_dir, _, mut sync) = playing();
     let now = Instant::now();
     (sync.saved, sync.pending) = (Some(now), true);
     sync.missed(Aim::Save, &Error::Navidrome("away".to_string()));

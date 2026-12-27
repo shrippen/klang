@@ -155,15 +155,15 @@ mod tests {
     use crate::Song;
     use crate::core::Input;
 
-    fn file(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("klang-keep-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        dir.join("queue.yaml")
+    fn file() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("queue.yaml");
+        (dir, file)
     }
 
     #[test]
     fn a_queue_comes_back_as_it_was_written() {
-        let file = file("round");
+        let (_dir, file) = file();
         let queue = Arc::new(Queue::default());
         let (none, mut keeper) = Keeper::open(file.clone(), queue.clone());
         assert_eq!(none, Left::default());
@@ -184,13 +184,12 @@ mod tests {
         };
         keeper.write(queue.clone(), &kept);
         let (back, _) = Keeper::open(file.clone(), queue);
-        let _ = std::fs::remove_dir_all(file.parent().unwrap());
         assert_eq!(back.queue, Some(kept));
     }
 
     #[test]
     fn queues_laid_aside_come_back_too() {
-        let file = file("begun");
+        let (_dir, file) = file();
         let (_, mut keeper) = Keeper::open(file.clone(), Arc::default());
         let mut core = crate::core::Core::new(crate::core::Tuning {
             loudness: crate::Loudness::Off,
@@ -207,25 +206,24 @@ mod tests {
         keeper.write_begun(core.begun());
 
         let (left, _) = Keeper::open(file.clone(), Arc::default());
-        let _ = std::fs::remove_dir_all(file.parent().unwrap());
         assert_eq!(left.begun, [kept]);
         assert_eq!(left.queue, None);
     }
 
     #[test]
     fn a_broken_file_is_an_empty_queue() {
-        let file = file("broken");
+        let (_dir, file) = file();
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(&file, "at: [not, a, number").unwrap();
         let (kept, _) = Keeper::open(file.clone(), Arc::default());
-        let _ = std::fs::remove_dir_all(file.parent().unwrap());
         assert_eq!(kept.queue, None);
     }
 
     #[test]
     fn only_news_is_due() {
         let queue = Arc::new(Queue::default());
-        let (_, mut keeper) = Keeper::open(file("due"), queue.clone());
+        let (_dir, path) = file();
+        let (_, mut keeper) = Keeper::open(path, queue.clone());
         assert!(!keeper.due(&queue, 0.0));
         assert!(keeper.due(&Arc::default(), 0.0), "another queue");
         assert!(!keeper.due(&queue, 5.0), "a little further on");
@@ -237,13 +235,12 @@ mod tests {
 
     #[test]
     fn an_unreadable_file_is_set_aside_not_written_over() {
-        let file = file("aside");
+        let (_dir, file) = file();
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(&file, [0xff, 0xfe]).unwrap();
         let (kept, mut keeper) = Keeper::open(file.clone(), Arc::default());
         keeper.write(Arc::default(), &Kept::default());
         let aside = std::fs::read(file.with_extension(ASIDE));
-        let _ = std::fs::remove_dir_all(file.parent().unwrap());
         assert_eq!(kept.queue, None);
         assert_eq!(aside.unwrap(), [0xff, 0xfe]);
     }

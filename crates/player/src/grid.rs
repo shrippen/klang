@@ -39,8 +39,7 @@ mod tests {
 
     #[test]
     fn a_grid_and_a_verdict_are_read_back() {
-        let dir = std::env::temp_dir().join(format!("klang-grid-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile::tempdir().unwrap();
         let beats = Verdict::Beats(SongBeats {
             bpm: 120.,
             confidence: 0.9,
@@ -49,12 +48,15 @@ mod tests {
         });
         let none = Verdict::Untrusted("no steady beat".into());
 
-        write(&dir, "../a", &beats);
-        write(&dir, "b", &none);
-        let written = std::fs::read_to_string(dir.join("b.yaml")).unwrap();
-        let kept = (read(&dir, "../a"), read(&dir, "b"), read(&dir, "c"));
-        let files = std::fs::read_dir(&dir).unwrap().count();
-        let _ = std::fs::remove_dir_all(&dir);
+        write(dir.path(), "../a", &beats);
+        write(dir.path(), "b", &none);
+        let written = std::fs::read_to_string(dir.path().join("b.yaml")).unwrap();
+        let kept = (
+            read(dir.path(), "../a"),
+            read(dir.path(), "b"),
+            read(dir.path(), "c"),
+        );
+        let files = std::fs::read_dir(dir.path()).unwrap().count();
 
         assert_eq!(written, "!untrusted no steady beat\n");
         assert_eq!(kept, (Some(beats), Some(none), None));

@@ -8,13 +8,6 @@ use crate::history::{Listen, Missing};
 const NO_ADDRESS: &str = "Navidrome: The Navidrome address must start with http:// or https://";
 
 /// Its own folder, fresh.
-fn folder(name: &str) -> PathBuf {
-    let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
-    let dir = base.join(format!("klang-no-server-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    dir
-}
-
 /// No Navidrome address; AudioMuse-AI has one, so only the former is the reason.
 fn open(dir: &Path) -> Library {
     let mut settings = Settings::default();
@@ -39,8 +32,8 @@ fn why<T>(asked: Result<T, Error>) -> String {
 
 #[test]
 fn every_ask_of_a_server_fails_with_the_reason() {
-    let dir = folder("asks");
-    let library = open(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let library = open(dir.path());
     let ids = vec!["s".to_string()];
     let mut ready = false;
 
@@ -85,7 +78,6 @@ fn every_ask_of_a_server_fails_with_the_reason() {
         ("waveform", why(library.waveform(&song()))),
         ("cover", why(library.cover("c", 64))),
     ];
-    let _ = std::fs::remove_dir_all(&dir);
 
     for (ask, why) in asks {
         assert_eq!(why, NO_ADDRESS, "{ask}");
@@ -95,17 +87,16 @@ fn every_ask_of_a_server_fails_with_the_reason() {
 
 #[test]
 fn audiomuse_is_not_there_without_navidrome() {
-    let dir = folder("muse");
-    let has = open(&dir).has_audiomuse();
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let has = open(dir.path()).has_audiomuse();
 
     assert!(!has);
 }
 
 #[test]
 fn the_history_needs_no_server() {
-    let dir = folder("history");
-    let library = open(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let library = open(dir.path());
     let empty = library.history();
     history::append(
         library.history_file(),
@@ -122,7 +113,6 @@ fn the_history_needs_no_server() {
     let heard = library.heard().unwrap();
     std::fs::write(library.history_file(), "{").unwrap();
     let broken = library.history();
-    let _ = std::fs::remove_dir_all(&dir);
 
     assert_eq!(empty, Ok(Vec::new()));
     assert_eq!(shares.len(), 1);
@@ -133,8 +123,8 @@ fn the_history_needs_no_server() {
 
 #[test]
 fn what_is_kept_on_disk_needs_no_server() {
-    let dir = folder("kept");
-    let library = open(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let library = open(dir.path());
     let none = library.later_albums();
     library.note_later("a", 1);
     let noted = library.noted_later().len();
@@ -142,7 +132,6 @@ fn what_is_kept_on_disk_needs_no_server() {
     let points = vec![0.5; waveform::POINTS];
     waveform::write(&library.waves, "s", &points);
     let wave = library.waveform(&song());
-    let _ = std::fs::remove_dir_all(&dir);
 
     assert_eq!(none, Ok(Vec::new()));
     assert_eq!(noted, 1);
@@ -153,8 +142,8 @@ fn what_is_kept_on_disk_needs_no_server() {
 /// Grids and waveforms as klang wrote them before are still read.
 #[test]
 fn old_grids_and_waveforms_are_read() {
-    let dir = folder("old");
-    let library = open(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let library = open(dir.path());
     let grid = library.grids.join("s.yaml");
 
     std::fs::write(
@@ -168,7 +157,6 @@ fn old_grids_and_waveforms_are_read() {
     let text = "- 0.25\n".repeat(waveform::POINTS);
     std::fs::write(library.waves.join("s.yaml"), text).unwrap();
     let wave = library.waveform(&song());
-    let _ = std::fs::remove_dir_all(&dir);
 
     let found = found.unwrap().expect("a grid");
     assert_eq!((found.bpm, found.downbeats), (120.0, vec![0.5, 2.5]));
@@ -184,18 +172,17 @@ fn kept_files_are_served_without_a_server() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../demo/world.json"
     ));
-    let dir = folder("files");
-    let before = Library::demo(world, &dir).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let before = Library::demo(world, dir.path()).unwrap();
     let song = before.random(1).unwrap().remove(0);
     let audio = before.fetch(&song).unwrap();
     let cover = before.cover("harbour-lights", 64).unwrap();
 
-    let library = open(&dir);
+    let library = open(dir.path());
     let mut early = None;
     let fetched = library.fetch(&song);
     let fetched_early = library.fetch_early(&song, |path, _| early = Some(path));
     let shown = library.cover("harbour-lights", 64);
-    let _ = std::fs::remove_dir_all(&dir);
 
     assert_eq!(fetched, Ok(audio.clone()));
     assert_eq!(fetched_early, Ok(audio.clone()));
@@ -206,14 +193,13 @@ fn kept_files_are_served_without_a_server() {
 /// An AudioMuse-AI address that cannot be used keeps the servers shut too, and says so.
 #[test]
 fn a_bad_audiomuse_address_is_the_reason() {
-    let dir = folder("bad-muse");
+    let dir = tempfile::tempdir().unwrap();
     let mut settings = Settings::default();
     settings.navidrome.url = "http://127.0.0.1:9".into();
     settings.audiomuse.url = "music.lan:8000".into();
-    let library = Library::open(&settings, &dir, dir.join("history.yaml")).unwrap();
+    let library = Library::open(&settings, dir.path(), dir.path().join("history.yaml")).unwrap();
     let asked = why(library.random(1));
     let has = library.has_audiomuse();
-    let _ = std::fs::remove_dir_all(&dir);
 
     assert_eq!(
         asked,

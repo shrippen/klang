@@ -9,8 +9,8 @@ fn dropping_a_deck_never_waits_for_its_decoder() {
     // The render thread drops decks; waiting there would starve the output. A decoder
     // stuck opening a file that never opens (a named pipe) shows it: a drop that
     // waited would not come back. No clock: a loaded machine cannot make it fail.
-    let dir = crate::testwav::dir("dropstuck");
-    let pipe = dir.join("pipe.wav");
+    let dir = tempfile::tempdir().unwrap();
+    let pipe = dir.path().join("pipe.wav");
     let made = std::process::Command::new("mkfifo")
         .arg(&pipe)
         .status()
@@ -48,7 +48,6 @@ fn dropping_a_deck_never_waits_for_its_decoder() {
     while writer().is_err() && std::time::Instant::now() < until {
         std::thread::sleep(Duration::from_millis(10));
     }
-    let _ = std::fs::remove_dir_all(dir);
     assert!(returned, "the drop waited for its decoder");
 }
 
@@ -64,8 +63,8 @@ fn threads_named(prefix: &str) -> usize {
 #[test]
 fn many_decks_share_a_few_decoders_and_all_play() {
     const DECKS: usize = 64;
-    let dir = crate::testwav::dir("pool");
-    let path = crate::testwav::tone_at(&dir, "a", 2, 440.0);
+    let dir = tempfile::tempdir().unwrap();
+    let path = crate::testwav::tone_at(dir.path(), "a", 2, 440.0);
     let track = Track {
         id: "a".into(),
         path,
@@ -90,7 +89,6 @@ fn many_decks_share_a_few_decoders_and_all_play() {
     }
     let decoders = threads_named("klang-decode");
     drop(decks);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(playing, DECKS, "decks that never got a frame");
     assert!(
@@ -102,10 +100,10 @@ fn many_decks_share_a_few_decoders_and_all_play() {
 #[test]
 fn a_file_slow_to_open_holds_up_no_other_deck() {
     const DECKS: usize = 8;
-    let dir = crate::testwav::dir("slowopen");
-    let tone = crate::testwav::tone_at(&dir, "a", 2, 440.0);
+    let dir = tempfile::tempdir().unwrap();
+    let tone = crate::testwav::tone_at(dir.path(), "a", 2, 440.0);
     // Opening a named pipe waits until someone writes: a file that never opens.
-    let pipe = dir.join("pipe.wav");
+    let pipe = dir.path().join("pipe.wav");
     let made = std::process::Command::new("mkfifo")
         .arg(&pipe)
         .status()
@@ -146,7 +144,6 @@ fn a_file_slow_to_open_holds_up_no_other_deck() {
     drop(busy);
     drop(stuck);
     let _ = std::fs::OpenOptions::new().write(true).open(&pipe);
-    let _ = std::fs::remove_dir_all(dir);
     assert_eq!(
         playing, DECKS,
         "decks held up behind a file that would not open"

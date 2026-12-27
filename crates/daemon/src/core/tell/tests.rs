@@ -31,15 +31,13 @@ fn no_beat_is_lost() {
 /// The ids put aside come with the albums and when the player opens.
 #[test]
 fn the_ids_put_aside_follow_the_player() {
-    let dir = std::env::temp_dir().join(format!("klang-tell-later-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let core = Core::scratch(&dir, Scratch::Servers);
+    let dir = tempfile::tempdir().unwrap();
+    let core = Core::scratch(dir.path(), Scratch::Servers);
     let ready = Update::Ready {
         ready: true,
         muse: false,
     };
     let told = core.with_later_ids(vec![ready]);
-    let _ = std::fs::remove_dir_all(dir);
     let ids = Update::Set {
         property: Property::Page(Page::LaterIds),
         value: Json::new("[]".into()),

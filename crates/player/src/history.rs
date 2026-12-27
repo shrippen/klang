@@ -259,7 +259,12 @@ mod tests {
     #[test]
     fn missing_albums_say_why() {
         let asked = std::cell::RefCell::new(Vec::new());
-        let shares = vec![share(2024, "a"), share(2025, "a"), share(2025, "gone"), share(2025, "bad")];
+        let shares = vec![
+            share(2024, "a"),
+            share(2025, "a"),
+            share(2025, "gone"),
+            share(2025, "bad"),
+        ];
         let rows = heard(shares, |id| {
             asked.borrow_mut().push(id.to_string());
             match id {
@@ -292,8 +297,8 @@ mod tests {
 
     #[test]
     fn the_log_round_trips() {
-        let dir = std::env::temp_dir().join(format!("klang-history-{}", std::process::id()));
-        let file = dir.join("history.yaml");
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("history.yaml");
         append(
             &file,
             Listen {
@@ -317,12 +322,11 @@ mod tests {
             },
         );
         assert_eq!(read(&file).unwrap().len(), 2);
-        let _ = std::fs::remove_dir_all(dir);
     }
 
-    fn temp_file(name: &str) -> (PathBuf, PathBuf) {
-        let dir = std::env::temp_dir().join(format!("klang-history-{name}-{}", std::process::id()));
-        let file = dir.join("history.yaml");
+    fn temp_file() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("history.yaml");
         (dir, file)
     }
 
@@ -339,15 +343,13 @@ mod tests {
 
     #[test]
     fn a_garbled_log_is_not_wiped_by_an_append() {
-        let (dir, file) = temp_file("garbled");
-        std::fs::create_dir_all(&dir).unwrap();
+        let (_dir, file) = temp_file();
         let garbled = "- year: 2026\n  album-id: a\n  seco";
         std::fs::write(&file, garbled).unwrap();
 
         append(&file, listen("b"));
 
         let text = std::fs::read_to_string(&file).unwrap();
-        let _ = std::fs::remove_dir_all(dir);
         assert!(text.starts_with(garbled), "history was rewritten: {text:?}");
         assert!(text.contains("album-id: b"));
     }
@@ -355,21 +357,19 @@ mod tests {
     #[test]
     fn a_garbled_log_is_reported_not_read_as_empty() {
         // An empty history would tell the person to listen more; the file is the problem.
-        let (dir, file) = temp_file("unreadable");
-        std::fs::create_dir_all(&dir).unwrap();
+        let (_dir, file) = temp_file();
         std::fs::write(&file, "- year: 2026\n  album-id: a\n  seco").unwrap();
 
         let read = read(&file);
-        let _ = std::fs::remove_dir_all(dir);
         assert!(read.is_err(), "read as {read:?}");
 
-        let (_, missing) = temp_file("missing");
+        let (_dir, missing) = temp_file();
         assert_eq!(super::read(&missing), Ok(Vec::new()));
     }
 
     #[test]
     fn appends_keep_earlier_entries() {
-        let (dir, file) = temp_file("keep");
+        let (_dir, file) = temp_file();
         append(&file, listen("a"));
         append(&file, listen("b"));
         append(&file, listen("c"));
@@ -379,7 +379,6 @@ mod tests {
             .into_iter()
             .map(|l| l.album_id)
             .collect();
-        let _ = std::fs::remove_dir_all(dir);
         assert_eq!(ids, ["a", "b", "c"]);
     }
 
@@ -387,8 +386,7 @@ mod tests {
     /// old bytes as they are.
     #[test]
     fn an_old_log_is_kept_byte_for_byte() {
-        let (dir, file) = temp_file("old");
-        std::fs::create_dir_all(&dir).unwrap();
+        let (_dir, file) = temp_file();
         let old = "# mine\n- year: 2025\n  album-id: a\n  seconds: 180.5\n";
         std::fs::write(&file, old).unwrap();
 
@@ -402,7 +400,6 @@ mod tests {
 
         let text = std::fs::read_to_string(&file).unwrap();
         let log = read(&file).unwrap();
-        let _ = std::fs::remove_dir_all(dir);
         assert_eq!(&text[..old.len()], old);
         assert_eq!((log[0].at, log[0].song_id.as_deref()), (None, None));
         assert_eq!(log[1].song_id.as_deref(), Some("s1"));

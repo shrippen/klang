@@ -567,7 +567,7 @@ mod tests {
     /// Given back, and then the default does not open either.
     #[test]
     fn a_card_given_back_is_not_taken_again_without_a_default() {
-        let bus = Bus::start("given-back");
+        let bus = Bus::start();
         let (mut render, _told) = render_of(want(Some(CARD), Sharing::Exclusive));
         render.out.hold(bus.take().unwrap().expect("a bus"));
         let client = bus.client();
@@ -589,7 +589,7 @@ mod tests {
     /// of it as of a lost device. Opens the silent device only.
     #[test]
     fn a_card_asked_back_is_closed_and_told_of() {
-        let bus = Bus::start("asked-back");
+        let bus = Bus::start();
         let (_commands, commands) = crossbeam_channel::unbounded();
         let (events, told) = crossbeam_channel::unbounded();
         let (levels, _heard) = crossbeam_channel::bounded(1);

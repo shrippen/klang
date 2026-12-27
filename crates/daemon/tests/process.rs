@@ -29,19 +29,18 @@ const SHORT_WAIT: Duration = Duration::from_secs(2);
 const PAST_SHORT: Duration = Duration::from_secs(5);
 
 /// The folder of one test; its klangds end before it is removed.
-struct Folder(PathBuf);
+struct Folder(tempfile::TempDir);
 
 impl Folder {
-    fn new(name: &str) -> Folder {
+    fn new() -> Folder {
         // Short: a socket's path has at most 107 bytes.
-        let dir = std::env::temp_dir().join(format!("kd-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("r")).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("r")).unwrap();
         Folder(dir)
     }
 
     fn socket(&self) -> PathBuf {
-        self.0.join("r/k.sock")
+        self.0.path().join("r/k.sock")
     }
 
     /// The one way a klangd is started here: nothing of the person's is within its reach.
@@ -52,7 +51,7 @@ impl Folder {
     /// A copy of klangd at `name` in this folder. `cp` writes it in a process of its own:
     /// Linux runs no file some process still holds open for writing.
     fn copy(&self, name: &str) -> PathBuf {
-        let path = self.0.join(name);
+        let path = self.0.path().join(name);
         let copied = Command::new("cp")
             .arg(env!("CARGO_BIN_EXE_klangd"))
             .arg(&path)
@@ -71,12 +70,12 @@ impl Folder {
         command
             .arg("--demo")
             .env_clear()
-            .env("HOME", &self.0)
-            .env("XDG_CONFIG_HOME", self.0.join("f"))
-            .env("XDG_CACHE_HOME", self.0.join("c"))
-            .env("XDG_DATA_HOME", self.0.join("d"))
-            .env("XDG_RUNTIME_DIR", self.0.join("r"))
-            .env("TMPDIR", &self.0)
+            .env("HOME", self.0.path())
+            .env("XDG_CONFIG_HOME", self.0.path().join("f"))
+            .env("XDG_CACHE_HOME", self.0.path().join("c"))
+            .env("XDG_DATA_HOME", self.0.path().join("d"))
+            .env("XDG_RUNTIME_DIR", self.0.path().join("r"))
+            .env("TMPDIR", self.0.path())
             .env("KLANG_SOCKET", self.socket())
             .env("KLANG_DEVICE", "alsa:null")
             .env("KLANG_LINGER_S", linger)
@@ -100,12 +99,6 @@ impl Folder {
                 Err(_) => std::thread::sleep(RETRY),
             }
         }
-    }
-}
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -222,7 +215,7 @@ impl Window {
 
 #[test]
 fn a_second_klangd_gives_up_and_the_first_serves_on() {
-    let folder = Folder::new("one");
+    let folder = Folder::new();
     let _first = folder.klangd(STAYS);
     let mut window = folder.window();
     window.welcomed();
@@ -238,7 +231,7 @@ fn a_second_klangd_gives_up_and_the_first_serves_on() {
 
 #[test]
 fn the_socket_of_a_killed_klangd_is_replaced() {
-    let folder = Folder::new("stale");
+    let folder = Folder::new();
     let mut killed = folder.klangd(STAYS);
     // Kept: its end would let klangd tidy up.
     let mut window = folder.window();
@@ -254,7 +247,7 @@ fn the_socket_of_a_killed_klangd_is_replaced() {
 
 #[test]
 fn sigterm_ends_it_in_order() {
-    let folder = Folder::new("term");
+    let folder = Folder::new();
     let mut klangd = folder.klangd(STAYS);
     let mut window = folder.window();
     window.welcomed();
@@ -271,7 +264,7 @@ fn sigterm_ends_it_in_order() {
 
 #[test]
 fn without_a_linger_it_ends_with_its_window() {
-    let folder = Folder::new("gone");
+    let folder = Folder::new();
     let mut klangd = folder.klangd(WITH_WINDOW);
     let mut window = folder.window();
     window.welcomed();
@@ -283,7 +276,7 @@ fn without_a_linger_it_ends_with_its_window() {
 
 #[test]
 fn it_stays_when_its_window_leaves() {
-    let folder = Folder::new("stays");
+    let folder = Folder::new();
     let mut klangd = folder.klangd(STAYS);
     let mut first = folder.window();
     first.welcomed();
@@ -298,7 +291,7 @@ fn it_stays_when_its_window_leaves() {
 
 #[test]
 fn it_ends_once_it_was_silent_without_a_window() {
-    let folder = Folder::new("linger");
+    let folder = Folder::new();
     let mut klangd = folder.klangd(SHORT);
     let mut window = folder.window();
     window.welcomed();
@@ -313,7 +306,7 @@ fn it_ends_once_it_was_silent_without_a_window() {
 
 #[test]
 fn an_open_window_keeps_it_though_it_is_silent() {
-    let folder = Folder::new("open");
+    let folder = Folder::new();
     let mut klangd = folder.klangd(SHORT);
     let mut window = folder.window();
     window.welcomed();
@@ -325,7 +318,7 @@ fn an_open_window_keeps_it_though_it_is_silent() {
 
 #[test]
 fn a_song_that_is_heard_keeps_it_without_a_window() {
-    let folder = Folder::new("plays");
+    let folder = Folder::new();
     let mut klangd = folder.klangd(SHORT);
     let mut window = folder.window();
     window.welcomed();
@@ -345,7 +338,7 @@ fn a_song_that_is_heard_keeps_it_without_a_window() {
 
 #[test]
 fn a_second_window_is_taken_and_raises_the_first() {
-    let folder = Folder::new("taken");
+    let folder = Folder::new();
     let _klangd = folder.klangd(STAYS);
     let mut first = folder.window();
     first.welcomed();
@@ -360,7 +353,7 @@ fn a_second_window_is_taken_and_raises_the_first() {
 
 #[test]
 fn a_quit_ends_it_once_the_window_is_gone() {
-    let folder = Folder::new("quit");
+    let folder = Folder::new();
     let mut klangd = folder.klangd(STAYS);
     let mut window = folder.window();
     window.welcomed();
@@ -381,7 +374,7 @@ fn a_quit_ends_it_once_the_window_is_gone() {
 /// The window does not wait for an answer: it quits and closes its stream.
 #[test]
 fn a_quit_sent_at_the_very_end_still_counts() {
-    let folder = Folder::new("quit-last");
+    let folder = Folder::new();
     let mut klangd = folder.klangd(STAYS);
     let mut window = folder.window();
     window.welcomed();
@@ -393,7 +386,7 @@ fn a_quit_sent_at_the_very_end_still_counts() {
 
 #[test]
 fn a_window_that_quits_and_stays_is_not_waited_for_ever() {
-    let folder = Folder::new("quit-hangs");
+    let folder = Folder::new();
     let mut klangd = folder.klangd(STAYS);
     let mut window = folder.window();
     window.welcomed();
@@ -407,7 +400,7 @@ fn a_window_that_quits_and_stays_is_not_waited_for_ever() {
 /// open. The second takes its place, also where klangd would end with its window.
 #[test]
 fn a_window_that_comes_while_the_first_closes_takes_its_place() {
-    let folder = Folder::new("again");
+    let folder = Folder::new();
     let mut klangd = folder.klangd(WITH_WINDOW);
     let mut first = folder.window();
     first.welcomed();
@@ -424,7 +417,7 @@ fn a_window_that_comes_while_the_first_closes_takes_its_place() {
 /// A first window that hangs: the second must not wait for ever.
 #[test]
 fn a_window_that_does_not_answer_counts_as_open() {
-    let folder = Folder::new("hangs");
+    let folder = Folder::new();
     let _klangd = folder.klangd(STAYS);
     let mut first = folder.window();
     first.welcomed();
@@ -433,7 +426,7 @@ fn a_window_that_does_not_answer_counts_as_open() {
 
 #[test]
 fn of_two_started_at_once_one_serves_both_windows() {
-    let folder = Folder::new("both");
+    let folder = Folder::new();
     let mut klangds = [folder.klangd(STAYS), folder.klangd(STAYS)];
     let mut first = folder.window();
     first.welcomed();
@@ -455,7 +448,7 @@ fn of_two_started_at_once_one_serves_both_windows() {
 
 #[test]
 fn the_socket_is_the_users_alone() {
-    let folder = Folder::new("mode");
+    let folder = Folder::new();
     let _klangd = folder.klangd(STAYS);
     let mut window = folder.window();
     window.welcomed();
@@ -470,7 +463,7 @@ fn the_socket_is_the_users_alone() {
 /// starts the new one.
 #[test]
 fn a_new_build_ends_it_when_a_window_comes() {
-    let folder = Folder::new("new");
+    let folder = Folder::new();
     let program = folder.copy("klangd");
     let mut klangd = folder.klangd_at(&program, STAYS);
     let mut first = folder.window();
@@ -489,7 +482,7 @@ fn a_new_build_ends_it_when_a_window_comes() {
 
 #[test]
 fn a_replaced_klangd_leaves_a_note_for_the_next() {
-    let folder = Folder::new("note");
+    let folder = Folder::new();
     let program = folder.copy("klangd");
     let mut klangd = folder.klangd_at(&program, STAYS);
     let mut window = folder.window();
@@ -500,7 +493,7 @@ fn a_replaced_klangd_leaves_a_note_for_the_next() {
     folder.replace(&program);
     assert_eq!(folder.window().read(), None);
     assert_eq!(klangd.end().code(), Some(0));
-    let note = folder.0.join("r/k.sock.next");
+    let note = folder.0.path().join("r/k.sock.next");
     let found = std::fs::metadata(&note).expect("no note");
     assert_eq!(found.permissions().mode() & 0o777, 0o600);
     let text = std::fs::read_to_string(&note).unwrap();
@@ -513,7 +506,7 @@ fn a_replaced_klangd_leaves_a_note_for_the_next() {
 
 #[test]
 fn an_untouched_program_serves_the_next_window() {
-    let folder = Folder::new("same");
+    let folder = Folder::new();
     let program = folder.copy("klangd");
     let mut klangd = folder.klangd_at(&program, STAYS);
     let mut first = folder.window();
@@ -529,7 +522,7 @@ fn an_untouched_program_serves_the_next_window() {
 /// With a window open nothing is replaced.
 #[test]
 fn a_new_build_waits_while_a_window_is_open() {
-    let folder = Folder::new("held");
+    let folder = Folder::new();
     let program = folder.copy("klangd");
     let mut klangd = folder.klangd_at(&program, STAYS);
     let mut first = folder.window();

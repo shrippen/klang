@@ -14,9 +14,9 @@ fn level(out: &[f32], hz: f32, seconds: f64) -> f32 {
 
 #[test]
 fn a_seek_with_a_crossfade_waiting_stays_on_the_track() {
-    let dir = crate::testwav::dir("seekqueued");
-    let a = tone_at(&dir, "a", 3, A_HZ);
-    let b = tone_at(&dir, "b", 3, B_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 3, A_HZ);
+    let b = tone_at(dir.path(), "b", 3, B_HZ);
     let engine = engine();
 
     let mut lineup = solo(&engine, track(&a, "a"));
@@ -24,7 +24,6 @@ fn a_seek_with_a_crossfade_waiting_stays_on_the_track() {
     let _ = render(&engine, 0.2);
     engine.seek(0.5);
     let _ = render(&engine, 0.1);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(engine.status().playing.as_deref(), Some("a"));
     assert!(!events(&engine).contains(&Event::Started { id: "b".into() }));
@@ -32,10 +31,10 @@ fn a_seek_with_a_crossfade_waiting_stays_on_the_track() {
 
 #[test]
 fn the_next_track_asked_for_mid_mix_lets_the_mix_finish() {
-    let dir = crate::testwav::dir("midmix");
-    let a = tone_at(&dir, "a", 5, A_HZ);
-    let b = tone_at(&dir, "b", 5, B_HZ);
-    let c = tone_at(&dir, "c", 5, C_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 5, A_HZ);
+    let b = tone_at(dir.path(), "b", 5, B_HZ);
+    let c = tone_at(dir.path(), "c", 5, C_HZ);
     let engine = engine();
 
     let mut lineup = solo(&engine, track(&a, "a"));
@@ -43,7 +42,6 @@ fn the_next_track_asked_for_mid_mix_lets_the_mix_finish() {
     let before = render(&engine, 0.5);
     follow(&engine, &mut lineup, track(&c, "c"), Join::Crossfade(1.0));
     let after = render(&engine, 0.1);
-    let _ = std::fs::remove_dir_all(dir);
 
     let (was, now) = (level(&before, B_HZ, 0.4), level(&after, B_HZ, 0.0));
     assert!((now - was).abs() < 0.1, "B jumped from {was} to {now}");
@@ -52,9 +50,9 @@ fn the_next_track_asked_for_mid_mix_lets_the_mix_finish() {
 
 #[test]
 fn voices_taking_over_a_mix_keep_the_level_heard() {
-    let dir = crate::testwav::dir("voicemix");
-    let a = tone_at(&dir, "a", 5, A_HZ);
-    let b = tone_at(&dir, "b", 5, B_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 5, A_HZ);
+    let b = tone_at(dir.path(), "b", 5, B_HZ);
     let engine = engine();
 
     let mut lineup = solo(&engine, track(&a, "a"));
@@ -62,7 +60,6 @@ fn voices_taking_over_a_mix_keep_the_level_heard() {
     let before = render(&engine, 0.5);
     sing(&engine, vec![voice(&b, "b", 1.0)], 1.0);
     let after = render(&engine, 0.1);
-    let _ = std::fs::remove_dir_all(dir);
 
     let (was, now) = (level(&before, B_HZ, 0.4), level(&after, B_HZ, 0.0));
     assert!((now - was).abs() < 0.1, "B jumped from {was} to {now}");
@@ -70,16 +67,15 @@ fn voices_taking_over_a_mix_keep_the_level_heard() {
 
 #[test]
 fn a_mix_whose_outgoing_track_ends_early_skips_nothing() {
-    let dir = crate::testwav::dir("earlyend");
-    let a = tone_at(&dir, "a", 2, A_HZ);
-    let b = tone_at(&dir, "b", 3, B_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 2, A_HZ);
+    let b = tone_at(dir.path(), "b", 3, B_HZ);
     let engine = engine();
 
     let mut lineup = solo(&engine, track(&a, "a"));
     let _ = render(&engine, 1.5);
     follow(&engine, &mut lineup, track(&b, "b"), Join::Now(1.0));
     let _ = render(&engine, 1.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     // B began on a block's first frame and played every frame of the 141 blocks since.
     let rendered = frames(1.5).div_ceil(crate::mix::BLOCK) * crate::mix::BLOCK;
@@ -90,9 +86,9 @@ fn a_mix_whose_outgoing_track_ends_early_skips_nothing() {
 
 #[test]
 fn a_broken_track_waiting_is_reported_when_its_turn_comes() {
-    let dir = crate::testwav::dir("brokenwait");
-    let a = tone_at(&dir, "a", 3, A_HZ);
-    let broken = dir.join("broken.wav");
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 3, A_HZ);
+    let broken = dir.path().join("broken.wav");
     std::fs::write(&broken, b"not audio").unwrap();
     let engine = engine();
 
@@ -106,7 +102,6 @@ fn a_broken_track_waiting_is_reported_when_its_turn_comes() {
     let _ = render(&engine, 0.3);
     let early = events(&engine);
     let _ = render(&engine, 2.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     let failed = |seen: &[Event]| seen.iter().any(|e| matches!(e, Event::Failed { .. }));
     assert!(!failed(&early), "reported long before its turn: {early:?}");
@@ -115,10 +110,10 @@ fn a_broken_track_waiting_is_reported_when_its_turn_comes() {
 
 #[test]
 fn the_next_track_after_voices_keeps_their_fade() {
-    let dir = crate::testwav::dir("voicefade");
-    let a = tone_at(&dir, "a", 5, A_HZ);
-    let b = tone_at(&dir, "b", 5, B_HZ);
-    let c = tone_at(&dir, "c", 5, C_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 5, A_HZ);
+    let b = tone_at(dir.path(), "b", 5, B_HZ);
+    let c = tone_at(dir.path(), "c", 5, C_HZ);
     let engine = engine();
 
     sing(&engine, vec![voice(&a, "a", 1.0)], 0.05);
@@ -127,7 +122,6 @@ fn the_next_track_after_voices_keeps_their_fade() {
     let before = render(&engine, 0.3);
     follow(&engine, &mut lineup, track(&c, "c"), Join::Crossfade(1.0));
     let after = render(&engine, 0.1);
-    let _ = std::fs::remove_dir_all(dir);
 
     for (hz, name) in [(A_HZ, "A"), (B_HZ, "B")] {
         let (was, now) = (level(&before, hz, 0.25), level(&after, hz, 0.0));
@@ -140,14 +134,13 @@ fn the_next_track_after_voices_keeps_their_fade() {
 
 #[test]
 fn the_only_voice_failing_is_reported_but_not_idle() {
-    let dir = crate::testwav::dir("onlyvoice");
-    let broken = dir.join("broken.wav");
+    let dir = tempfile::tempdir().unwrap();
+    let broken = dir.path().join("broken.wav");
     std::fs::write(&broken, b"not audio").unwrap();
     let engine = engine();
 
     sing(&engine, vec![voice(&broken, "x", 1.0)], 0.05);
     let _ = render(&engine, 0.2);
-    let _ = std::fs::remove_dir_all(dir);
 
     let seen = events(&engine);
     assert!(
@@ -159,9 +152,9 @@ fn the_only_voice_failing_is_reported_but_not_idle() {
 
 #[test]
 fn a_file_shorter_than_its_header_still_follows_gapless() {
-    let dir = crate::testwav::dir("shortfile");
-    let a = tone_at(&dir, "a", 3, A_HZ);
-    let b = tone_at(&dir, "b", 2, B_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 3, A_HZ);
+    let b = tone_at(dir.path(), "b", 2, B_HZ);
     // The header says 3 s; the data ends 300 frames after 2 s.
     let header = 44;
     let frame_bytes = 4;
@@ -173,7 +166,6 @@ fn a_file_shorter_than_its_header_still_follows_gapless() {
     let mut lineup = solo(&engine, track(&a, "a"));
     follow(&engine, &mut lineup, track(&b, "b"), Join::Gapless);
     let out = render(&engine, 2.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     let first = out
         .chunks(2)
@@ -187,8 +179,8 @@ fn a_file_shorter_than_its_header_still_follows_gapless() {
 
 #[test]
 fn a_track_following_itself_twice_waits_its_turn() {
-    let dir = crate::testwav::dir("selftwice");
-    let a = tone_at(&dir, "a", 4, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 4, A_HZ);
     let engine = engine();
 
     let mut lineup = solo(&engine, track(&a, "a1"));
@@ -198,7 +190,6 @@ fn a_track_following_itself_twice_waits_its_turn() {
     follow(&engine, &mut lineup, track(&a, "a3"), Join::Crossfade(2.0));
     // The second copy began at 2 s and ends at 6 s: the third begins at 4 s, not before.
     let _ = render(&engine, 1.0);
-    let _ = std::fs::remove_dir_all(dir);
 
     let started = events(&engine)
         .iter()

@@ -6,13 +6,6 @@ use std::path::{Path, PathBuf};
 pub(crate) const RATE: u32 = 48_000;
 const TONE_LEVEL: f32 = 0.25;
 
-/// A fresh folder under the temp dir for one test.
-pub(crate) fn dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("klang-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
 /// `<dir>/<name>.wav`, a tone of `seconds` at `hz`: each track of a test its own pitch,
 /// so [`heard`] can tell them apart in the mix.
 pub(crate) fn tone_at(dir: &Path, name: &str, seconds: u32, hz: f32) -> PathBuf {

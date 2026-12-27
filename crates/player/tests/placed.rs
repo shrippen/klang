@@ -2,7 +2,7 @@
 
 #![cfg(feature = "demo")]
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use klang_player::Library;
 
@@ -13,15 +13,12 @@ fn a_song_is_placed_among_the_others() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../demo/world.json"
     ));
-    let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
-    let dir = base.join(format!("klang-among-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let library = Library::demo(world, &dir).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::demo(world, dir.path()).unwrap();
     let all = library.catalog(usize::MAX).unwrap();
     let loudest = all.iter().find(|sound| sound.energy == 1.0).unwrap();
 
     let some = library.catalog_with(5, loudest.song.clone()).unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
 
     let own: Vec<_> = some
         .iter()

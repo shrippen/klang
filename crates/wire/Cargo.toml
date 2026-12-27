@@ -11,5 +11,8 @@ description = "What klang's window and service say to each other, and its framin
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 
+[dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true

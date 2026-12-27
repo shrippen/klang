@@ -313,8 +313,8 @@ mod tests {
 
     #[test]
     fn the_radio_finds_a_song_not_played_yet() {
-        let dir = std::env::temp_dir().join(format!("klang-radio-{}", std::process::id()));
-        let library = Library::demo(std::path::Path::new(WORLD), &dir).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let library = Library::demo(std::path::Path::new(WORLD), dir.path()).unwrap();
         let current = library.random(1).unwrap().remove(0);
         let mut context = Context {
             library: &library,
@@ -334,14 +334,13 @@ mod tests {
         context.current = None;
         context.history = &played;
         let after = Radio.next(&context).expect("nothing after the end");
-        let _ = std::fs::remove_dir_all(dir);
         assert_ne!(after.id, current.id);
     }
 
     #[test]
     fn a_seeded_radio_turns_through_its_seeds() {
-        let dir = std::env::temp_dir().join(format!("klang-seeded-{}", std::process::id()));
-        let library = Library::demo(std::path::Path::new(WORLD), &dir).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let library = Library::demo(std::path::Path::new(WORLD), dir.path()).unwrap();
         let seeds = library.random(2).unwrap();
         let ids: Vec<String> = seeds.iter().map(|seed| seed.id.clone()).collect();
         let mut chooser = Seeded::new(ids.clone());
@@ -368,20 +367,18 @@ mod tests {
             assert!(!history.iter().any(|played| played.id == song.id));
             history.push(song);
         }
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn a_seeded_radio_without_seeds_plays_anything() {
-        let dir = std::env::temp_dir().join(format!("klang-seedless-{}", std::process::id()));
-        let library = Library::demo(std::path::Path::new(WORLD), &dir).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let library = Library::demo(std::path::Path::new(WORLD), dir.path()).unwrap();
         let context = Context {
             library: &library,
             current: None,
             history: &[],
         };
         let song = Seeded::new(Vec::new()).next(&context);
-        let _ = std::fs::remove_dir_all(dir);
         assert!(song.is_some());
     }
 
@@ -389,8 +386,8 @@ mod tests {
     /// pool is through and loaded anew.
     #[test]
     fn a_station_does_not_repeat_soon() {
-        let dir = std::env::temp_dir().join(format!("klang-tuned-{}", std::process::id()));
-        let library = Library::demo(std::path::Path::new(WORLD), &dir).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let library = Library::demo(std::path::Path::new(WORLD), dir.path()).unwrap();
         let station = Station::Decade(1980);
         let pool = library.station_pool(station, today()).unwrap();
         let reach = recent_reach(pool.len());
@@ -409,7 +406,6 @@ mod tests {
             assert!(recent.iter().all(|one| one.id != song.id), "{}", song.id);
             history.push(song);
         }
-        let _ = std::fs::remove_dir_all(dir);
         assert_eq!(chooser.station(), Some(station));
     }
 }

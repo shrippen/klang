@@ -192,7 +192,8 @@ fn a_cover_is_asked_once_and_then_known() {
         Some(ToService::Do(Command::Transport(Transport::Pause)))
     );
 
-    let file = std::env::temp_dir().join(format!("klang link {}", std::process::id()));
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("klang link");
     std::fs::write(&file, "x").unwrap();
     let url = format!("file://{}", file.display()).replace(' ', "%20");
     tell(
@@ -207,6 +208,7 @@ fn a_cover_is_asked_once_and_then_known() {
     assert_eq!(link.cover("a", 64), url);
 
     std::fs::remove_file(&file).unwrap();
+
     assert_eq!(link.cover("a", 64), "");
     let again = asked.read::<ToService>().unwrap();
     assert_eq!(again, Some(ToService::Do(wanted)));
@@ -246,11 +248,9 @@ fn a_failed_cover_waits_for_a_new_start() {
 fn closing_the_link_ends_the_service_and_keeps_the_queue() {
     use klang_wire::{After, Found, Play};
 
-    let dir = std::env::temp_dir().join(format!("klang-link-queue-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = tempfile::tempdir().unwrap();
     let (window, theirs) = UnixStream::pair().unwrap();
-    let service = serve_scratch(&dir, Scratch::Demo).unwrap();
+    let service = serve_scratch(dir.path(), Scratch::Demo).unwrap();
     service.attach(theirs).unwrap();
     let service = service.close();
     let mut link = Link::over(window).unwrap();
@@ -273,8 +273,7 @@ fn closing_the_link_ends_the_service_and_keeps_the_queue() {
     drop(link);
     // The queue is written once the service is gone.
     service.join().unwrap();
-    let kept = std::fs::read_to_string(dir.join("queue.yaml"));
-    let _ = std::fs::remove_dir_all(dir);
+    let kept = std::fs::read_to_string(dir.path().join("queue.yaml"));
     assert!(kept.is_ok_and(|kept| kept.contains(&id)));
 }
 
@@ -285,11 +284,9 @@ fn closing_the_link_ends_the_service_and_keeps_the_queue() {
 #[cfg(feature = "demo")]
 #[test]
 fn a_scratch_service_keeps_to_the_silent_device_and_its_folder() {
-    let dir = std::env::temp_dir().join(format!("klang-link-guard-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = tempfile::tempdir().unwrap();
     let (window, theirs) = UnixStream::pair().unwrap();
-    let service = serve_scratch(&dir, Scratch::Demo).unwrap();
+    let service = serve_scratch(dir.path(), Scratch::Demo).unwrap();
     service.attach(theirs).unwrap();
     let service = service.close();
     let mut link = Link::over(window).unwrap();
@@ -297,10 +294,9 @@ fn a_scratch_service_keeps_to_the_silent_device_and_its_folder() {
     link.set_setting("output.device".into(), "\"alsa:klang-test\"".into());
     link.send(Command::Start);
     let settings = link.ask(Query::Settings);
-    let own_files = dir.join("demo").exists();
+    let own_files = dir.path().join("demo").exists();
     drop(link);
     service.join().unwrap();
-    let _ = std::fs::remove_dir_all(dir);
 
     let Some(Reply::Json(json)) = settings else {
         panic!("{settings:?}");
@@ -340,10 +336,9 @@ fn volume(settings: &str) -> Option<f64> {
 /// the next poll brings is the last step, not an older one that would pull it back.
 #[test]
 fn a_setting_is_there_when_the_call_returns() {
-    let dir = std::env::temp_dir().join(format!("klang-link-setting-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = tempfile::tempdir().unwrap();
     let (window, theirs) = UnixStream::pair().unwrap();
-    let service = serve_scratch(&dir, Scratch::Servers).unwrap();
+    let service = serve_scratch(dir.path(), Scratch::Servers).unwrap();
     service.attach(theirs).unwrap();
     let service = service.close();
     let mut link = Link::over(window).unwrap();
@@ -369,6 +364,5 @@ fn a_setting_is_there_when_the_call_returns() {
         .collect();
     drop(link);
     service.join().unwrap();
-    let _ = std::fs::remove_dir_all(dir);
     assert_eq!(polled, [0.5]);
 }

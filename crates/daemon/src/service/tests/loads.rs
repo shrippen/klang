@@ -374,9 +374,9 @@ fn world(window: &mut Window) -> World {
 
 #[test]
 fn every_load_brings_what_its_line_asks_for() {
-    let dir = temp_dir("every-load");
+    let dir = tempfile::tempdir().unwrap();
     let (mut stream, theirs) = UnixStream::pair().unwrap();
-    let scratch = dir.clone();
+    let scratch = dir.path().to_path_buf();
     let service = serve(move || Core::scratch(&scratch, Scratch::Demo), |_| {}).unwrap();
     service.attach(theirs).unwrap();
     let service = service.close();
@@ -403,5 +403,4 @@ fn every_load_brings_what_its_line_asks_for() {
 
     drop(window);
     let _ = service.join();
-    let _ = std::fs::remove_dir_all(dir);
 }

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::deck::Decoding;
-use crate::testwav::{RATE, dir, tone_at};
+use crate::testwav::{RATE, tone_at};
 
 fn stage() -> Stage {
     Stage::new(
@@ -36,8 +36,8 @@ fn play(stage: &mut Stage, seconds: f64) {
 
 #[test]
 fn a_source_nobody_hears_gives_up_its_deck_and_takes_it_back() {
-    let dir = dir("stagevirtual");
-    let path = tone_at(&dir, "a", 4, 440.0);
+    let dir = tempfile::tempdir().unwrap();
+    let path = tone_at(dir.path(), "a", 4, 440.0);
     let track = crate::Track {
         id: "a".into(),
         path,
@@ -68,7 +68,6 @@ fn a_source_nobody_hears_gives_up_its_deck_and_takes_it_back() {
     });
     play(&mut stage, 0.1);
     let heard = !stage.lives[0].is_virtual();
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(quiet, "an inaudible source still decodes");
     assert!(heard, "a source raised again stays silent");
@@ -97,9 +96,9 @@ fn tone_track(dir: &std::path::Path, seconds: u32) -> crate::Track {
 
 #[test]
 fn a_source_coming_in_along_a_curve_keeps_its_deck() {
-    let dir = dir("stagecurve");
+    let dir = tempfile::tempdir().unwrap();
     let mut stage = stage();
-    let source = Source::new("a", tone_track(&dir, 30));
+    let source = Source::new("a", tone_track(dir.path(), 30));
     let ramp = Ramp {
         plan: klang_dsp::Plan::crossfade(20.0, 20.0),
         side: Side::Incoming,
@@ -122,7 +121,6 @@ fn a_source_coming_in_along_a_curve_keeps_its_deck() {
         stage.advance(segment);
         gave_up |= stage.lives[0].is_virtual();
     }
-    let _ = std::fs::remove_dir_all(dir);
     assert!(
         !gave_up,
         "the incoming source gave up its deck at the start of its curve"
@@ -131,12 +129,12 @@ fn a_source_coming_in_along_a_curve_keeps_its_deck() {
 
 #[test]
 fn a_quiet_loop_of_unknown_length_comes_round() {
-    let dir = dir("stagequietloop");
+    let dir = tempfile::tempdir().unwrap();
     let mut stage = pool_stage();
     let source = Source {
         gain: 1e-5,
         ending: Ending::Loop,
-        ..Source::new("a", tone_track(&dir, 1))
+        ..Source::new("a", tone_track(dir.path(), 1))
     };
     stage.set(Scene {
         sources: vec![source],
@@ -144,17 +142,16 @@ fn a_quiet_loop_of_unknown_length_comes_round() {
     });
     play(&mut stage, 3.0);
     let position = stage.lives[0].position();
-    let _ = std::fs::remove_dir_all(dir);
     assert!(position < 1.0, "a 1 s loop at {position} s");
 }
 
 #[test]
 fn a_source_heard_again_is_where_its_time_says() {
-    let dir = dir("stagecatchup");
+    let dir = tempfile::tempdir().unwrap();
     let mut stage = pool_stage();
     let source = Source {
         gain: 1e-5,
-        ..Source::new("a", tone_track(&dir, 6))
+        ..Source::new("a", tone_track(dir.path(), 6))
     };
     stage.set(Scene {
         sources: vec![source.clone()],
@@ -184,7 +181,6 @@ fn a_source_heard_again_is_where_its_time_says() {
     let live = &stage.lives[0];
     let expected = was + (stage.clock - then) as f64 / f64::from(RATE);
     let position = live.position();
-    let _ = std::fs::remove_dir_all(dir);
     assert!(
         (position - expected).abs() < 0.02,
         "at {position} s, its time says {expected} s"
@@ -193,11 +189,11 @@ fn a_source_heard_again_is_where_its_time_says() {
 
 #[test]
 fn a_source_heard_again_glides_in_from_where_it_was() {
-    let dir = dir("stageglidein");
+    let dir = tempfile::tempdir().unwrap();
     let mut stage = pool_stage();
     let source = Source {
         gain: 1e-5,
-        ..Source::new("a", tone_track(&dir, 60))
+        ..Source::new("a", tone_track(dir.path(), 60))
     };
     stage.set(Scene {
         sources: vec![source.clone()],
@@ -233,7 +229,6 @@ fn a_source_heard_again_glides_in_from_where_it_was() {
         }
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
-    let _ = std::fs::remove_dir_all(dir);
 
     let first = first.expect("never heard");
     assert!(first.abs() < 0.005, "it set in at {first}");
@@ -241,11 +236,11 @@ fn a_source_heard_again_glides_in_from_where_it_was() {
 
 #[test]
 fn a_quiet_source_put_into_a_mix_is_heard_again() {
-    let dir = dir("stagemixback");
+    let dir = tempfile::tempdir().unwrap();
     let mut stage = stage();
     let a = Source {
         gain: 1e-5,
-        ..Source::new("a", tone_track(&dir, 6))
+        ..Source::new("a", tone_track(dir.path(), 6))
     };
     stage.set(Scene {
         sources: vec![a.clone()],
@@ -260,7 +255,7 @@ fn a_quiet_source_put_into_a_mix_is_heard_again() {
             source: "a".into(),
             at_s: 1.3,
         },
-        ..Source::new("b", tone_track(&dir, 6))
+        ..Source::new("b", tone_track(dir.path(), 6))
     };
     let out = Ramp {
         plan: klang_dsp::Plan::crossfade(2.0, 2.0),
@@ -285,7 +280,6 @@ fn a_quiet_source_put_into_a_mix_is_heard_again() {
         .find(|live| live.source.id == "a")
         .unwrap()
         .is_virtual();
-    let _ = std::fs::remove_dir_all(dir);
     assert!(quiet, "it never went quiet");
     assert!(heard, "raised into a mix, it stayed silent");
 }

@@ -29,6 +29,7 @@ env_logger = "0.11"
 demo = ["klang-daemon/demo"]
 
 [dev-dependencies]
+tempfile.workspace = true
 # Only what the tests need beside the app: a feature missing above does not show in a test.
 klang-daemon = { workspace = true, features = ["testing"] }
 

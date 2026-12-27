@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use cpal::{SampleFormat, SupportedBufferSize};
 use klang_dsp::Layout;
 
@@ -8,18 +6,18 @@ use crate::reserve::tests::{Bus, CARD};
 use crate::{Denied, Rates, Sharing};
 
 /// `/proc/asound` of a machine with one USB card as number 2.
-fn asound(test: &str) -> PathBuf {
-    let dir = crate::testwav::dir(test);
-    std::fs::create_dir_all(dir.join("card2")).unwrap();
-    std::fs::write(dir.join("card2/id"), "USB\n").unwrap();
-    let _ = std::os::unix::fs::symlink("card2", dir.join("USB"));
+fn asound() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("card2")).unwrap();
+    std::fs::write(dir.path().join("card2/id"), "USB\n").unwrap();
+    let _ = std::os::unix::fs::symlink("card2", dir.path().join("USB"));
     dir
 }
 
 #[test]
 fn an_id_names_its_card() {
-    let asound = asound("card");
-    let of = |id| card_of(id, &asound);
+    let asound = asound();
+    let of = |id| card_of(id, asound.path());
     let card = |device| {
         Some(Card {
             number: 2,
@@ -34,12 +32,11 @@ fn an_id_names_its_card() {
     // cpal lists hardware by number.
     assert_eq!(of("alsa:hw:CARD=2,DEV=0"), card(0));
     assert_eq!(of("alsa:plughw:CARD=2,DEV=3"), card(3));
-    let _ = std::fs::remove_dir_all(asound);
 }
 
 #[test]
 fn a_card_can_be_had_alone_where_its_front_is_listed() {
-    let asound = asound("can");
+    let asound = asound();
     let listed: Vec<String> = [
         "alsa:front:CARD=USB,DEV=0",
         "alsa:sysdefault:CARD=USB",
@@ -49,7 +46,7 @@ fn a_card_can_be_had_alone_where_its_front_is_listed() {
     ]
     .map(String::from)
     .to_vec();
-    let can = |id| has_front(id, &listed, &asound);
+    let can = |id| has_front(id, &listed, asound.path());
 
     assert!(can("alsa:front:CARD=USB,DEV=0"));
     assert!(can("alsa:sysdefault:CARD=USB"));
@@ -58,22 +55,20 @@ fn a_card_can_be_had_alone_where_its_front_is_listed() {
     assert!(!can("alsa:surround51:CARD=USB,DEV=1"));
     assert!(!can("alsa:pipewire"));
     assert!(!can("alsa:null"));
-    let _ = std::fs::remove_dir_all(asound);
 }
 
 #[test]
 fn ids_of_one_card_are_told_from_others() {
-    let asound = asound("same");
-    let same = |a, b| share_card(a, b, &asound);
+    let asound = asound();
+    let same = |a, b| share_card(a, b, asound.path());
     assert!(same("alsa:front:CARD=USB,DEV=0", "alsa:hw:CARD=2,DEV=0"));
     assert!(!same("alsa:front:CARD=USB,DEV=0", "alsa:pipewire"));
     assert!(!same("alsa:pipewire", "alsa:default"));
-    let _ = std::fs::remove_dir_all(asound);
 }
 
 #[test]
 fn what_is_no_card_of_its_own_names_none() {
-    let asound = asound("no-card");
+    let asound = asound();
     for id in [
         "alsa:default",
         "alsa:pipewire",
@@ -89,9 +84,8 @@ fn what_is_no_card_of_its_own_names_none() {
         "alsa:iec958:CARD=USB,DEV=0",
         "jack:front:CARD=USB",
     ] {
-        assert_eq!(card_of(id, &asound), None, "{id}");
+        assert_eq!(card_of(id, asound.path()), None, "{id}");
     }
-    let _ = std::fs::remove_dir_all(asound);
 }
 
 #[test]
@@ -222,7 +216,7 @@ fn another_failure_is_not_waited_out() {
 /// Another rate on the same card: the sound server must not grab it in between.
 #[test]
 fn the_same_card_stays_reserved() {
-    let bus = Bus::start("same-card");
+    let bus = Bus::start();
     let first = bus.take().unwrap().expect("a bus");
     assert!(still_ours(Some(first), CARD, &mut nowhere()).is_some());
 
