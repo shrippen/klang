@@ -122,7 +122,7 @@ fn a_jump_that_fails_in_the_gap_leaves_the_song_coming() {
     let last = run.core.queue().entries()[2].key;
     run.step(Input::Jump(last));
     run.step(Input::FetchFailed {
-        song: song("c"),
+        piece: Piece::Song(song("c")),
         why: "gone".into(),
     });
     assert_eq!(run.core.playing(None), Some(song("b")));
@@ -297,7 +297,7 @@ fn a_song_slow_to_come_is_not_overtaken_by_a_follow_up() {
 fn the_song_left_on_gets_a_follow_up_when_the_one_gone_to_fails() {
     let mut run = picked_while_making_way();
     run.step(Input::FetchFailed {
-        song: song("c"),
+        piece: Piece::Song(song("c")),
         why: "gone".into(),
     });
     assert!(

@@ -6,7 +6,7 @@ use klang_engine::{Begin, Ramp, Side, Source};
 
 use super::{
     Core, Edit, Effect, Entry, GAPLESS_FADE_S, Lead, Next, Onset, Owed, PICK_TRIES, PLAN_MARGIN_S,
-    Pick, Repeat, Want,
+    Pick, Piece, Repeat, Want,
 };
 use crate::mixer::{Made, Transition};
 use crate::{Event, Song, Start};
@@ -168,7 +168,7 @@ impl Core {
         let (lead_id, next_id) = (lead.id.clone(), next.id.clone());
         let (begin, plan, start_s) = next.transition.follow(&lead_id);
         let (song, path) = (next.song.clone(), next.path.clone());
-        let mut source = self.source(&next_id, &song, &path);
+        let mut source = self.source(&next_id, &Piece::Song(song), &path);
         source.begin = begin;
         source.start_s = start_s;
 
