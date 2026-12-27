@@ -1,4 +1,5 @@
 #version 440
+#extension GL_GOOGLE_include_directive : enable
 // One plant of the garden, drawn from numbers: a stem that leans with dryness and sways
 // in the wind, leaves that come with listening, a bud or a blossom on top that breathes
 // with the music, and rain streaks while it is watered. The view is 120 x 150 units,
@@ -37,9 +38,7 @@ const float MAX_LEAN = 34.0;
 const int MAX_LEAVES = 7;
 const float TAU = 6.2831853;
 
-float hash(float n) {
-    return fract(sin(n * 127.1) * 43758.5453);
-}
+#include "noise.glsl"
 
 // Coverage of a signed distance in view units: 1 inside, 0 outside, one pixel soft.
 float cover(float d, float px) {

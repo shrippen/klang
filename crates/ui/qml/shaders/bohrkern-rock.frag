@@ -1,4 +1,5 @@
 #version 440
+#extension GL_GOOGLE_include_directive : enable
 // One band of the core sample: rock in the colour of its album. Bedding lines that wander,
 // grains, pebbles and light specks of fossils; dark at the rim so the band reads as a
 // piece of a cylinder. `glow` (0..1) lights a band that is heard: a slow sheen travels
@@ -26,17 +27,7 @@ const float BED_SPACING = 7.0;
 const float GRAIN_CELL = 2.0;
 const float PEBBLE_CELL = 26.0;
 
-float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
+#include "noise.glsl"
 
 void main() {
     vec2 px = qt_TexCoord0 * size;

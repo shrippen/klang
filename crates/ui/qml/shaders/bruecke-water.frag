@@ -1,4 +1,5 @@
 #version 440
+#extension GL_GOOGLE_include_directive : enable
 // Bruecke: the water the map lies on. Left to right it goes from deep and dark to shallow and
 // bright (valence), bottom to top from glassy to choppy (energy). Light lines wander over the
 // floor, the music (`level`, `high`) stirs it, and the walker leaves a wake (`wake` 0..1 at
@@ -22,17 +23,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 foam;
 };
 
-float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
+#include "noise.glsl"
 
 void main() {
     vec2 uv = qt_TexCoord0;

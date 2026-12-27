@@ -1,4 +1,5 @@
 #version 440
+#extension GL_GOOGLE_include_directive : enable
 // The night behind the street: a sky with stars and a moon, two layers of far-off skyline
 // with a few lit windows (they slide slower than the houses: parallax), and the wet road
 // with a dull sheen. `scroll` is how far the person has walked, in stage heights; `ground`
@@ -21,17 +22,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 lamp;
 };
 
-float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
+#include "noise.glsl"
 
 // One skyline layer: boxes of random height; returns 1 inside, and adds lit windows to `lit`.
 float skyline(vec2 p, float cell, float top, float spread, float seed, inout float lit) {

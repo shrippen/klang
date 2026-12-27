@@ -111,7 +111,7 @@ and one engine.
 | A new server or library feature | The client (`crates/navidrome` or `crates/audiomuse`, with a fixture), then the `Source` trait and both implementations (`player/src/source.rs`, `player/src/demo/source.rs`), and `Library` if every caller needs it. |
 | A new station | Its variant, id, count and pool in `crates/player/src/station.rs` (a new group: also its `kind` in `crates/daemon/src/views.rs` and `GROUPS` in `qml/stations.js`), its names and line in `qml/stations.js`. |
 | A new setting | `crates/player/src/settings.rs` (the YAML file), what the player does with a change in `runner.rs` (`Runner::settings`) or `core.rs` (`Tuning`), and a row in `SettingsPage.qml`. |
-| A new shader | `crates/ui/qml/shaders/<mode>-<what>.frag`; the build compiles the folder. |
+| A new shader | `crates/ui/qml/shaders/<mode>-<what>.frag`; the build compiles every `.frag` and `.vert` of the folder. Hashes and value noise: `#include "noise.glsl"` (not compiled on its own), never a copy. |
 | A new world of the train ride | `crates/buehne/src/ride/<world>.rs` (things, mood, lamps), `crates/buehne/shaders/<world>.wgsl`, its `Kind` in `ride/world.rs`, its cases in `ride/mod.rs` and `ride.wgsl`, its row in the table that gives songs their world (`crates/ui/src`). |
 | A new scene for another mode | A module of `crates/buehne` that implements `Scene`; the core stays as it is. |
 | A thing of a scene that never moves and should not float | Its mesh through `crates/buehne/src/open.rs` once, when it is built; `ride/carriage.rs` shows how. |
