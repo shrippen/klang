@@ -171,6 +171,54 @@ Item {
             verify(findChild(t.tab, "line").text.indexOf("weg") >= 0)
         }
 
+        // The one still loading must not come: the service is told where the dial stands.
+        function test_turning_back_while_another_loads_says_so() {
+            var t = open({ status: playing("loved") })
+            t.dial.forceActiveFocus()
+            keyClick(Qt.Key_Right)
+            wait(rest)
+            keyClick(Qt.Key_Left)
+            wait(rest)
+            compare(tuned(t.app), ["fresh", "loved"])
+            keyClick(Qt.Key_Return)
+            compare(t.app.count("pause"), 0)
+            compare(tuned(t.app), ["fresh", "loved", "loved"])
+        }
+
+        function test_other_music_while_tuning_is_no_failure() {
+            var t = open({ status: playing("loved") })
+            t.dial.forceActiveFocus()
+            keyClick(Qt.Key_Right)
+            wait(rest)
+            t.app.end("tune", "replaced")
+            compare(t.dial.chosen, 1)
+            // The pointer may stand where another test left it.
+            t.dial.hovered = -1
+            compare(findChild(t.tab, "line").text, t2("Favoriten und Songs ab vier Sternen", "Favourites and songs rated four or more"))
+        }
+
+        function test_a_failure_goes_once_another_station_plays() {
+            var t = open({ status: playing("loved") })
+            t.dial.forceActiveFocus()
+            keyClick(Qt.Key_Right)
+            wait(rest)
+            t.app.end("tune", "failed", "weg")
+            t.app.status = playing("dusty")
+            verify(findChild(t.tab, "line").text.indexOf("weg") < 0)
+        }
+
+        function test_a_slip_on_the_knob_is_no_turn() {
+            var t = open({ status: playing("loved") })
+            var x = t.dial.width / 2 + 4
+            var y = t.dial.height / 2 + 4
+            mousePress(t.dial, x, y)
+            mouseMove(t.dial, x + 1, y)
+            mouseRelease(t.dial, x + 1, y)
+            compare(t.dial.chosen, 1)
+            wait(rest)
+            compare(tuned(t.app), [])
+        }
+
         function test_the_dial_says_which_station_it_stands_on() {
             var t = open({ status: playing("decade:1940") })
             compare(t.dial.Accessible.role, Accessible.Dial)

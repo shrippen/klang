@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use klang_player::KeyStore;
+use klang_player::{KeyStore, Station};
 use klang_wire::{Found, Live, Page, Property};
 use serde_json::Value;
 
@@ -128,4 +128,60 @@ fn a_late_station_leaves_other_music_alone() {
 
     assert_eq!(tuned, Some(Outcome::Replaced));
     assert_eq!(radio, Some(Outcome::Replaced), "a station after a radio");
+}
+
+/// A mode opened while a station loads keeps its music.
+#[test]
+fn a_late_station_leaves_a_mode_alone() {
+    let (mut core, dir) = demo_core("mode");
+    core.load_catalog(5);
+    let songs = until(&mut core, |update| {
+        set_to(update, Property::Library(Found::Catalog))
+    });
+    let part = serde_json::json!({ "id": songs.expect("no catalog")[0]["id"] });
+
+    core.tune("decade:1980");
+    core.scene(&[part], 0.0);
+    let under_scene = until(&mut core, |update| outcome(update, Kind::Tune));
+    core.tune("decade:1980");
+    core.ambience("wetter", 0.0);
+    let under_ambience = until(&mut core, |update| outcome(update, Kind::Tune));
+    core.player = None;
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert_eq!(under_scene, Some(Outcome::Replaced), "a scene");
+    assert_eq!(under_ambience, Some(Outcome::Replaced), "an ambience");
+}
+
+/// Back on the station that plays: the one still loading does not come, the song goes on.
+#[test]
+fn turning_back_keeps_the_station_that_plays() {
+    let (mut core, dir) = demo_core("back");
+    let playing = |core: &mut Core| {
+        until(core, |update| {
+            set_to(update, Property::Player(Live::Status)).filter(|now| !now["song"].is_null())
+        })
+    };
+    core.tune("decade:1980");
+    let before = playing(&mut core).expect("nothing plays");
+
+    let late = core.tune("mixed");
+    let back = core.tune("decade:1980");
+    let mut ends = Vec::new();
+    until(&mut core, |update| {
+        if let Update::Loaded { id, outcome, .. } = update {
+            ends.push((*id, outcome.clone()));
+        }
+        (ends.len() == 2).then_some(())
+    });
+    // Time for a put on to be heard.
+    std::thread::sleep(Duration::from_millis(500));
+    let after = core.player.as_ref().expect("a player").status();
+    core.player = None;
+    let _ = std::fs::remove_dir_all(dir);
+
+    ends.sort_by_key(|(id, _)| *id);
+    assert_eq!(ends, [(late, Outcome::Replaced), (back, Outcome::Ok)]);
+    assert_eq!(after.station, Station::parse("decade:1980"));
+    assert_eq!(after.song.expect("a song").id, before["song"]["id"]);
 }

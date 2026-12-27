@@ -35,13 +35,14 @@ Item {
     }
     function tune(index) {
         var station = stations[index]
-        if (station && station.id !== current) {
+        // Back on the one that plays: the one still loading must not come.
+        if (station && (station.id !== current || load.running)) {
             load.request = app.tune(station.id)
         }
     }
     // The station that runs is paused or goes on; another is tuned to.
     function press(index) {
-        if (index !== currentIndex) {
+        if (index !== currentIndex || load.running) {
             tune(index)
             return
         }
@@ -63,7 +64,13 @@ Item {
         }
     }
     // By the index: it is current once the list and the status both are.
-    onCurrentIndexChanged: follow()
+    onCurrentIndexChanged: {
+        // What went wrong with another one is over.
+        if (!load.running) {
+            load.request = 0
+        }
+        follow()
+    }
 
     LoadState {
         id: list
@@ -81,6 +88,10 @@ Item {
         onFinished: function (kind, outcome) {
             if (outcome === "failed" || outcome === "empty") {
                 dial.show(tab.currentIndex)
+            }
+            // Other music was chosen meanwhile: nothing went wrong.
+            if (load.replaced) {
+                load.request = 0
             }
         }
     }

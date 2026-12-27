@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use klang_dsp::Layout;
 use klang_player::{
-    Edit, Ending, Event, Library, Made, Part, Pause, Place, Player, Settings, SettingsCell,
+    Edit, Ending, Event, Library, Made, Part, Pause, Place, Player, Repeat, Settings, SettingsCell,
     Silence, Song, Spot, Start, Station, Status, Strip,
 };
 
@@ -573,6 +573,21 @@ fn a_station_plays_until_other_music_is_chosen() {
 
     stage.player.follow(Vec::new(), Box::new(Silence));
     assert!(stage.until(|status| status.station.is_none()));
+}
+
+/// "Repeat all", kept from before, must not hold a station on its first song.
+#[test]
+fn a_station_goes_on_despite_repeat() {
+    let stage = &mut Stage::new("station-repeat");
+    let pool = stage.songs(40);
+    stage.player.edit(Edit::Repeat(Repeat::All));
+    stage.player.tune(Station::Mixed, pool);
+    assert!(stage.until(|status| status.station.is_some() && status.song.is_some()));
+
+    let first = stage.player.status().song.expect("a song").id;
+    stage.player.skip();
+    let other = |status: &Status| status.song.as_ref().is_some_and(|song| song.id != first);
+    assert!(stage.until(other), "the first song again");
 }
 
 /// Another output is taken at once, in the middle of a song.

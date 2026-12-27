@@ -164,17 +164,25 @@ Item {
     }
 
     MouseArea {
+        property point from
+        property bool drags: false
         anchors.fill: parent
         hoverEnabled: true
         preventStealing: true
         cursorShape: dial.hovered >= 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
         onPressed: function (event) {
             dial.forceActiveFocus(Qt.MouseFocusReason)
+            from = Qt.point(event.x, event.y)
+            drags = false
             dial.turnTo(dial.under(event.x, event.y))
         }
-        // Held, the pointer follows round, also over the knob.
+        // Held, the pointer follows round, also over the knob; a slip of a click is no turn.
         onPositionChanged: function (event) {
             if (pressed) {
+                drags = drags || Math.hypot(event.x - from.x, event.y - from.y) >= Application.styleHints.startDragDistance
+                if (!drags) {
+                    return
+                }
                 dial.turnTo(Stations.nearest(dial.places, Stations.angleOf(event.x - width / 2, event.y - height / 2)))
                 return
             }

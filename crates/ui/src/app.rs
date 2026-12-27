@@ -92,10 +92,10 @@ pub mod qobject {
         #[qproperty(QString, grid)]
         /// The notes of the last `loadAlbumNotes`: {id, notes}; `id` is the album's.
         #[qproperty(QString, album_notes, cxx_name = "albumNotes")]
-        /// {id: {starred, rating}}: hearts and stars that lie over what the songs and albums
-        /// above say of themselves; what is missing here is as they say.
         /// The stations there are: [{id, kind: "mix"|"decade"|"mood", songs?}].
         #[qproperty(QString, stations)]
+        /// {id: {starred, rating}}: hearts and stars that lie over what the songs and albums
+        /// above say of themselves; what is missing here is as they say.
         #[qproperty(QString, marks)]
         /// The last thing that went wrong, for the person; empty when all is well.
         #[qproperty(QString, trouble)]

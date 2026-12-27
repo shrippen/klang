@@ -285,6 +285,11 @@ impl Brought {
         }
     }
 
+    /// The station asked for plays already.
+    pub(super) fn on_air() -> Brought {
+        Brought::added()
+    }
+
     /// The songs of the station tuned to.
     pub(super) fn tuned((station, pool): (Station, Vec<Song>)) -> Brought {
         Brought {

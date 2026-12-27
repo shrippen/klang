@@ -40,7 +40,7 @@ impl Core {
         };
         let ids = seeds.iter().map(|song| song.id.clone()).collect();
         let first = first.clone();
-        self.with_player(|player| player.put_on(vec![first], 0, Box::new(Seeded::new(ids))));
+        self.with_player(|player| player.put_on_endless(first, Box::new(Seeded::new(ids))));
     }
 }
 

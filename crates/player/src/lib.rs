@@ -388,7 +388,14 @@ impl Player {
         let Some(first) = tuned.first(self.status().song.as_ref()) else {
             return;
         };
-        self.put_on(vec![first], 0, Box::new(tuned));
+        self.put_on_endless(first, Box::new(tuned));
+    }
+
+    /// As `put_on` with the one song, after which `then` goes on without end. Repeating is
+    /// turned off: "all" would play this queue of one song over and over.
+    pub fn put_on_endless(&self, first: Song, then: Box<dyn Chooser>) {
+        self.edit(Edit::Repeat(Repeat::Off));
+        self.put_on(vec![first], 0, then);
     }
 
     /// A queue laid aside plays on from its place, also out of a pause. `then` as in `put_on`.
