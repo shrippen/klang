@@ -88,7 +88,7 @@ impl Core {
     }
 
     /// Whether an output opened since the last loss.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "demo"))]
     pub(crate) fn output_back(&self) -> bool {
         self.losses.back.is_some()
     }
