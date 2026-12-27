@@ -165,4 +165,16 @@ mod tests {
         assert_eq!(first, ids.iter().map(|id| alone(id)).collect::<Vec<_>>());
         assert!(Kind::ALL.iter().filter(|k| first.contains(k)).count() > 1);
     }
+
+    /// The ride's page names them for the screen reader, in the kinds' order.
+    #[test]
+    fn every_world_has_a_name_in_the_ride() {
+        let page = include_str!("../qml/modes/LinieRide.qml");
+        let names = page
+            .split_once("readonly property var worlds: [")
+            .and_then(|(_, rest)| rest.split_once(']'))
+            .expect("the list of names")
+            .0;
+        assert_eq!(names.matches("host.t(").count(), Kind::ALL.len());
+    }
 }

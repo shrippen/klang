@@ -1,28 +1,38 @@
-//! The worlds the train rides through. A new one: a kind here, a file of things and light
-//! beside `city.rs`, its shader code beside `city.wgsl`, named in `ride.wgsl`'s switches.
+//! The worlds the train rides through. What a new one needs, `ARCHITECTURE.md` lists under
+//! "Where new things go".
 
-use glam::{Vec3, Vec4};
+use glam::Vec3;
 
 use crate::light::{Fog, Lamp};
 use crate::props::Props;
 use crate::sound::Sound;
 
-/// The numbers are the shader's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Kind {
-    City = 0,
-    Mine = 1,
-    Hole = 2,
+/// The kinds, and `Kind::ALL` with every one of them.
+macro_rules! kinds {
+    ($($kind:ident),*) => {
+        /// The numbers are the shader's.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        pub enum Kind {
+            $($kind),*
+        }
+
+        impl Kind {
+            pub const ALL: [Kind; [$(Kind::$kind),*].len()] = [$(Kind::$kind),*];
+        }
+    };
 }
 
-impl Kind {
-    pub const ALL: [Kind; 3] = [Kind::City, Kind::Mine, Kind::Hole];
+kinds!(City, Mine, Hole);
 
+/// How much there is of each world, by the kinds' numbers.
+pub type Weights = [f32; Kind::ALL.len()];
+
+impl Kind {
     /// The weights of a place where this is all there is.
-    pub fn only(self) -> Vec4 {
-        let mut only = [0.0; 4];
+    pub fn only(self) -> Weights {
+        let mut only = Weights::default();
         only[self as usize] = 1.0;
-        only.into()
+        only
     }
 
     /// The group of props (`Group::part`) of this world.
