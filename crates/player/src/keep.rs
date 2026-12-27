@@ -155,9 +155,10 @@ mod tests {
     use crate::Song;
     use crate::core::Input;
 
+    /// In a folder that is not there yet, as after installing.
     fn file() -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("queue.yaml");
+        let file = dir.path().join("new").join("queue.yaml");
         (dir, file)
     }
 

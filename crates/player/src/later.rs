@@ -154,8 +154,9 @@ mod tests {
 
     #[test]
     fn the_list_is_kept_over_a_restart() {
+        // the folder is not there yet, as after installing
         let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("later.yaml");
+        let file = dir.path().join("new").join("later.yaml");
 
         let later = Later::open(file.clone());
         later.note("a", 1);
