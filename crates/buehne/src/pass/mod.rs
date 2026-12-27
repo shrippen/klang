@@ -9,9 +9,9 @@ mod figures;
 mod flock;
 pub mod land;
 pub mod mask;
+pub mod painter;
 mod places;
 pub mod shade;
-pub mod solid;
 pub mod store;
 mod water;
 
@@ -32,7 +32,7 @@ pub fn sheet(
     if samples == 1 || format == DEPTH {
         usage |= wgpu::TextureUsages::TEXTURE_BINDING;
     }
-    // A scene with water keeps a copy of it (`solid.rs`).
+    // A scene with water keeps a copy of it (`painter.rs`).
     if samples == 1 && format == LIGHT {
         usage |= wgpu::TextureUsages::COPY_SRC;
     }

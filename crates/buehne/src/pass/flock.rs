@@ -10,7 +10,7 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use super::solid::Lit;
+use super::painter::Lit;
 use super::store;
 use super::{DEPTH, LIGHT, colour, sheet, whole};
 use crate::meter::{Rec, Tally};

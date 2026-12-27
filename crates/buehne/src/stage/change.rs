@@ -19,7 +19,7 @@ use crate::gpu::Gpu;
 use crate::light::smoothstep;
 use crate::meter::{Probe, Rec};
 use crate::pass::cross::{Cross, Left, Shares};
-use crate::pass::solid::Solid;
+use crate::pass::painter::Painter;
 use crate::pass::store::EYES;
 use crate::quality::Leaving;
 use crate::scene::Scene;
@@ -82,7 +82,7 @@ pub struct Loader {
 
 /// A scene ready to be changed to.
 pub struct Loaded {
-    solid: Solid,
+    painter: Painter,
     cross: Cross,
 }
 
@@ -90,7 +90,7 @@ impl Loader {
     /// Fails when the scene's shader does.
     pub fn load(&self, scene: &dyn Scene) -> Result<Loaded, String> {
         Ok(Loaded {
-            solid: Solid::new(&self.device, &self.frame, scene, self.samples)?,
+            painter: Painter::new(&self.device, &self.frame, scene, self.samples)?,
             cross: Cross::new(&self.device, &self.frame, FORMAT)?,
         })
     }
@@ -110,7 +110,7 @@ pub(super) struct Changing {
     /// The old picture, one an eye; empty while there is none.
     left: Vec<Left>,
     /// The old scene while it is still drawn.
-    old: Option<Solid>,
+    old: Option<Painter>,
 }
 
 impl Changing {
@@ -145,15 +145,15 @@ impl Stage {
     ///
     /// Within a change, what is seen right now stands as the old picture of the next.
     pub fn change(&mut self, gpu: &Gpu, loaded: Loaded, how: Change) {
-        let Loaded { mut solid, cross } = loaded;
+        let Loaded { mut painter, cross } = loaded;
         // The quality may have changed while it was loading.
-        solid.refine(&gpu.device, self.quality.samples);
+        painter.refine(&gpu.device, self.quality.samples);
 
         if let Some(changing) = &mut self.changing
             && changing.last.is_none()
         {
             // Nothing of the scene given before was seen: only the aim is another.
-            self.solid = solid;
+            self.painter = painter;
             changing.how = how;
             return;
         }
@@ -161,7 +161,7 @@ impl Stage {
         let (shares, held) = before.map_or((Shares::NEW, None), |b| (b.shares, Some(b.left)));
         let held = held.unwrap_or_default();
         let left = self.stand(gpu, &cross, shares, held);
-        let was = std::mem::replace(&mut self.solid, solid);
+        let was = std::mem::replace(&mut self.painter, painter);
         // Mixed pictures stand. Without any picture the old scene is drawn for one.
         let lives = shares == Shares::NEW && self.quality.leaving == Leaving::Lives;
         self.changing = Some(Changing {
@@ -270,12 +270,12 @@ impl Stage {
         }
         changing.cross.share(&gpu.queue, Shares::NEW);
         let mut orders = gpu.device.create_command_encoder(&Default::default());
-        std::mem::swap(&mut self.solid, old);
+        std::mem::swap(&mut self.painter, old);
         let end = End::Keep(&changing.cross, &changing.left);
         self.lay(gpu, &mut orders, shots, before, end);
         gpu.queue.submit([orders.finish()]);
-        self.solid.sent();
-        std::mem::swap(&mut self.solid, old);
+        self.painter.sent();
+        std::mem::swap(&mut self.painter, old);
 
         if self.quality.leaving == Leaving::Rests {
             changing.old = None;

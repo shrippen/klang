@@ -2,7 +2,7 @@
 
 use glam::{Mat4, Vec3};
 
-use super::solid::Solid;
+use super::painter::Painter;
 use super::store::{self, SPOTS, Store};
 use crate::light::{Lamp, Sun};
 use crate::meter::Rec;
@@ -138,7 +138,7 @@ impl Shade {
         queue: &wgpu::Queue,
         rec: &mut Rec,
         store: &Store,
-        solid: &Solid,
+        painter: &Painter,
         hidden: u32,
         maps: impl Iterator<Item = Option<Mat4>>,
     ) {
@@ -146,13 +146,13 @@ impl Shade {
             let Some(matrix) = matrix else { continue };
             queue.write_buffer(buffer, 0, bytemuck::bytes_of(&matrix));
             let what = wgpu::RenderPassDescriptor {
-                depth_stencil_attachment: Some(super::solid::fresh_depth(layer)),
+                depth_stencil_attachment: Some(super::painter::fresh_depth(layer)),
                 ..Default::default()
             };
             rec.pass("shade", what, |pass, tally| {
                 pass.set_bind_group(0, &store.groups[0], &[]);
                 pass.set_bind_group(1, from, &[]);
-                solid.cast(pass, tally, hidden);
+                painter.cast(pass, tally, hidden);
             });
         }
     }

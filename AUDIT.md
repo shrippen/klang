@@ -227,6 +227,7 @@ Feuer, Wasser, Stein, Himmel und Regen werden von kleinen Programmen auf der Gra
 - Build: `crates/ui/build.rs:77-123`
 
 ### 15. Die größte Datei der Engine baut Zeichenprogramme und leitet zugleich alle Zeichenschritte
+Behoben: #237
 `solid.rs` legt fest, wie feste Dinge und Figuren gezeichnet werden. Dieselbe Datei ruft auch Wolken, Wasser, Land und Schwärme an der richtigen Stelle auf. Jede dieser vier Arten ist dort in mehreren Funktionen eingetragen: anlegen, Qualität wechseln, vorbereiten, zeichnen, freigeben. Der Wegweiser in `ARCHITECTURE.md` nennt die Datei für eine neue Art von Ding nicht.
 
 **Was es teurer macht:** jede neue Art, die eine Welt oder die Weltkugel braucht. Bis zur Grenze von 800 Zeilen sind noch 61 frei.
