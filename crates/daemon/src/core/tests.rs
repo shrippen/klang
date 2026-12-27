@@ -14,6 +14,8 @@ mod lyrics;
 mod marks;
 #[cfg(feature = "demo")]
 mod parting;
+#[cfg(feature = "demo")]
+mod rules;
 mod told;
 
 use told::*;

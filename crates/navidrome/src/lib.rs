@@ -3,6 +3,8 @@
 //! ```text
 //!  Client ──▶ wire (JSON ⇄ types) ──▶ http::Transport ──▶ klang-http
 //!     └─▶ auth (token, salt)
+//!  Client ──▶ native (Navidrome's own API: sign-in, smart playlists) ──▶ klang-http
+//!              └─▶ rules (Rules ⇄ Navidrome's JSON)
 //! ```
 //! Blocking; the player calls it from background threads.
 
@@ -12,15 +14,17 @@ mod error;
 mod html;
 mod http;
 mod model;
+mod rules;
 mod wire;
 
 #[cfg(test)]
 mod tests;
 
-pub use client::{Client, Config};
+pub use client::{Client, Config, SmartList};
 pub use error::Error;
 pub use model::{
     Album, AlbumOrder, Also, Artist, ArtistInfo, Codec, Contributor, Delivery, DiscTitle, Genre,
     Hits, Line, Lyrics, Mark, Markable, Movement, Person, PlayQueue, Playlist, Release, ReplayGain,
     Scrobble, Song, Translation, Word,
 };
+pub use rules::{Condition, Field, Match, Op, Order, Rules, Sort, Value};

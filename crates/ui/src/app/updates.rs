@@ -79,6 +79,7 @@ impl qobject::KlangApp {
         match property {
             Page::Playlists => self.set_playlists(json),
             Page::Playlist => self.set_playlist(json),
+            Page::Rules => self.set_rules(json),
             Page::Picks => self.set_picks(json),
             Page::Lately => self.set_lately(json),
             Page::Later => self.set_later(json),

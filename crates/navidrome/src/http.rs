@@ -38,6 +38,7 @@ impl Transport for Agent {
                 query: &[],
                 body: Body::Form(&request.form),
                 bearer: "",
+                header: None,
                 timeout: request.timeout,
             },
         )?;

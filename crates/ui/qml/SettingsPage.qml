@@ -194,6 +194,18 @@ Kirigami.ScrollablePage {
                 }
             }
             KanteSettingRow {
+                objectName: "plainLogin"
+                Layout.fillWidth: true
+                visible: page.get("navidrome.plain_login", "") !== ""
+                title: page.t("Anmeldung über http", "Sign-in over http")
+                hint: page.t("Für Playlists nach Regeln erlaubt bei %1. Das Passwort ist dabei im Netz lesbar.", "Allowed for playlists by rules at %1. The password can be read in the network.").arg(page.get("navidrome.plain_login", ""))
+                KanteButton {
+                    objectName: "plainLoginOff"
+                    text: page.t("Zurücknehmen", "Take back")
+                    onClicked: page.set("navidrome.plain_login", "")
+                }
+            }
+            KanteSettingRow {
                 Layout.fillWidth: true
                 title: "AudioMuse-AI"
                 hint: page.withState(page.t("Leer: kein Radio, keine Textsuche, keine Mix-Pläne vom Server.", "Empty: no radio, no text search, no mix plans from the server."),

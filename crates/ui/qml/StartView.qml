@@ -23,6 +23,7 @@ Flickable {
     signal played()
     signal albumPicked(string id)
     signal playlistPicked(string id)
+    signal rulesWanted()
     signal lookBackWanted()
 
     property var picks: []
@@ -243,6 +244,7 @@ Flickable {
             Layout.fillWidth: true
             app: start.app
             onPicked: function (id) { start.playlistPicked(id) }
+            onRulesWanted: start.rulesWanted()
         }
         KanteListRow {
             objectName: "lookBackRow"

@@ -20,15 +20,28 @@ FocusScope {
 
     readonly property int depth: stack.depth
 
-    function home() { stack.pop(null) }
+    function home() {
+        var go = function () { stack.pop(null) }
+        // A page with changes not saved asks first, wherever it lies in the stack.
+        var editing = stack.find(function (page) { return page.holds !== undefined })
+        if (!editing || !editing.holds(go)) {
+            go()
+        }
+    }
     function back() {
-        if (stack.depth > 1) {
-            stack.pop()
+        if (stack.depth <= 1) {
+            return
+        }
+        var go = function () { stack.pop() }
+        var top = stack.currentItem
+        if (top.holds === undefined || !top.holds(go)) {
+            go()
         }
     }
     function openAlbum(id) { stack.push(albumPage, { albumId: id }) }
     function openArtist(id) { stack.push(artistPage, { artistId: id }) }
     function openPlaylist(id) { stack.push(playlistPage, { playlistId: id }) }
+    function openRules(id) { stack.push(rulesPage, { playlistId: id }) }
     function openBooklet(song) { stack.push(bookletPage, { song: song }) }
     function openDecade(from) { stack.push(decadePage, { from: from }) }
     function openLookBack() { stack.push(lookBackPage) }
@@ -64,9 +77,29 @@ FocusScope {
     Component {
         id: playlistPage
         PlaylistView {
+            id: opened
             app: pages.app
             onBack: pages.back()
             onPlayed: pages.played()
+            onRulesWanted: pages.openRules(opened.playlistId)
+        }
+    }
+    Component {
+        id: rulesPage
+        PlaylistRules {
+            id: editor
+            app: pages.app
+            onBack: pages.back()
+            // The page below shows the list as the server fills it now. The editor may have
+            // been left while its answer was on the way.
+            onSaved: {
+                if (stack.currentItem === editor) {
+                    stack.pop()
+                }
+                if (stack.currentItem.reload !== undefined) {
+                    stack.currentItem.reload()
+                }
+            }
         }
     }
     Component {

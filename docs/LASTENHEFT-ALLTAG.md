@@ -88,7 +88,7 @@ klang am 11.12.2026.
 - Radio nach Stimmung oder Jahrzehnt (vorhanden: Sender)
 - Playlists abspielen (vorhanden)
 - Hörstatistik (vorhanden)
-- Intelligente Playlists
+- Intelligente Playlists (vorhanden: nach Regeln anlegen, ändern, umbenennen, löschen; ohne Vorschau vor dem Speichern)
 - Wellenform als Suchleiste (vorhanden)
 - Wort für Wort, Übersetzung, Umschrift (vorhanden)
 - Visualisierungen als Modi (vorhanden)
@@ -202,7 +202,7 @@ Abgeglichen am 11.12.2026 mit der OpenSubsonic-Beschreibung und dem Quelltext vo
 | Lautheit | Wert und Spitze für Song und Album | liest und zeigt es | Beiheft (Klangweg) |
 | Künstler | Biografie, Bild, ähnliche Künstler, beliebte Songs, Rollen | liest Biografie, Bild, ähnliche Künstler und beliebte Songs; Rollen fehlen | Künstlerseite |
 | Albumtext | Beschreibung | liest und zeigt es | Albumseite |
-| Playlists | auch intelligente, Besitzer, Beschreibung, schreibgeschützt | liest sie mit Besitzer, Beschreibung und Schreibschutz; Songs hinzufügen, neue Playlist anlegen, Umbenennen, Löschen, Song entfernen und Song um einen Platz verschieben gehen | Playlists |
+| Playlists | auch intelligente, Besitzer, Beschreibung, schreibgeschützt | liest sie mit Besitzer, Beschreibung und Schreibschutz; Songs hinzufügen, neue Playlist anlegen, Umbenennen, Löschen, Song entfernen und Song um einen Platz verschieben gehen; intelligente nach Regeln anlegen und ändern | Playlists |
 | Warteschlange | gespeichert mit Stelle | sichert und liest sie; die eines anderen Geräts steht unter Weiterhören | Weiterhören |
 | Lesezeichen | Stelle in einem Song | fehlt | Weiterhören |
 | Internetradio | Name, Adresse, Webseite, Cover | fehlt | unter den Sendern (6), als eigene Gruppe |

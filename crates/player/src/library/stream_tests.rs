@@ -17,7 +17,7 @@ use crossbeam_channel::{Receiver, Sender};
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
     Album, AlbumOrder, Artist, Delivery, Genre, Hits, Lyrics, Mark, Markable, PlayQueue, Playlist,
-    Scrobble, Song,
+    Rules, Scrobble, SmartList, Song,
 };
 
 use super::Library;
@@ -159,6 +159,22 @@ impl Source for Held {
 
     fn set_playlist_songs(&self, id: &str, song_ids: &[String]) -> Result<(), Error> {
         Source::set_playlist_songs(&self.demo, id, song_ids)
+    }
+
+    fn check_rules_access(&self) -> Result<(), Error> {
+        Source::check_rules_access(&self.demo)
+    }
+
+    fn smart_list(&self, id: &str) -> Result<SmartList, Error> {
+        Source::smart_list(&self.demo, id)
+    }
+
+    fn create_smart(&self, name: &str, rules: &Rules) -> Result<(), Error> {
+        Source::create_smart(&self.demo, name, rules)
+    }
+
+    fn update_smart(&self, id: &str, name: &str, rules: &Rules) -> Result<(), Error> {
+        Source::update_smart(&self.demo, id, name, rules)
     }
 
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {

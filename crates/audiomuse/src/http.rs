@@ -48,6 +48,7 @@ impl Transport for Agent {
                 query: &request.query,
                 body,
                 bearer: &request.bearer,
+                header: None,
                 timeout: Some(request.timeout),
             },
         )?;

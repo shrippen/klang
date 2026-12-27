@@ -64,6 +64,8 @@ pub mod qobject {
         #[qproperty(QString, playlists)]
         /// The playlist of the last `loadPlaylist`: as above, plus `songs` as in `catalog`.
         #[qproperty(QString, playlist)]
+        /// What the last `loadRules` brought: {id, name, editable, bpm, plain, rules}.
+        #[qproperty(QString, rules)]
         /// The albums of the last `loadPicks`, as in `albums`, each with its `reason`: often,
         /// longAgo, barely.
         #[qproperty(QString, picks)]
@@ -228,6 +230,22 @@ pub mod qobject {
         #[cxx_name = "loadPlaylist"]
         fn load_playlist(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
+        /// The rules of the smart playlist `id` ("": of one to be made), into `rules`.
+        #[qinvokable]
+        #[cxx_name = "loadRules"]
+        fn load_rules(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+
+        /// Writes `name` and the `rules` (JSON) to the smart playlist `id`, or makes one for
+        /// ""; ends as `addToPlaylist` does.
+        #[qinvokable]
+        #[cxx_name = "saveRules"]
+        fn save_rules(
+            self: Pin<&mut KlangApp>,
+            id: &QString,
+            name: &QString,
+            rules: &QString,
+        ) -> i32;
+
         /// Appends the songs of `ids` (a JSON array) to the playlist `id`. Ends in `loaded`,
         /// kind `toPlaylist`; a failure is also `trouble`.
         #[qinvokable]
@@ -316,7 +334,7 @@ pub mod qobject {
         fn load_grid(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, heard, describe, find,
-        /// albums, genres, artist, playlists, playlist, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio, stations, tune, outputs.
+        /// albums, genres, artist, playlists, playlist, rules, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio, stations, tune, outputs.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
@@ -637,6 +655,7 @@ pub struct KlangAppRust {
     outputs: QString,
     playlists: QString,
     playlist: QString,
+    rules: QString,
     picks: QString,
     lately: QString,
     later: QString,
@@ -685,6 +704,7 @@ impl Default for KlangAppRust {
             outputs: QString::from("[]"),
             playlists: QString::from("[]"),
             playlist: QString::from(r#"{"songs":[]}"#),
+            rules: QString::from("{}"),
             picks: QString::from("[]"),
             lately: QString::from(NO_LATELY),
             later: QString::from("[]"),
