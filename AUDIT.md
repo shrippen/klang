@@ -241,6 +241,7 @@ Behoben: #237
 **Beleg:** Zeichenprogramme `crates/buehne/src/pass/solid.rs:24-42`, `solid.rs:99-309`; Leitung `solid.rs:343-739`; Wegweiser `ARCHITECTURE.md:118`
 
 ### 16. Jeder Test baut und löscht seinen Ordner selbst
+Behoben: #242
 Das stand in der letzten `AUDIT.md` unter „Kleineres“ und nicht zur Wahl. Es gilt weiter und ist gewachsen: Player, Dienst und Engine haben jetzt 55 solche Stellen in 40 Dateien, Oberfläche und Leitung weitere 8. Beim letzten Mal waren es zusammen 32.
 
 **Was es teurer macht:** Änderungen am Ort der Testdateien. Wo erst am Ende aufgeräumt wird, bleibt der Ordner nach einem Fehlschlag liegen.
