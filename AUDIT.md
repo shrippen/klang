@@ -33,6 +33,7 @@ Das Bild-Element `TrainRide` erledigt zwei Aufgaben. Die eine braucht jedes 3D-B
 - Test auf Verlangen: `crates/ui/src/stage_test.rs:1-6`
 
 ### 2. Die zentrale Datei der Oberfläche ist voll
+Behoben: #226
 Jeder Befehl und jeder Wert, den eine Seite benutzt, wird in `app.rs` eingetragen. Die Datei hat genau 800 Zeilen, die Grenze. Ein neuer Wert braucht dort mindestens vier Zeilen an vier Stellen: Beschreibung, Eintrag, Speicherplatz, Anfangswert. Die nächste Fähigkeit scheitert also an der Strukturprüfung.
 
 **Was es teurer macht:** jede neue Seite, Liste oder Taste, die etwas Neues vom Dienst braucht. Seit dem 22.12. haben 20 Commits die Datei geändert. Sie stand schon mehrmals an der Grenze und wurde jedes Mal nur knapp darunter gebracht.
