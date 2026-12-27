@@ -11,9 +11,9 @@ klang ist wartbar, etwa so gut wie beim letzten Audit, obwohl das Repo seitdem s
 | Quelldateien | 311 | 687 (Zählung der Strukturprüfung) |
 | Einträge in der Bestandsliste | 0 | 0 |
 | größte Datei (Zeilen) | 800 (`crates/ui/src/core/tests.rs`) | 800 (`crates/ui/src/app.rs`) |
-| längste Funktion (Zeilen) | 76, dazu vier Zeichenblöcke bis 147 | 81 (`house`, `crates/buehne/shaders/city.wgsl:33`); in Rust 80 (`crates/buehne/src/pass/cloud.rs:328`) |
+| längste Funktion (Zeilen) | 76, dazu vier Zeichenblöcke bis 147 | 89 (`main`, `crates/ui/qml/shaders/garten-plant.frag:65`), in der Bühne 81 (`house`, `crates/buehne/shaders/city.wgsl:33`); in Rust 80 (`crates/buehne/src/pass/cloud.rs:328`) |
 
-Shader misst die Strukturprüfung nicht, deshalb meldet sie `house` nicht.
+Shader misst die Strukturprüfung nicht, deshalb meldet sie die beiden nicht.
 
 ## Funde
 
@@ -107,11 +107,11 @@ Seit dem letzten Audit gibt es eine Liste aller Tasten (Fund 8, behoben). Der Pl
 **Beleg:** `crates/ui/qml/ModeBar.qml:155-158`, `ModeBar.qml:161`, `ModeBar.qml:362`; Liste `crates/ui/qml/commands.js:17-25`; Vorbild `crates/ui/qml/PlayerPage.qml:111-115`
 
 ### 8. Das Laden ist im Dienst nur halb nach Themen geordnet
-Alben, Wiedergabelisten, Stationen und „Später hören“ haben eigene Dateien. 13 weitere Ladefunktionen stehen noch in der Hauptdatei des Dienstes, darunter welche für einzelne Alben und Wiedergabelisten.
+Alben, Wiedergabelisten, Stationen und „Später hören“ haben eigene Dateien. 14 weitere Ladefunktionen stehen noch in der Hauptdatei des Dienstes, darunter welche für einzelne Alben und Wiedergabelisten.
 
 **Was es teurer macht:** Neue Listen. Wer etwas zu Alben oder Wiedergabelisten sucht, muss in zwei Dateien schauen. Die Hauptdatei hat 762 Zeilen, also noch Platz für etwa zwei Ladearten.
 
-**Vorschlag:** Die 13 Funktionen in die vorhandenen Themendateien verschieben, für Suche und Verlauf je eine neue anlegen.
+**Vorschlag:** Die 14 Funktionen in die vorhandenen Themendateien verschieben, für Suche und Verlauf je eine neue anlegen.
 
 **Aufwand:** klein. **Risiko:** sehr gering, es wird nur verschoben. Passt gut zusammen mit Fund 4.
 
@@ -146,7 +146,7 @@ Für das Wasser ist das schon besser gelöst: Dort schreibt das Programm die Wer
 **Beleg:**
 - Länge und Übergang: `crates/buehne/src/ride/world.rs:41` und `crates/buehne/src/ride/track.rs:26`, dagegen `crates/buehne/shaders/ride.wgsl:12`, `ride.wgsl:17`
 - Umlauf von Weg und Zeit: `crates/buehne/src/ride/mod.rs:36-37`, dagegen `crates/buehne/shaders/round.wgsl:5-6`
-- Wand und Tasse: `crates/buehne/src/ride/carriage.rs:46`, `crates/buehne/src/ride/carriage/table.rs:20`, dagegen `ride.wgsl:14-16`
+- Wand und Tasse: `crates/buehne/src/ride/carriage.rs:39`, `crates/buehne/src/ride/carriage/table.rs:20`, dagegen `ride.wgsl:14-16`
 - Schild: `crates/buehne/src/ride/platform.rs:19`, dagegen `ride.wgsl:195`
 - Autos: `crates/buehne/src/ride/city.rs:81-99`, dagegen `crates/buehne/shaders/city.wgsl:193-207`
 - Oberflächen: `crates/buehne/src/ride/build.rs:57-78`, dagegen `ride.wgsl:198-229`
@@ -156,13 +156,13 @@ Für das Wasser ist das schon besser gelöst: Dort schreibt das Programm die Wer
 Das letzte Audit nannte fünf Fassungen der Zeitanzeige „4:08“ und warnte, der nächste Modus baue die sechste. Das ist mit Block geschehen. Nur die Fassung des Players kennt Stunden: Ein Stück von 75 Minuten heißt im Player „1:15:00“, in Deck „75:00“. Die Fassungen runden auch verschieden.
 
 Ebenso mehrfach vorhanden sind:
-- einen Wert in Grenzen halten: zehnmal in Modi
+- einen Wert in Grenzen halten: elfmal in Modi, dazu schon als gemeinsame Funktion in `visual.js:15` und `eq.js:54`; beim Beheben eine davon benutzen
 - zwei Farben mischen: viermal in Modi, dazu einmal bei den Liedtexten
 - ein Lied nach Kennung finden: viermal, dazu einmal in der gemeinsamen Grundseite
 - das Lied unter dem Mauszeiger finden: viermal
 - aus einer Kennung eine feste Farbe machen: zweimal
 
-**Was es teurer macht:** Jede Änderung an der Zeitanzeige betrifft sechs Dateien. Wer einen Modus schreibt, findet kein Vorbild und kopiert.
+**Was es teurer macht:** Jede Änderung an der Zeitanzeige betrifft sechs Dateien. Wer einen Modus schreibt, findet das Vorbild nicht oder keines und kopiert.
 
 **Vorschlag:** Eine Datei `time.js` für die Zeitanzeige und eine kleine Datei für Grenzen, Farbmischung und Suche, neben dem vorhandenen `labels.js`.
 
@@ -170,7 +170,7 @@ Ebenso mehrfach vorhanden sind:
 
 **Beleg** (unter `crates/ui/qml/`):
 - Zeitanzeige: `comingqueue.js:90`, `modes/BlockBoard.qml:34`, `modes/Deck.qml:89`, `modes/DieEine.qml:120`, `modes/Fahrzeit.qml:183`, `modes/Webstuhl.qml:227`
-- Grenzen: `modes/Bildhoeren.qml:66`, `Dirigent.qml:91`, `Echolot.qml:128`, `Flur.qml:92`, `Haut.qml:74`, `Schaerfe.qml:79`, `Sternbild.qml:115`, `Tusche.qml:89`, `Warp.qml:111`, `Wetter.qml:106`
+- Grenzen: `modes/Bonsai.qml:83`, `modes/Bildhoeren.qml:66`, `Dirigent.qml:91`, `Echolot.qml:128`, `Flur.qml:92`, `Haut.qml:74`, `Schaerfe.qml:79`, `Sternbild.qml:115`, `Tusche.qml:89`, `Warp.qml:111`, `Wetter.qml:106`
 - Farben mischen: `modes/Echolot.qml:130`, `Garten.qml:90`, `Treppenhaus.qml:79`, `Wetter.qml:108`, `LyricsView.qml:62`
 - Lied nach Kennung: `modes/Bruecke.qml:130`, `Echolot.qml:134`, `Tusche.qml:91`, `Warp.qml:140`, `ModePage.qml:66`
 - Lied unter dem Zeiger: `modes/Bruecke.qml:117`, `Klangkarte.qml:373`, `Puls.qml:194`, `Wetter.qml:273`
@@ -227,7 +227,7 @@ Feuer, Wasser, Stein, Himmel und Regen werden von kleinen Programmen auf der Gra
 **Beleg:** Zeichenprogramme `crates/buehne/src/pass/solid.rs:24-42`, `solid.rs:99-309`; Leitung `solid.rs:343-739`; Wegweiser `ARCHITECTURE.md:118`
 
 ### 16. Jeder Test baut und löscht seinen Ordner selbst
-Das stand in der letzten `AUDIT.md` unter „Kleineres“ und nicht zur Wahl. Es gilt weiter und ist gewachsen: Player, Dienst und Engine haben jetzt 44 solche Stellen in 34 Dateien, die Oberfläche weitere 5. Beim letzten Mal waren es zusammen 32.
+Das stand in der letzten `AUDIT.md` unter „Kleineres“ und nicht zur Wahl. Es gilt weiter und ist gewachsen: Player, Dienst und Engine haben jetzt 55 solche Stellen in 40 Dateien, Oberfläche und Leitung weitere 8. Beim letzten Mal waren es zusammen 32.
 
 **Was es teurer macht:** Änderungen am Ort der Testdateien. Wo erst am Ende aufgeräumt wird, bleibt der Ordner nach einem Fehlschlag liegen.
 
@@ -235,10 +235,10 @@ Das stand in der letzten `AUDIT.md` unter „Kleineres“ und nicht zur Wahl. Es
 
 **Aufwand:** mittel wegen der vielen Stellen, aber in Schritten möglich. **Risiko:** sehr gering, nur Tests ändern sich.
 
-**Beleg:** zum Beispiel `crates/player/src/grid.rs:74-88`, `crates/player/src/waveform.rs:38-45`, `crates/player/src/settings.rs:466`; alle Stellen findet die Suche nach `temp_dir()`.
+**Beleg:** zum Beispiel `crates/player/src/grid.rs:74-88`, `crates/player/src/waveform.rs:38-45`, `crates/player/src/settings.rs:466`; alle Stellen findet die Suche nach `temp_dir` (ohne Klammern).
 
 ### 17. Vier Beispielprogramme enthalten denselben Ablauf
-Die Programme, die Wolken, Wasser, Schwärme und Land als Bilder ausgeben und ihre Kosten messen, haben denselben Ablauf: Lied abspielen, Bilder machen, Bögen speichern, Aufruf lesen. Bei Wolken und Wasser sind rund 140 von 217 Zeilen gleich. Eine gemeinsame Datei gibt es schon, sie enthält aber nur einen kleinen Teil davon.
+Die Programme, die Wolken, Wasser, Schwärme und Land als Bilder ausgeben und ihre Kosten messen, haben denselben Ablauf: Lied abspielen, Bilder machen, Bögen speichern, Aufruf lesen. Bei Wolken und Wasser sind 202 von 217 Zeilen gleich. Eine gemeinsame Datei gibt es schon, sie enthält aber nur einen kleinen Teil davon.
 
 **Was es teurer macht:** Jede Änderung an der Bedienung der Engine muss in allen vier Programmen nachgezogen werden. Das nächste Beispiel wird die fünfte Kopie.
 
@@ -305,15 +305,27 @@ Der Eigentümer hat am 27.12.2026 alle 17 Funde zum Beheben gewählt, und zwar b
 Entfällt: klang nimmt keine Verbindungen von anderen Geräten an. Es verbindet sich selbst mit den Servern, und Fenster und Dienst sprechen über einen Unix-Socket auf demselben Rechner.
 
 ## Seit dem letzten Audit
-- **Fund 2, Auswahlwörter:** Die Übersetzung der Wörter steht für das Fenster an einer Stelle (`crates/wire/src/word.rs`). Ob der Dienst sie noch einmal deutet, gehört zu einem anderen Teil.
-- **Fund 4, neue Art zu laden:** hält im Fenster. Der Wegweiser in `ARCHITECTURE.md` nennt jetzt alle Stellen. Ein Rest ist Fund 4 oben.
-- **Fund 5, Kopfhörer-Hinweis und Lautheit:** hält für Text und Rechnung (`crates/ui/qml/ModePage.qml:78-98`). Wetter rechnet mit Absicht anders und begründet es (`Wetter.qml:94-95`). Das Zeichnen ist Fund 13 oben.
-- **Fund 8, Tasten in einer Liste:** hält im Player, nicht in der neuen Leiste (Fund 7 oben).
-- **Fund 10, Songtitel und lange Zeichenblöcke:** hält. Klangkarte, Sternbild, Bonsai, Fahrzeit und Wetter benutzen `labels.js`, und kein Block ist länger als 79 Zeilen.
-- **„Kleineres“, Zeitanzeige:** gilt weiter, jetzt sechs statt fünf Fassungen (Fund 11 oben). Die drei ungenutzten Werte stehen noch da.
-- **„Kleineres“, Testordner von Hand:** gilt weiter. In diesem Teil sind es acht Stellen: `crates/ui/src/link/tests.rs:195`, `249`, `286`, `341`, `crates/ui/src/app/wired/tests.rs:19`, `crates/ui/src/offline.rs:60`, `crates/ui/src/stage_test.rs:192`, `crates/wire/src/place/tests.rs:10`. Die meisten übrigen liegen in Dienst und Player.
-- **Wetter rechnet Nähe selbst:** offen, unverändert klein (`crates/ui/qml/modes/Wetter.qml:112`, `Wetter.qml:176-197`).
-- **Hinweis zu den Nummern in `ARCHITECTURE.md`:** offen. Der Satz verweist weiter auf das Audit vom 30.11.2026, die Abweichungen darunter tragen keine Nummer (`ARCHITECTURE.md:126`).
-- **„Kleineres“, Testordner:** offen und gewachsen, jetzt Fund 16.
+Das letzte Audit (22.12.2026) hatte zehn Funde und einen Fehler. Alle elf sind behoben:
+
+| Fund damals | PR | Stand am Code |
+|---|---|---|
+| 1 Sichere Dateinamen | #123 | gemergt, nicht neu geprüft |
+| 2 Auswahlwörter | #132 | hält: Fenster `crates/wire/src/word.rs`, Dienst nimmt die feste Auswahl an (`crates/daemon/src/core/sleep.rs:13`, `repeat.rs:11`) |
+| 3 Was als Nächstes kommt | #126 | gemergt, nicht neu geprüft |
+| 4 Neue Art zu laden | #134 | hält; ein Rest ist Fund 4 oben |
+| 5 Kopfhörer-Hinweis, Lautheit | #129 | hält für Text und Rechnung (`crates/ui/qml/ModePage.qml:78-98`); das Zeichnen ist Fund 13 oben |
+| 6 „Kein Server eingerichtet“ | #128 | gemergt, nicht neu geprüft |
+| 7 Audiodatei durchlesen | #125 | gemergt, nicht neu geprüft |
+| 8 Tasten in einer Liste | #127 | hält im Player, nicht in der neuen Leiste (Fund 7 oben) |
+| 9 Zwei Serververbindungen | #131 | gemergt, nicht neu geprüft |
+| 10 Songtitel, lange Zeichenblöcke | #130 | hält: kein Block über 79 Zeilen |
+| Fehler: Herz in der Playlist | #124 | gemergt, nicht neu geprüft |
+
+Vom damaligen „Kleineres“:
+- **Zeitanzeige:** jetzt sechs statt fünf Fassungen (Fund 11 oben). Die drei ungenutzten Werte stehen noch da.
+- **Testordner:** 63 statt 32 Stellen (Fund 16 oben).
 - **Kalenderrechnen nur an einer Stelle:** gilt nicht mehr ganz, siehe „Kleineres“.
-- **Bekannte Abweichungen in `ARCHITECTURE.md:130-134`:** Beide betreffen die Engine und stehen weiter dort. Ob sie im Code noch genau so zutreffen, habe ich nicht nachgeprüft.
+- **Wetter rechnet Nähe selbst:** offen, unverändert klein (`crates/ui/qml/modes/Wetter.qml:112`, `:176-197`).
+- **Nummern in `ARCHITECTURE.md`:** offen. Zeile 126 verweist auf das Audit vom 30.11.2026, die Abweichungen darunter tragen keine Nummer.
+
+**Abgelehnte Funde:** keine. Die Kopien aus kopuz sind nicht gemeldet, weil der Eigentümer das in #63 entschieden hat.
