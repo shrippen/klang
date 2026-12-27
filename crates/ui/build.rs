@@ -208,6 +208,7 @@ const SHELL: &[&str] = &[
     "qml/TroubleMessage.qml",
     "qml/UndoToast.qml",
     "qml/ModePage.qml",
+    "qml/EarsHint.qml",
     "qml/ModeBar.qml",
     "qml/LoadState.qml",
     "qml/SettingsPage.qml",

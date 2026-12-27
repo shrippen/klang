@@ -239,19 +239,10 @@ ModePage {
         spacing: 0
         visible: page.seats.length > 0
 
-        Rectangle {
+        EarsHint {
+            page: page
+            look: EarsHint.Look.Band
             Layout.fillWidth: true
-            visible: page.earsHint !== ""
-            implicitHeight: note.implicitHeight + page.headRoom + Kirigami.Units.smallSpacing
-            color: KanteStyle.backgroundColor
-            QQC2.Label {
-                id: note
-                anchors { fill: parent; leftMargin: page.margin; rightMargin: page.margin; topMargin: page.headRoom; bottomMargin: Kirigami.Units.smallSpacing }
-                text: page.earsHint
-                wrapMode: Text.WordWrap
-                color: KanteStyle.mutedTextColor
-                font: Kirigami.Theme.smallFont
-            }
         }
 
         // The orchestra from above: the seats in a half circle, the baton's trail.

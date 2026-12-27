@@ -242,19 +242,10 @@ ModePage {
         visible: page.spots.length > 0
 
         // The hearing line has a row of its own above the drawing.
-        Rectangle {
+        EarsHint {
+            page: page
+            look: EarsHint.Look.Band
             Layout.fillWidth: true
-            visible: page.earsHint !== ""
-            implicitHeight: note.implicitHeight + page.headRoom + Kirigami.Units.smallSpacing
-            color: KanteStyle.backgroundColor
-            QQC2.Label {
-                id: note
-                anchors { fill: parent; leftMargin: page.margin; rightMargin: page.margin; topMargin: page.headRoom; bottomMargin: Kirigami.Units.smallSpacing }
-                text: page.earsHint
-                wrapMode: Text.WordWrap
-                color: KanteStyle.mutedTextColor
-                font: Kirigami.Theme.smallFont
-            }
         }
 
         // The room, from above: the rug, the cone of the gaze, the songs, the head.

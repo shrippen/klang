@@ -196,6 +196,7 @@ klang analysiert den Takt eines ganzen Liedes und den Takt an Anfang und Ende f�
 **Beleg:** `crates/player/src/grid.rs:14-68`, `crates/player/src/mixer.rs:126-132`, `:181-207`, `:261-276`, `crates/player/src/waveform.rs:12-30`.
 
 ### 13. Der Kopfhörer-Hinweis wird in zehn Modi einzeln gezeichnet
+Behoben: #229
 Den Text liefert seit dem letzten Audit die gemeinsame Grundseite (Fund 5, behoben). Das Feld, das ihn zeigt, hat jeder der zehn Modi noch selbst: in fünf wortgleich, in zweien als dieselbe größere Fläche, in drei leicht abweichend.
 
 **Was es teurer macht:** Soll der Hinweis anders aussehen, einen Knopf zu den Einstellungen bekommen oder sich wegklicken lassen, sind zehn Dateien zu ändern.
