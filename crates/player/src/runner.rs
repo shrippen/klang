@@ -469,7 +469,7 @@ impl Runner {
         let output = &self.applied.output;
         let (named, sharing) = outlet.wants(output);
         let device = crate::output_device(named);
-        self.parts.engine.set_output(device, sharing, output.layout);
+        self.parts.engine.set_output(device, sharing, klang_engine::Rates::Fixed, output.layout);
     }
 
     /// The running haptics follow the new prefs; none running: they are used on connect.

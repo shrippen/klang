@@ -13,6 +13,7 @@ use crate::scene::{Ending, Ramp, Side, Source};
 use crate::spatial::{Spatial, Spot};
 
 use super::rescaled;
+use super::retune::Held;
 
 /// Below this level, curves included, a source cannot be heard: it gives up its deck.
 const AUDIBLE: f32 = 1e-3;
@@ -50,6 +51,10 @@ pub(super) struct Live {
     at_s: f64,
     /// The track's length as its deck last told it.
     length_s: Option<f64>,
+    /// The file's rate, once a deck told it: kept over a deck opened anew.
+    file_rate: Option<u32>,
+    /// Waiting though its turn has come: see `retune`.
+    pub(super) held: Option<Held>,
     /// Heard again: its fresh deck moves on, unheard, to where its time is.
     catching_up: bool,
     pub(super) state: State,
@@ -86,6 +91,8 @@ impl Live {
             next: None,
             fresh: None,
             length_s: None,
+            file_rate: None,
+            held: None,
             catching_up: false,
             state: State::Waiting,
             now: 0.0,
@@ -126,7 +133,12 @@ impl Live {
         for deck in self.deck.iter_mut().chain(&mut self.next) {
             deck.play_at(rate);
         }
-        let waits = self.state == State::Waiting && self.deck.is_some();
+        if let Some(held) = &mut self.held {
+            held.since = rescaled(held.since, was, rate);
+        }
+        // A deck opened for this rate ahead of the change stays.
+        let waits = self.state == State::Waiting
+            && self.deck.as_ref().is_some_and(|deck| deck.rate() != rate);
         self.fresh = waits.then(|| deck_at(&self.source, opener, self.at_s));
 
         if self.glide < 1.0 {
@@ -142,6 +154,41 @@ impl Live {
             });
         }
         self.replace(rate, spot);
+    }
+
+    /// The file's rate; none while its deck has not opened it.
+    pub(super) fn file_rate(&mut self) -> Option<u32> {
+        let told = self.deck.as_ref().and_then(Deck::file_rate);
+        self.file_rate = told.or(self.file_rate);
+        self.file_rate
+    }
+
+    /// Opens its deck for `rate` while the output still runs at `out`: it decodes ahead.
+    /// Heard before the output changes, it would still play at the right speed.
+    pub(super) fn prepare(&mut self, opener: Opener, rate: u32) {
+        if self.deck.as_ref().is_some_and(|deck| deck.rate() == rate) {
+            return;
+        }
+        let mut deck = deck_at(&self.source, Opener { rate, ..opener }, self.at_s);
+        deck.play_at(opener.rate);
+        self.deck = Some(deck);
+        self.fresh = None;
+    }
+
+    /// Its deck decodes for another rate than the output's after all: a fresh one.
+    pub(super) fn unprepare(&mut self, opener: Opener) {
+        if self
+            .deck
+            .as_ref()
+            .is_some_and(|deck| deck.rate() != opener.rate)
+        {
+            self.reopen(opener, self.at_s);
+        }
+    }
+
+    /// Its deck has enough to begin with.
+    pub(super) fn ready(&mut self) -> bool {
+        self.deck.as_mut().is_some_and(Deck::ready)
     }
 
     pub(super) fn target(&self) -> f32 {

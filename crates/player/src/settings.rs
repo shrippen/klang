@@ -324,6 +324,7 @@ impl Settings {
     /// What the engine is started with: output device, layout, sound and volume.
     pub(crate) fn engine(&self) -> klang_engine::Config {
         klang_engine::Config {
+            rates: klang_engine::Rates::Fixed,
             device: self.output.device.clone(),
             sharing: self.output.asked(),
             layout: self.output.layout,

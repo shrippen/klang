@@ -247,6 +247,11 @@ impl Decoder {
         })
     }
 
+    /// The file's own rate.
+    pub(crate) fn file_rate(&self) -> u32 {
+        self.rate_in
+    }
+
     /// Decodes the next packet and appends its frames (interleaved stereo) to `out`.
     pub(crate) fn next(&mut self, out: &mut Vec<f32>) -> Result<Step, String> {
         if let Some((growing, read)) = &self.growing {

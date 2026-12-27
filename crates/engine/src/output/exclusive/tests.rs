@@ -5,7 +5,7 @@ use klang_dsp::Layout;
 
 use super::*;
 use crate::reserve::tests::{Bus, CARD};
-use crate::{Denied, Sharing};
+use crate::{Denied, Rates, Sharing};
 
 /// `/proc/asound` of a machine with one USB card as number 2.
 fn asound(test: &str) -> PathBuf {
@@ -101,6 +101,8 @@ fn no_chosen_card_is_a_reason() {
         let wanted = Wanted {
             device: device.map(String::from),
             sharing: Sharing::Exclusive,
+            rates: Rates::Fixed,
+            rate: None,
             layout: Layout::Stereo,
         };
         let (events, _heard) = crossbeam_channel::unbounded();
@@ -248,4 +250,23 @@ fn the_buffer_stays_within_what_the_card_offers() {
         period(&SupportedBufferSize::Unknown, 48_000),
         cpal::BufferSize::Default
     );
+}
+
+#[test]
+fn only_the_rates_of_the_chosen_channels_and_format_are_offered() {
+    let offers = [
+        offer(2, SampleFormat::I32, 44_100, 44_100),
+        offer(2, SampleFormat::I32, 96_000, 192_000),
+        offer(2, SampleFormat::I16, 48_000, 48_000),
+        offer(8, SampleFormat::I32, 88_200, 88_200),
+    ];
+    let offered = rates_of(&offers, 2, Format::I32);
+    for (rate, has) in [
+        (44_100, true),
+        (176_400, true),
+        (48_000, false),
+        (88_200, false),
+    ] {
+        assert_eq!(offered.has(rate), has, "{rate}");
+    }
 }

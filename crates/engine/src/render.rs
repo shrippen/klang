@@ -6,6 +6,8 @@
 //! ```
 //! Renders only while the ring has room and no more than `AHEAD_S` ahead of the speaker.
 
+mod retune;
+
 use std::collections::VecDeque;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -19,6 +21,7 @@ use crate::deck::{Decoding, Opener};
 use crate::mix::{BLOCK, Flow, Mixer};
 use crate::output::{self, Output, Wanted};
 use crate::pace::Pace;
+use crate::reserve::Reserved;
 use crate::{Command, Config, Error, Event, Loss, Sharing, Status};
 
 /// Rendered audio kept ahead of the speaker. More is safer, less reacts faster.
@@ -51,6 +54,8 @@ pub(crate) fn spawn(config: Config, wires: Wires) -> Result<JoinHandle<()>, Erro
             let wanted = Wanted {
                 device: config.device.clone(),
                 sharing: config.sharing,
+                rates: config.rates,
+                rate: None,
                 layout: config.layout,
             };
             let open = |wanted: &Wanted| output::open(wanted, None, wires.events.clone());
@@ -131,6 +136,8 @@ struct Render {
     mixer: Mixer,
     pace: Pace,
     heard: VecDeque<(Instant, Levels)>,
+    /// While the card plays out to change its rate.
+    drain: Option<retune::Drain>,
 }
 
 impl Render {
@@ -139,7 +146,8 @@ impl Render {
             rate: out.rate,
             decoding: Decoding::Pool,
         };
-        let mixer = Mixer::new(opener, out.layout, config, wires.events.clone());
+        let mut mixer = Mixer::new(opener, out.layout, config, wires.events.clone());
+        mixer.follow(retune::follows(&out, &wanted));
         Render {
             pace: Pace::new(out.rate, AHEAD_S, Instant::now()),
             out,
@@ -147,10 +155,14 @@ impl Render {
             wires,
             mixer,
             heard: VecDeque::with_capacity(WINDOWS_AHEAD),
+            drain: None,
         }
     }
 
     fn run(mut self) {
+        let events = self.wires.events.clone();
+        let mut open =
+            |wanted: &Wanted, kept: Option<Reserved>| output::open(wanted, kept, events.clone());
         loop {
             while let Ok(command) = self.wires.commands.try_recv() {
                 if self.obey(command) == Flow::Quit {
@@ -159,7 +171,8 @@ impl Render {
             }
 
             self.give_back();
-            if self.wants_block() {
+            let card = self.tune(Instant::now(), &mut open);
+            if card == retune::Card::Takes && self.wants_block() {
                 self.render_block();
             } else {
                 let flow = match self.wires.commands.recv_timeout(IDLE) {
@@ -193,6 +206,7 @@ impl Render {
         let Command::Output(wanted) = command else {
             return self.mixer.handle(command);
         };
+        let wanted = self.keeping_rate(wanted);
         self.switch(wanted);
         Flow::Go
     }
@@ -234,6 +248,7 @@ impl Render {
         self.pace = Pace::new(out.rate, AHEAD_S, Instant::now());
         self.heard.clear();
         self.out = out;
+        self.mixer.follow(retune::follows(&self.out, &self.wanted));
     }
 
     /// Room in the ring, not too far ahead, and not paused to silence.
@@ -298,6 +313,7 @@ mod tests {
 
     use super::*;
     use crate::Denied;
+    use crate::Rates;
     use crate::output::Held;
     use crate::reserve::tests::{Bus, ask_release};
 
@@ -306,6 +322,8 @@ mod tests {
         let wanted = Wanted {
             device: Some("alsa:null".into()),
             sharing: Sharing::Shared,
+            rates: Rates::Fixed,
+            rate: None,
             layout: Layout::Stereo,
         };
         output::open(&wanted, None, events.clone())
@@ -315,6 +333,8 @@ mod tests {
         Wanted {
             device: Some("alsa:front:CARD=Busy,DEV=0".into()),
             sharing: Sharing::Exclusive,
+            rates: Rates::Fixed,
+            rate: None,
             layout: Layout::Stereo,
         }
     }
@@ -376,6 +396,8 @@ mod tests {
         let wanted = Wanted {
             device: Some("alsa:null".into()),
             sharing: Sharing::Shared,
+            rates: Rates::Fixed,
+            rate: None,
             layout: Layout::Stereo,
         };
         let mut out = output::open(&wanted, None, wires.events.clone()).expect("the silent device");

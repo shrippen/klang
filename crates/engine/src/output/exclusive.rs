@@ -13,6 +13,7 @@ use crossbeam_channel::Sender;
 use klang_dsp::Layout;
 
 use super::{Format, Held, Opened, Output, Plan, Wanted, named, start};
+use crate::rates::Offered;
 use crate::reserve::Reserved;
 use crate::{Denied, Error, Event, Sharing};
 
@@ -101,9 +102,12 @@ fn alone(
         .map_err(denied)?
         .collect();
     let channels = wanted.layout.channels() as u16;
-    let (config, format) = choose(&offers, channels, RATE)
-        .ok_or_else(|| Error::Device("it offers no channel count or format klang can play".into()))?;
+    let (config, format) =
+        choose(&offers, channels, wanted.rate.unwrap_or(RATE)).ok_or_else(|| {
+            Error::Device("it offers no channel count or format klang can play".into())
+        })?;
 
+    let offered = rates_of(&offers, config.channels, format);
     let plan = Plan {
         layout: Layout::for_channels(config.channels as usize),
         opened: Opened {
@@ -117,7 +121,21 @@ fn alone(
         device,
         config,
     };
-    patient(CLOSING, || start(&plan, events.clone())).map_err(denied)
+    let mut out = patient(CLOSING, || start(&plan, events.clone())).map_err(denied)?;
+    out.offered = offered;
+    Ok(out)
+}
+
+/// The rates a card offers with `channels` in `format`.
+fn rates_of(offers: &[Offer], channels: u16, format: Format) -> Offered {
+    let ranges = offers.iter().filter(|offer| {
+        offer.channels() == channels && FORMATS.contains(&(offer.sample_format(), format))
+    });
+    Offered::ranges(
+        ranges
+            .map(|offer| (offer.min_sample_rate(), offer.max_sample_rate()))
+            .collect(),
+    )
 }
 
 /// Whether the card `id` names can be had alone: its `front:` device is `listed` too.

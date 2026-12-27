@@ -17,8 +17,9 @@ use crossbeam_channel::Sender;
 use klang_dsp::Layout;
 use rtrb::{Consumer, Producer, RingBuffer};
 
+use crate::rates::Offered;
 use crate::reserve::Reserved;
-use crate::{Error, Event, Loss, Sharing};
+use crate::{Error, Event, Loss, Rates, Sharing};
 
 /// Seconds of rendered audio the ring can hold; the render thread keeps it fuller than
 /// [`crate::render`]'s target only briefly.
@@ -133,6 +134,9 @@ pub(crate) struct Wanted {
     /// cpal's `host:device` id; none: the system's default.
     pub(crate) device: Option<String>,
     pub(crate) sharing: Sharing,
+    pub(crate) rates: Rates,
+    /// The rate a card open alone is asked for; none: its usual one.
+    pub(crate) rate: Option<u32>,
     pub(crate) layout: Layout,
 }
 
@@ -144,6 +148,8 @@ pub(crate) struct Output {
     reserved: Option<Reserved>,
     pub(crate) ring: Producer<f32>,
     pub(crate) rate: u32,
+    /// The rates the card could be opened at instead; none while shared.
+    pub(crate) offered: Offered,
     pub(crate) layout: Layout,
     /// Microseconds from a callback to its samples reaching the speaker.
     pub(crate) latency_us: Arc<AtomicU64>,
@@ -176,6 +182,7 @@ impl Output {
     pub(crate) fn close(&mut self) -> Option<Reserved> {
         self.stream = None;
         self.opened = None;
+        self.offered = Offered::default();
         self.reserved.take()
     }
 }
@@ -269,6 +276,7 @@ fn start(plan: &Plan, events: Sender<Event>) -> Result<Output, cpal::Error> {
         reserved: None,
         ring,
         rate: config.sample_rate,
+        offered: Offered::default(),
         layout: *layout,
         latency_us,
         opened: Some(opened.clone()),
@@ -440,6 +448,8 @@ mod tests {
         let wanted = Wanted {
             device: Some("alsa:null".to_string()),
             sharing: Sharing::Shared,
+            rates: Rates::Fixed,
+            rate: None,
             layout: Layout::Stereo,
         };
         let out = open(&wanted, None, events).expect("the silent device");
