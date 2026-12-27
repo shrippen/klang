@@ -70,6 +70,7 @@ Die Oberfläche bittet den Dienst um Daten, zum Beispiel Genres oder den Verlauf
 Die Leitung zum Fenster sortiert dieselben Gruppen ebenso, mit demselben „alles andere ist …“ am Ende (gemeldet vom Prüfer der Oberfläche): `crates/wire/src/message.rs:251-303`, Vorbild `message.rs:305-317`. Am besten beides zusammen beheben; dann ist der Aufwand mittel.
 
 ### 5. Alles Spielbare muss ein Lied mit Datei sein
+Behoben: #231
 Der Player kennt nur Lieder aus der Bibliothek, die als Datei geladen werden. Der Klang eines Modus (Ambience) ist kein Lied und verkleidet sich deshalb als eines, mit einer erfundenen Kennung `ambience:…`. An sieben Stellen außerhalb seiner eigenen Datei fragt der Player darum: „Ist das wirklich ein Lied?“
 
 **Was es teurer macht:** Livestreams. Ein Sender hat kein Ende, keine fertige Datei und kein Springen. Er gehört nicht in den Hörverlauf und nicht in die Warteschlange auf dem Server. Käme er auf demselben Weg, bräuchten alle diese Stellen eine zweite Ausnahme. Wer eine vergisst, meldet einen Sender als gehörtes Lied. Die Rechnung dafür ist bei Länge 0 sofort erfüllt (`crates/player/src/core/engine.rs:323`).
