@@ -9,7 +9,7 @@
 use std::cell::{Cell, RefCell};
 use std::env;
 use std::thread::JoinHandle;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use klang_buehne::glam::Vec2;
 use klang_buehne::gpu::{self, Gpu, Handles};
@@ -36,6 +36,8 @@ const OUTLIVES: u32 = 4;
 const BUDGET: f32 = 0.6;
 /// Drawn by the processor, a frame waits this many times its own length for the next.
 const REST: f32 = 3.0;
+/// An engine whose card was lost sooner than this after it was made is not made again.
+const LIVES: Duration = Duration::from_secs(30);
 /// Until the next look whether the engine is made.
 const MAKING_MS: u32 = 50;
 /// Seconds until the next look for a picture still being prepared.
@@ -87,6 +89,7 @@ struct Picked {
 
 struct Core {
     device: u64,
+    made: Instant,
     gpu: Gpu,
     stage: Stage,
     governor: Governor,
@@ -107,6 +110,9 @@ enum Made {
 struct Making {
     device: u64,
     thread: Option<JoinHandle<Result<Core, String>>>,
+    /// The last one to go: wgpu then waits for the queue, which Qt's thread, this one, uses
+    /// too. Else it would go on the other thread where making the engine fails.
+    _queue: wgpu::Queue,
 }
 
 impl Drop for Making {
@@ -131,24 +137,55 @@ impl Made {
         // SAFETY: Qt keeps the device until `sceneGraphInvalidated`, which drops this first.
         let gpu = unsafe { Gpu::adopt(&handles) };
         let device = from.device;
-        let made = gpu.and_then(|gpu| {
-            std::thread::Builder::new()
-                .name("klang-stage".into())
-                .spawn(move || Core::new(device, gpu, refresh))
-                .map_err(|why| why.to_string())
-        });
-        match made {
+        match gpu {
+            Ok(gpu) => Self::make(device, gpu, move |gpu| Core::new(device, gpu, refresh)),
+            Err(why) => Self::never(device, &why),
+        }
+    }
+
+    fn make(
+        device: u64,
+        gpu: Gpu,
+        core: impl FnOnce(Gpu) -> Result<Core, String> + Send + 'static,
+    ) -> Self {
+        let queue = gpu.queue.clone();
+        let thread = std::thread::Builder::new()
+            .name("klang-stage".into())
+            .spawn(move || core(gpu));
+        match thread {
             Ok(thread) => Self::Making(Making {
                 device,
                 thread: Some(thread),
+                _queue: queue,
             }),
-            Err(why) => Self::never(device, &why),
+            Err(why) => Self::never(device, &why.to_string()),
         }
     }
 
     fn never(device: u64, why: &str) -> Self {
         log::error!("no 3D ride: {why}");
         Self::Never(device)
+    }
+
+    /// The engine for `device`, made by `begin` where there is none yet, or where the card
+    /// was lost to the one there was.
+    fn of(slot: &mut Option<Self>, device: u64, begin: impl FnOnce() -> Self) -> &mut Self {
+        let lost = match slot {
+            Some(Self::Ready(core)) if core.device == device && core.gpu.lost() => {
+                Some(core.made.elapsed())
+            }
+            _ => None,
+        };
+        if lost.is_some_and(|lived| lived < LIVES) {
+            *slot = Some(Self::never(device, "the card is lost"));
+        }
+        if lost.is_some_and(|lived| lived >= LIVES)
+            || slot.as_ref().map(Self::device) != Some(device)
+        {
+            // The old one goes first, with what it still has under way.
+            *slot = None;
+        }
+        slot.get_or_insert_with(begin).look()
     }
 
     fn device(&self) -> u64 {
@@ -259,13 +296,18 @@ struct Drawn {
     failed: bool,
 }
 
+/// Milliseconds the card may take for a frame of a screen with `refresh` a second.
+fn budget(refresh: f32) -> f32 {
+    BUDGET * 1000.0 / refresh.max(1.0)
+}
+
 impl Core {
     /// Can take a second: the carriage's light is worked out, and the driver translates the
     /// shaders. Nothing is submitted to the card.
     fn new(device: u64, gpu: Gpu, refresh: f32) -> Result<Self, String> {
         let ride = Ride::default();
         ride.props();
-        let governor = Governor::new(gpu.software, BUDGET * 1000.0 / refresh.max(1.0));
+        let governor = Governor::new(gpu.software, budget(refresh));
         let quality = if gpu.software {
             Quality::PLAIN
         } else {
@@ -274,6 +316,7 @@ impl Core {
         let stage = Stage::new(&gpu, &ride, quality)?;
         Ok(Self {
             device,
+            made: Instant::now(),
             gpu,
             stage,
             governor,
@@ -569,21 +612,20 @@ unsafe extern "C" fn klang_journey_draw(
 ) -> Drawn {
     let journey = unsafe { &mut *journey };
     CORE.with_borrow_mut(|core| {
-        if core.as_ref().map(Made::device) != Some(device.device) {
-            // The old one goes first, with what it still has under way.
-            *core = None;
-            // SAFETY: see above.
-            *core = Some(unsafe { Made::begin(device, refresh) });
-        }
-        match core.as_mut().map(Made::look) {
-            Some(Made::Ready(core)) => core.draw(journey, [width, height]),
-            Some(Made::Making(_)) => Drawn {
+        // SAFETY: see above.
+        let begin = || unsafe { Made::begin(device, refresh) };
+        match Made::of(core, device.device, begin) {
+            Made::Ready(core) => {
+                core.governor.aim(budget(refresh));
+                core.draw(journey, [width, height])
+            }
+            Made::Making(_) => Drawn {
                 world: -1,
                 wait_ms: MAKING_MS,
                 moving: true,
                 ..Default::default()
             },
-            _ => Drawn {
+            Made::Never(_) => Drawn {
                 world: -1,
                 failed: true,
                 ..Default::default()
@@ -621,3 +663,6 @@ extern "C" fn klang_stage_release() {
 extern "C" fn klang_stage_forget() {
     CORE.with_borrow_mut(|core| *core = None);
 }
+
+#[cfg(test)]
+mod tests;

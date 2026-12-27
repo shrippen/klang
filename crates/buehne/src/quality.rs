@@ -135,6 +135,11 @@ impl Governor {
         }
     }
 
+    /// Another screen, another frame time.
+    pub fn aim(&mut self, budget: f32) {
+        self.budget = budget;
+    }
+
     pub fn quality(&self) -> Quality {
         TIERS[self.tier]
     }
@@ -318,6 +323,14 @@ mod tests {
         run(&mut governor, cost, 60.0);
         assert_eq!(governor.quality(), Quality::MIDDLE);
         assert_eq!(run(&mut governor, cost, 120.0), 0);
+    }
+
+    #[test]
+    fn a_faster_screen_asks_for_less() {
+        let mut governor = Governor::new(false, 10.0);
+        assert_eq!(run(&mut governor, |_| 6.0, 5.0), 0);
+        governor.aim(4.0);
+        assert!(run(&mut governor, |_| 6.0, 5.0) > 0);
     }
 
     #[test]
