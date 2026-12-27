@@ -297,6 +297,21 @@ Kirigami.ScrollablePage {
                 sharing: page.get("output.sharing", "shared")
                 onPicked: function (sharing) { page.set("output.sharing", sharing) }
             }
+            // Whether the card open alone keeps one rate instead of each song's.
+            KanteSettingRow {
+                id: ratesRow
+                objectName: "ratesRow"
+                Layout.fillWidth: true
+                visible: page.get("output.sharing", "shared") === "exclusive"
+                title: page.t("Immer umrechnen", "Always convert")
+                hint: page.t("Aus: Das Gerät wechselt mit jedem Song auf dessen Abtastrate, mit einer kurzen Pause, wenn sie sich ändert. An: ohne Pause, alles in einer Rate.", "Off: the device takes each song's sample rate, with a short pause when it changes. On: no pause, everything at one rate.")
+                KanteSwitch {
+                    objectName: "alwaysConvert"
+                    Accessible.name: ratesRow.title
+                    checked: page.get("output.rates", "follow") === "fixed"
+                    onToggled: page.set("output.rates", checked ? "fixed" : "follow")
+                }
+            }
             LastRow {
                 KanteSettingRow {
                     width: parent.width

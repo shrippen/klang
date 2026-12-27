@@ -38,6 +38,9 @@ fn a_restored_queue_waits_silently_and_goes_on_where_it_was() {
     assert_eq!(run.starts_at(), 63.0);
     assert_eq!(run.core.queue().waits(), None);
 
+    let id = run.id_of("b");
+    run.engine(EngineEvent::Started { id });
+
     // Only this once: going back begins at the beginning.
     run.step(Input::Back { position_s: 1.0 });
     run.local("a");

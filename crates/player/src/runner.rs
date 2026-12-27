@@ -37,11 +37,13 @@ use crate::{Command, Event, Haptics, Status, Transport};
 mod next;
 mod openings;
 mod refusal;
+mod reopen;
 mod sync;
 
 use next::NextJob;
 use openings::Openings;
 use refusal::Refusal;
+use reopen::Change;
 use sync::Sync;
 
 /// How often positions and the status refresh without anything else happening.
@@ -249,7 +251,10 @@ impl Runner {
                 self.step(Input::Resumed);
                 self.awake();
             }
-            Transport::Seek(seconds) => self.parts.engine.seek(seconds),
+            Transport::Seek(seconds) => {
+                self.step(Input::Sought(seconds));
+                self.parts.engine.seek(seconds);
+            }
             Transport::Stop => {
                 self.halt();
                 self.step(Input::Stop);
@@ -453,16 +458,14 @@ impl Runner {
         if new.output.volume != old.output.volume {
             self.parts.engine.set_volume(new.output.volume * self.hush);
         }
-        let wish = |settings: &Settings| {
-            let out = &settings.output;
-            (out.device.clone(), out.asked())
-        };
-        if wish(&new) != wish(&old) {
-            self.refusal.forget();
-            self.output_asked();
-        } else if new.output.layout != old.output.layout {
+        match reopen::change(&old.output, &new.output, self.outlet, self.refusal.card()) {
+            Change::Wish => {
+                self.refusal.forget();
+                self.output_asked();
+            }
             // Not a wish for the card: one given up stays given up.
-            self.output(self.core.outlet());
+            Change::Reopen => self.output(self.core.outlet()),
+            Change::None => {}
         }
         if new.dsp != old.dsp {
             self.parts.engine.set_dsp(&new.dsp);
@@ -489,7 +492,9 @@ impl Runner {
         let output = &self.applied.output;
         let (named, sharing) = outlet.wants(output);
         let device = crate::output_device(named);
-        self.parts.engine.set_output(device, sharing, klang_engine::Rates::Fixed, output.layout);
+        self.parts
+            .engine
+            .set_output(device, sharing, output.rates.engine(), output.layout);
     }
 
     /// The running haptics follow the new prefs; none running: they are used on connect.
@@ -535,13 +540,19 @@ impl Runner {
         let wanted = self.applied.output.asked();
         let not_alone = self.refusal.now(output.as_ref(), wanted);
 
+        // A song not begun yet has no position in the engine.
+        let (position_s, length_s) = self
+            .core
+            .unheard(engine.playing.as_deref())
+            .unwrap_or((engine.position_s, engine.length_s));
+
         // A mode's scene plays other music; back from it the station goes on.
         let station = self.station.filter(|_| !self.core.in_scene());
         let Ok(mut status) = self.wires.status.lock() else {
             return;
         };
         *status = Status {
-            song: self.core.playing(engine.playing.as_deref()),
+            song: self.core.named(engine.playing.as_deref()),
             scene: self.core.in_scene(),
             ambience: self.core.ambient().map(str::to_string),
             rests: self.core.rests(),
@@ -550,8 +561,8 @@ impl Runner {
             queue: self.core.queue(),
             begun: self.core.begun(),
             undo: self.core.undoable(Instant::now()),
-            position_s: engine.position_s,
-            length_s: engine.length_s,
+            position_s,
+            length_s,
             paused: engine.paused,
             sleep: self.core.rest(Instant::now()),
             mixing: engine.mixing,

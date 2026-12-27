@@ -13,6 +13,8 @@ use crate::mixer::{Made, Transition};
 use crate::settings::Loudness;
 use crate::{Event, Part, Place, Start, Strip};
 
+mod gap;
+
 const CROSSFADE_S: f64 = 6.0;
 
 fn song(id: &str) -> Song {
