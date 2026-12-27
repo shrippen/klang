@@ -187,6 +187,7 @@ const SHELL: &[&str] = &[
     "qml/BegunList.qml",
     "qml/PlaylistList.qml",
     "qml/PlaylistView.qml",
+    "qml/NumberField.qml",
     "qml/PlaylistRules.qml",
     "qml/RuleRow.qml",
     "qml/Cover.qml",

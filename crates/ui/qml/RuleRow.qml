@@ -36,21 +36,21 @@ Flow {
     readonly property bool numeric: kind === Rules.KIND.year || kind === Rules.KIND.stars
         || kind === Rules.KIND.days || kind === Rules.KIND.count || kind === Rules.KIND.bpm
 
+    readonly property bool backwards: op === "range" && end < number
+
     QtObject {
         id: sizes
         readonly property real choice: KanteStyle.unit(160)
         readonly property real value: KanteStyle.unit(200)
         readonly property real number: KanteStyle.unit(110)
-        readonly property int most: 9999
     }
 
     spacing: KanteStyle.unit(8)
 
-    component Amount: KanteSpinBox {
+    component Amount: NumberField {
         width: sizes.number
-        editable: true
-        from: row.kind === Rules.KIND.count && row.op === "moreThan" ? 0 : 1
-        to: row.kind === Rules.KIND.stars ? Rules.MOST_STARS : sizes.most
+        from: Rules.least(row.field, row.op)
+        to: row.kind === Rules.KIND.stars ? Rules.MOST_STARS : Rules.MOST
         // Not the locale's: a year has no thousands separator.
         textFromValue: function (value) { return String(value) }
         valueFromText: function (words) { return parseInt(words) || from }
@@ -112,14 +112,25 @@ Flow {
         visible: row.numeric
         value: row.number
         onValueModified: row.edited("number", value)
+        onTyped: function (now) { row.edited("number", now) }
         Accessible.name: Lang.t("Wert", "Value")
     }
     Amount {
         objectName: "end"
         visible: row.op === "range"
         value: row.end
+        invalid: row.backwards
         onValueModified: row.edited("end", value)
+        onTyped: function (now) { row.edited("end", now) }
         Accessible.name: Lang.t("Bis", "To")
+    }
+    QQC2.Label {
+        objectName: "backwards"
+        visible: row.backwards
+        height: KanteStyle.heightMedium
+        verticalAlignment: Text.AlignVCenter
+        text: Lang.t("Das Ende liegt vor dem Anfang.", "The end lies before the start.")
+        color: KanteStyle.negativeTextColor
     }
     QQC2.Label {
         visible: row.kind === Rules.KIND.days || row.kind === Rules.KIND.stars

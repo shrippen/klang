@@ -118,3 +118,15 @@ fn all_or_one_of_the_conditions_must_hold() {
     assert!(both <= either, "{both} {either}");
     assert!(either > 0);
 }
+
+/// As Navidrome does: a song without a year is not "at most" any.
+#[test]
+fn a_song_without_a_year_is_not_an_old_one() {
+    let mut song = demo().tracks[0].song.clone();
+    song.year = None;
+    let old = condition(Field::Year, Op::AtMost, Value::Number(1990));
+
+    assert!(!super::takes(&old, &song, 0));
+    song.year = Some(1990);
+    assert!(super::takes(&old, &song, 0));
+}

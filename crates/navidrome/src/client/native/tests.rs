@@ -3,7 +3,7 @@
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-use klang_http::testing::{Answer, Seen, ok, server};
+use klang_http::testing::{Answer, Seen, ok, redirect, server};
 
 use super::*;
 use crate::client::Config;
@@ -20,7 +20,7 @@ const CREATED: &str = r#"{"id":"new-1"}"#;
 const FILLED: &str =
     r#"{"subsonic-response":{"status":"ok","playlist":{"id":"new-1","name":"Folk"}}}"#;
 
-fn client(replies: Vec<Answer>) -> (Client, Receiver<Seen>) {
+fn client_of(replies: Vec<Answer>) -> (Client, Receiver<Seen>) {
     let (port, seen) = server(Duration::ZERO, replies);
     let config = Config {
         url: format!("http://127.0.0.1:{port}"),
@@ -29,6 +29,19 @@ fn client(replies: Vec<Answer>) -> (Client, Receiver<Seen>) {
     };
 
     (Client::new(&config).unwrap(), seen)
+}
+
+/// A server that stays on http: before each sign-in it is asked where it leads.
+fn client(replies: Vec<Answer>) -> (Client, Receiver<Seen>) {
+    let mut all = Vec::new();
+    for (at, reply) in replies.into_iter().enumerate() {
+        if at == 0 || reply.1.contains(r#""token""#) {
+            all.push(status("405 Method Not Allowed", ""));
+        }
+        all.push(reply);
+    }
+
+    client_of(all)
 }
 
 fn status(line: &str, body: &'static str) -> Answer {
@@ -47,8 +60,11 @@ fn folk() -> Rules {
     }
 }
 
+/// What arrived but for the questions where the address leads.
 fn lines(seen: &Receiver<Seen>) -> Vec<Seen> {
-    seen.try_iter().collect()
+    seen.try_iter()
+        .filter(|sent| sent.line != "GET /auth/login HTTP/1.1")
+        .collect()
 }
 
 #[test]
@@ -70,6 +86,33 @@ fn it_signs_in_once_and_sends_the_token() {
             .contains("x-nd-authorization: bearer first-token")
     );
     assert_eq!(sent.len(), 3);
+}
+
+/// The password waits until it is known where the address leads.
+#[test]
+fn a_server_that_leads_to_https_gets_no_password_over_http() {
+    // Nothing listens on port 1.
+    let (client, seen) = client_of(vec![redirect(301, "https://127.0.0.1:1/auth/login")]);
+
+    assert_eq!(client.check_rules_access(), Err(Error::Unreachable));
+
+    let sent: Vec<Seen> = seen.try_iter().collect();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].line, "GET /auth/login HTTP/1.1");
+    assert!(!sent[0].body.contains(PASSWORD), "{}", sent[0].body);
+}
+
+#[test]
+fn an_https_address_that_is_not_the_sign_in_gets_nothing() {
+    let (client, seen) = client_of(vec![redirect(301, "https://127.0.0.1:1/")]);
+
+    assert!(client.check_rules_access().is_err());
+
+    assert!(
+        lines(&seen)
+            .iter()
+            .all(|sent| !sent.body.contains(PASSWORD))
+    );
 }
 
 #[test]

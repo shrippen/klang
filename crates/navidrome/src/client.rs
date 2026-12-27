@@ -51,9 +51,9 @@ struct Inner {
     user: String,
     password: String,
     transport: Box<dyn Transport>,
-    /// For Navidrome's own API (`client/native.rs`): its sign-in token, in memory only.
+    /// For Navidrome's own API (`client/native.rs`): its sign-in, in memory only.
     agent: Agent,
-    token: Mutex<Option<String>>,
+    token: Mutex<Option<native::Session>>,
 }
 
 #[derive(Clone)]

@@ -133,7 +133,8 @@ fn number_holds(one: &Condition, wanted: u32, song: &Song, today: i64) -> bool {
     match one.op {
         Op::Range => (wanted..=one.to.unwrap_or(wanted)).contains(&found),
         Op::AtLeast => found >= wanted,
-        Op::AtMost => found <= wanted,
+        // 0 stands for "not said".
+        Op::AtMost => (1..=wanted).contains(&found),
         Op::MoreThan => found > wanted,
         _ => found < wanted,
     }

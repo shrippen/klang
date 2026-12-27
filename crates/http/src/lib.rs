@@ -107,6 +107,27 @@ impl Agent {
     /// The answer, whatever its status. A redirect that may not be followed is the answer
     /// too: the caller reports it.
     pub fn send(&self, call: &Call) -> Result<Response, Failure> {
+        self.follow(call).map(|(reply, _)| reply)
+    }
+
+    /// Where a request to `url` ends up, asked without any secret: whoever is about to send
+    /// a password can send it there at once, instead of over http first.
+    /// Example: `http://navi.lan/login` gives `https://navi.lan/login`.
+    pub fn destination(&self, url: &str, timeout: Duration) -> Result<String, Failure> {
+        let call = Call {
+            url,
+            query: &[],
+            body: Body::None,
+            bearer: "",
+            header: None,
+            timeout: Some(timeout),
+        };
+
+        self.follow(&call).map(|(_, end)| end)
+    }
+
+    /// The last answer and the address it came from.
+    fn follow(&self, call: &Call) -> Result<(Response, String), Failure> {
         let end = call.timeout.map(|limit| Instant::now() + limit);
         let mut url = call.url.to_string();
         let mut reply = self.ask(&url, call.query, call, end)?;
@@ -126,7 +147,7 @@ impl Agent {
             reply = self.ask(&url, &[], call, end)?;
         }
 
-        Ok(reply)
+        Ok((reply, url))
     }
 
     /// One request to `url`, in what is left until `end`; redirects come back as they are.

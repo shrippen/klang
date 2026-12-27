@@ -93,6 +93,63 @@ Item {
             compare(one.rules, jazz)
         }
 
+        // A number beyond four digits is held, not cut to what a field shows.
+        function test_large_numbers_are_kept() {
+            var fake = app()
+            var view = editor(fake, "p1")
+            var large = { match: "all", conditions: [{ field: "playCount", op: "moreThan", value: 20000 }],
+                          sort: "title", order: "asc", limit: 20000 }
+            loadedWith(fake, large)
+            compare(findChild(findChild(view, "rule0"), "number").value, 20000)
+
+            findChild(view, "rulesName").text = "New"
+            mouseClick(findChild(view, "save"))
+            compare(sent(fake).rules, large)
+        }
+
+        // "More than 0" turned to "less than": 0 would hold nothing.
+        function test_a_comparison_lifts_a_number_it_cannot_take() {
+            var fake = app()
+            var view = editor(fake, "p1")
+            loadedWith(fake, { match: "all", conditions: [{ field: "playCount", op: "moreThan", value: 0 }],
+                               sort: "title", order: "asc", limit: null })
+            findChild(view, "rule0").edited("op", "lessThan")
+            compare(findChild(findChild(view, "rule0"), "number").value, 1)
+            compare(view.rules.conditions[0].value, 1)
+        }
+
+        function test_a_range_that_ends_before_it_starts_says_so() {
+            var fake = app()
+            var view = editor(fake, "p1")
+            loadedWith(fake, jazz)
+            var row = findChild(view, "rule1")
+            verify(!findChild(row, "backwards").visible)
+            row.edited("number", 2005)
+            verify(findChild(row, "backwards").visible)
+            verify(findChild(row, "end").invalid)
+            verify(!findChild(view, "save").enabled)
+        }
+
+        // Typed, not yet confirmed: it counts already.
+        function test_a_typed_number_counts_at_once() {
+            var fake = app()
+            var view = editor(fake, "p1")
+            loadedWith(fake, { match: "all", conditions: [{ field: "year", op: "atLeast", value: 1990 }],
+                               sort: "title", order: "asc", limit: null })
+            var number = findChild(findChild(view, "rule0"), "number")
+            number.contentItem.forceActiveFocus()
+            number.contentItem.selectAll()
+            "2005".split("").forEach(function (digit) { keyClick(digit) })
+            compare(view.rules.conditions[0].value, 2005)
+
+            var limit = findChild(view, "limit")
+            limit.contentItem.forceActiveFocus()
+            limit.contentItem.selectAll()
+            "30".split("").forEach(function (digit) { keyClick(digit) })
+            compare(view.rules.limit, 30)
+            verify(findChild(view, "save").enabled)
+        }
+
         function test_conditions_are_added_and_removed() {
             var fake = app()
             var view = editor(fake, "p1")
@@ -156,6 +213,23 @@ Item {
             tryCompare(dialog, "visible", true)
             dialog.accept()
             tryCompare(pages, "depth", 1)
+        }
+
+        // Left while the answer was on its way: only the editor goes, not the page below.
+        function test_a_late_answer_takes_no_other_page() {
+            var fake = app()
+            var pages = createTemporaryObject(pagesMaker, root, { app: fake, first: blank, width: root.width, height: root.height })
+            pages.openPlaylist("p1")
+            pages.openRules("p1")
+            loadedWith(fake, jazz)
+            var view = findChild(pages, "pages").currentItem
+            findChild(view, "rulesName").text = "Other"
+            view.save()
+            pages.back()
+            compare(pages.depth, 2)
+            fake.end("toPlaylist", "ok")
+            wait(400)
+            compare(pages.depth, 2)
         }
 
         function test_the_list_offers_rules_even_while_empty() {

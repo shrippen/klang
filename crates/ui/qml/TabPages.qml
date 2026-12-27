@@ -87,11 +87,15 @@ FocusScope {
     Component {
         id: rulesPage
         PlaylistRules {
+            id: editor
             app: pages.app
             onBack: pages.back()
-            // The page below shows the list as the server fills it now.
+            // The page below shows the list as the server fills it now. The editor may have
+            // been left while its answer was on the way.
             onSaved: {
-                stack.pop()
+                if (stack.currentItem === editor) {
+                    stack.pop()
+                }
                 if (stack.currentItem.reload !== undefined) {
                     stack.currentItem.reload()
                 }

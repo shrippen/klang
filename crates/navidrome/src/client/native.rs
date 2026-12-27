@@ -1,6 +1,8 @@
 //! Navidrome's own API, for what Subsonic cannot: the rules of smart playlists.
 //!
 //! ```text
+//!  GET  /auth/login                               only over http, without a secret:
+//!                                                 ◀── maybe 301 to https, used from then on
 //!  POST /auth/login {username, password}          ──▶ {token}
 //!  GET|POST|PUT /api/playlist…                        x-nd-authorization: Bearer <token>
 //!                                                 ◀── maybe a newer token in the same header
@@ -23,6 +25,7 @@ const TOKEN_HEADER: &str = "x-nd-authorization";
 const LOGIN_PATH: &str = "/auth/login";
 const PLAYLISTS_PATH: &str = "/api/playlist";
 const TIMEOUT: Duration = Duration::from_secs(15);
+const INSECURE: &str = "http://";
 const HTTP_UNAUTHORIZED: u16 = 401;
 const HTTP_NOT_FOUND: u16 = 404;
 const HTTP_OK: std::ops::RangeInclusive<u16> = 200..=299;
@@ -52,6 +55,13 @@ struct RawId {
     id: String,
 }
 
+/// A sign-in that counts: where, and the token it gave.
+#[derive(Clone)]
+pub(super) struct Session {
+    base: String,
+    token: String,
+}
+
 enum Way<'a> {
     Get,
     Post(&'a str),
@@ -61,7 +71,7 @@ enum Way<'a> {
 impl Client {
     /// Signs in if that has not happened: the editor says at once if it cannot.
     pub fn check_rules_access(&self) -> Result<(), Error> {
-        self.token().map(|_| ())
+        self.session().map(|_| ())
     }
 
     pub fn smart_list(&self, id: &str) -> Result<SmartList, Error> {
@@ -111,57 +121,79 @@ impl Client {
 
     /// One call with the token; signs in anew once if it no longer counts.
     fn api(&self, path: &str, way: Way) -> Result<Vec<u8>, Error> {
-        let token = self.token()?;
-        match self.ask(path, &way, &token) {
+        let session = self.session()?;
+        match self.ask(path, &way, &session) {
             Err(Error::Auth) => {
-                self.forget(&token);
-                let token = self.token()?;
-                self.ask(path, &way, &token)
+                self.forget(&session.token);
+                let session = self.session()?;
+                self.ask(path, &way, &session)
             }
             answer => answer,
         }
     }
 
-    /// The token held, or a new one.
-    fn token(&self) -> Result<String, Error> {
+    /// The sign-in held, or a new one.
+    fn session(&self) -> Result<Session, Error> {
         // Held over the sign-in: two asks at once sign in once.
         let mut held = self.held();
-        if let Some(token) = held.as_ref() {
-            return Ok(token.clone());
+        if let Some(session) = held.as_ref() {
+            return Ok(session.clone());
         }
 
         let inner = &self.inner;
+        let base = self.safest_base()?;
         let login = json!({"username": inner.user, "password": inner.password}).to_string();
-        let (body, _) = self.request(LOGIN_PATH, &Way::Post(&login), None)?;
+        let (body, _) = self.request(&base, LOGIN_PATH, &Way::Post(&login), None)?;
         let answer: Value = serde_json::from_slice(&body).map_err(|_| Error::Malformed)?;
         let token = answer["token"]
             .as_str()
             .ok_or(Error::Malformed)?
             .to_string();
-        *held = Some(token.clone());
+        let session = Session { base, token };
+        *held = Some(session.clone());
 
-        Ok(token)
+        Ok(session)
+    }
+
+    /// The server's address, the one over https if it leads there: the password goes out in
+    /// clear, so not to the http address first.
+    fn safest_base(&self) -> Result<String, Error> {
+        let inner = &self.inner;
+        if !inner.base.to_ascii_lowercase().starts_with(INSECURE) {
+            return Ok(inner.base.clone());
+        }
+
+        let asked = format!("{}{LOGIN_PATH}", inner.base);
+        let end = inner.agent.destination(&asked, TIMEOUT)?;
+        if end.to_ascii_lowercase().starts_with(INSECURE) {
+            return Ok(inner.base.clone());
+        }
+        // Somewhere else on https: no sign-in to send a password to.
+        let base = end.strip_suffix(LOGIN_PATH).ok_or(Error::Malformed)?;
+
+        Ok(base.to_string())
     }
 
     /// Drops `token`, unless another call has renewed it meanwhile.
     fn forget(&self, token: &str) {
         let mut held = self.held();
-        if held.as_deref() == Some(token) {
+        if held.as_ref().is_some_and(|session| session.token == token) {
             *held = None;
         }
     }
 
-    fn held(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+    fn held(&self) -> std::sync::MutexGuard<'_, Option<Session>> {
         let token = &self.inner.token;
         token
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    fn ask(&self, path: &str, way: &Way, token: &str) -> Result<Vec<u8>, Error> {
-        let (body, renewed) = self.request(path, way, Some(token))?;
-        if let Some(renewed) = renewed {
-            *self.held() = Some(renewed);
+    fn ask(&self, path: &str, way: &Way, session: &Session) -> Result<Vec<u8>, Error> {
+        let (body, renewed) = self.request(&session.base, path, way, Some(&session.token))?;
+        if let Some(token) = renewed {
+            let base = session.base.clone();
+            *self.held() = Some(Session { base, token });
         }
 
         Ok(body)
@@ -171,11 +203,12 @@ impl Client {
     /// server's error text is left out: it may repeat what was sent.
     fn request(
         &self,
+        base: &str,
         path: &str,
         way: &Way,
         token: Option<&str>,
     ) -> Result<(Vec<u8>, Option<String>), Error> {
-        let url = format!("{}{path}", self.inner.base);
+        let url = format!("{base}{path}");
         let bearer = token.map(|token| format!("Bearer {token}"));
         let body = match way {
             Way::Get => Body::None,

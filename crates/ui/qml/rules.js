@@ -56,6 +56,8 @@ var NEW_DAYS = 30
 var PLAYS = 5
 var STARS = 4
 var MOST_STARS = 5
+// What a number field holds at most (an int).
+var MOST = 2147483647
 var SLOW_BPM = 90
 var FAST_BPM = 120
 
@@ -108,6 +110,9 @@ function ruleOf(row) {
     }
     return rule
 }
+
+// The smallest number a comparison takes: "more than 0" holds songs, "less than 0" none.
+function least(field, op) { return kindOf(field) === KIND.count && op === "moreThan" ? 0 : 1 }
 
 function complete(rule) {
     if (typeof rule.value === "string") {

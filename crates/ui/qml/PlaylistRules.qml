@@ -60,7 +60,6 @@ Item {
         readonly property real margin: KanteStyle.unit(20)
         readonly property real widest: KanteStyle.unit(720)
         readonly property real choice: KanteStyle.unit(180)
-        readonly property int mostSongs: 9999
         readonly property int step: 10
     }
 
@@ -93,6 +92,10 @@ Item {
 
     function change(index, key, value) {
         rows.setProperty(index, key, value)
+        var row = rows.get(index)
+        if (key === "op") {
+            rows.setProperty(index, "number", Math.max(row.number, Rules.least(row.field, value)))
+        }
         revision++
     }
 
@@ -257,18 +260,18 @@ Item {
                         verticalAlignment: Text.AlignVCenter
                         text: Lang.t("Höchstens", "At most")
                     }
-                    KanteSpinBox {
+                    NumberField {
                         id: limit
                         objectName: "limit"
                         width: sizes.choice
-                        editable: true
                         from: 0
-                        to: sizes.mostSongs
+                        to: Rules.MOST
                         stepSize: sizes.step
                         textFromValue: function (value) {
                             return value === 0 ? Lang.t("alle Songs", "all songs") : String(value)
                         }
                         valueFromText: function (words) { return parseInt(words) || 0 }
+                        onTyped: function (now) { value = now }
                         Accessible.name: Lang.t("Höchstzahl der Songs", "Most songs")
                     }
                 }

@@ -75,7 +75,7 @@ fn text_and_year_conditions() -> Vec<(Condition, Json)> {
         ),
         (
             number(Field::Year, Op::AtMost, 1990),
-            json!({"lt":{"year":1991}}),
+            json!({"inTheRange":{"year":[1,1990]}}),
         ),
     ]
 }
@@ -190,6 +190,11 @@ fn foreign_rules_are_not_understood() {
         json!({"all":[{"is":{"genre":"A","artist":"B"}}]}),
         json!({"all":[{"is":{"genre":7}}]}),
         json!({"all":[{"inTheRange":{"year":[2000]}}]}),
+        // Takes songs without a year too, which "at most" does not.
+        json!({"all":[{"lt":{"year":1991}}]}),
+        // More than the editor's fields can hold.
+        json!({"all":[folk], "limit":2_147_483_648_u32}),
+        json!({"all":[{"gt":{"playcount":2_147_483_648_u32}}]}),
         json!({"all":[folk], "sort":"year,title"}),
         json!({"all":[folk], "sort":"-year"}),
         json!({"all":[folk], "order":"sideways"}),

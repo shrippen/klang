@@ -14,6 +14,10 @@ use serde_json::{Map, Value as Json, json};
 
 /// Stars a song can have.
 const MOST_STARS: u32 = 5;
+/// The largest number the editor's fields hold (Qt's `int`).
+const MOST: u32 = i32::MAX as u32;
+/// Songs without a year have 0 in Navidrome.
+const FIRST_YEAR: u32 = 1;
 const ALL: &str = "all";
 const ANY: &str = "any";
 const SORT: &str = "sort";
@@ -207,6 +211,10 @@ impl Condition {
     }
 
     fn number_fits(&self, value: u32) -> bool {
+        if value.max(self.to.unwrap_or_default()) > MOST {
+            return false;
+        }
+
         match self.field {
             Field::Year | Field::Bpm => value >= 1 && self.to.is_none_or(|to| to >= value),
             Field::Stars => (1..=MOST_STARS).contains(&value),
@@ -219,6 +227,11 @@ impl Condition {
 
     /// `{"<op>": {"<field>": value}}`.
     fn to_native(&self) -> Json {
+        // "Less than 1991" would take the songs without a year too.
+        if let (Field::Year, Op::AtMost, Value::Number(to)) = (self.field, self.op, &self.value) {
+            return json!({Op::Range.native(): {Field::Year.native(): [FIRST_YEAR, to]}});
+        }
+
         let value = match (&self.value, self.op) {
             (Value::Number(from), Op::Range) => json!([from, self.to]),
             // Navidrome has no "or more": one below, and more than that.
@@ -241,6 +254,8 @@ impl Condition {
         let op = *field.ops().iter().find(|op| op.native() == op_name)?;
 
         let (value, to) = match op {
+            // It takes songs without a year, which no condition here says.
+            Op::AtMost if field == Field::Year => return None,
             Op::Range => {
                 let [from, to]: [u32; 2] = serde_json::from_value(value.clone()).ok()?;
                 (Value::Number(from), Some(to))
@@ -251,6 +266,12 @@ impl Condition {
             (Op::AtLeast, Value::Number(more)) => Value::Number(more.checked_add(1)?),
             (Op::AtMost, Value::Number(less)) => Value::Number(less.checked_sub(1)?),
             (_, value) => value,
+        };
+        let (op, value, to) = match (field, op, value, to) {
+            (Field::Year, Op::Range, Value::Number(FIRST_YEAR), Some(to)) => {
+                (Op::AtMost, Value::Number(to), None)
+            }
+            (_, op, value, to) => (op, value, to),
         };
         let condition = Condition {
             field,
@@ -278,7 +299,7 @@ impl Rules {
     pub(crate) fn to_native(&self) -> Option<Json> {
         let complete = !self.conditions.is_empty()
             && self.conditions.iter().all(Condition::complete)
-            && self.limit != Some(0);
+            && self.limit.is_none_or(|limit| (1..=MOST).contains(&limit));
         if !complete {
             return None;
         }
