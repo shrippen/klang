@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import Kante
 import ".."
+import "../range.js" as Range
 
 // Flur der Jahre: a long hall, one room per year, each holding the album heard most that
 // year. The person stands at a year and faces today:
@@ -89,9 +90,8 @@ ModePage {
         "With headphones you also hear behind you: settings, “Listen on”.")
     readonly property var heard: loudBySong()
 
-    function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)) }
 
-    function walk(year) { at = clamp(year, oldest, today) }
+    function walk(year) { at = Range.clamp(year, oldest, today) }
 
     // The lowpass of a room `years` away: clear near, dull far, like memory.
     function lowpass(years) {

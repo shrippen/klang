@@ -4,7 +4,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
-import "comingqueue.js" as Coming
+import "time.js" as Time
 
 // "Suchen": the songs, albums, artists and modes for what stands in the player's search field.
 // While it is empty, the start: what was begun, albums for today, heard and added lately.
@@ -50,7 +50,7 @@ TabPages {
             return { kind: "album", title: album.name, about: album.artist, cover: album.cover, data: album }
         }))
         return rows.concat(found.songs.map(function (song) {
-            return { kind: "song", title: song.title, about: song.artist, time: Coming.clock(song.duration), cover: song.cover, data: song }
+            return { kind: "song", title: song.title, about: song.artist, time: Time.clock(song.duration), cover: song.cover, data: song }
         }))
     }
     function nameOf(kind) {

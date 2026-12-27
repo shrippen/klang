@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import ".."
+import "../colors.js" as Colors
 
 // Pendelwelle: eight pendulums of different lengths swing out of step and find back to it
 // after a minute (pendulum i swings (24 + i) times in 60 s, so f = (24 + i) / 60 Hz).
@@ -89,7 +90,7 @@ ModePage {
         }
         var a = KanteStyle.stageLabelColor("red")
         var b = KanteStyle.stageLabelColor("purple")
-        return Qt.rgba((a.r + b.r) / 2, (a.g + b.g) / 2, (a.b + b.b) / 2, 1)
+        return Colors.mix(a, b, 0.5)
     }
 
     // Eight songs of about one tempo: the carried or playing one's, else the middle of the

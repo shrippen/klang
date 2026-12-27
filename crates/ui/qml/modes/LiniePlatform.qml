@@ -2,7 +2,7 @@ import QtQuick
 import Kante
 import ".."
 import "../begun.js" as Begun
-import "../comingqueue.js" as Coming
+import "../time.js" as Time
 
 // "Am Bahnsteig": the queues laid aside wait there; a tap takes one up where it stopped.
 // Empty, it is not there.
@@ -91,7 +91,7 @@ Item {
                     width: parent.width
                     elide: Text.ElideRight
                     textFormat: Text.PlainText
-                    text: card.modelData.song.title + " · " + Coming.clock(card.modelData.position)
+                    text: card.modelData.song.title + " · " + Time.clock(card.modelData.position)
                     color: KanteStyle.mutedTextColor
                     font: KanteStyle.smallFont
                 }

@@ -6,6 +6,7 @@ import org.kde.kirigami as Kirigami
 import Kante
 import ".."
 import "labels.js" as Labels
+import "../range.js" as Range
 
 // Bonsai: a song is the root. From every leaf three songs that sound like it grow as
 // branches; a branch is as long as the songs differ. Two tools:
@@ -80,11 +81,10 @@ ModePage {
 
     function numeric(s) { return typeof s.energy === "number" && typeof s.valence === "number" }
 
-    function clamp01(v) { return Math.max(0, Math.min(1, v)) }
 
     // Hue by valence (blue sad, orange happy), strength by energy.
     function moodColor(s) {
-        return Qt.hsla(0.62 - clamp01(s.valence) * 0.55, 0.4 + clamp01(s.energy) * 0.45, 0.6, 1)
+        return Qt.hsla(0.62 - Range.clamp(s.valence) * 0.55, 0.4 + Range.clamp(s.energy) * 0.45, 0.6, 1)
     }
 
     function liveNodes() {

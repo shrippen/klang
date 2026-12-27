@@ -5,6 +5,7 @@ import org.kde.kirigami as Kirigami
 import Kante
 import ".."
 import "labels.js" as Labels
+import "../songs.js" as Songs
 
 // Klangkarte: the collection as a landscape, 24 x 24 m. Calm below, wild above, sad to the
 // left, bright to the right. The person walks; nothing is searched.
@@ -371,16 +372,9 @@ ModePage {
 
         // The song under the pointer, for the tooltip.
         function songAt(x, y) {
-            var best = null
-            var bestD = page.hoverReach
-            for (var i = 0; i < page.songs.length; i++) {
-                var d = Math.hypot(px(page.songs[i].x) - x, py(page.songs[i].y) - y)
-                if (d < bestD) {
-                    best = page.songs[i]
-                    bestD = d
-                }
-            }
-            return best
+            return Songs.closest(page.songs, page.hoverReach, function (song) {
+                return Math.hypot(px(song.x) - x, py(song.y) - y)
+            })
         }
 
         // Tap to walk there, drag to steer.

@@ -3,6 +3,8 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import Kante
 import ".."
+import "../range.js" as Range
+import "../songs.js" as Songs
 
 // Warpsprung: name a destination in a word; the ship flies through a tunnel of rings. Every
 // ring is a song on the way (the first is where you are, the last is the destination found by
@@ -108,7 +110,6 @@ ModePage {
     withoutPhones: t("Mit Kopfhörern hörst du die Ringe auch hinter und über dir: Einstellungen, „Hören über“.",
         "With headphones you hear the rings behind and above you too: settings, “Listen on”.")
 
-    function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)) }
 
     // A fixed set of stars: angle, distance from the axis and start depth, all in 0..1.
     function makeStars() {
@@ -138,7 +139,7 @@ ModePage {
     }
 
     function byId(id) {
-        return songs.find(function (s) { return s.id === id })
+        return Songs.byId(songs, id)
     }
 
     // The ship starts at the song playing now if the catalog has it, else a tempo-known one.
@@ -240,7 +241,7 @@ ModePage {
 
     function nudge(by) {
         if (stops.length > 0) {
-            leg = clamp(leg + by, 0, last)
+            leg = Range.clamp(leg + by, 0, last)
         }
     }
 
@@ -339,7 +340,7 @@ ModePage {
 
         visible: view.dd > host.vanishM && view.r < stage.width * 4
         // The ring fades with distance; its title stays readable.
-        readonly property real fade: host.clamp((view.dd - host.vanishM) / host.fadeInM, 0, 1) / (1 + Math.max(0, view.dd) / host.hazeM)
+        readonly property real fade: Range.clamp((view.dd - host.vanishM) / host.fadeInM, 0, 1) / (1 + Math.max(0, view.dd) / host.hazeM)
         readonly property real titleFade: 0.8
 
         x: view.x - view.r

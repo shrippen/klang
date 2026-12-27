@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import ".."
+import "../range.js" as Range
 
 // Geigerzähler: a counter for songs never heard. The songs lie on a field, mood to the
 // right, energy up (catalog), but only the probe shows where you are. Move it; the nearer
@@ -165,13 +166,13 @@ ModePage {
     }
 
     function move(dx, dy) {
-        probeX = Math.max(0, Math.min(1, probeX + dx))
-        probeY = Math.max(0, Math.min(1, probeY + dy))
+        probeX = Range.clamp(probeX + dx)
+        probeY = Range.clamp(probeY + dy)
     }
 
     function probeAt(x, y) {
-        probeX = Math.max(0, Math.min(1, x / field.width))
-        probeY = Math.max(0, Math.min(1, y / field.height))
+        probeX = Range.clamp(x / field.width)
+        probeY = Range.clamp(y / field.height)
     }
 
     function dig() {

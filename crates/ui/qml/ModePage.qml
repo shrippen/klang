@@ -3,6 +3,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
+import "songs.js" as Songs
 
 // What every mode is: a page that fills the window, its own world drawn inside, a bar over it
 // when asked for (`ModeBar`) and the thought behind it one tap away. A mode sets `thought` and
@@ -64,7 +65,7 @@ Kirigami.Page {
     }
 
     function songOf(id) {
-        return JSON.parse(app.catalog).find(function (s) { return s.id === id }) || null
+        return Songs.byId(JSON.parse(app.catalog), id)
     }
 
     // What stands at the window's edge (text, legend, buttons) keeps this far from it; a stage

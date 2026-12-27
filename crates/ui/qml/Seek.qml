@@ -4,7 +4,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
-import "comingqueue.js" as Coming
+import "time.js" as Time
 
 // The place in the song: a slider with the time gone and the length under it.
 ColumnLayout {
@@ -71,13 +71,13 @@ ColumnLayout {
         Layout.fillWidth: true
         QQC2.Label {
             objectName: "position"
-            text: Coming.clock(slider.pressed ? slider.value : seek.position)
+            text: Time.clock(slider.pressed ? slider.value : seek.position)
             font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize, false)
             color: KanteStyle.mutedTextColor
         }
         Item { Layout.fillWidth: true }
         QQC2.Label {
-            text: Coming.clock(seek.length)
+            text: Time.clock(seek.length)
             font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize, false)
             color: KanteStyle.mutedTextColor
         }
