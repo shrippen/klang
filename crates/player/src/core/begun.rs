@@ -12,6 +12,7 @@ use std::time::Instant;
 
 use klang_navidrome::Song;
 
+use super::queue::By;
 use super::undo::Undo;
 use super::{Core, Input, Kept, Owed, Pause, Want};
 use crate::Start;
@@ -54,6 +55,16 @@ impl Begun {
         self.kept.position_s
     }
 
+    /// The device it was saved on, if it came from the server.
+    pub fn device(&self) -> Option<&str> {
+        self.kept.from.as_deref()
+    }
+
+    /// When that device saved it, in Unix seconds.
+    pub fn saved_at(&self) -> Option<i64> {
+        self.kept.changed
+    }
+
     /// What to write for the next run.
     pub(crate) fn kept(&self) -> &Kept {
         &self.kept
@@ -88,13 +99,29 @@ pub(super) struct Aside {
 }
 
 impl Aside {
-    /// `kept` goes to the front, in place of the same songs laid aside before.
+    /// `kept` goes to the front, in place of the same songs laid aside before; those of
+    /// this device and of another keep their own places.
     fn lay(&mut self, kept: Kept, source: Option<String>) {
-        self.drop_same(&kept);
+        let replaced = |begun: &Begun| {
+            begun.kept.same(&kept) && begun.kept.from.is_some() == kept.from.is_some()
+        };
+        if self.list.iter().any(replaced) {
+            Arc::make_mut(&mut self.list).retain(|begun| !replaced(begun));
+        }
         self.last_id += 1;
         let id = self.last_id;
         let list = Arc::make_mut(&mut self.list);
         list.insert(0, Begun { id, kept, source });
+    }
+
+    /// The queue from the server: the only one of another device.
+    fn offer(&mut self, mut kept: Kept) {
+        // Taken up it is the person's own: left again, it is laid aside too.
+        kept.by = By::Person;
+        if self.list.iter().any(|begun| begun.kept.from.is_some()) {
+            Arc::make_mut(&mut self.list).retain(|begun| begun.kept.from.is_none());
+        }
+        self.lay(kept, None);
     }
 
     /// This source counted as played: the queue whose song it is need not count it again.
@@ -111,10 +138,17 @@ impl Aside {
     }
 
     /// Only once a command is done: putting the same songs on again lays aside and drops.
+    /// The one from another device comes on top of the most kept.
     pub(super) fn trim(&mut self) {
-        if self.list.len() > MOST {
-            Arc::make_mut(&mut self.list).truncate(MOST);
+        let own = self.list.iter().filter(|begun| begun.kept.from.is_none());
+        if own.count() <= MOST {
+            return;
         }
+        let mut kept = 0;
+        Arc::make_mut(&mut self.list).retain(|begun| {
+            kept += usize::from(begun.kept.from.is_none());
+            begun.kept.from.is_some() || kept <= MOST
+        });
     }
 
     /// The same songs put on again: the old place is of no more use.
@@ -143,6 +177,7 @@ impl Core {
             Input::TakeUp(id) => self.take_up(id),
             Input::Forget(id) => self.forget(id),
             Input::LayAside(kept) => self.lay_all(kept),
+            Input::FromServer(kept) => self.aside.offer(kept),
             other => return Some(other),
         }
         None

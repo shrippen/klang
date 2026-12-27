@@ -16,8 +16,8 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::{Receiver, Sender};
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, Delivery, Genre, Hits, Lyrics, Mark, Markable, Playlist, Scrobble,
-    Song,
+    Album, AlbumOrder, Artist, Delivery, Genre, Hits, Lyrics, Mark, Markable, PlayQueue, Playlist,
+    Scrobble, Song,
 };
 
 use super::Library;
@@ -163,6 +163,20 @@ impl Source for Held {
 
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
         Source::scrobble(&self.demo, id, kind)
+    }
+
+    fn play_queue(&self) -> Result<Option<PlayQueue>, Error> {
+        Source::play_queue(&self.demo)
+    }
+
+    fn save_play_queue(
+        &self,
+        song_ids: &[String],
+        current: Option<&str>,
+        position_s: f64,
+        device: &str,
+    ) -> Result<(), Error> {
+        Source::save_play_queue(&self.demo, song_ids, current, position_s, device)
     }
 
     fn mark(&self, what: Markable, id: &str, mark: Mark) -> Result<(), Error> {

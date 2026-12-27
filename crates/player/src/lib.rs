@@ -32,6 +32,7 @@ mod picks;
 mod pool;
 mod runner;
 mod secrets;
+mod serverqueue;
 mod settings;
 mod source;
 mod station;
@@ -169,6 +170,8 @@ pub(crate) enum Command {
     Step(Input),
     Back,
     Keep(std::path::PathBuf),
+    /// Look at the queue the server keeps.
+    Look,
     Transport(Transport),
     Settings(Box<Settings>),
     Haptics(Haptics),
@@ -463,6 +466,13 @@ impl Player {
     /// Goes to the next song at once, also out of a pause.
     pub fn skip(&self) {
         self.send(Command::Step(Input::Skip));
+    }
+
+    /// Looks whether another device saved a newer queue on the server; it is then listed in
+    /// `Status::begun`. At most once a minute, and only for a queue that is kept
+    /// (`keep_queue`), which also looks by itself.
+    pub fn look_at_server_queue(&self) {
+        self.send(Command::Look);
     }
 
     /// Brings back the queue kept in `file`, silent (`Queue::waits`), and those laid aside

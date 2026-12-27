@@ -104,6 +104,8 @@ pub(crate) enum Input {
     Restore(Kept),
     /// The queues laid aside in the last run, newest first.
     LayAside(Vec<Kept>),
+    /// The queue another device saved on the server, to be listed among those laid aside.
+    FromServer(Kept),
     /// The person puts on these songs, from the one at `at`.
     PutOn {
         songs: Vec<Song>,

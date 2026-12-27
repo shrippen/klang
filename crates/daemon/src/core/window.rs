@@ -50,6 +50,8 @@ impl Core {
         self.herald.window_back();
         self.set_haptics(Haptics::Follow);
         self.covers.retry_failed();
+        // The service runs for days: another device may have played meanwhile.
+        self.with_player(|player| player.look_at_server_queue());
     }
 
     pub(crate) fn send_wave(&mut self, feed: Feed) {

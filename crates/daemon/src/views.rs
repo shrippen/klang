@@ -393,20 +393,25 @@ pub(crate) fn stations(listed: &[Listed]) -> Value {
     listed.iter().map(one).collect()
 }
 
-/// The queues laid aside: [{id, kind, count, named, song, position}]. `named` is the song its
+/// The queues laid aside: [{id, kind, count, named, song, position, from?, changed?}]. `named` is the song its
 /// name comes from (one of the album, the radio's first), none for `songs`; `song` the one it
-/// waits at.
+/// waits at. `from` (a device) and `changed` (Unix seconds): only for one from the server.
 pub(crate) fn begun(begun: &[Begun]) -> Value {
     let one = |begun: &Begun| {
         let (kind, named, count) = named(begun.what());
-        json!({
+        let mut value = json!({
             "id": begun.id,
             "kind": kind,
             "count": count,
             "named": named.map(song),
             "song": begun.song().map(song),
             "position": begun.position_s(),
-        })
+        });
+        if let Some(device) = begun.device() {
+            value["from"] = json!(device);
+            value["changed"] = json!(begun.saved_at());
+        }
+        value
     };
     begun.iter().map(one).collect()
 }
