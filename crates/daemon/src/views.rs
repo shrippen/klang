@@ -6,7 +6,9 @@ use klang_player::{
     Album, Artist, ArtistInfo, Begun, Genre, Hits, Listed, Made, Person, Playlist, Queue, Reason,
     Release, Rest, RulesPage, Song, Sound, Station, Status, Undo, What, days_from_civil, today,
 };
-use klang_player::{Device, HaptikStatus, Held, Opened, OutputDevice};
+use klang_player::{
+    Denied, Device, Format, HaptikStatus, Held, NotAlone, Opened, OutputDevice, Sharing,
+};
 use serde_json::{Value, json};
 
 mod lookback;
@@ -151,11 +153,15 @@ pub(crate) fn albums(albums: &[Album]) -> Value {
     albums.iter().map(|one| album(one, &[])).collect()
 }
 
-/// The outputs to choose from: [{id, name, isDefault, channels}].
+/// The outputs to choose from: [{id, name, isDefault, channels, exclusive}], `exclusive`
+/// saying the card can be had alone.
 pub(crate) fn outputs(outputs: &[OutputDevice]) -> Value {
     outputs
         .iter()
-        .map(|one| json!({"id": one.id, "name": one.name, "isDefault": one.is_default, "channels": one.channels}))
+        .map(|one| {
+            json!({"id": one.id, "name": one.name, "isDefault": one.is_default,
+                "channels": one.channels, "exclusive": one.alone})
+        })
         .collect()
 }
 
@@ -357,18 +363,40 @@ pub(crate) fn status(status: &Status) -> Value {
         "layout": serde_json::to_value(status.layout).unwrap_or(Value::Null),
         "binaural": status.binaural,
         "output": status.output.as_ref().map(opened),
+        "notExclusive": status.not_alone.map(not_alone),
         "haptik": status.haptik.as_ref().map(haptik),
         "voices": status.voices.iter().map(|(id, level, heard)| json!({"id": id, "level": level, "heard": heard})).collect::<Vec<_>>(),
     })
 }
 
-/// {id, held: "asked" | "fallback"}: the output open and whether it is the chosen one.
+/// "busy" | "reserved" | "no-card" | "failed": why the card is not open alone.
+fn not_alone(why: NotAlone) -> &'static str {
+    match why {
+        NotAlone::Denied(Denied::Busy) => "busy",
+        NotAlone::Denied(Denied::Reserved) => "reserved",
+        NotAlone::Denied(Denied::NoCard) => "no-card",
+        NotAlone::Failed => "failed",
+    }
+}
+
+/// {id, held: "asked" | "fallback", sharing: "shared" | "exclusive", rate (Hz),
+/// format: "f32" | "i32" | "i24" | "i16"}: the output open and whether it is the chosen one.
 fn opened(open: &Opened) -> Value {
     let held = match open.held {
         Held::Asked => "asked",
         Held::Fallback => "fallback",
     };
-    json!({"id": open.id, "held": held})
+    let sharing = match open.sharing {
+        Sharing::Shared => "shared",
+        Sharing::Exclusive => "exclusive",
+    };
+    let format = match open.format {
+        Format::F32 => "f32",
+        Format::I32 => "i32",
+        Format::I24 => "i24",
+        Format::I16 => "i16",
+    };
+    json!({"id": open.id, "held": held, "sharing": sharing, "rate": open.rate, "format": format})
 }
 
 /// {playing: key or null, waits: seconds or null, entries: [{key, broken, next, song}]}, in

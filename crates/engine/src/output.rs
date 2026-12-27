@@ -33,6 +33,8 @@ pub struct OutputDevice {
     pub is_default: bool,
     /// Most channels it offers.
     pub channels: u16,
+    /// Its card can be opened alone ([`Sharing::Exclusive`]).
+    pub alone: bool,
 }
 
 /// Channels assumed of a device that does not tell.
@@ -49,7 +51,7 @@ pub fn devices() -> Vec<OutputDevice> {
         return Vec::new();
     };
 
-    devices
+    let mut listed: Vec<OutputDevice> = devices
         .filter_map(|device| {
             let id = device.id().ok()?.to_string();
             let name = device
@@ -63,9 +65,17 @@ pub fn devices() -> Vec<OutputDevice> {
                 id,
                 name,
                 channels,
+                alone: false,
             })
         })
-        .collect()
+        .collect();
+
+    // Judged once the list is whole: a card needs its `front:` device in it.
+    let ids: Vec<String> = listed.iter().map(|one| one.id.clone()).collect();
+    for one in &mut listed {
+        one.alone = exclusive::can_alone(&one.id, &ids);
+    }
+    listed
 }
 
 /// The most channels of what a device offers; none: it is no output.

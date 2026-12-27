@@ -93,9 +93,7 @@ fn first(wanted: Wanted, events: &Sender<Event>) -> Result<(Output, Wanted), Err
         ..wanted
     };
     let out = output::open(&shared, None, events.clone())?;
-    let _ = events.send(Event::OutputFailed {
-        why: error.to_string(),
-    });
+    let _ = events.send(Event::output_failed(&error));
     Ok((out, shared))
 }
 
@@ -192,9 +190,7 @@ impl Render {
                     opened.held = output::held(wanted.device.as_deref(), &opened.id);
                 }
                 self.play_on(out);
-                Event::OutputFailed {
-                    why: error.to_string(),
-                }
+                Event::output_failed(&error)
             }
             Err(error) => Event::DeviceLost {
                 why: error.to_string(),

@@ -8,7 +8,7 @@
 //   file      FLAC · 16 bit / 44.1 kHz · 2 channels · 900 kbit/s
 //   loudness  Track -7.3 dB, peak -0.2 dBFS · Album -6.8 dB, peak 0.0 dBFS
 //   klang     Track level -7.3 dB · Equalizer · Limiter · Volume 80 % (setting)
-//   out       5.1 · alsa:default (setting)
+//   out       5.1 · alsa:default (setting) · exclusive, 48 kHz
 var SEP = " · "
 var KILO = 1000
 var PERCENT = 100
@@ -29,6 +29,16 @@ function peak(linear) {
 
 function known(value) { return value !== null && value !== undefined }
 
+/** A rate in Hz as "44.1 kHz". */
+function khz(rate) { return num(rate / KILO, 1).replace(/[.,]0$/, "") + " kHz" }
+
+/** The samples a device takes (status `output.format`), in words. */
+function bits(format) {
+    var words = { f32: Lang.t("32 Bit Gleitkomma", "32-bit float"), i32: Lang.t("32 Bit", "32-bit"),
+                  i24: Lang.t("24 Bit", "24-bit"), i16: Lang.t("16 Bit", "16-bit") }
+    return words[format] || format
+}
+
 function fileText(file) {
     if (!file) {
         return ""
@@ -42,7 +52,7 @@ function fileText(file) {
         quality.push(file.depth + " bit")
     }
     if (file.rate) {
-        quality.push(num(file.rate / KILO, 1).replace(/[.,]0$/, "") + " kHz")
+        quality.push(khz(file.rate))
     }
     if (quality.length > 0) {
         parts.push(quality.join(" / "))
@@ -148,6 +158,11 @@ function outText(settings, status) {
     }
     // The device is the setting: a new one applies after the next connect.
     parts.push((out.device || Lang.t("Standardgerät", "Default device")) + Lang.t(" (Einstellung)", " (setting)"))
+    var open = status.output
+    if (open && open.rate) {
+        var how = open.sharing === "exclusive" ? Lang.t("exklusiv", "exclusive") : Lang.t("geteilt", "shared")
+        parts.push(how + ", " + khz(open.rate))
+    }
     return parts.join(SEP)
 }
 

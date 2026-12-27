@@ -163,6 +163,7 @@ fn asking_for_the_card_alone_in_vain_plays_on() {
 fn refused() -> Event {
     Event::OutputFailed {
         why: Error::NotExclusive(Denied::NoCard).to_string(),
+        denied: Some(Denied::NoCard),
     }
 }
 

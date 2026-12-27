@@ -81,7 +81,24 @@ pub enum Event {
     DeviceLost { why: String },
     /// The output asked for could not be opened; the one before plays on. At the start,
     /// a card that cannot be had alone is shared instead.
-    OutputFailed { why: String },
+    OutputFailed {
+        why: String,
+        /// Why the card could not be had alone; none: something else failed.
+        denied: Option<Denied>,
+    },
+}
+
+impl Event {
+    fn output_failed(error: &Error) -> Event {
+        let denied = match error {
+            Error::NotExclusive(why) => Some(*why),
+            _ => None,
+        };
+        Event::OutputFailed {
+            why: error.to_string(),
+            denied,
+        }
+    }
 }
 
 /// Where playback stands, refreshed by the render thread.

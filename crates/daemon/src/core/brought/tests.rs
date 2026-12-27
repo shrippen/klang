@@ -256,6 +256,7 @@ fn outputs_case() -> Case {
         name: "PipeWire".into(),
         is_default: false,
         channels: 2,
+        alone: false,
     }];
     let json = views::outputs(&outputs);
     let full = Ok(Brought::outputs(outputs));

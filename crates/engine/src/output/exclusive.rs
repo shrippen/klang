@@ -116,6 +116,16 @@ fn alone(
     patient(CLOSING, || start(&plan, events.clone())).map_err(denied)
 }
 
+/// Whether the card `id` names can be had alone: its `front:` device is `listed` too.
+/// Reads `asound` only: nothing is opened or asked for.
+pub(super) fn can_alone(id: &str, listed: &[String]) -> bool {
+    has_front(id, listed, Path::new(ASOUND))
+}
+
+fn has_front(id: &str, listed: &[String], asound: &Path) -> bool {
+    card_of(id, asound).is_some_and(|card| listed.contains(&card.front()))
+}
+
 /// `open` again while the card is busy: the sound server says yes before it has closed it.
 fn patient<T>(
     limit: Duration,

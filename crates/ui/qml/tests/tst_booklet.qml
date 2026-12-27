@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "../lang.js" as Lang
 
 // The booklet of a song: its rows, where a tap leads, and that it is only beside the player.
 Item {
@@ -157,6 +158,17 @@ Item {
             verify(klang.indexOf("50 %") >= 0, klang)
             var out = stepText(view, "out")
             verify(out.indexOf("5.1") >= 0 && out.indexOf("alsa:null") >= 0, out)
+        }
+
+        function test_the_output_says_whether_the_card_is_alone_and_at_what_rate() {
+            var open = { sharing: "exclusive", rate: 44100 }
+            var alone = soundBooklet(heard, { song: { id: "s-1" }, output: open }, {})
+            var out = stepText(alone, "out")
+            verify(out.indexOf(Lang.t("exklusiv, 44,1 kHz", "exclusive, 44.1 kHz")) >= 0, out)
+
+            var shared = soundBooklet(heard, { song: { id: "s-1" }, output: { sharing: "shared", rate: 48000 } }, {})
+            out = stepText(shared, "out")
+            verify(out.indexOf(Lang.t("geteilt, 48 kHz", "shared, 48 kHz")) >= 0, out)
         }
 
         // The engine upmixes by the output layout, not by dsp.upmix.layout.

@@ -38,6 +38,30 @@ fn an_id_names_its_card() {
 }
 
 #[test]
+fn a_card_can_be_had_alone_where_its_front_is_listed() {
+    let asound = asound("can");
+    let listed: Vec<String> = [
+        "alsa:front:CARD=USB,DEV=0",
+        "alsa:sysdefault:CARD=USB",
+        "alsa:hw:CARD=2,DEV=0",
+        "alsa:surround51:CARD=USB,DEV=1",
+        "alsa:pipewire",
+    ]
+    .map(String::from)
+    .to_vec();
+    let can = |id| has_front(id, &listed, &asound);
+
+    assert!(can("alsa:front:CARD=USB,DEV=0"));
+    assert!(can("alsa:sysdefault:CARD=USB"));
+    assert!(can("alsa:hw:CARD=2,DEV=0"));
+    // Its own PCM has no `front:` in the list.
+    assert!(!can("alsa:surround51:CARD=USB,DEV=1"));
+    assert!(!can("alsa:pipewire"));
+    assert!(!can("alsa:null"));
+    let _ = std::fs::remove_dir_all(asound);
+}
+
+#[test]
 fn what_is_no_card_of_its_own_names_none() {
     let asound = asound("no-card");
     for id in [

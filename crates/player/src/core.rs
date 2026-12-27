@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use klang_dsp::Plan;
-use klang_engine::{Event as EngineEvent, Growing, Held, Opened, Ramp, Scene, Side, Source};
+use klang_engine::{Event as EngineEvent, Growing, Held, Opened, Ramp, Scene, Sharing, Side, Source};
 use klang_navidrome::{Scrobble, Song};
 
 use crate::fetches::Fetches;
@@ -195,6 +195,21 @@ pub(crate) enum Outlet {
     /// The device the settings name; the engine takes the default where that is missing.
     Chosen,
     Default,
+}
+
+impl Outlet {
+    /// The device and the sharing to ask the engine for.
+    pub(crate) fn wants(self, output: &crate::settings::Output) -> (Option<String>, Sharing) {
+        let device = match self {
+            Outlet::Chosen => output.device.clone(),
+            Outlet::Default => None,
+        };
+        let sharing = match self {
+            Outlet::Chosen => output.asked(),
+            Outlet::Default => Sharing::Shared,
+        };
+        (device, sharing)
+    }
 }
 
 /// The engine's output as the person chose: after a loss the default is asked for, which

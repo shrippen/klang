@@ -3,7 +3,9 @@
 use klang_engine::{Format, Held, Opened, Sharing};
 
 use super::*;
+use crate::OutputSharing;
 use crate::core::heard_on;
+use crate::settings::Output;
 
 fn lost(run: &mut Run) -> Vec<Outlet> {
     let why = "gone".into();
@@ -52,4 +54,41 @@ fn the_default_after_a_loss_is_not_the_chosen_one() {
     assert_eq!(held("alsa:default", None, Outlet::Default), Held::Asked);
     // A choice the engine has not opened yet is not missed.
     assert_eq!(held("alsa:default", usb, Outlet::Chosen), Held::Asked);
+}
+
+fn alone(device: Option<&str>) -> Output {
+    Output {
+        device: device.map(String::from),
+        sharing: OutputSharing::Exclusive,
+        ..Output::default()
+    }
+}
+
+#[test]
+fn only_the_chosen_card_is_asked_for_alone() {
+    let usb = alone(Some("alsa:usb"));
+    let chosen = (Some("alsa:usb".to_string()), Sharing::Exclusive);
+    assert_eq!(Outlet::Chosen.wants(&usb), chosen);
+    assert_eq!(Outlet::Default.wants(&usb), (None, Sharing::Shared));
+    // No device chosen: the default is never taken alone.
+    assert_eq!(Outlet::Chosen.wants(&alone(None)), (None, Sharing::Shared));
+    let shared = Output {
+        sharing: OutputSharing::Shared,
+        ..usb
+    };
+    assert_eq!(Outlet::Chosen.wants(&shared).1, Sharing::Shared);
+}
+
+/// The card comes back alone after a loss; the default standing in does not.
+#[test]
+fn after_a_loss_the_chosen_card_is_asked_alone_again() {
+    let usb = alone(Some("alsa:usb"));
+    let mut run = Run::new();
+    run.playing("a");
+    let asked: Vec<Sharing> = [lost(&mut run), lost(&mut run)]
+        .concat()
+        .into_iter()
+        .map(|outlet| outlet.wants(&usb).1)
+        .collect();
+    assert_eq!(asked, [Sharing::Exclusive, Sharing::Shared]);
 }
