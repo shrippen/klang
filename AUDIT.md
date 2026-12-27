@@ -58,6 +58,7 @@ Behoben: #225
 **Beleg:** `crates/player/src/settings.rs:340-458` (Laden und Speichern), `:461-798` (Tests), `:440-459` neben `crates/daemon/src/note.rs:49-62`.
 
 ### 4. Eine falsch einsortierte Ladeart lädt still etwas anderes
+Behoben: #228
 Die Oberfläche bittet den Dienst um Daten, zum Beispiel Genres oder den Verlauf. Eine Stelle verteilt diese Bitten zuerst vollständig auf Gruppen. Fünf Helfer deuten sie danach noch einmal, mit einem „alles andere“ am Ende. Ein sechster gibt dann nur eine 0 zurück.
 
 **Was es teurer macht:** Jede neue Ladeart, etwa „Radiosender suchen“. Wird sie einer Gruppe zugeordnet, aber im Helfer vergessen, lädt klang die Stationsliste oder die Genres. Weder der Compiler noch eine Meldung weist darauf hin.

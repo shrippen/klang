@@ -3,7 +3,7 @@
 use std::pin::Pin;
 
 use cxx_qt_lib::QString;
-use klang_wire::{Command, Load, Query, Shelves, Write};
+use klang_wire::{BySound, Command, Endless, Lists, Load, Past, Query, Shelves, WorkedOut, Write};
 
 use super::{list, qobject, s};
 
@@ -20,16 +20,16 @@ impl qobject::KlangApp {
 
     pub(super) fn load_catalog(self: Pin<&mut Self>, count: i32) -> i32 {
         let count = count.max(1) as usize;
-        self.id_of(Load::Catalog { count })
+        self.id_of(Load::BySound(BySound::Catalog { count }))
     }
 
     pub(super) fn load_catalog_with(self: Pin<&mut Self>, count: i32, id: &QString) -> i32 {
         let count = count.max(1) as usize;
-        self.id_of(Load::CatalogWith { count, id: s(id) })
+        self.id_of(Load::BySound(BySound::CatalogWith { count, id: s(id) }))
     }
 
     pub(super) fn load_sounds(self: Pin<&mut Self>, ids: &QString) -> i32 {
-        self.id_of(Load::Sounds { ids: list(ids) })
+        self.id_of(Load::BySound(BySound::Sounds { ids: list(ids) }))
     }
 
     pub(super) fn load_shelf(self: Pin<&mut Self>, order: &QString, count: i32) -> i32 {
@@ -45,15 +45,15 @@ impl qobject::KlangApp {
     }
 
     pub(super) fn load_history(self: Pin<&mut Self>) -> i32 {
-        self.id_of(Load::History)
+        self.id_of(Load::Past(Past::History))
     }
 
     pub(super) fn load_heard(self: Pin<&mut Self>, from: f64, to: f64, named: i32) -> i32 {
-        self.id_of(Load::Heard {
+        self.id_of(Load::Past(Past::Heard {
             from: from as i64,
             to: to as i64,
             named: named.max(0) as usize,
-        })
+        }))
     }
 
     pub(super) fn describe(self: Pin<&mut Self>, text: &QString, count: i32) -> i32 {
@@ -98,15 +98,15 @@ impl qobject::KlangApp {
     }
 
     pub(super) fn load_playlists(self: Pin<&mut Self>) -> i32 {
-        self.id_of(Load::Playlists)
+        self.id_of(Load::Lists(Lists::Playlists))
     }
 
     pub(super) fn load_playlist(self: Pin<&mut Self>, id: &QString) -> i32 {
-        self.id_of(Load::Playlist { id: s(id) })
+        self.id_of(Load::Lists(Lists::Playlist { id: s(id) }))
     }
 
     pub(super) fn load_rules(self: Pin<&mut Self>, id: &QString) -> i32 {
-        self.id_of(Load::Rules { id: given(id) })
+        self.id_of(Load::Lists(Lists::Rules { id: given(id) }))
     }
 
     pub(super) fn save_rules(
@@ -213,18 +213,18 @@ impl qobject::KlangApp {
     }
 
     pub(super) fn load_wave(self: Pin<&mut Self>, id: &QString) -> i32 {
-        self.id_of(Load::Wave { id: s(id) })
+        self.id_of(Load::WorkedOut(WorkedOut::Wave { id: s(id) }))
     }
 
     pub(super) fn load_grid(self: Pin<&mut Self>, id: &QString) -> i32 {
-        self.id_of(Load::Grid { id: s(id) })
+        self.id_of(Load::WorkedOut(WorkedOut::Grid { id: s(id) }))
     }
 
     pub(super) fn load_stations(self: Pin<&mut Self>) -> i32 {
-        self.id_of(Load::Stations)
+        self.id_of(Load::Endless(Endless::Stations))
     }
 
     pub(super) fn tune(self: Pin<&mut Self>, id: &QString) -> i32 {
-        self.id_of(Load::Tune { id: s(id) })
+        self.id_of(Load::Endless(Endless::Tune { id: s(id) }))
     }
 }
