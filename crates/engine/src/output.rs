@@ -297,7 +297,7 @@ mod tests {
     }
 
     /// What the list offers is found again under its own id (cpal alone misses
-    /// `alsa:sysdefault:CARD=…`), and a short form is the device it stands for.
+    /// `alsa:sysdefault:CARD=…`).
     /// Looks devices up only; opens no stream.
     #[test]
     fn every_listed_device_finds_itself() {

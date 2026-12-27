@@ -304,6 +304,23 @@ Item {
             compare(outputRow(t).hint.split("\n")[0], gone)
         }
 
+        // Lost three times in a row the player gives up: nothing sounds until asked.
+        function test_a_player_without_any_device_says_so_data() {
+            return [{ tag: "listed", chosen: "alsa:pipewire" }, { tag: "default", chosen: null },
+                    { tag: "gone", chosen: "alsa:hw:CARD=9,DEV=0" }]
+        }
+        function test_a_player_without_any_device_says_so(data) {
+            var t = make({ output: { device: data.chosen } })
+            t.app.status = JSON.stringify({ output: null })
+            outputs(t, cards_)
+            verify(outputRow(t).hint.indexOf(Lang.t("klang spielt gerade auf keinem Gerät.", "klang plays on no device right now.")) >= 0,
+                   outputRow(t).hint)
+            verify(back(t).visible)
+            compare(back(t).text, Lang.t("Noch einmal öffnen", "Open again"))
+            back(t).clicked()
+            compare(t.app.count("reopenOutput"), 1)
+        }
+
         // The status of the player before is still there.
         function test_a_player_that_did_not_open_plays_on_nothing() {
             var t = make({ output: { device: "alsa:pipewire" } })

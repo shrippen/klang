@@ -26,9 +26,11 @@ KanteSettingRow {
     readonly property var list: app ? JSON.parse(app.outputs) : []
     readonly property var choices: Outputs.choices(list, chosen, Lang.de)
     readonly property bool gone: listed && Outputs.missing(list, chosen)
-    // What klang plays into, {id, held}; null without a player.
-    // (the status then still tells of the one before).
+    // What klang plays into, {id, held}; null without a player, whose last status
+    // still stands then.
     readonly property var open: playing ? JSON.parse(app.status).output || null : null
+    // The player is there and has given up on every device.
+    readonly property bool mute: playing && JSON.parse(app.status).output === null
     // A device is chosen and klang plays elsewhere.
     readonly property bool elsewhere: chosen !== null && open !== null && open.held === "fallback"
     // The player is there: a choice applies at once, with or without Navidrome.
@@ -75,6 +77,9 @@ KanteSettingRow {
                               "The chosen device is not there, klang plays on ") + where() + ".")
         } else if (open === null && gone) {
             lines.push(Lang.t("Das gewählte Gerät ist nicht da.", "The chosen device is not there."))
+        }
+        if (mute) {
+            lines.push(Lang.t("klang spielt gerade auf keinem Gerät.", "klang plays on no device right now."))
         }
         if (app && !playing) {
             lines.push(Lang.t("Gilt nach „Verbinden“.", "Applies after “Connect”."))
@@ -140,9 +145,10 @@ KanteSettingRow {
         }
         KanteButton {
             objectName: "backToDevice"
-            visible: row.back
+            visible: row.back || row.mute
             width: Math.min(implicitWidth, parent.width)
-            text: row.back ? Lang.t("Zurück zu ", "Back to ")
+            text: row.mute ? Lang.t("Noch einmal öffnen", "Open again")
+                : row.back ? Lang.t("Zurück zu ", "Back to ")
                              + row.choices.find(function (c) { return c.id === row.chosen }).label : ""
             onClicked: row.app.reopenOutput()
         }
