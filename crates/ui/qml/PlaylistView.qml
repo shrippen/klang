@@ -9,7 +9,8 @@ import "comingqueue.js" as Coming
 
 // A playlist: cover, name, comment and its songs in order. A tap on a song plays the list from
 // there. One that is not read-only can be renamed, deleted (after a question) and edited per
-// song: moved up or down, taken out. Moving is a step up or down in a menu, not a drag: the
+// song: moved up or down, taken out. A smart one of one's own is renamed and deleted too, and
+// its rules are edited. Moving is a step up or down in a menu, not a drag: the
 // server rewrites the list either way, and a step needs no row that follows the hand.
 Item {
     id: view
@@ -19,12 +20,15 @@ Item {
     property string playlistId
     signal back()
     signal played()
+    signal rulesWanted()
 
     property var playlist: ({ songs: [] })
     readonly property bool loaded: playlist.songs.length > 0
     // Smart and foreign lists are not edited, as they take no songs from `PlaylistButton`.
     readonly property bool editable: playlist.id !== undefined
         && Lists.writable(playlist, Lists.userOf(app))
+    readonly property bool smart: playlist.id !== undefined
+        && Lists.ownSmart(playlist, Lists.userOf(app))
     // The write that is waited for: a rename, move or removal reloads, a deletion goes back.
     // Until it ends, and the list it changed is shown again, the edits are off: places and
     // the list shown must not drift apart.
@@ -35,6 +39,10 @@ Item {
     function send(request, deleted) {
         deleting = deleted
         writeRequest = request
+    }
+
+    function reload() {
+        load.request = app.loadPlaylist(playlistId)
     }
 
     function playFrom(index) {
@@ -232,8 +240,15 @@ Item {
             }
         }
         RowLayout {
-            visible: view.editable
+            visible: view.editable || view.smart
             spacing: KanteStyle.unit(8)
+            KanteButton {
+                objectName: "rulesButton"
+                visible: view.smart
+                enabled: view.idle
+                text: Lang.t("Regeln", "Rules")
+                onClicked: view.rulesWanted()
+            }
             KanteButton {
                 objectName: "rename"
                 enabled: view.idle

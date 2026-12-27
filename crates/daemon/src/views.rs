@@ -4,7 +4,7 @@ use klang_player::connect::{Check, Checks, Problem};
 use klang_player::history::{Heard, Missing};
 use klang_player::{
     Album, Artist, ArtistInfo, Begun, Genre, Hits, Listed, Made, Person, Playlist, Queue, Reason,
-    Release, Rest, Song, Sound, Station, Status, Undo, What, days_from_civil, today,
+    Release, Rest, RulesPage, Song, Sound, Station, Status, Undo, What, days_from_civil, today,
 };
 use klang_player::{Device, HaptikStatus, OutputDevice};
 use serde_json::{Value, json};
@@ -252,6 +252,18 @@ pub(crate) fn playlist_page(of: &Playlist, songs_of: &[Song]) -> Value {
     let mut value = playlist(of);
     value["songs"] = songs_of.iter().map(song).collect();
     value
+}
+
+/// {id, name, editable, bpm, rules}; `rules` null for a playlist to be made or one whose
+/// rules klang cannot express (`editable` false).
+pub(crate) fn rules(id: &str, page: &RulesPage) -> Value {
+    json!({
+        "id": id,
+        "name": page.name,
+        "editable": page.editable,
+        "bpm": page.bpm,
+        "rules": page.rules,
+    })
 }
 
 /// {songs, albums, artists}, each best first.

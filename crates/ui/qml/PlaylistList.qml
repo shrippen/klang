@@ -4,19 +4,23 @@ import Kante
 import "lang.js" as Lang
 import "albums.js" as Albums
 
-// "Playlists": the server's lists, smart ones too, one row each. A tap opens one. Empty, or
-// while the server does not answer, it is not there: the start says that elsewhere.
+// "Playlists": the server's lists, smart ones too, one row each, and a button for a new one by
+// rules. A tap opens one. While the server does not answer it is not there: the start says
+// that elsewhere.
 ColumnLayout {
     id: list
 
     /** The KlangApp object. */
     property var app
     signal picked(string id)
+    signal rulesWanted()
 
     property var lists: []
+    /** The server said which there are, none included. */
+    property bool answered: false
     readonly property real thumb: KanteStyle.unit(36)
 
-    visible: lists.length > 0
+    visible: answered
     spacing: 0
 
     function factsOf(one) {
@@ -32,6 +36,7 @@ ColumnLayout {
             app: list.app
             display: false
             onFinished: function (kind, outcome) {
+                list.answered = outcome === "ok" || outcome === "empty"
                 list.lists = outcome === "ok" ? JSON.parse(list.app.playlists) : []
             }
         }
@@ -48,10 +53,18 @@ ColumnLayout {
         }
     }
 
-    KanteSectionLabel {
+    RowLayout {
         Layout.fillWidth: true
         Layout.bottomMargin: KanteStyle.unit(4)
-        text: Lang.t("Playlists", "Playlists")
+        KanteSectionLabel {
+            Layout.fillWidth: true
+            text: Lang.t("Playlists", "Playlists")
+        }
+        KanteButton {
+            objectName: "byRules"
+            text: Lang.t("Nach Regeln …", "By rules …")
+            onClicked: list.rulesWanted()
+        }
     }
     Repeater {
         model: list.lists

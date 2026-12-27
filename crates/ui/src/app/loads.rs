@@ -7,6 +7,11 @@ use klang_wire::{Command, Load, Query, Shelves, Write};
 
 use super::{list, qobject, s};
 
+/// An id as QML passes it: "" for none.
+fn given(id: &QString) -> Option<String> {
+    Some(s(id)).filter(|id| !id.is_empty())
+}
+
 impl qobject::KlangApp {
     /// The id of the report.
     pub(super) fn id_of(self: Pin<&mut Self>, load: Load) -> i32 {
@@ -93,6 +98,23 @@ impl qobject::KlangApp {
 
     pub(super) fn load_playlist(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.id_of(Load::Playlist { id: s(id) })
+    }
+
+    pub(super) fn load_rules(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.id_of(Load::Rules { id: given(id) })
+    }
+
+    pub(super) fn save_rules(
+        self: Pin<&mut Self>,
+        id: &QString,
+        name: &QString,
+        rules: &QString,
+    ) -> i32 {
+        self.id_of(Load::Write(Write::SaveRules {
+            id: given(id),
+            name: s(name),
+            rules: s(rules),
+        }))
     }
 
     pub(super) fn add_to_playlist(self: Pin<&mut Self>, id: &QString, ids: &QString) -> i32 {

@@ -5,7 +5,7 @@ use std::path::Path;
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
     Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, Lyrics, Mark, Markable, Playlist,
-    Scrobble, Song,
+    Rules, Scrobble, SmartList, Song,
 };
 
 use super::Demo;
@@ -96,6 +96,23 @@ impl Source for Demo {
 
     fn set_playlist_songs(&self, id: &str, song_ids: &[String]) -> Result<(), Error> {
         Demo::set_playlist_songs(self, id, song_ids).ok_or(Error::NotFound)
+    }
+
+    fn check_rules_access(&self) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn smart_list(&self, id: &str) -> Result<SmartList, Error> {
+        Demo::smart_list(self, id).ok_or(Error::NotFound)
+    }
+
+    fn create_smart(&self, name: &str, rules: &Rules) -> Result<(), Error> {
+        Demo::create_smart(self, name, rules);
+        Ok(())
+    }
+
+    fn update_smart(&self, id: &str, name: &str, rules: &Rules) -> Result<(), Error> {
+        Demo::update_smart(self, id, name, rules).ok_or(Error::NotFound)
     }
 
     fn scrobble(&self, _id: &str, _kind: Scrobble) -> Result<(), Error> {

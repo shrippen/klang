@@ -7,7 +7,8 @@ use std::collections::HashMap;
 use std::fs;
 
 use klang_navidrome::{
-    Album, AlbumOrder, Client, Codec, Config, Delivery, Error, Mark, Markable, Scrobble, Song,
+    Album, AlbumOrder, Client, Codec, Condition, Config, Delivery, Error, Field, Mark, Markable,
+    Op, Rules, Scrobble, Song, Sort, Value,
 };
 
 const URL_VAR: &str = "KLANG_TEST_NAVIDROME_URL";
@@ -268,4 +269,136 @@ fn a_scrobble_counts_a_play() {
 
     // Plays cannot be taken back through the API; the test only counts upwards.
     assert_eq!(client.song(&song.id).unwrap().play_count, before + 1);
+}
+
+fn condition(field: Field, op: Op, value: Value, to: Option<u32>) -> Condition {
+    Condition {
+        field,
+        op,
+        value,
+        to,
+    }
+}
+
+fn rules(conditions: Vec<Condition>) -> Rules {
+    Rules {
+        conditions,
+        ..Rules::default()
+    }
+}
+
+/// A field the server does not know leaves its list empty, without a word: each one klang
+/// offers must find songs. Not here: stars and hearts (other tests set them) and BPM (the
+/// made-up music has none).
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn each_rule_finds_songs_on_the_server() {
+    let client = client();
+    let text = |value: &str| Value::Text(value.to_string());
+    let found = [
+        condition(Field::Genre, Op::Is, text("Folk"), None),
+        condition(Field::Genre, Op::IsNot, text("Folk"), None),
+        condition(Field::Year, Op::Range, Value::Number(2001), Some(2004)),
+        condition(Field::Year, Op::AtLeast, Value::Number(2015), None),
+        condition(Field::Year, Op::AtMost, Value::Number(1998), None),
+        condition(Field::Artist, Op::Contains, text("Quill"), None),
+        condition(Field::Artist, Op::Is, text("Mira Voss"), None),
+        condition(Field::Album, Op::Contains, text("Moon"), None),
+        condition(Field::Album, Op::Is, text("Paper Moons"), None),
+        condition(Field::Title, Op::Contains, text("Light"), None),
+        condition(Field::Loved, Op::Is, Value::Flag(false), None),
+        condition(
+            Field::LastPlayed,
+            Op::NotInTheLast,
+            Value::Number(365),
+            None,
+        ),
+        condition(Field::PlayCount, Op::LessThan, Value::Number(1), None),
+        condition(Field::Added, Op::InTheLast, Value::Number(30), None),
+    ];
+
+    for one in found {
+        let made = client.create_smart("Live smart field", &rules(vec![one.clone()]));
+        let scratch = Scratch {
+            client: &client,
+            id: made.unwrap(),
+        };
+
+        let songs = client.playlist(&scratch.id).unwrap().1;
+        assert!(!songs.is_empty(), "{one:?}");
+    }
+}
+
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn a_smart_playlist_is_made_changed_renamed_and_read_back() {
+    let client = client();
+    let genre = |name: &str| condition(Field::Genre, Op::Is, Value::Text(name.to_string()), None);
+    let folk = Rules {
+        sort: Sort::Title,
+        limit: Some(3),
+        ..rules(vec![genre("Folk")])
+    };
+    let scratch = Scratch {
+        client: &client,
+        id: client.create_smart("Live smart", &folk).unwrap(),
+    };
+    let listed = || {
+        let all = client.playlists().unwrap();
+        all.into_iter().find(|list| list.id == scratch.id).unwrap()
+    };
+
+    // Filled already: the lists count its songs.
+    assert_eq!(listed().song_count, 3);
+    assert!(listed().readonly);
+    assert_eq!(client.smart_list(&scratch.id).unwrap().rules, Some(folk));
+
+    let ambient = rules(vec![
+        genre("Ambient"),
+        condition(Field::Year, Op::AtMost, Value::Number(2015), None),
+    ]);
+    client
+        .update_smart(&scratch.id, "Live smart two", &ambient)
+        .unwrap();
+    assert_eq!(client.playlist(&scratch.id).unwrap().1.len(), 3);
+
+    client
+        .rename_playlist(&scratch.id, "Live smart three")
+        .unwrap();
+    let read = client.smart_list(&scratch.id).unwrap();
+    assert_eq!(read.name, "Live smart three");
+    assert_eq!(read.rules, Some(ambient));
+}
+
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn rules_need_the_password_and_a_plain_list_has_none() {
+    let client = client();
+    client.check_rules_access().unwrap();
+    let wrong = Config {
+        password: "wrong".to_string(),
+        ..config()
+    };
+    assert_eq!(
+        Client::new(&wrong).unwrap().check_rules_access(),
+        Err(Error::Auth)
+    );
+
+    let plain = client.create_playlist("Live smart plain", &[]).unwrap();
+    let scratch = Scratch {
+        client: &client,
+        id: plain.id,
+    };
+    assert_eq!(client.smart_list(&scratch.id).unwrap().rules, None);
+    let written = client.update_smart(
+        &scratch.id,
+        "x",
+        &rules(vec![condition(
+            Field::Genre,
+            Op::Is,
+            Value::Text("Folk".into()),
+            None,
+        )]),
+    );
+    assert_eq!(written, Err(Error::ForeignRules));
 }

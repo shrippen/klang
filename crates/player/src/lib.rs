@@ -54,11 +54,12 @@ pub use klang_engine::{Ending, OutputDevice, devices};
 pub use klang_haptik::{Device, Status as HaptikStatus};
 pub use klang_navidrome::{
     Album, AlbumOrder, Also, Artist, ArtistInfo, Contributor, DiscTitle, Genre, Hits, Line, Lyrics,
-    Mark, Markable, Movement, Person, Playlist, Release, ReplayGain, Song, Translation, Word,
+    Mark, Markable, Movement, Person, Playlist, Release, ReplayGain, Rules, Song, Translation,
+    Word,
 };
 pub use klang_smartmix::SongBeats;
 pub use later::Noted;
-pub use library::{Error as LibraryError, Library};
+pub use library::{Error as LibraryError, Library, RulesPage};
 pub use lookback::{HeardAlbum, HeardArtist, HeardHour, HeardSong, LookBack};
 pub use mixer::Made;
 pub use picks::Reason;

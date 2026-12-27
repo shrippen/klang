@@ -1,7 +1,7 @@
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use klang_http::Agent;
@@ -19,6 +19,10 @@ use crate::wire::{
     self, RawAlbum, RawAlbumInfo, RawArtist, RawArtistInfo, RawLibraryGenre, RawLyrics,
     RawPlaylist, RawSong,
 };
+
+mod native;
+
+pub use native::SmartList;
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
 const HTTP_OK_FIRST: u16 = 200;
@@ -44,6 +48,9 @@ struct Inner {
     user: String,
     password: String,
     transport: Box<dyn Transport>,
+    /// For Navidrome's own API (`client/native.rs`): its sign-in token, in memory only.
+    agent: Agent,
+    token: Mutex<Option<String>>,
 }
 
 #[derive(Clone)]
@@ -72,6 +79,8 @@ impl Client {
                 user: config.user.clone(),
                 password: config.password.clone(),
                 transport,
+                agent: Agent::new(),
+                token: Mutex::new(None),
             }),
         })
     }

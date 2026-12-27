@@ -16,7 +16,7 @@ and one engine.
 |---|---|
 | `crates/dsp` | Pure signal maths (EQ, limiter, upmix, analysis, mix curves, the panner, the synthesized ambiences of the modes): no I/O, no threads, no clock. Its value types (plan, levels, sound settings, layout) are the vocabulary every crate shares. |
 | `crates/engine` | Plays one **scene**: a list of sources, each with its own id (not the track's), gain, speed, effects strip, place (flat or at a position), begin (now, at a time, after another source ends) and automation curves. `set(scene)` reconciles by source id. Knows nothing of songs, servers or modes. |
-| `crates/navidrome` | Subsonic client: songs, albums, files, scrobbles. |
+| `crates/navidrome` | Subsonic client: songs, albums, files, scrobbles. `client/native.rs`: Navidrome's own API with its sign-in, only for the rules of smart playlists (`rules.rs`). |
 | `crates/audiomuse` | AudioMuse-AI client: similar songs, text search, paths, scores, server mix plans. |
 | `crates/http` | How a server is asked: address check, time limits, redirects (only to the same host and port; from http to https on that host the port may change). Knows no server and no answer's meaning. |
 | `crates/smartmix` | Plans a beat-matched transition from the analysed ends of two tracks, and finds the bars of a whole one. Pure. |

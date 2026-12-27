@@ -8,11 +8,18 @@ pub enum Error {
     Unreachable,
     TimedOut,
     Auth,
-    Server { code: u32, message: String },
+    Server {
+        code: u32,
+        message: String,
+    },
     Status(u16),
     Malformed,
     NotFound,
     BadUrl,
+    /// Rules that are not complete, e.g. no condition or an empty value.
+    BadRules,
+    /// Rules klang cannot express: it never writes over them.
+    ForeignRules,
     Io(String),
 }
 
@@ -36,6 +43,8 @@ impl fmt::Display for Error {
             Error::BadUrl => {
                 f.write_str("The Navidrome address must start with http:// or https://")
             }
+            Error::BadRules => f.write_str("The rules are not complete"),
+            Error::ForeignRules => f.write_str("These rules cannot be changed here"),
             Error::Io(message) => write!(f, "Could not write the file: {message}"),
         }
     }

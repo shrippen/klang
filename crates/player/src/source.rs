@@ -11,7 +11,7 @@ use std::path::Path;
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
     Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, Lyrics, Mark, Markable, Playlist,
-    Scrobble, Song,
+    Rules, Scrobble, SmartList, Song,
 };
 
 use crate::connect;
@@ -83,6 +83,16 @@ pub(crate) trait Source: Send + Sync {
 
     /// Writes a playlist's songs anew, in the order of `song_ids`.
     fn set_playlist_songs(&self, id: &str, song_ids: &[String]) -> Result<(), Error>;
+
+    /// Fails if smart playlists cannot be written (no sign-in).
+    fn check_rules_access(&self) -> Result<(), Error>;
+
+    /// A playlist's name and rules.
+    fn smart_list(&self, id: &str) -> Result<SmartList, Error>;
+
+    fn create_smart(&self, name: &str, rules: &Rules) -> Result<(), Error>;
+
+    fn update_smart(&self, id: &str, name: &str, rules: &Rules) -> Result<(), Error>;
 
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error>;
 
@@ -234,6 +244,24 @@ impl Source for Servers {
 
     fn set_playlist_songs(&self, id: &str, song_ids: &[String]) -> Result<(), Error> {
         self.navidrome.set_playlist_songs(id, song_ids).map_err(nd)
+    }
+
+    fn check_rules_access(&self) -> Result<(), Error> {
+        self.navidrome.check_rules_access().map_err(nd)
+    }
+
+    fn smart_list(&self, id: &str) -> Result<SmartList, Error> {
+        self.navidrome.smart_list(id).map_err(nd)
+    }
+
+    fn create_smart(&self, name: &str, rules: &Rules) -> Result<(), Error> {
+        self.navidrome.create_smart(name, rules).map_err(nd)?;
+
+        Ok(())
+    }
+
+    fn update_smart(&self, id: &str, name: &str, rules: &Rules) -> Result<(), Error> {
+        self.navidrome.update_smart(id, name, rules).map_err(nd)
     }
 
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {

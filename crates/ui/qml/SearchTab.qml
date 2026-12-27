@@ -183,6 +183,7 @@ TabPages {
                 onPlayed: tab.played()
                 onAlbumPicked: function (id) { tab.openAlbum(id) }
                 onPlaylistPicked: function (id) { tab.openPlaylist(id) }
+                onRulesWanted: tab.openRules("")
                 onLookBackWanted: tab.openLookBack()
             }
         }

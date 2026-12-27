@@ -47,12 +47,14 @@ impl From<ureq::Error> for Failure {
     }
 }
 
-/// What a request carries; one with a body is a POST, one without a GET.
+/// What a request carries: one without a body is a GET, `Put` a PUT, the others a POST.
 #[derive(Clone, Copy)]
 pub enum Body<'a> {
     None,
     Form(&'a [(String, String)]),
     Json(&'a str),
+    /// JSON, to replace what is there.
+    Put(&'a str),
 }
 
 pub struct Call<'a> {
@@ -62,6 +64,8 @@ pub struct Call<'a> {
     pub body: Body<'a>,
     /// Sent as a bearer token; empty sends none.
     pub bearer: &'a str,
+    /// One more header, name and value: a server with a sign-in of its own.
+    pub header: Option<(&'a str, &'a str)>,
     /// Whole call, redirects included; none waits as long as the body keeps arriving.
     pub timeout: Option<Duration>,
 }
@@ -134,10 +138,13 @@ impl Agent {
         end: Option<Instant>,
     ) -> Result<Response, Failure> {
         let answer = match call.body {
-            Body::None => prepared(self.agent.get(url), query, call.bearer, end)?.call(),
-            Body::Form(form) => prepared(self.agent.post(url), query, call.bearer, end)?
+            Body::None => prepared(self.agent.get(url), query, call, end)?.call(),
+            Body::Form(form) => prepared(self.agent.post(url), query, call, end)?
                 .send_form(form.iter().map(|(key, value)| (key, value))),
-            Body::Json(json) => prepared(self.agent.post(url), query, call.bearer, end)?
+            Body::Json(json) => prepared(self.agent.post(url), query, call, end)?
+                .content_type("application/json")
+                .send(json),
+            Body::Put(json) => prepared(self.agent.put(url), query, call, end)?
                 .content_type("application/json")
                 .send(json),
         };
@@ -146,11 +153,11 @@ impl Agent {
     }
 }
 
-/// Time limit, token and query on a request.
+/// Time limit, token, header and query on a request.
 fn prepared<B>(
     request: RequestBuilder<B>,
     query: &[(String, String)],
-    bearer: &str,
+    call: &Call,
     end: Option<Instant>,
 ) -> Result<RequestBuilder<B>, Failure> {
     let config = request.config();
@@ -168,11 +175,15 @@ fn prepared<B>(
     let request = config
         .build()
         .query_pairs(query.iter().map(|(key, value)| (key, value)));
-    if bearer.is_empty() {
+    let request = match call.header {
+        Some((name, value)) => request.header(name, value),
+        None => request,
+    };
+    if call.bearer.is_empty() {
         return Ok(request);
     }
 
-    Ok(request.header("Authorization", format!("Bearer {bearer}")))
+    Ok(request.header("Authorization", format!("Bearer {}", call.bearer)))
 }
 
 /// `location` in full. What it leaves out comes from the address it answered: `//host/path`

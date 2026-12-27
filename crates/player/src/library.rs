@@ -7,6 +7,7 @@
 //! ```
 
 mod cuts;
+mod smart;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -31,6 +32,8 @@ use crate::names::safe;
 use crate::settings::Settings;
 use crate::source::{Servers, Source, own_history};
 use crate::waveform;
+
+pub use smart::RulesPage;
 
 const GB: f64 = 1024.0 * 1024.0 * 1024.0;
 const COVER_CACHE_BYTES: u64 = 200 * 1024 * 1024;
