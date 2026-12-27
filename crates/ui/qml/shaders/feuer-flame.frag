@@ -1,4 +1,5 @@
 #version 440
+#extension GL_GOOGLE_include_directive : enable
 // The moving part of a fire seen from the front: flames licking up from a bed of coals, sparks
 // rising, a faint mirror on the floor. Premultiplied, transparent around it; the wide glow is
 // feuer-glow.frag at full resolution, so this pass can run small. `heat` (0..1) is the size of the fire
@@ -25,17 +26,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 yellow;
 };
 
-float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
+#include "noise.glsl"
 
 float fbm(vec2 p) {
     float sum = 0.0;

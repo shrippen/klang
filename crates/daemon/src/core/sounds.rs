@@ -1,10 +1,11 @@
-//! Answers from the loaded catalog, at once and without the server: the nearest song to a
-//! mood, by tempo, the stepping stones between two songs, a plan filling a span of time.
+//! The catalog of songs placed by how they sound: loading it, and the answers from it, at
+//! once and without the server: the nearest song to a mood, by tempo, the stepping stones
+//! between two songs, a plan filling a span of time.
 
-use klang_player::catalog;
+use klang_player::{Song, catalog};
 use serde_json::{Value, json};
 
-use super::Core;
+use super::{Brought, Core, Kind};
 
 impl Core {
     pub(crate) fn nearest(&self, valence: f32, energy: f32, skip: &[String]) -> String {
@@ -59,5 +60,35 @@ impl Core {
             .map(|slot| json!({"id": slot.sound.song.id, "at": slot.at, "len": slot.len, "cut": slot.cut}))
             .collect();
         json!(plan).to_string()
+    }
+
+    pub(crate) fn load_catalog(&mut self, count: usize) -> i32 {
+        self.spawn(Kind::Catalog, move |library| {
+            let catalog = library.catalog(count).map(Brought::catalog);
+            catalog.map_err(|e| e.to_string())
+        })
+    }
+
+    /// The same with a song QML has seen among them; an unknown id is left out.
+    pub(crate) fn load_catalog_with(&mut self, count: usize, id: &str) -> i32 {
+        let Some(song) = self.songs.get(id).cloned() else {
+            return self.load_catalog(count);
+        };
+        self.spawn(Kind::Catalog, move |library| {
+            let catalog = library.catalog_with(count, song).map(Brought::catalog);
+            catalog.map_err(|e| e.to_string())
+        })
+    }
+
+    /// The sounds of songs QML has seen, into the catalog; unknown ids are left out.
+    pub(crate) fn load_sounds(&mut self, ids: &[String]) -> i32 {
+        let songs: Vec<Song> = ids
+            .iter()
+            .filter_map(|id| self.songs.get(id).cloned())
+            .collect();
+        self.spawn(Kind::Catalog, move |library| {
+            let sounds = library.sounds(songs).map(Brought::catalog);
+            sounds.map_err(|e| e.to_string())
+        })
     }
 }

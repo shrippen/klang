@@ -2,19 +2,26 @@
 //! only when asked for: `cargo test -p klang-ui -- --ignored card`.
 
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-use super::*;
+use klang_buehne::gpu::Gpu;
+
+use super::made::{Engine, LIVES, Made};
+use super::theatre::Theatre;
+use crate::journey::Journey;
 
 const DEVICE: u64 = 1;
 const PATIENCE: Duration = Duration::from_secs(60);
 
-fn begin() -> Made {
+type Ride = Theatre<Journey>;
+
+fn begin() -> Made<Ride> {
     let gpu = Gpu::own().expect("a card");
-    Made::make(DEVICE, gpu, |gpu| Core::new(DEVICE, gpu, 60.0))
+    Made::make(DEVICE, gpu, |gpu| Ride::new(gpu, 60.0))
 }
 
 /// Waits until the engine is made or cannot be.
-fn made(slot: &mut Option<Made>) -> &mut Made {
+fn made(slot: &mut Option<Made<Ride>>) -> &mut Made<Ride> {
     let start = Instant::now();
     while matches!(Made::of(slot, DEVICE, begin), Made::Making(_)) {
         assert!(start.elapsed() < PATIENCE, "never made");
@@ -23,15 +30,16 @@ fn made(slot: &mut Option<Made>) -> &mut Made {
     slot.as_mut().unwrap()
 }
 
-/// Loses the card to a core that lived for `lived`.
-fn lose(slot: &mut Option<Made>, lived: Duration) {
-    let Made::Ready(core) = made(slot) else {
+/// Loses the card to an engine that lived for `lived`.
+fn lose(slot: &mut Option<Made<Ride>>, lived: Duration) {
+    let Made::Ready(ready) = made(slot) else {
         panic!("no engine");
     };
-    core.gpu.device.destroy();
-    core.gpu.finish();
-    assert!(core.gpu.lost());
-    core.made = Instant::now().checked_sub(lived).expect("a longer uptime");
+    let gpu = &ready.engine.gpu;
+    gpu.device.destroy();
+    gpu.finish();
+    assert!(gpu.lost());
+    ready.made = Instant::now().checked_sub(lived).expect("a longer uptime");
 }
 
 #[test]
@@ -39,11 +47,12 @@ fn lose(slot: &mut Option<Made>, lived: Duration) {
 fn a_lost_card_begins_anew_once() {
     let mut slot = None;
     lose(&mut slot, LIVES);
-    let Made::Ready(core) = made(&mut slot) else {
+    let Made::Ready(ready) = made(&mut slot) else {
         panic!("not made again");
     };
-    assert!(!core.gpu.lost());
-    assert!(core.draw(&mut Journey::default(), [64, 64]).image != 0);
+    assert!(!ready.engine.lost());
+    let drawn = ready.engine.draw(&mut Journey::default(), [64, 64], 60.0);
+    assert!(drawn.image != 0);
 
     // Lost again at once: the drawn compartment stays.
     lose(&mut slot, Duration::ZERO);
@@ -70,7 +79,11 @@ fn the_cards_queue_goes_on_this_thread() {
     gpu.device
         .on_uncaptured_error(Arc::new(move |_| drop(goes.0.lock())));
 
-    let mut slot = Some(Made::make(DEVICE, gpu, |_| Err("on purpose".into())));
+    let mut slot = Some(Made::<Ride>::make(
+        DEVICE,
+        gpu,
+        |_| Err("on purpose".into()),
+    ));
     assert!(matches!(made(&mut slot), Made::Never(DEVICE)));
     let here = std::thread::current().name().map(String::from);
     assert_eq!(*gone.lock().unwrap(), here);

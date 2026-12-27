@@ -1,6 +1,6 @@
-//! Songs into the server's playlists, edits of them and the rules of smart ones: a write in the
-//! background that ends as a load, so QML learns by `loaded` (kind `toPlaylist`) that it went
-//! through or why not.
+//! The server's playlists: the lists and their songs, and the rules of smart ones. Songs put
+//! into them and edits of them are writes in the background that end as a load, so QML learns by
+//! `loaded` (kind `toPlaylist`) that they went through or why not.
 
 use klang_player::{Library, LibraryError, Rules};
 
@@ -83,6 +83,22 @@ impl Core {
             let _ = results.send(Arrived::Load(ticket, write(library)));
         });
         ticket.id
+    }
+
+    /// The person's playlists, smart ones too.
+    pub(crate) fn load_playlists(&mut self) -> i32 {
+        self.spawn(Kind::Playlists, move |library| {
+            let lists = library.playlists().map(Brought::playlists);
+            lists.map_err(|e| e.to_string())
+        })
+    }
+
+    pub(crate) fn load_playlist(&mut self, id: &str) -> i32 {
+        let id = id.to_string();
+        self.spawn(Kind::Playlist, move |library| {
+            let page = library.playlist(&id).map(Brought::playlist);
+            page.map_err(|e| e.to_string())
+        })
     }
 }
 

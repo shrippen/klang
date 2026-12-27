@@ -8,8 +8,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use klang_player::{
-    AlbumOrder, Begun, Event, Haptics, KeyStore, Library, LibraryError, Muse, Part, Player, Queue,
-    Settings, SettingsCell, Song, Sound, today,
+    Begun, Event, Haptics, KeyStore, Library, Muse, Part, Player, Queue, Settings, SettingsCell,
+    Song, Sound,
 };
 use klang_wire::{Feed, Json, Levels, Live, Update, Wave};
 use serde_json::{Value, json};
@@ -20,13 +20,14 @@ use crate::icons;
 use crate::mpris::Mpris;
 use crate::note::Note;
 use crate::panel::Panel;
-use crate::views::{self, ArtistPage};
+use crate::views;
 
 mod albums;
 mod brought;
 mod covers;
 mod handover;
 mod herald;
+mod history;
 mod later;
 mod loads;
 mod marks;
@@ -38,6 +39,7 @@ mod radio;
 mod remote;
 mod repeat;
 mod scene;
+mod search;
 mod settings;
 mod sleep;
 mod sounds;
@@ -45,12 +47,17 @@ mod station;
 mod tell;
 mod window;
 
+#[cfg(all(test, feature = "demo"))]
+use albums::album_by_id;
+#[cfg(test)]
 use albums::album_order;
 use brought::{Brought, Loaded, Then};
 use covers::Covers;
 use herald::Herald;
 #[cfg(all(test, feature = "demo"))]
 pub(crate) use herald::Window;
+#[cfg(test)]
+use klang_player::AlbumOrder;
 use loads::{Book, Kind, Outcome, Ticket};
 use marks::Marks;
 #[cfg(any(test, feature = "testing"))]
@@ -63,8 +70,6 @@ use settings::settings_unread;
 pub(crate) use tell::live;
 use window::Reach;
 
-/// Songs on an artist's page under "popular".
-const TOP_SONGS: usize = 10;
 /// How often the status goes to QML.
 const STATUS_EVERY: Duration = Duration::from_millis(100);
 /// Said on every page while Navidrome does not answer; the settings name the reason.
@@ -525,121 +530,6 @@ impl Core {
         }
     }
 
-    pub(crate) fn load_catalog(&mut self, count: usize) -> i32 {
-        self.spawn(Kind::Catalog, move |library| {
-            let catalog = library.catalog(count).map(Brought::catalog);
-            catalog.map_err(|e| e.to_string())
-        })
-    }
-
-    /// The same with a song QML has seen among them; an unknown id is left out.
-    pub(crate) fn load_catalog_with(&mut self, count: usize, id: &str) -> i32 {
-        let Some(song) = self.songs.get(id).cloned() else {
-            return self.load_catalog(count);
-        };
-        self.spawn(Kind::Catalog, move |library| {
-            let catalog = library.catalog_with(count, song).map(Brought::catalog);
-            catalog.map_err(|e| e.to_string())
-        })
-    }
-
-    /// The sounds of songs QML has seen, into the catalog; unknown ids are left out.
-    pub(crate) fn load_sounds(&mut self, ids: &[String]) -> i32 {
-        let songs: Vec<Song> = ids
-            .iter()
-            .filter_map(|id| self.songs.get(id).cloned())
-            .collect();
-        self.spawn(Kind::Catalog, move |library| {
-            let sounds = library.sounds(songs).map(Brought::catalog);
-            sounds.map_err(|e| e.to_string())
-        })
-    }
-
-    pub(crate) fn load_shelf(&mut self, order: &str, count: usize) -> i32 {
-        let order = album_order(order);
-        self.spawn(Kind::Shelf, move |library| {
-            let shelf = library.shelf(order, count).map(Brought::shelf);
-            shelf.map_err(|e| e.to_string())
-        })
-    }
-
-    /// One album by its id, into the shelf.
-    pub(crate) fn load_album(&mut self, id: &str) -> i32 {
-        let id = id.to_string();
-        self.spawn(Kind::Album, move |library| album_by_id(&library, &id))
-    }
-
-    pub(crate) fn load_history(&mut self) -> i32 {
-        self.spawn(Kind::History, |library| {
-            library.heard().map(Brought::history)
-        })
-    }
-
-    /// What was heard from `from` up to `to`, Unix seconds.
-    pub(crate) fn load_heard(&mut self, from: i64, to: i64, named: usize) -> i32 {
-        self.spawn(Kind::Heard, move |library| {
-            library.look_back(from, to, named).map(Brought::heard)
-        })
-    }
-
-    pub(crate) fn describe(&mut self, text: &str, count: usize) -> i32 {
-        let text = text.to_string();
-        self.spawn(Kind::Describe, move |library| {
-            let songs = library.describe(&text, count).map(Brought::described);
-            songs.map_err(|e| e.to_string())
-        })
-    }
-
-    /// Songs, albums and artists for what was typed, up to `limit` of each.
-    pub(crate) fn load_found(&mut self, text: &str, limit: usize) -> i32 {
-        let text = text.to_string();
-        self.spawn(Kind::Find, move |library| {
-            let hits = library.search(&text, limit).map(Brought::found);
-            hits.map_err(|e| e.to_string())
-        })
-    }
-
-    pub(crate) fn load_artist(&mut self, id: &str) -> i32 {
-        let id = id.to_string();
-        self.spawn(Kind::Artist, move |library| {
-            artist_page(&library, &id).map(Brought::artist)
-        })
-    }
-
-    /// The person's playlists, smart ones too.
-    pub(crate) fn load_playlists(&mut self) -> i32 {
-        self.spawn(Kind::Playlists, move |library| {
-            let lists = library.playlists().map(Brought::playlists);
-            lists.map_err(|e| e.to_string())
-        })
-    }
-
-    pub(crate) fn load_playlist(&mut self, id: &str) -> i32 {
-        let id = id.to_string();
-        self.spawn(Kind::Playlist, move |library| {
-            let page = library.playlist(&id).map(Brought::playlist);
-            page.map_err(|e| e.to_string())
-        })
-    }
-
-    /// Today's three albums to put on.
-    pub(crate) fn load_picks(&mut self) -> i32 {
-        self.spawn(Kind::Picks, move |library| {
-            let picks = library.picks(today()).map(Brought::picks);
-            picks.map_err(|e| e.to_string())
-        })
-    }
-
-    /// `count` albums each: heard last, added last.
-    pub(crate) fn load_lately(&mut self, count: usize) -> i32 {
-        self.spawn(Kind::Lately, move |library| {
-            let albums = |order| library.albums(order, count, 0).map_err(|e| e.to_string());
-            let heard = albums(AlbumOrder::Recent);
-            let both = heard.and_then(|heard| Ok((heard, albums(AlbumOrder::Newest)?)));
-            both.map(Brought::lately)
-        })
-    }
-
     /// The URL of a cover picture if this session loaded it, else "" and a load that reports once.
     pub(crate) fn cover(&mut self, id: &str, size: i32) -> String {
         self.covers.ask(id, size)
@@ -686,37 +576,6 @@ impl Core {
             .filter_map(|value| Some(part(self.song(value["id"].as_str()?)?, value)))
             .collect();
         self.with_player(|player| player.scene(parts, fade_s));
-    }
-}
-
-/// An artist with albums; the info and top songs are extras: a server that lacks them must
-/// not fail the page. They are asked side by side, since Navidrome may fetch the info from
-/// Last.fm first: the page waits for the slower of the two, at most one call's time-out.
-fn artist_page(library: &Library, id: &str) -> Result<ArtistPage, String> {
-    let (artist, albums) = library.artist(id).map_err(|e| e.to_string())?;
-    let (info, top) = std::thread::scope(|scope| {
-        let info = scope.spawn(|| library.artist_info(id).unwrap_or_default());
-        let top = library
-            .top_songs(&artist.name, TOP_SONGS)
-            .unwrap_or_default();
-        (info.join().unwrap_or_default(), top)
-    });
-
-    Ok(ArtistPage {
-        artist,
-        albums,
-        info,
-        top,
-    })
-}
-
-/// An album from the library by its id, whatever its place in any list.
-/// An album the server no longer has is an empty shelf, not a failure: the mode says "gone".
-fn album_by_id(library: &Library, id: &str) -> Loaded {
-    match library.album(id) {
-        Ok(album) => Ok(Brought::shelf(vec![album])),
-        Err(LibraryError::NotFound) => Ok(Brought::shelf(Vec::new())),
-        Err(e) => Err(e.to_string()),
     }
 }
 

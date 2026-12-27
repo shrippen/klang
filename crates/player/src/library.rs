@@ -466,13 +466,13 @@ impl Library {
             return Ok(None);
         }
         if let Some(kept) = grid::read(&self.grids, &song.id) {
-            return Ok(kept.beats());
+            return Ok(kept.result().ok());
         }
 
         let path = self.fetch(song)?;
         let kept = grid::analyse(song, &path).map_err(Error::Cache)?;
         grid::write(&self.grids, &song.id, &kept);
-        Ok(kept.beats())
+        Ok(kept.result().ok())
     }
 
     /// As `fetch`, for a song to play now. `ready` is called once: right after the download

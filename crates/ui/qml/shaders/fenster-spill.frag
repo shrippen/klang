@@ -1,4 +1,5 @@
 #version 440
+#extension GL_GOOGLE_include_directive : enable
 // Light of a lit window on the wet street: a warm pool in front of the house and a
 // rippling reflection of the window under it. Added to what is behind (alpha 0). `spot` is
 // where the window stands across the item (0..1), `shine` the brightness. The item starts
@@ -18,17 +19,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 glow;
 };
 
-float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
+#include "noise.glsl"
 
 void main() {
     vec2 uv = qt_TexCoord0;

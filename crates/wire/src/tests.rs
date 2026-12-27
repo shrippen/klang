@@ -132,18 +132,18 @@ fn loads() -> Vec<Load> {
     let albums = shelves().into_iter().map(Load::Albums);
     let writes = writes().into_iter().map(Load::Write);
     [
-        Load::Catalog { count: 3 },
-        Load::CatalogWith {
+        Load::BySound(BySound::Catalog { count: 3 }),
+        Load::BySound(BySound::CatalogWith {
             count: 3,
             id: "a".into(),
-        },
-        Load::Sounds { ids: ids() },
-        Load::History,
-        Load::Heard {
+        }),
+        Load::BySound(BySound::Sounds { ids: ids() }),
+        Load::Past(Past::History),
+        Load::Past(Past::Heard {
             from: -1,
             to: 2,
             named: 3,
-        },
+        }),
         Load::Describe {
             text: id(),
             count: 2,
@@ -155,19 +155,19 @@ fn loads() -> Vec<Load> {
         Load::Genres,
         Load::Outputs,
         Load::Artist { id: id() },
-        Load::Playlists,
-        Load::Playlist { id: id() },
-        Load::Rules { id: None },
+        Load::Lists(Lists::Playlists),
+        Load::Lists(Lists::Playlist { id: id() }),
+        Load::Lists(Lists::Rules { id: None }),
         Load::Lyrics { id: id() },
-        Load::Wave { id: id() },
-        Load::Grid { id: id() },
+        Load::WorkedOut(WorkedOut::Wave { id: id() }),
+        Load::WorkedOut(WorkedOut::Grid { id: id() }),
         Load::AlbumNotes { id: id() },
-        Load::Radio {
+        Load::Endless(Endless::Radio {
             what: What::Album,
             id: id(),
-        },
-        Load::Stations,
-        Load::Tune { id: id() },
+        }),
+        Load::Endless(Endless::Stations),
+        Load::Endless(Endless::Tune { id: id() }),
     ]
     .into_iter()
     .chain(albums)
@@ -271,6 +271,52 @@ fn every_request_comes_through() {
     messages.extend(asks.map(|(query, id)| ToService::Ask { id, query }));
     messages.push(ToService::Raised);
     round(&messages);
+}
+
+/// Every load as it goes over the socket, and the kind its report carries. The text is
+/// pinned: the groups of the enum do not show on the wire.
+#[test]
+fn every_load_keeps_its_line_and_kind() {
+    const TABLE: [(&str, &str); 29] = [
+        (r#"{"Catalog":{"count":1}}"#, "catalog"),
+        (r#"{"CatalogWith":{"count":1,"id":"a"}}"#, "catalog"),
+        (r#"{"Sounds":{"ids":["a"]}}"#, "catalog"),
+        (r#""History""#, "history"),
+        (r#"{"Heard":{"from":1,"to":2,"named":3}}"#, "heard"),
+        (r#"{"Describe":{"text":"a","count":1}}"#, "describe"),
+        (r#"{"Find":{"text":"a","count":1}}"#, "find"),
+        (r#""Genres""#, "genres"),
+        (r#"{"Artist":{"id":"a"}}"#, "artist"),
+        (r#""Playlists""#, "playlists"),
+        (r#"{"Playlist":{"id":"a"}}"#, "playlist"),
+        (r#"{"Rules":{"id":null}}"#, "rules"),
+        (r#"{"Lyrics":{"id":"a"}}"#, "lyrics"),
+        (r#"{"Wave":{"id":"a"}}"#, "wave"),
+        (r#"{"Grid":{"id":"a"}}"#, "grid"),
+        (r#"{"AlbumNotes":{"id":"a"}}"#, "albumNotes"),
+        (r#"{"Radio":{"what":"Album","id":"a"}}"#, "radio"),
+        (r#""Stations""#, "stations"),
+        (r#"{"Tune":{"id":"a"}}"#, "tune"),
+        (r#""Outputs""#, "outputs"),
+        (r#"{"Albums":{"Shelf":{"order":"a","count":1}}}"#, "shelf"),
+        (r#"{"Albums":{"One":{"id":"a"}}}"#, "album"),
+        (
+            r#"{"Albums":{"Page":{"order":"a","count":1,"offset":0}}}"#,
+            "albums",
+        ),
+        (r#"{"Albums":"Picks"}"#, "picks"),
+        (r#"{"Albums":{"Unheard":{"count":1}}}"#, "unheard"),
+        (r#"{"Albums":{"Lately":{"count":1}}}"#, "lately"),
+        (r#"{"Albums":"Later"}"#, "later"),
+        (r#"{"Write":{"Delete":{"id":"a"}}}"#, "toPlaylist"),
+        (r#"{"Write":{"New":{"name":"a","ids":[]}}}"#, "toPlaylist"),
+    ];
+
+    for (line, kind) in TABLE {
+        let load: Load = serde_json::from_str(line).expect(line);
+        assert_eq!(serde_json::to_string(&load).unwrap(), line);
+        assert_eq!(load.kind().name(), kind, "{line}");
+    }
 }
 
 #[test]

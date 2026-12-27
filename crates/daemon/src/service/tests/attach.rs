@@ -7,9 +7,9 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use klang_wire::Show;
-use klang_wire::{Command, Lines, Query, Reply, ToService, ToWindow, Update, send};
 #[cfg(feature = "demo")]
-use klang_wire::{Feed, Found, Live, Load, Play, Property, Shelves, What};
+use klang_wire::{BySound, Endless, Feed, Found, Live, Load, Past, Play, Property, Shelves, What};
+use klang_wire::{Command, Lines, Query, Reply, ToService, ToWindow, Update, send};
 
 #[cfg(feature = "demo")]
 use super::window_gone;
@@ -129,7 +129,7 @@ impl Window {
     /// Starts, and puts on the first of two songs; both ids.
     fn put_on(&mut self) -> (String, String) {
         self.send(Command::Start);
-        self.ask(Query::Load(Load::Catalog { count: 3 }));
+        self.ask(Query::Load(Load::BySound(BySound::Catalog { count: 3 })));
         let catalog = loop {
             let ToWindow::Update(update) = self.read() else {
                 continue;
@@ -317,12 +317,12 @@ fn what_a_gone_window_loaded_is_not_told_to_the_next() {
     let service = demo(&dir);
     let mut first = Window::open(&service);
     first.send(Command::Start);
-    first.ask(Query::Load(Load::History));
+    first.ask(Query::Load(Load::Past(Past::History)));
     first.ask(Query::Load(Load::Genres));
-    first.ask(Query::Load(Load::Radio {
+    first.ask(Query::Load(Load::Endless(Endless::Radio {
         what: What::Album,
         id: "harbour-lights".into(),
-    }));
+    })));
     first.leave();
 
     let mut second = Window::open(&service);
