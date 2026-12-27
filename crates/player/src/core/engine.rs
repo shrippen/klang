@@ -167,8 +167,10 @@ impl Core {
     fn ended(&mut self, id: &str) {
         self.leave(id);
         self.part_ended(id);
-        if let Some(song) = self.song(id) {
-            self.listen(id, song);
+        match self.song(id) {
+            Some(song) => self.listen(id, song),
+            // A sound counts for nothing: what was heard of it goes.
+            None => drop(self.heard.remove(id)),
         }
         if self.own_lead().is_some_and(|lead| lead.id == id) {
             self.queue_mut().end();

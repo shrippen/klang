@@ -153,6 +153,7 @@ fn the_ambience_is_no_song_heard() {
         )
     };
     assert!(!effects.iter().any(told));
+    assert!(run.core.heard.is_empty(), "{:?}", run.core.heard);
 }
 
 impl Run {
