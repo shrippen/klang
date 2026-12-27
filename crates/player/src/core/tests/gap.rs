@@ -3,6 +3,7 @@
 //! shown and what the person does in between is about the song that comes.
 
 use super::*;
+use crate::core::Kept;
 use crate::{Pause, Queue};
 
 /// `a`, `b` and `c` as a list: `a` plays, `b` follows it, and `a` has ended.
@@ -139,5 +140,237 @@ fn back_well_into_the_song_coming_starts_it_over() {
         effects.iter().any(|e| matches!(e, Effect::Seek(0.0))),
         "{effects:?}"
     );
+    assert_eq!(run.core.unheard(None), Some((0.0, Some(200.0))));
+}
+
+// ── what follows is picked for one song ──────────────────────────────────────────────
+
+/// Second the planned mix out of a song starts at.
+const MIX_AT_S: f64 = 90.0;
+
+fn transitions() -> [Transition; 2] {
+    let plan = klang_dsp::Plan {
+        start: MIX_AT_S,
+        ..klang_dsp::Plan::crossfade(8.0, 8.0)
+    };
+    [Transition::Gapless, Transition::Plan(plan)]
+}
+
+fn listed(queue: &Queue) -> Vec<&str> {
+    let entries = queue.entries().iter();
+    entries.map(|entry| entry.song.id.as_str()).collect()
+}
+
+/// The song and the queued one of the last ask among `effects`.
+fn asked(effects: &[Effect]) -> Option<(&str, &str)> {
+    effects.iter().rev().find_map(|effect| match effect {
+        Effect::Ask {
+            current: Some(current),
+            queued: Some(queued),
+            ..
+        } => Some((current.id.as_str(), queued.id.as_str())),
+        _ => None,
+    })
+}
+
+/// `a` to `d` as a list: `a` plays with `b` lined up.
+fn lined_up(transition: &Transition) -> Run {
+    let mut run = Run::new();
+    run.step(Input::List {
+        songs: ["a", "b", "c", "d"].map(song).to_vec(),
+        at: 0,
+        how: Start::Cut,
+        pause: Pause::Keep,
+    });
+    run.local("a");
+    let id = run.id_of("a");
+    run.engine(EngineEvent::Started { id });
+    run.picked("b", transition.clone());
+    run
+}
+
+/// The person went on to `wanted` while `b`, on its way in, has not begun. The card begins
+/// `b` before `wanted` is there: what follows is `wanted`'s own, never what was picked for
+/// `b`.
+fn overtaken(mut run: Run, transition: &Transition, wanted: &str, after: &str) {
+    let b = run.id_of("b");
+    let before = run.asks.len();
+    run.engine(EngineEvent::Started { id: b });
+    if run.asks.len() > before {
+        run.picked(after, transition.clone());
+    }
+
+    run.local(wanted);
+    let id = run.id_of(wanted);
+    let effects = run.engine(EngineEvent::Started { id: id.clone() });
+    assert_eq!(run.ids(), std::slice::from_ref(&id), "{transition:?}");
+    assert_eq!(asked(&effects), Some((wanted, after)), "{transition:?}");
+
+    run.picked(after, transition.clone());
+    assert_eq!(run.ids(), [id, run.id_of(after)]);
+    assert_eq!(queued(&run.core.queue()), wanted);
+}
+
+#[test]
+fn a_skip_in_the_gap_takes_no_follow_up_picked_for_the_song_passed() {
+    for transition in transitions() {
+        let mut run = lined_up(&transition);
+        let a = run.id_of("a");
+        run.engine(EngineEvent::Ended { id: a });
+        run.step(Input::Skip);
+        assert_eq!(listed(&run.core.queue()), ["a", "b", "c", "d"]);
+        overtaken(run, &transition, "c", "d");
+    }
+}
+
+#[test]
+fn two_quick_skips_take_no_follow_up_picked_for_the_song_passed() {
+    for transition in transitions() {
+        let mut run = lined_up(&transition);
+        run.step(Input::Skip);
+        run.step(Input::Skip);
+        assert_eq!(listed(&run.core.queue()), ["a", "b", "c", "d"]);
+        overtaken(run, &transition, "c", "d");
+    }
+}
+
+#[test]
+fn a_jump_in_the_gap_takes_no_follow_up_picked_for_the_song_passed() {
+    for transition in transitions() {
+        let mut run = lined_up(&transition);
+        let a = run.id_of("a");
+        run.engine(EngineEvent::Ended { id: a });
+        let third = run.core.queue().entries()[2].key;
+        run.step(Input::Jump(third));
+        assert_eq!(listed(&run.core.queue()), ["a", "b", "c", "d"]);
+        overtaken(run, &transition, "c", "d");
+    }
+}
+
+#[test]
+fn a_new_list_in_the_gap_takes_no_follow_up_picked_for_the_song_passed() {
+    for transition in transitions() {
+        let mut run = lined_up(&transition);
+        let a = run.id_of("a");
+        run.engine(EngineEvent::Ended { id: a });
+        run.step(Input::List {
+            songs: vec![song("x"), song("y")],
+            at: 0,
+            how: Start::Cut,
+            pause: Pause::Keep,
+        });
+        assert_eq!(listed(&run.core.queue()), ["x", "y"]);
+        overtaken(run, &transition, "x", "y");
+    }
+}
+
+/// Skipped on while `b` begins: `d`, picked behind `b`, waits for `c`.
+fn picked_while_making_way() -> Run {
+    let mut run = lined_up(&Transition::Gapless);
+    let a = run.id_of("a");
+    run.engine(EngineEvent::Ended { id: a });
+    run.step(Input::Skip);
+    let b = run.id_of("b");
+    run.engine(EngineEvent::Started { id: b.clone() });
+    run.picked("d", Transition::Gapless);
+    assert!(!in_scene(&run, "d"), "{:?}", run.ids());
+    run
+}
+
+fn in_scene(run: &Run, track: &str) -> bool {
+    let scene = run.scene.as_ref().expect("a scene was set");
+    scene.sources.iter().any(|source| source.track.id == track)
+}
+
+#[test]
+fn a_song_slow_to_come_is_not_overtaken_by_a_follow_up() {
+    let mut run = picked_while_making_way();
+    let b = run.id_of("b");
+    run.engine(EngineEvent::Ended { id: b });
+    run.local("c");
+    assert_eq!(run.ids(), [run.id_of("c")]);
+    assert_eq!(queued(&run.core.queue()), "c");
+}
+
+/// The song gone to cannot be fetched: the one that began meanwhile gets its follow-up.
+#[test]
+fn the_song_left_on_gets_a_follow_up_when_the_one_gone_to_fails() {
+    let mut run = picked_while_making_way();
+    run.step(Input::FetchFailed {
+        song: song("c"),
+        why: "gone".into(),
+    });
+    assert!(
+        in_scene(&run, "b") && in_scene(&run, "d"),
+        "{:?}",
+        run.ids()
+    );
+}
+
+// ── resuming from silence ────────────────────────────────────────────────────────────
+
+const WAITS_S: f64 = 120.0;
+
+/// `a` comes back waiting at [`WAITS_S`], is asked for and placed, and has not begun.
+fn resumed() -> Run {
+    let mut run = Run::new();
+    run.step(Input::Restore(Kept {
+        songs: vec![song("a"), song("b")],
+        at: Some(0),
+        position_s: WAITS_S,
+        ..Kept::default()
+    }));
+    run.step(Input::Resumed);
+    run.local("a");
+    run
+}
+
+/// The status names the song at once, with the second it goes on at: nothing shows 0:00.
+#[test]
+fn a_queue_resumed_from_silence_names_its_song_and_second_before_it_begins() {
+    let run = resumed();
+    assert_eq!(run.core.named(None), Some(song("a")));
+    assert_eq!(run.core.unheard(None), Some((WAITS_S, Some(200.0))));
+    let start_s = run.scene.as_ref().expect("a scene").sources[0].start_s;
+    assert_eq!(start_s, WAITS_S);
+}
+
+#[test]
+fn a_song_from_its_start_is_named_only_once_it_begins() {
+    let mut run = Run::new();
+    run.step(Input::Start {
+        song: song("a"),
+        how: Start::Cut,
+    });
+    run.local("a");
+    assert_eq!(run.core.named(None), None);
+}
+
+#[test]
+fn a_seek_before_a_resumed_song_begins_is_where_it_stands() {
+    let mut run = resumed();
+    run.step(Input::Sought(30.0));
+    assert_eq!(run.core.unheard(None), Some((30.0, Some(200.0))));
+    run.step(Input::Stop);
+    assert_eq!(run.core.queue().waits(), Some(30.0));
+}
+
+/// Back goes by the second shown, not by the engine's, which plays nothing yet.
+#[test]
+fn back_while_a_song_resumes_starts_it_over() {
+    let mut run = lined_up(&Transition::Gapless);
+    run.step(Input::Skip);
+    let b = run.id_of("b");
+    run.engine(EngineEvent::Started { id: b.clone() });
+    run.step(Input::Position {
+        id: b,
+        seconds: WAITS_S,
+    });
+    run.step(Input::Stop);
+    run.step(Input::Resumed);
+    run.local("b");
+
+    run.step(Input::Back { position_s: 0.0 });
+    assert_eq!(queued(&run.core.queue()), "b");
     assert_eq!(run.core.unheard(None), Some((0.0, Some(200.0))));
 }

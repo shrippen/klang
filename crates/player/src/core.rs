@@ -300,6 +300,8 @@ pub(crate) struct Core {
     how: Start,
     lead: Option<Lead>,
     pick: Pick,
+    /// The lead the pick was asked for: its entry and song.
+    asked_for: Option<(Option<u32>, String)>,
     queue: Arc<Queue>,
     aside: Aside,
     /// The queue's entry the pick stands for; none: the chooser's.
@@ -358,6 +360,7 @@ impl Core {
             how: Start::Cut,
             lead: None,
             pick: Pick::None,
+            asked_for: None,
             queue: Arc::default(),
             aside: Aside::default(),
             follows: None,
@@ -565,6 +568,14 @@ impl Core {
                 // Picked for the song that failed: another may follow this one.
                 _ => self.recheck(),
             }
+            // A pick held back while that song was on its way joins now.
+            if self
+                .lead
+                .as_ref()
+                .is_some_and(|lead| lead.onset == Onset::Begun)
+            {
+                self.queue_next();
+            }
             return;
         }
         self.move_on();
@@ -586,6 +597,11 @@ impl Core {
     /// `song` becomes the lead source, coming in as `how` says: cut, or faded in over
     /// what sounds (single songs lead out along a crossfade; voices glide out).
     fn place(&mut self, song: Song, path: PathBuf) {
+        // A pick is for one lead: whatever brought another one here, it asks anew.
+        let lead_for = Some((self.queue.playing(), song.id.clone()));
+        if self.asked_for != lead_for {
+            self.drop_next();
+        }
         let id = self.name(&song);
         let mut lead = self.source(&id, &song, &path);
         if self.queue.waits().is_some() {

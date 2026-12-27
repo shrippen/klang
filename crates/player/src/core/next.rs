@@ -25,6 +25,8 @@ impl Core {
         self.asks += 1;
         self.pick = Pick::Asking(self.asks);
         let current = self.lead.as_ref().map(|lead| lead.song.clone());
+        let lead = self.lead.as_ref();
+        self.asked_for = lead.map(|lead| (lead.key, lead.song.id.clone()));
         self.follows = queued.as_ref().map(|(key, _)| *key);
         self.effects.push(Effect::Ask {
             ask: self.asks,
@@ -155,7 +157,8 @@ impl Core {
     /// Puts what follows into the scene after the lead, as its transition says. A plan
     /// whose start has (nearly) passed becomes a crossfade.
     pub(super) fn queue_next(&mut self) {
-        if self.ends_here() {
+        // Nothing joins behind a lead that makes way: it could overtake the song coming.
+        if self.ends_here() || self.making_way() {
             return;
         }
         let (Some(lead), Pick::Ready(next)) = (self.lead.as_ref(), &mut self.pick) else {

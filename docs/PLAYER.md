@@ -56,7 +56,8 @@ playing to end and tries once more.
 
 The queue survives a restart (`queue.yaml` beside the listening log; not in the demo), and so do those in `begun` (`begun.yaml`). It comes back silent:
 `status.song` is null, `waits` says at which second its song goes on, and `resume()` lets it.
-`waits` stays until that song is there. `stop()` and a scene whose parts sound make it wait the same
+`waits` stays until that song is there (it is named in `status.song`, at that second). `stop()`
+and a scene whose parts sound make it wait the same
 way, and `resume()` lets it go on once the scene is ended (`[]`); after a restart alike songs follow it, also when
 it was to end in silence. If none of its songs had begun, `waits` is null and `resume()` starts the first.
 
@@ -429,8 +430,11 @@ come as `Ended` of the old song, then `Started` of the new one.
 **What that means for the player and the modes.** In the gap the engine's `status.playing` is
 none. The player already names the coming song: as soon as the one before ends, and for a
 song put over another, `status.song`, the queue, `position` (its start) and `length` (from the
-library) are its; skip, stop and seek act on it. From silence `status.song` comes with
-`Started`, a moment later than shared. A mode's scene never changes the rate, but the song it
+library) are its; skip, stop and seek act on it. A queue that goes on from silence into a song
+names it at once too, with the second it goes on at (`waits` is null from then on); a song
+from its start comes with `Started`, a moment later than shared. Nothing is lined up
+behind a song while another is on its way to take its place. A mode's scene never changes the
+rate, but the song it
 gives way to may begin after a gap: take `status` as it is and do not time anything by the
 end of the song before.
 

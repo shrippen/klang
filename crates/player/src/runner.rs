@@ -552,7 +552,7 @@ impl Runner {
             return;
         };
         *status = Status {
-            song: self.core.playing(engine.playing.as_deref()),
+            song: self.core.named(engine.playing.as_deref()),
             scene: self.core.in_scene(),
             ambience: self.core.ambient().map(str::to_string),
             rests: self.core.rests(),

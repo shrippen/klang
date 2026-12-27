@@ -3,7 +3,7 @@
 
 use klang_navidrome::Song;
 
-use super::Core;
+use super::{Core, Want};
 
 /// The song leading the scene.
 pub(super) struct Lead {
@@ -48,11 +48,27 @@ impl Core {
         Some((lead.position_s, length))
     }
 
-    /// Where a lead that is shown but has not begun yet will start.
+    /// The song the status names: [`Core::playing`], or the one a waiting queue is just
+    /// bringing back. Its second is shown already; unnamed it would read 0:00.
+    pub(crate) fn named(&self, followed: Option<&str>) -> Option<Song> {
+        self.playing(followed).or_else(|| {
+            let lead = self.lead.as_ref().filter(|lead| lead.position_s > 0.0)?;
+            Some(lead.song.clone())
+        })
+    }
+
+    /// Whether another song than the lead is wanted and not placed yet.
+    pub(super) fn making_way(&self) -> bool {
+        let (Some(lead), Want::Single(wanted)) = (&self.lead, &self.want) else {
+            return false;
+        };
+        wanted.id != lead.song.id
+    }
+
+    /// Where a lead that has not begun yet will start.
     pub(super) fn unbegun_s(&self) -> Option<f64> {
         let lead = self.lead.as_ref()?;
-        let unbegun = lead.onset.on() && lead.onset != Onset::Begun;
-        unbegun.then_some(lead.position_s)
+        (lead.onset != Onset::Begun).then_some(lead.position_s)
     }
 
     /// A seek before the lead has begun: it starts there, and only from there is it heard.
