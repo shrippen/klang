@@ -164,10 +164,7 @@ impl Library {
                 Ok(newest.into_iter().flat_map(|(_, songs)| songs).collect())
             }
             Station::Dusty => self.long_unplayed(day, RATED_ALBUMS),
-            Station::Decade(from) => {
-                self.source()?
-                    .random_years(POOL_SONGS, from, from + DECADE - 1)
-            }
+            Station::Decade(from) => self.of_years(POOL_SONGS, from, from + DECADE - 1),
             Station::Mood(mood) => Ok(of_mood(self.catalog(MOOD_SAMPLE)?, mood)),
         }
     }
@@ -175,7 +172,7 @@ impl Library {
     /// The songs with a heart, and those with four or five stars on the best rated albums:
     /// the server has no list of rated songs.
     fn loved(&self) -> Result<Vec<Song>, Error> {
-        let mut songs = self.source()?.starred()?;
+        let mut songs = self.hearted()?;
         let mut seen: HashSet<String> = songs.iter().map(|song| song.id.clone()).collect();
         let rated = self.albums(AlbumOrder::Highest, RATED_ALBUMS, 0)?;
         for album in rated.iter().filter(|album| album.rating > 0) {
