@@ -213,7 +213,9 @@ A **chooser** decides what follows the queue (`Chooser::next(&Context) -> Option
 A new one goes in `crates/player/src/chooser.rs`.
 
 The **library** (`Player::library()`): `song`, `search`, `random`, `albums`, `album`, `artist`, `picks`,
-`shelf`, `mark`, `similar`, `describe`, `path`, `scores`, `catalog`, `history`, `look_back`, `fetch`, `cover`, `cover_on_disk`.
+`shelf`, `mark`, `similar`, `describe`, `path`, `scores`, `catalog`, `history`, `look_back`, `fetch`, `cover`, `cover_on_disk`,
+`internet_radios` (the stations the server keeps; nothing plays them yet, #202). A station's address can carry a password: it
+stays in the player, never in a log, the status or on the socket.
 
 **Settings page**: "Equalizer" is a card of its own (`EqEditor.qml`, `EqGraph.qml`, `eq.js`): switch, up to 10 bands as handles on the frequency response (drag: frequency and gain; Tab reaches each, arrows move it, Shift in larger steps, `+`/`-` change Q, Delete removes it), the chosen band's values as fields, presets (Neutral, More bass, More treble, Voice, Quiet listening; "Undo" brings back what they replaced until the next change), a hint if the curve plus preamp goes above 0 dB with the limiter off. Moving a band sets `dsp.eq.bands` at most every 100 ms. "Output device" (`OutputRow.qml`, `outputs.js`) offers the default device (`output.device` null) and `outputs`, never `alsa:null`; the song plays on there at once. Below it "Exclusive" (`ExclusiveRow.qml`, `output.sharing`): a switch, shown for a device with `exclusive` or while it is on; it says the rate and format once open alone, and why not otherwise, with "Open again" (`reopenOutput`). Test: `tst_exclusive.qml`. While klang plays elsewhere than chosen (`status.output`) the row says where; once the chosen one is listed again it offers "Back to <name>"; with no output open it says so and offers "Open again". "Applies after Connect" only without a player (`connection.player`), not merely without Navidrome. Test: `tst_eq.qml`, `tst_settings.qml`.
 

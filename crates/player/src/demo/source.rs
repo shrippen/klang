@@ -4,8 +4,8 @@ use std::path::Path;
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, Lyrics, Mark, Markable,
-    PlayQueue, Playlist, Rules, Scrobble, SmartList, Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark,
+    Markable, PlayQueue, Playlist, Rules, Scrobble, SmartList, Song,
 };
 
 use super::Demo;
@@ -64,6 +64,10 @@ impl Source for Demo {
 
     fn top_songs(&self, name: &str, count: usize) -> Result<Vec<Song>, Error> {
         Ok(Demo::top_songs(self, name, count))
+    }
+
+    fn internet_radios(&self) -> Result<Vec<InternetRadio>, Error> {
+        Ok(Demo::internet_radios(self))
     }
 
     fn playlists(&self) -> Result<Vec<Playlist>, Error> {

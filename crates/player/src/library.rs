@@ -17,8 +17,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use klang_audiomuse::{Neighbour, Score};
 use klang_engine::Growing;
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, Lyrics, Mark, Markable, Playlist,
-    Scrobble, Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark,
+    Markable, Playlist, Scrobble, Song,
 };
 use klang_smartmix::SongBeats;
 
@@ -225,6 +225,11 @@ impl Library {
     /// The songs of the artist called `name` heard most, up to `count`.
     pub fn top_songs(&self, name: &str, count: usize) -> Result<Vec<Song>, Error> {
         self.source()?.top_songs(name, count)
+    }
+
+    /// The internet radio stations of the server.
+    pub fn internet_radios(&self) -> Result<Vec<InternetRadio>, Error> {
+        self.source()?.internet_radios()
     }
 
     /// The person's playlists, smart ones too.

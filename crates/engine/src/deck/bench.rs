@@ -33,6 +33,13 @@ const AFTER_S: f64 = 15.0;
 const LONGEST_S: f64 = 60.0;
 /// The length of a run in time.
 const IN_TIME_S: f64 = 16.0;
+/// How long a station sends at its first bitrate before it changes, and after.
+const BEFORE_S: f64 = 45.0;
+const AFTER_SHIFT_S: f64 = 60.0;
+/// The share of the bitrate it delivers after the change.
+const SHIFTED_SHARE: f64 = 0.85;
+/// The bounds of a pause after a change: the stock of 3 s, at either bitrate.
+const SHIFTED_PAUSE_S: std::ops::RangeInclusive<f64> = 2.5..=8.0;
 
 /// A station: a fixture sent again and again at its own bitrate.
 #[derive(Debug, Clone, Copy)]
@@ -80,6 +87,30 @@ const STATIONS: [Station; 7] = [
     station("opus 256", "d.opus", "application/ogg", 48_000),
 ];
 
+const HIGH: Station = station("mp3 224", "f.mp3", "audio/mpeg", 48_000);
+const LOW: Station = station("mp3 56", "g.mp3", "audio/mpeg", 48_000);
+/// A title of a chained Ogg, and the next one at a third of its bitrate.
+const LOUD_TITLE: Station = station("opus 256", "d.opus", "application/ogg", 48_000);
+const QUIET_TITLE: Station = station("opus 87", "a.opus", "application/ogg", 48_000);
+
+/// The fixture's bytes and how many of them are a second.
+fn fixture(station: Station) -> (Vec<u8>, f64) {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
+    let file = std::fs::read(dir.join(station.file)).unwrap();
+    let per_s = file.len() as f64 / seconds_of(&dir.join(station.file));
+    (file, per_s)
+}
+
+/// A station that changes its bitrate in the middle of a connection: what it sends first
+/// and then, and at what share of the second bitrate.
+#[derive(Debug, Clone, Copy)]
+struct Shift {
+    from: Station,
+    to: Station,
+    before_s: f64,
+    share: f64,
+}
+
 /// How the bytes arrive.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Plan {
@@ -93,6 +124,8 @@ enum Plan {
     Dropout,
     /// The connection tears; a new one begins with a burst.
     Reconnect,
+    /// In time until the byte `at`, then `per_s` bytes a second.
+    Shifted { at: usize, per_s: usize },
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -193,6 +226,13 @@ impl Sending {
                 even(DROPOUT_AT_S, 1.0)
             }
             Plan::Dropout => even(t, 1.0),
+            Plan::Shifted { at, per_s: after } => {
+                let switch = (at - self.start) as f64 / per_s;
+                match t < switch {
+                    true => even(t, 1.0),
+                    false => at + ((t - switch) * after as f64) as usize,
+                }
+            }
             Plan::Reconnect if t < DROPOUT_AT_S => even(t, 1.0),
             Plan::Reconnect if t < DROPOUT_AT_S + RECONNECT_S => self.sent,
             Plan::Reconnect => {
@@ -275,6 +315,17 @@ fn length(plan: Plan, ahead: f64) -> f64 {
     (drained + AFTER_S).min(LONGEST_S)
 }
 
+fn track(stream: Stream) -> Track {
+    Track {
+        id: "s".into(),
+        path: "".into(),
+        gain_db: 0.0,
+        length_s: None,
+        growing: None,
+        stream: Some(stream),
+    }
+}
+
 struct Run {
     station: Station,
     plan: Plan,
@@ -286,8 +337,7 @@ struct Run {
 
 impl Run {
     fn new(station: Station, plan: Plan, start_kib: usize) -> Run {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
-        let file = std::fs::read(dir.join(station.file)).unwrap();
+        let (file, per_s) = fixture(station);
         let start = start_kib * KIB;
         let stream = Stream::new();
         stream.connect(station.content_type);
@@ -300,20 +350,11 @@ impl Run {
             sent: 0,
             torn: false,
         };
-        let per_s = file.len() as f64 / seconds_of(&dir.join(station.file));
         let seconds = length(plan, start as f64 / per_s);
         let needed = start + (per_s * seconds) as usize + STOCK_KIB * KIB;
         sender.bytes = file.repeat(needed / file.len() + 2);
 
-        let track = Track {
-            id: "s".into(),
-            path: "".into(),
-            gain_db: 0.0,
-            length_s: None,
-            growing: None,
-            stream: Some(stream),
-        };
-        let heard = Run::play(track, sender, per_s, seconds);
+        let heard = Run::play(track(stream), sender, per_s, seconds);
         Run {
             station,
             plan,
@@ -381,6 +422,91 @@ impl Run {
             format!("{name}, {kib} KiB: {why} ({})", gaps.summary())
         })
     }
+}
+
+/// The pauses of a station that changes its bitrate, from the start stock of a stream.
+fn shifted(shift: Shift) -> Gaps {
+    let (from, from_per_s) = fixture(shift.from);
+    let (to, to_per_s) = fixture(shift.to);
+    let start = STOCK_KIB * KIB;
+    let first = start + (from_per_s * shift.before_s) as usize;
+    let at = first.div_ceil(from.len()) * from.len();
+    let per_s = to_per_s * shift.share;
+
+    let mut bytes = from.repeat(at / from.len());
+    bytes.extend(to.repeat((per_s * AFTER_SHIFT_S) as usize / to.len() + 2));
+    let stream = Stream::new();
+    stream.connect(shift.from.content_type);
+    let sender = Sending {
+        stream: stream.clone(),
+        station: shift.from,
+        bytes,
+        plan: Plan::Shifted {
+            at,
+            per_s: per_s as usize,
+        },
+        start,
+        sent: 0,
+        torn: false,
+    };
+    let seconds = (at - start) as f64 / from_per_s + AFTER_SHIFT_S;
+    let heard = Run::play(track(stream), sender, from_per_s, seconds);
+    Gaps::of(&heard, shift.from.rate)
+}
+
+/// It paused after the change, and every whole pause gathered about 3 s.
+fn assert_pauses(gaps: &Gaps) {
+    let whole = gaps.lengths.len() - usize::from(gaps.open);
+    let pauses = &gaps.lengths[..whole];
+    let summary = gaps.summary();
+    assert!(!pauses.is_empty(), "no pause: {summary}");
+    assert!(
+        pauses.iter().all(|s| SHIFTED_PAUSE_S.contains(s)),
+        "{summary}: {pauses:.2?}"
+    );
+}
+
+#[test]
+fn after_the_bitrate_fell_a_pause_is_short() {
+    assert_pauses(&shifted(Shift {
+        from: HIGH,
+        to: LOW,
+        before_s: BEFORE_S,
+        share: SHIFTED_SHARE,
+    }));
+}
+
+#[test]
+fn after_the_bitrate_rose_a_pause_is_long_enough() {
+    assert_pauses(&shifted(Shift {
+        from: LOW,
+        to: HIGH,
+        before_s: BEFORE_S,
+        share: SHIFTED_SHARE,
+    }));
+}
+
+/// A new title of a chained Ogg, and the station stalls before any of it is decoded: the
+/// last title's bitrate counts for 64 KiB at most.
+#[test]
+fn after_a_new_title_the_old_bitrate_counts_little() {
+    const SHARE: f64 = 0.4;
+    let gaps = shifted(Shift {
+        from: LOUD_TITLE,
+        to: QUIET_TITLE,
+        before_s: 20.0,
+        share: SHARE,
+    });
+    // 64 KiB and the page they end in.
+    let most = ((64 + 16) * KIB) as f64 / (fixture(QUIET_TITLE).1 * SHARE);
+
+    let first = gaps.lengths.first().copied().unwrap_or(0.0);
+    assert!(
+        first > 0.0 && first <= most,
+        "{}: {:.2?}, at most {most:.2}",
+        gaps.summary(),
+        gaps.lengths
+    );
 }
 
 /// Every station at every start stock, a few at a time.

@@ -509,3 +509,16 @@ fn an_album_of_the_world_may_carry_liner_notes() {
     assert_eq!(demo.album_notes("elbnebel").as_deref(), Some(""));
     assert_eq!(demo.album_notes("nobody"), None);
 }
+
+/// Two made-up stations whose addresses lead nowhere.
+#[test]
+fn the_demo_has_two_internet_radios() {
+    let radios = demo().internet_radios();
+
+    assert_eq!(radios.len(), 2);
+    assert_ne!(radios[0].id, radios[1].id);
+    for radio in &radios {
+        assert!(!radio.name.is_empty());
+        assert!(radio.stream_url.starts_with("http://radio.invalid/"));
+    }
+}
