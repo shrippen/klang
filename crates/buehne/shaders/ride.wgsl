@@ -1,13 +1,25 @@
 // The ride: what stands where, and the surfaces every world shares. The worlds' own code
 // follows in their files. x runs along the track, the train stands at 0.
 //
-//   own[0]  metres along the track (within PERIOD, within WAY), speed, time (within TURN):
-//           see `round.wgsl`
-//   own[1]  borders between worlds        own[2..6]  the worlds between them
-//   own[7]  the two platforms' places, their signs' picture slots
-//   own[8]  the black hole's place
-//   own[9]  may things travel (1, 0 under reduced motion), how far a drop lights the world
-//   own[10] the colour the song's mood gives a world
+//   own[0]         metres along the track (within PERIOD, within WAY), speed, time (within
+//                  TURN): see `round.wgsl`
+//   own[1]         borders between worlds
+//   own[MIXES..]   the worlds between them, ROWS vec4 each
+//   own[PLATFORMS] the two platforms' places, their signs' picture slots
+//   own[HOLE_AT]   the black hole's place
+//   own[SONG]      may things travel (1, 0 under reduced motion), how far a drop lights
+//                  the world
+//   own[TINT]      the colour the song's mood gives a world
+//
+// These places, `Weights` and the `worlds_*` calls are written by `ride/shader.rs`. A
+// world's file has:
+//
+//   fn <name>_bend(at, c, x, w) -> vec3f   how its things stand where it is `w` there
+//   fn <name>_sky(way) -> vec3f            behind everything
+//   fn <name>_glance(way) -> vec3f         what mirrors of it
+//   fn <name>_spark(g) -> vec3f            the colour of a spark, flake or grain
+//   fn <name>_drift(s, g) -> Spark         how those go where the world is most
+//   const <name>_wet                       how wet it makes the pane, 0..1
 
 const PERIOD = 420.0;
 // As `CUP` and `TOP` in `carriage/table.rs`.
@@ -15,19 +27,28 @@ const CUP = vec3f(-.5, -.9, -1.55);
 // As `WALL` in `carriage.rs`.
 const WALL = -1.8;
 const HALFSPAN = 35.0;
-const CITY = 0u;
-const MINE = 1u;
-const HOLE = 2u;
 
 fn passed(i: u32, x: f32) -> f32 { return smoothstep(-HALFSPAN, HALFSPAN, x - frame.own[1][min(i, 3u)]); }
 
 // How much each world is there at `x`. Same as `Track::weights`.
-fn weights(x: f32) -> vec4f {
+fn weights(x: f32) -> Weights {
     let a = passed(0u, x);
     let b = passed(1u, x);
     let c = passed(2u, x);
     let d = passed(3u, x);
-    return frame.own[2] * (1. - a) + frame.own[3] * (a - b) + frame.own[4] * (b - c) + frame.own[5] * (c - d) + frame.own[6] * d;
+    var w: Weights;
+    for (var r = 0u; r < ROWS; r++) {
+        let o = MIXES + r;
+        w[r] = frame.own[o] * (1. - a) + frame.own[o + ROWS] * (a - b) + frame.own[o + 2u * ROWS] * (b - c)
+            + frame.own[o + 3u * ROWS] * (c - d) + frame.own[o + 4u * ROWS] * d;
+    }
+    return w;
+}
+
+// Of one of them.
+fn of_world(weights_: Weights, world: u32) -> f32 {
+    var w = weights_;
+    return w[world / 4u][world % 4u];
 }
 
 // Metres from the train of a thing `x` along its world, on the side where it is nearer.
@@ -36,10 +57,10 @@ fn near(x: f32) -> f32 { return fract((x - frame.own[0].x) / PERIOD + .5) * PERI
 // ---- the song ---------------------------------------------------------------------------
 
 // 0 when the picture stands (reduced motion): nothing travels then.
-fn moves() -> f32 { return frame.own[9].x; }
+fn moves() -> f32 { return frame.own[SONG].x; }
 // How far a drop lights a world: up softly, out over seconds.
-fn glory() -> f32 { return frame.own[9].y; }
-fn tint() -> vec3f { return frame.own[10].xyz; }
+fn glory() -> f32 { return frame.own[SONG].y; }
+fn tint() -> vec3f { return frame.own[TINT].xyz; }
 // The nearest beat counted: what is picked by it holds for a whole beat.
 fn counted() -> f32 { return floor(frame.beat.z + .5); }
 // One of many things `id`: on each beat every second one, so none pulses more than half
@@ -53,20 +74,20 @@ fn lampglow() -> f32 { return .6 + .8 * frame.sound.x + .2 * frame.hits.x; }
 fn turn2(a: f32) -> mat2x2f { return mat2x2f(cos(a), sin(a), -sin(a), cos(a)); }
 
 fn bend(at: vec3f, c: Corner) -> vec3f {
-    let world = u32(max(c.home.y, 0.));
+    let world = min(u32(max(c.home.y, 0.)), WORLDS - 1u);
     var p = at;
     switch u32(c.home.x) {
         case 0u: {
             // Aboard (world -1); or a world's ground that rides along and sinks where it ends.
             if c.home.y >= 0. {
-                let gone = 1. - weights(p.x)[min(world, 3u)];
+                let gone = 1. - of_world(weights(p.x), world);
                 p.y -= gone * gone * 60.;
             }
             return p;
         }
         case 2u: {
             // The nearer platform of the two: a thing cannot be at both.
-            let two = frame.own[7];
+            let two = frame.own[PLATFORMS];
             let x = select(two.y, two.x, abs(two.x) < abs(two.y));
             p.x += x;
             if c.stuff.w > 0. { p.y += .02 * heard(c.stuff.w, 0.) * max(c.raw.y, 0.); }
@@ -76,7 +97,7 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
             // Drives; its way in TURN is a whole number of rounds of its world.
             let x = near(c.hub.x + c.home.z * frame.own[0].w);
             p.x += x - c.hub.x;
-            p.y -= (1. - smoothstep(.75, 1., weights(x)[CITY])) * 40.;
+            p.y -= (1. - smoothstep(.75, 1., of_world(weights(x), world))) * 40.;
             return p;
         }
         default: {}
@@ -86,16 +107,11 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
     p.x += x - c.hub.x;
     if c.home.y < 0. {
         // A mast: none where a platform is.
-        let two = frame.own[7];
+        let two = frame.own[PLATFORMS];
         p.y -= select(0., 60., min(abs(x - two.x), abs(x - two.y)) < 27.);
         return p;
     }
-    let w = weights(x)[min(world, 3u)];
-    switch world {
-        case CITY: { return city_bend(p, c, w); }
-        case MINE: { return mine_bend(p, c, x, w); }
-        default: { return hole_bend(p, c, x, w); }
-    }
+    return worlds_bend(world, p, c, x, of_world(weights(x), world));
 }
 
 // ---- surfaces -----------------------------------------------------------------------------
@@ -190,7 +206,7 @@ fn material(p: Point) -> Stuff {
     let plain = Stuff(base, p.tint.w, p.stuff.x, base * p.stuff.y, p.normal);
     var s = plain;
     // Both pictures are read before the ways part: the sampler needs that.
-    let two = frame.own[7];
+    let two = frame.own[PLATFORMS];
     let slot = select(two.w, two.z, abs(two.x) < abs(two.y));
     let sign = picture(u32(max(slot, 0.)), vec2f(p.raw.x / 4.4 + .5, .5 - p.raw.y / .86)).rgb;
     let cover_ = picture(COVER, vec2f(p.raw.x, -p.raw.y) / max(p.stuff.w, .1) + .5).rgb;
@@ -270,7 +286,7 @@ fn sheet(p: Point) -> vec4f {
     let slant = u.x + u.y * .35;
     shine_ += vec3f(.5, .6, .8) * (smoothstep(.12, 0., abs(slant + .75)) + smoothstep(.04, 0., abs(slant + .5))) * .006;
 
-    let wet = weights(0.)[CITY];
+    let wet = worlds_wet(weights(0.));
     let speed = clamp(frame.own[0].z / 16., -1., 1.);
     var q = vec2f(u.x * 34. + u.y * 11. * speed, u.y * 18.);
     let row = floor(q.x);
@@ -304,27 +320,21 @@ fn stars(way: vec3f) -> vec3f {
 }
 
 fn sky(way: vec3f) -> vec3f {
-    let w = weights(way.x * 60.);
-    var sum = vec3f(.001, .0015, .003) * w.y;
-    if w.x > .002 { sum += city_sky(way) * w.x; }
-    if w.z > .002 { sum += hole_sky(way) * w.z; }
-    return sum * tint();
+    return worlds_sky(way, weights(way.x * 60.)) * tint();
 }
 
 fn glance(way: vec3f) -> vec3f {
-    // Only of the worlds that are there.
-    let w = weights(0.);
-    var sum = vec3f(0.);
-    if w.x > .002 { sum += city_glance(way) * w.x; }
-    if w.y > .002 { sum += mine_glance(way) * w.y; }
-    if w.z > .002 { sum += hole_glance(way) * w.z; }
-    return sum;
+    return worlds_glance(way, weights(0.));
 }
 
 // ---- dust, sparks, rain ----------------------------------------------------------------------
 
 // Metres of the track that the sparks fill: a whole part of WAY.
 const DUST = 65.625;
+
+// One of them as the worlds see it: its number and chance, its place along the track, how
+// loud its band is, whether it glows hot, was just struck by the hi-hat, is in a hall.
+struct Grain { n: f32, r: vec3f, x: f32, high: f32, hot: f32, struck: f32, hall: f32 }
 
 fn spark(i: u32) -> Spark {
     let n = f32(i);
@@ -335,30 +345,18 @@ fn spark(i: u32) -> Spark {
     let high = heard(.6 + .4 * r.y, -depth * .012);
     var s: Spark;
     s.at = vec3f(x + sin(swing(.5) + n) * .4, (r.y - .42) * 15. + sin(swing(.7) + n * 1.7) * .4, depth);
-    // City: fine rain falls. Mine: embers rise. Space: dust hangs.
-    let falling = fract(r.y - rounds(.9)) * 16. - 7.;
-    let rising = fract(r.y + rounds(.03 + .05 * r.x)) * 13. - 4.;
-    s.at.y = select(s.at.y, falling, w.x > .5);
-    s.at.y = select(s.at.y, rising, w.y > .5);
     let hot = step(.55, hash1(n + .11));
     s.size = (.018 + .02 * r.x) * (1. + 1.4 * high * hot);
     // The hi-hat catches a few drops of rain, embers and grains.
     let struck = frame.hits.z * step(.85, hash1(n + counted() * .37));
-    s.colour = vec3f(.30, .28, .34) * (.25 + .4 * frame.sound.x + 2.5 * struck) * w.x
-        + vec3f(3., 1.1, .25) * (.05 + 1.6 * high * hot + 1.5 * struck) * hot * w.y
-        + vec3f(.55, .7, 1.1) * (.2 + 2.6 * high * hot + 2. * struck) * w.z;
-    // Only some of the dust glows in the mine, none in a station's hall.
-    let two = frame.own[7];
+    // None in a station's hall.
+    let two = frame.own[PLATFORMS];
     let hall = step(min(abs(x - two.x), abs(x - two.y)), 23.) * step(depth, -3.) * step(-9., depth);
+    let g = Grain(n, r, x, high, hot, struck, hall);
+    s.colour = worlds_spark(g, w);
     s.size *= 1. - hall;
-    s.size *= step(.05, max(w.x, max(w.y, w.z))) * (1. - step(.5, w.y) * step(hash1(n + .53), .65));
-    // Mine: a hit of the bass shakes dust from the roof, out of the sparks unseen.
-    let shaken = frame.hits.x * step(.5, w.y) * step(hash1(n + .53), .3) * (1. - hall);
-    if shaken > .03 {
-        s.at.y = 7. - fract(r.y + rounds(.12) * moves()) * 8.;
-        s.size = .04 + .04 * r.x;
-        s.colour = vec3f(.9, .66, .42) * shaken;
-    }
+    s.size *= step(.05, worlds_most(w));
+    s = worlds_drift(s, g, w);
     s.colour *= tint();
     return s;
 }

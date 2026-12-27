@@ -8,8 +8,8 @@ use crate::meter::{Probe, Rec, Spent};
 use crate::pass::after::{After, Trail};
 use crate::pass::cross::{Cross, Left};
 use crate::pass::mask::Mask;
+use crate::pass::painter::{Canvas, Lit, Painter};
 use crate::pass::shade::{self, Shade};
-use crate::pass::solid::{Canvas, Lit, Solid};
 use crate::pass::store::{EYES, Moment, Store};
 use crate::pass::{DEPTH, LIGHT, sheet, whole};
 use crate::picture::{Picture, Refused};
@@ -53,7 +53,7 @@ struct Eye {
 
 pub struct Stage {
     store: Store,
-    solid: Solid,
+    painter: Painter,
     shade: Shade,
     after: After,
     timer: Option<Timer>,
@@ -92,7 +92,7 @@ impl Stage {
         let device = &gpu.device;
         let store = Store::new(device);
         Ok(Self {
-            solid: Solid::new(device, &store.layout, scene, quality.samples)?,
+            painter: Painter::new(device, &store.layout, scene, quality.samples)?,
             shade: Shade::new(device, quality.shade),
             after: After::new(device, &store, FORMAT)?,
             timer: Timer::new(device, &gpu.queue),
@@ -113,7 +113,7 @@ impl Stage {
             return;
         }
         self.quality = quality;
-        self.solid.refine(&gpu.device, quality.samples);
+        self.painter.refine(&gpu.device, quality.samples);
         self.stale = true;
         if let Some(mask) = &mut self.mask {
             mask.refine(&gpu.device, quality.samples);
@@ -129,7 +129,7 @@ impl Stage {
     /// things and pictures stay. A change on its way is over: nobody sees it.
     pub fn release(&mut self, gpu: &Gpu) {
         self.eyes.clear();
-        self.solid.release();
+        self.painter.release();
         self.changing = None;
         self.shade = Shade::new(&gpu.device, 1);
     }
@@ -248,7 +248,7 @@ impl Stage {
             let size = self.eyes[i].size.map(|n| n as f32);
             self.store
                 .eye(queue, i, &shot.view, Vec2::from(size), &moment);
-            self.solid
+            self.painter
                 .tell(queue, i, &shot.view, self.eyes[i].size, &moment);
         }
         (lamps.len(), moment.sunmap, spotmaps)
@@ -271,7 +271,7 @@ impl Stage {
     fn roam(&mut self, gpu: &Gpu, shots: &[Shot], setting: &Setting) {
         let views: Vec<_> = shots.iter().map(|shot| shot.view).collect();
         let quality = &self.quality;
-        self.solid
+        self.painter
             .roam(&gpu.device, &gpu.queue, &views, &setting.sun, quality);
     }
 
@@ -306,7 +306,7 @@ impl Stage {
         }
         let shines = setting.sun.colour.max_element() > 1e-3;
         // Before the maps: a new thing throws its shadow in the same picture.
-        self.solid
+        self.painter
             .follow(&gpu.device, &gpu.queue, orders, now.props);
         self.roam(gpu, shots, setting);
         let maps =
@@ -323,19 +323,19 @@ impl Stage {
             probe: &mut probe,
         };
         let frame = &self.store.groups[0];
-        self.solid
+        self.painter
             .stir(&gpu.queue, rec, frame, now.time, &self.quality);
         self.shade.draw(
             &gpu.queue,
             rec,
             &self.store,
-            &self.solid,
+            &self.painter,
             setting.hidden,
             maps,
         );
         let sizes: Vec<_> = self.eyes[..shots.len()].iter().map(|e| e.size).collect();
         let groups = [frame, &self.shade.group];
-        self.solid
+        self.painter
             .bake(&gpu.device, &gpu.queue, rec, groups, &sizes, &self.quality);
 
         let sparks = (setting.sparks as f32 * self.quality.sparks) as u32;
@@ -385,7 +385,7 @@ impl Stage {
             depth: &eye.depth,
             mask: self.mask.as_ref(),
         };
-        self.solid.paint(device, rec, canvas, hidden, sparks);
+        self.painter.paint(device, rec, canvas, hidden, sparks);
         let drawn = eye.light.as_ref().unwrap_or(&eye.lit);
         let lit = Lit {
             eye: at,
@@ -393,7 +393,7 @@ impl Stage {
             depth: &eye.depth,
             to: drawn,
         };
-        self.solid.light(device, rec, lit);
+        self.painter.light(device, rec, lit);
 
         let air = self.quality.air > 0;
         self.after.light(rec, frame, &self.shade, &eye.trail, air);
@@ -406,7 +406,7 @@ impl Stage {
     pub fn late(&self, gpu: &Gpu, views: &[View]) {
         for (i, view) in views.iter().take(EYES).enumerate() {
             self.store.turn(&gpu.queue, i, view);
-            self.solid.turn(&gpu.queue, i, view);
+            self.painter.turn(&gpu.queue, i, view);
         }
     }
 
@@ -423,7 +423,7 @@ impl Stage {
 
     /// The orders are on their way: notes what an earlier frame cost.
     pub fn sent(&mut self, gpu: &Gpu) {
-        self.solid.sent();
+        self.painter.sent();
         if let Some(ms) = self.timer.as_mut().and_then(|t| t.read(&gpu.device)) {
             // A change costs more than either scene: nothing to govern by.
             self.cost = self.changing.is_none().then_some(ms);

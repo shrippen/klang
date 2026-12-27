@@ -84,6 +84,7 @@ Der Player kennt nur Lieder aus der Bibliothek, die als Datei geladen werden. De
 **Beleg:** Verkleidung `crates/player/src/core/ambience.rs:17-48`; Ausnahmen `crates/player/src/core.rs:544`, `:735`, `:756`, `core/engine.rs:329`, `core/parts.rs:200`, `runner.rs:372`, dazu die Regel für die Einstellung in `core.rs:672-673`.
 
 ### 6. Die Zugfahrt fasst höchstens vier Welten, geplant sind zwölf
+Behoben: #238
 Wie stark jede Welt an einem Ort zu sehen ist, steht in einem Wert mit genau vier Plätzen. Drei sind belegt. Mit der fünften Welt bricht das Programm beim ersten Bild der Fahrt ab. Der Shader würde sie zusätzlich mit der vierten verwechseln.
 
 Außerdem stehen Himmel, Spiegelung und Funken aller Welten zusammen in gemeinsamen Funktionen. Regen, Glut und Staub sind dort ineinander verrechnet. Eine Welt ohne eigenen Fall wird im Shader still wie das Schwarze Loch bewegt. Die Namen der Welten für die Sprachausgabe stehen ein weiteres Mal in der Oberfläche, nur nach Reihenfolge. Fehlt dort einer, bleibt er ohne Meldung leer, und der Wegweiser in `ARCHITECTURE.md` nennt diese Stelle nicht.
@@ -125,6 +126,7 @@ Alben, Wiedergabelisten, Stationen und „Später hören“ haben eigene Dateien
 **Beleg:** `crates/daemon/src/core.rs:528-640`, zum Beispiel `load_album` (`:567`) neben `core/albums.rs:9-35` und `load_playlist` (`:617`) neben `core/playlists.rs:47`.
 
 ### 9. Stadt und Bergwerk haben gleiche Bausteine je selbst gebaut
+Behoben: #240
 Beide Welten lassen bei einem Basston jede zweite Laterne aufleuchten und beim nächsten Schlag die anderen. Beide rechnen aus, wo ein Ding auf der sich wiederholenden Strecke steht und wie weit es auf dem kürzeren Weg vom Zug entfernt ist. Jede tut das mit eigenem Code. Auch die weiche Blende zwischen zwei Werten gibt es dreimal, obwohl eine gemeinsame Funktion vorhanden ist.
 
 **Was es teurer macht:** Neun neue Welten werden von einer dieser beiden abgeschaut. Der Wechsel der Laternen sorgt auch dafür, dass das Bild nicht blitzt. Eine Korrektur daran müsste dann in jeder Welt einzeln gemacht werden.
@@ -227,6 +229,7 @@ Feuer, Wasser, Stein, Himmel und Regen werden von kleinen Programmen auf der Gra
 - Build: `crates/ui/build.rs:77-123`
 
 ### 15. Die größte Datei der Engine baut Zeichenprogramme und leitet zugleich alle Zeichenschritte
+Behoben: #237
 `solid.rs` legt fest, wie feste Dinge und Figuren gezeichnet werden. Dieselbe Datei ruft auch Wolken, Wasser, Land und Schwärme an der richtigen Stelle auf. Jede dieser vier Arten ist dort in mehreren Funktionen eingetragen: anlegen, Qualität wechseln, vorbereiten, zeichnen, freigeben. Der Wegweiser in `ARCHITECTURE.md` nennt die Datei für eine neue Art von Ding nicht.
 
 **Was es teurer macht:** jede neue Art, die eine Welt oder die Weltkugel braucht. Bis zur Grenze von 800 Zeilen sind noch 61 frei.

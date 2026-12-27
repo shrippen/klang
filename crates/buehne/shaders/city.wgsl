@@ -1,6 +1,9 @@
 // City at night.
 
-fn city_bend(at: vec3f, c: Corner, w: f32) -> vec3f {
+// Its rain on the pane.
+const city_wet = 1.;
+
+fn city_bend(at: vec3f, c: Corner, x: f32, w: f32) -> vec3f {
     // Where the city ends its houses sink into the ground.
     var p = at;
     let floor_ = -7.;
@@ -286,4 +289,16 @@ fn city_glance(way: vec3f) -> vec3f {
         c += hue * signs * exp(-(y - .08) * (y - .08) * 40.) * .3;
     }
     return c;
+}
+
+// Fine rain.
+fn city_spark(g: Grain) -> vec3f {
+    return vec3f(.30, .28, .34) * (.25 + .4 * frame.sound.x + 2.5 * g.struck);
+}
+
+// It falls.
+fn city_drift(spark_: Spark, g: Grain) -> Spark {
+    var s = spark_;
+    s.at.y = fract(g.r.y - rounds(.9)) * 16. - 7.;
+    return s;
 }

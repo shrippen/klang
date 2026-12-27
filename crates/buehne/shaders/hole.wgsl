@@ -3,6 +3,7 @@
 const DISC_IN = 5.2;
 const DISC_OUT = 21.0;
 const DISC_UP = vec3f(.2107, .9576, .1963);
+const hole_wet = 0.;
 
 fn hole_bend(at: vec3f, c: Corner, x: f32, w: f32) -> vec3f {
     // Boulders tumble slowly and rise a little on the deep notes.
@@ -99,7 +100,7 @@ fn disc(at: vec3f, way: vec3f, fine: f32) -> vec4f {
         + frame.hits.y * .8 * smoothstep(.15, .3, ring) * smoothstep(.65, .45, ring)
         + frame.hits.z * 2.5 * smoothstep(.2, .5, ring) * smoothstep(.55, .75, bands);
     // The side turned to the eye glows more than the far one.
-    let toward = 1. + .35 * saturate(dot(at / far, normalize(-frame.own[8].xyz)));
+    let toward = 1. + .35 * saturate(dot(at / far, normalize(-frame.own[HOLE_AT].xyz)));
     return vec4f(hot * tint * body * gas * beam * light * toward * .85, body * saturate(gas * 1.3) * .9);
 }
 
@@ -121,7 +122,7 @@ fn drop_arc(off: f32, up: f32) -> vec3f {
 }
 
 fn hole_sky(way: vec3f) -> vec3f {
-    let middle = frame.own[8].xyz;
+    let middle = frame.own[HOLE_AT].xyz;
     var p = -middle;
     var v = way;
     let turns = cross(p, v);
@@ -164,3 +165,10 @@ fn hole_glance(way: vec3f) -> vec3f {
     let to = saturate(dot(way, frame.sun));
     return vec3f(.002, .002, .007) + vec3f(1.2, .55, .2) * (.7 + .3 * frame.sound.x) * pow(to, 9.) * .25;
 }
+
+// Dust that hangs.
+fn hole_spark(g: Grain) -> vec3f {
+    return vec3f(.55, .7, 1.1) * (.2 + 2.6 * g.high * g.hot + 2. * g.struck);
+}
+
+fn hole_drift(s: Spark, g: Grain) -> Spark { return s; }
