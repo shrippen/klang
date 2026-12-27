@@ -16,7 +16,8 @@ use release::{RawName, RawRelease, each, names};
 use crate::error::Error;
 use crate::html;
 use crate::model::{
-    Album, Artist, ArtistInfo, Contributor, Genre, Person, PlayQueue, Playlist, ReplayGain, Song,
+    Album, Artist, ArtistInfo, Contributor, Genre, InternetRadio, Person, PlayQueue, Playlist,
+    ReplayGain, Song,
 };
 
 const OK: &str = "ok";
@@ -205,6 +206,32 @@ pub(crate) struct RawPlaylist {
     cover_art: Option<String>,
     readonly: bool,
     entry: Vec<RawSong>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct RawInternetRadio {
+    id: String,
+    name: String,
+    stream_url: String,
+    home_page_url: Option<String>,
+    cover_art: Option<String>,
+}
+
+impl RawInternetRadio {
+    /// None without an address: there is nothing to receive.
+    pub(crate) fn into_radio(self) -> Option<InternetRadio> {
+        if self.stream_url.is_empty() {
+            return None;
+        }
+        Some(InternetRadio {
+            id: self.id,
+            name: self.name,
+            stream_url: self.stream_url,
+            home_page: self.home_page_url.filter(|page| !page.is_empty()),
+            cover: cover(self.cover_art),
+        })
+    }
 }
 
 #[derive(Deserialize, Default)]

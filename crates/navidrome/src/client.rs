@@ -13,12 +13,12 @@ use crate::error::Error;
 use crate::html;
 use crate::http::{Reply, Request, Transport};
 use crate::model::{
-    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, Lyrics, Mark, Markable,
-    PlayQueue, Playlist, Scrobble, Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark,
+    Markable, PlayQueue, Playlist, Scrobble, Song,
 };
 use crate::wire::{
-    self, RawAlbum, RawAlbumInfo, RawArtist, RawArtistInfo, RawLibraryGenre, RawLyrics,
-    RawPlayQueue, RawPlaylist, RawSong,
+    self, RawAlbum, RawAlbumInfo, RawArtist, RawArtistInfo, RawInternetRadio, RawLibraryGenre,
+    RawLyrics, RawPlayQueue, RawPlaylist, RawSong,
 };
 
 mod native;
@@ -155,6 +155,18 @@ impl Client {
         let raw: Vec<RawPlaylist> = wire::field(&list, "playlist")?;
 
         Ok(raw.into_iter().map(Playlist::from).collect())
+    }
+
+    /// The internet radio stations of the server.
+    pub fn internet_radios(&self) -> Result<Vec<InternetRadio>, Error> {
+        let answer = self.call("getInternetRadioStations", &[])?;
+        let list: Value = wire::field(&answer, "internetRadioStations")?;
+        let raw: Vec<RawInternetRadio> = wire::field(&list, "internetRadioStation")?;
+
+        Ok(raw
+            .into_iter()
+            .filter_map(RawInternetRadio::into_radio)
+            .collect())
     }
 
     /// A playlist with its songs in order.

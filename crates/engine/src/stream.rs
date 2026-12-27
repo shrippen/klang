@@ -35,9 +35,18 @@ const CAPACITY: usize = 1024 * 1024;
 /// at 64 kbit/s, 2 s at 128, 0.8 s at 320. A deck holds 1 s decoded on top; what a station
 /// sends ahead of time stays as a cushion.
 const STOCK: u64 = 32 * 1024;
-/// Seconds of audio wanted to go on after running out, at the bitrate of the packets so
-/// far: a station late by 2 s once is likely to be late again.
+/// Seconds of audio wanted to go on after running out, at the bitrate of the last packets:
+/// a station late by 2 s once is likely to be late again.
 const REFILL_S: f64 = 3.0;
+/// About how many seconds of packets the bitrate is taken from: a station may change it in
+/// the middle of a connection.
+const RATE_S: f64 = 3.0;
+/// The weight the old bitrate keeps into a new title: enough while none of its packets is
+/// decoded, soon nothing beside them.
+const CARRIED_S: f64 = 0.1;
+/// While no packet of a new title is decoded its bitrate is unknown: the old one asks for
+/// this much at most. 2 s at 256 kbit/s, 8 s at 64.
+const UNKNOWN_MOST: u64 = 2 * STOCK;
 /// The most bytes wanted for that: 6 s at 320 kbit/s.
 const REFILL_MOST: u64 = CAPACITY as u64 / 4;
 /// Where a read cannot wait (decoding inside the mixer core), less than this unread is
@@ -234,9 +243,12 @@ pub(crate) struct Supply {
     dry: Dry,
     meter: Arc<Meter>,
     flow: Flow,
-    /// Of the packets decoded: their bytes and seconds, for the bitrate.
-    bytes: u64,
+    /// Of the last packets decoded: their bytes and seconds, for the bitrate. Older ones
+    /// fade out of both.
+    bytes: f64,
     seconds: f64,
+    /// A new title began and none of its packets is decoded.
+    unheard: bool,
 }
 
 impl Supply {
@@ -245,8 +257,13 @@ impl Supply {
         if self.seconds <= 0.0 {
             return STOCK;
         }
-        let wanted = REFILL_S * self.bytes as f64 / self.seconds;
-        (wanted as u64).clamp(STOCK, REFILL_MOST)
+        let wanted = REFILL_S * self.bytes / self.seconds;
+        let most = if self.unheard {
+            UNKNOWN_MOST
+        } else {
+            REFILL_MOST
+        };
+        (wanted as u64).clamp(STOCK, most)
     }
 
     /// Whether decoded audio may go on into the ring.
@@ -288,8 +305,25 @@ impl Supply {
     /// A packet was decoded.
     pub(crate) fn packet(&mut self, bytes: usize, seconds: f64) {
         self.meter.packet();
-        self.bytes += bytes as u64;
+        self.unheard = false;
+        self.bytes += bytes as f64;
         self.seconds += seconds;
+        self.weigh_at_most(RATE_S);
+    }
+
+    /// Another title begins, perhaps at another bitrate.
+    pub(crate) fn new_title(&mut self) {
+        self.unheard = true;
+        self.weigh_at_most(CARRIED_S);
+    }
+
+    /// Lets the bitrate so far count for at most `seconds` of packets.
+    fn weigh_at_most(&mut self, seconds: f64) {
+        if self.seconds <= seconds {
+            return;
+        }
+        self.bytes *= seconds / self.seconds;
+        self.seconds = seconds;
     }
 
     /// Too much was read without audio.
@@ -491,8 +525,9 @@ impl Reader {
             dry: self.dry.clone(),
             meter: self.meter.clone(),
             flow: Flow::Playing,
-            bytes: 0,
+            bytes: 0.0,
             seconds: 0.0,
+            unheard: false,
         }
     }
 
