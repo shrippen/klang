@@ -285,6 +285,30 @@ fn a_silent_queue_stays_silent_after_a_pause_in_a_mode() {
     assert!(!way.engine_paused);
 }
 
+/// The songs after `steps`, in a run whose scene sounded and was stopped, and the mode left.
+fn after_a_stopped_scene(steps: &[Do]) -> Vec<String> {
+    let mut way = Way::new();
+    let before = [Do::Restore, Do::Voices, Do::VoicesLocal, Do::Stop];
+    for one in before.iter().chain(steps) {
+        way.take(*one);
+    }
+    way.leave();
+    way.songs()
+}
+
+/// A stop ends the scene's parts: a later mode takes them neither for sounding nor broken.
+#[test]
+fn a_stopped_scene_does_not_wake_the_queue_in_the_next_mode() {
+    let songs = after_a_stopped_scene(&[Do::Ambience, Do::Resume]);
+    assert_eq!(songs, Vec::<String>::new());
+}
+
+#[test]
+fn nor_does_the_mode_after_that_one() {
+    let songs = after_a_stopped_scene(&[Do::Ambience, Do::Resume, Do::Voices]);
+    assert_eq!(songs, Vec::<String>::new());
+}
+
 #[test]
 fn what_is_told_of_leaving_is_what_leaving_brings() {
     let mut wrong: Vec<String> = Vec::new();

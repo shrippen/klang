@@ -486,11 +486,12 @@ fn a_broken_sound_that_cannot_be_made_anew_gives_the_music_back() {
         id: FIRE.into(),
         why: "broken".into(),
     });
-    run.step(Input::FetchFailed {
+    let effects = run.step(Input::FetchFailed {
         piece: Piece::ambience("feuer"),
         why: "no sound".into(),
     });
 
+    assert_eq!(shown(&effects), ["feuer: no sound"]);
     assert_eq!(run.core.ambient(), None);
     assert_eq!(run.ids().len(), 1, "{:?}", run.ids());
     assert_eq!(run.id_of("a"), run.ids()[0]);
@@ -532,4 +533,37 @@ fn a_scene_whose_songs_all_broke_leaves_the_music_to_come_back() {
 
     assert_eq!(run.ids().len(), 1, "{:?}", run.ids());
     assert_eq!(run.id_of("a"), run.ids()[0]);
+}
+
+/// Left without music after a broken scene, its parts are gone with it.
+#[test]
+fn a_broken_scene_left_silent_does_not_wake_the_queue_later() {
+    let mut before = Run::new();
+    before.playing("a");
+    let mut run = Run::new();
+    run.step(Input::Restore(before.core.kept()));
+    run.step(Input::Scene {
+        parts: vec![voice("b", 1.0)],
+        fade_s: FADE_S,
+    });
+    run.local("b");
+    let broken = |run: &mut Run| {
+        let id = run.id_of("b");
+        run.engine(EngineEvent::Failed {
+            id,
+            why: "broken".into(),
+        });
+    };
+    broken(&mut run);
+    run.local("b");
+    broken(&mut run);
+    run.leave();
+
+    run.ambience();
+    run.step(Input::Resumed);
+    run.leave();
+    // Whatever was asked for arrives.
+    run.local("a");
+
+    assert!(run.ids().is_empty(), "{:?}", run.ids());
 }
