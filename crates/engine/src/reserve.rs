@@ -218,8 +218,11 @@ fn watch(mut lost: MessageStream, back: Arc<Back>) -> zbus::Result<()> {
     std::thread::Builder::new()
         .name("klang-reserved".into())
         .spawn(move || {
-            zbus::block_on(poll_fn(|context| Pin::new(&mut lost).poll_next(context)));
-            back.asked.store(true, Ordering::Release);
+            let told = zbus::block_on(poll_fn(|context| Pin::new(&mut lost).poll_next(context)));
+            // None or an error: the bus ended, nobody asks.
+            if let Some(Ok(_)) = told {
+                back.asked.store(true, Ordering::Release);
+            }
         })?;
     Ok(())
 }

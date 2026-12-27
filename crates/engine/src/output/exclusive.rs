@@ -63,13 +63,18 @@ pub(super) fn open(
         hand_back(kept);
         return Err(Error::NotExclusive(Denied::NoCard));
     };
-    // First: the sound server holds the card until it is asked to let go.
+    // Looked up first: whoever plays on a card without one is not interrupted for nothing.
+    let Some(device) = named(&cpal::default_host(), &card.front()) else {
+        hand_back(kept);
+        return Err(Error::NotExclusive(Denied::NoCard));
+    };
+    // The sound server holds the card until it is asked to let go.
     let reserved = match still_ours(kept, card.number) {
         Some(ours) => Some(ours),
         None => Reserved::take(card.number).map_err(|_| Error::NotExclusive(Denied::Reserved))?,
     };
 
-    match alone(wanted, id, &card, &events) {
+    match alone(wanted, id, device, &events) {
         Ok(mut out) => {
             out.reserved = reserved;
             Ok(out)
@@ -81,10 +86,13 @@ pub(super) fn open(
     }
 }
 
-/// The card's `front:` device, once it is reserved.
-fn alone(wanted: &Wanted, id: &str, card: &Card, events: &Sender<Event>) -> Result<Output, Error> {
-    let host = cpal::default_host();
-    let device = named(&host, &card.front()).ok_or(Error::NotExclusive(Denied::NoCard))?;
+/// Opens the card's `front:` device, once it is reserved.
+fn alone(
+    wanted: &Wanted,
+    id: &str,
+    device: cpal::Device,
+    events: &Sender<Event>,
+) -> Result<Output, Error> {
     let offers: Vec<Offer> = patient(CLOSING, || device.supported_output_configs())
         .map_err(denied)?
         .collect();
@@ -201,11 +209,14 @@ fn look_up(card: &str, asound: &Path) -> Option<(u32, String)> {
 
 /// Of what a card offers: `channels` if it can, the best format, the rate nearest `rate`.
 fn choose(offers: &[Offer], channels: u16, rate: u32) -> Option<(cpal::StreamConfig, Format)> {
+    // The ring holds what a layout has: another count would run at a wrong speed.
+    let fills =
+        |&count: &u16| Layout::for_channels(usize::from(count)).channels() == usize::from(count);
     let has = |count| offers.iter().any(|offer| offer.channels() == count);
     let channels = [channels, STEREO]
         .into_iter()
         .find(|&count| has(count))
-        .or_else(|| offers.iter().map(Offer::channels).min())?;
+        .or_else(|| offers.iter().map(Offer::channels).filter(fills).min())?;
     let fits =
         |offer: &&Offer, sample| offer.channels() == channels && offer.sample_format() == sample;
     let (sample, format) = FORMATS

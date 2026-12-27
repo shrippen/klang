@@ -244,6 +244,18 @@ fn a_name_taken_without_asking_counts_too() {
     wait("the loss", || reserved.asked_back());
 }
 
+/// Nobody asks for the card then: it plays on.
+#[test]
+fn a_bus_that_ends_does_not_ask_for_the_card() {
+    let mut bus = Bus::start("ends");
+    let reserved = bus.take().unwrap().expect("a bus");
+
+    bus.daemon.kill().unwrap();
+    bus.daemon.wait().unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!reserved.asked_back());
+}
+
 #[test]
 fn without_a_bus_there_is_nothing_to_ask() {
     let gone = || Builder::address("unix:path=/nonexistent/klang-bus");

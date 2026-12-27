@@ -134,6 +134,17 @@ fn channels_the_card_lacks_fall_back_to_stereo() {
     assert_eq!(chosen(&only_eight, 2), Some((8, 48_000, Format::I32)));
 }
 
+/// The ring holds a layout's channels: a stream of another count would run at a wrong speed.
+#[test]
+fn channels_no_layout_has_are_not_taken() {
+    let only = |channels| [offer(channels, SampleFormat::I32, 48_000, 48_000)];
+    assert_eq!(chosen(&only(1), 2), None);
+    assert_eq!(chosen(&only(10), 2), None);
+
+    let one_and_eight = [only(1), only(8)].concat();
+    assert_eq!(chosen(&one_and_eight, 2), Some((8, 48_000, Format::I32)));
+}
+
 #[test]
 fn a_format_klang_cannot_play_is_none() {
     let offers = [offer(2, SampleFormat::U8, 48_000, 48_000)];

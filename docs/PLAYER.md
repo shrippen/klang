@@ -395,7 +395,7 @@ asks for `Shared` only; no setting or display offers the other yet (#190).
 unconverted, in the best of `f32`, `i32`, `i24`, `i16` (TPDF dither for `i16`), at 48 kHz or
 the offered rate nearest to it. Before that it reserves the card
 (`org.freedesktop.ReserveDevice1.Audio<n>` on the session bus, priority 10), so WirePlumber
-lets go; without a session bus it opens unreserved. One who asks with a higher priority gets
+lets go; without a session bus it opens unreserved, and one that ends takes nothing away. One who asks with a higher priority gets
 it: the engine closes the card and reports `DeviceLost`.
 
 The sound server says yes a moment before it has closed the card, so a busy one is tried again
