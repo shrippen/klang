@@ -92,22 +92,33 @@ fn serve(queue: &Receiver<Feed>, back: &Sender<Feed>) {
 
 /// Runs `feed` on a thread of its own until its deck is gone or it is done. Started from
 /// a pool thread, not from the render thread.
-fn alone(mut feed: Feed) {
+fn alone(feed: Feed) {
+    // The feed follows once the thread stands: without one it stays here, to fail.
+    let (give, take) = crossbeam_channel::bounded::<Feed>(1);
     let run = move || {
-        while !feed.shared.stop.load(Ordering::Acquire) {
-            let (worked, more) = feed.step();
-            if !more {
-                return;
-            }
-            if !worked {
-                std::thread::sleep(IDLE);
-            }
+        if let Ok(feed) = take.recv() {
+            to_end(feed);
         }
     };
     let spawned = std::thread::Builder::new()
         .name("klang-stream".into())
         .spawn(run);
-    if let Err(why) = spawned {
-        log::warn!("no thread for a stream: {why}");
+    match spawned {
+        Ok(_) => {
+            let _ = give.send(feed);
+        }
+        Err(why) => feed.give_up(&why),
+    }
+}
+
+fn to_end(mut feed: Feed) {
+    while !feed.shared.stop.load(Ordering::Acquire) {
+        let (worked, more) = feed.step();
+        if !more {
+            return;
+        }
+        if !worked {
+            std::thread::sleep(IDLE);
+        }
     }
 }

@@ -33,11 +33,20 @@ use crate::growing::Gate;
 pub const STREAM_LOST: &str = "the stream lost its thread, connect anew";
 /// Bytes kept at most: 65 s at 128 kbit/s.
 const CAPACITY: usize = 1024 * 1024;
-/// Unread bytes before a connection is opened, or played again after it ran dry: 2 s at
-/// 128 kbit/s.
+/// Unread bytes before a connection is opened, or played again after it ran dry: 4 s at
+/// 64 kbit/s, 2 s at 128, 0.8 s at 320. A deck holds 1 s decoded on top; what a station
+/// sends ahead of time stays as a cushion.
 const STOCK: u64 = 32 * 1024;
-/// Below this many unread bytes it is dry: more than one packet or page takes.
-const LOW: u64 = 16 * 1024;
+/// A deck that ran out with less than this unread has run dry: under one packet at
+/// 320 kbit/s and two at 64.
+const DRY: u64 = 2 * 1024;
+/// The same where a read cannot wait for more: more than a packet or page takes.
+const WHOLE: u64 = 16 * 1024;
+/// After opening failed, so much more is waited for before the next try.
+const RETRY: u64 = 16 * 1024;
+/// The most one read gives. symphonia reads ahead what a read gives it: bytes fetched and
+/// not decoded would be missing from what counts as unread.
+const READ_MOST: usize = 2 * 1024;
 /// A connection that does not open with this much is no audio klang knows.
 const HOPELESS: u64 = 512 * 1024;
 /// Bytes read without decoded audio before the decoder gives up the connection: eight of the
@@ -151,10 +160,8 @@ impl Default for Stream {
 pub(crate) enum From {
     /// A new deck: at the newest connection's first byte, while nothing was heard.
     Start,
-    /// The same deck after a connection: where the one before stopped.
+    /// The same deck after a connection or a broken one: where the one before stopped.
     Here,
-    /// The same deck after [`LOST`] bytes without a packet: one more try, at what is there.
-    Lost,
 }
 
 /// What a decoder and its reader tell each other.
@@ -310,41 +317,48 @@ impl Stream {
         })
     }
 
-    /// Opening `reader` failed with `why`: more may help, or the next connection.
-    pub(crate) fn missed(&self, from: From, start: u64, at: u64, why: String) -> Opening {
+    /// Opening a reader of the connection at `start`, from `at` on, failed with `why`: more
+    /// may help, or the next connection.
+    pub(crate) fn missed(&self, start: u64, at: u64, why: String) -> Opening {
         let mut inner = self.lock();
-        // Mid-connection after losing the thread: no header will come.
-        if from == From::Lost && at > start {
-            return Opening::Failed(STREAM_LOST.into());
-        }
         if let Some(next) = inner.end_of(start) {
             inner.cursor = next;
             return Opening::Wait;
         }
-        if inner.over.is_some() || inner.written().saturating_sub(start) >= HOPELESS {
-            // Its header may be among the bytes dropped.
-            let dropped = inner.base > start;
-            return Opening::Failed(if dropped { STREAM_LOST.into() } else { why });
+        // In the middle of a connection (also: its start was dropped), e.g. an Ogg title
+        // whose header is gone: waiting brings none.
+        if at > start {
+            return Opening::Failed(STREAM_LOST.into());
         }
-        inner.missed = inner.written() + LOW;
+        if inner.over.is_some() || inner.written().saturating_sub(start) >= HOPELESS {
+            return Opening::Failed(why);
+        }
+        inner.missed = inner.written() + RETRY;
         // What the try read is read again.
         inner.cursor = at;
         Opening::Wait
     }
 
     /// Whether the next packet of the connection at `start` may be decoded; `starved`
-    /// holds from running dry until there is stock again.
+    /// holds from [`Stream::ran_dry`] until there is stock again.
     pub(crate) fn before_packet(&self, start: u64, starved: &mut bool) -> Gate {
         let inner = self.lock();
         if let Some(Over::Failed(why)) = &inner.over {
             return Gate::Failed(why.clone());
         }
-        if inner.closed(start) {
-            return Gate::Go;
-        }
-        let wanted = if *starved { STOCK } else { LOW };
-        *starved = inner.unread(start) < wanted;
+        *starved = *starved && !inner.closed(start) && inner.unread(start) < STOCK;
         if *starved { Gate::Wait } else { Gate::Go }
+    }
+
+    /// The deck has played all it had: whether it now waits for stock, so as not to
+    /// stutter from packet to packet.
+    pub(crate) fn ran_dry(&self, start: u64, read: &Dry) -> bool {
+        let least = match read {
+            Dry::Report => WHOLE,
+            Dry::Wait(_) => DRY,
+        };
+        let inner = self.lock();
+        !inner.closed(start) && inner.unread(start) < least
     }
 
     /// What follows the connection at `start`, which a decoder is through with.
@@ -409,7 +423,8 @@ impl Read for Reader {
                 return Err(std::io::Error::other("another deck reads the stream"));
             }
             inner.cursor = inner.cursor.max(inner.base);
-            let count = (inner.unread(self.start).min(buf.len() as u64)) as usize;
+            let most = buf.len().min(READ_MOST);
+            let count = inner.unread(self.start).min(most as u64) as usize;
             if count > 0 {
                 let from = (inner.cursor - inner.base) as usize;
                 for (to, byte) in buf.iter_mut().zip(inner.bytes.range(from..from + count)) {
@@ -514,22 +529,18 @@ mod tests {
         assert_eq!(read_all(&mut second).len(), STOCK as usize);
     }
 
-    /// Opening anew in the middle of a connection fails: what was heard is not read again.
+    /// No header will come to a reader that began mid-connection.
     #[test]
-    fn a_missed_open_goes_on_where_it_stood() {
+    fn a_failed_open_mid_connection_loses_the_stream() {
         let stream = Stream::new();
-        stream.push(&[1; 100]);
-        stream.push(&[2; STOCK as usize]);
+        stream.push(&[1; STOCK as usize + 100]);
         stream.heard();
         open(&stream, From::Here).read_exact(&mut [0; 100]).unwrap();
+        let reader = open(&stream, From::Here);
 
-        let mut reader = open(&stream, From::Here);
-        let (start, at) = (reader.start, reader.at);
-        reader.read_exact(&mut [0; 50]).unwrap();
-        stream.missed(From::Here, start, at, "no header".into());
-        stream.push(&[3; LOW as usize * 2]);
+        let next = stream.missed(reader.start, reader.at, "no header".into());
 
-        assert_eq!(read_all(&mut open(&stream, From::Here))[0], 2);
+        assert!(matches!(next, Opening::Failed(why) if why == STREAM_LOST));
     }
 
     /// A read waiting for bytes ends once its deck is dropped.

@@ -428,15 +428,14 @@ impl Deck {
                 }
                 continue;
             };
+            if self.ring.slots() < 2 {
+                decoder.ran_dry();
+            }
             match decoder.next(&mut inline.frames) {
                 Ok(Step::More) => {}
                 Ok(Step::Wait) => return,
                 Ok(Step::End) => inline.ended = true,
                 Ok(Step::Again) => inline.decoder = None,
-                Ok(Step::Lost) => {
-                    inline.decoder = None;
-                    inline.from = stream::From::Lost;
-                }
                 Err(why) => break Err(why),
             }
         };
@@ -504,6 +503,14 @@ impl Feed {
         self.track.stream.is_some()
     }
 
+    /// Its thread did not start: the deck fails.
+    pub(crate) fn give_up(&self, why: &std::io::Error) {
+        fail(
+            &self.shared,
+            format!("no thread to decode the stream: {why}"),
+        );
+    }
+
     /// One round: opens the file the first time, moves what fits into the ring, and
     /// decodes one packet when the ring has room. Whether it did work, and whether there
     /// is more to do.
@@ -523,6 +530,9 @@ impl Feed {
             self.shared.done.store(true, Ordering::Release);
             return (true, false);
         };
+        if self.ring.slots() == self.ring.buffer().capacity() {
+            decoder.ran_dry();
+        }
         match decoder.next(&mut self.frames) {
             Ok(Step::More) => (true, true),
             // Waiting for the download: no work, come back later.
@@ -533,11 +543,6 @@ impl Feed {
             }
             Ok(Step::Again) => {
                 self.file = File::Closed;
-                (true, true)
-            }
-            Ok(Step::Lost) => {
-                self.file = File::Closed;
-                self.from = stream::From::Lost;
                 (true, true)
             }
             Err(why) => {

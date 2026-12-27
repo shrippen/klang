@@ -411,15 +411,16 @@ it.
 A track may instead be a **stream** (`Track::stream`, `klang_engine::Stream`), a source
 without end that someone fills: `connect(content type)` per connection, `push(bytes)`,
 `ended()`, `failed(why)`. It keeps the newest 1 MiB in memory (a full buffer drops the oldest
-and never holds up the filler). It opens with 32 KiB, goes silent below 16 KiB and on again
-with 32 KiB; meanwhile `status.waiting` is true. It has no length, plays once, ignores seek and
+and never holds up the filler). It opens with 32 KiB (4 s at 64 kbit/s, 0.8 s at 320); it
+goes silent only once all it had is played, and on again with 32 KiB; meanwhile `status.waiting` is true. It has no length, plays once, ignores seek and
 start point; the position counts seconds heard. A new connection, also of another format, and
 each title of a chained Ogg go on in the same source. Behind dropped bytes MP3 and AAC go
 on at the next frame, Ogg at the next page. After 512 KiB without audio (an Ogg title whose
 header was dropped, junk) MP3 and AAC are opened anew at what is there; where that does not
 help the source fails with `klang_engine::STREAM_LOST`, and a new `Stream` on a new
 connection does. One deck reads a stream: the newest; an older one ends with what it has
-decoded. A stream decodes on a thread of its own, not in the decode pool: it may wait for
+decoded. A heard Ogg stream under a new source id therefore fails at once with `STREAM_LOST`
+(its header is past); MP3 and AAC play on. A stream decodes on a thread of its own, not in the decode pool: it may wait for
 bytes that never come. Following the song's rate
 (`Rates::Follow`), the card takes the rate of the first connection, however long that takes.
 A paused stream goes on filling: who wants what is sent after a pause makes a new one.

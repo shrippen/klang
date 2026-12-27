@@ -36,8 +36,6 @@ pub(crate) enum Step {
     Wait,
     /// A stream's connection is through: open the decoder anew.
     Again,
-    /// A stream's decoder found no packet any more: open it anew at what is there.
-    Lost,
 }
 
 /// A stream's decoder, if it can be opened.
@@ -57,6 +55,7 @@ struct Connection {
     refused: bool,
     claim: u64,
     meter: Arc<stream::Meter>,
+    dry: Dry,
 }
 
 pub(crate) struct Decoder {
@@ -280,7 +279,7 @@ impl Decoder {
         dry: Dry,
         rate_out: u32,
     ) -> Result<Opening, String> {
-        let reader = match stream.open(claim, from, dry) {
+        let reader = match stream.open(claim, from, dry.clone()) {
             Ready::Wait => return Ok(Opening::Wait),
             Ready::Over => return Ok(Opening::Over),
             Ready::Failed(why) => return Err(why),
@@ -304,10 +303,11 @@ impl Decoder {
                     refused: false,
                     claim,
                     meter,
+                    dry,
                 });
                 Ok(Opening::Ready(Box::new(decoder)))
             }
-            Err(why) => match stream.missed(from, start, at, why) {
+            Err(why) => match stream.missed(start, at, why) {
                 Ready::Failed(why) => Err(why),
                 _ => Ok(Opening::Wait),
             },
@@ -350,6 +350,13 @@ impl Decoder {
     /// The file's own rate.
     pub(crate) fn file_rate(&self) -> u32 {
         self.rate_in
+    }
+
+    /// The deck has played all that was decoded: a stream then waits for stock.
+    pub(crate) fn ran_dry(&mut self) {
+        if let Some(c) = &mut self.stream {
+            c.starved |= c.stream.ran_dry(c.start, &c.dry);
+        }
     }
 
     /// Whether the source has got far enough for the next packet.
@@ -452,7 +459,6 @@ impl Decoder {
             if c.refused || self.format.format_info().format == FORMAT_ID_OGG {
                 return Err(STREAM_LOST.into());
             }
-            return Ok(Step::Lost);
         }
         match c.stream.after(c.start) {
             After::More => Ok(Step::Again),

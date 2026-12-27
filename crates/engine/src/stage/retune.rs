@@ -108,9 +108,8 @@ impl Stage {
             true => Verdict::Begin,
             false => Verdict::Hold { wish: None },
         };
-        // An inline deck opens its stream only when asked for frames.
-        if live.source.track.stream.is_some() {
-            live.ready();
+        if over_unheard(live) {
+            return Verdict::Begin;
         }
         let Some(rate) = live.file_rate() else {
             return waits;
@@ -173,6 +172,16 @@ impl Stage {
             live.reopen(opener, seconds);
         }
     }
+}
+
+/// Whether a held stream is over without a sound, so nothing is left to wait for. Asks it
+/// for frames: an inline deck opens its stream only then.
+fn over_unheard(live: &mut super::Live) -> bool {
+    if live.source.track.stream.is_none() {
+        return false;
+    }
+    live.ready();
+    live.drained()
 }
 
 #[derive(PartialEq)]

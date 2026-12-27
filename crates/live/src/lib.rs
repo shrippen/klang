@@ -26,8 +26,9 @@ const PACE: Pace = Pace {
     list: Duration::from_secs(10),
 };
 
-/// Who takes what a station sends. Called from the reception's thread, never after
-/// [`Tuner::stop`] returned; a call must not wait, or `stop` waits with it.
+/// Who takes what a station sends. Called from the reception's thread (from [`tune`] itself
+/// if that does not start), never after [`Tuner::stop`] returned; a call must not wait, or
+/// `stop` waits with it.
 pub trait Sink: Send + 'static {
     /// A connection stands: the audio from now on is a stream of its own, with a header
     /// and perhaps a format of its own.
@@ -66,6 +67,8 @@ pub enum Refusal {
     Unsupported,
     /// Not an http or https address.
     BadAddress,
+    /// The system gives no thread to receive with.
+    NoThread,
 }
 
 impl std::fmt::Display for Refusal {
@@ -74,6 +77,7 @@ impl std::fmt::Display for Refusal {
             Refusal::Gone(status) => write!(f, "the station is gone (HTTP {status})"),
             Refusal::Unsupported => f.write_str("klang cannot play this kind of station"),
             Refusal::BadAddress => f.write_str("the station's address is not valid"),
+            Refusal::NoThread => f.write_str("no thread to receive the station with"),
         }
     }
 }
@@ -126,10 +130,14 @@ fn tune_paced(address: &str, sink: impl Sink, pace: Pace) -> Tuner {
     let (wake, woken) = mpsc::channel();
     let address = address.trim().to_string();
     let theirs = sink.clone();
-    // Without a thread nothing is received and the sink hears nothing.
-    let _ = thread::Builder::new()
+    let spawned = thread::Builder::new()
         .name("klang-live".into())
         .spawn(move || reception::run(&address, &theirs, pace, &woken));
+    if spawned.is_err()
+        && let Some(sink) = sink.lock().unwrap_or_else(PoisonError::into_inner).as_mut()
+    {
+        sink.state(State::GaveUp(Refusal::NoThread));
+    }
 
     Tuner { sink, _wake: wake }
 }

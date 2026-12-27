@@ -191,6 +191,11 @@ impl Live {
         }
     }
 
+    /// Its decoder is through and nothing is left to read.
+    pub(super) fn drained(&self) -> bool {
+        self.deck.as_ref().is_some_and(Deck::drained)
+    }
+
     /// Its deck has enough to begin with.
     pub(super) fn ready(&mut self) -> bool {
         self.deck.as_mut().is_some_and(Deck::ready)
