@@ -51,8 +51,6 @@ Flow {
         width: sizes.number
         from: Rules.least(row.field, row.op)
         to: row.kind === Rules.KIND.stars ? Rules.MOST_STARS : Rules.MOST
-        // Not the locale's: a year has no thousands separator.
-        textFromValue: function (value) { return String(value) }
         valueFromText: function (words) { return parseInt(words) || from }
     }
 
@@ -110,18 +108,16 @@ Flow {
     Amount {
         objectName: "number"
         visible: row.numeric
-        value: row.number
-        onValueModified: row.edited("number", value)
-        onTyped: function (now) { row.edited("number", now) }
+        given: row.number
+        onPicked: function (now) { row.edited("number", now) }
         Accessible.name: Lang.t("Wert", "Value")
     }
     Amount {
         objectName: "end"
         visible: row.op === "range"
-        value: row.end
+        given: row.end
         invalid: row.backwards
-        onValueModified: row.edited("end", value)
-        onTyped: function (now) { row.edited("end", now) }
+        onPicked: function (now) { row.edited("end", now) }
         Accessible.name: Lang.t("Bis", "To")
     }
     QQC2.Label {

@@ -164,7 +164,9 @@ impl Client {
         }
 
         let asked = format!("{}{LOGIN_PATH}", inner.base);
+        // Led elsewhere: whoever answers there is not the server named.
         let end = inner.agent.destination(&asked, TIMEOUT)?;
+        let end = end.ok_or(Error::Malformed)?;
         if end.to_ascii_lowercase().starts_with(INSECURE) {
             return Ok(inner.base.clone());
         }

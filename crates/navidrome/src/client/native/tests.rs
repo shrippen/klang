@@ -102,6 +102,29 @@ fn a_server_that_leads_to_https_gets_no_password_over_http() {
     assert!(!sent[0].body.contains(PASSWORD), "{}", sent[0].body);
 }
 
+/// Led where klang does not follow, or in circles: it is not a server that stays on http.
+#[test]
+fn a_server_that_leads_elsewhere_gets_no_password() {
+    let circle = || redirect(302, "/auth/login");
+    let elsewhere = [
+        vec![redirect(301, "https://music.example.invalid/auth/login")],
+        vec![redirect(301, "http://music.example.invalid/auth/login")],
+        vec![redirect(303, "https://127.0.0.1:1/auth/login")],
+        vec![circle(), circle(), circle(), circle()],
+    ];
+
+    for mut replies in elsewhere {
+        replies.push(ok(LOGIN));
+        let (client, seen) = client_of(replies);
+
+        assert!(client.check_rules_access().is_err());
+        assert!(
+            seen.try_iter()
+                .all(|sent| sent.line.starts_with("GET") && !sent.body.contains(PASSWORD))
+        );
+    }
+}
+
 #[test]
 fn an_https_address_that_is_not_the_sign_in_gets_nothing() {
     let (client, seen) = client_of(vec![redirect(301, "https://127.0.0.1:1/")]);

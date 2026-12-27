@@ -34,6 +34,8 @@ Item {
     property string saveError: ""
     // What the form held when it was loaded or saved.
     property string kept: ""
+    // Most songs; 0: all that match.
+    property int most: 0
     // Counts up with every change of the rows, which a binding does not see.
     property int revision: 0
 
@@ -47,7 +49,7 @@ Item {
         }
         var sort = Rules.SORTS[Math.max(0, sorting.currentIndex)].id
         return { match: matching.currentIndex === 1 ? "any" : "all", conditions: conditions, sort: sort,
-                 order: direction.currentIndex === 1 ? "desc" : "asc", limit: limit.value > 0 ? limit.value : null }
+                 order: direction.currentIndex === 1 ? "desc" : "asc", limit: most > 0 ? most : null }
     }
     readonly property string form: JSON.stringify([name.text, rules])
     readonly property bool dirty: editable && kept !== "" && form !== kept
@@ -85,7 +87,7 @@ Item {
         matching.currentIndex = had && had.match === "any" ? 1 : 0
         sorting.currentIndex = had ? Rules.SORTS.indexOf(Rules.named(Rules.SORTS, had.sort)) : 0
         direction.currentIndex = had && had.order === "desc" ? 1 : 0
-        limit.value = had && had.limit ? had.limit : 0
+        most = had && had.limit ? had.limit : 0
         revision++
         kept = form
     }
@@ -267,11 +269,12 @@ Item {
                         from: 0
                         to: Rules.MOST
                         stepSize: sizes.step
-                        textFromValue: function (value) {
+                        given: page.most
+                        format: function (value) {
                             return value === 0 ? Lang.t("alle Songs", "all songs") : String(value)
                         }
                         valueFromText: function (words) { return parseInt(words) || 0 }
-                        onTyped: function (now) { value = now }
+                        onPicked: function (now) { page.most = now }
                         Accessible.name: Lang.t("Höchstzahl der Songs", "Most songs")
                     }
                 }

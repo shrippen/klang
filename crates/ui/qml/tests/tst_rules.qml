@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "../lang.js" as Lang
 
 // Smart playlists: where the rules editor opens from, what it shows, what it sends and that it
 // does not drop unsaved work.
@@ -148,6 +149,52 @@ Item {
             "30".split("").forEach(function (digit) { keyClick(digit) })
             compare(view.rules.limit, 30)
             verify(findChild(view, "save").enabled)
+        }
+
+        // The first digit changed: what stands behind it stays as it is while typing.
+        function test_a_first_digit_can_be_changed() {
+            var fake = app()
+            var view = editor(fake, "p1")
+            loadedWith(fake, { match: "all", conditions: [{ field: "year", op: "atLeast", value: 2005 }],
+                               sort: "title", order: "asc", limit: 100 })
+            var change = function (field, digit) {
+                field.contentItem.forceActiveFocus()
+                field.contentItem.cursorPosition = 0
+                keyClick(Qt.Key_Delete)
+                keyClick(digit)
+            }
+            change(findChild(view, "limit"), "2")
+            compare(view.rules.limit, 200)
+            change(findChild(findChild(view, "rule0"), "number"), "1")
+            compare(view.rules.conditions[0].value, 1005)
+
+            // Left behind, a number stands as usual.
+            var limit = findChild(view, "limit")
+            limit.contentItem.forceActiveFocus()
+            limit.contentItem.cursorPosition = 0
+            keyClick(Qt.Key_Delete)
+            compare(view.rules.limit, null)
+            findChild(view, "rulesName").forceActiveFocus()
+            compare(limit.contentItem.text, Lang.t("alle Songs", "all songs"))
+        }
+
+        // A field picked after typing starts with its own number.
+        function test_a_new_field_shows_its_own_number() {
+            var fake = app()
+            var view = editor(fake, "p1")
+            loadedWith(fake, { match: "all", conditions: [{ field: "stars", op: "atLeast", value: 4 }],
+                               sort: "title", order: "asc", limit: null })
+            var row = findChild(view, "rule0")
+            var number = findChild(row, "number")
+            number.contentItem.forceActiveFocus()
+            number.contentItem.selectAll()
+            keyClick("3")
+            compare(view.rules.conditions[0].value, 3)
+            row.fieldPicked("year")
+            compare(number.value, view.rules.conditions[0].value)
+            compare(number.contentItem.text, "1990")
+            row.fieldPicked("playCount")
+            compare(number.value, 5)
         }
 
         function test_conditions_are_added_and_removed() {

@@ -112,8 +112,9 @@ impl Agent {
 
     /// Where a request to `url` ends up, asked without any secret: whoever is about to send
     /// a password can send it there at once, instead of over http first.
-    /// Example: `http://navi.lan/login` gives `https://navi.lan/login`.
-    pub fn destination(&self, url: &str, timeout: Duration) -> Result<String, Failure> {
+    /// Example: `http://navi.lan/login` gives `https://navi.lan/login`. None: it leads where
+    /// a request may not follow, or in circles.
+    pub fn destination(&self, url: &str, timeout: Duration) -> Result<Option<String>, Failure> {
         let call = Call {
             url,
             query: &[],
@@ -123,7 +124,9 @@ impl Agent {
             timeout: Some(timeout),
         };
 
-        self.follow(&call).map(|(_, end)| end)
+        let (reply, end) = self.follow(&call)?;
+
+        Ok((!reply.status().is_redirection()).then_some(end))
     }
 
     /// The last answer and the address it came from.
