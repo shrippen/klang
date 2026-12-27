@@ -1668,6 +1668,7 @@ dependencies = [
  "rubato",
  "symphonia",
  "symphonia-adapter-libopus",
+ "zbus 6.6.0",
 ]
 
 [[package]]

@@ -302,6 +302,7 @@ impl Settings {
     pub(crate) fn engine(&self) -> klang_engine::Config {
         klang_engine::Config {
             device: self.output.device.clone(),
+            sharing: klang_engine::Sharing::Shared,
             layout: self.output.layout,
             dsp: self.dsp.clone(),
             volume: self.output.volume,

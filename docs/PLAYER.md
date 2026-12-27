@@ -407,6 +407,30 @@ bytes are there, waits (silent) when decoding catches up with the download, and 
 once the file is complete: a start point above 0 (also a smart mix's entry) waits for all of
 it.
 
+## The engine's output
+
+`Config::sharing` and `Engine::set_output(device, sharing, layout)` take `Sharing::Shared`
+(through the sound server, `f32` at the device's rate) or `Sharing::Exclusive`. The player
+asks for `Shared` only; no setting or display offers the other yet (#190).
+
+`Exclusive` needs a card in the id (`front`, `sysdefault`, `hw`, `plughw`, `surround…`, with
+`CARD=`; not `default`, `pipewire`, HDMI or S/PDIF). The engine opens `alsa:front:CARD=…,DEV=…`,
+unconverted, in the best of `f32`, `i32`, `i24`, `i16` (TPDF dither for `i16`), at 48 kHz or
+the offered rate nearest to it. Channels it lacks fall back to stereo, else to the fewest a
+layout fills (3, 4, 6, 8); a card with none of these is refused. Before that it reserves the card
+(`org.freedesktop.ReserveDevice1.Audio<n>` on the session bus, priority 10), so WirePlumber
+lets go; without a session bus it opens unreserved, and one that ends takes nothing away. One who asks with a higher priority gets
+it: the engine closes the card and reports `DeviceLost`.
+
+The sound server says yes a moment before it has closed the card, so a busy one is tried again
+for up to 1 s. From one exclusive output to the next on the same card the reservation stays.
+Given back, the card is left alone for 0.7 s: the server looks at it, and finds it broken if
+someone opens it meanwhile. Changing from exclusive to shared so takes about 0.9 s of silence.
+
+Where it cannot be had (no card, busy, kept reserved) the output before plays on and
+`Event::OutputFailed` says why; at the start the chosen device is shared instead. What is
+open: `status().output`, `Opened { id, held, sharing, rate, format }`.
+
 ## Coming (rework, `ARCHITECTURE.md`)
 
 What is still open stands under "Known deviations" in `ARCHITECTURE.md`. Update this

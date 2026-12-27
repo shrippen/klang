@@ -10,7 +10,8 @@
 //!                                   └  Chain (EQ, upmix, limiter, …)
 //!   Engine ◀──events, levels, status──┘
 //! ```
-//! Only the render thread touches decks and DSP; the cpal callback only copies samples.
+//! Only the render thread touches decks and DSP; the cpal callback only copies samples,
+//! converted to the device's format where the engine has the card alone.
 //! [`Engine::offline`] runs the same mixer without device, clock or threads, for tests.
 
 #[cfg(test)]
@@ -27,6 +28,7 @@ mod output;
 mod pace;
 mod render;
 mod resample;
+mod reserve;
 mod scene;
 mod spatial;
 mod stage;
@@ -43,7 +45,7 @@ use klang_dsp::{DspSettings, Layout, Levels};
 pub use envelope::envelope;
 pub use excerpt::{Excerpt, excerpt, whole_mono};
 pub use growing::{Growing, State as GrowingState};
-pub use output::{Held, Opened, OutputDevice, devices};
+pub use output::{Format, Held, Opened, OutputDevice, devices};
 pub use scene::{Begin, Ending, Ramp, Scene, Side, Source};
 
 /// One file to play.
@@ -77,7 +79,8 @@ pub enum Event {
     Idle,
     /// The output device went away and nothing is heard: [`Engine::set_output`] plays on.
     DeviceLost { why: String },
-    /// The output asked for could not be opened; the one before plays on.
+    /// The output asked for could not be opened; the one before plays on. At the start,
+    /// a card that cannot be had alone is shared instead.
     OutputFailed { why: String },
 }
 
@@ -103,10 +106,33 @@ pub struct Status {
     pub output: Option<Opened>,
 }
 
+/// Who else plays through the output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Sharing {
+    /// Through the sound server, beside other programs.
+    #[default]
+    Shared,
+    /// The card alone and unconverted (ALSA's `front:` device): no other program is heard.
+    Exclusive,
+}
+
+/// Why a card cannot be had alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Denied {
+    /// The chosen output is no card: the default, a sound server, HDMI, one that is gone.
+    NoCard,
+    /// Another program plays on it directly.
+    Busy,
+    /// Another program keeps it reserved.
+    Reserved,
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Config {
     /// A cpal device id from [`devices`]; none means the system default.
     pub device: Option<String>,
+    /// Whether the device is opened through the sound server or alone.
+    pub sharing: Sharing,
     /// The layout wanted; the device may offer fewer channels, then it falls back.
     pub layout: Layout,
     pub dsp: DspSettings,
@@ -118,6 +144,7 @@ pub struct Config {
 pub enum Error {
     NoDevice,
     Device(String),
+    NotExclusive(Denied),
     Decode(String),
 }
 
@@ -126,12 +153,24 @@ impl std::fmt::Display for Error {
         match self {
             Error::NoDevice => write!(f, "no audio output device found"),
             Error::Device(why) => write!(f, "the audio device failed: {why}"),
+            Error::NotExclusive(why) => write!(f, "no exclusive playback: {why}"),
             Error::Decode(why) => write!(f, "the file cannot be decoded: {why}"),
         }
     }
 }
 
 impl std::error::Error for Error {}
+
+impl std::fmt::Display for Denied {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let why = match self {
+            Denied::NoCard => "the chosen output is not a sound card of its own",
+            Denied::Busy => "another program is using the device",
+            Denied::Reserved => "another program keeps the device reserved",
+        };
+        f.write_str(why)
+    }
+}
 
 // One value per transition or command; a box would only add a step for every reader.
 #[allow(clippy::large_enum_variant)]
@@ -274,8 +313,15 @@ impl Engine {
 
     /// Plays on through another output (none: the system's default) in `layout`, from where
     /// every source stands. An offline engine only takes the layout.
-    pub fn set_output(&self, device: Option<String>, layout: Layout) {
-        self.send(Command::Output(output::Wanted { device, layout }));
+    ///
+    /// [`Sharing::Exclusive`] needs a card of its own; where it cannot be had,
+    /// [`Event::OutputFailed`] says why and the output before plays on.
+    pub fn set_output(&self, device: Option<String>, sharing: Sharing, layout: Layout) {
+        self.send(Command::Output(output::Wanted {
+            device,
+            sharing,
+            layout,
+        }));
     }
 
     /// Takes new sound settings while playing. The layout is the output's: see

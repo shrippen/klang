@@ -19,6 +19,8 @@ rubato.workspace = true
 rtrb.workspace = true
 crossbeam-channel.workspace = true
 log.workspace = true
+# Asks the session bus for a sound card before it is opened alone.
+zbus = { version = "6", default-features = false, features = ["default-rt", "service"] }
 # Steam Audio; the build fetches its library (about 180 MB, once) and links it.
 audionimbus = { version = "0.18.0", default-features = false, features = ["static", "linking-dynamic", "auto-install"] }
 

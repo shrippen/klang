@@ -15,7 +15,7 @@ and one engine.
 | Path | Its one task |
 |---|---|
 | `crates/dsp` | Pure signal maths (EQ, limiter, upmix, analysis, mix curves, the panner, the synthesized ambiences of the modes): no I/O, no threads, no clock. Its value types (plan, levels, sound settings, layout) are the vocabulary every crate shares. |
-| `crates/engine` | Plays one **scene**: a list of sources, each with its own id (not the track's), gain, speed, effects strip, place (flat or at a position), begin (now, at a time, after another source ends) and automation curves. `set(scene)` reconciles by source id. Knows nothing of songs, servers or modes. |
+| `crates/engine` | Plays one **scene**: a list of sources, each with its own id (not the track's), gain, speed, effects strip, place (flat or at a position), begin (now, at a time, after another source ends) and automation curves. `set(scene)` reconciles by source id. Opens the output through the sound server or, asked to, one card alone (`Sharing::Exclusive`). The only place in the engine that speaks D-Bus is `reserve.rs`. Knows nothing of songs, servers or modes. |
 | `crates/navidrome` | Subsonic client: songs, albums, files, scrobbles. `client/native.rs`: Navidrome's own API with its sign-in, only for the rules of smart playlists (`rules.rs`). |
 | `crates/audiomuse` | AudioMuse-AI client: similar songs, text search, paths, scores, server mix plans. |
 | `crates/http` | How a server is asked: address check, time limits, redirects (only to the same host and port; from http to https on that host the port may change). Knows no server and no answer's meaning. |
@@ -59,6 +59,7 @@ and one engine.
         │            └── klang-haptik
  klang-engine   handle: set(scene), events, status, levels
    shell:       output device and pace; `Engine::offline` has neither
+   reserve:     asks the session bus for a card before it is opened alone
    mixer core:  render(frames): sources -> flat stereo bus + spatial bus -> chain;
                 the ears (binaural) join the chain after width and crossfeed
    decode pool: files to frames; up to 255 sources, the inaudible ones virtual
@@ -94,6 +95,7 @@ and one engine.
 - The player's core has no thread, clock or I/O: time and results come in as input,
   everything it wants done goes out as effects. A smart mix is automation on two sources.
 - Only `engine/src/spatial` names audionimbus.
+- In the engine only `reserve.rs` names zbus.
 - Demo code is reachable only with the feature `demo`.
 
 ## Where new things go

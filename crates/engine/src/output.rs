@@ -1,4 +1,12 @@
 //! The sound card: a cpal stream whose callback only copies from a ring.
+//!
+//! ```text
+//!  Shared:    ring (f32) ─▶ callback ─▶ sound server ─▶ card
+//!  Exclusive: reserve ─▶ ring (f32) ─▶ callback, to the card's format ─▶ card
+//! ```
+
+mod convert;
+mod exclusive;
 
 use std::str::FromStr;
 use std::sync::Arc;
@@ -9,7 +17,8 @@ use crossbeam_channel::Sender;
 use klang_dsp::Layout;
 use rtrb::{Consumer, Producer, RingBuffer};
 
-use crate::{Error, Event};
+use crate::reserve::Reserved;
+use crate::{Error, Event, Sharing};
 
 /// Seconds of rendered audio the ring can hold; the render thread keeps it fuller than
 /// [`crate::render`]'s target only briefly.
@@ -75,6 +84,22 @@ pub struct Opened {
     /// As [`OutputDevice::id`].
     pub id: String,
     pub held: Held,
+    /// Whether the card is open alone.
+    pub sharing: Sharing,
+    /// Frames per second the device runs at.
+    pub rate: u32,
+    /// What the device takes.
+    pub format: Format,
+}
+
+/// The samples an output takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    F32,
+    I32,
+    /// 24 bits in 32.
+    I24,
+    I16,
 }
 
 /// Whether the open output is the one asked for, or stands in for it.
@@ -97,6 +122,7 @@ pub(crate) fn held(asked: Option<&str>, opened: &str) -> Held {
 pub(crate) struct Wanted {
     /// cpal's `host:device` id; none: the system's default.
     pub(crate) device: Option<String>,
+    pub(crate) sharing: Sharing,
     pub(crate) layout: Layout,
 }
 
@@ -104,6 +130,8 @@ pub(crate) struct Wanted {
 pub(crate) struct Output {
     /// Kept alive; dropping it stops the sound. None once closed.
     stream: Option<cpal::Stream>,
+    /// The card is ours while this lives. Declared after `stream`, so dropped after it.
+    reserved: Option<Reserved>,
     pub(crate) ring: Producer<f32>,
     pub(crate) rate: u32,
     pub(crate) layout: Layout,
@@ -122,44 +150,118 @@ impl Output {
         opened.filter(|_| !self.lost.load(Ordering::Relaxed))
     }
 
-    /// Lets the device go: some can be opened only once.
-    pub(crate) fn close(&mut self) {
+    /// A reservation of a bus of the test's own, without an exclusive device.
+    #[cfg(test)]
+    pub(crate) fn hold(&mut self, reserved: Reserved) {
+        self.reserved = Some(reserved);
+    }
+
+    /// Whether another program waits for the card: close it then.
+    pub(crate) fn asked_back(&self) -> bool {
+        self.reserved.as_ref().is_some_and(Reserved::asked_back)
+    }
+
+    /// Lets the device go: some can be opened only once. The reservation is handed out:
+    /// dropped, it is given up; the next output on the same card keeps it.
+    pub(crate) fn close(&mut self) -> Option<Reserved> {
         self.stream = None;
         self.opened = None;
+        self.reserved.take()
     }
 }
 
-pub(crate) fn open(wanted: &Wanted, events: Sender<Event>) -> Result<Output, Error> {
+/// `kept` is what [`Output::close`] left of the output before.
+pub(crate) fn open(
+    wanted: &Wanted,
+    kept: Option<Reserved>,
+    events: Sender<Event>,
+) -> Result<Output, Error> {
+    match wanted.sharing {
+        Sharing::Shared => {
+            exclusive::hand_back(kept);
+            open_shared(wanted, events)
+        }
+        Sharing::Exclusive => exclusive::open(wanted, kept, events),
+    }
+}
+
+fn open_shared(wanted: &Wanted, events: Sender<Event>) -> Result<Output, Error> {
     let (device, held) = find(wanted.device.as_deref())?;
     let config = pick_config(&device, wanted.layout)?;
     let layout = Layout::for_channels(config.channels as usize);
-    let channels = layout.channels();
     let config = cpal::StreamConfig {
-        channels: channels as u16,
+        channels: layout.channels() as u16,
         ..config
     };
+    let opened = Opened {
+        id: device.id().map(|id| id.to_string()).unwrap_or_default(),
+        held,
+        sharing: Sharing::Shared,
+        rate: config.sample_rate,
+        format: Format::F32,
+    };
+    let plan = Plan {
+        device,
+        config,
+        layout,
+        opened,
+    };
+    start(&plan, events).map_err(|e| Error::Device(e.to_string()))
+}
 
-    let (ring, consumer) =
-        RingBuffer::new((config.sample_rate as f32 * RING_S) as usize * channels);
+/// What [`start`] opens.
+struct Plan {
+    device: cpal::Device,
+    config: cpal::StreamConfig,
+    layout: Layout,
+    opened: Opened,
+}
+
+/// Opens the stream of `plan` and starts it.
+fn start(plan: &Plan, events: Sender<Event>) -> Result<Output, cpal::Error> {
+    let Plan {
+        device,
+        config,
+        layout,
+        opened,
+    } = plan;
+    let frames = (config.sample_rate as f32 * RING_S) as usize;
+    let (ring, consumer) = RingBuffer::new(frames * layout.channels());
     let latency_us = Arc::new(AtomicU64::new(0));
 
     let lost = Arc::new(AtomicBool::new(false));
-    let gone = Gone {
+    let feed = Feed {
+        ring: consumer,
+        latency_us: latency_us.clone(),
         lost: lost.clone(),
         events,
     };
-    let stream = build(&device, &config, consumer, latency_us.clone(), gone)?;
-    stream.play().map_err(|e| Error::Device(e.to_string()))?;
+    let stream = match opened.format {
+        Format::F32 => build(device, config, feed, |sample| sample),
+        Format::I32 => build(device, config, feed, convert::to_i32),
+        Format::I24 => build(device, config, feed, convert::to_i24),
+        Format::I16 => {
+            let mut dither = convert::Dither::new();
+            build(device, config, feed, move |sample| dither.dithered(sample))
+        }
+    }?;
+    stream.play()?;
 
-    log::info!("output: {} Hz, {:?}", config.sample_rate, layout);
-    let id = device.id().map(|id| id.to_string()).unwrap_or_default();
+    log::info!(
+        "output: {} Hz, {:?}, {:?}, {:?}",
+        config.sample_rate,
+        layout,
+        opened.format,
+        opened.sharing
+    );
     Ok(Output {
         stream: Some(stream),
+        reserved: None,
         ring,
         rate: config.sample_rate,
-        layout,
+        layout: *layout,
         latency_us,
-        opened: Some(Opened { id, held }),
+        opened: Some(opened.clone()),
         lost,
     })
 }
@@ -224,20 +326,29 @@ fn pick_config(device: &cpal::Device, wanted: Layout) -> Result<cpal::StreamConf
     })
 }
 
-/// Who is told that the device vanished.
-struct Gone {
+/// What a stream's callbacks hold.
+struct Feed {
+    ring: Consumer<f32>,
+    latency_us: Arc<AtomicU64>,
+    /// Set and told of when the device vanished.
     lost: Arc<AtomicBool>,
     events: Sender<Event>,
 }
 
-fn build(
+/// A stream taking `T`, each sample of the ring turned into it by `to`.
+fn build<T: cpal::SizedSample>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
-    mut ring: Consumer<f32>,
-    latency_us: Arc<AtomicU64>,
-    gone: Gone,
-) -> Result<cpal::Stream, Error> {
-    let data = move |out: &mut [f32], info: &cpal::OutputCallbackInfo| {
+    feed: Feed,
+    mut to: impl FnMut(f32) -> T + Send + 'static,
+) -> Result<cpal::Stream, cpal::Error> {
+    let Feed {
+        mut ring,
+        latency_us,
+        lost,
+        events,
+    } = feed;
+    let data = move |out: &mut [T], info: &cpal::OutputCallbackInfo| {
         let stamps = info.timestamp();
         if let Some(ahead) = stamps.playback.checked_duration_since(stamps.callback) {
             latency_us.store(ahead.as_micros() as u64, Ordering::Relaxed);
@@ -245,7 +356,7 @@ fn build(
 
         // An empty ring plays silence: paused, or the render thread fell behind.
         for sample in out.iter_mut() {
-            *sample = ring.pop().unwrap_or(0.0);
+            *sample = to(ring.pop().unwrap_or(0.0));
         }
     };
     // Only a vanished device ends the stream; an xrun is logged and played through.
@@ -254,15 +365,13 @@ fn build(
             log::warn!("output: {err}");
             return;
         }
-        gone.lost.store(true, Ordering::Relaxed);
-        let _ = gone.events.send(Event::DeviceLost {
+        lost.store(true, Ordering::Relaxed);
+        let _ = events.send(Event::DeviceLost {
             why: err.to_string(),
         });
     };
 
-    device
-        .build_output_stream(*config, data, error, None)
-        .map_err(|e| Error::Device(e.to_string()))
+    device.build_output_stream(*config, data, error, None)
 }
 
 #[cfg(test)]
@@ -311,14 +420,18 @@ mod tests {
         assert_eq!(held, Held::Fallback);
     }
 
+    /// What cpal picks on `alsa:null`.
+    const NULL_RATE: u32 = 48_000;
+
     #[test]
     fn a_lost_output_is_not_open() {
         let (events, _heard) = crossbeam_channel::unbounded();
         let wanted = Wanted {
             device: Some("alsa:null".to_string()),
+            sharing: Sharing::Shared,
             layout: Layout::Stereo,
         };
-        let out = open(&wanted, events).expect("the silent device");
+        let out = open(&wanted, None, events).expect("the silent device");
         assert!(out.opened().is_some());
         out.lost.store(true, Ordering::Relaxed);
         assert_eq!(out.opened(), None);
@@ -336,6 +449,9 @@ mod tests {
         let asked = Opened {
             id: silent,
             held: Held::Asked,
+            sharing: Sharing::Shared,
+            rate: NULL_RATE,
+            format: Format::F32,
         };
         assert_eq!(engine.status().output, Some(asked));
     }
