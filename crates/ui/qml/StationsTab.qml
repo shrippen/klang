@@ -87,7 +87,7 @@ Item {
         display: false
         onFinished: function (kind, outcome) {
             if (outcome === "failed" || outcome === "empty") {
-                dial.show(tab.currentIndex)
+                tab.follow()
             }
             // Other music was chosen meanwhile: nothing went wrong.
             if (load.replaced) {

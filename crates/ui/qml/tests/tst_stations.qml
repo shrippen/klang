@@ -207,6 +207,17 @@ Item {
             verify(findChild(t.tab, "line").text.indexOf("weg") < 0)
         }
 
+        function test_a_failure_leaves_a_dial_being_turned_alone() {
+            var t = open({ status: playing("loved") })
+            t.dial.forceActiveFocus()
+            keyClick(Qt.Key_Right)
+            wait(rest)
+            keyClick(Qt.Key_Right)
+            t.app.end("tune", "failed", "weg")
+            wait(rest)
+            compare(tuned(t.app), ["fresh", "dusty"])
+        }
+
         function test_a_slip_on_the_knob_is_no_turn() {
             var t = open({ status: playing("loved") })
             var x = t.dial.width / 2 + 4
