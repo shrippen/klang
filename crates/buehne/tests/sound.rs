@@ -228,7 +228,7 @@ macro_rules! worlds {
         /// A world without its line below would go unchecked.
         #[test]
         fn every_world_is_checked() {
-            assert_eq!([$(Kind::$kind),*], Kind::ALL);
+            assert_eq!([$(Kind::$kind),*].as_slice(), Kind::ALL.as_slice());
         }
     };
 }
