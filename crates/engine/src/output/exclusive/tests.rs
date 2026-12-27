@@ -38,6 +38,40 @@ fn an_id_names_its_card() {
 }
 
 #[test]
+fn a_card_can_be_had_alone_where_its_front_is_listed() {
+    let asound = asound("can");
+    let listed: Vec<String> = [
+        "alsa:front:CARD=USB,DEV=0",
+        "alsa:sysdefault:CARD=USB",
+        "alsa:hw:CARD=2,DEV=0",
+        "alsa:surround51:CARD=USB,DEV=1",
+        "alsa:pipewire",
+    ]
+    .map(String::from)
+    .to_vec();
+    let can = |id| has_front(id, &listed, &asound);
+
+    assert!(can("alsa:front:CARD=USB,DEV=0"));
+    assert!(can("alsa:sysdefault:CARD=USB"));
+    assert!(can("alsa:hw:CARD=2,DEV=0"));
+    // Its own PCM has no `front:` in the list.
+    assert!(!can("alsa:surround51:CARD=USB,DEV=1"));
+    assert!(!can("alsa:pipewire"));
+    assert!(!can("alsa:null"));
+    let _ = std::fs::remove_dir_all(asound);
+}
+
+#[test]
+fn ids_of_one_card_are_told_from_others() {
+    let asound = asound("same");
+    let same = |a, b| share_card(a, b, &asound);
+    assert!(same("alsa:front:CARD=USB,DEV=0", "alsa:hw:CARD=2,DEV=0"));
+    assert!(!same("alsa:front:CARD=USB,DEV=0", "alsa:pipewire"));
+    assert!(!same("alsa:pipewire", "alsa:default"));
+    let _ = std::fs::remove_dir_all(asound);
+}
+
+#[test]
 fn what_is_no_card_of_its_own_names_none() {
     let asound = asound("no-card");
     for id in [
@@ -80,7 +114,7 @@ fn no_chosen_card_is_a_reason() {
             layout: Layout::Stereo,
         };
         let (events, _heard) = crossbeam_channel::unbounded();
-        let error = open(&wanted, None, events).err();
+        let error = open(&wanted, None, &mut nowhere(), events).err();
         assert_eq!(error, Some(Error::NotExclusive(Denied::NoCard)));
     }
 }
@@ -188,8 +222,45 @@ fn another_failure_is_not_waited_out() {
 fn the_same_card_stays_reserved() {
     let bus = Bus::start("same-card");
     let first = bus.take().unwrap().expect("a bus");
-    assert!(still_ours(Some(first), CARD).is_some());
+    assert!(still_ours(Some(first), CARD, &mut nowhere()).is_some());
 
     let first = bus.take().unwrap().expect("a bus");
-    assert!(still_ours(Some(first), CARD + 1).is_none());
+    assert!(still_ours(Some(first), CARD + 1, &mut nowhere()).is_none());
+}
+
+/// cpal takes `Fixed(n)` as a period of `n` and a buffer of two: 48 ms of it.
+#[test]
+fn the_buffer_holds_about_48_ms_at_any_rate() {
+    let wide = SupportedBufferSize::Range {
+        min: 16,
+        max: 65_536,
+    };
+    for (rate, frames) in [
+        (44_100, 1058),
+        (48_000, 1152),
+        (96_000, 2304),
+        (192_000, 4608),
+    ] {
+        assert_eq!(
+            period(&wide, rate),
+            cpal::BufferSize::Fixed(frames),
+            "{rate}"
+        );
+    }
+}
+
+#[test]
+fn the_buffer_stays_within_what_the_card_offers() {
+    let of = |min, max| period(&SupportedBufferSize::Range { min, max }, 48_000);
+    assert_eq!(of(16, 512), cpal::BufferSize::Fixed(512));
+    assert_eq!(of(2048, 4096), cpal::BufferSize::Fixed(2048));
+    assert_eq!(
+        period(&SupportedBufferSize::Unknown, 48_000),
+        cpal::BufferSize::Default
+    );
+}
+
+/// No card of the machine is looked at: every one reads as free.
+fn nowhere() -> Lingering {
+    Lingering::over("/nonexistent/klang-asound".into())
 }

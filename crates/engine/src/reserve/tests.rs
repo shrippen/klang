@@ -112,7 +112,7 @@ fn held(bus: &Bus, answer: Answer) -> (Connection, crossbeam_channel::Receiver<i
 }
 
 /// Who owns the name; none: nobody.
-fn owner(client: &Connection) -> Option<String> {
+pub(crate) fn owner(client: &Connection) -> Option<String> {
     let reply = zbus::block_on(client.call_method(
         Some("org.freedesktop.DBus"),
         "/org/freedesktop/DBus",
@@ -151,7 +151,7 @@ where
 }
 
 /// Until `done`, 5 s at most.
-fn wait(what: &str, done: impl Fn() -> bool) {
+pub(crate) fn wait(what: &str, done: impl Fn() -> bool) {
     let limit = Instant::now() + Duration::from_secs(5);
     while !done() {
         assert!(Instant::now() < limit, "{what} never came");

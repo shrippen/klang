@@ -51,7 +51,7 @@ pub use date::{days_from_civil, today};
 pub use keep::path as queue_path;
 pub use klang_audiomuse::FadeStyle;
 pub use klang_dsp::{Place, Position, Strip};
-pub use klang_engine::{Ending, Format, Held, Opened, OutputDevice, Sharing, devices};
+pub use klang_engine::{Denied, Ending, Format, Held, Opened, OutputDevice, Sharing, devices};
 pub use klang_haptik::{Device, Status as HaptikStatus};
 pub use klang_navidrome::{
     Album, AlbumOrder, Also, Artist, ArtistInfo, Contributor, DiscTitle, Genre, Hits, Line, Lyrics,
@@ -66,8 +66,8 @@ pub use mixer::Made;
 pub use picks::Reason;
 pub use secrets::KeyStore;
 pub use settings::{
-    AskServer, Loudness, Mix, MixMode, Settings, SettingsCell, Transcode, TransferFormat,
-    cache_dir, path as settings_path,
+    AskServer, Loudness, Mix, MixMode, OutputSharing, Settings, SettingsCell, Transcode,
+    TransferFormat, cache_dir, path as settings_path,
 };
 pub use station::{Listed, MIN_SONGS, Mood, Station};
 
@@ -128,10 +128,22 @@ pub struct Status {
     pub binaural: bool,
     /// The output played into; `held` says whether it is the chosen one.
     pub output: Option<Opened>,
+    /// Why the chosen device is not open alone though the settings ask for it.
+    pub not_alone: Option<NotAlone>,
     pub haptik: Option<HaptikStatus>,
     /// While several songs play at once: each song id with its level and how loud it
     /// sounds now.
     pub voices: Vec<(String, f32, f32)>,
+}
+
+/// Why a card asked for alone did not open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotAlone {
+    Denied(Denied),
+    /// Another program asked for it and got it.
+    Taken,
+    /// Anything else the device said.
+    Failed,
 }
 
 #[derive(Debug, Clone, PartialEq)]

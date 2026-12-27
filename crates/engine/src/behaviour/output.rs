@@ -163,7 +163,21 @@ fn asking_for_the_card_alone_in_vain_plays_on() {
 fn refused() -> Event {
     Event::OutputFailed {
         why: Error::NotExclusive(Denied::NoCard).to_string(),
+        denied: Some(Denied::NoCard),
     }
+}
+
+/// Also the same device again reads as a new output. Opens the silent device only.
+#[test]
+fn every_output_opened_is_counted() {
+    let config = Config {
+        device: Some(SILENT.into()),
+        ..Config::default()
+    };
+    let engine = Engine::start(config).expect("the silent device");
+    assert_eq!(engine.status().openings, 1);
+    engine.set_output(Some(SILENT.into()), Sharing::Shared, Layout::Stereo);
+    wait(&engine, "the output again", |status| status.openings == 2);
 }
 
 #[test]

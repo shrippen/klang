@@ -8,18 +8,22 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use cpal::traits::DeviceTrait;
-use cpal::{SampleFormat, SupportedStreamConfigRange as Offer};
+use cpal::{SampleFormat, SupportedBufferSize, SupportedStreamConfigRange as Offer};
 use crossbeam_channel::Sender;
 use klang_dsp::Layout;
 
-use super::{Format, Held, Opened, Output, Plan, Wanted, named, start};
+use super::{Format, Held, Lingering, Opened, Output, Plan, Wanted, named, start};
 use crate::reserve::Reserved;
 use crate::{Denied, Error, Event, Sharing};
 
-const ASOUND: &str = "/proc/asound";
+pub(super) const ASOUND: &str = "/proc/asound";
 /// What klang renders at, where the card can.
 const RATE: u32 = 48_000;
 const STEREO: u16 = 2;
+/// The buffer of a card open alone. Levels follow it: they wait for the device's latency.
+const BUFFER_MS: u32 = 48;
+/// Periods in cpal's ALSA buffer.
+const PERIODS: u32 = 2;
 /// The longest a sound server that gave the card up takes to close it (seen: 0.1 s).
 const CLOSING: Duration = Duration::from_secs(1);
 const RETRY: Duration = Duration::from_millis(20);
@@ -56,20 +60,21 @@ impl Card {
 pub(super) fn open(
     wanted: &Wanted,
     kept: Option<Reserved>,
+    lingering: &mut Lingering,
     events: Sender<Event>,
 ) -> Result<Output, Error> {
     let asked = wanted.device.as_deref();
     let Some((id, card)) = asked.and_then(|id| Some((id, card_of(id, Path::new(ASOUND))?))) else {
-        hand_back(kept);
+        hand_back(kept, lingering);
         return Err(Error::NotExclusive(Denied::NoCard));
     };
     // Looked up first: whoever plays on a card without one is not interrupted for nothing.
     let Some(device) = named(&cpal::default_host(), &card.front()) else {
-        hand_back(kept);
+        hand_back(kept, lingering);
         return Err(Error::NotExclusive(Denied::NoCard));
     };
     // The sound server holds the card until it is asked to let go.
-    let reserved = match still_ours(kept, card.number) {
+    let reserved = match still_ours(kept, card.number, lingering) {
         Some(ours) => Some(ours),
         None => Reserved::take(card.number).map_err(|_| Error::NotExclusive(Denied::Reserved))?,
     };
@@ -80,7 +85,7 @@ pub(super) fn open(
             Ok(out)
         }
         Err(error) => {
-            hand_back(reserved);
+            hand_back(reserved, lingering);
             Err(error)
         }
     }
@@ -116,6 +121,25 @@ fn alone(
     patient(CLOSING, || start(&plan, events.clone())).map_err(denied)
 }
 
+/// Whether the card `id` names can be had alone: its `front:` device is `listed` too.
+/// Reads `asound` only: nothing is opened or asked for.
+pub(super) fn can_alone(id: &str, listed: &[String]) -> bool {
+    has_front(id, listed, Path::new(ASOUND))
+}
+
+fn has_front(id: &str, listed: &[String], asound: &Path) -> bool {
+    card_of(id, asound).is_some_and(|card| listed.contains(&card.front()))
+}
+
+pub(super) fn same_card(a: &str, b: &str) -> bool {
+    share_card(a, b, Path::new(ASOUND))
+}
+
+fn share_card(a: &str, b: &str, asound: &Path) -> bool {
+    let number = |id| card_of(id, asound).map(|card| card.number);
+    number(a).is_some_and(|a| number(b) == Some(a))
+}
+
 /// `open` again while the card is busy: the sound server says yes before it has closed it.
 fn patient<T>(
     limit: Duration,
@@ -134,20 +158,30 @@ fn patient<T>(
     }
 }
 
-/// What is kept of the card open before: its reservation, if it is the same card.
-fn still_ours(kept: Option<Reserved>, card: u32) -> Option<Reserved> {
+/// What is ours of `card` already: the reservation of the output before, or one held back.
+/// Another card's is handed back.
+pub(super) fn still_ours(
+    kept: Option<Reserved>,
+    card: u32,
+    lingering: &mut Lingering,
+) -> Option<Reserved> {
     let (ours, other) = match kept {
         Some(kept) if kept.card() == card && !kept.asked_back() => (Some(kept), None),
         kept => (None, kept),
     };
-    hand_back(other);
-    ours
+    hand_back(other, lingering);
+    ours.or_else(|| lingering.take(card))
 }
 
 /// Gives a card back and waits until the sound server has looked at it: opened by us
-/// meanwhile, the server finds it broken and puts it on another profile.
-pub(super) fn hand_back(kept: Option<Reserved>) {
-    if kept.is_none() {
+/// meanwhile, the server finds it broken and puts it on another profile. A card another
+/// program has open stays ours until it is free ([`Lingering`]); nobody waits for that.
+pub(super) fn hand_back(kept: Option<Reserved>, lingering: &mut Lingering) {
+    let Some(kept) = kept else {
+        return;
+    };
+    if lingering.busy(kept.card()) {
+        lingering.keep(kept);
         return;
     }
     drop(kept);
@@ -223,12 +257,26 @@ fn choose(offers: &[Offer], channels: u16, rate: u32) -> Option<(cpal::StreamCon
         .into_iter()
         .find(|&(sample, _)| offers.iter().any(|offer| fits(&offer, sample)))?;
 
+    let rate = nearest_rate(offers.iter().filter(|offer| fits(offer, sample)), rate)?;
+    let offer = offers.iter().find(|offer| {
+        fits(offer, sample) && (offer.min_sample_rate()..=offer.max_sample_rate()).contains(&rate)
+    })?;
     let config = cpal::StreamConfig {
         channels,
-        sample_rate: nearest_rate(offers.iter().filter(|offer| fits(offer, sample)), rate)?,
-        buffer_size: cpal::BufferSize::Default,
+        sample_rate: rate,
+        buffer_size: period(offer.buffer_size(), rate),
     };
     Some((config, format))
+}
+
+/// The period to ask cpal for, so that the buffer holds [`BUFFER_MS`], within what the card
+/// offers. On ALSA, cpal takes `Fixed(n)` as a period of n frames and a buffer of
+/// [`PERIODS`] such; its own default on a card is about 10 ms, which underran under load.
+fn period(offered: &SupportedBufferSize, rate: u32) -> cpal::BufferSize {
+    let SupportedBufferSize::Range { min, max } = *offered else {
+        return cpal::BufferSize::Default;
+    };
+    cpal::BufferSize::Fixed((rate * BUFFER_MS / 1000 / PERIODS).clamp(min, max))
 }
 
 /// The offered rate nearest `want`; of two as near, the higher.

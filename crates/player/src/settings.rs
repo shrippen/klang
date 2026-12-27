@@ -102,6 +102,8 @@ pub struct Output {
     pub volume: f32,
     /// The last volume above silence: what unmuting goes back to. 0 while unknown.
     pub heard: f32,
+    /// How the chosen device is opened.
+    pub sharing: OutputSharing,
 }
 
 impl Default for Output {
@@ -111,6 +113,27 @@ impl Default for Output {
             layout: Layout::Stereo,
             volume: 0.8,
             heard: 0.0,
+            sharing: OutputSharing::Shared,
+        }
+    }
+}
+
+/// Who else plays through the chosen device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum OutputSharing {
+    #[default]
+    Shared,
+    /// The card alone: no other program is heard on it.
+    Exclusive,
+}
+
+impl Output {
+    /// How the chosen device is to be opened. The default one is never taken alone.
+    pub(crate) fn asked(&self) -> klang_engine::Sharing {
+        match (self.sharing, &self.device) {
+            (OutputSharing::Exclusive, Some(_)) => klang_engine::Sharing::Exclusive,
+            _ => klang_engine::Sharing::Shared,
         }
     }
 }
@@ -302,7 +325,7 @@ impl Settings {
     pub(crate) fn engine(&self) -> klang_engine::Config {
         klang_engine::Config {
             device: self.output.device.clone(),
-            sharing: klang_engine::Sharing::Shared,
+            sharing: self.output.asked(),
             layout: self.output.layout,
             dsp: self.dsp.clone(),
             volume: self.output.volume,
@@ -433,6 +456,35 @@ mod tests {
         let _ = std::fs::remove_dir_all(file.parent().unwrap());
         assert!(kept.notify);
         assert!(!off.notify);
+    }
+
+    #[test]
+    fn the_output_is_shared_unless_the_file_says_exclusive() {
+        let file = file("sharing");
+        // A file from before the value.
+        std::fs::write(&file, "output: { volume: 0.5 }\n").unwrap();
+        let old = Settings::load(&file, KeyStore::Memory).unwrap();
+        assert_eq!(old.output.sharing, OutputSharing::Shared);
+
+        let mut set = old;
+        set.output.device = Some("alsa:front:CARD=USB,DEV=0".into());
+        set.output.sharing = OutputSharing::Exclusive;
+        set.save(&file, KeyStore::Memory).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        let back = Settings::load(&file, KeyStore::Memory).unwrap();
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+
+        assert!(text.contains("sharing: exclusive"), "{text}");
+        assert_eq!(back.output, set.output);
+        assert_eq!(back.engine().sharing, klang_engine::Sharing::Exclusive);
+    }
+
+    /// The default device is never taken alone; the wish stays kept.
+    #[test]
+    fn the_engine_starts_shared_without_a_chosen_device() {
+        let mut settings = Settings::default();
+        settings.output.sharing = OutputSharing::Exclusive;
+        assert_eq!(settings.engine().sharing, klang_engine::Sharing::Shared);
     }
 
     #[test]

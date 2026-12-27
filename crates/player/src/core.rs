@@ -18,7 +18,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use klang_dsp::Plan;
-use klang_engine::{Event as EngineEvent, Growing, Held, Opened, Ramp, Scene, Side, Source};
+use klang_engine::{
+    Event as EngineEvent, Growing, Held, Opened, Ramp, Scene, Sharing, Side, Source,
+};
 use klang_navidrome::{Scrobble, Song};
 
 use crate::fetches::Fetches;
@@ -40,6 +42,7 @@ pub(crate) use ambience::mode_of;
 use ambience::{Before, is_ambience};
 use begun::Aside;
 pub use begun::{Begun, What};
+use engine::Losses;
 use next::waiting;
 use parts::{Home, Owed, gain_db};
 pub(crate) use queue::Kept;
@@ -100,6 +103,10 @@ pub(crate) enum Input {
     Paused,
     /// The pause ended, or there was none: a queue that waits goes on.
     Resumed,
+    /// The person asks for the output anew: again, or with another device or sharing.
+    OutputAsked,
+    /// An output is open that was not before.
+    OutputOpened,
     /// The queue of the last run; it waits.
     Restore(Kept),
     /// The queues laid aside in the last run, newest first.
@@ -195,6 +202,21 @@ pub(crate) enum Outlet {
     /// The device the settings name; the engine takes the default where that is missing.
     Chosen,
     Default,
+}
+
+impl Outlet {
+    /// The device and the sharing to ask the engine for.
+    pub(crate) fn wants(self, output: &crate::settings::Output) -> (Option<String>, Sharing) {
+        let device = match self {
+            Outlet::Chosen => output.device.clone(),
+            Outlet::Default => None,
+        };
+        let sharing = match self {
+            Outlet::Chosen => output.asked(),
+            Outlet::Default => Sharing::Shared,
+        };
+        (device, sharing)
+    }
 }
 
 /// The engine's output as the person chose: after a loss the default is asked for, which
@@ -328,8 +350,7 @@ pub(crate) struct Core {
     over: Vec<String>,
     /// The part heard loudest, last told as playing.
     loudest: Option<String>,
-    /// When the output was lost last, and how often in a row.
-    losses: (Option<Instant>, u32),
+    losses: Losses,
     takes: u64,
     asks: u64,
     /// Picks that could not be fetched since the last one that could.
@@ -370,7 +391,7 @@ impl Core {
             parts: Vec::new(),
             over: Vec::new(),
             loudest: None,
-            losses: (None, 0),
+            losses: Losses::default(),
             takes: 0,
             asks: 0,
             failed_picks: 0,
@@ -410,6 +431,8 @@ impl Core {
         match input {
             Input::Engine(event) => self.engine(event, now),
             Input::Settings(tuning) => self.tune(tuning),
+            Input::OutputAsked => self.losses = Losses::default(),
+            Input::OutputOpened => self.losses.opened(now),
             Input::Sleep(wish) => self.set_sleep(wish, now),
             Input::Tick => self.tick(now),
             Input::Local {

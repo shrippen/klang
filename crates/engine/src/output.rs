@@ -7,6 +7,7 @@
 
 mod convert;
 mod exclusive;
+mod linger;
 
 use std::str::FromStr;
 use std::sync::Arc;
@@ -18,7 +19,8 @@ use klang_dsp::Layout;
 use rtrb::{Consumer, Producer, RingBuffer};
 
 use crate::reserve::Reserved;
-use crate::{Error, Event, Sharing};
+use crate::{Error, Event, Loss, Sharing};
+pub(crate) use linger::Lingering;
 
 /// Seconds of rendered audio the ring can hold; the render thread keeps it fuller than
 /// [`crate::render`]'s target only briefly.
@@ -33,6 +35,8 @@ pub struct OutputDevice {
     pub is_default: bool,
     /// Most channels it offers.
     pub channels: u16,
+    /// Its card can be opened alone ([`Sharing::Exclusive`]).
+    pub alone: bool,
 }
 
 /// Channels assumed of a device that does not tell.
@@ -49,7 +53,7 @@ pub fn devices() -> Vec<OutputDevice> {
         return Vec::new();
     };
 
-    devices
+    let mut listed: Vec<OutputDevice> = devices
         .filter_map(|device| {
             let id = device.id().ok()?.to_string();
             let name = device
@@ -63,9 +67,17 @@ pub fn devices() -> Vec<OutputDevice> {
                 id,
                 name,
                 channels,
+                alone: false,
             })
         })
-        .collect()
+        .collect();
+
+    // Judged once the list is whole: a card needs its `front:` device in it.
+    let ids: Vec<String> = listed.iter().map(|one| one.id.clone()).collect();
+    for one in &mut listed {
+        one.alone = exclusive::can_alone(&one.id, &ids);
+    }
+    listed
 }
 
 /// The most channels of what a device offers; none: it is no output.
@@ -170,18 +182,24 @@ impl Output {
     }
 }
 
+/// Whether two ids name the same sound card.
+pub(crate) fn same_card(a: &str, b: &str) -> bool {
+    exclusive::same_card(a, b)
+}
+
 /// `kept` is what [`Output::close`] left of the output before.
 pub(crate) fn open(
     wanted: &Wanted,
     kept: Option<Reserved>,
+    lingering: &mut Lingering,
     events: Sender<Event>,
 ) -> Result<Output, Error> {
     match wanted.sharing {
         Sharing::Shared => {
-            exclusive::hand_back(kept);
+            exclusive::hand_back(kept, lingering);
             open_shared(wanted, events)
         }
-        Sharing::Exclusive => exclusive::open(wanted, kept, events),
+        Sharing::Exclusive => exclusive::open(wanted, kept, lingering, events),
     }
 }
 
@@ -368,6 +386,7 @@ fn build<T: cpal::SizedSample>(
         lost.store(true, Ordering::Relaxed);
         let _ = events.send(Event::DeviceLost {
             why: err.to_string(),
+            cause: Loss::Gone,
         });
     };
 
@@ -431,7 +450,8 @@ mod tests {
             sharing: Sharing::Shared,
             layout: Layout::Stereo,
         };
-        let out = open(&wanted, None, events).expect("the silent device");
+        let out =
+            open(&wanted, None, &mut Lingering::default(), events).expect("the silent device");
         assert!(out.opened().is_some());
         out.lost.store(true, Ordering::Relaxed);
         assert_eq!(out.opened(), None);

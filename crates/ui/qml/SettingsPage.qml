@@ -289,6 +289,14 @@ Kirigami.ScrollablePage {
                 chosen: page.get("output.device", null)
                 onPicked: function (device) { page.set("output.device", device) }
             }
+            ExclusiveRow {
+                objectName: "exclusiveRow"
+                Layout.fillWidth: true
+                app: page.app
+                chosen: page.get("output.device", null)
+                sharing: page.get("output.sharing", "shared")
+                onPicked: function (sharing) { page.set("output.sharing", sharing) }
+            }
             LastRow {
                 KanteSettingRow {
                     width: parent.width
