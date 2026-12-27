@@ -1,4 +1,5 @@
 #version 440
+#extension GL_GOOGLE_include_directive : enable
 // The front of a house at night: plaster wall, a cornice, windows in rows. One window is lit
 // by the album living there: curtains stir, a figure sways to the beat, the light bleeds onto
 // the wall. A few other windows glow dimly, the rest are dark glass. `gain` (0..1) is how
@@ -30,17 +31,7 @@ layout(std140, binding = 0) uniform buf {
 const vec2 WIN_ORIGIN = vec2(0.35);
 const vec2 WIN_SIZE = vec2(0.55, 0.65);
 
-float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
+#include "noise.glsl"
 
 // Inside of the lit window, `w` in 0..1: warm light, curtains, a figure.
 vec3 litWindow(vec2 w) {

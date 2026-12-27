@@ -1,4 +1,5 @@
 #version 440
+#extension GL_GOOGLE_include_directive : enable
 // A record seen from above: fine grooves with dark gaps between the tracks, a fixed
 // window light that glides over them (so the groove glints while the record turns), a
 // label that carries the album's colour, a notch and dust that turn with `spin`. The part
@@ -27,17 +28,7 @@ const float HOLE_R = 0.03;
 const float GROOVE_FREQ = 520.0;
 const float PI = 3.14159265;
 
-float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
+#include "noise.glsl"
 
 void main() {
     vec2 p = qt_TexCoord0 * 2.0 - 1.0;
