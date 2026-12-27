@@ -337,8 +337,7 @@ struct Run {
 
 impl Run {
     fn new(station: Station, plan: Plan, start_kib: usize) -> Run {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
-        let file = std::fs::read(dir.join(station.file)).unwrap();
+        let (file, per_s) = fixture(station);
         let start = start_kib * KIB;
         let stream = Stream::new();
         stream.connect(station.content_type);
@@ -351,7 +350,6 @@ impl Run {
             sent: 0,
             torn: false,
         };
-        let per_s = file.len() as f64 / seconds_of(&dir.join(station.file));
         let seconds = length(plan, start as f64 / per_s);
         let needed = start + (per_s * seconds) as usize + STOCK_KIB * KIB;
         sender.bytes = file.repeat(needed / file.len() + 2);

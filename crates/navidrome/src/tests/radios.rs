@@ -62,3 +62,28 @@ fn debug_leaves_the_address_out() {
     assert!(shown.contains("Harbour"), "{shown}");
     assert!(!shown.contains("secret"), "{shown}");
 }
+
+/// What does not read is left out; the other stations stay.
+#[test]
+fn one_broken_internet_radio_spares_the_others() {
+    let good = r#"{"id":"1","name":"Harbour","streamUrl":"http://127.0.0.1:9/a"}"#;
+    for broken in [
+        r#"{"id":"2","name":null,"streamUrl":"http://127.0.0.1:9/b"}"#,
+        r#"{"id":2,"name":"b","streamUrl":"http://127.0.0.1:9/b"}"#,
+        r#"{"streamUrl":"http://127.0.0.1:9/b"}"#,
+    ] {
+        let body = format!(
+            r#"{{"subsonic-response":{{"status":"ok","internetRadioStations":{{"internetRadioStation":[{broken},{good}]}}}}}}"#
+        );
+        let fake = Fake::default().json("getInternetRadioStations", &body);
+
+        let radios = fake.client().internet_radios();
+
+        let names: Vec<String> = radios
+            .unwrap()
+            .into_iter()
+            .map(|radio| radio.name)
+            .collect();
+        assert_eq!(names, ["Harbour"], "{broken}");
+    }
+}
