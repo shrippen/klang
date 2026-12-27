@@ -26,9 +26,12 @@ pub(super) enum Card {
 /// it where a card is had alone. One refused or given to another program is not asked for
 /// again over this; the next opening passes the rates on.
 pub(super) fn change(old: &Output, new: &Output, outlet: Outlet, card: Card) -> Change {
-    let wish = |out: &Output| (out.device.clone(), out.layout, out.asked());
+    let wish = |out: &Output| (out.device.clone(), out.asked());
     if wish(new) != wish(old) {
         return Change::Wish;
+    }
+    if new.layout != old.layout {
+        return Change::Reopen;
     }
     let had = outlet == Outlet::Chosen && card == Card::Had && new.asked() == Sharing::Exclusive;
     match had && new.rates != old.rates {
@@ -54,14 +57,24 @@ mod tests {
     }
 
     #[test]
-    fn another_device_or_layout_is_a_new_wish() {
+    fn another_device_is_a_new_wish_another_layout_is_not() {
         let old = alone(OutputRates::Follow);
+        let device = Output {
+            device: None,
+            ..old.clone()
+        };
+        assert_eq!(
+            change(&old, &device, Outlet::Default, Card::Refused),
+            Change::Wish
+        );
         let new = Output {
             layout: Layout::Quad,
             ..old.clone()
         };
-        let change = change(&old, &new, Outlet::Default, Card::Refused);
-        assert_eq!(change, Change::Wish);
+        assert_eq!(
+            change(&old, &new, Outlet::Default, Card::Refused),
+            Change::Reopen
+        );
     }
 
     #[test]

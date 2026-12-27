@@ -11,11 +11,26 @@ pub(super) struct Refusal {
     /// Whether the card was seen not open alone since the reason came. An event comes before
     /// the status changes: until then the status still shows the output that was lost.
     left: bool,
+    /// The last look showed the chosen card open alone, and it was not given up.
+    alone: bool,
 }
 
 impl Refusal {
     /// What the engine told, while the card is `wanted` alone or not.
     pub(super) fn note(&mut self, event: &EngineEvent, wanted: Sharing) {
+        // The card open alone was pulled out: what was said of it is over. Losing what
+        // stands in for it says nothing of the card.
+        let gone = matches!(
+            event,
+            EngineEvent::DeviceLost {
+                cause: Loss::Gone,
+                ..
+            }
+        );
+        if gone && self.alone {
+            self.forget();
+            return;
+        }
         let why = match event {
             EngineEvent::OutputFailed { denied, .. } => {
                 denied.map_or(NotAlone::Failed, NotAlone::Denied)
@@ -40,6 +55,8 @@ impl Refusal {
         if (alone && self.left) || wanted == Sharing::Shared {
             self.why = None;
         }
+        // Given up, the card may be seen open once more: it is the one already lost.
+        self.alone = alone && self.why != Some(NotAlone::Taken);
         self.why
     }
 
@@ -94,6 +111,23 @@ mod tests {
         assert_eq!(now(&mut refusal, Some(&alone)), None);
     }
 
+    /// Given up, and the default does not open: the status may show the card once more
+    /// before that is told.
+    #[test]
+    fn a_loss_after_the_card_was_taken_keeps_the_reason() {
+        let alone = open(Sharing::Exclusive, Held::Asked);
+        let lost = |cause| EngineEvent::DeviceLost {
+            why: "lost".into(),
+            cause,
+        };
+        let mut refusal = Refusal::default();
+        refusal.now(Some(&alone), Sharing::Exclusive);
+        refusal.note(&lost(Loss::TakenBack), Sharing::Exclusive);
+        refusal.now(Some(&alone), Sharing::Exclusive);
+        refusal.note(&lost(Loss::Gone), Sharing::Exclusive);
+        assert_eq!(refusal.now(None, Sharing::Exclusive), Some(NotAlone::Taken));
+    }
+
     /// Asked for right after it opened: the first look comes after the loss.
     #[test]
     fn a_card_taken_back_before_the_first_look_is_said() {
@@ -117,5 +151,58 @@ mod tests {
         };
         refusal.note(&gone, Sharing::Exclusive);
         assert_eq!(refusal.now(None, Sharing::Exclusive), None);
+    }
+
+    /// After a reason from a failed open the card is never seen as it was: once another
+    /// output was, the card open alone clears it.
+    #[test]
+    fn a_reason_goes_once_the_card_is_open_alone_again() {
+        let alone = open(Sharing::Exclusive, Held::Asked);
+        let failed = EngineEvent::OutputFailed {
+            why: "busy".into(),
+            denied: None,
+        };
+        let mut refusal = Refusal::default();
+        refusal.note(&failed, Sharing::Exclusive);
+        let default = open(Sharing::Shared, Held::Fallback);
+        let now = |refusal: &mut Refusal, open| refusal.now(open, Sharing::Exclusive);
+        assert_eq!(now(&mut refusal, Some(&default)), Some(NotAlone::Failed));
+        assert_eq!(now(&mut refusal, Some(&alone)), None);
+    }
+
+    /// A card pulled out: what was said of it before is over.
+    #[test]
+    fn a_card_that_is_gone_takes_the_old_reason_with_it() {
+        let mut refusal = Refusal::default();
+        let failed = EngineEvent::OutputFailed {
+            why: "busy".into(),
+            denied: None,
+        };
+        refusal.note(&failed, Sharing::Exclusive);
+        // The card is the output open as it is pulled.
+        let alone = open(Sharing::Exclusive, Held::Asked);
+        refusal.now(Some(&alone), Sharing::Exclusive);
+        let gone = EngineEvent::DeviceLost {
+            why: "gone".into(),
+            cause: Loss::Gone,
+        };
+        refusal.note(&gone, Sharing::Exclusive);
+        assert_eq!(refusal.now(None, Sharing::Exclusive), None);
+    }
+
+    /// The default device standing in for a card given up is pulled out: the card is
+    /// still the other program's.
+    #[test]
+    fn losing_the_stand_in_keeps_the_reason() {
+        let mut refusal = Refusal::default();
+        let lost = |cause| EngineEvent::DeviceLost {
+            why: "lost".into(),
+            cause,
+        };
+        refusal.note(&lost(Loss::TakenBack), Sharing::Exclusive);
+        let default = open(Sharing::Shared, Held::Fallback);
+        refusal.now(Some(&default), Sharing::Exclusive);
+        refusal.note(&lost(Loss::Gone), Sharing::Exclusive);
+        assert_eq!(refusal.now(None, Sharing::Exclusive), Some(NotAlone::Taken));
     }
 }

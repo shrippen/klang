@@ -11,7 +11,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use super::Render;
-use crate::output::{Output, Wanted};
+use crate::output::{Lingering, Output, Wanted};
 use crate::pace::Pace;
 use crate::rates::Offered;
 use crate::reserve::Reserved;
@@ -58,7 +58,7 @@ impl Render {
     pub(super) fn tune(
         &mut self,
         now: Instant,
-        open: impl FnMut(&Wanted, Option<Reserved>) -> Result<Output, Error>,
+        open: impl FnMut(&Wanted, Option<Reserved>, &mut Lingering) -> Result<Output, Error>,
     ) -> Card {
         let Some(rate) = self.mixer.wish() else {
             self.drain = None;
@@ -96,14 +96,14 @@ impl Render {
     fn change_rate(
         &mut self,
         rate: u32,
-        mut open: impl FnMut(&Wanted, Option<Reserved>) -> Result<Output, Error>,
+        mut open: impl FnMut(&Wanted, Option<Reserved>, &mut Lingering) -> Result<Output, Error>,
     ) {
         let kept = self.out.close();
         let asked = Wanted {
             rate: Some(rate),
             ..self.wanted.clone()
         };
-        let error = match open(&asked, kept) {
+        let error = match open(&asked, kept, &mut self.lingering) {
             Ok(out) => {
                 // A card may give another rate than asked: not to be asked again.
                 let missed = out.rate != rate;
@@ -122,7 +122,7 @@ impl Render {
             rate: Some(self.out.rate),
             ..self.wanted.clone()
         };
-        match open(&before, None) {
+        match open(&before, None, &mut self.lingering) {
             Ok(out) => {
                 self.play_retuned(out);
                 self.mixer.refuse(rate);

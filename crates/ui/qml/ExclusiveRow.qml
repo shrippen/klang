@@ -1,5 +1,6 @@
 import QtQuick
 import Kante
+import "outputs.js" as Outputs
 import "soundpath.js" as Sound
 import "lang.js" as Lang
 
@@ -22,7 +23,8 @@ KanteSettingRow {
     signal picked(string sharing)
 
     readonly property bool on: sharing === "exclusive"
-    readonly property bool offered: (app ? JSON.parse(app.outputs) : [])
+    readonly property var devices: app ? JSON.parse(app.outputs) : []
+    readonly property bool offered: devices
         .some(function (one) { return one.id === row.chosen && one.exclusive === true })
     // Without a player the last status still stands: it says nothing then.
     readonly property bool playing: app !== null && app !== undefined
@@ -54,7 +56,8 @@ KanteSettingRow {
         if (on && alone) {
             lines.push(Lang.t("Offen mit ", "Open at ") + Sound.khz(open.rate) + ", " + Sound.bits(open.format) + ".")
         }
-        if (refused) {
+        // Of a device that is not there the row above tells.
+        if (refused && !Outputs.missing(devices, chosen)) {
             lines.push(reason())
         }
         return lines.join("\n")

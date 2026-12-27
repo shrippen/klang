@@ -161,7 +161,7 @@ Item {
         }
 
         function test_the_output_says_whether_the_card_is_alone_and_at_what_rate() {
-            var open = { sharing: "exclusive", rate: 44100 }
+            var open = { sharing: "exclusive", rate: 44100, format: "i32" }
             var alone = soundBooklet(heard, { song: { id: "s-1" }, output: open }, {})
             var out = stepText(alone, "out")
             verify(out.indexOf(Lang.t("exklusiv, 44,1 kHz", "exclusive, 44.1 kHz")) >= 0, out)
@@ -174,9 +174,9 @@ Item {
         // The card at the song's own rate, or converted to another.
         function test_the_output_says_whether_the_song_is_converted_data() {
             return [ { tag: "followed", sharing: "exclusive", rate: 96000,
-                       says: Lang.t("exklusiv, 96 kHz, wie die Datei", "exclusive, 96 kHz, as the file") },
+                       says: Lang.t("exklusiv, 96 kHz, 32 Bit, wie die Datei", "exclusive, 96 kHz, 32-bit, as the file") },
                      { tag: "fixed", sharing: "exclusive", rate: 48000,
-                       says: Lang.t("exklusiv, 48 kHz, umgerechnet von 96 kHz", "exclusive, 48 kHz, converted from 96 kHz") },
+                       says: Lang.t("exklusiv, 48 kHz, 32 Bit, umgerechnet von 96 kHz", "exclusive, 48 kHz, 32-bit, converted from 96 kHz") },
                      { tag: "shared converted", sharing: "shared", rate: 48000,
                        says: Lang.t("geteilt, 48 kHz, umgerechnet von 96 kHz", "shared, 48 kHz, converted from 96 kHz") },
                      { tag: "shared alike", sharing: "shared", rate: 96000,
@@ -185,9 +185,26 @@ Item {
         function test_the_output_says_whether_the_song_is_converted(data) {
             var song = { id: "s-1", title: "x", file: { format: "flac", rate: 96000 } }
             var view = soundBooklet(song, { song: { id: "s-1" },
-                                            output: { sharing: data.sharing, rate: data.rate } }, {})
+                                            output: { sharing: data.sharing, rate: data.rate, format: "i32" } }, {})
             var out = stepText(view, "out")
             verify(out.endsWith(data.says), out)
+        }
+
+        // A stand-in plays: its name and its rate, not the chosen card's.
+        function test_a_stand_in_device_is_named_as_what_plays() {
+            var settings = { output: { device: "alsa:front:CARD=USB,DEV=0" } }
+            var view = soundBooklet(heard, { song: { id: "s-1" }, output:
+                { id: "alsa:default", held: "fallback", sharing: "shared", rate: 48000, format: "f32" } }, settings)
+            var out = stepText(view, "out")
+            verify(out.indexOf(Lang.t("Standardgerät · geteilt, 48 kHz", "Default device · shared, 48 kHz")) >= 0, out)
+            verify(out.indexOf("CARD=USB") < 0, out)
+        }
+
+        function test_a_card_alone_says_its_samples() {
+            var view = soundBooklet(heard, { song: { id: "s-1" }, output:
+                { id: "alsa:null", held: "asked", sharing: "exclusive", rate: 96000, format: "i24" } }, {})
+            var out = stepText(view, "out")
+            verify(out.indexOf(Lang.t("exklusiv, 96 kHz, 24 Bit", "exclusive, 96 kHz, 24-bit")) >= 0, out)
         }
 
         // The engine upmixes by the output layout, not by dsp.upmix.layout.

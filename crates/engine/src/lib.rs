@@ -132,6 +132,9 @@ pub struct Status {
     pub binaural: bool,
     /// The device played into; none without one (offline, or none would open).
     pub output: Option<Opened>,
+    /// How many outputs have opened: tells a new one from the one before, also where both
+    /// read the same; the card taking another song's rate is none. 0 offline.
+    pub openings: u64,
 }
 
 /// Who else plays through the output.

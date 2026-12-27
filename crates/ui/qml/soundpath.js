@@ -8,11 +8,13 @@
 //   file      FLAC · 16 bit / 44.1 kHz · 2 channels · 900 kbit/s
 //   loudness  Track -7.3 dB, peak -0.2 dBFS · Album -6.8 dB, peak 0.0 dBFS
 //   klang     Track level -7.3 dB · Equalizer · Limiter · Volume 80 % (setting)
-//   out       5.1 · alsa:default (setting) · exclusive, 48 kHz
+//   out       5.1 · alsa:default (setting) · exclusive, 48 kHz, 32-bit
 var SEP = " · "
 var KILO = 1000
 var PERCENT = 100
 var DB_PER_DECADE = 20
+// The default device's id on ALSA.
+var DEFAULT_ID = "alsa:default"
 var LAYOUT_NAMES = { stereo: "Stereo", stereo21: "2.1", quad: "4.0", surround51: "5.1", surround71: "7.1" }
 
 function num(value, digits) {
@@ -156,12 +158,18 @@ function outText(settings, status, file) {
     if (layout) {
         parts.push(LAYOUT_NAMES[layout] || layout)
     }
-    // The device is the setting: a new one applies after the next connect.
-    parts.push((out.device || Lang.t("Standardgerät", "Default device")) + Lang.t(" (Einstellung)", " (setting)"))
     var open = status.output
+    if (open && open.held === "fallback") {
+        parts.push(open.id === DEFAULT_ID ? Lang.t("Standardgerät", "Default device") : open.id)
+    } else {
+        // The device is the setting: a new one applies after the next connect.
+        parts.push((out.device || Lang.t("Standardgerät", "Default device")) + Lang.t(" (Einstellung)", " (setting)"))
+    }
     if (open && open.rate) {
-        var how = open.sharing === "exclusive" ? Lang.t("exklusiv", "exclusive") : Lang.t("geteilt", "shared")
-        parts.push(how + ", " + khz(open.rate) + againstFile(open, file))
+        var how = open.sharing === "exclusive"
+            ? [Lang.t("exklusiv", "exclusive"), khz(open.rate), bits(open.format)].join(", ")
+            : Lang.t("geteilt", "shared") + ", " + khz(open.rate)
+        parts.push(how + againstFile(open, file))
     }
     return parts.join(SEP)
 }

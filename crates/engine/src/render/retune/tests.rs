@@ -31,7 +31,13 @@ fn wanted(rates: Rates) -> Wanted {
 /// The silent device as if it were a card alone at `rate` that also does [`HIRES`].
 fn card(rate: u32) -> Output {
     let (events, _told) = crossbeam_channel::unbounded();
-    let mut out = output::open(&wanted(Rates::Follow), None, events).expect("the silent device");
+    let mut out = output::open(
+        &wanted(Rates::Follow),
+        None,
+        &mut Lingering::default(),
+        events,
+    )
+    .expect("the silent device");
     out.rate = rate;
     out.offered = Offered::exact(&[RATE, HIRES]);
     out
@@ -97,7 +103,7 @@ fn drain(ring: &mut Consumer<f32>) {
 fn the_card_plays_out_before_it_changes() {
     let (mut render, mut ring, _told, _files) = wishing("retune-drain");
     let mut asked = Vec::new();
-    let mut open = |wanted: &Wanted, _: Option<Reserved>| {
+    let mut open = |wanted: &Wanted, _: Option<Reserved>, _: &mut Lingering| {
         asked.push(wanted.rate);
         Ok(card(HIRES))
     };
@@ -119,7 +125,7 @@ fn the_card_plays_out_before_it_changes() {
 #[test]
 fn a_ring_nobody_empties_is_not_waited_for_forever() {
     let (mut render, _ring, _told, _files) = wishing("retune-stuck");
-    let mut open = |_: &Wanted, _: Option<Reserved>| Ok(card(HIRES));
+    let mut open = |_: &Wanted, _: Option<Reserved>, _: &mut Lingering| Ok(card(HIRES));
     let start = Instant::now();
 
     assert_eq!(render.tune(start, &mut open), Card::PlaysOut);
@@ -131,7 +137,7 @@ fn a_ring_nobody_empties_is_not_waited_for_forever() {
 fn a_rate_that_does_not_open_leaves_the_old_one() {
     let (mut render, _ring, told, _files) = wishing("retune-refused");
     let mut asked = Vec::new();
-    let mut open = |wanted: &Wanted, _: Option<Reserved>| {
+    let mut open = |wanted: &Wanted, _: Option<Reserved>, _: &mut Lingering| {
         asked.push(wanted.rate);
         match wanted.rate {
             Some(HIRES) => Err(Error::Device("not at this rate".into())),
@@ -153,7 +159,7 @@ fn a_rate_that_does_not_open_leaves_the_old_one() {
 #[test]
 fn with_neither_rate_the_device_is_lost() {
     let (mut render, _ring, told, _files) = wishing("retune-lost");
-    let mut open = |_: &Wanted, _: Option<Reserved>| Err(Error::NoDevice);
+    let mut open = |_: &Wanted, _: Option<Reserved>, _: &mut Lingering| Err(Error::NoDevice);
 
     render.change_rate(HIRES, &mut open);
 
@@ -167,7 +173,7 @@ fn with_neither_rate_the_device_is_lost() {
 #[test]
 fn a_pause_calls_the_change_off() {
     let (mut render, mut ring, _told, _files) = wishing("retune-pause");
-    let mut open = |_: &Wanted, _: Option<Reserved>| -> Result<Output, Error> {
+    let mut open = |_: &Wanted, _: Option<Reserved>, _: &mut Lingering| -> Result<Output, Error> {
         panic!("opened while paused")
     };
     let start = Instant::now();
@@ -183,7 +189,13 @@ fn only_a_card_asked_to_follow_does() {
     assert!(follows(&card(RATE), &wanted(Rates::Follow)).any());
     assert!(!follows(&card(RATE), &wanted(Rates::Fixed)).any());
     let (events, _told) = crossbeam_channel::unbounded();
-    let shared = output::open(&wanted(Rates::Follow), None, events).expect("the silent device");
+    let shared = output::open(
+        &wanted(Rates::Follow),
+        None,
+        &mut Lingering::default(),
+        events,
+    )
+    .expect("the silent device");
     assert!(!follows(&shared, &wanted(Rates::Follow)).any());
 }
 
