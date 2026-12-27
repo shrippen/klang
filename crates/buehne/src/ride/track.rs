@@ -21,6 +21,7 @@
 use glam::Vec4;
 
 use super::world::{Kind, Weights};
+use crate::light::smoothstep;
 
 /// Metres over which one world becomes the next.
 pub const SPAN: f32 = 70.0;
@@ -142,11 +143,6 @@ pub struct Track {
 /// From 0 to 1 without a jolt at either end.
 fn eased(u: f32) -> f32 {
     u * u * u * (u * (6.0 * u - 15.0) + 10.0)
-}
-
-fn smooth(from: f32, to: f32, x: f32) -> f32 {
-    let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 impl Default for Track {
@@ -633,7 +629,7 @@ impl Track {
     pub fn weights(&self, x: f32) -> Weights {
         let borders = self.borders().to_array();
         let half = SPAN / 2.0;
-        let passed = |i: usize| smooth(borders[i] - half, borders[i] + half, x);
+        let passed = |i: usize| smoothstep(borders[i] - half, borders[i] + half, x);
         let mut sum = Weights::default();
         for (i, mix) in self.mixes().iter().enumerate() {
             let begun = if i == 0 { 1.0 } else { passed(i - 1) };
