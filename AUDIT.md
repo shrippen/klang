@@ -206,6 +206,7 @@ Den Text liefert seit dem letzten Audit die gemeinsame Grundseite (Fund 5, behob
 - abweichend: `Klangkarte.qml:415`, `Pendel.qml:310`, `Treppenhaus.qml:369`
 
 ### 14. Dasselbe Rauschen steht in 16 Grafikprogrammen
+Behoben: #235
 Feuer, Wasser, Stein, Himmel und Regen werden von kleinen Programmen auf der Grafikkarte gezeichnet. Sie brauchen ein Zufallsmuster. Die Formel dafür steht wortgleich in 16 Dateien, ihr Zufallskern in 22.
 
 **Was es teurer macht:** Zeigt das Muster auf einer Grafikkarte Streifen oder soll es schneller werden, sind 16 bis 22 Dateien zu ändern. Jedes neue Bild kopiert den Block noch einmal, zuletzt bei Block und Linie.
