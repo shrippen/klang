@@ -18,6 +18,7 @@ Shader misst die Strukturprüfung nicht, deshalb meldet sie die beiden nicht.
 ## Funde
 
 ### 1. Die Verbindung zwischen Engine und Fenster ist fest mit dem Zug verbaut
+Behoben: #232
 Das Bild-Element `TrainRide` erledigt zwei Aufgaben. Die eine braucht jedes 3D-Bild: die Grafikkarte von Qt (dem Baukasten der Oberfläche) übernehmen, das Bild ins Fenster legen, ruhen, wenn niemand hinsieht, und nach einem Ausfall der Karte neu beginnen. Die andere gehört nur dem Zug: Haltestellen, Bahnhofsschilder, Cover und die Welt des Lieds. Beide stehen in denselben Dateien und Funktionen. Auch die Engine-Seite baut immer eine Zugfahrt, und je Fenster gibt es nur einen Platz für eine Engine.
 
 **Was es teurer macht:** Die Weltkugel braucht den allgemeinen Teil vollständig. Das Milkdrop-Element braucht mindestens den Qt-Teil. Ohne Trennung wird er kopiert, und jede Korrektur, etwa am Ruhen bei verdecktem Fenster, muss zwei- bis dreimal gemacht werden.
