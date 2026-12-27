@@ -238,6 +238,8 @@ impl Runner {
     /// written is how things stand before the cut, the song not counted.
     fn close(&mut self) {
         self.keep();
+        // The server may keep it waiting: not with the music on.
+        self.parts.engine.pause();
         self.close_sync();
         for effect in self.core.step(Input::Stop, Instant::now()) {
             if matches!(effect, Effect::Listen(..)) {

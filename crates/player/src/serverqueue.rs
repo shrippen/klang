@@ -6,7 +6,7 @@
 //!   here: song, pause, stop, quit ──▶ look, then save (never over news not yet listed)
 //! ```
 //! What was saved and seen is kept in `serverqueue.yaml` beside `queue.yaml`, in the
-//! server's milliseconds where it can be: clocks of devices differ.
+//! server's milliseconds: clocks of devices differ.
 
 use std::time::{Duration, Instant};
 
@@ -18,6 +18,8 @@ use crate::date::instant_ms;
 
 /// Saves at most this often; the last version wins.
 pub(crate) const SAVE_EVERY: Duration = Duration::from_secs(10);
+/// After a failed save the next try waits this long, unless something new is to be saved.
+pub(crate) const RETRY_EVERY: Duration = Duration::from_secs(300);
 /// A window that comes looks at most this often.
 pub(crate) const LOOK_EVERY: Duration = Duration::from_secs(60);
 /// Places closer than this are the same.
@@ -37,8 +39,6 @@ pub(crate) const STATE_FILE: &str = "serverqueue.yaml";
 pub(crate) struct State {
     /// The server's time of the own last save.
     pub(crate) saved: Option<i64>,
-    /// Own clock: when the queue here last changed.
-    pub(crate) changed: i64,
     /// The server's time of the last version of another device dealt with.
     pub(crate) seen: Option<i64>,
 }
@@ -101,7 +101,8 @@ fn origin(changed_by: &str) -> &str {
 }
 
 /// Whether what the server holds is news on `device`, where `local` is the queue. Newer
-/// means saved after the own last save; before the first one, after the last change here.
+/// means saved after the own last save; before the first one all is, else that save would
+/// wipe a queue never listed here.
 pub(crate) fn news(state: &State, found: Option<PlayQueue>, local: &Kept, device: &str) -> News {
     let Some(found) = found else {
         return News::Nothing;
@@ -109,9 +110,8 @@ pub(crate) fn news(state: &State, found: Option<PlayQueue>, local: &Kept, device
     let Some(changed) = instant_ms(&found.changed) else {
         return News::Nothing;
     };
-    let known = state.saved.unwrap_or(state.changed);
-    let known = known.max(state.seen.unwrap_or(known));
-    if own_time(&found, device).is_some() || changed <= known {
+    let known = state.saved.max(state.seen);
+    if own_time(&found, device).is_some() || known.is_some_and(|known| changed <= known) {
         return News::Nothing;
     }
 

@@ -65,11 +65,14 @@ song and second, as `klang (<machine>)`: on another song, a changed list, pause,
 on closing (which waits 2 s at most), at most once in 10 s. A mode's scene is not saved, an empty
 queue never. Each save first looks (`getPlayQueue`), as do opening the player and a window that
 comes (at most once a minute). A queue another device saved after the own last save (before the
-first one: after the last change here) goes to `begun` and is saved over only once it stands
+first one: whenever) goes to `begun` and is saved over only once it stands
 there; the queue here stays. Not listed: an empty one, one with the same songs at the same song
 within 5 s, and one already listed once (taken up or removed, also after a restart). What was
 saved and seen is kept in `serverqueue.yaml` beside `queue.yaml`. A server that does not answer
-or keeps no queues changes nothing but a line in the log. The demo and `klang` (CLI) save none.
+or keeps no queues changes nothing but a line in the log; a save that failed is tried again
+after 5 min, or with the next change. The server knows only the song's id, not its place: of a song
+twice in the queue the first counts. Nor does it know an end: a queue played through on
+another device is listed at its last song. The demo and `klang` (CLI) save none.
 
 A song played now (`play`, `playFrom`, `jump`, `skip`, ...) begins while it is still downloading,
 as soon as its first 256 KiB are there; it waits silently if playing catches up with the
@@ -92,7 +95,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 | `beats` | +1 on every beat heard. |
 | `spectrum` (JSON) | 32 values 0..1, 30 Hz–16 kHz, log-spaced; 0 is -70 dB or less, 1 full scale. |
 | `samples` (JSON) | `{rate, samples: [l, r, …]}`: the last 2048 stereo frames of the mix, as measured for `level`: before EQ, width, limiter and volume, ±32767 full scale; empty unless a display called `watchSamples()` (each call needs its `unwatchSamples()`; the last one ends the sending). |
-| `begun` (JSON) | Up to five queues put on with `playFrom` (or taken up) and left before their end for another queue, or whose rest a mode replaced (`queueList`), newest first: `[{id, kind, count, named, song, position}]`. `kind`: `album` (`named`: a song of it), `radio` (`named`: the song it began after), `songs` (`count`). `song` is the one it waits at, `position` its second. One more entry may be the queue another device saved on the server (see "The queue on the server"), with `from` (the device, or the program's name) and `changed` (Unix seconds it was saved). Not there: what the person left within 30 s of its first song, what was played to its end, and an older place of the same songs. |
+| `begun` (JSON) | Up to five queues put on with `playFrom` (or taken up) and left before their end for another queue, or whose rest a mode replaced (`queueList`), newest first: `[{id, kind, count, named, song, position}]`. `kind`: `album` (`named`: a song of it), `radio` (`named`: the song it began after), `songs` (`count`). `song` is the one it waits at, `position` its second. One more entry may be the queue another device saved on the server (see "The queue on the server"), with `from` (the device, or the program's name) and `changed` (Unix seconds it was saved). Not there: what the person left within 30 s of its first song, what was played to its end here, and an older place of the same songs. |
 | `trouble` | Last problem in words for the person, also a Navidrome that does not answer or is not set up (every mode shows it). Cleared by `start()`, `reconnect()`, by a `setSetting` that worked and when the person closes the message, not when music plays again. |
 | `ready`, `muse`, `connection` | Player open and Navidrome answered; AudioMuse there (only when `ready`); per-server state. |
 

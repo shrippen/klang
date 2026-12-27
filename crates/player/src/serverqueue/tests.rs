@@ -34,12 +34,8 @@ fn server(ids: &[&str], current: &str, position_s: f64, by: &str) -> Option<Play
     })
 }
 
-fn state(saved: Option<i64>, changed: i64, seen: Option<i64>) -> State {
-    State {
-        saved,
-        changed,
-        seen,
-    }
+fn state(saved: Option<i64>, seen: Option<i64>) -> State {
+    State { saved, seen }
 }
 
 fn here() -> Kept {
@@ -56,7 +52,7 @@ fn offered(news: News) -> Kept {
 #[test]
 fn a_newer_queue_of_another_device_is_offered_with_its_place() {
     let found = server(&["c", "d"], "d", 63.5, "klang (handy)");
-    let kept = offered(news(&state(Some(T0), 0, None), found, &here(), "geralt"));
+    let kept = offered(news(&state(Some(T0), None), found, &here(), "geralt"));
 
     assert_eq!((kept.at, kept.position_s), (Some(1), 63.5));
     assert_eq!(kept.from.as_deref(), Some("handy"));
@@ -76,11 +72,10 @@ fn the_own_old_and_seen_are_no_news() {
     let other = || server(&["c"], "c", 0.0, "klang (handy)");
     let own = server(&["c"], "c", 0.0, "klang (geralt)");
     let cases = [
-        (state(None, 0, None), own),
-        (state(Some(T0 + 2 * HOUR), 0, None), other()),
-        (state(None, T0 + 2 * HOUR, None), other()),
-        (state(Some(T0), 0, Some(T0 + HOUR)), other()),
-        (state(None, 0, None), None),
+        (state(None, None), own),
+        (state(Some(T0 + 2 * HOUR), None), other()),
+        (state(Some(T0), Some(T0 + HOUR)), other()),
+        (state(None, None), None),
     ];
     for (state, found) in cases {
         let news = news(&state, found, &here(), "geralt");
@@ -88,13 +83,11 @@ fn the_own_old_and_seen_are_no_news() {
     }
 }
 
-/// Once saved, the server's own times decide, not this clock.
+/// Before the first own save all is news, however old: that save would wipe it.
 #[test]
-fn a_fast_clock_here_hides_nothing_saved_since() {
-    let found = server(&["c"], "c", 0.0, "klang (handy)");
-    let state = state(Some(T0), T0 + 5 * HOUR, None);
-
-    offered(news(&state, found, &here(), "geralt"));
+fn an_old_queue_is_offered_before_the_first_save() {
+    let found = server(&["c"], "c", 0.0, "Symfonium");
+    offered(news(&State::default(), found, &here(), "geralt"));
 }
 
 #[test]

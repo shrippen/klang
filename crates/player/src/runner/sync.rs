@@ -9,17 +9,16 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use crossbeam_channel::Receiver;
 
 use super::Runner;
 use crate::core::{Input, Kept, Queue};
-use crate::date::clock_now;
 use crate::keep;
 use crate::library::{Error, Library};
 use crate::serverqueue::{
-    self, LOOK_EVERY, Mark, News, SAVE_EVERY, STATE_FILE, Sound, Stamp, State,
+    self, LOOK_EVERY, Mark, News, RETRY_EVERY, SAVE_EVERY, STATE_FILE, Sound, Stamp, State,
 };
 
 /// How long closing waits for the server at most.
@@ -28,8 +27,6 @@ const QUIT_WAIT: Duration = Duration::from_secs(2);
 pub(super) struct Sync {
     file: PathBuf,
     state: State,
-    /// The last change here as the run began: what "newer" means before a first save.
-    since: i64,
     device: String,
     /// What was last looked at for a change.
     queue: Arc<Queue>,
@@ -39,6 +36,8 @@ pub(super) struct Sync {
     sent: Stamp,
     /// A change waits to be saved.
     pending: bool,
+    /// The last save failed; nothing new to save since.
+    failed: bool,
     look_due: bool,
     looked: Option<Instant>,
     saved: Option<Instant>,
@@ -79,12 +78,13 @@ enum Done {
     Looked(Option<i64>),
     /// The server's time of the save, if nobody else saved right after.
     Saved(Option<i64>, Stamp),
-    Failed(Error),
+    Failed(Aim, Error),
 }
 
 impl Job {
     fn run(self) -> Done {
-        self.talk().unwrap_or_else(Done::Failed)
+        self.talk()
+            .unwrap_or_else(|why| Done::Failed(self.aim, why))
     }
 
     fn talk(&self) -> Result<Done, Error> {
@@ -116,15 +116,10 @@ impl Sync {
     /// For the queue kept in `file`, which is `kept` now. Looks at the server at once.
     fn open(file: &Path, queue: Arc<Queue>, kept: &Kept, device: String) -> Sync {
         let state_file = file.with_file_name(STATE_FILE);
-        let mut state = keep::read_state(&state_file);
-        // Before the first run with a server's queue the file tells when it last changed.
-        if state.changed == 0 {
-            state.changed = written_ms(file);
-        }
+        let state = keep::read_state(&state_file);
         let sound = heard(&queue, Sound::On);
         Sync {
             file: state_file,
-            since: state.changed,
             state,
             device,
             queue,
@@ -132,6 +127,7 @@ impl Sync {
             mark: Mark::of(kept, sound),
             sent: Stamp::of(kept),
             pending: false,
+            failed: false,
             look_due: true,
             looked: None,
             saved: None,
@@ -149,8 +145,7 @@ impl Sync {
         let mark = Mark::of(&kept(), sound);
         if mark.moved(&self.mark) {
             self.pending = true;
-            self.state.changed = clock_now() * 1000;
-            keep::write_state(&self.file, &self.state);
+            self.failed = false;
         }
         (self.queue, self.sound, self.mark) = (queue, sound, mark);
     }
@@ -170,7 +165,7 @@ impl Sync {
         if self.job.is_some() || self.server == Server::Lacks {
             return None;
         }
-        let save = self.pending && serverqueue::due(self.saved, SAVE_EVERY, now);
+        let save = self.save_due(now);
         if self.look_due {
             (self.look_due, self.looked) = (false, Some(now));
             return Some(self.job_for(Aim::Look, library, kept()));
@@ -188,15 +183,16 @@ impl Sync {
         Some(self.job_for(Aim::Save, library, kept))
     }
 
+    fn save_due(&self, now: Instant) -> bool {
+        let every = if self.failed { RETRY_EVERY } else { SAVE_EVERY };
+        self.pending && serverqueue::due(self.saved, every, now)
+    }
+
     fn job_for(&self, aim: Aim, library: &Library, kept: Kept) -> Job {
-        let state = State {
-            changed: self.since,
-            ..self.state.clone()
-        };
         Job {
             aim,
             library: library.clone(),
-            state,
+            state: self.state.clone(),
             kept,
             device: self.device.clone(),
         }
@@ -206,7 +202,7 @@ impl Sync {
     fn done(&mut self, done: Done) -> Option<(Box<Kept>, i64)> {
         self.job = None;
         match done {
-            Done::Failed(why) => self.failed(&why),
+            Done::Failed(aim, why) => self.missed(aim, &why),
             Done::Offered(aim, kept, at) => {
                 self.server = Server::Answers;
                 self.pending |= aim == Aim::Save;
@@ -233,8 +229,9 @@ impl Sync {
         keep::write_state(&self.file, &self.state);
     }
 
-    /// Everything goes on here: one line in the log, nothing for the person.
-    fn failed(&mut self, why: &Error) {
+    /// Everything goes on here: one line in the log, nothing for the person. What was to be
+    /// saved is tried again later.
+    fn missed(&mut self, aim: Aim, why: &Error) {
         if self.server == Server::Answers {
             log::warn!("queue on the server: {why}");
         }
@@ -242,7 +239,10 @@ impl Sync {
             Error::NotFound => Server::Lacks,
             _ => Server::Silent,
         };
-        self.pending = false;
+        // A change that came during the talk has not failed yet.
+        if aim == Aim::Save && !self.pending {
+            (self.pending, self.failed) = (true, true);
+        }
     }
 
     /// Whether closing has something to save: also after a failed try, the last chance.
@@ -258,14 +258,6 @@ fn heard(queue: &Queue, engine: Sound) -> Sound {
         Some(_) => Sound::Off,
         None => engine,
     }
-}
-
-fn written_ms(file: &Path) -> i64 {
-    let written = std::fs::metadata(file).and_then(|meta| meta.modified());
-    let since = written
-        .ok()
-        .and_then(|at: SystemTime| at.duration_since(UNIX_EPOCH).ok());
-    since.map_or(0, |since| since.as_millis() as i64)
 }
 
 impl Runner {
@@ -344,7 +336,7 @@ impl Runner {
             let Some(Ok(done)) = sync.job.as_ref().map(|job| job.recv_deadline(end)) else {
                 return;
             };
-            let failed = matches!(done, Done::Failed(_));
+            let failed = matches!(done, Done::Failed(..));
             self.synced(done);
             // One try at the end: a server that fails is not asked again.
             if failed {
