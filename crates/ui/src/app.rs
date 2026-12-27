@@ -603,6 +603,7 @@ use cxx_qt_lib::QString;
 use klang_wire::{Command, Query, Reply, Window};
 
 use crate::link::Link;
+use state::KlangAppRust;
 
 mod eq;
 mod loads;
@@ -610,123 +611,12 @@ mod marks;
 mod queue;
 mod samples;
 mod sounds;
+mod state;
 mod transport;
 mod updates;
 mod wired;
 
 pub(crate) use wired::{Meeting, meet};
-
-/// What was heard and added lately before it is loaded.
-const NO_LATELY: &str = r#"{"heard":[],"added":[]}"#;
-/// No words loaded yet.
-const NO_LYRICS: &str = r#"{"id":"","lines":[]}"#;
-/// Nothing looked back on yet.
-const NO_HEARD: &str =
-    r#"{"first":null,"before":null,"songCount":0,"songs":[],"artists":[],"hours":[]}"#;
-/// No notes on an album loaded yet.
-const NO_NOTES: &str = r#"{"id":"","notes":""}"#;
-/// No waveform loaded yet.
-const NO_WAVE: &str = r#"{"id":"","points":[]}"#;
-/// No bar grid loaded yet.
-const NO_GRID: &str = r#"{"id":"","bpm":0,"bars":[],"loudness":[]}"#;
-/// The queue before the player is open.
-const NO_QUEUE: &str = r#"{"playing":null,"waits":null,"entries":[]}"#;
-
-pub struct KlangAppRust {
-    status: QString,
-    queue: QString,
-    begun: QString,
-    level: f64,
-    low: f64,
-    mid: f64,
-    high: f64,
-    beats: i32,
-    spectrum: QString,
-    samples: QString,
-    watchers: samples::Watchers,
-    catalog: QString,
-    shelf: QString,
-    history: QString,
-    described: QString,
-    found: QString,
-    albums: QString,
-    artist: QString,
-    genres: QString,
-    outputs: QString,
-    playlists: QString,
-    playlist: QString,
-    rules: QString,
-    picks: QString,
-    lately: QString,
-    later: QString,
-    later_ids: QString,
-    unheard: QString,
-    heard: QString,
-    lyrics: QString,
-    wave: QString,
-    grid: QString,
-    album_notes: QString,
-    stations: QString,
-    marks: QString,
-    trouble: QString,
-    ready: bool,
-    muse: bool,
-    demo_build: bool,
-    settings: QString,
-    connection: QString,
-    link: Link,
-}
-
-impl Default for KlangAppRust {
-    fn default() -> Self {
-        let mut link = wired::open();
-        let settings = wired::settings(&mut link);
-        Self {
-            status: QString::from("{}"),
-            queue: QString::from(NO_QUEUE),
-            begun: QString::from("[]"),
-            level: 0.0,
-            low: 0.0,
-            mid: 0.0,
-            high: 0.0,
-            beats: 0,
-            spectrum: QString::from("[]"),
-            samples: QString::from(samples::NO_SAMPLES),
-            watchers: samples::Watchers::default(),
-            catalog: QString::from("[]"),
-            shelf: QString::from("[]"),
-            history: QString::from("[]"),
-            described: QString::from("[]"),
-            found: QString::from(r#"{"songs":[],"albums":[],"artists":[]}"#),
-            albums: QString::from("[]"),
-            artist: QString::from(r#"{"albums":[],"similar":[],"top":[]}"#),
-            genres: QString::from("[]"),
-            outputs: QString::from("[]"),
-            playlists: QString::from("[]"),
-            playlist: QString::from(r#"{"songs":[]}"#),
-            rules: QString::from("{}"),
-            picks: QString::from("[]"),
-            lately: QString::from(NO_LATELY),
-            later: QString::from("[]"),
-            later_ids: QString::from("[]"),
-            unheard: QString::from("[]"),
-            heard: QString::from(NO_HEARD),
-            lyrics: QString::from(NO_LYRICS),
-            wave: QString::from(NO_WAVE),
-            grid: QString::from(NO_GRID),
-            album_notes: QString::from(NO_NOTES),
-            stations: QString::from("[]"),
-            marks: QString::from("{}"),
-            trouble: QString::default(),
-            ready: false,
-            muse: false,
-            demo_build: cfg!(feature = "demo"),
-            settings: QString::from(&settings),
-            connection: QString::from("{}"),
-            link,
-        }
-    }
-}
 
 fn s(text: &QString) -> String {
     text.to_string()

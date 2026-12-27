@@ -33,6 +33,7 @@ Das Bild-Element `TrainRide` erledigt zwei Aufgaben. Die eine braucht jedes 3D-B
 - Test auf Verlangen: `crates/ui/src/stage_test.rs:1-6`
 
 ### 2. Die zentrale Datei der Oberfläche ist voll
+Behoben: #226
 Jeder Befehl und jeder Wert, den eine Seite benutzt, wird in `app.rs` eingetragen. Die Datei hat genau 800 Zeilen, die Grenze. Ein neuer Wert braucht dort mindestens vier Zeilen an vier Stellen: Beschreibung, Eintrag, Speicherplatz, Anfangswert. Die nächste Fähigkeit scheitert also an der Strukturprüfung.
 
 **Was es teurer macht:** jede neue Seite, Liste oder Taste, die etwas Neues vom Dienst braucht. Seit dem 22.12. haben 20 Commits die Datei geändert. Sie stand schon mehrmals an der Grenze und wurde jedes Mal nur knapp darunter gebracht.
@@ -97,6 +98,7 @@ Außerdem stehen Himmel, Spiegelung und Funken aller Welten zusammen in gemeinsa
 - Namen: `crates/ui/qml/modes/LinieRide.qml:45-49`; Wegweiser: `ARCHITECTURE.md:115`
 
 ### 7. Die Leiste über den Modi hat ihre Tasten wieder selbst aufgeschrieben
+Behoben: #227
 Seit dem letzten Audit gibt es eine Liste aller Tasten (Fund 8, behoben). Der Player liest seine Tasten daraus. Die einen Tag später gebaute Leiste über den Modi tut es nicht: Nächstes Lied, voriges Lied, lauter, leiser und Einstellungen stehen dort noch einmal fest, die Einstellungen zusätzlich im Text des Knopfs.
 
 **Was es teurer macht:** Wer eine Taste umlegt, ändert die Liste und den Player. Im Modus gilt weiter die alte Taste, ohne Meldung.
