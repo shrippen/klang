@@ -415,7 +415,8 @@ asks for `Shared` only; no setting or display offers the other yet (#190).
 `Exclusive` needs a card in the id (`front`, `sysdefault`, `hw`, `plughw`, `surround…`, with
 `CARD=`; not `default`, `pipewire`, HDMI or S/PDIF). The engine opens `alsa:front:CARD=…,DEV=…`,
 unconverted, in the best of `f32`, `i32`, `i24`, `i16` (TPDF dither for `i16`), at 48 kHz or
-the offered rate nearest to it. Before that it reserves the card
+the offered rate nearest to it. Channels it lacks fall back to stereo, else to the fewest a
+layout fills (3, 4, 6, 8); a card with none of these is refused. Before that it reserves the card
 (`org.freedesktop.ReserveDevice1.Audio<n>` on the session bus, priority 10), so WirePlumber
 lets go; without a session bus it opens unreserved, and one that ends takes nothing away. One who asks with a higher priority gets
 it: the engine closes the card and reports `DeviceLost`.

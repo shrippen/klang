@@ -98,7 +98,7 @@ fn alone(
         .collect();
     let channels = wanted.layout.channels() as u16;
     let (config, format) = choose(&offers, channels, RATE)
-        .ok_or_else(|| Error::Device("it takes no format klang can play".into()))?;
+        .ok_or_else(|| Error::Device("it offers no channel count or format klang can play".into()))?;
 
     let plan = Plan {
         layout: Layout::for_channels(config.channels as usize),
