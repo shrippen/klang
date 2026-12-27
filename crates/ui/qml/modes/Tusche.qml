@@ -4,6 +4,8 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import ".."
+import "../range.js" as Range
+import "../songs.js" as Songs
 
 // Tusche: a brush stroke on rice paper, left to right. Height is energy (high = loud), the
 // width of the stroke is mood, taken from how fast the brush moves (fast = thin = bright,
@@ -71,7 +73,7 @@ ModePage {
     property double lastMs: 0
 
     readonly property int sealNow: seals.findIndex(function (s) { return s.song.id === songId })
-    readonly property real fraction: status.length > 0 ? Math.max(0, Math.min(1, status.position / status.length)) : 0
+    readonly property real fraction: status.length > 0 ? Range.clamp(status.position / status.length) : 0
     // Where the head glows: along the stroke from the song's seal toward the next, by progress.
     readonly property var headAt: {
         if (sealNow < 0 || brush.length === 0) {
@@ -86,18 +88,13 @@ ModePage {
         return Qt.point(brush[i].x + (brush[j].x - brush[i].x) * f, brush[i].y + (brush[j].y - brush[i].y) * f)
     }
 
-    function clamp(v) { return Math.max(0, Math.min(1, v)) }
-
-    function byId(id) {
-        return songs.find(function (s) { return s.id === id })
-    }
 
     // One point of the stroke: the brush narrows with speed, and the hand is heavy.
     function addPoint(x, y) {
         var now = Date.now()
         var thin = KanteStyle.unit(thinUnits)
         var thick = KanteStyle.unit(thickUnits)
-        var p = { x: clamp(x / paper.width), y: clamp(y / paper.height), w: KanteStyle.unit(startUnits), v: 0 }
+        var p = { x: Range.clamp(x / paper.width), y: Range.clamp(y / paper.height), w: KanteStyle.unit(startUnits), v: 0 }
         var last = brush.length > 0 ? brush[brush.length - 1] : null
         if (last) {
             var speed = Math.hypot((p.x - last.x) * paper.width, (p.y - last.y) * paper.height) / Math.max(1, now - lastMs)
@@ -139,7 +136,7 @@ ModePage {
             var near = brush.slice(Math.max(0, at - reach), at + reach + 1)
             var energy = 1 - near.reduce(function (a, p) { return a + p.y }, 0) / near.length
             var mood = near.reduce(function (a, p) { return a + p.v }, 0) / near.length
-            var pick = byId(app.nearest(mood, energy, JSON.stringify(used)))
+            var pick = Songs.byId(songs, app.nearest(mood, energy, JSON.stringify(used)))
             if (!pick) {
                 continue
             }

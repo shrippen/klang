@@ -1,4 +1,5 @@
 #version 440
+#extension GL_GOOGLE_include_directive : enable
 // The garden's air: slanted shafts of light that drift, and motes of pollen rising through
 // them. Everything is kept close to `base` so text on top stays readable.
 
@@ -16,17 +17,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 sun;
 };
 
-float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
+#include "noise.glsl"
 
 void main() {
     vec2 uv = qt_TexCoord0;

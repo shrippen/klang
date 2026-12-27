@@ -31,20 +31,24 @@ use crate::{Event, Part, Start};
 mod ambience;
 mod begun;
 mod engine;
+mod lead;
 mod next;
 mod order;
 mod parts;
+mod piece;
 mod queue;
 mod sleep;
 mod undo;
 
-pub(crate) use ambience::mode_of;
-use ambience::{Before, is_ambience};
+use ambience::Before;
 use begun::Aside;
 pub use begun::{Begun, What};
 use engine::Losses;
+use lead::{Lead, Onset};
 use next::waiting;
 use parts::{Home, Owed, gain_db};
+pub(crate) use piece::Piece;
+use piece::ScenePart;
 pub(crate) use queue::Kept;
 pub use queue::{Edit, Entry, Queue, Repeat, Spot};
 use sleep::Timer;
@@ -131,14 +135,14 @@ pub(crate) enum Input {
     Engine(EngineEvent),
     /// The settings changed: the decisions use the new values from now on.
     Settings(Tuning),
-    /// The file of `song` is there; `growing` while it is still being downloaded.
+    /// The file of `piece` is there; `growing` while it is still being downloaded.
     Local {
-        song: Song,
+        piece: Piece,
         path: PathBuf,
         growing: Option<Growing>,
     },
     FetchFailed {
-        song: Song,
+        piece: Piece,
         why: String,
     },
     Picked {
@@ -157,6 +161,8 @@ pub(crate) enum Input {
     NothingMore {
         ask: u64,
     },
+    /// The person seeked: a song not begun yet starts there.
+    Sought(f64),
     /// Where a source is, seconds into its song.
     Position {
         id: String,
@@ -169,9 +175,9 @@ pub(crate) enum Input {
 #[allow(clippy::large_enum_variant)]
 pub(crate) enum Effect {
     Scene(Scene),
-    Fetch(Song),
-    /// Drop the song's file and fetch it anew.
-    Refetch(Song),
+    Fetch(Piece),
+    /// Drop its file and fetch it anew.
+    Refetch(Piece),
     /// Fetch what follows `current` and plan the transition: `queued`, or without it what
     /// the chooser says.
     Ask {
@@ -253,21 +259,9 @@ enum Want {
     Single(Song),
     /// A mode's own scene: several songs at once.
     Scene {
-        parts: Vec<Part>,
+        parts: Vec<ScenePart>,
         fade_s: f32,
     },
-}
-
-/// The song leading the scene.
-struct Lead {
-    id: String,
-    song: Song,
-    /// Its entry in the queue.
-    key: Option<u32>,
-    /// Where it is now (not the furthest second heard).
-    position_s: f64,
-    /// The engine said it began.
-    sounding: bool,
 }
 
 /// What follows the lead.
@@ -308,6 +302,8 @@ pub(crate) struct Core {
     how: Start,
     lead: Option<Lead>,
     pick: Pick,
+    /// The lead the pick was asked for: its entry and song.
+    asked_for: Option<(Option<u32>, String)>,
     queue: Arc<Queue>,
     aside: Aside,
     /// The queue's entry the pick stands for; none: the chooser's.
@@ -332,8 +328,8 @@ pub(crate) struct Core {
     glide_s: f32,
     /// The scene changed since it was last sent.
     dirty: bool,
-    /// Every source id placed, with its song: events name sources.
-    names: HashMap<String, Song>,
+    /// Every source id placed, with what it plays: events name sources.
+    names: HashMap<String, Piece>,
     fetches: Fetches,
     history: Vec<Song>,
     /// The furthest position heard per source.
@@ -366,6 +362,7 @@ impl Core {
             how: Start::Cut,
             lead: None,
             pick: Pick::None,
+            asked_for: None,
             queue: Arc::default(),
             aside: Aside::default(),
             follows: None,
@@ -436,11 +433,11 @@ impl Core {
             Input::Sleep(wish) => self.set_sleep(wish, now),
             Input::Tick => self.tick(now),
             Input::Local {
-                song,
+                piece,
                 path,
                 growing,
-            } => self.local(song, path, growing, now),
-            Input::FetchFailed { song, why } => self.fetch_failed(song, why),
+            } => self.local(piece, path, growing, now),
+            Input::FetchFailed { piece, why } => self.fetch_failed(piece, why),
             Input::Picked {
                 ask,
                 song,
@@ -463,6 +460,7 @@ impl Core {
             Input::PickFailed { ask, song, why } => self.pick_failed(ask, song, why),
             Input::NothingMore { ask } => self.nothing_more(ask),
             Input::Position { id, seconds } => self.position(id, seconds),
+            Input::Sought(seconds) => self.sought(seconds),
             // The person's wishes went to `person`.
             _ => {}
         }
@@ -513,27 +511,29 @@ impl Core {
 
     // ── files ────────────────────────────────────────────────────────────────────────
 
-    /// Fetches `song` unless it is local, on its way or broken.
-    fn fetch(&mut self, song: &Song) {
-        if self.fetches.claim(&song.id) {
-            self.effects.push(Effect::Fetch(song.clone()));
+    /// Fetches `piece` unless it is local, on its way or broken.
+    fn fetch(&mut self, piece: &Piece) {
+        if self.fetches.claim(piece.id()) {
+            self.effects.push(Effect::Fetch(piece.clone()));
         }
     }
 
     fn place_or_fetch(&mut self, song: Song) {
         match self.fetches.path(&song.id).cloned() {
             Some(path) => self.place(song, path),
-            None => self.fetch(&song),
+            None => self.fetch(&Piece::Song(song)),
         }
     }
 
-    fn local(&mut self, song: Song, path: PathBuf, growing: Option<Growing>, now: Instant) {
+    fn local(&mut self, piece: Piece, path: PathBuf, growing: Option<Growing>, now: Instant) {
         self.fetches
-            .arrived_at(song.id.clone(), path.clone(), growing, now);
+            .arrived_at(piece.id().to_string(), path.clone(), growing, now);
         match &self.want {
             Want::Scene { .. } => self.parts_scene(),
-            Want::Single(wanted) if wanted.id == song.id && !self.leads(&song.id) => {
-                self.place(song, path)
+            Want::Single(wanted) if wanted.id == piece.id() && !self.leads(piece.id()) => {
+                if let Piece::Song(song) = piece {
+                    self.place(song, path)
+                }
             }
             _ => {}
         }
@@ -544,10 +544,11 @@ impl Core {
         self.lead.as_ref().is_some_and(|lead| lead.song.id == song)
     }
 
-    fn fetch_failed(&mut self, song: Song, why: String) {
-        if mode_of(&song).is_some() {
-            return self.no_ambience(&song, &why);
-        }
+    fn fetch_failed(&mut self, piece: Piece, why: String) {
+        let song = match piece {
+            Piece::Song(song) => song,
+            Piece::Ambience { .. } => return self.no_ambience(&piece, &why),
+        };
         self.fetches.failed(&song.id);
         let waited = matches!(&self.want, Want::Single(wanted) if wanted.id == song.id)
             && !self.leads(&song.id);
@@ -558,8 +559,10 @@ impl Core {
         if !waited {
             return;
         }
-        // The song before still plays: it stays the lead, and what follows it is asked.
-        if let Some(lead) = self.lead.as_ref().filter(|lead| lead.sounding) {
+        // The song before still plays, or is about to: it stays the lead, and what follows
+        // it is asked.
+        let placed = |lead: &&Lead| self.scene.iter().any(|source| source.id == lead.id);
+        if let Some(lead) = self.lead.as_ref().filter(placed) {
             self.want = Want::Single(lead.song.clone());
             // So does its mark in the queue, unless a new list took its place.
             if let Some(key) = lead.key {
@@ -570,6 +573,14 @@ impl Core {
                 // Picked for the song that failed: another may follow this one.
                 _ => self.recheck(),
             }
+            // A pick held back while that song was on its way joins now.
+            if self
+                .lead
+                .as_ref()
+                .is_some_and(|lead| lead.onset == Onset::Begun)
+            {
+                self.queue_next();
+            }
             return;
         }
         self.move_on();
@@ -579,9 +590,9 @@ impl Core {
     pub(super) fn coming(&self) -> bool {
         match &self.want {
             Want::Single(song) => self.fetches.pending(&song.id),
-            Want::Scene { parts, .. } => {
-                parts.iter().any(|part| self.fetches.pending(&part.song.id))
-            }
+            Want::Scene { parts, .. } => parts
+                .iter()
+                .any(|part| self.fetches.pending(part.piece.id())),
             Want::Nothing => false,
         }
     }
@@ -591,8 +602,13 @@ impl Core {
     /// `song` becomes the lead source, coming in as `how` says: cut, or faded in over
     /// what sounds (single songs lead out along a crossfade; voices glide out).
     fn place(&mut self, song: Song, path: PathBuf) {
+        // A pick is for one lead: whatever brought another one here, it asks anew.
+        let lead_for = Some((self.queue.playing(), song.id.clone()));
+        if self.asked_for != lead_for {
+            self.drop_next();
+        }
         let id = self.name(&song);
-        let mut lead = self.source(&id, &song, &path);
+        let mut lead = self.source(&id, &Piece::Song(song.clone()), &path);
         if self.queue.waits().is_some() {
             lead.start_s = self.queue_mut().sound();
             if self.counted == self.queue.playing() {
@@ -615,7 +631,11 @@ impl Core {
                 self.set_scene(vec![lead], 0.0);
             }
         }
+        let mut onset = Onset::Awaited;
         if let Some(old) = self.lead.take() {
+            if old.onset.on() {
+                onset = Onset::Replaces;
+            }
             self.history.push(old.song);
         }
         self.lead = Some(Lead {
@@ -623,7 +643,7 @@ impl Core {
             song,
             key: self.queue.playing(),
             position_s,
-            sounding: false,
+            onset,
         });
         self.resume = std::mem::take(&mut self.wake);
     }
@@ -664,7 +684,7 @@ impl Core {
             return;
         }
         for source in &mut self.scene {
-            let Some(song) = self.names.get(&source.id) else {
+            let Some(song) = self.names.get(&source.id).and_then(Piece::song) else {
                 continue;
             };
             let gain = gain_db(song, tuning.loudness);
@@ -678,26 +698,6 @@ impl Core {
 
     // ── helpers ──────────────────────────────────────────────────────────────────────
 
-    /// A new source id for `song`.
-    fn name(&mut self, song: &Song) -> String {
-        self.takes += 1;
-        let id = format!("{}#{}", song.id, self.takes);
-        self.names.insert(id.clone(), song.clone());
-        id
-    }
-
-    /// The id of a source in the scene playing `song`, if one sounds.
-    fn sounding_id(&self, song: &Song) -> Option<String> {
-        self.scene
-            .iter()
-            .find(|source| source.track.id == song.id && !waiting(source))
-            .map(|source| source.id.clone())
-    }
-
-    fn song(&self, id: &str) -> Option<Song> {
-        self.names.get(id).cloned()
-    }
-
     fn set_scene(&mut self, sources: Vec<Source>, glide_s: f32) {
         self.scene = sources;
         self.glide_s = glide_s;
@@ -710,22 +710,23 @@ impl Core {
 
     // ── what the status shows ────────────────────────────────────────────────────────
 
-    /// The song playing: the lead once it sounds, or the loudest voice.
+    /// The song playing: the lead once it is on, or the loudest voice.
     /// `followed` is the source whose position and length the engine reports: a part
     /// played once, it is the song shown, so title and progress belong together.
     pub(crate) fn playing(&self, followed: Option<&str>) -> Option<Song> {
-        if let Some(lead) = self.lead.as_ref().filter(|lead| lead.sounding) {
+        if let Some(lead) = self.lead.as_ref().filter(|lead| lead.onset.on()) {
             return Some(lead.song.clone());
         }
-        let song_part = |id: &&str| !is_ambience(id) && self.parts.iter().any(|part| part == id);
-        if let Some(id) = followed.filter(song_part) {
-            return self.song(id);
+        let part = |id: &&str| self.parts.iter().any(|part| part == id);
+        if let Some(song) = followed.filter(part).and_then(|id| self.song(id)) {
+            return Some(song);
         }
         self.loudest.as_ref().and_then(|id| match &self.want {
             Want::Scene { parts, .. } => parts
                 .iter()
-                .find(|part| &part.song.id == id)
-                .map(|part| part.song.clone()),
+                .filter_map(|part| part.piece.song())
+                .find(|song| &song.id == id)
+                .cloned(),
             _ => None,
         })
     }
@@ -738,10 +739,9 @@ impl Core {
     pub(crate) fn voices(&self, engine: Vec<(String, f32, f32)>) -> Vec<(String, f32, f32)> {
         engine
             .into_iter()
-            .filter(|(id, _, _)| !is_ambience(id))
-            .map(|(id, level, heard)| match self.names.get(&id) {
-                Some(song) => (song.id.clone(), level, heard),
-                None => (id, level, heard),
+            .filter_map(|(id, level, heard)| match self.names.get(&id) {
+                Some(piece) => Some((piece.song()?.id.clone(), level, heard)),
+                None => Some((id, level, heard)),
             })
             .collect()
     }

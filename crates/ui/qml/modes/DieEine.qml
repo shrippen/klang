@@ -5,6 +5,7 @@ import QtCore
 import Kante
 import "../scroll.js" as Scroll
 import ".."
+import "../time.js" as Time
 
 // Die Eine: one album a day, picked from the date. A poster with the cover, the date, side A
 // and side B. The needle starts the record where today stopped, or lifts it. No skipping,
@@ -115,11 +116,6 @@ ModePage {
     // A stable hash of the day over the list, which is sorted by name: the same day, the same album.
     function albumOf(day) {
         return albums[hash(day) % albums.length]
-    }
-
-    function mmss(s) {
-        var sec = Math.round(s)
-        return Math.floor(sec / 60) + ":" + (sec % 60 < 10 ? "0" : "") + (sec % 60)
     }
 
     function needle() {
@@ -506,7 +502,7 @@ ModePage {
                                     Bar { value: page.app.high }
                                 }
                                 QQC2.Label {
-                                    text: page.mmss(row.modelData.duration)
+                                    text: Time.clock(row.modelData.duration)
                                     color: KanteStyle.mutedTextColor
                                     font: KanteStyle.monoFont(KanteStyle.defaultFont.pointSize, false)
                                 }

@@ -8,7 +8,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::{Core, Effect, Pick, Want};
+use super::{Core, Effect, Onset, Pick, Want};
 
 /// How long the music fades out before the pause.
 const FADE_S: f64 = 10.0;
@@ -79,7 +79,10 @@ impl Core {
 
     /// The song's end is not the stop any more: what follows joins the scene again.
     fn mix_into_next(&mut self) {
-        let sounding = self.lead.as_ref().is_some_and(|lead| lead.sounding);
+        let sounding = self
+            .lead
+            .as_ref()
+            .is_some_and(|lead| lead.onset == Onset::Begun);
         if sounding && matches!(self.pick, Pick::Ready(_)) {
             self.queue_next();
         }

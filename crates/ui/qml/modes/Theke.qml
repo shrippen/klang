@@ -5,7 +5,7 @@ import Kante
 import ".."
 import "../lang.js" as Lang
 import "../begun.js" as Begun
-import "../comingqueue.js" as Coming
+import "../time.js" as Time
 import "theke.js" as Theke
 
 // Theke: the library is a person behind a bar counter. One talks instead of searching: she
@@ -97,7 +97,7 @@ ModePage {
             ready: app ? app.ready : true, trouble: app ? app.trouble : "",
             waits: !song && queue.waits !== null && queue.waits !== undefined,
             begun: begun.map(function (b) {
-                return { id: b.id, name: Begun.title(b), time: Coming.clock(b.position) }
+                return { id: b.id, name: Begun.title(b), time: Time.clock(b.position) }
             }),
             undo: !!status.undo,
             sleeping: !!status.sleep && status.sleep.kind !== "off",

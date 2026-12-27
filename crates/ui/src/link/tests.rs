@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use klang_daemon::{Scratch, serve_scratch};
 use klang_wire::Show;
 use klang_wire::{
-    Command, Kind, Lines, Live, Load, Outcome, Property, Query, Reply, ToService, ToWindow,
+    Command, Kind, Lines, Live, Load, Outcome, Past, Property, Query, Reply, ToService, ToWindow,
     Transport, Update, Write as Change, send,
 };
 
@@ -113,7 +113,7 @@ fn a_start_on_a_dead_link_says_why_again() {
 fn a_link_that_never_was_keeps_its_cause() {
     let mut link = Link::dead("too many open files");
     link.send(Command::Start);
-    link.load(Load::History);
+    link.load(Load::Past(Past::History));
     for update in link.poll() {
         let (Update::Trouble(why)
         | Update::Loaded {
@@ -134,7 +134,7 @@ fn a_load_on_a_dead_link_fails_with_the_reason() {
     drop(theirs);
     next(&mut link);
 
-    let first = link.load(Load::History);
+    let first = link.load(Load::Past(Past::History));
     let second = link.load(Load::Write(Change::Delete { id: "p".into() }));
     assert!(first > 0 && second > 0 && first != second);
 
@@ -256,7 +256,9 @@ fn closing_the_link_ends_the_service_and_keeps_the_queue() {
     let mut link = Link::over(window).unwrap();
 
     link.send(Command::Start);
-    let loaded = link.ask(Query::Load(Load::Catalog { count: 3 }));
+    let loaded = link.ask(Query::Load(Load::BySound(klang_wire::BySound::Catalog {
+        count: 3,
+    })));
     assert!(matches!(loaded, Some(Reply::Id(_))), "{loaded:?}");
     let catalog = wait_for(&mut link, Property::Library(Found::Catalog), "\"id\"");
     let songs: serde_json::Value = serde_json::from_str(&catalog).unwrap();

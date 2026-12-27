@@ -18,7 +18,8 @@ impl qobject::KlangApp {
 
     pub(super) fn radio(self: Pin<&mut Self>, what: &QString, id: &QString) -> i32 {
         let what = What::parse(&s(what));
-        self.id_of(klang_wire::Load::Radio { what, id: s(id) })
+        let radio = klang_wire::Endless::Radio { what, id: s(id) };
+        self.id_of(klang_wire::Load::Endless(radio))
     }
 
     pub(super) fn play_list(self: Pin<&mut Self>, ids: &QString, fade: f64, after: &QString) {

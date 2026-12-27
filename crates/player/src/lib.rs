@@ -21,6 +21,7 @@ mod fetches;
 mod grid;
 pub mod history;
 mod keep;
+mod kept;
 mod later;
 mod library;
 pub mod logging;
@@ -36,6 +37,7 @@ mod serverqueue;
 mod settings;
 mod source;
 mod station;
+mod verdict;
 mod waveform;
 
 use std::sync::{Arc, Mutex};
@@ -66,8 +68,8 @@ pub use mixer::Made;
 pub use picks::Reason;
 pub use secrets::KeyStore;
 pub use settings::{
-    AskServer, Loudness, Mix, MixMode, OutputSharing, Settings, SettingsCell, Transcode,
-    TransferFormat, cache_dir, path as settings_path,
+    AskServer, Loudness, Mix, MixMode, OutputRates, OutputSharing, Settings, SettingsCell,
+    Transcode, TransferFormat, cache_dir, path as settings_path, write_private,
 };
 pub use station::{Listed, MIN_SONGS, Mood, Station};
 

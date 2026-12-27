@@ -16,6 +16,16 @@ pub(crate) struct Offline {
     pub(crate) commands: Receiver<Command>,
     pub(crate) levels: Sender<Levels>,
     pub(crate) status: Arc<Mutex<Status>>,
+    #[cfg(test)]
+    pub(crate) card: Option<Card>,
+}
+
+/// A card for tests: no drain to wait for, it changes its rate between two blocks.
+#[cfg(test)]
+pub(crate) struct Card {
+    /// Whether it opens at a rate.
+    pub(crate) opens: fn(u32) -> bool,
+    pub(crate) switched: Vec<(usize, u32)>,
 }
 
 impl Offline {
@@ -31,6 +41,8 @@ impl Offline {
                 // Quit only matters to a thread; an offline engine ends when dropped.
                 let _ = self.mixer.handle(command);
             }
+            #[cfg(test)]
+            self.tune(out.len() / channels);
             if self.mixer.silent() {
                 out.resize(out.len() + BLOCK * channels, 0.0);
                 continue;
@@ -46,5 +58,22 @@ impl Offline {
             self.mixer.publish(&mut status);
         }
         out
+    }
+
+    /// Does what the render thread does with a wish for another rate.
+    #[cfg(test)]
+    fn tune(&mut self, frame: usize) {
+        let Some(card) = self.card.as_mut() else {
+            return;
+        };
+        let Some(rate) = self.mixer.wish() else {
+            return;
+        };
+        if !(card.opens)(rate) {
+            self.mixer.refuse(rate);
+            return;
+        }
+        card.switched.push((frame, rate));
+        self.mixer.retune(rate, self.mixer.layout());
     }
 }

@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import ".."
+import "../colors.js" as Colors
 
 // Treppenhaus: the collection lives in a house, seen in section. Four floors, two flats
 // each, every flat plays one album (looping, one song of it) through its wall. The person
@@ -75,10 +76,6 @@ ModePage {
     }
     withoutPhones: t("Mit Kopfhörern hörst du auch oben und unten. Einstellungen, „Hören über“.",
         "With headphones you also hear above and below. Settings, “Listen on”.")
-
-    function mix(a, b, share) {
-        return Qt.rgba(a.r + (b.r - a.r) * share, a.g + (b.g - a.g) * share, a.b + (b.b - a.b) * share, 1)
-    }
 
     function mean(values) {
         return values.reduce(function (a, b) { return a + b }, 0) / values.length
@@ -270,8 +267,8 @@ ModePage {
             readonly property real base: height - pad - KanteStyle.unit(20)
             readonly property real roof: base - storey * page.floors
             readonly property real cx: width / 2
-            readonly property color wall: page.mix(KanteStyle.stageColor, KanteStyle.stageTextColor, 0.7)
-            readonly property color room: page.mix(KanteStyle.stageColor, KanteStyle.stageTextColor, 0.12)
+            readonly property color wall: Colors.mix(KanteStyle.stageColor, KanteStyle.stageTextColor, 0.7)
+            readonly property color room: Colors.mix(KanteStyle.stageColor, KanteStyle.stageTextColor, 0.12)
             readonly property color lamp: KanteStyle.stageLabelColor("yellow")
             readonly property color doorShut: KanteStyle.stageLabelColor("orange")
 
@@ -300,7 +297,7 @@ ModePage {
                     readonly property real rise: stage.storey
                     width: Math.hypot(run, rise)
                     height: KanteStyle.unit(2)
-                    color: page.mix(KanteStyle.stageColor, KanteStyle.stageTextColor, 0.3)
+                    color: Colors.mix(KanteStyle.stageColor, KanteStyle.stageTextColor, 0.3)
                     x: stage.cx - width / 2
                     y: stage.base - (index + 0.5) * stage.storey - height / 2
                     rotation: -Math.atan2(rise, run) * 180 / Math.PI
@@ -366,12 +363,10 @@ ModePage {
                 color: KanteStyle.mutedTextColor
                 elide: Text.ElideRight
             }
-            QQC2.Label {
+            EarsHint {
+                page: page
+                look: EarsHint.Look.Text
                 Layout.fillWidth: true
-                visible: page.earsHint !== ""
-                text: page.earsHint
-                color: KanteStyle.mutedTextColor
-                wrapMode: Text.WordWrap
             }
             KanteLegend {
                 Layout.fillWidth: true

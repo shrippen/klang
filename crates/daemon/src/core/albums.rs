@@ -1,8 +1,13 @@
-//! The album lists: which order or filter a page asks for, and the genres to filter by.
+//! Albums: the lists and shelves a page asks for, in which order or filter, an artist's page,
+//! and the genres to filter by.
 
-use klang_player::{AlbumOrder, today};
+use klang_player::{AlbumOrder, Library, LibraryError, today};
 
-use super::{Brought, Core, Kind};
+use super::{Brought, Core, Kind, Loaded};
+use crate::views::ArtistPage;
+
+/// Songs on an artist's page under "popular".
+const TOP_SONGS: usize = 10;
 
 impl Core {
     /// `count` albums from the one at `offset` on, without their songs.
@@ -38,6 +43,76 @@ impl Core {
             genres.map_err(|e| e.to_string())
         })
     }
+
+    pub(crate) fn load_shelf(&mut self, order: &str, count: usize) -> i32 {
+        let order = album_order(order);
+        self.spawn(Kind::Shelf, move |library| {
+            let shelf = library.shelf(order, count).map(Brought::shelf);
+            shelf.map_err(|e| e.to_string())
+        })
+    }
+
+    /// One album by its id, into the shelf.
+    pub(crate) fn load_album(&mut self, id: &str) -> i32 {
+        let id = id.to_string();
+        self.spawn(Kind::Album, move |library| album_by_id(&library, &id))
+    }
+
+    pub(crate) fn load_artist(&mut self, id: &str) -> i32 {
+        let id = id.to_string();
+        self.spawn(Kind::Artist, move |library| {
+            artist_page(&library, &id).map(Brought::artist)
+        })
+    }
+
+    /// Today's three albums to put on.
+    pub(crate) fn load_picks(&mut self) -> i32 {
+        self.spawn(Kind::Picks, move |library| {
+            let picks = library.picks(today()).map(Brought::picks);
+            picks.map_err(|e| e.to_string())
+        })
+    }
+
+    /// `count` albums each: heard last, added last.
+    pub(crate) fn load_lately(&mut self, count: usize) -> i32 {
+        self.spawn(Kind::Lately, move |library| {
+            let albums = |order| library.albums(order, count, 0).map_err(|e| e.to_string());
+            let heard = albums(AlbumOrder::Recent);
+            let both = heard.and_then(|heard| Ok((heard, albums(AlbumOrder::Newest)?)));
+            both.map(Brought::lately)
+        })
+    }
+}
+
+/// An album from the library by its id, whatever its place in any list.
+/// An album the server no longer has is an empty shelf, not a failure: the mode says "gone".
+pub(super) fn album_by_id(library: &Library, id: &str) -> Loaded {
+    match library.album(id) {
+        Ok(album) => Ok(Brought::shelf(vec![album])),
+        Err(LibraryError::NotFound) => Ok(Brought::shelf(Vec::new())),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// An artist with albums; the info and top songs are extras: a server that lacks them must
+/// not fail the page. They are asked side by side, since Navidrome may fetch the info from
+/// Last.fm first: the page waits for the slower of the two, at most one call's time-out.
+fn artist_page(library: &Library, id: &str) -> Result<ArtistPage, String> {
+    let (artist, albums) = library.artist(id).map_err(|e| e.to_string())?;
+    let (info, top) = std::thread::scope(|scope| {
+        let info = scope.spawn(|| library.artist_info(id).unwrap_or_default());
+        let top = library
+            .top_songs(&artist.name, TOP_SONGS)
+            .unwrap_or_default();
+        (info.join().unwrap_or_default(), top)
+    });
+
+    Ok(ArtistPage {
+        artist,
+        albums,
+        info,
+        top,
+    })
 }
 
 /// `years:1990:1999` is the albums of that span (the later year first: newest first),

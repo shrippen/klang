@@ -37,6 +37,7 @@ fn track(path: &Path, id: &str) -> Track {
         gain_db: 0.0,
         length_s: None,
         growing: None,
+        stream: None,
     }
 }
 
@@ -764,4 +765,6 @@ fn a_volume_change_glides_without_a_jump() {
 mod handover;
 mod output;
 mod place;
+mod rates;
 mod scale;
+mod stream;

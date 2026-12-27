@@ -3,7 +3,7 @@
 use klang_engine::Event as EngineEvent;
 
 use super::{Run, fetched, path, song, voice};
-use crate::core::{Effect, Input, Kept};
+use crate::core::{Effect, Input, Kept, Piece};
 use crate::mixer::{Made, Transition};
 use klang_navidrome::Scrobble;
 
@@ -37,6 +37,9 @@ fn a_restored_queue_waits_silently_and_goes_on_where_it_was() {
     run.local("b");
     assert_eq!(run.starts_at(), 63.0);
     assert_eq!(run.core.queue().waits(), None);
+
+    let id = run.id_of("b");
+    run.engine(EngineEvent::Started { id });
 
     // Only this once: going back begins at the beginning.
     run.step(Input::Back { position_s: 1.0 });
@@ -140,7 +143,7 @@ fn the_waiting_second_belongs_to_its_song_only() {
     run.step(Input::Restore(kept(&["a", "b"], 0, 63.0)));
     run.step(Input::Resumed);
     run.step(Input::FetchFailed {
-        song: song("a"),
+        piece: Piece::Song(song("a")),
         why: "gone".into(),
     });
     run.picked("b", Transition::Gapless);
@@ -205,7 +208,7 @@ fn the_second_is_kept_until_the_song_is_there() {
     // The server is away; later it is back.
     let mut run = resuming(&["a"]);
     run.step(Input::FetchFailed {
-        song: song("a"),
+        piece: Piece::Song(song("a")),
         why: "away".into(),
     });
     let ask = *run.asks.last().unwrap();
@@ -422,7 +425,7 @@ fn the_voices_do_not_wait_for_a_song_that_cannot_load() {
     run.step(Input::ToQueue { fade_s: 1.5 });
     assert!(run.ids().is_empty());
     run.step(Input::FetchFailed {
-        song: song("a"),
+        piece: Piece::Song(song("a")),
         why: "no server".into(),
     });
     // The server is there again.
@@ -553,7 +556,7 @@ fn tapped_under_a_scene(parts: Vec<crate::Part>) -> Run {
     run.step(Input::Jump(b));
     run.step(Input::Scene { parts, fade_s: 1.0 });
     run.step(Input::FetchFailed {
-        song: song("x"),
+        piece: Piece::Song(song("x")),
         why: "gone".into(),
     });
     let id = run.id_of("a");

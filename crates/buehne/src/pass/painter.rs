@@ -1,45 +1,25 @@
-//! The passes that draw a scene's things: into a shadow map, and lit into the picture.
+//! What draws one scene, pass by pass: its things into a shadow map and lit into the
+//! picture, with land, water, clouds and swarms at their places among them.
+
+mod pipelines;
 
 use std::borrow::Cow;
 
 use super::batches::Batches;
 use super::cloud::Clouds;
-use super::figures;
 use super::flock::Flock;
 use super::land::{Grounds, Pictured};
 use super::mask::Mask;
 use super::store::{Moment, Store};
 use super::water::{self, Waters};
-use super::{DEPTH, LIGHT, colour, shade};
+use super::{colour, shade};
 use crate::light::Sun;
-use crate::mesh::Corner;
 use crate::meter::{Rec, Tally};
-use crate::model::{Sides, Vertex};
-use crate::props::{Layer, Props, Thing};
+use crate::props::{Layer, Props};
 use crate::quality::Quality;
 use crate::scene::Scene;
 use crate::view::View;
-
-/// Pipelines for one number of samples per pixel.
-struct Fine {
-    samples: u32,
-    solid: wgpu::RenderPipeline,
-    sheet: wgpu::RenderPipeline,
-    sky: wgpu::RenderPipeline,
-    spark: wgpu::RenderPipeline,
-}
-
-/// Pipelines for models, built once a scene has one: others pay nothing. One of each for
-/// models seen from the front only, and from both sides.
-struct Models {
-    shader: wgpu::ShaderModule,
-    layout: wgpu::PipelineLayout,
-    cast: [wgpu::RenderPipeline; 2],
-    samples: u32,
-    draw: [wgpu::RenderPipeline; 2],
-    /// With one sample a pixel, for the mirrored pictures of water.
-    mirror: Option<[wgpu::RenderPipeline; 2]>,
-}
+use pipelines::{Fine, Models, SIDES, Water};
 
 /// A scene's water, and what draws into its mirrored pictures.
 struct Wet {
@@ -47,9 +27,7 @@ struct Wet {
     mirror: Fine,
 }
 
-const SIDES: [Sides; 2] = [Sides::Front, Sides::Both];
-
-pub struct Solid {
+pub struct Painter {
     things: Batches,
     shader: wgpu::ShaderModule,
     layout: wgpu::PipelineLayout,
@@ -94,40 +72,6 @@ pub struct Canvas<'a> {
     pub mask: Option<&'a Mask>,
 }
 
-/// How one pipeline differs from the others.
-#[derive(Clone, Copy)]
-struct Kind {
-    corner: &'static str,
-    /// None: only depth is written.
-    colour: Option<&'static str>,
-    feed: Feed,
-    /// None: solid. The blended ones leave depth and distance alone.
-    blend: Option<wgpu::BlendState>,
-    samples: u32,
-}
-
-/// What the vertex shader reads.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Feed {
-    /// Nothing: it makes its corners up.
-    Nothing,
-    Things,
-    /// A model's corners and things, its faces seen from these sides.
-    Model(Sides),
-}
-
-const CORNER: [wgpu::VertexAttribute; 6] = wgpu::vertex_attr_array![
-    0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Float32x3, 4 => Float32x3,
-    11 => Float32];
-const THING: [wgpu::VertexAttribute; 6] = wgpu::vertex_attr_array![
-    5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4, 9 => Float32x4, 10 => Float32x4];
-const VERTEX: [wgpu::VertexAttribute; 8] = wgpu::vertex_attr_array![
-    0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Float32x3, 4 => Float32x3,
-    5 => Float32x3, 6 => Uint16x4, 7 => Float32x4];
-const STOOD: [wgpu::VertexAttribute; 6] = wgpu::vertex_attr_array![
-    8 => Float32x4, 9 => Float32x4, 10 => Float32x4, 11 => Float32x4, 12 => Float32x4,
-    13 => Float32x4];
-
 pub fn fresh_depth(view: &wgpu::TextureView) -> wgpu::RenderPassDepthStencilAttachment<'_> {
     wgpu::RenderPassDepthStencilAttachment {
         view,
@@ -136,174 +80,6 @@ pub fn fresh_depth(view: &wgpu::TextureView) -> wgpu::RenderPassDepthStencilAtta
             store: wgpu::StoreOp::Store,
         }),
         stencil_ops: None,
-    }
-}
-
-fn pipeline(
-    device: &wgpu::Device,
-    shader: &wgpu::ShaderModule,
-    layout: &wgpu::PipelineLayout,
-    kind: Kind,
-) -> wgpu::RenderPipeline {
-    let (stride, corner, thing) = match kind.feed {
-        Feed::Model(_) => (size_of::<Vertex>(), &VERTEX[..], &STOOD),
-        _ => (size_of::<Corner>(), &CORNER[..], &THING),
-    };
-    let buffers = [
-        Some(wgpu::VertexBufferLayout {
-            array_stride: stride as u64,
-            step_mode: wgpu::VertexStepMode::Vertex,
-            attributes: corner,
-        }),
-        Some(wgpu::VertexBufferLayout {
-            array_stride: size_of::<Thing>() as u64,
-            step_mode: wgpu::VertexStepMode::Instance,
-            attributes: thing,
-        }),
-    ];
-    let things = kind.feed != Feed::Nothing;
-    let culled = things && kind.blend.is_none() && kind.feed != Feed::Model(Sides::Both);
-    let writes = match kind.blend {
-        Some(_) => wgpu::ColorWrites::COLOR,
-        None => wgpu::ColorWrites::ALL,
-    };
-    let targets = [Some(wgpu::ColorTargetState {
-        format: LIGHT,
-        blend: kind.blend,
-        write_mask: writes,
-    })];
-    let spark = kind.blend.is_some() && !things;
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some(kind.corner),
-        layout: Some(layout),
-        vertex: wgpu::VertexState {
-            module: shader,
-            entry_point: Some(kind.corner),
-            compilation_options: Default::default(),
-            buffers: if things { &buffers } else { &[] },
-        },
-        primitive: wgpu::PrimitiveState {
-            topology: if spark {
-                wgpu::PrimitiveTopology::TriangleStrip
-            } else {
-                wgpu::PrimitiveTopology::TriangleList
-            },
-            cull_mode: culled.then_some(wgpu::Face::Back),
-            ..Default::default()
-        },
-        depth_stencil: Some(wgpu::DepthStencilState {
-            format: DEPTH,
-            depth_write_enabled: Some(things && kind.blend.is_none()),
-            depth_compare: Some(wgpu::CompareFunction::LessEqual),
-            stencil: Default::default(),
-            bias: wgpu::DepthBiasState {
-                constant: if kind.colour.is_none() { 2 } else { 0 },
-                slope_scale: if kind.colour.is_none() { 1.5 } else { 0.0 },
-                clamp: 0.0,
-            },
-        }),
-        multisample: wgpu::MultisampleState {
-            count: kind.samples,
-            ..Default::default()
-        },
-        fragment: kind.colour.map(|entry| wgpu::FragmentState {
-            module: shader,
-            entry_point: Some(entry),
-            compilation_options: Default::default(),
-            targets: &targets,
-        }),
-        multiview_mask: None,
-        cache: None,
-    })
-}
-
-impl Fine {
-    fn new(
-        device: &wgpu::Device,
-        shader: &wgpu::ShaderModule,
-        layout: &wgpu::PipelineLayout,
-        samples: u32,
-    ) -> Self {
-        let make = |corner, colour, feed, blend| {
-            let kind = Kind {
-                corner,
-                colour: Some(colour),
-                feed,
-                blend,
-                samples,
-            };
-            pipeline(device, shader, layout, kind)
-        };
-        let over = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
-        Self {
-            samples,
-            solid: make("stand", "solid", Feed::Things, None),
-            sheet: make("stand", "glass", Feed::Things, over),
-            sky: make("whole", "heaven", Feed::Nothing, None),
-            spark: make("fly", "sparkle", Feed::Nothing, over),
-        }
-    }
-}
-
-impl Models {
-    fn new(
-        device: &wgpu::Device,
-        frame: &wgpu::BindGroupLayout,
-        parts: &[Cow<'static, str>],
-        samples: u32,
-        water: Water,
-    ) -> Result<Self, String> {
-        let mut parts: Vec<&str> = parts.iter().map(|p| p.as_ref()).collect();
-        parts.push(include_str!("../../shaders/model.wgsl"));
-        let shader = super::shader(device, "models", &parts)?;
-        let bones = figures::layout(device);
-        let layout = |second: &wgpu::BindGroupLayout| {
-            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("models"),
-                bind_group_layouts: &[Some(frame), Some(second), Some(&bones)],
-                immediate_size: 0,
-            })
-        };
-        let cast_layout = layout(&shade::from_layout(device));
-        let layout = layout(&shade::layout(device));
-        let cast = SIDES.map(|sides| {
-            let kind = Kind {
-                corner: "model_throw",
-                colour: None,
-                feed: Feed::Model(sides),
-                blend: None,
-                samples: 1,
-            };
-            pipeline(device, &shader, &cast_layout, kind)
-        });
-        let draw = Self::drawn(device, &shader, &layout, samples);
-        let mirror = (water == Water::Some).then(|| Self::drawn(device, &shader, &layout, 1));
-        Ok(Self {
-            shader,
-            layout,
-            cast,
-            samples,
-            draw,
-            mirror,
-        })
-    }
-
-    fn drawn(
-        device: &wgpu::Device,
-        shader: &wgpu::ShaderModule,
-        layout: &wgpu::PipelineLayout,
-        samples: u32,
-    ) -> [wgpu::RenderPipeline; 2] {
-        SIDES.map(|sides| {
-            let kind = Kind {
-                corner: "model_stand",
-                colour: Some("model_paint"),
-                feed: Feed::Model(sides),
-                blend: None,
-                samples,
-            };
-            pipeline(device, shader, layout, kind)
-        })
     }
 }
 
@@ -340,7 +116,7 @@ fn parts(scene: &dyn Scene) -> Vec<Cow<'static, str>> {
     parts
 }
 
-impl Solid {
+impl Painter {
     pub fn new(
         device: &wgpu::Device,
         frame: &wgpu::BindGroupLayout,
@@ -358,14 +134,7 @@ impl Solid {
                 immediate_size: 0,
             })
         };
-        let casts = Kind {
-            corner: "throw_",
-            colour: None,
-            feed: Feed::Things,
-            blend: None,
-            samples: 1,
-        };
-        let cast = pipeline(device, &shader, &layout(&shade::from_layout(device)), casts);
+        let cast = pipelines::cast(device, &shader, &layout(&shade::from_layout(device)));
         let layout = layout(&shade::layout(device));
         let flock = (!swarms.is_empty())
             .then(|| Flock::new(device, &shader, frame, swarms, samples))
@@ -714,13 +483,6 @@ impl Solid {
 enum Samples {
     Scene,
     Mirror,
-}
-
-/// Whether a scene has water.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Water {
-    None,
-    Some,
 }
 
 impl Canvas<'_> {

@@ -177,27 +177,11 @@ pub enum Change {
 }
 
 /// What a page asks to be loaded or written; answered with the id of its report.
+///
+/// An untagged group does not show on the wire: `Load::Past(Past::History)` is `"History"`.
+/// So a name must not stand in two groups, and the untagged variants come last.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Load {
-    Catalog {
-        count: usize,
-    },
-    /// The same, with the song `id` among them.
-    CatalogWith {
-        count: usize,
-        id: String,
-    },
-    Sounds {
-        ids: Vec<String>,
-    },
-    History,
-    /// What was heard from `from` up to `to`, Unix seconds, with the `named` best
-    /// songs, artists and albums.
-    Heard {
-        from: i64,
-        to: i64,
-        named: usize,
-    },
     Describe {
         text: String,
         count: usize,
@@ -210,6 +194,91 @@ pub enum Load {
     Artist {
         id: String,
     },
+    Lyrics {
+        id: String,
+    },
+    AlbumNotes {
+        id: String,
+    },
+    Albums(Shelves),
+    Write(Write),
+    /// The sound cards to choose from; needs no server.
+    Outputs,
+    #[serde(untagged)]
+    BySound(BySound),
+    #[serde(untagged)]
+    Past(Past),
+    #[serde(untagged)]
+    Lists(Lists),
+    #[serde(untagged)]
+    WorkedOut(WorkedOut),
+    #[serde(untagged)]
+    Endless(Endless),
+}
+
+impl Load {
+    /// The kind its report carries.
+    pub fn kind(&self) -> Kind {
+        match self {
+            Load::Describe { .. } => Kind::Describe,
+            Load::Find { .. } => Kind::Find,
+            Load::Genres => Kind::Genres,
+            Load::Artist { .. } => Kind::Artist,
+            Load::Lyrics { .. } => Kind::Lyrics,
+            Load::AlbumNotes { .. } => Kind::AlbumNotes,
+            Load::Albums(shelves) => shelves.kind(),
+            Load::Write(_) => Kind::ToPlaylist,
+            Load::Outputs => Kind::Outputs,
+            Load::BySound(_) => Kind::Catalog,
+            Load::Past(past) => past.kind(),
+            Load::Lists(lists) => lists.kind(),
+            Load::WorkedOut(wanted) => wanted.kind(),
+            Load::Endless(endless) => endless.kind(),
+        }
+    }
+}
+
+/// Songs placed by how they sound, into the catalog.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum BySound {
+    Catalog {
+        count: usize,
+    },
+    /// The same, with the song `id` among them.
+    CatalogWith {
+        count: usize,
+        id: String,
+    },
+    Sounds {
+        ids: Vec<String>,
+    },
+}
+
+/// What klang's listening log answers.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Past {
+    History,
+    /// What was heard from `from` up to `to`, Unix seconds, with the `named` best
+    /// songs, artists and albums.
+    Heard {
+        from: i64,
+        to: i64,
+        named: usize,
+    },
+}
+
+impl Past {
+    fn kind(&self) -> Kind {
+        match self {
+            Past::History => Kind::History,
+            Past::Heard { .. } => Kind::Heard,
+        }
+    }
+}
+
+/// The loads about playlists.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Lists {
     Playlists,
     Playlist {
         id: String,
@@ -218,86 +287,55 @@ pub enum Load {
     Rules {
         id: Option<String>,
     },
-    Lyrics {
-        id: String,
-    },
-    Wave {
-        id: String,
-    },
-    Grid {
-        id: String,
-    },
-    AlbumNotes {
-        id: String,
-    },
+}
+
+impl Lists {
+    fn kind(&self) -> Kind {
+        match self {
+            Lists::Playlists => Kind::Playlists,
+            Lists::Playlist { .. } => Kind::Playlist,
+            Lists::Rules { .. } => Kind::Rules,
+        }
+    }
+}
+
+/// What klang works out from a song's whole file: its bar grid or its waveform.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum WorkedOut {
+    Wave { id: String },
+    Grid { id: String },
+}
+
+impl WorkedOut {
+    fn kind(&self) -> Kind {
+        match self {
+            WorkedOut::Wave { .. } => Kind::Wave,
+            WorkedOut::Grid { .. } => Kind::Grid,
+        }
+    }
+}
+
+/// Music that goes on by itself: a radio, or a station and the list of them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Endless {
     Radio {
         what: What,
         id: String,
     },
-    Albums(Shelves),
-    Write(Write),
     /// The stations there are.
     Stations,
     /// Plays the station with this id.
     Tune {
         id: String,
     },
-    /// The sound cards to choose from; needs no server.
-    Outputs,
 }
 
-impl Load {
-    /// The kind its report carries.
-    pub fn kind(&self) -> Kind {
+impl Endless {
+    fn kind(&self) -> Kind {
         match self {
-            Load::Catalog { .. } | Load::CatalogWith { .. } | Load::Sounds { .. } => Kind::Catalog,
-            Load::History | Load::Heard { .. } => self.past_kind(),
-            Load::Describe { .. } => Kind::Describe,
-            Load::Find { .. } => Kind::Find,
-            Load::Genres | Load::Outputs => self.list_kind(),
-            Load::Artist { .. } => Kind::Artist,
-            Load::Playlists | Load::Playlist { .. } | Load::Rules { .. } => self.playlist_kind(),
-            Load::Lyrics { .. } => Kind::Lyrics,
-            Load::Wave { .. } => Kind::Wave,
-            Load::Grid { .. } => Kind::Grid,
-            Load::AlbumNotes { .. } => Kind::AlbumNotes,
-            Load::Radio { .. } | Load::Stations | Load::Tune { .. } => self.endless_kind(),
-            Load::Albums(shelves) => shelves.kind(),
-            Load::Write(_) => Kind::ToPlaylist,
-        }
-    }
-
-    /// Of the loads about playlists.
-    fn playlist_kind(&self) -> Kind {
-        match self {
-            Load::Playlist { .. } => Kind::Playlist,
-            Load::Rules { .. } => Kind::Rules,
-            _ => Kind::Playlists,
-        }
-    }
-
-    /// Of the loads for music that goes on by itself.
-    fn endless_kind(&self) -> Kind {
-        match self {
-            Load::Stations => Kind::Stations,
-            Load::Tune { .. } => Kind::Tune,
-            _ => Kind::Radio,
-        }
-    }
-
-    /// Of the two plain lists a chooser offers.
-    fn list_kind(&self) -> Kind {
-        match self {
-            Load::Outputs => Kind::Outputs,
-            _ => Kind::Genres,
-        }
-    }
-
-    /// Of the two loads from the listening log.
-    fn past_kind(&self) -> Kind {
-        match self {
-            Load::Heard { .. } => Kind::Heard,
-            _ => Kind::History,
+            Endless::Radio { .. } => Kind::Radio,
+            Endless::Stations => Kind::Stations,
+            Endless::Tune { .. } => Kind::Tune,
         }
     }
 }

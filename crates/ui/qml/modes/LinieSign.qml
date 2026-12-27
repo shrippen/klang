@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Kante
-import "../comingqueue.js" as Coming
+import "../time.js" as Time
 
 // The departure sign: amber on black. The next stop and how long to it, the terminus and how
 // many stops are left.
@@ -62,7 +62,7 @@ Rectangle {
             Layout.column: sign.narrow ? 1 : 2
             Layout.alignment: Qt.AlignRight
             visible: sign.next !== null && sign.host.current >= 0
-            text: visible ? "in " + Coming.clock(sign.wait) : ""
+            text: visible ? "in " + Time.clock(sign.wait) : ""
         }
         Head {
             Layout.row: sign.narrow ? 2 : 1

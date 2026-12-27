@@ -151,7 +151,7 @@ function klangText(settings, status, loud) {
     return parts.filter(function (part) { return part !== "" }).join(SEP)
 }
 
-function outText(settings, status) {
+function outText(settings, status, file) {
     var out = settings.output || {}
     var layout = status.layout || out.layout
     var parts = []
@@ -166,11 +166,23 @@ function outText(settings, status) {
         parts.push((out.device || Lang.t("Standardgerät", "Default device")) + Lang.t(" (Einstellung)", " (setting)"))
     }
     if (open && open.rate) {
-        parts.push(open.sharing === "exclusive"
+        var how = open.sharing === "exclusive"
             ? [Lang.t("exklusiv", "exclusive"), khz(open.rate), bits(open.format)].join(", ")
-            : Lang.t("geteilt", "shared") + ", " + khz(open.rate))
+            : Lang.t("geteilt", "shared") + ", " + khz(open.rate)
+        parts.push(how + againstFile(open, file))
     }
     return parts.join(SEP)
+}
+
+// The output's rate against the song's: klang converts where they differ.
+function againstFile(open, file) {
+    if (!file || !file.rate) {
+        return ""
+    }
+    if (file.rate !== open.rate) {
+        return Lang.t(", umgerechnet von ", ", converted from ") + khz(file.rate)
+    }
+    return open.sharing === "exclusive" ? Lang.t(", wie die Datei", ", as the file") : ""
 }
 
 /** The steps for `song`; `playing` is whether it is the song the player has on. */
@@ -184,7 +196,7 @@ function path(song, settings, status, playing) {
     ]
     if (playing) {
         steps.push({ key: "klang", label: "klang", text: klangText(settings || {}, status || {}, song.loudness) })
-        steps.push({ key: "out", label: Lang.t("Ausgabe", "Output"), text: outText(settings || {}, status || {}) })
+        steps.push({ key: "out", label: Lang.t("Ausgabe", "Output"), text: outText(settings || {}, status || {}, song.file) })
     }
     return steps.filter(function (step) { return step.text !== "" })
 }

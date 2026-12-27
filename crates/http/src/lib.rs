@@ -1,5 +1,6 @@
 //! How klang asks its servers: the address check, time limits, redirects. Knows no server
-//! and no answer's meaning; both clients (Navidrome, AudioMuse-AI) ask through it.
+//! and no answer's meaning; both clients (Navidrome, AudioMuse-AI) ask through it, and
+//! `klang-live` for stations (`Agent::stream`).
 //!
 //! ```text
 //!  Agent::send(Call) ──▶ POST http://navi.lan/rest/ping
@@ -18,6 +19,9 @@ pub mod testing;
 #[cfg(test)]
 mod tests;
 
+/// Where a redirect from an address to a `Location` may lead; none: not followed.
+type Target = fn(&str, &str) -> Option<String>;
+
 pub type Response = ureq::http::Response<ureq::Body>;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -26,6 +30,9 @@ const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 /// Redirects that keep a request alive: moved, found, and their method-keeping forms.
 const REDIRECTS: [u16; 4] = [301, 302, 307, 308];
 const MAX_REDIRECTS: usize = 3;
+/// Asks a station to put its titles between the audio.
+const ICY_HEADER: &str = "Icy-MetaData";
+const ICY_WANTED: &str = "1";
 const HTTP_PORT: u16 = 80;
 const HTTPS_PORT: u16 = 443;
 
@@ -45,6 +52,14 @@ impl From<ureq::Error> for Failure {
             _ => Failure::Unreachable,
         }
     }
+}
+
+/// What a public stream is asked for besides its bytes. Nothing here can hold a secret.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ask {
+    Plain,
+    /// The titles between the audio, as Icecast and Shoutcast send them (ICY).
+    Titles,
 }
 
 /// What a request carries: one without a body is a GET, `Put` a PUT, the others a POST.
@@ -107,7 +122,25 @@ impl Agent {
     /// The answer, whatever its status. A redirect that may not be followed is the answer
     /// too: the caller reports it.
     pub fn send(&self, call: &Call) -> Result<Response, Failure> {
-        self.follow(call).map(|(reply, _)| reply)
+        self.follow(call, redirect_target).map(|(reply, _)| reply)
+    }
+
+    /// A GET for something public, e.g. a radio station: unlike `send` it follows redirects
+    /// to any server, so it carries no token, no header of the caller's choosing, and takes
+    /// no password of the address along. Gives the answer and the address it came from.
+    /// The body may arrive for as long as bytes keep coming.
+    pub fn stream(&self, url: &str, ask: Ask) -> Result<(Response, String), Failure> {
+        let header = (ask == Ask::Titles).then_some((ICY_HEADER, ICY_WANTED));
+        let call = Call {
+            url,
+            query: &[],
+            body: Body::None,
+            bearer: "",
+            header,
+            timeout: None,
+        };
+
+        self.follow(&call, public_target)
     }
 
     /// Where a request to `url` ends up, asked without any secret: whoever is about to send
@@ -124,13 +157,13 @@ impl Agent {
             timeout: Some(timeout),
         };
 
-        let (reply, end) = self.follow(&call)?;
+        let (reply, end) = self.follow(&call, redirect_target)?;
 
         Ok((!reply.status().is_redirection()).then_some(end))
     }
 
     /// The last answer and the address it came from.
-    fn follow(&self, call: &Call) -> Result<(Response, String), Failure> {
+    fn follow(&self, call: &Call, target: Target) -> Result<(Response, String), Failure> {
         let end = call.timeout.map(|limit| Instant::now() + limit);
         let mut url = call.url.to_string();
         let mut reply = self.ask(&url, call.query, call, end)?;
@@ -141,7 +174,7 @@ impl Agent {
                 .get("location")
                 .and_then(|value| value.to_str().ok())
                 .filter(|_| REDIRECTS.contains(&reply.status().as_u16()));
-            let Some(next) = location.and_then(|to| redirect_target(&url, to)) else {
+            let Some(next) = location.and_then(|to| target(&url, to)) else {
                 break;
             };
 
@@ -267,6 +300,39 @@ fn port(address: &Uri) -> Option<u16> {
     };
 
     Some(address.port_u16().unwrap_or(usual))
+}
+
+/// Where a public stream goes on: to any server over http or https, also from https to
+/// http (many stations are http only, and nothing secret goes along). A login typed into the
+/// address stays behind once the server changes or the way gets readable.
+fn public_target(from: &str, location: &str) -> Option<String> {
+    let from: Uri = from.parse().ok()?;
+    let location = absolute(&from, location)?;
+    let to: Uri = location.parse().ok()?;
+    let scheme = to.scheme()?;
+    if *scheme != Scheme::HTTP && *scheme != Scheme::HTTPS {
+        return None;
+    }
+
+    let same_host = from.host()?.eq_ignore_ascii_case(to.host()?);
+    let same_door = to.scheme() == from.scheme() && port(&to) == port(&from);
+    let safer = from.scheme() == Some(&Scheme::HTTP) && *scheme == Scheme::HTTPS;
+    if same_host && (same_door || safer) {
+        return Some(location);
+    }
+
+    Some(without_login(&location))
+}
+
+/// `http://user:password@host/path` as `http://host/path`.
+fn without_login(address: &str) -> String {
+    let Some((scheme, rest)) = address.split_once("://") else {
+        return address.to_string();
+    };
+    let (server, path) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    let host = server.rsplit_once('@').map_or(server, |(_, host)| host);
+
+    format!("{scheme}://{host}{path}")
 }
 
 /// Where a redirected request may be sent again, login and all: to the same host and port,

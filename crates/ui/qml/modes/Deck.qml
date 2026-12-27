@@ -5,6 +5,7 @@ import org.kde.kirigami as Kirigami
 import Kante
 import ".."
 import "../volume.js" as Volume
+import "../time.js" as Time
 
 // Deck: a command line in a cyberdeck. Music is typed. Every command is one call on `app`:
 //
@@ -84,11 +85,6 @@ ModePage {
     function pad(text, width) {
         var s = String(text)
         return s.length > width ? s.slice(0, width - 1) + "…" : s + " ".repeat(width - s.length)
-    }
-
-    function clock(seconds) {
-        var s = Math.max(0, Math.round(seconds))
-        return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2)
     }
 
     // Appends a line; the oldest go once there are more than `maxLines`.
@@ -321,8 +317,8 @@ ModePage {
             return
         }
         var state = paused ? "❚❚ " : "▶ "
-        var len = status.length ? " / " + clock(status.length) : ""
-        say("dim", state + song.title + " · " + song.artist + "  " + clock(status.position || 0) + len)
+        var len = status.length ? " / " + Time.clock(status.length) : ""
+        say("dim", state + song.title + " · " + song.artist + "  " + Time.clock(status.position || 0) + len)
         if (status.next && status.next.song) {
             say("dim", t("danach: ", "next: ") + status.next.song.title)
         }
@@ -524,8 +520,8 @@ ModePage {
                             font: KanteStyle.monoFont(Kirigami.Theme.defaultFont.pointSize, false)
                             text: !page.song ? "▮ " + page.t("leer", "idle")
                                 : (page.paused ? "❚❚ " : "▶ ") + page.song.title + " · " + page.song.artist
-                                  + "  " + page.clock(page.status.position || 0)
-                                  + (page.status.length ? " / " + page.clock(page.status.length) : "")
+                                  + "  " + Time.clock(page.status.position || 0)
+                                  + (page.status.length ? " / " + Time.clock(page.status.length) : "")
                         }
                         Text {
                             id: sparkText

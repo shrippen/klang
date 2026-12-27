@@ -112,7 +112,7 @@ fn a_started_song_that_cannot_be_fetched_leaves_the_old_one_playing() {
         how: Start::Cut,
     });
     let effects = run.step(Input::FetchFailed {
-        song: song("b"),
+        piece: Piece::Song(song("b")),
         why: "gone".into(),
     });
     assert!(matches!(emitted(&effects)[0], Event::Failed { .. }));
