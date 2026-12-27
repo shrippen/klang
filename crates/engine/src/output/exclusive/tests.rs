@@ -62,6 +62,16 @@ fn a_card_can_be_had_alone_where_its_front_is_listed() {
 }
 
 #[test]
+fn ids_of_one_card_are_told_from_others() {
+    let asound = asound("same");
+    let same = |a, b| share_card(a, b, &asound);
+    assert!(same("alsa:front:CARD=USB,DEV=0", "alsa:hw:CARD=2,DEV=0"));
+    assert!(!same("alsa:front:CARD=USB,DEV=0", "alsa:pipewire"));
+    assert!(!same("alsa:pipewire", "alsa:default"));
+    let _ = std::fs::remove_dir_all(asound);
+}
+
+#[test]
 fn what_is_no_card_of_its_own_names_none() {
     let asound = asound("no-card");
     for id in [
@@ -106,7 +116,7 @@ fn no_chosen_card_is_a_reason() {
             layout: Layout::Stereo,
         };
         let (events, _heard) = crossbeam_channel::unbounded();
-        let error = open(&wanted, None, events).err();
+        let error = open(&wanted, None, &mut nowhere(), events).err();
         assert_eq!(error, Some(Error::NotExclusive(Denied::NoCard)));
     }
 }
@@ -214,10 +224,10 @@ fn another_failure_is_not_waited_out() {
 fn the_same_card_stays_reserved() {
     let bus = Bus::start("same-card");
     let first = bus.take().unwrap().expect("a bus");
-    assert!(still_ours(Some(first), CARD).is_some());
+    assert!(still_ours(Some(first), CARD, &mut nowhere()).is_some());
 
     let first = bus.take().unwrap().expect("a bus");
-    assert!(still_ours(Some(first), CARD + 1).is_none());
+    assert!(still_ours(Some(first), CARD + 1, &mut nowhere()).is_none());
 }
 
 /// cpal takes `Fixed(n)` as a period of `n` and a buffer of two: 48 ms of it.
@@ -269,4 +279,9 @@ fn only_the_rates_of_the_chosen_channels_and_format_are_offered() {
     ] {
         assert_eq!(offered.has(rate), has, "{rate}");
     }
+}
+
+/// No card of the machine is looked at: every one reads as free.
+fn nowhere() -> Lingering {
+    Lingering::over("/nonexistent/klang-asound".into())
 }

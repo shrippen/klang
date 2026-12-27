@@ -177,6 +177,24 @@ fn refused() -> Event {
     }
 }
 
+/// Also the same device again reads as a new output. Opens the silent device only.
+#[test]
+fn every_output_opened_is_counted() {
+    let config = Config {
+        device: Some(SILENT.into()),
+        ..Config::default()
+    };
+    let engine = Engine::start(config).expect("the silent device");
+    assert_eq!(engine.status().openings, 1);
+    engine.set_output(
+        Some(SILENT.into()),
+        Sharing::Shared,
+        Rates::Fixed,
+        Layout::Stereo,
+    );
+    wait(&engine, "the output again", |status| status.openings == 2);
+}
+
 #[test]
 fn another_rate_comes_in_without_a_click() {
     let dir = crate::testwav::dir("rate-click");

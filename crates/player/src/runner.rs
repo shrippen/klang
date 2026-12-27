@@ -35,10 +35,12 @@ use crate::station::Station;
 use crate::{Command, Event, Haptics, Status, Transport};
 
 mod next;
+mod openings;
 mod refusal;
 mod sync;
 
 use next::NextJob;
+use openings::Openings;
 use refusal::Refusal;
 use sync::Sync;
 
@@ -70,6 +72,7 @@ struct Runner {
     outlet: Outlet,
     /// Why the card asked for alone is not open so.
     refusal: Refusal,
+    openings: Openings,
     wires: Wires,
     core: Core,
     /// The share of the volume the sleep timer leaves.
@@ -97,29 +100,7 @@ enum Flow {
 }
 
 pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
-    let mixer = Arc::new(Mixer::new(parts.library.clone(), &parts.cache));
-    let shuffle: Box<dyn Chooser> = Box::new(Shuffle);
-    let applied = parts.settings.get();
-    let tuning = tuning(&applied);
-    let runner = Runner {
-        parts,
-        haptics: Haptics::Follow,
-        applied,
-        outlet: Outlet::Chosen,
-        refusal: Refusal::default(),
-        wires,
-        core: Core::new(tuning),
-        hush: 1.0,
-        keeper: None,
-        sync: None,
-        pool: Pool::new(Lane::Downloads),
-        plans: Pool::new(Lane::Plans),
-        mixer,
-        chooser: Arc::new(Mutex::new(shuffle)),
-        station: None,
-        latest: Arc::new(AtomicU64::new(0)),
-        facts: crossbeam_channel::unbounded(),
-    };
+    let runner = Runner::new(parts, wires);
     std::thread::Builder::new()
         .name("klang-player".into())
         .spawn(move || runner.run())
@@ -127,6 +108,33 @@ pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
 }
 
 impl Runner {
+    fn new(parts: Parts, wires: Wires) -> Runner {
+        let mixer = Arc::new(Mixer::new(parts.library.clone(), &parts.cache));
+        let shuffle: Box<dyn Chooser> = Box::new(Shuffle);
+        let applied = parts.settings.get();
+        let tuning = tuning(&applied);
+        Runner {
+            parts,
+            haptics: Haptics::Follow,
+            applied,
+            outlet: Outlet::Chosen,
+            refusal: Refusal::default(),
+            openings: Openings::default(),
+            wires,
+            core: Core::new(tuning),
+            hush: 1.0,
+            keeper: None,
+            sync: None,
+            pool: Pool::new(Lane::Downloads),
+            plans: Pool::new(Lane::Plans),
+            mixer,
+            chooser: Arc::new(Mutex::new(shuffle)),
+            station: None,
+            latest: Arc::new(AtomicU64::new(0)),
+            facts: crossbeam_channel::unbounded(),
+        }
+    }
+
     fn run(mut self) {
         let (commands, engine_events, levels) = (
             self.wires.commands.clone(),
@@ -163,6 +171,9 @@ impl Runner {
     }
 
     fn engine(&mut self, event: EngineEvent) {
+        if matches!(event, EngineEvent::DeviceLost { .. }) {
+            self.openings.lost(&self.parts.engine.status());
+        }
         self.refusal
             .note(&event, self.outlet.wants(&self.applied.output).1);
         self.step(Input::Engine(event));
@@ -243,7 +254,7 @@ impl Runner {
                 self.halt();
                 self.step(Input::Stop);
             }
-            Transport::Reopen => self.output(Outlet::Chosen),
+            Transport::Reopen => self.output_asked(),
         }
     }
 
@@ -442,13 +453,16 @@ impl Runner {
         if new.output.volume != old.output.volume {
             self.parts.engine.set_volume(new.output.volume * self.hush);
         }
-        let output = |settings: &Settings| {
+        let wish = |settings: &Settings| {
             let out = &settings.output;
-            (out.device.clone(), out.layout, out.asked())
+            (out.device.clone(), out.asked())
         };
-        if output(&new) != output(&old) {
+        if wish(&new) != wish(&old) {
             self.refusal.forget();
-            self.output(Outlet::Chosen);
+            self.output_asked();
+        } else if new.output.layout != old.output.layout {
+            // Not a wish for the card: one given up stays given up.
+            self.output(self.core.outlet());
         }
         if new.dsp != old.dsp {
             self.parts.engine.set_dsp(&new.dsp);
@@ -461,6 +475,12 @@ impl Runner {
         }
         let tuned = tuning(&new);
         self.step(Input::Settings(tuned));
+    }
+
+    /// The person wants the chosen output, whatever became of it.
+    fn output_asked(&mut self) {
+        self.step(Input::OutputAsked);
+        self.output(Outlet::Chosen);
     }
 
     /// Plays on through the output of the settings, or the default one.
@@ -486,6 +506,9 @@ impl Runner {
     fn tick(&mut self) {
         self.step(Input::Tick);
         let engine = self.parts.engine.status();
+        if self.openings.new_in(&engine) {
+            self.step(Input::OutputOpened);
+        }
         if let Some(id) = engine.playing.clone() {
             self.step(Input::Position {
                 id,
@@ -594,3 +617,6 @@ fn tuning(settings: &Settings) -> Tuning {
         ambience: settings.ambience,
     }
 }
+
+#[cfg(all(test, feature = "demo"))]
+mod tests;

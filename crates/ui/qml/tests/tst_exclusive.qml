@@ -144,6 +144,14 @@ Item {
             verify(!again(t).visible)
         }
 
+        // Pulled out: the row above says that it is not there; it is no "not a device".
+        function test_a_device_that_is_not_there_gets_no_reason() {
+            var t = make("alsa:front:CARD=Gone,DEV=0", "exclusive")
+            plays(t, "shared", "no-card", "fallback")
+            verify(row(t).hint.indexOf(Lang.t("kein eigenes Gerät", "not a device")) < 0, row(t).hint)
+            verify(again(t).visible)
+        }
+
         // Lost, the default stands in: no reason came, the wish is still unmet.
         function test_a_fallback_after_a_loss_is_said() {
             var t = make(card, "exclusive")
