@@ -163,7 +163,10 @@ fn song_rows(world: &World) -> Vec<Row> {
         (
             json!({"Heard": {"from": 0, "to": 4_000_000_000_i64, "named": 2}}),
             "heard",
-            sets(page(Page::Heard), Value::is_object),
+            // Begin and end the other way round would find nothing.
+            sets(page(Page::Heard), |value| {
+                value["songCount"].as_u64() > Some(0)
+            }),
         ),
         (
             json!({"Describe": {"text": "calm", "count": 2}}),
@@ -281,6 +284,11 @@ fn list_rows(world: &World) -> Vec<Row> {
             json!({"Rules": {"id": null}}),
             "rules",
             sets(page(Page::Rules), of("")),
+        ),
+        (
+            json!({"Rules": {"id": "most-played"}}),
+            "rules",
+            sets(page(Page::Rules), of("most-played")),
         ),
         (
             json!({"Radio": {"what": "Album", "id": album}}),
