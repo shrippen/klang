@@ -16,6 +16,8 @@ pub enum Error {
     Malformed,
     /// The address of the sign-in leads somewhere else.
     LedAway,
+    /// The sign-in would send the password over http, and nobody said yes to that.
+    PlainLogin,
     NotFound,
     BadUrl,
     /// Rules that are not complete, e.g. no condition or an empty value.
@@ -43,6 +45,9 @@ impl fmt::Display for Error {
             Error::Malformed => f.write_str("Navidrome sent an answer that cannot be read"),
             Error::LedAway => f.write_str(
                 "The Navidrome address leads elsewhere, so klang did not sign in; check the address in the settings",
+            ),
+            Error::PlainLogin => f.write_str(
+                "Navidrome is reached over http, so the password would be readable in the network; klang did not sign in",
             ),
             Error::NotFound => f.write_str("Navidrome does not have that item"),
             Error::BadUrl => {

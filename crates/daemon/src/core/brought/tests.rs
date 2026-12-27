@@ -533,6 +533,7 @@ fn the_rules_of_a_playlist_are_always_ok() {
         rules: None,
         editable: true,
         bpm: false,
+        plain: false,
     };
     let json = views::rules("", &page);
     let (mut core, dir) = core("rules-page");

@@ -262,6 +262,7 @@ pub(crate) fn rules(id: &str, page: &RulesPage) -> Value {
         "name": page.name,
         "editable": page.editable,
         "bpm": page.bpm,
+        "plain": page.plain,
         "rules": page.rules,
     })
 }

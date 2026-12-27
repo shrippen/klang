@@ -235,6 +235,29 @@ Item {
             tryVerify(function () { return findChild(view, "rule3") === null })
         }
 
+        // Without https the password would be readable: asked once, before it goes out.
+        function test_a_plain_sign_in_is_asked_about() {
+            var fake = app({ navidrome: { url: "http://navi.lan", user: "ada" } })
+            var view = editor(fake, "p1")
+            fake.rules = JSON.stringify({ id: "p1", name: "", editable: false, bpm: false, plain: true, rules: null })
+            fake.end("rules", "ok")
+
+            verify(findChild(view, "plain").visible)
+            verify(!findChild(view, "foreign").visible)
+            verify(!findChild(view, "save").visible)
+            compare(fake.count("setSetting"), 0)
+
+            mouseClick(findChild(view, "signInAnyway"))
+            var set = fake.calls.filter(function (call) { return call.kind === "setSetting" })
+            compare(set.length, 1)
+            compare(set[0].args, ["navidrome.plain_login", JSON.stringify("http://navi.lan")])
+            compare(fake.count("rules"), 2)
+
+            loadedWith(fake, jazz)
+            verify(!findChild(view, "plain").visible)
+            verify(findChild(view, "save").visible)
+        }
+
         function test_foreign_rules_are_not_offered_to_change() {
             var fake = app()
             var view = editor(fake, "p1")

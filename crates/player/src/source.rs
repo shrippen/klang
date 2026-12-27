@@ -84,6 +84,14 @@ pub(crate) trait Source: Send + Sync {
     /// Writes a playlist's songs anew, in the order of `song_ids`.
     fn set_playlist_songs(&self, id: &str, song_ids: &[String]) -> Result<(), Error>;
 
+    /// The person said yes to a readable sign-in at the server `url`.
+    fn allow_plain_login(&self, _url: &str) {}
+
+    /// Whether the rules' sign-in would send the password readable without a yes to that.
+    fn login_needs_yes(&self) -> Result<bool, Error> {
+        Ok(false)
+    }
+
     /// Fails if smart playlists cannot be written (no sign-in).
     fn check_rules_access(&self) -> Result<(), Error>;
 
@@ -256,6 +264,14 @@ impl Source for Servers {
 
     fn set_playlist_songs(&self, id: &str, song_ids: &[String]) -> Result<(), Error> {
         self.navidrome.set_playlist_songs(id, song_ids).map_err(nd)
+    }
+
+    fn allow_plain_login(&self, url: &str) {
+        self.navidrome.allow_plain_login(url);
+    }
+
+    fn login_needs_yes(&self) -> Result<bool, Error> {
+        self.navidrome.login_needs_yes().map_err(nd)
     }
 
     fn check_rules_access(&self) -> Result<(), Error> {

@@ -64,7 +64,7 @@ pub mod qobject {
         #[qproperty(QString, playlists)]
         /// The playlist of the last `loadPlaylist`: as above, plus `songs` as in `catalog`.
         #[qproperty(QString, playlist)]
-        /// What the last `loadRules` brought: {id, name, editable, bpm, rules}.
+        /// What the last `loadRules` brought: {id, name, editable, bpm, plain, rules}.
         #[qproperty(QString, rules)]
         /// The albums of the last `loadPicks`, as in `albums`, each with its `reason`: often,
         /// longAgo, barely.

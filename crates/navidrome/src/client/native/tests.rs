@@ -41,7 +41,10 @@ fn client(replies: Vec<Answer>) -> (Client, Receiver<Seen>) {
         all.push(reply);
     }
 
-    client_of(all)
+    let (client, seen) = client_of(all);
+    client.allow_plain_login(&client.inner.base);
+
+    (client, seen)
 }
 
 fn status(line: &str, body: &'static str) -> Answer {
@@ -100,6 +103,39 @@ fn a_server_that_leads_to_https_gets_no_password_over_http() {
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].line, "GET /auth/login HTTP/1.1");
     assert!(!sent[0].body.contains(PASSWORD), "{}", sent[0].body);
+}
+
+/// Over http the password is readable: it goes out only once the person said so.
+#[test]
+fn a_plain_sign_in_waits_for_a_yes() {
+    let open = || status("405 Method Not Allowed", "");
+    let (client, seen) = client_of(vec![open(), open(), open(), open(), ok(LOGIN), ok(SMART)]);
+
+    assert_eq!(client.login_needs_yes(), Ok(true));
+    assert_eq!(client.smart_list("p1"), Err(Error::PlainLogin));
+    // A yes to another server is none to this one.
+    client.allow_plain_login("http://other.lan");
+    assert_eq!(client.create_smart("x", &folk()), Err(Error::PlainLogin));
+    let asked: Vec<Seen> = seen.try_iter().collect();
+    assert_eq!(asked.len(), 3);
+    assert!(asked.iter().all(|sent| !sent.body.contains(PASSWORD)));
+
+    client.allow_plain_login(&format!("{}/", client.inner.base));
+    assert_eq!(client.login_needs_yes(), Ok(false));
+    assert!(client.smart_list("p1").is_ok());
+}
+
+#[test]
+fn a_server_on_https_needs_no_yes() {
+    let config = Config {
+        url: "https://127.0.0.1:1".to_string(),
+        user: "ada".to_string(),
+        password: PASSWORD.to_string(),
+    };
+    assert_eq!(Client::new(&config).unwrap().login_needs_yes(), Ok(false));
+
+    let (led, _seen) = client_of(vec![redirect(301, "https://127.0.0.1:1/auth/login")]);
+    assert_eq!(led.login_needs_yes(), Err(Error::Unreachable));
 }
 
 /// Led where klang does not follow, or in circles: it is not a server that stays on http.

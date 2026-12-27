@@ -1,6 +1,7 @@
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -54,6 +55,8 @@ struct Inner {
     /// For Navidrome's own API (`client/native.rs`): its sign-in, in memory only.
     agent: Agent,
     token: Mutex<Option<native::Session>>,
+    /// The person said yes to a sign-in that others in the network can read.
+    plain_login: AtomicBool,
 }
 
 #[derive(Clone)]
@@ -84,6 +87,7 @@ impl Client {
                 transport,
                 agent: Agent::new(),
                 token: Mutex::new(None),
+                plain_login: AtomicBool::new(false),
             }),
         })
     }

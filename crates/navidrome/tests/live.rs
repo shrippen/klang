@@ -37,8 +37,16 @@ fn config() -> Config {
     }
 }
 
+/// The test server speaks http only: its sign-in is said yes to.
+fn allowed(config: &Config) -> Client {
+    let client = Client::new(config).unwrap();
+    client.allow_plain_login(&config.url);
+
+    client
+}
+
 fn client() -> Client {
-    Client::new(&config()).unwrap()
+    allowed(&config())
 }
 
 fn albums(client: &Client) -> Vec<Album> {
@@ -375,12 +383,15 @@ fn a_smart_playlist_is_made_changed_renamed_and_read_back() {
 fn rules_need_the_password_and_a_plain_list_has_none() {
     let client = client();
     client.check_rules_access().unwrap();
+    let unasked = Client::new(&config()).unwrap();
+    assert_eq!(unasked.login_needs_yes(), Ok(true));
+    assert_eq!(unasked.check_rules_access(), Err(Error::PlainLogin));
     let wrong = Config {
         password: "wrong".to_string(),
         ..config()
     };
     assert_eq!(
-        Client::new(&wrong).unwrap().check_rules_access(),
+        allowed(&wrong).check_rules_access(),
         Err(Error::Auth)
     );
 

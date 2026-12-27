@@ -11,6 +11,7 @@
 //! once. Password and token stay in memory: no log, no error text, no `Debug`, no file.
 
 use std::io::Read;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use klang_http::{Body, Call};
@@ -69,6 +70,26 @@ enum Way<'a> {
 }
 
 impl Client {
+    /// The person said yes to signing in to `url` over http; the yes counts for no other
+    /// server.
+    pub fn allow_plain_login(&self, url: &str) {
+        let same = klang_http::base(url).is_ok_and(|base| base == self.inner.base);
+        self.inner.plain_login.store(same, Ordering::Relaxed);
+    }
+
+    /// Whether a sign-in would send the password over http without a yes to that.
+    pub fn login_needs_yes(&self) -> Result<bool, Error> {
+        if self.held().is_some() || self.inner.plain_login.load(Ordering::Relaxed) {
+            return Ok(false);
+        }
+
+        match self.safest_base() {
+            Ok(_) => Ok(false),
+            Err(Error::PlainLogin) => Ok(true),
+            Err(why) => Err(why),
+        }
+    }
+
     /// Signs in if that has not happened: the editor says at once if it cannot.
     pub fn check_rules_access(&self) -> Result<(), Error> {
         self.session().map(|_| ())
@@ -156,7 +177,7 @@ impl Client {
     }
 
     /// The server's address, the one over https if it leads there: the password goes out in
-    /// clear, so not to the http address first.
+    /// clear, so not to the http address first, and to one that stays on http only after a yes.
     fn safest_base(&self) -> Result<String, Error> {
         let inner = &self.inner;
         if !inner.base.to_ascii_lowercase().starts_with(INSECURE) {
@@ -168,6 +189,10 @@ impl Client {
         // Led anywhere but to a sign-in: whoever answers there gets no password.
         let end = end.ok_or(Error::LedAway)?;
         let base = end.strip_suffix(LOGIN_PATH).ok_or(Error::LedAway)?;
+        let plain = base.to_ascii_lowercase().starts_with(INSECURE);
+        if plain && !inner.plain_login.load(Ordering::Relaxed) {
+            return Err(Error::PlainLogin);
+        }
 
         Ok(base.to_string())
     }

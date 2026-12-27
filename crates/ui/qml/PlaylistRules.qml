@@ -40,6 +40,8 @@ Item {
     property int revision: 0
 
     readonly property int year: new Date().getFullYear()
+    // Signing in would send the password readable: asked first.
+    readonly property bool plain: info !== null && info.plain === true
     readonly property bool editable: info !== null && info.editable
     readonly property var rules: {
         revision
@@ -114,6 +116,12 @@ Item {
         saveRequest = app.saveRules(playlistId, name.text.trim(), JSON.stringify(rules))
     }
 
+    // The yes counts for this address and is kept.
+    function signInAnyway() {
+        app.setSetting("navidrome.plain_login", JSON.stringify(JSON.parse(app.settings).navidrome.url))
+        load.request = app.loadRules(playlistId)
+    }
+
     ListModel { id: rows }
 
     Component.onCompleted: {
@@ -169,10 +177,35 @@ Item {
             QQC2.Label {
                 objectName: "foreign"
                 Layout.fillWidth: true
-                visible: page.info !== null && !page.editable
+                visible: page.info !== null && !page.editable && !page.plain
                 wrapMode: Text.Wrap
                 text: Lang.t("Diese Regeln lassen sich hier nicht ändern. klang lässt sie, wie sie sind.",
                              "These rules cannot be changed here. klang leaves them as they are.")
+            }
+
+            ColumnLayout {
+                objectName: "plain"
+                Layout.fillWidth: true
+                visible: page.plain
+                spacing: KanteStyle.unit(12)
+
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: Lang.t("Dein Navidrome ist nur über http erreichbar. Für Regeln muss klang sich dort eigens anmelden und schickt dabei dein Passwort unverschlüsselt. Wer in deinem Netz mitliest, kann es sehen. Mit https im Server geht es verschlüsselt.",
+                                 "Your Navidrome is reached over http only. Rules need a sign-in of their own, which sends your password unencrypted. Anyone listening in your network can read it. With https on the server it goes encrypted.")
+                }
+                KanteButton {
+                    objectName: "signInAnyway"
+                    text: Lang.t("Trotzdem anmelden", "Sign in anyway")
+                    onClicked: page.signInAnyway()
+                }
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: Lang.t("klang merkt sich das für diesen Server.", "klang remembers this for this server.")
+                    color: KanteStyle.mutedTextColor
+                }
             }
 
             ColumnLayout {

@@ -8,7 +8,7 @@ use super::{Error, Library};
 const BPM_SAMPLE: usize = 50;
 
 /// What the editor of rules opens.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RulesPage {
     pub name: String,
     pub rules: Option<Rules>,
@@ -16,13 +16,29 @@ pub struct RulesPage {
     pub editable: bool,
     /// Whether songs say their tempo, so that a rule on it can find any.
     pub bpm: bool,
+    /// Nothing was asked of the server: signing in would send the password readable over
+    /// http, and the person has not said yes to that.
+    pub plain: bool,
 }
 
 impl Library {
+    /// The server `url` the person said yes to a readable sign-in for; empty: none.
+    pub fn allow_plain_login(&self, url: &str) {
+        if let Ok(source) = self.source() {
+            source.allow_plain_login(url);
+        }
+    }
+
     /// The rules of the playlist `id`, or none for one to be made. Signs in where that is
     /// needed, so the editor fails at once if it cannot save.
     pub fn rules_page(&self, id: Option<&str>) -> Result<RulesPage, Error> {
         let source = self.source()?;
+        if source.login_needs_yes()? {
+            return Ok(RulesPage {
+                plain: true,
+                ..RulesPage::default()
+            });
+        }
         let list = match id {
             Some(id) => Some(source.smart_list(id)?),
             None => {
@@ -37,6 +53,7 @@ impl Library {
             name,
             editable: id.is_none() || rules.is_some(),
             rules,
+            plain: false,
             bpm: songs.iter().any(|song| song.bpm.is_some_and(|bpm| bpm > 0)),
         })
     }
