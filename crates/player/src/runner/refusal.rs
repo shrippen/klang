@@ -10,7 +10,7 @@ pub(super) struct Refusal {
     /// Whether the card was seen not open alone since the reason came. An event comes before
     /// the status changes: until then the status still shows the output that was lost.
     left: bool,
-    /// The last look showed the chosen card open alone.
+    /// The last look showed the chosen card open alone, and it was not given up.
     alone: bool,
 }
 
@@ -50,11 +50,12 @@ impl Refusal {
     /// is not `wanted` so.
     pub(super) fn now(&mut self, open: Option<&Opened>, wanted: Sharing) -> Option<NotAlone> {
         let alone = open.is_some_and(|o| o.sharing == Sharing::Exclusive && o.held == Held::Asked);
-        self.alone = alone;
         self.left |= !alone;
         if (alone && self.left) || wanted == Sharing::Shared {
             self.why = None;
         }
+        // Given up, the card may be seen open once more: it is the one already lost.
+        self.alone = alone && self.why != Some(NotAlone::Taken);
         self.why
     }
 
@@ -99,6 +100,23 @@ mod tests {
         assert_eq!(now(&mut refusal, None), Some(NotAlone::Taken));
         assert_eq!(now(&mut refusal, Some(&default)), Some(NotAlone::Taken));
         assert_eq!(now(&mut refusal, Some(&alone)), None);
+    }
+
+    /// Given up, and the default does not open: the status may show the card once more
+    /// before that is told.
+    #[test]
+    fn a_loss_after_the_card_was_taken_keeps_the_reason() {
+        let alone = open(Sharing::Exclusive, Held::Asked);
+        let lost = |cause| EngineEvent::DeviceLost {
+            why: "lost".into(),
+            cause,
+        };
+        let mut refusal = Refusal::default();
+        refusal.now(Some(&alone), Sharing::Exclusive);
+        refusal.note(&lost(Loss::TakenBack), Sharing::Exclusive);
+        refusal.now(Some(&alone), Sharing::Exclusive);
+        refusal.note(&lost(Loss::Gone), Sharing::Exclusive);
+        assert_eq!(refusal.now(None, Sharing::Exclusive), Some(NotAlone::Taken));
     }
 
     /// Asked for right after it opened: the first look comes after the loss.
