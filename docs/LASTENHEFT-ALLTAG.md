@@ -70,7 +70,8 @@ klang am 11.12.2026.
 - Ersetzen rückgängig machen (vorhanden)
 - Mischen und Wiederholen (vorhanden)
 - Schlafzeit, auch bis Songende (vorhanden)
-- Warteschlange mit dem Server abgleichen
+- Warteschlange mit dem Server abgleichen (vorhanden: gesichert wird selbst; die eines anderen
+  Geräts steht unter Weiterhören)
 - Ausgabegerät wählen (vorhanden: in den Einstellungen; das Lied läuft dort weiter)
 - Überblenden (vorhanden)
 - Taktgenaue Übergänge (vorhanden)
@@ -202,7 +203,7 @@ Abgeglichen am 11.12.2026 mit der OpenSubsonic-Beschreibung und dem Quelltext vo
 | Künstler | Biografie, Bild, ähnliche Künstler, beliebte Songs, Rollen | liest Biografie, Bild, ähnliche Künstler und beliebte Songs; Rollen fehlen | Künstlerseite |
 | Albumtext | Beschreibung | liest und zeigt es | Albumseite |
 | Playlists | auch intelligente, Besitzer, Beschreibung, schreibgeschützt | liest sie mit Besitzer, Beschreibung und Schreibschutz; Songs hinzufügen, neue Playlist anlegen, Umbenennen, Löschen, Song entfernen und Song um einen Platz verschieben gehen | Playlists |
-| Warteschlange | gespeichert mit Stelle | fehlt | Abgleich mit dem Server |
+| Warteschlange | gespeichert mit Stelle | sichert und liest sie; die eines anderen Geräts steht unter Weiterhören | Weiterhören |
 | Lesezeichen | Stelle in einem Song | fehlt | Weiterhören |
 | Internetradio | Name, Adresse, Webseite, Cover | fehlt | unter den Sendern (6), als eigene Gruppe |
 | Kennzeichen | anstößige Texte, Kommentar, Sortiername, ISRC, MusicBrainz | fehlt | Sortierung, Beiheft |

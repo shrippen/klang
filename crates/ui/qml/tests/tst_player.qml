@@ -633,6 +633,22 @@ Item {
             compare(t.page.tab, 0)
         }
 
+        function test_a_queue_of_another_device_says_where_from() {
+            var t = open()
+            t.page.tab = searchTab
+            var yesterday = Date.now() / 1000 - 24 * 3600
+            t.app.begun = JSON.stringify([
+                { id: 7, kind: "songs", count: 2, named: null, song: song("b", 1, 1), position: 63.5,
+                  from: "handy", changed: yesterday },
+                { id: 8, kind: "songs", count: 2, named: null, song: song("c", 1, 1), position: 5 }])
+            wait(50)
+            var rows = rowsNamed(t.page, "begun")
+            var from = Lang.t("von handy, gestern", "from handy, yesterday")
+            compare(rows[0].subtitle, from + " · Title b")
+            compare(rows[0].meta, "1:03")
+            compare(rows[1].subtitle, "Title c")
+        }
+
         function test_a_mode_is_opened() {
             var t = open()
             t.page.tab = modesTab

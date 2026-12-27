@@ -269,3 +269,22 @@ fn a_scrobble_counts_a_play() {
     // Plays cannot be taken back through the API; the test only counts upwards.
     assert_eq!(client.song(&song.id).unwrap().play_count, before + 1);
 }
+
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn the_play_queue_is_kept_with_its_place_and_device() {
+    let client = client();
+    // More ids than fit into an address.
+    let (_, songs) = album(&client, LONG_ALBUM);
+    let ids = ids(&songs);
+    client
+        .save_play_queue(&ids, Some(&ids[7]), 0.5, "test")
+        .unwrap();
+
+    let kept = client.play_queue().unwrap().expect("a queue");
+    assert_eq!(kept.songs.len(), LONG_SONGS);
+    assert_eq!(kept.current.as_deref(), Some(ids[7].as_str()));
+    assert_eq!(kept.position_s, 0.5);
+    assert_eq!(kept.changed_by, "klang (test)");
+    assert!(!kept.changed.is_empty());
+}

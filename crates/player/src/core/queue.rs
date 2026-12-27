@@ -98,6 +98,12 @@ pub(crate) struct Kept {
     pub(crate) ended: bool,
     /// The song it waits at was counted as played.
     pub(crate) counted: bool,
+    /// The device it was saved on, for a queue from the server.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) from: Option<String>,
+    /// When that was, in Unix seconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) changed: Option<i64>,
     pub(crate) songs: Vec<Song>,
 }
 
@@ -203,6 +209,8 @@ impl Queue {
             first: self.first.and_then(|key| self.index(key)),
             ended: false,
             counted: false,
+            from: None,
+            changed: None,
             songs: self
                 .entries
                 .iter()

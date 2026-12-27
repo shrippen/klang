@@ -29,13 +29,16 @@ use crate::keep::Keeper;
 use crate::library::Library;
 use crate::mixer::Mixer;
 use crate::pool::{Lane, Pool};
+use crate::serverqueue::Sound;
 use crate::settings::{Settings, SettingsCell};
 use crate::station::Station;
 use crate::{Command, Event, Haptics, Status, Transport};
 
 mod next;
+mod sync;
 
 use next::NextJob;
+use sync::Sync;
 
 /// How often positions and the status refresh without anything else happening.
 const TICK: Duration = Duration::from_millis(100);
@@ -67,6 +70,8 @@ struct Runner {
     hush: f32,
     /// Writes the queue for the next run, if the app wants it kept.
     keeper: Option<Keeper>,
+    /// The queue on the server; only for a queue that is kept.
+    sync: Option<Sync>,
     pool: Pool,
     plans: Pool,
     mixer: Arc<Mixer>,
@@ -98,6 +103,7 @@ pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
         core: Core::new(tuning),
         hush: 1.0,
         keeper: None,
+        sync: None,
         pool: Pool::new(Lane::Downloads),
         plans: Pool::new(Lane::Plans),
         mixer,
@@ -202,6 +208,7 @@ impl Runner {
             Command::Settings(settings) => self.settings(*settings),
             Command::Haptics(haptics) => self.haptics(haptics),
             Command::Keep(file) => self.restore(file),
+            Command::Look => self.look_at_server(),
             Command::Quit => {
                 self.close();
                 return Flow::Quit;
@@ -231,6 +238,7 @@ impl Runner {
     /// written is how things stand before the cut, the song not counted.
     fn close(&mut self) {
         self.keep();
+        self.close_sync();
         for effect in self.core.step(Input::Stop, Instant::now()) {
             if matches!(effect, Effect::Listen(..)) {
                 self.effect(effect);
@@ -254,12 +262,16 @@ impl Runner {
     }
 
     fn restore(&mut self, file: PathBuf) {
-        let (left, keeper) = Keeper::open(file, self.core.queue());
+        let (left, keeper) = Keeper::open(file.clone(), self.core.queue());
         self.keeper = Some(keeper);
         self.step(Input::LayAside(left.begun));
-        let Some(kept) = left.queue else {
-            return;
-        };
+        if let Some(kept) = left.queue {
+            self.bring_back(kept);
+        }
+        self.open_sync(&file);
+    }
+
+    fn bring_back(&mut self, kept: crate::core::Kept) {
         // After the queue come alike songs, as after any list.
         if self.parts.library.has_audiomuse() {
             let radio: Box<dyn Chooser> = Box::new(Radio);
@@ -469,6 +481,10 @@ impl Runner {
         if let Some(keeper) = &mut self.keeper {
             keeper.write_begun(self.core.begun());
         }
+        self.sync_tick(match engine.paused {
+            true => Sound::Off,
+            false => Sound::On,
+        });
 
         // A mode's scene plays other music; back from it the station goes on.
         let station = self.station.filter(|_| !self.core.in_scene());

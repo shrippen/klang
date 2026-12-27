@@ -734,6 +734,7 @@ mod outlet;
 mod queue;
 mod repeat;
 mod scene;
+mod server;
 mod sleep;
 
 fn gain_of(run: &Run, track: &str) -> f32 {

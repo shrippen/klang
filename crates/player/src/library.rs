@@ -7,6 +7,7 @@
 //! ```
 
 mod cuts;
+mod playqueue;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
