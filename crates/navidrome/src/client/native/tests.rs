@@ -111,7 +111,8 @@ fn a_plain_sign_in_waits_for_a_yes() {
     let open = || status("405 Method Not Allowed", "");
     let (client, seen) = client_of(vec![open(), open(), open(), open(), ok(LOGIN), ok(SMART)]);
 
-    assert_eq!(client.login_needs_yes(), Ok(true));
+    let own = client.inner.base.clone();
+    assert_eq!(client.login_needs_yes(), Ok(Some(own)));
     assert_eq!(client.smart_list("p1"), Err(Error::PlainLogin));
     // A yes to another server is none to this one.
     client.allow_plain_login("http://other.lan");
@@ -121,7 +122,7 @@ fn a_plain_sign_in_waits_for_a_yes() {
     assert!(asked.iter().all(|sent| !sent.body.contains(PASSWORD)));
 
     client.allow_plain_login(&format!("{}/", client.inner.base));
-    assert_eq!(client.login_needs_yes(), Ok(false));
+    assert_eq!(client.login_needs_yes(), Ok(None));
     assert!(client.smart_list("p1").is_ok());
 }
 
@@ -132,7 +133,7 @@ fn a_server_on_https_needs_no_yes() {
         user: "ada".to_string(),
         password: PASSWORD.to_string(),
     };
-    assert_eq!(Client::new(&config).unwrap().login_needs_yes(), Ok(false));
+    assert_eq!(Client::new(&config).unwrap().login_needs_yes(), Ok(None));
 
     let (led, _seen) = client_of(vec![redirect(301, "https://127.0.0.1:1/auth/login")]);
     assert_eq!(led.login_needs_yes(), Err(Error::Unreachable));

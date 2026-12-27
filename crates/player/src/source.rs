@@ -87,9 +87,9 @@ pub(crate) trait Source: Send + Sync {
     /// The person said yes to a readable sign-in at the server `url`.
     fn allow_plain_login(&self, _url: &str) {}
 
-    /// Whether the rules' sign-in would send the password readable without a yes to that.
-    fn login_needs_yes(&self) -> Result<bool, Error> {
-        Ok(false)
+    /// The server the rules' sign-in would send the password to readable, without a yes to that.
+    fn login_needs_yes(&self) -> Result<Option<String>, Error> {
+        Ok(None)
     }
 
     /// Fails if smart playlists cannot be written (no sign-in).
@@ -270,7 +270,7 @@ impl Source for Servers {
         self.navidrome.allow_plain_login(url);
     }
 
-    fn login_needs_yes(&self) -> Result<bool, Error> {
+    fn login_needs_yes(&self) -> Result<Option<String>, Error> {
         self.navidrome.login_needs_yes().map_err(nd)
     }
 

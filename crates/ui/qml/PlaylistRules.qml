@@ -40,8 +40,8 @@ Item {
     property int revision: 0
 
     readonly property int year: new Date().getFullYear()
-    // Signing in would send the password readable: asked first.
-    readonly property bool plain: info !== null && info.plain === true
+    // The server a sign-in would send the password to readable: asked first; else "".
+    readonly property string plain: info !== null && info.plain ? info.plain : ""
     readonly property bool editable: info !== null && info.editable
     readonly property var rules: {
         revision
@@ -116,9 +116,9 @@ Item {
         saveRequest = app.saveRules(playlistId, name.text.trim(), JSON.stringify(rules))
     }
 
-    // The yes counts for this address and is kept.
+    // The yes is kept and counts for the server named, not for one typed in the settings since.
     function signInAnyway() {
-        app.setSetting("navidrome.plain_login", JSON.stringify(JSON.parse(app.settings).navidrome.url))
+        app.setSetting("navidrome.plain_login", JSON.stringify(plain))
         load.request = app.loadRules(playlistId)
     }
 
@@ -177,7 +177,7 @@ Item {
             QQC2.Label {
                 objectName: "foreign"
                 Layout.fillWidth: true
-                visible: page.info !== null && !page.editable && !page.plain
+                visible: page.info !== null && !page.editable && page.plain === ""
                 wrapMode: Text.Wrap
                 text: Lang.t("Diese Regeln lassen sich hier nicht ändern. klang lässt sie, wie sie sind.",
                              "These rules cannot be changed here. klang leaves them as they are.")
@@ -186,14 +186,16 @@ Item {
             ColumnLayout {
                 objectName: "plain"
                 Layout.fillWidth: true
-                visible: page.plain
+                visible: page.plain !== ""
                 spacing: KanteStyle.unit(12)
 
                 QQC2.Label {
+                    objectName: "plainText"
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: Lang.t("Dein Navidrome ist nur über http erreichbar. Für Regeln muss klang sich dort eigens anmelden und schickt dabei dein Passwort unverschlüsselt. Wer in deinem Netz mitliest, kann es sehen. Mit https im Server geht es verschlüsselt.",
-                                 "Your Navidrome is reached over http only. Rules need a sign-in of their own, which sends your password unencrypted. Anyone listening in your network can read it. With https on the server it goes encrypted.")
+                    textFormat: Text.PlainText
+                    text: Lang.t("Dein Navidrome (%1) ist nur über http erreichbar. Für Regeln muss klang sich dort eigens anmelden und schickt dabei dein Passwort unverschlüsselt. Wer in deinem Netz mitliest, kann es sehen. Mit https im Server geht es verschlüsselt.",
+                                 "Your Navidrome (%1) is reached over http only. Rules need a sign-in of their own, which sends your password unencrypted. Anyone listening in your network can read it. With https on the server it goes encrypted.").arg(page.plain)
                 }
                 KanteButton {
                     objectName: "signInAnyway"

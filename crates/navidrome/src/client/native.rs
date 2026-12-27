@@ -77,15 +77,15 @@ impl Client {
         self.inner.plain_login.store(same, Ordering::Relaxed);
     }
 
-    /// Whether a sign-in would send the password over http without a yes to that.
-    pub fn login_needs_yes(&self) -> Result<bool, Error> {
+    /// The address a sign-in would send the password to over http without a yes to that.
+    pub fn login_needs_yes(&self) -> Result<Option<String>, Error> {
         if self.held().is_some() || self.inner.plain_login.load(Ordering::Relaxed) {
-            return Ok(false);
+            return Ok(None);
         }
 
         match self.safest_base() {
-            Ok(_) => Ok(false),
-            Err(Error::PlainLogin) => Ok(true),
+            Ok(_) => Ok(None),
+            Err(Error::PlainLogin) => Ok(Some(self.inner.base.clone())),
             Err(why) => Err(why),
         }
     }

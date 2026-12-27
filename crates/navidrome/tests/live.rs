@@ -384,7 +384,7 @@ fn rules_need_the_password_and_a_plain_list_has_none() {
     let client = client();
     client.check_rules_access().unwrap();
     let unasked = Client::new(&config()).unwrap();
-    assert_eq!(unasked.login_needs_yes(), Ok(true));
+    assert!(unasked.login_needs_yes().unwrap().is_some());
     assert_eq!(unasked.check_rules_access(), Err(Error::PlainLogin));
     let wrong = Config {
         password: "wrong".to_string(),

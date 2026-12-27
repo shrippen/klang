@@ -16,9 +16,9 @@ pub struct RulesPage {
     pub editable: bool,
     /// Whether songs say their tempo, so that a rule on it can find any.
     pub bpm: bool,
-    /// Nothing was asked of the server: signing in would send the password readable over
-    /// http, and the person has not said yes to that.
-    pub plain: bool,
+    /// Nothing was asked of the server at this address: signing in would send the password
+    /// readable over http, and the person has not said yes to that.
+    pub plain: Option<String>,
 }
 
 impl Library {
@@ -33,9 +33,9 @@ impl Library {
     /// needed, so the editor fails at once if it cannot save.
     pub fn rules_page(&self, id: Option<&str>) -> Result<RulesPage, Error> {
         let source = self.source()?;
-        if source.login_needs_yes()? {
+        if let Some(address) = source.login_needs_yes()? {
             return Ok(RulesPage {
-                plain: true,
+                plain: Some(address),
                 ..RulesPage::default()
             });
         }
@@ -53,7 +53,7 @@ impl Library {
             name,
             editable: id.is_none() || rules.is_some(),
             rules,
-            plain: false,
+            plain: None,
             bpm: songs.iter().any(|song| song.bpm.is_some_and(|bpm| bpm > 0)),
         })
     }

@@ -21,7 +21,7 @@ KanteSpinBox {
     textFromValue: typing ? asTyped : format
     onValueModified: picked(value)
     onValueChanged: write()
-    onTypingChanged: write()
+    onTextFromValueChanged: write()
     onGivenChanged: show()
     onFromChanged: show()
     onToChanged: show()

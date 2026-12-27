@@ -203,6 +203,11 @@ Item {
             findChild(view, "rulesName").forceActiveFocus()
             compare(view.rules.limit, null)
             compare(limit.contentItem.text, words)
+
+            limit.contentItem.forceActiveFocus()
+            keyClick("0")
+            findChild(view, "rulesName").forceActiveFocus()
+            compare(limit.contentItem.text, words)
         }
 
         // A field picked after typing starts with its own number.
@@ -235,16 +240,18 @@ Item {
             tryVerify(function () { return findChild(view, "rule3") === null })
         }
 
-        // Without https the password would be readable: asked once, before it goes out.
+        // Without https the password would be readable: asked once, before it goes out. The yes is
+        // for the server warned of, not for an address typed since and not connected yet.
         function test_a_plain_sign_in_is_asked_about() {
-            var fake = app({ navidrome: { url: "http://navi.lan", user: "ada" } })
+            var fake = app({ navidrome: { url: "http://typed.lan", user: "ada" } })
             var view = editor(fake, "p1")
-            fake.rules = JSON.stringify({ id: "p1", name: "", editable: false, bpm: false, plain: true, rules: null })
+            fake.rules = JSON.stringify({ id: "p1", name: "", editable: false, bpm: false, plain: "http://navi.lan", rules: null })
             fake.end("rules", "ok")
 
             verify(findChild(view, "plain").visible)
             verify(!findChild(view, "foreign").visible)
             verify(!findChild(view, "save").visible)
+            verify(findChild(view, "plainText").text.indexOf("http://navi.lan") >= 0)
             compare(fake.count("setSetting"), 0)
 
             mouseClick(findChild(view, "signInAnyway"))
