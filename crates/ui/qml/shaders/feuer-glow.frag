@@ -1,4 +1,5 @@
 #version 440
+#extension GL_GOOGLE_include_directive : enable
 // The light of a fire on wall and floor, at full resolution so it stays smooth: a wide glow
 // that breathes with the music, a darker floor, a vignette. A little noise (about one 8-bit
 // step) dithers the dark gradient so it shows no rings. `base` is the floor line from the top.
@@ -25,9 +26,7 @@ layout(std140, binding = 0) uniform buf {
 
 const float DITHER = 1.5 / 255.0;
 
-float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
+#include "noise.glsl"
 
 void main() {
     vec2 uv = qt_TexCoord0;

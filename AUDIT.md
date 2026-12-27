@@ -18,6 +18,7 @@ Shader misst die Strukturprüfung nicht, deshalb meldet sie die beiden nicht.
 ## Funde
 
 ### 1. Die Verbindung zwischen Engine und Fenster ist fest mit dem Zug verbaut
+Behoben: #232
 Das Bild-Element `TrainRide` erledigt zwei Aufgaben. Die eine braucht jedes 3D-Bild: die Grafikkarte von Qt (dem Baukasten der Oberfläche) übernehmen, das Bild ins Fenster legen, ruhen, wenn niemand hinsieht, und nach einem Ausfall der Karte neu beginnen. Die andere gehört nur dem Zug: Haltestellen, Bahnhofsschilder, Cover und die Welt des Lieds. Beide stehen in denselben Dateien und Funktionen. Auch die Engine-Seite baut immer eine Zugfahrt, und je Fenster gibt es nur einen Platz für eine Engine.
 
 **Was es teurer macht:** Die Weltkugel braucht den allgemeinen Teil vollständig. Das Milkdrop-Element braucht mindestens den Qt-Teil. Ohne Trennung wird er kopiert, und jede Korrektur, etwa am Ruhen bei verdecktem Fenster, muss zwei- bis dreimal gemacht werden.
@@ -71,6 +72,7 @@ Die Oberfläche bittet den Dienst um Daten, zum Beispiel Genres oder den Verlauf
 Die Leitung zum Fenster sortiert dieselben Gruppen ebenso, mit demselben „alles andere ist …“ am Ende (gemeldet vom Prüfer der Oberfläche): `crates/wire/src/message.rs:251-303`, Vorbild `message.rs:305-317`. Am besten beides zusammen beheben; dann ist der Aufwand mittel.
 
 ### 5. Alles Spielbare muss ein Lied mit Datei sein
+Behoben: #231 (erster Schritt; der Sender kommt mit #202)
 Der Player kennt nur Lieder aus der Bibliothek, die als Datei geladen werden. Der Klang eines Modus (Ambience) ist kein Lied und verkleidet sich deshalb als eines, mit einer erfundenen Kennung `ambience:…`. An sieben Stellen außerhalb seiner eigenen Datei fragt der Player darum: „Ist das wirklich ein Lied?“
 
 **Was es teurer macht:** Livestreams. Ein Sender hat kein Ende, keine fertige Datei und kein Springen. Er gehört nicht in den Hörverlauf und nicht in die Warteschlange auf dem Server. Käme er auf demselben Weg, bräuchten alle diese Stellen eine zweite Ausnahme. Wer eine vergisst, meldet einen Sender als gehörtes Lied. Die Rechnung dafür ist bei Länge 0 sofort erfüllt (`crates/player/src/core/engine.rs:323`).
@@ -181,6 +183,7 @@ Ebenso mehrfach vorhanden sind:
 - Farbe aus Kennung: `modes/Schaerfe.qml:94`, `Webstuhl.qml:76`
 
 ### 12. Taktanalysen werden zweimal fast gleich gebaut und abgelegt
+Behoben: #230
 klang analysiert den Takt eines ganzen Liedes und den Takt an Anfang und Ende für Übergänge. Beide Wege haben eigene Fassungen von drei Dingen: dem Ergebnis („Takt gefunden“ oder „nicht vertrauenswürdig, weil …“), der Vorbereitung und dem Ablegen auf der Platte. Die Wellenform legt ihre Werte auf eine dritte Art ab.
 
 **Was es teurer macht:** Änderungen an der Ablage, etwa eine Versionsnummer, damit alte Ergebnisse nach einer besseren Analyse verfallen. Sie wären an drei Stellen nötig. Vergisst man eine, benutzt klang dort weiter alte Werte.
@@ -206,6 +209,7 @@ Den Text liefert seit dem letzten Audit die gemeinsame Grundseite (Fund 5, behob
 - abweichend: `Klangkarte.qml:415`, `Pendel.qml:310`, `Treppenhaus.qml:369`
 
 ### 14. Dasselbe Rauschen steht in 16 Grafikprogrammen
+Behoben: #235
 Feuer, Wasser, Stein, Himmel und Regen werden von kleinen Programmen auf der Grafikkarte gezeichnet. Sie brauchen ein Zufallsmuster. Die Formel dafür steht wortgleich in 16 Dateien, ihr Zufallskern in 22.
 
 **Was es teurer macht:** Zeigt das Muster auf einer Grafikkarte Streifen oder soll es schneller werden, sind 16 bis 22 Dateien zu ändern. Jedes neue Bild kopiert den Block noch einmal, zuletzt bei Block und Linie.
@@ -242,6 +246,7 @@ Das stand in der letzten `AUDIT.md` unter „Kleineres“ und nicht zur Wahl. Es
 **Beleg:** zum Beispiel `crates/player/src/grid.rs:74-88`, `crates/player/src/waveform.rs:38-45`, `crates/player/src/settings.rs:466`; alle Stellen findet die Suche nach `env::temp_dir`.
 
 ### 17. Vier Beispielprogramme enthalten denselben Ablauf
+Behoben: #234
 Die Programme, die Wolken, Wasser, Schwärme und Land als Bilder ausgeben und ihre Kosten messen, haben denselben Ablauf: Lied abspielen, Bilder machen, Bögen speichern, Aufruf lesen. Bei Wolken und Wasser sind 202 von 217 Zeilen gleich. Eine gemeinsame Datei gibt es schon, sie enthält aber nur einen kleinen Teil davon.
 
 **Was es teurer macht:** Jede Änderung an der Bedienung der Engine muss in allen vier Programmen nachgezogen werden. Das nächste Beispiel wird die fünfte Kopie.

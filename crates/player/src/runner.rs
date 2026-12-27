@@ -22,7 +22,7 @@ use klang_navidrome::Song;
 
 use crate::ambience::{self, Kept};
 use crate::chooser::{Chooser, Radio, Shuffle};
-use crate::core::{Core, Effect, Input, Outlet, Tuning, heard_on, mode_of};
+use crate::core::{Core, Effect, Input, Outlet, Piece, Tuning, heard_on};
 use crate::date::clock_now;
 use crate::history::{self, Listen};
 use crate::keep::Keeper;
@@ -329,8 +329,8 @@ impl Runner {
     fn effect(&mut self, effect: Effect) {
         match effect {
             Effect::Scene(scene) => self.parts.engine.set(scene),
-            Effect::Fetch(song) => self.fetch(song, Fetch::Once),
-            Effect::Refetch(song) => self.fetch(song, Fetch::Again),
+            Effect::Fetch(piece) => self.fetch(piece, Fetch::Once),
+            Effect::Refetch(piece) => self.fetch(piece, Fetch::Again),
             Effect::Ask {
                 ask,
                 queued,
@@ -366,12 +366,16 @@ impl Runner {
         }
     }
 
-    /// Downloads `song` in the pool; `Again` drops its file first, so nothing picks up the
-    /// old one in between.
-    fn fetch(&self, song: Song, how: Fetch) {
-        if let Some(mode) = mode_of(&song).map(str::to_string) {
-            return self.render(song, mode, how);
-        }
+    /// Downloads a song, or renders a sound, in the pool; `Again` drops the file first, so
+    /// nothing picks up the old one in between.
+    fn fetch(&self, piece: Piece, how: Fetch) {
+        let song = match piece {
+            Piece::Song(song) => song,
+            Piece::Ambience { ref mode, .. } => {
+                let mode = mode.clone();
+                return self.render(piece, mode, how);
+            }
+        };
         let (library, facts) = (self.parts.library.clone(), self.facts.0.clone());
         self.pool.run(move || {
             if how == Fetch::Again {
@@ -384,7 +388,7 @@ impl Runner {
             let ready = |path, growing| {
                 began.set(true);
                 let _ = early.send(Input::Local {
-                    song: song_early,
+                    piece: Piece::Song(song_early),
                     path,
                     growing,
                 });
@@ -397,14 +401,14 @@ impl Runner {
                 return;
             }
             let _ = facts.send(Input::FetchFailed {
-                song,
+                piece: Piece::Song(song),
                 why: why.to_string(),
             });
         });
     }
 
     /// A mode's ambience comes from no server: rendered in the pool, found the next time.
-    fn render(&self, song: Song, mode: String, how: Fetch) {
+    fn render(&self, piece: Piece, mode: String, how: Fetch) {
         let (cache, facts) = (self.parts.cache.clone(), self.facts.0.clone());
         let kept = match how {
             Fetch::Once => Kept::Use,
@@ -413,11 +417,11 @@ impl Runner {
         self.pool.run(move || {
             let fact = match ambience::file(&cache, &mode, kept) {
                 Ok(path) => Input::Local {
-                    song,
+                    piece,
                     path,
                     growing: None,
                 },
-                Err(why) => Input::FetchFailed { song, why },
+                Err(why) => Input::FetchFailed { piece, why },
             };
             let _ = facts.send(fact);
         });

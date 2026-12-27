@@ -8,7 +8,7 @@ use klang_dsp::Plan;
 use klang_engine::{Begin, Ending, Event as EngineEvent, Growing, Scene, Side};
 use klang_navidrome::{ReplayGain, Scrobble, Song};
 
-use super::{Core, Effect, Input, LOST_AGAIN, Outlet, Tuning};
+use super::{Core, Effect, Input, LOST_AGAIN, Outlet, Piece, Tuning};
 use crate::mixer::{Made, Transition};
 use crate::settings::Loudness;
 use crate::{Event, Part, Place, Start, Strip};
@@ -71,7 +71,7 @@ impl Run {
 
     fn local(&mut self, id: &str) -> Vec<Effect> {
         self.step(Input::Local {
-            song: song(id),
+            piece: Piece::Song(song(id)),
             path: path(id),
             growing: None,
         })
@@ -132,7 +132,7 @@ fn fetched(effects: &[Effect]) -> Vec<&str> {
     effects
         .iter()
         .filter_map(|effect| match effect {
-            Effect::Fetch(song) | Effect::Refetch(song) => Some(song.id.as_str()),
+            Effect::Fetch(piece) | Effect::Refetch(piece) => Some(piece.id()),
             _ => None,
         })
         .collect()
@@ -158,7 +158,7 @@ fn a_song_still_downloading_plays_with_its_handle_and_the_next_does_not() {
     });
     let growing = Growing::new();
     run.step(Input::Local {
-        song: song("a"),
+        piece: Piece::Song(song("a")),
         path: path("a"),
         growing: Some(growing.clone()),
     });
@@ -376,7 +376,7 @@ fn a_lost_song_is_reported_and_what_follows_plays() {
     });
 
     let effects = run.step(Input::FetchFailed {
-        song: song("a"),
+        piece: Piece::Song(song("a")),
         why: "gone".into(),
     });
 
@@ -762,7 +762,7 @@ fn a_loudness_change_levels_what_plays_at_once() {
         how: Start::Cut,
     });
     run.step(Input::Local {
-        song: leveled,
+        piece: Piece::Song(leveled),
         path: path("a"),
         growing: None,
     });

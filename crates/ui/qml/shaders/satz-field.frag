@@ -1,4 +1,5 @@
 #version 440
+#extension GL_GOOGLE_include_directive : enable
 // Ein Satz: the yellow field the sentence is written on. Its tint follows the sentence (`mood`
 // = energy and valence of the point it names: duller and darker when sad, hotter when
 // wild), warm light breathes with the music (`level`, `low`), dust rises slowly, and the
@@ -25,17 +26,7 @@ layout(std140, binding = 0) uniform buf {
 
 const int DUST_LAYERS = 2;
 
-float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
+#include "noise.glsl"
 
 // Soft dots in a grid, each at its own place in its cell, drifting up and twinkling.
 float dust(vec2 uv, float scale, float speed) {

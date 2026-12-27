@@ -1,4 +1,5 @@
 #version 440
+#extension GL_GOOGLE_include_directive : enable
 // The sky behind the house at the hour of the day: sun or moon, stars, and two far skylines
 // on the horizon with their windows lit after dusk. Still: it is drawn anew only when the
 // hour or the size changes.
@@ -14,13 +15,7 @@ layout(std140, binding = 0) uniform buf {
     float unit;
 };
 
-float hash(float n) {
-    return fract(sin(n * 127.1) * 43758.5453);
-}
-
-float hash2(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
+#include "noise.glsl"
 
 // A far skyline: 1 inside a house; `lit` marks its bright windows.
 float city(vec2 up, float cell, float base, float spread, float seed, out float lit) {
@@ -33,7 +28,7 @@ float city(vec2 up, float cell, float base, float spread, float seed, out float 
     }
     vec2 grid = up / (vec2(7.0, 9.0) * unit);
     vec2 f = fract(grid);
-    lit = step(0.78, hash2(floor(grid) + seed)) * step(0.3, f.x) * step(f.x, 0.75) * step(0.3, f.y)
+    lit = step(0.78, hash(floor(grid) + seed)) * step(0.3, f.x) * step(f.x, 0.75) * step(0.3, f.y)
         * step(f.y, 0.7) * step(up.y, height - 6.0 * unit);
     return 1.0;
 }
@@ -56,7 +51,7 @@ void main() {
     // Stars.
     vec2 cell = floor(px / (13.0 * unit));
     vec2 spot = fract(px / (13.0 * unit)) - 0.5;
-    col += vec3(0.9, 0.92, 1.0) * step(0.97, hash2(cell)) * smoothstep(0.16, 0.0, length(spot))
+    col += vec3(0.9, 0.92, 1.0) * step(0.97, hash(cell)) * smoothstep(0.16, 0.0, length(spot))
         * night * (1.0 - smoothstep(0.3, 0.7, qt_TexCoord0.y));
 
     // Sun by day, moon by night, high up on the left.

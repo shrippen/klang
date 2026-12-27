@@ -3,7 +3,7 @@ use std::time::Instant;
 use klang_navidrome::Song;
 
 use super::*;
-use crate::core::{Core, Pause, Tuning};
+use crate::core::{Core, Pause, Piece, Tuning};
 use crate::{Loudness, Start};
 
 fn song(id: &str) -> Song {
@@ -33,7 +33,7 @@ fn playing() -> (Core, Sync) {
     );
     core.step(
         Input::Local {
-            song: song("a"),
+            piece: Piece::Song(song("a")),
             path: "a.flac".into(),
             growing: None,
         },

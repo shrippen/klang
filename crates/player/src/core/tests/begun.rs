@@ -7,7 +7,7 @@ use klang_navidrome::{Scrobble, Song};
 
 use super::{Run, fetched, song, voice};
 use crate::Start;
-use crate::core::{Begun, Effect, Input, Kept, Pause, What};
+use crate::core::{Begun, Effect, Input, Kept, Pause, Piece, What};
 use crate::mixer::Transition;
 
 impl Run {
@@ -392,7 +392,7 @@ fn songs_never_heard_do_not_push_out_what_was() {
             at: 0,
         });
         run.step(Input::FetchFailed {
-            song: song(id),
+            piece: Piece::Song(song(id)),
             why: "gone".into(),
         });
         let ask = *run.asks.last().unwrap();
