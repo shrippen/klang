@@ -26,6 +26,7 @@ mod offline;
 mod output;
 mod pace;
 mod render;
+mod resample;
 mod scene;
 mod spatial;
 mod stage;
@@ -74,8 +75,10 @@ pub enum Event {
     Failed { id: String, why: String },
     /// Nothing is playing and nothing is queued.
     Idle,
-    /// The output device went away; start a new engine.
+    /// The output device went away and nothing is heard: [`Engine::set_output`] plays on.
     DeviceLost { why: String },
+    /// The output asked for could not be opened; the one before plays on.
+    OutputFailed { why: String },
 }
 
 /// Where playback stands, refreshed by the render thread.
@@ -138,6 +141,7 @@ enum Command {
     Stop,
     Volume(f32),
     Dsp(Box<DspSettings>),
+    Output(output::Wanted),
     Quit,
 }
 
@@ -229,6 +233,17 @@ impl Engine {
         Some(offline.render(frames))
     }
 
+    /// As if the output moved to one at `rate`, which an offline engine has no device for.
+    #[cfg(test)]
+    fn move_to(&self, rate: u32) {
+        let Drive::Offline(offline) = &self.drive else {
+            return;
+        };
+        let mut offline = offline.lock().unwrap();
+        let layout = self.status().layout;
+        offline.mixer.move_to(rate, layout);
+    }
+
     /// What sounds from now on: sources already sounding keep playing, new ones begin as
     /// they say, the rest glide out. See [`Scene`].
     pub fn set(&self, scene: Scene) {
@@ -255,7 +270,14 @@ impl Engine {
         self.send(Command::Volume(volume));
     }
 
-    /// Takes new sound settings while playing. A changed layout needs a new engine.
+    /// Plays on through another output (none: the system's default) in `layout`, from where
+    /// every source stands. An offline engine only takes the layout.
+    pub fn set_output(&self, device: Option<String>, layout: Layout) {
+        self.send(Command::Output(output::Wanted { device, layout }));
+    }
+
+    /// Takes new sound settings while playing. The layout is the output's: see
+    /// [`Engine::set_output`].
     pub fn set_dsp(&self, settings: &DspSettings) {
         self.send(Command::Dsp(Box::new(settings.clone())));
     }

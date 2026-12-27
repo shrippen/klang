@@ -26,6 +26,9 @@ pub struct OutputDevice {
     pub channels: u16,
 }
 
+/// Channels assumed of a device that does not tell.
+const STEREO: u16 = 2;
+
 /// Every output of the default host.
 pub fn devices() -> Vec<OutputDevice> {
     let host = cpal::default_host();
@@ -44,12 +47,8 @@ pub fn devices() -> Vec<OutputDevice> {
                 .description()
                 .map(|d| d.name().to_string())
                 .unwrap_or_else(|_| id.clone());
-            let channels = device
-                .supported_output_configs()
-                .ok()?
-                .map(|c| c.channels())
-                .max()
-                .unwrap_or(2);
+            let offered = device.supported_output_configs();
+            let channels = most(offered.map(|all| all.map(|c| c.channels())))?;
             Some(OutputDevice {
                 is_default: default.as_deref() == Some(id.as_str()),
                 id,
@@ -60,10 +59,28 @@ pub fn devices() -> Vec<OutputDevice> {
         .collect()
 }
 
+/// The most channels of what a device offers; none: it is no output.
+fn most(offered: Result<impl Iterator<Item = u16>, cpal::Error>) -> Option<u16> {
+    match offered {
+        Ok(channels) => Some(channels.max().unwrap_or(STEREO)),
+        // Such as the card klang itself plays on directly.
+        Err(e) if e.kind() == cpal::ErrorKind::DeviceBusy => Some(STEREO),
+        Err(_) => None,
+    }
+}
+
+/// The output asked for; the device may offer less (see [`open`]).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Wanted {
+    /// cpal's `host:device` id; none: the system's default.
+    pub(crate) device: Option<String>,
+    pub(crate) layout: Layout,
+}
+
 /// An open output: the render thread writes into `ring`.
 pub(crate) struct Output {
-    /// Kept alive; dropping it stops the sound.
-    _stream: cpal::Stream,
+    /// Kept alive; dropping it stops the sound. None once closed.
+    stream: Option<cpal::Stream>,
     pub(crate) ring: Producer<f32>,
     pub(crate) rate: u32,
     pub(crate) layout: Layout,
@@ -71,13 +88,16 @@ pub(crate) struct Output {
     pub(crate) latency_us: Arc<AtomicU64>,
 }
 
-pub(crate) fn open(
-    device: Option<&str>,
-    wanted: Layout,
-    events: Sender<Event>,
-) -> Result<Output, Error> {
-    let device = find(device)?;
-    let config = pick_config(&device, wanted)?;
+impl Output {
+    /// Lets the device go: some can be opened only once.
+    pub(crate) fn close(&mut self) {
+        self.stream = None;
+    }
+}
+
+pub(crate) fn open(wanted: &Wanted, events: Sender<Event>) -> Result<Output, Error> {
+    let device = find(wanted.device.as_deref())?;
+    let config = pick_config(&device, wanted.layout)?;
     let layout = Layout::for_channels(config.channels as usize);
     let channels = layout.channels();
     let config = cpal::StreamConfig {
@@ -94,7 +114,7 @@ pub(crate) fn open(
 
     log::info!("output: {} Hz, {:?}", config.sample_rate, layout);
     Ok(Output {
-        _stream: stream,
+        stream: Some(stream),
         ring,
         rate: config.sample_rate,
         layout,
@@ -183,6 +203,16 @@ fn build(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_busy_device_is_still_one() {
+        use cpal::{Error, ErrorKind};
+        let none = |kind| Err::<std::vec::IntoIter<u16>, _>(Error::from(kind));
+
+        assert_eq!(most(Ok([2, 6].into_iter())), Some(6));
+        assert_eq!(most(none(ErrorKind::DeviceBusy)), Some(STEREO));
+        assert_eq!(most(none(ErrorKind::DeviceNotAvailable)), None);
+    }
 
     /// The tests play into `alsa:null`. Were it not found, `find` would take the default
     /// output: the real speakers. Looks the device up only; opens no stream.

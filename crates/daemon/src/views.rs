@@ -6,7 +6,7 @@ use klang_player::{
     Album, Artist, ArtistInfo, Begun, Genre, Hits, Made, Person, Playlist, Queue, Reason, Release,
     Rest, Song, Sound, Status, Undo, What, days_from_civil, today,
 };
-use klang_player::{Device, HaptikStatus};
+use klang_player::{Device, HaptikStatus, OutputDevice};
 use serde_json::{Value, json};
 
 mod lookback;
@@ -149,6 +149,14 @@ pub(crate) fn album_notes(id: &str, notes: &str) -> Value {
 /// Albums as a list shows them: without their songs.
 pub(crate) fn albums(albums: &[Album]) -> Value {
     albums.iter().map(|one| album(one, &[])).collect()
+}
+
+/// The outputs to choose from: [{id, name, isDefault, channels}].
+pub(crate) fn outputs(outputs: &[OutputDevice]) -> Value {
+    outputs
+        .iter()
+        .map(|one| json!({"id": one.id, "name": one.name, "isDefault": one.is_default, "channels": one.channels}))
+        .collect()
 }
 
 /// The genres by name: [{name, albums}], `albums` being how many albums the genre has.

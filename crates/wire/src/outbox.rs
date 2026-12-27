@@ -8,12 +8,14 @@ use crate::{Property, ToWindow, Update};
 #[derive(PartialEq, Eq)]
 enum Slot {
     Levels,
+    Wave,
     Set(Property),
 }
 
 fn slot(message: &ToWindow) -> Option<Slot> {
     match message {
         ToWindow::Update(Update::Levels(_)) => Some(Slot::Levels),
+        ToWindow::Update(Update::Wave(_)) => Some(Slot::Wave),
         ToWindow::Update(Update::Set { property, .. }) => Some(Slot::Set(*property)),
         _ => None,
     }
@@ -43,8 +45,8 @@ impl Outbox {
         for index in (0..self.waiting.len()).rev() {
             let old = &self.waiting[index];
             let report = matches!(old, ToWindow::Update(Update::Loaded { .. }));
-            // Levels belong to no load.
-            if report && new != Slot::Levels {
+            // Levels and samples belong to no load.
+            if report && !matches!(new, Slot::Levels | Slot::Wave) {
                 return;
             }
             if slot(old).as_ref() == Some(&new) {
@@ -107,6 +109,18 @@ mod tests {
     fn a_property_stays_in_front_of_its_loaded() {
         let messages = vec![set(CATALOG, "1"), loaded(1), set(CATALOG, "2"), loaded(2)];
         assert_eq!(of(messages.clone()), messages);
+    }
+
+    #[test]
+    fn only_the_newest_samples_wait() {
+        let wave = |sample| {
+            ToWindow::Update(Update::Wave(crate::Wave {
+                rate: 48_000,
+                samples: vec![sample],
+            }))
+        };
+        let kept = of(vec![wave(1), loaded(1), wave(2)]);
+        assert_eq!(kept, [loaded(1), wave(2)]);
     }
 
     #[test]

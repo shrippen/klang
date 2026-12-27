@@ -71,10 +71,10 @@ klang am 11.12.2026.
 - Mischen und Wiederholen (vorhanden)
 - Schlafzeit, auch bis Songende (vorhanden)
 - Warteschlange mit dem Server abgleichen
-- Ausgabegerät wählen (teilweise vorhanden)
+- Ausgabegerät wählen (vorhanden: in den Einstellungen; das Lied läuft dort weiter)
 - Überblenden (vorhanden)
 - Taktgenaue Übergänge (vorhanden)
-- Equalizer (teilweise vorhanden)
+- Equalizer (vorhanden: in den Einstellungen)
 - Exklusivmodus
 - Transkodieren, Bitrate wählen (vorhanden: Einstellung „Übertragung“; Start mitten im Song bleibt Sache des Servers)
 - Signalweg anzeigen (teilweise vorhanden)
@@ -92,7 +92,7 @@ klang am 11.12.2026.
 - Wort für Wort, Übersetzung, Umschrift (vorhanden)
 - Visualisierungen als Modi (vorhanden)
 - Eigene Visualizer im Cover (vorhanden: Nachtstadt, Taktuhr, Gebirge, Prisma)
-- Wellenform gegen andere Anzeigen tauschen (teilweise vorhanden: Spektrum, Spektrogramm, Lautheit, VU; kein Oszilloskop, es braucht Daten, die der Dienst nicht sendet)
+- Wellenform gegen andere Anzeigen tauschen (vorhanden: Spektrum, Spektrogramm, Lautheit, VU, Oszilloskop; im Cover auch das Stereofeld)
 - Kleines Fenster
 - Tastenkürzel im Fenster (vorhanden)
 

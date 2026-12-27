@@ -3,7 +3,7 @@
 
 use klang_player::history::Heard;
 use klang_player::{
-    Album, Genre, Hits, LookBack, Lyrics, Playlist, Reason, Song, SongBeats, Sound,
+    Album, Genre, Hits, LookBack, Lyrics, OutputDevice, Playlist, Reason, Song, SongBeats, Sound,
 };
 use klang_wire::{Found, Page, Property};
 use serde_json::Value;
@@ -131,6 +131,16 @@ impl Brought {
             outcome: filled(list.len()),
             songs: Vec::new(),
             said: list.iter().map(Said::from).collect(),
+            then: Then::Nothing,
+        }
+    }
+
+    pub(super) fn outputs(outputs: Vec<OutputDevice>) -> Brought {
+        Brought {
+            told: told(Property::Page(Page::Outputs), views::outputs(&outputs)),
+            outcome: filled(outputs.len()),
+            songs: Vec::new(),
+            said: Vec::new(),
             then: Then::Nothing,
         }
     }

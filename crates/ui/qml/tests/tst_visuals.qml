@@ -27,7 +27,7 @@ Item {
         }
 
         readonly property var own: ["night", "mountains", "prism", "clock"]
-        readonly property var all: own.concat(["wave", "spectrum", "spectrogram", "loudness", "vu"])
+        readonly property var all: own.concat(["wave", "spectrum", "spectrogram", "loudness", "vu", "oscilloscope", "stereo"])
 
         function cleanup() {
             KanteStyle.motion = true
@@ -307,7 +307,7 @@ Item {
             var o = shown("night")
             var popup = choose(o.page)
             var item = popup.contentItem
-            var last = inPopup(o.page, "choose_vu")
+            var last = inPopup(o.page, "choose_" + all[all.length - 1])
             var end = last.mapToItem(null, last.width, last.height)
             verify(end.x <= root.width, end.x)
             verify(end.y <= root.height, end.y)

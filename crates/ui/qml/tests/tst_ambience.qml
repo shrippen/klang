@@ -146,13 +146,18 @@ Item {
             var held = { song: null, paused: true, ambience: "wetter" }
             var rests = { song: null, paused: false, ambience: "wetter", rests: true }
             var scene = { song: song("x"), paused: false, scene: true, voices: [{ id: "x", level: 1, heard: 0 }] }
+            var alone = Object.assign({}, scene, { rests: true })
+            // Asked for, its sound still on the way: the queue's song plays.
+            var ordered = { song: song("q"), paused: false, scene: true, ambience: "wetter", rests: false }
             return [
                 { tag: "queue, playing", mode: "linie", status: playing, waits: null, kinds: ["toQueue"], carried: null },
                 { tag: "queue, under an ambience", mode: "linie", status: under, waits: 40, kinds: ["toQueue"], carried: null },
                 { tag: "queue, held under an ambience", mode: "linie", status: held, waits: 40, kinds: ["toQueue"], carried: null },
                 { tag: "queue, not playing before the ambience", mode: "linie", status: rests, waits: 40, kinds: ["ambience"], carried: null },
                 { tag: "queue, under a scene", mode: "linie", status: scene, waits: 40, kinds: ["toQueue"], carried: null },
-                { tag: "queue, under a scene without a queue", mode: "linie", status: scene, waits: null, kinds: ["ambience"], carried: null },
+                { tag: "queue, under a scene without a queue", mode: "linie", status: alone, waits: null, kinds: ["ambience"], carried: null },
+                { tag: "queue, a mode's sound on its way", mode: "linie", status: ordered, waits: null, kinds: ["toQueue"], carried: null },
+                { tag: "song, a mode's sound on its way", mode: "lauschen", status: ordered, waits: null, kinds: [], carried: "q" },
                 { tag: "queue, silent", mode: "linie", status: silent, waits: null, kinds: ["ambience"], carried: null },
                 { tag: "queue, silent queue after a restart", mode: "linie", status: silent, waits: 40, kinds: ["ambience"], carried: null },
                 { tag: "queue, paused", mode: "linie", status: paused, waits: null, kinds: ["ambience"], carried: null },
@@ -160,7 +165,7 @@ Item {
                 { tag: "song, under an ambience", mode: "lauschen", status: under, waits: 40, kinds: ["toQueue"], carried: "q" },
                 { tag: "song, not playing before the ambience", mode: "lauschen", status: rests, waits: 40, kinds: ["ambience"], carried: null },
                 { tag: "song, under a scene", mode: "lauschen", status: scene, waits: 40, kinds: [], carried: "x" },
-                { tag: "song, under a scene without a queue", mode: "lauschen", status: scene, waits: null, kinds: [], carried: "x" },
+                { tag: "song, under a scene without a queue", mode: "lauschen", status: alone, waits: null, kinds: [], carried: "x" },
                 { tag: "song, held under an ambience", mode: "lauschen", status: held, waits: 40, kinds: ["ambience"], carried: null },
                 { tag: "song, silent", mode: "lauschen", status: silent, waits: null, kinds: ["ambience"], carried: null },
                 { tag: "song, paused", mode: "lauschen", status: paused, waits: null, kinds: ["ambience"], carried: null },

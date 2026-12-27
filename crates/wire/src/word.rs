@@ -141,6 +141,14 @@ pub enum Window {
     Mini,
 }
 
+/// Whether the service sends the samples heard ([`crate::Wave`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum Feed {
+    #[default]
+    Off,
+    On,
+}
+
 /// What a load fetches, named as QML sees it (`loaded`'s `kind`).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 pub enum Kind {
@@ -166,10 +174,11 @@ pub enum Kind {
     Wave,
     Grid,
     Radio,
+    Outputs,
 }
 
 /// Every kind with its name as QML sees it.
-const NAMES: [(Kind, &str); 22] = [
+const NAMES: [(Kind, &str); 23] = [
     (Kind::Catalog, "catalog"),
     (Kind::Shelf, "shelf"),
     (Kind::Album, "album"),
@@ -192,6 +201,7 @@ const NAMES: [(Kind, &str); 22] = [
     (Kind::Wave, "wave"),
     (Kind::Grid, "grid"),
     (Kind::Radio, "radio"),
+    (Kind::Outputs, "outputs"),
 ];
 
 impl Kind {

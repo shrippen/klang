@@ -15,7 +15,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use klang_dsp::Plan;
 use klang_engine::{Event as EngineEvent, Growing, Ramp, Scene, Side, Source};
@@ -176,6 +176,8 @@ pub(crate) enum Effect {
     Seek(f64),
     /// End the pause.
     Resume,
+    /// Play on through this output: the one before is gone.
+    Output(Outlet),
     /// Pause the music (the sleep timer ran out).
     Pause,
     /// Fade the volume to this share, 1 as set; ends with the next resume.
@@ -184,6 +186,17 @@ pub(crate) enum Effect {
     /// A song left the scene after `seconds` heard: one line in the listening log.
     Listen(Song, f64),
 }
+
+/// Where the music goes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Outlet {
+    /// The device the settings name; the engine takes the default where that is missing.
+    Chosen,
+    Default,
+}
+
+/// A device lost again within this time did not come back.
+const LOST_AGAIN: Duration = Duration::from_secs(2);
 
 /// What a pause is worth when a song is asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -300,6 +313,8 @@ pub(crate) struct Core {
     over: Vec<String>,
     /// The part heard loudest, last told as playing.
     loudest: Option<String>,
+    /// When the output was lost last, and how often in a row.
+    losses: (Option<Instant>, u32),
     takes: u64,
     asks: u64,
     /// Picks that could not be fetched since the last one that could.
@@ -340,6 +355,7 @@ impl Core {
             parts: Vec::new(),
             over: Vec::new(),
             loudest: None,
+            losses: (None, 0),
             takes: 0,
             asks: 0,
             failed_picks: 0,

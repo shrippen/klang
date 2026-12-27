@@ -15,11 +15,11 @@ mod word;
 pub use frame::{FrameError, Lines, send};
 pub use message::{
     Change, Command, Found, Json, Levels, Live, Load, Page, Play, Property, Query, Reply, Shelves,
-    ToService, ToWindow, Transport, Update, Write,
+    ToService, ToWindow, Transport, Update, Wave, Write,
 };
 pub use outbox::Outbox;
 pub use place::{BUSY_EXIT, World, socket};
-pub use word::{After, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot, What, Window};
+pub use word::{After, Feed, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot, What, Window};
 
 /// The setting path of the Navidrome password.
 pub const PASSWORD: &str = "navidrome.password";

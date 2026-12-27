@@ -4,7 +4,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use serde_json::value::RawValue;
 
-use crate::word::{After, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot, What, Window};
+use crate::word::{After, Feed, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot, What, Window};
 
 /// JSON that is finished text already: embedded as it is, not escaped again.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -71,6 +71,8 @@ pub enum Command {
         value: String,
     },
     SetWindow(Window),
+    /// A display wants `Update::Wave`, or none does any more.
+    Wave(Feed),
     /// Answered by `Update::Cover`, at once if the picture is there.
     Cover {
         id: String,
@@ -143,6 +145,8 @@ pub enum Transport {
     Pause,
     Resume,
     Stop,
+    /// Opens the chosen output anew.
+    Reopen,
     Seek {
         #[serde(deserialize_with = "number")]
         seconds: f64,
@@ -228,6 +232,8 @@ pub enum Load {
     },
     Albums(Shelves),
     Write(Write),
+    /// The sound cards to choose from; needs no server.
+    Outputs,
 }
 
 impl Load {
@@ -238,7 +244,7 @@ impl Load {
             Load::History | Load::Heard { .. } => self.past_kind(),
             Load::Describe { .. } => Kind::Describe,
             Load::Find { .. } => Kind::Find,
-            Load::Genres => Kind::Genres,
+            Load::Genres | Load::Outputs => self.list_kind(),
             Load::Artist { .. } => Kind::Artist,
             Load::Playlists => Kind::Playlists,
             Load::Playlist { .. } => Kind::Playlist,
@@ -249,6 +255,14 @@ impl Load {
             Load::Radio { .. } => Kind::Radio,
             Load::Albums(shelves) => shelves.kind(),
             Load::Write(_) => Kind::ToPlaylist,
+        }
+    }
+
+    /// Of the two plain lists a chooser offers.
+    fn list_kind(&self) -> Kind {
+        match self {
+            Load::Outputs => Kind::Outputs,
+            _ => Kind::Genres,
         }
     }
 
@@ -427,6 +441,7 @@ pub enum Page {
     Wave,
     Grid,
     AlbumNotes,
+    Outputs,
 }
 
 /// How the music sounds now.
@@ -445,6 +460,15 @@ pub struct Levels {
     pub spectrum: Json,
 }
 
+/// The samples heard last.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Wave {
+    /// Frames a second.
+    pub rate: u32,
+    /// Left and right in turn, full scale being `i16::MAX`.
+    pub samples: Vec<i16>,
+}
+
 /// What the service tells on its own.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Update {
@@ -453,6 +477,8 @@ pub enum Update {
         value: Json,
     },
     Levels(Levels),
+    /// Only while the window asked with `Command::Wave`.
+    Wave(Wave),
     /// The last thing that went wrong; empty: all is well.
     Trouble(String),
     /// How the haptics' connect went: the `haptik` part of `connection`.

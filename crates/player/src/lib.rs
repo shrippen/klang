@@ -100,7 +100,8 @@ pub struct Status {
     pub scene: bool,
     /// The mode whose ambience is the scene.
     pub ambience: Option<String>,
-    /// Under a mode: leaving it brings no music back, the queue was paused or silent before.
+    /// Under a mode: leaving it brings no music back, the queue was paused or silent before, or
+    /// there is none.
     pub rests: bool,
     /// The songs played and to come. A change makes a new one (`Arc::ptr_eq`).
     pub queue: Arc<Queue>,
@@ -179,6 +180,7 @@ pub(crate) enum Transport {
     Resume,
     Seek(f64),
     Stop,
+    Reopen,
 }
 
 /// How a song started by [`Player::start`] comes in.
@@ -276,7 +278,7 @@ impl Player {
         // Test runs play into a silent device: KLANG_DEVICE=alsa:null.
         settings.edit(|settings| {
             let named = settings.output.device.take();
-            settings.output.device = demo_device(named, std::env::var("KLANG_DEVICE").ok());
+            settings.output.device = output_device(named);
         });
         Player::with_library(settings.clone(), library, cache)
     }
@@ -479,10 +481,14 @@ impl Player {
         self.send(Command::Transport(Transport::Stop));
     }
 
+    /// Opens the chosen output anew: it was gone and is there again.
+    pub fn reopen_output(&self) {
+        self.send(Command::Transport(Transport::Reopen));
+    }
+
     /// New settings, the whole set, kept in the shared cell at once: what changed is
-    /// applied at once (volume, sound, loudness, mix, haptics prefs; a changed layout on
-    /// the next open, servers, device and cache on the next start). Saving the file is
-    /// the caller's.
+    /// applied at once (output, volume, sound, loudness, mix, haptics prefs; servers and
+    /// cache on the next start). Saving the file is the caller's.
     pub fn set(&self, settings: Settings) {
         self.settings.set(settings.clone());
         self.send(Command::Settings(Box::new(settings)));
@@ -563,10 +569,26 @@ impl Drop for Player {
     }
 }
 
-/// The demo's output: the one the settings name, else `KLANG_DEVICE` (headless runs).
+/// The output to play into: in a demo build a headless run stays silent, whatever is chosen
+/// while it runs.
+fn output_device(named: Option<String>) -> Option<String> {
+    #[cfg(feature = "demo")]
+    let named = demo_device(named, std::env::var("KLANG_DEVICE").ok());
+    named
+}
+
+/// The device that plays to nowhere.
+#[cfg(feature = "demo")]
+const SILENT: &str = "alsa:null";
+
+/// The demo's output: `KLANG_DEVICE` (headless runs), else the one the settings name. If
+/// either is the silent one, that.
 #[cfg(feature = "demo")]
 fn demo_device(named: Option<String>, env: Option<String>) -> Option<String> {
-    named.or(env)
+    match named {
+        Some(named) if named == SILENT => Some(named),
+        named => env.or(named),
+    }
 }
 
 #[cfg(all(test, feature = "demo"))]
@@ -587,10 +609,17 @@ mod demo_device_tests {
         assert!(kept);
     }
 
-    /// A device the settings name wins: a test build's silent one stays, whatever the
-    /// environment says.
+    /// A real card chosen in the settings of a headless run is not opened.
     #[test]
-    fn the_named_device_wins_over_the_environment() {
+    fn a_headless_run_stays_silent_whatever_is_chosen() {
+        let silent = Some("alsa:null".to_string());
+        let chosen = super::demo_device(Some("alsa:hw:0".to_string()), silent.clone());
+        assert_eq!(chosen, silent);
+    }
+
+    /// A test build's silent device stays, whatever the environment says.
+    #[test]
+    fn the_silent_device_wins_over_the_environment() {
         let named = Some("alsa:null".to_string());
         let chosen = super::demo_device(named, Some("alsa:hw:0".to_string()));
         assert_eq!(chosen.as_deref(), Some("alsa:null"));

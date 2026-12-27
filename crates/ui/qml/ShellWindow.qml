@@ -76,7 +76,8 @@ Kirigami.ApplicationWindow {
     //   song       takes it along   toQueue, takes it along      ambience
     //   ambience   ambience         ambience                     ambience
     //
-    // A queue that was paused or silent before the mode over it (`status.rests`) counts as that.
+    // Under a mode the player says whether leaving it brings music back (`status.rests`: it does
+    // not); then nothing plays that could go on.
     function arriveIn(found) {
         awaited = ""
         var first = beginning
@@ -91,7 +92,7 @@ Kirigami.ApplicationWindow {
         }
         var now = JSON.parse(klang.status)
         var queue = JSON.parse(klang.queue)
-        if (found.opens === "queue" && keepsQueue(now, queue)) {
+        if (found.opens === "queue" && keepsQueue(now)) {
             return null
         }
         if (found.opens === "song") {
@@ -111,8 +112,8 @@ Kirigami.ApplicationWindow {
 
     // The queue stays on, or comes back as it was (a held one held); false: nothing to keep.
     // Without a scene `toQueue` does nothing.
-    function keepsQueue(now, queue) {
-        var kept = overQueue(now) ? typeof queue.waits === "number" && !now.rests
+    function keepsQueue(now) {
+        var kept = overQueue(now) ? !now.rests
             : !!now.song && !now.paused
         if (!kept) {
             return false

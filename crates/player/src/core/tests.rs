@@ -8,7 +8,7 @@ use klang_dsp::Plan;
 use klang_engine::{Begin, Ending, Event as EngineEvent, Growing, Scene, Side};
 use klang_navidrome::{ReplayGain, Scrobble, Song};
 
-use super::{Core, Effect, Input, Tuning};
+use super::{Core, Effect, Input, LOST_AGAIN, Outlet, Tuning};
 use crate::mixer::{Made, Transition};
 use crate::settings::Loudness;
 use crate::{Event, Part, Place, Start, Strip};
@@ -730,6 +730,7 @@ mod begun;
 mod failures;
 mod keep;
 mod mix;
+mod outlet;
 mod queue;
 mod repeat;
 mod scene;

@@ -37,6 +37,9 @@ pub mod qobject {
         #[qproperty(i32, beats)]
         /// 32 values 0..1 from 30 Hz to 16 kHz.
         #[qproperty(QString, spectrum)]
+        /// The samples heard last: {rate, samples: [l, r, l, r, ...]}, -32767..32767 being
+        /// full scale; empty without a `watchSamples`.
+        #[qproperty(QString, samples)]
         /// [{id, title, artist, album, albumId, year, genre, duration, energy, valence, bpm}].
         #[qproperty(QString, catalog)]
         /// [{id, name, artist, year, genre, duration, plays, lastDays, starred, songs: [...]}].
@@ -51,6 +54,8 @@ pub mod qobject {
         #[qproperty(QString, albums)]
         /// The genres of the last `loadGenres`: [{name, albums}], `albums` their album count.
         #[qproperty(QString, genres)]
+        /// The sound cards of the last `loadOutputs`: [{id, name, isDefault, channels}].
+        #[qproperty(QString, outputs)]
         /// The artist of the last `loadArtist`: {id, name, count, cover, albums, bio,
         /// similar: [{id, name, cover}], top: [song]}.
         #[qproperty(QString, artist)]
@@ -133,6 +138,15 @@ pub mod qobject {
         #[cxx_name = "connectHaptik"]
         fn connect_haptik(self: Pin<&mut KlangApp>);
 
+        /// A display wants `samples`; every call needs its `unwatchSamples`.
+        #[qinvokable]
+        #[cxx_name = "watchSamples"]
+        fn watch_samples(self: Pin<&mut KlangApp>);
+
+        #[qinvokable]
+        #[cxx_name = "unwatchSamples"]
+        fn unwatch_samples(self: Pin<&mut KlangApp>);
+
         /// Drains levels, events and finished loads into the properties.
         #[qinvokable]
         fn poll(self: Pin<&mut KlangApp>);
@@ -186,6 +200,11 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "loadAlbums"]
         fn load_albums(self: Pin<&mut KlangApp>, order: &QString, count: i32, offset: i32) -> i32;
+
+        /// The outputs of this computer, into `outputs`; can be slow, needs no server.
+        #[qinvokable]
+        #[cxx_name = "loadOutputs"]
+        fn load_outputs(self: Pin<&mut KlangApp>) -> i32;
 
         /// An artist and their albums, into `artist`.
         #[qinvokable]
@@ -295,7 +314,7 @@ pub mod qobject {
         fn load_grid(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, heard, describe, find,
-        /// albums, genres, artist, playlists, playlist, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio.
+        /// albums, genres, artist, playlists, playlist, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio, outputs.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
@@ -432,6 +451,10 @@ pub mod qobject {
         fn resume(self: Pin<&mut KlangApp>);
         #[qinvokable]
         fn stop(self: Pin<&mut KlangApp>);
+        /// Opens the chosen output anew, e.g. once it is plugged in again.
+        #[qinvokable]
+        #[cxx_name = "reopenOutput"]
+        fn reopen_output(self: Pin<&mut KlangApp>);
         #[qinvokable]
         fn seek(self: Pin<&mut KlangApp>, seconds: f64);
     }
@@ -530,6 +553,12 @@ pub mod qobject {
         #[cxx_name = "setWindowActive"]
         fn set_window_active(self: Pin<&mut KlangApp>, active: bool);
 
+        /// The gain in dB the EQ `eq` (JSON as `dsp.eq`) has at each frequency of `hz`
+        /// (a JSON array of Hz), as a JSON array; "[]" if either is not that.
+        #[qinvokable]
+        #[cxx_name = "eqCurve"]
+        fn eq_curve(self: Pin<&mut KlangApp>, eq: &QString, hz: &QString) -> QString;
+
         /// Changes one setting (`key` like "output.volume", "mix.mode") and saves the file.
         #[qinvokable]
         #[cxx_name = "setSetting"]
@@ -545,9 +574,11 @@ use klang_wire::{Command, Query, Reply, Window};
 
 use crate::link::Link;
 
+mod eq;
 mod loads;
 mod marks;
 mod queue;
+mod samples;
 mod sounds;
 mod transport;
 mod updates;
@@ -581,6 +612,8 @@ pub struct KlangAppRust {
     high: f64,
     beats: i32,
     spectrum: QString,
+    samples: QString,
+    watchers: samples::Watchers,
     catalog: QString,
     shelf: QString,
     history: QString,
@@ -589,6 +622,7 @@ pub struct KlangAppRust {
     albums: QString,
     artist: QString,
     genres: QString,
+    outputs: QString,
     playlists: QString,
     playlist: QString,
     picks: QString,
@@ -625,6 +659,8 @@ impl Default for KlangAppRust {
             high: 0.0,
             beats: 0,
             spectrum: QString::from("[]"),
+            samples: QString::from(samples::NO_SAMPLES),
+            watchers: samples::Watchers::default(),
             catalog: QString::from("[]"),
             shelf: QString::from("[]"),
             history: QString::from("[]"),
@@ -633,6 +669,7 @@ impl Default for KlangAppRust {
             albums: QString::from("[]"),
             artist: QString::from(r#"{"albums":[],"similar":[],"top":[]}"#),
             genres: QString::from("[]"),
+            outputs: QString::from("[]"),
             playlists: QString::from("[]"),
             playlist: QString::from(r#"{"songs":[]}"#),
             picks: QString::from("[]"),

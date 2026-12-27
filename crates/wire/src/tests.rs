@@ -42,6 +42,7 @@ fn commands() -> Vec<Command> {
             value: "0.5".into(),
         },
         Command::SetWindow(Window::Inactive),
+        Command::Wave(Feed::On),
         Command::Cover { id: id(), size: 64 },
         Command::Mark {
             what: What::Artist,
@@ -99,6 +100,7 @@ fn transports() -> Vec<Transport> {
     vec![
         Transport::Resume,
         Transport::Stop,
+        Transport::Reopen,
         Transport::Seek { seconds: 12.5 },
         Transport::TakeUp { id: 1 },
         Transport::Undo,
@@ -151,6 +153,7 @@ fn loads() -> Vec<Load> {
             count: 2,
         },
         Load::Genres,
+        Load::Outputs,
         Load::Artist { id: id() },
         Load::Playlists,
         Load::Playlist { id: id() },
@@ -286,6 +289,10 @@ fn every_reply_and_update_comes_through() {
             high: 1.0,
             beats: 3,
             spectrum: Json::new("[0.5]".into()),
+        }),
+        Update::Wave(Wave {
+            rate: 48_000,
+            samples: vec![i16::MIN, -1, 0, i16::MAX],
         }),
         Update::Trouble(text()),
         Update::Haptik(value),

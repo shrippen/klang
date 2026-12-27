@@ -24,6 +24,7 @@ QtObject {
     property string found: '{"songs":[],"albums":[],"artists":[]}'
     property string albums: "[]"
     property string genres: "[]"
+    property string outputs: "[]"
     property string artist: '{"albums":[],"similar":[],"top":[]}'
     property string playlists: "[]"
     property string playlist: '{"songs":[]}'
@@ -39,6 +40,7 @@ QtObject {
     property string albumNotes: '{"id":"","notes":""}'
     property string marks: "{}"
     property string spectrum: "[]"
+    property string samples: '{"rate":0,"samples":[]}'
     property real level: 0
     property real low: 0
     property real mid: 0
@@ -60,6 +62,9 @@ QtObject {
     property var pending: ({})
     property int lastId: 0
 
+    // Displays that asked for `samples` and have not let go.
+    property int watchers: 0
+
     function record(kind, args) {
         calls = calls.concat([{ kind: kind, args: args }])
     }
@@ -78,6 +83,16 @@ QtObject {
     // Finishes the load of `kind` the way the player does: reports it once.
     function end(kind, outcome, reason) {
         loaded(pending[kind], kind, outcome, reason || "")
+    }
+
+    // A stand-in for klang-dsp's curve: each band a bell of its gain around its frequency.
+    function fakeCurve(eq, hz) {
+        return hz.map(function (f) {
+            return (eq.enabled ? eq.bands : []).reduce(function (db, b) {
+                var octaves = Math.log(f / b.hz) / Math.LN2
+                return db + b.gain_db / (1 + Math.pow(octaves * b.q * 2, 2))
+            }, 0)
+        })
     }
 
     // The catalog's ids not in `skip` (a JSON list): the answer of the player's nearest-song
@@ -101,6 +116,8 @@ QtObject {
     function find(text, n) { return begin("find", [text, n]) }
     function loadAlbums(order, n, offset) { return begin("albums", [order, n, offset]) }
     function loadGenres() { return begin("genres", []) }
+    function loadOutputs() { return begin("outputs", []) }
+    function eqCurve(eq, hz) { return JSON.stringify(fakeCurve(JSON.parse(eq), JSON.parse(hz))) }
     function loadArtist(id) { return begin("artist", [id]) }
     function loadLately(n) { return begin("lately", [n]) }
     function loadUnheard(n) { return begin("unheard", [n]) }
@@ -149,6 +166,8 @@ QtObject {
     }
 
     function setWindowMini() { record("setWindowMini", []) }
+    function watchSamples() { watchers++; record("watchSamples", []) }
+    function unwatchSamples() { watchers--; record("unwatchSamples", []) }
     function playList(ids, fade, after) { record("playList", [ids]) }
     function queueList(ids) { record("queueList", [ids]) }
     function playFrom(ids, at, after) { record("playFrom", [ids, at, after]) }
@@ -175,6 +194,7 @@ QtObject {
     function pause() { record("pause", []) }
     function resume() { record("resume", []) }
     function stop() { record("stop", []) }
+    function reopenOutput() { record("reopenOutput", []) }
     function setSetting(key, value) { record("setSetting", [key, value]) }
     function setWindowActive(active) { record("setWindowActive", [active]) }
     function start() { record("start", []) }

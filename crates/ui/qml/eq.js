@@ -1,0 +1,129 @@
+.pragma library
+// The equalizer's limits, presets and the maps between its values and words. A band is as
+// in the settings: {kind, hz, gain_db, q}.
+
+var MIN_HZ = 20
+var MAX_HZ = 20000
+// The graph's range and a band's: more would be hard on the ears and the limiter.
+var MAX_DB = 12
+var MIN_Q = 0.1
+var MAX_Q = 12
+var MAX_BANDS = 10
+// Frequencies the curve is asked at, besides the bands' own.
+var CURVE_POINTS = 120
+// What the keyboard moves: a semitone, an octave's third with Shift, half a dB, a fifth of q.
+var HZ_STEP = Math.pow(2, 1 / 12)
+var HZ_LEAP = Math.pow(2, 1 / 3)
+var DB_STEP = 0.5
+var Q_STEP = 1.2
+// Frequencies labelled on the graph.
+var HZ_MARKS = [20, 100, 1000, 10000, 20000]
+var DB_MARKS = [12, 6, 0, -6, -12]
+
+var KINDS = [
+    { id: "peak", de: "Glocke", en: "Peak" },
+    { id: "low-shelf", de: "Tiefenregler", en: "Low shelf" },
+    { id: "high-shelf", de: "Höhenregler", en: "High shelf" },
+    { id: "low-pass", de: "Tiefpass", en: "Low pass" },
+    { id: "high-pass", de: "Hochpass", en: "High pass" },
+    { id: "notch", de: "Kerbe", en: "Notch" }
+]
+
+function band(kind, hz, gain, q) {
+    return { kind: kind, hz: hz, gain_db: gain, q: q }
+}
+
+var PRESETS = [
+    { id: "neutral", de: "Neutral", en: "Neutral", bands: [
+        band("low-shelf", 100, 0, 0.7), band("peak", 1000, 0, 1), band("high-shelf", 8000, 0, 0.7)] },
+    { id: "bass", de: "Mehr Bass", en: "More bass", bands: [
+        band("low-shelf", 110, 5, 0.7), band("peak", 250, -1, 1)] },
+    { id: "treble", de: "Mehr Höhen", en: "More treble", bands: [
+        band("high-shelf", 6000, 4, 0.7)] },
+    { id: "voice", de: "Stimme", en: "Voice", bands: [
+        band("high-pass", 80, 0, 0.7), band("peak", 250, -2, 1), band("peak", 2500, 3, 1)] },
+    { id: "quiet", de: "Leise hören", en: "Quiet listening", bands: [
+        band("low-shelf", 120, 6, 0.7), band("peak", 1000, -1, 0.7), band("high-shelf", 7000, 4, 0.7)] }
+]
+
+/** Pass and notch filters have no gain. */
+function hasGain(kind) {
+    return kind === "peak" || kind === "low-shelf" || kind === "high-shelf"
+}
+
+function clamp(value, low, high) {
+    return Math.max(low, Math.min(high, value))
+}
+
+function round(value, digits) {
+    var scale = Math.pow(10, digits)
+    return Math.round(value * scale) / scale
+}
+
+/** A band within the limits, its values rounded (the service keeps them as f32). */
+function tidy(b) {
+    return band(b.kind, round(clamp(b.hz, MIN_HZ, MAX_HZ), 1),
+                round(clamp(b.gain_db, -MAX_DB, MAX_DB), 1), round(clamp(b.q, MIN_Q, MAX_Q), 2))
+}
+
+function copy(bands) {
+    return (bands || []).map(tidy)
+}
+
+/** Where `hz` lies on the logarithmic axis, 0 to 1. */
+function across(hz) {
+    return Math.log(hz / MIN_HZ) / Math.log(MAX_HZ / MIN_HZ)
+}
+
+function hzAt(share) {
+    return MIN_HZ * Math.pow(MAX_HZ / MIN_HZ, clamp(share, 0, 1))
+}
+
+/** The curve's frequencies: evenly on the axis, and each band's own, so no narrow one is missed. */
+function frequencies(bands) {
+    var list = []
+    for (var i = 0; i < CURVE_POINTS; i++) {
+        list.push(hzAt(i / (CURVE_POINTS - 1)))
+    }
+    bands.forEach(function (b) { list.push(b.hz) })
+    return list.sort(function (a, b) { return a - b })
+}
+
+/** A new band where the fewest are: the middle of the widest gap on the axis. */
+function added(bands) {
+    var at = [0].concat(bands.map(function (b) { return across(b.hz) }).sort(function (a, b) { return a - b }), [1])
+    var best = 0
+    for (var i = 1; i < at.length - 1; i++) {
+        if (at[i + 1] - at[i] > at[best + 1] - at[best]) {
+            best = i
+        }
+    }
+    return tidy(band("peak", hzAt((at[best] + at[best + 1]) / 2), 0, 1))
+}
+
+/** e.g. "1,5" with a comma, or "1.5"; NaN for what is no number. */
+function parsed(text) {
+    var plain = text.trim().replace(",", ".")
+    return plain === "" ? NaN : Number(plain)
+}
+
+/** `value` as the language writes it. */
+function written(value, de) {
+    var text = String(value)
+    return de ? text.replace(".", ",") : text
+}
+
+function kindName(kind, de) {
+    var found = KINDS.filter(function (k) { return k.id === kind })[0]
+    return found ? (de ? found.de : found.en) : kind
+}
+
+/** e.g. "Peak, 1000 Hz, +3 dB, Q 1". */
+function said(b, de) {
+    var parts = [kindName(b.kind, de), written(b.hz, de) + " Hz"]
+    if (hasGain(b.kind)) {
+        parts.push((b.gain_db > 0 ? "+" : "") + written(b.gain_db, de) + " dB")
+    }
+    parts.push("Q " + written(b.q, de))
+    return parts.join(", ")
+}
