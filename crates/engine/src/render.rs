@@ -19,6 +19,7 @@ use crate::deck::{Decoding, Opener};
 use crate::mix::{BLOCK, Flow, Mixer};
 use crate::output::{self, Output, Wanted};
 use crate::pace::Pace;
+use crate::reserve::Reserved;
 use crate::{Command, Config, Error, Event, Loss, Sharing, Status};
 
 /// Rendered audio kept ahead of the speaker. More is safer, less reacts faster.
@@ -77,50 +78,81 @@ pub(crate) fn spawn(config: Config, wires: Wires) -> Result<JoinHandle<()>, Erro
     }
 }
 
-/// The first output. Music comes either way: a card that cannot be had alone is shared, one
-/// that does not open at all (another program holds it) leaves the default to play on. What
-/// was said of the first try is told.
+/// What to open for `wanted`, best first; `before` is what played until now, none at the
+/// start. The output before stands in if it is another device, or was shared and is another
+/// wish: never a card alone that is asked for shared, nor the wish that just failed. Else a
+/// card asked for alone is tried shared. The default device comes last.
 ///
 /// ```text
-///  asked ─✗─▶ same device, shared ─✗─▶ default device ─✗─▶ the first error
-///             (only if asked alone)
+///  wanted ─✗─▶ before, or the same card shared ─✗─▶ default device
 /// ```
+fn attempts(wanted: &Wanted, before: Option<&Wanted>) -> Vec<Wanted> {
+    let shared = |device| Wanted {
+        device,
+        sharing: Sharing::Shared,
+        layout: wanted.layout,
+    };
+    let mut attempts = vec![wanted.clone()];
+    match before.filter(|before| may_stand_in(before, wanted)) {
+        Some(before) => attempts.push(before.clone()),
+        None if wanted.sharing == Sharing::Exclusive => {
+            attempts.push(shared(wanted.device.clone()));
+        }
+        None => {}
+    }
+
+    let default = shared(None);
+    if !attempts.contains(&default) {
+        attempts.push(default);
+    }
+    attempts
+}
+
+fn may_stand_in(before: &Wanted, wanted: &Wanted) -> bool {
+    let same = match (&before.device, &wanted.device) {
+        (Some(a), Some(b)) => a == b || output::same_card(a, b),
+        (a, b) => a == b,
+    };
+    !same || (before.sharing == Sharing::Shared && before != wanted)
+}
+
+/// The first of `attempts` that opens, what it was opened as, and why the first one did not,
+/// if it is not that. All failed: why the first one did.
+fn open_first(
+    attempts: Vec<Wanted>,
+    mut open: impl FnMut(&Wanted) -> Result<Output, Error>,
+) -> Result<(Output, Wanted, Option<Error>), Error> {
+    let asked = attempts.first().and_then(|wanted| wanted.device.clone());
+    let mut first = None;
+    for wanted in attempts {
+        match open(&wanted) {
+            Ok(mut out) => {
+                if let (Some(_), Some(opened)) = (&first, &mut out.opened) {
+                    opened.held = output::held(asked.as_deref(), &opened.id);
+                }
+                return Ok((out, wanted, first));
+            }
+            Err(error) => {
+                log::warn!("{error}");
+                first.get_or_insert(error);
+            }
+        }
+    }
+    Err(first.unwrap_or(Error::NoDevice))
+}
+
+/// The first output, as [`attempts`] has it: music comes either way. What was said of the
+/// first try is told.
 fn first(
     wanted: Wanted,
     events: &Sender<Event>,
-    mut open: impl FnMut(&Wanted) -> Result<Output, Error>,
+    open: impl FnMut(&Wanted) -> Result<Output, Error>,
 ) -> Result<(Output, Wanted), Error> {
-    let error = match open(&wanted) {
-        Ok(out) => return Ok((out, wanted)),
-        Err(error) => error,
-    };
-    log::warn!("{error}");
-    let shared = Wanted {
-        sharing: Sharing::Shared,
-        ..wanted.clone()
-    };
-    if wanted.sharing == Sharing::Exclusive
-        && let Ok(out) = open(&shared)
-    {
+    let (out, opened_as, error) = open_first(attempts(&wanted, None), open)?;
+    if let Some(error) = error {
         let _ = events.send(Event::output_failed(&error));
-        return Ok((out, shared));
     }
-    if wanted.device.is_none() {
-        return Err(error);
-    }
-
-    let default = Wanted {
-        device: None,
-        ..shared
-    };
-    let Ok(mut out) = open(&default) else {
-        return Err(error);
-    };
-    if let Some(opened) = &mut out.opened {
-        opened.held = output::held(wanted.device.as_deref(), &opened.id);
-    }
-    let _ = events.send(Event::output_failed(&error));
-    Ok((out, default))
+    Ok((out, opened_as))
 }
 
 struct Render {
@@ -183,6 +215,8 @@ impl Render {
             return;
         }
         drop(self.out.close());
+        // Not to be taken alone again for want of something else.
+        self.wanted.sharing = Sharing::Shared;
         let _ = self.wires.events.send(Event::DeviceLost {
             why: ASKED_BACK.into(),
             cause: Loss::TakenBack,
@@ -197,34 +231,37 @@ impl Render {
         Flow::Go
     }
 
-    /// Plays on through `wanted`, or through the output before if that cannot be opened.
-    /// The old one closes first: some devices can be opened only once.
+    /// Plays on through `wanted`, or what stands in for it ([`attempts`]). The old output
+    /// closes first: some devices can be opened only once.
     fn switch(&mut self, wanted: Wanted) {
-        let kept = self.out.close();
-        let error = match output::open(&wanted, kept, self.wires.events.clone()) {
-            Ok(out) => {
-                self.wanted = wanted;
-                self.play_on(out);
-                return;
-            }
-            Err(error) => error,
-        };
+        let events = self.wires.events.clone();
+        self.switch_by(wanted, |wanted, kept| {
+            output::open(wanted, kept, events.clone())
+        });
+    }
 
-        let event = match output::open(&self.wanted, None, self.wires.events.clone()) {
-            Ok(mut out) => {
-                // The one before stands in for the one that did not open.
-                if let Some(opened) = &mut out.opened {
-                    opened.held = output::held(wanted.device.as_deref(), &opened.id);
-                }
+    /// `open` gets the reservation of the old output with its first try.
+    fn switch_by(
+        &mut self,
+        wanted: Wanted,
+        mut open: impl FnMut(&Wanted, Option<Reserved>) -> Result<Output, Error>,
+    ) {
+        let mut kept = self.out.close();
+        let attempts = attempts(&wanted, Some(&self.wanted));
+        let event = match open_first(attempts, |wanted| open(wanted, kept.take())) {
+            Ok((out, opened_as, error)) => {
+                self.wanted = opened_as;
                 self.play_on(out);
-                Event::output_failed(&error)
+                error.map(|error| Event::output_failed(&error))
             }
-            Err(error) => Event::DeviceLost {
+            Err(error) => Some(Event::DeviceLost {
                 why: error.to_string(),
                 cause: Loss::Gone,
-            },
+            }),
         };
-        let _ = self.wires.events.send(event);
+        if let Some(event) = event {
+            let _ = self.wires.events.send(event);
+        }
     }
 
     /// Through `out` from now on. Lost is what the old output had not played yet (`AHEAD_S`
@@ -357,6 +394,157 @@ mod tests {
         let (events, _told) = crossbeam_channel::unbounded();
         let none = |_: &Wanted| Err(Error::NoDevice);
         assert!(first(busy_card(), &events, none).is_err());
+    }
+
+    const CARD: &str = "alsa:front:CARD=Busy,DEV=0";
+    const OTHER: &str = "alsa:front:CARD=Other,DEV=0";
+
+    fn want(device: Option<&str>, sharing: Sharing) -> Wanted {
+        Wanted {
+            device: device.map(String::from),
+            sharing,
+            layout: Layout::Stereo,
+        }
+    }
+
+    /// A render thread's state after `playing` opened, on the silent device.
+    fn render_of(playing: Wanted) -> (Render, Receiver<Event>) {
+        let (_commands, commands) = crossbeam_channel::unbounded();
+        let (events, told) = crossbeam_channel::unbounded();
+        let (levels, _heard) = crossbeam_channel::bounded(1);
+        let out = silent(&events).expect("the silent device");
+        let wires = Wires {
+            commands,
+            events,
+            levels,
+            status: Arc::default(),
+        };
+        (Render::new(out, playing, &Config::default(), wires), told)
+    }
+
+    type Asked = Vec<(Option<String>, Sharing)>;
+
+    /// Switches to `wanted` where `opens` says which tries come about; what was tried.
+    fn switched(render: &mut Render, wanted: Wanted, opens: impl Fn(&Wanted) -> bool) -> Asked {
+        let events = render.wires.events.clone();
+        let mut asked = Asked::new();
+        render.switch_by(wanted, |wanted, _| {
+            asked.push((wanted.device.clone(), wanted.sharing));
+            match opens(wanted) {
+                true => silent(&events),
+                false => Err(Error::Device(format!("{:?} busy", wanted.sharing))),
+            }
+        });
+        asked
+    }
+
+    fn of(wanted: &[(Option<&str>, Sharing)]) -> Asked {
+        wanted
+            .iter()
+            .map(|(device, sharing)| (device.map(String::from), *sharing))
+            .collect()
+    }
+
+    /// The default stands in and the first reason is told.
+    fn assert_default_stands_in(render: &Render, told: &Receiver<Event>, first: Sharing) {
+        assert_eq!(render.wanted.device, None);
+        assert_eq!(render.out.opened().map(|o| o.held), Some(Held::Fallback));
+        let why = Error::Device(format!("{first:?} busy"));
+        assert_eq!(
+            told.try_iter().collect::<Vec<_>>(),
+            [Event::output_failed(&why)]
+        );
+    }
+
+    /// Switched off and the card does not open shared: not alone again.
+    #[test]
+    fn switching_off_never_takes_the_card_alone_again() {
+        let (mut render, told) = render_of(want(Some(CARD), Sharing::Exclusive));
+        let asked = switched(&mut render, want(Some(CARD), Sharing::Shared), |w| {
+            w.device.is_none()
+        });
+        assert_eq!(
+            asked,
+            of(&[(Some(CARD), Sharing::Shared), (None, Sharing::Shared)])
+        );
+        assert_default_stands_in(&render, &told, Sharing::Shared);
+    }
+
+    /// Lost and held by another program: the same wish is not tried twice.
+    #[test]
+    fn a_lost_card_that_does_not_open_leaves_the_default() {
+        let (mut render, told) = render_of(want(Some(CARD), Sharing::Exclusive));
+        let asked = switched(&mut render, want(Some(CARD), Sharing::Exclusive), |w| {
+            w.device.is_none()
+        });
+        assert_eq!(
+            asked,
+            of(&[
+                (Some(CARD), Sharing::Exclusive),
+                (Some(CARD), Sharing::Shared),
+                (None, Sharing::Shared)
+            ])
+        );
+        assert_default_stands_in(&render, &told, Sharing::Exclusive);
+    }
+
+    #[test]
+    fn a_device_that_does_not_open_leaves_the_one_before_playing() {
+        let (mut render, told) = render_of(want(Some(OTHER), Sharing::Shared));
+        let asked = switched(&mut render, want(Some(CARD), Sharing::Exclusive), |w| {
+            w.device.as_deref() == Some(OTHER)
+        });
+        assert_eq!(
+            asked,
+            of(&[
+                (Some(CARD), Sharing::Exclusive),
+                (Some(OTHER), Sharing::Shared)
+            ])
+        );
+        assert_eq!(render.wanted.device.as_deref(), Some(OTHER));
+        assert_eq!(told.try_iter().count(), 1);
+    }
+
+    #[test]
+    fn only_without_a_default_is_the_output_lost() {
+        let (mut render, told) = render_of(want(Some(OTHER), Sharing::Shared));
+        let asked = switched(&mut render, want(Some(CARD), Sharing::Shared), |_| false);
+        assert_eq!(
+            asked,
+            of(&[
+                (Some(CARD), Sharing::Shared),
+                (Some(OTHER), Sharing::Shared),
+                (None, Sharing::Shared)
+            ])
+        );
+        let lost = Event::DeviceLost {
+            why: Error::Device("Shared busy".into()).to_string(),
+            cause: Loss::Gone,
+        };
+        assert_eq!(told.try_iter().collect::<Vec<_>>(), [lost]);
+    }
+
+    /// Given back, and then the default does not open either.
+    #[test]
+    fn a_card_given_back_is_not_taken_again_without_a_default() {
+        let bus = Bus::start("given-back");
+        let (mut render, _told) = render_of(want(Some(CARD), Sharing::Exclusive));
+        render.out.hold(bus.take().unwrap().expect("a bus"));
+        let client = bus.client();
+        let asking = std::thread::spawn(move || ask_release(&client, 11));
+        let limit = Instant::now() + Duration::from_secs(5);
+        while render.out.opened().is_some() {
+            assert!(Instant::now() < limit, "never closed");
+            render.give_back();
+            std::thread::sleep(IDLE);
+        }
+        asking.join().unwrap();
+
+        let asked = switched(&mut render, want(None, Sharing::Shared), |_| false);
+        assert!(
+            asked.iter().all(|(_, sharing)| *sharing == Sharing::Shared),
+            "{asked:?}"
+        );
     }
 
     /// A card asked for by a higher priority is closed, then given up: the engine tells

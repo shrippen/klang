@@ -130,6 +130,15 @@ fn has_front(id: &str, listed: &[String], asound: &Path) -> bool {
     card_of(id, asound).is_some_and(|card| listed.contains(&card.front()))
 }
 
+pub(super) fn same_card(a: &str, b: &str) -> bool {
+    share_card(a, b, Path::new(ASOUND))
+}
+
+fn share_card(a: &str, b: &str, asound: &Path) -> bool {
+    let number = |id| card_of(id, asound).map(|card| card.number);
+    number(a).is_some_and(|a| number(b) == Some(a))
+}
+
 /// `open` again while the card is busy: the sound server says yes before it has closed it.
 fn patient<T>(
     limit: Duration,

@@ -34,7 +34,31 @@ fn a_lost_card_is_opened_again_then_the_default() {
     assert_eq!(lost(&mut run), [], "without end");
 
     run.now += LOST_AGAIN * 2;
+    plays_on(&mut run, "a");
     assert_eq!(lost(&mut run), [Outlet::Chosen], "later it counts anew");
+}
+
+/// Two more seconds of `track` are heard.
+fn plays_on(run: &mut Run, track: &str) {
+    let id = run.id_of(track);
+    for seconds in [1.0, 2.0, 3.0] {
+        let id = id.clone();
+        run.step(Input::Position { id, seconds });
+    }
+}
+
+/// Opening a card another program holds takes its time: without music between them the
+/// losses are one after the other, however far apart.
+#[test]
+fn losses_with_nothing_heard_between_are_in_a_row() {
+    let mut run = Run::new();
+    run.playing("a");
+    let mut asked = Vec::new();
+    for _ in 0..5 {
+        run.now += Duration::from_millis(3400);
+        asked.extend(lost(&mut run));
+    }
+    assert_eq!(asked, [Outlet::Chosen, Outlet::Default]);
 }
 
 /// The device that did not come back stays the chosen one: what plays is the fallback.
@@ -105,4 +129,23 @@ fn a_card_taken_back_is_left_to_the_other_program() {
     assert_eq!(taken(&mut run, Loss::TakenBack), [Outlet::Default]);
     // The default lost right after: the card is still not asked for.
     assert_eq!(lost(&mut run), []);
+}
+
+/// Given back once, the card waits for the person, however much later the default goes.
+#[test]
+fn a_card_taken_back_waits_until_it_is_asked_for() {
+    let mut run = Run::new();
+    run.playing("a");
+    assert_eq!(taken(&mut run, Loss::TakenBack), [Outlet::Default]);
+
+    run.now += LOST_AGAIN * 2;
+    plays_on(&mut run, "a");
+    assert_eq!(lost(&mut run), [Outlet::Default]);
+    assert_eq!(run.core.outlet(), Outlet::Default);
+
+    run.step(Input::OutputAsked);
+    assert_eq!(run.core.outlet(), Outlet::Chosen);
+    run.now += LOST_AGAIN * 2;
+    plays_on(&mut run, "a");
+    assert_eq!(lost(&mut run), [Outlet::Chosen]);
 }

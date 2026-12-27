@@ -62,6 +62,16 @@ fn a_card_can_be_had_alone_where_its_front_is_listed() {
 }
 
 #[test]
+fn ids_of_one_card_are_told_from_others() {
+    let asound = asound("same");
+    let same = |a, b| share_card(a, b, &asound);
+    assert!(same("alsa:front:CARD=USB,DEV=0", "alsa:hw:CARD=2,DEV=0"));
+    assert!(!same("alsa:front:CARD=USB,DEV=0", "alsa:pipewire"));
+    assert!(!same("alsa:pipewire", "alsa:default"));
+    let _ = std::fs::remove_dir_all(asound);
+}
+
+#[test]
 fn what_is_no_card_of_its_own_names_none() {
     let asound = asound("no-card");
     for id in [

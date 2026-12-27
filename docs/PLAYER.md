@@ -409,7 +409,9 @@ it.
 ## The engine's output
 
 `Config::sharing` and `Engine::set_output(device, sharing, layout)` take `Sharing::Shared`
-(through the sound server, `f32` at the device's rate) or `Sharing::Exclusive`. The player
+(`f32` at the device's rate; through the sound server where the id is
+one of its devices, such as `default` or `pipewire`, while a card's own id is opened as it
+is) or `Sharing::Exclusive`. The player
 asks for `Exclusive` for the chosen device while `output.sharing` says so, never for the
 default one, also not after a loss. The rate stays as below, not the song's (#190).
 
@@ -430,10 +432,18 @@ for up to 1 s. From one exclusive output to the next on the same card the reserv
 Given back, the card is left alone for 0.7 s: the server looks at it, and finds it broken if
 someone opens it meanwhile. Changing from exclusive to shared so takes about 0.9 s of silence.
 
-Where it cannot be had (no card, busy, kept reserved) the output before plays on and
-`Event::OutputFailed` says why, in words and as `denied: Option<Denied>`; at the start the
-chosen device is shared instead, and where that does not open either (another program holds
-it) the default one plays, `held` `Fallback`. What is open: `status().output`,
+An output that does not open leaves the one before playing, if that is another device, or
+was shared and was another wish: never a card alone that is asked for shared. Else a card
+asked for alone is tried shared (as at the start), and last the default device (`held`
+`Fallback`). `Event::OutputFailed` says why the first try failed, in words and as `denied:
+Option<Denied>`; only with no default either is it `DeviceLost`.
+
+A lost device is asked for again, then the default one, then none; losses count as in a row
+when they are within 2 s or no second of music lies between. After `TakenBack` the card is
+not asked for again until the person does (`reopen`, another device or sharing), not by a
+change of layout either.
+
+What is open: `status().output`,
 `Opened { id, held, sharing, rate, format }`; the player keeps the reason as
 `Status::not_alone`. `OutputDevice::alone` says whether a card can be asked for.
 

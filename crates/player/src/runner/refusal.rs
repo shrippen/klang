@@ -15,6 +15,17 @@ pub(super) struct Refusal {
 impl Refusal {
     /// What the engine told, while the card is `wanted` alone or not.
     pub(super) fn note(&mut self, event: &EngineEvent, wanted: Sharing) {
+        // A card pulled out: what was said of it is over.
+        if matches!(
+            event,
+            EngineEvent::DeviceLost {
+                cause: Loss::Gone,
+                ..
+            }
+        ) {
+            self.forget();
+            return;
+        }
         let why = match event {
             EngineEvent::OutputFailed { denied, .. } => {
                 denied.map_or(NotAlone::Failed, NotAlone::Denied)
@@ -102,6 +113,40 @@ mod tests {
     #[test]
     fn a_card_that_is_gone_gives_no_reason() {
         let mut refusal = Refusal::default();
+        let gone = EngineEvent::DeviceLost {
+            why: "gone".into(),
+            cause: Loss::Gone,
+        };
+        refusal.note(&gone, Sharing::Exclusive);
+        assert_eq!(refusal.now(None, Sharing::Exclusive), None);
+    }
+
+    /// After a reason from a failed open the card is never seen as it was: once another
+    /// output was, the card open alone clears it.
+    #[test]
+    fn a_reason_goes_once_the_card_is_open_alone_again() {
+        let alone = open(Sharing::Exclusive, Held::Asked);
+        let failed = EngineEvent::OutputFailed {
+            why: "busy".into(),
+            denied: None,
+        };
+        let mut refusal = Refusal::default();
+        refusal.note(&failed, Sharing::Exclusive);
+        let default = open(Sharing::Shared, Held::Fallback);
+        let now = |refusal: &mut Refusal, open| refusal.now(open, Sharing::Exclusive);
+        assert_eq!(now(&mut refusal, Some(&default)), Some(NotAlone::Failed));
+        assert_eq!(now(&mut refusal, Some(&alone)), None);
+    }
+
+    /// A card pulled out: what was said of it before is over.
+    #[test]
+    fn a_card_that_is_gone_takes_the_old_reason_with_it() {
+        let mut refusal = Refusal::default();
+        let failed = EngineEvent::OutputFailed {
+            why: "busy".into(),
+            denied: None,
+        };
+        refusal.note(&failed, Sharing::Exclusive);
         let gone = EngineEvent::DeviceLost {
             why: "gone".into(),
             cause: Loss::Gone,

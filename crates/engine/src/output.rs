@@ -180,6 +180,11 @@ impl Output {
     }
 }
 
+/// Whether two ids name the same sound card.
+pub(crate) fn same_card(a: &str, b: &str) -> bool {
+    exclusive::same_card(a, b)
+}
+
 /// `kept` is what [`Output::close`] left of the output before.
 pub(crate) fn open(
     wanted: &Wanted,

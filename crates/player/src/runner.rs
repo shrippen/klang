@@ -243,7 +243,7 @@ impl Runner {
                 self.halt();
                 self.step(Input::Stop);
             }
-            Transport::Reopen => self.output(Outlet::Chosen),
+            Transport::Reopen => self.output_asked(),
         }
     }
 
@@ -442,13 +442,16 @@ impl Runner {
         if new.output.volume != old.output.volume {
             self.parts.engine.set_volume(new.output.volume * self.hush);
         }
-        let output = |settings: &Settings| {
+        let wish = |settings: &Settings| {
             let out = &settings.output;
-            (out.device.clone(), out.layout, out.asked())
+            (out.device.clone(), out.asked())
         };
-        if output(&new) != output(&old) {
+        if wish(&new) != wish(&old) {
             self.refusal.forget();
-            self.output(Outlet::Chosen);
+            self.output_asked();
+        } else if new.output.layout != old.output.layout {
+            // Not a wish for the card: one given up stays given up.
+            self.output(self.core.outlet());
         }
         if new.dsp != old.dsp {
             self.parts.engine.set_dsp(&new.dsp);
@@ -461,6 +464,12 @@ impl Runner {
         }
         let tuned = tuning(&new);
         self.step(Input::Settings(tuned));
+    }
+
+    /// The person wants the chosen output, whatever became of it.
+    fn output_asked(&mut self) {
+        self.step(Input::OutputAsked);
+        self.output(Outlet::Chosen);
     }
 
     /// Plays on through the output of the settings, or the default one.
