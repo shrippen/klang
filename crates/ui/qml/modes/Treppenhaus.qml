@@ -366,12 +366,10 @@ ModePage {
                 color: KanteStyle.mutedTextColor
                 elide: Text.ElideRight
             }
-            QQC2.Label {
+            EarsHint {
+                page: page
+                look: EarsHint.Look.Text
                 Layout.fillWidth: true
-                visible: page.earsHint !== ""
-                text: page.earsHint
-                color: KanteStyle.mutedTextColor
-                wrapMode: Text.WordWrap
             }
             KanteLegend {
                 Layout.fillWidth: true

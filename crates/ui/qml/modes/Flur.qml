@@ -458,14 +458,9 @@ ModePage {
             }
             KanteSectionLabel { text: page.t("Heute", "Today") }
         }
-        QQC2.Label {
+        EarsHint {
+            page: page
             Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            visible: page.earsHint !== ""
-            text: page.earsHint
-            color: KanteStyle.mutedTextColor
-            font: KanteStyle.smallFont
-            wrapMode: Text.WordWrap
         }
     }
 }
