@@ -1,0 +1,184 @@
+use std::path::PathBuf;
+
+use cpal::{SampleFormat, SupportedBufferSize};
+use klang_dsp::Layout;
+
+use super::*;
+use crate::reserve::tests::{Bus, CARD};
+use crate::{Denied, Sharing};
+
+/// `/proc/asound` of a machine with one USB card as number 2.
+fn asound(test: &str) -> PathBuf {
+    let dir = crate::testwav::dir(test);
+    std::fs::create_dir_all(dir.join("card2")).unwrap();
+    std::fs::write(dir.join("card2/id"), "USB\n").unwrap();
+    let _ = std::os::unix::fs::symlink("card2", dir.join("USB"));
+    dir
+}
+
+#[test]
+fn an_id_names_its_card() {
+    let asound = asound("card");
+    let of = |id| card_of(id, &asound);
+    let card = |device| {
+        Some(Card {
+            number: 2,
+            name: "USB".into(),
+            device,
+        })
+    };
+
+    assert_eq!(of("alsa:front:CARD=USB,DEV=0"), card(0));
+    assert_eq!(of("alsa:sysdefault:CARD=USB"), card(0));
+    assert_eq!(of("alsa:surround51:CARD=USB,DEV=1"), card(1));
+    // cpal lists hardware by number.
+    assert_eq!(of("alsa:hw:CARD=2,DEV=0"), card(0));
+    assert_eq!(of("alsa:plughw:CARD=2,DEV=3"), card(3));
+    let _ = std::fs::remove_dir_all(asound);
+}
+
+#[test]
+fn what_is_no_card_of_its_own_names_none() {
+    let asound = asound("no-card");
+    for id in [
+        "alsa:default",
+        "alsa:pipewire",
+        "alsa:pulse",
+        "alsa:null",
+        "alsa:hw:1,0",
+        "alsa:front:CARD=Gone,DEV=0",
+        "alsa:hw:CARD=7,DEV=0",
+        "alsa:front:CARD=../USB,DEV=0",
+        "alsa:front:CARD=USB,DEV=x",
+        // Their DEV counts other things, and `front:` is another socket.
+        "alsa:hdmi:CARD=USB,DEV=0",
+        "alsa:iec958:CARD=USB,DEV=0",
+        "jack:front:CARD=USB",
+    ] {
+        assert_eq!(card_of(id, &asound), None, "{id}");
+    }
+    let _ = std::fs::remove_dir_all(asound);
+}
+
+#[test]
+fn the_card_is_opened_by_its_front_device() {
+    let card = Card {
+        number: 2,
+        name: "USB".into(),
+        device: 1,
+    };
+    assert_eq!(card.front(), "alsa:front:CARD=USB,DEV=1");
+}
+
+/// Nothing is looked for, reserved or opened.
+#[test]
+fn no_chosen_card_is_a_reason() {
+    for device in [None, Some("alsa:default"), Some("alsa:pipewire")] {
+        let wanted = Wanted {
+            device: device.map(String::from),
+            sharing: Sharing::Exclusive,
+            layout: Layout::Stereo,
+        };
+        let (events, _heard) = crossbeam_channel::unbounded();
+        let error = open(&wanted, None, events).err();
+        assert_eq!(error, Some(Error::NotExclusive(Denied::NoCard)));
+    }
+}
+
+fn offer(channels: u16, format: SampleFormat, min: u32, max: u32) -> Offer {
+    Offer::new(channels, min, max, SupportedBufferSize::Unknown, format)
+}
+
+fn chosen(offers: &[Offer], channels: u16) -> Option<(u16, u32, Format)> {
+    let (config, format) = choose(offers, channels, 48_000)?;
+    Some((config.channels, config.sample_rate, format))
+}
+
+#[test]
+fn the_best_offered_format_is_taken() {
+    let all = [
+        SampleFormat::I16,
+        SampleFormat::I24,
+        SampleFormat::I32,
+        SampleFormat::F32,
+    ]
+    .map(|format| offer(2, format, 44_100, 192_000));
+    let best = [Format::I16, Format::I24, Format::I32, Format::F32];
+    for (count, format) in best.into_iter().enumerate() {
+        let offers = &all[..=count];
+        assert_eq!(chosen(offers, 2), Some((2, 48_000, format)));
+    }
+}
+
+#[test]
+fn the_nearest_rate_stands_in_for_48_khz() {
+    let fixed = |rate| offer(2, SampleFormat::I32, rate, rate);
+
+    let above = [fixed(44_100), fixed(96_000)];
+    assert_eq!(chosen(&above, 2), Some((2, 44_100, Format::I32)));
+    let higher = [fixed(88_200), fixed(96_000)];
+    assert_eq!(chosen(&higher, 2), Some((2, 88_200, Format::I32)));
+    let range = [offer(2, SampleFormat::I32, 8_000, 32_000)];
+    assert_eq!(chosen(&range, 2), Some((2, 32_000, Format::I32)));
+}
+
+#[test]
+fn channels_the_card_lacks_fall_back_to_stereo() {
+    let offers = [
+        offer(2, SampleFormat::I32, 48_000, 48_000),
+        offer(4, SampleFormat::I32, 48_000, 48_000),
+    ];
+    assert_eq!(chosen(&offers, 4), Some((4, 48_000, Format::I32)));
+    assert_eq!(chosen(&offers, 6), Some((2, 48_000, Format::I32)));
+    let only_eight = [offer(8, SampleFormat::I32, 48_000, 48_000)];
+    assert_eq!(chosen(&only_eight, 2), Some((8, 48_000, Format::I32)));
+}
+
+#[test]
+fn a_format_klang_cannot_play_is_none() {
+    let offers = [offer(2, SampleFormat::U8, 48_000, 48_000)];
+    assert_eq!(chosen(&offers, 2), None);
+}
+
+fn busy() -> cpal::Error {
+    cpal::ErrorKind::DeviceBusy.into()
+}
+
+/// PipeWire gives the reservation up first and closes the card a moment later.
+#[test]
+fn a_card_still_closing_is_opened_again() {
+    let mut tries = 0;
+    let opened = patient(Duration::from_secs(5), || {
+        tries += 1;
+        if tries < 3 { Err(busy()) } else { Ok(tries) }
+    });
+    assert_eq!(opened.ok(), Some(3));
+}
+
+#[test]
+fn a_card_that_stays_busy_is_given_up() {
+    let opened = patient(Duration::from_millis(60), || Err::<(), _>(busy()));
+    assert_eq!(opened.unwrap_err().kind(), cpal::ErrorKind::DeviceBusy);
+}
+
+#[test]
+fn another_failure_is_not_waited_out() {
+    let mut tries = 0;
+    let opened = patient(Duration::from_secs(5), || {
+        tries += 1;
+        Err::<(), _>(cpal::ErrorKind::UnsupportedConfig.into())
+    });
+    assert!(opened.is_err());
+    assert_eq!(tries, 1);
+}
+
+/// Another rate on the same card: the sound server must not grab it in between.
+#[test]
+fn the_same_card_stays_reserved() {
+    let bus = Bus::start("same-card");
+    let first = bus.take().unwrap().expect("a bus");
+    assert!(still_ours(Some(first), CARD).is_some());
+
+    let first = bus.take().unwrap().expect("a bus");
+    assert!(still_ours(Some(first), CARD + 1).is_none());
+}

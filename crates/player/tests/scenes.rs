@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 
 use klang_dsp::Layout;
 use klang_player::{
-    Edit, Ending, Event, Held, Library, Made, Opened, Part, Pause, Place, Player, Repeat, Settings,
-    SettingsCell, Silence, Song, Spot, Start, Station, Status, Strip,
+    Edit, Ending, Event, Format, Held, Library, Made, Opened, Part, Pause, Place, Player, Repeat,
+    Settings, SettingsCell, Sharing, Silence, Song, Spot, Start, Station, Status, Strip,
 };
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
@@ -597,6 +597,10 @@ fn the_status_names_the_open_output() {
     let asked = Opened {
         id: SILENT.to_string(),
         held: Held::Asked,
+        sharing: Sharing::Shared,
+        // What cpal picks on `alsa:null`.
+        rate: 48_000,
+        format: Format::F32,
     };
     let told = |status: &Status| status.output.as_ref() == Some(&asked);
     assert!(stage.until(told), "{:?}", stage.player.status().output);

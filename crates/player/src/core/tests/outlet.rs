@@ -1,6 +1,6 @@
 //! The sound card goes away while music plays.
 
-use klang_engine::{Held, Opened};
+use klang_engine::{Format, Held, Opened, Sharing};
 
 use super::*;
 use crate::core::heard_on;
@@ -38,6 +38,9 @@ fn the_default_after_a_loss_is_not_the_chosen_one() {
         let open = Opened {
             id: id.into(),
             held: Held::Asked,
+            sharing: Sharing::Shared,
+            rate: 48_000,
+            format: Format::F32,
         };
         heard_on(open, chosen, outlet).held
     };

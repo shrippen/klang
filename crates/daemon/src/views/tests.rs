@@ -1,6 +1,6 @@
 use klang_player::DiscTitle;
 use klang_player::history::{Found, YearShare};
-use klang_player::{Contributor, FadeStyle, Movement, ReplayGain};
+use klang_player::{Contributor, FadeStyle, Format, Movement, ReplayGain, Sharing};
 
 use super::*;
 
@@ -140,6 +140,9 @@ fn the_status_says_what_output_is_open() {
         output: Some(Opened {
             id: "alsa:default".into(),
             held: Held::Fallback,
+            sharing: Sharing::Shared,
+            rate: 48_000,
+            format: Format::F32,
         }),
         ..Status::default()
     };
