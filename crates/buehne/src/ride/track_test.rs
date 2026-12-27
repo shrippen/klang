@@ -1,4 +1,5 @@
 use super::*;
+use crate::ride::world::Weights;
 
 const FRAME: f32 = 1.0 / 60.0;
 const KINDS: [Kind; 3] = [Kind::City, Kind::Mine, Kind::Hole];
@@ -18,6 +19,12 @@ fn line(n: i32, current: i32, left: f32) -> Line {
         again: false,
         bpm: Some(110.0),
     }
+}
+
+/// How far two mixes of worlds are from each other.
+fn apart(a: Weights, b: Weights) -> f32 {
+    let squares = a.iter().zip(b).map(|(a, b)| (a - b) * (a - b));
+    squares.sum::<f32>().sqrt()
 }
 
 /// Plays `seconds` of the song; the picture never jumps on the way.
@@ -49,15 +56,15 @@ fn step(track: &mut Track, line: &mut Line) {
     line.left = line.left.map(|l| (l - FRAME).max(0.0));
     for (at, weights) in before {
         let now = track.weights((at - track.at) as f32);
-        let jump = now.distance(weights);
+        let jump = apart(now, weights);
         assert!(
             jump < 0.08,
-            "{} m ahead the world jumps by {jump}: {weights} {now}",
+            "{} m ahead the world jumps by {jump}: {weights:?} {now:?}",
             at - from
         );
         assert!(
-            (now.element_sum() - 1.0).abs() < 0.01,
-            "worlds add up to {now}"
+            (now.iter().sum::<f32>() - 1.0).abs() < 0.01,
+            "worlds add up to {now:?}"
         );
     }
 
@@ -86,7 +93,7 @@ fn the_ride_begins_at_the_songs_platform() {
         step(&mut track, &mut line);
         let platform = track.platforms()[0].expect("a platform");
         assert_eq!((platform.key, platform.at), (1, track.at));
-        assert!(track.weights(0.0).distance(Kind::Mine.only()) < 0.01);
+        assert!(apart(track.weights(0.0), Kind::Mine.only()) < 0.01);
         play(&mut track, &mut line, 1.0);
         assert_eq!(track.speed, 0.0, "off at once");
 
@@ -129,8 +136,8 @@ fn a_song_ends_as_the_train_stops_at_the_next_platform() {
     play(&mut track, &mut line, 1.5);
     assert!((track.at - platform.at).abs() < 0.01 && track.speed == 0.0);
     assert!(
-        track.weights(0.0).y > 0.99,
-        "not in the mine: {}",
+        track.weights(0.0)[Kind::Mine as usize] > 0.99,
+        "not in the mine: {:?}",
         track.weights(0.0)
     );
     play(&mut track, &mut line, 8.0);
@@ -161,7 +168,7 @@ fn a_chosen_stop_is_reached_in_three_to_seven_seconds() {
         );
         assert_eq!(track.at > start, to > from, "{from} to {to} the wrong way");
         let kind = KINDS[to as usize % 3];
-        assert!(track.weights(0.0).distance(kind.only()) < 0.01);
+        assert!(apart(track.weights(0.0), kind.only()) < 0.01);
         // The ride goes on from there without a jump.
         play(&mut track, &mut line, 30.0);
     }
@@ -177,8 +184,8 @@ fn a_changed_queue_melts_the_world_ahead() {
     play(&mut track, &mut line, 5.0);
     assert_eq!(track.platforms()[0].map(|p| p.key), Some(2));
     assert!(
-        track.weights(60.0).distance(Kind::Hole.only()) < 0.05,
-        "{}",
+        apart(track.weights(60.0), Kind::Hole.only()) < 0.05,
+        "{:?}",
         track.weights(60.0)
     );
 }
@@ -191,7 +198,7 @@ fn going_back_in_the_song_takes_the_train_back() {
     line.left = Some(200.0);
     play(&mut track, &mut line, 8.0);
     assert!(track.at < near - 100.0);
-    assert!(track.weights(0.0).x > 0.99);
+    assert!(track.weights(0.0)[Kind::City as usize] > 0.99);
 }
 
 #[test]
@@ -228,7 +235,7 @@ fn reduced_motion_never_moves() {
     for _ in 0..300 {
         track.go(&line, 0.5, Motion::Reduced, FRAME);
     }
-    assert!(track.weights(0.0).z > 0.99 && !track.restless());
+    assert!(track.weights(0.0)[Kind::Hole as usize] > 0.99 && !track.restless());
 }
 
 /// Even numbers from 0 to 1, the same on every run.
