@@ -156,6 +156,7 @@ Für das Wasser ist das schon besser gelöst: Dort schreibt das Programm die Wer
 - Vorbild: `crates/buehne/src/pass/water.rs:51`
 
 ### 11. Kleine Rechenhilfen baut fast jeder Modus selbst, die Zeitanzeige inzwischen sechsmal
+Behoben: #233
 Das letzte Audit nannte fünf Fassungen der Zeitanzeige „4:08“ und warnte, der nächste Modus baue die sechste. Das ist mit Block geschehen. Nur die Fassung des Players kennt Stunden: Ein Stück von 75 Minuten heißt im Player „1:15:00“, in Deck „75:00“. Die Fassungen runden auch verschieden.
 
 Ebenso mehrfach vorhanden sind:
