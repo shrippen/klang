@@ -139,7 +139,7 @@ ModePage {
         if (current) {
             leaving = { song: current, since: Date.now() }
         }
-        current = songs.find(function (s) { return s.id === id }) || null
+        current = Songs.byId(songs, id)
         pickedAt = Date.now()
         gusts = gusts.filter(function (g) { return g.song.id !== id })
     }

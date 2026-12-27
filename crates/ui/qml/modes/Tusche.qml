@@ -73,7 +73,7 @@ ModePage {
     property double lastMs: 0
 
     readonly property int sealNow: seals.findIndex(function (s) { return s.song.id === songId })
-    readonly property real fraction: status.length > 0 ? Math.max(0, Math.min(1, status.position / status.length)) : 0
+    readonly property real fraction: status.length > 0 ? Range.clamp(status.position / status.length) : 0
     // Where the head glows: along the stroke from the song's seal toward the next, by progress.
     readonly property var headAt: {
         if (sealNow < 0 || brush.length === 0) {

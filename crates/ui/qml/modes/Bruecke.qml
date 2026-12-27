@@ -5,6 +5,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import ".."
+import "../range.js" as Range
 import "../songs.js" as Songs
 
 // Bruecke: a map of the library (valence x energy), drawn as water: dark and deep on the left,
@@ -86,7 +87,7 @@ ModePage {
     readonly property int stone: song ? stones.findIndex(function (s) { return s.id === song.id }) : -1
     readonly property bool arrived: stones.length > 0 && stone === stones.length - 1
     // How far the walker is from stone `stone` to the next, by the song's own progress.
-    readonly property real fraction: status.length > 0 ? Math.max(0, Math.min(1, status.position / status.length)) : 0
+    readonly property real fraction: status.length > 0 ? Range.clamp(status.position / status.length) : 0
     readonly property real walkerX: walk(true)
     readonly property real walkerY: walk(false)
     readonly property var behind: trailPoints().concat(stonePoints(0, stone + 1), stone >= 0 && !arrived ? [Qt.point(walkerX, walkerY)] : [])

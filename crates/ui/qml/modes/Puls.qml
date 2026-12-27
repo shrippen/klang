@@ -154,7 +154,7 @@ ModePage {
             return
         }
         if (!match || match.id !== id) {
-            match = songs.find(function (s) { return s.id === id }) || null
+            match = Songs.byId(songs, id)
             app.fadeTo(id, fadeSeconds)
         }
         queueTempo()

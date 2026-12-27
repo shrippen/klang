@@ -7,6 +7,7 @@ import Kante
 import ".."
 import "labels.js" as Labels
 import "../range.js" as Range
+import "../songs.js" as Songs
 
 // Sternbild: the night sky is the catalog. Each song is a star: x by mood, y by energy, size
 // and brightness by energy, colour by mood. Tap stars one after another to join them into a
@@ -177,16 +178,9 @@ ModePage {
     function redraw() { sky.requestPaint() }
 
     function starAt(x, y) {
-        var best = null
-        var bestD = pickReach
-        for (var i = 0; i < stars.length; i++) {
-            var d = Math.hypot(field.px(stars[i].ux) - x, field.py(stars[i].uy) - y)
-            if (d < bestD) {
-                best = stars[i]
-                bestD = d
-            }
-        }
-        return best
+        return Songs.closest(stars, pickReach, function (star) {
+            return Math.hypot(field.px(star.ux) - x, field.py(star.uy) - y)
+        })
     }
 
     // Keyboard: the nearest star in the arrow's direction (along counts once, across twice).

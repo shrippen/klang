@@ -58,7 +58,6 @@ Item {
         return false
     }
 
-    // From `from` to `to` by `share` (0..1).
     // Plain words inside the markup of a line with timed words.
     function escaped(text) {
         return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")

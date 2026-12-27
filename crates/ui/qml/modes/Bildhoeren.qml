@@ -6,6 +6,7 @@ import org.kde.kirigami as Kirigami
 import Kante
 import ".."
 import "../range.js" as Range
+import "../songs.js" as Songs
 
 // Bildhoeren: a picture becomes a route through the catalog. Its five main colours (the
 // most frequent, clearly different ones) each find a song:
@@ -136,7 +137,7 @@ ModePage {
         colours.forEach(function (c) {
             var m = mood(c)
             var id = app.nearest(m.v, m.e, JSON.stringify(taken))
-            var song = songs.find(function (s) { return s.id === id })
+            var song = Songs.byId(songs, id)
             if (!song) {
                 return
             }
