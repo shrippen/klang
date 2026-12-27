@@ -20,6 +20,9 @@ use crate::growing::Growing;
 const AHEAD_S: usize = 1;
 /// Frames the interpolation looks at: one behind, the current one, two ahead.
 const TAPS: usize = 4;
+/// Silent frames after the last real one: what the interpolation looks ahead. One more would
+/// be heard, as a gap before the next track.
+const TAIL: usize = 2;
 /// Seconds a deck holds before it takes another's place: more than the render thread mixes at
 /// once after it moved to another output.
 const STOCK_S: f64 = 0.25;
@@ -261,7 +264,7 @@ impl Deck {
 
     /// Every frame was read.
     pub(crate) fn finished(&self) -> bool {
-        self.shared.done.load(Ordering::Acquire) && self.ring.is_empty() && self.tail >= TAPS
+        self.shared.done.load(Ordering::Acquire) && self.ring.is_empty() && self.tail >= TAIL
     }
 
     /// Fills `out` (interleaved stereo) at `speed`, returns the frames written.
@@ -343,7 +346,7 @@ impl Deck {
             return Some([left, right]);
         }
         let done = self.shared.done.load(Ordering::Acquire);
-        if !done || self.tail >= TAPS || self.endless {
+        if !done || self.tail >= TAIL || self.endless {
             return None;
         }
         self.tail += 1;

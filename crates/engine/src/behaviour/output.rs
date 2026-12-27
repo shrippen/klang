@@ -336,6 +336,24 @@ fn a_gapless_song_follows_at_another_rate_too() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// One tone cut in two files where it is loud: a silent frame between them would click.
+#[test]
+fn a_gapless_seam_misses_no_frame() {
+    // Its first second ends a quarter turn past zero, at the peak.
+    const HZ: f32 = 440.25;
+    let dir = crate::testwav::dir("seam");
+    let a = tone_at(&dir, "a", 1, HZ);
+    let b = crate::testwav::tone_from(&dir, "b", 1, HZ, RATE);
+    let engine = engine();
+    let mut lineup = solo(&engine, track(&a, "a"));
+    follow(&engine, &mut lineup, track(&b, "b"), Join::Gapless);
+    let out = render(&engine, 1.5);
+    let _ = std::fs::remove_dir_all(dir);
+
+    let step = steepest(&out[frames(0.5) * 2..]);
+    assert!(step < MAX_STEP, "a step of {step} at the seam");
+}
+
 /// The largest step between two frames of the left channel.
 fn steepest(out: &[f32]) -> f32 {
     let left: Vec<f32> = out.iter().step_by(2).copied().collect();
