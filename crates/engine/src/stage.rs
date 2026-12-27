@@ -100,11 +100,11 @@ impl Stage {
         let mut next: Vec<Live> = Vec::new();
 
         for source in scene.sources {
-            let source = Source {
+            let source = as_played(Source {
                 place: source.place.finite(),
                 strip: source.strip.finite(),
                 ..source
-            };
+            });
             let kept = self
                 .lives
                 .iter()
@@ -498,6 +498,11 @@ impl Stage {
             .map(|live| live.source.id.as_str())
     }
 
+    /// Whether a stream has nothing to play yet.
+    pub(crate) fn waiting(&self) -> bool {
+        self.lives.iter().any(Live::waits_for_bytes)
+    }
+
     /// 0 to 1 while a source comes in along a plan.
     pub(crate) fn mixing(&self) -> Option<f32> {
         let (clock, rate) = (self.clock, self.opener.rate);
@@ -533,6 +538,10 @@ impl Stage {
             return;
         };
         let (clock, rate, opener) = (self.clock, self.opener.rate, self.opener);
+        let streams = |live: &Live| live.source.id == id && live.source.track.stream.is_some();
+        if self.lives.iter().any(streams) {
+            return;
+        }
         self.lives.retain(|live| {
             live.source.id == id
                 || !live
@@ -555,6 +564,17 @@ impl Stage {
     pub(crate) fn cut(&mut self) {
         self.lives.clear();
     }
+}
+
+/// A stream has no start point, no length and no second round.
+fn as_played(mut source: Source) -> Source {
+    if source.track.stream.is_none() {
+        return source;
+    }
+    source.start_s = 0.0;
+    source.track.length_s = None;
+    source.ending = Ending::Once;
+    source
 }
 
 /// The source a begin waits on.

@@ -78,6 +78,7 @@ fn wishing(name: &str) -> (Render, Consumer<f32>, Receiver<Event>, Files) {
         gain_db: 0.0,
         length_s: None,
         growing: None,
+        stream: None,
     };
     render.mixer.handle(Command::Set(Scene {
         sources: vec![Source::new("a", track)],

@@ -69,6 +69,7 @@ impl Core {
                 .map_or(0.0, |song| gain_db(song, self.tuning.loudness)),
             length_s: None,
             growing: self.fetches.growing(piece.id()),
+            stream: None,
         };
         Source::new(id, track)
     }
