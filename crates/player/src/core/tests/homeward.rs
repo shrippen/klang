@@ -27,9 +27,10 @@ enum Do {
     Voices,
     VoicesLocal,
     SongEnds,
+    Skip,
 }
 
-const ALL: [Do; 12] = [
+const ALL: [Do; 13] = [
     Do::Play,
     Do::Tap,
     Do::TapLocal,
@@ -42,6 +43,7 @@ const ALL: [Do; 12] = [
     Do::Voices,
     Do::VoicesLocal,
     Do::SongEnds,
+    Do::Skip,
 ];
 const FIRE: &str = "ambience:feuer";
 const VOICE: &str = "v";
@@ -50,8 +52,13 @@ const VOICE: &str = "v";
 struct Way {
     run: Run,
     engine_paused: bool,
-    /// The music was paused as the first mode opened, and nobody pressed play since.
+    /// The music was paused as the first mode opened, or a mode's sound ended a pause since;
+    /// nobody pressed play after that.
     asleep: bool,
+    /// Nothing played as the first mode opened, and nothing was asked for since.
+    quiet: bool,
+    /// Something was asked for that has not come yet.
+    asked: bool,
 }
 
 impl Way {
@@ -60,6 +67,8 @@ impl Way {
             run: Run::new(),
             engine_paused: false,
             asleep: false,
+            quiet: false,
+            asked: false,
         }
     }
 
@@ -69,13 +78,19 @@ impl Way {
             Input::Resumed => self.engine_paused = false,
             _ => {}
         }
+        let mode = self.in_mode();
         for effect in self.run.step(input) {
             match effect {
-                Effect::Pause => self.engine_paused = true,
-                Effect::Resume => self.engine_paused = false,
+                // As the runner does: the core hears of it.
+                Effect::Pause => self.step(Input::Paused),
+                Effect::Resume => {
+                    self.asleep |= self.engine_paused && mode && self.in_mode();
+                    self.engine_paused = false;
+                }
                 _ => {}
             }
         }
+        self.asked &= self.songs().is_empty();
     }
 
     fn local(&mut self, id: &str) {
@@ -96,6 +111,10 @@ impl Way {
     }
 
     fn take(&mut self, one: Do) {
+        if matches!(one, Do::Play | Do::Tap | Do::Resume | Do::Skip) {
+            self.asked = true;
+            self.quiet = false;
+        }
         match one {
             Do::Play => {
                 self.list("a");
@@ -117,7 +136,11 @@ impl Way {
                 self.asleep = false;
                 self.step(Input::Resumed);
             }
-            Do::Stop => self.step(Input::Stop),
+            Do::Stop => {
+                self.asked = false;
+                self.step(Input::Stop);
+            }
+            Do::Skip => self.step(Input::Skip),
             Do::Ambience => {
                 self.enter();
                 self.step(Input::Ambience {
@@ -136,6 +159,8 @@ impl Way {
             Do::VoicesLocal => self.local(VOICE),
             Do::SongEnds => {
                 if let Some(id) = self.songs().first().cloned() {
+                    self.asked = true;
+                    self.quiet = false;
                     self.step(Input::Engine(EngineEvent::Ended { id }));
                 }
             }
@@ -146,6 +171,7 @@ impl Way {
     fn enter(&mut self) {
         if !self.in_mode() {
             self.asleep = self.engine_paused;
+            self.quiet = self.songs().is_empty() && !self.asked;
         }
     }
 
@@ -202,6 +228,26 @@ fn ways() -> impl Iterator<Item = Vec<Do>> {
     })
 }
 
+/// Paused in one mode, the next one's sound ends the pause: the music counts as paused before
+/// it, so the mode after that sounds too instead of falling silent.
+#[test]
+fn a_pause_ended_by_a_modes_sound_is_one_before_the_mode() {
+    let mut way = Way::new();
+    for one in [
+        Do::Play,
+        Do::Voices,
+        Do::VoicesLocal,
+        Do::Pause,
+        Do::Ambience,
+        Do::AmbienceLocal,
+    ] {
+        way.take(one);
+    }
+
+    assert!(!way.engine_paused);
+    assert!(way.run.core.rests());
+}
+
 #[test]
 fn what_is_told_of_leaving_is_what_leaving_brings() {
     let mut wrong: Vec<String> = Vec::new();
@@ -218,14 +264,16 @@ fn what_is_told_of_leaving_is_what_leaving_brings() {
         tried += 1;
 
         let rests = way.run.core.rests();
+        let quiet = way.quiet;
         way.leave();
         let comes = !way.songs().is_empty();
         let heard = comes && !way.engine_paused;
         // A pause made in the mode is the person's: its song comes back held.
         let expected = !(heard || comes && !way.asleep);
-        if rests != expected {
+        // What was silent before the mode does not start by itself.
+        if rests != expected || quiet && heard {
             wrong.push(format!(
-                "{steps:?}: rests {rests}, songs {comes}, heard {heard}"
+                "{steps:?}: rests {rests}, songs {comes}, heard {heard}, quiet {quiet}"
             ));
         }
     }

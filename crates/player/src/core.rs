@@ -296,10 +296,8 @@ pub(crate) struct Core {
     resume: bool,
     /// The person or the timer paused the music.
     paused: bool,
-    /// How the queue was before the ambience that is on, or that a mode's scene followed.
+    /// How the music was as the first of the modes opened; none outside of them.
     before: Option<Before>,
-    /// The music was paused already as the first of the modes opened, and still is.
-    asleep: bool,
     /// An ambience was asked for and has not sounded yet: it ends a pause made before.
     wakes: bool,
     /// A pause the ambience ended comes back once the scene is sent.
@@ -354,7 +352,6 @@ impl Core {
             resume: false,
             paused: false,
             before: None,
-            asleep: false,
             wakes: false,
             repause: false,
             skip: false,

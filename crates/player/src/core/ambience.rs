@@ -17,12 +17,12 @@ use crate::Part;
 /// Marks the made-up song that carries a mode's sound: `ambience:<mode>`.
 const PREFIX: &str = "ambience:";
 
-/// What the queue did when the first ambience came over it.
+/// How the music was when the first mode came over it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Before {
     Playing,
     Paused,
-    /// It waited, silent: leaving does not start it.
+    /// Nothing played: leaving does not start it.
     Silent,
 }
 
@@ -76,18 +76,27 @@ impl Core {
         }
     }
 
-    /// The ambience is about to sound, a pause or not; how the queue was is kept for leaving.
-    pub(super) fn dip(&mut self) {
-        if self.before.is_none() {
-            let silent = self.lead.is_none() && !self.parts_sound() && self.queue.waits().is_some();
-            self.before = Some(match (self.paused, silent) {
-                (true, _) => Before::Paused,
-                (false, true) => Before::Silent,
-                (false, false) => Before::Playing,
-            });
+    /// How the music is now, for the mode that opens. What was asked for and has not come yet
+    /// is `owed`.
+    pub(super) fn music(&self) -> Before {
+        let silent =
+            self.lead.is_none() && !self.parts_sound() && matches!(self.owed, Owed::Nothing);
+
+        match (self.paused, silent) {
+            (true, _) => Before::Paused,
+            (false, true) => Before::Silent,
+            (false, false) => Before::Playing,
         }
+    }
+
+    /// The ambience is about to sound, a pause or not. One it ends counts as made before the
+    /// mode: the music under it is held.
+    pub(super) fn dip(&mut self) {
         // Once: a pause made since is the person's.
-        self.resume |= std::mem::take(&mut self.wakes) && self.paused;
+        if std::mem::take(&mut self.wakes) && self.paused {
+            self.resume = true;
+            self.before = Some(Before::Paused);
+        }
     }
 
     /// Leaving the mode would bring no music: `homeward` has none, or music that was paused
@@ -96,11 +105,14 @@ impl Core {
         if !matches!(self.want, Want::Scene { .. }) {
             return false;
         }
-        match self.homeward() {
-            Home::Comes { pause, .. } => self.asleep && pause == Pause::Keep,
+        let held = self.before == Some(Before::Paused);
+
+        match (self.homeward(), self.owed) {
             // The chooser is asked: its song comes.
-            Home::Stays if matches!(self.owed, Owed::Next) => self.asleep,
-            Home::Stays => self.asleep || self.lead.is_none(),
+            (Home::Comes { pause, .. }, _) | (Home::Stays, Owed::Next(pause)) => {
+                held && pause == Pause::Keep
+            }
+            (Home::Stays, _) => held || self.lead.is_none(),
         }
     }
 

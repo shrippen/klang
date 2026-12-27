@@ -101,8 +101,8 @@ impl Core {
     /// back. Not over a mode's own scene, nor while something is on its way.
     fn go_on(&mut self) {
         self.paused = false;
-        self.asleep = false;
-        self.before = None;
+        // Asked for: whatever it was before the mode, it plays from now on.
+        self.before = self.before.map(|_| Before::Playing);
         if self.ambient().is_some() && self.queue.waits().is_some() {
             return self.give_way(BACK_S);
         }
@@ -123,7 +123,7 @@ impl Core {
     fn due(&self) -> Option<u32> {
         match self.owed {
             Owed::Asked(key, _) => Some(key),
-            Owed::Next => self.queue.next().map(|entry| entry.key),
+            Owed::Next(_) => self.queue.next().map(|entry| entry.key),
             Owed::Nothing => self.queue.waits().and(self.queue.playing()),
         }
     }
@@ -145,8 +145,8 @@ impl Core {
         };
 
         let pause = match self.owed {
-            Owed::Asked(_, pause) => pause,
-            _ => Pause::Keep,
+            Owed::Asked(_, pause) | Owed::Next(pause) => pause,
+            Owed::Nothing => Pause::Keep,
         };
         Home::Comes { key, pause }
     }
@@ -160,8 +160,8 @@ impl Core {
         let home = self.homeward();
         let voices = self.parts_sound();
         let before = self.before.take();
-        let next = matches!(self.owed, Owed::Next);
-        self.owed = Owed::Nothing;
+        let owed = std::mem::replace(&mut self.owed, Owed::Nothing);
+        let next = matches!(owed, Owed::Next(_));
 
         let coming = match home {
             Home::Comes { key, .. } => self.queue.song(key),
@@ -191,9 +191,10 @@ impl Core {
         // The queue is at its end: what the chooser finds follows the song that ended.
         // It may take a while: another scene until then still owes it.
         self.skip = next;
-        if next {
-            self.owed = Owed::Next;
-            self.repause = before == Some(Before::Paused);
+        if let Owed::Next(pause) = owed {
+            self.owed = owed;
+            self.wake = pause == Pause::End;
+            self.repause = before == Some(Before::Paused) && pause == Pause::Keep;
         }
         if self.skip || self.lead.is_some() {
             self.ask();
@@ -275,7 +276,7 @@ impl Core {
                 (&self.want, &self.owed),
                 (Want::Scene { .. }, Owed::Nothing)
             ) {
-                self.owed = Owed::Next;
+                self.owed = Owed::Next(Pause::Keep);
             }
             return;
         }
@@ -296,13 +297,13 @@ impl Core {
             }
         }
         // A scene that comes before what follows is there takes its place meanwhile.
-        self.owed = Owed::Next;
+        self.owed = Owed::Next(Pause::Keep);
     }
 
     /// Nothing follows for now: the wish to go on is over, not a jump still on its way.
     pub(super) fn run_dry(&mut self) {
         self.skip = false;
-        if matches!(self.owed, Owed::Next) {
+        if matches!(self.owed, Owed::Next(_)) {
             self.owed = Owed::Nothing;
         }
         self.wake &= matches!(self.want, Want::Single(_)) && self.coming();
@@ -340,7 +341,7 @@ impl Core {
             return self.jump(key);
         }
         self.skip = true;
-        self.owed = Owed::Next;
+        self.owed = Owed::Next(Pause::End);
         // At the queue's end the copy of itself goes: the chooser's song comes at once.
         if again {
             self.drop_next();

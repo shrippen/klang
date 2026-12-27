@@ -411,13 +411,15 @@ fn back_to_the_queue_means_nothing_without_a_scene() {
 fn the_voices_do_not_wait_for_a_song_that_cannot_load() {
     let mut run = Run::new();
     run.step(Input::Restore(kept(&["a"], 0, 63.0)));
+    // Asked for, so that leaving brings it; a silent queue would stay silent.
+    let effects = run.step(Input::Resumed);
+    assert_eq!(fetched(&effects), ["a"]);
     run.step(Input::Scene {
         parts: vec![voice("x", 1.0)],
         fade_s: 1.0,
     });
     run.local("x");
-    let effects = run.step(Input::ToQueue { fade_s: 1.5 });
-    assert_eq!(fetched(&effects), ["a"]);
+    run.step(Input::ToQueue { fade_s: 1.5 });
     assert!(run.ids().is_empty());
     run.step(Input::FetchFailed {
         song: song("a"),
