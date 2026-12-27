@@ -12,11 +12,11 @@ use cpal::{SampleFormat, SupportedBufferSize, SupportedStreamConfigRange as Offe
 use crossbeam_channel::Sender;
 use klang_dsp::Layout;
 
-use super::{Format, Held, Opened, Output, Plan, Wanted, named, start};
+use super::{Format, Held, Lingering, Opened, Output, Plan, Wanted, named, start};
 use crate::reserve::Reserved;
 use crate::{Denied, Error, Event, Sharing};
 
-const ASOUND: &str = "/proc/asound";
+pub(super) const ASOUND: &str = "/proc/asound";
 /// What klang renders at, where the card can.
 const RATE: u32 = 48_000;
 const STEREO: u16 = 2;
@@ -60,20 +60,21 @@ impl Card {
 pub(super) fn open(
     wanted: &Wanted,
     kept: Option<Reserved>,
+    lingering: &mut Lingering,
     events: Sender<Event>,
 ) -> Result<Output, Error> {
     let asked = wanted.device.as_deref();
     let Some((id, card)) = asked.and_then(|id| Some((id, card_of(id, Path::new(ASOUND))?))) else {
-        hand_back(kept);
+        hand_back(kept, lingering);
         return Err(Error::NotExclusive(Denied::NoCard));
     };
     // Looked up first: whoever plays on a card without one is not interrupted for nothing.
     let Some(device) = named(&cpal::default_host(), &card.front()) else {
-        hand_back(kept);
+        hand_back(kept, lingering);
         return Err(Error::NotExclusive(Denied::NoCard));
     };
     // The sound server holds the card until it is asked to let go.
-    let reserved = match still_ours(kept, card.number) {
+    let reserved = match still_ours(kept, card.number, lingering) {
         Some(ours) => Some(ours),
         None => Reserved::take(card.number).map_err(|_| Error::NotExclusive(Denied::Reserved))?,
     };
@@ -84,7 +85,7 @@ pub(super) fn open(
             Ok(out)
         }
         Err(error) => {
-            hand_back(reserved);
+            hand_back(reserved, lingering);
             Err(error)
         }
     }
@@ -157,20 +158,30 @@ fn patient<T>(
     }
 }
 
-/// What is kept of the card open before: its reservation, if it is the same card.
-fn still_ours(kept: Option<Reserved>, card: u32) -> Option<Reserved> {
+/// What is ours of `card` already: the reservation of the output before, or one held back.
+/// Another card's is handed back.
+pub(super) fn still_ours(
+    kept: Option<Reserved>,
+    card: u32,
+    lingering: &mut Lingering,
+) -> Option<Reserved> {
     let (ours, other) = match kept {
         Some(kept) if kept.card() == card && !kept.asked_back() => (Some(kept), None),
         kept => (None, kept),
     };
-    hand_back(other);
-    ours
+    hand_back(other, lingering);
+    ours.or_else(|| lingering.take(card))
 }
 
 /// Gives a card back and waits until the sound server has looked at it: opened by us
-/// meanwhile, the server finds it broken and puts it on another profile.
-pub(super) fn hand_back(kept: Option<Reserved>) {
-    if kept.is_none() {
+/// meanwhile, the server finds it broken and puts it on another profile. A card another
+/// program has open stays ours until it is free ([`Lingering`]); nobody waits for that.
+pub(super) fn hand_back(kept: Option<Reserved>, lingering: &mut Lingering) {
+    let Some(kept) = kept else {
+        return;
+    };
+    if lingering.busy(kept.card()) {
+        lingering.keep(kept);
         return;
     }
     drop(kept);

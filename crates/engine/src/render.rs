@@ -17,7 +17,7 @@ use klang_dsp::Levels;
 
 use crate::deck::{Decoding, Opener};
 use crate::mix::{BLOCK, Flow, Mixer};
-use crate::output::{self, Output, Wanted};
+use crate::output::{self, Lingering, Output, Wanted};
 use crate::pace::Pace;
 use crate::reserve::Reserved;
 use crate::{Command, Config, Error, Event, Loss, Sharing, Status};
@@ -54,7 +54,9 @@ pub(crate) fn spawn(config: Config, wires: Wires) -> Result<JoinHandle<()>, Erro
                 sharing: config.sharing,
                 layout: config.layout,
             };
-            let open = |wanted: &Wanted| output::open(wanted, None, wires.events.clone());
+            let mut lingering = Lingering::default();
+            let open =
+                |wanted: &Wanted| output::open(wanted, None, &mut lingering, wires.events.clone());
             let (out, wanted) = match first(wanted, &wires.events, open) {
                 Ok(open) => open,
                 Err(error) => {
@@ -64,7 +66,8 @@ pub(crate) fn spawn(config: Config, wires: Wires) -> Result<JoinHandle<()>, Erro
             };
             // The status is whole before the caller reads it: e.g. whether points can be
             // heard binaurally, known once the mixer is made.
-            let render = Render::new(out, wanted, &config, wires);
+            let mut render = Render::new(out, wanted, &config, wires);
+            render.lingering = lingering;
             render.publish();
             let _ = ready_tx.send(Ok(()));
             render.run();
@@ -163,6 +166,8 @@ struct Render {
     mixer: Mixer,
     pace: Pace,
     heard: VecDeque<(Instant, Levels)>,
+    /// Given up only once their cards are free; let go with the thread.
+    lingering: Lingering,
 }
 
 impl Render {
@@ -179,6 +184,7 @@ impl Render {
             wires,
             mixer,
             heard: VecDeque::with_capacity(WINDOWS_AHEAD),
+            lingering: Lingering::default(),
         }
     }
 
@@ -235,9 +241,11 @@ impl Render {
     /// closes first: some devices can be opened only once.
     fn switch(&mut self, wanted: Wanted) {
         let events = self.wires.events.clone();
+        let mut lingering = std::mem::take(&mut self.lingering);
         self.switch_by(wanted, |wanted, kept| {
-            output::open(wanted, kept, events.clone())
+            output::open(wanted, kept, &mut lingering, events.clone())
         });
+        self.lingering = lingering;
     }
 
     /// `open` gets the reservation of the old output with its first try.
@@ -345,7 +353,7 @@ mod tests {
             sharing: Sharing::Shared,
             layout: Layout::Stereo,
         };
-        output::open(&wanted, None, events.clone())
+        output::open(&wanted, None, &mut Lingering::default(), events.clone())
     }
 
     fn busy_card() -> Wanted {
@@ -566,7 +574,13 @@ mod tests {
             sharing: Sharing::Shared,
             layout: Layout::Stereo,
         };
-        let mut out = output::open(&wanted, None, wires.events.clone()).expect("the silent device");
+        let mut out = output::open(
+            &wanted,
+            None,
+            &mut Lingering::default(),
+            wires.events.clone(),
+        )
+        .expect("the silent device");
         out.hold(bus.take().unwrap().expect("a bus"));
         let mut render = Render::new(out, wanted, &Config::default(), wires);
 

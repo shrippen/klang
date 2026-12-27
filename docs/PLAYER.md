@@ -430,7 +430,9 @@ The buffer of a card open alone holds 48 ms (two periods, within what the card o
 The sound server says yes a moment before it has closed the card, so a busy one is tried again
 for up to 1 s. From one exclusive output to the next on the same card the reservation stays.
 Given back, the card is left alone for 0.7 s: the server looks at it, and finds it broken if
-someone opens it meanwhile. Changing from exclusive to shared so takes about 0.9 s of silence.
+someone opens it meanwhile. A card another program has open without reserving it (`aplay -D
+hw:`) stays reserved until it is free, another asks with a higher priority, or klang ends:
+given back while busy, the server would drop its output for every program. Changing from exclusive to shared so takes about 0.9 s of silence.
 
 An output that does not open leaves the one before playing, if that is another device, or
 was shared and was another wish: never a card alone that is asked for shared. Else a card

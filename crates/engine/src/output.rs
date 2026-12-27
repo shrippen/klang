@@ -7,6 +7,7 @@
 
 mod convert;
 mod exclusive;
+mod linger;
 
 use std::str::FromStr;
 use std::sync::Arc;
@@ -19,6 +20,7 @@ use rtrb::{Consumer, Producer, RingBuffer};
 
 use crate::reserve::Reserved;
 use crate::{Error, Event, Loss, Sharing};
+pub(crate) use linger::Lingering;
 
 /// Seconds of rendered audio the ring can hold; the render thread keeps it fuller than
 /// [`crate::render`]'s target only briefly.
@@ -189,14 +191,15 @@ pub(crate) fn same_card(a: &str, b: &str) -> bool {
 pub(crate) fn open(
     wanted: &Wanted,
     kept: Option<Reserved>,
+    lingering: &mut Lingering,
     events: Sender<Event>,
 ) -> Result<Output, Error> {
     match wanted.sharing {
         Sharing::Shared => {
-            exclusive::hand_back(kept);
+            exclusive::hand_back(kept, lingering);
             open_shared(wanted, events)
         }
-        Sharing::Exclusive => exclusive::open(wanted, kept, events),
+        Sharing::Exclusive => exclusive::open(wanted, kept, lingering, events),
     }
 }
 
@@ -447,7 +450,8 @@ mod tests {
             sharing: Sharing::Shared,
             layout: Layout::Stereo,
         };
-        let out = open(&wanted, None, events).expect("the silent device");
+        let out =
+            open(&wanted, None, &mut Lingering::default(), events).expect("the silent device");
         assert!(out.opened().is_some());
         out.lost.store(true, Ordering::Relaxed);
         assert_eq!(out.opened(), None);
