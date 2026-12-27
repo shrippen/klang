@@ -1,5 +1,5 @@
 //! A scene's water on the card (`shaders/water.wgsl`): the pictures each eye's surface is
-//! made of, and the pass that draws it. `solid.rs` draws the things into them.
+//! made of, and the pass that draws it. `painter.rs` draws the things into them.
 //!
 //! ```text
 //!  mirrored eye ──► mirror (small, one layer per level) ─┐
