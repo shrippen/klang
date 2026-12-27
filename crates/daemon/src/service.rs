@@ -446,6 +446,7 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
             ];
         }
         Command::SetWindow(window) => core.set_window(window),
+        Command::Wave(feed) => core.send_wave(feed),
         Command::Cover { id, size } => {
             let url = core.cover(&id, size);
             // Loaded before: no report will come from the core.
@@ -488,7 +489,8 @@ fn transport(core: &mut Core, button: Transport) {
     match button {
         Transport::Pause => core.with_player(|player| player.pause()),
         Transport::Resume => core.with_player(|player| player.resume()),
-        Transport::Stop => core.with_player(|player| player.stop()),
+        Transport::Stop => core.stop(),
+        Transport::Reopen => core.with_player(|player| player.reopen_output()),
         Transport::Seek { seconds } => core.with_player(|player| player.seek(seconds)),
         Transport::TakeUp { id } => core.take_up(id),
         Transport::Undo => core.undo(),
@@ -566,6 +568,33 @@ fn worked_out(core: &mut Core, kind: wire::Kind, id: &str) -> i32 {
     }
 }
 
+/// Songs placed by how they sound.
+fn by_sound(core: &mut Core, wanted: Load) -> i32 {
+    match wanted {
+        Load::CatalogWith { count, id } => core.load_catalog_with(count, &id),
+        Load::Sounds { ids } => core.load_sounds(&ids),
+        Load::Catalog { count } => core.load_catalog(count),
+        _ => 0,
+    }
+}
+
+/// Music that goes on by itself: a radio, or a station and the list of them.
+fn endless(core: &mut Core, wanted: Load) -> i32 {
+    match wanted {
+        Load::Radio { what, id } => core.radio(what, &id),
+        Load::Tune { id } => core.tune(&id),
+        _ => core.load_stations(),
+    }
+}
+
+/// A list to choose from: the genres or the sound cards.
+fn choices(core: &mut Core, kind: wire::Kind) -> i32 {
+    match kind {
+        wire::Kind::Outputs => core.load_outputs(),
+        _ => core.load_genres(),
+    }
+}
+
 /// What klang's listening log answers.
 fn from_log(core: &mut Core, wanted: Load) -> i32 {
     match wanted {
@@ -578,19 +607,19 @@ fn from_log(core: &mut Core, wanted: Load) -> i32 {
 fn load(core: &mut Core, wanted: Load) -> i32 {
     let kind = wanted.kind();
     match wanted {
-        Load::Catalog { count } => core.load_catalog(count),
-        Load::Sounds { ids } => core.load_sounds(&ids),
+        Load::Catalog { .. } | Load::CatalogWith { .. } | Load::Sounds { .. } => {
+            by_sound(core, wanted)
+        }
         Load::History | Load::Heard { .. } => from_log(core, wanted),
         Load::Describe { text, count } => core.describe(&text, count),
         Load::Find { text, count } => core.load_found(&text, count),
-        Load::Genres => core.load_genres(),
+        Load::Genres | Load::Outputs => choices(core, kind),
         Load::Artist { id } => core.load_artist(&id),
-        Load::Playlists => core.load_playlists(),
-        Load::Playlist { id } => core.load_playlist(&id),
+        Load::Playlists | Load::Playlist { .. } | Load::Rules { .. } => playlists(core, wanted),
         Load::Lyrics { id } => core.load_lyrics(&id),
         Load::Wave { id } | Load::Grid { id } => worked_out(core, kind, &id),
         Load::AlbumNotes { id } => core.load_album_notes(&id),
-        Load::Radio { what, id } => core.radio(what, &id),
+        Load::Radio { .. } | Load::Stations | Load::Tune { .. } => endless(core, wanted),
         Load::Albums(wanted) => albums(core, wanted),
         Load::Write(wanted) => write(core, wanted),
     }
@@ -612,12 +641,21 @@ fn albums(core: &mut Core, wanted: Shelves) -> i32 {
     }
 }
 
+fn playlists(core: &mut Core, wanted: Load) -> i32 {
+    match wanted {
+        Load::Playlist { id } => core.load_playlist(&id),
+        Load::Rules { id } => core.load_rules(id),
+        _ => core.load_playlists(),
+    }
+}
+
 fn write(core: &mut Core, wanted: Write) -> i32 {
     match wanted {
         Write::Add { id, ids } => core.add_to_playlist(&id, ids),
         Write::New { name, ids } => core.new_playlist(&name, ids),
         Write::Rename { id, name } => core.rename_playlist(&id, &name),
         Write::Delete { id } => core.delete_playlist(&id),
+        Write::SaveRules { id, name, rules } => core.save_rules(id, &name, rules),
         Write::Remove { id, index, song } => core.remove_from_playlist(&id, index, &song),
         Write::Move { id, from, to, song } => core.move_in_playlist(&id, from, to, &song),
     }

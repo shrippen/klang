@@ -42,6 +42,7 @@ fn commands() -> Vec<Command> {
             value: "0.5".into(),
         },
         Command::SetWindow(Window::Inactive),
+        Command::Wave(Feed::On),
         Command::Cover { id: id(), size: 64 },
         Command::Mark {
             what: What::Artist,
@@ -99,6 +100,7 @@ fn transports() -> Vec<Transport> {
     vec![
         Transport::Resume,
         Transport::Stop,
+        Transport::Reopen,
         Transport::Seek { seconds: 12.5 },
         Transport::TakeUp { id: 1 },
         Transport::Undo,
@@ -131,6 +133,10 @@ fn loads() -> Vec<Load> {
     let writes = writes().into_iter().map(Load::Write);
     [
         Load::Catalog { count: 3 },
+        Load::CatalogWith {
+            count: 3,
+            id: "a".into(),
+        },
         Load::Sounds { ids: ids() },
         Load::History,
         Load::Heard {
@@ -147,9 +153,11 @@ fn loads() -> Vec<Load> {
             count: 2,
         },
         Load::Genres,
+        Load::Outputs,
         Load::Artist { id: id() },
         Load::Playlists,
         Load::Playlist { id: id() },
+        Load::Rules { id: None },
         Load::Lyrics { id: id() },
         Load::Wave { id: id() },
         Load::Grid { id: id() },
@@ -158,6 +166,8 @@ fn loads() -> Vec<Load> {
             what: What::Album,
             id: id(),
         },
+        Load::Stations,
+        Load::Tune { id: id() },
     ]
     .into_iter()
     .chain(albums)
@@ -201,6 +211,11 @@ fn writes() -> Vec<Write> {
             name: id(),
         },
         Write::Delete { id: id() },
+        Write::SaveRules {
+            id: Some(id()),
+            name: id(),
+            rules: id(),
+        },
         Write::Remove {
             id: id(),
             index: 1,
@@ -282,6 +297,10 @@ fn every_reply_and_update_comes_through() {
             high: 1.0,
             beats: 3,
             spectrum: Json::new("[0.5]".into()),
+        }),
+        Update::Wave(Wave {
+            rate: 48_000,
+            samples: vec![i16::MIN, -1, 0, i16::MAX],
         }),
         Update::Trouble(text()),
         Update::Haptik(value),

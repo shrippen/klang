@@ -6,6 +6,7 @@
 
 mod cover;
 mod past;
+mod smart;
 mod source;
 mod synth;
 mod world;
@@ -16,7 +17,7 @@ use std::sync::{Mutex, PoisonError};
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, ArtistInfo, Genre, Hits, Mark, Markable, Playlist, Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Genre, Hits, Mark, Markable, Playlist, Rules, Song,
 };
 
 use crate::catalog::{self, Sound};
@@ -24,6 +25,8 @@ use crate::history::{Listen, YearShare};
 use world::{Loaded, Track};
 
 const PLAYLIST_LEN: usize = 8;
+/// The demo's own smart playlist.
+const MOST_PLAYED: &str = "most-played";
 const DEMO_SIMILAR: usize = 4;
 const DEMO_OWNER: &str = "studio";
 const CALM_ENERGY: f32 = 0.4;
@@ -57,7 +60,7 @@ const PLAYLISTS: [MadePlaylist; 3] = [
         order: |a, b| b.valence.total_cmp(&a.valence),
     },
     MadePlaylist {
-        id: "most-played",
+        id: MOST_PLAYED,
         name: "Most played",
         comment: "Fills itself from the play counts",
         readonly: true,
@@ -78,6 +81,8 @@ pub(crate) struct Demo {
     made: Mutex<Vec<(String, String)>>,
     /// What this run changed in playlists, by playlist id.
     edits: Mutex<HashMap<String, Edit>>,
+    /// The rules of the smart playlists made or changed in this run, by playlist id.
+    rules: Mutex<HashMap<String, Rules>>,
 }
 
 /// A playlist's changes: its new name, its songs as a whole (once any was added, removed or
@@ -110,6 +115,7 @@ impl Demo {
             marks: Mutex::default(),
             made: Mutex::default(),
             edits: Mutex::default(),
+            rules: Mutex::default(),
         })
     }
 
@@ -281,6 +287,10 @@ impl Demo {
                 .filter_map(|song_id| self.song(song_id))
                 .collect();
         }
+        let (readonly, songs) = match self.rules_of(id) {
+            Some(rules) => (true, self.matching(&rules)),
+            None => (readonly, songs),
+        };
         let playlist = Playlist {
             id: id.to_string(),
             name,
@@ -308,15 +318,19 @@ impl Demo {
 
     /// Makes a playlist of `song_ids`; its id is new.
     pub(crate) fn create_playlist(&self, name: &str, song_ids: &[String]) -> Option<Playlist> {
-        let id = {
-            let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
-            let id = format!("made-{}", made.len() + 1);
-            made.push((id.clone(), name.to_string()));
-            id
-        };
+        let id = self.new_list(name);
         self.add_to_playlist(&id, song_ids)?;
 
         self.playlist(&id).map(|(playlist, _)| playlist)
+    }
+
+    /// An empty playlist of this run; its id.
+    fn new_list(&self, name: &str) -> String {
+        let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+        let id = format!("made-{}", made.len() + 1);
+        made.push((id.clone(), name.to_string()));
+
+        id
     }
 
     /// Appends `song_ids` to a playlist; `None` if it is unknown or read-only.
@@ -344,20 +358,35 @@ impl Demo {
 
     /// Renames a playlist; `None` if it is unknown or read-only.
     pub(crate) fn rename_playlist(&self, id: &str, name: &str) -> Option<()> {
-        self.writable(id)?;
-        let mut edits = self.edits.lock().unwrap_or_else(PoisonError::into_inner);
-        edits.entry(id.to_string()).or_default().name = Some(name.to_string());
+        self.own(id)?;
+        self.keep_name(id, name);
 
         Some(())
     }
 
+    fn keep_name(&self, id: &str, name: &str) {
+        let mut edits = self.edits.lock().unwrap_or_else(PoisonError::into_inner);
+        edits.entry(id.to_string()).or_default().name = Some(name.to_string());
+    }
+
     /// Deletes a playlist; `None` if it is unknown or read-only.
     pub(crate) fn delete_playlist(&self, id: &str) -> Option<()> {
-        self.writable(id)?;
+        self.own(id)?;
         let mut edits = self.edits.lock().unwrap_or_else(PoisonError::into_inner);
         edits.entry(id.to_string()).or_default().gone = true;
 
         Some(())
+    }
+
+    /// A playlist that may be renamed and deleted: one that takes songs, or a smart one made
+    /// in this run. The demo's own smart one stays, as it stands for one from a file.
+    fn own(&self, id: &str) -> Option<()> {
+        let made = id != MOST_PLAYED && self.rules_of(id).is_some();
+        if made && self.playlist(id).is_some() {
+            return Some(());
+        }
+
+        self.writable(id).map(|_| ())
     }
 
     /// The song ids of a playlist that may be written.
@@ -389,6 +418,18 @@ impl Demo {
             .take(count)
             .map(|track| self.song_now(&track.song))
             .collect()
+    }
+
+    pub(crate) fn random_years(&self, count: usize, from: u32, to: u32) -> Vec<Song> {
+        let mut songs = self.random(self.tracks.len());
+        songs.retain(|song| song.year.is_some_and(|year| (from..=to).contains(&year)));
+        songs.truncate(count);
+        songs
+    }
+
+    pub(crate) fn starred(&self) -> Vec<Song> {
+        let songs = self.tracks.iter().map(|track| self.song_now(&track.song));
+        songs.filter(|song| song.starred).collect()
     }
 
     pub(crate) fn albums(&self, order: AlbumOrder, count: usize, offset: usize) -> Vec<Album> {

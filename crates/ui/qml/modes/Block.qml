@@ -35,7 +35,6 @@ ModePage {
     readonly property real boardShare: 0.45
     readonly property int tickMs: 1000
     readonly property int hourTickMs: 60000
-    readonly property real fadeBackS: 1.5
     // The end is heard this long before it, for a picture of the silence.
     readonly property real shownTailS: 2
 
@@ -222,15 +221,12 @@ ModePage {
         }
     }
 
-    // Opened again with the ring still the queue: under another mode's scene it comes back, as
-    // in Linie; an album that played out meanwhile is over.
+    // Opened again with the ring still the queue: an album that played out meanwhile is over.
     function comeBack() {
         if (rung === null || rung.keys !== queueKeys()) {
             return
         }
-        if (waiting && song !== null) {
-            app.toQueue(fadeBackS)
-        } else if (rung.sounded && song === null && !waiting && atEnd) {
+        if (rung.sounded && song === null && !waiting && atEnd) {
             changed({ sounded: queue.playing })
         }
     }

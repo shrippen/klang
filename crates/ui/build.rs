@@ -15,6 +15,7 @@ fn modes() -> (std::path::PathBuf, Vec<String>) {
     let text = std::fs::read_to_string(MODES_FILE).expect("modes file reads");
     let list: serde_json::Value = serde_norway::from_str(&text).expect("modes file is YAML");
     sed_form(&text, list.as_array().map_or(0, Vec::len));
+    opens_known(list.as_array().map_or(&[], Vec::as_slice));
     let pages = list
         .as_array()
         .expect("modes file is a list")
@@ -36,6 +37,18 @@ fn modes() -> (std::path::PathBuf, Vec<String>) {
     );
     std::fs::write(&qrc, text).unwrap();
     (qrc, pages)
+}
+
+/// What a mode's `opens` may say, see `MODES_FILE`.
+const OPENS: [&str; 3] = ["queue", "song", "ambience"];
+
+/// `ShellWindow` acts on `opens`: a missing or unknown value fails the build.
+fn opens_known(modes: &[serde_json::Value]) {
+    for mode in modes {
+        if !mode["opens"].as_str().is_some_and(|o| OPENS.contains(&o)) {
+            panic!("{MODES_FILE}: `opens` must be one of {OPENS:?}: {mode}");
+        }
+    }
 }
 
 /// The shell tools read the ids with sed, so every mode line must keep the one-line form
@@ -65,6 +78,8 @@ fn shaders() -> std::path::PathBuf {
     let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("shaders");
     std::fs::create_dir_all(&out).unwrap();
     println!("cargo:rerun-if-changed=qml/shaders");
+    println!("cargo:rerun-if-env-changed={QSB_VAR}");
+    let qsb = std::env::var(QSB_VAR).unwrap_or(QSB.into());
 
     let mut files = String::new();
     let mut sources: Vec<_> = std::fs::read_dir("qml/shaders")
@@ -79,7 +94,7 @@ fn shaders() -> std::path::PathBuf {
             continue;
         }
         let target = out.join(format!("{name}.qsb"));
-        let status = std::process::Command::new(QSB)
+        let status = std::process::Command::new(&qsb)
             .args([
                 "--glsl",
                 "100es,120,150",
@@ -109,6 +124,8 @@ fn shaders() -> std::path::PathBuf {
 
 /// Qt's shader baker, as Arch installs it.
 const QSB: &str = "/usr/lib/qt6/bin/qsb";
+/// Names another one, where a distribution keeps it elsewhere (Fedora: /usr/lib64).
+const QSB_VAR: &str = "QSB";
 
 /// The QML files besides the modes' pages.
 const SHELL: &[&str] = &[
@@ -139,6 +156,9 @@ const SHELL: &[&str] = &[
     "qml/SpectrogramDisplay.qml",
     "qml/LoudnessDisplay.qml",
     "qml/VuDisplay.qml",
+    "qml/SampleDisplay.qml",
+    "qml/ScopeDisplay.qml",
+    "qml/StereoDisplay.qml",
     "qml/CoverDisplay.qml",
     "qml/DisplayChoice.qml",
     "qml/VisualDisplay.qml",
@@ -148,6 +168,8 @@ const SHELL: &[&str] = &[
     "qml/ClockDisplay.qml",
     "qml/SearchTab.qml",
     "qml/AlbumsTab.qml",
+    "qml/StationsTab.qml",
+    "qml/StationDial.qml",
     "qml/AlbumLibrary.qml",
     "qml/AlbumFilterPopup.qml",
     "qml/AlbumReadLine.qml",
@@ -178,6 +200,9 @@ const SHELL: &[&str] = &[
     "qml/BegunList.qml",
     "qml/PlaylistList.qml",
     "qml/PlaylistView.qml",
+    "qml/NumberField.qml",
+    "qml/PlaylistRules.qml",
+    "qml/RuleRow.qml",
     "qml/Cover.qml",
     "qml/VolumeRow.qml",
     "qml/TroubleMessage.qml",
@@ -186,6 +211,11 @@ const SHELL: &[&str] = &[
     "qml/ModeBar.qml",
     "qml/LoadState.qml",
     "qml/SettingsPage.qml",
+    "qml/OutputRow.qml",
+    "qml/EqEditor.qml",
+    "qml/EqGraph.qml",
+    "qml/eq.js",
+    "qml/outputs.js",
     "qml/Thought.qml",
     "qml/NowLine.qml",
     "qml/modes/EcholotTimeline.qml",
@@ -219,16 +249,19 @@ const SHELL: &[&str] = &[
     "qml/modes/theke-lines.js",
     "qml/lang.js",
     "qml/commands.js",
+    "qml/stations.js",
     "qml/begun.js",
     "qml/comingqueue.js",
     "qml/volume.js",
     "qml/displays.js",
+    "qml/scope.js",
     "qml/visual.js",
     "qml/albums.js",
     "qml/lookback.js",
     "qml/booklet.js",
     "qml/marks.js",
     "qml/playlists.js",
+    "qml/rules.js",
     "qml/soundpath.js",
     "qml/mini.js",
     "qml/modes/labels.js",

@@ -91,9 +91,10 @@ Item {
             m.app.end("find", "ok", "")
         }
 
-        function test_opening_holds_the_queue_and_greets() {
+        // The window brings the queue back (tst_ambience), not the page.
+        function test_opening_greets_and_sends_nothing() {
             var m = bar()
-            compare(m.app.count("toQueue"), 1)
+            compare(m.app.count("toQueue"), 0)
             compare(m.app.count("scene"), 0)
             verify(line(m).length > 0)
             compare(acts(m), "calmer harder picks who after more")

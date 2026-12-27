@@ -3,7 +3,8 @@
 
 use klang_player::history::Heard;
 use klang_player::{
-    Album, Genre, Hits, LookBack, Lyrics, Playlist, Reason, Song, SongBeats, Sound,
+    Album, Genre, Hits, Listed, LookBack, Lyrics, OutputDevice, Playlist, Reason, RulesPage, Song,
+    SongBeats, Sound, Station,
 };
 use klang_wire::{Found, Page, Property};
 use serde_json::Value;
@@ -31,6 +32,7 @@ pub(super) enum Then {
     Nothing,
     KeepSounds(Vec<Sound>),
     StartRadio(Vec<Song>),
+    Tune(Station, Vec<Song>),
 }
 
 impl Brought {
@@ -135,6 +137,16 @@ impl Brought {
         }
     }
 
+    pub(super) fn outputs(outputs: Vec<OutputDevice>) -> Brought {
+        Brought {
+            told: told(Property::Page(Page::Outputs), views::outputs(&outputs)),
+            outcome: filled(outputs.len()),
+            songs: Vec::new(),
+            said: Vec::new(),
+            then: Then::Nothing,
+        }
+    }
+
     pub(super) fn genres(genres: Vec<Genre>) -> Brought {
         Brought {
             told: told(Property::Library(Found::Genres), views::genres(&genres)),
@@ -178,6 +190,17 @@ impl Brought {
             outcome: filled(songs.len()),
             said: songs.iter().map(Said::from).collect(),
             songs,
+            then: Then::Nothing,
+        }
+    }
+
+    /// What the editor of rules opens; `id` "" for a playlist to be made.
+    pub(super) fn rules(id: &str, page: &RulesPage) -> Brought {
+        Brought {
+            told: told(Property::Page(Page::Rules), views::rules(id, page)),
+            outcome: Outcome::Ok,
+            songs: Vec::new(),
+            said: Vec::new(),
             then: Then::Nothing,
         }
     }
@@ -259,6 +282,34 @@ impl Brought {
             songs: Vec::new(),
             said: Vec::new(),
             then: Then::Nothing,
+        }
+    }
+
+    /// The stations on the dial.
+    pub(super) fn stations(listed: Vec<Listed>) -> Brought {
+        Brought {
+            told: told(Property::Page(Page::Stations), views::stations(&listed)),
+            outcome: filled(listed.len()),
+            songs: Vec::new(),
+            said: Vec::new(),
+            then: Then::Nothing,
+        }
+    }
+
+    /// The station asked for plays already.
+    pub(super) fn on_air() -> Brought {
+        Brought::added()
+    }
+
+    /// The songs of the station tuned to.
+    pub(super) fn tuned((station, pool): (Station, Vec<Song>)) -> Brought {
+        Brought {
+            told: None,
+            outcome: filled(pool.len()),
+            songs: pool.clone(),
+            // None: the song playing is asked anew.
+            said: Vec::new(),
+            then: Then::Tune(station, pool),
         }
     }
 

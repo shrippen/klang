@@ -29,6 +29,8 @@ Loader {
         spectrogram: spectrogram,
         loudness: loudness,
         vu: vu,
+        oscilloscope: oscilloscope,
+        stereo: stereo,
         night: night,
         mountains: mountains,
         prism: prism,
@@ -83,6 +85,26 @@ Loader {
             posed: view.preview
             inSight: view.inSight
             objectName: "vuDisplay"
+            app: view.app
+            live: view.live
+        }
+    }
+    Component {
+        id: oscilloscope
+        ScopeDisplay {
+            posed: view.preview
+            inSight: view.inSight
+            objectName: "oscilloscopeDisplay"
+            app: view.app
+            live: view.live
+        }
+    }
+    Component {
+        id: stereo
+        StereoDisplay {
+            posed: view.preview
+            inSight: view.inSight
+            objectName: "stereoDisplay"
             app: view.app
             live: view.live
         }

@@ -43,7 +43,8 @@ Item {
 
         readonly property int searchTab: 1
         readonly property int albumsTab: 2
-        readonly property int modesTab: 3
+        readonly property int stationsTab: 3
+        readonly property int modesTab: 4
         readonly property int pageSize: 60
 
         property Component fakeMaker: Qt.createComponent(Qt.resolvedUrl("FakeApp.qml"))
@@ -410,7 +411,7 @@ Item {
         // Held down, a key acts once; only the volume keeps stepping.
         function test_held_keys_act_once() {
             var t = open(playing(false))
-            var names = ["Space", "Ctrl+Right", "Ctrl+Left", "Ctrl+Up", "Ctrl+Down", "Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4"]
+            var names = ["Space", "Ctrl+Right", "Ctrl+Left", "Ctrl+Up", "Ctrl+Down", "Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+5"]
             names.forEach(function (name) {
                 var key = findChild(t.page, "key " + name)
                 verify(key, name)
@@ -444,7 +445,7 @@ Item {
         function test_the_gear_opens_the_settings_from_every_tab(data) {
             var t = open()
             t.page.width = data.width
-            for (var tab = 0; tab < 4; tab++) {
+            for (var tab = 0; tab <= modesTab; tab++) {
                 t.page.tab = tab
                 wait(50)
                 var gear = gearOf(t.page)
@@ -482,6 +483,8 @@ Item {
             keyClick(Qt.Key_3, Qt.ControlModifier)
             compare(t.page.tab, albumsTab)
             keyClick(Qt.Key_4, Qt.ControlModifier)
+            compare(t.page.tab, stationsTab)
+            keyClick(Qt.Key_5, Qt.ControlModifier)
             compare(t.page.tab, modesTab)
             keyClick(Qt.Key_2, Qt.ControlModifier)
             compare(t.page.tab, searchTab)
@@ -628,6 +631,22 @@ Item {
             mouseClick(rows[0], 80, 10)
             compare(last(t.app), "takeUp 7")
             compare(t.page.tab, 0)
+        }
+
+        function test_a_queue_of_another_device_says_where_from() {
+            var t = open()
+            t.page.tab = searchTab
+            var yesterday = Date.now() / 1000 - 24 * 3600
+            t.app.begun = JSON.stringify([
+                { id: 7, kind: "songs", count: 2, named: null, song: song("b", 1, 1), position: 63.5,
+                  from: "handy", changed: yesterday },
+                { id: 8, kind: "songs", count: 2, named: null, song: song("c", 1, 1), position: 5 }])
+            wait(50)
+            var rows = rowsNamed(t.page, "begun")
+            var from = Lang.t("von handy, gestern", "from handy, yesterday")
+            compare(rows[0].subtitle, from + " · Title b")
+            compare(rows[0].meta, "1:03")
+            compare(rows[1].subtitle, "Title c")
         }
 
         function test_a_mode_is_opened() {

@@ -15,6 +15,8 @@ path = "src/main.rs"
 # The 3D engine of the ride (mode Linie).
 klang-buehne.workspace = true
 klang-wire.workspace = true
+# The EQ's curve for the settings page (ARCHITECTURE.md: the one allowed skip).
+klang-dsp.workspace = true
 cxx = "1.0.203"
 cxx-qt = "0.10.0"
 cxx-qt-lib = { version = "0.10.0", features = ["qt_gui", "qt_qml"] }

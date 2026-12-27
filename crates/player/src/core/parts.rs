@@ -11,13 +11,24 @@ use crate::settings::Loudness;
 use crate::{Event, Part};
 
 /// What a mode's scene kept from playing: it comes once the scene is over.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Owed {
     Nothing,
     /// The queue's entry with this key was asked for and on its way; what that was worth
     /// against a pause.
     Asked(u32, Pause),
-    /// The song before ended: what follows it. Already so before the scene came.
-    Next,
+    /// The song before ended, or was skipped: what follows it, and what that is worth against
+    /// a pause. Already so before the scene came.
+    Next(Pause),
+}
+
+/// What leaving a mode brings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Home {
+    /// The queue's entry with this key, and what that is worth against a pause.
+    Comes { key: u32, pause: Pause },
+    /// Nothing new: a song that plays under the scene plays on, silence stays.
+    Stays,
 }
 
 impl Core {
@@ -33,6 +44,9 @@ impl Core {
                 false => Pause::Keep,
             };
             self.owed = Owed::Asked(key, pause);
+        }
+        if !matches!(self.want, Want::Scene { .. }) {
+            self.before = Some(self.music());
         }
         self.drop_next();
         self.skip = false;
@@ -130,7 +144,7 @@ impl Core {
         self.paused = true;
         self.wakes = false;
         self.wake = false;
-        if let Owed::Asked(_, pause) = &mut self.owed {
+        if let Owed::Asked(_, pause) | Owed::Next(pause) = &mut self.owed {
             *pause = Pause::Keep;
         }
     }

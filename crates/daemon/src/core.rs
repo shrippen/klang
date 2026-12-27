@@ -8,10 +8,10 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use klang_player::{
-    AlbumOrder, Begun, Event, Haptics, KeyStore, Library, LibraryError, Muse, Part, Player, Queue, Settings,
-    SettingsCell, Song, Sound, today,
+    AlbumOrder, Begun, Event, Haptics, KeyStore, Library, LibraryError, Muse, Part, Player, Queue,
+    Settings, SettingsCell, Song, Sound, today,
 };
-use klang_wire::{Json, Levels, Live, Update};
+use klang_wire::{Feed, Json, Levels, Live, Update, Wave};
 use serde_json::{Value, json};
 
 use klang_player::connect::{self, Check, Checks};
@@ -31,6 +31,7 @@ mod later;
 mod loads;
 mod marks;
 mod opening;
+mod outputs;
 mod playlists;
 mod queue;
 mod radio;
@@ -40,6 +41,7 @@ mod scene;
 mod settings;
 mod sleep;
 mod sounds;
+mod station;
 mod tell;
 mod window;
 
@@ -133,6 +135,8 @@ pub(crate) struct Core {
     haptics: Haptics,
     /// Beats heard so far: the window is told the running total.
     beats: i32,
+    /// Whether a display of the window reads the samples; off without a window.
+    wave: Feed,
     /// The queue QML was last told.
     queue: Arc<Queue>,
     /// The queues laid aside QML was last told.
@@ -194,6 +198,7 @@ impl Core {
             handover: None,
             haptics: Haptics::Rest,
             beats: 0,
+            wave: Feed::Off,
             queue: Arc::default(),
             begun: Arc::default(),
         }
@@ -364,8 +369,10 @@ impl Core {
             return updates;
         };
 
-        let levels = levels(player);
-        updates.extend(levels.map(|levels| tell::counted(&mut self.beats, levels)));
+        if let Some((levels, wave)) = levels(player, self.wave) {
+            updates.push(tell::counted(&mut self.beats, levels));
+            updates.extend(wave.map(Update::Wave));
+        }
         for event in player.events().try_iter() {
             match event {
                 Event::Failed { song, why } => {
@@ -443,6 +450,7 @@ impl Core {
             Then::Nothing => {}
             Then::KeepSounds(sounds) => self.sounds = sounds,
             Then::StartRadio(seeds) => self.start_radio(&seeds),
+            Then::Tune(station, pool) => self.with_player(|player| player.tune(station, pool)),
         }
         let mut updates: Vec<Update> = brought.told.into_iter().collect();
         updates.push(tell::loaded(ticket, brought.outcome));
@@ -492,6 +500,17 @@ impl Core {
         ticket.id
     }
 
+    /// As `spawn`, for a load that needs no library: it runs at once, also without a
+    /// player, such as the one that failed to open on the chosen output.
+    fn spawn_now(&mut self, kind: Kind, load: impl FnOnce() -> Loaded + Send + 'static) -> i32 {
+        let ticket = self.book.ticket(kind);
+        let results = self.loads.0.clone();
+        std::thread::spawn(move || {
+            let _ = results.send(Arrived::Load(ticket, load()));
+        });
+        ticket.id
+    }
+
     /// Starts the waiting loads once a player is open.
     fn run_waiting(&mut self) {
         let Some(library) = self.library() else {
@@ -509,6 +528,17 @@ impl Core {
     pub(crate) fn load_catalog(&mut self, count: usize) -> i32 {
         self.spawn(Kind::Catalog, move |library| {
             let catalog = library.catalog(count).map(Brought::catalog);
+            catalog.map_err(|e| e.to_string())
+        })
+    }
+
+    /// The same with a song QML has seen among them; an unknown id is left out.
+    pub(crate) fn load_catalog_with(&mut self, count: usize, id: &str) -> i32 {
+        let Some(song) = self.songs.get(id).cloned() else {
+            return self.load_catalog(count);
+        };
+        self.spawn(Kind::Catalog, move |library| {
+            let catalog = library.catalog_with(count, song).map(Brought::catalog);
             catalog.map_err(|e| e.to_string())
         })
     }
@@ -638,6 +668,11 @@ impl Core {
 
     /// The mode's own sound, see `Player::ambience`.
     pub(crate) fn ambience(&mut self, mode: &str, fade_s: f32) {
+        // Turned off it brings nothing: a station still loading may come.
+        let on = |player: &Player| player.settings().ambience;
+        if self.player.as_ref().is_some_and(on) {
+            self.book.chosen();
+        }
         self.with_player(|player| player.ambience(mode, fade_s));
     }
 
@@ -645,6 +680,7 @@ impl Core {
     /// highpass, lowpass}}] of catalog songs; all but `id` may be left out (a looping,
     /// flat voice at full level). Unknown ids are left out.
     pub(crate) fn scene(&mut self, parts: &[Value], fade_s: f32) {
+        self.book.chosen();
         let parts: Vec<Part> = parts
             .iter()
             .filter_map(|value| Some(part(self.song(value["id"].as_str()?)?, value)))
@@ -684,8 +720,9 @@ fn album_by_id(library: &Library, id: &str) -> Loaded {
     }
 }
 
-/// The latest levels since the last poll, and how many beats came with them.
-fn levels(player: &Player) -> Option<Levels> {
+/// The latest levels since the last poll, and how many beats came with them; with them the
+/// latest samples, if `feed` asks.
+fn levels(player: &Player, feed: Feed) -> Option<(Levels, Option<Wave>)> {
     let mut latest = None;
     let mut beats = 0;
     for levels in player.levels().try_iter() {
@@ -693,19 +730,24 @@ fn levels(player: &Player) -> Option<Levels> {
         latest = Some(levels);
     }
     let levels = latest?;
+    let wave = (feed == Feed::On).then(|| Wave {
+        rate: levels.rate,
+        samples: levels.wave.as_flattened().to_vec(),
+    });
     let spectrum: Vec<f64> = levels
         .spectrum
         .iter()
         .map(|v| (f64::from(*v) * 100.0).round() / 100.0)
         .collect();
-    Some(Levels {
+    let levels = Levels {
         level: f64::from(levels.level),
         low: f64::from(levels.low),
         mid: f64::from(levels.mid),
         high: f64::from(levels.high),
         beats,
         spectrum: Json::new(json!(spectrum).to_string()),
-    })
+    };
+    Some((levels, wave))
 }
 
 fn origin() -> Origin {

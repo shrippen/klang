@@ -29,6 +29,44 @@ Kirigami.Page {
 
     function t(de, en) { return Lang.t(de, en) }
 
+    /** The song this mode takes along as it opens (`opens: song` in modes.yaml), else null. */
+    property var carried: null
+
+    // It is the mode's first voice. Until then a song that follows it is taken along instead:
+    // the ended one must not come back.
+    property bool voiced: false
+    onSongChanged: {
+        if (carried && !voiced && song && song.id !== carried.id) {
+            carried = song
+        }
+    }
+
+    // Asks for `count` songs to pick from, with the carried one among them: its energy and
+    // valence are ranks, true only beside the others'. Returns the request's id.
+    function askCatalog(count) {
+        return carried ? app.loadCatalogWith(count, carried.id) : app.loadCatalog(count)
+    }
+
+    // The carried song as the first voice before `list`, songs of the mode's catalog; null
+    // without one. What AudioMuse does not know of it, it borrows from a song of `list`, to
+    // get neighbours.
+    function firstVoice(list) {
+        if (!carried) {
+            return null
+        }
+        voiced = true
+        var near = list[Math.floor(Math.random() * list.length)]
+        var own = songOf(carried.id) || {}
+        var bpm = own.bpm || carried.bpm
+        return Object.assign({ energy: near.energy, valence: near.valence }, carried, own, {
+            bpm: bpm || near.bpm, guessedBpm: !bpm
+        })
+    }
+
+    function songOf(id) {
+        return JSON.parse(app.catalog).find(function (s) { return s.id === id }) || null
+    }
+
     // What stands at the window's edge (text, legend, buttons) keeps this far from it; a stage
     // or picture is drawn to the edge.
     readonly property real margin: KanteStyle.unit(20)

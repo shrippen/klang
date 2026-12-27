@@ -90,16 +90,16 @@ ModePage {
 
     function clamp(v, low, high) { return Math.max(low, Math.min(high, v)) }
 
-    // Six songs near the tempo of the one playing if the catalog (a random sample of the
-    // library) holds it, else of one at random: each next is the catalog's nearest in tempo
-    // that is not yet taken.
+    // Six songs near the tempo of the carried song, else of the one playing if the catalog (a
+    // random sample of the library) holds it, else of one at random: each next is the
+    // catalog's nearest in tempo that is not yet taken.
     function pick() {
         var timed = songs.filter(function (s) { return s.bpm > 0 })
         if (timed.length === 0) {
             return []
         }
         var playing = song ? timed.find(function (s) { return s.id === song.id }) : null
-        var seed = playing || timed[Math.floor(Math.random() * timed.length)]
+        var seed = firstVoice(timed) || playing || timed[Math.floor(Math.random() * timed.length)]
         var skip = [seed.id]
         var picked = [seed]
         while (picked.length < seatCount) {
@@ -194,7 +194,7 @@ ModePage {
 
     onSongsChanged: begin()
     Component.onCompleted: {
-        load.request = app.loadCatalog(300)
+        load.request = askCatalog(300)
         begin()
         room.forceActiveFocus()
     }
@@ -384,7 +384,8 @@ ModePage {
                                 width: parent.width
                                 horizontalAlignment: Text.AlignHCenter
                                 elide: Text.ElideRight
-                                text: Math.round(seat.level * 100) + " % · " + Math.round(seat.modelData.song.bpm) + " bpm"
+                                text: Math.round(seat.level * 100) + " % · "
+                                    + (seat.modelData.song.guessedBpm ? "?" : Math.round(seat.modelData.song.bpm)) + " bpm"
                                 color: page.stageMutedColor
                                 font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize)
                             }

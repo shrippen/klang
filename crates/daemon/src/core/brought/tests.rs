@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 
 use klang_player::history::{Found, Heard, Missing, YearShare};
 use klang_player::{
-    Album, Artist, ArtistInfo, Genre, HeardHour, HeardSong, Hits, KeyStore, Line, LookBack, Lyrics,
-    Playlist, Reason, Song, Sound,
+    Album, Artist, ArtistInfo, Genre, HeardHour, HeardSong, Hits, KeyStore, Line, Listed, LookBack,
+    Lyrics, OutputDevice, Playlist, Reason, RulesPage, Song, Sound, Station,
 };
 use klang_wire::{Live, Property};
 use serde_json::Value;
@@ -250,6 +250,20 @@ fn genres_case() -> Case {
     case(Kind::Genres, full, empty, told)
 }
 
+fn outputs_case() -> Case {
+    let outputs = vec![OutputDevice {
+        id: "alsa:pipewire".into(),
+        name: "PipeWire".into(),
+        is_default: false,
+        channels: 2,
+    }];
+    let json = views::outputs(&outputs);
+    let full = Ok(Brought::outputs(outputs));
+    let empty = Ok(Brought::outputs(Vec::new()));
+    let told = told("outputs", json, views::outputs(&[]));
+    case(Kind::Outputs, full, empty, told)
+}
+
 fn artist_case() -> Case {
     let page = ArtistPage {
         artist: artist("ar1"),
@@ -378,6 +392,30 @@ fn radio_case() -> Case {
     }
 }
 
+fn stations_case() -> Case {
+    let listed = vec![Listed {
+        station: Station::Mixed,
+        songs: Some(20),
+    }];
+    let json = views::stations(&listed);
+    let full = Ok(Brought::stations(listed));
+    let empty = Ok(Brought::stations(Vec::new()));
+    let told = told("stations", json, views::stations(&[]));
+    case(Kind::Stations, full, empty, told)
+}
+
+fn tune_case() -> Case {
+    let full = Ok(Brought::tuned((
+        Station::Mixed,
+        vec![song("s1"), song("s2")],
+    )));
+    let empty = Ok(Brought::tuned((Station::Mixed, Vec::new())));
+    Case {
+        songs: &SONGS,
+        ..case(Kind::Tune, full, empty, None)
+    }
+}
+
 fn cases() -> Vec<Case> {
     let mut cases = vec![
         catalog_case(),
@@ -388,6 +426,7 @@ fn cases() -> Vec<Case> {
         described_case(),
         found_case(),
         genres_case(),
+        outputs_case(),
         artist_case(),
         picks_case(),
         lately_case(),
@@ -396,6 +435,8 @@ fn cases() -> Vec<Case> {
         wave_case(),
         grid_case(),
         radio_case(),
+        stations_case(),
+        tune_case(),
     ];
     cases.extend(albums_cases());
     cases.extend(playlists_cases());
@@ -484,11 +525,29 @@ fn songs_put_into_a_playlist_are_always_ok() {
     assert_eq!(updates, [report(Outcome::Ok)]);
 }
 
-/// `ToPlaylist` has its own test: it brings no rows.
+/// The editor's page is no list of rows: it is never empty.
+#[test]
+fn the_rules_of_a_playlist_are_always_ok() {
+    let page = RulesPage {
+        name: "Jazz".to_string(),
+        rules: None,
+        editable: true,
+        bpm: false,
+        plain: None,
+    };
+    let json = views::rules("", &page);
+    let (mut core, dir) = core("rules-page");
+    let updates = arrive(&mut core, Kind::Rules, Ok(Brought::rules("", &page)));
+    let _ = std::fs::remove_dir_all(dir);
+    assert_eq!(updates, [format!("rules {json}"), report(Outcome::Ok)]);
+}
+
+/// `ToPlaylist` and `Rules` have their own tests: they bring no rows.
 #[test]
 fn no_kind_is_left_out() {
     let tried = cases().into_iter().map(|one| one.kind.name());
-    let tried: BTreeSet<&str> = tried.chain([Kind::ToPlaylist.name()]).collect();
+    let own = [Kind::ToPlaylist.name(), Kind::Rules.name()];
+    let tried: BTreeSet<&str> = tried.chain(own).collect();
     let all: BTreeSet<&str> = every_kind().iter().map(|kind| kind.name()).collect();
     assert_eq!(tried, all);
 }

@@ -15,10 +15,10 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use klang_dsp::Plan;
-use klang_engine::{Event as EngineEvent, Growing, Ramp, Scene, Side, Source};
+use klang_engine::{Event as EngineEvent, Growing, Held, Opened, Ramp, Scene, Side, Source};
 use klang_navidrome::{Scrobble, Song};
 
 use crate::fetches::Fetches;
@@ -41,7 +41,7 @@ use ambience::{Before, is_ambience};
 use begun::Aside;
 pub use begun::{Begun, What};
 use next::waiting;
-use parts::{Owed, gain_db};
+use parts::{Home, Owed, gain_db};
 pub(crate) use queue::Kept;
 pub use queue::{Edit, Entry, Queue, Repeat, Spot};
 use sleep::Timer;
@@ -104,6 +104,8 @@ pub(crate) enum Input {
     Restore(Kept),
     /// The queues laid aside in the last run, newest first.
     LayAside(Vec<Kept>),
+    /// The queue another device saved on the server, to be listed among those laid aside.
+    FromServer(Kept),
     /// The person puts on these songs, from the one at `at`.
     PutOn {
         songs: Vec<Song>,
@@ -176,6 +178,8 @@ pub(crate) enum Effect {
     Seek(f64),
     /// End the pause.
     Resume,
+    /// Play on through this output: the one before is gone.
+    Output(Outlet),
     /// Pause the music (the sleep timer ran out).
     Pause,
     /// Fade the volume to this share, 1 as set; ends with the next resume.
@@ -184,6 +188,30 @@ pub(crate) enum Effect {
     /// A song left the scene after `seconds` heard: one line in the listening log.
     Listen(Song, f64),
 }
+
+/// Where the music goes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Outlet {
+    /// The device the settings name; the engine takes the default where that is missing.
+    Chosen,
+    Default,
+}
+
+/// The engine's output as the person chose: after a loss the default is asked for, which
+/// the engine takes for the wish itself.
+pub(crate) fn heard_on(open: Opened, chosen: Option<&str>, outlet: Outlet) -> Opened {
+    if outlet == Outlet::Chosen {
+        return open;
+    }
+    let held = match chosen {
+        Some(chosen) if chosen != open.id => Held::Fallback,
+        _ => open.held,
+    };
+    Opened { held, ..open }
+}
+
+/// A device lost again within this time did not come back.
+const LOST_AGAIN: Duration = Duration::from_secs(2);
 
 /// What a pause is worth when a song is asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -268,7 +296,7 @@ pub(crate) struct Core {
     resume: bool,
     /// The person or the timer paused the music.
     paused: bool,
-    /// How the queue was before the ambience that is on, or that a mode's scene followed.
+    /// How the music was as the first of the modes opened; none outside of them.
     before: Option<Before>,
     /// An ambience was asked for and has not sounded yet: it ends a pause made before.
     wakes: bool,
@@ -300,6 +328,8 @@ pub(crate) struct Core {
     over: Vec<String>,
     /// The part heard loudest, last told as playing.
     loudest: Option<String>,
+    /// When the output was lost last, and how often in a row.
+    losses: (Option<Instant>, u32),
     takes: u64,
     asks: u64,
     /// Picks that could not be fetched since the last one that could.
@@ -340,6 +370,7 @@ impl Core {
             parts: Vec::new(),
             over: Vec::new(),
             loudest: None,
+            losses: (None, 0),
             takes: 0,
             asks: 0,
             failed_picks: 0,

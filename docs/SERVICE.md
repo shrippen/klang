@@ -7,7 +7,7 @@ its own over one process that hides its window, and confirmed on 22.12.2026: the
 | Question | Decided |
 |---|---|
 | When does the service end? | On "Quit", or after 15 minutes of silence with no window open. It starts with the window, not at login. |
-| The window closes during a mode with its own scene | Blend back to the queue; without one, fade to silence (`to_queue(fade)`). |
+| The window closes during a mode with its own scene | Blend back to the queue; without one, or if it was silent before the mode, fade to silence (`to_queue(fade)`). |
 | Haptics without a window | Pause, and go on when a window is back. |
 
 ## The cut

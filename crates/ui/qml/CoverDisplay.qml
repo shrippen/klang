@@ -44,12 +44,13 @@ Item {
         readonly property real inset: KanteStyle.unit(8)
         readonly property real margin: KanteStyle.unit(14)
         readonly property int columns: 3
+        readonly property int rows: Math.ceil(Maths.COVER.length / columns)
         readonly property real cellMost: KanteStyle.unit(136)
         // Window left for the popover around its cells, and under each cell for the name.
         readonly property real around: KanteStyle.unit(70)
         readonly property real word: KanteStyle.unit(30)
         readonly property real cell: Math.min(cellMost, (square.Window.width - around) / columns,
-            (square.Window.height - around - columns * word) / columns)
+            (square.Window.height - around - rows * word) / rows)
     }
 
     KantePolygon {

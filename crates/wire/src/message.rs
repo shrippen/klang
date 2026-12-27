@@ -4,7 +4,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use serde_json::value::RawValue;
 
-use crate::word::{After, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot, What, Window};
+use crate::word::{After, Feed, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot, What, Window};
 
 /// JSON that is finished text already: embedded as it is, not escaped again.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -71,6 +71,8 @@ pub enum Command {
         value: String,
     },
     SetWindow(Window),
+    /// A display wants `Update::Wave`, or none does any more.
+    Wave(Feed),
     /// Answered by `Update::Cover`, at once if the picture is there.
     Cover {
         id: String,
@@ -143,6 +145,8 @@ pub enum Transport {
     Pause,
     Resume,
     Stop,
+    /// Opens the chosen output anew.
+    Reopen,
     Seek {
         #[serde(deserialize_with = "number")]
         seconds: f64,
@@ -178,6 +182,11 @@ pub enum Load {
     Catalog {
         count: usize,
     },
+    /// The same, with the song `id` among them.
+    CatalogWith {
+        count: usize,
+        id: String,
+    },
     Sounds {
         ids: Vec<String>,
     },
@@ -205,6 +214,10 @@ pub enum Load {
     Playlist {
         id: String,
     },
+    /// The rules of a smart playlist; without an id, of one to be made.
+    Rules {
+        id: Option<String>,
+    },
     Lyrics {
         id: String,
     },
@@ -223,27 +236,60 @@ pub enum Load {
     },
     Albums(Shelves),
     Write(Write),
+    /// The stations there are.
+    Stations,
+    /// Plays the station with this id.
+    Tune {
+        id: String,
+    },
+    /// The sound cards to choose from; needs no server.
+    Outputs,
 }
 
 impl Load {
     /// The kind its report carries.
     pub fn kind(&self) -> Kind {
         match self {
-            Load::Catalog { .. } | Load::Sounds { .. } => Kind::Catalog,
+            Load::Catalog { .. } | Load::CatalogWith { .. } | Load::Sounds { .. } => Kind::Catalog,
             Load::History | Load::Heard { .. } => self.past_kind(),
             Load::Describe { .. } => Kind::Describe,
             Load::Find { .. } => Kind::Find,
-            Load::Genres => Kind::Genres,
+            Load::Genres | Load::Outputs => self.list_kind(),
             Load::Artist { .. } => Kind::Artist,
-            Load::Playlists => Kind::Playlists,
-            Load::Playlist { .. } => Kind::Playlist,
+            Load::Playlists | Load::Playlist { .. } | Load::Rules { .. } => self.playlist_kind(),
             Load::Lyrics { .. } => Kind::Lyrics,
             Load::Wave { .. } => Kind::Wave,
             Load::Grid { .. } => Kind::Grid,
             Load::AlbumNotes { .. } => Kind::AlbumNotes,
-            Load::Radio { .. } => Kind::Radio,
+            Load::Radio { .. } | Load::Stations | Load::Tune { .. } => self.endless_kind(),
             Load::Albums(shelves) => shelves.kind(),
             Load::Write(_) => Kind::ToPlaylist,
+        }
+    }
+
+    /// Of the loads about playlists.
+    fn playlist_kind(&self) -> Kind {
+        match self {
+            Load::Playlist { .. } => Kind::Playlist,
+            Load::Rules { .. } => Kind::Rules,
+            _ => Kind::Playlists,
+        }
+    }
+
+    /// Of the loads for music that goes on by itself.
+    fn endless_kind(&self) -> Kind {
+        match self {
+            Load::Stations => Kind::Stations,
+            Load::Tune { .. } => Kind::Tune,
+            _ => Kind::Radio,
+        }
+    }
+
+    /// Of the two plain lists a chooser offers.
+    fn list_kind(&self) -> Kind {
+        match self {
+            Load::Outputs => Kind::Outputs,
+            _ => Kind::Genres,
         }
     }
 
@@ -317,6 +363,12 @@ pub enum Write {
         id: String,
         index: usize,
         song: String,
+    },
+    /// A smart playlist of `rules` (klang's JSON of them): new without an id, else changed.
+    SaveRules {
+        id: Option<String>,
+        name: String,
+        rules: String,
     },
     Move {
         id: String,
@@ -412,6 +464,7 @@ pub enum Found {
 pub enum Page {
     Playlists,
     Playlist,
+    Rules,
     Picks,
     Lately,
     Later,
@@ -422,6 +475,8 @@ pub enum Page {
     Wave,
     Grid,
     AlbumNotes,
+    Stations,
+    Outputs,
 }
 
 /// How the music sounds now.
@@ -440,6 +495,15 @@ pub struct Levels {
     pub spectrum: Json,
 }
 
+/// The samples heard last.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Wave {
+    /// Frames a second.
+    pub rate: u32,
+    /// Left and right in turn, full scale being `i16::MAX`.
+    pub samples: Vec<i16>,
+}
+
 /// What the service tells on its own.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Update {
@@ -448,6 +512,8 @@ pub enum Update {
         value: Json,
     },
     Levels(Levels),
+    /// Only while the window asked with `Command::Wave`.
+    Wave(Wave),
     /// The last thing that went wrong; empty: all is well.
     Trouble(String),
     /// How the haptics' connect went: the `haptik` part of `connection`.

@@ -10,8 +10,8 @@ use std::path::Path;
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, Lyrics, Mark, Markable, Playlist,
-    Scrobble, Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, Lyrics, Mark, Markable,
+    PlayQueue, Playlist, Rules, Scrobble, SmartList, Song,
 };
 
 use crate::connect;
@@ -45,6 +45,12 @@ pub(crate) trait Source: Send + Sync {
 
     fn random(&self, count: usize) -> Result<Vec<Song>, Error>;
 
+    /// Songs of the years `from` to `to`, both included, in random order.
+    fn random_years(&self, count: usize, from: u32, to: u32) -> Result<Vec<Song>, Error>;
+
+    /// The songs with a heart.
+    fn starred(&self) -> Result<Vec<Song>, Error>;
+
     fn albums(&self, order: AlbumOrder, count: usize, offset: usize) -> Result<Vec<Album>, Error>;
 
     fn genres(&self) -> Result<Vec<Genre>, Error>;
@@ -77,6 +83,24 @@ pub(crate) trait Source: Send + Sync {
 
     /// Writes a playlist's songs anew, in the order of `song_ids`.
     fn set_playlist_songs(&self, id: &str, song_ids: &[String]) -> Result<(), Error>;
+
+    /// The person said yes to a readable sign-in at the server `url`.
+    fn allow_plain_login(&self, _url: &str) {}
+
+    /// The server the rules' sign-in would send the password to readable, without a yes to that.
+    fn login_needs_yes(&self) -> Result<Option<String>, Error> {
+        Ok(None)
+    }
+
+    /// Fails if smart playlists cannot be written (no sign-in).
+    fn check_rules_access(&self) -> Result<(), Error>;
+
+    /// A playlist's name and rules.
+    fn smart_list(&self, id: &str) -> Result<SmartList, Error>;
+
+    fn create_smart(&self, name: &str, rules: &Rules) -> Result<(), Error>;
+
+    fn update_smart(&self, id: &str, name: &str, rules: &Rules) -> Result<(), Error>;
 
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error>;
 
@@ -115,6 +139,18 @@ pub(crate) trait Source: Send + Sync {
 
     /// Writes the picture `id` (a song's or album's `cover`), `size` pixels wide, to `to`.
     fn cover(&self, id: &str, size: u32, to: &Path) -> Result<(), Error>;
+
+    /// The queue kept on the server for all the person's devices, if one is.
+    fn play_queue(&self) -> Result<Option<PlayQueue>, Error>;
+
+    /// Keeps `song_ids` there, standing at `current`, saved by `device`.
+    fn save_play_queue(
+        &self,
+        song_ids: &[String],
+        current: Option<&str>,
+        position_s: f64,
+        device: &str,
+    ) -> Result<(), Error>;
 }
 
 /// Navidrome for songs and files, AudioMuse-AI (if set up) for what sounds like what.
@@ -158,6 +194,14 @@ impl Source for Servers {
 
     fn random(&self, count: usize) -> Result<Vec<Song>, Error> {
         self.navidrome.random(count).map_err(nd)
+    }
+
+    fn random_years(&self, count: usize, from: u32, to: u32) -> Result<Vec<Song>, Error> {
+        self.navidrome.random_years(count, from, to).map_err(nd)
+    }
+
+    fn starred(&self) -> Result<Vec<Song>, Error> {
+        self.navidrome.starred().map_err(nd)
     }
 
     fn albums(&self, order: AlbumOrder, count: usize, offset: usize) -> Result<Vec<Album>, Error> {
@@ -222,8 +266,50 @@ impl Source for Servers {
         self.navidrome.set_playlist_songs(id, song_ids).map_err(nd)
     }
 
+    fn allow_plain_login(&self, url: &str) {
+        self.navidrome.allow_plain_login(url);
+    }
+
+    fn login_needs_yes(&self) -> Result<Option<String>, Error> {
+        self.navidrome.login_needs_yes().map_err(nd)
+    }
+
+    fn check_rules_access(&self) -> Result<(), Error> {
+        self.navidrome.check_rules_access().map_err(nd)
+    }
+
+    fn smart_list(&self, id: &str) -> Result<SmartList, Error> {
+        self.navidrome.smart_list(id).map_err(nd)
+    }
+
+    fn create_smart(&self, name: &str, rules: &Rules) -> Result<(), Error> {
+        self.navidrome.create_smart(name, rules).map_err(nd)?;
+
+        Ok(())
+    }
+
+    fn update_smart(&self, id: &str, name: &str, rules: &Rules) -> Result<(), Error> {
+        self.navidrome.update_smart(id, name, rules).map_err(nd)
+    }
+
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
         self.navidrome.scrobble(id, kind).map_err(nd)
+    }
+
+    fn play_queue(&self) -> Result<Option<PlayQueue>, Error> {
+        self.navidrome.play_queue().map_err(nd)
+    }
+
+    fn save_play_queue(
+        &self,
+        song_ids: &[String],
+        current: Option<&str>,
+        position_s: f64,
+        device: &str,
+    ) -> Result<(), Error> {
+        self.navidrome
+            .save_play_queue(song_ids, current, position_s, device)
+            .map_err(nd)
     }
 
     fn mark(&self, what: Markable, id: &str, mark: Mark) -> Result<(), Error> {

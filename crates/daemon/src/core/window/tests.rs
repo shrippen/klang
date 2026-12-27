@@ -4,6 +4,7 @@ use std::time::Duration;
 #[cfg(feature = "demo")]
 use std::time::Instant;
 
+use klang_wire::Feed;
 #[cfg(feature = "demo")]
 use klang_wire::{Kind, What};
 
@@ -164,4 +165,18 @@ fn a_start_leaves_a_song_heard_alone() {
     assert_eq!(core.checks, 1);
     let why = crate::core::Update::Trouble("Navidrome is away".into());
     assert!(told.contains(&why), "the new window is not told: {told:?}");
+}
+
+/// A display asks for the samples; its window takes that with it.
+#[test]
+fn samples_end_with_their_window() {
+    let (mut core, dir) = scratch("samples", Scratch::Servers);
+    core.send_wave(Feed::On);
+    core.window_left();
+    let left = core.wave;
+    core.send_wave(Feed::On);
+    core.window_came();
+    let came = core.wave;
+    let _ = std::fs::remove_dir_all(dir);
+    assert_eq!((left, came), (Feed::Off, Feed::Off));
 }

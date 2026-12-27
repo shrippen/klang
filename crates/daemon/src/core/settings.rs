@@ -23,10 +23,10 @@ impl Core {
     }
 
     /// Sets one value by its path ("output.volume"); `value` is JSON ("0.5", "\"smart\"").
-    /// The player applies what changed at once; servers, device and layout on the next start.
+    /// The player applies what changed at once; servers on the next start.
     /// Without a player the value is set in the cell alone.
     pub(crate) fn set_setting(&mut self, key: &str, value: &str) -> Result<(), String> {
-        let settings = apply(&self.settings.get(), key, value)?;
+        let settings = self.silenced(apply(&self.settings.get(), key, value)?);
         match &self.player {
             Some(player) => player.set(settings),
             None => self.settings.set(settings),

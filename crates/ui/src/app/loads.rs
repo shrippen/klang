@@ -7,6 +7,11 @@ use klang_wire::{Command, Load, Query, Shelves, Write};
 
 use super::{list, qobject, s};
 
+/// An id as QML passes it: "" for none.
+fn given(id: &QString) -> Option<String> {
+    Some(s(id)).filter(|id| !id.is_empty())
+}
+
 impl qobject::KlangApp {
     /// The id of the report.
     pub(super) fn id_of(self: Pin<&mut Self>, load: Load) -> i32 {
@@ -16,6 +21,11 @@ impl qobject::KlangApp {
     pub(super) fn load_catalog(self: Pin<&mut Self>, count: i32) -> i32 {
         let count = count.max(1) as usize;
         self.id_of(Load::Catalog { count })
+    }
+
+    pub(super) fn load_catalog_with(self: Pin<&mut Self>, count: i32, id: &QString) -> i32 {
+        let count = count.max(1) as usize;
+        self.id_of(Load::CatalogWith { count, id: s(id) })
     }
 
     pub(super) fn load_sounds(self: Pin<&mut Self>, ids: &QString) -> i32 {
@@ -79,6 +89,10 @@ impl qobject::KlangApp {
         self.id_of(Load::Genres)
     }
 
+    pub(super) fn load_outputs(self: Pin<&mut Self>) -> i32 {
+        self.id_of(Load::Outputs)
+    }
+
     pub(super) fn load_artist(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.id_of(Load::Artist { id: s(id) })
     }
@@ -89,6 +103,23 @@ impl qobject::KlangApp {
 
     pub(super) fn load_playlist(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.id_of(Load::Playlist { id: s(id) })
+    }
+
+    pub(super) fn load_rules(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.id_of(Load::Rules { id: given(id) })
+    }
+
+    pub(super) fn save_rules(
+        self: Pin<&mut Self>,
+        id: &QString,
+        name: &QString,
+        rules: &QString,
+    ) -> i32 {
+        self.id_of(Load::Write(Write::SaveRules {
+            id: given(id),
+            name: s(name),
+            rules: s(rules),
+        }))
     }
 
     pub(super) fn add_to_playlist(self: Pin<&mut Self>, id: &QString, ids: &QString) -> i32 {
@@ -187,5 +218,13 @@ impl qobject::KlangApp {
 
     pub(super) fn load_grid(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.id_of(Load::Grid { id: s(id) })
+    }
+
+    pub(super) fn load_stations(self: Pin<&mut Self>) -> i32 {
+        self.id_of(Load::Stations)
+    }
+
+    pub(super) fn tune(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.id_of(Load::Tune { id: s(id) })
     }
 }

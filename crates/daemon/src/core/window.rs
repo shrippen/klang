@@ -3,6 +3,7 @@
 use std::time::Instant;
 
 use klang_player::{Haptics, Player};
+use klang_wire::Feed;
 
 use super::herald::Window;
 use super::{Core, Update};
@@ -45,9 +46,16 @@ impl Core {
     /// for pictures that failed.
     pub(crate) fn window_came(&mut self) {
         self.beats = 0;
+        self.send_wave(Feed::Off);
         self.herald.window_back();
         self.set_haptics(Haptics::Follow);
         self.covers.retry_failed();
+        // The service runs for days: another device may have played meanwhile.
+        self.with_player(|player| player.look_at_server_queue());
+    }
+
+    pub(crate) fn send_wave(&mut self, feed: Feed) {
+        self.wave = feed;
     }
 
     /// Without a window nobody could stop a device.
@@ -58,6 +66,7 @@ impl Core {
 
     /// What was the window's ends with it; the queue plays on.
     pub(crate) fn window_left(&mut self) {
+        self.send_wave(Feed::Off);
         self.set_haptics(Haptics::Rest);
         // Does nothing without a scene. The status would not do to ask: it lags behind a
         // scene asked for just now.

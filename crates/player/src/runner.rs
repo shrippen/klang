@@ -22,19 +22,23 @@ use klang_navidrome::Song;
 
 use crate::ambience::{self, Kept};
 use crate::chooser::{Chooser, Radio, Shuffle};
-use crate::core::{Core, Effect, Input, Tuning, mode_of};
+use crate::core::{Core, Effect, Input, Outlet, Tuning, heard_on, mode_of};
 use crate::date::clock_now;
 use crate::history::{self, Listen};
 use crate::keep::Keeper;
 use crate::library::Library;
 use crate::mixer::Mixer;
 use crate::pool::{Lane, Pool};
+use crate::serverqueue::Sound;
 use crate::settings::{Settings, SettingsCell};
+use crate::station::Station;
 use crate::{Command, Event, Haptics, Status, Transport};
 
 mod next;
+mod sync;
 
 use next::NextJob;
+use sync::Sync;
 
 /// How often positions and the status refresh without anything else happening.
 const TICK: Duration = Duration::from_millis(100);
@@ -60,16 +64,22 @@ struct Runner {
     haptics: Haptics,
     /// What the engine and the core were last set to, to tell what changed.
     applied: Settings,
+    /// What the engine was last asked to play into.
+    outlet: Outlet,
     wires: Wires,
     core: Core,
     /// The share of the volume the sleep timer leaves.
     hush: f32,
     /// Writes the queue for the next run, if the app wants it kept.
     keeper: Option<Keeper>,
+    /// The queue on the server; only for a queue that is kept.
+    sync: Option<Sync>,
     pool: Pool,
     plans: Pool,
     mixer: Arc<Mixer>,
     chooser: Arc<Mutex<Box<dyn Chooser>>>,
+    /// The chooser's station; kept apart, its lock is held while the chooser asks.
+    station: Option<Station>,
     /// The chooser's latest ask, so stale plans stop early.
     latest: Arc<AtomicU64>,
     /// Results of background jobs, as inputs for the core.
@@ -91,14 +101,17 @@ pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
         parts,
         haptics: Haptics::Follow,
         applied,
+        outlet: Outlet::Chosen,
         wires,
         core: Core::new(tuning),
         hush: 1.0,
         keeper: None,
+        sync: None,
         pool: Pool::new(Lane::Downloads),
         plans: Pool::new(Lane::Plans),
         mixer,
         chooser: Arc::new(Mutex::new(shuffle)),
+        station: None,
         latest: Arc::new(AtomicU64::new(0)),
         facts: crossbeam_channel::unbounded(),
     };
@@ -198,6 +211,7 @@ impl Runner {
             Command::Settings(settings) => self.settings(*settings),
             Command::Haptics(haptics) => self.haptics(haptics),
             Command::Keep(file) => self.restore(file),
+            Command::Look => self.look_at_server(),
             Command::Quit => {
                 self.close();
                 return Flow::Quit;
@@ -218,6 +232,7 @@ impl Runner {
                 self.halt();
                 self.step(Input::Stop);
             }
+            Transport::Reopen => self.output(Outlet::Chosen),
         }
     }
 
@@ -226,6 +241,9 @@ impl Runner {
     /// written is how things stand before the cut, the song not counted.
     fn close(&mut self) {
         self.keep();
+        // The server may keep it waiting: not with the music on.
+        self.parts.engine.pause();
+        self.close_sync();
         for effect in self.core.step(Input::Stop, Instant::now()) {
             if matches!(effect, Effect::Listen(..)) {
                 self.effect(effect);
@@ -249,12 +267,16 @@ impl Runner {
     }
 
     fn restore(&mut self, file: PathBuf) {
-        let (left, keeper) = Keeper::open(file, self.core.queue());
+        let (left, keeper) = Keeper::open(file.clone(), self.core.queue());
         self.keeper = Some(keeper);
         self.step(Input::LayAside(left.begun));
-        let Some(kept) = left.queue else {
-            return;
-        };
+        if let Some(kept) = left.queue {
+            self.bring_back(kept);
+        }
+        self.open_sync(&file);
+    }
+
+    fn bring_back(&mut self, kept: crate::core::Kept) {
         // After the queue come alike songs, as after any list.
         if self.parts.library.has_audiomuse() {
             let radio: Box<dyn Chooser> = Box::new(Radio);
@@ -289,11 +311,14 @@ impl Runner {
                 history,
             } => self.ask(ask, queued, current, history),
             Effect::Seek(seconds) => self.parts.engine.seek(seconds),
+            Effect::Output(outlet) => self.output(outlet),
             Effect::Resume => self.awake(),
             Effect::Pause => self.pause(),
             Effect::Hush(share) => {
                 self.hush = share;
-                self.parts.engine.set_volume(self.applied.output.volume * share);
+                self.parts
+                    .engine
+                    .set_volume(self.applied.output.volume * share);
             }
             Effect::Emit(event) => {
                 let _ = self.wires.events.send(event);
@@ -390,10 +415,11 @@ impl Runner {
     }
 
     /// Without a new one the old one stays.
-    fn set_chooser(&self, chooser: impl Into<Option<Box<dyn Chooser>>>) {
+    fn set_chooser(&mut self, chooser: impl Into<Option<Box<dyn Chooser>>>) {
         let Some(chooser) = chooser.into() else {
             return;
         };
+        self.station = chooser.station();
         if let Ok(mut current) = self.chooser.lock() {
             *current = chooser;
         }
@@ -404,6 +430,10 @@ impl Runner {
         let old = std::mem::replace(&mut self.applied, new.clone());
         if new.output.volume != old.output.volume {
             self.parts.engine.set_volume(new.output.volume * self.hush);
+        }
+        let output = |settings: &Settings| (settings.output.device.clone(), settings.output.layout);
+        if output(&new) != output(&old) {
+            self.output(Outlet::Chosen);
         }
         if new.dsp != old.dsp {
             self.parts.engine.set_dsp(&new.dsp);
@@ -416,6 +446,18 @@ impl Runner {
         }
         let tuned = tuning(&new);
         self.step(Input::Settings(tuned));
+    }
+
+    /// Plays on through the output of the settings, or the default one.
+    fn output(&mut self, outlet: Outlet) {
+        self.outlet = outlet;
+        let output = &self.applied.output;
+        let named = match outlet {
+            Outlet::Chosen => output.device.clone(),
+            Outlet::Default => None,
+        };
+        let device = crate::output_device(named);
+        self.parts.engine.set_output(device, output.layout);
     }
 
     /// The running haptics follow the new prefs; none running: they are used on connect.
@@ -445,7 +487,19 @@ impl Runner {
         if let Some(keeper) = &mut self.keeper {
             keeper.write_begun(self.core.begun());
         }
+        self.sync_tick(match engine.paused {
+            true => Sound::Off,
+            false => Sound::On,
+        });
 
+        // Against what was asked: in a test run `KLANG_DEVICE` stands for the choice.
+        let chosen = crate::output_device(self.applied.output.device.clone());
+        let output = engine
+            .output
+            .map(|open| heard_on(open, chosen.as_deref(), self.outlet));
+
+        // A mode's scene plays other music; back from it the station goes on.
+        let station = self.station.filter(|_| !self.core.in_scene());
         let Ok(mut status) = self.wires.status.lock() else {
             return;
         };
@@ -453,6 +507,8 @@ impl Runner {
             song: self.core.playing(engine.playing.as_deref()),
             scene: self.core.in_scene(),
             ambience: self.core.ambient().map(str::to_string),
+            rests: self.core.rests(),
+            station,
             next: self.core.next(),
             queue: self.core.queue(),
             begun: self.core.begun(),
@@ -464,6 +520,7 @@ impl Runner {
             mixing: engine.mixing,
             layout: engine.layout,
             binaural: engine.binaural,
+            output,
             haptik: self.haptik().map(|haptik| haptik.status()),
             voices: self.core.voices(engine.voices),
         };

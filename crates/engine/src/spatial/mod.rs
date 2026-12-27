@@ -69,6 +69,11 @@ impl Spatial {
         self.binaural.is_some()
     }
 
+    /// How places were asked to be heard.
+    pub(crate) fn wanted(&self) -> Hearing {
+        self.hearing
+    }
+
     /// How places are heard now.
     pub(crate) fn hearing(&self) -> Hearing {
         match self.binaural {

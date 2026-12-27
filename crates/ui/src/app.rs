@@ -37,6 +37,9 @@ pub mod qobject {
         #[qproperty(i32, beats)]
         /// 32 values 0..1 from 30 Hz to 16 kHz.
         #[qproperty(QString, spectrum)]
+        /// The samples heard last: {rate, samples: [l, r, l, r, ...]}, -32767..32767 being
+        /// full scale; empty without a `watchSamples`.
+        #[qproperty(QString, samples)]
         /// [{id, title, artist, album, albumId, year, genre, duration, energy, valence, bpm}].
         #[qproperty(QString, catalog)]
         /// [{id, name, artist, year, genre, duration, plays, lastDays, starred, songs: [...]}].
@@ -51,6 +54,8 @@ pub mod qobject {
         #[qproperty(QString, albums)]
         /// The genres of the last `loadGenres`: [{name, albums}], `albums` their album count.
         #[qproperty(QString, genres)]
+        /// The sound cards of the last `loadOutputs`: [{id, name, isDefault, channels}].
+        #[qproperty(QString, outputs)]
         /// The artist of the last `loadArtist`: {id, name, count, cover, albums, bio,
         /// similar: [{id, name, cover}], top: [song]}.
         #[qproperty(QString, artist)]
@@ -59,6 +64,8 @@ pub mod qobject {
         #[qproperty(QString, playlists)]
         /// The playlist of the last `loadPlaylist`: as above, plus `songs` as in `catalog`.
         #[qproperty(QString, playlist)]
+        /// What the last `loadRules` brought: {id, name, editable, bpm, plain, rules}.
+        #[qproperty(QString, rules)]
         /// The albums of the last `loadPicks`, as in `albums`, each with its `reason`: often,
         /// longAgo, barely.
         #[qproperty(QString, picks)]
@@ -87,6 +94,8 @@ pub mod qobject {
         #[qproperty(QString, grid)]
         /// The notes of the last `loadAlbumNotes`: {id, notes}; `id` is the album's.
         #[qproperty(QString, album_notes, cxx_name = "albumNotes")]
+        /// The stations there are: [{id, kind: "mix"|"decade"|"mood", songs?}].
+        #[qproperty(QString, stations)]
         /// {id: {starred, rating}}: hearts and stars that lie over what the songs and albums
         /// above say of themselves; what is missing here is as they say.
         #[qproperty(QString, marks)]
@@ -133,6 +142,15 @@ pub mod qobject {
         #[cxx_name = "connectHaptik"]
         fn connect_haptik(self: Pin<&mut KlangApp>);
 
+        /// A display wants `samples`; every call needs its `unwatchSamples`.
+        #[qinvokable]
+        #[cxx_name = "watchSamples"]
+        fn watch_samples(self: Pin<&mut KlangApp>);
+
+        #[qinvokable]
+        #[cxx_name = "unwatchSamples"]
+        fn unwatch_samples(self: Pin<&mut KlangApp>);
+
         /// Drains levels, events and finished loads into the properties.
         #[qinvokable]
         fn poll(self: Pin<&mut KlangApp>);
@@ -141,6 +159,11 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "loadCatalog"]
         fn load_catalog(self: Pin<&mut KlangApp>, count: i32) -> i32;
+
+        /// The same, with the song `id` (one the app has seen) among them and in their ranks.
+        #[qinvokable]
+        #[cxx_name = "loadCatalogWith"]
+        fn load_catalog_with(self: Pin<&mut KlangApp>, count: i32, id: &QString) -> i32;
 
         /// The catalog for exactly these songs (JSON array of ids the app has seen).
         #[qinvokable]
@@ -182,6 +205,11 @@ pub mod qobject {
         #[cxx_name = "loadAlbums"]
         fn load_albums(self: Pin<&mut KlangApp>, order: &QString, count: i32, offset: i32) -> i32;
 
+        /// The outputs of this computer, into `outputs`; can be slow, needs no server.
+        #[qinvokable]
+        #[cxx_name = "loadOutputs"]
+        fn load_outputs(self: Pin<&mut KlangApp>) -> i32;
+
         /// An artist and their albums, into `artist`.
         #[qinvokable]
         #[cxx_name = "loadArtist"]
@@ -201,6 +229,22 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "loadPlaylist"]
         fn load_playlist(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+
+        /// The rules of the smart playlist `id` ("": of one to be made), into `rules`.
+        #[qinvokable]
+        #[cxx_name = "loadRules"]
+        fn load_rules(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+
+        /// Writes `name` and the `rules` (JSON) to the smart playlist `id`, or makes one for
+        /// ""; ends as `addToPlaylist` does.
+        #[qinvokable]
+        #[cxx_name = "saveRules"]
+        fn save_rules(
+            self: Pin<&mut KlangApp>,
+            id: &QString,
+            name: &QString,
+            rules: &QString,
+        ) -> i32;
 
         /// Appends the songs of `ids` (a JSON array) to the playlist `id`. Ends in `loaded`,
         /// kind `toPlaylist`; a failure is also `trouble`.
@@ -290,7 +334,7 @@ pub mod qobject {
         fn load_grid(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, heard, describe, find,
-        /// albums, genres, artist, playlists, playlist, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio.
+        /// albums, genres, artist, playlists, playlist, rules, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio, stations, tune, outputs.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
@@ -370,6 +414,16 @@ pub mod qobject {
         #[qinvokable]
         fn radio(self: Pin<&mut KlangApp>, what: &QString, id: &QString) -> i32;
 
+        /// The stations with enough songs, into `stations`.
+        #[qinvokable]
+        #[cxx_name = "loadStations"]
+        fn load_stations(self: Pin<&mut KlangApp>) -> i32;
+
+        /// Plays the station `id` (from `stations`) from now on, without end; `status.station`
+        /// names it while it plays. Returns the id of the load (`loaded`, kind "tune").
+        #[qinvokable]
+        fn tune(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+
         /// Plays the songs of `ids` (a JSON array) in order, the first faded in over `fade`
         /// seconds (0 cuts), then `after`: "next" songs that sound alike, "stop" nothing (the
         /// last song plays to its end). An empty array stops.
@@ -427,6 +481,10 @@ pub mod qobject {
         fn resume(self: Pin<&mut KlangApp>);
         #[qinvokable]
         fn stop(self: Pin<&mut KlangApp>);
+        /// Opens the chosen output anew, e.g. once it is plugged in again.
+        #[qinvokable]
+        #[cxx_name = "reopenOutput"]
+        fn reopen_output(self: Pin<&mut KlangApp>);
         #[qinvokable]
         fn seek(self: Pin<&mut KlangApp>, seconds: f64);
     }
@@ -525,6 +583,12 @@ pub mod qobject {
         #[cxx_name = "setWindowActive"]
         fn set_window_active(self: Pin<&mut KlangApp>, active: bool);
 
+        /// The gain in dB the EQ `eq` (JSON as `dsp.eq`) has at each frequency of `hz`
+        /// (a JSON array of Hz), as a JSON array; "[]" if either is not that.
+        #[qinvokable]
+        #[cxx_name = "eqCurve"]
+        fn eq_curve(self: Pin<&mut KlangApp>, eq: &QString, hz: &QString) -> QString;
+
         /// Changes one setting (`key` like "output.volume", "mix.mode") and saves the file.
         #[qinvokable]
         #[cxx_name = "setSetting"]
@@ -540,9 +604,11 @@ use klang_wire::{Command, Query, Reply, Window};
 
 use crate::link::Link;
 
+mod eq;
 mod loads;
 mod marks;
 mod queue;
+mod samples;
 mod sounds;
 mod transport;
 mod updates;
@@ -576,6 +642,8 @@ pub struct KlangAppRust {
     high: f64,
     beats: i32,
     spectrum: QString,
+    samples: QString,
+    watchers: samples::Watchers,
     catalog: QString,
     shelf: QString,
     history: QString,
@@ -584,8 +652,10 @@ pub struct KlangAppRust {
     albums: QString,
     artist: QString,
     genres: QString,
+    outputs: QString,
     playlists: QString,
     playlist: QString,
+    rules: QString,
     picks: QString,
     lately: QString,
     later: QString,
@@ -596,6 +666,7 @@ pub struct KlangAppRust {
     wave: QString,
     grid: QString,
     album_notes: QString,
+    stations: QString,
     marks: QString,
     trouble: QString,
     ready: bool,
@@ -620,6 +691,8 @@ impl Default for KlangAppRust {
             high: 0.0,
             beats: 0,
             spectrum: QString::from("[]"),
+            samples: QString::from(samples::NO_SAMPLES),
+            watchers: samples::Watchers::default(),
             catalog: QString::from("[]"),
             shelf: QString::from("[]"),
             history: QString::from("[]"),
@@ -628,8 +701,10 @@ impl Default for KlangAppRust {
             albums: QString::from("[]"),
             artist: QString::from(r#"{"albums":[],"similar":[],"top":[]}"#),
             genres: QString::from("[]"),
+            outputs: QString::from("[]"),
             playlists: QString::from("[]"),
             playlist: QString::from(r#"{"songs":[]}"#),
+            rules: QString::from("{}"),
             picks: QString::from("[]"),
             lately: QString::from(NO_LATELY),
             later: QString::from("[]"),
@@ -640,6 +715,7 @@ impl Default for KlangAppRust {
             wave: QString::from(NO_WAVE),
             grid: QString::from(NO_GRID),
             album_notes: QString::from(NO_NOTES),
+            stations: QString::from("[]"),
             marks: QString::from("{}"),
             trouble: QString::default(),
             ready: false,

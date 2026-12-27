@@ -14,6 +14,8 @@ mod lyrics;
 mod marks;
 #[cfg(feature = "demo")]
 mod parting;
+#[cfg(feature = "demo")]
+mod rules;
 mod told;
 
 use told::*;
@@ -458,10 +460,9 @@ fn demo_core(name: &str) -> (Core, PathBuf) {
 /// Polls until `count` loads reported (or the time is up); everything that came.
 #[cfg(feature = "demo")]
 fn poll_reports(core: &mut Core, count: usize) -> Vec<Update> {
-    const TIMEOUT: Duration = Duration::from_secs(30);
     let start = Instant::now();
     let mut updates = Vec::new();
-    while reports(&updates).len() < count && start.elapsed() < TIMEOUT {
+    while reports(&updates).len() < count && start.elapsed() < MUSIC_IN {
         updates.extend(core.poll());
         std::thread::sleep(Duration::from_millis(20));
     }

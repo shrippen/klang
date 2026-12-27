@@ -12,9 +12,10 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use klang_dsp::Layout;
 use klang_player::{
-    Edit, Ending, Event, Library, Made, Part, Pause, Place, Player, Settings, SettingsCell,
-    Silence, Song, Spot, Start, Status, Strip,
+    Edit, Ending, Event, Held, Library, Made, Opened, Part, Pause, Place, Player, Repeat, Settings,
+    SettingsCell, Silence, Song, Spot, Start, Station, Status, Strip,
 };
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
@@ -551,4 +552,78 @@ fn a_song_cut_off_by_closing_is_still_to_be_counted() {
     stage.reopen();
     let kept = std::fs::read_to_string(stage.dir.join("begun.yaml")).unwrap();
     assert!(kept.contains("counted: false"), "{kept}");
+}
+
+/// A station is named while it plays; a mode's scene hides it until the queue is back, any
+/// other choice of music ends it.
+#[test]
+fn a_station_plays_until_other_music_is_chosen() {
+    let stage = &mut Stage::new("station");
+    let pool = stage.songs(40);
+    let other = pool[0].clone();
+    stage.player.tune(Station::Mixed, pool);
+    assert!(
+        stage.until(|status| { status.station == Some(Station::Mixed) && status.song.is_some() })
+    );
+
+    stage.player.scene(vec![voice(&other)], 0.1);
+    assert!(stage.until(|status| { status.scene && status.station.is_none() }));
+    stage.player.to_queue(0.1);
+    assert!(stage.until(|status| { status.station == Some(Station::Mixed) }));
+
+    stage.player.follow(Vec::new(), Box::new(Silence));
+    assert!(stage.until(|status| status.station.is_none()));
+}
+
+/// "Repeat all", kept from before, must not hold a station on its first song.
+#[test]
+fn a_station_goes_on_despite_repeat() {
+    let stage = &mut Stage::new("station-repeat");
+    let pool = stage.songs(40);
+    stage.player.edit(Edit::Repeat(Repeat::All));
+    stage.player.tune(Station::Mixed, pool);
+    assert!(stage.until(|status| status.station.is_some() && status.song.is_some()));
+
+    let first = stage.player.status().song.expect("a song").id;
+    stage.player.skip();
+    let other = |status: &Status| status.song.as_ref().is_some_and(|song| song.id != first);
+    assert!(stage.until(other), "the first song again");
+}
+
+/// The status names the output open; the one of the settings is the asked one.
+#[test]
+fn the_status_names_the_open_output() {
+    let mut stage = Stage::new("open-output");
+    let asked = Opened {
+        id: SILENT.to_string(),
+        held: Held::Asked,
+    };
+    let told = |status: &Status| status.output.as_ref() == Some(&asked);
+    assert!(stage.until(told), "{:?}", stage.player.status().output);
+}
+
+/// Another output is taken at once, in the middle of a song.
+#[test]
+fn a_new_output_plays_the_song_on() {
+    let mut stage = Stage::new("output");
+    let songs = stage.songs(2);
+    stage.plays([&songs[0], &songs[1]]);
+    let moved = |status: &Status| playing(&songs[0].id)(status) && status.position_s > MOVED_S;
+    assert!(stage.until(moved), "it never began");
+    let before = stage.player.status().position_s;
+
+    let mut settings = stage.player.settings();
+    settings.output.layout = Layout::Quad;
+    stage.player.set(settings);
+    let end = Instant::now() + Duration::from_secs(10);
+    while stage.player.status().layout != Layout::Quad {
+        assert!(Instant::now() < end, "the layout stayed");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    let on =
+        |status: &Status| playing(&songs[0].id)(status) && status.position_s > before + MOVED_S;
+    assert!(stage.until(on), "the song stopped");
+    let at = stage.player.status().position_s;
+    assert!(at < before + 10.0, "it jumped from {before} to {at}");
 }

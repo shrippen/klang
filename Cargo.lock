@@ -1741,6 +1741,7 @@ dependencies = [
  "env_logger",
  "klang-buehne",
  "klang-daemon",
+ "klang-dsp",
  "klang-wire",
  "log",
  "serde_json",

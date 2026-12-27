@@ -32,8 +32,10 @@ mod picks;
 mod pool;
 mod runner;
 mod secrets;
+mod serverqueue;
 mod settings;
 mod source;
+mod station;
 mod waveform;
 
 use std::sync::{Arc, Mutex};
@@ -43,21 +45,22 @@ use crossbeam_channel::{Receiver, Sender};
 use klang_dsp::{Layout, Levels};
 
 pub use catalog::Sound;
-pub use chooser::{Chooser, Context, Path, Radio, Seeded, Shuffle, Silence};
+pub use chooser::{Chooser, Context, Path, Radio, Seeded, Shuffle, Silence, Tuned};
 pub use core::{Begun, Edit, Entry, Pause, Queue, Repeat, Rest, Sleep, Spot, Undo, What};
 pub use date::{days_from_civil, today};
 pub use keep::path as queue_path;
 pub use klang_audiomuse::FadeStyle;
 pub use klang_dsp::{Place, Position, Strip};
-pub use klang_engine::{Ending, OutputDevice, devices};
+pub use klang_engine::{Ending, Held, Opened, OutputDevice, devices};
 pub use klang_haptik::{Device, Status as HaptikStatus};
 pub use klang_navidrome::{
     Album, AlbumOrder, Also, Artist, ArtistInfo, Contributor, DiscTitle, Genre, Hits, Line, Lyrics,
-    Mark, Markable, Movement, Person, Playlist, Release, ReplayGain, Song, Translation, Word,
+    Mark, Markable, Movement, Person, Playlist, Release, ReplayGain, Rules, Song, Translation,
+    Word,
 };
 pub use klang_smartmix::SongBeats;
 pub use later::Noted;
-pub use library::{Error as LibraryError, Library};
+pub use library::{Error as LibraryError, Library, RulesPage};
 pub use lookback::{HeardAlbum, HeardArtist, HeardHour, HeardSong, LookBack};
 pub use mixer::Made;
 pub use picks::Reason;
@@ -66,6 +69,7 @@ pub use settings::{
     AskServer, Loudness, Mix, MixMode, Settings, SettingsCell, Transcode, TransferFormat,
     cache_dir, path as settings_path,
 };
+pub use station::{Listed, MIN_SONGS, Mood, Station};
 
 use crate::core::Input;
 
@@ -100,6 +104,11 @@ pub struct Status {
     pub scene: bool,
     /// The mode whose ambience is the scene.
     pub ambience: Option<String>,
+    /// Under a mode: leaving it brings no music back, the queue was paused or silent before, or
+    /// there is none.
+    pub rests: bool,
+    /// The station tuned to; none while a mode's scene is on.
+    pub station: Option<Station>,
     /// The songs played and to come. A change makes a new one (`Arc::ptr_eq`).
     pub queue: Arc<Queue>,
     /// The queues laid aside, newest first; a change makes a new list too.
@@ -117,6 +126,8 @@ pub struct Status {
     /// Points can be heard binaurally on this device; without it (above 48 kHz)
     /// headphones are heard on speakers.
     pub binaural: bool,
+    /// The output played into; `held` says whether it is the chosen one.
+    pub output: Option<Opened>,
     pub haptik: Option<HaptikStatus>,
     /// While several songs play at once: each song id with its level and how loud it
     /// sounds now.
@@ -165,6 +176,8 @@ pub(crate) enum Command {
     Step(Input),
     Back,
     Keep(std::path::PathBuf),
+    /// Look at the queue the server keeps.
+    Look,
     Transport(Transport),
     Settings(Box<Settings>),
     Haptics(Haptics),
@@ -177,6 +190,7 @@ pub(crate) enum Transport {
     Resume,
     Seek(f64),
     Stop,
+    Reopen,
 }
 
 /// How a song started by [`Player::start`] comes in.
@@ -274,7 +288,7 @@ impl Player {
         // Test runs play into a silent device: KLANG_DEVICE=alsa:null.
         settings.edit(|settings| {
             let named = settings.output.device.take();
-            settings.output.device = demo_device(named, std::env::var("KLANG_DEVICE").ok());
+            settings.output.device = output_device(named);
         });
         Player::with_library(settings.clone(), library, cache)
     }
@@ -375,6 +389,24 @@ impl Player {
         self.send(Command::PutOn { songs, at, then });
     }
 
+    /// The person tunes to a station: one song of `pool` (not the one playing) is put on as
+    /// `put_on` does, and the station's further songs follow; `Status::station` names it until
+    /// other music is chosen. An empty pool changes nothing.
+    pub fn tune(&self, station: Station, pool: Vec<Song>) {
+        let mut tuned = Tuned::new(station, pool);
+        let Some(first) = tuned.first(self.status().song.as_ref()) else {
+            return;
+        };
+        self.put_on_endless(first, Box::new(tuned));
+    }
+
+    /// As `put_on` with the one song, after which `then` goes on without end. Repeating is
+    /// turned off: "all" would play this queue of one song over and over.
+    pub fn put_on_endless(&self, first: Song, then: Box<dyn Chooser>) {
+        self.edit(Edit::Repeat(Repeat::Off));
+        self.put_on(vec![first], 0, then);
+    }
+
     /// A queue laid aside plays on from its place, also out of a pause. `then` as in `put_on`.
     pub fn take_up(&self, id: u32, then: Box<dyn Chooser>) {
         self.send(Command::Again(Input::TakeUp(id), then));
@@ -442,6 +474,13 @@ impl Player {
         self.send(Command::Step(Input::Skip));
     }
 
+    /// Looks whether another device saved a newer queue on the server; it is then listed in
+    /// `Status::begun`. At most once a minute, and only for a queue that is kept
+    /// (`keep_queue`), which also looks by itself.
+    pub fn look_at_server_queue(&self) {
+        self.send(Command::Look);
+    }
+
     /// Brings back the queue kept in `file`, silent (`Queue::waits`), and those laid aside
     /// (`begun.yaml` beside it), and keeps them there from now on. `resume` lets it go on. For the app; a short run beside it must not write over
     /// the person's queue (`queue_path`).
@@ -477,10 +516,14 @@ impl Player {
         self.send(Command::Transport(Transport::Stop));
     }
 
+    /// Opens the chosen output anew: it was gone and is there again.
+    pub fn reopen_output(&self) {
+        self.send(Command::Transport(Transport::Reopen));
+    }
+
     /// New settings, the whole set, kept in the shared cell at once: what changed is
-    /// applied at once (volume, sound, loudness, mix, haptics prefs; a changed layout on
-    /// the next open, servers, device and cache on the next start). Saving the file is
-    /// the caller's.
+    /// applied at once (output, volume, sound, loudness, mix, haptics prefs; servers and
+    /// cache on the next start). Saving the file is the caller's.
     pub fn set(&self, settings: Settings) {
         self.settings.set(settings.clone());
         self.send(Command::Settings(Box::new(settings)));
@@ -561,10 +604,26 @@ impl Drop for Player {
     }
 }
 
-/// The demo's output: the one the settings name, else `KLANG_DEVICE` (headless runs).
+/// The output to play into: in a demo build a headless run stays silent, whatever is chosen
+/// while it runs.
+fn output_device(named: Option<String>) -> Option<String> {
+    #[cfg(feature = "demo")]
+    let named = demo_device(named, std::env::var("KLANG_DEVICE").ok());
+    named
+}
+
+/// The device that plays to nowhere.
+#[cfg(feature = "demo")]
+const SILENT: &str = "alsa:null";
+
+/// The demo's output: `KLANG_DEVICE` (headless runs), else the one the settings name. If
+/// either is the silent one, that.
 #[cfg(feature = "demo")]
 fn demo_device(named: Option<String>, env: Option<String>) -> Option<String> {
-    named.or(env)
+    match named {
+        Some(named) if named == SILENT => Some(named),
+        named => env.or(named),
+    }
 }
 
 #[cfg(all(test, feature = "demo"))]
@@ -585,10 +644,17 @@ mod demo_device_tests {
         assert!(kept);
     }
 
-    /// A device the settings name wins: a test build's silent one stays, whatever the
-    /// environment says.
+    /// A real card chosen in the settings of a headless run is not opened.
     #[test]
-    fn the_named_device_wins_over_the_environment() {
+    fn a_headless_run_stays_silent_whatever_is_chosen() {
+        let silent = Some("alsa:null".to_string());
+        let chosen = super::demo_device(Some("alsa:hw:0".to_string()), silent.clone());
+        assert_eq!(chosen, silent);
+    }
+
+    /// A test build's silent device stays, whatever the environment says.
+    #[test]
+    fn the_silent_device_wins_over_the_environment() {
         let named = Some("alsa:null".to_string());
         let chosen = super::demo_device(named, Some("alsa:hw:0".to_string()));
         assert_eq!(chosen.as_deref(), Some("alsa:null"));
