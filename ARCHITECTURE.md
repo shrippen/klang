@@ -22,6 +22,7 @@ and one engine.
 | `crates/live` | Receives a radio station: `.m3u`/`.pls`, ICY titles, reconnects with growing waits; bytes, titles and state go to a `Sink`. Knows no player, engine or server. |
 | `crates/smartmix` | Plans a beat-matched transition from the analysed ends of two tracks, and finds the bars of a whole one. Pure. |
 | `crates/haptik` | Drives buttplug.io devices through Intiface Central, following the levels. |
+| `crates/milkdrop` | Milkdrop presets: finds them in folders, chooses one (by energy, without repeating; how restless a preset looks is known only of measured collections, from `known.bin`, which `examples/measure.rs` writes; those measured to stand still are not chosen on their own), says when to change, and draws it with `lactea` into a view it is given. Knows no song, server or Qt, and not `klang-buehne`: device, queue, samples, times and numbers from 0 to 1 come in. |
 | `crates/player` | Decides what is heard: settings, library, what comes next (the stations too, `station.rs`), the transition, scrobbles, haptics. The only crate that knows servers and engine together. Passwords and tokens only in the system's key store, through `secrets.rs`, and never in the log: a program that holds the player starts it with `logging.rs`. A file only its owner may read is written by `write_private` (`settings/file.rs`), by the service too. |
 | `crates/wire` | What window and service say to each other: requests, replies, updates, and their framing on a Unix socket, and the outbox of messages that wait to be read (both ends use it). No player, no Qt. |
 | `crates/daemon` | `klangd`, the service, a program of its own: holds the one player and serves one window at a time on its socket (`listen.rs`: one instance; `host.rs`: which window, when it ends; `program.rs`: whether a new build replaced it; `note.rs`: what it leaves the next one), keeps playing without it. Its `core` turns requests into player commands and what happens into updates. Design and steps: `docs/SERVICE.md`. |
@@ -72,6 +73,9 @@ and one engine.
 
  modes (QML) ──► the stage's item (ui/src) ──► klang-buehne   beside the column above
    klang-buehne:  scene (ride, …) ─► stage ─► passes ─► gpu
+
+ the window that shows Milkdrop (not yet) ──► klang-milkdrop ──► lactea
+   klang-milkdrop:  shelf, pick, turn (pure) · show ─► the caller's device
 ```
 
 - Each layer talks only to the one directly below. QML never reaches past `KlangApp`;
@@ -133,6 +137,8 @@ changes the engine's render path and the player's runner together.
 
 - Nothing uses `crates/live` or the engine's `Stream` yet; they come with internet radio
   (#202).
+- Nothing uses `crates/milkdrop` yet but its tests and example; the window that shows
+  it comes next (#186).
 - Opening a deck (a source begins, a loop's next round, a virtual source heard again)
   allocates its ring on the render thread; offline, decks decode inside the mixer core.
 - On headphones Steam Audio's decoder runs in the mixer core once per block; that it

@@ -1,0 +1,27 @@
+[package]
+name = "klang-milkdrop"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Milkdrop presets: finds them, chooses one and draws it with lactea. No songs, no Qt."
+
+[dependencies]
+# Decodes the texture files presets ask for (lactea takes pixels only).
+image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png", "tga"] }
+lactea = "0.4"
+log.workspace = true
+# `warm` opens a device of its own.
+pollster = "0.4"
+wgpu = { version = "31", default-features = false, features = ["std", "vulkan", "wgsl"] }
+
+[dev-dependencies]
+# A card whose driver says it is lost (`tests/lost.rs`).
+ash = "0.38"
+png = "0.18"
+tempfile.workspace = true
+
+[lints.clippy]
+print_stdout = "deny"
+print_stderr = "deny"
