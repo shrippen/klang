@@ -99,9 +99,8 @@ fn a_mini_is_started_as_one_beside_the_click() {
 /// Two programs at once would be a second window: it opens the big one.
 #[test]
 fn a_second_click_before_the_first_window_starts_no_other() {
-    let dir = std::env::temp_dir().join(format!("klang-host-twice-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let scratch = dir.clone();
+    let dir = tempfile::tempdir().unwrap();
+    let scratch = dir.path().to_path_buf();
     let service = serve(move || Core::scratch(&scratch, Scratch::Servers), |_| {}).unwrap();
     let (events, _heard) = channel();
     let started = RefCell::new(Vec::new());
@@ -115,16 +114,14 @@ fn a_second_click_before_the_first_window_starts_no_other() {
     host.told(Notice::Raise(None, Show::Window));
     drop(host);
     drop(service);
-    let _ = std::fs::remove_dir_all(dir);
     assert_eq!(started.into_inner(), [mini, Show::Window]);
 }
 
 /// Seats a window, lets `during` happen, and lets it leave: the tokens a window was started
 /// with, and what the host does next.
-fn closing(name: &str, during: impl FnOnce(&mut Host)) -> (Vec<(Option<String>, Show)>, Next) {
-    let dir = std::env::temp_dir().join(format!("klang-host-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let scratch = dir.clone();
+fn closing(during: impl FnOnce(&mut Host)) -> (Vec<(Option<String>, Show)>, Next) {
+    let dir = tempfile::tempdir().unwrap();
+    let scratch = dir.path().to_path_buf();
     let service = serve(move || Core::scratch(&scratch, Scratch::Servers), |_| {}).unwrap();
     let (events, _heard) = channel();
     let started = RefCell::new(Vec::new());
@@ -137,7 +134,6 @@ fn closing(name: &str, during: impl FnOnce(&mut Host)) -> (Vec<(Option<String>, 
     let next = host.seated(Seated::Left);
     drop(host);
     drop(service);
-    let _ = std::fs::remove_dir_all(dir);
     (started.into_inner(), next)
 }
 
@@ -147,13 +143,13 @@ fn click(host: &mut Host) {
 
 #[test]
 fn a_click_the_closing_window_never_answered_starts_another() {
-    let (started, _) = closing("owed", click);
+    let (started, _) = closing(click);
     assert_eq!(started, [(Some("t1".to_string()), MINI)]);
 }
 
 #[test]
 fn a_click_the_window_answered_starts_none() {
-    let (started, _) = closing("answered", |host| {
+    let (started, _) = closing(|host| {
         click(host);
         host.seated(Seated::Raised);
     });
@@ -162,7 +158,7 @@ fn a_click_the_window_answered_starts_none() {
 
 #[test]
 fn an_old_click_starts_none() {
-    let (started, _) = closing("old", |host| {
+    let (started, _) = closing(|host| {
         host.asked = Some((None, MINI, Instant::now() - ANSWER_WAIT));
     });
     assert_eq!(started, []);
@@ -170,7 +166,7 @@ fn an_old_click_starts_none() {
 
 #[test]
 fn a_window_that_quits_is_not_started_again() {
-    let (started, next) = closing("quit", |host| {
+    let (started, next) = closing(|host| {
         click(host);
         host.seated(Seated::Quit);
     });
@@ -180,7 +176,7 @@ fn a_window_that_quits_is_not_started_again() {
 #[test]
 fn a_window_that_waits_takes_the_place_of_one_that_was_clicked() {
     let (_waiting, theirs) = UnixStream::pair().unwrap();
-    let (started, _) = closing("waits", |host| {
+    let (started, _) = closing(|host| {
         click(host);
         host.arrived(theirs);
     });

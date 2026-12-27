@@ -93,10 +93,9 @@ mod tests {
 
     #[test]
     fn a_tone_gives_a_flat_envelope_of_one() {
-        let dir = testwav::dir("envelope-tone");
-        let path = testwav::tone_at(&dir, "t", 3, 440.0);
+        let dir = tempfile::tempdir().unwrap();
+        let path = testwav::tone_at(dir.path(), "t", 3, 440.0);
         let points = envelope(&path, 30).unwrap();
-        let _ = std::fs::remove_dir_all(dir);
 
         assert_eq!(points.len(), 30);
         assert!(points.iter().all(|p| (p - 1.0).abs() < 0.05), "{points:?}");
@@ -104,10 +103,9 @@ mod tests {
 
     #[test]
     fn silence_after_a_tone_is_low_and_the_loudest_is_one() {
-        let dir = testwav::dir("envelope-half");
-        let path = testwav::tone_then_silence(&dir, "h", 2, 2);
+        let dir = tempfile::tempdir().unwrap();
+        let path = testwav::tone_then_silence(dir.path(), "h", 2, 2);
         let points = envelope(&path, 40).unwrap();
-        let _ = std::fs::remove_dir_all(dir);
 
         assert!((points[5] - 1.0).abs() < 0.05);
         assert!(points[35] < 0.01, "{}", points[35]);
@@ -117,12 +115,11 @@ mod tests {
     /// is the song. Here the header promises twice the frames the file holds.
     #[test]
     fn a_file_shorter_than_its_header_says_still_has_a_waveform() {
-        let dir = testwav::dir("envelope-cut");
-        let path = testwav::tone_at(&dir, "c", 4, 440.0);
+        let dir = tempfile::tempdir().unwrap();
+        let path = testwav::tone_at(dir.path(), "c", 4, 440.0);
         let bytes = std::fs::read(&path).unwrap();
         std::fs::write(&path, &bytes[..bytes.len() / 2]).unwrap();
         let result = envelope(&path, 30);
-        let _ = std::fs::remove_dir_all(dir);
 
         assert_eq!(result.map(|points| points.len()).ok(), Some(30));
     }

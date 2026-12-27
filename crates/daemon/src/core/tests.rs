@@ -67,17 +67,10 @@ fn a_part_reads_its_place_and_strip() {
     assert_eq!(place(&json!({})["place"]), Place::Flat);
 }
 
-fn temp_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("klang-core-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
 #[test]
 fn a_broken_settings_file_is_reported_and_never_overwritten() {
-    let dir = temp_dir("broken");
-    let file = dir.join("settings.yaml");
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.yaml");
     let broken = "navidrome: {url: http://x, password: hunter2\noutput: [";
     std::fs::write(&file, broken).unwrap();
 
@@ -88,7 +81,6 @@ fn a_broken_settings_file_is_reported_and_never_overwritten() {
     });
     let saved = core.set_setting("output.volume", "0.5");
     let after = std::fs::read_to_string(&file).unwrap();
-    let _ = std::fs::remove_dir_all(dir);
 
     let why = reported.expect("no trouble reported for a broken settings file");
     assert!(!why.contains("hunter2"), "secret in: {why}");
@@ -98,8 +90,8 @@ fn a_broken_settings_file_is_reported_and_never_overwritten() {
 
 #[test]
 fn a_missing_settings_file_is_fine_and_gets_written() {
-    let dir = temp_dir("missing");
-    let file = dir.join("settings.yaml");
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.yaml");
 
     let mut core = Core::at(file.clone(), KeyStore::Memory);
     let trouble = core
@@ -108,7 +100,6 @@ fn a_missing_settings_file_is_fine_and_gets_written() {
         .any(|update| matches!(update, Update::Trouble(_)));
     let saved = core.set_setting("output.volume", "0.5");
     let exists = file.exists();
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(!trouble);
     assert_eq!(saved, Ok(()));
@@ -139,8 +130,8 @@ fn page_keys() -> Vec<String> {
 
 #[test]
 fn every_key_of_the_pages_is_a_setting() {
-    let dir = temp_dir("keys");
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     let keys = page_keys();
     assert!(keys.len() > 15, "found only {keys:?}");
 
@@ -155,7 +146,6 @@ fn every_key_of_the_pages_is_a_setting() {
             missing.push(key);
         }
     }
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(missing.is_empty(), "no such setting: {missing:?}");
 }
@@ -171,9 +161,9 @@ fn shelf_told(brought: Brought) -> Value {
 #[cfg(feature = "demo")]
 #[test]
 fn an_album_is_loaded_by_its_id() {
-    let dir = temp_dir("album");
+    let dir = tempfile::tempdir().unwrap();
     let world = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../demo/world.json");
-    let library = Library::demo(&world, &dir).unwrap();
+    let library = Library::demo(&world, dir.path()).unwrap();
 
     const PAGE: usize = 3;
     let by_name = library
@@ -185,7 +175,6 @@ fn an_album_is_loaded_by_its_id() {
     assert!(page.iter().all(|(album, _)| album.id != last));
 
     let loaded = album_by_id(&library, &last);
-    let _ = std::fs::remove_dir_all(dir);
 
     let shelf = shelf_told(loaded.expect("album not loaded"));
     assert_eq!(shelf.as_array().unwrap().len(), 1);
@@ -196,12 +185,11 @@ fn an_album_is_loaded_by_its_id() {
 #[cfg(feature = "demo")]
 #[test]
 fn an_unknown_album_loads_as_an_empty_shelf() {
-    let dir = temp_dir("album-gone");
+    let dir = tempfile::tempdir().unwrap();
     let world = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../demo/world.json");
-    let library = Library::demo(&world, &dir).unwrap();
+    let library = Library::demo(&world, dir.path()).unwrap();
 
     let loaded = album_by_id(&library, "no-such-album");
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(shelf_told(loaded.expect("gone failed")), json!([]));
 }
@@ -211,8 +199,8 @@ fn an_unknown_album_loads_as_an_empty_shelf() {
 #[test]
 fn a_load_waits_for_the_player() {
     const TIMEOUT: Duration = Duration::from_secs(30);
-    let dir = temp_dir("waits");
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     core.origin = Origin::Demo;
     core.load_catalog(1);
     assert!(!core.poll().iter().any(|u| value_of(u, CATALOG).is_some()));
@@ -224,7 +212,6 @@ fn a_load_waits_for_the_player() {
         answered = core.poll().iter().any(|u| value_of(u, CATALOG).is_some());
         std::thread::sleep(Duration::from_millis(20));
     }
-    let _ = std::fs::remove_dir_all(dir);
     assert!(answered, "the catalog never came");
 }
 
@@ -232,15 +219,14 @@ fn a_load_waits_for_the_player() {
 /// run. The servers' player, as `KLANG_DEVICE` reaches only the demo's.
 #[test]
 fn a_test_never_plays_on_the_sound_card() {
-    let dir = temp_dir("sound-card");
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     let checks = Checks {
         navidrome: Check::Failed(connect::Problem::Missing),
         audiomuse: Check::Off,
     };
     core.checked(checks);
     let device = core.settings.get().output.device;
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(device.as_deref(), Some(super::opening::SILENT_DEVICE));
 }
@@ -249,14 +235,13 @@ fn a_test_never_plays_on_the_sound_card() {
 /// settings: a mode waiting for its load would otherwise say "loading" without a reason.
 #[test]
 fn servers_not_answering_are_trouble() {
-    let dir = temp_dir("unanswered");
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     let checks = Checks {
         navidrome: Check::Failed(connect::Problem::Unreachable),
         audiomuse: Check::Off,
     };
     let updates = core.checked(checks);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(updates.iter().any(|u| matches!(u, Update::Trouble(_))));
 }
@@ -267,8 +252,8 @@ fn servers_not_answering_are_trouble() {
 #[test]
 fn only_the_newest_waiting_load_of_a_kind_runs() {
     const TIMEOUT: Duration = Duration::from_secs(30);
-    let dir = temp_dir("newest");
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     core.origin = Origin::Demo;
     core.load_catalog(1);
     core.load_catalog(2);
@@ -291,7 +276,6 @@ fn only_the_newest_waiting_load_of_a_kind_runs() {
             .into_iter()
             .filter_map(|u| value_of(&u, CATALOG).map(str::to_string)),
     );
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(catalogs.len(), 1, "both waiting loads ran");
     let songs: Vec<Value> = serde_json::from_str(&catalogs[0]).unwrap();
@@ -301,14 +285,13 @@ fn only_the_newest_waiting_load_of_a_kind_runs() {
 /// A Navidrome not set up is not one that does not answer.
 #[test]
 fn a_navidrome_not_set_up_is_named_as_such() {
-    let dir = temp_dir("not-set-up");
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     let checks = Checks {
         navidrome: Check::Off,
         audiomuse: Check::Off,
     };
     let updates = core.checked(checks);
-    let _ = std::fs::remove_dir_all(dir);
 
     let said: Vec<&String> = updates
         .iter()
@@ -324,8 +307,8 @@ fn a_navidrome_not_set_up_is_named_as_such() {
 /// missing.
 #[test]
 fn an_unreadable_settings_file_keeps_its_message() {
-    let dir = temp_dir("unreadable-trouble");
-    let file = dir.join("settings.yaml");
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.yaml");
     std::fs::write(&file, "navidrome: [not, a, map").unwrap();
     let mut core = Core::at(file, KeyStore::Memory);
     let checks = Checks {
@@ -333,7 +316,6 @@ fn an_unreadable_settings_file_keeps_its_message() {
         audiomuse: Check::Off,
     };
     let updates = core.checked(checks);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(!updates.iter().any(|u| matches!(u, Update::Trouble(_))));
 }
@@ -342,8 +324,8 @@ fn an_unreadable_settings_file_keeps_its_message() {
 /// and writes the one value, and the app is not ready.
 #[test]
 fn the_settings_stay_editable_while_navidrome_is_away() {
-    let dir = temp_dir("not-opened");
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     let checks = Checks {
         navidrome: Check::Failed(connect::Problem::Missing),
         audiomuse: Check::Off,
@@ -360,7 +342,6 @@ fn the_settings_stay_editable_while_navidrome_is_away() {
 
     let saved = core.set_setting("output.volume", "0.5");
     let tree: Value = serde_json::from_str(&core.settings_json()).unwrap();
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(not_ready, "ready while Navidrome does not answer");
     assert!(trouble);
@@ -373,8 +354,8 @@ fn the_settings_stay_editable_while_navidrome_is_away() {
 #[cfg(feature = "demo")]
 #[test]
 fn ready_needs_an_open_player_and_an_answering_navidrome() {
-    let dir = temp_dir("ready");
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     core.origin = Origin::Demo;
     let ready = |updates: &[Update]| {
         updates.iter().find_map(|u| match u {
@@ -396,7 +377,6 @@ fn ready_needs_an_open_player_and_an_answering_navidrome() {
         audiomuse: Check::Off,
     };
     let updates = core.checked(up);
-    let _ = std::fs::remove_dir_all(dir);
     assert_eq!(ready(&updates), Some(true));
 }
 
@@ -404,15 +384,14 @@ fn ready_needs_an_open_player_and_an_answering_navidrome() {
 /// old check says nothing about the new address.
 #[test]
 fn a_check_of_an_earlier_start_is_ignored() {
-    let dir = temp_dir("old-check");
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     core.checks = 2;
     let down = Checks {
         navidrome: Check::Failed(connect::Problem::Unreachable),
         audiomuse: Check::Off,
     };
     let updates = core.take(Arrived::Checked(1, down));
-    let _ = std::fs::remove_dir_all(dir);
     assert!(updates.is_empty());
     assert!(core.player.is_none());
 }
@@ -421,8 +400,8 @@ fn a_check_of_an_earlier_start_is_ignored() {
 #[cfg(feature = "demo")]
 #[test]
 fn a_set_through_the_player_reaches_the_settings_page() {
-    let dir = temp_dir("one-cell");
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     core.origin = Origin::Demo;
     core.connect();
     assert!(core.player.is_some(), "the demo player did not open");
@@ -430,7 +409,6 @@ fn a_set_through_the_player_reaches_the_settings_page() {
     let saved = core.set_setting("output.volume", "0.5");
     let tree: Value = serde_json::from_str(&core.settings_json()).unwrap();
     let held = core.player.as_ref().unwrap().settings().output.volume;
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(saved, Ok(()));
     assert_eq!(tree["output"]["volume"], json!(0.5));
@@ -449,12 +427,12 @@ fn only_stop_ends_the_music_with_the_list() {
 
 /// A core with the demo's player open.
 #[cfg(feature = "demo")]
-fn demo_core(name: &str) -> (Core, PathBuf) {
-    let dir = temp_dir(name);
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+fn demo_core() -> (tempfile::TempDir, Core) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     core.origin = Origin::Demo;
     core.connect();
-    (core, dir)
+    (dir, core)
 }
 
 /// Polls until `count` loads reported (or the time is up); everything that came.
@@ -472,10 +450,9 @@ fn poll_reports(core: &mut Core, count: usize) -> Vec<Update> {
 #[cfg(feature = "demo")]
 #[test]
 fn a_load_reports_ok_after_its_data() {
-    let (mut core, dir) = demo_core("report-ok");
+    let (_dir, mut core) = demo_core();
     let id = core.load_catalog(2);
     let updates = poll_reports(&mut core, 1);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(reports(&updates), [report(id, Kind::Catalog, Outcome::Ok)]);
     let data = updates
@@ -492,10 +469,9 @@ fn a_load_reports_ok_after_its_data() {
 #[cfg(feature = "demo")]
 #[test]
 fn a_load_with_nothing_reports_empty() {
-    let (mut core, dir) = demo_core("report-empty");
+    let (_dir, mut core) = demo_core();
     let id = core.load_sounds(&[]);
     let updates = poll_reports(&mut core, 1);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(
         reports(&updates),
@@ -505,11 +481,10 @@ fn a_load_with_nothing_reports_empty() {
 
 #[test]
 fn a_load_that_went_wrong_reports_why() {
-    let dir = temp_dir("report-failed");
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     let ticket = core.book.ticket(Kind::History);
     let updates = core.take(Arrived::Load(ticket, Err("no history".into())));
-    let _ = std::fs::remove_dir_all(dir);
 
     let outcome = Outcome::Failed("no history".into());
     assert_eq!(reports(&updates), [Report { ticket, outcome }]);
@@ -517,13 +492,12 @@ fn a_load_that_went_wrong_reports_why() {
 
 #[test]
 fn a_load_replaced_while_waiting_reports_it() {
-    let dir = temp_dir("report-replaced");
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     let old = core.load_catalog(1);
     core.load_shelf("recent", 1);
     let new = core.load_catalog(2);
     let updates = core.poll();
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_ne!(old, new);
     // Only the catalog was replaced, not the shelf.
@@ -537,8 +511,8 @@ fn a_load_replaced_while_waiting_reports_it() {
 /// already waiting and those asked for later.
 #[test]
 fn loads_fail_when_the_player_never_opens() {
-    let dir = temp_dir("report-never");
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     let catalog = core.load_catalog(1);
     let shelf = core.load_shelf("recent", 1);
     let checks = Checks {
@@ -548,7 +522,6 @@ fn loads_fail_when_the_player_never_opens() {
     let mut updates = core.checked(checks);
     let later = core.load_history();
     updates.extend(core.poll());
-    let _ = std::fs::remove_dir_all(dir);
 
     let failed = Outcome::Failed(NO_NAVIDROME.into());
     assert_eq!(
@@ -566,8 +539,8 @@ fn loads_fail_when_the_player_never_opens() {
 #[cfg(feature = "demo")]
 #[test]
 fn a_failed_load_runs_when_a_player_opens_later() {
-    let dir = temp_dir("report-later");
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     let early = core.load_catalog(2);
     let checks = Checks {
         navidrome: Check::Failed(connect::Problem::Unreachable),
@@ -579,7 +552,6 @@ fn a_failed_load_runs_when_a_player_opens_later() {
     core.origin = Origin::Demo;
     core.connect();
     let opened = poll_reports(&mut core, 2);
-    let _ = std::fs::remove_dir_all(dir);
 
     let failed = Outcome::Failed(NO_NAVIDROME.into());
     assert_eq!(
@@ -596,8 +568,8 @@ fn a_failed_load_runs_when_a_player_opens_later() {
 
 #[test]
 fn an_unreadable_settings_file_is_the_reason_loads_fail() {
-    let dir = temp_dir("report-unreadable");
-    let file = dir.join("settings.yaml");
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.yaml");
     std::fs::write(&file, "navidrome: [not, a, map").unwrap();
     let mut core = Core::at(file, KeyStore::Memory);
     let id = core.load_catalog(1);
@@ -606,7 +578,6 @@ fn an_unreadable_settings_file_is_the_reason_loads_fail() {
         audiomuse: Check::Off,
     };
     let updates = core.checked(checks);
-    let _ = std::fs::remove_dir_all(dir);
 
     let reported = reports(&updates);
     assert_eq!(reported.len(), 1, "{reported:?}");
@@ -619,12 +590,11 @@ fn an_unreadable_settings_file_is_the_reason_loads_fail() {
 #[cfg(feature = "demo")]
 #[test]
 fn each_load_reports_only_itself() {
-    let (mut core, dir) = demo_core("report-own");
+    let (_dir, mut core) = demo_core();
     let catalog = core.load_catalog(2);
     let shelf = core.load_shelf("recent", 1);
     let history = core.load_history();
     let updates = poll_reports(&mut core, 3);
-    let _ = std::fs::remove_dir_all(dir);
 
     let mut got: Vec<(i32, Kind)> = reports(&updates)
         .iter()
@@ -645,11 +615,10 @@ fn each_load_reports_only_itself() {
 #[cfg(feature = "demo")]
 #[test]
 fn two_loads_of_one_kind_both_report() {
-    let (mut core, dir) = demo_core("report-twice");
+    let (_dir, mut core) = demo_core();
     let first = core.load_catalog(1);
     let second = core.load_catalog(2);
     let updates = poll_reports(&mut core, 2);
-    let _ = std::fs::remove_dir_all(dir);
 
     let mut ids: Vec<i32> = reports(&updates).iter().map(|r| r.ticket.id).collect();
     ids.sort();
@@ -661,7 +630,7 @@ fn two_loads_of_one_kind_both_report() {
 #[cfg(feature = "demo")]
 #[test]
 fn a_list_played_from_its_middle_reaches_the_page() {
-    let (mut core, dir) = demo_core("queue");
+    let (_dir, mut core) = demo_core();
     let songs = core.library().unwrap().random(2).unwrap();
     let ids = [&songs[0].id, "nobody-knows-me", &songs[1].id].map(str::to_string);
 
@@ -680,15 +649,14 @@ fn a_list_played_from_its_middle_reaches_the_page() {
     core.queue_add(&ids[..1], klang_wire::Spot::Next);
     let queue = poll_queue(&mut core, 3);
     assert_eq!(queue["entries"][2]["song"]["id"], ids[0]);
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// The app closed and opened again: the page sees the queue waiting, nothing plays.
 #[cfg(feature = "demo")]
 #[test]
 fn the_queue_waits_after_a_restart() {
-    let (mut core, dir) = demo_core("keep");
-    let file = dir.join("queue.yaml");
+    let (dir, mut core) = demo_core();
+    let file = dir.path().join("queue.yaml");
     core.queue_file = Some(file.clone());
     core.connect();
     let songs = core.library().unwrap().random(2).unwrap();
@@ -701,7 +669,6 @@ fn the_queue_waits_after_a_restart() {
     assert_eq!(queue["playing"], queue["entries"][1]["key"]);
     assert!(queue["waits"].is_number(), "{queue}");
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// What the person left for something else is told to the page, outlives a restart and goes
@@ -709,8 +676,8 @@ fn the_queue_waits_after_a_restart() {
 #[cfg(feature = "demo")]
 #[test]
 fn a_queue_left_can_be_taken_up_after_a_restart() {
-    let (mut core, dir) = demo_core("begun");
-    core.queue_file = Some(dir.join("queue.yaml"));
+    let (dir, mut core) = demo_core();
+    core.queue_file = Some(dir.path().join("queue.yaml"));
     core.connect();
     let songs = core.library().unwrap().random(3).unwrap();
     let ids: Vec<String> = songs.iter().map(|song| song.id.clone()).collect();
@@ -730,7 +697,6 @@ fn a_queue_left_can_be_taken_up_after_a_restart() {
     let queue = poll_queue(&mut core, 2);
     assert_eq!(queue["playing"], queue["entries"][1]["key"]);
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// Polls until a queue is laid aside (a player that opens may tell its empty list first).
@@ -775,14 +741,13 @@ fn poll_queue(core: &mut Core, count: usize) -> serde_json::Value {
 /// no failure to report.
 #[test]
 fn a_list_before_the_player_is_open_is_no_trouble() {
-    let dir = temp_dir("early");
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     core.play_from(&["a".to_string()], 0, After::Next);
     let trouble = core
         .poll()
         .into_iter()
         .any(|update| matches!(update, Update::Trouble(_)));
-    let _ = std::fs::remove_dir_all(dir);
     assert!(!trouble);
 }
 

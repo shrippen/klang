@@ -7,6 +7,9 @@ license.workspace = true
 publish.workspace = true
 description = "The player behind every mode: settings, library, queue, smart mix, haptics."
 
+[dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true
 

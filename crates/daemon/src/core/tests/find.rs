@@ -11,15 +11,14 @@ const FOUND: Property = Property::Library(Found::Found);
 /// Typing asks at every letter; the answers come in any order.
 #[test]
 fn an_older_answer_does_not_replace_a_newer_search() {
-    let dir = temp_dir("find-overtaken");
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     let older = core.book.ticket(Kind::Find);
     let newer = core.book.ticket(Kind::Find);
     let found = || Ok(Brought::found(Hits::default()));
     let first = core.take(Arrived::Load(newer, found()));
     let late = core.take(Arrived::Load(older, found()));
     let failed = core.take(Arrived::Load(older, Err("too late to matter".into())));
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(first.iter().any(|u| value_of(u, FOUND).is_some()));
     let replaced = report(older.id, Kind::Find, Outcome::Replaced);
@@ -32,12 +31,11 @@ fn an_older_answer_does_not_replace_a_newer_search() {
 /// Several albums loaded at once each come in: a mode may ask for more than one.
 #[test]
 fn other_loads_do_not_overtake_each_other() {
-    let dir = temp_dir("find-others");
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     let older = core.book.ticket(Kind::Album);
     core.book.ticket(Kind::Album);
     let updates = core.take(Arrived::Load(older, Ok(Brought::shelf(Vec::new()))));
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(
         updates
@@ -56,10 +54,9 @@ fn json_of(updates: &[Update], property: Property) -> Value {
 #[cfg(feature = "demo")]
 #[test]
 fn a_song_found_can_be_played_without_asking_again() {
-    let (mut core, dir) = demo_core("find-play");
+    let (_dir, mut core) = demo_core();
     let id = core.load_found("nebelhorn", 5);
     let updates = poll_reports(&mut core, 1);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(reports(&updates), [report(id, Kind::Find, Outcome::Ok)]);
     let found = json_of(&updates, FOUND);
@@ -70,10 +67,9 @@ fn a_song_found_can_be_played_without_asking_again() {
 #[cfg(feature = "demo")]
 #[test]
 fn nothing_found_is_empty() {
-    let (mut core, dir) = demo_core("find-nothing");
+    let (_dir, mut core) = demo_core();
     let id = core.load_found("no such thing anywhere", 5);
     let updates = poll_reports(&mut core, 1);
-    let _ = std::fs::remove_dir_all(dir);
     assert_eq!(reports(&updates), [report(id, Kind::Find, Outcome::Empty)]);
 }
 
@@ -81,7 +77,7 @@ fn nothing_found_is_empty() {
 #[cfg(feature = "demo")]
 #[test]
 fn playlists_list_and_open_with_their_songs() {
-    let (mut core, dir) = demo_core("find-playlists");
+    let (_dir, mut core) = demo_core();
     core.load_playlists();
     let updates = poll_reports(&mut core, 1);
     let lists = json_of(&updates, page(Page::Playlists));
@@ -90,7 +86,6 @@ fn playlists_list_and_open_with_their_songs() {
     core.load_playlist(&first);
     let opened = poll_reports(&mut core, 1);
     let one = json_of(&opened, page(Page::Playlist));
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(!lists.as_array().unwrap().is_empty());
     assert_eq!(one["id"], lists[0]["id"]);
@@ -102,7 +97,7 @@ fn playlists_list_and_open_with_their_songs() {
 #[cfg(feature = "demo")]
 #[test]
 fn songs_go_into_playlists_old_and_new() {
-    let (mut core, dir) = demo_core("find-to-playlist");
+    let (_dir, mut core) = demo_core();
     core.load_playlists();
     let first = poll_reports(&mut core, 1);
     let lists = json_of(&first, page(Page::Playlists));
@@ -127,7 +122,6 @@ fn songs_go_into_playlists_old_and_new() {
     core.load_playlists();
     let after = poll_reports(&mut core, 1);
     let listed = json_of(&after, page(Page::Playlists));
-    let _ = std::fs::remove_dir_all(dir);
 
     let mut got = reports(&done);
     got.sort_by_key(|r| r.ticket.id);
@@ -145,8 +139,8 @@ fn songs_go_into_playlists_old_and_new() {
 #[cfg(feature = "demo")]
 #[test]
 fn writes_without_a_player_fail_and_do_not_wait() {
-    let dir = temp_dir("find-write-no-player");
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     core.origin = Origin::Demo;
 
     let first = core.add_to_playlist("late-night", vec!["a".into()]);
@@ -165,7 +159,6 @@ fn writes_without_a_player_fail_and_do_not_wait() {
     core.load_playlists();
     let later = poll_reports(&mut core, 1);
     let lists = json_of(&later, page(Page::Playlists));
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(lists.as_array().unwrap().len(), 3);
     assert!(
@@ -180,7 +173,7 @@ fn writes_without_a_player_fail_and_do_not_wait() {
 #[test]
 fn albums_come_in_pages_and_lead_to_their_artist() {
     const PAGE: usize = 4;
-    let (mut core, dir) = demo_core("find-pages");
+    let (_dir, mut core) = demo_core();
     let mut page = |offset| {
         core.load_albums("name", PAGE, offset);
         let updates = poll_reports(&mut core, 1);
@@ -191,7 +184,6 @@ fn albums_come_in_pages_and_lead_to_their_artist() {
     let artist = first[0]["artistId"].as_str().unwrap().to_string();
     core.load_artist(&artist);
     let updates = poll_reports(&mut core, 1);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!((first.len(), second.len()), (PAGE, PAGE));
     let name = |album: &Value| album["name"].as_str().unwrap().to_lowercase();
@@ -205,10 +197,9 @@ fn albums_come_in_pages_and_lead_to_their_artist() {
 #[cfg(feature = "demo")]
 #[test]
 fn picks_come_with_their_reasons() {
-    let (mut core, dir) = demo_core("find-picks");
+    let (_dir, mut core) = demo_core();
     let id = core.load_picks();
     let updates = poll_reports(&mut core, 1);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(reports(&updates), [report(id, Kind::Picks, Outcome::Ok)]);
     let picks = json_of(&updates, page(Page::Picks));
@@ -225,12 +216,11 @@ fn picks_come_with_their_reasons() {
 #[test]
 fn what_was_heard_and_added_lately_comes_in_one_load() {
     const EACH: usize = 3;
-    let (mut core, dir) = demo_core("find-lately");
+    let (_dir, mut core) = demo_core();
     let id = core.load_lately(EACH);
     let updates = poll_reports(&mut core, 1);
     let library = core.library().unwrap();
     let recent = library.albums(AlbumOrder::Recent, EACH, 0).unwrap();
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(reports(&updates), [report(id, Kind::Lately, Outcome::Ok)]);
     let lately = json_of(&updates, page(Page::Lately));
@@ -243,7 +233,7 @@ fn what_was_heard_and_added_lately_comes_in_one_load() {
 #[cfg(feature = "demo")]
 #[test]
 fn noted_albums_come_newest_first_and_the_gone_are_dropped() {
-    let (mut core, dir) = demo_core("later");
+    let (_dir, mut core) = demo_core();
     let albums = core
         .library()
         .unwrap()
@@ -258,7 +248,6 @@ fn noted_albums_come_newest_first_and_the_gone_are_dropped() {
     let ids: Vec<String> = serde_json::from_str(&core.later_ids()).unwrap();
     core.unnote_later(&albums[1].id);
     let after: Vec<String> = serde_json::from_str(&core.later_ids()).unwrap();
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(reports(&updates), [report(id, Kind::Later, Outcome::Ok)]);
     let shown = json_of(&updates, page(Page::Later));
@@ -273,10 +262,9 @@ fn noted_albums_come_newest_first_and_the_gone_are_dropped() {
 #[test]
 fn unheard_albums_are_often_played_and_old() {
     const UNHEARD_COUNT: usize = 4;
-    let (mut core, dir) = demo_core("find-unheard");
+    let (_dir, mut core) = demo_core();
     let id = core.load_unheard(UNHEARD_COUNT);
     let updates = poll_reports(&mut core, 1);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(reports(&updates), [report(id, Kind::Unheard, Outcome::Ok)]);
     let albums = json_of(&updates, page(Page::Unheard));
@@ -306,18 +294,19 @@ mod edits {
 
     /// A core over the demo library, with its cache and settings in the test's own folder and
     /// the output on the silent device.
-    fn quiet_core(name: &str) -> (Core, PathBuf) {
-        let dir = temp_dir(name);
-        let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    fn quiet_core() -> (tempfile::TempDir, Core) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
         core.origin = Origin::Demo;
         let mut settings = core.settings.get();
         settings.output.device = Some(SILENT.to_string());
         core.settings.set(settings);
-        let library = Library::demo(Path::new(WORLD), &dir).unwrap();
-        core.player =
-            Some(Player::with_library(core.settings.clone(), library, dir.clone()).unwrap());
+        let library = Library::demo(Path::new(WORLD), dir.path()).unwrap();
+        core.player = Some(
+            Player::with_library(core.settings.clone(), library, dir.path().to_path_buf()).unwrap(),
+        );
 
-        (core, dir)
+        (dir, core)
     }
 
     fn song_ids(core: &Core, id: &str) -> Vec<String> {
@@ -335,7 +324,7 @@ mod edits {
 
     #[test]
     fn an_edit_reaches_the_library_and_reports() {
-        let (mut core, dir) = quiet_core("playlist-edit");
+        let (_dir, mut core) = quiet_core();
         let before = song_ids(&core, "late-night");
         assert!(before.len() >= 3);
 
@@ -360,19 +349,17 @@ mod edits {
         assert_eq!(finish(&mut core, id), Outcome::Ok);
         assert!(core.library().unwrap().playlist("late-night").is_err());
         drop(core);
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn an_edit_that_cannot_be_done_fails_with_a_reason() {
-        let (mut core, dir) = quiet_core("playlist-edit-failed");
+        let (_dir, mut core) = quiet_core();
         let first = song_ids(&core, "late-night").remove(0);
         let id = core.move_in_playlist("late-night", 0, 99, &first);
         let moved = finish(&mut core, id);
         let id = core.delete_playlist("most-played");
         let deleted = finish(&mut core, id);
         drop(core);
-        let _ = std::fs::remove_dir_all(dir);
 
         assert!(matches!(moved, Outcome::Failed(_)), "{moved:?}");
         assert!(matches!(deleted, Outcome::Failed(_)), "{deleted:?}");
@@ -380,11 +367,10 @@ mod edits {
 
     #[test]
     fn an_edit_without_a_player_fails_at_once() {
-        let dir = temp_dir("playlist-edit-none");
-        let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
         let id = core.delete_playlist("late-night");
         let updates = core.poll();
-        let _ = std::fs::remove_dir_all(dir);
 
         let found = reports(&updates).into_iter().find(|r| r.ticket.id == id);
         assert!(matches!(found.map(|r| r.outcome), Some(Outcome::Failed(_))));
@@ -393,7 +379,7 @@ mod edits {
     /// A place that no longer holds the song the person saw is refused, and nothing changes.
     #[test]
     fn an_edit_of_a_stale_place_is_refused() {
-        let (mut core, dir) = quiet_core("playlist-edit-stale");
+        let (_dir, mut core) = quiet_core();
         let before = song_ids(&core, "late-night");
 
         let id = core.remove_from_playlist("late-night", 1, &before[0]);
@@ -402,7 +388,6 @@ mod edits {
         let moved = finish(&mut core, id);
         let after = song_ids(&core, "late-night");
         drop(core);
-        let _ = std::fs::remove_dir_all(dir);
 
         let changed = Outcome::Failed("the playlist changed; reloaded".into());
         assert_eq!(removed, changed);

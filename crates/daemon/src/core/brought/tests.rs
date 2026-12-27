@@ -445,10 +445,9 @@ fn cases() -> Vec<Case> {
 }
 
 /// A core without a player that keeps a mark, "no heart", on every id of the cases.
-fn core(name: &str) -> (Core, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("klang-brought-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+fn core() -> (tempfile::TempDir, Core) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     for id in IDS {
         let song = Song {
             id: id.into(),
@@ -458,7 +457,7 @@ fn core(name: &str) -> (Core, std::path::PathBuf) {
     }
     core.marks.take_update();
     core.pending.clear();
-    (core, dir)
+    (dir, core)
 }
 
 fn arrive(core: &mut Core, kind: Kind, loaded: Loaded) -> Vec<String> {
@@ -491,9 +490,8 @@ fn report(outcome: Outcome) -> String {
 fn every_kind_tells_then_reports_and_keeps_songs_and_hearts() {
     for one in cases() {
         let kind = one.kind;
-        let (mut core, dir) = core(kind.name());
+        let (_dir, mut core) = core();
         let updates = arrive(&mut core, kind, one.full);
-        let _ = std::fs::remove_dir_all(dir);
 
         let mut wanted: Vec<String> = one.told.into_iter().map(|(full, _)| full).collect();
         wanted.push(report(Outcome::Ok));
@@ -508,9 +506,8 @@ fn every_kind_tells_then_reports_and_keeps_songs_and_hearts() {
 fn every_kind_with_nothing_reports_empty() {
     for one in cases() {
         let kind = one.kind;
-        let (mut core, dir) = core(&format!("empty-{}", kind.name()));
+        let (_dir, mut core) = core();
         let updates = arrive(&mut core, kind, one.empty);
-        let _ = std::fs::remove_dir_all(dir);
 
         let mut wanted: Vec<String> = one.told.into_iter().map(|(_, empty)| empty).collect();
         wanted.push(report(Outcome::Empty));
@@ -520,9 +517,8 @@ fn every_kind_with_nothing_reports_empty() {
 
 #[test]
 fn songs_put_into_a_playlist_are_always_ok() {
-    let (mut core, dir) = core("added");
+    let (_dir, mut core) = core();
     let updates = arrive(&mut core, Kind::ToPlaylist, Ok(Brought::added()));
-    let _ = std::fs::remove_dir_all(dir);
     assert_eq!(updates, [report(Outcome::Ok)]);
 }
 
@@ -537,9 +533,8 @@ fn the_rules_of_a_playlist_are_always_ok() {
         plain: None,
     };
     let json = views::rules("", &page);
-    let (mut core, dir) = core("rules-page");
+    let (_dir, mut core) = core();
     let updates = arrive(&mut core, Kind::Rules, Ok(Brought::rules("", &page)));
-    let _ = std::fs::remove_dir_all(dir);
     assert_eq!(updates, [format!("rules {json}"), report(Outcome::Ok)]);
 }
 
@@ -556,9 +551,8 @@ fn no_kind_is_left_out() {
 #[test]
 fn every_kind_that_failed_says_why() {
     for kind in every_kind() {
-        let (mut core, dir) = core(&format!("failed-{}", kind.name()));
+        let (_dir, mut core) = core();
         let updates = arrive(&mut core, kind, Err(WHY.into()));
-        let _ = std::fs::remove_dir_all(dir);
 
         let failed = report(Outcome::Failed(WHY.into()));
         assert_eq!(updates, [format!("trouble {WHY}"), failed], "{kind:?}");
@@ -567,9 +561,8 @@ fn every_kind_that_failed_says_why() {
 
 #[test]
 fn the_catalog_keeps_the_sounds() {
-    let (mut core, dir) = core("sounds");
+    let (_dir, mut core) = core();
     arrive(&mut core, Kind::Catalog, Ok(Brought::catalog(sounds())));
-    let _ = std::fs::remove_dir_all(dir);
     assert_eq!(core.sounds, sounds());
 }
 

@@ -83,10 +83,8 @@ fn switching_does_not_serve_the_other_kinds_file() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../demo/world.json"
     ));
-    let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
-    let dir = base.join(format!("klang-delivery-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let library = Library::demo(world, &dir).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::demo(world, dir.path()).unwrap();
     let song = library.random(1).unwrap().remove(0);
 
     let original = library.fetch(&song).unwrap();
@@ -95,7 +93,6 @@ fn switching_does_not_serve_the_other_kinds_file() {
         max_kbps: 128,
     });
     let opus = library.fetch(&song).unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
 
     assert_ne!(original, opus);
     assert_eq!(opus.extension().and_then(|e| e.to_str()), Some("opus"));
@@ -110,10 +107,8 @@ fn a_fetched_song_keeps_its_key_over_a_switch() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../demo/world.json"
     ));
-    let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
-    let dir = base.join(format!("klang-keeps-key-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let library = Library::demo(world, &dir).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::demo(world, dir.path()).unwrap();
     let song = library.random(1).unwrap().remove(0);
 
     let original = library.fetch(&song).unwrap();
@@ -124,7 +119,6 @@ fn a_fetched_song_keeps_its_key_over_a_switch() {
     let found = library.wait_whole(&song);
     library.forget(&song.id);
     let gone = !original.exists();
-    let _ = std::fs::remove_dir_all(&dir);
 
     assert_eq!(found, Some(original));
     assert!(gone, "forget removed the file that was fetched");
@@ -153,10 +147,8 @@ fn a_cover_is_made_once_per_size() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../demo/world.json"
     ));
-    let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
-    let dir = base.join(format!("klang-covers-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let library = Library::demo(world, &dir).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::demo(world, dir.path()).unwrap();
 
     let paths: Vec<PathBuf> = std::thread::scope(|scope| {
         let asks: Vec<_> = (0..8)
@@ -166,8 +158,9 @@ fn a_cover_is_made_once_per_size() {
     });
     let other = library.cover("harbour-lights", 128).unwrap();
     let missing = library.cover("../nope", 64);
-    let files = std::fs::read_dir(dir.join("covers")).unwrap().count();
-    let _ = std::fs::remove_dir_all(&dir);
+    let files = std::fs::read_dir(dir.path().join("covers"))
+        .unwrap()
+        .count();
 
     assert!(paths.iter().all(|path| *path == paths[0]));
     assert_ne!(other, paths[0]);
@@ -183,17 +176,14 @@ fn a_waveform_is_kept_after_the_first_ask() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../demo/world.json"
     ));
-    let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
-    let dir = base.join(format!("klang-waves-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let library = Library::demo(world, &dir).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::demo(world, dir.path()).unwrap();
     let song = library.search("", 1).unwrap().songs.remove(0);
 
     let first = library.waveform(&song).unwrap();
     library.forget(&song.id);
     let again = library.waveform(&song).unwrap();
-    let files = std::fs::read_dir(dir.join("waves")).unwrap().count();
-    let _ = std::fs::remove_dir_all(&dir);
+    let files = std::fs::read_dir(dir.path().join("waves")).unwrap().count();
 
     assert_eq!(first.len(), waveform::POINTS);
     assert!(first.iter().all(|p| (0.0..=1.0).contains(p)));
@@ -209,17 +199,14 @@ fn a_grid_is_kept_after_the_first_ask() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../demo/world.json"
     ));
-    let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
-    let dir = base.join(format!("klang-grids-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let library = Library::demo(world, &dir).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::demo(world, dir.path()).unwrap();
     let song = library.search("Friday, Elbe", 1).unwrap().songs.remove(0);
 
     let first = library.grid(&song).unwrap().expect("a grid");
     library.forget(&song.id);
     let again = library.grid(&song).unwrap();
-    let files = std::fs::read_dir(dir.join("grids")).unwrap().count();
-    let _ = std::fs::remove_dir_all(&dir);
+    let files = std::fs::read_dir(dir.path().join("grids")).unwrap().count();
 
     let bar = 240. / f64::from(song.bpm.unwrap());
     let bars = f64::from(song.duration_s) / bar;

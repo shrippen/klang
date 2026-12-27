@@ -6,8 +6,8 @@ use super::*;
 /// person's settings: the next saved setting would keep it. Nothing is opened here.
 #[test]
 fn the_persons_core_keeps_its_device() {
-    let dir = std::env::temp_dir().join(format!("klang-own-device-{}", std::process::id()));
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     core.whose = Whose::Person;
     let mut settings = core.settings.get();
     settings.output.device = Some("alsa:klang-test".into());

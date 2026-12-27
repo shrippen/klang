@@ -54,20 +54,19 @@ mod demo {
     use super::*;
     use crate::date::{clock_today, parse_day};
 
-    fn library(name: &str) -> (Library, std::path::PathBuf) {
+    fn library() -> (tempfile::TempDir, Library) {
         let world = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../demo/world.json");
-        let dir = std::env::temp_dir().join(format!("klang-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        (Library::demo(&world, &dir).unwrap(), dir)
+        let dir = tempfile::tempdir().unwrap();
+        let library = Library::demo(&world, dir.path()).unwrap();
+        (dir, library)
     }
 
     /// The demo's 1970s and 1990s and 2000s have too few songs to appear.
     #[test]
     fn the_demo_lists_the_stations_with_enough_songs() {
-        let (library, dir) = library("stations");
+        let (_dir, library) = library();
         let listed = library.stations(clock_today()).unwrap();
         let ids: Vec<String> = listed.iter().map(|one| one.station.id()).collect();
-        let _ = std::fs::remove_dir_all(dir);
 
         assert_eq!(
             ids,
@@ -94,7 +93,7 @@ mod demo {
 
     #[test]
     fn each_demo_pool_holds_what_its_station_says() {
-        let (library, dir) = library("pools");
+        let (_dir, library) = library();
         let today = clock_today();
         let pool = |id: &str| {
             let station = Station::parse(id).expect("a station");
@@ -116,6 +115,5 @@ mod demo {
         pool("mixed");
         pool("fresh");
         pool("mood:calm");
-        let _ = std::fs::remove_dir_all(dir);
     }
 }

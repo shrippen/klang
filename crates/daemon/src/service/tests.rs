@@ -1,5 +1,5 @@
 use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use klang_wire::{Command, Lines, Property, Query, Reply, ToService, ToWindow, send};
@@ -15,13 +15,6 @@ mod loads;
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 
-fn temp_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("klang-service-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
 fn served(dir: &Path) -> (UnixStream, std::thread::JoinHandle<()>) {
     let (window, theirs) = UnixStream::pair().unwrap();
     let dir = dir.to_path_buf();
@@ -35,9 +28,9 @@ fn served(dir: &Path) -> (UnixStream, std::thread::JoinHandle<()>) {
 #[test]
 fn a_window_that_stops_reading_does_not_stop_the_loop() {
     const ASKS: u32 = 2000;
-    let dir = temp_dir("stalled");
-    let file = dir.join("settings.yaml");
-    let (mut window, service) = served(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.yaml");
+    let (mut window, service) = served(dir.path());
     for id in 1..=ASKS {
         let query = Query::Settings;
         send(&mut window, &ToService::Ask { id, query }).unwrap();
@@ -70,7 +63,6 @@ fn a_window_that_stops_reading_does_not_stop_the_loop() {
     }
     window.shutdown(std::net::Shutdown::Both).unwrap();
     window_gone(service);
-    let _ = std::fs::remove_dir_all(dir);
     assert_eq!(replies, (1..=ASKS).collect::<Vec<_>>());
 }
 
@@ -87,20 +79,19 @@ fn window_gone(service: std::thread::JoinHandle<()>) {
 /// still has something to say.
 #[test]
 fn the_end_of_the_stream_ends_the_service() {
-    let dir = temp_dir("gone");
-    let (mut window, service) = served(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let (mut window, service) = served(dir.path());
     send(&mut window, &ToService::Do(Command::Start)).unwrap();
     window.shutdown(std::net::Shutdown::Both).unwrap();
     window_gone(service);
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// An older list may still wait in the window: a fresh one goes out before the window's own
 /// question is answered, so the older cannot come back over it.
 #[test]
 fn an_album_put_aside_is_told_before_the_next_reply() {
-    let dir = temp_dir("aside");
-    let (mut window, service) = served(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let (mut window, service) = served(dir.path());
     let note = Command::NoteLater { id: "a".into() };
     send(&mut window, &ToService::Do(note)).unwrap();
     let query = Query::LaterIds;
@@ -119,7 +110,6 @@ fn an_album_put_aside_is_told_before_the_next_reply() {
     }
     drop((lines, window));
     let _ = service.join();
-    let _ = std::fs::remove_dir_all(dir);
     assert!(told, "only the reply");
 }
 
@@ -144,9 +134,9 @@ fn read_until(lines: &mut Lines<UnixStream>, last: &str) -> Vec<String> {
 #[cfg(feature = "demo")]
 #[test]
 fn the_ids_put_aside_come_right_after_what_they_belong_to() {
-    let dir = temp_dir("order");
+    let dir = tempfile::tempdir().unwrap();
     let (mut window, theirs) = UnixStream::pair().unwrap();
-    let scratch = dir.clone();
+    let scratch = dir.path().to_path_buf();
     let service = serve(move || Core::scratch(&scratch, Scratch::Demo), |_| {}).unwrap();
     service.attach(theirs).unwrap();
     let service = service.close();
@@ -162,7 +152,6 @@ fn the_ids_put_aside_come_right_after_what_they_belong_to() {
 
     drop((lines, window));
     let _ = service.join();
-    let _ = std::fs::remove_dir_all(dir);
 
     let ready = started.iter().position(|name| name == "Ready").unwrap();
     assert_eq!(started[ready..], ["Ready", "Page(LaterIds)"]);

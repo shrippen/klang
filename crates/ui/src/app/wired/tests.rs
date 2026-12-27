@@ -12,24 +12,21 @@ use super::{Reached, reach};
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// A fresh folder of one test.
-struct Folder(PathBuf);
+struct Folder(tempfile::TempDir);
 
 impl Folder {
-    fn new(name: &str) -> Folder {
-        let dir = std::env::temp_dir().join(format!("klang-met-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        Folder(dir)
+    fn new() -> Folder {
+        Folder(tempfile::tempdir().unwrap())
     }
 
     fn socket(&self) -> PathBuf {
-        self.0.join("k.sock")
+        self.0.path().join("k.sock")
     }
 
     /// A klangd that is a shell script. Another process writes it: a program some test starts
     /// at that moment would inherit our open file, and Linux runs no file open for writing.
     fn script(&self, body: &str) -> PathBuf {
-        let path = self.0.join("klangd");
+        let path = self.0.path().join("klangd");
         let write = "printf '#!/bin/sh\\n%s\\n' \"$1\" > \"$0\" && chmod 700 \"$0\"";
         let written = Command::new("sh")
             .args(["-c", write])
@@ -41,13 +38,7 @@ impl Folder {
     }
 
     fn reach(&self) -> std::io::Result<Reached> {
-        reach(&self.socket(), &self.0.join("klangd"), World::Person)
-    }
-}
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        reach(&self.socket(), &self.0.path().join("klangd"), World::Person)
     }
 }
 
@@ -57,7 +48,7 @@ fn accept(listener: &UnixListener) -> UnixStream {
 
 #[test]
 fn a_service_that_is_taken_ends_the_window() {
-    let folder = Folder::new("taken");
+    let folder = Folder::new();
     let listener = UnixListener::bind(folder.socket()).unwrap();
     let service = std::thread::spawn(move || {
         send(&mut accept(&listener), &ToWindow::Taken).unwrap();
@@ -70,7 +61,7 @@ fn a_service_that_is_taken_ends_the_window() {
 /// A klangd on its way out: its stream ends without a word, and the next one serves.
 #[test]
 fn the_end_before_the_welcome_is_tried_again() {
-    let folder = Folder::new("again");
+    let folder = Folder::new();
     let listener = UnixListener::bind(folder.socket()).unwrap();
     let service = std::thread::spawn(move || {
         drop(accept(&listener));
@@ -97,11 +88,11 @@ fn the_end_before_the_welcome_is_tried_again() {
 
 #[test]
 fn a_missing_service_is_named() {
-    let folder = Folder::new("missing");
+    let folder = Folder::new();
     let Err(why) = folder.reach() else {
         panic!("reached something");
     };
-    let path = folder.0.join("klangd");
+    let path = folder.0.path().join("klangd");
     let why = why.to_string();
     assert!(why.contains(path.to_str().unwrap()), "{why}");
 }
@@ -110,7 +101,7 @@ fn a_missing_service_is_named() {
 /// Nobody would serve this window if it did not start one again.
 #[test]
 fn a_service_that_gave_up_is_started_again() {
-    let folder = Folder::new("gave-up");
+    let folder = Folder::new();
     let script = folder.script("echo run >> \"$0.runs\"");
     let runs = script.with_extension("runs");
     let socket = folder.socket();
@@ -137,7 +128,7 @@ fn a_service_that_gave_up_is_started_again() {
 
 #[test]
 fn a_service_that_does_not_end_is_named() {
-    let folder = Folder::new("busy");
+    let folder = Folder::new();
     folder.script("exit 75");
     let Err(why) = folder.reach() else {
         panic!("reached something");

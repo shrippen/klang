@@ -25,15 +25,14 @@ fn other(engine: &Engine, seconds: f64) -> Vec<f32> {
 
 #[test]
 fn another_rate_plays_on_from_there_at_the_same_pitch() {
-    let dir = crate::testwav::dir("rate");
-    let a = tone_at(&dir, "a", 4, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 4, A_HZ);
     let engine = engine();
 
     solo(&engine, track(&a, "a"));
     let _ = render(&engine, 1.0);
     engine.move_to(OTHER);
     let out = other(&engine, 1.0);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(at(&out, A_HZ * SHIFT, 0.5) > THERE, "another pitch");
     let status = engine.status();
@@ -48,9 +47,9 @@ fn another_rate_plays_on_from_there_at_the_same_pitch() {
 
 #[test]
 fn a_mix_goes_on_at_another_rate() {
-    let dir = crate::testwav::dir("rate-mix");
-    let a = tone_at(&dir, "a", 3, A_HZ);
-    let b = tone_at(&dir, "b", 3, B_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 3, A_HZ);
+    let b = tone_at(dir.path(), "b", 3, B_HZ);
     let engine = engine();
 
     let mut lineup = solo(&engine, track(&a, "a"));
@@ -58,7 +57,6 @@ fn a_mix_goes_on_at_another_rate() {
     let _ = render(&engine, 2.5);
     engine.move_to(OTHER);
     let out = other(&engine, 1.0);
-    let _ = std::fs::remove_dir_all(dir);
 
     // Half way through: both are heard; the mix ends when it would have ended.
     assert!(at(&out, A_HZ * SHIFT, 0.1) > THERE, "A left at once");
@@ -72,15 +70,14 @@ fn a_mix_goes_on_at_another_rate() {
 
 #[test]
 fn another_layout_fills_its_channels() {
-    let dir = crate::testwav::dir("layout");
-    let a = tone_at(&dir, "a", 3, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 3, A_HZ);
     let engine = engine();
 
     solo(&engine, track(&a, "a"));
     let _ = render(&engine, 1.0);
     engine.set_output(None, Sharing::Shared, Rates::Fixed, Layout::Surround51);
     let out = render(&engine, 1.0);
-    let _ = std::fs::remove_dir_all(dir);
 
     let channels = Layout::Surround51.channels();
     assert_eq!(engine.status().layout, Layout::Surround51);
@@ -94,8 +91,8 @@ fn another_layout_fills_its_channels() {
 
 #[test]
 fn the_render_thread_moves_to_another_output() {
-    let dir = crate::testwav::dir("device");
-    let a = tone_at(&dir, "a", 20, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 20, A_HZ);
     let config = Config {
         device: Some(SILENT.into()),
         volume: 1.0,
@@ -118,7 +115,6 @@ fn the_render_thread_moves_to_another_output() {
     wait(&engine, "the song after", |status| {
         status.position_s > then + 0.3
     });
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(then > 0.25, "it began anew, at {then} s");
     assert_eq!(events(&engine), vec![Event::Started { id: "a".into() }]);
@@ -141,8 +137,8 @@ fn what_cannot_be_had_alone_is_shared_from_the_start() {
 
 #[test]
 fn asking_for_the_card_alone_in_vain_plays_on() {
-    let dir = crate::testwav::dir("exclusive");
-    let a = tone_at(&dir, "a", 20, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 20, A_HZ);
     let config = Config {
         device: Some(SILENT.into()),
         volume: 1.0,
@@ -162,7 +158,6 @@ fn asking_for_the_card_alone_in_vain_plays_on() {
     wait(&engine, "the song after", |status| {
         status.position_s > then + 0.3
     });
-    let _ = std::fs::remove_dir_all(dir);
 
     let open = engine.status().output.expect("an output");
     assert_eq!(open.sharing, Sharing::Shared);
@@ -197,8 +192,8 @@ fn every_output_opened_is_counted() {
 
 #[test]
 fn another_rate_comes_in_without_a_click() {
-    let dir = crate::testwav::dir("rate-click");
-    let a = tone_at(&dir, "a", 4, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 4, A_HZ);
     for rate in [OTHER, 96_000] {
         let engine = engine();
         solo(&engine, track(&a, "a"));
@@ -210,15 +205,14 @@ fn another_rate_comes_in_without_a_click() {
         assert!(step < MAX_STEP, "a step of {step} at {rate} Hz");
         assert!(peak(&out, frames(0.1), WINDOW) > THERE, "silence");
     }
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
 fn a_mix_keeps_its_bass_down_at_another_rate() {
     const BASS_HZ: f32 = 60.0;
-    let dir = crate::testwav::dir("rate-bass");
-    let a = tone_at(&dir, "a", 4, BASS_HZ);
-    let b = tone_at(&dir, "b", 4, B_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 4, BASS_HZ);
+    let b = tone_at(dir.path(), "b", 4, B_HZ);
     let engine = engine();
     let mut plan = Plan::crossfade(3.0, 2.0);
     plan.outgoing.volume.fill(1.0);
@@ -231,7 +225,6 @@ fn a_mix_keeps_its_bass_down_at_another_rate() {
     let before = peak(&render(&engine, 0.1), 0, frames(0.1));
     engine.move_to(OTHER);
     let after = peak(&other(&engine, 0.2), 0, WINDOW * 4);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(before > 0.005, "no bass at all: {before}");
     assert!(after < before * 1.5, "{before} before, {after} after");
@@ -240,8 +233,8 @@ fn a_mix_keeps_its_bass_down_at_another_rate() {
 /// The decks decode beside the render thread: until they have something, time stands.
 #[test]
 fn nothing_is_skipped_while_the_decks_open() {
-    let dir = crate::testwav::dir("rate-pool");
-    let a = tone_at(&dir, "a", 10, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 10, A_HZ);
     let (events, _told) = crossbeam_channel::unbounded::<Told>();
     let opener = Opener {
         rate: RATE,
@@ -273,7 +266,6 @@ fn nothing_is_skipped_while_the_decks_open() {
         std::thread::sleep(Duration::from_millis(1));
     }
     mixer.publish(&mut status);
-    let _ = std::fs::remove_dir_all(dir);
 
     let skipped = status.position_s - before;
     // The filters find in unheard.
@@ -283,8 +275,8 @@ fn nothing_is_skipped_while_the_decks_open() {
 
 #[test]
 fn a_song_still_loading_plays_on_at_another_rate() {
-    let dir = crate::testwav::dir("rate-growing");
-    let download = Download::new(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let download = Download::new(dir.path());
     let engine = engine();
     download.write_to(download.whole.len() * 3 / 4);
 
@@ -293,7 +285,6 @@ fn a_song_still_loading_plays_on_at_another_rate() {
     engine.move_to(OTHER);
     let out = other(&engine, 3.0);
     let position = engine.status().position_s;
-    let _ = std::fs::remove_dir_all(dir);
 
     for second in [0.1, 1.0, 2.5] {
         assert!(
@@ -306,9 +297,9 @@ fn a_song_still_loading_plays_on_at_another_rate() {
 
 #[test]
 fn a_song_still_loading_does_not_hold_up_another() {
-    let dir = crate::testwav::dir("rate-beside");
-    let b = tone_at(&dir, "b", 10, B_HZ);
-    let download = Download::new(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let b = tone_at(dir.path(), "b", 10, B_HZ);
+    let download = Download::new(dir.path());
     let engine = engine();
     download.write_to(download.whole.len() * 3 / 4);
 
@@ -320,16 +311,15 @@ fn a_song_still_loading_does_not_hold_up_another() {
     let _ = render(&engine, 1.0);
     engine.move_to(OTHER);
     let out = other(&engine, 1.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(at(&out, B_HZ * SHIFT, 1.0) > THERE, "the other waits too");
 }
 
 #[test]
 fn a_fade_into_a_song_still_loading_stays_heard() {
-    let dir = crate::testwav::dir("rate-fade");
-    let b = tone_at(&dir, "b", 10, B_HZ);
-    let download = Download::new(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let b = tone_at(dir.path(), "b", 10, B_HZ);
+    let download = Download::new(dir.path());
     let engine = engine();
     download.write_to(download.whole.len() * 3 / 4);
 
@@ -339,7 +329,6 @@ fn a_fade_into_a_song_still_loading_stays_heard() {
     let _ = render(&engine, 0.5);
     engine.move_to(OTHER);
     let out = other(&engine, 6.0);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(at(&out, A_HZ * SHIFT, 5.0) > THERE, "silent while it loads");
 }
@@ -348,8 +337,8 @@ fn a_fade_into_a_song_still_loading_stays_heard() {
 fn a_far_lower_rate_plays_on() {
     // More than the four frames the interpolation holds, per frame of the output.
     const HIGH: u32 = 192_000;
-    let dir = crate::testwav::dir("rate-far");
-    let a = tone_at(&dir, "a", 4, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 4, A_HZ);
     let engine = engine();
     engine.move_to(HIGH);
     solo(&engine, track(&a, "a"));
@@ -357,7 +346,6 @@ fn a_far_lower_rate_plays_on() {
     engine.move_to(OTHER);
     let out = other(&engine, 1.0);
     let position = engine.status().position_s;
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(at(&out, A_HZ * SHIFT, 0.5) > THERE, "silent");
     assert!((position - 2.0).abs() < 0.05, "at {position} s");
@@ -367,9 +355,9 @@ fn a_far_lower_rate_plays_on() {
 #[test]
 fn the_next_song_is_clean_at_another_rate() {
     const TREBLE_HZ: f32 = 15_000.0;
-    let dir = crate::testwav::dir("rate-next");
-    let a = tone_at(&dir, "a", 2, A_HZ);
-    let b = tone_at(&dir, "b", 4, TREBLE_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 2, A_HZ);
+    let b = tone_at(dir.path(), "b", 4, TREBLE_HZ);
     let level = |out: &[f32]| at(out, TREBLE_HZ * SHIFT, 2.0);
 
     let engine = engine();
@@ -383,7 +371,6 @@ fn the_next_song_is_clean_at_another_rate() {
     let _ = render(&engine, 1.0);
     engine.move_to(OTHER);
     let next = level(&other(&engine, 3.0));
-    let _ = std::fs::remove_dir_all(dir);
 
     // Interpolated it loses over a tenth.
     assert!(next > 0.98 * clean, "{next} instead of {clean}");
@@ -392,9 +379,9 @@ fn the_next_song_is_clean_at_another_rate() {
 /// Files at another rate than the output's, as a CD's on most devices.
 #[test]
 fn a_gapless_song_follows_at_another_rate_too() {
-    let dir = crate::testwav::dir("rate-gapless");
-    let a = tone_at(&dir, "a", 1, A_HZ);
-    let b = tone_at(&dir, "b", 2, B_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 1, A_HZ);
+    let b = tone_at(dir.path(), "b", 2, B_HZ);
     for rate in [OTHER, 96_000] {
         let engine = engine();
         engine.move_to(rate);
@@ -409,7 +396,6 @@ fn a_gapless_song_follows_at_another_rate_too() {
             .count();
         assert_eq!(gap * STEP, 0, "frames of silence at {rate} Hz");
     }
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// One tone cut in two files where it is loud: a silent frame between them would click.
@@ -417,14 +403,13 @@ fn a_gapless_song_follows_at_another_rate_too() {
 fn a_gapless_seam_misses_no_frame() {
     // Its first second ends a quarter turn past zero, at the peak.
     const HZ: f32 = 440.25;
-    let dir = crate::testwav::dir("seam");
-    let a = tone_at(&dir, "a", 1, HZ);
-    let b = crate::testwav::tone_from(&dir, "b", 1, HZ, RATE);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 1, HZ);
+    let b = crate::testwav::tone_from(dir.path(), "b", 1, HZ, RATE);
     let engine = engine();
     let mut lineup = solo(&engine, track(&a, "a"));
     follow(&engine, &mut lineup, track(&b, "b"), Join::Gapless);
     let out = render(&engine, 1.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     let step = steepest(&out[frames(0.5) * 2..]);
     assert!(step < MAX_STEP, "a step of {step} at the seam");

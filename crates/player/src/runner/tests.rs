@@ -46,10 +46,8 @@ fn until_open(runner: &mut Runner, what: &str) {
 
 #[test]
 fn the_core_is_told_when_an_output_opens_after_a_loss() {
-    let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, Into::into);
-    let dir = base.join(format!("klang-runner-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let mut runner = runner(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let mut runner = runner(dir.path());
     until_open(&mut runner, "the first output");
 
     runner.engine(EngineEvent::DeviceLost {
@@ -58,5 +56,4 @@ fn the_core_is_told_when_an_output_opens_after_a_loss() {
     });
     assert!(!runner.core.output_back());
     until_open(&mut runner, "the output opened anew");
-    let _ = std::fs::remove_dir_all(dir);
 }

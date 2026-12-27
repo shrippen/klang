@@ -645,16 +645,14 @@ mod demo_device_tests {
     /// The demo's lists and log live in the folder it is opened in, not beside the real cache.
     #[test]
     fn the_demo_keeps_its_files_in_the_folder_given() {
-        let dir = std::env::temp_dir().join(format!("klang-demo-in-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = tempfile::tempdir().unwrap();
         // Silent whatever the environment says: the named device wins.
         let mut silent = super::Settings::default();
         silent.output.device = Some("alsa:null".to_string());
         let settings = super::SettingsCell::new(silent);
-        let player = super::Player::demo_in(&settings, &dir).unwrap();
+        let player = super::Player::demo_in(&settings, dir.path()).unwrap();
         player.library().note_later("a", 1);
-        let kept = dir.join("later.yaml").exists();
-        let _ = std::fs::remove_dir_all(&dir);
+        let kept = dir.path().join("later.yaml").exists();
         assert!(kept);
     }
 

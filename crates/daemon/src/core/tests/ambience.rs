@@ -5,7 +5,7 @@ use super::*;
 /// A mode's ambience is told by its mode's name, not as a song.
 #[test]
 fn the_status_names_the_ambience_and_no_song() {
-    let (mut core, dir) = demo_core("ambience");
+    let (_dir, mut core) = demo_core();
     core.ambience("feuer", 0.1);
     let player = core.player.as_ref().unwrap();
     let start = Instant::now();
@@ -17,13 +17,12 @@ fn the_status_names_the_ambience_and_no_song() {
     assert_eq!(told["ambience"], "feuer");
     assert_eq!(told["song"], Value::Null);
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// The media key pauses an ambience with no music under it, and starts it again.
 #[test]
 fn the_media_key_pauses_an_ambience_alone() {
-    let (mut core, dir) = demo_core("ambience-key");
+    let (_dir, mut core) = demo_core();
     core.ambience("feuer", 0.1);
     let until = |core: &Core, done: &dyn Fn(&klang_player::Status) -> bool| {
         let start = Instant::now();
@@ -39,5 +38,4 @@ fn the_media_key_pauses_an_ambience_alone() {
     core.grant(&crate::mpris::Wish::PlayPause);
     until(&core, &|status| !status.paused);
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 }

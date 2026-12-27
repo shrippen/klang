@@ -306,22 +306,20 @@ mod tests {
         found
     }
 
-    fn core(name: &str) -> (Core, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!("klang-covers-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    fn core() -> (tempfile::TempDir, Core) {
+        let dir = tempfile::tempdir().unwrap();
+        let core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
 
-        (core, dir)
+        (dir, core)
     }
 
     /// A core with the demo library.
     #[cfg(feature = "demo")]
-    fn demo_core(name: &str) -> (Core, std::path::PathBuf) {
-        let (mut core, dir) = core(name);
+    fn demo_core() -> (tempfile::TempDir, Core) {
+        let (dir, mut core) = core();
         core.origin = crate::core::Origin::Demo;
 
-        (core, dir)
+        (dir, core)
     }
 
     /// Asked before the player is open it waits; once open it loads, reports once, and
@@ -329,7 +327,7 @@ mod tests {
     #[cfg(feature = "demo")]
     #[test]
     fn a_cover_waits_for_the_player_and_reports_once() {
-        let (mut core, dir) = demo_core("waits");
+        let (_dir, mut core) = demo_core();
         assert_eq!(core.cover(ALBUM, 64), "");
         assert!(covers_in(&core.poll()).is_empty());
 
@@ -338,7 +336,6 @@ mod tests {
         let again = core.cover(ALBUM, 64);
         std::thread::sleep(QUIET);
         let later = covers_in(&core.poll());
-        let _ = std::fs::remove_dir_all(dir);
 
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].0.as_str(), found[0].1), (ALBUM, 64));
@@ -353,7 +350,7 @@ mod tests {
     #[test]
     fn hundreds_of_covers_all_report_once() {
         const COUNT: i32 = 300;
-        let (mut core, dir) = demo_core("many");
+        let (_dir, mut core) = demo_core();
         core.connect();
         for size in 1..=COUNT {
             assert_eq!(core.cover(ALBUM, size), "");
@@ -364,7 +361,6 @@ mod tests {
         let found = poll_covers(&mut core, COUNT as usize);
         std::thread::sleep(QUIET);
         let extra = covers_in(&core.poll());
-        let _ = std::fs::remove_dir_all(dir);
 
         let mut sizes: Vec<i32> = found.iter().map(|cover| cover.1 as i32).collect();
         sizes.sort();
@@ -378,7 +374,7 @@ mod tests {
     #[cfg(feature = "demo")]
     #[test]
     fn a_failed_cover_is_quiet_and_not_asked_in_a_loop() {
-        let (mut core, dir) = demo_core("failed");
+        let (_dir, mut core) = demo_core();
         core.connect();
         core.cover("no-such-album", 64);
         let mut updates = Vec::new();
@@ -400,20 +396,18 @@ mod tests {
         core.connect();
         core.cover("no-such-album", 64);
         let retried = poll_covers(&mut core, 1);
-        let _ = std::fs::remove_dir_all(dir);
         assert_eq!(retried.len(), 1);
     }
 
     /// A test's player over the servers keeps its cache in the test's folder.
     #[test]
     fn the_servers_player_caches_in_the_tests_folder() {
-        let (mut core, dir) = core("folders");
+        let (dir, mut core) = core();
         core.open(klang_player::Muse::Skip).unwrap();
         let made = ["audio", "covers", "waves", "beats"]
             .iter()
-            .map(|name| dir.join("cache").join(name).is_dir())
+            .map(|name| dir.path().join("cache").join(name).is_dir())
             .collect::<Vec<_>>();
-        let _ = std::fs::remove_dir_all(dir);
         assert_eq!(made, [true; 4]);
     }
 
@@ -425,7 +419,7 @@ mod tests {
         const COUNT: i32 = 8;
         const SOON: Duration = Duration::from_secs(10);
         let hangs = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let (mut core, dir) = core("hangs");
+        let (_dir, mut core) = core();
         let mut settings = core.settings.get();
         settings.navidrome.url = format!("http://{}", hangs.local_addr().unwrap());
         core.settings.set(settings);
@@ -441,7 +435,6 @@ mod tests {
         let start = Instant::now();
         let found = poll_covers(&mut core, COUNT as usize);
         let took = start.elapsed();
-        let _ = std::fs::remove_dir_all(dir);
 
         assert!(took < SOON, "only after {took:?}: {found:?}");
         assert!(found.iter().all(|cover| !cover.2.is_empty()), "{found:?}");
@@ -451,38 +444,35 @@ mod tests {
     #[cfg(feature = "demo")]
     #[test]
     fn a_late_failure_of_an_earlier_start_is_ignored() {
-        let (mut core, dir) = demo_core("late");
+        let (_dir, mut core) = demo_core();
         core.connect();
         core.cover("no-such-album", 64);
         let late = core.loads.1.recv_timeout(TIMEOUT).unwrap();
 
         core.connect();
         let found = covers_in(&core.take(late));
-        let _ = std::fs::remove_dir_all(dir);
         assert!(found.is_empty(), "{found:?}");
     }
 
     /// Before its layout a page has no width yet: that is no size to load.
     #[test]
     fn no_size_is_no_load() {
-        let (mut core, dir) = core("width");
+        let (_dir, mut core) = core();
         core.covers.give_up("no player");
         core.cover("a", 0);
         core.cover("a", -1);
         let found = covers_in(&core.poll());
-        let _ = std::fs::remove_dir_all(dir);
         assert!(found.is_empty(), "{found:?}");
     }
 
     /// With no player to come, a cover fails at once instead of waiting for ever.
     #[test]
     fn a_cover_fails_when_the_player_never_opens() {
-        let (mut core, dir) = core("never");
+        let (_dir, mut core) = core();
         core.cover("a", 64);
         core.covers.give_up("no player");
         core.cover("b", 64);
         let found = covers_in(&core.poll());
-        let _ = std::fs::remove_dir_all(dir);
 
         let mut ids: Vec<&str> = found.iter().map(|cover| cover.0.as_str()).collect();
         ids.sort();

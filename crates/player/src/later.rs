@@ -140,26 +140,23 @@ mod tests {
 
     #[test]
     fn opening_touches_no_file() {
-        let dir = std::env::temp_dir().join(format!("klang-later-lazy-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("later.yaml");
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("later.yaml");
         std::fs::write(&file, "- [not, a, noted").unwrap();
 
         let later = Later::open(file.clone());
         let kept = file.exists() && !file.with_extension("yaml.unreadable").exists();
         let _ = later.noted();
         let aside = file.with_extension("yaml.unreadable").exists();
-        let _ = std::fs::remove_dir_all(&dir);
         assert!(kept, "set aside by opening");
         assert!(aside, "set aside when first used");
     }
 
     #[test]
     fn the_list_is_kept_over_a_restart() {
-        let dir = std::env::temp_dir().join(format!("klang-later-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let file = dir.join("later.yaml");
+        // the folder is not there yet, as after installing
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("new").join("later.yaml");
 
         let later = Later::open(file.clone());
         later.note("a", 1);
@@ -169,7 +166,6 @@ mod tests {
         later.heard("c", 90.0);
 
         let back = Later::open(file).noted();
-        let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(
             back,
             [Noted {

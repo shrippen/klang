@@ -9,14 +9,12 @@ use serde_json::Value;
 use super::super::{Core, Kind, Origin, Outcome, Update};
 
 /// A core with the demo's player open.
-fn demo_core(name: &str) -> (Core, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!("klang-station-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+fn demo_core() -> (tempfile::TempDir, Core) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     core.origin = Origin::Demo;
     core.connect();
-    (core, dir)
+    (dir, core)
 }
 
 /// Polls until `found` picks something out of an update (or the time is up).
@@ -49,14 +47,13 @@ fn outcome(update: &Update, wanted: Kind) -> Option<Outcome> {
 
 #[test]
 fn the_stations_come_with_their_group() {
-    let (mut core, dir) = demo_core("list");
+    let (_dir, mut core) = demo_core();
 
     core.load_stations();
     let listed = until(&mut core, |update| {
         set_to(update, Property::Page(Page::Stations))
     });
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 
     let listed = listed.expect("no stations told");
     let of = |id: &str| {
@@ -72,7 +69,7 @@ fn the_stations_come_with_their_group() {
 
 #[test]
 fn a_tuned_station_is_named_in_the_status() {
-    let (mut core, dir) = demo_core("tune");
+    let (_dir, mut core) = demo_core();
 
     core.tune("decade:1980");
     let report = until(&mut core, |update| outcome(update, Kind::Tune));
@@ -84,7 +81,6 @@ fn a_tuned_station_is_named_in_the_status() {
     });
     core.play_list(&[], 0.0, super::super::After::Stop);
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(report, Some(Outcome::Ok));
     let status = status.expect("nothing plays");
@@ -95,12 +91,11 @@ fn a_tuned_station_is_named_in_the_status() {
 
 #[test]
 fn a_station_that_is_none_fails() {
-    let (mut core, dir) = demo_core("none");
+    let (_dir, mut core) = demo_core();
 
     core.tune("off");
     let report = until(&mut core, |update| outcome(update, Kind::Tune));
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(report, Some(Outcome::Failed("no such station".into())));
 }
@@ -108,7 +103,7 @@ fn a_station_that_is_none_fails() {
 /// A station may load for seconds: music chosen meanwhile stays.
 #[test]
 fn a_late_station_leaves_other_music_alone() {
-    let (mut core, dir) = demo_core("late");
+    let (_dir, mut core) = demo_core();
     core.load_catalog(5);
     let songs = until(&mut core, |update| {
         set_to(update, Property::Library(Found::Catalog))
@@ -124,7 +119,6 @@ fn a_late_station_leaves_other_music_alone() {
     core.tune("decade:1980");
     let radio = until(&mut core, |update| outcome(update, Kind::Radio));
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(tuned, Some(Outcome::Replaced));
     assert_eq!(radio, Some(Outcome::Replaced), "a station after a radio");
@@ -133,7 +127,7 @@ fn a_late_station_leaves_other_music_alone() {
 /// A mode opened while a station loads keeps its music.
 #[test]
 fn a_late_station_leaves_a_mode_alone() {
-    let (mut core, dir) = demo_core("mode");
+    let (_dir, mut core) = demo_core();
     core.load_catalog(5);
     let songs = until(&mut core, |update| {
         set_to(update, Property::Library(Found::Catalog))
@@ -147,7 +141,6 @@ fn a_late_station_leaves_a_mode_alone() {
     core.ambience("wetter", 0.0);
     let under_ambience = until(&mut core, |update| outcome(update, Kind::Tune));
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(under_scene, Some(Outcome::Replaced), "a scene");
     assert_eq!(under_ambience, Some(Outcome::Replaced), "an ambience");
@@ -156,7 +149,7 @@ fn a_late_station_leaves_a_mode_alone() {
 /// Back on the station that plays: the one still loading does not come, the song goes on.
 #[test]
 fn turning_back_keeps_the_station_that_plays() {
-    let (mut core, dir) = demo_core("back");
+    let (_dir, mut core) = demo_core();
     let playing = |core: &mut Core| {
         until(core, |update| {
             set_to(update, Property::Player(Live::Status)).filter(|now| !now["song"].is_null())
@@ -178,7 +171,6 @@ fn turning_back_keeps_the_station_that_plays() {
     std::thread::sleep(Duration::from_millis(500));
     let after = core.player.as_ref().expect("a player").status();
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 
     ends.sort_by_key(|(id, _)| *id);
     assert_eq!(ends, [(late, Outcome::Replaced), (back, Outcome::Ok)]);

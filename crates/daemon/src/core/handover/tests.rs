@@ -1,6 +1,6 @@
 //! A core taken down and another one with its note, on the demo library.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use super::*;
@@ -13,13 +13,6 @@ const SECOND_S: f64 = 20.0;
 const SLEEP_MIN: f64 = 10.0;
 /// Long enough for a queue that is to go on to be heard.
 const SILENCE: Duration = Duration::from_secs(2);
-
-fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("klang-handover-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
 
 fn status(core: &Core) -> Status {
     core.player.as_ref().unwrap().status()
@@ -64,20 +57,19 @@ fn next(dir: &Path, note: Option<Note>) -> Core {
 
 #[test]
 fn the_next_core_plays_on_with_the_timer() {
-    let dir = folder("on");
-    let first = playing(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let first = playing(dir.path());
     let song = status(&first).song.unwrap().id;
     let note = first.note();
     drop(first);
 
-    let mut core = next(&dir, note);
+    let mut core = next(dir.path(), note);
     let now = until(&mut core, |now| {
         // The song is there first, then its place in it.
         let there = now.song.is_some() && now.position_s > 0.0;
         there && !now.paused && now.sleep != Rest::Off
     });
     drop(core);
-    let _ = std::fs::remove_dir_all(dir);
     assert_eq!(now.song.unwrap().id, song);
     // Near: a little has played since.
     assert!(now.position_s >= SECOND_S - 1.0, "{}", now.position_s);
@@ -86,15 +78,15 @@ fn the_next_core_plays_on_with_the_timer() {
 
 #[test]
 fn a_paused_song_leaves_no_note_and_stays_silent() {
-    let dir = folder("paused");
-    let mut first = playing(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let mut first = playing(dir.path());
     first.with_player(|player| player.pause());
     until(&mut first, |now| now.paused);
     let note = first.note();
     drop(first);
     assert_eq!(note, None);
 
-    let mut core = next(&dir, note);
+    let mut core = next(dir.path(), note);
     let start = Instant::now();
     while start.elapsed() < SILENCE {
         core.poll();
@@ -102,7 +94,6 @@ fn a_paused_song_leaves_no_note_and_stays_silent() {
     }
     let now = status(&core);
     drop(core);
-    let _ = std::fs::remove_dir_all(dir);
     assert!(now.song.is_none() || now.paused, "{now:?}");
 }
 
@@ -121,9 +112,8 @@ fn heard(dir: &Path) -> Status {
 /// it if no song of the queue waits.
 #[test]
 fn a_mode_over_a_finished_queue_leaves_no_note() {
-    let dir = folder("mode");
-    let mut status = heard(&dir);
-    let _ = std::fs::remove_dir_all(dir);
+    let dir = tempfile::tempdir().unwrap();
+    let mut status = heard(dir.path());
     assert!(note_of(&status).is_some());
     status.scene = true;
     assert_eq!(note_of(&status), None);
@@ -132,9 +122,8 @@ fn a_mode_over_a_finished_queue_leaves_no_note() {
 /// Taken up again it would be loud once more.
 #[test]
 fn a_song_fading_to_sleep_leaves_no_note() {
-    let dir = folder("fading");
-    let mut status = heard(&dir);
-    let _ = std::fs::remove_dir_all(dir);
+    let dir = tempfile::tempdir().unwrap();
+    let mut status = heard(dir.path());
     status.sleep = Rest::Left(0.0);
     assert_eq!(note_of(&status), None);
 }

@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use super::*;
-use crate::testwav::{dir, tone_rated};
+use crate::testwav::tone_rated;
 
 const CD: u32 = 44_100;
 const HIRES: u32 = 96_000;
@@ -62,8 +62,8 @@ fn ended(id: &str) -> Event {
 
 #[test]
 fn the_same_rate_stays_gapless_and_unchanged() {
-    let dir = dir("rates-same");
-    let (a, b) = (song(&dir, "a", RATE), song(&dir, "b", RATE));
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b) = (song(dir.path(), "a", RATE), song(dir.path(), "b", RATE));
     let (follows, fixed) = (following(RATE), at_rate(RATE));
     let play = |engine: &Engine| {
         let mut lineup = solo(engine, track(&a, "a"));
@@ -72,7 +72,6 @@ fn the_same_rate_stays_gapless_and_unchanged() {
     };
     let (out, plain) = (play(&follows), play(&fixed));
     let file = [samples(&a), samples(&b)].concat();
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(follows.switched(), []);
     assert!(out == plain, "not as without following");
@@ -81,15 +80,14 @@ fn the_same_rate_stays_gapless_and_unchanged() {
 
 #[test]
 fn another_rate_switches_once_and_loses_no_frame() {
-    let dir = dir("rates-up");
-    let (a, b) = (song(&dir, "a", CD), song(&dir, "b", HIRES));
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b) = (song(dir.path(), "a", CD), song(dir.path(), "b", HIRES));
     let engine = following(CD);
 
     let mut lineup = solo(&engine, track(&a, "a"));
     follow(&engine, &mut lineup, track(&b, "b"), Join::Gapless);
     let out = take(&engine, HIRES as usize);
     let (first, second) = (samples(&a), samples(&b));
-    let _ = std::fs::remove_dir_all(dir);
 
     let switched = engine.switched();
     let [(at, HIRES)] = switched[..] else {
@@ -111,14 +109,13 @@ fn another_rate_switches_once_and_loses_no_frame() {
 
 #[test]
 fn from_silence_the_card_takes_the_songs_rate_first() {
-    let dir = dir("rates-silence");
-    let a = song(&dir, "a", CD);
+    let dir = tempfile::tempdir().unwrap();
+    let a = song(dir.path(), "a", CD);
     let engine = following(RATE);
 
     solo(&engine, track(&a, "a"));
     let out = take(&engine, CD as usize);
     let file = samples(&a);
-    let _ = std::fs::remove_dir_all(dir);
 
     let switched = engine.switched();
     assert!(matches!(switched[..], [(_, CD)]), "{switched:?}");
@@ -127,13 +124,12 @@ fn from_silence_the_card_takes_the_songs_rate_first() {
 
 #[test]
 fn without_a_card_to_follow_with_the_rate_stays() {
-    let dir = dir("rates-fixed");
-    let a = song(&dir, "a", CD);
+    let dir = tempfile::tempdir().unwrap();
+    let a = song(dir.path(), "a", CD);
     let engine = at_rate(RATE);
 
     solo(&engine, track(&a, "a"));
     let _ = take(&engine, 512);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(events(&engine), [started("a")]);
     assert_eq!(engine.status().rate, RATE);
@@ -141,10 +137,10 @@ fn without_a_card_to_follow_with_the_rate_stays() {
 
 #[test]
 fn a_mix_keeps_the_rate_and_the_next_song_switches() {
-    let dir = dir("rates-mix");
-    let a = song(&dir, "a", RATE);
-    let b = tone_rated(&dir, "b", CD, CD, HZ);
-    let c = song(&dir, "c", HIRES);
+    let dir = tempfile::tempdir().unwrap();
+    let a = song(dir.path(), "a", RATE);
+    let b = tone_rated(dir.path(), "b", CD, CD, HZ);
+    let c = song(dir.path(), "c", HIRES);
     let engine = following(RATE);
 
     let mut lineup = solo(&engine, track(&a, "a"));
@@ -154,7 +150,6 @@ fn a_mix_keeps_the_rate_and_the_next_song_switches() {
     assert_eq!(engine.switched(), [], "switched in or after the mix");
     assert_eq!(engine.status().rate, RATE);
     let _ = take(&engine, RATE as usize);
-    let _ = std::fs::remove_dir_all(dir);
 
     let switched = engine.switched();
     assert!(matches!(switched[..], [(_, HIRES)]), "{switched:?}");
@@ -162,8 +157,8 @@ fn a_mix_keeps_the_rate_and_the_next_song_switches() {
 
 #[test]
 fn two_sources_at_once_keep_the_rate() {
-    let dir = dir("rates-two");
-    let (a, b) = (song(&dir, "a", CD), song(&dir, "b", CD));
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b) = (song(dir.path(), "a", CD), song(dir.path(), "b", CD));
     let engine = following(RATE);
 
     let both = vec![
@@ -172,7 +167,6 @@ fn two_sources_at_once_keep_the_rate() {
     ];
     sing(&engine, both, 0.0);
     let _ = take(&engine, 4096);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(engine.switched(), []);
     assert_eq!(events(&engine), [started("a"), started("b")]);
@@ -180,13 +174,12 @@ fn two_sources_at_once_keep_the_rate() {
 
 #[test]
 fn a_voice_keeps_the_rate() {
-    let dir = dir("rates-loop");
-    let a = song(&dir, "a", CD);
+    let dir = tempfile::tempdir().unwrap();
+    let a = song(dir.path(), "a", CD);
     let engine = following(RATE);
 
     sing(&engine, vec![voice(&a, "a", 1.0)], 0.0);
     let out = take(&engine, 4096);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(engine.switched(), []);
     assert!(peak(&out, 2048, 2048) > THERE);
@@ -194,15 +187,14 @@ fn a_voice_keeps_the_rate() {
 
 #[test]
 fn a_rate_unknown_for_long_begins_without_switching() {
-    let dir = dir("rates-unknown");
-    let download = Download::new(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let download = Download::new(dir.path());
     let engine = following(RATE);
 
     solo(&engine, download.track());
     let _ = render(&engine, 1.8);
     assert_eq!(events(&engine), [], "did not wait for the rate");
     let _ = render(&engine, 0.4);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(matches!(events(&engine)[..], [Event::Started { .. }]));
     assert_eq!(engine.switched(), []);
@@ -210,14 +202,13 @@ fn a_rate_unknown_for_long_begins_without_switching() {
 
 #[test]
 fn a_broken_file_is_reported_at_once() {
-    let dir = dir("rates-broken");
-    let broken = dir.join("broken.wav");
+    let dir = tempfile::tempdir().unwrap();
+    let broken = dir.path().join("broken.wav");
     std::fs::write(&broken, b"not audio").unwrap();
     let engine = following(RATE);
 
     solo(&engine, track(&broken, "x"));
     let _ = render(&engine, 0.1);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(failures(&engine).len(), 1);
     assert_eq!(engine.switched(), []);
@@ -225,14 +216,13 @@ fn a_broken_file_is_reported_at_once() {
 
 #[test]
 fn a_rate_the_card_lacks_is_converted() {
-    let dir = dir("rates-lacks");
-    let a = song(&dir, "a", CD);
+    let dir = tempfile::tempdir().unwrap();
+    let a = song(dir.path(), "a", CD);
     let engine = at_rate(RATE);
     engine.card(&[RATE, HIRES], |_| true);
 
     solo(&engine, track(&a, "a"));
     let out = take(&engine, 4096);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(engine.switched(), []);
     assert_eq!(events(&engine), [started("a")]);
@@ -241,16 +231,15 @@ fn a_rate_the_card_lacks_is_converted() {
 
 #[test]
 fn a_card_that_does_not_open_plays_on_at_the_old_rate() {
-    let dir = dir("rates-refused");
-    let a = song(&dir, "a", RATE);
-    let b = tone_rated(&dir, "b", HIRES, HIRES, HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = song(dir.path(), "a", RATE);
+    let b = tone_rated(dir.path(), "b", HIRES, HIRES, HZ);
     let engine = at_rate(RATE);
     engine.card(&CARD, |rate| rate != HIRES);
 
     let mut lineup = solo(&engine, track(&a, "a"));
     follow(&engine, &mut lineup, track(&b, "b"), Join::Gapless);
     let out = take(&engine, RATE as usize);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(engine.switched(), []);
     assert_eq!(events(&engine), [started("a"), ended("a"), started("b")]);
@@ -262,8 +251,8 @@ fn a_card_that_does_not_open_plays_on_at_the_old_rate() {
 
 #[test]
 fn a_pause_while_waiting_holds_the_switch_back() {
-    let dir = dir("rates-pause");
-    let a = song(&dir, "a", CD);
+    let dir = tempfile::tempdir().unwrap();
+    let a = song(dir.path(), "a", CD);
     let engine = following(RATE);
 
     solo(&engine, track(&a, "a"));
@@ -275,7 +264,6 @@ fn a_pause_while_waiting_holds_the_switch_back() {
     engine.resume();
     let out = take(&engine, CD as usize);
     let file = samples(&a);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(matches!(engine.switched()[..], [(_, CD)]));
     assert!(whole(&out, &file).is_some(), "faded in or cut");
@@ -283,14 +271,13 @@ fn a_pause_while_waiting_holds_the_switch_back() {
 
 #[test]
 fn a_stop_while_waiting_drops_the_switch() {
-    let dir = dir("rates-stop");
-    let a = song(&dir, "a", CD);
+    let dir = tempfile::tempdir().unwrap();
+    let a = song(dir.path(), "a", CD);
     let engine = following(RATE);
 
     solo(&engine, track(&a, "a"));
     engine.stop();
     let _ = render(&engine, 0.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(engine.switched(), []);
     assert_eq!(events(&engine), [Event::Idle]);
@@ -298,15 +285,14 @@ fn a_stop_while_waiting_drops_the_switch() {
 
 #[test]
 fn a_seek_while_waiting_moves_the_start() {
-    let dir = dir("rates-seek");
-    let a = song(&dir, "a", CD);
+    let dir = tempfile::tempdir().unwrap();
+    let a = song(dir.path(), "a", CD);
     let engine = following(RATE);
 
     solo(&engine, track(&a, "a"));
     engine.seek(0.25);
     let out = take(&engine, CD as usize);
     let file = samples(&a);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(matches!(engine.switched()[..], [(_, CD)]));
     assert!(whole(&out, &file[CD as usize / 4..]).is_some(), "not there");
@@ -315,8 +301,8 @@ fn a_seek_while_waiting_moves_the_start() {
 
 #[test]
 fn a_start_mid_song_begins_there_at_its_rate() {
-    let dir = dir("rates-mid");
-    let a = song(&dir, "a", CD);
+    let dir = tempfile::tempdir().unwrap();
+    let a = song(dir.path(), "a", CD);
     let engine = following(RATE);
 
     let mid = Source {
@@ -326,7 +312,6 @@ fn a_start_mid_song_begins_there_at_its_rate() {
     sing(&engine, vec![mid], 0.0);
     let out = take(&engine, CD as usize);
     let file = samples(&a);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(matches!(engine.switched()[..], [(_, CD)]));
     assert!(whole(&out, &file[CD as usize / 4..]).is_some(), "not there");
@@ -334,14 +319,13 @@ fn a_start_mid_song_begins_there_at_its_rate() {
 
 #[test]
 fn another_scene_while_waiting_takes_over() {
-    let dir = dir("rates-scene");
-    let (a, b) = (song(&dir, "a", CD), song(&dir, "b", RATE));
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b) = (song(dir.path(), "a", CD), song(dir.path(), "b", RATE));
     let engine = following(RATE);
 
     solo(&engine, track(&a, "a"));
     solo(&engine, track(&b, "b"));
     let _ = render(&engine, 0.2);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(engine.switched(), []);
     assert_eq!(events(&engine), [started("b")]);
@@ -349,9 +333,9 @@ fn another_scene_while_waiting_takes_over() {
 
 #[test]
 fn a_short_fade_is_waited_for() {
-    let dir = dir("rates-short");
-    let a = tone_rated(&dir, "a", RATE * 4, RATE, A_HZ);
-    let b = song(&dir, "b", CD);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_rated(dir.path(), "a", RATE * 4, RATE, A_HZ);
+    let b = song(dir.path(), "b", CD);
     let engine = following(RATE);
 
     solo(&engine, track(&a, "a"));
@@ -359,7 +343,6 @@ fn a_short_fade_is_waited_for() {
     single(&engine, track(&b, "b"), 0.2);
     let out = take(&engine, RATE as usize * 2);
     let file = samples(&b);
-    let _ = std::fs::remove_dir_all(dir);
 
     let switched = engine.switched();
     let [(at, CD)] = switched[..] else {
@@ -374,9 +357,9 @@ fn a_short_fade_is_waited_for() {
 
 #[test]
 fn a_long_fade_converts_to_the_end_of_the_song() {
-    let dir = dir("rates-long");
-    let a = tone_rated(&dir, "a", RATE * 4, RATE, A_HZ);
-    let b = song(&dir, "b", CD);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_rated(dir.path(), "a", RATE * 4, RATE, A_HZ);
+    let b = song(dir.path(), "b", CD);
     let engine = following(RATE);
 
     solo(&engine, track(&a, "a"));
@@ -385,16 +368,15 @@ fn a_long_fade_converts_to_the_end_of_the_song() {
     let _ = render(&engine, 0.1);
     assert_eq!(events(&engine), [started("a"), started("b")]);
     let _ = render(&engine, 3.0);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(engine.switched(), []);
 }
 
 #[test]
 fn a_waiting_source_moved_behind_another_wishes_no_more() {
-    let dir = dir("rates-behind");
-    let a = song(&dir, "a", CD);
-    let b = tone_rated(&dir, "b", RATE * 2, RATE, HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = song(dir.path(), "a", CD);
+    let b = tone_rated(dir.path(), "b", RATE * 2, RATE, HZ);
     let engine = following(RATE);
 
     solo(&engine, track(&a, "a"));
@@ -404,7 +386,6 @@ fn a_waiting_source_moved_behind_another_wishes_no_more() {
     };
     sing(&engine, vec![Source::new("b", track(&b, "b")), behind], 0.0);
     let _ = render(&engine, 0.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(engine.switched(), [], "switched while B sounds");
     assert_eq!(events(&engine), [started("b")]);
@@ -412,8 +393,8 @@ fn a_waiting_source_moved_behind_another_wishes_no_more() {
 
 #[test]
 fn a_scene_emptied_while_its_source_waits_is_idle() {
-    let dir = dir("rates-emptied");
-    let a = song(&dir, "a", CD);
+    let dir = tempfile::tempdir().unwrap();
+    let a = song(dir.path(), "a", CD);
     let engine = following(RATE);
 
     solo(&engine, track(&a, "a"));
@@ -422,7 +403,6 @@ fn a_scene_emptied_while_its_source_waits_is_idle() {
         glide_s: 0.2,
     });
     let _ = render(&engine, 0.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(engine.switched(), []);
     assert_eq!(events(&engine), [Event::Idle]);

@@ -38,5 +38,6 @@ demo = ["klang-player/demo"]
 testing = []
 
 [dev-dependencies]
+tempfile.workspace = true
 # Only what the tests need beside the service: a feature missing above does not show in a test.
 zbus = { version = "6", default-features = false, features = ["p2p"] }

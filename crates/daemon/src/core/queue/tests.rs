@@ -10,10 +10,8 @@ use super::*;
 /// "Next" goes right after the song playing, "End" behind the list.
 #[test]
 fn songs_are_added_next_or_at_the_end() {
-    let dir = std::env::temp_dir().join(format!("klang-queue-spot-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     core.origin = Origin::Demo;
     core.connect();
     let songs = core.library().unwrap().random(4).unwrap();
@@ -37,7 +35,6 @@ fn songs_are_added_next_or_at_the_end() {
     }
     let order = order();
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(
         order,

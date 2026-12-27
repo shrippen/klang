@@ -248,18 +248,15 @@ fn until(player: &Player, held: impl Fn(&crate::Status) -> bool) -> bool {
 /// download began, the way to release it, and how often it was downloaded.
 struct Stage {
     player: Player,
-    dir: std::path::PathBuf,
     song: Song,
     half: Receiver<()>,
     release: Sender<()>,
     downloads: Arc<AtomicUsize>,
+    dir: tempfile::TempDir,
 }
 
-fn stage(name: &str, aborts: bool) -> Stage {
-    let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, Into::into);
-    let dir = base.join(format!("klang-stream-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+fn stage(aborts: bool) -> Stage {
+    let dir = tempfile::tempdir().unwrap();
 
     let (half, half_rx) = crossbeam_channel::unbounded();
     let (release_tx, release) = crossbeam_channel::unbounded();
@@ -273,8 +270,13 @@ fn stage(name: &str, aborts: bool) -> Stage {
         aborts,
         downloads: downloads.clone(),
     };
-    let library =
-        Library::with(Ok(Arc::new(held)), &dir, u64::MAX, dir.join("history.yaml")).unwrap();
+    let library = Library::with(
+        Ok(Arc::new(held)),
+        dir.path(),
+        u64::MAX,
+        dir.path().join("history.yaml"),
+    )
+    .unwrap();
 
     // Silent: nobody hears a test run. Without the null device the engine would fall back
     // to a real one.
@@ -282,29 +284,34 @@ fn stage(name: &str, aborts: bool) -> Stage {
     assert!(silent, "no {SILENT} device: streams would be heard");
     let mut settings = Settings::default();
     settings.output.device = Some(SILENT.to_string());
-    let player = Player::with_library(SettingsCell::new(settings), library, dir.clone()).unwrap();
+    let player = Player::with_library(
+        SettingsCell::new(settings),
+        library,
+        dir.path().to_path_buf(),
+    )
+    .unwrap();
     player.start(song.clone(), Some(Box::new(Silence)), Start::Cut);
 
     Stage {
         player,
-        dir,
         song,
         half: half_rx,
         release: release_tx,
         downloads,
+        dir,
     }
 }
 
 #[test]
 fn a_download_that_breaks_after_the_song_began_is_fetched_once_more_then_reported_once() {
     let Stage {
+        dir: _dir,
         player,
-        dir,
         song,
         half,
         release,
         downloads,
-    } = stage("abort", true);
+    } = stage(true);
 
     // Both tries are released at once; each breaks off halfway.
     let _ = release.send(());
@@ -328,7 +335,6 @@ fn a_download_that_breaks_after_the_song_began_is_fetched_once_more_then_reporte
     failures += count(&player);
     let tries = downloads.load(Ordering::SeqCst);
     drop(player);
-    let _ = std::fs::remove_dir_all(&dir);
 
     assert_eq!(tries, 2, "{}: downloaded {tries} times", song.id);
     assert_eq!(failures, 1, "reported {failures} times");
@@ -337,13 +343,13 @@ fn a_download_that_breaks_after_the_song_began_is_fetched_once_more_then_reporte
 #[test]
 fn a_song_plays_while_its_download_is_held_halfway() {
     let Stage {
-        player,
         dir,
+        player,
         song,
         half: half_rx,
         release: release_tx,
         ..
-    } = stage("held", false);
+    } = stage(false);
 
     half_rx.recv_timeout(PATIENCE).expect("the download began");
     let plays = until(&player, |status| {
@@ -351,6 +357,7 @@ fn a_song_plays_while_its_download_is_held_halfway() {
     });
     let heard: Vec<Event> = player.events().try_iter().collect();
     let file = dir
+        .path()
         .join("audio")
         .join(format!("{}.{}", song.id, song.suffix));
     let marked = file
@@ -369,7 +376,6 @@ fn a_song_plays_while_its_download_is_held_halfway() {
         .with_extension(format!("{}.loading", song.suffix))
         .exists();
     drop(player);
-    let _ = std::fs::remove_dir_all(&dir);
 
     assert!(plays, "the song did not begin while its download was held");
     assert!(

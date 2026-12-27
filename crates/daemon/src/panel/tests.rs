@@ -123,13 +123,11 @@ fn clicks_and_entries_ask_for_what_they_say() {
 /// klang's own icons where they could be written, else the theme's.
 #[test]
 fn the_icons_are_klangs_own_once_written() {
-    let dir = std::env::temp_dir().join(format!("klang-panel-icons-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = tempfile::tempdir().unwrap();
     let (mut item, _wishes) = item(Lang::English, &playing("Ebbe", "Theo"));
 
-    item.icons = icons::write(&dir);
-    let folder = dir.join("icons");
+    item.icons = icons::write(dir.path());
+    let folder = dir.path().join("icons");
     assert_eq!(item.icon_theme_path(), folder.to_string_lossy());
     assert_eq!(item.icon_name(), "klang-playing");
     assert!(folder.join("klang-playing.svg").is_file());
@@ -138,10 +136,9 @@ fn the_icons_are_klangs_own_once_written() {
     assert!(folder.join("klang-paused.svg").is_file());
 
     // A file where the folder would be: nothing can be written.
-    let taken = dir.join("taken");
+    let taken = dir.path().join("taken");
     std::fs::write(&taken, "").unwrap();
     item.icons = icons::write(&taken);
-    let _ = std::fs::remove_dir_all(dir);
     assert_eq!(item.icon_theme_path(), "");
     assert_eq!(item.icon_name(), ICON_PAUSED);
 }

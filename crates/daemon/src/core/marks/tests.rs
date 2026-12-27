@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
@@ -15,18 +15,18 @@ struct Bench {
     marks: Marks,
     library: Library,
     answers: Receiver<Arrived>,
-    dir: PathBuf,
+    _dir: tempfile::TempDir,
 }
 
 impl Bench {
-    fn new(name: &str) -> Bench {
-        let dir = std::env::temp_dir().join(format!("klang-marks-{name}-{}", std::process::id()));
+    fn new() -> Bench {
+        let dir = tempfile::tempdir().unwrap();
         let (results, answers) = channel();
         Bench {
             marks: Marks::new(results),
-            library: Library::demo(Path::new(WORLD), &dir).unwrap(),
+            library: Library::demo(Path::new(WORLD), dir.path()).unwrap(),
             answers,
-            dir,
+            _dir: dir,
         }
     }
 
@@ -49,12 +49,6 @@ impl Bench {
     }
 }
 
-impl Drop for Bench {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
 fn said(starred: bool, rating: u8) -> Said {
     Said {
         id: ID.into(),
@@ -65,7 +59,7 @@ fn said(starred: bool, rating: u8) -> Said {
 
 #[test]
 fn a_mark_shows_at_once_and_stays_when_the_server_took_it() {
-    let mut bench = Bench::new("ok");
+    let mut bench = Bench::new();
     bench.set(Mark::Starred);
     bench.set(Mark::Rated(4));
     assert_eq!(bench.shown(), json!({"starred": true, "rating": 4}));
@@ -77,7 +71,7 @@ fn a_mark_shows_at_once_and_stays_when_the_server_took_it() {
 /// Refused: the last mark the server took is shown again, and the person is told.
 #[test]
 fn a_refused_mark_is_taken_back() {
-    let mut bench = Bench::new("refused");
+    let mut bench = Bench::new();
     bench.set(Mark::Rated(2));
     bench.answered(Ok(()), 1);
     bench.set(Mark::Rated(5));
@@ -94,7 +88,7 @@ fn a_refused_mark_is_taken_back() {
 /// Two taps in a row: the answer to the first does not bring its star back.
 #[test]
 fn an_answer_does_not_undo_a_later_mark() {
-    let mut bench = Bench::new("later");
+    let mut bench = Bench::new();
     bench.set(Mark::Starred);
     bench.set(Mark::Unstarred);
     bench.answered(Ok(()), 1);
@@ -107,7 +101,7 @@ fn an_answer_does_not_undo_a_later_mark() {
 /// may know better (another program).
 #[test]
 fn only_a_load_asked_for_later_counts() {
-    let mut bench = Bench::new("loads");
+    let mut bench = Bench::new();
     bench.set(Mark::Starred);
     bench.marks.heard(8, &said(false, 0));
     assert_eq!(bench.shown(), json!({"starred": true}), "still on its way");
@@ -121,7 +115,7 @@ fn only_a_load_asked_for_later_counts() {
 /// The queue's copy of the song that plays may be old.
 #[test]
 fn the_song_playing_brings_its_marks() {
-    let mut bench = Bench::new("playing");
+    let mut bench = Bench::new();
     let song = Song {
         id: ID.into(),
         rating: 3,
@@ -135,7 +129,7 @@ fn the_song_playing_brings_its_marks() {
 
 #[test]
 fn a_new_start_forgets_the_marks_and_late_answers() {
-    let mut bench = Bench::new("start");
+    let mut bench = Bench::new();
     bench.set(Mark::Starred);
     bench.marks.reset();
     assert!(bench.answered(Err("old server"), 1).is_none());
@@ -145,7 +139,7 @@ fn a_new_start_forgets_the_marks_and_late_answers() {
 /// An artist's page, or a search, corrects a mark like a song's.
 #[test]
 fn a_loaded_artist_corrects_its_mark() {
-    let mut bench = Bench::new("artist");
+    let mut bench = Bench::new();
     bench.set(Mark::Starred);
     bench.answered(Ok(()), 1);
     let artist = Artist {
@@ -163,10 +157,8 @@ fn a_loaded_artist_corrects_its_mark() {
 /// A mark lands on the album or the artist it names, not on a song.
 #[test]
 fn an_album_and_an_artist_take_a_heart() {
-    let dir = std::env::temp_dir().join(format!("klang-mark-what-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let mut core = Core::at(dir.join("settings.yaml"), KeyStore::Memory);
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
     core.origin = Origin::Demo;
     core.connect();
     let library = core.library().unwrap();
@@ -185,7 +177,6 @@ fn an_album_and_an_artist_take_a_heart() {
     }
     let marked = hearts();
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(marked, (true, true));
 }

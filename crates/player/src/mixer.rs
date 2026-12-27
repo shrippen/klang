@@ -248,12 +248,13 @@ mod tests {
     const RATE: u32 = 11_025;
 
     /// A mixer over an empty cache folder of its own, without servers.
-    fn mixer(name: &str) -> (Mixer, PathBuf) {
-        let dir = std::env::temp_dir().join(format!("klang-beats-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+    fn mixer() -> (tempfile::TempDir, Mixer) {
+        let dir = tempfile::tempdir().unwrap();
         let settings = crate::Settings::default();
-        let library = Library::open(&settings, &dir, dir.join("history.yaml")).unwrap();
-        (Mixer::new(library, &dir), dir)
+        let history = dir.path().join("history.yaml");
+        let library = Library::open(&settings, dir.path(), history).unwrap();
+        let mixer = Mixer::new(library, dir.path());
+        (dir, mixer)
     }
 
     /// `samples` as a 16-bit mono WAV file.
@@ -315,9 +316,9 @@ mod tests {
     /// Files as klang wrote them before; no audio is needed to read them.
     #[test]
     fn kept_beats_of_an_old_file_are_read() {
-        let (mixer, dir) = mixer("old");
-        let file = dir.join("beats").join("s-tail.yaml");
-        let gone = dir.join("no-such.wav");
+        let (dir, mixer) = mixer();
+        let file = dir.path().join("beats").join("s-tail.yaml");
+        let gone = dir.path().join("no-such.wav");
 
         std::fs::write(
             &file,
@@ -329,7 +330,6 @@ mod tests {
         let kept = beats(&mixer, &gone);
         std::fs::write(&file, "!untrusted no steady beat\n").unwrap();
         let none = beats(&mixer, &gone);
-        let _ = std::fs::remove_dir_all(&dir);
 
         let kept = kept.expect("the old file is read");
         assert_eq!((kept.bpm, kept.downbeats), (120.0, vec![10.5, 12.5]));
@@ -338,15 +338,14 @@ mod tests {
 
     #[test]
     fn a_verdict_is_written_and_read_again() {
-        let (mixer, dir) = mixer("verdict");
-        let file = dir.join("beats").join("s-tail.yaml");
-        let audio = dir.join("silence.wav");
+        let (dir, mixer) = mixer();
+        let file = dir.path().join("beats").join("s-tail.yaml");
+        let audio = dir.path().join("silence.wav");
         wav(&audio, &vec![0.0; RATE as usize]);
 
         let first = beats(&mixer, &audio);
         let text = std::fs::read_to_string(&file).unwrap();
-        let again = beats(&mixer, &dir.join("no-such.wav"));
-        let _ = std::fs::remove_dir_all(&dir);
+        let again = beats(&mixer, &dir.path().join("no-such.wav"));
 
         let why = first.expect_err("silence has no beat");
         assert_eq!(text, format!("!untrusted {why}\n"));
@@ -355,14 +354,13 @@ mod tests {
 
     #[test]
     fn found_beats_are_written_and_read_again() {
-        let (mixer, dir) = mixer("found");
-        let audio = dir.join("thumps.wav");
+        let (dir, mixer) = mixer();
+        let audio = dir.path().join("thumps.wav");
         wav(&audio, &thumps());
 
         let first = beats(&mixer, &audio);
-        let text = std::fs::read_to_string(dir.join("beats").join("s-tail.yaml")).unwrap();
-        let again = beats(&mixer, &dir.join("no-such.wav"));
-        let _ = std::fs::remove_dir_all(&dir);
+        let text = std::fs::read_to_string(dir.path().join("beats").join("s-tail.yaml")).unwrap();
+        let again = beats(&mixer, &dir.path().join("no-such.wav"));
 
         assert!(first.is_ok(), "{first:?}");
         assert!(text.starts_with("!beats\nbpm: "), "{text}");
@@ -371,15 +369,15 @@ mod tests {
 
     #[test]
     fn a_broken_or_empty_beats_file_is_analysed_anew() {
-        let (mixer, dir) = mixer("broken");
-        let file = dir.join("beats").join("s-tail.yaml");
-        let audio = dir.join("silence.wav");
+        let (dir, mixer) = mixer();
+        let file = dir.path().join("beats").join("s-tail.yaml");
+        let audio = dir.path().join("silence.wav");
         wav(&audio, &vec![0.0; RATE as usize]);
 
         for broken in ["", "!beats [", "!beats\nbpm: 1.0\n", "nonsense"] {
             std::fs::write(&file, broken).unwrap();
             // Without audio there is no verdict, and the file stays as it is.
-            let without = beats(&mixer, &dir.join("no-such.wav"));
+            let without = beats(&mixer, &dir.path().join("no-such.wav"));
             assert!(without.is_err(), "{broken:?}");
             assert_eq!(std::fs::read_to_string(&file).unwrap(), broken);
 
@@ -387,7 +385,6 @@ mod tests {
             let text = std::fs::read_to_string(&file).unwrap();
             assert!(text.starts_with("!untrusted "), "{broken:?}: {text}");
         }
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

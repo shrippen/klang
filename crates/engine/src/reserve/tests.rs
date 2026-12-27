@@ -1,7 +1,6 @@
 //! Against a bus of its own (`dbus-daemon` in a test folder), never the session's.
 
 use std::io::{BufRead, BufReader};
-use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -20,14 +19,14 @@ const IFACE: &str = "org.freedesktop.ReserveDevice1";
 pub(crate) struct Bus {
     daemon: Child,
     address: String,
-    dir: PathBuf,
+    _dir: tempfile::TempDir,
 }
 
 impl Bus {
-    pub(crate) fn start(test: &str) -> Bus {
-        let dir = crate::testwav::dir(test);
-        let config = dir.join("bus.conf");
-        let listen = format!("<listen>unix:dir={}</listen>", dir.display());
+    pub(crate) fn start() -> Bus {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("bus.conf");
+        let listen = format!("<listen>unix:dir={}</listen>", dir.path().display());
         let policy = r#"<policy context="default"><allow own="*"/>
             <allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/></policy>"#;
         let text = format!("<busconfig><type>session</type>{listen}{policy}</busconfig>");
@@ -47,7 +46,7 @@ impl Bus {
         Bus {
             daemon,
             address,
-            dir,
+            _dir: dir,
         }
     }
 
@@ -69,7 +68,6 @@ impl Drop for Bus {
     fn drop(&mut self) {
         let _ = self.daemon.kill();
         let _ = self.daemon.wait();
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -161,7 +159,7 @@ pub(crate) fn wait(what: &str, done: impl Fn() -> bool) {
 
 #[test]
 fn a_free_card_is_taken_and_given_back_on_drop() {
-    let bus = Bus::start("free");
+    let bus = Bus::start();
     let client = bus.client();
 
     let reserved = bus.take().unwrap().expect("a bus");
@@ -176,7 +174,7 @@ fn a_free_card_is_taken_and_given_back_on_drop() {
 
 #[test]
 fn a_holder_that_gives_way_is_replaced() {
-    let bus = Bus::start("gives");
+    let bus = Bus::start();
     let (holder, asked) = held(&bus, Answer::Gives);
     let client = bus.client();
 
@@ -188,7 +186,7 @@ fn a_holder_that_gives_way_is_replaced() {
 
 #[test]
 fn a_holder_that_refuses_keeps_it() {
-    let bus = Bus::start("refuses");
+    let bus = Bus::start();
     let (holder, _asked) = held(&bus, Answer::Refuses);
     let client = bus.client();
 
@@ -199,7 +197,7 @@ fn a_holder_that_refuses_keeps_it() {
 
 #[test]
 fn a_silent_holder_is_not_waited_for_long() {
-    let bus = Bus::start("silent");
+    let bus = Bus::start();
     let (_holder, _asked) = held(&bus, Answer::Nothing);
 
     let began = Instant::now();
@@ -209,7 +207,7 @@ fn a_silent_holder_is_not_waited_for_long() {
 
 #[test]
 fn a_higher_request_is_answered_once_the_card_is_free() {
-    let bus = Bus::start("higher");
+    let bus = Bus::start();
     let reserved = bus.take().unwrap().expect("a bus");
     let client = bus.client();
 
@@ -223,7 +221,7 @@ fn a_higher_request_is_answered_once_the_card_is_free() {
 
 #[test]
 fn a_request_no_higher_is_turned_down() {
-    let bus = Bus::start("lower");
+    let bus = Bus::start();
     let reserved = bus.take().unwrap().expect("a bus");
     let client = bus.client();
 
@@ -234,7 +232,7 @@ fn a_request_no_higher_is_turned_down() {
 
 #[test]
 fn a_name_taken_without_asking_counts_too() {
-    let bus = Bus::start("taken");
+    let bus = Bus::start();
     let reserved = bus.take().unwrap().expect("a bus");
     let other = bus.client();
 
@@ -247,7 +245,7 @@ fn a_name_taken_without_asking_counts_too() {
 /// Nobody asks for the card then: it plays on.
 #[test]
 fn a_bus_that_ends_does_not_ask_for_the_card() {
-    let mut bus = Bus::start("ends");
+    let mut bus = Bus::start();
     let reserved = bus.take().unwrap().expect("a bus");
 
     bus.daemon.kill().unwrap();

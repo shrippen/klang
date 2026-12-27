@@ -174,13 +174,12 @@ fn events(engine: &Engine) -> Vec<Event> {
 
 #[test]
 fn a_played_track_is_heard_and_reported() {
-    let dir = crate::testwav::dir("heard");
-    let a = tone_at(&dir, "a", 2, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 2, A_HZ);
     let engine = engine();
 
     solo(&engine, track(&a, "a"));
     let out = render(&engine, 0.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(at(&out, A_HZ, 0.2) > THERE, "silence");
     // A neighbouring pitch leaks a little into the reading; far below a real tone.
@@ -193,15 +192,14 @@ fn a_played_track_is_heard_and_reported() {
 
 #[test]
 fn a_gapless_track_follows_the_last_frame() {
-    let dir = crate::testwav::dir("gapless");
-    let a = tone_at(&dir, "a", 1, A_HZ);
-    let b = tone_at(&dir, "b", 2, B_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 1, A_HZ);
+    let b = tone_at(dir.path(), "b", 2, B_HZ);
     let engine = engine();
 
     let mut lineup = solo(&engine, track(&a, "a"));
     follow(&engine, &mut lineup, track(&b, "b"), Join::Gapless);
     let out = render(&engine, 1.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     // No stretch of `STEP` frames without sound from the first one to well after A's end.
     let first = out
@@ -218,15 +216,14 @@ fn a_gapless_track_follows_the_last_frame() {
 
 #[test]
 fn a_crossfade_takes_one_down_while_the_other_comes_up() {
-    let dir = crate::testwav::dir("crossfade");
-    let a = tone_at(&dir, "a", 3, A_HZ);
-    let b = tone_at(&dir, "b", 3, B_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 3, A_HZ);
+    let b = tone_at(dir.path(), "b", 3, B_HZ);
     let engine = engine();
 
     let mut lineup = solo(&engine, track(&a, "a"));
     follow(&engine, &mut lineup, track(&b, "b"), Join::Crossfade(1.0));
     let out = render(&engine, 3.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     let full = at(&out, A_HZ, 1.0);
     assert!(at(&out, B_HZ, 1.0) < THERE, "B before the fade");
@@ -248,9 +245,9 @@ fn a_crossfade_takes_one_down_while_the_other_comes_up() {
 
 /// Where B is first heard when a plan names `start` seconds into A.
 fn plan_onset(start: f64) -> (usize, Vec<Event>) {
-    let dir = crate::testwav::dir(&format!("plan-{start}"));
-    let a = tone_at(&dir, "a", 3, A_HZ);
-    let b = tone_at(&dir, "b", 3, B_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 3, A_HZ);
+    let b = tone_at(dir.path(), "b", 3, B_HZ);
     let engine = engine();
 
     let mut plan = Plan::crossfade(3.0, 0.5);
@@ -258,7 +255,6 @@ fn plan_onset(start: f64) -> (usize, Vec<Event>) {
     let mut lineup = solo(&engine, track(&a, "a"));
     follow(&engine, &mut lineup, track(&b, "b"), Join::Plan(plan));
     let out = render(&engine, 2.5);
-    let _ = std::fs::remove_dir_all(dir);
     (
         onset(&out, B_HZ, 0).expect("B never entered"),
         events(&engine),
@@ -267,15 +263,14 @@ fn plan_onset(start: f64) -> (usize, Vec<Event>) {
 
 /// Where B is first heard when it fades in the same way from the very first frame.
 fn now_onset() -> usize {
-    let dir = crate::testwav::dir("plan-now");
-    let a = tone_at(&dir, "a", 3, A_HZ);
-    let b = tone_at(&dir, "b", 3, B_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 3, A_HZ);
+    let b = tone_at(dir.path(), "b", 3, B_HZ);
     let engine = engine();
 
     let mut lineup = solo(&engine, track(&a, "a"));
     follow(&engine, &mut lineup, track(&b, "b"), Join::Now(0.5));
     let out = render(&engine, 1.0);
-    let _ = std::fs::remove_dir_all(dir);
     onset(&out, B_HZ, 0).expect("B never entered")
 }
 
@@ -312,14 +307,13 @@ fn a_plan_starts_on_the_frame_it_names() {
 
 #[test]
 fn voices_glide_to_their_levels() {
-    let dir = crate::testwav::dir("voices");
-    let a = tone_at(&dir, "a", 3, A_HZ);
-    let b = tone_at(&dir, "b", 3, B_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 3, A_HZ);
+    let b = tone_at(dir.path(), "b", 3, B_HZ);
     let engine = engine();
 
     sing(&engine, vec![voice(&a, "a", 1.0), voice(&b, "b", 0.5)], 0.1);
     let out = render(&engine, 1.0);
-    let _ = std::fs::remove_dir_all(dir);
 
     let ratio = at(&out, B_HZ, 0.8) / at(&out, A_HZ, 0.8);
     assert!((ratio - 0.5).abs() < 0.05, "B to A at {ratio}");
@@ -329,8 +323,8 @@ fn voices_glide_to_their_levels() {
 
 #[test]
 fn a_pause_fades_out_and_a_resume_fades_back() {
-    let dir = crate::testwav::dir("pause");
-    let a = tone_at(&dir, "a", 3, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 3, A_HZ);
     let engine = engine();
 
     solo(&engine, track(&a, "a"));
@@ -339,7 +333,6 @@ fn a_pause_fades_out_and_a_resume_fades_back() {
     let paused = render(&engine, 0.2);
     engine.resume();
     let after = render(&engine, 0.3);
-    let _ = std::fs::remove_dir_all(dir);
 
     // The ramp lasts 20 ms: four steps of 5 ms, each quieter (or louder), none a cut.
     let ramp = |out: &[f32]| -> Vec<f32> {
@@ -365,15 +358,14 @@ fn a_pause_fades_out_and_a_resume_fades_back() {
 
 #[test]
 fn a_seek_moves_where_the_track_plays() {
-    let dir = crate::testwav::dir("seek");
-    let a = tone_at(&dir, "a", 3, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 3, A_HZ);
     let engine = engine();
 
     solo(&engine, track(&a, "a"));
     let _ = render(&engine, 0.2);
     engine.seek(2.0);
     let _ = render(&engine, 0.1);
-    let _ = std::fs::remove_dir_all(dir);
 
     let position = engine.status().position_s;
     assert!((position - 2.1).abs() < 0.03, "at {position}");
@@ -381,14 +373,13 @@ fn a_seek_moves_where_the_track_plays() {
 
 #[test]
 fn a_track_that_will_not_play_is_reported_and_idle_follows() {
-    let dir = crate::testwav::dir("unplayable");
-    let broken = dir.join("broken.wav");
+    let dir = tempfile::tempdir().unwrap();
+    let broken = dir.path().join("broken.wav");
     std::fs::write(&broken, b"not audio").unwrap();
     let engine = engine();
 
     solo(&engine, track(&broken, "x"));
     let _ = render(&engine, 0.1);
-    let _ = std::fs::remove_dir_all(dir);
 
     let seen = events(&engine);
     assert!(
@@ -415,9 +406,9 @@ fn heard_ids(engine: &Engine) -> Vec<String> {
 
 #[test]
 fn a_voice_left_out_fades_instead_of_breaking_off() {
-    let dir = crate::testwav::dir("leftout");
-    let a = tone_at(&dir, "a", 3, A_HZ);
-    let b = tone_at(&dir, "b", 3, B_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 3, A_HZ);
+    let b = tone_at(dir.path(), "b", 3, B_HZ);
     let engine = engine();
 
     sing(
@@ -430,7 +421,6 @@ fn a_voice_left_out_fades_instead_of_breaking_off() {
     let fading = render(&engine, 0.2);
     // Gone below 1e-4: about three times the glide.
     let after = render(&engine, 3.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     let full = clean(&before, B_HZ, 0.4);
     let mid = clean(&fading, B_HZ, 0.0);
@@ -445,23 +435,22 @@ fn a_voice_left_out_fades_instead_of_breaking_off() {
 
 #[test]
 fn a_new_voice_at_silence_opens_nothing() {
-    let dir = crate::testwav::dir("silentvoice");
-    let a = tone_at(&dir, "a", 2, A_HZ);
-    let b = tone_at(&dir, "b", 2, B_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 2, A_HZ);
+    let b = tone_at(dir.path(), "b", 2, B_HZ);
     let engine = engine();
 
     sing(&engine, vec![voice(&a, "a", 1.0), voice(&b, "b", 0.0)], 0.1);
     let _ = render(&engine, 0.2);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(heard_ids(&engine), vec!["a".to_string()]);
 }
 
 #[test]
 fn a_broken_voice_is_reported_and_the_others_sing_on() {
-    let dir = crate::testwav::dir("brokenvoice");
-    let a = tone_at(&dir, "a", 2, A_HZ);
-    let broken = dir.join("broken.wav");
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 2, A_HZ);
+    let broken = dir.path().join("broken.wav");
     std::fs::write(&broken, b"not audio").unwrap();
     let engine = engine();
 
@@ -471,7 +460,6 @@ fn a_broken_voice_is_reported_and_the_others_sing_on() {
         0.05,
     );
     let out = render(&engine, 0.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     let seen = events(&engine);
     let failed = seen
@@ -485,15 +473,14 @@ fn a_broken_voice_is_reported_and_the_others_sing_on() {
 
 #[test]
 fn a_playing_track_sings_on_as_a_voice() {
-    let dir = crate::testwav::dir("takeover");
-    let a = tone_at(&dir, "a", 3, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 3, A_HZ);
     let engine = engine();
 
     solo(&engine, track(&a, "a"));
     let _ = render(&engine, 1.0);
     sing(&engine, vec![voice(&a, "a", 1.0)], 0.5);
     let _ = render(&engine, 0.2);
-    let _ = std::fs::remove_dir_all(dir);
 
     // Not started over: it goes on from where it was.
     let position = engine.status().position_s;
@@ -502,9 +489,9 @@ fn a_playing_track_sings_on_as_a_voice() {
 
 #[test]
 fn a_track_after_the_voices_comes_in_as_they_fade() {
-    let dir = crate::testwav::dir("toone");
-    let a = tone_at(&dir, "a", 3, A_HZ);
-    let b = tone_at(&dir, "b", 3, B_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 3, A_HZ);
+    let b = tone_at(dir.path(), "b", 3, B_HZ);
     let engine = engine();
 
     sing(&engine, vec![voice(&a, "a", 1.0)], 0.05);
@@ -513,7 +500,6 @@ fn a_track_after_the_voices_comes_in_as_they_fade() {
     single(&engine, track(&b, "b"), 1.0);
     let during = render(&engine, 0.3);
     let after = render(&engine, 1.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     let full = clean(&before, A_HZ, 0.4);
     assert!(clean(&during, A_HZ, 0.0) > full * 0.3, "A cut off");
@@ -525,8 +511,8 @@ fn a_track_after_the_voices_comes_in_as_they_fade() {
 
 #[test]
 fn one_track_plays_twice_in_one_scene() {
-    let dir = crate::testwav::dir("twice");
-    let a = tone_at(&dir, "a", 3, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 3, A_HZ);
     let engine = engine();
 
     let first = crate::Source::new("first", track(&a, "a"));
@@ -539,7 +525,6 @@ fn one_track_plays_twice_in_one_scene() {
         glide_s: 0.0,
     });
     let _ = render(&engine, 0.2);
-    let _ = std::fs::remove_dir_all(dir);
 
     let started: Vec<Event> = events(&engine);
     assert!(started.contains(&Event::Started { id: "first".into() }));
@@ -623,8 +608,8 @@ fn failures(engine: &Engine) -> Vec<String> {
 
 #[test]
 fn a_half_written_file_plays_what_is_there_waits_and_plays_on() {
-    let dir = crate::testwav::dir("growing-half");
-    let download = Download::new(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let download = Download::new(dir.path());
     let engine = engine();
     download.write_to(download.whole.len() / 2);
 
@@ -635,7 +620,6 @@ fn a_half_written_file_plays_what_is_there_waits_and_plays_on() {
     let waiting = failures(&engine);
     download.finish();
     let last = render(&engine, 2.0);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(at(&first, A_HZ, 1.0) > THERE, "silence at the start");
     assert!(at(&first, B_HZ, 1.0) < THERE / 2.0, "a wrong pitch");
@@ -649,8 +633,8 @@ fn a_half_written_file_plays_what_is_there_waits_and_plays_on() {
 
 #[test]
 fn a_file_below_the_first_bytes_is_silent_until_done() {
-    let dir = crate::testwav::dir("growing-few");
-    let download = Download::new(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let download = Download::new(dir.path());
     let engine = engine();
     download.write_to(100_000);
 
@@ -659,7 +643,6 @@ fn a_file_below_the_first_bytes_is_silent_until_done() {
     let failed = failures(&engine);
     download.finish();
     let playing = render(&engine, 0.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(peak(&waiting, 0, frames(0.5)) < 1e-6, "sound before done");
     assert!(failed.is_empty(), "failed while waiting: {failed:?}");
@@ -668,8 +651,8 @@ fn a_file_below_the_first_bytes_is_silent_until_done() {
 
 #[test]
 fn a_failed_download_fails_the_source_with_its_text() {
-    let dir = crate::testwav::dir("growing-failed");
-    let download = Download::new(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let download = Download::new(dir.path());
     let engine = engine();
     download.write_to(300_000);
 
@@ -677,7 +660,6 @@ fn a_failed_download_fails_the_source_with_its_text() {
     let _ = render(&engine, 0.2);
     download.growing.failed("connection lost");
     let _ = render(&engine, 0.2);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(failures(&engine), vec!["connection lost".to_string()]);
 }
@@ -685,8 +667,8 @@ fn a_failed_download_fails_the_source_with_its_text() {
 #[test]
 fn a_start_point_in_a_growing_file_waits_for_all_of_it() {
     const START_S: f64 = 5.0;
-    let dir = crate::testwav::dir("growing-seek");
-    let download = Download::new(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let download = Download::new(dir.path());
     let engine = engine();
     download.write_to(download.whole.len() * 3 / 4);
 
@@ -700,7 +682,6 @@ fn a_start_point_in_a_growing_file_waits_for_all_of_it() {
     download.finish();
     let playing = render(&engine, 1.0);
     let position = engine.status().position_s;
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(peak(&waiting, 0, frames(1.0)) < 1e-6, "sound before done");
     assert!(failed.is_empty(), "failed while waiting: {failed:?}");
@@ -711,8 +692,8 @@ fn a_start_point_in_a_growing_file_waits_for_all_of_it() {
 #[test]
 fn a_header_longer_than_the_first_bytes_is_waited_for_not_failed() {
     const JUNK: usize = 600 * 1024;
-    let dir = crate::testwav::dir("growing-header");
-    let download = Download::with_junk(&dir, JUNK);
+    let dir = tempfile::tempdir().unwrap();
+    let download = Download::with_junk(dir.path(), JUNK);
     let engine = engine();
     // Past the first bytes, not past the header.
     download.write_to(300_000);
@@ -722,7 +703,6 @@ fn a_header_longer_than_the_first_bytes_is_waited_for_not_failed() {
     let failed = failures(&engine);
     download.write_to(JUNK + 1_500_000);
     let playing = render(&engine, 1.0);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(failed.is_empty(), "failed in the header: {failed:?}");
     assert!(
@@ -738,8 +718,8 @@ fn a_header_longer_than_the_first_bytes_is_waited_for_not_failed() {
 
 #[test]
 fn a_volume_change_glides_without_a_jump() {
-    let dir = crate::testwav::dir("volume");
-    let a = tone_at(&dir, "a", 2, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 2, A_HZ);
     let engine = engine();
 
     engine.set_volume(0.04);
@@ -747,7 +727,6 @@ fn a_volume_change_glides_without_a_jump() {
     let low = render(&engine, 0.3);
     engine.set_volume(1.0);
     let high = render(&engine, 0.3);
-    let _ = std::fs::remove_dir_all(dir);
 
     // The tone's own steepest step at full volume is about 0.0144; a jump of the gain
     // adds up to 0.24 to one step.

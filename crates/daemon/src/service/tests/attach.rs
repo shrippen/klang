@@ -11,9 +11,9 @@ use klang_wire::Show;
 use klang_wire::{BySound, Endless, Feed, Found, Live, Load, Past, Play, Property, Shelves, What};
 use klang_wire::{Command, Lines, Query, Reply, ToService, ToWindow, Update, send};
 
+use super::served;
 #[cfg(feature = "demo")]
 use super::window_gone;
-use super::{served, temp_dir};
 use crate::core::{Core, Scratch};
 use crate::ledger::Ledger;
 use crate::service::{Attached, Hangup, Notice, Service, Sounding, Teller, Writer, serve};
@@ -158,8 +158,8 @@ const HEARD_S: f64 = 0.5;
 #[cfg(feature = "demo")]
 #[test]
 fn a_second_window_gets_the_state_and_the_music_goes_on() {
-    let dir = temp_dir("second");
-    let service = demo(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let service = demo(dir.path());
     let mut first = Window::open(&service);
     let (a, _) = first.put_on();
     let heard = first.status(|status| status["position"].as_f64() > Some(HEARD_S));
@@ -186,7 +186,10 @@ fn a_second_window_gets_the_state_and_the_music_goes_on() {
     second.status(|status| {
         status["song"]["id"] == a.as_str() && status["position"].as_f64() > Some(before + HEARD_S)
     });
-    let _ = std::fs::remove_dir_all(dir);
+
+    // The service writes into the folder until it has ended.
+    drop(second);
+    window_gone(service.close());
 }
 
 /// Long enough for some levels of a song that plays.
@@ -209,8 +212,8 @@ fn heard_for_a_while(window: &mut Window) -> (usize, usize) {
 #[cfg(feature = "demo")]
 #[test]
 fn samples_are_sent_only_while_the_window_asks() {
-    let dir = temp_dir("samples");
-    let service = demo(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let service = demo(dir.path());
     let mut first = Window::open(&service);
     first.put_on();
 
@@ -234,14 +237,17 @@ fn samples_are_sent_only_while_the_window_asks() {
     second.settled();
     let (levels, waves) = heard_for_a_while(&mut second);
     assert!(levels > 0 && waves == 0, "next window: {levels} {waves}");
-    let _ = std::fs::remove_dir_all(dir);
+
+    // The service writes into the folder until it has ended.
+    drop(second);
+    window_gone(service.close());
 }
 
 #[cfg(feature = "demo")]
 #[test]
 fn a_start_does_not_connect_again_and_a_reconnect_does() {
-    let dir = temp_dir("again");
-    let service = demo(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let service = demo(dir.path());
     let mut first = Window::open(&service);
     first.send(Command::Start);
     first.settled();
@@ -257,7 +263,10 @@ fn a_start_does_not_connect_again_and_a_reconnect_does() {
     assert!(!connection(&second.settled()), "a start connected again");
     second.send(Command::Reconnect);
     assert!(connection(&second.settled()), "a reconnect did not connect");
-    let _ = std::fs::remove_dir_all(dir);
+
+    // The service writes into the folder until it has ended.
+    drop(second);
+    window_gone(service.close());
 }
 
 #[cfg(feature = "demo")]
@@ -272,8 +281,8 @@ fn scene(part: &str) -> Command {
 #[cfg(feature = "demo")]
 #[test]
 fn the_end_of_the_stream_ends_a_scene() {
-    let dir = temp_dir("scene");
-    let service = demo(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let service = demo(dir.path());
     let mut first = Window::open(&service);
     let (a, b) = first.put_on();
     first.send(scene(&b));
@@ -282,7 +291,10 @@ fn the_end_of_the_stream_ends_a_scene() {
 
     let mut second = Window::open(&service);
     second.status(|status| status["song"]["id"] == a.as_str());
-    let _ = std::fs::remove_dir_all(dir);
+
+    // The service writes into the folder until it has ended.
+    drop(second);
+    window_gone(service.close());
 }
 
 /// Long enough for a scene asked for to sound.
@@ -293,8 +305,8 @@ const SCENE_SOUNDS: Duration = Duration::from_secs(4);
 #[cfg(feature = "demo")]
 #[test]
 fn a_scene_asked_for_at_the_very_end_ends_too() {
-    let dir = temp_dir("last-scene");
-    let service = demo(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let service = demo(dir.path());
     let mut first = Window::open(&service);
     let (a, b) = first.put_on();
     first.send(scene(&b));
@@ -305,7 +317,10 @@ fn a_scene_asked_for_at_the_very_end_ends_too() {
     let told = second.settled();
     let status = told.iter().rev().find_map(|u| value(u, STATUS));
     assert_eq!(status.expect("no status")["song"]["id"], a.as_str());
-    let _ = std::fs::remove_dir_all(dir);
+
+    // The service writes into the folder until it has ended.
+    drop(second);
+    window_gone(service.close());
 }
 
 /// Loads under way when their window leaves run for nobody: no report, no property, not even
@@ -313,8 +328,8 @@ fn a_scene_asked_for_at_the_very_end_ends_too() {
 #[cfg(feature = "demo")]
 #[test]
 fn what_a_gone_window_loaded_is_not_told_to_the_next() {
-    let dir = temp_dir("loads");
-    let service = demo(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let service = demo(dir.path());
     let mut first = Window::open(&service);
     first.send(Command::Start);
     first.ask(Query::Load(Load::Past(Past::History)));
@@ -350,9 +365,12 @@ fn what_a_gone_window_loaded_is_not_told_to_the_next() {
         .collect();
     let history = Property::Library(Found::History);
     let brought = told.iter().any(|u| value(u, history).is_some());
-    let _ = std::fs::remove_dir_all(dir);
     assert_eq!(reports, [klang_wire::Kind::Genres], "asked: {own}");
     assert!(!brought, "history of a gone window");
+
+    // The service writes into the folder until it has ended.
+    drop(second);
+    window_gone(service.close());
 }
 
 /// Long enough for the service to have looked at its core without a window.
@@ -361,9 +379,9 @@ const UNWATCHED: Duration = Duration::from_millis(500);
 /// A trouble nobody saw is told to the next window, and only to that one.
 #[test]
 fn a_trouble_said_without_a_window_reaches_the_next_once() {
-    let dir = temp_dir("trouble");
-    std::fs::write(dir.join("settings.yaml"), "output: [").unwrap();
-    let files = dir.clone();
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("settings.yaml"), "output: [").unwrap();
+    let files = dir.path().to_path_buf();
     let service = serve(move || Core::scratch(&files, Scratch::Servers), |_| {}).unwrap();
     std::thread::sleep(UNWATCHED);
 
@@ -372,7 +390,6 @@ fn a_trouble_said_without_a_window_reaches_the_next_once() {
     first.leave();
     let mut second = Window::open(&service);
     let again = second.settled();
-    let _ = std::fs::remove_dir_all(dir);
 
     assert_eq!(troubles(&told).len(), 1, "{told:?}");
     assert!(troubles(&again).is_empty(), "{again:?}");
@@ -382,15 +399,14 @@ fn a_trouble_said_without_a_window_reaches_the_next_once() {
 #[cfg(feature = "demo")]
 #[test]
 fn closing_the_handle_ends_the_service_after_its_last_window() {
-    let dir = temp_dir("closed");
-    let service = demo(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let service = demo(dir.path());
     let mut window = Window::open(&service);
     let thread = service.close();
     let (a, _) = window.put_on();
     window.leave();
     window_gone(thread);
-    let kept = std::fs::read_to_string(dir.join("queue.yaml"));
-    let _ = std::fs::remove_dir_all(dir);
+    let kept = std::fs::read_to_string(dir.path().join("queue.yaml"));
     assert!(kept.is_ok_and(|kept| kept.contains(&a)));
 }
 
@@ -399,8 +415,8 @@ fn closing_the_handle_ends_the_service_after_its_last_window() {
 #[test]
 fn a_quit_during_a_scene_keeps_the_queues_second() {
     const KEPT_S: f64 = 2.0;
-    let dir = temp_dir("quit-scene");
-    let service = demo(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let service = demo(dir.path());
     let mut window = Window::open(&service);
     let thread = service.close();
     let (_, b) = window.put_on();
@@ -410,8 +426,7 @@ fn a_quit_during_a_scene_keeps_the_queues_second() {
     window.leave();
     window_gone(thread);
 
-    let kept = std::fs::read_to_string(dir.join("queue.yaml")).unwrap();
-    let _ = std::fs::remove_dir_all(dir);
+    let kept = std::fs::read_to_string(dir.path().join("queue.yaml")).unwrap();
     let second = kept
         .lines()
         .find_map(|line| line.strip_prefix("position-s: "));
@@ -423,8 +438,8 @@ fn a_quit_during_a_scene_keeps_the_queues_second() {
 #[test]
 fn a_hung_window_does_not_hold_up_its_successor() {
     const ASKS: u32 = 2000;
-    let dir = temp_dir("hung");
-    let (mut hung, thread) = served(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let (mut hung, thread) = served(dir.path());
     for id in 1..=ASKS {
         let query = Query::Settings;
         send(&mut hung, &ToService::Ask { id, query }).unwrap();
@@ -432,7 +447,7 @@ fn a_hung_window_does_not_hold_up_its_successor() {
     hung.shutdown(Shutdown::Write).unwrap();
     super::window_gone(thread);
 
-    let service = demo(&dir);
+    let service = demo(dir.path());
     let mut first = Window::open(&service);
     for _ in 0..ASKS {
         send(
@@ -447,15 +462,14 @@ fn a_hung_window_does_not_hold_up_its_successor() {
     let mut second = Window::open(&service);
     first.to.shutdown(Shutdown::Write).unwrap();
     second.settled();
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// A second window waits its turn.
 #[test]
 fn a_second_stream_waits_for_the_first_to_end() {
     const SOON: Duration = Duration::from_millis(300);
-    let dir = temp_dir("turns");
-    let service = demo(&dir);
+    let dir = tempfile::tempdir().unwrap();
+    let service = demo(dir.path());
     let mut first = Window::open(&service);
     first.settled();
     let mut second = Window::open(&service);
@@ -470,7 +484,6 @@ fn a_second_stream_waits_for_the_first_to_end() {
     first.leave();
     second.to.set_read_timeout(Some(TIMEOUT)).unwrap();
     while !matches!(second.read(), ToWindow::Reply { .. }) {}
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -507,15 +520,14 @@ fn hosted(dir: &std::path::Path, owed: Vec<Update>) -> (Service, Receiver<Notice
 /// As the session bus asks without a window: the host has to act, no window can.
 #[test]
 fn a_raise_and_a_quit_without_a_window_reach_the_host() {
-    let dir = temp_dir("bus");
+    let dir = tempfile::tempdir().unwrap();
     let raise = Update::Raise {
         show: Show::Window,
         token: Some("t1".into()),
     };
-    let (service, heard) = hosted(&dir, vec![raise, Update::Quit]);
+    let (service, heard) = hosted(dir.path(), vec![raise, Update::Quit]);
     let notices = [(); 2].map(|()| heard.recv_timeout(TIMEOUT));
     drop(service);
-    let _ = std::fs::remove_dir_all(dir);
     assert_eq!(
         notices,
         [
@@ -527,15 +539,14 @@ fn a_raise_and_a_quit_without_a_window_reach_the_host() {
 
 #[test]
 fn a_windows_quit_is_told_to_it_and_to_the_host() {
-    let dir = temp_dir("quit");
-    let (service, heard) = hosted(&dir, Vec::new());
+    let dir = tempfile::tempdir().unwrap();
+    let (service, heard) = hosted(dir.path(), Vec::new());
     let mut window = Window::open(&service);
     send(&mut window.to, &ToService::Do(Command::Quit)).unwrap();
     let told = window.settled();
     window.leave();
     let notice = heard.recv_timeout(TIMEOUT);
     drop(service);
-    let _ = std::fs::remove_dir_all(dir);
     assert!(told.contains(&Update::Quit), "{told:?}");
     assert_eq!(notice, Ok(Notice::Quit));
 }
@@ -543,7 +554,6 @@ fn a_windows_quit_is_told_to_it_and_to_the_host() {
 /// The open window may be closing: the host must know it was asked for.
 #[test]
 fn a_raise_with_a_window_is_told_to_it_and_to_the_host() {
-    let dir = temp_dir("raise");
     let (tell, heard) = channel();
     let mut teller = Teller {
         tell: Box::new(move |notice| {
@@ -566,7 +576,6 @@ fn a_raise_with_a_window_is_told_to_it_and_to_the_host() {
     super::super::tell(&mut Ledger::default(), &attached, &teller, raise.clone());
     teller.tell = Box::new(|_| {});
     let mut window = Window::over(window);
-    let _ = std::fs::remove_dir_all(dir);
     assert_eq!(window.read(), ToWindow::Update(raise));
     assert_eq!(
         heard.try_recv(),

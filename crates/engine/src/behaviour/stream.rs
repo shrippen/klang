@@ -18,11 +18,9 @@ fn fixture(name: &str) -> Vec<u8> {
 }
 
 /// A WAV tone of `seconds` as bytes, 192 kB per second.
-fn wav(name: &str, seconds: u32, hz: f32) -> Vec<u8> {
-    let dir = crate::testwav::dir(name);
-    let bytes = std::fs::read(tone_at(&dir, "w", seconds, hz)).unwrap();
-    let _ = std::fs::remove_dir_all(dir);
-    bytes
+fn wav(seconds: u32, hz: f32) -> Vec<u8> {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::read(tone_at(dir.path(), "w", seconds, hz)).unwrap()
 }
 
 fn live(stream: &Stream) -> Track {
@@ -49,7 +47,7 @@ fn a_then_b(engine: &Engine, out: &[f32]) {
 
 #[test]
 fn a_stream_waits_for_stock_then_plays() {
-    let bytes = wav("stream-stock", 2, A_HZ);
+    let bytes = wav(2, A_HZ);
     let stream = Stream::new();
     stream.connect(WAV);
     stream.push(&bytes[..20_000]);
@@ -68,7 +66,7 @@ fn a_stream_waits_for_stock_then_plays() {
 
 #[test]
 fn an_empty_stream_waits_and_goes_on_only_with_new_stock() {
-    let bytes = wav("stream-dry", 6, A_HZ);
+    let bytes = wav(6, A_HZ);
     let stream = Stream::new();
     stream.connect(WAV);
     stream.push(&bytes[..200_000]);
@@ -146,7 +144,7 @@ fn bytes_that_are_no_audio_fail_the_stream() {
 fn a_stream_has_no_length_and_no_seek() {
     let stream = Stream::new();
     stream.connect(WAV);
-    stream.push(&wav("stream-seek", 4, A_HZ));
+    stream.push(&wav(4, A_HZ));
     let engine = playing(&stream);
 
     let _ = render(&engine, 1.0);
@@ -393,12 +391,11 @@ fn sick_streams_hold_up_no_file() {
         heard.iter().all(|&h| h >= past) || Instant::now() > deadline
     });
 
-    let dir = crate::testwav::dir("beside-sick");
-    let file = track(&tone_at(&dir, "a", 3, A_HZ), "f");
+    let dir = tempfile::tempdir().unwrap();
+    let file = track(&tone_at(dir.path(), "a", 3, A_HZ), "f");
     let mut deck = Deck::open(file, RATE, 0.0);
     let whole = 2 * RATE as usize;
     let heard = read_until(&mut [&mut deck], |_, heard| heard[0] >= whole);
-    let _ = std::fs::remove_dir_all(dir);
 
     assert!(heard[0] >= whole, "{} frames", heard[0]);
 }
@@ -481,9 +478,8 @@ fn a_heard_ogg_stream_under_a_new_deck_fails_at_once() {
 #[test]
 fn a_stream_that_ends_silent_ends_while_the_card_follows() {
     const CD: u32 = 44_100;
-    let dir = crate::testwav::dir("stream-header");
-    let header = std::fs::read(crate::testwav::tone_rated(&dir, "h", 0, CD, A_HZ)).unwrap();
-    let _ = std::fs::remove_dir_all(dir);
+    let dir = tempfile::tempdir().unwrap();
+    let header = std::fs::read(crate::testwav::tone_rated(dir.path(), "h", 0, CD, A_HZ)).unwrap();
     for bytes in [Vec::new(), header] {
         let stream = Stream::new();
         stream.connect(WAV);

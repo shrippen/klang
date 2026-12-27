@@ -8,8 +8,8 @@ const MAX: usize = crate::stage::MAX_SOURCES;
 
 #[test]
 fn one_voice_too_many_drops_the_quietest() {
-    let dir = crate::testwav::dir("cap");
-    let path = tone_at(&dir, "a", 2, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let path = tone_at(dir.path(), "a", 2, A_HZ);
     let engine = engine();
     let sources: Vec<Source> = (0..=MAX)
         .map(|index| {
@@ -20,7 +20,6 @@ fn one_voice_too_many_drops_the_quietest() {
 
     sing(&engine, sources, 0.05);
     let _ = render(&engine, 0.3);
-    let _ = std::fs::remove_dir_all(dir);
 
     let ids = heard_ids(&engine);
     assert_eq!(ids.len(), MAX);
@@ -29,8 +28,8 @@ fn one_voice_too_many_drops_the_quietest() {
 
 #[test]
 fn a_source_nobody_hears_keeps_its_time() {
-    let dir = crate::testwav::dir("virtual");
-    let path = tone_at(&dir, "a", 4, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let path = tone_at(dir.path(), "a", 4, A_HZ);
     let engine = engine();
     let quiet = Source {
         gain: 1e-5,
@@ -47,7 +46,6 @@ fn a_source_nobody_hears_keeps_its_time() {
         glide_s: 0.0,
     });
     let out = render(&engine, 0.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     // It went on as if heard: a second in when it was raised, and it sounds now.
     let position = engine.status().position_s;
@@ -57,13 +55,12 @@ fn a_source_nobody_hears_keeps_its_time() {
 
 #[test]
 fn a_looping_voice_comes_round_without_a_gap() {
-    let dir = crate::testwav::dir("seam");
-    let path = tone_at(&dir, "a", 1, A_HZ);
+    let dir = tempfile::tempdir().unwrap();
+    let path = tone_at(dir.path(), "a", 1, A_HZ);
     let engine = engine();
 
     sing(&engine, vec![voice(&path, "a", 1.0)], 0.0);
     let out = render(&engine, 2.5);
-    let _ = std::fs::remove_dir_all(dir);
 
     // The longest run of silent frames once it sounds: a sine has single zero crossings.
     let first = out

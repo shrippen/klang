@@ -57,8 +57,8 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let there = format!("http://{}", listener.local_addr().unwrap());
-        let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, Into::into);
-        let page = base.join(format!("klang-offline-{}.qml", std::process::id()));
+        let dir = tempfile::tempdir().unwrap();
+        let page = dir.path().join("offline.qml");
         let qml = format!(
             r#"import QtQuick
 import QtQuick.Window
@@ -86,7 +86,6 @@ Window {{
         let file = QUrl::from_local_file(&QString::from(page.to_str().unwrap()));
         engine.as_mut().unwrap().load(&file);
         let code = app.as_mut().unwrap().exec();
-        let _ = std::fs::remove_file(&page);
 
         assert_eq!(asked(&listener), Vec::<String>::new(), "the page asked");
         assert_eq!(code, 0, "a picture did not settle");

@@ -178,10 +178,9 @@ mod tests {
     #[test]
     fn two_writers_of_one_cover_do_not_disturb_each_other() {
         const ROUNDS: u32 = 200;
-        let dir = std::env::temp_dir().join(format!("klang-draw-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = tempfile::tempdir().unwrap();
         let draw = || -> Vec<String> {
-            let to = |n| dir.join(format!("a-{n}.cover"));
+            let to = |n| dir.path().join(format!("a-{n}.cover"));
             (0..ROUNDS)
                 .filter_map(|n| write("a", MIN_SIZE, &to(n)).err())
                 .collect()
@@ -190,7 +189,6 @@ mod tests {
             let other = scope.spawn(draw);
             [draw(), other.join().unwrap()].concat()
         });
-        let _ = std::fs::remove_dir_all(dir);
         assert!(failed.is_empty(), "{failed:?}");
     }
 }

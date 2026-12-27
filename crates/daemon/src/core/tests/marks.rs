@@ -31,7 +31,7 @@ fn wait_marks(core: &mut Core, id: &str, wanted: Value) {
 /// What was marked is there when the server is asked again, and more than five stars is five.
 #[test]
 fn a_mark_reaches_the_library() {
-    let (mut core, dir) = demo_core("marks");
+    let (_dir, mut core) = demo_core();
     let song = core.library().unwrap().random(1).unwrap().remove(0);
     core.mark(What::Song, &song.id, Mark::Rated(9));
     wait_marks(&mut core, &song.id, json!({"rating": 5}));
@@ -42,13 +42,12 @@ fn a_mark_reaches_the_library() {
         std::thread::sleep(Duration::from_millis(10));
     }
     assert_eq!(rating(&core), 5);
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// Marked in another program while it waited in the queue.
 #[test]
 fn the_song_playing_is_asked_anew() {
-    let (mut core, dir) = demo_core("marks-playing");
+    let (_dir, mut core) = demo_core();
     let library = core.library().unwrap();
     let song = library.random(1).unwrap().remove(0);
     core.songs.insert(song.id.clone(), song.clone());
@@ -59,25 +58,23 @@ fn the_song_playing_is_asked_anew() {
     let wanted = json!({"starred": song.starred, "rating": 2});
     wait_marks(&mut core, &song.id, wanted);
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// The volume set on the bus moves the slider in the window.
 #[test]
 fn a_volume_from_the_bus_reaches_the_settings() {
-    let (mut core, dir) = demo_core("bus-volume");
+    let (_dir, mut core) = demo_core();
     let update = core.grant(&Wish::Volume(1.7));
     let update = update.expect("settings not told");
     let json = value_of(&update, Property::Player(Live::Settings)).expect("settings not told");
     let settings: Value = serde_json::from_str(json).unwrap();
     assert_eq!(settings["output"]["volume"], 1.0);
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// The keys on the keyboard do what the buttons do.
 #[test]
 fn the_bus_pauses_skips_and_seeks() {
-    let (mut core, dir) = demo_core("bus-keys");
+    let (_dir, mut core) = demo_core();
     let songs = core.library().unwrap().random(2).unwrap();
     let ids: Vec<String> = songs.iter().map(|song| song.id.clone()).collect();
     core.play_from(&ids, 0, After::Stop);
@@ -115,7 +112,6 @@ fn the_bus_pauses_skips_and_seeks() {
         s.song.as_ref().is_some_and(|song| song.id == ids[1])
     });
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// Waits until the player's status is as wanted.
@@ -135,7 +131,7 @@ fn wait_status(core: &Core, ok: impl Fn(&klang_player::Status) -> bool) -> klang
 /// A mode's voices over a queue nothing was ever put in: the keys leave them alone.
 #[test]
 fn the_bus_does_not_seek_or_skip_a_mode() {
-    let (mut core, dir) = demo_core("bus-scene");
+    let (_dir, mut core) = demo_core();
     let songs = core.library().unwrap().random(2).unwrap();
     for song in &songs {
         core.songs.insert(song.id.clone(), song.clone());
@@ -153,13 +149,12 @@ fn the_bus_does_not_seek_or_skip_a_mode() {
     assert_eq!(status.voices.len(), 2, "the scene ended");
     assert!(status.position_s < 30.0, "a voice was moved");
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// A queue played to its end does not wait, and still the mode over it is one.
 #[test]
 fn a_mode_over_a_queue_at_its_end_is_left_alone() {
-    let (mut core, dir) = demo_core("bus-scene-end");
+    let (_dir, mut core) = demo_core();
     let songs = core.library().unwrap().random(3).unwrap();
     for song in &songs {
         core.songs.insert(song.id.clone(), song.clone());
@@ -176,13 +171,12 @@ fn a_mode_over_a_queue_at_its_end_is_left_alone() {
     let now = super::super::remote::now(&status, 0.5, |_| String::new());
     assert!(!now.can_seek && !now.can_skip);
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// Silent, there is nothing to seek in: as the slider in the window.
 #[test]
 fn the_bus_does_not_seek_in_silence() {
-    let (mut core, dir) = demo_core("bus-silence");
+    let (_dir, mut core) = demo_core();
     let songs = core.library().unwrap().random(2).unwrap();
     let ids: Vec<String> = songs.iter().map(|song| song.id.clone()).collect();
     core.play_from(&ids, 0, After::Stop);
@@ -197,13 +191,12 @@ fn the_bus_does_not_seek_in_silence() {
     let status = core.player.as_ref().unwrap().status();
     assert_eq!(status.song, None, "music began");
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// The symbol in the panel is told as the bus is, and its clicks count as the bus's keys.
 #[test]
 fn the_symbol_in_the_panel_is_told_and_heard() {
-    let (mut core, dir) = demo_core("symbol");
+    let (_dir, mut core) = demo_core();
     let (panel, told, ask) = crate::panel::Panel::unplugged();
     core.panel = Some(panel);
     core.connect();
@@ -221,13 +214,12 @@ fn the_symbol_in_the_panel_is_told_and_heard() {
     core.tell_bus(&status);
     assert!(told.try_iter().next().is_some(), "nothing told");
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// "Connect" drops the player: the panel must not go on counting.
 #[test]
 fn the_bus_hears_that_the_player_is_gone() {
-    let (mut core, dir) = demo_core("bus-gone");
+    let (_dir, mut core) = demo_core();
     let (mpris, told) = crate::mpris::Mpris::unplugged();
     core.mpris = Some(mpris);
     core.connect();
@@ -235,13 +227,12 @@ fn the_bus_hears_that_the_player_is_gone() {
     assert_eq!(first.track, None);
     assert!(!first.can_play);
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// A song that begins behind another window reaches the notifier; in front, it does not.
 #[test]
 fn a_new_song_behind_the_window_is_shown() {
-    let (mut core, dir) = demo_core("notify-new");
+    let (_dir, mut core) = demo_core();
     let (notifier, told) = crate::notify::Notifier::unplugged();
     core.herald.notifier = Some(notifier);
     let songs = core.library().unwrap().random(2).unwrap();
@@ -261,7 +252,6 @@ fn a_new_song_behind_the_window_is_shown() {
     core.herald(&status);
     assert!(told.try_recv().is_err(), "shown twice");
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// A skip tells the new song once, when it sounds. (In the demo the next song is lined up,
@@ -269,7 +259,7 @@ fn a_new_song_behind_the_window_is_shown() {
 /// looks at the queue's entry.)
 #[test]
 fn a_skip_tells_the_new_song_only() {
-    let (mut core, dir) = demo_core("notify-skip");
+    let (_dir, mut core) = demo_core();
     let (notifier, told) = crate::notify::Notifier::unplugged();
     core.herald.notifier = Some(notifier);
     core.set_window(super::super::Window::Inactive);
@@ -298,13 +288,12 @@ fn a_skip_tells_the_new_song_only() {
         .collect();
     assert_eq!(titles, vec![songs[1].title.clone()]);
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// A list laid over the song playing gives its entry a new key: same song, no new notice.
 #[test]
 fn a_list_over_the_same_song_tells_nothing() {
-    let (mut core, dir) = demo_core("notify-over");
+    let (_dir, mut core) = demo_core();
     let (notifier, told) = crate::notify::Notifier::unplugged();
     core.herald.notifier = Some(notifier);
     core.set_window(super::super::Window::Inactive);
@@ -322,13 +311,12 @@ fn a_list_over_the_same_song_tells_nothing() {
     core.herald(&status);
     assert!(told.try_recv().is_err(), "the song playing was told again");
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// `loadSounds` takes the songs as klang remembers them, not as the server has them.
 #[test]
 fn songs_remembered_do_not_take_a_mark_back() {
-    let (mut core, dir) = demo_core("marks-sounds");
+    let (_dir, mut core) = demo_core();
     let song = core.library().unwrap().random(1).unwrap().remove(0);
     core.songs.insert(song.id.clone(), song.clone());
     core.mark(What::Song, &song.id, Mark::Rated(4));
@@ -342,14 +330,13 @@ fn songs_remembered_do_not_take_a_mark_back() {
     core.load_sounds(std::slice::from_ref(&song.id));
     let updates = poll_reports(&mut core, 1);
     assert_eq!(marks_of(&updates), None);
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// A heart given in klang and taken back in another program: the playlist loaded after it
 /// shows none.
 #[test]
 fn a_playlist_takes_a_heart_back() {
-    let (mut core, dir) = demo_core("marks-playlist");
+    let (_dir, mut core) = demo_core();
     let library = core.library().unwrap();
     let song = library.random(1).unwrap().remove(0);
     let list = library
@@ -375,5 +362,4 @@ fn a_playlist_takes_a_heart_back() {
         heart = marks_of(&updates).map_or(heart, |marks| marks[&song.id].clone());
     }
     assert_eq!(heart, json!({"starred": false}));
-    let _ = std::fs::remove_dir_all(dir);
 }

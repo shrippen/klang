@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use klang_dsp::End;
 use klang_smartmix::{Clip, EXCERPT_SECONDS};
@@ -20,12 +20,6 @@ fn song(demo: &Demo, title: &str) -> Song {
         .into_iter()
         .find(|song| song.title == title)
         .unwrap_or_else(|| panic!("no song {title}"))
-}
-
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("klang-demo-{}-{name}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("scratch dir");
-    dir
 }
 
 #[test]
@@ -381,13 +375,13 @@ fn history_adds_up_to_the_plays() {
 #[test]
 fn rendered_songs_are_beat_trackable() {
     let demo = demo();
-    let dir = scratch("render");
+    let dir = tempfile::tempdir().unwrap();
     let a = song(&demo, "Friday, Elbe");
     let b = song(&demo, "Fähre um Zwei");
     assert!((a.bpm.unwrap() as f32 - b.bpm.unwrap() as f32).abs() < TEMPO_TOLERANCE);
 
     for (song, end) in [(&a, End::Tail), (&b, End::Head)] {
-        let path = dir.join(format!("{}.wav", song.id));
+        let path = dir.path().join(format!("{}.wav", song.id));
         demo.render(song, &path).expect("render");
         assert!(!path.with_extension("wav.part").exists());
 
@@ -401,15 +395,14 @@ fn rendered_songs_are_beat_trackable() {
         let beats = klang_smartmix::analyse(&clip, end, tempo);
         assert!(beats.is_ok(), "{}: {beats:?}", song.title);
     }
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
 fn covers_are_stable_and_differ_per_album() {
     let demo = demo();
-    let dir = scratch("cover");
+    let dir = tempfile::tempdir().unwrap();
     let make = |id: &str, name: &str| {
-        let path = dir.join(name);
+        let path = dir.path().join(name);
         demo.cover(id, 64, &path).expect("cover");
         std::fs::read(path).expect("file")
     };
@@ -424,9 +417,11 @@ fn covers_are_stable_and_differ_per_album() {
         seen.push(picture);
     }
 
-    assert!(demo.cover("nope", 64, &dir.join("none.bmp")).is_err());
-    assert!(!dir.join("none.bmp").exists());
-    let _ = std::fs::remove_dir_all(dir);
+    assert!(
+        demo.cover("nope", 64, &dir.path().join("none.bmp"))
+            .is_err()
+    );
+    assert!(!dir.path().join("none.bmp").exists());
 }
 
 #[test]
@@ -487,7 +482,8 @@ fn an_album_of_the_world_may_carry_liner_notes() {
         album[key] = value.clone();
     }
     album["tracks"][3]["disc"] = serde_json::json!(2);
-    let path = scratch("liner").join("world.json");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("world.json");
     std::fs::write(&path, world.to_string()).expect("written");
     let demo = Demo::load_on(&path, TODAY).expect("demo world");
 

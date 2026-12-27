@@ -1,7 +1,6 @@
 //! The render thread's steps to another rate, the card stood in for by the silent device
 //! and a ring the test empties itself.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 
@@ -12,7 +11,7 @@ use rtrb::{Consumer, RingBuffer};
 use super::*;
 use crate::output;
 use crate::render::Wires;
-use crate::testwav::{RATE, dir, tone_rated};
+use crate::testwav::{RATE, tone_rated};
 use crate::{Command, Config, Scene, Sharing, Source, Track};
 
 const HIRES: u32 = 96_000;
@@ -44,16 +43,8 @@ fn card(rate: u32) -> Output {
 }
 
 /// A render whose mixer wishes for [`HIRES`], its ring still holding what was rendered.
-/// The test's files: a deck may open them anew, so they stay until it ends.
-struct Files(PathBuf);
-
-impl Drop for Files {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-fn wishing(name: &str) -> (Render, Consumer<f32>, Receiver<Event>, Files) {
+/// The folder holds the test's files: a deck may open them anew, so it is kept.
+fn wishing() -> (Render, Consumer<f32>, Receiver<Event>, tempfile::TempDir) {
     let (_commands, commands) = crossbeam_channel::unbounded();
     let (events, told) = crossbeam_channel::unbounded();
     let (levels, _heard) = crossbeam_channel::bounded(1);
@@ -71,10 +62,10 @@ fn wishing(name: &str) -> (Render, Consumer<f32>, Receiver<Event>, Files) {
 
     render.out.period_us = Arc::default();
 
-    let dir = dir(name);
+    let dir = tempfile::tempdir().unwrap();
     let track = Track {
         id: "a".into(),
-        path: tone_rated(&dir, "a", HIRES, HIRES, 440.0),
+        path: tone_rated(dir.path(), "a", HIRES, HIRES, 440.0),
         gain_db: 0.0,
         length_s: None,
         growing: None,
@@ -95,7 +86,7 @@ fn wishing(name: &str) -> (Render, Consumer<f32>, Receiver<Event>, Files) {
         }
         std::thread::sleep(Duration::from_millis(1));
     }
-    (render, consumer, told, Files(dir))
+    (render, consumer, told, dir)
 }
 
 fn drain(ring: &mut Consumer<f32>) {
@@ -104,7 +95,7 @@ fn drain(ring: &mut Consumer<f32>) {
 
 #[test]
 fn the_card_plays_out_before_it_changes() {
-    let (mut render, mut ring, _told, _files) = wishing("retune-drain");
+    let (mut render, mut ring, _told, _files) = wishing();
     let mut asked = Vec::new();
     let mut open = |wanted: &Wanted, _: Option<Reserved>, _: &mut Lingering| {
         asked.push(wanted.rate);
@@ -127,7 +118,7 @@ fn the_card_plays_out_before_it_changes() {
 
 #[test]
 fn a_ring_nobody_empties_is_not_waited_for_forever() {
-    let (mut render, _ring, _told, _files) = wishing("retune-stuck");
+    let (mut render, _ring, _told, _files) = wishing();
     let mut open = |_: &Wanted, _: Option<Reserved>, _: &mut Lingering| Ok(card(HIRES));
     let start = Instant::now();
 
@@ -138,7 +129,7 @@ fn a_ring_nobody_empties_is_not_waited_for_forever() {
 
 #[test]
 fn a_rate_that_does_not_open_leaves_the_old_one() {
-    let (mut render, _ring, told, _files) = wishing("retune-refused");
+    let (mut render, _ring, told, _files) = wishing();
     let mut asked = Vec::new();
     let mut open = |wanted: &Wanted, _: Option<Reserved>, _: &mut Lingering| {
         asked.push(wanted.rate);
@@ -161,7 +152,7 @@ fn a_rate_that_does_not_open_leaves_the_old_one() {
 
 #[test]
 fn with_neither_rate_the_device_is_lost() {
-    let (mut render, _ring, told, _files) = wishing("retune-lost");
+    let (mut render, _ring, told, _files) = wishing();
     let mut open = |_: &Wanted, _: Option<Reserved>, _: &mut Lingering| Err(Error::NoDevice);
 
     render.change_rate(HIRES, &mut open);
@@ -175,7 +166,7 @@ fn with_neither_rate_the_device_is_lost() {
 
 #[test]
 fn a_pause_calls_the_change_off() {
-    let (mut render, mut ring, _told, _files) = wishing("retune-pause");
+    let (mut render, mut ring, _told, _files) = wishing();
     let mut open = |_: &Wanted, _: Option<Reserved>, _: &mut Lingering| -> Result<Output, Error> {
         panic!("opened while paused")
     };
@@ -204,7 +195,7 @@ fn only_a_card_asked_to_follow_does() {
 
 #[test]
 fn opening_anew_keeps_the_songs_rate() {
-    let (mut render, _ring, _told, _files) = wishing("retune-keep");
+    let (mut render, _ring, _told, _files) = wishing();
     render.out.rate = HIRES;
     let kept = render.keeping_rate(wanted(Rates::Follow));
     assert_eq!(kept.rate, Some(HIRES));
@@ -239,8 +230,8 @@ fn until_started(render: &mut Render, ring: &mut Consumer<f32>, told: &Receiver<
 
 /// Another output asked for while the card plays out, paused: the wish for the old one is
 /// not to open it again.
-fn switched_while_playing_out(name: &str, rates: Rates, offered: Offered) {
-    let (mut render, mut ring, told, _files) = wishing(name);
+fn switched_while_playing_out(rates: Rates, offered: Offered) {
+    let (mut render, mut ring, told, _files) = wishing();
     let mut open = |_: &Wanted, _: Option<Reserved>, _: &mut Lingering| -> Result<Output, Error> {
         panic!("opened while playing out")
     };
@@ -268,19 +259,19 @@ fn switched_while_playing_out(name: &str, rates: Rates, offered: Offered) {
 #[test]
 fn a_switch_to_a_fixed_rate_calls_the_change_off() {
     let offered = Offered::exact(&[RATE, HIRES]);
-    switched_while_playing_out("retune-to-fixed", Rates::Fixed, offered);
+    switched_while_playing_out(Rates::Fixed, offered);
 }
 
 #[test]
 fn a_switch_to_an_output_without_rates_calls_the_change_off() {
-    switched_while_playing_out("retune-to-shared", Rates::Follow, Offered::default());
+    switched_while_playing_out(Rates::Follow, Offered::default());
 }
 
 /// The last period the card fetched plays after the latency of its first frame.
 #[test]
 fn the_cards_last_period_is_waited_for() {
     const PERIOD: Duration = Duration::from_millis(24);
-    let (mut render, mut ring, _told, _files) = wishing("retune-period");
+    let (mut render, mut ring, _told, _files) = wishing();
     render.out.period_us = Arc::new(AtomicU64::new(PERIOD.as_micros() as u64));
     let mut open = |_: &Wanted, _: Option<Reserved>, _: &mut Lingering| Ok(card(HIRES));
     let empty = Instant::now();
@@ -304,7 +295,7 @@ fn a_refused_rate_stays_refused_until_the_output_is_asked_again() {
         out.offered = Offered::exact(&[RATE, HIRES, TOP]);
         out
     };
-    let (mut render, _ring, _told, _files) = wishing("retune-remembered");
+    let (mut render, _ring, _told, _files) = wishing();
     let mut open = |wanted: &Wanted, _: Option<Reserved>, _: &mut Lingering| match wanted.rate {
         Some(HIRES) => Err(Error::Device("not at this rate".into())),
         rate => Ok(three(rate.unwrap_or(RATE))),

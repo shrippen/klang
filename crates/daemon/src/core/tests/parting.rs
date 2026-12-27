@@ -9,14 +9,14 @@ use klang_player::Status;
 type Told = async_channel::Receiver<Message>;
 
 /// A demo core with a song heard, and its notices.
-fn playing(name: &str) -> (Core, PathBuf, Told) {
-    let (mut core, dir) = demo_core(name);
+fn playing() -> (tempfile::TempDir, Core, Told) {
+    let (dir, mut core) = demo_core();
     let (notifier, told) = Notifier::unplugged();
     core.herald.notifier = Some(notifier);
     let songs = core.library().unwrap().random(1).unwrap();
     core.play_from(std::slice::from_ref(&songs[0].id), 0, After::Stop);
     wait(&core, |s| s.song.is_some() && !s.paused);
-    (core, dir, told)
+    (dir, core, told)
 }
 
 fn wait(core: &Core, ok: impl Fn(&Status) -> bool) -> Status {
@@ -50,14 +50,14 @@ fn look(core: &mut Core) {
     core.plays_on(&status, Instant::now() + SETTLE);
 }
 
-fn end(mut core: Core, dir: PathBuf) {
+fn end(mut core: Core, dir: tempfile::TempDir) {
     core.player = None;
-    let _ = std::fs::remove_dir_all(dir);
+    drop(dir);
 }
 
 #[test]
 fn it_is_said_once_after_the_settle_time() {
-    let (mut core, dir, told) = playing("parting-once");
+    let (dir, mut core, told) = playing();
     core.herald.lang = Lang::German;
     core.window_left();
     core.poll();
@@ -82,7 +82,7 @@ fn it_is_said_once_after_the_settle_time() {
 
 #[test]
 fn a_window_that_takes_the_place_keeps_it_unsaid() {
-    let (mut core, dir, told) = playing("parting-back");
+    let (dir, mut core, told) = playing();
     core.window_left();
     core.window_came();
     look(&mut core);
@@ -92,7 +92,7 @@ fn a_window_that_takes_the_place_keeps_it_unsaid() {
 
 #[test]
 fn nothing_is_said_in_a_pause_or_silence_and_the_next_time_counts() {
-    let (mut core, dir, told) = playing("parting-silent");
+    let (dir, mut core, told) = playing();
     core.with_player(|player| player.pause());
     wait(&core, |s| s.paused);
     close(&mut core);
@@ -112,7 +112,7 @@ fn nothing_is_said_in_a_pause_or_silence_and_the_next_time_counts() {
 
 #[test]
 fn the_setting_off_says_nothing() {
-    let (mut core, dir, told) = playing("parting-off");
+    let (dir, mut core, told) = playing();
     core.set_setting("notify", "false").unwrap();
     close(&mut core);
     assert_eq!(notices(&told), []);
@@ -122,7 +122,7 @@ fn the_setting_off_says_nothing() {
 /// A scene's voices are no song of the queue: looked at again once they are gone.
 #[test]
 fn a_scene_still_heard_is_waited_for() {
-    let (mut core, dir, told) = playing("parting-scene");
+    let (dir, mut core, told) = playing();
     core.window_left();
     let mut status = core.player.as_ref().unwrap().status();
     status.scene = true;
@@ -138,7 +138,7 @@ fn a_scene_still_heard_is_waited_for() {
 /// A mode over an empty queue ends with its window: silence follows, so nothing is said.
 #[test]
 fn a_mode_that_gives_way_to_silence_says_nothing() {
-    let (mut core, dir) = demo_core("parting-mode");
+    let (dir, mut core) = demo_core();
     let (notifier, told) = Notifier::unplugged();
     core.herald.notifier = Some(notifier);
     let songs = core.library().unwrap().random(2).unwrap();

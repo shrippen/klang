@@ -113,7 +113,7 @@ fn hear(core: &mut Core, told: &Receiver<Told>, wanted: &Told) {
 #[test]
 fn the_device_rests_without_a_window() {
     let (url, told) = intiface();
-    let (mut core, dir) = scratch("haptics", Scratch::Demo);
+    let (_dir, mut core) = scratch(Scratch::Demo);
     let mut settings = core.settings.get();
     settings.haptik.url = url;
     core.settings.set(settings);
@@ -151,5 +151,4 @@ fn the_device_rests_without_a_window() {
 
     core.window_came();
     hear(&mut core, &told, &Told::Move);
-    let _ = std::fs::remove_dir_all(dir);
 }

@@ -1,7 +1,7 @@
 //! Exclusive output through the real player, on the silent device: it is no card, so it
 //! is shared and the status says why. No card is opened or asked for.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use klang_player::{
@@ -39,23 +39,19 @@ fn player(dir: &Path, sharing: OutputSharing) -> Player {
     Player::with_library(cell, library, dir.to_path_buf()).unwrap()
 }
 
-fn dir(name: &str) -> PathBuf {
-    let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
-    let dir = base.join(format!("klang-alone-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
 const NO_CARD: Option<NotAlone> = Some(NotAlone::Denied(Denied::NoCard));
 
 fn shares(status: &Status) -> bool {
-    status.output.as_ref().is_some_and(|o| o.sharing == Sharing::Shared)
+    status
+        .output
+        .as_ref()
+        .is_some_and(|o| o.sharing == Sharing::Shared)
 }
 
 #[test]
 fn a_device_that_is_no_card_is_shared_and_says_why_from_the_start() {
-    let dir = dir("start");
-    let player = player(&dir, OutputSharing::Exclusive);
+    let dir = tempfile::tempdir().unwrap();
+    let player = player(dir.path(), OutputSharing::Exclusive);
     let status = until(&player, |status| status.not_alone.is_some());
     assert!(shares(&status));
     assert_eq!(status.not_alone, NO_CARD);
@@ -64,13 +60,12 @@ fn a_device_that_is_no_card_is_shared_and_says_why_from_the_start() {
     player.reopen_output();
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(player.status().not_alone, NO_CARD);
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
 fn switching_it_on_and_off_applies_at_once() {
-    let dir = dir("switch");
-    let player = player(&dir, OutputSharing::Shared);
+    let dir = tempfile::tempdir().unwrap();
+    let player = player(dir.path(), OutputSharing::Shared);
     let status = until(&player, shares);
     assert_eq!(status.not_alone, None);
 
@@ -80,5 +75,4 @@ fn switching_it_on_and_off_applies_at_once() {
 
     player.set(asks(OutputSharing::Shared));
     until(&player, |status| status.not_alone.is_none());
-    let _ = std::fs::remove_dir_all(dir);
 }

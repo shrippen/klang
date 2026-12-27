@@ -189,8 +189,8 @@ fn a_ride_unseen_or_at_rest_draws_nothing() {
 
 /// Shows the page and takes its steps; then what the item passed on of the sound.
 fn show() {
-    let base = std::env::var_os("TMPDIR").map_or_else(std::env::temp_dir, Into::into);
-    let page = base.join(format!("klang-ride-{}.qml", std::process::id()));
+    let dir = tempfile::tempdir().unwrap();
+    let page = dir.path().join("ride.qml");
     std::fs::write(&page, PAGE).unwrap();
 
     stage::environment();
@@ -200,7 +200,6 @@ fn show() {
     let file = QUrl::from_local_file(&QString::from(page.to_str().unwrap()));
     engine.as_mut().unwrap().load(&file);
     let code = app.as_mut().unwrap().exec();
-    let _ = std::fs::remove_file(&page);
 
     assert_ne!(code, 9, "the window stood still");
     assert_eq!(code, 0, "step {} did otherwise", code - 10);

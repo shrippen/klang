@@ -145,12 +145,11 @@ mod tests {
 
     #[test]
     fn head_and_tail_of_a_file_are_its_block_means() {
-        let dir = testwav::dir("excerpt-tone");
-        let path = testwav::tone_at(&dir, "t", 3, 440.0);
+        let dir = tempfile::tempdir().unwrap();
+        let path = testwav::tone_at(dir.path(), "t", 3, 440.0);
         let head = excerpt(&path, End::Head, 1.0).unwrap();
         let tail = excerpt(&path, End::Tail, 1.0).unwrap();
         let bytes = std::fs::read(&path).unwrap();
-        let _ = std::fs::remove_dir_all(dir);
 
         // Both channels are equal, so the left one is the mean; 48 kHz is decimated by 4.
         let left: Vec<f32> = bytes[44..]
@@ -173,11 +172,10 @@ mod tests {
 
     #[test]
     fn the_whole_file_is_head_and_more() {
-        let dir = testwav::dir("excerpt-whole");
-        let path = testwav::tone_at(&dir, "t", 3, 440.0);
+        let dir = tempfile::tempdir().unwrap();
+        let path = testwav::tone_at(dir.path(), "t", 3, 440.0);
         let all = whole_mono(&path).unwrap();
         let head = excerpt(&path, End::Head, 1.0).unwrap();
-        let _ = std::fs::remove_dir_all(dir);
 
         assert_eq!((all.rate, all.start, all.mono.len()), (12_000, 0.0, 36_000));
         assert_eq!(all.mono[..12_000], head.mono);
@@ -185,9 +183,9 @@ mod tests {
 
     #[test]
     fn a_broken_packet_is_skipped() {
-        let dir = testwav::dir("excerpt-broken");
-        let broken = testwav::adpcm(&dir, "b", &[Some(1), None, Some(2)]);
-        let whole = testwav::adpcm(&dir, "w", &[Some(1), Some(2)]);
+        let dir = tempfile::tempdir().unwrap();
+        let broken = testwav::adpcm(dir.path(), "b", &[Some(1), None, Some(2)]);
+        let whole = testwav::adpcm(dir.path(), "w", &[Some(1), Some(2)]);
         let ends = [End::Head, End::Tail];
         let results = ends.map(|end| {
             (
@@ -195,7 +193,6 @@ mod tests {
                 excerpt(&whole, end, 10.0).unwrap(),
             )
         });
-        let _ = std::fs::remove_dir_all(dir);
 
         for (broken, whole) in results {
             assert_eq!(broken.mono.len(), testwav::ADPCM_FRAMES * 2 / 4);

@@ -559,7 +559,7 @@ fn interleave(planes: &[impl AsRef<[f32]>], out: &mut Vec<f32>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testwav::{dir, tone_at};
+    use crate::testwav::tone_at;
 
     const HZ: f32 = 440.0;
 
@@ -613,8 +613,8 @@ mod tests {
 
     #[test]
     fn another_rate_keeps_begin_and_length() {
-        let dir = dir("convert");
-        let path = tone_at(&dir, "a", 1, HZ);
+        let dir = tempfile::tempdir().unwrap();
+        let path = tone_at(dir.path(), "a", 1, HZ);
         for rate in [44_100, 96_000, 192_000, 8_000] {
             let mut decoder = Decoder::try_open(&path, rate, 0.0, None).unwrap().unwrap();
             let mut out = Vec::new();
@@ -630,6 +630,5 @@ mod tests {
                 .fold(0.0, f32::max);
             assert!(off < 0.005, "{off} off the tone at {rate} Hz");
         }
-        let _ = std::fs::remove_dir_all(dir);
     }
 }
