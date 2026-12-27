@@ -4,6 +4,7 @@ import QtQuick.Window
 import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
+import "colors.js" as Colors
 
 // The words of a song. Timed ones follow it, the line sung now lit and in the middle; a tap on
 // a line goes there. Words without times are there to be read. Where each word has its time,
@@ -55,12 +56,6 @@ Item {
             return true
         }
         return false
-    }
-
-    // From `from` to `to` by `share` (0..1).
-    function blend(from, to, share) {
-        function mix(a, b) { return a + (b - a) * share }
-        return Qt.rgba(mix(from.r, to.r), mix(from.g, to.g), mix(from.b, to.b), mix(from.a, to.a))
     }
 
     // Plain words inside the markup of a line with timed words.
@@ -305,7 +300,7 @@ Item {
                 // Lit or not, the same markup: nothing moves.
                 function marked() {
                     return line.words.map(function (word, i) {
-                        var color = view.blend(base, KanteStyle.accentTextColor, line.lit[i])
+                        var color = Colors.blend(base, KanteStyle.accentTextColor, line.lit[i])
                         return '<font color="' + color + '">' + view.escaped(word.text) + "</font>"
                     }).join("")
                 }

@@ -5,7 +5,7 @@ import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
 import "albums.js" as Albums
-import "comingqueue.js" as Coming
+import "time.js" as Time
 import "booklet.js" as Credits
 
 // An album: cover, names, and its songs by disc. A tap on a song plays the album from there.
@@ -102,7 +102,7 @@ Item {
                 leadingWidth: sizes.number
                 text: row.modelData.title
                 subtitle: row.modelData.artist !== view.album.artist ? row.modelData.artist : ""
-                meta: Coming.clock(row.modelData.duration)
+                meta: Time.clock(row.modelData.duration)
                 onClicked: view.playFrom(row.index)
                 trailing: Row {
                     StarPicker {

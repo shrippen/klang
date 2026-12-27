@@ -33,6 +33,7 @@ mod reserve;
 mod scene;
 mod spatial;
 mod stage;
+mod stream;
 #[cfg(test)]
 mod testwav;
 
@@ -48,6 +49,7 @@ pub use excerpt::{Excerpt, excerpt, whole_mono};
 pub use growing::{Growing, State as GrowingState};
 pub use output::{Format, Held, Opened, OutputDevice, devices};
 pub use scene::{Begin, Ending, Ramp, Scene, Side, Source};
+pub use stream::{STREAM_LOST, Stream};
 
 /// One file to play.
 #[derive(Debug, Clone, PartialEq)]
@@ -63,6 +65,9 @@ pub struct Track {
     /// there, waits silently when decoding catches up, and seeks only once complete.
     /// `None`: the file is complete.
     pub growing: Option<Growing>,
+    /// A source without end, e.g. a radio station: `path`, `length_s` and `growing` are
+    /// ignored, it has no length, does not seek and plays once. See [`Stream`].
+    pub stream: Option<Stream>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -122,6 +127,8 @@ pub struct Status {
     pub queued: Option<String>,
     /// 0 to 1 while a mix runs.
     pub mixing: Option<f32>,
+    /// A [`Stream`] has nothing to play yet: it connects or refills.
+    pub waiting: bool,
     /// While several voices play: each track id with its level (the gain it glides to) and
     /// how loud it sounds now (after strip and place, a peak with a short release).
     pub voices: Vec<(String, f32, f32)>,

@@ -5,6 +5,7 @@ use std::time::Instant;
 
 use super::ambience::BACK_S;
 use super::begun::LOOKED_INTO_S;
+use super::piece::ScenePart;
 use super::{Before, Core, Edit, Effect, Home, Input, Kept, Lead, Owed, Pause, Pick, Queue, Want};
 use crate::{Event, Song, Start};
 
@@ -51,7 +52,9 @@ impl Core {
         match input {
             // An empty scene plays nothing: the mode's ambience stays.
             Input::Scene { parts, .. } if parts.is_empty() && self.ambient().is_some() => {}
-            Input::Scene { parts, fade_s } => self.sing(parts, fade_s),
+            Input::Scene { parts, fade_s } => {
+                self.sing(parts.into_iter().map(ScenePart::from).collect(), fade_s)
+            }
             Input::Ambience { mode, fade_s } => self.ambience(&mode, fade_s),
             Input::ToQueue { fade_s } => self.give_way(fade_s),
             _ => {}

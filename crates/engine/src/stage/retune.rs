@@ -101,11 +101,16 @@ impl Stage {
         let fades = self.fades(index);
         let live = &mut self.lives[index];
         let since = live.held.map_or(clock, |held| held.since);
-        let late = (clock - since) as f64 >= RATE_WAIT_S * f64::from(opener.rate);
+        // A stream is silent until it has connected: its rate is waited for.
+        let late = live.source.track.stream.is_none()
+            && (clock - since) as f64 >= RATE_WAIT_S * f64::from(opener.rate);
         let waits = match late {
             true => Verdict::Begin,
             false => Verdict::Hold { wish: None },
         };
+        if over_unheard(live) {
+            return Verdict::Begin;
+        }
         let Some(rate) = live.file_rate() else {
             return waits;
         };
@@ -161,10 +166,22 @@ impl Stage {
     /// A seek while nothing sounds yet moves where the held source begins.
     pub(super) fn seek_held(&mut self, seconds: f64) {
         let opener = self.opener;
-        if let Some(live) = self.lives.iter_mut().find(|live| live.held.is_some()) {
+        let held =
+            |live: &&mut super::Live| live.held.is_some() && live.source.track.stream.is_none();
+        if let Some(live) = self.lives.iter_mut().find(held) {
             live.reopen(opener, seconds);
         }
     }
+}
+
+/// Whether a held stream is over without a sound, so nothing is left to wait for. Asks it
+/// for frames: an inline deck opens its stream only then.
+fn over_unheard(live: &mut super::Live) -> bool {
+    if live.source.track.stream.is_none() {
+        return false;
+    }
+    live.ready();
+    live.drained()
 }
 
 #[derive(PartialEq)]

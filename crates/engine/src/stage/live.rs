@@ -57,6 +57,8 @@ pub(super) struct Live {
     pub(super) held: Option<Held>,
     /// Heard again: its fresh deck moves on, unheard, to where its time is.
     catching_up: bool,
+    /// Its deck had less than asked for in the last block.
+    dry: bool,
     pub(super) state: State,
     /// The level heard now, gliding toward the target.
     pub(super) now: f32,
@@ -94,6 +96,7 @@ impl Live {
             file_rate: None,
             held: None,
             catching_up: false,
+            dry: true,
             state: State::Waiting,
             now: 0.0,
             glide,
@@ -139,6 +142,8 @@ impl Live {
         // A deck opened for this rate ahead of the change stays.
         let waits = self.state == State::Waiting
             && self.deck.as_ref().is_some_and(|deck| deck.rate() != rate);
+        // A stream has one reader: its deck plays on, interpolated.
+        let waits = waits && self.source.track.stream.is_none();
         self.fresh = waits.then(|| deck_at(&self.source, opener, self.at_s));
 
         if self.glide < 1.0 {
@@ -186,6 +191,11 @@ impl Live {
         }
     }
 
+    /// Its decoder is through and nothing is left to read.
+    pub(super) fn drained(&self) -> bool {
+        self.deck.as_ref().is_some_and(Deck::drained)
+    }
+
     /// Its deck has enough to begin with.
     pub(super) fn ready(&mut self) -> bool {
         self.deck.as_mut().is_some_and(Deck::ready)
@@ -212,6 +222,16 @@ impl Live {
             .and_then(Deck::length)
             .or(self.length_s)
             .or(self.source.track.length_s)
+    }
+
+    /// A stream that should be heard and has nothing to play.
+    pub(super) fn waits_for_bytes(&self) -> bool {
+        let due = match self.state {
+            State::Sounding => self.dry,
+            State::Waiting => self.held.is_some(),
+            State::Leaving => false,
+        };
+        due && self.source.track.stream.is_some()
     }
 
     pub(super) fn failure(&self) -> Option<String> {
@@ -331,6 +351,10 @@ impl Live {
 
         scratch.fill(0.0);
         let read = self.read(opener, speed, scratch);
+        self.dry = read < frames;
+        if let Some(stream) = self.source.track.stream.as_ref().filter(|_| read > 0) {
+            stream.heard();
+        }
         filter(self, clock, rate, scratch);
         self.run_strip(rate, scratch);
 

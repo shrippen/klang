@@ -21,6 +21,7 @@ mod fetches;
 mod grid;
 pub mod history;
 mod keep;
+mod kept;
 mod later;
 mod library;
 pub mod logging;
@@ -36,6 +37,7 @@ mod serverqueue;
 mod settings;
 mod source;
 mod station;
+mod verdict;
 mod waveform;
 
 use std::sync::{Arc, Mutex};

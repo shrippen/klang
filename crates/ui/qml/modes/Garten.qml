@@ -5,6 +5,7 @@ import QtQuick.Particles
 import Kante
 import "../scroll.js" as Scroll
 import ".."
+import "../colors.js" as Colors
 
 // Garten: every album is a plant. Height is how often it was heard, a blossom means heard
 // in the last two months, a bud in the last 200 days, brown and leaning means long ago.
@@ -85,10 +86,6 @@ ModePage {
             n += test(daysOf(albums[i])) ? 1 : 0
         }
         return n
-    }
-
-    function mix(a, b, f) {
-        return Qt.rgba(a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f, 1)
     }
 
     function water(a) {
@@ -333,7 +330,7 @@ ModePage {
             property real drip: plant.drip
             property real seed: ((plant.index * 0.137) % 1)
             property size size: Qt.size(width, height)
-            property color green: plant.host.mix(KanteStyle.labelColor("green"), KanteStyle.revisionColor("goldenrod"), plant.dryShown)
+            property color green: Colors.mix(KanteStyle.labelColor("green"), KanteStyle.revisionColor("goldenrod"), plant.dryShown)
             property color petal: plant.blossom
             property color heart: KanteStyle.labelColor("yellow")
             property color soil: KanteStyle.mutedTextColor
@@ -490,7 +487,7 @@ ModePage {
             model: [
                 { color: KanteStyle.labelColor("green"), text: page.t("Höhe: wie oft gehört", "Height: how often heard") },
                 { color: KanteStyle.labelColor("orange"), text: page.t("Blüte: in den letzten 60 Tagen gehört", "Blossom: heard in the last 60 days") },
-                { color: page.mix(KanteStyle.labelColor("green"), KanteStyle.labelColor("orange"), 0.6), text: page.t("Knospe: in den letzten 200 Tagen", "Bud: in the last 200 days") },
+                { color: Colors.mix(KanteStyle.labelColor("green"), KanteStyle.labelColor("orange"), 0.6), text: page.t("Knospe: in den letzten 200 Tagen", "Bud: in the last 200 days") },
                 { color: KanteStyle.revisionColor("goldenrod"), text: page.t("Braun und geneigt: lange nicht gegossen", "Brown and leaning: not watered for long") },
                 { color: KanteStyle.sunkenColor, text: page.t("Tippen gießt und spielt; danach folgt die durstigste Pflanze", "A tap waters and plays; the thirstiest plant follows") }
             ]

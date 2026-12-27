@@ -5,7 +5,7 @@ import Kante
 import "lang.js" as Lang
 import "albums.js" as Albums
 import "playlists.js" as Lists
-import "comingqueue.js" as Coming
+import "time.js" as Time
 
 // A playlist: cover, name, comment and its songs in order. A tap on a song plays the list from
 // there. One that is not read-only can be renamed, deleted (after a question) and edited per
@@ -78,7 +78,7 @@ Item {
             width: list.inner
             text: modelData.title
             subtitle: modelData.artist
-            meta: Coming.clock(modelData.duration)
+            meta: Time.clock(modelData.duration)
             onClicked: view.playFrom(index)
             trailing: Row {
                 HeartButton {

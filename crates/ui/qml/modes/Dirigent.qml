@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import ".."
+import "../range.js" as Range
 
 // Dirigent: six songs of similar tempo sit in a half circle in front of the listener like
 // an orchestra, seen from above:
@@ -88,7 +89,6 @@ ModePage {
     withoutPhones: t("Mit Kopfhörern hörst du die Stücke im Halbkreis vor dir verteilt: Einstellungen, „Hören über“.",
         "With headphones you hear the songs spread out in a half circle in front of you: settings, “Listen on”.")
 
-    function clamp(v, low, high) { return Math.max(low, Math.min(high, v)) }
 
     // Six songs near the tempo of the carried song, else of the one playing if the catalog (a
     // random sample of the library) holds it, else of one at random: each next is the
@@ -158,7 +158,7 @@ ModePage {
             return
         }
         var next = levels.slice()
-        next[index] = clamp(level, 0, 1)
+        next[index] = Range.clamp(level, 0, 1)
         // The send timer passes it on; sending on every pointer event would restart the glide.
         levels = next
     }
@@ -167,7 +167,7 @@ ModePage {
         if (seats.length === 0) {
             return
         }
-        chosen = chosen < 0 ? (step > 0 ? 0 : seats.length - 1) : clamp(chosen + step, 0, seats.length - 1)
+        chosen = chosen < 0 ? (step > 0 ? 0 : seats.length - 1) : Range.clamp(chosen + step, 0, seats.length - 1)
     }
 
     function raise(by) {
@@ -214,7 +214,7 @@ ModePage {
         onTriggered: {
             var target = 1
             if (page.batonDown) {
-                target = page.clamp(page.tempoBase + page.moved / page.tempoMs * page.tempoPerSpeed, page.tempoBase, page.tempoMax)
+                target = Range.clamp(page.tempoBase + page.moved / page.tempoMs * page.tempoPerSpeed, page.tempoBase, page.tempoMax)
             }
             page.moved = 0
             page.tempoRate += (target - page.tempoRate) * page.tempoSmooth
@@ -239,19 +239,10 @@ ModePage {
         spacing: 0
         visible: page.seats.length > 0
 
-        Rectangle {
+        EarsHint {
+            page: page
+            look: EarsHint.Look.Band
             Layout.fillWidth: true
-            visible: page.earsHint !== ""
-            implicitHeight: note.implicitHeight + page.headRoom + Kirigami.Units.smallSpacing
-            color: KanteStyle.backgroundColor
-            QQC2.Label {
-                id: note
-                anchors { fill: parent; leftMargin: page.margin; rightMargin: page.margin; topMargin: page.headRoom; bottomMargin: Kirigami.Units.smallSpacing }
-                text: page.earsHint
-                wrapMode: Text.WordWrap
-                color: KanteStyle.mutedTextColor
-                font: Kirigami.Theme.smallFont
-            }
         }
 
         // The orchestra from above: the seats in a half circle, the baton's trail.

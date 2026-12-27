@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import Kante
 import "lang.js" as Lang
 import "albums.js" as Albums
-import "comingqueue.js" as Coming
+import "time.js" as Time
 
 // An artist: the name, picture and biography, the popular songs, similar artists and the albums.
 ColumnLayout {
@@ -146,7 +146,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     text: modelData.title
                     subtitle: modelData.album
-                    meta: Coming.clock(modelData.duration)
+                    meta: Time.clock(modelData.duration)
                     onClicked: view.playTop(index)
                     trailing: Row {
                         HeartButton {

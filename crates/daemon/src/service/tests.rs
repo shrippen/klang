@@ -10,6 +10,8 @@ use super::serve;
 use crate::core::{Core, Scratch};
 
 mod attach;
+#[cfg(feature = "demo")]
+mod loads;
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 

@@ -3,6 +3,9 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import Kante
 import ".."
+import "../range.js" as Range
+import "../colors.js" as Colors
+import "../songs.js" as Songs
 
 // Echolot: sonar in four dimensions. Songs hang in the dark around the listener (three
 // dimensions of space) and in a year (the fourth). A ping is a ring that grows through space
@@ -113,7 +116,7 @@ ModePage {
     readonly property int span: newest - oldest
     readonly property real yearM: timeSpanM / Math.max(1, span)
     readonly property int answered: songs.filter(function (s) { return shownOf(s) > 0 }).length
-    readonly property var picked: songById(pickId)
+    readonly property var picked: Songs.byId(songs, pickId)
     withoutPhones: t("Mit Kopfhörern hörst du auch oben, unten und hinten: Einstellungen, „Hören über“.",
         "With headphones you also hear above, below and behind: settings, “Listen on”.")
     readonly property var heard: loudBySong()
@@ -125,20 +128,6 @@ ModePage {
         { color: KanteStyle.strongTextColor, marker: "ring", text: page.t("Gehalten", "Held") }
     ]
 
-    function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)) }
-
-    function mix(a, b, share) {
-        return Qt.rgba(a.r + (b.r - a.r) * share, a.g + (b.g - a.g) * share, a.b + (b.b - a.b) * share, 1)
-    }
-
-    function songById(id) {
-        for (var i = 0; i < songs.length; i++) {
-            if (songs[i].id === id) {
-                return songs[i]
-            }
-        }
-        return null
-    }
 
     // The wheel moves one step per notch; the small deltas of a touchpad add up to one.
     // Sideways and zero deltas move nothing.
@@ -151,7 +140,7 @@ ModePage {
         }
     }
 
-    function go(year) { at = clamp(Math.round(year), oldest, newest) }
+    function go(year) { at = Range.clamp(Math.round(year), oldest, newest) }
 
     // A stable 0..1 from an id: the same song always stands at the same distance.
     function unit(id) {
@@ -365,7 +354,7 @@ ModePage {
         if (e.held) {
             return 1
         }
-        return clamp(1 - (clock - e.at - seeS) / seeFadeS, 0, 1)
+        return Range.clamp(1 - (clock - e.at - seeS) / seeFadeS, 0, 1)
     }
 
     // The song's level now: its answer's envelope, or held; for the year it is heard from.
@@ -375,7 +364,7 @@ ModePage {
             return 0
         }
         var age = clock - e.at
-        var env = age < holdS ? 1 : clamp(1 - (age - holdS) / fadeS, 0, 1)
+        var env = age < holdS ? 1 : Range.clamp(1 - (age - holdS) / fadeS, 0, 1)
         var level = Math.max(env * echoGain, e.held ? heldGain : 0)
         var far = Math.abs(s.year - at) / Math.max(1, span)
         return level * (1 - farDim * far)
@@ -597,7 +586,7 @@ ModePage {
                     width: page.dotPx + (mark.held ? KanteStyle.unit(6) : 0) + mark.sounding * KanteStyle.unit(8)
                     height: width
                     radius: width / 2
-                    color: page.mix(KanteStyle.focusColor, KanteStyle.mutedTextColor, mark.away)
+                    color: Colors.mix(KanteStyle.focusColor, KanteStyle.mutedTextColor, mark.away)
                     border.width: mark.held ? KanteStyle.unit(2) : 0
                     border.color: KanteStyle.strongTextColor
                 }
@@ -713,14 +702,9 @@ ModePage {
             font: KanteStyle.smallFont
             wrapMode: Text.WordWrap
         }
-        QQC2.Label {
+        EarsHint {
+            page: page
             Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            visible: page.earsHint !== ""
-            text: page.earsHint
-            color: KanteStyle.mutedTextColor
-            font: KanteStyle.smallFont
-            wrapMode: Text.WordWrap
         }
     }
 

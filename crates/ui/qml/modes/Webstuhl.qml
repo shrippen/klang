@@ -5,6 +5,8 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import ".."
+import "../time.js" as Time
+import "../colors.js" as Colors
 
 // Webstuhl: six songs are threads, time runs left to right in 12 columns. A set cell is a
 // stretch of time in which its thread sounds; the pattern is the score.
@@ -73,14 +75,6 @@ ModePage {
         return rows
     }
 
-    function hueOf(id) {
-        var h = 0
-        for (var i = 0; i < id.length; i++) {
-            h = (h * 31 + id.charCodeAt(i)) % 360
-        }
-        return h / 360
-    }
-
     // The carried or playing song (else the first one in the catalog) and its nearest by
     // valence, energy and tempo; the seed itself is thread one.
     function pick(list) {
@@ -101,7 +95,7 @@ ModePage {
             near = [first].concat(near.filter(function (s) { return s.id !== first.id }))
         }
         return near.slice(0, threads).map(function (s) {
-            return { id: s.id, title: s.title, artist: s.artist, bpm: s.bpm, hue: hueOf(s.id) }
+            return { id: s.id, title: s.title, artist: s.artist, bpm: s.bpm, hue: Colors.hueOf(s.id) }
         })
     }
 
@@ -224,14 +218,9 @@ ModePage {
         cursorCol = Math.max(0, Math.min(columns - 1, cursorCol + dCol))
     }
 
-    function clock(col) {
-        var s = col * columnS
-        return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60)
-    }
-
     readonly property string statusLine: weaving
-        ? t("Spalte " + (head + 1) + " von " + columns + " · " + clock(head),
-            "Column " + (head + 1) + " of " + columns + " · " + clock(head))
+        ? t("Spalte " + (head + 1) + " von " + columns + " · " + Time.clock(head * columnS),
+            "Column " + (head + 1) + " of " + columns + " · " + Time.clock(head * columnS))
         : t("Tippe Felder. Jede Spalte dauert " + columnS + " s.", "Tap cells. Every column lasts " + columnS + " s.")
 
     Settings {
@@ -326,7 +315,7 @@ ModePage {
                     Text {
                         width: parent.width
                         horizontalAlignment: Text.AlignHCenter
-                        text: page.clock(tick.index)
+                        text: Time.clock(tick.index * page.columnS)
                         visible: stage.cellW > KanteStyle.unit(34)
                         color: page.stageMutedColor
                         font: KanteStyle.labelFont()

@@ -44,6 +44,7 @@ fn a_source_nobody_hears_gives_up_its_deck_and_takes_it_back() {
         gain_db: 0.0,
         length_s: None,
         growing: None,
+        stream: None,
     };
     let mut stage = stage();
     let source = Source {
@@ -90,6 +91,7 @@ fn tone_track(dir: &std::path::Path, seconds: u32) -> crate::Track {
         gain_db: 0.0,
         length_s: None,
         growing: None,
+        stream: None,
     }
 }
 

@@ -95,7 +95,7 @@ impl Way {
 
     fn local(&mut self, id: &str) {
         self.step(Input::Local {
-            song: song(id),
+            piece: Piece::Song(song(id)),
             path: path(id),
             growing: None,
         });

@@ -5,6 +5,7 @@ import org.kde.kirigami as Kirigami
 import Kante
 import "../scroll.js" as Scroll
 import ".."
+import "../range.js" as Range
 
 // Ein Satz: one big sentence with gaps; a tap on a gap picks the next word. The collection
 // answers with a second sentence that names three songs; a tap on one plays from it on.
@@ -169,7 +170,7 @@ ModePage {
             e = 1 - e
             v = 1 - v
         }
-        return { e: Math.max(0, Math.min(1, e)), v: Math.max(0, Math.min(1, v)) }
+        return { e: Range.clamp(e), v: Range.clamp(v) }
     }
 
     // `have` songs first, then the nearest to the point that are not among them.

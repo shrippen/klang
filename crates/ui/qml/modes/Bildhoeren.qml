@@ -5,6 +5,8 @@ import QtQuick.Dialogs
 import org.kde.kirigami as Kirigami
 import Kante
 import ".."
+import "../range.js" as Range
+import "../songs.js" as Songs
 
 // Bildhoeren: a picture becomes a route through the catalog. Its five main colours (the
 // most frequent, clearly different ones) each find a song:
@@ -63,7 +65,6 @@ ModePage {
     property string note: ""
     property bool acted: false
 
-    function clamp(x) { return Math.max(0, Math.min(1, x)) }
 
     // Hue, saturation and lightness of a colour (r, g, b of 0..255).
     function hsl(r, g, b) {
@@ -88,8 +89,8 @@ ModePage {
         // Grey has no hue: the warmth fades to neutral with the saturation.
         var warm = 0.5 + ((Math.cos((p[0] - warmHue) * Math.PI / 180) + 1) / 2 - 0.5) * p[1]
         return {
-            v: clamp(warmWeight * warm + (1 - warmWeight) * p[2]),
-            e: clamp(satWeight * p[1] + darkWeight * (1 - p[2]) + energyBase)
+            v: Range.clamp(warmWeight * warm + (1 - warmWeight) * p[2]),
+            e: Range.clamp(satWeight * p[1] + darkWeight * (1 - p[2]) + energyBase)
         }
     }
 
@@ -136,7 +137,7 @@ ModePage {
         colours.forEach(function (c) {
             var m = mood(c)
             var id = app.nearest(m.v, m.e, JSON.stringify(taken))
-            var song = songs.find(function (s) { return s.id === id })
+            var song = Songs.byId(songs, id)
             if (!song) {
                 return
             }
