@@ -22,6 +22,8 @@ mod room;
 mod table;
 mod window;
 
+pub(super) use table::CUP;
+
 use glam::{Affine3A, Vec2, Vec3, vec2, vec3};
 
 use super::build::{Look, Looks, aboard, at};

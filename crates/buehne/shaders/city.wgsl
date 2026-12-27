@@ -6,9 +6,8 @@ const city_wet = 1.;
 fn city_bend(at: vec3f, c: Corner, x: f32, w: f32) -> vec3f {
     // Where the city ends its houses sink into the ground.
     var p = at;
-    let floor_ = -7.;
     let up = smoothstep(.12, .95, w);
-    p.y = floor_ + (p.y - floor_) * up - (1. - up) * 3.;
+    p.y = STREET + (p.y - STREET) * up - (1. - up) * 3.;
     return p;
 }
 
@@ -191,23 +190,23 @@ fn shop(wall: Stuff, q: vec2f, v: vec3f, id: f32, wide: f32) -> Stuff {
 }
 
 // The cars' lights in the wet road: drawn out from under them towards the eye. They stand
-// where `driver` in `city.rs` puts them.
+// where `driver` in `city.rs` puts them, by its rule and its numbers.
 fn beams(at: vec3f) -> vec3f {
-    let spacing = PERIOD / 18.;
+    let spacing = PERIOD / CARS;
     var sum = vec3f(0.);
     for (var lane = 0u; lane < 2u; lane++) {
         let way = select(-1., 1., lane == 0u);
-        let z = select(-18.3, -15.6, lane == 0u);
-        let speed = way * (8. + f32(lane) * 1.5);
+        let z = select(FAR_LANE, NEAR_LANE, lane == 0u);
+        let speed = way * (CAR_SPEED + f32(lane) * LANE_FASTER);
         let ahead = at.z - z;
         if ahead < -.5 || ahead > 4.5 { continue; }
         let along = at.x + frame.own[0].x - speed * frame.own[0].w;
-        let first = floor(fract(along / PERIOD) * 18.);
+        let first = floor(fract(along / PERIOD) * CARS);
         let ripple = .6 + .8 * ringed(vec3f(frame.own[0].w * 2., at.x * 2., at.z * 7.), vec3f(TURN * 2., 0., 0.));
         let fall = smoothstep(-.5, .9, ahead) * smoothstep(4.5, 1., ahead);
         for (var k = -1; k <= 1; k++) {
-            let i = (first + f32(k) + 18.) % 18.;
-            let car = (i + .7 * fract((i + f32(lane) * 40.) * .618)) * spacing;
+            let i = (first + f32(k) + CARS) % CARS;
+            let car = (i + JITTER * fract((i + f32(lane) * LANE_SHIFT) * JITTER_STEP)) * spacing;
             let off = (fract((along - car) / PERIOD + .5) - .5) * PERIOD;
             let head = off - way * 2.9;
             let tail = off + way * 2.9;
@@ -243,11 +242,11 @@ fn street(p: Point, plain: Stuff) -> Stuff {
     // The hi-hat: rain glitters where the headlights fall.
     let grain = hash3(vec3f(again(floor(x * 6.), WAY * 6.), counted(), floor(p.at.z * 3.)));
     s.glow += beams(p.at) * (.35 + .65 * wet) * (1. + 1.6 * frame.hits.z * step(.85, grain));
-    // Bass in the puddles: the lanterns' mirror under each (they stand every 21 m).
-    let under = (fract((p.at.x + frame.own[0].x) / 21.) - .5) * 21.;
+    // Bass in the puddles: the lanterns' mirror under each (`LAMP_STEP`: `LAMPS` of `city.rs`).
+    let under = (fract((p.at.x + frame.own[0].x) / LAMP_STEP) - .5) * LAMP_STEP;
     let puddle = wet * exp(-under * under * .05) * step(-20.5, p.at.z) * step(p.at.z, -5.);
     // The beat in every second of them.
-    let lantern = floor((p.at.x + frame.own[0].x) / 21.);
+    let lantern = floor((p.at.x + frame.own[0].x) / LAMP_STEP);
     s.glow += vec3f(1., .5, .16) * puddle * (.025 * frame.sound.x + .34 * frame.hits.x * takes_turn(lantern) + .16 * pulse(lantern));
     return s;
 }
@@ -299,6 +298,6 @@ fn city_spark(g: Grain) -> vec3f {
 // It falls.
 fn city_drift(spark_: Spark, g: Grain) -> Spark {
     var s = spark_;
-    s.at.y = fract(g.r.y - rounds(.9)) * 16. - 7.;
+    s.at.y = fract(g.r.y - rounds(.9)) * 16. + STREET;
     return s;
 }

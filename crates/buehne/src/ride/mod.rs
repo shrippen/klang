@@ -33,8 +33,8 @@ use world::{Here, Kind, Mood, PERIOD, Weights, World};
 
 /// Picture ids: below `SIGNS` the platforms' signs, then the song's cover.
 const SIGNS: usize = 2;
-/// Place and time are told to the shader within these bounds, where f32 is still fine; as
-/// in `round.wgsl`. Whole rounds of PERIOD, and whole ones of the cars (8 and 9.5 m/s).
+/// Place and time are told to the shader within these bounds, where f32 is still fine.
+/// Whole rounds of PERIOD, and whole ones of the cars (8 and 9.5 m/s).
 const WAY: f64 = 2100.0;
 const TURN: f32 = 3360.0;
 /// Metres the eyes of a seated rider are above the middle of the window.

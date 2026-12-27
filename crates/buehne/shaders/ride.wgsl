@@ -11,8 +11,10 @@
 //                  the world
 //   own[TINT]      the colour the song's mood gives a world
 //
-// These places, `Weights` and the `worlds_*` calls are written by `ride/shader.rs`. A
-// world's file has:
+// These places, `Weights` and the `worlds_*` calls are written by `ride/shader.rs`. So is
+// every name in capitals that no `.wgsl` file declares: measures and numbers from Rust,
+// most named as there. `measures` in that file shows where each comes from (`NEAR_LANE` is
+// `city::LANES[0]`); `LOOK_*` are the `Look`s of `build.rs`. A world's file has:
 //
 //   fn <name>_bend(at, c, x, w) -> vec3f   how its things stand where it is `w` there
 //   fn <name>_sky(way) -> vec3f            behind everything
@@ -20,13 +22,6 @@
 //   fn <name>_spark(g) -> vec3f            the colour of a spark, flake or grain
 //   fn <name>_drift(s, g) -> Spark         how those go where the world is most
 //   const <name>_wet                       how wet it makes the pane, 0..1
-
-const PERIOD = 420.0;
-// As `CUP` and `TOP` in `carriage/table.rs`.
-const CUP = vec3f(-.5, -.9, -1.55);
-// As `WALL` in `carriage.rs`.
-const WALL = -1.8;
-const HALFSPAN = 35.0;
 
 fn passed(i: u32, x: f32) -> f32 { return smoothstep(-HALFSPAN, HALFSPAN, x - frame.own[1][min(i, 3u)]); }
 
@@ -182,9 +177,6 @@ fn planed(p: Point, plain: Stuff) -> Stuff {
     return s;
 }
 
-// The song's cover (`ride::COVER`); the ids below it are the signs'.
-const COVER = 2u;
-
 // A thing of a world wears the mood's colour; what is aboard keeps its own.
 fn surface(p: Point) -> Stuff {
     var s = material(p);
@@ -205,43 +197,44 @@ fn material(p: Point) -> Stuff {
     let base = p.tint.rgb * p.paint;
     let plain = Stuff(base, p.tint.w, p.stuff.x, base * p.stuff.y, p.normal);
     var s = plain;
+    // The signs' pictures have the ids below `COVER`, the song's.
     // Both pictures are read before the ways part: the sampler needs that.
     let two = frame.own[PLATFORMS];
     let slot = select(two.w, two.z, abs(two.x) < abs(two.y));
-    let sign = picture(u32(max(slot, 0.)), vec2f(p.raw.x / 4.4 + .5, .5 - p.raw.y / .86)).rgb;
+    let sign = picture(u32(max(slot, 0.)), vec2f(p.raw.x / SIGN.x + .5, .5 - p.raw.y / SIGN.y)).rgb;
     let cover_ = picture(COVER, vec2f(p.raw.x, -p.raw.y) / max(p.stuff.w, .1) + .5).rgb;
 
     switch u32(p.stuff.z + .5) {
-        case 1u: { return wood(p, plain); }
-        case 13u: { return planed(p, plain); }
-        case 2u: {
+        case LOOK_WOOD: { return wood(p, plain); }
+        case LOOK_PLANED: { return planed(p, plain); }
+        case LOOK_CLOTH: {
             // Velvet: a sheen where it is seen from the side. The folds' valleys lie dark by
             // themselves (`Corner::open`).
             let v = normalize(frame.at - p.at);
             s.colour *= 1.7;
             s.glow = s.colour * pow(saturate(1. - abs(dot(normalize(s.normal), v))), 3.) * .2;
         }
-        case 4u: {
+        case LOOK_CONCRETE: {
             let q = vec3f(p.at.x + frame.own[0].y, p.at.yz);
             let joint = max(smoothstep(.985, 1., abs(fract(q.x / 3.) * 2. - 1.)), smoothstep(.97, 1., abs(fract(q.y / .9) * 2. - 1.)) * .6);
             s.colour *= (.75 + .5 * ringed_fbm(q * 1.7, RING * 1.7)) * (1. - .6 * joint);
             s.rough = .55 + .4 * ringed_fbm(q * .9, RING * .9);
         }
-        case 5u: { s.colour = sign * step(-.5, slot); s.glow = s.colour * (.55 + .25 * frame.sound.w); }
-        case 6u: { s.glow *= lampglow(); }
-        case 7u: { s.glow *= .75 + .6 * frame.sound.y; }
-        case 8u: { s.glow *= .35 + 2.4 * frame.sound.z; }
-        case 12u: {
+        case LOOK_SIGN: { s.colour = sign * step(-.5, slot); s.glow = s.colour * (.55 + .25 * frame.sound.w); }
+        case LOOK_LOW: { s.glow *= lampglow(); }
+        case LOOK_MID: { s.glow *= .75 + .6 * frame.sound.y; }
+        case LOOK_HIGH: { s.glow *= .35 + 2.4 * frame.sound.z; }
+        case LOOK_BOARD: {
             let ink = board(p.raw.xy, p.stuff.w);
             s.colour = base * ink;
             s.glow *= ink * (.75 + .6 * frame.sound.y);
         }
-        case 9u: { s.colour = cover_ * .8; s.glow = cover_ * .16; }
-        case 10u: { return house(p, plain); }
-        case 11u: { return street(p, plain); }
-        case 20u: { return rock(p, plain); }
-        case 21u: { return crystal(p, plain); }
-        case 30u: { return boulder(p, plain); }
+        case LOOK_POSTER: { s.colour = cover_ * .8; s.glow = cover_ * .16; }
+        case LOOK_HOUSE: { return house(p, plain); }
+        case LOOK_STREET: { return street(p, plain); }
+        case LOOK_ROCK: { return rock(p, plain); }
+        case LOOK_CRYSTAL: { return crystal(p, plain); }
+        case LOOK_BOULDER: { return boulder(p, plain); }
         default: {}
     }
     return s;
@@ -351,7 +344,7 @@ fn spark(i: u32) -> Spark {
     let struck = frame.hits.z * step(.85, hash1(n + counted() * .37));
     // None in a station's hall.
     let two = frame.own[PLATFORMS];
-    let hall = step(min(abs(x - two.x), abs(x - two.y)), 23.) * step(depth, -3.) * step(-9., depth);
+    let hall = step(min(abs(x - two.x), abs(x - two.y)), HALF) * step(depth, -3.) * step(-9., depth);
     let g = Grain(n, r, x, high, hot, struck, hall);
     s.colour = worlds_spark(g, w);
     s.size *= 1. - hall;

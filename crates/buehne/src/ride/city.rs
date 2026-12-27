@@ -15,7 +15,7 @@ pub struct City;
 const KIND: Kind = Kind::City;
 /// The street lies this far below the train.
 pub const STREET: f32 = -7.0;
-const LAMPS: f32 = 21.0;
+pub(super) const LAMPS: f32 = 21.0;
 const LAMP_Z: f32 = -12.2;
 
 /// Rows of houses: how far off, how wide, how high, how far apart.
@@ -76,24 +76,32 @@ impl World for City {
     }
 }
 
-const CARS: usize = 18;
+pub(super) const CARS: usize = 18;
 /// Cars are drawn larger than life: the street is far below.
 const CAR_SIZE: f32 = 1.35;
 /// Where the two lanes run.
-const LANES: [f32; 2] = [-15.6, -18.3];
+pub(super) const LANES: [f32; 2] = [-15.6, -18.3];
+/// Metres a second of the near lane, and how much faster the far one is.
+pub(super) const CAR_SPEED: f32 = 8.0;
+pub(super) const LANE_FASTER: f32 = 1.5;
+/// How unevenly the cars of a lane stand: `JITTER` of a place at most, picked by the car's
+/// number (the far lane's numbers from `LANE_SHIFT` on) times `JITTER_STEP`.
+pub(super) const JITTER: f32 = 0.7;
+pub(super) const JITTER_STEP: f32 = 0.618;
+pub(super) const LANE_SHIFT: f32 = 40.0;
 
 /// The `i`-th car of a lane: where it starts, and its metres a second (below 0 leftwards).
 /// `street` in `city.wgsl` places their mirror images by the same rule.
 fn driver(lane: usize, i: usize) -> (Vec3, f32) {
-    let n = i as f32 + lane as f32 * 40.0;
+    let n = i as f32 + lane as f32 * LANE_SHIFT;
     let way = if lane == 0 { 1.0 } else { -1.0 };
-    let jitter = 0.7 * (n * 0.618).fract();
+    let jitter = JITTER * (n * JITTER_STEP).fract();
     let place = vec3(
         (i as f32 + jitter) * PERIOD / CARS as f32,
         STREET,
         LANES[lane],
     );
-    (place, way * (8.0 + lane as f32 * 1.5))
+    (place, way * (CAR_SPEED + lane as f32 * LANE_FASTER))
 }
 
 /// What the cars near the window throw on the wet road ahead of them.

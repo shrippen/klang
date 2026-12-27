@@ -1,9 +1,7 @@
 // What goes round: patterns along the track and things that move with the time.
 
-// As in `ride/mod.rs`: where place and time start anew. What depends on them must be the
-// same there: cells of a pattern, rounds and swings go in a whole number of times.
-const WAY = 2100.0;
-const TURN = 3360.0;
+// `WAY` and `TURN` (from `ride/mod.rs`): where place and time start anew. What depends on them
+// must be the same there: cells of a pattern, rounds and swings go in a whole number of times.
 // The step along the track after which a pattern of one cell a metre is the same again.
 const RING = vec3f(WAY, 0., 0.);
 

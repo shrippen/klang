@@ -142,6 +142,7 @@ Beide Welten lassen bei einem Basston jede zweite Laterne aufleuchten und beim n
 - Zielort: `crates/buehne/src/ride/world.rs:61-84`
 
 ### 10. Maße und Nummern stehen im Programm und im Shader doppelt, von Hand gleich gehalten
+Behoben: #241
 Länge einer Welt, Breite der Übergänge, Lage von Wand und Tasse, Größe der Schilder, Fahrspuren und Tempo der Autos sowie die Nummern aller Oberflächen stehen je einmal in Rust und einmal im Shader. Oft verbindet sie nur ein Kommentar wie „As in“. Kein Übersetzer bemerkt, wenn eine Seite geändert wird und die andere nicht. Dann fahren zum Beispiel die Spiegelungen auf der Straße neben den Autos.
 
 Für das Wasser ist das schon besser gelöst: Dort schreibt das Programm die Werte selbst in den Shader.
