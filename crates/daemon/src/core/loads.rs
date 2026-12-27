@@ -31,7 +31,8 @@ fn last_counts(kind: Kind) -> bool {
         | Kind::Grid
         | Kind::Radio
         | Kind::Stations
-        | Kind::Tune => true,
+        | Kind::Tune
+        | Kind::Outputs => true,
         Kind::Catalog
         | Kind::Shelf
         | Kind::Album
@@ -164,7 +165,7 @@ impl Book {
 /// All kinds, for the tests. A new kind breaks the match: add it to both lists here and to
 /// `NAMES` in the wire.
 #[cfg(test)]
-pub(super) fn every_kind() -> [Kind; 24] {
+pub(super) fn every_kind() -> [Kind; 25] {
     let listed = |kind: Kind| match kind {
         Kind::Catalog
         | Kind::Shelf
@@ -189,7 +190,8 @@ pub(super) fn every_kind() -> [Kind; 24] {
         | Kind::Grid
         | Kind::Radio
         | Kind::Stations
-        | Kind::Tune => kind,
+        | Kind::Tune
+        | Kind::Outputs => kind,
     };
     [
         Kind::Catalog,
@@ -216,6 +218,7 @@ pub(super) fn every_kind() -> [Kind; 24] {
         Kind::Radio,
         Kind::Stations,
         Kind::Tune,
+        Kind::Outputs,
     ]
     .map(listed)
 }

@@ -112,6 +112,10 @@ impl qobject::KlangApp {
         self.tell(Command::Transport(Transport::Stop));
     }
 
+    pub(super) fn reopen_output(self: Pin<&mut Self>) {
+        self.tell(Command::Transport(Transport::Reopen));
+    }
+
     pub(super) fn seek(self: Pin<&mut Self>, seconds: f64) {
         self.tell(Command::Transport(Transport::Seek { seconds }));
     }

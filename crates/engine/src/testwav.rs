@@ -16,10 +16,16 @@ pub(crate) fn dir(name: &str) -> PathBuf {
 /// `<dir>/<name>.wav`, a tone of `seconds` at `hz`: each track of a test its own pitch,
 /// so [`heard`] can tell them apart in the mix.
 pub(crate) fn tone_at(dir: &Path, name: &str, seconds: u32, hz: f32) -> PathBuf {
+    tone_from(dir, name, seconds, hz, 0)
+}
+
+/// `tone_at`, going on from the tone's frame `from`.
+pub(crate) fn tone_from(dir: &Path, name: &str, seconds: u32, hz: f32, from: u32) -> PathBuf {
     let path = dir.join(format!("{name}.wav"));
     write(&path, seconds, |frame| {
-        let t = frame as f32 / RATE as f32;
-        ((t * hz * std::f32::consts::TAU).sin() * TONE_LEVEL * f32::from(i16::MAX)) as i16
+        let t = f64::from(from + frame) / f64::from(RATE);
+        let turn = (t * f64::from(hz)).fract() as f32 * std::f32::consts::TAU;
+        (turn.sin() * TONE_LEVEL * f32::from(i16::MAX)) as i16
     });
     path
 }

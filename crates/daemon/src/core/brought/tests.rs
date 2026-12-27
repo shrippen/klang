@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use klang_player::history::{Found, Heard, Missing, YearShare};
 use klang_player::{
     Album, Artist, ArtistInfo, Genre, HeardHour, HeardSong, Hits, KeyStore, Line, Listed, LookBack,
-    Lyrics, Playlist, Reason, Song, Sound, Station,
+    Lyrics, OutputDevice, Playlist, Reason, Song, Sound, Station,
 };
 use klang_wire::{Live, Property};
 use serde_json::Value;
@@ -250,6 +250,20 @@ fn genres_case() -> Case {
     case(Kind::Genres, full, empty, told)
 }
 
+fn outputs_case() -> Case {
+    let outputs = vec![OutputDevice {
+        id: "alsa:pipewire".into(),
+        name: "PipeWire".into(),
+        is_default: false,
+        channels: 2,
+    }];
+    let json = views::outputs(&outputs);
+    let full = Ok(Brought::outputs(outputs));
+    let empty = Ok(Brought::outputs(Vec::new()));
+    let told = told("outputs", json, views::outputs(&[]));
+    case(Kind::Outputs, full, empty, told)
+}
+
 fn artist_case() -> Case {
     let page = ArtistPage {
         artist: artist("ar1"),
@@ -412,6 +426,7 @@ fn cases() -> Vec<Case> {
         described_case(),
         found_case(),
         genres_case(),
+        outputs_case(),
         artist_case(),
         picks_case(),
         lately_case(),

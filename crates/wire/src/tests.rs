@@ -100,6 +100,7 @@ fn transports() -> Vec<Transport> {
     vec![
         Transport::Resume,
         Transport::Stop,
+        Transport::Reopen,
         Transport::Seek { seconds: 12.5 },
         Transport::TakeUp { id: 1 },
         Transport::Undo,
@@ -148,6 +149,7 @@ fn loads() -> Vec<Load> {
             count: 2,
         },
         Load::Genres,
+        Load::Outputs,
         Load::Artist { id: id() },
         Load::Playlists,
         Load::Playlist { id: id() },

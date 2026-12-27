@@ -90,6 +90,7 @@ impl qobject::KlangApp {
             Page::Grid => self.set_grid(json),
             Page::AlbumNotes => self.set_album_notes(json),
             Page::Stations => self.set_stations(json),
+            Page::Outputs => self.set_outputs(json),
         }
     }
 
