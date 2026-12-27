@@ -235,7 +235,7 @@ Das stand in der letzten `AUDIT.md` unter „Kleineres“ und nicht zur Wahl. Es
 
 **Aufwand:** mittel wegen der vielen Stellen, aber in Schritten möglich. **Risiko:** sehr gering, nur Tests ändern sich.
 
-**Beleg:** zum Beispiel `crates/player/src/grid.rs:74-88`, `crates/player/src/waveform.rs:38-45`, `crates/player/src/settings.rs:466`; alle Stellen findet die Suche nach `temp_dir` (ohne Klammern).
+**Beleg:** zum Beispiel `crates/player/src/grid.rs:74-88`, `crates/player/src/waveform.rs:38-45`, `crates/player/src/settings.rs:466`; alle Stellen findet die Suche nach `env::temp_dir`.
 
 ### 17. Vier Beispielprogramme enthalten denselben Ablauf
 Die Programme, die Wolken, Wasser, Schwärme und Land als Bilder ausgeben und ihre Kosten messen, haben denselben Ablauf: Lied abspielen, Bilder machen, Bögen speichern, Aufruf lesen. Bei Wolken und Wasser sind 202 von 217 Zeilen gleich. Eine gemeinsame Datei gibt es schon, sie enthält aber nur einen kleinen Teil davon.
