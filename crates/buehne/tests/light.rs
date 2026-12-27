@@ -310,7 +310,9 @@ fn patches(set: &[bool]) -> Vec<usize> {
 /// A wall of rock `far` metres off with its gold shining white, and a view of it.
 fn ore_wall(far: f32, filter: f32) -> (Room, View) {
     let mut scene = Room::new();
+    // Where the ride writes these from Rust, this wall of its own picks them.
     scene.more = concat!(
+        "const WAY = 2100.0;\nconst TURN = 3360.0;\n",
         include_str!("../shaders/round.wgsl"),
         include_str!("../shaders/ore.wgsl")
     );

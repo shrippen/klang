@@ -52,9 +52,23 @@ pub fn platform(by: Affine3A, tint: Vec3) -> Thing {
     Thing::new(by, tint).home(Vec4::X * Place::Platform as i32 as f32)
 }
 
-/// Surfaces of `ride.wgsl` and the worlds' shaders (`Thing::kind`).
-#[derive(Clone, Copy)]
-pub enum Look {
+/// The surfaces, and `Look::ALL` with every one of them.
+macro_rules! looks {
+    ($($(#[$said:meta])* $look:ident = $number:literal,)*) => {
+        /// Surfaces of `ride.wgsl` and the worlds' shaders (`Thing::kind`). The shader knows
+        /// each as `LOOK_<NAME>` (`shader.rs`).
+        #[derive(Clone, Copy, Debug)]
+        pub enum Look {
+            $($(#[$said])* $look = $number,)*
+        }
+
+        impl Look {
+            pub const ALL: &[Look] = &[$(Look::$look),*];
+        }
+    };
+}
+
+looks! {
     /// Rough beams.
     Wood = 1,
     /// Boards aboard, with their grain (`Kit::wood`).

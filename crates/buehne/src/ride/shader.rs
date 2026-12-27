@@ -9,8 +9,10 @@ use std::fmt::Write;
 
 use glam::Vec4;
 
-use super::track::STRETCHES;
-use super::world::Kind;
+use super::build::Look;
+use super::track::{SPAN, STRETCHES};
+use super::world::{Kind, PERIOD};
+use super::{COVER, TURN, WAY, carriage, city, platform};
 use crate::scene::OWN;
 
 /// Numbers a vec4 holds.
@@ -109,6 +111,55 @@ fn sum(code: &mut String, head: &str, parts: &[Part], above: &str, term: &str) {
     code.push_str("    return sum;\n}\n");
 }
 
+/// The measures and numbers the shader shares with Rust, under the names they have there.
+/// `{:?}` writes the shortest digits that are this f32 again.
+fn measures() -> String {
+    let cup = carriage::CUP;
+    let [sign_wide, sign_high] = platform::SIGN;
+    let [near_lane, far_lane] = city::LANES;
+    let mut code = format!(
+        "const PERIOD = {PERIOD:?};
+const WAY = {WAY:?};
+const TURN = {TURN:?};
+const HALFSPAN = {:?};
+const WALL = {:?};
+const CUP = vec3f({:?}, {:?}, {:?});
+const COVER = {COVER}u;
+const HALF = {:?};
+const SIGN = vec2f({sign_wide:?}, {sign_high:?});
+const STREET = {:?};
+const LAMP_STEP = {:?};
+const NEAR_LANE = {near_lane:?};
+const FAR_LANE = {far_lane:?};
+const CARS = {}.;
+const CAR_SPEED = {:?};
+const LANE_FASTER = {:?};
+const JITTER = {:?};
+const JITTER_STEP = {:?};
+const LANE_SHIFT = {:?};
+",
+        SPAN / 2.0,
+        carriage::WALL,
+        cup.x,
+        cup.y,
+        cup.z,
+        platform::HALF,
+        city::STREET,
+        city::LAMPS,
+        city::CARS,
+        city::CAR_SPEED,
+        city::LANE_FASTER,
+        city::JITTER,
+        city::JITTER_STEP,
+        city::LANE_SHIFT,
+    );
+    for &look in Look::ALL {
+        let name = format!("{look:?}").to_uppercase();
+        let _ = writeln!(code, "const LOOK_{name} = {}u;", look as u32);
+    }
+    code
+}
+
 /// What `ride.wgsl` needs of the worlds: places in `own`, and calls into each.
 fn written(parts: &[Part]) -> String {
     let layout = Layout::of(parts.len());
@@ -181,7 +232,7 @@ const TINT = {}u;
 pub(super) fn source(parts: &[Part]) -> String {
     let worlds = parts.iter().map(|part| part.code);
     let files: Vec<&str> = SHARED.into_iter().chain(worlds).collect();
-    format!("{}\n{}", files.join("\n"), written(parts))
+    format!("{}\n{}{}", files.join("\n"), measures(), written(parts))
 }
 
 #[cfg(test)]
