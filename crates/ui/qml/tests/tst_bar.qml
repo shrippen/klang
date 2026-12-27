@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import ".."
 import QtQuick.Controls as QQC2
+import "../commands.js" as Commands
 
 // The bar over a mode (`ModeBar`): when it comes, stays and goes, and what it leaves the mode.
 Item {
@@ -44,6 +45,60 @@ Item {
         function here(t) {
             bar(t).wake(slowMs)
             tryVerify(function () { return bar(t).shown && part(t, "barStrip").y === 0 })
+        }
+
+        readonly property var keyed: ["skip", "back", "louder", "quieter", "settings"]
+        property var asListed: ({})
+        function initTestCase() {
+            keyed.forEach(function (id) { asListed[id] = Commands.KEYS[id] })
+        }
+        function cleanup() {
+            keyed.forEach(function (id) { Commands.KEYS[id] = asListed[id] })
+        }
+
+        function volumes(t) {
+            return t.app.calls.filter(function (c) { return c.kind === "setSetting" })
+                .map(function (c) { return c.args.join(" ") })
+        }
+
+        function test_its_keys_work() {
+            var t = quiet()
+            keyClick(Qt.Key_Right, Qt.ControlModifier)
+            compare(t.app.count("skip"), 1)
+            keyClick(Qt.Key_Left, Qt.ControlModifier)
+            compare(t.app.count("back"), 1)
+            keyClick(Qt.Key_Up, Qt.ControlModifier)
+            keyClick(Qt.Key_Down, Qt.ControlModifier)
+            compare(volumes(t), ["output.volume 0.85", "output.volume 0.75"])
+            var label = part(t, "barSettings").text
+            verify(label === "Einstellungen (Strg+,)" || label === "Settings (Ctrl+,)", label)
+            keyClick(Qt.Key_Comma, Qt.ControlModifier)
+            settings(t)
+        }
+
+        // The keys are those of the list, not the bar's own.
+        function test_a_key_moved_in_the_list_moves_in_the_bar() {
+            var moved = { skip: "J", back: "B", louder: "U", quieter: "D", settings: "P" }
+            keyed.forEach(function (id) {
+                Commands.KEYS[id] = { de: "Strg+" + moved[id], en: "Ctrl+" + moved[id] }
+            })
+            var t = quiet()
+            keyClick(Qt.Key_Right, Qt.ControlModifier)
+            keyClick(Qt.Key_Left, Qt.ControlModifier)
+            keyClick(Qt.Key_Up, Qt.ControlModifier)
+            keyClick(Qt.Key_Down, Qt.ControlModifier)
+            compare(t.app.count("skip") + t.app.count("back") + t.app.count("setSetting"), 0)
+            keyClick(Qt.Key_J, Qt.ControlModifier)
+            compare(t.app.count("skip"), 1)
+            keyClick(Qt.Key_B, Qt.ControlModifier)
+            compare(t.app.count("back"), 1)
+            keyClick(Qt.Key_U, Qt.ControlModifier)
+            keyClick(Qt.Key_D, Qt.ControlModifier)
+            compare(volumes(t), ["output.volume 0.85", "output.volume 0.75"])
+            var label = part(t, "barSettings").text
+            verify(label === "Einstellungen (Strg+P)" || label === "Settings (Ctrl+P)", label)
+            keyClick(Qt.Key_P, Qt.ControlModifier)
+            settings(t)
         }
 
         function test_it_shows_when_a_page_opens_and_leaves() {
