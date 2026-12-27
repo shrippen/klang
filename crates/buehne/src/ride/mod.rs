@@ -12,6 +12,7 @@ mod city;
 mod hole;
 mod mine;
 mod platform;
+mod shader;
 pub mod track;
 pub mod world;
 
@@ -26,8 +27,9 @@ use crate::props::Props;
 use crate::scene::{OWN, Scene, Setting};
 use crate::sound::{self, Sound};
 use crate::view::{Lens, View};
-use track::{Line, Motion, Platform, STRETCHES, Track};
-use world::{Here, Kind, Mood, PERIOD, World};
+use shader::LAYOUT;
+use track::{Line, Motion, Platform, Track};
+use world::{Here, Kind, Mood, PERIOD, Weights, World};
 
 /// Picture ids: below `SIGNS` the platforms' signs, then the song's cover.
 const SIGNS: usize = 2;
@@ -203,24 +205,26 @@ impl Ride {
         let along = |every: f64| track.at.rem_euclid(every) as f32;
         own[0] = vec4(along(f64::from(PERIOD)), along(WAY), track.speed, self.time);
         own[1] = track.borders();
-        own[2..2 + STRETCHES].copy_from_slice(&track.mixes());
+        LAYOUT.tell_mixes(&mut own, &track.mixes());
         let [(a, slot_a), (b, slot_b)] = track.platforms().map(|p| self.slot(p));
-        own[2 + STRETCHES] = vec4(a, b, slot_a, slot_b);
-        own[3 + STRETCHES] = hole::place(track.at).extend(0.0);
+        own[LAYOUT.platforms] = vec4(a, b, slot_a, slot_b);
+        own[LAYOUT.hole] = hole::place(track.at).extend(0.0);
         let moves = if self.motion == Motion::Full {
             1.0
         } else {
             0.0
         };
-        own[4 + STRETCHES] = vec4(moves, self.glory, 0.0, 0.0);
-        own[5 + STRETCHES] = tint.extend(0.0);
+        own[LAYOUT.song] = vec4(moves, self.glory, 0.0, 0.0);
+        own[LAYOUT.tint] = tint.extend(0.0);
         own
     }
 
     /// Worlds that are anywhere in sight, and what is not.
     fn hidden(&self) -> u32 {
         let places = (-10..=10).map(|i| self.track.weights(i as f32 * 21.0));
-        let most = places.fold(Vec4::ZERO, Vec4::max);
+        let most = places.fold(Weights::default(), |most, here| {
+            std::array::from_fn(|i| most[i].max(here[i]))
+        });
         let gone = Kind::ALL.iter().filter(|k| most[**k as usize] < 0.01);
         gone.fold(0, |bits, kind| bits | 1 << kind.part())
     }
@@ -232,7 +236,7 @@ fn tint(mood: sound::Mood) -> Vec3 {
 }
 
 /// The moods of all worlds, each as far as it is here.
-fn blend(here: &Here, weights: Vec4) -> (Mood, Vec3) {
+fn blend(here: &Here, weights: Weights) -> (Mood, Vec3) {
     let mut sum = Mood {
         sun: Vec3::ZERO,
         way: Vec3::ZERO,
@@ -267,17 +271,7 @@ fn blend(here: &Here, weights: Vec4) -> (Mood, Vec3) {
 
 impl Scene for Ride {
     fn shader(&self) -> Cow<'static, str> {
-        [
-            include_str!("../../shaders/ride.wgsl"),
-            include_str!("../../shaders/round.wgsl"),
-            include_str!("../../shaders/roof.wgsl"),
-            include_str!("../../shaders/city.wgsl"),
-            include_str!("../../shaders/ore.wgsl"),
-            include_str!("../../shaders/mine.wgsl"),
-            include_str!("../../shaders/hole.wgsl"),
-        ]
-        .join("\n")
-        .into()
+        shader::source(&Kind::ALL.map(shader::part)).into()
     }
 
     fn props(&self) -> &Props {

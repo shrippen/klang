@@ -1,28 +1,38 @@
-//! The worlds the train rides through. A new one: a kind here, a file of things and light
-//! beside `city.rs`, its shader code beside `city.wgsl`, named in `ride.wgsl`'s switches.
+//! The worlds the train rides through. What a new one needs, `ARCHITECTURE.md` lists under
+//! "Where new things go".
 
-use glam::{Vec3, Vec4};
+use glam::Vec3;
 
 use crate::light::{Fog, Lamp};
 use crate::props::Props;
 use crate::sound::Sound;
 
-/// The numbers are the shader's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Kind {
-    City = 0,
-    Mine = 1,
-    Hole = 2,
+/// The kinds, and `Kind::ALL` with every one of them.
+macro_rules! kinds {
+    ($($kind:ident),*) => {
+        /// The numbers are the shader's.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        pub enum Kind {
+            $($kind),*
+        }
+
+        impl Kind {
+            pub const ALL: [Kind; [$(Kind::$kind),*].len()] = [$(Kind::$kind),*];
+        }
+    };
 }
 
-impl Kind {
-    pub const ALL: [Kind; 3] = [Kind::City, Kind::Mine, Kind::Hole];
+kinds!(City, Mine, Hole);
 
+/// How much there is of each world, by the kinds' numbers.
+pub type Weights = [f32; Kind::ALL.len()];
+
+impl Kind {
     /// The weights of a place where this is all there is.
-    pub fn only(self) -> Vec4 {
-        let mut only = [0.0; 4];
+    pub fn only(self) -> Weights {
+        let mut only = Weights::default();
         only[self as usize] = 1.0;
-        only.into()
+        only
     }
 
     /// The group of props (`Group::part`) of this world.
@@ -75,6 +85,26 @@ impl Here<'_> {
             let n = near + i - i64::from(count) / 2;
             (n as f64 * step + first - at) as f32
         })
+    }
+
+    /// Metres along the track, within `PERIOD`, of what is seen `x` metres from the train.
+    pub fn along(&self, x: f32) -> f32 {
+        (self.at + f64::from(x)).rem_euclid(f64::from(PERIOD)) as f32
+    }
+
+    /// How far from the train what stands at `place` of the track is, the shorter way round.
+    pub fn nearest(&self, place: f32) -> f32 {
+        let period = f64::from(PERIOD);
+        let x = f64::from(place) - self.at;
+        ((x / period + 0.5).rem_euclid(1.0) * period - period * 0.5) as f32
+    }
+
+    /// Which of the lamps in a row take their turn on this beat: every second one, the
+    /// others on the next. So a hit moves the light about and in sum hardly changes it.
+    /// `takes_turn` of `ride.wgsl` picks the other half: what shines there with a lamp from
+    /// here takes its number plus one.
+    pub fn takes_turn(&self, place: f32) -> bool {
+        (place + self.sound.count.round()).rem_euclid(2.0) < 1.0
     }
 }
 

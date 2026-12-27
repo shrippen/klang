@@ -1,5 +1,9 @@
 // Mine.
 
+const mine_wet = 0.;
+
+fn mine_sky(way: vec3f) -> vec3f { return vec3f(.001, .0015, .003); }
+
 fn mine_bend(at: vec3f, c: Corner, x: f32, w: f32) -> vec3f {
     var p = at;
     let k = hash1(c.hub.x * 3.7 + c.hub.y * 11.3 + c.hub.z * 5.1);
@@ -25,7 +29,7 @@ fn mine_bend(at: vec3f, c: Corner, x: f32, w: f32) -> vec3f {
         p = vec3f(x + xy.x, top + xy.y, p.z);
     }
     // No timber or lantern inside a station's hall.
-    let two = frame.own[7];
+    let two = frame.own[PLATFORMS];
     let hall = min(abs(x - two.x), abs(x - two.y)) < 24. && at.z > -8.5 && at.y > -1.5;
     let sunk = select(smoothstep(.1, .75, gone), 1., hall);
     p.y -= sunk * sunk * (14. + 20. * k);
@@ -118,4 +122,24 @@ fn mine_glance(way: vec3f) -> vec3f {
     let below = vec3f(.008, .012, .017) * (.7 + .8 * frame.sound.y);
     let above = vec3f(.030, .016, .007) * (.8 + .4 * frame.sound.x);
     return mix(below, above, smoothstep(-.5, .5, way.y));
+}
+
+// Embers, only those that glow.
+fn mine_spark(g: Grain) -> vec3f {
+    return vec3f(3., 1.1, .25) * (.05 + 1.6 * g.high * g.hot + 1.5 * g.struck) * g.hot;
+}
+
+// They rise, and only some of the dust glows. A hit of the bass shakes dust from the roof,
+// out of the sparks unseen.
+fn mine_drift(spark_: Spark, g: Grain) -> Spark {
+    var s = spark_;
+    s.at.y = fract(g.r.y + rounds(.03 + .05 * g.r.x)) * 13. - 4.;
+    s.size *= 1. - step(hash1(g.n + .53), .65);
+    let shaken = frame.hits.x * step(hash1(g.n + .53), .3) * (1. - g.hall);
+    if shaken > .03 {
+        s.at.y = 7. - fract(g.r.y + rounds(.12) * moves()) * 8.;
+        s.size = .04 + .04 * g.r.x;
+        s.colour = vec3f(.9, .66, .42) * shaken;
+    }
+    return s;
 }

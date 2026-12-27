@@ -20,7 +20,8 @@
 
 use glam::Vec4;
 
-use super::world::Kind;
+use super::world::{Kind, Weights};
+use crate::light::smoothstep;
 
 /// Metres over which one world becomes the next.
 pub const SPAN: f32 = 70.0;
@@ -87,7 +88,7 @@ struct Stretch {
     from: f64,
     kind: Kind,
     /// How much of each world it shows: runs to `kind`.
-    mix: Vec4,
+    mix: Weights,
 }
 
 impl Stretch {
@@ -144,11 +145,6 @@ fn eased(u: f32) -> f32 {
     u * u * u * (u * (6.0 * u - 15.0) + 10.0)
 }
 
-fn smooth(from: f32, to: f32, x: f32) -> f32 {
-    let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
 impl Default for Track {
     fn default() -> Self {
         Self {
@@ -201,7 +197,14 @@ impl Track {
 
     /// True while a picture taken now would differ from the last although no music runs.
     pub fn restless(&self) -> bool {
-        let melting = |s: &Stretch| s.mix.distance(s.kind.only()) > 0.004;
+        let melting = |s: &Stretch| {
+            let apart = s
+                .mix
+                .iter()
+                .zip(s.kind.only())
+                .map(|(a, b)| (a - b) * (a - b));
+            apart.sum::<f32>().sqrt() > 0.004
+        };
         self.speed.abs() > 0.01
             || matches!(self.going, Going::Hurrying { .. })
             || self.stretches.iter().any(melting)
@@ -218,7 +221,9 @@ impl Track {
             if let Some(kind) = Self::kind_of(line, stretch.key) {
                 stretch.kind = kind;
             }
-            stretch.mix += (stretch.kind.only() - stretch.mix) * share;
+            for (much, to) in stretch.mix.iter_mut().zip(stretch.kind.only()) {
+                *much += (to - *much) * share;
+            }
         }
     }
 
@@ -600,8 +605,8 @@ impl Track {
     }
 
     /// The worlds between those borders.
-    pub fn mixes(&self) -> [Vec4; STRETCHES] {
-        let mut out = [Vec4::ZERO; STRETCHES];
+    pub fn mixes(&self) -> [Weights; STRETCHES] {
+        let mut out = [Weights::default(); STRETCHES];
         for (to, stretch) in out.iter_mut().zip(self.window()) {
             *to = stretch.mix;
         }
@@ -621,15 +626,17 @@ impl Track {
     }
 
     /// How much each world is there `x` metres ahead of the train. Same as in the shader.
-    pub fn weights(&self, x: f32) -> Vec4 {
+    pub fn weights(&self, x: f32) -> Weights {
         let borders = self.borders().to_array();
         let half = SPAN / 2.0;
-        let passed = |i: usize| smooth(borders[i] - half, borders[i] + half, x);
-        let mut sum = Vec4::ZERO;
+        let passed = |i: usize| smoothstep(borders[i] - half, borders[i] + half, x);
+        let mut sum = Weights::default();
         for (i, mix) in self.mixes().iter().enumerate() {
             let begun = if i == 0 { 1.0 } else { passed(i - 1) };
             let over = if i + 1 == STRETCHES { 0.0 } else { passed(i) };
-            sum += *mix * (begun - over);
+            for (sum, much) in sum.iter_mut().zip(mix) {
+                *sum += much * (begun - over);
+            }
         }
         sum
     }
