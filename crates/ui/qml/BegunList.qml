@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import Kante
 import "lang.js" as Lang
-import "comingqueue.js" as Coming
+import "time.js" as Time
 import "begun.js" as Begun
 
 // "Weiterhören": albums and radios put on and left before their end. A tap plays one on from
@@ -36,7 +36,7 @@ ColumnLayout {
             readonly property string origin: Begun.origin(modelData, new Date())
             text: Begun.title(modelData)
             subtitle: origin ? origin + " · " + modelData.song.title : modelData.song.title
-            meta: Coming.clock(modelData.position)
+            meta: Time.clock(modelData.position)
             onClicked: {
                 list.app.takeUp(modelData.id)
                 list.played()

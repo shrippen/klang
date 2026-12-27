@@ -40,6 +40,7 @@ fn scene(a: &Path, b: &Path, transition: &Transition) -> Scene {
         gain_db: 0.0,
         length_s: None,
         growing: None,
+        stream: None,
     };
     let (begin, plan, start_s) = transition.follow("a");
     let ramp = |side| {

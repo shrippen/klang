@@ -2,7 +2,7 @@ import QtQuick
 import Kante
 import org.shrippen.klang.stage
 
-// The 3D ride itself (crates/ui/src/stage.cpp), told by LinieRide.
+// The 3D ride itself (crates/ui/src/train_ride.cpp), told by LinieRide.
 TrainRide {
     required property var view
     readonly property var app: view.host.app

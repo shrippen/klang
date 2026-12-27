@@ -3,7 +3,7 @@ import QtQuick.Controls as QQC2
 import Kante
 import "lang.js" as Lang
 import "commands.js" as Commands
-import "comingqueue.js" as Coming
+import "time.js" as Time
 
 // The sleep timer's button and menu.
 KanteToolButton {
@@ -20,7 +20,7 @@ KanteToolButton {
             return Lang.t("Schlafzeit: bis Songende", "Sleep timer: until song ends")
         }
         if (sleep.kind === "after") {
-            return Lang.t("Schlafzeit: noch ", "Sleep timer: ") + Coming.clock(Math.ceil(sleep.left || 0))
+            return Lang.t("Schlafzeit: noch ", "Sleep timer: ") + Time.clock(Math.ceil(sleep.left || 0))
         }
         return ""
     }
@@ -31,7 +31,7 @@ KanteToolButton {
             return Lang.t("bis Songende", "song end")
         }
         if (sleep.kind === "after") {
-            var left = Coming.clock(Math.ceil(sleep.left || 0))
+            var left = Time.clock(Math.ceil(sleep.left || 0))
             return Lang.t("noch " + left, left + " left")
         }
         return ""

@@ -1,4 +1,5 @@
 #version 440
+#extension GL_GOOGLE_include_directive : enable
 // The carriage wall with its panes, and behind them the landscape the train passes: sky by
 // the hour of the day, hills, two skylines with lit windows by night, a field, and the
 // catenary with its masts close by. One landscape runs behind all panes.
@@ -22,13 +23,7 @@ layout(std140, binding = 0) uniform buf {
     float margin;
 };
 
-float hash(float n) {
-    return fract(sin(n * 127.1) * 43758.5453);
-}
-
-float hash2(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
+#include "noise.glsl"
 
 float noise(float x) {
     float i = floor(x);
@@ -67,7 +62,7 @@ float city(vec2 p, float cell, float base, float spread, float seed, out float l
     }
     vec2 grid = vec2(local * cell * 42.0, up * 34.0);
     vec2 in_ = fract(grid);
-    float on = step(0.72, hash2(floor(grid) + vec2(id, seed)));
+    float on = step(0.72, hash(floor(grid) + vec2(id, seed)));
     lit = on * step(0.3, in_.x) * step(in_.x, 0.75) * step(0.3, in_.y) * step(in_.y, 0.7)
         * step(up, height - 0.03);
     return 1.0;
@@ -82,7 +77,7 @@ vec3 land(vec2 view, float along) {
     // Stars, sun and moon: they are far, and stay where they are.
     vec2 cell = floor(view * 46.0);
     vec2 spot = fract(view * 46.0) - 0.5;
-    col += vec3(0.9, 0.92, 1.0) * step(0.975, hash2(cell)) * smoothstep(0.22, 0.0, length(spot))
+    col += vec3(0.9, 0.92, 1.0) * step(0.975, hash(cell)) * smoothstep(0.22, 0.0, length(spot))
         * t.z * (1.0 - smoothstep(0.2, 0.55, view.y));
     float aspect = (pixels.x - wall) / max(1.0, pixels.y - 2.0 * margin);
     vec2 orb = vec2(view.x - aspect * 0.78, view.y - (0.18 + 0.38 * t.y));

@@ -15,10 +15,11 @@ and one engine.
 | Path | Its one task |
 |---|---|
 | `crates/dsp` | Pure signal maths (EQ, limiter, upmix, analysis, mix curves, the panner, the synthesized ambiences of the modes): no I/O, no threads, no clock. Its value types (plan, levels, sound settings, layout) are the vocabulary every crate shares. |
-| `crates/engine` | Plays one **scene**: a list of sources, each with its own id (not the track's), gain, speed, effects strip, place (flat or at a position), begin (now, at a time, after another source ends) and automation curves. `set(scene)` reconciles by source id. Opens the output through the sound server or, asked to, one card alone (`Sharing::Exclusive`). The only place in the engine that speaks D-Bus is `reserve.rs`. Knows nothing of songs, servers or modes. |
+| `crates/engine` | Plays one **scene**: a list of sources, each with its own id (not the track's), gain, speed, effects strip, place (flat or at a position), begin (now, at a time, after another source ends) and automation curves. `set(scene)` reconciles by source id. Opens the output through the sound server or, asked to, one card alone (`Sharing::Exclusive`). The only place in the engine that speaks D-Bus is `reserve.rs`. A source is a file, a file still being written, or an endless stream someone fills (`Stream`). Knows nothing of songs, servers or modes. |
 | `crates/navidrome` | Subsonic client: songs, albums, files, scrobbles. `client/native.rs`: Navidrome's own API with its sign-in, only for the rules of smart playlists (`rules.rs`). |
 | `crates/audiomuse` | AudioMuse-AI client: similar songs, text search, paths, scores, server mix plans. |
-| `crates/http` | How a server is asked: address check, time limits, redirects (only to the same host and port; from http to https on that host the port may change). Knows no server and no answer's meaning. |
+| `crates/http` | How a server is asked: address check, time limits, redirects (only to the same host and port; from http to https on that host the port may change). A public stream has a call of its own that follows anywhere over http or https and carries no token and no password on. Knows no server and no answer's meaning. |
+| `crates/live` | Receives a radio station: `.m3u`/`.pls`, ICY titles, reconnects with growing waits; bytes, titles and state go to a `Sink`. Knows no player, engine or server. |
 | `crates/smartmix` | Plans a beat-matched transition from the analysed ends of two tracks, and finds the bars of a whole one. Pure. |
 | `crates/haptik` | Drives buttplug.io devices through Intiface Central, following the levels. |
 | `crates/player` | Decides what is heard: settings, library, what comes next (the stations too, `station.rs`), the transition, scrobbles, haptics. The only crate that knows servers and engine together. Passwords and tokens only in the system's key store, through `secrets.rs`, and never in the log: a program that holds the player starts it with `logging.rs`. A file only its owner may read is written by `write_private` (`settings/file.rs`), by the service too. |
@@ -32,8 +33,9 @@ and one engine.
 | `crates/daemon/src/lang.rs` | German or English for the texts `klangd` shows itself (panel, notices). |
 | `crates/ui/src/offline.rs`, `offline.cpp` | QML loads nothing over the network: texts and pictures come from the service, pictures as files. |
 | `crates/buehne` | The stage, klang's 3D engine (Rust, wgpu on Vulkan): draws a **scene** the way it sounds, for one eye or two. Knows scenes, light, cameras and values from 0 to 1; no songs, no player, no Qt. A scene names what it wants (things, models, swarms, clouds, water, land with plants, pictures, lamps) and says in its own WGSL what they are made of; the passes draw it. Around that: values from the sound (`sound`), pointing and taking by mouse or hand (`pick`, `hands`), and what keeps the frame rate (`quality`). `ride` holds the train ride: the track, the carriage (`carriage/`: window, table, room) and one file per world. |
-| `crates/ui/src/{stage.rs,stage.cpp,stage.h,journey.rs,pictures.rs,worlds.rs}` (the stage's item) | Puts the stage's picture into the window: Qt's Vulkan device in, a texture out, and words turned into what a scene understands (a song into a world). Besides `offline.cpp` the only C++ here. |
-| `crates/ui/qml` | The shell: `App.qml` (holds `KlangApp`; `Windows.qml` its windows: the big one, `Main.qml`, the miniplayer, `MiniPlayer.qml` in `MiniWindow.qml`, on Wayland `MiniCorner.qml`, or both), the way from page to page (`ShellWindow`), the everyday player (`PlayerPage`: one card with the tabs `NowTab`, `SearchTab`, `AlbumsTab`, `StationsTab` with its `StationDial`, `ModesTab`; drawn wide, `NowTab` beside the others, with the song's `Booklet` opening in the side card), `PlaylistView`, `LookBack` (the listening statistics), `ModePage` with its `ModeBar`, `LoadState`, `Cover`, settings page. Uses Kante as it is. |
+| `crates/ui/src/{vulkan_item.{h,cpp},stage.{rs,cpp},stage/}` (the stage's item) | Puts a picture into the window: Qt's Vulkan device in, a texture out. `VulkanItem` meets the window and rests unseen; `stage/made.rs` makes the engine and makes it again where the card was lost, `stage/target.rs` is its texture, `stage/theatre.rs` shows a `Show` on the stage. Besides `offline.cpp` the only C++ here. |
+| `crates/ui/src/{train_ride.{h,cpp},stage/train.rs,journey.rs,pictures.rs,worlds.rs}` (the train ride's item) | `TrainRide`, a `VulkanItem`: words turned into what the ride understands (a song into a world), its signs and cover. |
+| `crates/ui/qml` | The shell: `App.qml` (holds `KlangApp`; `Windows.qml` its windows: the big one, `Main.qml`, the miniplayer, `MiniPlayer.qml` in `MiniWindow.qml`, on Wayland `MiniCorner.qml`, or both), the way from page to page (`ShellWindow`), the everyday player (`PlayerPage`: one card with the tabs `NowTab`, `SearchTab`, `AlbumsTab`, `StationsTab` with its `StationDial`, `ModesTab`; drawn wide, `NowTab` beside the others, with the song's `Booklet` opening in the side card), `PlaylistView`, `LookBack` (the listening statistics), `ModePage` with its `ModeBar`, `LoadState`, `Cover`, settings page. Shared with the modes, by subject: `time.js` (how a time is written), `range.js`, `colors.js`, `songs.js`. Uses Kante as it is. |
 | `crates/ui/qml/modes`, `shaders` | One page per mode and its shaders; what several modes share lies beside them (`labels.js`: a free spot for each song title). A mode may leave Kante (`agent.md`). |
 | `crates/ui/qml/Kante` | Synced copy of Kante (`tools/sync-kante.sh`). Never edited here. |
 | `crates/klang` | Command line front end for trying player and engine. |
@@ -55,6 +57,7 @@ and one engine.
    Library:     cache and history over one Source trait (servers, demo)
         │            ├── klang-navidrome, klang-audiomuse   (only behind Library)
         │            │     └── klang-http   (both ask their server through it)
+        │            ├── klang-live ── klang-http
         │            ├── klang-smartmix
         │            └── klang-haptik
  klang-engine   handle: set(scene), events, status, levels
@@ -62,7 +65,7 @@ and one engine.
    reserve:     asks the session bus for a card before it is opened alone
    mixer core:  render(frames): sources -> flat stereo bus + spatial bus -> chain;
                 the ears (binaural) join the chain after width and crossfeed
-   decode pool: files to frames; up to 255 sources, the inaudible ones virtual
+   decode pool: files to frames (a stream: a thread of its own); up to 255 sources, the inaudible ones virtual
    spatial:     the one seam to audionimbus (Steam Audio): binaural, ambisonics
         │
  klang-dsp      vocabulary of all crates; depends on none of them
@@ -87,8 +90,9 @@ and one engine.
 - The service sees the library only as the player hands it out; it never builds one.
 - The player re-exports the value types a mode needs (song, album, levels, devices),
   never a whole crate.
-- Server clients, smartmix and haptik know neither each other, nor engine, nor player.
-- Only the two server clients use `klang-http`; only it names `ureq`.
+- Server clients, smartmix, haptik and live know neither each other, nor engine, nor player.
+- Only the player uses `klang-live`; it asks through `klang-http`.
+- Only the two server clients and `klang-live` use `klang-http`; only it names `ureq`.
 - Any crate may use `klang-dsp` types. That is the one allowed skip.
 - The mixer core never touches device, clock, file or lock, and does not allocate while
   rendering. Only the engine's shell knows the device; only the decode pool reads files.
@@ -102,8 +106,8 @@ and one engine.
 
 | Change | Touch |
 |---|---|
-| A new mode | `crates/ui/qml/modes/<Name>.qml` (a `ModePage`) and one line in `crates/ui/qml/modes/modes.yaml` (id, file, names, `opens`: what is heard as it opens, `docs/PLAYER.md`); the build, `Main.qml`, `tools/perf.sh` and `tools/modes-check.sh` read that file. Its ambience: a recipe in `crates/dsp/src/ambience`. Data it lacks: a command or property on `KlangApp` (`crates/ui/src/app.rs`, its slot in `app/state.rs`; `core.rs`, `views.rs` in `crates/daemon/src`; a scene's part: `core/scene.rs`). Loading, empty and failed: `LoadState`, never a copy. |
-| A new kind of load | In `crates/wire`: its `Kind`, its property, its `Load`. In the core (`crates/daemon/src/core`): whether only the last one counts (`last_counts`, `loads.rs`), one constructor in `brought.rs`, its loader, called from `service.rs`. In the window: the command and property on `KlangApp` (`app.rs`, `app/loads.rs`, `app/updates.rs`; a property's slot and first value: `app/state.rs`), both also in `qml/tests/FakeApp.qml`. Its name in the two lists of `docs/PLAYER.md`. |
+| A new mode | `crates/ui/qml/modes/<Name>.qml` (a `ModePage`) and one line in `crates/ui/qml/modes/modes.yaml` (id, file, names, `opens`: what is heard as it opens, `docs/PLAYER.md`); the build, `Main.qml`, `tools/perf.sh` and `tools/modes-check.sh` read that file. Its ambience: a recipe in `crates/dsp/src/ambience`. Data it lacks: a command or property on `KlangApp` (`crates/ui/src/app.rs`, its slot in `app/state.rs`; a loader in the topic's file in `core/`, `views.rs`, all in `crates/daemon/src`; a scene's part: `core/scene.rs`). Loading, empty and failed: `LoadState`, never a copy. The headphones line of a spatial mode: `EarsHint`, never a copy. |
+| A new kind of load | In `crates/wire`: its `Kind`, its property, its variant of `Load` or of one of its groups (`message.rs`). In the core (`crates/daemon/src/core`): whether only the last one counts (`last_counts`, `loads.rs`), one constructor in `brought.rs`, its loader in the topic's file there (`albums.rs`, `playlists.rs`, `search.rs`, `history.rs`, `sounds.rs`, …), called from `service.rs`; a line in the tables of `wire/src/tests.rs` and `daemon/src/service/tests/loads.rs`. In the window: the command and property on `KlangApp` (`app.rs`, `app/loads.rs`, `app/updates.rs`; a property's slot and first value: `app/state.rs`), both also in `qml/tests/FakeApp.qml`. Its name in the two lists of `docs/PLAYER.md`. |
 | A change to the queue | Its data `crates/player/src/core/queue.rs`, what it means for what plays `core/order.rs`, for what comes next `core/next.rs`, queues laid aside `core/begun.rs`, how it is kept over a restart `keep.rs`. The queue on the server: what is news and worth a save `serverqueue.rs`, the talking `runner/sync.rs`. |
 | A new chooser (what comes after the queue) | `crates/player/src/chooser.rs`, exported in the player's `lib.rs`. Picking by sound (energy, mood, tempo): `catalog.rs`. |
 | A new DSP effect | `crates/dsp/src/<effect>.rs`, its place in `chain.rs`, its values in `dsp/src/settings.rs`. Per source: also the effects strip of the scene. |
@@ -111,11 +115,11 @@ and one engine.
 | A new server or library feature | The client (`crates/navidrome` or `crates/audiomuse`, with a fixture), then the `Source` trait and both implementations (`player/src/source.rs`, `player/src/demo/source.rs`), and `Library` if every caller needs it. |
 | A new station | Its variant, id, count and pool in `crates/player/src/station.rs` (a new group: also its `kind` in `crates/daemon/src/views.rs` and `GROUPS` in `qml/stations.js`), its names and line in `qml/stations.js`. |
 | A new setting | `crates/player/src/settings.rs` (the YAML file), what the player does with a change in `runner.rs` (`Runner::settings`) or `core.rs` (`Tuning`), and a row in `SettingsPage.qml`. |
-| A new shader | `crates/ui/qml/shaders/<mode>-<what>.frag`; the build compiles the folder. |
+| A new shader | `crates/ui/qml/shaders/<mode>-<what>.frag`; the build compiles every `.frag` and `.vert` of the folder. Hashes and value noise: `#include "noise.glsl"` (not compiled on its own), never a copy. |
 | A new world of the train ride | `crates/buehne/src/ride/<world>.rs` (things, mood, lamps), `crates/buehne/shaders/<world>.wgsl` (what `ride.wgsl` lists), its `Kind` in `ride/world.rs`, its file in `ride/shader.rs`, its case in `ride/mod.rs`, its surfaces in `ride.wgsl`, its row in the table that gives songs their world (`crates/ui/src/worlds.rs`), its name in `worlds` of `crates/ui/qml/modes/LinieRide.qml`. |
-| A new scene for another mode | A module of `crates/buehne` that implements `Scene`; the core stays as it is. |
+| A new scene for another mode | A module of `crates/buehne` that implements `Scene`; the core stays as it is. In the window (`crates/ui/src`): a `VulkanItem` with its `Show` and its `Slot` (as `train_ride.cpp` and `stage/train.rs`), registered in `stage.cpp`, its slot emptied by `klang_stage_forget`. |
 | A thing of a scene that never moves and should not float | Its mesh through `crates/buehne/src/open.rs` once, when it is built; `ride/carriage.rs` shows how. |
-| A new kind of thing every scene can have (like clouds or water) | Its description in `crates/buehne/src/<kind>.rs` or `scene.rs`, a method of `Scene` that is empty by default, a pass in `src/pass`, its WGSL in `shaders`, what a weak card leaves out in `quality.rs`, a test file. A scene without it pays nothing. |
+| A new kind of thing every scene can have (like clouds or water) | Its description in `crates/buehne/src/<kind>.rs` or `scene.rs`, a method of `Scene` that is empty by default, a pass in `src/pass`, entered in `src/pass/painter.rs` (made, refined, prepared, drawn, released), its WGSL in `shaders`, listed in `parts` of `painter.rs`, what a weak card leaves out in `quality.rs`, a test file. A scene without it pays nothing. |
 | A new Kante component | The Kante repo, then `tools/sync-kante.sh`. What only one mode needs stays in `qml/modes`. |
 | A test of playback behaviour | What the player decides: a test of its core (inputs in, effects out). What is heard: an offline engine test (render frames, check samples). The whole path: `crates/player/tests/scenes.rs` on the demo library. |
 | A test of a shell piece or a mode (QML) | `crates/ui/qml/tests/tst_<piece>.qml`, or for a mode `tst_modes_<group>.qml` with `ModeCase` (loads the real mode file); both against the fake app `FakeApp.qml`. Run with `tools/qml-test.sh`. |
@@ -127,6 +131,8 @@ Numbers are findings of the audit of 30.11.2026 (`AUDIT.md`). Steps: 1 offline e
 2 player seams, 3 scene in engine, 4 player core, 5 scale, 6 place, 7 audionimbus. No PR
 changes the engine's render path and the player's runner together.
 
+- Nothing uses `crates/live` or the engine's `Stream` yet; they come with internet radio
+  (#202).
 - Opening a deck (a source begins, a loop's next round, a virtual source heard again)
   allocates its ring on the render thread; offline, decks decode inside the mixer core.
 - On headphones Steam Audio's decoder runs in the mixer core once per block; that it

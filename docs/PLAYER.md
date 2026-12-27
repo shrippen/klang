@@ -28,7 +28,7 @@ plays on (`docs/SERVICE.md`).
 | `fadeTo(id, fade)` | One song faded in; what follows sounds like it. |
 | `scene(json, fade)` | A mode's own scene: `[{id, gain, start, once, place: {x, y, z}, strip: {bass, mid, high, highpass, lowpass}}]`, all but `id` optional (a looping, flat voice at full level; pass `gain` explicitly); each song once (the first part counts). Levels glide over `fade` s; a song left out fades out. Call it as often as you like (Wetter: 4×/s); unchanged parts keep singing. Each part may play once (it leaves at its end), sound from a place around the listener (metres, +y ahead, +x right) and through its own strip (dB, Hz). Parts sounding keep playing and move. A part played once stays over while the mode keeps listing it; left out once and listed again, it plays anew. A scene replaces a song `play` or `fadeTo` started: it leaves, the parts begin as sources of their own (from their `start`); a part naming that song keeps it and plays on instead of restarting. |
 | `toQueue(fade)` | Ends a mode's scene: over `fade` s its voices give way to the queue's song, from the second it waits at; a pause stays, and so does silence: a queue that did not play as the first mode opened does not start. Voices still loading never sing. A song asked for before the scene still comes (and ends a pause if it would have, unless paused again since), as does the one after a song that ended under it or just before, or that a skip went to. Else, if no voice sounded yet, what plays goes on and silence stays; a queue played to its end does not begin again. Nothing without a scene. `PlayerPage` calls it when it opens, the window as a `queue` mode does while music plays or waits under a mode. |
-| `ambience(mode, fade)` | The mode's own sound (`klang_dsp::ambience`, a generated loop, rendered once into the cache folder `ambience/<mode>.wav`), faded in over `fade` seconds as a scene of one looping part; the window asks as it makes a mode's page (not for the player, not when the settings close) if the mode opens with it (below, "Opening a mode"), 1.5 s. It is no song: `status.song` is null, `status.ambience` names the mode; no history, no scrobble. Every other play command, a `scene` with parts and `toQueue` end it (an empty `scene` leaves it). The queue waits; `toQueue` brings it back as it was: playing, paused, or silent. A mode without a sound ends the scene before. `resume()` brings a waiting song back over 1.5 s. The files (about 3.6 MB each) do not count towards `audio_gb`. Setting `ambience` (default true; off: the call does nothing, and a sounding one ends). Asked before `ready`, it is dropped: for the mode a window opens in, it waits for the player and asks only while nothing plays, so the music goes on when the window comes back. |
+| `ambience(mode, fade)` | The mode's own sound (`klang_dsp::ambience`, a generated loop, rendered once into the cache folder `ambience/<mode>.wav`), faded in over `fade` seconds as a scene of one looping part; the window asks as it makes a mode's page (not for the player, not when the settings close) if the mode opens with it (below, "Opening a mode"), 1.5 s. It is no song: `status.song` is null, `status.ambience` names the mode; no history, no scrobble. Every other play command, a `scene` with parts and `toQueue` end it (an empty `scene` leaves it). The queue waits; `toQueue` brings it back as it was: playing, paused, or silent. A mode without a sound ends the scene before. A sound that will not play even when made anew is told as `Trouble`, not `Failed`. `resume()` brings a waiting song back over 1.5 s. The files (about 3.6 MB each) do not count towards `audio_gb`. Setting `ambience` (default true; off: the call does nothing, and a sounding one ends). Asked before `ready`, it is dropped: for the mode a window opens in, it waits for the player and asks only while nothing plays, so the music goes on when the window comes back. |
 | `playFrom(idsJson, at, after)` | The songs are the queue, played from the one at index `at`, also out of a pause. If that song cannot be found, nothing changes and `trouble` says why. Before `ready` it does nothing. For what the person puts on: left before its end, it goes to `begun`. A mode's own lists use `playList`. |
 | `undo()` | The queue the last `playFrom` (or radio, station) replaced plays again at its song and second, also out of a pause; the queue that replaced it is dropped, not laid aside, and the replaced one leaves `begun` if it was there. `repeat` stays off where a radio or station turned it off. Possible only while `status.undo` is not null: until the next `playFrom`, `takeUp`, `scene` or 30 s after the replace; nothing playing before means none. Also for a queue only looked into (heard under 30 s). `PlayerPage` shows the notice "Queue replaced" with the button "Undo" while it is. |
 | `takeUp(id)`, `forget(id)` | A queue of `begun` plays on from its place, also out of a pause, and the one playing goes to `begun` in turn; or it is dropped. |
@@ -407,6 +407,27 @@ A track may be a file still being written (`Track::growing`): it starts once the
 bytes are there, waits (silent) when decoding catches up with the download, and seeks only
 once the file is complete: a start point above 0 (also a smart mix's entry) waits for all of
 it.
+
+A track may instead be a **stream** (`Track::stream`, `klang_engine::Stream`), a source
+without end that someone fills: `connect(content type)` per connection, `push(bytes)`,
+`ended()`, `failed(why)`. It keeps the newest 1 MiB in memory (a full buffer drops the oldest
+and never holds up the filler). It opens with 32 KiB (4 s at 64 kbit/s, 0.8 s at 320); it
+goes silent only once all it had is played, and on again with 3 s of audio (at least 32 KiB,
+at most 256 KiB), so that a station too slow pauses seldom; meanwhile `status.waiting` is
+true. It has no length, plays once, ignores seek and
+start point; the position counts seconds heard. A new connection, also of another format, and
+each title of a chained Ogg go on in the same source. Behind dropped bytes MP3 and AAC go
+on at the next frame, Ogg at the next page. After 512 KiB without audio (an Ogg title whose
+header was dropped, junk) MP3 and AAC are opened anew at what is there; where that does not
+help the source fails with `klang_engine::STREAM_LOST`, and a new `Stream` on a new
+connection does. One deck reads a stream: the newest; an older one ends with what it has
+decoded. A heard Ogg stream under a new source id therefore fails at once with `STREAM_LOST`
+(its header is past); MP3 and AAC play on. A stream decodes on a thread of its own, not in the decode pool: it may wait for
+bytes that never come. Following the song's rate
+(`Rates::Follow`), the card takes the rate of the first connection, however long that takes.
+A paused stream goes on filling: who wants what is sent after a pause makes a new one.
+No command of the player plays one yet; `klang-live` receives stations for it (not HLS, not
+old Shoutcast servers that answer `ICY 200 OK`).
 
 ## The engine's output
 

@@ -7,8 +7,7 @@ use klang_navidrome::{Scrobble, Song};
 
 use super::next::{waiting, waits_on};
 use super::{
-    Core, Effect, LOST_AGAIN, Lead, Onset, Outlet, PLAYED_MAX_S, PLAYED_SHARE, Pick, Want,
-    is_ambience,
+    Core, Effect, LOST_AGAIN, Lead, Onset, Outlet, PLAYED_MAX_S, PLAYED_SHARE, Pick, Piece, Want,
 };
 use crate::Event;
 use crate::fetches::Unplayable;
@@ -168,8 +167,10 @@ impl Core {
     fn ended(&mut self, id: &str) {
         self.leave(id);
         self.part_ended(id);
-        if let Some(song) = self.song(id) {
-            self.listen(id, song);
+        match self.song(id) {
+            Some(song) => self.listen(id, song),
+            // A sound counts for nothing: what was heard of it goes.
+            None => drop(self.heard.remove(id)),
         }
         if self.own_lead().is_some_and(|lead| lead.id == id) {
             self.queue_mut().end();
@@ -192,7 +193,7 @@ impl Core {
     /// source comes back with it); fresh and still unplayable the song is reported, and
     /// a lead makes way for what follows.
     fn failed(&mut self, id: &str, why: String, now: Instant) {
-        let Some(song) = self.song(id) else {
+        let Some(piece) = self.names.get(id).cloned() else {
             return;
         };
         // The engine dropped it, and whatever waited for it and had not begun (a source
@@ -201,35 +202,48 @@ impl Core {
         self.scene
             .retain(|source| source.id != id && !waits_on(source, id));
         self.dirty = true;
-        if self.took_over(id) {
-            return self.drop_follower(song, why);
+        // Only a song follows a lead or takes over from one.
+        if let Some(song) = piece.song().filter(|_| self.took_over(id)) {
+            return self.drop_follower(song.clone(), why);
         }
         let lead = self.lead.as_ref().is_some_and(|lead| lead.id == id);
         if lead {
             self.park();
             self.lead = None;
         }
-        if matches!(&self.pick, Pick::Ready(next) if next.id == id) {
-            return self.drop_failed_next(song, why);
+        if let Some(song) = piece.song()
+            && matches!(&self.pick, Pick::Ready(next) if next.id == id)
+        {
+            return self.drop_failed_next(song.clone(), why);
         }
         // A song on its way out that nobody wants any more is not fetched again.
         let voice = matches!(&self.want, Want::Scene { parts, .. }
-            if parts.iter().any(|part| part.song.id == song.id));
+            if parts.iter().any(|part| part.piece.id() == piece.id()));
         if !lead && !voice {
             return;
         }
-        match self.fetches.unplayable(&song.id, now) {
-            Unplayable::Again => self.effects.push(Effect::Refetch(song)),
+        match self.fetches.unplayable(piece.id(), now) {
+            Unplayable::Again => self.effects.push(Effect::Refetch(piece)),
             Unplayable::Pending => {}
-            Unplayable::Broken => {
-                if lead {
-                    self.spoil(&song);
-                }
-                self.emit(Event::Failed { song, why });
-                if lead {
-                    self.move_on();
-                }
+            Unplayable::Broken => self.broken(piece, lead, why),
+        }
+    }
+
+    /// Fresh and still unplayable: reported, and a lead makes way for what follows.
+    fn broken(&mut self, piece: Piece, lead: bool, why: String) {
+        let song = match piece {
+            Piece::Song(song) => song,
+            // No song: told as trouble, under the mode's name.
+            Piece::Ambience { mode, .. } => {
+                return self.emit(Event::Trouble(format!("{mode}: {why}")));
             }
+        };
+        if lead {
+            self.spoil(&song);
+        }
+        self.emit(Event::Failed { song, why });
+        if lead {
+            self.move_on();
         }
     }
 
@@ -325,11 +339,6 @@ impl Core {
 
     pub(super) fn listen(&mut self, id: &str, song: Song) {
         let (_, heard) = self.heard(id);
-        // An ambience is no song anyone listened to.
-        if is_ambience(&song.id) {
-            self.heard.remove(id);
-            return;
-        }
         let counts = self.counts(id, &song);
         self.heard.remove(id);
         self.begun.remove(id);

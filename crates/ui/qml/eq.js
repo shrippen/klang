@@ -1,4 +1,5 @@
 .pragma library
+.import "range.js" as Range
 // The equalizer's limits, presets and the maps between its values and words. A band is as
 // in the settings: {kind, hz, gain_db, q}.
 
@@ -51,9 +52,7 @@ function hasGain(kind) {
     return kind === "peak" || kind === "low-shelf" || kind === "high-shelf"
 }
 
-function clamp(value, low, high) {
-    return Math.max(low, Math.min(high, value))
-}
+var clamp = Range.clamp
 
 function round(value, digits) {
     var scale = Math.pow(10, digits)

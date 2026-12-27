@@ -23,8 +23,8 @@ use std::time::Duration;
 use klang_player::{Edit, Mark};
 use klang_wire as wire;
 use klang_wire::{
-    Change, Command, Json, Lines, Live, Load, Outbox, Play, Query, Reply, Shelves, Show, ToService,
-    ToWindow, Transport, Write,
+    BySound, Change, Command, Endless, Json, Lines, Lists, Live, Load, Outbox, Past, Play, Query,
+    Reply, Shelves, Show, ToService, ToWindow, Transport, WorkedOut, Write,
 };
 use serde_json::json;
 
@@ -560,68 +560,53 @@ fn answer(core: &mut Core, query: Query) -> Reply {
     }
 }
 
-/// What klang works out from a song's whole file: its bar grid or its waveform.
-fn worked_out(core: &mut Core, kind: wire::Kind, id: &str) -> i32 {
-    match kind {
-        wire::Kind::Grid => core.load_grid(id),
-        _ => core.load_wave(id),
-    }
-}
-
-/// Songs placed by how they sound.
-fn by_sound(core: &mut Core, wanted: Load) -> i32 {
-    match wanted {
-        Load::CatalogWith { count, id } => core.load_catalog_with(count, &id),
-        Load::Sounds { ids } => core.load_sounds(&ids),
-        Load::Catalog { count } => core.load_catalog(count),
-        _ => 0,
-    }
-}
-
-/// Music that goes on by itself: a radio, or a station and the list of them.
-fn endless(core: &mut Core, wanted: Load) -> i32 {
-    match wanted {
-        Load::Radio { what, id } => core.radio(what, &id),
-        Load::Tune { id } => core.tune(&id),
-        _ => core.load_stations(),
-    }
-}
-
-/// A list to choose from: the genres or the sound cards.
-fn choices(core: &mut Core, kind: wire::Kind) -> i32 {
-    match kind {
-        wire::Kind::Outputs => core.load_outputs(),
-        _ => core.load_genres(),
-    }
-}
-
-/// What klang's listening log answers.
-fn from_log(core: &mut Core, wanted: Load) -> i32 {
-    match wanted {
-        Load::Heard { from, to, named } => core.load_heard(from, to, named),
-        _ => core.load_history(),
-    }
-}
-
 /// Starts a load or a write; the id its report carries.
 fn load(core: &mut Core, wanted: Load) -> i32 {
-    let kind = wanted.kind();
     match wanted {
-        Load::Catalog { .. } | Load::CatalogWith { .. } | Load::Sounds { .. } => {
-            by_sound(core, wanted)
-        }
-        Load::History | Load::Heard { .. } => from_log(core, wanted),
         Load::Describe { text, count } => core.describe(&text, count),
         Load::Find { text, count } => core.load_found(&text, count),
-        Load::Genres | Load::Outputs => choices(core, kind),
+        Load::Genres => core.load_genres(),
         Load::Artist { id } => core.load_artist(&id),
-        Load::Playlists | Load::Playlist { .. } | Load::Rules { .. } => playlists(core, wanted),
         Load::Lyrics { id } => core.load_lyrics(&id),
-        Load::Wave { id } | Load::Grid { id } => worked_out(core, kind, &id),
         Load::AlbumNotes { id } => core.load_album_notes(&id),
-        Load::Radio { .. } | Load::Stations | Load::Tune { .. } => endless(core, wanted),
         Load::Albums(wanted) => albums(core, wanted),
         Load::Write(wanted) => write(core, wanted),
+        Load::Outputs => core.load_outputs(),
+        Load::BySound(wanted) => by_sound(core, wanted),
+        Load::Past(wanted) => from_log(core, wanted),
+        Load::Lists(wanted) => lists(core, wanted),
+        Load::WorkedOut(wanted) => worked_out(core, wanted),
+        Load::Endless(wanted) => endless(core, wanted),
+    }
+}
+
+fn by_sound(core: &mut Core, wanted: BySound) -> i32 {
+    match wanted {
+        BySound::Catalog { count } => core.load_catalog(count),
+        BySound::CatalogWith { count, id } => core.load_catalog_with(count, &id),
+        BySound::Sounds { ids } => core.load_sounds(&ids),
+    }
+}
+
+fn from_log(core: &mut Core, wanted: Past) -> i32 {
+    match wanted {
+        Past::History => core.load_history(),
+        Past::Heard { from, to, named } => core.load_heard(from, to, named),
+    }
+}
+
+fn worked_out(core: &mut Core, wanted: WorkedOut) -> i32 {
+    match wanted {
+        WorkedOut::Wave { id } => core.load_wave(&id),
+        WorkedOut::Grid { id } => core.load_grid(&id),
+    }
+}
+
+fn endless(core: &mut Core, wanted: Endless) -> i32 {
+    match wanted {
+        Endless::Radio { what, id } => core.radio(what, &id),
+        Endless::Stations => core.load_stations(),
+        Endless::Tune { id } => core.tune(&id),
     }
 }
 
@@ -641,11 +626,11 @@ fn albums(core: &mut Core, wanted: Shelves) -> i32 {
     }
 }
 
-fn playlists(core: &mut Core, wanted: Load) -> i32 {
+fn lists(core: &mut Core, wanted: Lists) -> i32 {
     match wanted {
-        Load::Playlist { id } => core.load_playlist(&id),
-        Load::Rules { id } => core.load_rules(id),
-        _ => core.load_playlists(),
+        Lists::Playlists => core.load_playlists(),
+        Lists::Playlist { id } => core.load_playlist(&id),
+        Lists::Rules { id } => core.load_rules(id),
     }
 }
 

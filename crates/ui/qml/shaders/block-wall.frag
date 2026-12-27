@@ -1,4 +1,5 @@
 #version 440
+#extension GL_GOOGLE_include_directive : enable
 // The house's brick: black-brown courses with mortar, each brick its own shade, soot towards
 // the corners. `course` is where this storey begins, so that the courses run through the house;
 // `night` 0..1 cools and darkens it.
@@ -15,9 +16,7 @@ layout(std140, binding = 0) uniform buf {
     float unit;
 };
 
-float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
+#include "noise.glsl"
 
 void main() {
     vec2 px = qt_TexCoord0 * pixels;

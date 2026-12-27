@@ -150,6 +150,32 @@ fn what_is_kept_on_disk_needs_no_server() {
     assert_eq!(wave, Ok(points));
 }
 
+/// Grids and waveforms as klang wrote them before are still read.
+#[test]
+fn old_grids_and_waveforms_are_read() {
+    let dir = folder("old");
+    let library = open(&dir);
+    let grid = library.grids.join("s.yaml");
+
+    std::fs::write(
+        &grid,
+        "!beats\nbpm: 120.0\nconfidence: 0.5\ndownbeats:\n- 0.5\n- 2.5\nloudness_db:\n- -12.0\n",
+    )
+    .unwrap();
+    let found = library.grid(&song());
+    std::fs::write(&grid, "!untrusted no steady beat\n").unwrap();
+    let none = library.grid(&song());
+    let text = "- 0.25\n".repeat(waveform::POINTS);
+    std::fs::write(library.waves.join("s.yaml"), text).unwrap();
+    let wave = library.waveform(&song());
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let found = found.unwrap().expect("a grid");
+    assert_eq!((found.bpm, found.downbeats), (120.0, vec![0.5, 2.5]));
+    assert_eq!(none.unwrap(), None);
+    assert_eq!(wave, Ok(vec![0.25; waveform::POINTS]));
+}
+
 /// Songs and pictures fetched while there were servers are still served.
 #[cfg(feature = "demo")]
 #[test]
