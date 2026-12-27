@@ -1643,6 +1643,7 @@ dependencies = [
  "serde_json",
  "serde_norway",
  "signal-hook",
+ "tempfile",
  "zbus 6.6.0",
 ]
 
@@ -1668,6 +1669,7 @@ dependencies = [
  "rubato",
  "symphonia",
  "symphonia-adapter-libopus",
+ "tempfile",
  "zbus 6.6.0",
 ]
 
@@ -1726,6 +1728,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_norway",
+ "tempfile",
 ]
 
 [[package]]
@@ -1754,6 +1757,7 @@ dependencies = [
  "log",
  "serde_json",
  "serde_norway",
+ "tempfile",
 ]
 
 [[package]]
@@ -1762,6 +1766,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

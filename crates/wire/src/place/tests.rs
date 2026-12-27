@@ -5,7 +5,6 @@ use std::path::PathBuf;
 
 use super::{World, socket_in};
 
-/// A fresh runtime folder of one test.
 fn set(text: &str) -> Option<OsString> {
     Some(text.into())
 }

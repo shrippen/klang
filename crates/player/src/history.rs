@@ -324,9 +324,10 @@ mod tests {
         assert_eq!(read(&file).unwrap().len(), 2);
     }
 
+    /// In a folder that is not there yet, as after installing: `append` makes it.
     fn temp_file() -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("history.yaml");
+        let file = dir.path().join("new").join("history.yaml");
         (dir, file)
     }
 

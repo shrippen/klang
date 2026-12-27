@@ -7,7 +7,6 @@ use crate::history::{Listen, Missing};
 /// What a blank Navidrome address reads as.
 const NO_ADDRESS: &str = "Navidrome: The Navidrome address must start with http:// or https://";
 
-/// Its own folder, fresh.
 /// No Navidrome address; AudioMuse-AI has one, so only the former is the reason.
 fn open(dir: &Path) -> Library {
     let mut settings = Settings::default();

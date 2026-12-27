@@ -189,7 +189,7 @@ fn a_second_window_gets_the_state_and_the_music_goes_on() {
 
     // The service writes into the folder until it has ended.
     drop(second);
-    service.close().join().unwrap();
+    window_gone(service.close());
 }
 
 /// Long enough for some levels of a song that plays.
@@ -240,7 +240,7 @@ fn samples_are_sent_only_while_the_window_asks() {
 
     // The service writes into the folder until it has ended.
     drop(second);
-    service.close().join().unwrap();
+    window_gone(service.close());
 }
 
 #[cfg(feature = "demo")]
@@ -266,7 +266,7 @@ fn a_start_does_not_connect_again_and_a_reconnect_does() {
 
     // The service writes into the folder until it has ended.
     drop(second);
-    service.close().join().unwrap();
+    window_gone(service.close());
 }
 
 #[cfg(feature = "demo")]
@@ -294,7 +294,7 @@ fn the_end_of_the_stream_ends_a_scene() {
 
     // The service writes into the folder until it has ended.
     drop(second);
-    service.close().join().unwrap();
+    window_gone(service.close());
 }
 
 /// Long enough for a scene asked for to sound.
@@ -320,7 +320,7 @@ fn a_scene_asked_for_at_the_very_end_ends_too() {
 
     // The service writes into the folder until it has ended.
     drop(second);
-    service.close().join().unwrap();
+    window_gone(service.close());
 }
 
 /// Loads under way when their window leaves run for nobody: no report, no property, not even
@@ -370,7 +370,7 @@ fn what_a_gone_window_loaded_is_not_told_to_the_next() {
 
     // The service writes into the folder until it has ended.
     drop(second);
-    service.close().join().unwrap();
+    window_gone(service.close());
 }
 
 /// Long enough for the service to have looked at its core without a window.
