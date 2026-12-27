@@ -42,6 +42,36 @@ pub(crate) fn parse_day(iso: &str) -> Option<i64> {
     ))
 }
 
+/// Unix milliseconds of an ISO time, e.g. `2026-12-26T18:22:10.5+01:00`.
+pub(crate) fn instant_ms(iso: &str) -> Option<i64> {
+    let day = parse_day(iso)?;
+    let number = |range: std::ops::Range<usize>| iso.get(range)?.parse::<i64>().ok();
+    let seconds = number(11..13)? * 3600 + number(14..16)? * 60 + number(17..19)?;
+
+    let rest = iso.get(19..)?;
+    let zone_at = rest.find(['Z', '+', '-'])?;
+    let (fraction, zone) = rest.split_at(zone_at);
+    let digits = fraction
+        .trim_start_matches('.')
+        .chars()
+        .chain("000".chars());
+    let ms: i64 = digits.take(3).collect::<String>().parse().ok()?;
+
+    Some((day * DAY_S as i64 + seconds - offset_s(zone)?) * 1000 + ms)
+}
+
+/// Seconds east of UTC of a zone, e.g. `+01:00` or `Z`.
+fn offset_s(zone: &str) -> Option<i64> {
+    if zone == "Z" {
+        return Some(0);
+    }
+    let sign = if zone.starts_with('-') { -1 } else { 1 };
+    let hours: i64 = zone.get(1..3)?.parse().ok()?;
+    let minutes: i64 = zone.get(4..6)?.parse().ok()?;
+
+    Some(sign * (hours * 3600 + minutes * 60))
+}
+
 /// Today from the clock.
 pub(crate) fn clock_today() -> i64 {
     clock_now() / DAY_S as i64
@@ -94,6 +124,19 @@ mod tests {
         // 2024-12-31 and 2025-01-01
         assert_eq!(civil_from_days(20_088).0, 2024);
         assert_eq!(civil_from_days(20_089).0, 2025);
+    }
+
+    #[test]
+    fn an_instant_is_read_with_its_fraction_and_offset() {
+        let ms = |iso| instant_ms(iso);
+        assert_eq!(ms("1970-01-01T00:00:01Z"), Some(1_000));
+        assert_eq!(ms("1970-01-01T00:00:01.25Z"), Some(1_250));
+        assert_eq!(ms("1970-01-01T00:00:01.123456789Z"), Some(1_123));
+        assert_eq!(ms("1970-01-01T01:00:00+01:00"), Some(0));
+        assert_eq!(ms("1969-12-31T23:30:00-00:30"), Some(0));
+        assert_eq!(ms("2026-12-26T18:00:00Z"), Some(1_798_308_000_000));
+        assert_eq!(ms("2026-12-26"), None);
+        assert_eq!(ms(""), None);
     }
 
     #[test]

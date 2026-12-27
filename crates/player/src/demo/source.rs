@@ -4,8 +4,8 @@ use std::path::Path;
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, Lyrics, Mark, Markable, Playlist,
-    Rules, Scrobble, SmartList, Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, Lyrics, Mark, Markable,
+    PlayQueue, Playlist, Rules, Scrobble, SmartList, Song,
 };
 
 use super::Demo;
@@ -113,6 +113,21 @@ impl Source for Demo {
 
     fn update_smart(&self, id: &str, name: &str, rules: &Rules) -> Result<(), Error> {
         Demo::update_smart(self, id, name, rules).ok_or(Error::NotFound)
+    }
+
+    /// The demo has no other devices: it keeps no queue.
+    fn play_queue(&self) -> Result<Option<PlayQueue>, Error> {
+        Ok(None)
+    }
+
+    fn save_play_queue(
+        &self,
+        _song_ids: &[String],
+        _current: Option<&str>,
+        _position_s: f64,
+        _device: &str,
+    ) -> Result<(), Error> {
+        Ok(())
     }
 
     fn scrobble(&self, _id: &str, _kind: Scrobble) -> Result<(), Error> {

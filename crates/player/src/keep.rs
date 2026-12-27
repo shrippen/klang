@@ -25,6 +25,7 @@ use serde::de::DeserializeOwned;
 
 use crate::core::{Begun, Kept, Queue};
 use crate::later::Noted;
+use crate::serverqueue::State;
 use crate::{history, settings};
 
 /// How often the position is written while the music plays: what a crash costs.
@@ -111,6 +112,15 @@ pub(crate) fn read_list(file: &Path) -> Vec<Noted> {
 
 pub(crate) fn write_list(file: &Path, list: &[Noted]) {
     write(file, &list);
+}
+
+/// What was kept of the server's queue; none yet is the default.
+pub(crate) fn read_state(file: &Path) -> State {
+    read(file).unwrap_or_default()
+}
+
+pub(crate) fn write_state(file: &Path, state: &State) {
+    write(file, state);
 }
 
 fn write(file: &Path, value: &impl Serialize) {

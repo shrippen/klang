@@ -7,6 +7,7 @@
 //! ```
 
 mod cuts;
+mod playqueue;
 mod smart;
 
 use std::collections::HashMap;

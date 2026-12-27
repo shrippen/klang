@@ -43,7 +43,7 @@ use klang_dsp::{DspSettings, Layout, Levels};
 pub use envelope::envelope;
 pub use excerpt::{Excerpt, excerpt, whole_mono};
 pub use growing::{Growing, State as GrowingState};
-pub use output::{OutputDevice, devices};
+pub use output::{Held, Opened, OutputDevice, devices};
 pub use scene::{Begin, Ending, Ramp, Scene, Side, Source};
 
 /// One file to play.
@@ -99,6 +99,8 @@ pub struct Status {
     /// Points can be heard binaurally at this rate. Without it (above 48 kHz Steam Audio
     /// has no HRTF) headphones are heard on speakers.
     pub binaural: bool,
+    /// The device played into; none without one (offline, or none would open).
+    pub output: Option<Opened>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]

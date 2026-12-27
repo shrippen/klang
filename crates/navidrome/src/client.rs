@@ -12,12 +12,12 @@ use crate::error::Error;
 use crate::html;
 use crate::http::{Reply, Request, Transport};
 use crate::model::{
-    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, Lyrics, Mark, Markable, Playlist,
-    Scrobble, Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, Lyrics, Mark, Markable,
+    PlayQueue, Playlist, Scrobble, Song,
 };
 use crate::wire::{
     self, RawAlbum, RawAlbumInfo, RawArtist, RawArtistInfo, RawLibraryGenre, RawLyrics,
-    RawPlaylist, RawSong,
+    RawPlayQueue, RawPlaylist, RawSong,
 };
 
 mod native;
@@ -35,6 +35,9 @@ const MAX_ANSWER: u64 = 16 * 1024 * 1024;
 /// Bytes read from a download before they are written and reported.
 const CHUNK_BYTES: usize = 64 * 1024;
 const REDACTED: &str = "***";
+/// The parameter a server takes the program's name from.
+const CLIENT_PARAM: &str = "c";
+const MS_PER_S: f64 = 1000.0;
 
 pub struct Config {
     pub url: String,
@@ -208,6 +211,34 @@ impl Client {
     pub fn delete_playlist(&self, id: &str) -> Result<(), Error> {
         self.call("deletePlaylist", &[("id", id.to_string())])
             .map(|_| ())
+    }
+
+    /// The queue kept on the server, if there is one.
+    pub fn play_queue(&self) -> Result<Option<PlayQueue>, Error> {
+        let answer = self.call("getPlayQueue", &[])?;
+        let raw: Option<RawPlayQueue> = wire::field(&answer, "playQueue")?;
+
+        Ok(raw.map(PlayQueue::from))
+    }
+
+    /// Keeps `song_ids` on the server, standing at `current`. `device` is named as the one
+    /// that saved it: `klang (device)`.
+    pub fn save_play_queue(
+        &self,
+        song_ids: &[String],
+        current: Option<&str>,
+        position_s: f64,
+        device: &str,
+    ) -> Result<(), Error> {
+        let position_ms = (position_s * MS_PER_S).round() as u64;
+        let mut params = vec![
+            (CLIENT_PARAM, auth::named(device)),
+            ("position", position_ms.to_string()),
+        ];
+        params.extend(current.map(|id| ("current", id.to_string())));
+        params.extend(song_ids.iter().map(|id| ("id", id.clone())));
+
+        self.call("savePlayQueue", &params).map(|_| ())
     }
 
     pub fn random(&self, count: usize) -> Result<Vec<Song>, Error> {
@@ -420,6 +451,10 @@ impl Client {
     fn send(&self, endpoint: &str, params: &[(&str, String)], kind: Kind) -> Result<Reply, Error> {
         let inner = &self.inner;
         let mut form = auth::params(&inner.user, &inner.password, &auth::salt());
+        // A call that names the program itself does so in place of the plain name.
+        if params.iter().any(|(key, _)| *key == CLIENT_PARAM) {
+            form.retain(|(key, _)| key != CLIENT_PARAM);
+        }
         form.extend(
             params
                 .iter()
