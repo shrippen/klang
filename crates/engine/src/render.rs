@@ -224,8 +224,8 @@ impl Render {
         };
         self.mixer.publish(&mut status);
         // Compared first: the render thread does not copy the id on every round.
-        if status.output != self.out.opened {
-            status.output.clone_from(&self.out.opened);
+        if status.output.as_ref() != self.out.opened() {
+            status.output = self.out.opened().cloned();
         }
     }
 }

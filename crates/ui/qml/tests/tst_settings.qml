@@ -304,6 +304,28 @@ Item {
             compare(outputRow(t).hint.split("\n")[0], gone)
         }
 
+        // The status of the player before is still there.
+        function test_a_player_that_did_not_open_plays_on_nothing() {
+            var t = make({ output: { device: "alsa:pipewire" } })
+            playsOn(t, "alsa:default", "fallback")
+            t.app.ready = false
+            t.app.connection = JSON.stringify({ player: { state: "failed" } })
+            outputs(t, cards_)
+            compare(outputRow(t).hint, Lang.t("Gilt nach „Verbinden“.", "Applies after “Connect”."))
+            verify(!back(t).visible)
+        }
+
+        function test_a_device_not_offered_is_named_too_data() {
+            return [{ tag: "silent", id: "alsa:null", name: "Discard all samples" },
+                    { tag: "not listed", id: "alsa:hw:CARD=7,DEV=0", name: "alsa:hw:CARD=7,DEV=0" }]
+        }
+        function test_a_device_not_offered_is_named_too(data) {
+            var t = make({ output: { device: "alsa:pipewire" } })
+            playsOn(t, data.id, "fallback")
+            outputs(t, cards_)
+            compare(outputRow(t).hint, Lang.t("klang spielt noch auf ", "klang still plays on ") + data.name + ".")
+        }
+
         // Plugged in again: the setting is the same, the sound is still elsewhere.
         function test_the_same_device_chosen_again_is_opened_anew() {
             var t = make({ output: { device: "alsa:pipewire" } })

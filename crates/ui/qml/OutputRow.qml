@@ -27,13 +27,16 @@ KanteSettingRow {
     readonly property var choices: Outputs.choices(list, chosen, Lang.de)
     readonly property bool gone: listed && Outputs.missing(list, chosen)
     // What klang plays into, {id, held}; null without a player.
-    readonly property var open: app ? JSON.parse(app.status).output || null : null
+    // (the status then still tells of the one before).
+    readonly property var open: playing ? JSON.parse(app.status).output || null : null
     // A device is chosen and klang plays elsewhere.
     readonly property bool elsewhere: chosen !== null && open !== null && open.held === "fallback"
     // The player is there: a choice applies at once, with or without Navidrome.
     // `ready` alone also asks for Navidrome.
     readonly property bool playing: app !== null && app !== undefined
                                     && (app.ready || (JSON.parse(app.connection).player || {}).state === "ok")
+    // ALSA's default, also where the list leaves it out.
+    readonly property string defaultId: "alsa:default"
     readonly property bool back: elsewhere && listed && !gone
     property bool made: false
 
@@ -55,10 +58,12 @@ KanteSettingRow {
     // The device klang plays into, as a sentence names it.
     function where() {
         var one = list.find(function (d) { return d.id === open.id })
-        if (!one || one.isDefault) {
+        if (one ? one.isDefault : open.id === defaultId) {
             return Lang.t("dem Standardgerät", "the default device")
         }
-        return choices.find(function (c) { return c.id === open.id }).label
+        // The silent device is listed but not offered.
+        var offered = choices.find(function (c) { return c.id === open.id })
+        return offered ? offered.label : one ? one.name : open.id
     }
 
     function said() {
