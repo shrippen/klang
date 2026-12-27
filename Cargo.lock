@@ -1690,6 +1690,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "klang-live"
+version = "0.1.0"
+dependencies = [
+ "klang-http",
+]
+
+[[package]]
 name = "klang-navidrome"
 version = "0.1.0"
 dependencies = [

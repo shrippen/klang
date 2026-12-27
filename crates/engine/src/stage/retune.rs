@@ -101,11 +101,17 @@ impl Stage {
         let fades = self.fades(index);
         let live = &mut self.lives[index];
         let since = live.held.map_or(clock, |held| held.since);
-        let late = (clock - since) as f64 >= RATE_WAIT_S * f64::from(opener.rate);
+        // A stream is silent until it has connected: its rate is waited for.
+        let late = live.source.track.stream.is_none()
+            && (clock - since) as f64 >= RATE_WAIT_S * f64::from(opener.rate);
         let waits = match late {
             true => Verdict::Begin,
             false => Verdict::Hold { wish: None },
         };
+        // An inline deck opens its stream only when asked for frames.
+        if live.source.track.stream.is_some() {
+            live.ready();
+        }
         let Some(rate) = live.file_rate() else {
             return waits;
         };
@@ -161,7 +167,9 @@ impl Stage {
     /// A seek while nothing sounds yet moves where the held source begins.
     pub(super) fn seek_held(&mut self, seconds: f64) {
         let opener = self.opener;
-        if let Some(live) = self.lives.iter_mut().find(|live| live.held.is_some()) {
+        let held =
+            |live: &&mut super::Live| live.held.is_some() && live.source.track.stream.is_none();
+        if let Some(live) = self.lives.iter_mut().find(held) {
             live.reopen(opener, seconds);
         }
     }

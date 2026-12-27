@@ -13,8 +13,8 @@ use std::sync::{Arc, Mutex};
 use rtrb::{Consumer, Producer, RingBuffer};
 
 use crate::Track;
-use crate::decode::{Decoder, Step};
-use crate::growing::Growing;
+use crate::decode::{Decoder, Opening, Step};
+use crate::stream::{self, Dry};
 
 /// Seconds of decoded audio a deck holds ahead: 255 decks hold about 100 MB.
 const AHEAD_S: usize = 1;
@@ -97,10 +97,26 @@ impl Opener {
     }
 }
 
+/// Opens the decoder of `track`: its file from `start_s`, or its stream's next connection.
+fn open_decoder(
+    track: &Track,
+    rate: u32,
+    start_s: f64,
+    from: stream::From,
+    dry: Dry,
+) -> Result<Opening, String> {
+    if let Some(stream) = &track.stream {
+        return Decoder::try_stream(stream, from, dry, rate);
+    }
+    let opened = Decoder::try_open(&track.path, rate, start_s, track.growing.as_ref())?;
+    Ok(opened.map_or(Opening::Wait, |decoder| Opening::Ready(Box::new(decoder))))
+}
+
 /// The decoder of an inline deck and what it decoded but the ring had no room for.
 struct Inline {
     /// `None` while a growing file is not ready to open.
-    decoder: Option<Decoder>,
+    decoder: Option<Box<Decoder>>,
+    from: stream::From,
     ring: Producer<f32>,
     frames: Vec<f32>,
     ended: bool,
@@ -136,12 +152,12 @@ impl Deck {
         let (producer, ring) = RingBuffer::new(rate as usize * 2 * AHEAD_S);
         let shared = Arc::new(Shared::default());
         crate::decoders::submit(Feed {
-            path: track.path.clone(),
+            track: track.clone(),
+            from: stream::From::Start,
             rate,
             start_s,
             ring: producer,
             shared: shared.clone(),
-            growing: track.growing.clone(),
             file: File::Closed,
             // The window starts one frame early: a silent frame stands before the first one.
             frames: vec![0.0; 2],
@@ -153,18 +169,30 @@ impl Deck {
     fn inline(track: Track, rate: u32, start_s: f64) -> Deck {
         let (producer, ring) = RingBuffer::new(rate as usize * 2 * AHEAD_S);
         let shared = Arc::new(Shared::default());
-        let opened = Decoder::try_open(&track.path, rate, start_s, track.growing.as_ref());
+        let opened = open_decoder(&track, rate, start_s, stream::From::Start, Dry::Report);
         let inline = match opened {
-            Ok(decoder) => {
-                if let Some(decoder) = &decoder {
-                    shared.told(decoder);
-                }
+            Ok(opened) => {
+                let mut from = stream::From::Start;
+                let mut ended = false;
+                let decoder = match opened {
+                    Opening::Ready(decoder) => {
+                        shared.told(&decoder);
+                        from = stream::From::Here;
+                        Some(decoder)
+                    }
+                    Opening::Wait => None,
+                    Opening::Over => {
+                        ended = true;
+                        None
+                    }
+                };
                 Some(Inline {
                     decoder,
+                    from,
                     ring: producer,
                     // A silent frame stands before the first one, as on the thread.
                     frames: vec![0.0; 2],
-                    ended: false,
+                    ended,
                 })
             }
             Err(why) => {
@@ -227,6 +255,9 @@ impl Deck {
     }
 
     pub(crate) fn length(&self) -> Option<f64> {
+        if self.track.stream.is_some() {
+            return None;
+        }
         self.track.length_s.or(self.shared.length())
     }
 
@@ -388,26 +419,25 @@ impl Deck {
                 break Ok(());
             }
             let Some(decoder) = inline.decoder.as_mut() else {
-                match Decoder::try_open(
-                    &self.track.path,
-                    self.rate,
-                    self.start_s,
-                    self.track.growing.as_ref(),
-                ) {
-                    Ok(Some(decoder)) => {
+                let (rate, from) = (self.rate, inline.from);
+                match open_decoder(&self.track, rate, self.start_s, from, Dry::Report) {
+                    Ok(Opening::Ready(decoder)) => {
                         self.shared.told(&decoder);
                         inline.decoder = Some(decoder);
-                        continue;
+                        inline.from = stream::From::Here;
                     }
+                    Ok(Opening::Over) => inline.ended = true,
                     // Not ready: the deck runs dry like an underrun.
-                    Ok(None) => return,
+                    Ok(Opening::Wait) => return,
                     Err(why) => break Err(why),
                 }
+                continue;
             };
             match decoder.next(&mut inline.frames) {
                 Ok(Step::More) => {}
                 Ok(Step::Wait) => return,
                 Ok(Step::End) => inline.ended = true,
+                Ok(Step::Again) => inline.decoder = None,
                 Err(why) => break Err(why),
             }
         };
@@ -458,12 +488,12 @@ enum File {
 /// A deck's decoder as the pool holds it: the file, what is decoded but not yet in the
 /// ring, and the ring's filling end.
 pub(crate) struct Feed {
-    path: std::path::PathBuf,
+    track: Track,
+    from: stream::From,
     rate: u32,
     start_s: f64,
     ring: Producer<f32>,
     pub(crate) shared: Arc<Shared>,
-    growing: Option<Growing>,
     file: File,
     frames: Vec<f32>,
 }
@@ -496,6 +526,10 @@ impl Feed {
                 self.file = File::Over;
                 (true, true)
             }
+            Ok(Step::Again) => {
+                self.file = File::Closed;
+                (true, true)
+            }
             Err(why) => {
                 fail(&self.shared, why);
                 (true, false)
@@ -504,14 +538,21 @@ impl Feed {
     }
 
     fn open(&mut self) -> (bool, bool) {
-        match Decoder::try_open(&self.path, self.rate, self.start_s, self.growing.as_ref()) {
-            Ok(Some(decoder)) => {
+        let shared = self.shared.clone();
+        let dry = Dry::Wait(Arc::new(move || shared.stop.load(Ordering::Acquire)));
+        match open_decoder(&self.track, self.rate, self.start_s, self.from, dry) {
+            Ok(Opening::Ready(decoder)) => {
                 self.shared.told(&decoder);
-                self.file = File::Open(Box::new(decoder));
+                self.file = File::Open(decoder);
+                self.from = stream::From::Here;
                 (true, true)
             }
-            // Waiting for the download: no work, come back later.
-            Ok(None) => (false, true),
+            Ok(Opening::Over) => {
+                self.file = File::Over;
+                (true, true)
+            }
+            // Waiting for bytes: no work, come back later.
+            Ok(Opening::Wait) => (false, true),
             Err(why) => {
                 fail(&self.shared, why);
                 (true, false)
@@ -554,6 +595,7 @@ mod tests {
             gain_db: 0.0,
             length_s: None,
             growing: None,
+            stream: None,
         };
         let deck = Deck::open(track, RATE, 0.0);
         std::thread::sleep(Duration::from_millis(100));
@@ -603,6 +645,7 @@ mod tests {
             gain_db: 0.0,
             length_s: None,
             growing: None,
+            stream: None,
         };
 
         let mut decks: Vec<Deck> = (0..DECKS)
@@ -647,6 +690,7 @@ mod tests {
             gain_db: 0.0,
             length_s: None,
             growing: None,
+            stream: None,
         };
 
         // Every pool thread holds decks with full rings, so it idles in short sleeps;
@@ -689,6 +733,7 @@ mod tests {
             gain_db: 0.0,
             length_s: None,
             growing: None,
+            stream: None,
         }
     }
 

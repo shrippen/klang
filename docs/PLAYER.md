@@ -407,6 +407,18 @@ bytes are there, waits (silent) when decoding catches up with the download, and 
 once the file is complete: a start point above 0 (also a smart mix's entry) waits for all of
 it.
 
+A track may instead be a **stream** (`Track::stream`, `klang_engine::Stream`), a source
+without end that someone fills: `connect(content type)` per connection, `push(bytes)`,
+`ended()`, `failed(why)`. It keeps the newest 1 MiB in memory (a full buffer drops the oldest
+and never holds up the filler). It opens with 32 KiB, goes silent below 16 KiB and on again
+with 32 KiB; meanwhile `status.waiting` is true. It has no length, plays once, ignores seek and
+start point; the position counts seconds heard. A new connection, also of another format, and
+each title of a chained Ogg go on in the same source. Following the song's rate
+(`Rates::Follow`), the card takes the rate of the first connection, however long that takes.
+A paused stream goes on filling: who wants what is sent after a pause makes a new one.
+No command of the player plays one yet; `klang-live` receives stations for it (not HLS, not
+old Shoutcast servers that answer `ICY 200 OK`).
+
 ## The engine's output
 
 `Config::sharing`, `Config::rates` and `Engine::set_output(device, sharing, rates, layout)`

@@ -173,3 +173,94 @@ fn a_put_carries_its_header_and_body() {
     assert!(sent.headers.contains("x-own-authorization: bearer t0k"));
     assert_eq!(sent.body, r#"{"name":"x"}"#);
 }
+
+const WAIT: Duration = Duration::from_secs(2);
+
+/// Another server on this machine: another port, so another door.
+fn elsewhere(status: u16) -> (String, std::sync::mpsc::Receiver<testing::Seen>) {
+    let (port, seen) = server(Duration::ZERO, vec![ok("audio")]);
+    (format!("http://127.0.0.1:{port}/live?key={status}"), seen)
+}
+
+#[test]
+fn a_public_stream_follows_to_another_host() {
+    let (target, seen) = elsewhere(302);
+    let (port, first) = server(Duration::ZERO, vec![redirect(302, &target)]);
+    let url = format!("http://user:secret@127.0.0.1:{port}/radio");
+
+    let (reply, end) = Agent::new().stream(&url, Ask::Titles).unwrap();
+
+    assert_eq!(reply.status(), 200);
+    assert_eq!(end, target);
+    let first = first.recv_timeout(WAIT).unwrap();
+    assert!(
+        first.headers.contains("icy-metadata: 1"),
+        "{}",
+        first.headers
+    );
+    assert!(
+        first.headers.contains("authorization: basic"),
+        "the typed login"
+    );
+    let second = seen.recv_timeout(WAIT).unwrap();
+    assert!(
+        second.headers.contains("icy-metadata: 1"),
+        "{}",
+        second.headers
+    );
+    assert!(
+        !second.headers.contains("authorization"),
+        "{}",
+        second.headers
+    );
+}
+
+#[test]
+fn a_login_in_the_address_is_not_taken_elsewhere() {
+    let (port, seen) = server(Duration::ZERO, vec![ok("audio")]);
+    let target = format!("http://user:secret@127.0.0.1:{port}/live");
+    let (port, _first) = server(Duration::ZERO, vec![redirect(302, &target)]);
+
+    let url = format!("http://127.0.0.1:{port}/radio");
+    let (_, end) = Agent::new().stream(&url, Ask::Plain).unwrap();
+
+    assert!(!end.contains("secret"), "{end}");
+    let seen = seen.recv_timeout(WAIT).unwrap();
+    assert!(!seen.headers.contains("authorization"), "{}", seen.headers);
+    assert!(!seen.headers.contains("icy-metadata"), "{}", seen.headers);
+}
+
+/// Stations often leave https for a plain http server; nothing secret goes along.
+#[test]
+fn a_public_stream_may_leave_https() {
+    let to = |from, location| public_target(from, location);
+
+    assert_eq!(
+        to("https://u:p@radio.lan/a", "http://cdn.lan/b").as_deref(),
+        Some("http://cdn.lan/b")
+    );
+    assert_eq!(
+        to("https://u:p@radio.lan/a", "http://u:p@radio.lan/b").as_deref(),
+        Some("http://radio.lan/b")
+    );
+    assert_eq!(to("https://radio.lan/a", "ftp://cdn.lan/b"), None);
+    assert_eq!(to("https://radio.lan/a", "file:///etc/passwd"), None);
+}
+
+/// Old Shoutcast servers answer `ICY 200 OK`, which is no HTTP: klang cannot play them.
+#[test]
+fn an_old_shoutcast_answer_is_no_answer() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        let mut stream = listener.accept().unwrap().0;
+        let mut request = [0; 1024];
+        let _ = std::io::Read::read(&mut stream, &mut request);
+        let _ = std::io::Write::write_all(&mut stream, b"ICY 200 OK\r\nicy-name: a\r\n\r\nabc");
+    });
+
+    let url = format!("http://127.0.0.1:{port}/");
+    let reply = Agent::new().stream(&url, Ask::Titles);
+
+    assert_eq!(reply.err(), Some(Failure::Unreachable));
+}

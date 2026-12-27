@@ -67,6 +67,7 @@ impl Core {
             gain_db: gain_db(song, self.tuning.loudness),
             length_s: None,
             growing: self.fetches.growing(&song.id),
+            stream: None,
         };
         Source::new(id, track)
     }

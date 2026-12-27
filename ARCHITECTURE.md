@@ -15,10 +15,11 @@ and one engine.
 | Path | Its one task |
 |---|---|
 | `crates/dsp` | Pure signal maths (EQ, limiter, upmix, analysis, mix curves, the panner, the synthesized ambiences of the modes): no I/O, no threads, no clock. Its value types (plan, levels, sound settings, layout) are the vocabulary every crate shares. |
-| `crates/engine` | Plays one **scene**: a list of sources, each with its own id (not the track's), gain, speed, effects strip, place (flat or at a position), begin (now, at a time, after another source ends) and automation curves. `set(scene)` reconciles by source id. Opens the output through the sound server or, asked to, one card alone (`Sharing::Exclusive`). The only place in the engine that speaks D-Bus is `reserve.rs`. Knows nothing of songs, servers or modes. |
+| `crates/engine` | Plays one **scene**: a list of sources, each with its own id (not the track's), gain, speed, effects strip, place (flat or at a position), begin (now, at a time, after another source ends) and automation curves. `set(scene)` reconciles by source id. Opens the output through the sound server or, asked to, one card alone (`Sharing::Exclusive`). The only place in the engine that speaks D-Bus is `reserve.rs`. A source is a file, a file still being written, or an endless stream someone fills (`Stream`). Knows nothing of songs, servers or modes. |
 | `crates/navidrome` | Subsonic client: songs, albums, files, scrobbles. `client/native.rs`: Navidrome's own API with its sign-in, only for the rules of smart playlists (`rules.rs`). |
 | `crates/audiomuse` | AudioMuse-AI client: similar songs, text search, paths, scores, server mix plans. |
-| `crates/http` | How a server is asked: address check, time limits, redirects (only to the same host and port; from http to https on that host the port may change). Knows no server and no answer's meaning. |
+| `crates/http` | How a server is asked: address check, time limits, redirects (only to the same host and port; from http to https on that host the port may change). A public stream has a call of its own that follows anywhere over http or https and carries no token and no password on. Knows no server and no answer's meaning. |
+| `crates/live` | Receives a radio station: `.m3u`/`.pls`, ICY titles, reconnects with growing waits; bytes, titles and state go to a `Sink`. Knows no player, engine or server. |
 | `crates/smartmix` | Plans a beat-matched transition from the analysed ends of two tracks, and finds the bars of a whole one. Pure. |
 | `crates/haptik` | Drives buttplug.io devices through Intiface Central, following the levels. |
 | `crates/player` | Decides what is heard: settings, library, what comes next (the stations too, `station.rs`), the transition, scrobbles, haptics. The only crate that knows servers and engine together. Passwords and tokens only in the system's key store, through `secrets.rs`, and never in the log: a program that holds the player starts it with `logging.rs`. |
@@ -55,6 +56,7 @@ and one engine.
    Library:     cache and history over one Source trait (servers, demo)
         │            ├── klang-navidrome, klang-audiomuse   (only behind Library)
         │            │     └── klang-http   (both ask their server through it)
+        │            ├── klang-live ── klang-http
         │            ├── klang-smartmix
         │            └── klang-haptik
  klang-engine   handle: set(scene), events, status, levels
@@ -87,8 +89,9 @@ and one engine.
 - The service sees the library only as the player hands it out; it never builds one.
 - The player re-exports the value types a mode needs (song, album, levels, devices),
   never a whole crate.
-- Server clients, smartmix and haptik know neither each other, nor engine, nor player.
-- Only the two server clients use `klang-http`; only it names `ureq`.
+- Server clients, smartmix, haptik and live know neither each other, nor engine, nor player.
+- Only the player uses `klang-live`; it asks through `klang-http`.
+- Only the two server clients and `klang-live` use `klang-http`; only it names `ureq`.
 - Any crate may use `klang-dsp` types. That is the one allowed skip.
 - The mixer core never touches device, clock, file or lock, and does not allocate while
   rendering. Only the engine's shell knows the device; only the decode pool reads files.
@@ -127,6 +130,8 @@ Numbers are findings of the audit of 30.11.2026 (`AUDIT.md`). Steps: 1 offline e
 2 player seams, 3 scene in engine, 4 player core, 5 scale, 6 place, 7 audionimbus. No PR
 changes the engine's render path and the player's runner together.
 
+- Nothing uses `crates/live` or the engine's `Stream` yet; they come with internet radio
+  (#202).
 - Opening a deck (a source begins, a loop's next round, a virtual source heard again)
   allocates its ring on the render thread; offline, decks decode inside the mixer core.
 - On headphones Steam Audio's decoder runs in the mixer core once per block; that it

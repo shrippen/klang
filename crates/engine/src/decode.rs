@@ -16,12 +16,13 @@ use symphonia::core::codecs::registry::RegisterableAudioDecoder;
 use symphonia::core::errors::Error as Failure;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
-use symphonia::core::io::MediaSourceStream;
+use symphonia::core::io::{MediaSource, MediaSourceStream};
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::Time;
 
 use crate::growing::{Gate, Growing, State, Tracked};
 use crate::resample::Converter;
+use crate::stream::{self, After, Dry, Opening as Ready, Stream};
 
 /// Centre and surrounds go into each side at -3 dB when a file has more than two channels.
 const SIDE_SHARE: f32 = std::f32::consts::FRAC_1_SQRT_2;
@@ -31,6 +32,23 @@ pub(crate) enum Step {
     End,
     /// A growing file has not got far enough: nothing was decoded, come back later.
     Wait,
+    /// A stream's connection is through: open the decoder anew.
+    Again,
+}
+
+/// A stream's decoder, if it can be opened.
+pub(crate) enum Opening {
+    Wait,
+    Ready(Box<Decoder>),
+    /// The stream ended and all of it was decoded.
+    Over,
+}
+
+/// The stream a decoder reads one connection of.
+struct Connection {
+    stream: Stream,
+    start: u64,
+    starved: bool,
 }
 
 pub(crate) struct Decoder {
@@ -38,6 +56,7 @@ pub(crate) struct Decoder {
     decoder: Box<dyn AudioDecoder>,
     track_id: u32,
     rate_in: u32,
+    rate_out: u32,
     time_base: Option<symphonia::core::units::TimeBase>,
     converter: Option<Converter>,
     /// Stereo planes waiting for a full resampler chunk.
@@ -47,6 +66,7 @@ pub(crate) struct Decoder {
     skip_until: f64,
     /// A growing file, and how many bytes of it were read so far.
     growing: Option<(Growing, Arc<AtomicU64>)>,
+    stream: Option<Connection>,
     /// Seconds of the file, when the container says.
     pub(crate) length_s: Option<f64>,
 }
@@ -63,10 +83,14 @@ fn open_file(
         hint.with_extension(ext);
     }
 
-    let stream = MediaSourceStream::new(Box::new(file), Default::default());
+    probe(Box::new(file), &hint)
+}
+
+fn probe(source: Box<dyn MediaSource>, hint: &Hint) -> Result<Box<dyn FormatReader>, String> {
+    let stream = MediaSourceStream::new(source, Default::default());
     symphonia::default::get_probe()
         .probe(
-            &hint,
+            hint,
             stream,
             FormatOptions::default(),
             MetadataOptions::default(),
@@ -101,7 +125,10 @@ fn open_track(
     read: Arc<AtomicU64>,
     growing: Option<Growing>,
 ) -> Result<AudioTrack, String> {
-    let format = open_file(path, read, growing)?;
+    audio_track(open_file(path, read, growing)?)
+}
+
+fn audio_track(format: Box<dyn FormatReader>) -> Result<AudioTrack, String> {
     let track = format
         .first_track(TrackType::Audio)
         .ok_or("no audio track")?;
@@ -203,46 +230,92 @@ impl Decoder {
         growing: Option<Growing>,
     ) -> Result<Decoder, String> {
         let read = Arc::new(AtomicU64::new(0));
+        let track = open_track(path, read.clone(), growing.clone())?;
+        let mut decoder = Decoder::over(track, rate_out)?;
+        decoder.growing = growing.map(|growing| (growing, read));
+
+        if start_s > 0.0 {
+            let time = Time::try_from_secs_f64(start_s).unwrap_or_default();
+            // A failed seek plays from the start rather than not at all.
+            let _ = decoder.format.seek(
+                SeekMode::Coarse,
+                SeekTo::Time {
+                    time,
+                    track_id: Some(decoder.track_id),
+                },
+            );
+            decoder.skip_until = start_s;
+        }
+        Ok(decoder)
+    }
+
+    /// The next connection of `stream`, once enough of it is there.
+    pub(crate) fn try_stream(
+        stream: &Stream,
+        from: stream::From,
+        dry: Dry,
+        rate_out: u32,
+    ) -> Result<Opening, String> {
+        let reader = match stream.open(from, dry) {
+            Ready::Wait => return Ok(Opening::Wait),
+            Ready::Over => return Ok(Opening::Over),
+            Ready::Failed(why) => return Err(why),
+            Ready::Go(reader) => reader,
+        };
+        let (start, at) = (reader.start, reader.at);
+        let (opened, hint) = (reader.opened(), reader.hint());
+        let decoder = probe(Box::new(reader), &hint)
+            .and_then(audio_track)
+            .and_then(|track| Decoder::over(track, rate_out));
+
+        match decoder {
+            Ok(mut decoder) => {
+                opened.store(true, Ordering::Release);
+                // A station's container may claim a length, e.g. of its first title.
+                decoder.length_s = None;
+                decoder.stream = Some(Connection {
+                    stream: stream.clone(),
+                    start,
+                    starved: false,
+                });
+                Ok(Opening::Ready(Box::new(decoder)))
+            }
+            Err(why) => match stream.missed(start, at, why) {
+                Ready::Failed(why) => Err(why),
+                _ => Ok(Opening::Wait),
+            },
+        }
+    }
+
+    /// The decoder of an opened track.
+    fn over(track: AudioTrack, rate_out: u32) -> Result<Decoder, String> {
         let AudioTrack {
-            mut format,
+            format,
             decoder,
             track_id,
             time_base,
             num_frames,
             sample_rate,
-        } = open_track(path, read.clone(), growing.clone())?;
+        } = track;
 
         let rate_in = sample_rate.unwrap_or(rate_out);
         let length_s = num_frames.map(|frames| frames as f64 / f64::from(rate_in));
 
-        let converter = match rate_in == rate_out {
-            true => None,
-            false => Some(Converter::new(rate_in, rate_out)?),
-        };
-
-        if start_s > 0.0 {
-            let time = Time::try_from_secs_f64(start_s).unwrap_or_default();
-            // A failed seek plays from the start rather than not at all.
-            let _ = format.seek(
-                SeekMode::Coarse,
-                SeekTo::Time {
-                    time,
-                    track_id: Some(track_id),
-                },
-            );
-        }
+        let converter = converter(rate_in, rate_out)?;
 
         Ok(Decoder {
             format,
             decoder,
             track_id,
             rate_in,
+            rate_out,
             time_base,
             converter,
             pending: [Vec::new(), Vec::new()],
             interleaved: Vec::new(),
-            skip_until: start_s,
-            growing: growing.map(|growing| (growing, read)),
+            skip_until: 0.0,
+            growing: None,
+            stream: None,
             length_s,
         })
     }
@@ -252,19 +325,33 @@ impl Decoder {
         self.rate_in
     }
 
+    /// Whether the source has got far enough for the next packet.
+    fn gate(&mut self) -> Gate {
+        if let Some((growing, read)) = &self.growing {
+            return growing.before_packet(read.load(Ordering::Acquire));
+        }
+        let Some(connection) = &mut self.stream else {
+            return Gate::Go;
+        };
+        connection
+            .stream
+            .before_packet(connection.start, &mut connection.starved)
+    }
+
     /// Decodes the next packet and appends its frames (interleaved stereo) to `out`.
     pub(crate) fn next(&mut self, out: &mut Vec<f32>) -> Result<Step, String> {
-        if let Some((growing, read)) = &self.growing {
-            match growing.before_packet(read.load(Ordering::Acquire)) {
-                Gate::Wait => return Ok(Step::Wait),
-                Gate::Failed(why) => return Err(why),
-                Gate::Go => {}
-            }
+        match self.gate() {
+            Gate::Wait => return Ok(Step::Wait),
+            Gate::Failed(why) => return Err(why),
+            Gate::Go => {}
         }
         let packet = match self.format.next_packet() {
             Ok(Some(packet)) => packet,
-            Ok(None) => return self.flush(out),
-            Err(Failure::IoError(_)) => return self.flush(out),
+            // Chained Ogg: a station starts a new logical stream with each title.
+            Err(Failure::ResetRequired) if self.stream.is_some() => return self.chain(out),
+            Ok(None) | Err(Failure::IoError(_)) => return self.through(out),
+            // A station's broken connection is not the end of the station.
+            Err(_) if self.stream.is_some() => return self.through(out),
             Err(e) => return Err(e.to_string()),
         };
         if packet.track_id != self.track_id {
@@ -291,6 +378,35 @@ impl Decoder {
         ticks as f64 * f64::from(base.numer.get()) / f64::from(base.denom.get())
     }
 
+    /// No more packets: the end, or a stream's next connection.
+    fn through(&mut self, out: &mut Vec<f32>) -> Result<Step, String> {
+        let end = self.flush(out)?;
+        match &self.stream {
+            Some(c) if c.stream.after(c.start) == After::More => Ok(Step::Again),
+            _ => Ok(end),
+        }
+    }
+
+    /// The format goes on with a new track, perhaps of another codec or rate.
+    fn chain(&mut self, out: &mut Vec<f32>) -> Result<Step, String> {
+        self.flush(out)?;
+        let track = self
+            .format
+            .first_track(TrackType::Audio)
+            .ok_or("no audio track")?;
+        let params = track.codec_params.as_ref().and_then(|p| p.audio()).cloned();
+        let params = params.ok_or("no audio parameters")?;
+        self.track_id = track.id;
+        self.time_base = track.time_base;
+        self.decoder = audio_decoder(&params)?;
+
+        let rate_out = self.rate_out;
+        self.rate_in = params.sample_rate.unwrap_or(rate_out);
+        self.pending.iter_mut().for_each(Vec::clear);
+        self.converter = converter(self.rate_in, rate_out)?;
+        Ok(Step::More)
+    }
+
     /// The file is over: what the resampler still holds comes out.
     fn flush(&mut self, out: &mut Vec<f32>) -> Result<Step, String> {
         if let Some(converter) = &mut self.converter {
@@ -308,6 +424,13 @@ impl Decoder {
         self.pending.iter_mut().for_each(Vec::clear);
         Ok(())
     }
+}
+
+fn converter(rate_in: u32, rate_out: u32) -> Result<Option<Converter>, String> {
+    if rate_in == rate_out {
+        return Ok(None);
+    }
+    Converter::new(rate_in, rate_out).map(Some)
 }
 
 /// A decoded buffer as two planes, dropping its first `skip` frames.

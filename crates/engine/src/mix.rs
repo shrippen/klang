@@ -268,6 +268,7 @@ impl Mixer {
         status.length_s = lead.and_then(|(_, length)| length);
         status.paused = self.pause_target == 0.0;
         status.mixing = self.stage.mixing();
+        status.waiting = self.stage.waiting();
         status.rate = self.opener.rate;
         status.layout = self.layout;
         status.binaural = self.stage.binaural();
