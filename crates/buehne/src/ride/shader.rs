@@ -111,7 +111,8 @@ fn sum(code: &mut String, head: &str, parts: &[Part], above: &str, term: &str) {
     code.push_str("    return sum;\n}\n");
 }
 
-/// The measures and numbers the shader shares with Rust, under the names they have there.
+/// The measures and numbers the shader shares with Rust. Most have the same name in both; the
+/// others show here what they come from.
 /// `{:?}` writes the shortest digits that are this f32 again.
 fn measures() -> String {
     let cup = carriage::CUP;

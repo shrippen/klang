@@ -13,8 +13,8 @@
 //
 // These places, `Weights` and the `worlds_*` calls are written by `ride/shader.rs`. So is
 // every name in capitals that no `.wgsl` file declares: measures and numbers from Rust,
-// named as there (`PERIOD`, `WALL`, `CUP`, `SIGN`, the cars'; `LOOK_*` from `Look` in
-// `build.rs`; `HALFSPAN` is half of `track::SPAN`). A world's file has:
+// most named as there. `measures` in that file shows where each comes from (`NEAR_LANE` is
+// `city::LANES[0]`); `LOOK_*` are the `Look`s of `build.rs`. A world's file has:
 //
 //   fn <name>_bend(at, c, x, w) -> vec3f   how its things stand where it is `w` there
 //   fn <name>_sky(way) -> vec3f            behind everything
