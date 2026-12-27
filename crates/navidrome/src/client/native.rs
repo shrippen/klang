@@ -164,14 +164,10 @@ impl Client {
         }
 
         let asked = format!("{}{LOGIN_PATH}", inner.base);
-        // Led elsewhere: whoever answers there is not the server named.
         let end = inner.agent.destination(&asked, TIMEOUT)?;
-        let end = end.ok_or(Error::Malformed)?;
-        if end.to_ascii_lowercase().starts_with(INSECURE) {
-            return Ok(inner.base.clone());
-        }
-        // Somewhere else on https: no sign-in to send a password to.
-        let base = end.strip_suffix(LOGIN_PATH).ok_or(Error::Malformed)?;
+        // Led anywhere but to a sign-in: whoever answers there gets no password.
+        let end = end.ok_or(Error::LedAway)?;
+        let base = end.strip_suffix(LOGIN_PATH).ok_or(Error::LedAway)?;
 
         Ok(base.to_string())
     }

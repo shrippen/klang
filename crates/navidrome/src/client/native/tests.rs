@@ -111,13 +111,14 @@ fn a_server_that_leads_elsewhere_gets_no_password() {
         vec![redirect(301, "http://music.example.invalid/auth/login")],
         vec![redirect(303, "https://127.0.0.1:1/auth/login")],
         vec![circle(), circle(), circle(), circle()],
+        vec![redirect(302, "/sso/login"), ok("")],
     ];
 
     for mut replies in elsewhere {
         replies.push(ok(LOGIN));
         let (client, seen) = client_of(replies);
 
-        assert!(client.check_rules_access().is_err());
+        assert_eq!(client.check_rules_access(), Err(Error::LedAway));
         assert!(
             seen.try_iter()
                 .all(|sent| sent.line.starts_with("GET") && !sent.body.contains(PASSWORD))

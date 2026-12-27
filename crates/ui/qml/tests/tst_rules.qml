@@ -178,6 +178,33 @@ Item {
             compare(limit.contentItem.text, Lang.t("alle Songs", "all songs"))
         }
 
+        // "All songs" steps aside for what is typed, however the field was reached.
+        function test_a_limit_is_typed_where_there_was_none_data() {
+            return [{ tag: "click" }, { tag: "tab" }]
+        }
+        function test_a_limit_is_typed_where_there_was_none(data) {
+            var fake = app()
+            var view = editor(fake, "p1")
+            loadedWith(fake, { match: "all", conditions: [{ field: "genre", op: "is", value: "Jazz" }],
+                               sort: "title", order: "asc", limit: null })
+            var limit = findChild(view, "limit")
+            var words = Lang.t("alle Songs", "all songs")
+            compare(limit.contentItem.text, words)
+            if (data.tag === "click") {
+                mouseClick(limit.contentItem, 30)
+            } else {
+                limit.contentItem.forceActiveFocus(Qt.TabFocusReason)
+            }
+            "50".split("").forEach(function (digit) { keyClick(digit) })
+            compare(view.rules.limit, 50)
+
+            limit.contentItem.selectAll()
+            keyClick(Qt.Key_Delete)
+            findChild(view, "rulesName").forceActiveFocus()
+            compare(view.rules.limit, null)
+            compare(limit.contentItem.text, words)
+        }
+
         // A field picked after typing starts with its own number.
         function test_a_new_field_shows_its_own_number() {
             var fake = app()

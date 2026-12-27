@@ -269,9 +269,14 @@ Item {
                         from: 0
                         to: Rules.MOST
                         stepSize: sizes.step
+                        optional: true
                         given: page.most
+                        // The words make room for a number to be typed.
                         format: function (value) {
-                            return value === 0 ? Lang.t("alle Songs", "all songs") : String(value)
+                            if (value === 0) {
+                                return typing ? "" : Lang.t("alle Songs", "all songs")
+                            }
+                            return String(value)
                         }
                         valueFromText: function (words) { return parseInt(words) || 0 }
                         onPicked: function (now) { page.most = now }
