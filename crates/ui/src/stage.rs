@@ -8,6 +8,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::env;
+use std::thread::JoinHandle;
 use std::time::Instant;
 
 use klang_buehne::glam::Vec2;
@@ -15,7 +16,7 @@ use klang_buehne::gpu::{self, Gpu, Handles};
 use klang_buehne::picture::Picture;
 use klang_buehne::quality::{Governor, Quality};
 use klang_buehne::ride::track::Motion;
-use klang_buehne::ride::{self, COVER, Ride};
+use klang_buehne::ride::{COVER, Ride};
 use klang_buehne::scene::Scene;
 use klang_buehne::stage::{FORMAT, Now, Shot, Stage};
 use klang_buehne::vk::{self, Handle};
@@ -35,8 +36,8 @@ const OUTLIVES: u32 = 4;
 const BUDGET: f32 = 0.6;
 /// Drawn by the processor, a frame waits this many times its own length for the next.
 const REST: f32 = 3.0;
-/// Until the next look whether the ride is built.
-const BUILDING_MS: u32 = 50;
+/// Until the next look whether the engine is made.
+const MAKING_MS: u32 = 50;
 /// Seconds until the next look for a picture still being prepared.
 const LOOK_AGAIN: f32 = 0.004;
 
@@ -94,6 +95,86 @@ struct Core {
     old: Vec<(wgpu::Texture, u32)>,
 }
 
+/// The engine for one device of Qt's.
+enum Made {
+    Making(Making),
+    Ready(Box<Core>),
+    /// The engine cannot use this device.
+    Never(u64),
+}
+
+/// The engine is being made on a thread of its own: Qt's window waits for this one.
+struct Making {
+    device: u64,
+    thread: Option<JoinHandle<Result<Core, String>>>,
+}
+
+impl Drop for Making {
+    /// Qt's device must outlive what is made on it.
+    fn drop(&mut self) {
+        let _ = self.thread.take().map(JoinHandle::join);
+    }
+}
+
+impl Made {
+    /// # Safety
+    /// The handles are those of Qt's scene graph on this thread.
+    unsafe fn begin(from: &Device, refresh: f32) -> Self {
+        let handles = Handles {
+            instance: vk::Instance::from_raw(from.instance),
+            api: from.api,
+            card: vk::PhysicalDevice::from_raw(from.card),
+            device: vk::Device::from_raw(from.device),
+            family: from.family,
+            queue: from.queue,
+        };
+        // SAFETY: Qt keeps the device until `sceneGraphInvalidated`, which drops this first.
+        let gpu = unsafe { Gpu::adopt(&handles) };
+        let device = from.device;
+        let made = gpu.and_then(|gpu| {
+            std::thread::Builder::new()
+                .name("klang-stage".into())
+                .spawn(move || Core::new(device, gpu, refresh))
+                .map_err(|why| why.to_string())
+        });
+        match made {
+            Ok(thread) => Self::Making(Making {
+                device,
+                thread: Some(thread),
+            }),
+            Err(why) => Self::never(device, &why),
+        }
+    }
+
+    fn never(device: u64, why: &str) -> Self {
+        log::error!("no 3D ride: {why}");
+        Self::Never(device)
+    }
+
+    fn device(&self) -> u64 {
+        match self {
+            Self::Making(making) => making.device,
+            Self::Ready(core) => core.device,
+            Self::Never(device) => *device,
+        }
+    }
+
+    /// Takes the engine over once it is made.
+    fn look(&mut self) -> &mut Self {
+        if let Self::Making(making) = self
+            && let Some(thread) = making.thread.take_if(|thread| thread.is_finished())
+        {
+            let device = making.device;
+            *self = match thread.join() {
+                Ok(Ok(core)) => Self::Ready(Box::new(core)),
+                Ok(Err(why)) => Self::never(device, &why),
+                Err(_) => Self::never(device, "making it panicked"),
+            };
+        }
+        self
+    }
+}
+
 impl Drop for Core {
     /// The card must be done with our frames and Qt's before the textures go.
     fn drop(&mut self) {
@@ -102,9 +183,8 @@ impl Drop for Core {
 }
 
 thread_local! {
-    /// Kept when the item goes, so that opening the mode again builds no pipelines. An
-    /// `Err` is a device the engine cannot use.
-    static CORE: RefCell<Option<Result<Core, u64>>> = const { RefCell::new(None) };
+    /// Kept when the item goes, so that opening the mode again builds no pipelines.
+    static CORE: RefCell<Option<Made>> = const { RefCell::new(None) };
 }
 
 /// The sound alone, as `stage.cpp` passes it on between two pictures.
@@ -180,28 +260,20 @@ struct Drawn {
 }
 
 impl Core {
-    /// # Safety
-    /// The handles are those of Qt's scene graph on this thread.
-    unsafe fn new(from: &Device, refresh: f32) -> Result<Self, String> {
-        let handles = Handles {
-            instance: vk::Instance::from_raw(from.instance),
-            api: from.api,
-            card: vk::PhysicalDevice::from_raw(from.card),
-            device: vk::Device::from_raw(from.device),
-            family: from.family,
-            queue: from.queue,
-        };
-        // SAFETY: Qt keeps the device until `sceneGraphInvalidated`, which drops this first.
-        let gpu = unsafe { Gpu::adopt(&handles) }?;
+    /// Can take a second: the carriage's light is worked out, and the driver translates the
+    /// shaders. Nothing is submitted to the card.
+    fn new(device: u64, gpu: Gpu, refresh: f32) -> Result<Self, String> {
+        let ride = Ride::default();
+        ride.props();
         let governor = Governor::new(gpu.software, BUDGET * 1000.0 / refresh.max(1.0));
         let quality = if gpu.software {
             Quality::PLAIN
         } else {
             governor.quality()
         };
-        let stage = Stage::new(&gpu, &Ride::default(), quality)?;
+        let stage = Stage::new(&gpu, &ride, quality)?;
         Ok(Self {
-            device: from.device,
+            device,
             gpu,
             stage,
             governor,
@@ -496,32 +568,21 @@ unsafe extern "C" fn klang_journey_draw(
     refresh: f32,
 ) -> Drawn {
     let journey = unsafe { &mut *journey };
-    // The window waits for this thread: the ride is built beside it, and asked for again.
-    if !ride::ready() {
-        return Drawn {
-            world: -1,
-            wait_ms: BUILDING_MS,
-            moving: true,
-            ..Default::default()
-        };
-    }
     CORE.with_borrow_mut(|core| {
-        let known = |core: &Result<Core, u64>| match core {
-            Ok(core) => core.device,
-            Err(device) => *device,
-        };
-        if core.as_ref().map(known) != Some(device.device) {
+        if core.as_ref().map(Made::device) != Some(device.device) {
+            // The old one goes first, with what it still has under way.
+            *core = None;
             // SAFETY: see above.
-            let begun = Instant::now();
-            let made = unsafe { Core::new(device, refresh) };
-            log::info!("the ride's engine: {} ms", begun.elapsed().as_millis());
-            *core = Some(made.map_err(|why| {
-                log::error!("no 3D ride: {why}");
-                device.device
-            }));
+            *core = Some(unsafe { Made::begin(device, refresh) });
         }
-        match core {
-            Some(Ok(core)) => core.draw(journey, [width, height]),
+        match core.as_mut().map(Made::look) {
+            Some(Made::Ready(core)) => core.draw(journey, [width, height]),
+            Some(Made::Making(_)) => Drawn {
+                world: -1,
+                wait_ms: MAKING_MS,
+                moving: true,
+                ..Default::default()
+            },
             _ => Drawn {
                 world: -1,
                 failed: true,
@@ -549,7 +610,7 @@ extern "C" fn klang_stage_release() {
         return;
     }
     CORE.with_borrow_mut(|core| {
-        if let Some(Ok(core)) = core {
+        if let Some(Made::Ready(core)) = core {
             core.release();
         }
     });

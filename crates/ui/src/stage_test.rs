@@ -36,7 +36,7 @@ fn unknown(log: &str) -> Vec<&str> {
 }
 
 /// One step after the other: do something, let it settle, then see whether the count moves.
-/// Exits with 0, or 10 plus the number of the first step that did otherwise.
+/// Exits with 0, with 9 if the window stood still while the ride was made, or 10 plus the number of the first step that did otherwise.
 const PAGE: &str = r#"import QtQuick
 import QtQuick.Window
 import org.shrippen.klang.stage
@@ -50,12 +50,21 @@ Window {
         // Leaving the mode destroys the item, opening it makes a new one.
         Loader {
             id: holder
+            active: false
             anchors.fill: parent
             sourceComponent: TrainRide {
                 stops: '[{"key":1,"id":"a","title":"One"},{"key":2,"id":"b","title":"Two"}]'
                 line: '{"current":1,"left":100}'
                 running: true
                 onReadyChanged: if (ready) {
+                    win.stood = Math.max(win.stood, Date.now() - win.answered)
+                    console.warn("ride: the window stood still for " + win.stood + " ms")
+                    if (win.stood > win.most) {
+                        Qt.exit(9)
+                    }
+                    if (win.at === 0) {
+                        clock.start()
+                    }
                     console.warn("ride: ready after " + (Date.now() - win.asked) + " ms")
                 }
             }
@@ -63,6 +72,25 @@ Window {
     }
     readonly property var ride: holder.item
     property real asked: Date.now()
+    // The mode opens in a window that is up already.
+    Timer {
+        interval: 1000; running: true
+        onTriggered: {
+            win.asked = win.answered = Date.now()
+            holder.active = true
+        }
+    }
+    // The window answers while the engine is made: the longest it did not, in ms.
+    property real answered: Date.now()
+    property real stood: 0
+    Timer {
+        interval: 5; repeat: true; running: win.ride !== null && !win.ride.ready
+        onTriggered: {
+            var now = Date.now()
+            win.stood = Math.max(win.stood, now - win.answered)
+            win.answered = now
+        }
+    }
     // As in the app, what is told changes all the while the music plays.
     Timer {
         interval: 33; repeat: true; running: win.ride !== null && win.ride.running
@@ -84,16 +112,17 @@ Window {
         { name: "page back", run: function () { page.visible = true }, moves: true },
         { name: "left", run: function () { holder.active = false }, moves: false },
         { name: "reopened", run: function () {
-            win.asked = Date.now(); holder.active = true
+            win.asked = win.answered = Date.now(); holder.active = true
             // What the timer does not tell: kept by the journey between two pictures.
             ride.low = 0.5; ride.mid = 0.75; ride.high = 1; ride.spectrum = "[0.5]"
         }, moves: true }
     ]
     property int at: 0
+    readonly property int most: 300
     property int mark: -1
     Timer {
         id: clock
-        interval: 100; running: true
+        interval: 100
         onTriggered: {
             var step = win.steps[win.at]
             if (step === undefined) {
@@ -137,6 +166,9 @@ fn a_ride_unseen_or_at_rest_draws_nothing() {
         .args(["--exact", NAME, "--ignored", "--nocapture"])
         .env(WATCHED, "1")
         .env("QSG_RHI_DEBUG_LAYER", "1")
+        // As the first time ever: the driver translates every shader.
+        .env("__GL_SHADER_DISK_CACHE", "0")
+        .env("MESA_SHADER_CACHE_DISABLE", "true")
         .env("QT_FORCE_STDERR_LOGGING", "1")
         .env("VK_LOADER_DEBUG", "layer")
         .output()
@@ -170,6 +202,7 @@ fn show() {
     let code = app.as_mut().unwrap().exec();
     let _ = std::fs::remove_file(&page);
 
+    assert_ne!(code, 9, "the window stood still");
     assert_eq!(code, 0, "step {} did otherwise", code - 10);
     let (levels, spectrum) = stage::SOUNDED
         .lock()
