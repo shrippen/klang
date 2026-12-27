@@ -163,6 +163,13 @@ impl Mixer {
     /// The card offers these rates to follow songs with; none: the rate stays.
     pub(crate) fn follow(&mut self, offered: Offered) {
         self.stage.follow(offered);
+        // The next wish waits for its own silence.
+        self.quiet = 0;
+    }
+
+    /// The output is asked for anew: refused rates may be tried again.
+    pub(crate) fn forget_refused(&mut self) {
+        self.stage.forget_refused();
     }
 
     /// The rate the card should change to now: nothing sounds, what the chain held back
@@ -182,6 +189,11 @@ impl Mixer {
         self.pause_gain = self.pause_target;
         self.muted = 0;
         self.quiet = 0;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn offers(&self, rate: u32) -> bool {
+        self.stage.offers(rate)
     }
 
     /// The card did not open at `rate`: what waits for it is converted instead.

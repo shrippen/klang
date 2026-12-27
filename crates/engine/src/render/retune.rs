@@ -2,12 +2,12 @@
 //! commands are obeyed meanwhile and may call it off.
 //!
 //! ```text
-//!  wish ─▶ render no more ─▶ ring empty ─▶ device latency past ─▶ close, open at the rate
+//!  wish ─▶ render no more ─▶ ring empty ─▶ latency and a period past ─▶ close, open at rate
 //!                                                     ✗─▶ open at the old rate
 //!                                                             ✗─▶ DeviceLost
 //! ```
 
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use super::Render;
@@ -80,8 +80,10 @@ impl Render {
             0 => drain.empty.or(Some(now)),
             _ => None,
         };
-        let latency = Duration::from_micros(self.out.latency_us.load(Ordering::Relaxed));
-        let played = drain.empty.is_some_and(|empty| now >= empty + latency);
+        // The latency is of the last callback's first frame: its period plays after that.
+        let micros = |of: &AtomicU64| Duration::from_micros(of.load(Ordering::Relaxed));
+        let tail = micros(&self.out.latency_us) + micros(&self.out.period_us);
+        let played = drain.empty.is_some_and(|empty| now >= empty + tail);
         if !played && now < drain.since + DRAIN_LIMIT {
             return Card::PlaysOut;
         }

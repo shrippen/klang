@@ -38,6 +38,19 @@ function stops(entries, current, length) {
     return out
 }
 
+// The queue as the 3D ride takes it: the songs the player does not pass over, with what the
+// `catalog` knows of their sound.
+function ride(entries, catalog) {
+    var known = {}
+    catalog.forEach(function (s) { known[s.id] = s })
+    return entries.filter(function (e) { return !e.broken }).map(function (e) {
+        var song = e.song
+        var sound = known[song.id] || {}
+        return { key: e.key, id: song.id, title: song.title, genre: song.genre, genres: song.genres,
+                 bpm: song.bpm || sound.bpm || 0, energy: sound.energy, valence: sound.valence }
+    })
+}
+
 // When the last song ends.
 function endOf(list) {
     var last = list[list.length - 1]

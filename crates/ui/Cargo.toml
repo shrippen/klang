@@ -12,6 +12,8 @@ name = "klang-ui"
 path = "src/main.rs"
 
 [dependencies]
+# The 3D engine of the ride (mode Linie).
+klang-buehne.workspace = true
 klang-wire.workspace = true
 # The EQ's curve for the settings page (ARCHITECTURE.md: the one allowed skip).
 klang-dsp.workspace = true

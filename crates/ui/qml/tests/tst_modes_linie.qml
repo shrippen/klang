@@ -327,10 +327,73 @@ Item {
             compare(carriage.distance, at)
         }
 
+        // The tests draw without Vulkan.
+        function test_without_vulkan_the_drawn_carriage_stays() {
+            var m = ride()
+            verify(find(m, "carriage").visible)
+            compare(find(m, "stage").item, null)
+            verify(!find(m, "ride").riding)
+        }
+
+        function test_without_a_song_the_ride_goes_and_the_next_begins_anew() {
+            var m = ride()
+            var view = find(m, "ride")
+            view.stageFile = Qt.resolvedUrl("FakeRide.qml")
+            view.vulkan = true
+            var loader = find(m, "stage")
+            tryVerify(function () { return loader.item !== null })
+            loader.item.objectName = "first"
+
+            m.app.queue = queueOf([], 0)
+            m.app.status = "{}"
+            tryCompare(loader, "item", null)
+
+            m.app.queue = queueOf([1, 2], 1)
+            m.app.status = status()
+            tryVerify(function () { return loader.item !== null })
+            compare(loader.item.objectName, "")
+        }
+
+        function test_the_ride_is_told_the_queue() {
+            var m = ride()
+            m.app.catalog = catalog(2)
+            m.app.end("catalog", "ok", "")
+            var view = find(m, "ride")
+            var stops = JSON.parse(view.stops)
+            compare(stops.map(function (s) { return s.key }).join(), "1,2,3,4,5,6")
+            compare(stops[0].title, "Title 1")
+            compare(stops[0].energy, 0.5)
+            verify(stops[5].energy === undefined)
+            var line = JSON.parse(view.line)
+            compare(line.current, 3)
+            compare(line.left, 150)
+            compare(line.again, false)
+            compare(line.bpm, 100)
+            verify(view.running)
+
+            var broken = JSON.parse(m.app.queue)
+            broken.entries[3].broken = true
+            m.app.queue = JSON.stringify(broken)
+            compare(JSON.parse(view.stops).map(function (s) { return s.key }).join(), "1,2,3,5,6")
+        }
+
+        function test_the_ride_hears_repeat_one_and_pause() {
+            var m = ride()
+            var view = find(m, "ride")
+            var again = JSON.parse(status())
+            again.repeat = "one"
+            m.app.status = JSON.stringify(again)
+            compare(JSON.parse(view.line).again, true)
+            m.app.status = status(true)
+            verify(!view.running)
+        }
+
         function test_nothing_queued_no_train() {
             var m = open("Linie")
             verify(says(m.page, m.page.t("Kein Zug unterwegs", "No train running")))
             verify(!find(m, "platform").visible)
+            // Without a song there is no world outside.
+            verify(!find(m, "stage").visible)
         }
 
         function test_the_platform_takes_a_queue_up() {

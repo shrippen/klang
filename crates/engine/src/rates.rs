@@ -38,4 +38,16 @@ impl Offered {
     pub(crate) fn refuse(&mut self, rate: u32) {
         self.refused.push(rate);
     }
+
+    /// These ranges, with what `before` refused.
+    pub(crate) fn refusing_as(self, before: &Offered) -> Offered {
+        Offered {
+            refused: before.refused.clone(),
+            ..self
+        }
+    }
+
+    pub(crate) fn forget_refused(&mut self) {
+        self.refused.clear();
+    }
 }

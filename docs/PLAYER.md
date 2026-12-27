@@ -370,7 +370,8 @@ the big window and close the miniplayer. Tests: `tst_mini.qml`, `tst_mini_window
 - **Look:** `tools/headless.sh` runs the app on its own Xvfb, so shaders render; it takes
   `--shot` and `--perf` (demo builds only; `--mini --shot` pictures the miniplayer; neither shows a mode's bar unless
   `--shot` has `--bar`). `tools/perf.sh` measures fps and CPU per mode.
-  `tools/modes-check.sh` opens every mode and fails, naming the ones that do not load
+  `tools/modes-check.sh` opens every mode (and `ride`: Linie's 3D ride on Vulkan with a song, which
+  must come up) and fails, naming the ones that do not load
   (a QML error shows on the page, in the log, and ends `--shot`/`--perf` runs with exit 1).
 - **Service:** `crates/daemon/tests/process.rs` starts the real `klangd` (feature `demo`):
   `cargo test -p klang-daemon --features demo --test process`. A `klangd` or `klang-ui`
@@ -422,7 +423,8 @@ the song is converted. A song that follows one of another rate, or comes from si
 while the card plays out and opens anew (about 0.1 s closed); after a fade of up to 0.5 s it
 also waits for the old one to be gone (about three times the fade); over a longer fade it is
 converted to its end. A rate unknown after 2 s, or a card that does not open at it, means
-converting. Events then come as `Ended` of the old song, then `Started` of the new one.
+converting; such a rate is not tried again until the output is asked for anew. Events then
+come as `Ended` of the old song, then `Started` of the new one.
 
 **What that means for the player and the modes.** In the gap the engine's `status.playing` is
 none. The player already names the coming song: as soon as the one before ends, and for a
@@ -459,7 +461,8 @@ Option<Denied>`; only with no default either is it `DeviceLost`.
 
 A lost device is asked for again; lost once more in a row, the default one is, and after
 that none. In a row: no output opened since the last loss, or one that held less than 2 s
-(`Status::openings` of the engine counts them).
+(`Status::openings` of the engine counts them, a change of rate between songs not among
+them).
 After `TakenBack` the card is
 not asked for again until the person does (`reopen`, another device or sharing), not by a
 change of layout either.
