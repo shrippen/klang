@@ -17,10 +17,11 @@ mod shelf;
 mod show;
 mod textures;
 mod turn;
+mod walk;
 mod warm;
 
 pub use pick::Picker;
 pub use shelf::{Motion, Preset, Shelf};
-pub use show::{Damping, Setup, Show, State};
+pub use show::{Damping, STACK, Setup, Show, State};
 pub use turn::{Hold, Turn};
 pub use warm::warm;

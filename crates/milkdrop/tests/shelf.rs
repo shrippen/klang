@@ -55,13 +55,39 @@ fn links_do_not_go_round() {
 }
 
 #[test]
+fn links_do_not_lead_out_of_the_folder() {
+    let outside = tempfile::tempdir().unwrap();
+    put(outside.path(), "far.milk", "zoom=1.0\n");
+    put(&outside.path().join("more"), "farther.milk", "zoom=1.1\n");
+    let root = tempfile::tempdir().unwrap();
+    put(&root.path().join("in"), "near.milk", "zoom=1.2\n");
+    symlink(outside.path(), root.path().join("folder")).unwrap();
+    symlink(
+        outside.path().join("far.milk"),
+        root.path().join("file.milk"),
+    )
+    .unwrap();
+    let shelf = Shelf::scan(&[root.path().into()]);
+    assert_eq!(names(&shelf), [("in", "near")]);
+}
+
+/// A collection may name a preset twice; and the folder chosen may itself be a link.
+#[test]
+fn a_link_to_a_file_inside_counts() {
+    let root = tempfile::tempdir().unwrap();
+    put(&root.path().join("real/deep"), "x.data", "zoom=1.0\n");
+    symlink("deep/x.data", root.path().join("real/named.milk")).unwrap();
+    symlink(root.path().join("real"), root.path().join("chosen")).unwrap();
+    let shelf = Shelf::scan(&[root.path().join("chosen")]);
+    assert_eq!(names(&shelf), [("", "named")]);
+}
+
+#[test]
 fn what_cannot_be_read_is_passed_over() {
     let root = tempfile::tempdir().unwrap();
-    put(
-        root.path(),
-        OsStr::from_bytes(b"\xff\xfe.milk"),
-        "zoom=1.0\n",
-    );
+    // not every filesystem takes a name that is no UTF-8 (ZFS may refuse it)
+    let odd = root.path().join(OsStr::from_bytes(b"\xff\xfe.milk"));
+    let odd_name = fs::write(odd, "zoom=1.0\n").is_ok();
     put(root.path(), "huge.milk", &"x".repeat(2 * 1024 * 1024));
     put(root.path(), "empty.milk", "");
     fs::create_dir(root.path().join("folder.milk")).unwrap();
@@ -75,7 +101,11 @@ fn what_cannot_be_read_is_passed_over() {
             .success()
     );
     let shelf = Shelf::scan(&[root.path().into(), root.path().join("missing")]);
-    assert_eq!(names(&shelf), [("", "\u{fffd}\u{fffd}")]);
+    let expected: &[_] = match odd_name {
+        true => &[("", "\u{fffd}\u{fffd}")],
+        false => &[],
+    };
+    assert_eq!(names(&shelf), expected);
 }
 
 #[test]

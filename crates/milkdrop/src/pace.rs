@@ -127,20 +127,22 @@ impl Timer {
         self.marks = Marks::Written;
     }
 
-    /// After the frame was submitted. Milliseconds of an earlier frame once they are known.
-    pub(crate) fn read(&mut self, device: &wgpu::Device) -> Option<f32> {
-        if self.marks == Marks::Written {
-            let there = self.there.clone();
-            self.out
-                .slice(..)
-                .map_async(wgpu::MapMode::Read, move |done| {
-                    there.store(done.is_ok(), Ordering::Release);
-                });
-            self.marks = Marks::Asked;
+    /// After the frame was submitted: asks for its marks.
+    pub(crate) fn ask(&mut self) {
+        if self.marks != Marks::Written {
+            return;
         }
-        if let Err(why) = device.poll(wgpu::PollType::Poll) {
-            log::warn!("milkdrop: {why}");
-        }
+        let there = self.there.clone();
+        self.out
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |done| {
+                there.store(done.is_ok(), Ordering::Release);
+            });
+        self.marks = Marks::Asked;
+    }
+
+    /// Milliseconds of an earlier frame once they are known: after the device was polled.
+    pub(crate) fn read(&mut self) -> Option<f32> {
         if !self.there.swap(false, Ordering::Acquire) {
             return None;
         }

@@ -2,8 +2,9 @@
 
 /// Seconds a preset stays at most, before the wait for a bar.
 const EVERY: f64 = 30.0;
-/// Seconds a change waits for the next bar at most.
-const MAX_WAIT: f64 = 2.0;
+/// Seconds a change waits for the next bar at most: a bar of 4/4 at 30 beats a minute. A
+/// later one is not believed.
+const MAX_WAIT: f64 = 8.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Hold {
@@ -127,11 +128,32 @@ mod tests {
     }
 
     #[test]
+    fn on_a_bar_at_every_tempo() {
+        const FRAME: f64 = 1.0 / 60.0;
+        for bpm in 60..=180 {
+            let bar = 240.0 / f64::from(bpm);
+            for start in 0..8 {
+                let start = f64::from(start) * bar / 8.0;
+                let mut turn = Turn::new();
+                let changed: Vec<f64> = (0..100 * 60)
+                    .map(|i| start + f64::from(i) * FRAME)
+                    .filter(|&now| turn.poll(now, Some((now / bar).floor() * bar + bar)))
+                    .collect();
+                assert!(!changed.is_empty());
+                for at in changed {
+                    let late = at - (at / bar + 1e-9).floor() * bar;
+                    assert!(late < FRAME + 1e-6, "{bpm} BPM: {late} s after the bar");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_far_bar_is_not_waited_for() {
         let mut turn = Turn::new();
         assert!(!turn.poll(0.0, None));
         turn.song_changed();
-        assert!(turn.poll(10.5, Some(14.0)));
+        assert!(turn.poll(10.5, Some(30.0)));
     }
 
     #[test]

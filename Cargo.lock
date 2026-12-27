@@ -1731,6 +1731,7 @@ dependencies = [
 name = "klang-milkdrop"
 version = "0.1.0"
 dependencies = [
+ "ash",
  "image",
  "lactea",
  "log",

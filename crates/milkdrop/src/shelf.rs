@@ -5,14 +5,15 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use crate::{hash, known};
+use crate::{hash, known, walk};
 
 /// Folders below a root that are still read.
 const MAX_DEPTH: usize = 8;
 const MAX_PRESETS: usize = 20_000;
 const ENDINGS: [&str; 2] = ["milk", "milk2"];
-/// The largest preset in projectM's collection has 36 kB.
-pub(crate) const MAX_BYTES: u64 = 1024 * 1024;
+/// The largest preset of Cream of the Crop has 168 kB, of projectM's collection 36 kB. No
+/// larger, because a `Show` that is dropped waits for the preset being prepared.
+pub(crate) const MAX_BYTES: u64 = 256 * 1024;
 
 /// What is known about how a preset moves.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -58,11 +59,17 @@ pub struct Shelf {
 }
 
 impl Shelf {
-    /// The presets below `roots`, each text once. What cannot be read is passed over.
+    /// The presets below `roots`, each text once. What cannot be read is passed over, and no
+    /// link leads out of a root (`walk.rs`).
+    ///
+    /// Reads every file: a collection takes a while, so call it on a thread of its own.
     pub fn scan(roots: &[PathBuf]) -> Shelf {
         let mut scan = Scan::default();
+        let mut budget = walk::MAX_ENTRIES;
         for root in roots {
-            scan.folder(root, root, 0);
+            walk::files(root, MAX_DEPTH, &mut budget, &mut |path| {
+                scan.file(root, path)
+            });
         }
         rank(&mut scan.presets);
         Shelf {
@@ -82,42 +89,15 @@ impl Shelf {
 #[derive(Default)]
 struct Scan {
     presets: Vec<Preset>,
-    /// Folders read, by their real path: links may lead back.
-    folders: HashSet<PathBuf>,
     /// Hashes of the texts taken.
     texts: HashSet<u64>,
 }
 
 impl Scan {
-    fn folder(&mut self, root: &Path, folder: &Path, depth: usize) {
-        let Ok(real) = folder.canonicalize() else {
-            return;
-        };
-        if !self.folders.insert(real) {
-            return;
-        }
-        let Ok(entries) = fs::read_dir(folder) else {
-            log::warn!("presets: cannot read {}", folder.display());
-            return;
-        };
-        let mut paths: Vec<PathBuf> = entries.filter_map(|e| Some(e.ok()?.path())).collect();
-        // Folders first, then files, each by name: the same shelf every time.
-        paths.sort_by_cached_key(|p| (!p.is_dir(), p.clone()));
-        for path in paths {
-            if self.presets.len() >= MAX_PRESETS {
-                return;
-            }
-            if path.is_dir() {
-                if depth < MAX_DEPTH {
-                    self.folder(root, &path, depth + 1);
-                }
-                continue;
-            }
-            self.file(root, &path);
-        }
-    }
-
     fn file(&mut self, root: &Path, path: &Path) {
+        if self.presets.len() >= MAX_PRESETS {
+            return;
+        }
         let ending = path.extension().unwrap_or_default();
         if !ENDINGS.iter().any(|e| ending.eq_ignore_ascii_case(e)) {
             return;

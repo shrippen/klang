@@ -17,6 +17,8 @@ pollster = "0.4"
 wgpu = { version = "31", default-features = false, features = ["std", "vulkan", "wgsl"] }
 
 [dev-dependencies]
+# A card whose driver says it is lost (`tests/lost.rs`).
+ash = "0.38"
 png = "0.18"
 tempfile.workspace = true
 

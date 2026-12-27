@@ -234,6 +234,143 @@ fn drop_while_preparing_ends_on(card: &Card) {
     drop(show);
 }
 
+/// A preset whose two shaders take long to build: `lines` of arithmetic each. `salt` keeps
+/// the driver's cache from knowing it.
+fn long_preset(lines: usize, salt: u64) -> String {
+    let mut text = String::from("[preset00]\nMILKDROP_PRESET_VERSION=201\nPSVERSION=3\n");
+    for shader in ["warp_", "comp_"] {
+        let mut body = vec![
+            "shader_body".to_owned(),
+            "{".to_owned(),
+            "float3 v = tex2D(sampler_main, uv).xyz;".to_owned(),
+        ];
+        body.extend((0..lines).map(|i| {
+            format!(
+                "v = frac(v * 1.{:07} + sin(v.yzx * {i}.5) * 0.001);",
+                salt % 9_999_999
+            )
+        }));
+        body.extend(["ret = v;".to_owned(), "}".to_owned()]);
+        for (at, line) in body.iter().enumerate() {
+            text += &format!("{shader}{}=`{line}\n", at + 1);
+        }
+    }
+    text
+}
+
+fn salt() -> u64 {
+    let since = std::time::UNIX_EPOCH.elapsed().unwrap();
+    since.as_nanos() as u64
+}
+
+#[test]
+fn a_preset_larger_than_the_limit_does_not_load() {
+    on_a_big_stack(a_preset_larger_than_the_limit_does_not_load_on);
+}
+
+fn a_preset_larger_than_the_limit_does_not_load_on(card: &Card) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut show = card.show();
+    let large = format!("{GREEN}{}", "// more\n".repeat(40_000));
+    let path = preset(&folder, "large.milk", &large);
+    show.load(&path);
+    card.settle(&mut show);
+    assert_eq!(*show.state(), State::Failed(path));
+}
+
+/// Dropping waits for the preset being prepared, not for those asked for after it.
+#[test]
+fn drop_leaves_waiting_presets_unprepared() {
+    on_a_big_stack(drop_leaves_waiting_presets_unprepared_on);
+}
+
+fn drop_leaves_waiting_presets_unprepared_on(card: &Card) {
+    let folder = tempfile::tempdir().unwrap();
+    let path = |name| preset(&folder, name, &long_preset(150, salt()));
+    let mut show = card.show();
+    let began = Instant::now();
+    show.load(&path("first.milk"));
+    card.settle(&mut show);
+    let one = began.elapsed();
+
+    show.load(&path("second.milk"));
+    std::thread::sleep(one / 10);
+    show.load(&path("third.milk"));
+    let began = Instant::now();
+    drop(show);
+    let waited = began.elapsed();
+    assert!(
+        waited < one * 13 / 10,
+        "one takes {one:?}, drop took {waited:?}"
+    );
+}
+
+/// Going back to the start of a song must not leave a blend hanging.
+#[test]
+fn a_clock_that_goes_back_does_not_stop_a_blend() {
+    on_a_big_stack(a_clock_that_goes_back_does_not_stop_a_blend_on);
+}
+
+fn a_clock_that_goes_back_does_not_stop_a_blend_on(card: &Card) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut show = card.show();
+    show.load(&preset(&folder, "green.milk", GREEN));
+    card.settle(&mut show);
+    for frame in 0..30 {
+        card.draw(&mut show, 12_000 + frame);
+    }
+    show.set_blend(1.0);
+    show.load(&preset(&folder, "red.milk", RED));
+    let began = Instant::now();
+    while *show.state() == State::Loading {
+        assert!(began.elapsed() < Duration::from_secs(30), "never prepared");
+        card.draw(&mut show, 12_030);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    for frame in 0..240 {
+        card.draw(&mut show, frame);
+    }
+    let [red, green, _] = card.colours();
+    // the green preset is gone: its trails fade within the seconds drawn
+    assert!(red > green * 4, "red {red}, green {green}");
+}
+
+/// The pictures of a preset are decoded while it is prepared, not in the frame it comes in.
+#[test]
+fn a_preset_comes_with_its_textures() {
+    on_a_big_stack(a_preset_comes_with_its_textures_on);
+}
+
+fn a_preset_comes_with_its_textures_on(card: &Card) {
+    let folder = tempfile::tempdir().unwrap();
+    let picture = folder.path().join("blue.png");
+    let mut encoder = png::Encoder::new(fs::File::create(&picture).unwrap(), 1, 1);
+    encoder.set_color(png::ColorType::Rgb);
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(&[0, 0, 255]).unwrap();
+    drop(writer);
+    let text = "[preset00]\nMILKDROP_PRESET_VERSION=201\nPSVERSION=3\n\
+                comp_1=`sampler sampler_blue;\ncomp_2=`shader_body\ncomp_3=`{\n\
+                comp_4=`ret = tex2D(sampler_blue, uv).xyz;\ncomp_5=`}\n";
+
+    let setup = Setup {
+        format: FORMAT,
+        width: WIDTH,
+        height: HEIGHT,
+        textures: vec![folder.path().into()],
+        seed: 1,
+    };
+    let mut show = Show::new(&card.device, &card.queue, setup).unwrap();
+    show.load(&preset(&folder, "blue.milk", text));
+    // long enough to be prepared; then the file goes
+    std::thread::sleep(Duration::from_secs(5));
+    fs::remove_file(picture).unwrap();
+    card.settle(&mut show);
+    card.draw(&mut show, 1);
+    let [red, green, blue] = card.colours();
+    assert!(blue > (red + green).max(1) * 4, "{red} {green} {blue}");
+}
+
 #[test]
 fn another_size_and_damping() {
     on_a_big_stack(another_size_and_damping_on);

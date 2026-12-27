@@ -1,14 +1,16 @@
 //! The picture of one preset after another.
 //!
 //! ```text
-//!  load(path) ──job──▶ thread: read, translate, build pipelines ──prepared──▶ draw()
-//!                                                        puts it in, blends, draws
+//!  load(path) ──job──▶ thread: read, translate, build pipelines, ──prepared──▶ draw()
+//!                              decode textures                  puts it in, blends, draws
 //! ```
 //!
 //! Everything that submits to the card (`new`, `draw`, `resize`) runs on the caller's thread.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 
@@ -16,11 +18,11 @@ use lactea::{Engine, EngineConfig, FrameClock, PreparedPreset, Preparer, Transit
 
 use crate::pace::{Pace, Timer};
 use crate::shelf;
-use crate::textures::Textures;
+use crate::textures::{Pictures, Textures};
 
-/// Of the threads that run lactea: its builds need more than Rust's 2 MiB without
-/// optimisation. A caller of `Show` needs as much.
-pub(crate) const STACK: usize = 8 * 1024 * 1024;
+/// The stack a thread that makes or draws a `Show` needs: lactea's builds need more than the
+/// 2 MiB of a Rust thread without optimisation. A process's first thread usually has as much.
+pub const STACK: usize = 8 * 1024 * 1024;
 /// Seconds a change blends unless set otherwise.
 const BLEND: f64 = 2.0;
 /// Change per second of a colour channel when damped, of the full range. At three flashes a
@@ -58,6 +60,9 @@ pub enum State {
     Shown,
     /// This preset did not load or draw: ask for another. What was shown stays.
     Failed(PathBuf),
+    /// The card is lost. Nothing is drawn anymore: drop this `Show` and make one on a new
+    /// device.
+    Lost,
 }
 
 struct Job {
@@ -68,9 +73,45 @@ struct Job {
 struct Done {
     ticket: u64,
     path: PathBuf,
-    ready: Result<PreparedPreset, String>,
+    ready: Result<(PreparedPreset, Pictures), String>,
 }
 
+/// The caller's clock, never going back: lactea's blends stall where it does, as at a seek.
+#[derive(Default)]
+struct Clock {
+    last: Option<f64>,
+    now: f64,
+}
+
+impl Clock {
+    fn advance(&mut self, seconds: f64) -> f64 {
+        if !seconds.is_finite() {
+            return self.now;
+        }
+        match self.last {
+            Some(last) => self.now += (seconds - last).max(0.0),
+            None => self.now = seconds,
+        }
+        self.last = Some(seconds);
+        self.now
+    }
+}
+
+/// wgpu panics where it finds the card lost while it asks (as `klang-buehne`'s `gpu::poll`).
+fn guard<T>(what: impl FnOnce() -> T) -> Option<T> {
+    catch_unwind(AssertUnwindSafe(what)).ok()
+}
+
+/// Lets the card's answers in, without waiting. Not there once it is lost.
+fn there(device: &wgpu::Device) -> bool {
+    guard(|| device.poll(wgpu::PollType::Poll)).is_some_and(|polled| polled.is_ok())
+}
+
+/// Draws presets on the device it is made on.
+///
+/// It is not `Send`: make, draw and drop it on one thread, the one that submits to the queue.
+/// That thread needs `STACK` of stack. Making it takes the driver's time to build pipelines
+/// (`warm` shortens that), and dropping it waits for the preset being prepared.
 pub struct Show {
     engine: Engine,
     device: wgpu::Device,
@@ -86,6 +127,9 @@ pub struct Show {
     name: Option<String>,
     blend: f64,
     frame: u32,
+    clock: Clock,
+    /// Set on drop: nothing that still waits is prepared.
+    closed: Arc<AtomicBool>,
     rate: u32,
     pace: Pace,
     timer: Option<Timer>,
@@ -112,21 +156,33 @@ pub(crate) fn config(
 }
 
 impl Show {
+    /// Fails also where the card is lost.
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, setup: Setup) -> Result<Show, String> {
+        let made = guard(|| Show::build(device, queue, setup));
+        let show = made.ok_or("lactea panicked while starting")??;
+        if !there(device) {
+            return Err("the card is lost".into());
+        }
+        Ok(show)
+    }
+
+    fn build(device: &wgpu::Device, queue: &wgpu::Queue, setup: Setup) -> Result<Show, String> {
         let config = config(setup.format, (setup.width, setup.height), setup.seed);
-        let built = catch_unwind(AssertUnwindSafe(|| Engine::new(device, queue, config)));
-        let mut engine = built
-            .map_err(|_| "lactea panicked while starting")?
-            .map_err(|e| e.to_string())?;
-        engine.set_texture_provider(Box::new(Textures::scan(&setup.textures)));
+        let engine = Engine::new(device, queue, config).map_err(|e| e.to_string())?;
 
         let (jobs, asked) = channel();
         let (tell, done) = channel();
-        let preparer = engine.preparer();
+        let closed = Arc::new(AtomicBool::new(false));
+        let worker = Worker {
+            preparer: engine.preparer(),
+            textures: Textures::scan(&setup.textures),
+            seed: setup.seed,
+            closed: closed.clone(),
+        };
         let worker = std::thread::Builder::new()
             .name("milkdrop".into())
             .stack_size(STACK)
-            .spawn(move || prepare(preparer, asked, tell))
+            .spawn(move || worker.run(asked, tell))
             .map_err(|e| e.to_string())?;
         Ok(Show {
             engine,
@@ -141,6 +197,8 @@ impl Show {
             name: None,
             blend: BLEND,
             frame: 0,
+            clock: Clock::default(),
+            closed,
             rate: RATE,
             pace: Pace::new(),
             timer: Timer::new(device, queue),
@@ -159,6 +217,9 @@ impl Show {
 
     /// Asks for a preset; it comes with a later `draw`. A newer call replaces it.
     pub fn load(&mut self, path: &Path) {
+        if self.state == State::Lost {
+            return;
+        }
         self.ticket += 1;
         self.state = State::Loading;
         let job = Job {
@@ -187,45 +248,62 @@ impl Show {
 
     pub fn set_flash_limit(&mut self, damping: Damping) {
         let limit = (damping == Damping::On).then_some(DAMPED);
-        if let Err(why) = self.engine.set_flash_limit(limit) {
-            log::warn!("milkdrop: {why}");
+        match guard(|| self.engine.set_flash_limit(limit)) {
+            Some(Ok(())) => {}
+            Some(Err(why)) => log::warn!("milkdrop: {why}"),
+            None => log::warn!("milkdrop: no flash limit: lactea panicked"),
         }
     }
 
     pub fn resize(&mut self, width: u32, height: u32) -> Result<(), String> {
-        self.engine.resize(width, height).map_err(|e| e.to_string())
+        let resized = guard(|| self.engine.resize(width, height));
+        let resized = resized.ok_or("lactea panicked")?;
+        resized.map_err(|e| e.to_string())
     }
 
-    /// Draws the frame of the time `seconds` into `view` and submits it. Never waits.
+    /// Draws the frame of the time `seconds` into `view` and submits it. Does not wait for a
+    /// preset being prepared; the frame one comes in takes longer, its textures go to the card.
     pub fn draw(&mut self, view: &wgpu::TextureView, seconds: f64) {
+        if self.state == State::Lost {
+            return;
+        }
         self.take_prepared();
+        let time = self.clock.advance(seconds);
+        let drawn = guard(|| self.submit(view, time)).is_some();
+        if !there(&self.device) {
+            self.state = State::Lost;
+            return;
+        }
+        if !drawn {
+            self.state = State::Failed(self.path.clone());
+            return;
+        }
+        self.keep_pace();
+    }
 
+    fn submit(&mut self, view: &wgpu::TextureView, time: f64) {
         let mut encoder = self.device.create_command_encoder(&Default::default());
         if let Some(timer) = &self.timer {
             timer.begin(&mut encoder);
         }
         let clock = FrameClock {
-            time: seconds,
+            time,
             frame: self.frame,
         };
-        let drawn = catch_unwind(AssertUnwindSafe(|| {
-            self.engine.render(&mut encoder, view, clock);
-        }));
-        if drawn.is_err() {
-            self.state = State::Failed(self.path.clone());
-            return;
-        }
+        self.engine.render(&mut encoder, view, clock);
         if let Some(timer) = &mut self.timer {
             timer.end(&mut encoder);
         }
         self.queue.submit(Some(encoder.finish()));
         self.frame = self.frame.wrapping_add(1);
-        self.keep_pace();
+        if let Some(timer) = &mut self.timer {
+            timer.ask();
+        }
     }
 
     /// Draws smaller when the preset is too slow for good.
     fn keep_pace(&mut self) {
-        let Some(ms) = self.timer.as_mut().and_then(|t| t.read(&self.device)) else {
+        let Some(ms) = self.timer.as_mut().and_then(|t| guard(|| t.read())?) else {
             return;
         };
         // a blend draws two presets: not this one's cost
@@ -239,8 +317,10 @@ impl Show {
     }
 
     fn scale(&mut self, scale: f32) {
-        if let Err(why) = self.engine.set_render_scale(scale) {
-            log::warn!("milkdrop: {why}");
+        match guard(|| self.engine.set_render_scale(scale)) {
+            Some(Ok(())) => {}
+            Some(Err(why)) => log::warn!("milkdrop: {why}"),
+            None => log::warn!("milkdrop: not scaled: lactea panicked"),
         }
     }
 
@@ -264,7 +344,7 @@ impl Show {
         }
     }
 
-    fn put(&mut self, ready: PreparedPreset) -> Result<(), String> {
+    fn put(&mut self, (ready, pictures): (PreparedPreset, Pictures)) -> Result<(), String> {
         if self.pace.scale() < 1.0 {
             self.scale(1.0);
         }
@@ -272,8 +352,11 @@ impl Show {
         let blend = Transition::Soft {
             seconds: self.blend,
         };
-        let put = catch_unwind(AssertUnwindSafe(|| self.engine.load_prepared(ready, blend)));
-        put.map_err(|_| "lactea panicked")?
+        let put = guard(|| {
+            self.engine.set_texture_provider(Box::new(pictures));
+            self.engine.load_prepared(ready, blend)
+        });
+        put.ok_or("lactea panicked")?
             .map(drop)
             .map_err(|e| e.to_string())
     }
@@ -281,7 +364,8 @@ impl Show {
 
 impl Drop for Show {
     fn drop(&mut self) {
-        // the thread ends when nobody can ask it anymore; it must not outlive the device
+        // The thread is waited for: it holds the device, which may be a window's and go next.
+        self.closed.store(true, Ordering::Release);
         self.jobs = None;
         if let Some(worker) = self.worker.take()
             && worker.join().is_err()
@@ -291,35 +375,47 @@ impl Drop for Show {
     }
 }
 
-/// The thread: reads and prepares the newest preset asked for.
-fn prepare(preparer: Preparer, asked: Receiver<Job>, tell: Sender<Done>) {
-    // else the first blend builds them in a frame
-    if catch_unwind(AssertUnwindSafe(|| preparer.prepare_transitions())).is_err() {
-        log::warn!("milkdrop: no blends prepared");
-    }
-    while let Ok(mut job) = asked.recv() {
-        while let Ok(newer) = asked.try_recv() {
-            job = newer;
+/// What the preparing thread has.
+struct Worker {
+    preparer: Preparer,
+    textures: Textures,
+    seed: u64,
+    closed: Arc<AtomicBool>,
+}
+
+impl Worker {
+    /// Reads and prepares the newest preset asked for.
+    fn run(self, asked: Receiver<Job>, tell: Sender<Done>) {
+        // else the first blend builds them in a frame
+        if guard(|| self.preparer.prepare_transitions()).is_none() {
+            log::warn!("milkdrop: no blends prepared");
         }
-        let Job { ticket, path } = job;
-        let ready = catch_unwind(AssertUnwindSafe(|| one(&preparer, &path)))
-            .unwrap_or_else(|_| Err("lactea panicked".into()));
-        if tell
-            .send(Done {
+        while let Ok(mut job) = asked.recv() {
+            while let Ok(newer) = asked.try_recv() {
+                job = newer;
+            }
+            if self.closed.load(Ordering::Acquire) {
+                return;
+            }
+            let Job { ticket, path } = job;
+            let ready = guard(|| self.one(&path)).unwrap_or_else(|| Err("lactea panicked".into()));
+            let done = Done {
                 ticket,
                 path,
                 ready,
-            })
-            .is_err()
-        {
-            return;
+            };
+            if tell.send(done).is_err() {
+                return;
+            }
         }
     }
-}
 
-fn one(preparer: &Preparer, path: &Path) -> Result<PreparedPreset, String> {
-    let text = shelf::read(path).ok_or("cannot be read")?;
-    // the ending tells lactea a double preset
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    preparer.prepare(&text, &name).map_err(|e| e.to_string())
+    fn one(&self, path: &Path) -> Result<(PreparedPreset, Pictures), String> {
+        let text = shelf::read(path).ok_or("cannot be read")?;
+        // the ending tells lactea a double preset
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let ready = self.preparer.prepare(&text, &name);
+        let ready = ready.map_err(|e| e.to_string())?;
+        Ok((ready, self.textures.decode(&text, self.seed)))
+    }
 }
