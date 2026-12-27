@@ -440,8 +440,10 @@ asked for alone is tried shared (as at the start), and last the default device (
 `Fallback`). `Event::OutputFailed` says why the first try failed, in words and as `denied:
 Option<Denied>`; only with no default either is it `DeviceLost`.
 
-A lost device is asked for again, then the default one, then none; losses count as in a row
-when they are within 2 s or no second of music lies between. After `TakenBack` the card is
+A lost device is asked for again; lost once more in a row, the default one is, and after
+that none. In a row: no output opened since the last loss, or one that held less than 2 s
+(`Status::openings` of the engine counts them).
+After `TakenBack` the card is
 not asked for again until the person does (`reopen`, another device or sharing), not by a
 change of layout either.
 

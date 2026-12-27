@@ -105,6 +105,8 @@ pub(crate) enum Input {
     Resumed,
     /// The person asks for the output anew: again, or with another device or sharing.
     OutputAsked,
+    /// An output is open that was not before.
+    OutputOpened,
     /// The queue of the last run; it waits.
     Restore(Kept),
     /// The queues laid aside in the last run, newest first.
@@ -430,6 +432,7 @@ impl Core {
             Input::Engine(event) => self.engine(event, now),
             Input::Settings(tuning) => self.tune(tuning),
             Input::OutputAsked => self.losses = Losses::default(),
+            Input::OutputOpened => self.losses.opened(now),
             Input::Sleep(wish) => self.set_sleep(wish, now),
             Input::Tick => self.tick(now),
             Input::Local {

@@ -12,37 +12,37 @@ use super::{
 use crate::Event;
 use crate::fetches::Unplayable;
 
-/// Seconds of music that show an output works: rendered ahead of a dead one is less.
-const HEARD_AGAIN_S: f64 = 1.0;
-
 /// Losses of the output, and what may be asked for after the next.
 #[derive(Default)]
 pub(super) struct Losses {
-    last: Option<Instant>,
+    lost: bool,
+    /// Since when an output is open again after the last loss.
+    back: Option<Instant>,
     /// Losses in a row before the last.
     count: u32,
-    /// Seconds of music since the last.
-    pub(super) heard_s: f64,
     /// Another program asked for the card: it has it until the person asks again.
     given_up: bool,
 }
 
 impl Losses {
+    pub(super) fn opened(&mut self, now: Instant) {
+        self.back = Some(now);
+    }
+
     /// Opened anew: the chosen device, then the default one (a card just pulled out may still
-    /// be listed), then no more. In a row are losses close in time or with no music between.
-    /// A card given up is not asked for.
+    /// be listed), then no more. In a row are losses with no output open in between, or one
+    /// that held less than [`LOST_AGAIN`]. A card given up is not asked for.
     fn next(&mut self, cause: Loss, now: Instant) -> Option<Outlet> {
-        let again = self.last.is_some_and(|last| {
-            now.duration_since(last) < LOST_AGAIN || self.heard_s < HEARD_AGAIN_S
-        });
+        let held = |back: Instant| now.duration_since(back) >= LOST_AGAIN;
+        let again = self.lost && !self.back.is_some_and(held);
         self.count = match cause {
             Loss::TakenBack => 1,
             Loss::Gone if again => self.count + 1,
             Loss::Gone => 0,
         };
         self.given_up |= cause == Loss::TakenBack;
-        self.last = Some(now);
-        self.heard_s = 0.0;
+        self.lost = true;
+        self.back = None;
 
         match self.count {
             0 if !self.given_up => Some(Outlet::Chosen),
@@ -85,6 +85,12 @@ impl Core {
         if let Some(outlet) = self.losses.next(cause, now) {
             self.effects.push(Effect::Output(outlet));
         }
+    }
+
+    /// Whether an output opened since the last loss.
+    #[cfg(test)]
+    pub(crate) fn output_back(&self) -> bool {
+        self.losses.back.is_some()
     }
 
     /// The outlet to play through where nothing new is asked for.
@@ -246,7 +252,6 @@ impl Core {
             *begun = begun.min(seconds);
         }
         let heard = self.heard.entry(id).or_insert(0.0);
-        self.losses.heard_s += (seconds - *heard).max(0.0);
         *heard = heard.max(seconds);
     }
 

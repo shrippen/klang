@@ -166,6 +166,8 @@ struct Render {
     mixer: Mixer,
     pace: Pace,
     heard: VecDeque<(Instant, Levels)>,
+    /// Outputs opened, `out` included: [`Status::openings`].
+    openings: u64,
     /// Given up only once their cards are free; let go with the thread.
     lingering: Lingering,
 }
@@ -184,6 +186,7 @@ impl Render {
             wires,
             mixer,
             heard: VecDeque::with_capacity(WINDOWS_AHEAD),
+            openings: 1,
             lingering: Lingering::default(),
         }
     }
@@ -221,7 +224,8 @@ impl Render {
             return;
         }
         drop(self.out.close());
-        // Not to be taken alone again for want of something else.
+        // The card is the other program's now: not to stand in, however it is shared.
+        self.wanted.device = None;
         self.wanted.sharing = Sharing::Shared;
         let _ = self.wires.events.send(Event::DeviceLost {
             why: ASKED_BACK.into(),
@@ -279,6 +283,7 @@ impl Render {
         self.pace = Pace::new(out.rate, AHEAD_S, Instant::now());
         self.heard.clear();
         self.out = out;
+        self.openings += 1;
     }
 
     /// Room in the ring, not too far ahead, and not paused to silence.
@@ -330,6 +335,7 @@ impl Render {
             return;
         };
         self.mixer.publish(&mut status);
+        status.openings = self.openings;
         // Compared first: the render thread does not copy the id on every round.
         if status.output.as_ref() != self.out.opened() {
             status.output = self.out.opened().cloned();
@@ -549,10 +555,8 @@ mod tests {
         asking.join().unwrap();
 
         let asked = switched(&mut render, want(None, Sharing::Shared), |_| false);
-        assert!(
-            asked.iter().all(|(_, sharing)| *sharing == Sharing::Shared),
-            "{asked:?}"
-        );
+        // Not shared either: the card is the other program's.
+        assert_eq!(asked, of(&[(None, Sharing::Shared)]));
     }
 
     /// A card asked for by a higher priority is closed, then given up: the engine tells

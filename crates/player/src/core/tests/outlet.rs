@@ -33,24 +33,48 @@ fn a_lost_card_is_opened_again_then_the_default() {
     assert_eq!(lost(&mut run), [Outlet::Default]);
     assert_eq!(lost(&mut run), [], "without end");
 
-    run.now += LOST_AGAIN * 2;
-    plays_on(&mut run, "a");
+    opens_again(&mut run);
     assert_eq!(lost(&mut run), [Outlet::Chosen], "later it counts anew");
 }
 
-/// Two more seconds of `track` are heard.
-fn plays_on(run: &mut Run, track: &str) {
-    let id = run.id_of(track);
-    for seconds in [1.0, 2.0, 3.0] {
-        let id = id.clone();
-        run.step(Input::Position { id, seconds });
+/// The output opens again and holds for a while.
+fn opens_again(run: &mut Run) {
+    run.step(Input::OutputOpened);
+    run.now += LOST_AGAIN * 2;
+}
+
+/// Hours apart with no second of music between: each loss stands alone.
+#[test]
+fn losses_of_an_output_that_held_are_not_in_a_row() {
+    for rest in [Input::Paused, Input::Tick] {
+        let mut run = Run::new();
+        run.playing("a");
+        run.step(rest);
+        for _ in 0..4 {
+            assert_eq!(lost(&mut run), [Outlet::Chosen]);
+            run.step(Input::OutputOpened);
+            run.now += Duration::from_secs(3600);
+        }
     }
 }
 
-/// Opening a card another program holds takes its time: without music between them the
-/// losses are one after the other, however far apart.
 #[test]
-fn losses_with_nothing_heard_between_are_in_a_row() {
+fn an_output_lost_right_after_it_opened_counts_in_a_row() {
+    let mut run = Run::new();
+    run.playing("a");
+    let mut asked = lost(&mut run);
+    for _ in 0..3 {
+        run.step(Input::OutputOpened);
+        run.now += LOST_AGAIN / 2;
+        asked.extend(lost(&mut run));
+    }
+    assert_eq!(asked, [Outlet::Chosen, Outlet::Default]);
+}
+
+/// Opening a card another program holds takes its time: with no output open between them
+/// the losses are one after the other, however far apart.
+#[test]
+fn losses_with_no_output_opened_between_are_in_a_row() {
     let mut run = Run::new();
     run.playing("a");
     let mut asked = Vec::new();
@@ -138,14 +162,12 @@ fn a_card_taken_back_waits_until_it_is_asked_for() {
     run.playing("a");
     assert_eq!(taken(&mut run, Loss::TakenBack), [Outlet::Default]);
 
-    run.now += LOST_AGAIN * 2;
-    plays_on(&mut run, "a");
+    opens_again(&mut run);
     assert_eq!(lost(&mut run), [Outlet::Default]);
     assert_eq!(run.core.outlet(), Outlet::Default);
 
     run.step(Input::OutputAsked);
     assert_eq!(run.core.outlet(), Outlet::Chosen);
-    run.now += LOST_AGAIN * 2;
-    plays_on(&mut run, "a");
+    opens_again(&mut run);
     assert_eq!(lost(&mut run), [Outlet::Chosen]);
 }
