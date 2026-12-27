@@ -10,14 +10,17 @@
 //! ```
 //! A full buffer drops the oldest bytes instead of holding up the filler: a station sends
 //! in real time, and one held up would cut the connection. It only fills while nothing
-//! plays it (paused), and then the newest is what is wanted; decoders find the next frame
-//! or page by themselves.
+//! plays it (paused), and then the newest is what is wanted. MP3 and AAC decoders skip to
+//! the next whole frame, Ogg to the next page. An Ogg title whose header was dropped cannot
+//! be decoded: after [`LOST`] bytes without audio the source fails with [`STREAM_LOST`].
+//!
+//! One deck reads: the newest. An older one ends with what it has decoded.
 //!
 //! Only the filler and the decode side take the lock, never the render thread.
 
 use std::collections::VecDeque;
 use std::io::{Read, Seek, SeekFrom};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -26,6 +29,8 @@ use symphonia::core::io::MediaSource;
 
 use crate::growing::Gate;
 
+/// Why a source failed whose stream lost its thread: connecting anew helps.
+pub const STREAM_LOST: &str = "the stream lost its thread, connect anew";
 /// Bytes kept at most: 65 s at 128 kbit/s.
 const CAPACITY: usize = 1024 * 1024;
 /// Unread bytes before a connection is opened, or played again after it ran dry: 2 s at
@@ -35,6 +40,10 @@ const STOCK: u64 = 32 * 1024;
 const LOW: u64 = 16 * 1024;
 /// A connection that does not open with this much is no audio klang knows.
 const HOPELESS: u64 = 512 * 1024;
+/// Bytes read without decoded audio before the decoder gives up the connection: eight of the
+/// largest Ogg pages, more than the tags or junk a station puts between two packets (32 s
+/// at 128 kbit/s).
+const LOST: u64 = HOPELESS;
 /// How often a read waiting for bytes looks whether its deck is gone.
 const NAP: Duration = Duration::from_millis(50);
 
@@ -61,8 +70,6 @@ struct Inner {
     cursor: u64,
     /// Never empty; the first one holds the cursor once a reader was made.
     connections: VecDeque<Connection>,
-    /// Which reader may read: the newest.
-    reader: u64,
     /// What was written when opening last failed: the next try waits for more.
     missed: u64,
     over: Option<Over>,
@@ -106,6 +113,8 @@ struct Shared {
     more: Condvar,
     /// Something of it was played: a deck opened from now on goes on, not back.
     heard: AtomicBool,
+    /// The newest deck's claim: only it reads.
+    claims: AtomicU64,
 }
 
 /// A cheap handle to a stream; clones share it.
@@ -125,7 +134,6 @@ impl Default for Stream {
             base: 0,
             cursor: 0,
             connections: VecDeque::from([Connection::default()]),
-            reader: 0,
             missed: 0,
             over: None,
         };
@@ -133,6 +141,7 @@ impl Default for Stream {
             inner: Mutex::new(inner),
             more: Condvar::new(),
             heard: AtomicBool::new(false),
+            claims: AtomicU64::new(0),
         }))
     }
 }
@@ -144,6 +153,34 @@ pub(crate) enum From {
     Start,
     /// The same deck after a connection: where the one before stopped.
     Here,
+    /// The same deck after [`LOST`] bytes without a packet: one more try, at what is there.
+    Lost,
+}
+
+/// What a decoder and its reader tell each other.
+#[derive(Debug, Default)]
+pub(crate) struct Meter {
+    /// Set once the header is read: from then on an empty buffer is waited for, so that no
+    /// packet is cut off, and the bytes between two packets are counted.
+    opened: AtomicBool,
+    /// Bytes read since the last decoded packet.
+    read: AtomicU64,
+}
+
+impl Meter {
+    pub(crate) fn opened(&self) {
+        self.read.store(0, Ordering::Release);
+        self.opened.store(true, Ordering::Release);
+    }
+
+    pub(crate) fn packet(&self) {
+        self.read.store(0, Ordering::Release);
+    }
+
+    /// Too much was read without audio.
+    pub(crate) fn lost(&self) -> bool {
+        self.opened.load(Ordering::Acquire) && self.read.load(Ordering::Acquire) >= LOST
+    }
 }
 
 /// What a read does when nothing is there.
@@ -220,6 +257,17 @@ impl Stream {
         self.0.heard.store(true, Ordering::Release);
     }
 
+    /// For a new deck: it reads from now on, the ones before no more. Safe on the render
+    /// thread.
+    pub(crate) fn claim(&self) -> u64 {
+        self.0.claims.fetch_add(1, Ordering::AcqRel) + 1
+    }
+
+    /// Whether the deck with `claim` is still the newest.
+    pub(crate) fn owns(&self, claim: u64) -> bool {
+        self.0.claims.load(Ordering::Acquire) == claim
+    }
+
     fn finish(&self, over: Over) {
         self.lock().over = Some(over);
         self.0.more.notify_all();
@@ -230,8 +278,11 @@ impl Stream {
     }
 
     /// A reader for the next decoder, once there is enough to open.
-    pub(crate) fn open(&self, from: From, dry: Dry) -> Opening {
+    pub(crate) fn open(&self, claim: u64, from: From, dry: Dry) -> Opening {
         let mut inner = self.lock();
+        if !self.owns(claim) {
+            return Opening::Over;
+        }
         if let Some(Over::Failed(why)) = &inner.over {
             return Opening::Failed(why.clone());
         }
@@ -249,26 +300,31 @@ impl Stream {
         } else if inner.unread(start) < STOCK || inner.written() <= inner.missed {
             return Opening::Wait;
         }
-        inner.reader += 1;
         Opening::Go(Reader {
             at: inner.cursor,
             stream: self.clone(),
-            id: inner.reader,
+            claim,
             start,
             dry,
-            opened: Arc::default(),
+            meter: Arc::default(),
         })
     }
 
     /// Opening `reader` failed with `why`: more may help, or the next connection.
-    pub(crate) fn missed(&self, start: u64, at: u64, why: String) -> Opening {
+    pub(crate) fn missed(&self, from: From, start: u64, at: u64, why: String) -> Opening {
         let mut inner = self.lock();
+        // Mid-connection after losing the thread: no header will come.
+        if from == From::Lost && at > start {
+            return Opening::Failed(STREAM_LOST.into());
+        }
         if let Some(next) = inner.end_of(start) {
             inner.cursor = next;
             return Opening::Wait;
         }
         if inner.over.is_some() || inner.written().saturating_sub(start) >= HOPELESS {
-            return Opening::Failed(why);
+            // Its header may be among the bytes dropped.
+            let dropped = inner.base > start;
+            return Opening::Failed(if dropped { STREAM_LOST.into() } else { why });
         }
         inner.missed = inner.written() + LOW;
         // What the try read is read again.
@@ -304,15 +360,13 @@ impl Stream {
 /// One connection as symphonia reads it: no length, no seek.
 pub(crate) struct Reader {
     stream: Stream,
-    id: u64,
+    claim: u64,
     /// The offset its connection starts at.
     pub(crate) start: u64,
     /// Where it began to read.
     pub(crate) at: u64,
     dry: Dry,
-    /// Set once the header is read: from then on an empty buffer is waited for, so that no
-    /// packet is cut off.
-    opened: Arc<AtomicBool>,
+    meter: Arc<Meter>,
 }
 
 impl Reader {
@@ -332,23 +386,26 @@ impl Reader {
         hint
     }
 
-    pub(crate) fn opened(&self) -> Arc<AtomicBool> {
-        self.opened.clone()
+    pub(crate) fn meter(&self) -> Arc<Meter> {
+        self.meter.clone()
     }
 
     fn may_wait(&self) -> bool {
         match &self.dry {
             Dry::Report => false,
-            Dry::Wait(gone) => self.opened.load(Ordering::Acquire) && !gone(),
+            Dry::Wait(gone) => self.meter.opened.load(Ordering::Acquire) && !gone(),
         }
     }
 }
 
 impl Read for Reader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.meter.lost() {
+            return Err(std::io::Error::other(STREAM_LOST));
+        }
         let mut inner = self.stream.lock();
         loop {
-            if inner.reader != self.id {
+            if !self.stream.owns(self.claim) {
                 return Err(std::io::Error::other("another deck reads the stream"));
             }
             inner.cursor = inner.cursor.max(inner.base);
@@ -359,6 +416,7 @@ impl Read for Reader {
                     *to = *byte;
                 }
                 inner.cursor += count as u64;
+                self.meter.read.fetch_add(count as u64, Ordering::AcqRel);
                 return Ok(count);
             }
             if inner.closed(self.start) || !self.may_wait() {
@@ -401,8 +459,9 @@ mod tests {
         all
     }
 
+    /// As a new deck would.
     fn open(stream: &Stream, from: From) -> Reader {
-        match stream.open(from, Dry::Report) {
+        match stream.open(stream.claim(), from, Dry::Report) {
             Opening::Go(reader) => reader,
             _ => panic!("not opened"),
         }
@@ -431,10 +490,8 @@ mod tests {
         stream.push(&[2; 50]);
         stream.ended();
         assert_eq!(read_all(&mut open(&stream, From::Here)), vec![2; 50]);
-        assert!(matches!(
-            stream.open(From::Here, Dry::Report),
-            Opening::Over
-        ));
+        let again = stream.open(stream.claim(), From::Here, Dry::Report);
+        assert!(matches!(again, Opening::Over));
     }
 
     /// A reader on a stream whose first connection is over.
@@ -469,7 +526,7 @@ mod tests {
         let mut reader = open(&stream, From::Here);
         let (start, at) = (reader.start, reader.at);
         reader.read_exact(&mut [0; 50]).unwrap();
-        stream.missed(start, at, "no header".into());
+        stream.missed(From::Here, start, at, "no header".into());
         stream.push(&[3; LOW as usize * 2]);
 
         assert_eq!(read_all(&mut open(&stream, From::Here))[0], 2);
@@ -483,10 +540,10 @@ mod tests {
         let gone = Arc::new(AtomicBool::new(false));
         let asked = gone.clone();
         let dry = Dry::Wait(Arc::new(move || asked.load(Ordering::Acquire)));
-        let Opening::Go(mut reader) = stream.open(From::Start, dry) else {
+        let Opening::Go(mut reader) = stream.open(stream.claim(), From::Start, dry) else {
             panic!("not opened");
         };
-        reader.opened().store(true, Ordering::Release);
+        reader.meter().opened();
 
         let (done, returned) = std::sync::mpsc::channel();
         std::thread::spawn(move || done.send(read_all(&mut reader).len()));

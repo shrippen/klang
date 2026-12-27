@@ -64,7 +64,7 @@ and one engine.
    reserve:     asks the session bus for a card before it is opened alone
    mixer core:  render(frames): sources -> flat stereo bus + spatial bus -> chain;
                 the ears (binaural) join the chain after width and crossfeed
-   decode pool: files to frames; up to 255 sources, the inaudible ones virtual
+   decode pool: files to frames (a stream: a thread of its own); up to 255 sources, the inaudible ones virtual
    spatial:     the one seam to audionimbus (Steam Audio): binaural, ambisonics
         │
  klang-dsp      vocabulary of all crates; depends on none of them

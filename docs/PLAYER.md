@@ -414,7 +414,13 @@ without end that someone fills: `connect(content type)` per connection, `push(by
 and never holds up the filler). It opens with 32 KiB, goes silent below 16 KiB and on again
 with 32 KiB; meanwhile `status.waiting` is true. It has no length, plays once, ignores seek and
 start point; the position counts seconds heard. A new connection, also of another format, and
-each title of a chained Ogg go on in the same source. Following the song's rate
+each title of a chained Ogg go on in the same source. Behind dropped bytes MP3 and AAC go
+on at the next frame, Ogg at the next page. After 512 KiB without audio (an Ogg title whose
+header was dropped, junk) MP3 and AAC are opened anew at what is there; where that does not
+help the source fails with `klang_engine::STREAM_LOST`, and a new `Stream` on a new
+connection does. One deck reads a stream: the newest; an older one ends with what it has
+decoded. A stream decodes on a thread of its own, not in the decode pool: it may wait for
+bytes that never come. Following the song's rate
 (`Rates::Follow`), the card takes the rate of the first connection, however long that takes.
 A paused stream goes on filling: who wants what is sent after a pause makes a new one.
 No command of the player plays one yet; `klang-live` receives stations for it (not HLS, not

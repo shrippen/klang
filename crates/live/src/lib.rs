@@ -23,6 +23,7 @@ use std::time::Duration;
 const PACE: Pace = Pace {
     first: Duration::from_secs(1),
     most: Duration::from_secs(30),
+    list: Duration::from_secs(10),
 };
 
 /// Who takes what a station sends. Called from the reception's thread, never after
@@ -82,6 +83,7 @@ impl std::fmt::Display for Refusal {
 struct Pace {
     first: Duration,
     most: Duration,
+    list: Duration,
 }
 
 impl Pace {

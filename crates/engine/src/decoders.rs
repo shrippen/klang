@@ -8,6 +8,9 @@
 //! ```
 //! Feeds circle through one queue, so the work spreads over the threads and a file slow
 //! to open holds up only the thread that opens it.
+//!
+//! A stream's feed leaves the pool for a thread of its own: its decoder waits inside a
+//! packet for bytes that may never come.
 
 use std::sync::OnceLock;
 use std::sync::atomic::Ordering;
@@ -67,6 +70,10 @@ fn serve(queue: &Receiver<Feed>, back: &Sender<Feed>) {
         if feed.shared.stop.load(Ordering::Acquire) {
             continue;
         }
+        if feed.streams() {
+            alone(feed);
+            continue;
+        }
         let (worked, more) = feed.step();
         if more {
             let _ = back.send(feed);
@@ -80,5 +87,27 @@ fn serve(queue: &Receiver<Feed>, back: &Sender<Feed>) {
             std::thread::sleep(IDLE);
             idle = 0;
         }
+    }
+}
+
+/// Runs `feed` on a thread of its own until its deck is gone or it is done. Started from
+/// a pool thread, not from the render thread.
+fn alone(mut feed: Feed) {
+    let run = move || {
+        while !feed.shared.stop.load(Ordering::Acquire) {
+            let (worked, more) = feed.step();
+            if !more {
+                return;
+            }
+            if !worked {
+                std::thread::sleep(IDLE);
+            }
+        }
+    };
+    let spawned = std::thread::Builder::new()
+        .name("klang-stream".into())
+        .spawn(run);
+    if let Err(why) = spawned {
+        log::warn!("no thread for a stream: {why}");
     }
 }

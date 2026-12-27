@@ -49,7 +49,7 @@ pub use excerpt::{Excerpt, excerpt, whole_mono};
 pub use growing::{Growing, State as GrowingState};
 pub use output::{Format, Held, Opened, OutputDevice, devices};
 pub use scene::{Begin, Ending, Ramp, Scene, Side, Source};
-pub use stream::Stream;
+pub use stream::{STREAM_LOST, Stream};
 
 /// One file to play.
 #[derive(Debug, Clone, PartialEq)]

@@ -3,7 +3,7 @@
 use std::io::Read;
 use std::sync::PoisonError;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use klang_http::{Agent, Ask, Failure, Response};
 
@@ -42,7 +42,7 @@ pub(crate) fn run(address: &str, sink: &Shared, pace: Pace, woken: &Receiver<()>
             return;
         }
         let began = Instant::now();
-        match receive(&agent, address, sink) {
+        match receive(&agent, address, sink, pace.list) {
             Lost::Stopped => return,
             Lost::ForGood(why) => {
                 tell(sink, |sink| sink.state(State::GaveUp(why)));
@@ -76,7 +76,7 @@ fn tell(sink: &Shared, call: impl FnOnce(&mut dyn Sink)) -> bool {
 }
 
 /// One connection, from the address to its last byte.
-fn receive(agent: &Agent, address: &str, sink: &Shared) -> Lost {
+fn receive(agent: &Agent, address: &str, sink: &Shared, list_time: Duration) -> Lost {
     let (reply, end) = match ask(agent, address) {
         Ok(answer) => answer,
         Err(lost) => return lost,
@@ -88,11 +88,10 @@ fn receive(agent: &Agent, address: &str, sink: &Shared) -> Lost {
         return Lost::ForGood(Refusal::Unsupported);
     }
 
-    let mut list = Vec::new();
-    let mut body = reply.into_body().into_reader().take(LIST_MOST);
-    if body.read_to_end(&mut list).is_err() {
-        return Lost::ForNow;
-    }
+    let list = match read_list(reply, sink, list_time) {
+        Ok(list) => list,
+        Err(lost) => return lost,
+    };
     let list = String::from_utf8_lossy(&list);
     let Some(entry) = playlist::first_entry(kind, &list) else {
         return Lost::ForGood(Refusal::Unsupported);
@@ -107,6 +106,28 @@ fn receive(agent: &Agent, address: &str, sink: &Shared) -> Lost {
     }
 
     play(reply, sink)
+}
+
+/// The first bytes of a list, read within `most`: one that trickles in would else hold the
+/// thread long after `stop`.
+fn read_list(reply: Response, sink: &Shared, most: Duration) -> Result<Vec<u8>, Lost> {
+    let began = Instant::now();
+    let mut body = reply.into_body().into_reader().take(LIST_MOST);
+    let mut list = Vec::new();
+    let mut chunk = [0; CHUNK];
+    loop {
+        if !tell(sink, |_| {}) {
+            return Err(Lost::Stopped);
+        }
+        if began.elapsed() >= most {
+            return Err(Lost::ForNow);
+        }
+        match body.read(&mut chunk) {
+            Ok(0) => return Ok(list),
+            Ok(count) => list.extend_from_slice(&chunk[..count]),
+            Err(_) => return Err(Lost::ForNow),
+        }
+    }
 }
 
 /// The answer to `address` if it is one to read.

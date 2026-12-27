@@ -4,8 +4,8 @@
 use std::time::{Duration, Instant};
 
 use super::*;
-use crate::Stream;
 use crate::deck::Deck;
+use crate::{STREAM_LOST, Stream};
 
 const WAV: &str = "audio/wav";
 const MP3: &str = "audio/mpeg";
@@ -307,4 +307,153 @@ fn a_stream_arriving_in_pieces_plays_whole() {
     assert_eq!(deck.failure(), None);
     let whole = SECONDS * RATE as usize;
     assert!(heard.abs_diff(whole) < RATE as usize / 10, "{heard} frames");
+}
+
+/// Reads `decks` until `done` or the time is up; the frames each gave.
+fn read_until(
+    decks: &mut [&mut Deck],
+    done: impl Fn(&[&mut Deck], &[usize]) -> bool,
+) -> Vec<usize> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut out = vec![0.0; 2 * 512];
+    let mut heard = vec![0; decks.len()];
+    while !done(decks, &heard) && Instant::now() < deadline {
+        for (deck, heard) in decks.iter_mut().zip(&mut heard) {
+            *heard += deck.read(1.0, &mut out);
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    heard
+}
+
+/// The Ogg file without its two header pages.
+fn headless(name: &str) -> Vec<u8> {
+    let bytes = fixture(name);
+    let third = bytes
+        .windows(4)
+        .enumerate()
+        .filter(|(_, window)| window == b"OggS")
+        .nth(2)
+        .unwrap()
+        .0;
+    bytes[third..].to_vec()
+}
+
+/// A title change whose header fell out of the buffer: no page fits any more.
+#[test]
+fn a_lost_ogg_header_fails_the_source() {
+    for (first, second) in [("a.ogg", "b.ogg"), ("a.opus", "b.opus")] {
+        let stream = Stream::new();
+        stream.connect(OGG);
+        stream.push(&fixture(first).repeat(4));
+        let mut deck = Deck::open(live(&stream), RATE, 0.0);
+        read_until(&mut [&mut deck], |_, heard| heard[0] > 0);
+        stream.push(&headless(second).repeat(80));
+
+        read_until(&mut [&mut deck], |decks, _| decks[0].failure().is_some());
+
+        assert_eq!(deck.failure().as_deref(), Some(STREAM_LOST), "{second}");
+    }
+}
+
+#[test]
+fn zeros_instead_of_audio_fail_the_source() {
+    let stream = Stream::new();
+    stream.connect(MP3);
+    stream.push(&fixture("a.mp3"));
+    let mut deck = Deck::open(live(&stream), RATE, 0.0);
+    read_until(&mut [&mut deck], |_, heard| heard[0] > 0);
+    stream.push(&vec![0; 900 * 1024]);
+
+    read_until(&mut [&mut deck], |decks, _| decks[0].failure().is_some());
+
+    assert_eq!(deck.failure().as_deref(), Some(STREAM_LOST));
+}
+
+/// Streams that hang inside a packet, or send nothing, hold up no file.
+#[test]
+fn sick_streams_hold_up_no_file() {
+    let sick = |bytes: &[u8]| {
+        let stream = Stream::new();
+        stream.connect(MP3);
+        stream.push(bytes);
+        (Deck::open(live(&stream), RATE, 0.0), stream)
+    };
+    let mut junk = fixture("a.mp3");
+    junk.extend(vec![0; 200 * 1024]);
+    let mut hung: Vec<_> = (0..crate::decoders::threads())
+        .map(|_| sick(&junk))
+        .collect();
+    let _silent: Vec<_> = (0..crate::decoders::threads()).map(|_| sick(&[])).collect();
+    // Past the audio, into the zeros.
+    let past = 4 * RATE as usize;
+    let mut decks: Vec<&mut Deck> = hung.iter_mut().map(|(deck, _)| deck).collect();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    read_until(&mut decks, |_, heard| {
+        heard.iter().all(|&h| h >= past) || Instant::now() > deadline
+    });
+
+    let dir = crate::testwav::dir("beside-sick");
+    let file = track(&tone_at(&dir, "a", 3, A_HZ), "f");
+    let mut deck = Deck::open(file, RATE, 0.0);
+    let whole = 2 * RATE as usize;
+    let heard = read_until(&mut [&mut deck], |_, heard| heard[0] >= whole);
+    let _ = std::fs::remove_dir_all(dir);
+
+    assert!(heard[0] >= whole, "{} frames", heard[0]);
+}
+
+/// The newer deck takes the stream; the older one plays out what it has.
+#[test]
+fn a_second_deck_ends_the_first() {
+    for (name, content_type) in [("a.mp3", MP3), ("a.ogg", OGG)] {
+        let stream = Stream::new();
+        stream.connect(content_type);
+        stream.push(&fixture(name).repeat(4));
+        let mut old = Deck::open(live(&stream), RATE, 0.0);
+        read_until(&mut [&mut old], |_, heard| heard[0] > 0);
+        let mut new = Deck::open(live(&stream), RATE, 0.0);
+        for _ in 0..8 {
+            stream.push(&fixture(name));
+        }
+
+        let second = RATE as usize;
+        read_until(&mut [&mut old, &mut new], |decks, heard| {
+            decks[0].finished() && heard[1] >= second
+        });
+
+        assert!(old.finished(), "{name}: the old deck goes on");
+        assert_eq!(old.failure(), None, "{name}");
+        assert_eq!(new.failure(), None, "{name}");
+    }
+}
+
+/// Frames that are whole but none of which decodes: an AAC kind klang cannot play.
+#[test]
+fn packets_that_never_decode_fail_the_source() {
+    const HEADER: usize = 7;
+    /// Begins a program config element, which the decoder refuses.
+    const REFUSED: u8 = 0xA0;
+    let good = fixture("b.aac");
+    let mut bad = good.clone();
+    let mut at = 0;
+    while at + HEADER < bad.len() {
+        let [a, b, c] = [bad[at + 3], bad[at + 4], bad[at + 5]].map(usize::from);
+        let length = (a & 3) << 11 | b << 3 | c >> 5;
+        bad[at + HEADER..at + length].fill(REFUSED);
+        at += length;
+    }
+    let stream = Stream::new();
+    stream.connect(AAC);
+    stream.push(&good);
+    let mut deck = Deck::open(live(&stream), RATE, 0.0);
+    read_until(&mut [&mut deck], |_, heard| heard[0] > 0);
+    stream.push(&bad.repeat(30));
+    stream.ended();
+
+    read_until(&mut [&mut deck], |decks, _| {
+        decks[0].finished() || decks[0].failure().is_some()
+    });
+
+    assert_eq!(deck.failure().as_deref(), Some(STREAM_LOST));
 }

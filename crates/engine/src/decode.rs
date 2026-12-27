@@ -15,14 +15,16 @@ use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
 use symphonia::core::codecs::registry::RegisterableAudioDecoder;
 use symphonia::core::errors::Error as Failure;
 use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::well_known::FORMAT_ID_OGG;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
 use symphonia::core::io::{MediaSource, MediaSourceStream};
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::Time;
 
+use crate::Track;
 use crate::growing::{Gate, Growing, State, Tracked};
 use crate::resample::Converter;
-use crate::stream::{self, After, Dry, Opening as Ready, Stream};
+use crate::stream::{self, After, Dry, Opening as Ready, STREAM_LOST, Stream};
 
 /// Centre and surrounds go into each side at -3 dB when a file has more than two channels.
 const SIDE_SHARE: f32 = std::f32::consts::FRAC_1_SQRT_2;
@@ -34,6 +36,8 @@ pub(crate) enum Step {
     Wait,
     /// A stream's connection is through: open the decoder anew.
     Again,
+    /// A stream's decoder found no packet any more: open it anew at what is there.
+    Lost,
 }
 
 /// A stream's decoder, if it can be opened.
@@ -49,6 +53,10 @@ struct Connection {
     stream: Stream,
     start: u64,
     starved: bool,
+    /// The last packet did not decode.
+    refused: bool,
+    claim: u64,
+    meter: Arc<stream::Meter>,
 }
 
 pub(crate) struct Decoder {
@@ -249,38 +257,57 @@ impl Decoder {
         Ok(decoder)
     }
 
+    /// Opens the decoder of `track`: its file from `start_s`, or its stream's next connection.
+    pub(crate) fn for_track(
+        track: &Track,
+        rate: u32,
+        start_s: f64,
+        (claim, from): (u64, stream::From),
+        dry: Dry,
+    ) -> Result<Opening, String> {
+        if let Some(stream) = &track.stream {
+            return Decoder::try_stream(stream, claim, from, dry, rate);
+        }
+        let opened = Decoder::try_open(&track.path, rate, start_s, track.growing.as_ref())?;
+        Ok(opened.map_or(Opening::Wait, |decoder| Opening::Ready(Box::new(decoder))))
+    }
+
     /// The next connection of `stream`, once enough of it is there.
     pub(crate) fn try_stream(
         stream: &Stream,
+        claim: u64,
         from: stream::From,
         dry: Dry,
         rate_out: u32,
     ) -> Result<Opening, String> {
-        let reader = match stream.open(from, dry) {
+        let reader = match stream.open(claim, from, dry) {
             Ready::Wait => return Ok(Opening::Wait),
             Ready::Over => return Ok(Opening::Over),
             Ready::Failed(why) => return Err(why),
             Ready::Go(reader) => reader,
         };
         let (start, at) = (reader.start, reader.at);
-        let (opened, hint) = (reader.opened(), reader.hint());
+        let (meter, hint) = (reader.meter(), reader.hint());
         let decoder = probe(Box::new(reader), &hint)
             .and_then(audio_track)
             .and_then(|track| Decoder::over(track, rate_out));
 
         match decoder {
             Ok(mut decoder) => {
-                opened.store(true, Ordering::Release);
+                meter.opened();
                 // A station's container may claim a length, e.g. of its first title.
                 decoder.length_s = None;
                 decoder.stream = Some(Connection {
                     stream: stream.clone(),
                     start,
                     starved: false,
+                    refused: false,
+                    claim,
+                    meter,
                 });
                 Ok(Opening::Ready(Box::new(decoder)))
             }
-            Err(why) => match stream.missed(start, at, why) {
+            Err(why) => match stream.missed(from, start, at, why) {
                 Ready::Failed(why) => Err(why),
                 _ => Ok(Opening::Wait),
             },
@@ -340,6 +367,9 @@ impl Decoder {
 
     /// Decodes the next packet and appends its frames (interleaved stereo) to `out`.
     pub(crate) fn next(&mut self, out: &mut Vec<f32>) -> Result<Step, String> {
+        if self.superseded() {
+            return self.flush(out);
+        }
         match self.gate() {
             Gate::Wait => return Ok(Step::Wait),
             Gate::Failed(why) => return Err(why),
@@ -347,12 +377,8 @@ impl Decoder {
         }
         let packet = match self.format.next_packet() {
             Ok(Some(packet)) => packet,
-            // Chained Ogg: a station starts a new logical stream with each title.
-            Err(Failure::ResetRequired) if self.stream.is_some() => return self.chain(out),
-            Ok(None) | Err(Failure::IoError(_)) => return self.through(out),
-            // A station's broken connection is not the end of the station.
-            Err(_) if self.stream.is_some() => return self.through(out),
-            Err(e) => return Err(e.to_string()),
+            Ok(None) => return self.through(out),
+            Err(e) => return self.no_packet(e, out),
         };
         if packet.track_id != self.track_id {
             return Ok(Step::More);
@@ -361,9 +387,14 @@ impl Decoder {
         let start = self.seconds(packet.pts.get());
         let decoded = match self.decoder.decode(&packet) {
             Ok(decoded) => decoded,
-            Err(Failure::DecodeError(_)) => return Ok(Step::More),
-            Err(e) => return Err(e.to_string()),
+            // A stream's packet cut by dropped bytes may fail in any way (AAC: I/O,
+            // unsupported): the next one is whole.
+            Err(e) => return self.skip(e),
         };
+        if let Some(connection) = &mut self.stream {
+            connection.refused = false;
+            connection.meter.packet();
+        }
 
         let skip = ((self.skip_until - start).max(0.0) * f64::from(self.rate_in)) as usize;
         stereo_planes(&decoded, &mut self.interleaved, skip, &mut self.pending);
@@ -378,12 +409,54 @@ impl Decoder {
         ticks as f64 * f64::from(base.numer.get()) / f64::from(base.denom.get())
     }
 
-    /// No more packets: the end, or a stream's next connection.
+    /// What to do when the format gives an error instead of a packet.
+    fn no_packet(&mut self, error: Failure, out: &mut Vec<f32>) -> Result<Step, String> {
+        let stream = self.stream.is_some();
+        match error {
+            // Chained Ogg: a station starts a new logical stream with each title.
+            Failure::ResetRequired if stream => self.chain(out),
+            Failure::IoError(_) => self.through(out),
+            // A false frame header behind a gap (AAC): the reader looks for the next one.
+            Failure::DecodeError(_) | Failure::Unsupported(_) if stream => Ok(Step::More),
+            // A station's broken connection is not the end of the station.
+            _ if stream => self.through(out),
+            error => Err(error.to_string()),
+        }
+    }
+
+    /// A packet that does not decode: a file skips broken ones, a stream any.
+    fn skip(&mut self, error: Failure) -> Result<Step, String> {
+        match (&mut self.stream, error) {
+            (Some(connection), _) => connection.refused = true,
+            (None, Failure::DecodeError(_)) => {}
+            (None, error) => return Err(error.to_string()),
+        }
+        Ok(Step::More)
+    }
+
+    /// A newer deck reads the stream: this one is over.
+    fn superseded(&self) -> bool {
+        let stream = self.stream.as_ref();
+        stream.is_some_and(|c| !c.stream.owns(c.claim))
+    }
+
+    /// No more packets: the end, or a stream's next connection, or its thread is lost.
     fn through(&mut self, out: &mut Vec<f32>) -> Result<Step, String> {
         let end = self.flush(out)?;
-        match &self.stream {
-            Some(c) if c.stream.after(c.start) == After::More => Ok(Step::Again),
-            _ => Ok(end),
+        let Some(c) = self.stream.as_ref().filter(|_| !self.superseded()) else {
+            return Ok(end);
+        };
+        if c.meter.lost() {
+            // Ogg has its header at a title's start only: no use to look for one here.
+            // Nor where the packets are there and do not decode.
+            if c.refused || self.format.format_info().format == FORMAT_ID_OGG {
+                return Err(STREAM_LOST.into());
+            }
+            return Ok(Step::Lost);
+        }
+        match c.stream.after(c.start) {
+            After::More => Ok(Step::Again),
+            After::Nothing => Ok(end),
         }
     }
 
@@ -497,6 +570,54 @@ mod tests {
     use crate::testwav::{dir, tone_at};
 
     const HZ: f32 = 440.0;
+
+    /// Bytes pushed out of a stream's buffer cut a packet anywhere: the decoder goes on
+    /// behind the gap. Two files in a row, the gap in the first.
+    #[test]
+    fn a_stream_with_bytes_missing_plays_on() {
+        const GAPS: usize = 40;
+        let testdata = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
+        let read = |name| std::fs::read(testdata.join(name)).unwrap();
+        // Where the gap begins: behind what opening reads (Ogg: its first audio page).
+        for (first, second, from, rate) in [
+            ("a.mp3", "a.mp3", 24_000, 48_000),
+            ("b.aac", "b.aac", 18_000, 44_100),
+            ("a.ogg", "b.ogg", 7_400, 48_000),
+            ("a.opus", "b.opus", 16_000, 48_000),
+        ] {
+            let (bytes, after) = (read(first), read(second));
+            let mut failed = Vec::new();
+            for gap in (0..GAPS).map(|n| 1 + n * 149) {
+                let stream = Stream::new();
+                stream.push(&bytes[..from]);
+                stream.push(&bytes[from + gap..]);
+                stream.push(&after);
+                stream.ended();
+                if let Err(why) = decode_stream(&stream, rate) {
+                    failed.push((gap, why));
+                }
+            }
+            let (count, one) = (failed.len(), failed.first());
+            assert!(failed.is_empty(), "{first}: {count} of {GAPS}: {one:?}");
+        }
+    }
+
+    /// Decodes `stream`, two files of 3 s, to its end.
+    fn decode_stream(stream: &Stream, rate: u32) -> Result<(), String> {
+        let from = stream::From::Start;
+        let opened = Decoder::try_stream(stream, stream.claim(), from, Dry::Report, rate)?;
+        let Opening::Ready(mut decoder) = opened else {
+            return Err("not opened".into());
+        };
+        let mut out = Vec::new();
+        while matches!(decoder.next(&mut out)?, Step::More) {}
+        // The second file is heard, and some of the first.
+        let frames = out.len() / 2;
+        if frames < rate as usize * 7 / 2 {
+            return Err(format!("only {frames} frames"));
+        }
+        Ok(())
+    }
 
     #[test]
     fn another_rate_keeps_begin_and_length() {

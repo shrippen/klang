@@ -14,6 +14,7 @@ const WAIT: Duration = Duration::from_secs(3);
 const PACE: Pace = Pace {
     first: Duration::from_millis(10),
     most: Duration::from_millis(40),
+    list: Duration::from_secs(20),
 };
 
 /// What a station does with one connection.
@@ -285,6 +286,7 @@ fn the_waits_grow_to_a_limit() {
     let pace = Pace {
         first: Duration::from_secs(1),
         most: Duration::from_secs(30),
+        list: Duration::from_secs(10),
     };
     let mut wait = pace.first;
     let waits: Vec<u64> = (0..7)
@@ -311,4 +313,47 @@ fn stop_returns_at_once_and_nothing_follows() {
     assert!(asked.elapsed() < Duration::from_millis(500));
     until(&seen, |s| *s == Seen::State(State::Connecting));
     assert_eq!(seen.recv_timeout(WAIT), Err(RecvTimeoutError::Disconnected));
+}
+
+/// A list that comes byte by byte; says when its reader hung up.
+fn trickle() -> (Act, Receiver<()>) {
+    let (gone, hung_up) = mpsc::channel();
+    let act: Act = Box::new(move |stream| {
+        let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
+        let deadline = Instant::now() + WAIT * 2;
+        while stream.write_all(b"#").is_ok() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+        if Instant::now() < deadline {
+            let _ = gone.send(());
+        }
+    });
+    (act, hung_up)
+}
+
+#[test]
+fn stop_ends_the_reading_of_a_list() {
+    let (act, hung_up) = trickle();
+    let (address, requests) = station(vec![act]);
+    let (tuner, _seen) = listen(&format!("{address}/l.m3u"));
+    requests.recv_timeout(WAIT).unwrap();
+
+    tuner.stop();
+
+    assert_eq!(hung_up.recv_timeout(WAIT), Ok(()), "still reading");
+}
+
+#[test]
+fn a_list_that_takes_too_long_is_given_up_for_now() {
+    let (act, _hung_up) = trickle();
+    let (address, _) = station(vec![act]);
+    let pace = Pace {
+        list: Duration::from_millis(200),
+        ..PACE
+    };
+    let (tx, seen) = mpsc::channel();
+
+    let _tuner = tune_paced(&format!("{address}/l.m3u"), Record(tx), pace);
+
+    until(&seen, |s| *s == Seen::State(State::Retrying));
 }

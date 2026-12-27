@@ -14,7 +14,7 @@ use rtrb::{Consumer, Producer, RingBuffer};
 
 use crate::Track;
 use crate::decode::{Decoder, Opening, Step};
-use crate::stream::{self, Dry};
+use crate::stream::{self, Dry, Stream};
 
 /// Seconds of decoded audio a deck holds ahead: 255 decks hold about 100 MB.
 const AHEAD_S: usize = 1;
@@ -97,19 +97,9 @@ impl Opener {
     }
 }
 
-/// Opens the decoder of `track`: its file from `start_s`, or its stream's next connection.
-fn open_decoder(
-    track: &Track,
-    rate: u32,
-    start_s: f64,
-    from: stream::From,
-    dry: Dry,
-) -> Result<Opening, String> {
-    if let Some(stream) = &track.stream {
-        return Decoder::try_stream(stream, from, dry, rate);
-    }
-    let opened = Decoder::try_open(&track.path, rate, start_s, track.growing.as_ref())?;
-    Ok(opened.map_or(Opening::Wait, |decoder| Opening::Ready(Box::new(decoder))))
+/// A new deck's claim on its track's stream; 0 for a file.
+fn claim(track: &Track) -> u64 {
+    track.stream.as_ref().map_or(0, Stream::claim)
 }
 
 /// The decoder of an inline deck and what it decoded but the ring had no room for.
@@ -117,6 +107,7 @@ struct Inline {
     /// `None` while a growing file is not ready to open.
     decoder: Option<Box<Decoder>>,
     from: stream::From,
+    claim: u64,
     ring: Producer<f32>,
     frames: Vec<f32>,
     ended: bool,
@@ -154,6 +145,7 @@ impl Deck {
         crate::decoders::submit(Feed {
             track: track.clone(),
             from: stream::From::Start,
+            claim: claim(&track),
             rate,
             start_s,
             ring: producer,
@@ -169,7 +161,9 @@ impl Deck {
     fn inline(track: Track, rate: u32, start_s: f64) -> Deck {
         let (producer, ring) = RingBuffer::new(rate as usize * 2 * AHEAD_S);
         let shared = Arc::new(Shared::default());
-        let opened = open_decoder(&track, rate, start_s, stream::From::Start, Dry::Report);
+        let claim = claim(&track);
+        let turn = (claim, stream::From::Start);
+        let opened = Decoder::for_track(&track, rate, start_s, turn, Dry::Report);
         let inline = match opened {
             Ok(opened) => {
                 let mut from = stream::From::Start;
@@ -189,6 +183,7 @@ impl Deck {
                 Some(Inline {
                     decoder,
                     from,
+                    claim,
                     ring: producer,
                     // A silent frame stands before the first one, as on the thread.
                     frames: vec![0.0; 2],
@@ -419,8 +414,8 @@ impl Deck {
                 break Ok(());
             }
             let Some(decoder) = inline.decoder.as_mut() else {
-                let (rate, from) = (self.rate, inline.from);
-                match open_decoder(&self.track, rate, self.start_s, from, Dry::Report) {
+                let (rate, turn) = (self.rate, (inline.claim, inline.from));
+                match Decoder::for_track(&self.track, rate, self.start_s, turn, Dry::Report) {
                     Ok(Opening::Ready(decoder)) => {
                         self.shared.told(&decoder);
                         inline.decoder = Some(decoder);
@@ -438,6 +433,10 @@ impl Deck {
                 Ok(Step::Wait) => return,
                 Ok(Step::End) => inline.ended = true,
                 Ok(Step::Again) => inline.decoder = None,
+                Ok(Step::Lost) => {
+                    inline.decoder = None;
+                    inline.from = stream::From::Lost;
+                }
                 Err(why) => break Err(why),
             }
         };
@@ -490,6 +489,7 @@ enum File {
 pub(crate) struct Feed {
     track: Track,
     from: stream::From,
+    claim: u64,
     rate: u32,
     start_s: f64,
     ring: Producer<f32>,
@@ -499,6 +499,11 @@ pub(crate) struct Feed {
 }
 
 impl Feed {
+    /// A stream may hold its thread for long: see the decode pool.
+    pub(crate) fn streams(&self) -> bool {
+        self.track.stream.is_some()
+    }
+
     /// One round: opens the file the first time, moves what fits into the ring, and
     /// decodes one packet when the ring has room. Whether it did work, and whether there
     /// is more to do.
@@ -530,6 +535,11 @@ impl Feed {
                 self.file = File::Closed;
                 (true, true)
             }
+            Ok(Step::Lost) => {
+                self.file = File::Closed;
+                self.from = stream::From::Lost;
+                (true, true)
+            }
             Err(why) => {
                 fail(&self.shared, why);
                 (true, false)
@@ -540,7 +550,8 @@ impl Feed {
     fn open(&mut self) -> (bool, bool) {
         let shared = self.shared.clone();
         let dry = Dry::Wait(Arc::new(move || shared.stop.load(Ordering::Acquire)));
-        match open_decoder(&self.track, self.rate, self.start_s, self.from, dry) {
+        let turn = (self.claim, self.from);
+        match Decoder::for_track(&self.track, self.rate, self.start_s, turn, dry) {
             Ok(Opening::Ready(decoder)) => {
                 self.shared.told(&decoder);
                 self.file = File::Open(decoder);
