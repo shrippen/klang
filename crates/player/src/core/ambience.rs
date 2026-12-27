@@ -95,7 +95,8 @@ impl Core {
         // Once: a pause made since is the person's.
         if std::mem::take(&mut self.wakes) && self.paused {
             self.resume = true;
-            if self.before != Some(Before::Silent) {
+            // A song asked for since is held by the pause, silence before or not.
+            if self.before != Some(Before::Silent) || !matches!(self.owed, Owed::Nothing) {
                 self.before = Some(Before::Paused);
             }
         }

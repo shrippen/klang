@@ -57,9 +57,6 @@ struct Way {
     asleep: bool,
     /// Nothing played as the first mode opened, and nothing was asked for since.
     quiet: bool,
-    /// Nothing played as the first mode opened, whatever was asked for since: a pause from
-    /// then holds nothing back.
-    idle: bool,
     /// Something was asked for that has not come yet.
     asked: bool,
 }
@@ -71,7 +68,6 @@ impl Way {
             engine_paused: false,
             asleep: false,
             quiet: false,
-            idle: false,
             asked: false,
         }
     }
@@ -88,7 +84,7 @@ impl Way {
                 // As the runner does: the core hears of it.
                 Effect::Pause => self.step(Input::Paused),
                 Effect::Resume => {
-                    self.asleep |= self.engine_paused && mode && self.in_mode() && !self.idle;
+                    self.asleep |= self.engine_paused && mode && self.in_mode() && !self.quiet;
                     self.engine_paused = false;
                 }
                 _ => {}
@@ -116,8 +112,10 @@ impl Way {
 
     /// Notes whether `one` asks for a song of the queue.
     fn wish(&mut self, one: Do) {
-        // Resumed while the mode's own voices sound, it is them that go on.
-        let voices = one == Do::Resume && self.quiet && self.sounds(VOICE);
+        // Resumed while the mode's own voices sound, it is them that go on. Not once a mode
+        // with an ambience follows: over it the queue comes back.
+        let back = self.run.core.ambient().is_some() && self.run.core.queue().waits().is_some();
+        let voices = one == Do::Resume && self.quiet && self.sounds(VOICE) && !back;
         // Without a queue there is nothing to resume.
         let empty = one == Do::Resume && self.run.core.queue().entries().is_empty();
         if matches!(one, Do::Play | Do::Tap | Do::Resume | Do::Skip) && !voices && !empty {
@@ -184,8 +182,7 @@ impl Way {
     fn enter(&mut self) {
         if !self.in_mode() {
             self.quiet = self.songs().is_empty() && !self.asked;
-            self.idle = self.quiet;
-            self.asleep = self.engine_paused && !self.idle;
+            self.asleep = self.engine_paused && !self.quiet;
         }
     }
 
