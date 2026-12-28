@@ -38,15 +38,24 @@ fn halo(l: Lamp, way: vec3f, end: f32) -> f32 {
     return s * (atan((end + b) * s) - atan(b * s));
 }
 
-fn corners(uv: vec2f, way: vec3f, end: f32, turn: f32) -> f32 {
+// Where the pixel of `drawn` under `uv` lies: its distance holds along the ray through its
+// middle. Along the ray through `uv`, which is up to half a pixel off (all of it from the half
+// picture), a level surface seen flat would come out uneven, and as full of corners.
+fn lies(uv: vec2f) -> vec3f {
+    let size = vec2f(textureDimensions(drawn));
+    let middle = (clamp(floor(uv * size), vec2f(0.), size - 1.) + .5) / size;
+    return frame.at + wayto(middle) * far(middle);
+}
+
+fn corners(uv: vec2f, end: f32, turn: f32) -> f32 {
     if end > 150. { return 1.; }
-    let here = frame.at + way * end;
+    let here = lies(uv);
     // Wide enough that the steps of the distance's numbers do not tilt the normal.
     let step = 5. / vec2f(textureDimensions(drawn));
-    let right = frame.at + wayto(uv + vec2f(step.x, 0.)) * far(uv + vec2f(step.x, 0.)) - here;
-    let left = here - frame.at - wayto(uv - vec2f(step.x, 0.)) * far(uv - vec2f(step.x, 0.));
-    let up = frame.at + wayto(uv - vec2f(0., step.y)) * far(uv - vec2f(0., step.y)) - here;
-    let down = here - frame.at - wayto(uv + vec2f(0., step.y)) * far(uv + vec2f(0., step.y));
+    let right = lies(uv + vec2f(step.x, 0.)) - here;
+    let left = here - lies(uv - vec2f(step.x, 0.));
+    let up = lies(uv - vec2f(0., step.y)) - here;
+    let down = here - lies(uv + vec2f(0., step.y));
     // Of two neighbours the nearer one lies on the same surface.
     let across = select(left, right, dot(right, right) < dot(left, left));
     let along = select(down, up, dot(up, up) < dot(down, down));
@@ -67,7 +76,7 @@ fn corners(uv: vec2f, way: vec3f, end: f32, turn: f32) -> f32 {
         let r = share * (.35 + .65 * share);
         let a = f32(i) * 2.399963 + turn * 2. * PI;
         let to = uv + vec2f(cos(a), sin(a)) * r * wide * frame.size.zw;
-        let d = frame.at + wayto(to) * far(to) - here;
+        let d = lies(to) - here;
         let l = sqrt(dot(d, d) + 1e-6);
         let rises = saturate((dot(n, d) - rough_) / l - tilt);
         closed += rises * saturate(2. - 2. * l / reach);
@@ -140,7 +149,7 @@ fn beam(l: Lamp, way: vec3f, long: f32, turn: f32) -> f32 {
     }
 
     sum += beams(way, min(end, 90.), turn);
-    return vec4f(min(sum, vec3f(60.)), corners(s.uv, way, end, turn));
+    return vec4f(min(sum, vec3f(60.)), corners(s.uv, end, turn));
 }
 
 // ---- glow: smaller and smaller, then added up again --------------------------------------

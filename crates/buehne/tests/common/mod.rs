@@ -4,6 +4,9 @@
 // Each of them uses a part.
 #![allow(dead_code)]
 
+#[path = "../../src/turn.rs"]
+mod turn;
+
 use std::sync::Arc;
 
 use klang_buehne::gpu::Gpu;
@@ -32,11 +35,13 @@ pub const MOST: f32 = 0.02;
 /// The card to test on. Without one the test fails, unless `KLANG_NO_VULKAN=skip` is set.
 /// A wrong order to the card only costs that order: here it fails the test.
 pub fn gpu() -> Option<Gpu> {
+    turn::wait();
     strict(Gpu::own())
 }
 
 /// As `gpu`, able to count shader runs too.
 pub fn gpu_metered() -> Option<Gpu> {
+    turn::wait();
     strict(Gpu::own_metered())
 }
 

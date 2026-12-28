@@ -457,6 +457,7 @@ mod tests {
 
     #[test]
     fn both_eyes_go_into_the_layers_of_an_image_made_elsewhere() {
+        crate::turn::wait();
         let gpu = match Gpu::own() {
             Ok(gpu) => gpu,
             Err(why) => {

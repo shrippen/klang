@@ -311,6 +311,7 @@ mod tests {
     #[test]
     #[ignore = "a measurement: cargo test --release -- --ignored --nocapture"]
     fn two_hundred_changes_among_ten_thousand_are_quick() {
+        crate::turn::wait();
         let gpu = Gpu::own().expect("a Vulkan driver");
         let thing = |x: f32| Thing::new(Affine3A::from_translation(Vec3::X * x), Vec3::ONE);
         let mut props = Props::default();

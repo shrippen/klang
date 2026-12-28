@@ -34,6 +34,8 @@ pub mod stage;
 pub mod still;
 mod timer;
 mod tree;
+#[cfg(test)]
+mod turn;
 pub mod view;
 
 pub use ash::vk;

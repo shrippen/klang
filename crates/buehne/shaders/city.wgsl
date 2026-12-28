@@ -82,7 +82,9 @@ fn house(p: Point, plain: Stuff) -> Stuff {
     // Every second column jumps up on the beat, all a little with a hit of the bass.
     // Each a little later than its neighbour: the street answers a hit as a wave.
     let sung = heard(band, far * .008 + .2 * hash1(id + 21.));
-    let height = sung + .65 * pulse(id * 977.) + .5 * frame.hits.x * takes_turn(id * 977.);
+    // No lamp of their own: they jump while the lanterns duck.
+    let turn_ = 1. - takes_turn(id * 977.);
+    let height = sung + (.65 * frame.beat.x + .5 * frame.hits.x) * turn_;
     // Metres of the wall under one pixel, and a little more.
     let wide = 1.4 * pixel(p.at);
     let across = wide / max(abs(dot(p.normal, v)), .25);
@@ -182,7 +184,8 @@ fn shop(wall: Stuff, q: vec2f, v: vec3f, id: f32, wide: f32) -> Stuff {
         let word = neon_word(vec2f(along - 2.3 + letters * .2, h - 2.95), seed * 100., letters, wide);
         // Single signs glitter with the hi-hat.
         let struck = frame.hits.z * step(.6, hash1(seed * 43. + counted() * .618));
-        s.glow = hue * word * (2.6 + .5 * pulse(seed * 977.) + .9 * struck);
+        // Between the lanterns' beats, like the columns above.
+        s.glow = hue * word * (2.6 + .5 * frame.beat.x * (1. - takes_turn(seed * 977.)) + .9 * struck);
     }
     // The pavement before it.
     if h < .3 { s.glow = lamp * .025; }
