@@ -19,6 +19,8 @@ GridView {
 
     /** See `PlayerPage.staying`. */
     property string staying: "null"
+    /** The station is paused or failed: nothing to play on. */
+    property bool stationStands: false
     // `staying` as shown: the list does not move under the pointer.
     property string shown: "null"
     onStayingChanged: follow()
@@ -158,7 +160,8 @@ GridView {
     Heading {
         objectName: "stationPlaysOn"
         group: "plays"
-        text: Lang.t("Sender läuft weiter", "The station plays on")
+        text: tab.stationStands ? Lang.t("Behält den Sender", "Keeps the station")
+            : Lang.t("Sender läuft weiter", "The station plays on")
     }
     Heading {
         objectName: "stationInterrupted"

@@ -64,6 +64,11 @@ Kirigami.Page {
         return JSON.stringify(spared.map(function (mode) { return mode.id }))
     }
 
+    readonly property bool stationStands: {
+        var station = JSON.parse(page.app.status).onAir
+        return !!station && (station.state === "paused" || station.state === "failed")
+    }
+
     // Opening a mode removes this page: not from within its own handler.
     function leaveFor(mode) { Qt.callLater(window.openMode, mode) }
 
@@ -427,6 +432,7 @@ Kirigami.Page {
                 sourceComponent: ModesTab {
                     modes: page.others
                     staying: page.staying
+                    stationStands: page.stationStands
                     onPicked: function (id) { page.leaveFor(id) }
                 }
             }

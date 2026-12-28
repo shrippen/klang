@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Window
 import QtTest
+import "../lang.js" as Lang
 
 // The player's modes tab while an internet radio is on: two groups, by what opening does.
 Item {
@@ -83,7 +84,11 @@ Item {
                     { tag: "failed", state: "failed" }]
         }
         function test_without_ambience_two_groups(data) {
-            compare(shown(open(station(data.state), 460, { ambience: false })), split())
+            var t = open(station(data.state), 460, { ambience: false })
+            compare(shown(t), split())
+            // A station that stands does not "play on".
+            compare(findChild(t.tab, "stationPlaysOn").text, data.state === "playing"
+                ? Lang.t("Sender läuft weiter", "The station plays on") : Lang.t("Behält den Sender", "Keeps the station"))
         }
 
         function test_headings_stand_alone_in_their_row_data() {

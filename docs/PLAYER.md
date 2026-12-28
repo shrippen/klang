@@ -273,7 +273,7 @@ names it. They say "is on" only while it is heard, else that it connects, is pau
 failed (`radio.js`). The notice over a mode is a footer; per station it counts as seen once
 closed or after 6 s.
 While a station is on, the player's modes tab says it before a mode is opened: two groups,
-"The station plays on" (`queue`, while the station runs) above "Interrupts the station" (the
+"The station plays on" (`queue`, while the station runs; "Keeps the station" where it stands) above "Interrupts the station" (the
 rest; all of them while it is paused or failed), in the order of `modes.yaml`
 (`Coming.keeps`, which the window acts on too). Without the modes' ambience the `queue` modes
 leave the station alone in every state and stand above; the `song` and `ambience` modes stand
