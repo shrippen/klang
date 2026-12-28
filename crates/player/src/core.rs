@@ -506,6 +506,7 @@ impl Core {
         self.pick = Pick::None;
         self.skip = false;
         self.wake = false;
+        self.parts.clear();
         self.set_scene(Vec::new(), 0.0);
     }
 
