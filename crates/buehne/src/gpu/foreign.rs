@@ -161,6 +161,7 @@ unsafe fn as_qt(instance: &ash::Instance, card: vk::PhysicalDevice) -> ash::Devi
 
 /// The card the engine takes for its own; None where tests may do without.
 fn own() -> Option<Gpu> {
+    crate::turn::wait();
     match Gpu::own() {
         Ok(gpu) => Some(gpu),
         Err(why) => {

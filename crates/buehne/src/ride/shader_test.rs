@@ -112,6 +112,7 @@ fn green(gpu: &Gpu, worlds: [usize; STRETCHES], inside: usize) -> f32 {
 }
 
 fn card() -> Option<Gpu> {
+    crate::turn::wait();
     match Gpu::own() {
         Ok(gpu) => Some(gpu),
         Err(_) if std::env::var("KLANG_NO_VULKAN").is_ok_and(|v| v == "skip") => None,

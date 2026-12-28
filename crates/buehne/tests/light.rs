@@ -161,6 +161,7 @@ fn a_thing_that_stands_darkens_the_floor_at_its_foot() {
         let at = |x: f32, z: f32| bright(&picture, &head(), vec3(x, FLOOR, z));
         // Just before the block's front, and the open floor beside it.
         let (foot, open) = (at(0.0, -4.46), at(1.8, -4.46));
+        // On NVIDIA 0.87 of the open floor; without the corners' darkening 1.06.
         assert!(
             foot < open * 0.88,
             "{foot} at the foot, {open} in the open: {quality:?}"
