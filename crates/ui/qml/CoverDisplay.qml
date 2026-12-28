@@ -23,6 +23,8 @@ Item {
     property bool live: false
     property string songId: ""
     property var art: null
+    /** `status.onAir`; on a station there is nothing to choose: only Milkdrop runs there. */
+    property var air: null
     property real position: 0
     property real length: 0
     property bool playable: false
@@ -96,6 +98,7 @@ Item {
             live: square.live
             songId: square.songId
             art: square.art
+            air: square.air
             position: square.position
             length: square.length
             playable: square.playable
@@ -109,6 +112,7 @@ Item {
     QQC2.AbstractButton {
         id: label
         objectName: "visualName"
+        visible: square.air === null
         x: sizes.inset
         y: sizes.inset
         padding: KanteStyle.unit(5)

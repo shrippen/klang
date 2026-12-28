@@ -13,7 +13,11 @@ Item {
     /** As MilkdropItem.missing: a preset to follow that is not there. */
     property string missing: ""
     readonly property string gone: "/p/gone.milk"
-    readonly property bool drawing: view.live && visible
+    // as MilkdropStage passes them on
+    readonly property bool live: view.playing
+    readonly property string title: view.title
+    readonly property bool mute: view.mute
+    readonly property bool drawing: live && visible
     property string preset: "/p/first.milk"
     readonly property string presetName: preset.replace(/.*\//, "").replace(/\.milk$/, "")
     /** The wishes it got. */

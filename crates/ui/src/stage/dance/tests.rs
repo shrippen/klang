@@ -385,3 +385,34 @@ fn a_followed_preset_that_does_not_load_gives_way() {
     let next = (0..60).find_map(|_| dance.step(FRAME, &failed));
     assert_ne!(next.expect("another one"), broken);
 }
+
+/// Playing a station that names `title`.
+fn station(folder: &tempfile::TempDir, title: &str) -> Told {
+    Told {
+        song: String::new(),
+        title: title.into(),
+        ..told(folder, true)
+    }
+}
+
+#[test]
+fn a_stations_new_title_changes_the_preset() {
+    let folder = folder(5);
+    let mut dance = Dance::new(1);
+    dance.tell(&station(&folder, ""));
+    next_load(&mut dance, 1.0).expect("a first preset");
+    assert!(next_load(&mut dance, TITLE_APART + 1.0).is_none());
+
+    dance.tell(&station(&folder, "one"));
+    next_load(&mut dance, 1.0).expect("a change with the title");
+    // again, quickly after another, and the same after a gap: none of them changes
+    for title in ["one", "two", "three", "", "three"] {
+        dance.tell(&station(&folder, title));
+        assert!(next_load(&mut dance, 0.5).is_none(), "{title}");
+    }
+    assert!(next_load(&mut dance, TITLE_APART).is_none());
+    dance.tell(&station(&folder, "three"));
+    assert!(next_load(&mut dance, 1.0).is_none(), "nothing new");
+    dance.tell(&station(&folder, "four"));
+    next_load(&mut dance, 1.0).expect("the next title");
+}

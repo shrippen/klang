@@ -45,10 +45,10 @@ Item {
     // Not from `heard`: a change of it calls `follow`, which changes what `on` reads.
     readonly property var air: status.onAir || null
     /** Something is shown: a song or an internet radio. */
-    readonly property bool on: song !== null || air !== null
+    // `heard` too: as a song takes a station's place, `song` follows later, and in between
+    // what hangs on this would be made anew.
+    readonly property bool on: !!heard.song || !!heard.air || song !== null
     readonly property var art: air ? air.cover : song ? song.cover || null : null
-    /** Milkdrop takes the cover's place; on a station the cover stays. */
-    readonly property bool milked: milky && !air
     /** Its picture is there, or it has none. */
     readonly property bool pictured: !art || cover.shown
 
@@ -119,7 +119,7 @@ Item {
                     id: cover
                     objectName: "cover"
                     anchors.fill: parent
-                    visible: !mini.milked
+                    visible: !mini.milky
                     app: mini.app
                     art: mini.art
                     note: mini.air ? Radio.ICON : "media-album-cover"
@@ -129,7 +129,7 @@ Item {
                 }
                 Loader {
                     anchors.fill: parent
-                    active: mini.milked && mini.song !== null
+                    active: mini.milky && mini.on
                     sourceComponent: MilkdropDisplay {
                         objectName: "milkdropDisplay"
                         role: MilkdropDisplay.Role.Mini
@@ -139,6 +139,7 @@ Item {
                         live: mini.heard.running
                         songId: mini.heard.sounding && mini.song ? mini.song.id : ""
                         art: mini.art
+                        air: mini.air
                         position: mini.heard.position
                     }
                 }

@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import Kante
 import "lang.js" as Lang
+import "radio.js" as Radio
 
 // Milkdrop in a square: the picture, in words why there is none, the bar over it, and the
 // first time a word on flashing presets.
@@ -27,6 +28,12 @@ Item {
     property bool live: false
     property string songId: ""
     property real position: 0
+    /** `status.onAir` while an internet radio is on, else null. */
+    property var air: null
+    // A station moves the picture only while its sound is heard; `live` alone says it is on.
+    readonly property bool playing: live && (!air || air.state === "playing")
+    /** What the station names as running; a new one is as a new song. */
+    readonly property string title: air ? air.title || "" : ""
     /** The song's `cover`, shown while the paused picture is black; null: none. */
     property var art: null
     /** False where it is scrolled out of its list. */
@@ -70,7 +77,9 @@ Item {
                                      "Milkdrop needs Vulkan, which does not work here. Choose another visualizer.") : ""
     }
     readonly property bool loading: !!stage && !ready && trouble === ""
-    readonly property bool covered: !previews && ready && trouble === "" && stage.dark && art !== null
+    readonly property bool covered: !previews && ready && trouble === "" && stage.dark
+        // a station may have no picture: then its sign
+        && (art !== null || air !== null)
 
     // The one chooser takes the preset over, then tells what it shows.
     function settle() {
@@ -185,6 +194,7 @@ Item {
             sourceComponent: Cover {
                 app: square.app
                 art: square.art
+                note: square.air ? Radio.ICON : "media-album-cover"
                 pixels: 600
             }
         }

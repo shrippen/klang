@@ -13,6 +13,8 @@ Loader {
     property string songId: ""
     /** The song's `cover`, for Milkdrop. */
     property var art: null
+    /** `status.onAir`, for Milkdrop. */
+    property var air: null
     property real position: 0
     property real length: 0
     property bool playable: false
@@ -175,6 +177,7 @@ Loader {
             songId: view.songId
             position: view.position
             art: view.art
+            air: view.air
         }
     }
 }
