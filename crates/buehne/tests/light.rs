@@ -4,6 +4,7 @@
 mod common;
 
 use std::borrow::Cow;
+use std::f32::consts::FRAC_PI_2;
 
 use common::{gpu, riding, shoot as ride_on};
 use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, vec3};
@@ -23,6 +24,9 @@ use klang_buehne::view::{Lens, View};
 const SIZE: [u32; 2] = [320, 240];
 /// The same shape, fine: what darkens a corner reaches as far in any picture.
 const FINE: [u32; 2] = [1440, 1080];
+const WHOLE: [u32; 2] = [1920, 1080];
+/// Pixels of `WHOLE` across a plate that has room for its neighbours.
+const BROAD: f32 = 300.0;
 /// The floor's height.
 const FLOOR: f32 = -1.0;
 
@@ -187,6 +191,51 @@ fn a_thing_that_stands_darkens_the_floor_at_its_foot() {
         let near = at(0.0, -3.9);
         assert!(near > open * 0.93, "{near} a step off, {open} in the open");
     }
+}
+
+/// A flat plate alone in the air, `wide` pixels of `WHOLE` across and rolled by `roll`: how
+/// bright its middle is.
+fn plate(gpu: &Gpu, quality: Quality, wide: f32, roll: f32) -> f32 {
+    let view = View {
+        at: Vec3::ZERO,
+        turned: Quat::IDENTITY,
+        lens: Lens::even(0.8, WHOLE[0] as f32 / WHOLE[1] as f32),
+    };
+    let middle = vec3(0.0, 0.0, -3.0);
+    let metre = view.matrix().project_point3(middle + Vec3::X).x * 0.5 * WHOLE[0] as f32;
+    let size = vec3(wide / metre, 1.0, 0.01);
+    let turned = Quat::from_rotation_z(roll);
+    let by = Affine3A::from_scale_rotation_translation(size, turned, middle);
+    let mut scene = Room::new();
+    scene.props = Props::default();
+    let things = vec![Thing::new(by, Vec3::splat(0.6))];
+    scene.props.add(0, Layer::Solid, mesh::block(0.0), things);
+    let picture = shoot_sized(gpu, &mut scene, quality, view, WHOLE);
+    bright_sized(&picture, &view, middle, WHOLE)
+}
+
+/// Thinner than the way to the neighbours that give its normal, a thing must not take the
+/// air behind it for a corner.
+#[test]
+fn a_narrow_thing_does_not_darken_itself() {
+    let Some(gpu) = gpu() else { return };
+    let mut dark = Vec::new();
+    for quality in [Quality::HIGH, Quality::MIDDLE] {
+        for roll in [0.0, 0.5, FRAC_PI_2] {
+            let broad = plate(&gpu, quality, BROAD, roll);
+            assert!(broad > 100.0, "no light on the plate: {broad}");
+            for wide in [20.0, 31.0] {
+                let narrow = plate(&gpu, quality, wide, roll);
+                if narrow < broad * 0.95 {
+                    dark.push(format!(
+                        "{wide} px, rolled {roll:.1}, scale {}: {narrow:.0} of {broad:.0}",
+                        quality.scale
+                    ));
+                }
+            }
+        }
+    }
+    assert!(dark.is_empty(), "{dark:#?}");
 }
 
 /// What a mesh knows of how open it lies dims every lamp and the light from around alike.

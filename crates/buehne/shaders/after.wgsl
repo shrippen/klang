@@ -56,22 +56,33 @@ const NEAREST = 5.;
 // would else read all over the picture.
 const WIDEST = 8.;
 
+// The way along the surface from `here`, the spot under `uv`, `off` over the picture: of the
+// two neighbours the nearer one lies on the same surface.
+fn beside(uv: vec2f, off: vec2f, here: vec3f) -> vec3f {
+    let after = lies(uv + off) - here;
+    let before = here - lies(uv - off);
+    return select(before, after, dot(after, after) < dot(before, before));
+}
+
 fn corners(uv: vec2f, end: f32, turn: f32) -> f32 {
     if end > 150. { return 1.; }
     let here = lies(uv);
     // A share of the picture's height, not pixels: a fine picture finds the same corners.
     let size = vec2f(textureDimensions(drawn));
     let step = max(size.y / NORMAL, NEAREST) / size;
-    let right = lies(uv + vec2f(step.x, 0.)) - here;
-    let left = here - lies(uv - vec2f(step.x, 0.));
-    let up = lies(uv - vec2f(0., step.y)) - here;
-    let down = here - lies(uv + vec2f(0., step.y));
-    // Of two neighbours the nearer one lies on the same surface.
-    let across = select(left, right, dot(right, right) < dot(left, left));
-    let along = select(down, up, dot(up, up) < dot(down, down));
+    let reach = clamp(end * .07, .16, 2.5);
+    var across = beside(uv, vec2f(step.x, 0.), here);
+    var along = beside(uv, vec2f(0., -step.y), here);
+    // Both beyond reach: a thing narrower than the way to them, and the air behind it on
+    // either side. Look again close by; narrower than that, it has no corner to show.
+    if max(dot(across, across), dot(along, along)) > reach * reach {
+        let close = NEAREST / size;
+        across = beside(uv, vec2f(close.x, 0.), here);
+        along = beside(uv, vec2f(0., -close.y), here);
+        if max(dot(across, across), dot(along, along)) > reach * reach { return 1.; }
+    }
     let n = normalize(cross(across, along) + vec3f(1e-9));
 
-    let reach = clamp(end * .07, .16, 2.5);
     let wide = min(reach / end / 1.3, 1. / WIDEST) * frame.size.y;
     // Distances are stored coarsely (16 bit): what rises less than that above the surface
     // is not there.
