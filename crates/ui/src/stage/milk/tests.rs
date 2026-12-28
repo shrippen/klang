@@ -45,8 +45,12 @@ fn dancer(folder: &str, live: bool) -> Dancer {
 
 /// A draw `LATE` after the one before.
 fn draw(milk: &mut Milk, dancer: &mut Dancer) -> Drawn {
+    draw_item(milk, dancer, ITEM, SIZE)
+}
+
+fn draw_item(milk: &mut Milk, dancer: &mut Dancer, key: u64, size: [u32; 2]) -> Drawn {
     milk.stepped = Instant::now().checked_sub(LATE);
-    milk.draw(dancer, ITEM, SIZE)
+    milk.draw(dancer, key, size)
 }
 
 /// Draws as Qt would while the picture says it moves.
@@ -156,6 +160,96 @@ fn a_folder_chosen_in_a_pause_counts() {
         assert_eq!(dancer.frames, still, "at rest again");
     });
 }
+
+#[test]
+#[ignore = "needs a card"]
+fn a_folder_without_presets_chosen_while_one_loads_comes_to_rest() {
+    on_a_big_stack(|mut milk| {
+        let folder = tempfile::tempdir().unwrap();
+        let empty = tempfile::tempdir().unwrap();
+        let good = presets(folder.path(), 3);
+        let mut dancer = dancer(&good, true);
+        play_until_shown(&mut milk, &mut dancer);
+        // paused: next, then at once a folder that is none
+        dancer.told.live = false;
+        dancer.wishes.push(Command::Next);
+        draw(&mut milk, &mut dancer);
+        dancer.told.folder = "/nowhere/at/all".into();
+        run_to_rest(&mut milk, &mut dancer);
+        assert_eq!(dancer.report.status, Status::NoFolder);
+
+        // playing: the same, then a pause
+        dancer.told.folder = good;
+        dancer.told.live = true;
+        play_until_shown(&mut milk, &mut dancer);
+        dancer.wishes.push(Command::Next);
+        draw(&mut milk, &mut dancer);
+        dancer.told.folder = empty.path().to_string_lossy().into();
+        draw(&mut milk, &mut dancer);
+        dancer.told.live = false;
+        run_to_rest(&mut milk, &mut dancer);
+        assert_eq!(dancer.report.status, Status::Empty);
+    });
+}
+
+#[test]
+#[ignore = "needs a card"]
+fn a_resized_picture_stays_while_a_new_folder_shows_nothing() {
+    on_a_big_stack(|mut milk| {
+        let folder = tempfile::tempdir().unwrap();
+        let empty = tempfile::tempdir().unwrap();
+        let mut dancer = dancer(&presets(folder.path(), 3), true);
+        play_until_shown(&mut milk, &mut dancer);
+        dancer.told.folder = empty.path().to_string_lossy().into();
+        draw(&mut milk, &mut dancer);
+        let drawn = draw_item(&mut milk, &mut dancer, ITEM, [80, 80]);
+        assert_ne!(drawn.image, 0);
+    });
+}
+
+#[test]
+#[ignore = "needs a card"]
+fn next_in_a_pause_changes_every_item() {
+    on_a_big_stack(|mut milk| {
+        const SMALL: u64 = 2;
+        let folder = tempfile::tempdir().unwrap();
+        let folder = presets(folder.path(), 3);
+        let [mut big, mut small] = [(); 2].map(|()| dancer(&folder, true));
+        play_until_shown(&mut milk, &mut big);
+        draw_item(&mut milk, &mut small, SMALL, [32, 32]);
+        big.told.live = false;
+        small.told.live = false;
+        // the change of `live` has Qt draw both once
+        draw(&mut milk, &mut big);
+        draw_item(&mut milk, &mut small, SMALL, [32, 32]);
+
+        for pressed_on_big in [true, false] {
+            let before = milk.pictures[&ITEM].shows;
+            match pressed_on_big {
+                true => big.wishes.push(Command::Next),
+                false => small.wishes.push(Command::Next),
+            }
+            // Qt draws the one pressed, and on while it says it moves
+            let began = Instant::now();
+            loop {
+                let drawn = match pressed_on_big {
+                    true => draw(&mut milk, &mut big),
+                    false => draw_item(&mut milk, &mut small, SMALL, [32, 32]),
+                };
+                if !drawn.moving {
+                    break;
+                }
+                assert!(began.elapsed() < Duration::from_secs(20), "never at rest");
+                sleep(Duration::from_millis(5));
+            }
+            let [a, b] = [ITEM, SMALL].map(|key| milk.pictures[&key].shows);
+            assert_ne!(a, before, "pressed on big: {pressed_on_big}");
+            assert_eq!(a, b, "pressed on big: {pressed_on_big}");
+        }
+    });
+}
+
+mod random;
 
 /// Textures to look through for a while, beside the presets as projectM lays them.
 const TEXTURES: usize = 100_000;

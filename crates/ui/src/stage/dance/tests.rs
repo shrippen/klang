@@ -177,3 +177,37 @@ fn samples_as_the_player_says_them() {
     assert_eq!((rate, samples), (44_100, vec![1, -2, 32767, -32768]));
     assert!(heard("").is_none() && heard(r#"{"rate":1,"samples":[]}"#).is_none());
 }
+
+#[test]
+fn a_new_folder_inherits_nothing_of_the_old() {
+    let [broken, good, many, few] = [3, 3, 20, 2].map(folder);
+    let mut dance = Dance::new(1);
+    dance.tell(&told(&broken, true));
+    let mut load = next_load(&mut dance, 1.0);
+    while let Some((_, path)) = load {
+        load = dance
+            .step(FRAME, &State::Failed(path))
+            .map(|path| (0.0, path));
+    }
+
+    dance.tell(&told(&good, true));
+    let (_, path) = next_load(&mut dance, 1.0).expect("a preset of the good folder");
+    assert!(path.starts_with(good.path()));
+    assert_eq!(dance.status(&State::Shown), Status::Shown);
+
+    dance.tell(&told(&many, true));
+    next_load(&mut dance, 1.0).unwrap();
+    for _ in 0..19 {
+        dance.wish(Command::Next);
+        next_load(&mut dance, 1.0).unwrap();
+    }
+    dance.tell(&told(&few, true));
+    next_load(&mut dance, 1.0).unwrap();
+    dance.wish(Command::Previous);
+    if let Some((_, path)) = next_load(&mut dance, 1.0) {
+        assert!(path.starts_with(few.path()), "{path:?}");
+    }
+    assert!(dance.path().is_some_and(|p| p.starts_with(few.path())));
+}
+
+mod random;

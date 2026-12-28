@@ -5,6 +5,8 @@
 //!  Told ──► Dance (Shelf, Picker, Turn) ──► load this preset
 //!             └ playing ──pause──► settling (0.8 s) ──► still: nothing loads, nothing moves
 //! ```
+//!
+//! When the picture rests is said in `Dance::keep_pace`, nowhere else.
 
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
@@ -14,6 +16,8 @@ use serde_json::Value;
 
 /// Seconds a paused picture takes to come to rest.
 const SETTLE: f64 = 0.8;
+/// Paused, after so many presets that did not load no other is tried.
+const GIVE_UP: u32 = 8;
 /// The most a late frame moves on.
 const LONGEST: f64 = 0.1;
 
@@ -87,6 +91,7 @@ pub(super) struct Dance {
     shelf: Option<Shelf>,
     motion: Vec<Motion>,
     scan: Option<JoinHandle<Shelf>>,
+    seed: u64,
     picker: Picker,
     turn: Turn,
     current: Option<usize>,
@@ -96,6 +101,10 @@ pub(super) struct Dance {
     time: f64,
     /// A new folder has not shown a preset yet: one, paused or not.
     owed: bool,
+    /// The preset last asked for is on its way.
+    pending: bool,
+    /// Presets that did not load, in a row, while paused.
+    failed: u32,
     /// 1 while playing, down to 0 at rest.
     pace: f64,
     /// `told.position` came at this `time`.
@@ -110,12 +119,15 @@ impl Dance {
             shelf: None,
             motion: Vec::new(),
             scan: None,
+            seed,
             picker: Picker::new(seed),
             turn: Turn::new(),
             current: None,
             wishes: Vec::new(),
             time: 0.0,
             owed: false,
+            pending: false,
+            failed: 0,
             pace: 0.0,
             heard_at: 0.0,
         }
@@ -127,7 +139,11 @@ impl Dance {
             self.scan = None;
             self.current = None;
             self.motion.clear();
+            // what was shown and what did not load are numbers on the old shelf
+            self.picker = Picker::new(self.seed);
             self.owed = true;
+            self.pending = false;
+            self.failed = 0;
         }
         if told.song != self.told.song {
             self.turn.song_changed();
@@ -149,6 +165,7 @@ impl Dance {
     /// Somebody asks, paused or not: the picture runs until the preset is there.
     pub(super) fn wish(&mut self, wish: Command) {
         self.wishes.push(wish);
+        self.failed = 0;
         self.pace = 1.0;
     }
 
@@ -169,15 +186,9 @@ impl Dance {
     /// Goes on by `seconds`; `shown` is what the picture says. The preset to load now.
     pub(super) fn step(&mut self, seconds: f64, shown: &State) -> Option<PathBuf> {
         let seconds = seconds.min(LONGEST);
-        let loading = *shown == State::Loading;
-        if self.told.live {
-            self.pace = 1.0;
-        } else if !loading {
-            self.pace = (self.pace - seconds / SETTLE).max(0.0);
-        }
-        // counting goes on at rest; a new folder or a wish wakes the picture once found
+        // counting goes on at rest
         self.stock();
-        self.rouse();
+        self.keep_pace(seconds, shown);
         if !self.awake() {
             return None;
         }
@@ -189,28 +200,51 @@ impl Dance {
             && let Some(failed) = self.current.take()
         {
             self.picker.failed(failed);
+            self.failed += 1;
+        }
+        if self.told.live {
+            self.failed = 0;
+        } else if self.failed >= GIVE_UP {
+            self.owed = false;
+            return None;
         }
         let index = self.choose();
         self.owed = false;
         let index = index?;
         self.current = Some(index);
+        self.pending = true;
         // loaded while paused, it gets its time to settle
         self.pace = 1.0;
         self.path().map(Path::to_path_buf)
     }
 
-    /// Wakes for what is waited for, once the folder has something to show.
-    fn rouse(&mut self) {
-        if self.shelf.is_none() {
-            return;
-        }
-        if self.presets() == 0 {
+    /// When the picture rests: the one place that says so.
+    ///
+    /// ```text
+    ///  playing                                        moves
+    ///  paused, the preset asked for is on its way     moves
+    ///  paused, a new folder or a wish has no preset   moves, once there are some
+    ///  else                                           comes to rest within SETTLE
+    /// ```
+    ///
+    /// `shown` alone says nothing: a picture may still be loading what another folder's
+    /// shelf asked for, and that never comes.
+    fn keep_pace(&mut self, seconds: f64, shown: &State) {
+        self.pending &= *shown == State::Loading;
+        if self.shelf.is_some() && self.presets() == 0 {
             self.wishes.clear();
-            return;
         }
-        if self.owed || !self.wishes.is_empty() {
+        let wanted = self.presets() > 0 && (self.owed || !self.wishes.is_empty());
+        if self.told.live || wanted {
             self.pace = 1.0;
+        } else if !self.pending {
+            self.pace = (self.pace - seconds / SETTLE).max(0.0);
         }
+    }
+
+    /// The picture is drawn again: it moves, or its folder is still looked through.
+    pub(super) fn busy(&self) -> bool {
+        self.awake() || self.scanning()
     }
 
     /// The preset to change to, if one is due.
@@ -219,7 +253,11 @@ impl Dance {
             self.turn.by_hand(self.time);
             return match wish {
                 Command::Next => self.pick(),
-                Command::Previous => self.picker.previous(),
+                // without one before and none shown, any
+                Command::Previous => {
+                    let before = self.picker.previous();
+                    before.or_else(|| self.current.is_none().then(|| self.pick()).flatten())
+                }
             };
         }
         // the first one: its half minute begins now
