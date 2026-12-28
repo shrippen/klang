@@ -272,7 +272,12 @@ times, "Block" says that the album waits, and a tap on it leaves the station; Th
 names it. They say "is on" only while it is heard, else that it connects, is paused or has
 failed (`radio.js`). The notice over a mode is a footer; per station it counts as seen once
 closed or after 6 s.
-Tests: `tst_onair.qml`, `tst_ambience.qml`.
+While a station is on, the player's modes tab says it before a mode is opened: two groups,
+"The station plays on" (`queue`, while the station runs) above "Interrupts the station" (the
+rest; all of them while it is paused or failed), in the order of `modes.yaml`
+(`Coming.keeps`, which the window acts on too). Without the modes' ambience, or without a
+station, one list; so is the list in the modes' bar. It does not regroup under the pointer.
+Tests: `tst_onair.qml`, `tst_ambience.qml`, `tst_modestab.qml`.
 
 **Settings page**: "Equalizer" is a card of its own (`EqEditor.qml`, `EqGraph.qml`, `eq.js`): switch, up to 10 bands as handles on the frequency response (drag: frequency and gain; Tab reaches each, arrows move it, Shift in larger steps, `+`/`-` change Q, Delete removes it), the chosen band's values as fields, presets (Neutral, More bass, More treble, Voice, Quiet listening; "Undo" brings back what they replaced until the next change), a hint if the curve plus preamp goes above 0 dB with the limiter off. Moving a band sets `dsp.eq.bands` at most every 100 ms. "Output device" (`OutputRow.qml`, `outputs.js`) offers the default device (`output.device` null) and `outputs`, never `alsa:null`; the song plays on there at once. Below it "Exclusive" (`ExclusiveRow.qml`, `output.sharing`): a switch, shown for a device with `exclusive` or while it is on; it says the rate and format once open alone, and why not otherwise, with "Open again" (`reopenOutput`). Test: `tst_exclusive.qml`. While klang plays elsewhere than chosen (`status.output`) the row says where; once the chosen one is listed again it offers "Back to <name>"; with no output open it says so and offers "Open again". "Applies after Connect" only without a player (`connection.player`), not merely without Navidrome. Test: `tst_eq.qml`, `tst_settings.qml`.
 

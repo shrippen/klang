@@ -62,7 +62,7 @@ TestCase {
 
     // The row of `id` in a `ModesTab`.
     function row(tab, id) {
-        var at = tab.modes.map(function (mode) { return mode.id }).indexOf(id)
+        var at = (tab.model || []).map(function (mode) { return mode.id }).indexOf(id)
         verify(at >= 0, id + " is not listed")
         tab.forceLayout()
         tab.positionViewAtIndex(at, GridView.Contain)

@@ -6,6 +6,7 @@ import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
 import "commands.js" as Commands
+import "comingqueue.js" as Coming
 import "stations.js" as Stations
 import "volume.js" as Volume
 
@@ -46,6 +47,18 @@ Kirigami.Page {
     // Every mode but this player.
     readonly property string self: "jetzt"
     readonly property var others: window ? window.modes.filter(function (mode) { return mode.id !== self }) : []
+
+    // While an internet radio is on: the ids of the modes it plays on under, as JSON; else
+    // "null". Without the modes' ambience nothing takes its place.
+    readonly property string staying: {
+        var now = JSON.parse(page.app.status)
+        var station = now.onAir || now.airWaits
+        if (!station || JSON.parse(page.app.settings).ambience === false) {
+            return "null"
+        }
+        return JSON.stringify(others.filter(function (mode) { return Coming.keeps(mode.opens, now) })
+                              .map(function (mode) { return mode.id }))
+    }
 
     // Opening a mode removes this page: not from within its own handler.
     function leaveFor(mode) { Qt.callLater(window.openMode, mode) }
@@ -409,6 +422,7 @@ Kirigami.Page {
             LateTab {
                 sourceComponent: ModesTab {
                     modes: page.others
+                    staying: page.staying
                     onPicked: function (id) { page.leaveFor(id) }
                 }
             }
