@@ -12,6 +12,8 @@ use crate::props::Thing;
 pub(super) struct Fine {
     pub(super) samples: u32,
     pub(super) solid: wgpu::RenderPipeline,
+    /// The same things into the depth alone, before `solid`.
+    pub(super) prime: wgpu::RenderPipeline,
     pub(super) sheet: wgpu::RenderPipeline,
     pub(super) sky: wgpu::RenderPipeline,
     pub(super) spark: wgpu::RenderPipeline,
@@ -35,6 +37,9 @@ pub(super) enum Water {
     None,
     Some,
 }
+
+/// The fragment shader that leaves the colour alone.
+const PRIME: &str = "prime";
 
 pub(super) const SIDES: [Sides; 2] = [Sides::Front, Sides::Both];
 
@@ -72,6 +77,22 @@ const STOOD: [wgpu::VertexAttribute; 6] = wgpu::vertex_attr_array![
     8 => Float32x4, 9 => Float32x4, 10 => Float32x4, 11 => Float32x4, 12 => Float32x4,
     13 => Float32x4];
 
+/// How far behind a face a pipeline writes its depth, in steps of depth and of the slope:
+/// shadows so that nothing shades itself, `prime` so that `solid` still passes where the
+/// driver places a corner a bit apart. `solid` then writes the depth as it is.
+fn behind(kind: Kind) -> wgpu::DepthBiasState {
+    let (constant, slope_scale) = match kind.colour {
+        None => (2, 1.5),
+        Some(PRIME) => (4, 1.0),
+        Some(_) => (0, 0.0),
+    };
+    wgpu::DepthBiasState {
+        constant,
+        slope_scale,
+        clamp: 0.0,
+    }
+}
+
 fn pipeline(
     device: &wgpu::Device,
     shader: &wgpu::ShaderModule,
@@ -97,6 +118,7 @@ fn pipeline(
     let things = kind.feed != Feed::Nothing;
     let culled = things && kind.blend.is_none() && kind.feed != Feed::Model(Sides::Both);
     let writes = match kind.blend {
+        _ if kind.colour == Some(PRIME) => wgpu::ColorWrites::empty(),
         Some(_) => wgpu::ColorWrites::COLOR,
         None => wgpu::ColorWrites::ALL,
     };
@@ -129,11 +151,7 @@ fn pipeline(
             depth_write_enabled: Some(things && kind.blend.is_none()),
             depth_compare: Some(wgpu::CompareFunction::LessEqual),
             stencil: Default::default(),
-            bias: wgpu::DepthBiasState {
-                constant: if kind.colour.is_none() { 2 } else { 0 },
-                slope_scale: if kind.colour.is_none() { 1.5 } else { 0.0 },
-                clamp: 0.0,
-            },
+            bias: behind(kind),
         }),
         multisample: wgpu::MultisampleState {
             count: kind.samples,
@@ -171,6 +189,7 @@ impl Fine {
         Self {
             samples,
             solid: make("stand", "solid", Feed::Things, None),
+            prime: make("stand", PRIME, Feed::Things, None),
             sheet: make("stand", "glass", Feed::Things, over),
             sky: make("whole", "heaven", Feed::Nothing, None),
             spark: make("fly", "sparkle", Feed::Nothing, over),

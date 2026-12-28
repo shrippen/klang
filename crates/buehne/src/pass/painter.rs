@@ -427,9 +427,17 @@ impl Painter {
         fine: &Fine,
         samples: Samples,
     ) {
-        pass.set_pipeline(&fine.solid);
-        self.things
-            .draw(pass, tally, hidden, |layer| layer != Layer::Sheet);
+        // Twice: the depth first, so that each pixel is shaded once. The mirrored pictures
+        // are small: there the second round of corners would cost more than it saves.
+        let rounds = match samples {
+            Samples::Scene => &[&fine.prime, &fine.solid][..],
+            Samples::Mirror => &[&fine.solid][..],
+        };
+        for pipeline in rounds {
+            pass.set_pipeline(pipeline);
+            self.things
+                .draw(pass, tally, hidden, |layer| layer != Layer::Sheet);
+        }
         let models = self.models.as_ref().and_then(|m| match samples {
             Samples::Scene => Some(&m.draw),
             Samples::Mirror => m.mirror.as_ref(),
