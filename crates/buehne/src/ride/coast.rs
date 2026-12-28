@@ -296,7 +296,7 @@ fn grass(props: &mut Props) {
         Some(along(KIND, by, tint, [1.0, hash(n + 5.0)]).look(Look::Blade))
     });
     let things: Vec<Thing> = things.collect();
-    props.add(KIND.part(), Layer::Unmirrored, tuft(), things);
+    props.add(KIND.part(), Layer::Bare, tuft(), things);
 }
 
 /// Where along the track a wooden fence runs: from, bays.
