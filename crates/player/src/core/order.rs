@@ -141,11 +141,15 @@ impl Core {
     /// ```text
     ///  asked for, or next after a song that ended ──▶ Comes
     ///  voices sound over a queue that waits       ──▶ Comes, unless it was silent before
+    ///  what sounded broke, the queue waits        ──▶ the same
     ///  none of it                                 ──▶ Stays: the song playing, else silence
     /// ```
     pub(super) fn homeward(&self) -> Home {
         let owed = !matches!(self.owed, Owed::Nothing);
-        if !owed && (!self.parts_sound() || self.before == Some(Before::Silent)) {
+        // The scene has the music's place while it sounds, and after what of it sounded broke
+        // (a part that ran out is no longer in `parts`).
+        let displaced = self.parts_sound() || (self.lead.is_none() && !self.parts.is_empty());
+        if !owed && (!displaced || self.before == Some(Before::Silent)) {
             return Home::Stays;
         }
         let Some(key) = self.due().filter(|key| self.queue.song(*key).is_some()) else {
@@ -167,6 +171,10 @@ impl Core {
         }
         let home = self.homeward();
         let voices = self.parts_sound();
+        // Nothing of the scene sounds: parts that broke end with it.
+        if !voices {
+            self.parts.clear();
+        }
         let before = self.before.take();
         let owed = std::mem::replace(&mut self.owed, Owed::Nothing);
         let next = matches!(owed, Owed::Next(_));

@@ -10,8 +10,8 @@ use std::path::Path;
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, Lyrics, Mark, Markable,
-    PlayQueue, Playlist, Rules, Scrobble, SmartList, Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark,
+    Markable, PlayQueue, Playlist, Rules, Scrobble, SmartList, Song,
 };
 
 use crate::connect;
@@ -64,6 +64,9 @@ pub(crate) trait Source: Send + Sync {
 
     /// The songs of the artist called `name` heard most, up to `count`.
     fn top_songs(&self, name: &str, count: usize) -> Result<Vec<Song>, Error>;
+
+    /// The internet radio stations kept beside the library.
+    fn internet_radios(&self) -> Result<Vec<InternetRadio>, Error>;
 
     fn playlists(&self) -> Result<Vec<Playlist>, Error>;
     fn playlist(&self, id: &str) -> Result<(Playlist, Vec<Song>), Error>;
@@ -230,6 +233,10 @@ impl Source for Servers {
 
     fn top_songs(&self, name: &str, count: usize) -> Result<Vec<Song>, Error> {
         self.navidrome.top_songs(name, count).map_err(nd)
+    }
+
+    fn internet_radios(&self) -> Result<Vec<InternetRadio>, Error> {
+        self.navidrome.internet_radios().map_err(nd)
     }
 
     fn playlists(&self) -> Result<Vec<Playlist>, Error> {

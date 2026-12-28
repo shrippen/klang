@@ -16,8 +16,8 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::{Receiver, Sender};
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, Delivery, Genre, Hits, Lyrics, Mark, Markable, PlayQueue, Playlist,
-    Rules, Scrobble, SmartList, Song,
+    Album, AlbumOrder, Artist, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark, Markable,
+    PlayQueue, Playlist, Rules, Scrobble, SmartList, Song,
 };
 
 use super::Library;
@@ -127,6 +127,10 @@ impl Source for Held {
 
     fn top_songs(&self, name: &str, count: usize) -> Result<Vec<Song>, Error> {
         Source::top_songs(&self.demo, name, count)
+    }
+
+    fn internet_radios(&self) -> Result<Vec<InternetRadio>, Error> {
+        Source::internet_radios(&self.demo)
     }
 
     fn playlists(&self) -> Result<Vec<Playlist>, Error> {

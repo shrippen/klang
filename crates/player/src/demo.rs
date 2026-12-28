@@ -17,7 +17,8 @@ use std::sync::{Mutex, PoisonError};
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, ArtistInfo, Genre, Hits, Mark, Markable, Playlist, Rules, Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Genre, Hits, InternetRadio, Mark, Markable, Playlist,
+    Rules, Song,
 };
 
 use crate::catalog::{self, Sound};
@@ -472,6 +473,21 @@ impl Demo {
             }
         }
         albums.into_iter().skip(offset).take(count).collect()
+    }
+
+    /// Two made-up stations. `.invalid` never resolves: no one is asked.
+    pub(crate) fn internet_radios(&self) -> Vec<InternetRadio> {
+        let made = |id: &str, name: &str| InternetRadio {
+            id: id.to_string(),
+            name: name.to_string(),
+            stream_url: format!("http://radio.invalid/{id}"),
+            home_page: None,
+            cover: None,
+        };
+        vec![
+            made("harbour-wave", "Harbour Wave"),
+            made("night-orchard", "Night Orchard Radio"),
+        ]
     }
 
     /// The genres of the albums by name, with their counts.

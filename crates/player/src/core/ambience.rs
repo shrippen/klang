@@ -8,6 +8,7 @@
 //! ```
 
 use super::{Core, Home, Owed, Pause, Piece, ScenePart, Want};
+use crate::Event;
 
 /// How the music was when the first mode came over it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -88,11 +89,19 @@ impl Core {
     /// The mode has no sound, or it cannot be made: as if the mode were left.
     pub(super) fn no_ambience(&mut self, piece: &Piece, why: &str) {
         log::warn!("{}: {why}", piece.id());
+        let anew = self.fetches.again(piece.id());
         self.fetches.failed(piece.id());
-        if self.ambient() == piece.mode()
-            && let Want::Scene { fade_s, .. } = self.want
-        {
-            self.give_way(fade_s);
+        if self.ambient() != piece.mode() {
+            return;
         }
+        let Want::Scene { fade_s, .. } = self.want else {
+            return;
+        };
+
+        // It sounded and broke: say why it goes. A first render that fails stays in the log.
+        if anew && let Some(mode) = piece.mode() {
+            self.emit(Event::Trouble(format!("{mode}: {why}")));
+        }
+        self.give_way(fade_s);
     }
 }

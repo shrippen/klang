@@ -265,6 +265,28 @@ pub struct Playlist {
     pub readonly: bool,
 }
 
+/// An internet radio station the server keeps: an address that is not the server's.
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct InternetRadio {
+    pub id: String,
+    pub name: String,
+    /// What is received: the audio itself or a list (`.m3u`, `.pls`).
+    pub stream_url: String,
+    pub home_page: Option<String>,
+    /// Id for `Client::cover`.
+    pub cover: Option<String>,
+}
+
+/// Without the address, which can carry a password.
+impl std::fmt::Debug for InternetRadio {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InternetRadio")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .finish_non_exhaustive()
+    }
+}
+
 /// The play queue the server keeps for the person, saved by whichever program was last.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PlayQueue {
