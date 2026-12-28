@@ -90,8 +90,17 @@ impl qobject::KlangApp {
             Page::Wave => self.set_wave(json),
             Page::Grid => self.set_grid(json),
             Page::AlbumNotes => self.set_album_notes(json),
-            Page::Stations => self.set_stations(json),
+            Page::Stations | Page::Radios => self.put_dial(property, json),
             Page::Outputs => self.set_outputs(json),
+        }
+    }
+
+    /// What plays without end: the stations and the internet radios.
+    fn put_dial(self: Pin<&mut Self>, property: Page, json: QString) {
+        match property {
+            Page::Stations => self.set_stations(json),
+            Page::Radios => self.set_radios(json),
+            _ => {}
         }
     }
 

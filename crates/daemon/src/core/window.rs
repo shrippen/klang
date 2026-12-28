@@ -6,6 +6,7 @@ use klang_player::{Haptics, Player};
 use klang_wire::Feed;
 
 use super::herald::Window;
+use super::on_air;
 use super::{Core, Update};
 
 /// Over which a mode's scene blends back to the queue, as `fadeBackS` in `PlayerPage.qml`.
@@ -39,7 +40,7 @@ impl Core {
 
     fn heard(&self) -> bool {
         let status = self.player.as_ref().map(Player::status);
-        status.is_some_and(|status| status.song.is_some() && !status.paused)
+        status.is_some_and(|status| on_air::heard(&status))
     }
 
     /// Before a window is told anything: its beats are counted from here, and it may ask again
