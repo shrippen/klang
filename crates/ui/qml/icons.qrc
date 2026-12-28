@@ -1,0 +1,7 @@
+<!DOCTYPE RCC><RCC version="1.0">
+<qresource prefix="/qt/qml/org/shrippen/klang/qml">
+  <file>blank.svg</file>
+  <file>heart.svg</file>
+  <file>heart-filled.svg</file>
+</qresource>
+</RCC>
