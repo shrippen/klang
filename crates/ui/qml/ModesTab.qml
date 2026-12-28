@@ -80,35 +80,59 @@ GridView {
         currentItem.forceActiveFocus(Qt.OtherFocusReason)
     }
 
-    // The arrows step from mode to mode, past headings and gaps.
-    function step(by) {
-        var index = currentIndex + by
-        while (index >= 0 && index < count) {
-            if (model[index].id) {
-                currentIndex = index
-                currentItem.forceActiveFocus(Qt.TabFocusReason)
-                // With the first row, its heading.
-                if (index < 2 * columns) {
-                    positionViewAtBeginning()
+    // The arrows go from mode to mode, past headings and gaps. The next one, `way` 1 or -1:
+    function along(way) {
+        for (var i = currentIndex + way; i >= 0 && i < count; i += way) {
+            if (model[i].id) {
+                return i
+            }
+        }
+        return -1
+    }
+    // In the next row with modes, up or down: the same column, else that row's last.
+    function across(way) {
+        var column = currentIndex % columns
+        for (var row = currentIndex - column + way * columns; row >= 0 && row < count; row += way * columns) {
+            for (var i = Math.min(row + column, count - 1); i >= row; i--) {
+                if (model[i].id) {
+                    return i
                 }
-                return
             }
-            // Up or down into the gap of a short row: to that row's last mode.
-            if (Math.abs(by) > 1 && !model[index].heading && !model[index - index % columns].heading) {
-                by = -1
-                index += by
-                by = 0
-            }
-            index += by || -1
+        }
+        return -1
+    }
+    function step(index) {
+        if (index < 0) {
+            return
+        }
+        currentIndex = index
+        currentItem.forceActiveFocus(Qt.TabFocusReason)
+        // With the first row, its heading.
+        if (index < 2 * columns) {
+            positionViewAtBeginning()
         }
     }
     Keys.onPressed: function (event) {
-        var by = { [Qt.Key_Left]: -1, [Qt.Key_Right]: 1, [Qt.Key_Up]: -columns, [Qt.Key_Down]: columns }[event.key]
-        if (shown === "null" || by === undefined || event.modifiers & Qt.ControlModifier) {
+        if (shown === "null" || event.modifiers & Qt.ControlModifier) {
             return
         }
         event.accepted = true
-        step(by)
+        switch (event.key) {
+        case Qt.Key_Left:
+            step(along(-1))
+            break
+        case Qt.Key_Right:
+            step(along(1))
+            break
+        case Qt.Key_Up:
+            step(across(-1))
+            break
+        case Qt.Key_Down:
+            step(across(1))
+            break
+        default:
+            event.accepted = false
+        }
     }
 
     HoverHandler {
@@ -117,12 +141,13 @@ GridView {
         onHoveredChanged: tab.follow()
     }
 
-    // The headings lie over their rows of gaps.
+    // The headings lie over their rows of gaps. One that may no longer hold, while the list
+    // waits for the pointer to leave, is not shown.
     component Heading: KanteSectionLabel {
         required property string group
         readonly property int cell: tab.model ? tab.model.findIndex(function (one) { return one.heading === group }) : -1
         parent: tab.contentItem
-        visible: cell >= 0
+        visible: cell >= 0 && tab.shown === tab.staying
         y: Math.floor(cell / tab.columns) * tab.cellHeight
         width: tab.width - 2 * tab.margin
         height: tab.cellHeight
@@ -174,7 +199,8 @@ GridView {
                 if (tab.shown !== "null") {
                     tab.currentIndex = index
                 }
-            } else if (tab.held === modelData.id) {
+            } else if (Window.active && tab.held === modelData.id) {
+                // Not where only another window came in front.
                 tab.held = ""
             }
         }

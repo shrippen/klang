@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtTest
 
 // The player's modes tab while an internet radio is on: two groups, by what opening does.
@@ -75,9 +76,14 @@ Item {
             compare(shown(open(station(data.state))), data.want)
         }
 
-        // Without the modes' ambience nothing takes the station's place.
-        function test_without_ambience_one_list() {
-            compare(shown(open(station("playing"), 460, { ambience: false })), all())
+        // The ambience off: a queue mode leaves the station alone in every state, the others'
+        // scenes still take its place.
+        function test_without_ambience_two_groups_data() {
+            return [{ tag: "playing", state: "playing" }, { tag: "paused", state: "paused" },
+                    { tag: "failed", state: "failed" }]
+        }
+        function test_without_ambience_two_groups(data) {
+            compare(shown(open(station(data.state), 460, { ambience: false })), split())
         }
 
         function test_headings_stand_alone_in_their_row_data() {
@@ -156,6 +162,82 @@ Item {
             compare(shown(t), all())
             mouseMove(page(t), 5, 5)
             tryVerify(function () { return shown(t).indexOf("interrupts") >= 0 })
+        }
+
+        // Rows stay under the pointer; a heading that no longer holds does not.
+        function test_no_heading_stands_wrong_under_the_pointer() {
+            var t = open(station("playing"))
+            mouseMove(t.tab, 50, 50)
+            wait(50)
+            var garden = row(t.tab, "garten").mapToItem(t.tab, 0, 0).y
+            t.app.status = station("paused")
+            wait(100)
+            compare(row(t.tab, "garten").mapToItem(t.tab, 0, 0).y, garden)
+            verify(!findChild(t.tab, "stationPlaysOn").visible)
+            verify(!findChild(t.tab, "stationInterrupted").visible)
+            mouseMove(page(t), 5, 5)
+            tryVerify(function () { return findChild(t.tab, "stationInterrupted").visible })
+            compare(shown(t), ["interrupts"].concat(all()))
+        }
+
+        // From every mode: the next row with modes, the same column or that row's last.
+        function test_up_and_down_from_every_column_data() {
+            return [{ tag: "two", width: 900, columns: 2 }, { tag: "three", width: 1280, columns: 3 }]
+        }
+        function test_up_and_down_from_every_column(data) {
+            var t = open(station("playing"), data.width)
+            compare(t.tab.columns, data.columns)
+            var cells = t.tab.model
+            var across = data.columns
+            var want = function (index, way) {
+                var column = index % across
+                for (var from = index - column + way * across; from >= 0 && from < cells.length; from += way * across) {
+                    for (var i = Math.min(from + column, cells.length - 1); i >= from; i--) {
+                        if (cells[i].id) {
+                            return cells[i].id
+                        }
+                    }
+                }
+                return cells[index].id
+            }
+            cells.forEach(function (cell, index) {
+                if (!cell.id) {
+                    return
+                }
+                var keys = [[Qt.Key_Down, 1], [Qt.Key_Up, -1]]
+                keys.forEach(function (key) {
+                    row(t.tab, cell.id).forceActiveFocus(Qt.TabFocusReason)
+                    keyClick(key[0])
+                    compare(t.window.activeFocusItem, row(t.tab, want(index, key[1])), cell.id + " " + key[1])
+                })
+            })
+        }
+
+        property Component otherMaker: Component { Window { width: 100; height: 100; visible: true } }
+
+        function test_the_focus_outlives_a_change_behind_another_window() {
+            var t = open(station("playing"))
+            row(t.tab, "haiku").forceActiveFocus(Qt.TabFocusReason)
+            var other = createTemporaryObject(otherMaker, null)
+            other.requestActivate()
+            tryCompare(other, "active", true)
+            t.app.status = station("paused")
+            tryCompare(findChild(t.tab, "stationPlaysOn"), "visible", false)
+            t.window.requestActivate()
+            tryCompare(t.window, "active", true)
+            tryVerify(function () { return t.window.activeFocusItem === row(t.tab, "haiku") })
+        }
+
+        // Keys that went elsewhere stay there.
+        function test_a_change_takes_no_focus_from_elsewhere() {
+            var t = open(station("playing"))
+            row(t.tab, "haiku").forceActiveFocus(Qt.TabFocusReason)
+            var gear = findChild(page(t), "gear")
+            gear.forceActiveFocus(Qt.TabFocusReason)
+            compare(t.window.activeFocusItem, gear)
+            t.app.status = station("paused")
+            wait(100)
+            compare(t.window.activeFocusItem, gear)
         }
 
         function test_the_wheel_scrolls_both_groups() {

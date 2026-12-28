@@ -49,15 +49,19 @@ Kirigami.Page {
     readonly property var others: window ? window.modes.filter(function (mode) { return mode.id !== self }) : []
 
     // While an internet radio is on: the ids of the modes it plays on under, as JSON; else
-    // "null". Without the modes' ambience nothing takes its place.
+    // "null". Without the modes' ambience a `queue` mode leaves it in every state; the others'
+    // scenes still take its place.
     readonly property string staying: {
         var now = JSON.parse(page.app.status)
         var station = now.onAir || now.airWaits
-        if (!station || JSON.parse(page.app.settings).ambience === false) {
+        if (!station) {
             return "null"
         }
-        return JSON.stringify(others.filter(function (mode) { return Coming.keeps(mode.opens, now) })
-                              .map(function (mode) { return mode.id }))
+        var ambience = JSON.parse(page.app.settings).ambience !== false
+        var spared = others.filter(function (mode) {
+            return mode.opens === "queue" && (!ambience || Coming.keeps(mode.opens, now))
+        })
+        return JSON.stringify(spared.map(function (mode) { return mode.id }))
     }
 
     // Opening a mode removes this page: not from within its own handler.
