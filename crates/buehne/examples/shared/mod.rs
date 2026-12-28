@@ -238,7 +238,8 @@ impl Bench {
         }
     }
 
-    /// The counts of the frame last drawn, by name. They are the same on every run.
+    /// The counts of the frame last drawn, by name. They are the same on every run, but for
+    /// `fragment_runs`, which vary by up to 0.8 %.
     pub fn counts(&self, spent: &Spent) -> BTreeMap<String, u64> {
         // What wgpu only drops once the card is done with it must be gone.
         let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());

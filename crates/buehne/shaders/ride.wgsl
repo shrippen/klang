@@ -60,7 +60,8 @@ fn tint() -> vec3f { return frame.own[TINT].xyz; }
 fn counted() -> f32 { return floor(frame.beat.z + .5); }
 // One of many things `id`: on each beat every second one, so none pulses more than half
 // as often as the beat (below three times a second).
-fn takes_turn(id: f32) -> f32 { return step(.25, fract((counted() + floor(id)) * .5)); }
+// The same half as `Here::takes_turn`, so a lamp and what shines with it answer together.
+fn takes_turn(id: f32) -> f32 { return 1. - step(.25, fract((counted() + floor(id)) * .5)); }
 fn pulse(id: f32) -> f32 { return frame.beat.x * takes_turn(id); }
 
 // How bright a lamp that follows the bass is now: the lamp itself and its likeness in the pane.

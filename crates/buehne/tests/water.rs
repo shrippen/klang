@@ -277,6 +277,10 @@ fn no_water_costs_nothing() {
     assert!(with.tally.draws > without.tally.draws);
 }
 
+/// Levels of 255 from one row's mean to the next that no soft dimming reaches. On NVIDIA
+/// 0.55; with the corners' darkening lying on the water from below 8.3.
+const LINE: f32 = 1.0;
+
 /// The shafts under water are soft: a step from pixel to pixel is a pattern of the sum, not
 /// of the light.
 #[test]
@@ -309,7 +313,19 @@ fn shafts_have_no_grid_of_their_own() {
     let (rough, mean) = (rough / count, sum / count);
     println!("shafts: {mean} bright on average, {rough} from pixel to pixel");
     assert!(mean > 8.0, "no shafts: {mean}");
+    // On NVIDIA 0.53; with the shafts' looks dithered from pixel to pixel 13.
     assert!(rough < 0.6, "{rough} levels from one pixel to the next");
+
+    // A level surface seen from under it has no corner anywhere: from row to row the water
+    // dims softly, no line runs across it.
+    let row = |y: usize| {
+        let of_row = dark[y * wide * 4..(y + 1) * wide * 4].chunks(4);
+        of_row.map(|p| f32::from(p[1])).sum::<f32>() / wide as f32
+    };
+    let line = (10..high - 11).map(|y| (row(y + 1) - row(y)).abs());
+    let line = line.fold(0.0, f32::max);
+    println!("shafts: {line} levels from one row to the next");
+    assert!(line < LINE, "a line across the water: {line} levels");
 }
 
 /// From below the waves bend what the surface mirrors, but a thin thing stays one stroke

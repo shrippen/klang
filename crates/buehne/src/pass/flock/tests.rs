@@ -87,6 +87,7 @@ fn probed(gpu: &Gpu) -> Vec<[f32; 2]> {
 
 #[test]
 fn the_flow_has_no_sources() {
+    crate::turn::wait();
     let gpu = match Gpu::own() {
         Ok(gpu) => gpu,
         Err(_) if std::env::var("KLANG_NO_VULKAN").is_ok_and(|v| v == "skip") => return,
