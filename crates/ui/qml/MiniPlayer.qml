@@ -5,6 +5,7 @@ import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
 import "comingqueue.js" as Coming
+import "radio.js" as Radio
 
 // The miniplayer's card, as high as what it holds. While a song is on it keeps that height:
 // room is held for two title lines, the sleep timer stands beside its button, and trouble
@@ -18,6 +19,9 @@ import "comingqueue.js" as Coming
 //   │      mute ──●──          │
 //   │    [ Open the window ]   │
 //   └──────────────────────────┘
+//
+// An internet radio stands where the song would, with its state under the title and the way
+// back to the queue above "Open the window".
 Item {
     id: mini
 
@@ -33,15 +37,21 @@ Item {
     readonly property var heard: Coming.heard(status, queue)
     /** The song shown: the one heard, held over a short moment without any. */
     property var song: null
+    /** The internet radio that is on, or null. */
+    // Not from `heard`: a change of it calls `follow`, which changes what `on` reads.
+    readonly property var air: status.onAir || null
+    /** Something is shown: a song or an internet radio. */
+    readonly property bool on: song !== null || air !== null
+    readonly property var art: air ? air.cover : song ? song.cover || null : null
     /** Its picture is there, or it has none. */
-    readonly property bool pictured: song === null || !song.cover || cover.shown
+    readonly property bool pictured: !art || cover.shown
 
     implicitWidth: KanteStyle.unit(300)
     implicitHeight: Math.max(parts.implicitHeight + 2 * sizes.margin,
         trouble.visible ? trouble.implicitHeight + 2 * trouble.anchors.margins : 0)
 
     function follow() {
-        if (heard.song) {
+        if (heard.song || heard.air) {
             gap.stop()
             song = heard.song
         } else if (!gap.running) {
@@ -92,7 +102,7 @@ Item {
         spacing: sizes.gap
 
         RowLayout {
-            visible: mini.song !== null
+            visible: mini.on
             Layout.fillWidth: true
             spacing: sizes.gap
 
@@ -102,7 +112,8 @@ Item {
                 Layout.preferredWidth: sizes.cover
                 Layout.preferredHeight: sizes.cover
                 app: mini.app
-                art: mini.song ? mini.song.cover || null : null
+                art: mini.art
+                note: mini.air ? Radio.ICON : "media-album-cover"
                 pixels: sizes.coverPixels
                 // The card fades in as a whole.
                 fades: mini.seen
@@ -110,20 +121,28 @@ Item {
             ColumnLayout {
                 Layout.fillWidth: true
                 NowLine {
+                    objectName: "nowLine"
                     Layout.fillWidth: true
-                    status: ({ song: mini.song })
+                    status: ({ song: mini.air ? Radio.line(mini.air) : mini.song })
                     titleLines: 2
                     holdTitleLines: true
                 }
                 RowLayout {
                     HeartButton {
+                        visible: !mini.air || !!mini.air.song
                         app: mini.app
-                        item: mini.song
+                        item: mini.air ? mini.air.song : mini.song
+                    }
+                    AddButton {
+                        visible: !!mini.air && !!mini.air.song
+                        app: mini.app
+                        songs: mini.air && mini.air.song ? [mini.air.song] : []
                     }
                     SleepButton {
                         id: sleepButton
                         app: mini.app
                         sleep: mini.status.sleep || ({ kind: "off", left: null })
+                        live: mini.air !== null
                     }
                     QQC2.Label {
                         objectName: "sleepText"
@@ -137,29 +156,42 @@ Item {
                 }
             }
         }
+        AirLine {
+            visible: mini.air !== null
+            Layout.fillWidth: true
+            app: mini.app
+            air: mini.air
+        }
         Seek {
-            visible: mini.song !== null
+            visible: mini.on
             Layout.fillWidth: true
             app: mini.app
             position: mini.heard.position
             length: mini.heard.length
             playable: mini.heard.sounding
+            live: mini.air !== null
         }
         Controls {
-            visible: mini.song !== null
+            visible: mini.on
             Layout.alignment: Qt.AlignHCenter
             app: mini.app
             running: mini.heard.running
+            live: mini.air !== null
         }
         VolumeRow {
-            visible: mini.song !== null
+            visible: mini.on
             Layout.alignment: Qt.AlignHCenter
             Layout.preferredWidth: parts.width * sizes.volumeShare
             app: mini.app
         }
+        LeaveLiveButton {
+            visible: mini.air !== null
+            Layout.alignment: Qt.AlignHCenter
+            app: mini.app
+        }
         QQC2.Label {
             objectName: "nothing"
-            visible: mini.song === null
+            visible: !mini.on
             Layout.fillWidth: true
             Layout.topMargin: sizes.gap
             Layout.bottomMargin: sizes.gap

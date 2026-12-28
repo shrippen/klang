@@ -6,7 +6,7 @@ use klang_player::{AirState, Rest, Status};
 use klang_wire::{Page, Property, SleepKind, ToWindow};
 
 use super::told::value_of;
-use crate::core::herald::SETTLE;
+use crate::core::herald::{Heading, SETTLE};
 use crate::core::on_air::sounds;
 use crate::core::remote::now;
 use crate::core::{Core, Outcome, Scratch, Update, Window};
@@ -343,7 +343,37 @@ fn a_step_in_the_queue_keeps_a_loading_station_away() {
 
     let (_dir, mut core) = core();
     core.tune_live(RADIO);
-    core.with_player(|player| player.pause());
+    core.pause();
+    until(&mut core, |status, _| status.on_air.is_some());
+}
+
+fn held(status: &Status) -> bool {
+    let air = status.on_air.as_ref();
+    status.paused && air.is_some_and(|air| air.state == AirState::Paused)
+}
+
+#[test]
+fn a_pause_while_the_station_loads_brings_it_paused() {
+    let (_dir, mut core) = core();
+    core.tune_live(RADIO);
+    core.pause();
+    until(&mut core, |status, _| held(status));
+}
+
+#[test]
+fn a_media_key_pause_holds_a_loading_station_too() {
+    let (_dir, mut core) = core();
+    core.tune_live(RADIO);
+    core.grant(&Wish::Pause);
+    until(&mut core, |status, _| held(status));
+}
+
+#[test]
+fn play_after_the_pause_lets_the_loading_station_play() {
+    let (_dir, mut core) = core();
+    core.tune_live(RADIO);
+    core.pause();
+    core.resume();
     until(&mut core, |status, _| playing(status));
 }
 
@@ -417,5 +447,87 @@ fn until_failed(core: &mut Core, asked: i32) -> String {
         }
         assert!(start.elapsed() < TIMEOUT, "no failure told");
         std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// The load is done with the station: what is chosen later has nothing to do with it.
+#[test]
+fn a_station_that_came_back_is_no_longer_waited_for() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = taken_over(dir.path());
+    until(&mut core, |status, _| playing(status));
+    assert!(!core.book.awaits_comeback());
+}
+
+/// Another station; a step that does nothing does not take its place away.
+const OTHER: &str = "night-orchard";
+
+#[test]
+fn a_step_without_effect_keeps_a_loading_station() {
+    type Choice = fn(&mut Core);
+    let steps: [Choice; 4] = [
+        Core::skip,
+        Core::back,
+        |core| {
+            core.grant(&Wish::Next);
+        },
+        |core| {
+            core.grant(&Wish::Back);
+        },
+    ];
+    for step in steps {
+        let (_dir, mut core) = core();
+        tuned(&mut core);
+        core.tune_live(OTHER);
+        step(&mut core);
+        until(&mut core, |status, _| {
+            status.on_air.as_ref().is_some_and(|air| air.id == OTHER)
+        });
+    }
+}
+
+#[test]
+fn a_step_under_a_mode_keeps_a_loading_station() {
+    let (_dir, mut core) = core();
+    core.ambience("garten", 0.5);
+    until(&mut core, |status, _| status.ambience.is_some());
+    core.tune_live(RADIO);
+    core.grant(&Wish::Next);
+    core.skip();
+    until(&mut core, |status, _| playing(status));
+}
+
+#[test]
+fn a_title_held_back_is_not_shown_after_a_pause_or_a_failure() {
+    let (_dir, mut core) = core();
+    let told = told(&mut core);
+    core.set_window(Window::Inactive);
+    tuned(&mut core);
+    told.try_recv().expect("the first title");
+
+    let later = Instant::now() + SETTLE * 20;
+    let heading = Heading {
+        radio: RADIO.into(),
+        name: NAME.into(),
+        title: "Held Back".into(),
+    };
+    let mut now = status(&core);
+    now.on_air.as_mut().unwrap().title = heading.title.clone();
+    let paused = Status {
+        paused: true,
+        ..now.clone()
+    };
+    let mut failed = now.clone();
+    failed.on_air.as_mut().unwrap().state = AirState::Failed;
+    for (silent, title) in [(paused, "Held Back"), (failed, "Again")] {
+        let heading = Heading {
+            title: title.into(),
+            ..heading.clone()
+        };
+        let mut silent = silent;
+        silent.on_air.as_mut().unwrap().title = title.into();
+        assert_eq!(core.herald.title(heading, Instant::now()), None);
+        core.herald_held(&silent, later);
+        assert!(told.try_recv().is_err(), "{title}");
     }
 }

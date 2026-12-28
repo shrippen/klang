@@ -2,6 +2,7 @@ import QtQuick
 import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
+import "comingqueue.js" as Coming
 
 // klang's window without what needs the built program (`Main.qml` adds that): the page that
 // fills it and how one gets from page to page.
@@ -63,7 +64,7 @@ Kirigami.ApplicationWindow {
         var id = awaited
         var now = JSON.parse(klang.status)
         awaited = ""
-        if (!now.song || now.paused) {
+        if (!Coming.running(now)) {
             klang.ambience(id, ambienceFadeS)
         }
     }
@@ -76,6 +77,7 @@ Kirigami.ApplicationWindow {
     //   song       takes it along   toQueue, takes it along      ambience
     //   ambience   ambience         ambience                     ambience
     //
+    // An internet radio goes on like a song under `queue`; `song` cannot take it along.
     // Under a mode the player says whether leaving it brings music back (`status.rests`: it does
     // not); then nothing plays that could go on.
     function arriveIn(found) {
@@ -114,7 +116,7 @@ Kirigami.ApplicationWindow {
     // Without a scene `toQueue` does nothing.
     function keepsQueue(now) {
         var kept = overQueue(now) ? !now.rests
-            : !!now.song && !now.paused
+            : Coming.running(now)
         if (!kept) {
             return false
         }

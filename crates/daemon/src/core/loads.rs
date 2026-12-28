@@ -91,6 +91,8 @@ pub(super) struct Book {
     comeback: Option<i32>,
     /// The last internet radio wished for: it does not wait for a server that failed.
     wish: Option<i32>,
+    /// The station load a pause was asked over: it comes paused.
+    held: Option<i32>,
     waiting: Vec<(Ticket, Waiting)>,
     /// Why no player opens, once known: a load asked for now fails at once, and still waits
     /// in case one opens later (the server set up meanwhile).
@@ -151,6 +153,31 @@ impl Book {
             return;
         }
         self.chosen();
+    }
+
+    /// The person paused: a station still loading must not start playing.
+    pub(super) fn hold(&mut self) {
+        self.held = self.newest.get(&Kind::Tune).copied();
+    }
+
+    pub(super) fn release(&mut self) {
+        self.held = None;
+    }
+
+    pub(super) fn holds(&self, id: i32) -> bool {
+        self.held == Some(id)
+    }
+
+    /// The load `id` has arrived: a station coming back is no longer waited for.
+    pub(super) fn done(&mut self, id: i32) {
+        if self.comeback == Some(id) {
+            self.comeback = None;
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn awaits_comeback(&self) -> bool {
+        self.comeback.is_some()
     }
 
     pub(super) fn coming_back(&mut self, id: i32) {

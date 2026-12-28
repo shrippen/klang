@@ -1,5 +1,7 @@
 import QtQuick
 import org.kde.kirigami as Kirigami
+import "lang.js" as Lang
+import "radio.js" as Radio
 
 // A problem the person can act on (no server, nothing analysed), over the top of the page.
 Kirigami.InlineMessage {
@@ -13,7 +15,8 @@ Kirigami.InlineMessage {
     z: 10
     anchors { left: parent.left; right: parent.right; top: parent.top; margins: Kirigami.Units.largeSpacing }
     type: Kirigami.MessageType.Warning
-    text: trouble
+    // What an internet radio's trouble names as its reason is in the person's language.
+    text: Radio.told(trouble, Lang.de)
     showCloseButton: true
 
     // Set, not bound: the close button sets `visible` too, which would end a binding, and no

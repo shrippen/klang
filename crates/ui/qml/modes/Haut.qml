@@ -168,7 +168,7 @@ ModePage {
         running: true
         repeat: true
         onTriggered: {
-            var live = page.song !== null && !page.paused
+            var live = (page.song !== null || page.onAir !== null) && !page.paused
             page.lowNow += ((live ? Range.clamp(page.app.low * page.bandGain) : 0) - page.lowNow) * page.smoothing
             page.midNow += ((live ? Range.clamp(page.app.mid * page.bandGain) : 0) - page.midNow) * page.smoothing
             page.highNow += ((live ? Range.clamp(page.app.high * page.bandGain) : 0) - page.highNow) * page.smoothing
@@ -399,7 +399,7 @@ ModePage {
                     onClicked: page.app.connectHaptik()
                 }
                 KanteButton {
-                    visible: page.song === null
+                    visible: page.song === null && page.onAir === null
                     text: page.t("Lied starten", "Start a song")
                     enabled: page.app && page.app.ready
                     onClicked: page.startSong()

@@ -19,6 +19,8 @@ Item {
     /** Width asked for, in pixels. Few sizes: each is a file of its own. */
     property int pixels: 300
     property real cut: KanteStyle.chamfer
+    /** The sign shown until a picture is there, or if there is none. */
+    property string note: "media-album-cover"
     readonly property string url: loaded
     /** The picture of `art` is fully there. */
     readonly property bool shown: arrived === 1
@@ -161,11 +163,12 @@ Item {
         layer.enabled: pictures.visible
     }
     Kirigami.Icon {
+        objectName: "coverNote"
         anchors.centerIn: parent
         visible: !cover.covered
         width: Math.min(Kirigami.Units.iconSizes.huge, parent.width / 2)
         height: width
-        source: "media-album-cover"
+        source: cover.note
         color: KanteStyle.mutedTextColor
         isMask: true
     }

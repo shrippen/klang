@@ -52,6 +52,13 @@ impl Core {
         self.book.coming_back(load);
     }
 
+    /// A pause asked while the station of load `id` was on its way holds it.
+    pub(super) fn hold_back(&self, id: i32) {
+        if self.book.holds(id) {
+            self.with_player(|player| player.pause());
+        }
+    }
+
     fn airing(&self) -> Option<String> {
         let status = self.player.as_ref()?.status();
         status.on_air.map(|air| air.id)

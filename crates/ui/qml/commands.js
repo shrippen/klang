@@ -35,6 +35,11 @@ var SLEEPS = [{ kind: "off", minutes: 0, de: "Aus", en: "Off", longDe: "Schlafze
     }), [{ kind: "song", minutes: 0, de: "Bis Songende", en: "Until the song ends",
            longDe: "Schlafzeit: bis Songende", longEn: "Sleep timer: until the song ends" }])
 
+/** The sleep timer's choices; an internet radio has no song to end at. */
+function sleeps(live) {
+    return SLEEPS.filter(function (s) { return !live || s.kind !== "song" })
+}
+
 /** What the play button does. */
 function playPause(app, running) {
     if (running) {
@@ -65,8 +70,8 @@ function entry(id, de, en) {
     return { id: id, de: de, en: en, keysDe: keys(id, "de"), keysEn: keys(id, "en") }
 }
 
-function sleepEntries() {
-    return SLEEPS.map(function (s) {
+function sleepEntries(live) {
+    return sleeps(live).map(function (s) {
         return entry("sleep:" + s.kind + ":" + s.minutes, s.longDe, s.longEn)
     })
 }
@@ -79,25 +84,31 @@ function tabEntries() {
 
 /**
  * All commands. `context.modes`: [{id, de, en}], the modes the page can open;
- * `context.stations`: the same of the stations there are.
+ * `context.stations`: the same of the stations there are;
+ * `context.radios`: [{id, name}], the internet radios; `context.live`: one is on.
  */
 function entries(context) {
-    var list = [
-        entry("toggle", "Abspielen / Pause", "Play / pause"),
-        entry("skip", "Nächster Song", "Next song"),
-        entry("back", "Vorheriger Song", "Previous song"),
-        entry("louder", "Lauter", "Louder"),
-        entry("quieter", "Leiser", "Quieter"),
-        entry("shuffle", "Warteschlange mischen", "Shuffle the queue")
-    ]
-    REPEATS.forEach(function (r) {
-        list.push(entry("repeat:" + r.id, r.de, r.en))
-    })
-    list = list.concat(sleepEntries(), tabEntries())
+    var live = !!(context && context.live)
+    var list = [entry("toggle", "Abspielen / Pause", "Play / pause")]
+    // A station has no place in a queue to skip through.
+    if (!live) {
+        list.push(entry("skip", "Nächster Song", "Next song"), entry("back", "Vorheriger Song", "Previous song"))
+    }
+    list.push(entry("louder", "Lauter", "Louder"), entry("quieter", "Leiser", "Quieter"))
+    if (!live) {
+        list.push(entry("shuffle", "Warteschlange mischen", "Shuffle the queue"))
+        REPEATS.forEach(function (r) {
+            list.push(entry("repeat:" + r.id, r.de, r.en))
+        })
+    }
+    list = list.concat(sleepEntries(live), tabEntries())
     list.push(entry("lookback", "Rückblick", "Looking back"))
     list.push(entry("settings", "Einstellungen öffnen", "Open settings"))
     ;((context && context.stations) || []).forEach(function (station) {
         list.push(entry("station:" + station.id, "Sender: " + station.de, "Station: " + station.en))
+    })
+    ;((context && context.radios) || []).forEach(function (radio) {
+        list.push(entry("live:" + radio.id, "Internetradio: " + radio.name, "Internet radio: " + radio.name))
     })
     ;((context && context.modes) || []).forEach(function (mode) {
         list.push(entry("mode:" + mode.id, "Modus: " + mode.de, "Mode: " + mode.en))
@@ -145,7 +156,8 @@ var RUNNERS = {
     mode: function (page, parts) { page.leaveFor(parts[1]) },
     lookback: function (page) { page.openLookBack() },
     // A station's id has a colon of its own.
-    station: function (page, parts) { page.tuneTo(parts.slice(1).join(":")) }
+    station: function (page, parts) { page.tuneTo(parts.slice(1).join(":")) },
+    live: function (page, parts) { page.tuneLiveTo(parts.slice(1).join(":")) }
 }
 
 /** Runs the command `id` (the search: for the words in `query`) on the PlayerPage. */

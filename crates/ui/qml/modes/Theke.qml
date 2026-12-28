@@ -95,7 +95,7 @@ ModePage {
         var out = {
             lang: Lang.de ? "de" : "en", hour: hour, song: song !== null, paused: paused,
             ready: app ? app.ready : true, trouble: app ? app.trouble : "",
-            waits: !song && queue.waits !== null && queue.waits !== undefined,
+            waits: !song && !onAir && queue.waits !== null && queue.waits !== undefined,
             begun: begun.map(function (b) {
                 return { id: b.id, name: Begun.title(b), time: Time.clock(b.position) }
             }),

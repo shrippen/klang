@@ -190,6 +190,20 @@ fn act(player: &Player, wish: &Wish) {
 }
 
 impl Core {
+    /// What a key means for a station that still loads.
+    fn mind(&mut self, wish: &Wish) {
+        let status = self.player.as_ref().map(Player::status);
+        let runs = status.is_some_and(|status| running(&status));
+        match wish {
+            // Another song is other music.
+            Wish::Next | Wish::Back => self.chose_step(),
+            Wish::Pause => self.book.hold(),
+            Wish::PlayPause if runs => self.book.hold(),
+            Wish::Play | Wish::PlayPause => self.book.release(),
+            _ => {}
+        }
+    }
+
     pub(super) fn tell_bus(&mut self, status: &Status) {
         if self.mpris.is_none() && self.panel.is_none() {
             return;
@@ -244,10 +258,7 @@ impl Core {
                 None
             }
             _ => {
-                // Another song is other music than what still loads.
-                if matches!(wish, Wish::Next | Wish::Back) {
-                    self.book.chosen();
-                }
+                self.mind(wish);
                 self.with_player(|player| act(player, wish));
                 None
             }
