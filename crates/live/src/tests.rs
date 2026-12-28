@@ -142,7 +142,7 @@ fn a_station_tells_its_name_audio_and_titles() {
     let (address, requests) = station(vec![act]);
 
     let (_tuner, seen) = listen(&address);
-    let all = until(&seen, |s| *s == Seen::State(State::Retrying));
+    let all = until(&seen, |s| matches!(s, Seen::State(State::Retrying(_))));
 
     assert!(
         requests
@@ -277,7 +277,10 @@ fn a_busy_or_lost_station_is_asked_again() {
 
     let connected = all.iter().filter(|s| matches!(s, Seen::Connected(_)));
     assert_eq!(connected.count(), 2);
-    assert!(all.contains(&Seen::State(State::Retrying)));
+    assert!(
+        all.iter()
+            .any(|s| matches!(s, Seen::State(State::Retrying(_))))
+    );
     assert_eq!(audio(&all), b"onetwo");
 }
 
@@ -355,5 +358,42 @@ fn a_list_that_takes_too_long_is_given_up_for_now() {
 
     let _tuner = tune_paced(&format!("{address}/l.m3u"), Record(tx), pace);
 
-    until(&seen, |s| *s == Seen::State(State::Retrying));
+    until(&seen, |s| matches!(s, Seen::State(State::Retrying(_))));
+}
+
+/// Every new try says why the one before gave nothing more.
+#[test]
+fn it_says_why_it_asks_again() {
+    let why = |address: &str| {
+        let (_tuner, seen) = listen(address);
+        let all = until(&seen, |s| matches!(s, Seen::State(State::Retrying(_))));
+        let Some(Seen::State(State::Retrying(why))) = all.last() else {
+            unreachable!();
+        };
+        *why
+    };
+    let closed = {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        format!("http://{}", listener.local_addr().unwrap())
+    };
+    assert_eq!(why(&closed), Broke::Unreachable);
+
+    let (busy, _requests) = station(vec![reply("503 Service Unavailable", b"")]);
+    assert_eq!(why(&busy), Broke::Status(503));
+    let (ends, _requests) = station(vec![reply("200 OK", b"abc")]);
+    assert_eq!(why(&ends), Broke::Ended);
+}
+
+/// A new connection may name no title: that is news after the one before.
+#[test]
+fn an_empty_first_title_is_told() {
+    let mut stream = b"0123".to_vec();
+    stream.extend(meta(b"StreamTitle='';"));
+    let mut titles = Vec::new();
+    Icy::new(4).feed(&stream, |part| {
+        if let Part::Title(title) = part {
+            titles.push(title);
+        }
+    });
+    assert_eq!(titles, [String::new()]);
 }
