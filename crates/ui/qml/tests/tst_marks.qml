@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import Kante
 
 // Heart and stars: what they show, what a tap or a key asks for.
 Item {
@@ -29,6 +30,73 @@ Item {
         }
         function star(picker, number) {
             return picker.children.filter(function (child) { return child.number === number })[0]
+        }
+
+        // The ink's box in a grabbed button, and the ink farthest from the ground.
+        function ink(image, ground) {
+            var box = { left: image.width, top: image.height, right: -1, bottom: -1, color: ground, far: 0 }
+            for (var x = 0; x < image.width; x++) {
+                for (var y = 0; y < image.height; y++) {
+                    var away = distance(image.pixel(x, y), ground)
+                    if (away < 0.2) {
+                        continue
+                    }
+                    box.left = Math.min(box.left, x)
+                    box.right = Math.max(box.right, x)
+                    box.top = Math.min(box.top, y)
+                    box.bottom = Math.max(box.bottom, y)
+                    if (away > box.far) {
+                        box.far = away
+                        box.color = image.pixel(x, y)
+                    }
+                }
+            }
+            return box
+        }
+        function distance(a, b) {
+            return Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b)
+        }
+        // Whether there is ink at this share of the box, give or take a pixel.
+        function inked(image, box, ground, x, y) {
+            var px = Math.round(box.left + x * (box.right - box.left))
+            var py = Math.round(box.top + y * (box.bottom - box.top))
+            return distance(image.pixel(px, py), ground) >= 0.2
+        }
+
+        function test_a_heart_is_drawn_data() {
+            var rows = []
+            var kinds = { system: KanteStyle.Kind.System, kante: KanteStyle.Kind.Kante, light: KanteStyle.Kind.KanteLight }
+            for (var name in kinds) {
+                rows.push({ tag: name + " outlined", kind: kinds[name], given: false })
+                rows.push({ tag: name + " filled", kind: kinds[name], given: true })
+            }
+            return rows
+        }
+        function test_a_heart_is_drawn(row) {
+            var before = KanteStyle.kind
+            KanteStyle.kind = row.kind
+            var ground = createTemporaryQmlObject("import QtQuick; import Kante; "
+                + "Rectangle { width: 80; height: 80; color: KanteStyle.backgroundColor }", root)
+            var app = createTemporaryObject(fakeMaker, root)
+            var heart = createTemporaryObject(heartMaker, ground, { app: app, x: 20, y: 20,
+                item: { id: "al", starred: row.given } })
+            mouseMove(root, 600, 500)
+            var image, box
+            tryVerify(function () {
+                image = grabImage(ground)
+                box = ink(image, ground.color)
+                return box.right - box.left >= 10
+            }, 2000, "nothing drawn")
+            var scale = image.width / ground.width
+            verify(box.right - box.left < 30 * scale, "more than an icon: " + JSON.stringify(box) + " in " + image.width)
+            // a heart: a tip below the middle, empty beside it and in the notch above
+            verify(inked(image, box, ground.color, 0.5, 0.96), "no tip")
+            verify(!inked(image, box, ground.color, 0.08, 0.92), "a lower left corner")
+            verify(!inked(image, box, ground.color, 0.5, 0.03), "no notch")
+            compare(inked(image, box, ground.color, 0.5, 0.45), row.given, "filled")
+            var colour = row.given ? KanteStyle.accentTextColor : KanteStyle.textColor
+            verify(distance(box.color, colour) < 0.3, "ink " + box.color + ", not " + colour)
+            KanteStyle.kind = before
         }
 
         function test_the_heart_turns() {
