@@ -1800,6 +1800,7 @@ dependencies = [
  "klang-buehne",
  "klang-daemon",
  "klang-dsp",
+ "klang-milkdrop",
  "klang-wire",
  "log",
  "serde_json",

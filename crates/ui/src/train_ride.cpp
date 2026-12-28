@@ -31,7 +31,7 @@ int32_t klang_journey_world(const Journey *);
 void klang_order_fill(Order *, uint32_t width, uint32_t height, const uint8_t *);
 Drawn klang_journey_draw(Journey *, const Device *, uint32_t width, uint32_t height, float refresh);
 void klang_ride_claim();
-void klang_ride_release();
+void klang_ride_release(uint64_t device, uint64_t item);
 }
 
 namespace {

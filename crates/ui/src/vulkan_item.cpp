@@ -11,16 +11,20 @@
 #include <memory>
 
 extern "C" {
-void klang_stage_forget();
+void klang_stage_forget(uint64_t device);
 }
 
 namespace {
+// Of a window: the device its engines are on.
+constexpr char DeviceProperty[] = "klangDevice";
+
 // Holds an item's picture: the engine keeps its picture and shadow buffers only while one
 // of these exists. It goes with its item, on the render thread.
 class PictureNode : public QSGSimpleTextureNode
 {
 public:
-    explicit PictureNode(EngineHold engine) : m_engine(engine)
+    PictureNode(EngineHold engine, uint64_t device, uint64_t item)
+        : m_engine(engine), m_device(device), m_item(item)
     {
         setFiltering(QSGTexture::Linear);
         m_engine.claim();
@@ -30,7 +34,7 @@ public:
     {
         // Qt's hold on the image goes before the image does.
         m_texture.reset();
-        m_engine.release();
+        m_engine.release(m_device, m_item);
     }
 
     // Shows `next` and drops the one before.
@@ -42,6 +46,7 @@ public:
 
 private:
     const EngineHold m_engine;
+    const uint64_t m_device, m_item;
     std::unique_ptr<QSGTexture> m_texture;
 };
 } // namespace
@@ -71,7 +76,8 @@ void VulkanItem::meet(QQuickWindow *window)
     // The engines live on Qt's device: they go before the device does, item or not. Once a
     // window, however often a mode opens.
     if (!window->property("klangStage").toBool()) {
-        connect(window, &QQuickWindow::sceneGraphInvalidated, window, &klang_stage_forget, Qt::DirectConnection);
+        const auto forget = [window] { klang_stage_forget(window->property(DeviceProperty).toULongLong()); };
+        connect(window, &QQuickWindow::sceneGraphInvalidated, window, forget, Qt::DirectConnection);
         window->setProperty("klangStage", true);
     }
 }
@@ -150,6 +156,7 @@ QSGNode *VulkanItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
                          *static_cast<uint32_t *>(resource(RI::GraphicsQueueFamilyIndexResource)),
                          *static_cast<uint32_t *>(resource(RI::GraphicsQueueIndexResource)) };
 
+    window()->setProperty(DeviceProperty, qulonglong(device.device));
     // The music may go on telling: unseen, the last picture stays.
     if (!seen()) {
         return old;
@@ -166,7 +173,7 @@ QSGNode *VulkanItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
 
     auto *node = static_cast<PictureNode *>(old);
     if (!node) {
-        node = new PictureNode(m_engine);
+        node = new PictureNode(m_engine, device.device, reinterpret_cast<uint64_t>(this));
     }
     const auto image = reinterpret_cast<VkImage>(drawn.image);
     auto *shown = node->texture();

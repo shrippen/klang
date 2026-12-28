@@ -56,6 +56,7 @@ impl Preset {
 
 pub struct Shelf {
     presets: Vec<Preset>,
+    cut: bool,
 }
 
 impl Shelf {
@@ -64,21 +65,29 @@ impl Shelf {
     ///
     /// Reads every file: a collection takes a while, so call it on a thread of its own.
     pub fn scan(roots: &[PathBuf]) -> Shelf {
+        Shelf::scan_within(roots, walk::MAX_ENTRIES)
+    }
+
+    fn scan_within(roots: &[PathBuf], entries: usize) -> Shelf {
         let mut scan = Scan::default();
-        let mut budget = walk::MAX_ENTRIES;
+        let mut cut = false;
         for root in roots {
-            walk::files(root, MAX_DEPTH, &mut budget, &mut |path| {
-                scan.file(root, path)
-            });
+            cut |= !walk::files(root, MAX_DEPTH, entries, &mut |path| scan.file(root, path));
         }
         rank(&mut scan.presets);
         Shelf {
             presets: scan.presets,
+            cut,
         }
     }
 
     pub fn presets(&self) -> &[Preset] {
         &self.presets
+    }
+
+    /// A root held too much to look at all of it: presets may be missing.
+    pub fn cut(&self) -> bool {
+        self.cut
     }
 
     pub fn find(&self, path: &Path) -> Option<usize> {
@@ -194,5 +203,17 @@ mod tests {
     fn equal_values_share_a_rank() {
         assert_eq!(ranked(&[Measured(0.3), Measured(0.3)]), [Measured(0.5); 2]);
         assert_eq!(ranked(&[Measured(0.3), Unknown]), [Measured(0.5), Unknown]);
+    }
+
+    #[test]
+    fn a_full_folder_leaves_the_next_its_search() {
+        let full = tempfile::tempdir().unwrap();
+        for name in ["a", "b", "c", "d"] {
+            fs::write(full.path().join(name), "x").unwrap();
+        }
+        let other = tempfile::tempdir().unwrap();
+        fs::write(other.path().join("one.milk"), "zoom=1.0\n").unwrap();
+        let shelf = Shelf::scan_within(&[full.path().into(), other.path().into()], 3);
+        assert_eq!(shelf.presets().len(), 1);
     }
 }

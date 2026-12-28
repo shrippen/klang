@@ -29,6 +29,7 @@ const SHAPE: &str = "_image=";
 const RANDOM: &str = "rand";
 
 /// The texture files of the folders.
+#[derive(Default)]
 pub(crate) struct Textures {
     /// By lowercase name without ending, as presets ask.
     files: BTreeMap<String, PathBuf>,
@@ -44,11 +45,17 @@ pub(crate) struct Pictures {
 
 impl Textures {
     /// Of two files with one name the one of the earlier folder counts.
+    #[cfg(test)]
     pub(crate) fn scan(folders: &[PathBuf]) -> Textures {
+        Textures::scan_until(folders, &|| false)
+    }
+
+    /// Of two files with one name the one of the earlier folder counts. Ends early, with
+    /// what it has, once `stop` says so.
+    pub(crate) fn scan_until(folders: &[PathBuf], stop: &dyn Fn() -> bool) -> Textures {
         let mut files = BTreeMap::new();
-        let mut budget = walk::MAX_ENTRIES;
         for folder in folders {
-            walk::files(folder, MAX_DEPTH, &mut budget, &mut |path| {
+            walk::files_until(folder, MAX_DEPTH, walk::MAX_ENTRIES, stop, &mut |path| {
                 add(&mut files, path);
             });
         }

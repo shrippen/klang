@@ -4,11 +4,17 @@
 //!
 //!   KLANG_RHI=vulkan tools/headless.sh cargo test -p klang-ui -- --ignored unseen
 
+// the measuring test and the pages say what they saw
+#![allow(clippy::print_stdout)]
+
 use std::process::Command;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 
 use crate::stage;
+
+#[path = "milk_test.rs"]
+mod milk;
 
 const NAME: &str = "stage_test::a_ride_unseen_or_at_rest_draws_nothing";
 /// Set for the process that shows the window.
@@ -160,10 +166,15 @@ fn a_ride_unseen_or_at_rest_draws_nothing() {
         return;
     }
 
-    // The layer must be asked for before Qt starts, and speaks to stderr: a process of
-    // its own.
+    watch(NAME, &[]);
+}
+
+/// Runs the test `name` again in a process of its own with the validation layer on, which
+/// must be asked for before Qt starts and speaks to stderr. Fails as that one does, or
+/// where the layer says something.
+fn watch(name: &str, envs: &[(&str, &str)]) {
     let out = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", NAME, "--ignored", "--nocapture"])
+        .args(["--exact", name, "--ignored", "--nocapture"])
         .env(WATCHED, "1")
         .env("QSG_RHI_DEBUG_LAYER", "1")
         // As the first time ever: the driver translates every shader.
@@ -171,6 +182,7 @@ fn a_ride_unseen_or_at_rest_draws_nothing() {
         .env("MESA_SHADER_CACHE_DISABLE", "true")
         .env("QT_FORCE_STDERR_LOGGING", "1")
         .env("VK_LOADER_DEBUG", "layer")
+        .envs(envs.iter().copied())
         .output()
         .unwrap();
     let log = String::from_utf8_lossy(&out.stderr);
@@ -185,21 +197,29 @@ fn a_ride_unseen_or_at_rest_draws_nothing() {
     assert!(log.contains(LAYER_IN), "no validation layer: {said}");
     let unknown = unknown(&said);
     assert!(unknown.is_empty(), "the validation layer: {unknown:#?}");
+    for line in said.lines().filter(|l| l.starts_with("qml: ")) {
+        println!("{line}");
+    }
 }
 
-/// Shows the page and takes its steps; then what the item passed on of the sound.
-fn show() {
+/// Loads `page` into Qt and returns what it exits with.
+fn open(page: &str) -> i32 {
     let dir = tempfile::tempdir().unwrap();
-    let page = dir.path().join("ride.qml");
-    std::fs::write(&page, PAGE).unwrap();
+    let file = dir.path().join("page.qml");
+    std::fs::write(&file, page).unwrap();
 
     stage::environment();
     stage::register();
     let mut app = QGuiApplication::new();
     let mut engine = QQmlApplicationEngine::new();
-    let file = QUrl::from_local_file(&QString::from(page.to_str().unwrap()));
-    engine.as_mut().unwrap().load(&file);
-    let code = app.as_mut().unwrap().exec();
+    let url = QUrl::from_local_file(&QString::from(file.to_str().unwrap()));
+    engine.as_mut().unwrap().load(&url);
+    app.as_mut().unwrap().exec()
+}
+
+/// Shows the page and takes its steps; then what the item passed on of the sound.
+fn show() {
+    let code = open(PAGE);
 
     assert_ne!(code, 9, "the window stood still");
     assert_eq!(code, 0, "step {} did otherwise", code - 10);

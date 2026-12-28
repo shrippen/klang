@@ -14,6 +14,8 @@ path = "src/main.rs"
 [dependencies]
 # The 3D engine of the ride (mode Linie).
 klang-buehne.workspace = true
+# Milkdrop presets in the cover.
+klang-milkdrop.workspace = true
 klang-wire.workspace = true
 # The EQ's curve for the settings page (ARCHITECTURE.md: the one allowed skip).
 klang-dsp.workspace = true
@@ -29,9 +31,10 @@ env_logger = "0.11"
 demo = ["klang-daemon/demo"]
 
 [dev-dependencies]
-tempfile.workspace = true
 # Only what the tests need beside the app: a feature missing above does not show in a test.
 klang-daemon = { workspace = true, features = ["testing"] }
+# Preset folders made up for a test.
+tempfile.workspace = true
 
 [build-dependencies]
 cxx-qt-build = "0.10.0"

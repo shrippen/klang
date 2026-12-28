@@ -13,7 +13,7 @@ use klang_buehne::view::View;
 
 use super::made::Slot;
 use super::theatre::{Show, Theatre};
-use super::{Device, Drawn};
+use super::{Device, Drawn, Utf8};
 use crate::journey::{Journey, Levels, Text};
 use crate::pictures::{Order, Pictures};
 
@@ -77,8 +77,8 @@ thread_local! {
 }
 
 /// Qt's device is about to go: the engine goes before it.
-pub(super) fn forget() {
-    SLOT.with(Slot::forget);
+pub(super) fn forget(device: u64) {
+    SLOT.with(|slot| slot.forget(device));
 }
 
 #[unsafe(no_mangle)]
@@ -87,8 +87,8 @@ extern "C" fn klang_ride_claim() {
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn klang_ride_release() {
-    SLOT.with(Slot::release);
+extern "C" fn klang_ride_release(device: u64, key: u64) {
+    SLOT.with(|slot| slot.release(device, key));
 }
 
 /// The sound alone, as `train_ride.cpp` passes it on between two pictures.
@@ -99,24 +99,6 @@ struct Sounded {
     low: f32,
     mid: f32,
     high: f32,
-}
-
-#[repr(C)]
-struct Utf8 {
-    data: *const u8,
-    len: usize,
-}
-
-impl Utf8 {
-    /// # Safety
-    /// `data` holds `len` bytes for as long as the result is used.
-    unsafe fn text(&self) -> &str {
-        if self.data.is_null() {
-            return "";
-        }
-        let bytes = unsafe { std::slice::from_raw_parts(self.data, self.len) };
-        std::str::from_utf8(bytes).unwrap_or_default()
-    }
 }
 
 /// The item's properties, as `train_ride.cpp` passes them on.

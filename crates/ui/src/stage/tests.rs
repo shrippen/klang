@@ -17,7 +17,7 @@ type Ride = Theatre<Journey>;
 
 fn begin() -> Made<Ride> {
     let gpu = Gpu::own().expect("a card");
-    Made::make(DEVICE, gpu, |gpu| Ride::new(gpu, 60.0))
+    Made::make(DEVICE, gpu, |gpu| Ride::prepare(gpu, 60.0))
 }
 
 /// Waits until the engine is made or cannot be.

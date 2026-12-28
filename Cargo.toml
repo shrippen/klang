@@ -23,6 +23,7 @@ klang-haptik = { path = "crates/haptik" }
 klang-live = { path = "crates/live" }
 klang-player = { path = "crates/player" }
 klang-wire = { path = "crates/wire" }
+klang-milkdrop = { path = "crates/milkdrop" }
 klang-buehne = { path = "crates/buehne" }
 klang-daemon = { path = "crates/daemon" }
 serde = { version = "1", features = ["derive"] }
