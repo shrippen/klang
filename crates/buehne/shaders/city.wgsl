@@ -7,7 +7,9 @@ fn city_bend(at: vec3f, c: Corner, x: f32, w: f32) -> vec3f {
     // Where the city ends its houses sink into the ground.
     var p = at;
     let up = smoothstep(.12, .95, w);
-    p.y = STREET + (p.y - STREET) * up - (1. - up) * 3.;
+    // Beside the coast they go under the sea: squashed, they would lie on it as tiles.
+    let deep = 3. + 90. * smoothstep(0., .5, of_world(weights(x), COAST));
+    p.y = STREET + (p.y - STREET) * up - (1. - up) * deep;
     return p;
 }
 

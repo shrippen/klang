@@ -22,7 +22,7 @@ macro_rules! kinds {
     };
 }
 
-kinds!(City, Mine, Hole);
+kinds!(City, Mine, Hole, Coast);
 
 /// How much there is of each world, by the kinds' numbers.
 pub type Weights = [f32; Kind::ALL.len()];

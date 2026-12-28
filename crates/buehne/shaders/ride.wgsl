@@ -78,6 +78,8 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
             if c.home.y >= 0. {
                 let gone = 1. - of_world(weights(p.x), world);
                 p.y -= gone * gone * 60.;
+                // The city's street would lie over the sea as tiles.
+                p.y -= select(0., 60., of_world(weights(p.x), COAST) > .5);
             }
             return p;
         }
@@ -86,6 +88,8 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
             let two = frame.own[PLATFORMS];
             let x = select(two.y, two.x, abs(two.x) < abs(two.y));
             p.x += x;
+            let seaside = of_world(weights(x), COAST) > .5;
+            if (c.home.z == 1. && seaside) || (c.home.z == 2. && !seaside) { p.y -= 60.; }
             if c.stuff.w > 0. { p.y += .02 * heard(c.stuff.w, 0.) * max(c.raw.y, 0.); }
             return p;
         }
@@ -105,6 +109,8 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
         // A mast: none where a platform is.
         let two = frame.own[PLATFORMS];
         p.y -= select(0., 60., min(abs(x - two.x), abs(x - two.y)) < 27.);
+        // Nor before the sea.
+        p.y -= select(0., 60., of_world(weights(x), COAST) > .5);
         return p;
     }
     return worlds_bend(world, p, c, x, of_world(weights(x), world));
@@ -236,6 +242,10 @@ fn material(p: Point) -> Stuff {
         case LOOK_ROCK: { return rock(p, plain); }
         case LOOK_CRYSTAL: { return crystal(p, plain); }
         case LOOK_BOULDER: { return boulder(p, plain); }
+        case LOOK_CLIFF: { return cliff(p, plain); }
+        case LOOK_BLADE: { return blade(p, plain); }
+        case LOOK_GULL: { return feathers(p, plain); }
+        case LOOK_WINDOW: { return window(p, plain); }
         default: {}
     }
     return s;

@@ -89,6 +89,10 @@ looks! {
     Rock = 20,
     Crystal = 21,
     Boulder = 30,
+    Cliff = 40,
+    Blade = 41,
+    Gull = 42,
+    Window = 43,
 }
 
 pub trait Looks {
