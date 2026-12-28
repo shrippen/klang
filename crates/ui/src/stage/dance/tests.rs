@@ -50,14 +50,27 @@ fn next_load(dance: &mut Dance, seconds: f64) -> Option<(f64, PathBuf)> {
 }
 
 #[test]
-fn paused_and_never_shown_nothing_is_looked_for() {
+fn opened_paused_it_counts_shows_one_preset_and_rests() {
     let folder = folder(3);
     let mut dance = Dance::new(1);
     dance.tell(&told(&folder, false));
-    assert!(!dance.awake());
-    assert!(dance.step(FRAME, &State::Empty).is_none());
-    assert!(!dance.scanning() && dance.presets() == 0);
-    assert_eq!(dance.status(&State::Empty), Status::Resting);
+    next_load(&mut dance, 1.0).expect("one preset");
+    assert_eq!(dance.presets(), 3);
+    let mut frames = 0;
+    while dance.awake() {
+        assert!(dance.step(FRAME, &State::Shown).is_none(), "only one");
+        frames += 1;
+        assert!(frames < 60);
+    }
+}
+
+#[test]
+fn the_first_preset_stays() {
+    let folder = folder(5);
+    let mut dance = Dance::new(1);
+    dance.tell(&told(&folder, true));
+    next_load(&mut dance, 1.0).expect("a first preset");
+    assert_eq!(next_load(&mut dance, 2.0), None);
 }
 
 #[test]

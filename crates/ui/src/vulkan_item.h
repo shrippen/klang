@@ -16,7 +16,7 @@ struct Drawn { uint64_t image; uint32_t waitMs, frames; bool moving, failed; };
 
 // The engine that draws for a kind of item: each picture on screen claims it, and releases
 // it when it goes, naming its item. Both on the render thread.
-struct EngineHold { void (*claim)(); void (*release)(uint64_t item); };
+struct EngineHold { void (*claim)(); void (*release)(uint64_t device, uint64_t item); };
 
 class VulkanItem : public QQuickItem
 {

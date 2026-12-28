@@ -102,7 +102,10 @@ impl Clock {
 /// pictures, where nobody draws.
 type Post = Arc<Mutex<Option<Done>>>;
 
-fn post(slot: &Post) -> std::sync::MutexGuard<'_, Option<Done>> {
+/// Texture folders the preparing thread has not yet looked through.
+type Folders = Arc<Mutex<Option<Vec<PathBuf>>>>;
+
+fn post<T>(slot: &Mutex<Option<T>>) -> std::sync::MutexGuard<'_, Option<T>> {
     slot.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -133,6 +136,7 @@ pub struct Show {
     /// The device told that it is lost.
     lost: Arc<AtomicBool>,
     worker: Option<JoinHandle<()>>,
+    textures: Folders,
     /// Of the last `load`: older preparations are thrown away.
     ticket: u64,
     state: State,
@@ -191,9 +195,10 @@ impl Show {
         let (jobs, asked) = channel();
         let done = Post::default();
         let closed = Arc::new(AtomicBool::new(false));
+        let textures = Folders::new(Mutex::new(Some(setup.textures)));
         let worker = Worker {
             preparer: engine.preparer(),
-            textures: setup.textures,
+            textures: textures.clone(),
             seed: setup.seed,
             closed: closed.clone(),
         };
@@ -211,6 +216,7 @@ impl Show {
             done,
             lost,
             worker: Some(worker),
+            textures,
             ticket: 0,
             state: State::Empty,
             path: PathBuf::new(),
@@ -233,6 +239,12 @@ impl Show {
             self.engine.set_sample_rate(rate);
         }
         self.engine.push_pcm_i16(pcm, 2);
+    }
+
+    /// Takes textures from other folders, for the presets loaded from now on. Waits for
+    /// nothing: the preparing thread looks through them.
+    pub fn set_textures(&mut self, folders: Vec<PathBuf>) {
+        *post(&self.textures) = Some(folders);
     }
 
     /// Asks for a preset; it comes with a later `draw`. A newer call replaces it.
@@ -402,8 +414,8 @@ impl Drop for Show {
 /// What the preparing thread has.
 struct Worker {
     preparer: Preparer,
-    /// The folders; looked through on the thread.
-    textures: Vec<PathBuf>,
+    /// Looked through on the thread.
+    textures: Folders,
     seed: u64,
     closed: Arc<AtomicBool>,
 }
@@ -411,7 +423,11 @@ struct Worker {
 impl Worker {
     /// Reads and prepares the newest preset asked for.
     fn run(self, asked: Receiver<Job>, tell: Post) {
-        let textures = Textures::scan(&self.textures);
+        let mut textures = self.look_through(Textures::default());
+        // closed is asked between the steps: whoever drops the show waits for one only
+        if self.closed.load(Ordering::Acquire) {
+            return;
+        }
         // else the first blend builds them in a frame
         if guard(|| self.preparer.prepare_transitions()).is_none() {
             log::warn!("milkdrop: no blends prepared");
@@ -420,6 +436,10 @@ impl Worker {
             while let Ok(newer) = asked.try_recv() {
                 job = newer;
             }
+            if self.closed.load(Ordering::Acquire) {
+                return;
+            }
+            textures = self.look_through(textures);
             if self.closed.load(Ordering::Acquire) {
                 return;
             }
@@ -432,6 +452,16 @@ impl Worker {
                 ready,
             });
         }
+    }
+
+    /// `before`, or what the folders newly asked for hold. A search ends where the show
+    /// does, or where yet other folders are asked for.
+    fn look_through(&self, before: Textures) -> Textures {
+        let Some(folders) = post(&self.textures).take() else {
+            return before;
+        };
+        let stop = || self.closed.load(Ordering::Acquire) || post(&self.textures).is_some();
+        Textures::scan_until(&folders, &stop)
     }
 
     fn one(&self, textures: &Textures, path: &Path) -> Result<(PreparedPreset, Pictures), String> {

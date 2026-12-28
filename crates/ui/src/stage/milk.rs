@@ -23,6 +23,8 @@ use super::{Device, Drawn, Utf8};
 
 #[cfg(test)]
 pub(crate) mod measure;
+#[cfg(test)]
+mod tests;
 
 /// An item not drawn for this long no longer leads.
 const LEADS: Duration = Duration::from_millis(500);
@@ -145,10 +147,10 @@ impl Milk {
         for wish in dancer.wishes.drain(..) {
             self.dance.wish(wish);
         }
-        if !dancer.told.live && !self.dance.awake() {
-            self.still(key);
-        } else if self.leader() == Some(key) {
+        if self.leader() == Some(key) {
             self.lead(dancer, key, size);
+        } else if !dancer.told.live && !self.dance.awake() {
+            self.still(key);
         } else if self.follow(key) == Copied::Yes {
             dancer.frames += 1;
         }
@@ -200,7 +202,7 @@ impl Milk {
             .map(|(k, _)| *k)
     }
 
-    /// Chooses, loads and draws into the leader's target.
+    /// Hears what the leader is told, at rest too; chooses, loads and draws into its target.
     fn lead(&mut self, dancer: &mut Dancer, key: u64, size: [u32; 2]) {
         self.dance.tell(&dancer.told);
         let since = self.stepped.replace(Instant::now());
@@ -209,6 +211,10 @@ impl Milk {
         let none = State::Empty;
         let state = self.painter.as_ref().map_or(&none, |p| p.show.state());
         let load = self.dance.step(seconds, state);
+        if !self.dance.awake() {
+            self.still(key);
+            return;
+        }
         self.stock(size);
         let Some(painter) = &mut self.painter else {
             return;
@@ -217,7 +223,8 @@ impl Milk {
             painter.show.load(&path);
             painter.asked = path;
         }
-        if !self.dance.awake() {
+        // the folder told has no preset to show: the picture stands
+        if painter.folder != self.dance.told().folder {
             return;
         }
         if painter.size != size {
@@ -256,13 +263,15 @@ impl Milk {
     fn stock(&mut self, size: [u32; 2]) {
         let told = self.dance.told();
         let (folder, damped) = (told.folder.clone(), told.damped);
-        if self.painter.as_ref().is_some_and(|p| p.folder != folder) {
-            // another collection has other textures
-            self.painter = None;
-        }
         let Some(path) = self.dance.path().map(PathBuf::from) else {
             return;
         };
+        // another collection has other textures; a new `Show` would have to wait for the
+        // old one's thread
+        if let Some(painter) = self.painter.as_mut().filter(|p| p.folder != folder) {
+            painter.show.set_textures(textures(&folder));
+            painter.folder.clone_from(&folder);
+        }
         if self.painter.is_some() || self.broken.as_ref() == Some(&folder) {
             return;
         }
@@ -381,8 +390,8 @@ extern "C" fn klang_milk_claim() {
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn klang_milk_release(key: u64) {
-    SLOT.with(|slot| slot.release(key));
+extern "C" fn klang_milk_release(device: u64, key: u64) {
+    SLOT.with(|slot| slot.release(device, key));
 }
 
 /// The item's properties, as `milkdrop_item.cpp` passes them on.

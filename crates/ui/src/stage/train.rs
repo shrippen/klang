@@ -87,8 +87,8 @@ extern "C" fn klang_ride_claim() {
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn klang_ride_release(key: u64) {
-    SLOT.with(|slot| slot.release(key));
+extern "C" fn klang_ride_release(device: u64, key: u64) {
+    SLOT.with(|slot| slot.release(device, key));
 }
 
 /// The sound alone, as `train_ride.cpp` passes it on between two pictures.

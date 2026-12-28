@@ -203,15 +203,18 @@ impl<E: Engine> Slot<E> {
         self.shown.set(self.shown.get() + 1);
     }
 
-    /// A picture is gone; with the last one the engines give their buffers back.
-    pub(super) fn release(&self, key: u64) {
+    /// A picture on `device` is gone; with the last one the engines give their buffers back.
+    pub(super) fn release(&self, device: u64, key: u64) {
         self.shown.set(self.shown.get().saturating_sub(1));
         let last = self.shown.get() == 0;
         for made in self.made.borrow_mut().iter_mut() {
             let Some(Made::Ready(ready)) = made else {
                 continue;
             };
-            ready.engine.forget_item(key);
+            // the item may have a new picture on another device by now
+            if ready.device == device {
+                ready.engine.forget_item(key);
+            }
             if last {
                 ready.engine.release();
             }
@@ -255,5 +258,65 @@ impl<E: Engine> Slot<E> {
                 ..Default::default()
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Notes which items' pictures it was told to forget.
+    #[derive(Default)]
+    struct Fake(Vec<u64>);
+
+    impl Engine for Fake {
+        const NAME: &str = "fake";
+        type Parts = ();
+
+        fn prepare(_: Gpu, _: f32) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn finish((): ()) -> Result<Self, String> {
+            Ok(Self::default())
+        }
+
+        fn lost(&self) -> bool {
+            false
+        }
+
+        fn forget_item(&mut self, key: u64) {
+            self.0.push(key);
+        }
+
+        fn release(&mut self) {}
+    }
+
+    /// With the "basic" render loop an item's old node may go after it was shown in another
+    /// window, on another device, of the same thread.
+    #[test]
+    fn a_picture_goes_only_from_its_own_device() {
+        let slot: Slot<Fake> = Slot::new();
+        for device in [1, 2] {
+            slot.made
+                .borrow_mut()
+                .push(Some(Made::Ready(Box::new(Ready {
+                    device,
+                    made: Instant::now(),
+                    engine: Fake::default(),
+                }))));
+            slot.claim();
+        }
+        slot.release(1, 7);
+        let forgot: Vec<usize> = slot
+            .made
+            .borrow()
+            .iter()
+            .map(|made| match made {
+                Some(Made::Ready(ready)) => ready.engine.0.len(),
+                _ => 0,
+            })
+            .collect();
+        assert_eq!(forgot, [1, 0]);
     }
 }

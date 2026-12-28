@@ -23,7 +23,8 @@ constexpr char DeviceProperty[] = "klangDevice";
 class PictureNode : public QSGSimpleTextureNode
 {
 public:
-    PictureNode(EngineHold engine, uint64_t item) : m_engine(engine), m_item(item)
+    PictureNode(EngineHold engine, uint64_t device, uint64_t item)
+        : m_engine(engine), m_device(device), m_item(item)
     {
         setFiltering(QSGTexture::Linear);
         m_engine.claim();
@@ -33,7 +34,7 @@ public:
     {
         // Qt's hold on the image goes before the image does.
         m_texture.reset();
-        m_engine.release(m_item);
+        m_engine.release(m_device, m_item);
     }
 
     // Shows `next` and drops the one before.
@@ -45,7 +46,7 @@ public:
 
 private:
     const EngineHold m_engine;
-    const uint64_t m_item;
+    const uint64_t m_device, m_item;
     std::unique_ptr<QSGTexture> m_texture;
 };
 } // namespace
@@ -172,7 +173,7 @@ QSGNode *VulkanItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
 
     auto *node = static_cast<PictureNode *>(old);
     if (!node) {
-        node = new PictureNode(m_engine, reinterpret_cast<uint64_t>(this));
+        node = new PictureNode(m_engine, device.device, reinterpret_cast<uint64_t>(this));
     }
     const auto image = reinterpret_cast<VkImage>(drawn.image);
     auto *shown = node->texture();

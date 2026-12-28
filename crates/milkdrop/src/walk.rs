@@ -17,6 +17,17 @@ pub(crate) fn files(
     entries: usize,
     found: &mut dyn FnMut(&Path),
 ) -> bool {
+    files_until(root, depth, entries, &|| false, found)
+}
+
+/// As `files`, ended early once `stop` says so.
+pub(crate) fn files_until(
+    root: &Path,
+    depth: usize,
+    entries: usize,
+    stop: &dyn Fn() -> bool,
+    found: &mut dyn FnMut(&Path),
+) -> bool {
     let Ok(real) = root.canonicalize() else {
         return true;
     };
@@ -24,6 +35,7 @@ pub(crate) fn files(
         real,
         left: entries,
         cut: false,
+        stop,
         found,
     };
     walk.folder(root, depth);
@@ -41,6 +53,7 @@ struct Walk<'a> {
     real: PathBuf,
     left: usize,
     cut: bool,
+    stop: &'a dyn Fn() -> bool,
     found: &'a mut dyn FnMut(&Path),
 }
 
@@ -58,6 +71,9 @@ impl Walk<'_> {
         };
         let mut inside: Vec<(Kind, PathBuf)> = Vec::new();
         for entry in entries {
+            if (self.stop)() {
+                return;
+            }
             if self.left == 0 {
                 self.cut = true;
                 break;
@@ -73,6 +89,9 @@ impl Walk<'_> {
         inside.sort();
 
         for (kind, path) in inside {
+            if (self.stop)() {
+                return;
+            }
             match kind {
                 Kind::File => (self.found)(&path),
                 Kind::Folder if depth > 0 => self.folder(&path, depth - 1),

@@ -20,7 +20,7 @@ void klang_dancer_wish(Dancer *, int32_t);
 void klang_dancer_said(const Dancer *, Said *);
 Drawn klang_dancer_draw(Dancer *, uint64_t key, const Device *, uint32_t width, uint32_t height, float refresh);
 void klang_milk_claim();
-void klang_milk_release(uint64_t key);
+void klang_milk_release(uint64_t device, uint64_t key);
 }
 
 MilkdropItem::MilkdropItem(QQuickItem *parent)

@@ -489,3 +489,30 @@ fn overlapping_windows_sound_like_the_stream_on(card: &Card) {
     });
     assert!(pictures[0] == pictures[1]);
 }
+
+#[test]
+fn dropping_does_not_wait_for_the_textures() {
+    on_a_big_stack(dropping_does_not_wait_for_the_textures_on);
+}
+
+fn dropping_does_not_wait_for_the_textures_on(card: &Card) {
+    let textures = tempfile::tempdir().unwrap();
+    for i in 0..20_000 {
+        fs::File::create(textures.path().join(format!("{i}"))).unwrap();
+    }
+    let setup = Setup {
+        format: FORMAT,
+        width: WIDTH,
+        height: HEIGHT,
+        // one folder many times over: a long search with few files made
+        textures: vec![textures.path().into(); 50],
+        seed: 1,
+    };
+    let show = Show::new(&card.device, &card.queue, setup).unwrap();
+    std::thread::sleep(Duration::from_millis(20));
+
+    let began = Instant::now();
+    drop(show);
+    let held = began.elapsed();
+    assert!(held < Duration::from_millis(100), "held {held:?}");
+}

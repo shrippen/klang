@@ -94,6 +94,8 @@ pub(super) struct Dance {
     wishes: Vec<Command>,
     /// Seconds drawn; stands still with the picture.
     time: f64,
+    /// A new folder has not shown a preset yet: one, paused or not.
+    owed: bool,
     /// 1 while playing, down to 0 at rest.
     pace: f64,
     /// `told.position` came at this `time`.
@@ -113,6 +115,7 @@ impl Dance {
             current: None,
             wishes: Vec::new(),
             time: 0.0,
+            owed: false,
             pace: 0.0,
             heard_at: 0.0,
         }
@@ -124,6 +127,7 @@ impl Dance {
             self.scan = None;
             self.current = None;
             self.motion.clear();
+            self.owed = true;
         }
         if told.song != self.told.song {
             self.turn.song_changed();
@@ -171,11 +175,13 @@ impl Dance {
         } else if !loading {
             self.pace = (self.pace - seconds / SETTLE).max(0.0);
         }
+        // counting goes on at rest; a new folder or a wish wakes the picture once found
+        self.stock();
+        self.rouse();
         if !self.awake() {
             return None;
         }
         self.time += seconds * self.pace;
-        self.stock();
         self.shelf.as_ref()?;
 
         if let State::Failed(path) = shown
@@ -184,9 +190,27 @@ impl Dance {
         {
             self.picker.failed(failed);
         }
-        let index = self.choose()?;
+        let index = self.choose();
+        self.owed = false;
+        let index = index?;
         self.current = Some(index);
+        // loaded while paused, it gets its time to settle
+        self.pace = 1.0;
         self.path().map(Path::to_path_buf)
+    }
+
+    /// Wakes for what is waited for, once the folder has something to show.
+    fn rouse(&mut self) {
+        if self.shelf.is_none() {
+            return;
+        }
+        if self.presets() == 0 {
+            self.wishes.clear();
+            return;
+        }
+        if self.owed || !self.wishes.is_empty() {
+            self.pace = 1.0;
+        }
     }
 
     /// The preset to change to, if one is due.
@@ -198,8 +222,9 @@ impl Dance {
                 Command::Previous => self.picker.previous(),
             };
         }
-        // the first one
+        // the first one: its half minute begins now
         if self.current.is_none() {
+            self.turn.by_hand(self.time);
             return self.pick();
         }
         let next_bar = self.next_bar();
