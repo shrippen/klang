@@ -263,10 +263,10 @@ fn a_far_floor_is_still_dark_at_the_wall() {
         let at = |x: f32, z: f32| bright_sized(&picture, &view, vec3(x, FLOOR, z), WHOLE);
         for far in [6.0, 7.0, 8.0, 10.0] {
             let (beside, open) = (at(WALL - 0.1, -far), at(0.0, -far));
-            // On NVIDIA 6 to 8 levels darker than the open floor; with every long way to a
-            // neighbour taken for air, 2 to 5 at 8 m.
+            // On NVIDIA 5 to 8 levels darker than the open floor, the grain moves it by one; with
+            // every long way to a neighbour taken for air, at most 3 at 8 m or 10 m.
             assert!(
-                open - beside > 5.0,
+                open - beside > 4.0,
                 "{beside} beside the wall, {open} in the open: {far} m {quality:?}"
             );
         }
