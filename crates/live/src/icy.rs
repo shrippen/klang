@@ -15,7 +15,8 @@ const TITLE_MOST: usize = 512;
 
 pub(crate) enum Part<'a> {
     Audio(&'a [u8]),
-    /// A title other than the one before; empty: the station names none any more.
+    /// The connection's first title, or one other than the one before; empty: the station
+    /// names none.
     Title(String),
 }
 
@@ -34,7 +35,7 @@ pub(crate) struct Icy {
     interval: usize,
     next: Next,
     meta: Vec<u8>,
-    title: String,
+    title: Option<String>,
 }
 
 impl Icy {
@@ -43,7 +44,7 @@ impl Icy {
             interval,
             next: Next::Audio(interval),
             meta: Vec::new(),
-            title: String::new(),
+            title: None,
         }
     }
 
@@ -91,8 +92,8 @@ impl Icy {
         let Some(title) = title(&meta) else {
             return;
         };
-        if title != self.title {
-            self.title.clone_from(&title);
+        if self.title.as_ref() != Some(&title) {
+            self.title = Some(title.clone());
             take(Part::Title(title));
         }
     }

@@ -20,6 +20,7 @@ klang-navidrome = { path = "crates/navidrome" }
 klang-audiomuse = { path = "crates/audiomuse" }
 klang-smartmix = { path = "crates/smartmix" }
 klang-haptik = { path = "crates/haptik" }
+klang-live = { path = "crates/live" }
 klang-player = { path = "crates/player" }
 klang-wire = { path = "crates/wire" }
 klang-buehne = { path = "crates/buehne" }
