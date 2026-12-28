@@ -21,6 +21,8 @@ use klang_buehne::still::still;
 use klang_buehne::view::{Lens, View};
 
 const SIZE: [u32; 2] = [320, 240];
+/// The same shape, fine: what darkens a corner reaches as far in any picture.
+const FINE: [u32; 2] = [1440, 1080];
 /// The floor's height.
 const FLOOR: f32 = -1.0;
 
@@ -126,6 +128,16 @@ fn head() -> View {
 }
 
 fn shoot(gpu: &Gpu, scene: &mut Room, quality: Quality, view: View) -> Vec<u8> {
+    shoot_sized(gpu, scene, quality, view, SIZE)
+}
+
+fn shoot_sized(
+    gpu: &Gpu,
+    scene: &mut Room,
+    quality: Quality,
+    view: View,
+    size: [u32; 2],
+) -> Vec<u8> {
     let mut stage = Stage::new(gpu, scene, quality).unwrap_or_else(|why| panic!("{why}"));
     let sound = Ear::default().sound;
     let setting = scene.step(0.0, &sound);
@@ -135,19 +147,23 @@ fn shoot(gpu: &Gpu, scene: &mut Room, quality: Quality, view: View) -> Vec<u8> {
         sound: &sound,
         time: 0.0,
     };
-    still(gpu, &mut stage, &[view], SIZE, &now)
+    still(gpu, &mut stage, &[view], size, &now)
         .expect("a picture")
         .remove(0)
 }
 
 /// How bright the picture is where `at` of the scene is seen (mean of 3 by 3 pixels).
 fn bright(picture: &[u8], view: &View, at: Vec3) -> f32 {
+    bright_sized(picture, view, at, SIZE)
+}
+
+fn bright_sized(picture: &[u8], view: &View, at: Vec3, size: [u32; 2]) -> f32 {
     let p = view.matrix().project_point3(at);
-    let x = ((p.x * 0.5 + 0.5) * SIZE[0] as f32) as i32;
-    let y = ((0.5 - p.y * 0.5) * SIZE[1] as f32) as i32;
+    let x = ((p.x * 0.5 + 0.5) * size[0] as f32) as i32;
+    let y = ((0.5 - p.y * 0.5) * size[1] as f32) as i32;
     let mut sum = 0.0;
     for (dx, dy) in (-1..2).flat_map(|x| (-1..2).map(move |y| (x, y))) {
-        let i = ((y + dy) * SIZE[0] as i32 + x + dx) as usize * 4;
+        let i = ((y + dy) * size[0] as i32 + x + dx) as usize * 4;
         sum += f32::from(picture[i + 1]);
     }
     sum / 9.0
@@ -156,15 +172,16 @@ fn bright(picture: &[u8], view: &View, at: Vec3) -> f32 {
 #[test]
 fn a_thing_that_stands_darkens_the_floor_at_its_foot() {
     let Some(gpu) = gpu() else { return };
-    for quality in [Quality::HIGH, Quality::MIDDLE] {
-        let picture = shoot(&gpu, &mut Room::new(), quality, head());
-        let at = |x: f32, z: f32| bright(&picture, &head(), vec3(x, FLOOR, z));
+    let tiers = [Quality::HIGH, Quality::MIDDLE];
+    for (quality, size) in tiers.into_iter().flat_map(|q| [(q, SIZE), (q, FINE)]) {
+        let picture = shoot_sized(&gpu, &mut Room::new(), quality, head(), size);
+        let at = |x: f32, z: f32| bright_sized(&picture, &head(), vec3(x, FLOOR, z), size);
         // Just before the block's front, and the open floor beside it.
         let (foot, open) = (at(0.0, -4.46), at(1.8, -4.46));
-        // On NVIDIA 0.87 of the open floor; without the corners' darkening 1.06.
+        // On NVIDIA 0.87 of the open floor, fine 0.81; without the corners' darkening 1.06.
         assert!(
             foot < open * 0.88,
-            "{foot} at the foot, {open} in the open: {quality:?}"
+            "{foot} at the foot, {open} in the open: {size:?} {quality:?}"
         );
         // Light from around only dims: no grey rim a step further out.
         let near = at(0.0, -3.9);
