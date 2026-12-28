@@ -11,6 +11,7 @@ fn line(n: i32, current: i32, left: f32) -> Line {
             .map(|key| Stop {
                 key,
                 kind: KINDS[key as usize % 3],
+                dawn: Default::default(),
             })
             .collect(),
         current: Some(current),
@@ -436,4 +437,49 @@ fn a_long_step_ends_at_the_platform() {
             "a step of {long} s ends {past} m behind the platform"
         );
     }
+}
+
+/// Two coasts come to follow each other when the person jumps: one morning glides into the
+/// other over the border, nothing switches.
+#[test]
+fn one_coast_becomes_the_next_without_a_jump() {
+    use crate::ride::world::Dawn;
+
+    let mornings = [Dawn::Pastel, Dawn::Gold, Dawn::Clear];
+    let mut line = line(3, 0, 200.0);
+    for (stop, dawn) in line.stops.iter_mut().zip(mornings) {
+        (stop.kind, stop.dawn) = (
+            if dawn == Dawn::Gold {
+                Kind::City
+            } else {
+                Kind::Coast
+            },
+            dawn,
+        );
+    }
+    let mut track = Track::default();
+    play(&mut track, &mut line, 3.0);
+    assert_eq!(track.dawns(0.0), Dawn::Pastel.only());
+
+    (line.current, line.left) = (Some(2), Some(200.0));
+    let mut before = track.dawns(0.0);
+    for _ in 0..(12.0 / FRAME) as i32 {
+        step(&mut track, &mut line);
+        let now = track.dawns(0.0);
+        let jump = now
+            .iter()
+            .zip(before)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f32::max);
+        assert!(
+            jump < 0.08,
+            "the morning jumps by {jump}: {before:?} {now:?}"
+        );
+        assert!((now.iter().sum::<f32>() - 1.0).abs() < 0.01, "{now:?}");
+        before = now;
+    }
+    assert!(
+        (before[Dawn::Clear as usize] - 1.0).abs() < 1e-3,
+        "{before:?}"
+    );
 }

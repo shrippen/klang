@@ -90,8 +90,16 @@ fn halls(props: &mut Props) {
         TRACK,
         Layer::Solid,
         mesh::block(0.004),
-        slab.map(|t| t.rough(0.75).look(Look::Concrete)).to_vec(),
+        slab[..2]
+            .iter()
+            .map(|t| t.rough(0.75).look(Look::Concrete))
+            .chain([slab[2]
+                .rough(0.75)
+                .look(Look::Concrete)
+                .home(sided(Side::Inland))])
+            .collect(),
     );
+    seaside_rail(props);
     // Lit boards on the back wall: colour and depth behind those who wait.
     let boards = [
         (-10.5, vec3(0.05, 0.55, 0.6)),
@@ -102,6 +110,7 @@ fn halls(props: &mut Props) {
     let boards = boards.map(|(x, tint)| {
         platform(at(vec3(x, 0.35, -8.18), vec3(1.1, 1.5, 0.04)), tint)
             .glow(0.28)
+            .home(sided(Side::Inland))
             .look(Look::Board)
             .seed(x)
     });
@@ -120,6 +129,37 @@ fn halls(props: &mut Props) {
         mesh::block(0.0),
         vec![line.rough(0.6).glow(0.12)],
     );
+}
+
+/// Which platform things stand only at the sea, which only away from it.
+#[derive(Clone, Copy)]
+enum Side {
+    Inland = 1,
+    Sea = 2,
+}
+
+fn sided(side: Side) -> glam::Vec4 {
+    glam::vec4(2.0, 0.0, side as u32 as f32, 0.0)
+}
+
+/// Where the sea is, an open white rail instead of the wall.
+fn seaside_rail(props: &mut Props) {
+    let white = vec3(0.6, 0.58, 0.52);
+    let part = |place: Vec3, size: Vec3| {
+        platform(at(place, size), white)
+            .rough(0.5)
+            .home(sided(Side::Sea))
+    };
+    let rails =
+        [FLOOR + 1.0, FLOOR + 0.55].map(|y| part(vec3(0.0, y, -8.1), vec3(2.0 * HALF, 0.07, 0.07)));
+    let posts = (-15..=15).map(|i| {
+        part(
+            vec3(i as f32 * 1.5, FLOOR + 0.5, -8.1),
+            vec3(0.08, 1.05, 0.08),
+        )
+    });
+    let things = rails.into_iter().chain(posts).collect();
+    props.add(TRACK, Layer::Solid, mesh::block(0.05), things);
 }
 
 /// The posts under the roof and its tubes of light.

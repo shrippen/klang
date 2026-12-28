@@ -119,7 +119,7 @@ fn no_look_has_grown_dearer() {
 }
 
 /// Looks with a single world all around.
-const QUIET: [&str; 4] = ["stadt", "bergwerk", "loch", "kaverne"];
+const QUIET: [&str; 5] = ["stadt", "bergwerk", "loch", "kaverne", "kueste"];
 
 /// `examples/cost.rs` times the frames after a look: they show the look's world, whose
 /// counts stand beside them, and not the way to the next one.

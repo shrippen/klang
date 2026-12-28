@@ -18,6 +18,10 @@ pub const STREET: f32 = -7.0;
 pub(super) const LAMPS: f32 = 21.0;
 const LAMP_Z: f32 = -12.2;
 
+/// `home.w` of what stands on a roof: `home.z` then leads from it to its house's middle,
+/// by which both sink.
+const ON_TOP: f32 = -1.0;
+
 /// Rows of houses: how far off, how wide, how high, how far apart.
 const ROWS: [[f32; 4]; 4] = [
     [-21.0, 11.0, 19.0, 1.6],
@@ -161,7 +165,8 @@ fn houses(props: &mut Props) {
                     roof + size.y / 2.0,
                     place.z + deep * 0.2,
                 );
-                tops.push(along(KIND, at(on, size), tint * 0.8, [w, h]).rough(0.8));
+                let more = [place.x - on.x, ON_TOP];
+                tops.push(along(KIND, at(on, size), tint * 0.8, more).rough(0.8));
             }
             if seed > 0.55 {
                 let tall = 3.0 + 6.0 * hash(n + 6.0);
