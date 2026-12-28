@@ -39,9 +39,9 @@ const STEP: u8 = 8;
 const SHARE: f32 = 0.005;
 /// The share for what is large in music: bass, beat and drop. 2 percent.
 const WIDE: f32 = 0.02;
-/// A hit of the bass is brief and may show less: 1 percent. The city's, the least, on NVIDIA
-/// 1.66 %; with its answer to the hit taken out 0.03 %.
-const HIT: f32 = 0.01;
+/// A hit of the bass is brief, and the city shows it least: 1 percent. On NVIDIA 1.66 %; with
+/// its answer to the hit taken out 0.03 %.
+const CITY_HIT: f32 = 0.01;
 /// The part of the middle window that only the world fills (and the pane before it): above
 /// table and lamp, between the curtains. Corners on the wall, in metres.
 const WINDOW: [Vec3; 2] = [vec3(-1.45, 0.7, -1.8), vec3(1.45, -0.4, -1.8)];
@@ -79,11 +79,11 @@ impl Only {
         }
     }
 
-    /// The share of the window it must change.
-    fn share(self) -> f32 {
+    /// The share of the window it must change in this world.
+    fn share(self, kind: Kind) -> f32 {
         match self {
-            Only::BassHit => HIT,
-            Only::Bass | Only::Beat | Only::Drop => WIDE,
+            Only::BassHit if kind == Kind::City => CITY_HIT,
+            Only::Bass | Only::BassHit | Only::Beat | Only::Drop => WIDE,
             _ => SHARE,
         }
     }
@@ -191,7 +191,7 @@ fn shows(kind: Kind, only: Only) {
     let share = pairs.filter(changed).count() as f32 / (still.len() / 4) as f32;
     eprintln!("{kind:?} {only:?}: {:.2} % of the window", share * 100.0);
     assert!(
-        share >= only.share(),
+        share >= only.share(kind),
         "{kind:?} does not show {only:?}: {:.2} % of the window changed",
         share * 100.0
     );

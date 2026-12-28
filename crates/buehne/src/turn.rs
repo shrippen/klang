@@ -14,7 +14,7 @@ pub fn wait() {
     }
 
     MINE.with(|mine| {
-        // A test that failed leaves the lock poisoned; the card is free all the same.
+        // Should a test have died holding it, the card is free all the same.
         mine.get_or_init(|| CARD.lock().unwrap_or_else(PoisonError::into_inner));
     });
 }
