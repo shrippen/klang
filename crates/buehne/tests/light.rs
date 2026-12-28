@@ -27,6 +27,9 @@ const FINE: [u32; 2] = [1440, 1080];
 const WHOLE: [u32; 2] = [1920, 1080];
 /// Pixels of `WHOLE` across a plate that has room for its neighbours.
 const BROAD: f32 = 300.0;
+/// Metres of the eye above the floor, and of a wall to its right.
+const EYE: f32 = 1.6;
+const WALL: f32 = 1.5;
 /// The floor's height.
 const FLOOR: f32 = -1.0;
 
@@ -236,6 +239,38 @@ fn a_narrow_thing_does_not_darken_itself() {
         }
     }
     assert!(dark.is_empty(), "{dark:#?}");
+}
+
+/// On a floor seen flat the way to the neighbours grows long with the distance: it must not
+/// count as air, or the darkening at a wall would end at a line.
+#[test]
+fn a_far_floor_is_still_dark_at_the_wall() {
+    let Some(gpu) = gpu() else { return };
+    let view = View {
+        at: vec3(0.0, FLOOR + EYE, 0.0),
+        turned: Quat::IDENTITY,
+        lens: Lens::even(0.8, WHOLE[0] as f32 / WHOLE[1] as f32),
+    };
+    for quality in [Quality::HIGH, Quality::MIDDLE] {
+        let mut scene = Room::new();
+        scene.props = Props::default();
+        let things = vec![
+            thing(vec3(20.0, 0.2, 30.0), vec3(0.0, FLOOR - 0.1, -12.0)),
+            thing(vec3(0.2, 3.0, 20.0), vec3(WALL + 0.1, FLOOR + 1.5, -13.0)),
+        ];
+        scene.props.add(0, Layer::Solid, mesh::block(0.0), things);
+        let picture = shoot_sized(&gpu, &mut scene, quality, view, WHOLE);
+        let at = |x: f32, z: f32| bright_sized(&picture, &view, vec3(x, FLOOR, z), WHOLE);
+        for far in [6.0, 7.0, 8.0, 10.0] {
+            let (beside, open) = (at(WALL - 0.1, -far), at(0.0, -far));
+            // On NVIDIA 6 to 8 levels darker than the open floor; with every long way to a
+            // neighbour taken for air, 2 to 5 at 8 m.
+            assert!(
+                open - beside > 5.0,
+                "{beside} beside the wall, {open} in the open: {far} m {quality:?}"
+            );
+        }
+    }
 }
 
 /// What a mesh knows of how open it lies dims every lamp and the light from around alike.
