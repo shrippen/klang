@@ -57,6 +57,15 @@ as they begin. A song that cannot be fetched or played is marked `broken` and pa
 the person jumps to it or plays it anew; after a few in a row the player waits for the song
 playing to end and tries once more.
 
+**Before the song** (`NowTab`). With entries in the queue before the one that plays or waits,
+the heading of "what comes" is a switch, "Als Nächstes | Davor" ("Next | Earlier"). "Davor"
+lists them newest first: also songs skipped over, or left of an album put on in its middle.
+A tap is `jump`: from there on, so the song playing and the rest come again. The row's button is
+`queueAdd(…, "next")`. No dragging or removing there, no save and clear. It opens on what comes,
+and goes back to it with another list or when nothing is before the song (repeat all began
+again). A new song adds a row on top; while the pointer is over the rows they wait for it to
+leave. Only the queue: what another list replaced is under "Weiterhören". Tests: `tst_now_past.qml`.
+
 The queue survives a restart (`queue.yaml` beside the listening log; not in the demo), and so do those in `begun` (`begun.yaml`). It comes back silent:
 `status.song` is null, `waits` says at which second its song goes on, and `resume()` lets it.
 `waits` stays until that song is there (it is named in `status.song`, at that second). `stop()`

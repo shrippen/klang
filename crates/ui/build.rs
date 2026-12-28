@@ -294,6 +294,8 @@ fn main() {
     .qrc(modes_qrc)
     // Kante, copied unchanged by tools/sync-kante.sh, compiled in under qrc:/qt/qml/Kante.
     .qrc("qml/kante.qrc")
+    // The heart: Breeze has no filled one, and Plasma's button draws files only.
+    .qrc("qml/icons.qrc")
     .qrc(shaders)
     .file("src/app.rs")
     // What QML may load (`src/offline.rs`).
