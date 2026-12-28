@@ -27,7 +27,8 @@ Item {
         }
 
         readonly property var own: ["night", "mountains", "prism", "clock"]
-        readonly property var all: own.concat(["wave", "spectrum", "spectrogram", "loudness", "vu", "oscilloscope", "stereo"])
+        // Milkdrop is offered with them; it is tested in tst_milkdrop.qml.
+        readonly property var all: own.concat(["milkdrop", "wave", "spectrum", "spectrogram", "loudness", "vu", "oscilloscope", "stereo"])
 
         function cleanup() {
             KanteStyle.motion = true
@@ -273,7 +274,7 @@ Item {
         }
 
         function test_an_unknown_name_is_the_first_visualizer() {
-            verify(find(open({ face: 2, visual: "milkdrop" }).page, "nightDisplay"))
+            verify(find(open({ face: 2, visual: "fireworks" }).page, "nightDisplay"))
         }
 
         function test_only_the_shown_one_is_built_until_all_are_shown() {
@@ -291,7 +292,7 @@ Item {
                 var cell = inPopup(o.page, "choose_" + all[j])
                 compare(cell.chosen, all[j] === "prism", all[j])
                 var preview = inPopup(o.page, "preview_" + all[j])
-                if (all[j] !== "wave") {
+                if (all[j] !== "wave" && all[j] !== "milkdrop") {
                     var shows = find(preview, all[j] + "Display")
                     verify(shows.posed, all[j])
                     compare(shows.running, all[j] === "prism", all[j])
@@ -331,10 +332,10 @@ Item {
             tryCompare(inPopup(o.page, "choose_night"), "activeFocus", true)
             keyClick(Qt.Key_Right)
             keyClick(Qt.Key_Down)
-            verify(inPopup(o.page, "choose_wave").activeFocus)
+            verify(inPopup(o.page, "choose_milkdrop").activeFocus)
             keyClick(Qt.Key_Return)
             tryCompare(told, "count", 2)
-            compare(told.signalArguments[1][0], "wave")
+            compare(told.signalArguments[1][0], "milkdrop")
         }
 
         function test_the_window_keeps_the_choice() {

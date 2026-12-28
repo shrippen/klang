@@ -98,7 +98,8 @@ Window {
 
     readonly property var steps: [
         { name: "paused from the start", run: function () {}, moves: false,
-          check: function () { return cover.item.status === MilkdropItem.Resting && cover.item.frames === 0 } },
+          until: function () { return shown(cover)() && !cover.item.drawing },
+          check: function () { win.shot("opened-paused"); return cover.item.status === MilkdropItem.Shown && cover.item.ready && !cover.item.drawing } },
         { name: "playing", run: function () { win.live = true }, moves: true, until: shown(cover),
           check: function () { win.shot("playing"); return cover.item.status === MilkdropItem.Shown && cover.item.presets === 2 && cover.item.drawing } },
         { name: "paused", run: function () { win.live = false }, moves: false,
@@ -121,10 +122,20 @@ Window {
         { name: "with a preview", run: function () { preview.active = true }, moves: true,
           check: function () { win.shot("preview"); return preview.item.ready } },
         { name: "paused with a preview", run: function () { win.live = false }, moves: false },
+        { name: "next beside a preview, paused", run: function () { win.kept = cover.item.preset; cover.item.next() }, moves: false,
+          check: function () { return cover.item.preset !== win.kept && preview.item.preset === cover.item.preset } },
+        { name: "both left", run: function () { cover.active = false; preview.active = false }, moves: false },
+        { name: "both opened while paused", run: function () { cover.active = true; preview.active = true }, moves: false,
+          until: function () { return shown(cover)() && !cover.item.drawing },
+          check: function () { return preview.item.ready && preview.item.status === MilkdropItem.Shown && preview.item.preset === cover.item.preset } },
         { name: "preview left", run: function () { win.live = true; preview.active = false }, moves: true },
         { name: "miniplayer beside", run: function () { mini.visible = true }, moves: true, until: shown(small),
           check: function () { return small.item.status === MilkdropItem.Shown } },
         { name: "miniplayer alone", run: function () { win.visible = false }, moves: true, visibleOnly: 1 },
+        { name: "miniplayer changes", run: function () { win.kept = small.item.preset; small.item.next() }, moves: true, visibleOnly: 1,
+          check: function () { return small.item.preset !== win.kept } },
+        { name: "miniplayer follows", run: function () { small.item.follow = win.kept }, moves: true, visibleOnly: 1,
+          check: function () { return small.item.preset === win.kept } },
         { name: "back to the window", run: function () { win.visible = true; mini.visible = false }, moves: true }
     ]
     property int at: 0

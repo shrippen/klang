@@ -14,6 +14,7 @@ QtObject {
     readonly property string mountains: Lang.t("Gebirge", "Mountains")
     readonly property string prism: Lang.t("Prisma", "Prism")
     readonly property string clock: Lang.t("Taktuhr", "Bar clock")
+    readonly property string milkdrop: "Milkdrop"
 
     readonly property string now: Lang.t("jetzt", "now")
     readonly property string quiet: Lang.t("leise", "quiet")

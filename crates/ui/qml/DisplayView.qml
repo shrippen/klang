@@ -11,6 +11,8 @@ Loader {
     property bool live: false
     // What the waveform shows (see Waveform.qml).
     property string songId: ""
+    /** The song's `cover`, for Milkdrop. */
+    property var art: null
     property real position: 0
     property real length: 0
     property bool playable: false
@@ -20,6 +22,9 @@ Loader {
     property bool asks: true
     /** A small one to choose from: it stands still until `live`, and asks for no grid. */
     property bool preview: false
+    /** MilkdropState, and whose window this is (MilkdropDisplay.Role). */
+    property var milk: null
+    property int role: MilkdropDisplay.Role.Big
     /** False where the display is scrolled out of its list. */
     property bool inSight: true
 
@@ -34,7 +39,8 @@ Loader {
         night: night,
         mountains: mountains,
         prism: prism,
-        clock: clock
+        clock: clock,
+        milkdrop: milkdrop
     })[name]
 
     Component {
@@ -155,6 +161,20 @@ Loader {
             position: view.position
             length: view.length
             asks: !view.preview
+        }
+    }
+    Component {
+        id: milkdrop
+        MilkdropDisplay {
+            objectName: "milkdropDisplay"
+            app: view.app
+            milk: view.milk
+            role: view.preview ? MilkdropDisplay.Role.Preview : view.role
+            inSight: view.inSight
+            live: view.live
+            songId: view.songId
+            position: view.position
+            art: view.art
         }
     }
 }

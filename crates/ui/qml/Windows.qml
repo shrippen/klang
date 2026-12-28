@@ -14,6 +14,8 @@ QtObject {
     /** The KlangApp object. */
     property var klang
     property Component bigForm
+    /** MilkdropState, for both windows; null: the big one makes its own. */
+    property var milk: null
     property Component miniForm: Component { MiniWindow {} }
     property string platform: Qt.platform.pluginName
     property var screens: Qt.application.screens
@@ -79,7 +81,7 @@ QtObject {
         if (big) {
             front()
         } else {
-            big = bigForm.createObject(windows, { klang: klang })
+            big = bigForm.createObject(windows, milk ? { klang: klang, milk: milk } : { klang: klang })
             if (!big) {
                 console.error("the window does not load:\n" + bigForm.errorString())
                 failed()
@@ -113,6 +115,7 @@ QtObject {
         }
         var values = placement(at)
         values.klang = klang
+        values.milk = milk
         var made = layered(values) || miniForm.createObject(windows, values)
         if (!made) {
             console.error("the miniplayer does not load:\n" + miniForm.errorString())

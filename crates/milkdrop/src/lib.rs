@@ -9,6 +9,7 @@
 //!
 //! Knows no song, server or Qt: device, queue, target, samples, times and numbers 0..1 come in.
 
+mod glance;
 mod hash;
 mod known;
 mod pace;
@@ -20,8 +21,9 @@ mod turn;
 mod walk;
 mod warm;
 
+pub use glance::Light;
 pub use pick::Picker;
 pub use shelf::{Motion, Preset, Shelf};
-pub use show::{Damping, STACK, Setup, Show, State};
+pub use show::{Change, Damping, STACK, Setup, Show, State};
 pub use turn::{Hold, Turn};
 pub use warm::warm;

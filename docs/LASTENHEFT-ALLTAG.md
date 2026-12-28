@@ -62,7 +62,7 @@ klang am 11.12.2026.
 - Zurück zur wartenden Warteschlange
 - Weiterlaufen ohne Fenster
 - Mitwirkende, alles verlinkt (teilweise vorhanden)
-- Milkdrop im Cover
+- Milkdrop im Cover (vorhanden)
 
 ## Soll
 
@@ -93,7 +93,7 @@ klang am 11.12.2026.
 - Wellenform als Suchleiste (vorhanden)
 - Wort für Wort, Übersetzung, Umschrift (vorhanden)
 - Visualisierungen als Modi (vorhanden)
-- Eigene Visualizer im Cover (vorhanden: Nachtstadt, Taktuhr, Gebirge, Prisma)
+- Eigene Visualizer im Cover (vorhanden: Milkdrop, Nachtstadt, Taktuhr, Gebirge, Prisma)
 - Wellenform gegen andere Anzeigen tauschen (vorhanden: Spektrum, Spektrogramm, Lautheit, VU, Oszilloskop; im Cover auch das Stereofeld)
 - Kleines Fenster
 - Tastenkürzel im Fenster (vorhanden)
@@ -217,7 +217,8 @@ Jukebox. Podcasts, Chat und Videos bietet Navidrome nicht an.
 
 ## Visualizer
 
-- **Milkdrop** (Muss) kommt über projectM (LGPL 2.1, liest die vorhandenen Milkdrop-Presets).
+- **Milkdrop** (Muss) kommt über lactea (liest die vorhandenen Milkdrop-Presets und zeichnet
+  auf Vulkan).
 - **Eigene**, im Entwurf zu sehen: Nachtstadt (Häuser als Tonhöhen, die Bahn fährt im Takt),
   Taktuhr (alle Takte des Songs als Ring), Gebirge (Spektren hintereinander), Prisma
   (Rahmen drehen sich mit jedem Takt). Weitere sind willkommen.

@@ -9,7 +9,7 @@ var NAMES = ["wave", "spectrum", "spectrogram", "loudness", "vu", "oscilloscope"
 
 // klang's own visualizers, and all the cover can show: they first. The stereo field needs a
 // square, so only the cover has it.
-var VISUALS = ["night", "mountains", "prism", "clock"]
+var VISUALS = ["night", "mountains", "prism", "clock", "milkdrop"]
 var COVER = VISUALS.concat(NAMES, ["stereo"])
 
 // The VU meter is wider than high: its height in a room of this size.

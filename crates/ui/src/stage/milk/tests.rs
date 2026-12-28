@@ -249,6 +249,195 @@ fn next_in_a_pause_changes_every_item() {
     });
 }
 
+fn blending(milk: &Milk) -> bool {
+    milk.painter.as_ref().expect("a show").show.blending()
+}
+
+#[test]
+#[ignore = "needs a card"]
+fn a_preset_loaded_in_a_pause_comes_without_a_blend() {
+    on_a_big_stack(|mut milk| {
+        let [first, other] = [(); 2].map(|()| tempfile::tempdir().unwrap());
+        // opened paused
+        let mut dancer = dancer(&presets(first.path(), 3), false);
+        run_to_rest(&mut milk, &mut dancer);
+        assert_eq!(dancer.report.status, Status::Shown);
+        assert!(!blending(&milk), "opened paused");
+
+        dancer.wishes.push(Command::Next);
+        run_to_rest(&mut milk, &mut dancer);
+        assert!(!blending(&milk), "next");
+
+        dancer.told.folder = presets(other.path(), 3);
+        run_to_rest(&mut milk, &mut dancer);
+        assert!(!blending(&milk), "another folder");
+
+        // playing it blends
+        dancer.told.live = true;
+        dancer.wishes.push(Command::Next);
+        let began = Instant::now();
+        while !blending(&milk) {
+            assert!(began.elapsed() < Duration::from_secs(30), "never blended");
+            draw(&mut milk, &mut dancer);
+            sleep(Duration::from_millis(5));
+        }
+    });
+}
+
+#[test]
+#[ignore = "needs a card"]
+fn a_covered_picture_does_not_come_back_in_a_pause() {
+    on_a_big_stack(|mut milk| {
+        const SMALL: u64 = 2;
+        let folder = tempfile::tempdir().unwrap();
+        let folder = presets(folder.path(), 3);
+        let [mut big, mut small] = [(); 2].map(|()| dancer(&folder, true));
+        play_until_shown(&mut milk, &mut big);
+        draw_item(&mut milk, &mut small, SMALL, [32, 32]);
+        // the big one goes behind something for long, the small one plays on
+        let long = Instant::now().checked_sub(LEADS * 2).unwrap();
+        milk.pictures.get_mut(&ITEM).unwrap().seen = long;
+        draw_item(&mut milk, &mut small, SMALL, [32, 32]);
+        let shown = milk.pictures[&SMALL].shows;
+
+        // a folder with nothing to show: the pause draws nothing new
+        let empty = tempfile::tempdir().unwrap();
+        small.told.folder = empty.path().to_string_lossy().into();
+        small.told.live = false;
+        for _ in 0..SETTLED {
+            draw_item(&mut milk, &mut small, SMALL, [32, 32]);
+        }
+
+        assert!(milk.pictures[&SMALL].shows >= shown, "an older picture");
+    });
+}
+
+#[test]
+#[ignore = "needs a card"]
+fn items_that_come_back_in_a_pause_have_a_picture() {
+    on_a_big_stack(|mut milk| {
+        let folder = tempfile::tempdir().unwrap();
+        let mut first = dancer(&presets(folder.path(), 3), false);
+        run_to_rest(&mut milk, &mut first);
+        // all of them leave, as with the cover's square
+        milk.release();
+
+        let mut back = dancer(&folder.path().to_string_lossy(), false);
+        let drawn = run_to_rest(&mut milk, &mut back);
+
+        assert_ne!(drawn.image, 0, "an empty square");
+    });
+}
+
+/// Draws nothing at all.
+const BLACK: &str = "fDecay=0\nfWaveAlpha=0\nzoom=1\n";
+
+/// Samples loud enough to count, as the player reports them.
+fn music() -> String {
+    let samples: Vec<String> = (0..2048)
+        .map(|i| (if i % 64 < 32 { 8000 } else { -8000 }).to_string())
+        .collect();
+    format!("{{\"rate\":44100,\"samples\":[{}]}}", samples.join(","))
+}
+
+/// Draws in which a black preset must be gone: each moves the dance on by 0.1 s, so the
+/// ordinary change comes after 300 and the skip after about 30.
+const GONE_WITHIN: usize = 150;
+
+#[test]
+#[ignore = "needs a card"]
+fn a_black_preset_gives_way_while_the_music_plays() {
+    on_a_big_stack(|mut milk| {
+        let folder = tempfile::tempdir().unwrap();
+        presets(folder.path(), 1);
+        fs::write(folder.path().join("black.milk"), BLACK).unwrap();
+        let black = folder.path().join("black.milk");
+        let mut item = dancer(&folder.path().to_string_lossy(), true);
+        // first the black one, as a choice of the dance's own
+        let began = Instant::now();
+        while item.report.preset != black.to_string_lossy() {
+            assert!(began.elapsed() < Duration::from_secs(60), "never black");
+            item.samples = Some(music());
+            draw(&mut milk, &mut item);
+            sleep(Duration::from_millis(2));
+        }
+        let mut draws = 0;
+        while item.report.preset == black.to_string_lossy() {
+            assert!(draws < GONE_WITHIN, "stays black");
+            item.samples = Some(music());
+            draw(&mut milk, &mut item);
+            draws += 1;
+            // the looks go by the real clock
+            sleep(Duration::from_millis(20));
+        }
+    });
+}
+
+#[test]
+#[ignore = "needs a card"]
+fn a_preview_in_a_pause_neither_keeps_it_moving_nor_takes_next_back() {
+    on_a_big_stack(|mut milk| {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = presets(dir.path(), 3);
+        let mut chooser = dancer(&folder, true);
+        play_until_shown(&mut milk, &mut chooser);
+        chooser.told.live = false;
+        let shown = chooser.report.preset.clone();
+        let mut preview = dancer(&folder, false);
+        preview.told.follow.clone_from(&shown);
+        preview.told.mute = true;
+        let mut both = |milk: &mut Milk, chooser: &mut Dancer| {
+            let one = draw(milk, chooser).moving;
+            let other = draw_item(milk, &mut preview, ITEM + 1, [32, 32]).moving;
+            sleep(Duration::from_millis(5));
+            one || other
+        };
+        let rests = (0..300).any(|_| !both(&mut milk, &mut chooser));
+        assert!(rests, "never at rest");
+
+        chooser.wishes.push(Command::Next);
+        for _ in 0..100 {
+            both(&mut milk, &mut chooser);
+        }
+        assert_ne!(chooser.report.preset, shown, "next taken back");
+    });
+}
+
+#[test]
+#[ignore = "needs a card"]
+fn opened_paused_on_a_black_preset_it_says_so() {
+    on_a_big_stack(|mut milk| {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join("black.milk"), BLACK).unwrap();
+        let mut item = dancer(&folder.path().to_string_lossy(), false);
+        run_to_rest(&mut milk, &mut item);
+        assert!(item.report.dark, "not told");
+
+        // a picture with something on it is not
+        let other = tempfile::tempdir().unwrap();
+        let lit = "fDecay=0.9\nob_size=0.2\nob_r=1\nob_a=1\n";
+        fs::write(other.path().join("lit.milk"), lit).unwrap();
+        item.told.folder = other.path().to_string_lossy().into();
+        run_to_rest(&mut milk, &mut item);
+        assert!(!item.report.dark, "lit");
+    });
+}
+
+#[test]
+#[ignore = "needs a card"]
+fn playing_no_frame_waits_for_a_look() {
+    on_a_big_stack(|mut milk| {
+        let folder = tempfile::tempdir().unwrap();
+        let mut item = dancer(&presets(folder.path(), 3), true);
+        play_until_shown(&mut milk, &mut item);
+        for _ in 0..40 {
+            let drawn = draw(&mut milk, &mut item);
+            assert_eq!(drawn.wait_ms, 0, "the next frame is held up");
+            sleep(Duration::from_millis(16));
+        }
+    });
+}
+
 mod random;
 
 /// Textures to look through for a while, beside the presets as projectM lays them.

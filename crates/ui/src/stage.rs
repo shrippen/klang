@@ -16,6 +16,7 @@ use klang_buehne::gpu;
 use crate::pictures::Order;
 
 mod dance;
+mod folder;
 mod made;
 mod milk;
 mod target;
@@ -93,6 +94,8 @@ struct Drawn {
     frames: u32,
     moving: bool,
     failed: bool,
+    /// The kind's other items in the window have news: they are to be drawn too.
+    wake: bool,
 }
 
 /// A text as an item passes it on, in the layout of `vulkan_item.h`.

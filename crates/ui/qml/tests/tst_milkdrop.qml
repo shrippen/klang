@@ -1,0 +1,327 @@
+import QtQuick
+import QtTest
+
+// Milkdrop in the cover's square, the miniplayer and the settings, against the fake app and
+// a stand-in for the picture.
+Item {
+    id: root
+    width: 420
+    height: 900
+
+    TestCase {
+        name: "Milkdrop"
+        when: windowShown
+
+        property Component fakeMaker: Qt.createComponent(Qt.resolvedUrl("FakeApp.qml"))
+        property Component stateMaker: Qt.createComponent(Qt.resolvedUrl("../MilkdropState.qml"))
+        property Component maker: Qt.createComponent(Qt.resolvedUrl("../MilkdropDisplay.qml"))
+        property Component coverMaker: Qt.createComponent(Qt.resolvedUrl("../CoverDisplay.qml"))
+        property Component miniMaker: Qt.createComponent(Qt.resolvedUrl("../MiniPlayer.qml"))
+        property Component settingsMaker: Qt.createComponent(Qt.resolvedUrl("../MilkdropSettings.qml"))
+
+        // As MilkdropDisplay.Role and .Status.
+        readonly property int big: 0
+        readonly property int mini: 1
+        readonly property int preview: 2
+
+        function state(props) {
+            var milk = createTemporaryObject(stateMaker, root, Object.assign({
+                stageFile: Qt.resolvedUrl("FakeMilk.qml"), countFile: Qt.resolvedUrl("FakeCount.qml") }, props || {}))
+            verify(milk, stateMaker.errorString())
+            // Without the app's name nothing is kept between tests; start from the defaults.
+            milk.hintSeen = true
+            milk.damped = false
+            milk.onlyFavorites = false
+            milk.favorites = "[]"
+            // where FakeMilk's presets lie
+            milk.chosenFolder = "/p"
+            return milk
+        }
+
+        function open(milk, props) {
+            var app = createTemporaryObject(fakeMaker, root)
+            var all = Object.assign({ app: app, milk: milk, width: 300, height: 300, live: true, songId: "a" }, props || {})
+            var display = createTemporaryObject(maker, root, all)
+            verify(display, maker.errorString())
+            waitForRendering(display)
+            return { app: app, display: display, milk: milk }
+        }
+
+        function find(item, name) {
+            var found = findChild(item, name)
+            verify(found, name)
+            return found
+        }
+
+        function test_nothing_is_drawn_before_the_word_on_flashing() {
+            var milk = state()
+            milk.hintSeen = false
+            var o = open(milk)
+            compare(o.display.stage, null)
+            compare(o.app.watchers, 0)
+            find(o.display, "milkHint")
+
+            mouseClick(find(o.display, "milkHintDamp"))
+            compare(milk.damped, true)
+            mouseClick(find(o.display, "milkHintOk"))
+            compare(milk.hintSeen, true)
+            verify(o.display.stage)
+            tryCompare(o.display, "watching", true)
+            tryVerify(function () { return !findChild(o.display, "milkHint") })
+        }
+
+        function test_a_preview_neither_asks_nor_draws_before() {
+            var milk = state()
+            milk.hintSeen = false
+            var o = open(milk, { role: preview })
+            compare(o.display.stage, null)
+            compare(findChild(o.display, "milkHint"), null)
+            verify(find(o.display, "milkWord").visible)
+        }
+
+        function test_samples_and_bars_are_asked_only_while_it_draws() {
+            var o = open(state())
+            compare(o.app.watchers, 1)
+            compare(o.app.count("grid"), 1)
+            o.display.live = false
+            compare(o.app.watchers, 0)
+            o.display.live = true
+            compare(o.app.watchers, 1)
+            o.display.destroy()
+            tryCompare(o.app, "watchers", 0)
+        }
+
+        function test_why_there_is_no_picture_data() {
+            return [
+                { tag: "loading", status: 3, failed: false, says: "lädt|Loading" },
+                { tag: "no folder", status: 1, failed: false, says: "Ordner gibt es nicht|folder does not exist" },
+                { tag: "empty", status: 2, failed: false, says: "keine Presets|no presets" },
+                { tag: "failed", status: 5, failed: true, says: "Kein Preset lädt|No preset loads" },
+                { tag: "no Vulkan", status: 6, failed: true, says: "Vulkan" }
+            ]
+        }
+        function test_why_there_is_no_picture(data) {
+            var o = open(state())
+            o.display.stage.ready = false
+            o.display.stage.status = data.status
+            o.display.stage.failed = data.failed
+            var words = find(o.display, "milkTrouble")
+            tryCompare(words, "visible", true)
+            verify(new RegExp(data.says).test(words.text), words.text)
+            verify(!find(o.display, "milkBar").visible)
+        }
+
+        function test_the_bar_is_seen_under_the_pointer_and_with_the_focus() {
+            var o = open(state())
+            var bar = find(o.display, "milkBar")
+            compare(bar.opacity, 0)
+            mouseMove(o.display, 150, 150)
+            tryCompare(bar, "opacity", 1)
+            mouseMove(root, root.width - 1, root.height - 1)
+            tryCompare(bar, "opacity", 0)
+            find(bar, "milkPrevious").forceActiveFocus(Qt.TabFocusReason)
+            tryCompare(bar, "opacity", 1)
+        }
+
+        function test_a_black_paused_picture_gives_way_to_the_cover() {
+            var o = open(state(), { live: false, art: "al-1" })
+            compare(findChild(o.display, "milkCover").item, null)
+            o.display.stage.dark = true
+            verify(find(o.display, "milkCover").item)
+            verify(find(o.display, "milkBar").visible, "the buttons stay")
+            o.display.stage.dark = false
+            compare(find(o.display, "milkCover").item, null)
+
+            // without a picture to show, the black one stays
+            o.display.art = null
+            o.display.stage.dark = true
+            compare(find(o.display, "milkCover").item, null)
+        }
+
+        function test_the_miniplayers_buttons_fit_its_cover() {
+            var o = open(state(), { role: mini, width: 96, height: 96 })
+            var bar = find(o.display, "milkBar")
+            // Only what fits: the others stay in the big window.
+            compare(find(bar, "milkPrevious").visible, false)
+            compare(find(bar, "milkFavorite").visible, false)
+            compare(find(bar, "milkName").visible, false)
+            if (find(bar, "milkNext").iconMissing) {
+                // Without an icon theme (Fusion here) every button shows its words instead.
+                skip("no icon theme in this style")
+            }
+            waitForRendering(o.display)
+            tryVerify(function () { return Math.abs(2 * bar.x + bar.width - o.display.width) <= 1 })
+            var names = ["milkNext", "milkHold"]
+            names.forEach(function (name) {
+                var button = find(bar, name)
+                var at = button.mapToItem(o.display, 0, 0)
+                verify(button.visible, name)
+                verify(at.x >= 0 && at.x + button.width <= o.display.width, name + " across " + at.x)
+                verify(at.y >= 0 && at.y + button.height <= o.display.height, name + " down " + at.y)
+            })
+        }
+
+        function test_every_button_works_by_key_and_is_named() {
+            var o = open(state())
+            var bar = find(o.display, "milkBar")
+            var names = ["milkPrevious", "milkNext", "milkHold", "milkFavorite"]
+            names.forEach(function (name) {
+                verify(find(bar, name).Accessible.name !== "", name)
+            })
+            find(bar, "milkPrevious").forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Return)
+            tryCompare(o.display.stage, "asked", ["previous"])
+            keyClick(Qt.Key_Tab)
+            verify(find(bar, "milkNext").activeFocus)
+            keyClick(Qt.Key_Space)
+            tryCompare(o.display.stage, "asked", ["previous", "next"])
+            keyClick(Qt.Key_Tab)
+            keyClick(Qt.Key_Return)
+            tryCompare(o.milk, "held", true)
+            keyClick(Qt.Key_Tab)
+            keyClick(Qt.Key_Return)
+            tryCompare(o.milk, "favorite", true)
+            compare(o.milk.favoritePaths, [o.display.stage.preset])
+            keyClick(Qt.Key_Return)
+            tryCompare(o.milk, "favorite", false)
+            compare(find(bar, "milkName").text, o.display.stage.presetName)
+        }
+
+        function test_both_windows_show_one_preset() {
+            var milk = state()
+            var a = open(milk)
+            var b = open(milk, { role: mini, width: 96, height: 96 })
+            compare(a.display.follow, "")
+            compare(b.display.stage.preset, a.display.stage.preset)
+
+            // the miniplayer's buttons ask the big window's, which chooses
+            milk.ask("next")
+            compare(a.display.stage.asked, ["next"])
+            compare(b.display.stage.asked, [])
+            tryCompare(b.display.stage, "preset", "/p/next1.milk")
+
+            // the big one gone, the other goes on with the same and chooses from there
+            a.display.visible = false
+            tryCompare(b.display, "follow", "")
+            compare(b.display.stage.preset, "/p/next1.milk")
+            milk.ask("previous")
+            compare(b.display.stage.asked, ["previous"])
+            compare(milk.preset, "/p/previous1.milk")
+
+            // back again, it first takes up what the other shows
+            a.display.visible = true
+            tryCompare(a.display.stage, "preset", "/p/previous1.milk")
+            tryCompare(a.display, "follow", "")
+            compare(milk.preset, "/p/previous1.milk")
+
+            a.display.destroy()
+            tryCompare(b.display, "follow", "")
+            compare(b.display.stage.preset, "/p/previous1.milk")
+        }
+
+        // Minimized under Wayland: the window says it is there, but gets no frames.
+        function test_a_window_that_is_not_drawn_does_not_lead() {
+            var milk = state()
+            var a = open(milk)
+            var b = open(milk, { role: mini, width: 96, height: 96 })
+            a.display.stage.exposed = false
+            tryCompare(b.display, "follow", "")
+            milk.ask("next")
+            compare(a.display.stage.asked, [])
+            compare(b.display.stage.asked, ["next"])
+
+            // nobody drawn: the wish is not kept anywhere
+            b.display.stage.exposed = false
+            milk.ask("next")
+            compare(a.display.stage.asked, [])
+            compare(b.display.stage.asked, ["next"])
+        }
+
+        function test_a_preset_of_the_old_folder_does_not_come_back() {
+            var milk = state()
+            var o = open(milk)
+            tryCompare(milk, "preset", "/p/first.milk")
+            milk.chosenFolder = "/q"
+            wait(50)
+            compare(milk.preset, "")
+            o.display.stage.preset = "/q/one.milk"
+            tryCompare(milk, "preset", "/q/one.milk")
+        }
+
+        function test_a_kept_preset_that_is_gone_gives_way() {
+            var milk = state()
+            milk.preset = "/p/gone.milk"
+            var o = open(milk)
+            tryCompare(milk, "preset", "/p/first.milk")
+            compare(o.display.follow, "")
+        }
+
+        function test_words_on_why_do_not_lie_on_an_old_picture() {
+            var o = open(state())
+            var picture = find(o.display, "milkPicture")
+            compare(picture.opacity, 1)
+            o.display.stage.status = 2
+            compare(picture.opacity, 0)
+            verify(o.display.stage.visible, "still asked to draw")
+        }
+
+        function test_the_miniplayer_shows_it_where_the_window_does() {
+            var milk = state()
+            var app = createTemporaryObject(fakeMaker, root, { status: JSON.stringify({
+                song: { id: "a", title: "T", artist: "A", duration: 200 }, position: 5, length: 200, paused: false }) })
+            var card = createTemporaryObject(miniMaker, root, { app: app, milk: milk, width: 300, height: 400 })
+            verify(card, miniMaker.errorString())
+            milk.visual = "night"
+            tryVerify(function () { return !findChild(card, "milkdropDisplay") })
+            verify(find(card, "cover").visible)
+            milk.visual = "milkdrop"
+            var shown = find(card, "milkdropDisplay")
+            compare(milk.mini, shown)
+            verify(!find(card, "cover").visible)
+            verify(!find(shown, "milkName").visible)
+
+            // on a station the cover's place keeps the station
+            app.status = JSON.stringify({ onAir: { id: "r", name: "Funk", cover: null } })
+            tryVerify(function () { return !findChild(card, "milkdropDisplay") })
+            verify(find(card, "cover").visible)
+        }
+
+        function test_the_cover_chooses_it_like_any_visualizer() {
+            var milk = state()
+            var app = createTemporaryObject(fakeMaker, root)
+            var square = createTemporaryObject(coverMaker, root, {
+                app: app, milk: milk, chosen: "milkdrop", width: 320, height: 320 })
+            verify(square, coverMaker.errorString())
+            verify(square.picture)
+            compare(milk.big, find(square, "milkdropDisplay"))
+            compare(find(square, "visualName").text, "Milkdrop")
+        }
+
+        function test_the_settings_say_what_the_folder_holds() {
+            var milk = state()
+            milk.chosenFolder = ""
+            var card = createTemporaryObject(settingsMaker, root, { milk: milk, width: 400 })
+            verify(card, settingsMaker.errorString())
+            waitForRendering(card)
+            var row = find(card, "milkFolderRow")
+            compare(card.counter.folder, milk.usualFolder)
+            verify(row.hint.indexOf(milk.usualFolder) >= 0)
+            verify(row.hint.indexOf("12 Preset") >= 0, row.hint)
+            card.counter.status = 1
+            verify(/nicht|not exist/.test(row.hint), row.hint)
+            card.counter.status = 2
+            verify(/Keine|No presets/.test(row.hint), row.hint)
+
+            milk.chosenFolder = card.path("file:///tmp/my%20presets")
+            compare(milk.folder, "/tmp/my presets")
+            compare(card.counter.folder, "/tmp/my presets")
+            mouseClick(find(card, "milkFolderUsual"))
+            compare(milk.folder, milk.usualFolder)
+
+            mouseClick(find(card, "milkOnlyFavorites"))
+            compare(milk.onlyFavorites, true)
+            mouseClick(find(card, "milkDamped"))
+            compare(milk.damped, true)
+        }
+    }
+}
