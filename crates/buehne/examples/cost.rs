@@ -7,8 +7,8 @@
 //! ride from the mine to the hole, with both worlds in sight.
 //!
 //! `--frames n` sets the frames timed per look (at most 150). `--tier high` measures one tier
-//! only, `--brief` prints "look tier card-ms step-ms draw-ms" lines of the looks
-//! (`crates/buehne/tools/compare.sh`).
+//! only, `--brief` prints "look tier card-ms step-ms draw-ms card-95-ms" lines of the looks
+//! and of the ride between two (`crates/buehne/tools/compare.sh`).
 // A program that prints.
 #![allow(clippy::print_stdout)]
 
@@ -215,10 +215,11 @@ fn main() {
         measure(tier, quality, &args, &mut rows);
     }
     if args.brief {
-        for r in rows.iter().filter(|r| r.look != LEAVING.0) {
+        for r in &rows {
+            // The 95 % value comes last: a line without it still reads the same.
             println!(
-                "{} {} {:.4} {:.4} {:.4}",
-                r.look, r.tier, r.card.median, r.step.median, r.draw.median
+                "{} {} {:.4} {:.4} {:.4} {:.4}",
+                r.look, r.tier, r.card.median, r.step.median, r.draw.median, r.card.high
             );
         }
         return;
