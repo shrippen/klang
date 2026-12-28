@@ -17,8 +17,8 @@ use crate::model::{
     Markable, PlayQueue, Playlist, Scrobble, Song,
 };
 use crate::wire::{
-    self, RawAlbum, RawAlbumInfo, RawArtist, RawArtistInfo, RawInternetRadio, RawLibraryGenre,
-    RawLyrics, RawPlayQueue, RawPlaylist, RawSong,
+    self, RawAlbum, RawAlbumInfo, RawArtist, RawArtistInfo, RawInternetRadio, RawInternetRadios,
+    RawLibraryGenre, RawLyrics, RawPlayQueue, RawPlaylist, RawSong,
 };
 
 mod native;
@@ -160,10 +160,10 @@ impl Client {
     /// The internet radio stations of the server.
     pub fn internet_radios(&self) -> Result<Vec<InternetRadio>, Error> {
         let answer = self.call("getInternetRadioStations", &[])?;
-        let list: Value = wire::field(&answer, "internetRadioStations")?;
-        let raw: Vec<RawInternetRadio> = wire::field(&list, "internetRadioStation")?;
+        let list: RawInternetRadios = wire::field(&answer, "internetRadioStations")?;
 
-        Ok(raw
+        Ok(list
+            .internet_radio_station
             .into_iter()
             .filter_map(RawInternetRadio::into_radio)
             .collect())

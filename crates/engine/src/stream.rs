@@ -610,6 +610,22 @@ mod tests {
         }
     }
 
+    /// One second at 128 kbit/s after a title at 320: 3 s of the new one are wanted, not of
+    /// their mean.
+    #[test]
+    fn a_new_title_soon_outweighs_the_old_bitrate() {
+        let stream = Stream::new();
+        stream.push(&[1; STOCK as usize]);
+        let mut supply = open(&stream, From::Start).supply();
+        (0..100).for_each(|_| supply.packet(1_200, 0.03));
+
+        supply.new_title();
+        (0..50).for_each(|_| supply.packet(320, 0.02));
+
+        let wanted = supply.refill();
+        assert!((48_000..56_000).contains(&wanted), "{wanted} bytes");
+    }
+
     /// The filler is never held up; what nobody read gives way.
     #[test]
     fn a_full_buffer_keeps_the_newest_bytes() {

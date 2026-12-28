@@ -210,6 +210,13 @@ pub(crate) struct RawPlaylist {
 
 #[derive(Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
+pub(crate) struct RawInternetRadios {
+    #[serde(deserialize_with = "each")]
+    pub(crate) internet_radio_station: Vec<RawInternetRadio>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
 pub(crate) struct RawInternetRadio {
     id: String,
     name: String,
@@ -219,9 +226,9 @@ pub(crate) struct RawInternetRadio {
 }
 
 impl RawInternetRadio {
-    /// None without an address: there is nothing to receive.
+    /// None without an id or an address: nothing to name or to receive.
     pub(crate) fn into_radio(self) -> Option<InternetRadio> {
-        if self.stream_url.is_empty() {
+        if self.id.is_empty() || self.stream_url.is_empty() {
             return None;
         }
         Some(InternetRadio {

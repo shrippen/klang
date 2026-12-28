@@ -108,6 +108,11 @@ impl Fetches {
         }
     }
 
+    /// Whether it is being fetched anew after it would not play.
+    pub(crate) fn again(&self, id: &str) -> bool {
+        matches!(self.retried.get(id), Some(None))
+    }
+
     /// A download that failed may be tried again; it is no longer on its way.
     pub(crate) fn failed(&mut self, id: &str) {
         self.running.remove(id);

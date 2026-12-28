@@ -234,8 +234,9 @@ impl Core {
         let song = match piece {
             Piece::Song(song) => song,
             // No song: told as trouble, under the mode's name.
-            Piece::Ambience { mode, .. } => {
-                return self.emit(Event::Trouble(format!("{mode}: {why}")));
+            Piece::Ambience { ref mode, .. } => {
+                self.emit(Event::Trouble(format!("{mode}: {why}")));
+                return self.no_ambience(&piece, &why);
             }
         };
         if lead {
