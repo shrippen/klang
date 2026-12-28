@@ -11,7 +11,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use symphonia::core::audio::GenericAudioBufferRef;
-use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
+use symphonia::core::codecs::audio::well_known::CODEC_ID_AAC;
+use symphonia::core::codecs::audio::{AudioCodecParameters, AudioDecoder, AudioDecoderOptions};
 use symphonia::core::codecs::registry::RegisterableAudioDecoder;
 use symphonia::core::errors::Error as Failure;
 use symphonia::core::formats::probe::Hint;
@@ -19,9 +20,11 @@ use symphonia::core::formats::well_known::FORMAT_ID_OGG;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
 use symphonia::core::io::{MediaSource, MediaSourceStream};
 use symphonia::core::meta::MetadataOptions;
+use symphonia::core::packet::Packet;
 use symphonia::core::units::Time;
 
 use crate::Track;
+use crate::fdk;
 use crate::growing::{Gate, Growing, State, Tracked};
 use crate::resample::Converter;
 use crate::stream::{self, After, Dry, Flow, Opening as Ready, Ring, STREAM_LOST, Stream};
@@ -55,7 +58,7 @@ struct Connection {
 
 pub(crate) struct Decoder {
     format: Box<dyn FormatReader>,
-    decoder: Box<dyn AudioDecoder>,
+    decoder: Codec,
     track_id: u32,
     rate_in: u32,
     rate_out: u32,
@@ -100,22 +103,83 @@ fn probe(source: Box<dyn MediaSource>, hint: &Hint) -> Result<Box<dyn FormatRead
         .map_err(|e| e.to_string())
 }
 
-/// symphonia's own decoder, else libopus for Opus.
-fn audio_decoder(
-    params: &symphonia::core::codecs::audio::AudioCodecParameters,
-) -> Result<Box<dyn AudioDecoder>, String> {
-    let options = AudioDecoderOptions::default();
-    if let Ok(decoder) = symphonia::default::get_codecs().make_audio_decoder(params, &options) {
-        return Ok(decoder);
+/// SBR that the header does not announce (HE-AAC in ADTS) sits on a core this fast at most.
+const SBR_CORE_MOST: u32 = 24_000;
+const NEEDS_FDK: &str = "klang cannot decode this AAC (HE-AAC or more than two channels) \
+                         without libfdk-aac.so.2, which is not installed";
+
+/// Who decodes a track.
+enum Codec {
+    Symphonia(Box<dyn AudioDecoder>),
+    Fdk(Box<fdk::Aac>),
+}
+
+impl Codec {
+    /// The packet's frames, and by how many they begin before its time.
+    fn decode(&mut self, packet: &Packet) -> Result<(GenericAudioBufferRef<'_>, usize), Failure> {
+        match self {
+            Codec::Symphonia(decoder) => decoder.decode(packet).map(|decoded| (decoded, 0)),
+            Codec::Fdk(decoder) => decoder.decode(&packet.data),
+        }
     }
-    symphonia_adapter_libopus::OpusDecoder::try_registry_new(params, &options)
-        .map_err(|e| e.to_string())
+
+    /// What it held back to the end, once.
+    fn tail(&mut self) -> Option<GenericAudioBufferRef<'_>> {
+        match self {
+            Codec::Symphonia(_) => None,
+            Codec::Fdk(decoder) => decoder.tail(),
+        }
+    }
+}
+
+/// symphonia's own decoder, else libopus for Opus. AAC that may be more than symphonia
+/// reads (it knows AAC-LC only) goes to libfdk-aac where that is installed.
+fn audio_decoder(params: &AudioCodecParameters) -> Result<Codec, String> {
+    let options = AudioDecoderOptions::default();
+    let own = symphonia::default::get_codecs()
+        .make_audio_decoder(params, &options)
+        .ok();
+    if params.codec != CODEC_ID_AAC {
+        if let Some(own) = own {
+            return Ok(Codec::Symphonia(own));
+        }
+        return symphonia_adapter_libopus::OpusDecoder::try_registry_new(params, &options)
+            .map(Codec::Symphonia)
+            .map_err(|e| e.to_string());
+    }
+
+    // What symphonia reads at a faster core is AAC-LC and stays its own.
+    let core = own.as_ref().and_then(|own| own.codec_params().sample_rate);
+    if let Some(own) = own {
+        if core.is_none_or(|rate| rate > SBR_CORE_MOST) {
+            return Ok(Codec::Symphonia(own));
+        }
+        return Ok(match fdk_aac(params) {
+            Some(Ok(fdk)) => Codec::Fdk(fdk),
+            _ => Codec::Symphonia(own),
+        });
+    }
+    match fdk_aac(params) {
+        Some(opened) => opened.map(Codec::Fdk),
+        None => Err(NEEDS_FDK.into()),
+    }
+}
+
+/// None: not installed, or ADTS of a kind there is no configuration for.
+fn fdk_aac(params: &AudioCodecParameters) -> Option<Result<Box<fdk::Aac>, String>> {
+    let channels = params.channels.as_ref().map(|channels| channels.count());
+    let built = || fdk::lc_config(params.sample_rate?, channels?);
+    let opened = match &params.extra_data {
+        Some(config) => fdk::Aac::open(config),
+        None => fdk::Aac::open(&built()?),
+    };
+    opened.map(|opened| opened.map(Box::new))
 }
 
 /// The first audio track of an opened file, and a decoder for it.
 struct AudioTrack {
     format: Box<dyn FormatReader>,
-    decoder: Box<dyn AudioDecoder>,
+    decoder: Codec,
     track_id: u32,
     time_base: Option<symphonia::core::units::TimeBase>,
     num_frames: Option<u64>,
@@ -170,26 +234,30 @@ pub(crate) fn each_block(
 ) -> Result<(), String> {
     let mut track = open_track(path, Default::default(), None)?;
     let mut interleaved = Vec::new();
+    let mut give = |decoded: GenericAudioBufferRef| {
+        interleaved.clear();
+        decoded.copy_to_vec_interleaved(&mut interleaved);
+        take(Block {
+            interleaved: &interleaved,
+            channels: decoded.num_planes().max(1),
+            rate: decoded.spec().rate(),
+        })
+    };
     while let Ok(Some(packet)) = track.format.next_packet() {
         if packet.track_id != track.track_id {
             continue;
         }
         let decoded = match track.decoder.decode(&packet) {
-            Ok(decoded) => decoded,
+            Ok((decoded, _)) => decoded,
             Err(Failure::DecodeError(_)) => continue,
             Err(_) => break,
         };
-
-        interleaved.clear();
-        decoded.copy_to_vec_interleaved(&mut interleaved);
-        let block = Block {
-            interleaved: &interleaved,
-            channels: decoded.num_planes().max(1),
-            rate: decoded.spec().rate(),
-        };
-        if take(block).is_break() {
-            break;
+        if give(decoded).is_break() {
+            return Ok(());
         }
+    }
+    if let Some(tail) = track.decoder.tail() {
+        let _ = give(tail);
     }
     Ok(())
 }
@@ -248,6 +316,7 @@ impl Decoder {
             );
             decoder.skip_until = start_s;
         }
+        decoder.prime();
         Ok(decoder)
     }
 
@@ -295,6 +364,7 @@ impl Decoder {
                     supply,
                     refused: false,
                 });
+                decoder.prime();
                 Ok(Opening::Ready(Box::new(decoder)))
             }
             Err(why) => match stream.missed(start, at, why) {
@@ -372,27 +442,60 @@ impl Decoder {
             Ok(None) => return self.through(out),
             Err(e) => return self.no_packet(e, out),
         };
-        if packet.track_id != self.track_id {
-            return Ok(Step::More);
+        if packet.track_id == self.track_id {
+            self.keep(&packet)?;
+            self.give(out)?;
         }
+        Ok(Step::More)
+    }
 
+    /// Decodes `packet`; its frames wait in `pending`.
+    fn keep(&mut self, packet: &Packet) -> Result<(), String> {
         let start = self.seconds(packet.pts.get());
-        let decoded = match self.decoder.decode(&packet) {
+        let (decoded, lead) = match self.decoder.decode(packet) {
             Ok(decoded) => decoded,
             // A stream's packet cut by dropped bytes may fail in any way (AAC: I/O,
             // unsupported): the next one is whole.
             Err(e) => return self.skip(e),
         };
+        let rate = decoded.spec().rate();
+        let start = start - lead as f64 / f64::from(rate);
         if let Some(connection) = &mut self.stream {
             connection.refused = false;
-            let seconds = decoded.frames() as f64 / f64::from(self.rate_in);
+            let seconds = decoded.frames() as f64 / f64::from(rate);
             connection.supply.packet(packet.data.len(), seconds);
         }
 
-        let skip = ((self.skip_until - start).max(0.0) * f64::from(self.rate_in)) as usize;
+        let skip = ((self.skip_until - start).max(0.0) * f64::from(rate)) as usize;
         stereo_planes(&decoded, &mut self.interleaved, skip, &mut self.pending);
-        self.give(out)?;
-        Ok(Step::More)
+        self.follow(rate)
+    }
+
+    /// The decoder's own rate counts: SBR doubles the one the header names.
+    fn follow(&mut self, rate: u32) -> Result<(), String> {
+        if rate == self.rate_in {
+            return Ok(());
+        }
+        self.rate_in = rate;
+        self.converter = converter(rate, self.rate_out)?;
+        Ok(())
+    }
+
+    /// libfdk-aac tells rate and channels with the first frame only: it is decoded before
+    /// the deck asks for the file's rate, and waits in `pending`.
+    fn prime(&mut self) {
+        if !matches!(self.decoder, Codec::Fdk(_)) {
+            return;
+        }
+        while self.pending[0].is_empty() && matches!(self.gate(), Gate::Go) {
+            // Nothing there, or a failure: the first `next` meets it again.
+            let Ok(Some(packet)) = self.format.next_packet() else {
+                return;
+            };
+            if packet.track_id == self.track_id && self.keep(&packet).is_err() {
+                return;
+            }
+        }
     }
 
     fn seconds(&self, ticks: i64) -> f64 {
@@ -418,13 +521,13 @@ impl Decoder {
     }
 
     /// A packet that does not decode: a file skips broken ones, a stream any.
-    fn skip(&mut self, error: Failure) -> Result<Step, String> {
+    fn skip(&mut self, error: Failure) -> Result<(), String> {
         match (&mut self.stream, error) {
             (Some(connection), _) => connection.refused = true,
             (None, Failure::DecodeError(_)) => {}
             (None, error) => return Err(error.to_string()),
         }
-        Ok(Step::More)
+        Ok(())
     }
 
     /// A newer deck reads the stream: this one is over.
@@ -477,6 +580,11 @@ impl Decoder {
 
     /// The file is over: what the resampler still holds comes out.
     fn flush(&mut self, out: &mut Vec<f32>) -> Result<Step, String> {
+        if let Some(tail) = self.decoder.tail() {
+            stereo_planes(&tail, &mut self.interleaved, 0, &mut self.pending);
+        }
+        // Also what was decoded at opening, of a file that ends there.
+        self.give(out)?;
         if let Some(converter) = &mut self.converter {
             converter.finish(&mut self.pending, out)?;
         }
@@ -558,6 +666,9 @@ fn interleave(planes: &[impl AsRef<[f32]>], out: &mut Vec<f32>) {
         out.push(*r);
     }
 }
+
+#[cfg(test)]
+mod aac_tests;
 
 #[cfg(test)]
 mod tests {

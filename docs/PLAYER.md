@@ -408,6 +408,13 @@ bytes are there, waits (silent) when decoding catches up with the download, and 
 once the file is complete: a start point above 0 (also a smart mix's entry) waits for all of
 it.
 
+AAC-LC is decoded by symphonia. HE-AAC (v1, v2) and more than two channels need the
+system's `libfdk-aac.so.2` (`engine/src/fdk.rs`, loaded if there); AAC at a core rate of
+24 kHz or less goes to it too, as HE-AAC in ADTS shows nowhere else. Without the library
+such an ADTS file or station plays its core only (half the rate, HE-AAC v2 in mono), and a
+file that names SBR in its header (M4A) fails with a reason that names the library. Tests
+that need it print `SKIPPED` without it.
+
 A track may instead be a **stream** (`Track::stream`, `klang_engine::Stream`), a source
 without end that someone fills: `connect(content type)` per connection, `push(bytes)`,
 `ended()`, `failed(why)`. It keeps the newest 1 MiB in memory (a full buffer drops the oldest
