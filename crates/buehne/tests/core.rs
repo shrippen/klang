@@ -26,6 +26,8 @@ struct Table {
     lamps: Vec<Lamp>,
     sun: f32,
     props: Props,
+    /// What the scene's surface leaves out, in WGSL.
+    cut: &'static str,
 }
 
 fn thing(size: Vec3, at: Vec3) -> Thing {
@@ -41,23 +43,29 @@ impl Table {
         let mut props = Props::default();
         let things = vec![thing(FLOOR.0, FLOOR.1), thing(BLOCK.0, BLOCK.1)];
         props.add(0, Layer::Solid, mesh::block(0.02), things);
-        Self { lamps, sun, props }
+        Self {
+            lamps,
+            sun,
+            props,
+            cut: "",
+        }
     }
 }
 
 impl Scene for Table {
     fn shader(&self) -> Cow<'static, str> {
-        "
+        let shader = "
         fn bend(at: vec3f, c: Corner) -> vec3f { return at; }
         fn surface(p: Point) -> Stuff {
+            CUT
             return Stuff(p.tint.rgb * p.paint, p.tint.w, p.stuff.x, p.tint.rgb * p.stuff.y, p.normal);
         }
         fn sheet(p: Point) -> vec4f { return vec4f(0.); }
         fn sky(way: vec3f) -> vec3f { return vec3f(0.); }
         fn glance(way: vec3f) -> vec3f { return vec3f(0.); }
         fn spark(i: u32) -> Spark { return Spark(vec3f(0.), 0., vec3f(0.)); }
-        "
-        .into()
+        ";
+        shader.replace("CUT", self.cut).into()
     }
 
     fn props(&self) -> &Props {
@@ -142,6 +150,32 @@ fn the_sun_throws_a_shadow_at_every_quality() {
         assert!(
             beside > under * 1.8,
             "{under} under, {beside} beside: {quality:?}"
+        );
+    }
+}
+
+// The depth drawn first must leave out the same, or there is a hole.
+#[test]
+fn behind_what_a_surface_leaves_out_stands_the_next() {
+    let Some(gpu) = gpu() else { return };
+    let at = |cut, quality| {
+        let mut scene = Table::new(Vec::new(), 2.0);
+        let wall = thing(vec3(8.0, 6.0, 0.2), vec3(0.0, 1.0, -8.0));
+        scene
+            .props
+            .add(0, Layer::Solid, mesh::block(0.02), vec![wall]);
+        scene.cut = cut;
+        let picture = &shoot(&gpu, &mut scene, quality, &[head()])[0];
+        bright(picture, &head(), BLOCK.1)
+    };
+    // the block, not the wall behind it
+    let cut = "if p.at.z > -6. && p.at.y > 0. { discard; }";
+    for quality in [Quality::HIGH, Quality::MIDDLE, Quality::LOW, Quality::PLAIN] {
+        let (whole, left_out) = (at("", quality), at(cut, quality));
+        let all = at("if p.at.z > -7.5 { discard; }", quality);
+        assert!(
+            (left_out - all).abs() < 3.0 && all > 10.0,
+            "{left_out} where the block is left out, {all} the wall, {whole} the block: {quality:?}"
         );
     }
 }
