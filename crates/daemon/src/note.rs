@@ -20,11 +20,14 @@ const FRESH: Duration = Duration::from_secs(30);
 #[cfg(test)]
 mod tests;
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Note {
     /// A song was heard.
     pub(crate) playing: bool,
     pub(crate) sleep: Timer,
+    /// The internet radio heard, by its id: never its address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) on_air: Option<String>,
 }
 
 /// The sleep timer as it stood.

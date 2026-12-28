@@ -85,6 +85,8 @@ fn plays() -> Vec<Play> {
             fade: 2.0,
         },
         Play::ToQueue { fade: 1.0 },
+        Play::TuneLive { id: id() },
+        Play::LeaveLive,
         Play::Ambience {
             mode: "feuer".into(),
             fade: 1.5,
@@ -168,6 +170,7 @@ fn loads() -> Vec<Load> {
         }),
         Load::Endless(Endless::Stations),
         Load::Endless(Endless::Tune { id: id() }),
+        Load::Endless(Endless::Radios),
     ]
     .into_iter()
     .chain(albums)
@@ -277,7 +280,7 @@ fn every_request_comes_through() {
 /// pinned: the groups of the enum do not show on the wire.
 #[test]
 fn every_load_keeps_its_line_and_kind() {
-    const TABLE: [(&str, &str); 29] = [
+    const TABLE: [(&str, &str); 30] = [
         (r#"{"Catalog":{"count":1}}"#, "catalog"),
         (r#"{"CatalogWith":{"count":1,"id":"a"}}"#, "catalog"),
         (r#"{"Sounds":{"ids":["a"]}}"#, "catalog"),
@@ -297,6 +300,7 @@ fn every_load_keeps_its_line_and_kind() {
         (r#"{"Radio":{"what":"Album","id":"a"}}"#, "radio"),
         (r#""Stations""#, "stations"),
         (r#"{"Tune":{"id":"a"}}"#, "tune"),
+        (r#""Radios""#, "radios"),
         (r#""Outputs""#, "outputs"),
         (r#"{"Albums":{"Shelf":{"order":"a","count":1}}}"#, "shelf"),
         (r#"{"Albums":{"One":{"id":"a"}}}"#, "album"),

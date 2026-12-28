@@ -3,11 +3,12 @@
 use klang_player::connect::{Check, Checks, Problem};
 use klang_player::history::{Heard, Missing};
 use klang_player::{
-    Album, Artist, ArtistInfo, Begun, Genre, Hits, Listed, Made, Person, Playlist, Queue, Reason,
-    Release, Rest, RulesPage, Song, Sound, Station, Status, Undo, What, days_from_civil, today,
+    AirState, Denied, Device, Format, HaptikStatus, Held, NotAlone, Opened, OutputDevice, Sharing,
 };
 use klang_player::{
-    Denied, Device, Format, HaptikStatus, Held, NotAlone, Opened, OutputDevice, Sharing,
+    Album, Artist, ArtistInfo, Begun, Genre, Hits, InternetRadio, Listed, Made, OnAir, Person,
+    Playlist, Queue, Reason, Release, Rest, RulesPage, Song, Sound, Station, Status, Undo, What,
+    days_from_civil, today,
 };
 use serde_json::{Value, json};
 
@@ -356,6 +357,7 @@ pub(crate) fn status(status: &Status) -> Value {
         "ambience": status.ambience,
         "rests": status.rests,
         "station": status.station.map(Station::id),
+        "onAir": status.on_air.as_ref().map(on_air),
         "sleep": sleep(status.sleep),
         "repeat": status.queue.repeat().name(),
         "undo": undo(status.undo.as_deref()),
@@ -398,6 +400,34 @@ fn opened(open: &Opened) -> Value {
         Format::I16 => "i16",
     };
     json!({"id": open.id, "held": held, "sharing": sharing, "rate": open.rate, "format": format})
+}
+
+/// [{id, name, cover, homePage}]: without the addresses.
+pub(crate) fn radios(radios: &[InternetRadio]) -> Value {
+    let one = |radio: &InternetRadio| json!({"id": radio.id, "name": radio.name, "cover": radio.cover, "homePage": radio.home_page});
+    Value::from(radios.iter().map(one).collect::<Vec<_>>())
+}
+
+/// {id, name, cover, homePage, state, title, song, why}; `why` is "" while all is well.
+fn on_air(air: &OnAir) -> Value {
+    let state = match air.state {
+        AirState::Connecting => "connecting",
+        AirState::Playing => "playing",
+        AirState::Buffering => "buffering",
+        AirState::Retrying => "retrying",
+        AirState::Paused => "paused",
+        AirState::Failed => "failed",
+    };
+    json!({
+        "id": air.id,
+        "name": air.name,
+        "cover": air.cover,
+        "homePage": air.home_page,
+        "state": state,
+        "title": air.title,
+        "song": air.song.as_ref().map(song),
+        "why": air.why,
+    })
 }
 
 /// {playing: key or null, waits: seconds or null, entries: [{key, broken, next, song}]}, in

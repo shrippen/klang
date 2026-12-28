@@ -22,12 +22,15 @@ plays on (`docs/SERVICE.md`).
 | `radio(what, id)` | A radio that stays near an album (`what` `"album"`) or an artist (`"artist"`). Returns a load id (`loaded`, kind `radio`; `empty` and `failed` as for any load). The first song of the album (of the artist: of their first album) plays now, cut, and goes to `begun` like what the person puts on (kind `radio`). After it come songs near the seeds, one seed after the other: the album's songs, or one song of each album in turn, up to 24. Without AudioMuse-AI the songs after are random. A radio taken up again from `begun` goes on after its song as `play(id)` does (the seeds are not kept). |
 | `loadStations()` | `stations`: the stations there are, `[{id, kind, songs?}]` in the dial's order (no names, QML gives them: `stations.js`). `id`: `mixed` (anything), `loved` (hearts, and songs with four or five stars on the best rated albums: the server has no list of rated songs), `fresh` (the 20 albums added last), `dusty` (songs played, last over 180 days ago, of the most played albums heard that long ago), `decade:1990` (by the song's year), `mood:calm`, `awake`, `dark`, `bright` (the lowest or highest 30 % of energy or valence, ranked among 200 random songs). `kind`: `mix`, `decade`, `mood`. A station with fewer than 15 songs is left out; moods need AudioMuse-AI and give no `songs` (a score is asked per song only when tuned). No genres, no internet radio (a later group). Kind `stations`, only the last one asked fills it. |
 | `tune(id)` | The station plays without end: a song of it (not the one playing) is put on as by `radio` (it goes to `begun`, there as kind `radio`; taken up again, alike songs follow, not the station), then random songs of the station: none of the last half of the pool (at most 100), not the same artist twice in a row where another is there; a pool that is through is loaded anew. `status.station` names it until other music is chosen (`play`, `playList`, `playFrom`, `queueList`, `fadeTo`, `radio`, `takeUp`, `undo`; not by queue edits or `jump`); under a mode's scene it is null and comes back with the queue. It turns `repeat` off, as `radio` does. The station on already goes on with its song, also out of a pause. Not kept over a restart. Returns a load id (kind `tune`; `failed` for an unknown id, `empty` without songs; only the last choice plays: other music, a mode's scene or ambience, a radio or a stop asked for while it loads makes it `replaced`; the same holds for `radio`). |
+| `loadRadios()` | `radios`: the internet radios the server keeps, `[{id, name, cover, homePage}]`, never their addresses. Returns a load id (kind `radios`). |
+| `tuneLive(id)` | Plays the internet radio (below, "Internet radio"); the service asks the server for the list and takes the one with `id`. An unknown id or a failure is `trouble`. The one on already goes on, also out of a pause. Only the last choice plays, as for `tune`. No window offers it yet. |
+| `leaveLive()` | Leaves the internet radio for the queue. Nothing without one, or under a mode's scene over it. |
 | `play(id)` | That song now, cut. Then songs that sound alike. |
 | `playList(idsJson, fade, after)` | The songs in order, the first faded in over `fade` s (0 cuts). `after` is `"next"` (then alike songs) or `"stop"` (the last song plays to its own end, no transition, then silence). `[]` stops. |
 | `queueList(idsJson)` | What follows the song playing now; it plays on undisturbed. |
 | `fadeTo(id, fade)` | One song faded in; what follows sounds like it. |
 | `scene(json, fade)` | A mode's own scene: `[{id, gain, start, once, place: {x, y, z}, strip: {bass, mid, high, highpass, lowpass}}]`, all but `id` optional (a looping, flat voice at full level; pass `gain` explicitly); each song once (the first part counts). Levels glide over `fade` s; a song left out fades out. Call it as often as you like (Wetter: 4×/s); unchanged parts keep singing. Each part may play once (it leaves at its end), sound from a place around the listener (metres, +y ahead, +x right) and through its own strip (dB, Hz). Parts sounding keep playing and move. A part played once stays over while the mode keeps listing it; left out once and listed again, it plays anew. A scene replaces a song `play` or `fadeTo` started: it leaves, the parts begin as sources of their own (from their `start`); a part naming that song keeps it and plays on instead of restarting. |
-| `toQueue(fade)` | Ends a mode's scene: over `fade` s its voices give way to the queue's song, from the second it waits at; a pause stays, and so does silence: a queue that did not play as the first mode opened does not start. Voices still loading never sing. A song asked for before the scene still comes (and ends a pause if it would have, unless paused again since), as does the one after a song that ended under it or just before, or that a skip went to. After a scene whose sounds all broke, the queue comes back as if they still sounded. Else, if no voice sounded yet, what plays goes on and silence stays; a queue played to its end does not begin again. Nothing without a scene. `PlayerPage` calls it when it opens, the window as a `queue` mode does while music plays or waits under a mode. |
+| `toQueue(fade)` | Ends a mode's scene: over `fade` s its voices give way to the queue's song, from the second it waits at; a pause stays, and so does silence: a queue that did not play as the first mode opened does not start. Voices still loading never sing. A song asked for before the scene still comes (and ends a pause if it would have, unless paused again since), as does the one after a song that ended under it or just before, or that a skip went to. After a scene whose sounds all broke, the queue comes back as if they still sounded. Else, if no voice sounded yet, what plays goes on and silence stays; a queue played to its end does not begin again. Over an internet radio it comes back to that. Nothing without a scene: a station stays. `PlayerPage` calls it when it opens, the window as a `queue` mode does while music plays or waits under a mode. |
 | `ambience(mode, fade)` | The mode's own sound (`klang_dsp::ambience`, a generated loop, rendered once into the cache folder `ambience/<mode>.wav`), faded in over `fade` seconds as a scene of one looping part; the window asks as it makes a mode's page (not for the player, not when the settings close) if the mode opens with it (below, "Opening a mode"), 1.5 s. It is no song: `status.song` is null, `status.ambience` names the mode; no history, no scrobble. Every other play command, a `scene` with parts and `toQueue` end it (an empty `scene` leaves it). The queue waits; `toQueue` brings it back as it was: playing, paused, or silent. A mode without a sound ends the scene before. A sound that will not play even when made anew, or cannot be made anew, is told as `Trouble`, not `Failed`, and the music comes back at once, as with `toQueue`. A first render that fails is only logged. `resume()` brings a waiting song back over 1.5 s. The files (about 3.6 MB each) do not count towards `audio_gb`. Setting `ambience` (default true; off: the call does nothing, and a sounding one ends). Asked before `ready`, it is dropped: for the mode a window opens in, it waits for the player and asks only while nothing plays, so the music goes on when the window comes back. |
 | `playFrom(idsJson, at, after)` | The songs are the queue, played from the one at index `at`, also out of a pause. If that song cannot be found, nothing changes and `trouble` says why. Before `ready` it does nothing. For what the person puts on: left before its end, it goes to `begun`. A mode's own lists use `playList`. |
 | `undo()` | The queue the last `playFrom` (or radio, station) replaced plays again at its song and second, also out of a pause; the queue that replaced it is dropped, not laid aside, and the replaced one leaves `begun` if it was there. `repeat` stays off where a radio or station turned it off. Possible only while `status.undo` is not null: until the next `playFrom`, `takeUp`, `scene` or 30 s after the replace; nothing playing before means none. Also for a queue only looked into (heard under 30 s). `PlayerPage` shows the notice "Queue replaced" with the button "Undo" while it is. |
@@ -90,7 +93,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 
 | Property | Content |
 |---|---|
-| `status` (JSON) | `{song, scene, ambience, rests, station, next: {song, made}, position, length, paused, sleep, repeat, undo, mixing, layout, binaural, voices: [{id, level, heard}], haptik, devices}`. `song` null when idle; `scene` true while a mode's scene or ambience is on; `ambience` the mode whose ambience sounds, else null; `rests` true under a mode whose end brings no music back (the queue was paused or silent before it, or there is none); `station` the id of the station tuned to, else null; `next` null until the next song is chosen; `haptik` null without Intiface; `length` null when unknown; `binaural` false where the device cannot hear points binaurally (above 48 kHz; headphones are then heard as speakers); a voice's `level` is the gain it glides to, `heard` how loud it sounds now (after strip, curve and place fall-off; a peak, about 0.25 for a full-scale tone at level 1, released over ~0.3 s; 0 while it is silent); `mixing` 0..1 during a mix, else null. `undo` is `{kind, count, named}` (as an entry of `begun`) for what `undo()` would bring back, else null. `{}` until the player is open (`ready`). `made.by`: gapless, crossfade (`why`), server (`style`: AudioMuse-AI's `beat_mix`, `beat_rise`, `percussion_mix`, `eq_blend`, `filter_rise`, `vocal_handoff`, `crossfade`, or `other` for a name not known; `tempoFrom`, `tempoTo`: beats per minute it measured, each null if it sent none), here. |
+| `status` (JSON) | `{song, scene, ambience, rests, station, next: {song, made}, position, length, paused, sleep, repeat, undo, mixing, layout, binaural, voices: [{id, level, heard}], haptik, onAir, devices}`. `onAir` null, or the internet radio on: `{id, name, cover, homePage, state, title, song, why}` (below, "Internet radio"). `song` null when idle; `scene` true while a mode's scene or ambience is on; `ambience` the mode whose ambience sounds, else null; `rests` true under a mode whose end brings no music back (the queue was paused or silent before it, or there is none); `station` the id of the station tuned to, else null; `next` null until the next song is chosen; `haptik` null without Intiface; `length` null when unknown; `binaural` false where the device cannot hear points binaurally (above 48 kHz; headphones are then heard as speakers); a voice's `level` is the gain it glides to, `heard` how loud it sounds now (after strip, curve and place fall-off; a peak, about 0.25 for a full-scale tone at level 1, released over ~0.3 s; 0 while it is silent); `mixing` 0..1 during a mix, else null. `undo` is `{kind, count, named}` (as an entry of `begun`) for what `undo()` would bring back, else null. `{}` until the player is open (`ready`). `made.by`: gapless, crossfade (`why`), server (`style`: AudioMuse-AI's `beat_mix`, `beat_rise`, `percussion_mix`, `eq_blend`, `filter_rise`, `vocal_handoff`, `crossfade`, or `other` for a name not known; `tempoFrom`, `tempoTo`: beats per minute it measured, each null if it sent none), here. |
 | `queue` (JSON) | `{playing: key or null, waits: seconds or null, entries: [{key, broken, next, song}]}` in playing order; `next` is the mark above; before `playing` what was played. An entry keeps its `key` while the queue lives (a song may stand twice). `playing` moves at once on a jump, `status.song` when the song is heard. |
 | `level`, `low`, `mid`, `high` | Loudness 0..~1 as it reaches the ear (device latency compensated). |
 | `beats` | +1 on every beat heard. |
@@ -179,9 +182,9 @@ asking and waiting. A loaded picture fades in (over the placeholder, or over the
 
 Every `load…` call, `find` and `describe` return an integer id. When that load ends, the signal
 `loaded(id, kind, outcome, reason)` fires once, after the property is set. `kind` is `catalog`,
-`shelf`, `album`, `history`, `heard`, `describe`, `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `rules`, `toPlaylist`, `picks`, `lately`, `later`, `unheard`, `lyrics`, `albumNotes`, `wave`, `grid`, `radio`, `stations`, `tune` or `outputs`. `outcome` is `ok`, `empty` (ok, nothing came),
+`shelf`, `album`, `history`, `heard`, `describe`, `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `rules`, `toPlaylist`, `picks`, `lately`, `later`, `unheard`, `lyrics`, `albumNotes`, `wave`, `grid`, `radio`, `stations`, `tune`, `radios` or `outputs`. `outcome` is `ok`, `empty` (ok, nothing came),
 `failed` (`reason` is the error text) or `replaced` (a newer load of the same kind took its
-place while it still waited for the player; for `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `rules`, `picks`, `lately`, `later`, `unheard`, `heard`, `lyrics`, `albumNotes`, `wave`, `grid`, `radio`, `stations`, `tune` and `outputs` also while it ran). `outputs` never waits. Every other load asked for before `ready` waits for the
+place while it still waited for the player; for `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `rules`, `picks`, `lately`, `later`, `unheard`, `heard`, `lyrics`, `albumNotes`, `wave`, `grid`, `radio`, `stations`, `tune`, `radios` and `outputs` also while it ran). `outputs` never waits. Every other load asked for before `ready` waits for the
 server check and runs once the player is open and Navidrome answered. The player opens after
 the check whatever its outcome, but `ready` is true only when it is open and Navidrome answered
 (`muse` likewise): if Navidrome did not
@@ -217,12 +220,12 @@ The **library** (`Player::library()`): `song`, `search`, `random`, `albums`, `al
 `internet_radios` (the stations the server keeps, see below). A station's address can carry a password: it
 stays in the player, never in a log, the status or on the socket.
 
-**Internet radio** (`Player::tune_live(radio)`, #202; the window and the service do not offer
-it yet): the station plays without end and the queue waits at its second. `status.on_air` is
-`{id, name, cover, home_page, state, title, song, why}`; `song`, `next` and `station` are empty,
-`position` counts the seconds heard of the connection, `length` is empty. `state`:
-`Connecting`, `Playing`, `Buffering`, `Retrying` (the connection is lost and asked again),
-`Paused`, `Failed`. `title` is what the station names; `song` the library's song of the same
+**Internet radio** (`Player::tune_live(radio)`, `tuneLive(id)`, #202; no window offers it
+yet): the station plays without end and the queue waits at its second. `status.on_air`
+(`onAir` in QML) is `{id, name, cover, home_page, state, title, song, why}`; `song`, `next`
+and `station` are empty, `position` counts the seconds heard of the connection, `length` is
+empty. `state`: `Connecting`, `Playing`, `Buffering`, `Retrying` (the connection is lost and
+asked again), `Paused`, `Failed` (in QML in lower case). `title` is what the station names; `song` the library's song of the same
 title and artist ("Artist - Title"), for the heart and the queue; one search at a time, then
 for the newest title. `Event::Title` for each new
 title, not for the same one after a reconnect.
@@ -234,13 +237,17 @@ title, not for the same one after a reconnect.
 - Failed: the station said no, klang cannot play it, or the engine's decoder lost its stream
   3 times without 30 s of sound. `Trouble` names it and why (also in `why`). It stays silent
   until `resume` or `tune_live`.
-- `to_queue` leaves it: the queue plays on if it played before the station, is back paused if
+- `leave_live` (`leaveLive()`) leaves it: the queue plays on if it played before the station, is back paused if
   it was paused, else waits. `stop` leaves it waiting. Other music replaces the station, and a
   queue put on lays the waiting one aside.
-- A mode's scene or ambience disconnects it once it sounds; its end connects anew.
+- A mode's scene or ambience disconnects it once it sounds; its end (`to_queue`, also as
+  the window closes) connects anew.
 - `seek`, `skip`, `back` and "sleep after the song" do nothing; `follow` and queue edits change
-  the waiting queue.
-- No history, scrobble, mix or analysis. A station survives neither restart nor quit.
+  the waiting queue. While `status.onAir` is set there is no song to sleep after.
+- No history, scrobble, mix or analysis. A station does not survive a quit.
+- Without a window it plays on and keeps `klangd` alive, as a song does (not while paused or
+  failed). A replaced `klangd` notes its id; the next one asks the server for the list and
+  tunes in, else it stays silent, with one line in the log.
 The demo's two stations play a made-up sound without a network.
 
 **Settings page**: "Equalizer" is a card of its own (`EqEditor.qml`, `EqGraph.qml`, `eq.js`): switch, up to 10 bands as handles on the frequency response (drag: frequency and gain; Tab reaches each, arrows move it, Shift in larger steps, `+`/`-` change Q, Delete removes it), the chosen band's values as fields, presets (Neutral, More bass, More treble, Voice, Quiet listening; "Undo" brings back what they replaced until the next change), a hint if the curve plus preamp goes above 0 dB with the limiter off. Moving a band sets `dsp.eq.bands` at most every 100 ms. "Output device" (`OutputRow.qml`, `outputs.js`) offers the default device (`output.device` null) and `outputs`, never `alsa:null`; the song plays on there at once. Below it "Exclusive" (`ExclusiveRow.qml`, `output.sharing`): a switch, shown for a device with `exclusive` or while it is on; it says the rate and format once open alone, and why not otherwise, with "Open again" (`reopenOutput`). Test: `tst_exclusive.qml`. While klang plays elsewhere than chosen (`status.output`) the row says where; once the chosen one is listed again it offers "Back to <name>"; with no output open it says so and offers "Open again". "Applies after Connect" only without a player (`connection.player`), not merely without Navidrome. Test: `tst_eq.qml`, `tst_settings.qml`.
@@ -255,7 +262,9 @@ klang is an MPRIS player (`org.mpris.MediaPlayer2.klang`; a second one
 `….instance<pid>`): media keys, Plasma's media controls and `playerctl` play, pause, skip, go
 back, stop, seek and set the volume. It tells title, artist, album, length and cover of the
 song heard, or of the one the silent queue waits at (then `Stopped`, and nothing to seek in). While a mode's scene
-sings, its loudest voice is named and only play, pause, stop and volume work. Runs of
+sings, its loudest voice is named and only play, pause, stop and volume work. An internet
+radio is named by its title (without one by its name), the artist is its name, with its
+cover; no next, previous or seek; pause disconnects, play connects anew. Runs of
 `tools/headless.sh` stay off the owner's bus; `KLANG_BUS=<address>` puts them on another.
 
 ### Notification
@@ -267,7 +276,9 @@ closed first and the new one replaces none, since Plasma updates an expired noti
 file is on disk (never downloaded for this). Not on a seek, pause, resume or a repeat-one
 replay, nor when the same song follows itself; yes on another song and on a song after a stop
 (it is the song that sounds that counts, not the queue entry, which moves earlier). Not for a mode's voices. Setting `notify` (default `true`, "Meldung bei neuem Song"
-on the settings page). No bus or no notification server: nothing, quietly. No desktop file
+on the settings page). Each new title of an internet radio is told under the same rules:
+title, then the station's name; a `Trouble` is not. No bus or no notification server:
+nothing, quietly. No desktop file
 exists yet, so no `desktop-entry` hint.
 
 Once per run of `klangd`, 2 s after the window was closed, if a song is heard then (a mode's
@@ -351,7 +362,7 @@ silence with no window open.
 
 After a new build, the next window opened while none is open replaces the running `klangd`:
 a song that was heard goes on after a short gap, with its sleep timer (not in the demo, which
-keeps no queue).
+keeps no queue); so does an internet radio.
 
 While klang runs it has a symbol in the panel (klang's own icons, playing and paused, written at
 `klangd`'s start to `icons` in the cache folder; the theme's if that fails): its tooltip names the song; a left click opens

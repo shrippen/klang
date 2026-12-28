@@ -31,6 +31,7 @@ mod history;
 mod later;
 mod loads;
 mod marks;
+mod on_air;
 mod opening;
 mod outputs;
 mod playlists;
@@ -136,6 +137,8 @@ pub(crate) struct Core {
     sounding: bool,
     /// The note of the klangd this one replaced, until the first player opens.
     handover: Option<Note>,
+    /// The id of its internet radio, until the server can be asked for it.
+    live_again: Option<String>,
     /// At rest without a window; told to each player that opens.
     haptics: Haptics,
     /// Beats heard so far: the window is told the running total.
@@ -201,6 +204,7 @@ impl Core {
             last_status: Instant::now(),
             sounding: false,
             handover: None,
+            live_again: None,
             haptics: Haptics::Rest,
             beats: 0,
             wave: Feed::Off,
@@ -223,6 +227,7 @@ impl Core {
             let opened = self.open(Muse::Ask);
             if opened.is_ok() {
                 self.run_waiting();
+                self.tune_in_again();
             }
             self.pending.push(live(
                 Live::Connection,
@@ -291,11 +296,15 @@ impl Core {
                     why.to_string()
                 }
             };
+            if self.live_again.take().is_some() {
+                log::info!("the internet radio does not come back: {why}");
+            }
             updates.extend(self.book.give_up(&why));
             self.covers.give_up(&why);
             return updates;
         }
         self.run_waiting();
+        self.tune_in_again();
         updates
     }
 
@@ -327,7 +336,8 @@ impl Core {
         }
         player.haptics(self.haptics);
         if let Some(note) = handover {
-            handover::carry_on(&player, note);
+            handover::carry_on(&player, &note);
+            self.live_again = note.on_air;
         }
         self.player = Some(player);
         Ok(())
@@ -384,13 +394,14 @@ impl Core {
                     updates.push(Update::Trouble(format!("{}: {why}", song.title)))
                 }
                 Event::Trouble(why) => updates.push(Update::Trouble(why)),
+                Event::Title { title, name, .. } => self.herald_title(player, &title, &name),
                 _ => {}
             }
         }
         if self.last_status.elapsed() >= STATUS_EVERY {
             self.last_status = Instant::now();
             let now = player.status();
-            self.sounding = now.song.is_some() && !now.paused;
+            self.sounding = on_air::heard(&now);
             if !Arc::ptr_eq(&self.queue, &now.queue) {
                 self.queue = now.queue.clone();
                 updates.push(live(Live::Queue, views::queue(&now.queue).to_string()));
@@ -456,6 +467,7 @@ impl Core {
             Then::KeepSounds(sounds) => self.sounds = sounds,
             Then::StartRadio(seeds) => self.start_radio(&seeds),
             Then::Tune(station, pool) => self.with_player(|player| player.tune(station, pool)),
+            Then::TuneLive(radio) => self.with_player(|player| player.tune_live(radio)),
         }
         let mut updates: Vec<Update> = brought.told.into_iter().collect();
         updates.push(tell::loaded(ticket, brought.outcome));

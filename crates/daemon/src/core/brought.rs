@@ -3,8 +3,8 @@
 
 use klang_player::history::Heard;
 use klang_player::{
-    Album, Genre, Hits, Listed, LookBack, Lyrics, OutputDevice, Playlist, Reason, RulesPage, Song,
-    SongBeats, Sound, Station,
+    Album, Genre, Hits, InternetRadio, Listed, LookBack, Lyrics, OutputDevice, Playlist, Reason,
+    RulesPage, Song, SongBeats, Sound, Station,
 };
 use klang_wire::{Found, Page, Property};
 use serde_json::Value;
@@ -33,6 +33,7 @@ pub(super) enum Then {
     KeepSounds(Vec<Sound>),
     StartRadio(Vec<Song>),
     Tune(Station, Vec<Song>),
+    TuneLive(InternetRadio),
 }
 
 impl Brought {
@@ -293,6 +294,25 @@ impl Brought {
             songs: Vec::new(),
             said: Vec::new(),
             then: Then::Nothing,
+        }
+    }
+
+    /// The internet radios the server keeps.
+    pub(super) fn radios(radios: Vec<InternetRadio>) -> Brought {
+        Brought {
+            told: told(Property::Page(Page::Radios), views::radios(&radios)),
+            outcome: filled(radios.len()),
+            songs: Vec::new(),
+            said: Vec::new(),
+            then: Then::Nothing,
+        }
+    }
+
+    /// The internet radio asked for.
+    pub(super) fn tuned_live(radio: InternetRadio) -> Brought {
+        Brought {
+            then: Then::TuneLive(radio),
+            ..Brought::added()
         }
     }
 

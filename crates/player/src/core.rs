@@ -93,6 +93,8 @@ pub(crate) enum Input {
         mode: String,
         fade_s: f32,
     },
+    /// The station is left for the queue.
+    LeaveLive,
     /// The mode's scene is over: back to the queue, over `fade_s`.
     ToQueue {
         fade_s: f32,

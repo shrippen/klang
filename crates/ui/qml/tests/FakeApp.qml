@@ -40,6 +40,7 @@ QtObject {
     property string grid: '{"id":"","bpm":0,"bars":[],"loudness":[]}'
     property string albumNotes: '{"id":"","notes":""}'
     property string stations: "[]"
+    property string radios: "[]"
     property string marks: "{}"
     property string spectrum: "[]"
     property string samples: '{"rate":0,"samples":[]}'
@@ -128,6 +129,9 @@ QtObject {
     function loadGrid(id) { return begin("grid", [id]) }
     function loadStations() { return begin("stations", []) }
     function tune(id) { return begin("tune", [id]) }
+    function loadRadios() { return begin("radios", []) }
+    function tuneLive(id) { record("tuneLive", [id]) }
+    function leaveLive() { record("leaveLive", []) }
     function loadPlaylists() { return begin("playlists", []) }
     function loadPlaylist(id) { return begin("playlist", [id]) }
     function loadRules(id) { return begin("rules", [id]) }

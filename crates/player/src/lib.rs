@@ -425,7 +425,7 @@ impl Player {
     }
 
     /// Plays the internet radio `radio` until other music is asked for; the queue waits at
-    /// its second, and `to_queue` brings it back. `Status::on_air` tells how it stands. A
+    /// its second, and `leave_live` brings it back. `Status::on_air` tells how it stands. A
     /// pause disconnects, and play connects anew.
     pub fn tune_live(&self, radio: InternetRadio) {
         self.send(Command::Step(Input::Live(radio)));
@@ -473,8 +473,14 @@ impl Player {
         self.send(Command::Ambience(mode.to_string(), fade_s));
     }
 
+    /// Leaves the internet radio: the queue plays on if it played before it, else it waits.
+    /// Nothing without a station, or under a mode's scene over it.
+    pub fn leave_live(&self) {
+        self.send(Command::Step(Input::LeaveLive));
+    }
+
     /// Ends a mode's scene: over `fade_s` its voices give way to the queue's song, where that
-    /// waits. Nothing without a scene.
+    /// waits, or to the station under it. Nothing without a scene.
     pub fn to_queue(&self, fade_s: f32) {
         self.send(Command::Step(Input::ToQueue { fade_s }));
     }

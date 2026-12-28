@@ -248,12 +248,27 @@ impl Core {
         self.set_scene(vec![Source::new(&id, track)], glide_s);
     }
 
+    /// Half a minute of sound since the last try ends the row of tries, and its reason may
+    /// be told again. Asked before the source's seconds are gone.
+    fn note_stretch(&mut self, id: &str) -> f64 {
+        let second = self.heard.get(id).copied().unwrap_or(0.0);
+        let Some(air) = self.air.as_mut() else {
+            return second;
+        };
+        if second - air.tried_at >= HELD_S {
+            air.tries = 0;
+            air.complained = false;
+        }
+        second
+    }
+
     /// Disconnects; the station stays.
     fn unplug(&mut self) {
         let Some((_, id)) = self.air.as_mut().and_then(|air| air.link.take()) else {
             return;
         };
         self.effects.push(Effect::Untune);
+        self.note_stretch(&id);
         self.heard.remove(&id);
         let sources = self.scene.len();
         self.scene.retain(|source| source.id != id);
@@ -301,15 +316,13 @@ impl Core {
     /// The connection is lost and asked again. After a few tries without a stretch of sound
     /// the reason is told, once until one played.
     fn air_broke(&mut self, why: klang_live::Broke) {
+        let Some(id) = self.air_source().map(str::to_string) else {
+            return;
+        };
+        let second = self.note_stretch(&id);
         let Some(air) = self.air.as_mut() else {
             return;
         };
-        let second = air.link.as_ref().and_then(|(_, id)| self.heard.get(id));
-        let second = second.copied().unwrap_or(0.0);
-        if second - air.tried_at >= HELD_S {
-            air.tries = 0;
-            air.complained = false;
-        }
         air.tried_at = second;
         air.tries += 1;
         air.state = AirState::Retrying;

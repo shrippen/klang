@@ -35,7 +35,7 @@ impl Core {
             Input::Resumed => self.go_on(),
             Input::Restore(kept) => self.restore(kept),
             Input::Stop => self.stop(),
-            Input::Live(radio) => self.tune_live(radio),
+            station @ (Input::Live(_) | Input::LeaveLive) => self.stations(station),
             other => {
                 if let Some(fact) = self.own_queues(other, now) {
                     return Some(fact);
@@ -46,6 +46,15 @@ impl Core {
         self.failed_picks = 0;
         self.aside.trim();
         None
+    }
+
+    /// The person's choice of an internet radio, or of leaving it.
+    fn stations(&mut self, input: Input) {
+        match input {
+            Input::Live(radio) => self.tune_live(radio),
+            Input::LeaveLive if matches!(self.want, Want::Live) => self.off_air(),
+            _ => {}
+        }
     }
 
     /// What a mode does with a scene of its own.
@@ -120,12 +129,18 @@ impl Core {
             self.retry_air();
             return self.give_way(BACK_S);
         }
-        // Voices still on their way: the station is back until they are.
-        if self.coming() && !self.parts_sound() {
-            self.resume_air();
+        // A scene without a voice heard (empty, broken, still on its way) leaves the station
+        // the music; voices that come take its place then.
+        let scene = matches!(self.want, Want::Scene { .. });
+        if scene && self.air.is_some() && !self.parts_sound() {
+            return self.resume_air();
         }
-        let scene = self.in_scene();
-        if scene || !self.done() {
+        self.wake_queue();
+    }
+
+    /// The queue goes on if nothing is heard or on its way.
+    fn wake_queue(&mut self) {
+        if self.in_scene() || !self.done() {
             return;
         }
         if let Some(key) = self.queue.playing() {
@@ -177,7 +192,8 @@ impl Core {
     /// says comes: voices that sound give way to it. A pause stays.
     pub(super) fn give_way(&mut self, fade_s: f32) {
         match self.want {
-            Want::Live => self.off_air(),
+            // No mode to leave: only `LeaveLive` leaves a station.
+            Want::Live => {}
             Want::Scene { .. } if self.air.is_some() => self.back_on_air(fade_s),
             Want::Scene { .. } => self.come_home(fade_s),
             Want::Nothing | Want::Single(_) => {}

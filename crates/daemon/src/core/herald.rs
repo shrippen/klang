@@ -1,12 +1,14 @@
 //! Tells the desktop when a new song begins and the window is not the one in front, and once
 //! that klang plays on after its window was closed.
 
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use klang_player::{Song, Status};
+use klang_player::{Player, Song, Status};
 pub(crate) use klang_wire::Window;
 
 use super::Core;
+use super::on_air::heard;
 use super::remote::COVER_PIXELS;
 use crate::lang::Lang;
 use crate::notify::{self, About, Message, Notifier};
@@ -128,8 +130,7 @@ impl Core {
         if now < from || unsettled(status) {
             return;
         }
-        let heard = status.song.is_some() && !status.paused;
-        if !heard || !self.settings.get().notify {
+        if !heard(status) || !self.settings.get().notify {
             self.herald.parting = Parting::Unsaid;
             return;
         }
@@ -138,6 +139,24 @@ impl Core {
         if let Some(notifier) = &self.herald.notifier {
             notifier.show(plays_on_message(self.herald.lang));
         }
+    }
+
+    /// Shows a new title of an internet radio, under the rules of a new song. The player
+    /// names each once, so a reconnect tells nothing.
+    pub(super) fn herald_title(&self, player: &Player, title: &str, name: &str) {
+        let wanted = self.herald.window == Window::Inactive && self.settings.get().notify;
+        let Some(notifier) = self.herald.notifier.as_ref().filter(|_| wanted) else {
+            return;
+        };
+
+        let cover = player.status().on_air.and_then(|air| air.cover);
+        let (title, body) = notify::text(title, name, "");
+        notifier.show(Message {
+            about: About::Song,
+            title,
+            body,
+            cover: cover.and_then(|id| picture(player, &id)),
+        });
     }
 
     /// Shows the song that began since the last time, if the rules say so.
@@ -155,8 +174,8 @@ impl Core {
 
         // A picture on disk only: a notice is not worth a download.
         let cover = song.cover.as_deref().and_then(|id| {
-            let library = self.player.as_ref()?.library();
-            library.cover_on_disk(id, COVER_PIXELS as u32)
+            let player = self.player.as_ref()?;
+            picture(player, id)
         });
         let (title, body) = notify::text(&song.title, &song.artist, &song.album);
         notifier.show(Message {
@@ -168,10 +187,16 @@ impl Core {
     }
 }
 
+/// The cover `id` if it lies on disk already.
+fn picture(player: &Player, id: &str) -> Option<PathBuf> {
+    player.library().cover_on_disk(id, COVER_PIXELS as u32)
+}
+
 /// A mode's scene still on its way out, or the queue's song not there yet.
 fn unsettled(status: &Status) -> bool {
     let queue = &status.queue;
-    let loading = status.song.is_none() && queue.playing().is_some() && queue.waits().is_none();
+    let silent = status.song.is_none() && status.on_air.is_none();
+    let loading = silent && queue.playing().is_some() && queue.waits().is_none();
     status.scene || loading
 }
 

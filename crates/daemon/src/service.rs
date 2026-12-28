@@ -482,6 +482,8 @@ fn play(core: &mut Core, wanted: Play) {
         Play::ToQueue { fade } => core.with_player(|player| player.to_queue(fade as f32)),
         Play::Ambience { mode, fade } => core.ambience(&mode, fade as f32),
         Play::Sleep { kind, minutes } => core.sleep(kind, minutes),
+        Play::TuneLive { id } => core.tune_live(&id),
+        Play::LeaveLive => core.leave_live(),
     }
 }
 
@@ -607,6 +609,7 @@ fn endless(core: &mut Core, wanted: Endless) -> i32 {
         Endless::Radio { what, id } => core.radio(what, &id),
         Endless::Stations => core.load_stations(),
         Endless::Tune { id } => core.tune(&id),
+        Endless::Radios => core.load_radios(),
     }
 }
 

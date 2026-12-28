@@ -123,10 +123,17 @@ pub enum Play {
         #[serde(deserialize_with = "number")]
         fade: f64,
     },
+    /// Ends a mode's scene or ambience; a station stays.
     ToQueue {
         #[serde(deserialize_with = "number")]
         fade: f64,
     },
+    /// Plays the internet radio with this id; the service asks the server for it.
+    TuneLive {
+        id: String,
+    },
+    /// Leaves the internet radio for the queue.
+    LeaveLive,
     Ambience {
         mode: String,
         #[serde(deserialize_with = "number")]
@@ -328,6 +335,8 @@ pub enum Endless {
     Tune {
         id: String,
     },
+    /// The internet radios the server keeps, without their addresses.
+    Radios,
 }
 
 impl Endless {
@@ -336,6 +345,7 @@ impl Endless {
             Endless::Radio { .. } => Kind::Radio,
             Endless::Stations => Kind::Stations,
             Endless::Tune { .. } => Kind::Tune,
+            Endless::Radios => Kind::Radios,
         }
     }
 }
@@ -514,6 +524,7 @@ pub enum Page {
     Grid,
     AlbumNotes,
     Stations,
+    Radios,
     Outputs,
 }
 
