@@ -9,6 +9,10 @@ Item {
     property bool ready: true
     property bool failed: false
     property bool dark: false
+    property bool exposed: true
+    /** As MilkdropItem.missing: a preset to follow that is not there. */
+    property string missing: ""
+    readonly property string gone: "/p/gone.milk"
     readonly property bool drawing: view.live && visible
     property string preset: "/p/first.milk"
     readonly property string presetName: preset.replace(/.*\//, "").replace(/\.milk$/, "")
@@ -16,7 +20,9 @@ Item {
     property var asked: []
 
     function take() {
-        if (follow !== "") {
+        if (follow === gone) {
+            missing = follow
+        } else if (follow !== "") {
             preset = follow
         }
     }

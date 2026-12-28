@@ -356,3 +356,32 @@ fn a_pause_lets_a_blend_finish() {
     }
     assert!(!dance.awake());
 }
+
+#[test]
+fn a_followed_preset_that_is_not_there_gives_way() {
+    let folder = folder(3);
+    let gone = folder.path().join("gone.milk");
+    let mut dance = Dance::new(1);
+    dance.tell(&Told {
+        follow: gone.to_string_lossy().into(),
+        ..told(&folder, true)
+    });
+    let (_, path) = next_load(&mut dance, 1.0).expect("one of the folder");
+    assert!(path.starts_with(folder.path()));
+}
+
+#[test]
+fn a_followed_preset_that_does_not_load_gives_way() {
+    let folder = folder(3);
+    let broken = folder.path().join("0.milk");
+    let mut dance = Dance::new(1);
+    dance.tell(&Told {
+        follow: broken.to_string_lossy().into(),
+        ..told(&folder, true)
+    });
+    let (_, first) = next_load(&mut dance, 1.0).expect("the followed one");
+    assert_eq!(first, broken);
+    let failed = State::Failed(first);
+    let next = (0..60).find_map(|_| dance.step(FRAME, &failed));
+    assert_ne!(next.expect("another one"), broken);
+}

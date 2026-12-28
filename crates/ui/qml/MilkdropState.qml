@@ -65,9 +65,15 @@ QtObject {
         favorites = JSON.stringify(favorite ? others : others.concat([preset]))
     }
 
+    /** Whether `path` lies in the folder. */
+    function holds(path) {
+        return path.indexOf(folder.replace(/\/+$/, "") + "/") === 0
+    }
+
     /** `wish`: "next" or "previous", whichever window asked. */
     function ask(wish) {
-        if (!leader || !leader.stage) {
+        // one that is not drawn would keep the wish
+        if (!leader || !leader.stage || !leader.seen) {
             return
         }
         adopted = leader

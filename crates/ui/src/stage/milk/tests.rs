@@ -340,6 +340,10 @@ fn music() -> String {
     format!("{{\"rate\":44100,\"samples\":[{}]}}", samples.join(","))
 }
 
+/// Draws in which a black preset must be gone: each moves the dance on by 0.1 s, so the
+/// ordinary change comes after 300 and the skip after about 30.
+const GONE_WITHIN: usize = 150;
+
 #[test]
 #[ignore = "needs a card"]
 fn a_black_preset_gives_way_while_the_music_plays() {
@@ -357,13 +361,45 @@ fn a_black_preset_gives_way_while_the_music_plays() {
             draw(&mut milk, &mut item);
             sleep(Duration::from_millis(2));
         }
-        let began = Instant::now();
+        let mut draws = 0;
         while item.report.preset == black.to_string_lossy() {
-            assert!(began.elapsed() < Duration::from_secs(30), "stays black");
+            assert!(draws < GONE_WITHIN, "stays black");
             item.samples = Some(music());
             draw(&mut milk, &mut item);
-            sleep(Duration::from_millis(5));
+            draws += 1;
+            // the looks go by the real clock
+            sleep(Duration::from_millis(20));
         }
+    });
+}
+
+#[test]
+#[ignore = "needs a card"]
+fn a_preview_in_a_pause_neither_keeps_it_moving_nor_takes_next_back() {
+    on_a_big_stack(|mut milk| {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = presets(dir.path(), 3);
+        let mut chooser = dancer(&folder, true);
+        play_until_shown(&mut milk, &mut chooser);
+        chooser.told.live = false;
+        let shown = chooser.report.preset.clone();
+        let mut preview = dancer(&folder, false);
+        preview.told.follow.clone_from(&shown);
+        preview.told.mute = true;
+        let mut both = |milk: &mut Milk, chooser: &mut Dancer| {
+            let one = draw(milk, chooser).moving;
+            let other = draw_item(milk, &mut preview, ITEM + 1, [32, 32]).moving;
+            sleep(Duration::from_millis(5));
+            one || other
+        };
+        let rests = (0..300).any(|_| !both(&mut milk, &mut chooser));
+        assert!(rests, "never at rest");
+
+        chooser.wishes.push(Command::Next);
+        for _ in 0..100 {
+            both(&mut milk, &mut chooser);
+        }
+        assert_ne!(chooser.report.preset, shown, "next taken back");
     });
 }
 

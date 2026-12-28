@@ -30,6 +30,10 @@ class MilkdropItem : public VulkanItem
     Q_PROPERTY(bool onlyFavorites MEMBER m_onlyFavorites NOTIFY changed)
     // The preset another window chose: this one shows it and chooses nothing; "" none.
     Q_PROPERTY(QString follow MEMBER m_follow NOTIFY changed)
+    // Another item of the window chooses: this one only shows the picture.
+    Q_PROPERTY(bool mute MEMBER m_mute NOTIFY changed)
+    // `follow` where that preset is not there or does not load; "" else.
+    Q_PROPERTY(QString missing READ missing NOTIFY stateChanged)
     Q_PROPERTY(MilkdropItem::Status status READ status NOTIFY stateChanged)
     // Found in the folder; `cut`: it holds too much to look at all of it.
     Q_PROPERTY(int presets READ presets NOTIFY stateChanged)
@@ -56,6 +60,7 @@ public:
     QString preset() const { return m_preset; }
     QString presetName() const;
     bool dark() const { return m_dark; }
+    QString missing() const { return m_missing; }
     bool drawing() const { return m_drawing; }
 
     Q_INVOKABLE void next();
@@ -82,9 +87,9 @@ private:
     static QList<MilkdropItem *> &items();
 
     Dancer *m_dancer;
-    QString m_folder, m_song, m_grid, m_samples, m_favorites, m_follow, m_preset;
+    QString m_folder, m_song, m_grid, m_samples, m_favorites, m_follow, m_preset, m_missing;
     qreal m_position = 0, m_energy = -1;
-    bool m_live = false, m_held = false, m_damped = false, m_onlyFavorites = false;
+    bool m_live = false, m_held = false, m_damped = false, m_onlyFavorites = false, m_mute = false;
     bool m_dark = false, m_cut = false, m_drawing = false, m_presented = false;
     int m_presets = 0;
     Status m_status = Resting;

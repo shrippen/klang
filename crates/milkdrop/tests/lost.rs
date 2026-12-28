@@ -169,6 +169,30 @@ fn lose_it(adapter: &wgpu::Adapter, features: wgpu::Features) {
     drop(it);
     // nobody can build on this device anymore, and hears so
     assert!(show(&device, &queue).is_err());
+    // lost while a look is under way: it says so, and nothing is waited for
+    GONE.store(false, Ordering::Release);
+    let (device, queue) = self::device(adapter, features);
+    let mut it = show(&device, &queue).expect("a show");
+    let sampled = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: target.size(),
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: FORMAT,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    it.look(&sampled.create_view(&Default::default()));
+    GONE.store(true, Ordering::Release);
+    for _ in 0..30 {
+        let _ = it.light();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(*it.state(), State::Lost, "lost with a look: {features:?}");
+    assert!(!it.looking(), "still waiting for the look");
+    drop(it);
     // on a new one the next show draws
     GONE.store(false, Ordering::Release);
     let (device, queue) = self::device(adapter, features);

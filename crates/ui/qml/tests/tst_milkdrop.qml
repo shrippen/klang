@@ -33,7 +33,8 @@ Item {
             milk.damped = false
             milk.onlyFavorites = false
             milk.favorites = "[]"
-            milk.chosenFolder = ""
+            // where FakeMilk's presets lie
+            milk.chosenFolder = "/p"
             return milk
         }
 
@@ -218,6 +219,52 @@ Item {
             compare(b.display.stage.preset, "/p/previous1.milk")
         }
 
+        // Minimized under Wayland: the window says it is there, but gets no frames.
+        function test_a_window_that_is_not_drawn_does_not_lead() {
+            var milk = state()
+            var a = open(milk)
+            var b = open(milk, { role: mini, width: 96, height: 96 })
+            a.display.stage.exposed = false
+            tryCompare(b.display, "follow", "")
+            milk.ask("next")
+            compare(a.display.stage.asked, [])
+            compare(b.display.stage.asked, ["next"])
+
+            // nobody drawn: the wish is not kept anywhere
+            b.display.stage.exposed = false
+            milk.ask("next")
+            compare(a.display.stage.asked, [])
+            compare(b.display.stage.asked, ["next"])
+        }
+
+        function test_a_preset_of_the_old_folder_does_not_come_back() {
+            var milk = state()
+            var o = open(milk)
+            tryCompare(milk, "preset", "/p/first.milk")
+            milk.chosenFolder = "/q"
+            wait(50)
+            compare(milk.preset, "")
+            o.display.stage.preset = "/q/one.milk"
+            tryCompare(milk, "preset", "/q/one.milk")
+        }
+
+        function test_a_kept_preset_that_is_gone_gives_way() {
+            var milk = state()
+            milk.preset = "/p/gone.milk"
+            var o = open(milk)
+            tryCompare(milk, "preset", "/p/first.milk")
+            compare(o.display.follow, "")
+        }
+
+        function test_words_on_why_do_not_lie_on_an_old_picture() {
+            var o = open(state())
+            var picture = find(o.display, "milkPicture")
+            compare(picture.opacity, 1)
+            o.display.stage.status = 2
+            compare(picture.opacity, 0)
+            verify(o.display.stage.visible, "still asked to draw")
+        }
+
         function test_the_miniplayer_shows_it_where_the_window_does() {
             var milk = state()
             var app = createTemporaryObject(fakeMaker, root, { status: JSON.stringify({
@@ -252,6 +299,7 @@ Item {
 
         function test_the_settings_say_what_the_folder_holds() {
             var milk = state()
+            milk.chosenFolder = ""
             var card = createTemporaryObject(settingsMaker, root, { milk: milk, width: 400 })
             verify(card, settingsMaker.errorString())
             waitForRendering(card)

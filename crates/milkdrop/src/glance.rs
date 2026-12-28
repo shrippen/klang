@@ -1,21 +1,51 @@
 //! Whether a picture shows anything: a small sample of it, read back without waiting.
 //!
 //! ```text
-//!  view ──record──▶ 64x64, every n-th pixel ──ask──▶ .. a frame or two .. ──read──▶ Light
+//!  view ──record──▶ 64x64, the brightest of each cell ──ask──▶ .. a frame or two .. ──read──▶ Light
 //! ```
+//!
+//! The brightest, not an average or one pixel: a thin line must count.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Pixels a side of the sample: 4096 in all, whatever the picture's size.
+/// Cells a side of the sample: 4096 in all, whatever the picture's size.
 const SIDE: u32 = 64;
 /// Of the sample; `SIDE` of its rows need no padding.
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const BYTES: u64 = (SIDE * SIDE * 4) as u64;
-/// Brightness, 0..255, above which a pixel stands out from a dark card (about 36).
-const SEEN: f32 = 24.0;
-/// So many of the pixels must, for the picture to show something.
-const SHARE: f32 = 0.01;
+/// The strongest colour channel, 0..255, above which a pixel can be made out on a dark card.
+/// Low on purpose: in doubt a preset is not dropped.
+const SEEN: u8 = 10;
+/// So many cells must, for the picture to show something: a line an eighth of its width.
+const LIT: usize = 8;
+/// Over each cell: the strongest channel of its pixels. `SIDE` is put in front. The
+/// coordinates of `textureLoad` are signed: naga's bounds check of unsigned ones does not
+/// validate on a device without its own.
+const BRIGHTEST: &str = "
+@group(0) @binding(0) var picture: texture_2d<f32>;
+
+@vertex
+fn corners(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+    let at = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+    return vec4f(at * 2.0 - 1.0, 0.0, 1.0);
+}
+
+@fragment
+fn brightest(@builtin(position) place: vec4f) -> @location(0) vec4f {
+    let size = textureDimensions(picture);
+    let cell = vec2u(place.xy);
+    let low = cell * size / SIDE;
+    let high = max((cell + 1u) * size / SIDE, low + 1u);
+    var top = vec3f(0.0);
+    for (var y = low.y; y < high.y; y++) {
+        for (var x = low.x; x < high.x; x++) {
+            top = max(top, textureLoad(picture, vec2i(vec2u(x, y)), 0).rgb);
+        }
+    }
+    return vec4f(max(top.r, max(top.g, top.b)));
+}
+";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Light {
@@ -34,7 +64,7 @@ enum Marks {
 /// Looks at one picture at a time.
 pub(crate) struct Glance {
     device: wgpu::Device,
-    copier: wgpu::util::TextureBlitter,
+    brightest: wgpu::RenderPipeline,
     sample: wgpu::Texture,
     /// Of the whole sample, made once.
     small: wgpu::TextureView,
@@ -70,8 +100,7 @@ impl Glance {
         Glance {
             small,
             device: device.clone(),
-            // takes single pixels, so bright lines are not averaged away
-            copier: wgpu::util::TextureBlitter::new(device, FORMAT),
+            brightest: pipeline(device),
             sample,
             out,
             marks: Marks::Free,
@@ -93,8 +122,7 @@ impl Glance {
         if !self.free() {
             return;
         }
-        self.copier
-            .copy(&self.device, encoder, picture, &self.small);
+        self.reduce(encoder, picture);
         let into = wgpu::TexelCopyBufferInfo {
             buffer: &self.out,
             layout: wgpu::TexelCopyBufferLayout {
@@ -105,6 +133,32 @@ impl Glance {
         };
         encoder.copy_texture_to_buffer(self.sample.as_image_copy(), into, self.sample.size());
         self.marks = Marks::Written;
+    }
+
+    /// Draws the sample of `picture`.
+    fn reduce(&self, encoder: &mut wgpu::CommandEncoder, picture: &wgpu::TextureView) {
+        let bound = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("milkdrop glance"),
+            layout: &self.brightest.get_bind_group_layout(0),
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(picture),
+            }],
+        });
+        let to = wgpu::RenderPassColorAttachment {
+            view: &self.small,
+            depth_slice: None,
+            resolve_target: None,
+            ops: Default::default(),
+        };
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("milkdrop glance"),
+            color_attachments: &[Some(to)],
+            ..Default::default()
+        });
+        pass.set_pipeline(&self.brightest);
+        pass.set_bind_group(0, &bound, &[]);
+        pass.draw(0..3, 0..1);
     }
 
     /// After the encoder was submitted.
@@ -130,11 +184,10 @@ impl Glance {
             return None;
         }
         let light = self.out.slice(..).get_mapped_range().ok().map(|data| {
-            let (pixels, _) = data.as_chunks::<4>();
-            let seen = pixels.iter().filter(|p| brightness(p) > SEEN).count();
-            match seen as f32 > pixels.len() as f32 * SHARE {
-                true => Light::Lit,
-                false => Light::Dark,
+            let (cells, _) = data.as_chunks::<4>();
+            match cells.iter().filter(|cell| cell[0] > SEEN).count() < LIT {
+                true => Light::Dark,
+                false => Light::Lit,
             }
         });
         self.out.unmap();
@@ -143,8 +196,31 @@ impl Glance {
     }
 }
 
-/// As the eye weighs the colours (Rec. 709).
-fn brightness(pixel: &[u8; 4]) -> f32 {
-    let [r, g, b, _] = pixel.map(f32::from);
-    0.2126 * r + 0.7152 * g + 0.0722 * b
+fn pipeline(device: &wgpu::Device) -> wgpu::RenderPipeline {
+    let code = format!("const SIDE = {SIDE}u;{BRIGHTEST}");
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("milkdrop glance"),
+        source: wgpu::ShaderSource::Wgsl(code.into()),
+    });
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("milkdrop glance"),
+        layout: None,
+        vertex: wgpu::VertexState {
+            module: &shader,
+            entry_point: Some("corners"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &shader,
+            entry_point: Some("brightest"),
+            compilation_options: Default::default(),
+            targets: &[Some(FORMAT.into())],
+        }),
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache: None,
+    })
 }

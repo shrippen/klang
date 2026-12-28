@@ -9,6 +9,7 @@ MilkdropItem {
 
     folder: milk.folder
     follow: view.follow
+    mute: view.mute
     song: view.songId
     position: view.position
     grid: app.grid

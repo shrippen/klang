@@ -354,12 +354,16 @@ impl Show {
     }
 
     pub fn looking(&self) -> bool {
-        !self.glance.free()
+        self.state != State::Lost && !self.glance.free()
     }
 
     /// Whether the picture of the last `look` shows anything, once known. Does not wait.
     pub fn light(&mut self) -> Option<Light> {
-        if !self.looking() || !self.card_there() {
+        if !self.looking() {
+            return None;
+        }
+        if !self.card_there() {
+            self.state = State::Lost;
             return None;
         }
         guard(|| self.glance.read())?

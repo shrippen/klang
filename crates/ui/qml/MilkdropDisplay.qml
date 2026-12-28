@@ -32,7 +32,8 @@ Item {
     /** False where it is scrolled out of its list. */
     property bool inSight: true
 
-    readonly property bool seen: visible && inSight
+    // Window.visibility alone misses a window minimized under Wayland: the picture knows.
+    readonly property bool seen: visible && inSight && (!stage || stage.exposed)
         && Window.visibility !== Window.Hidden && Window.visibility !== Window.Minimized
     readonly property var stage: loader.item
     readonly property bool previews: role === MilkdropDisplay.Role.Preview
@@ -41,6 +42,9 @@ Item {
     readonly property string follow: !milk ? ""
         : milk.leader === square && milk.adopted === square ? "" : milk.preset
     readonly property string shownPreset: stage ? stage.preset : ""
+    /** Another picture of this window chooses: this one tells the show nothing. */
+    readonly property bool mute: !!milk && !!milk.leader && milk.leader !== square
+        && milk.leader.Window.window === square.Window.window
 
     Accessible.role: Accessible.Graphic
     Accessible.name: "Milkdrop"
@@ -73,14 +77,20 @@ Item {
         if (!milk || milk.leader !== square) {
             return
         }
-        if (milk.adopted !== square && (milk.preset === "" || milk.preset === shownPreset)) {
+        var gone = !!stage && stage.missing === milk.preset
+        if (milk.adopted !== square && (milk.preset === "" || milk.preset === shownPreset || gone)) {
             milk.adopted = square
         }
-        if (milk.adopted === square && shownPreset !== "") {
+        // a picture may still show what another folder held
+        if (milk.adopted === square && milk.holds(shownPreset)) {
             milk.preset = shownPreset
         }
     }
     onShownPresetChanged: settle()
+    Connections {
+        target: square.stage
+        function onMissingChanged() { square.settle() }
+    }
     Connections {
         target: square.milk || null
         function onLeaderChanged() { square.settle() }
@@ -149,7 +159,11 @@ Item {
 
     Item {
         id: picture
+        objectName: "milkPicture"
         anchors.fill: parent
+        // an old picture under the words on why would make them hard to read; still drawn,
+        // or it would never hear of a better folder
+        opacity: square.trouble === "" ? 1 : 0
         readonly property real cut: Math.min(KanteStyle.chamfer * 2, width * 0.1)
         layer.enabled: square.ready
         layer.effect: ShaderEffect {

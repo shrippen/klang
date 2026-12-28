@@ -2,8 +2,8 @@
 //! While one of them plays, the largest seen leads: it says what is heard and the show draws
 //! its size; the others copy its picture. All paused, whichever Qt draws moves the one
 //! picture on, in the largest target, and hands the newest to all. All items say the same;
-//! the one that drew has the others drawn when that changes. And what `milkdrop_item.cpp`
-//! calls.
+//! the one that drew has the others drawn when that changes. A mute item (another of the
+//! window chooses) only shows the picture. And what `milkdrop_item.cpp` calls.
 //!
 //! ```text
 //!  Dancer (item's) ──told──► Milk: Dance ──load──► Show ──draws──► leader's Target
@@ -56,6 +56,8 @@ struct Report {
     preset: String,
     /// At rest and black.
     dark: bool,
+    /// The preset to follow that cannot be shown.
+    missing: String,
 }
 
 /// One item's picture.
@@ -64,6 +66,8 @@ struct Picture {
     seen: Instant,
     /// Its item was playing when last drawn.
     live: bool,
+    /// Its item does not choose.
+    mute: bool,
     /// The target of this size holds a picture.
     drawn: bool,
     /// Which draw's picture that is.
@@ -174,7 +178,7 @@ impl Engine for Milk {
 
 impl Milk {
     fn draw(&mut self, dancer: &mut Dancer, key: u64, size: [u32; 2]) -> Drawn {
-        self.fit(key, size, dancer.told.live);
+        self.fit(key, size, &dancer.told);
         if let Some(light) = self.painter.as_mut().and_then(|p| p.show.light()) {
             self.dance.saw(light);
         }
@@ -231,19 +235,21 @@ impl Milk {
     }
 
     /// The item's target in `size`.
-    fn fit(&mut self, key: u64, size: [u32; 2], live: bool) {
+    fn fit(&mut self, key: u64, size: [u32; 2], told: &Told) {
         // an item that left before it had a picture has no node to say so
         self.pictures
             .retain(|_, p| p.drawn || p.seen.elapsed() < LEADS);
         let picture = self.pictures.entry(key).or_insert_with(|| Picture {
             target: Target::default(),
             seen: Instant::now(),
-            live,
+            live: told.live,
+            mute: told.mute,
             drawn: false,
             shows: 0,
         });
         picture.seen = Instant::now();
-        picture.live = live;
+        picture.live = told.live;
+        picture.mute = told.mute;
         let fresh = picture.target.fit(&self.gpu.device, size);
         picture.drawn &= !fresh;
     }
@@ -258,11 +264,11 @@ impl Milk {
         self.largest(|p| p.seen.elapsed() < LEADS)
     }
 
-    /// The key of the largest picture `among` those.
+    /// The key of the largest picture `among` those, a mute one only without another.
     fn largest(&self, among: impl Fn(&Picture) -> bool) -> Option<u64> {
         let those = self.pictures.iter().filter(|(_, p)| among(p));
         those
-            .max_by_key(|(key, p)| (p.area(), **key))
+            .max_by_key(|(key, p)| (!p.mute, p.area(), **key))
             .map(|(k, _)| *k)
     }
 
@@ -277,6 +283,13 @@ impl Milk {
     /// Moves the one picture on and gives it to every item: only the one Qt draws is here,
     /// the others are shown again with what their targets hold by then.
     fn paused(&mut self, dancer: &mut Dancer) {
+        // what a mute one is told must neither move the picture nor take a wish back
+        if dancer.told.mute {
+            if let Some(newest) = self.newest() {
+                self.mirror(newest);
+            }
+            return;
+        }
         let Some(canvas) = self.largest(|_| true) else {
             return;
         };
@@ -495,6 +508,7 @@ impl Milk {
             cut: self.dance.cut(),
             preset,
             dark: self.dance.blank(),
+            missing: self.dance.missing().to_owned(),
         };
         let news = report != self.said;
         self.said.clone_from(&report);
@@ -550,11 +564,13 @@ struct Properties {
     held: bool,
     damped: bool,
     only_favorites: bool,
+    mute: bool,
 }
 
 #[repr(C)]
 struct Said {
     preset: Utf8,
+    missing: Utf8,
     status: i32,
     presets: i32,
     cut: bool,
@@ -592,6 +608,7 @@ unsafe extern "C" fn klang_dancer_tell(dancer: *mut Dancer, told: &Properties) {
         held: told.held,
         damped: told.damped,
         only_favorites: told.only_favorites,
+        mute: told.mute,
     };
 }
 
@@ -617,6 +634,15 @@ unsafe extern "C" fn klang_dancer_wish(dancer: *mut Dancer, wish: i32) {
     unsafe { &mut *dancer }.wishes.push(wish);
 }
 
+/// Nobody sees the item: what it was asked for is not kept until somebody does.
+///
+/// # Safety
+/// `dancer` comes from `klang_dancer_new`.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn klang_dancer_rest(dancer: *mut Dancer) {
+    unsafe { &mut *dancer }.wishes.clear();
+}
+
 /// What the last draw found; `preset` is valid until the next one.
 ///
 /// # Safety
@@ -626,6 +652,7 @@ unsafe extern "C" fn klang_dancer_said(dancer: *const Dancer, said: &mut Said) {
     let report = &unsafe { &*dancer }.report;
     *said = Said {
         preset: Utf8::of(&report.preset),
+        missing: Utf8::of(&report.missing),
         status: report.status as i32,
         presets: i32::try_from(report.presets).unwrap_or(i32::MAX),
         cut: report.cut,

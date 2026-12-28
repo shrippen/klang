@@ -7,7 +7,7 @@
 //! ```
 //!
 //! Opened paused it loads one preset and settles. Told to follow another window's preset it
-//! chooses nothing itself.
+//! chooses nothing itself, unless that preset is not in the folder or does not load.
 //!
 //! A preset that stays black for `DARK_AFTER` seconds of music is dropped like a broken one,
 //! unless it is held or was chosen by hand.
@@ -53,6 +53,8 @@ pub(super) struct Told {
     pub(super) held: bool,
     pub(super) damped: bool,
     pub(super) only_favorites: bool,
+    /// Another item of its window chooses: this one only shows the picture.
+    pub(super) mute: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -132,6 +134,8 @@ pub(super) struct Dance {
     by_hand: bool,
     /// One preset is being blended into the next.
     blending: bool,
+    /// A preset to follow that is not there or did not load: it is not followed.
+    gone: String,
 }
 
 impl Dance {
@@ -158,6 +162,7 @@ impl Dance {
             audible: false,
             by_hand: false,
             blending: false,
+            gone: String::new(),
         }
     }
 
@@ -173,6 +178,7 @@ impl Dance {
             self.pending = false;
             self.failed = 0;
             self.dark = false;
+            self.gone.clear();
         }
         if told.follow != self.told.follow && !told.follow.is_empty() {
             self.owed = true;
@@ -255,11 +261,12 @@ impl Dance {
             && let Some(failed) = self.current.take()
         {
             self.picker.failed(failed);
-            // followed, there is no other to take: asking again would not help
-            if self.told.follow.is_empty() {
+            // the followed one: another of the folder instead, rather than none
+            if self.following() && Path::new(&self.told.follow) == path {
+                self.gone.clone_from(&self.told.follow);
+            }
+            if !self.following() {
                 self.failed += 1;
-            } else {
-                self.current = Some(failed);
             }
         }
         if let Some(next) = self.instead_of_black(seconds, shown) {
@@ -295,7 +302,7 @@ impl Dance {
         }
         // silence and quiet passages say nothing
         let heard = self.told.live && self.audible && *shown == State::Shown;
-        let theirs = self.told.held || self.by_hand || !self.told.follow.is_empty();
+        let theirs = self.told.held || self.by_hand || self.following();
         if !heard || theirs || self.pending {
             return None;
         }
@@ -342,8 +349,12 @@ impl Dance {
 
     /// The preset to change to, if one is due.
     fn choose(&mut self) -> Option<usize> {
-        if !self.told.follow.is_empty() {
-            return self.follow();
+        if self.following() {
+            let shelf = self.shelf.as_ref()?;
+            match shelf.find(Path::new(&self.told.follow)) {
+                Some(index) => return self.follow(index),
+                None => self.gone.clone_from(&self.told.follow),
+            }
         }
         if let Some(wish) = (!self.wishes.is_empty()).then(|| self.wishes.remove(0)) {
             self.turn.by_hand(self.time);
@@ -373,10 +384,8 @@ impl Dance {
 
     /// The other window's preset, when it is another one. Kept in the history: alone again,
     /// this one goes on from it.
-    fn follow(&mut self) -> Option<usize> {
+    fn follow(&mut self, index: usize) -> Option<usize> {
         self.wishes.clear();
-        let shelf = self.shelf.as_ref()?;
-        let index = shelf.find(Path::new(&self.told.follow))?;
         if self.current == Some(index) {
             return None;
         }
@@ -385,6 +394,20 @@ impl Dance {
         // the other one says whether to drop it
         self.by_hand = true;
         Some(index)
+    }
+
+    /// Another window's preset is the one to show.
+    fn following(&self) -> bool {
+        !self.told.follow.is_empty() && self.told.follow != self.gone
+    }
+
+    /// The preset to follow that cannot be shown; "" none.
+    pub(super) fn missing(&self) -> &str {
+        match self.following() {
+            true => "",
+            false if self.told.follow.is_empty() => "",
+            false => &self.gone,
+        }
     }
 
     fn pick(&mut self) -> Option<usize> {
@@ -454,9 +477,7 @@ impl Dance {
         }
         match shown {
             State::Shown => Status::Shown,
-            State::Failed(_) if self.current.is_none() || !self.told.follow.is_empty() => {
-                Status::Failed
-            }
+            State::Failed(_) if self.current.is_none() || self.following() => Status::Failed,
             _ => Status::Loading,
         }
     }
