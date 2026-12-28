@@ -329,6 +329,7 @@ Kirigami.Page {
         onDisplayPicked: function (name) { page.window.uiDisplay = name }
         visual: page.window && page.window.uiVisual || "night"
         onVisualPicked: function (name) { page.window.uiVisual = name }
+        milk: page.window && page.window.milk || null
         coverColor: page.coloured ? colors.average : "transparent"
         onAlbumsWanted: page.tab = PlayerPage.Tab.Albums
         onBookletWanted: function (song) { page.openBooklet(song) }

@@ -6,8 +6,8 @@
 namespace {
 // The same layouts as in stage.rs and stage/milk.rs.
 struct Utf8 { const char *data; size_t len; };
-struct Properties { Utf8 folder, song, grid, favorites; double position; float energy; bool live, held, damped, onlyFavorites; };
-struct Said { Utf8 preset; int32_t status, presets; bool cut; };
+struct Properties { Utf8 folder, song, grid, favorites, follow; double position; float energy; bool live, held, damped, onlyFavorites, mute; };
+struct Said { Utf8 preset, missing; int32_t status, presets; bool cut, dark; };
 enum Wish { Next, Previous };
 } // namespace
 
@@ -17,6 +17,7 @@ void klang_dancer_free(Dancer *);
 void klang_dancer_tell(Dancer *, const Properties *);
 void klang_dancer_hear(Dancer *, const Utf8 *);
 void klang_dancer_wish(Dancer *, int32_t);
+void klang_dancer_rest(Dancer *);
 void klang_dancer_said(const Dancer *, Said *);
 Drawn klang_dancer_draw(Dancer *, uint64_t key, const Device *, uint32_t width, uint32_t height, float refresh);
 void klang_milk_claim();
@@ -29,12 +30,30 @@ MilkdropItem::MilkdropItem(QQuickItem *parent)
     connect(this, &QQuickItem::windowChanged, this, &MilkdropItem::meetWindow);
     connect(this, &MilkdropItem::changed, this, &QQuickItem::update);
     connect(this, &MilkdropItem::sampled, this, &MilkdropItem::hear);
+    items().append(this);
 }
 
 MilkdropItem::~MilkdropItem()
 {
+    items().removeOne(this);
     disconnect(this, &QQuickItem::windowChanged, this, nullptr);
     klang_dancer_free(m_dancer);
+}
+
+QList<MilkdropItem *> &MilkdropItem::items()
+{
+    static QList<MilkdropItem *> all;
+    return all;
+}
+
+// From the render thread while the GUI waits: the others are drawn in a later frame.
+void MilkdropItem::wakeOthers()
+{
+    for (MilkdropItem *other : std::as_const(items())) {
+        if (other != this && other->window() == window()) {
+            QMetaObject::invokeMethod(other, &QQuickItem::update, Qt::QueuedConnection);
+        }
+    }
 }
 
 QString MilkdropItem::presetName() const { return QFileInfo(m_preset).completeBaseName(); }
@@ -64,23 +83,26 @@ void MilkdropItem::meetWindow(QQuickWindow *window)
 Drawn MilkdropItem::draw(const Device &device, const QSize &size, float refresh)
 {
     if (!m_presented) {
-        return Drawn{ 0, 0, 0, true, false };
+        return Drawn{ 0, 0, 0, true, false, false };
     }
     tell();
     const auto key = reinterpret_cast<uint64_t>(this);
     const Drawn drawn = klang_dancer_draw(m_dancer, key, &device, size.width(), size.height(), refresh);
     take();
     setDrawing(drawn.moving);
+    if (drawn.wake) {
+        wakeOthers();
+    }
     return drawn;
 }
 
 void MilkdropItem::tell()
 {
     const QByteArray folder = m_folder.toUtf8(), song = m_song.toUtf8(), grid = m_grid.toUtf8(),
-                     favorites = m_favorites.toUtf8();
+                     favorites = m_favorites.toUtf8(), follow = m_follow.toUtf8();
     const auto text = [](const QByteArray &bytes) { return Utf8{ bytes.constData(), size_t(bytes.size()) }; };
-    const Properties told{ text(folder), text(song), text(grid), text(favorites), m_position, float(m_energy),
-                           m_live, m_held, m_damped, m_onlyFavorites };
+    const Properties told{ text(folder), text(song), text(grid), text(favorites), text(follow), m_position, float(m_energy),
+                           m_live, m_held, m_damped, m_onlyFavorites, m_mute };
     klang_dancer_tell(m_dancer, &told);
 }
 
@@ -102,7 +124,11 @@ void MilkdropItem::take()
     klang_dancer_said(m_dancer, &said);
     const auto status = Status(said.status);
     const QString preset = QString::fromUtf8(said.preset.data, qsizetype(said.preset.len));
-    if (status != m_status || said.presets != m_presets || said.cut != m_cut || preset != m_preset) {
+    const QString missing = QString::fromUtf8(said.missing.data, qsizetype(said.missing.len));
+    if (status != m_status || said.presets != m_presets || said.cut != m_cut || said.dark != m_dark
+        || preset != m_preset || missing != m_missing) {
+        m_missing = missing;
+        m_dark = said.dark;
         m_status = status;
         m_presets = said.presets;
         m_cut = said.cut;
@@ -122,6 +148,7 @@ void MilkdropItem::setDrawing(bool drawing)
 // On the GUI thread, as `seen` changed.
 void MilkdropItem::rest()
 {
+    klang_dancer_rest(m_dancer);
     if (m_drawing) {
         m_drawing = false;
         Q_EMIT stateChanged();

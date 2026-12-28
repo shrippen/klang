@@ -70,6 +70,57 @@ function coming(queue) {
     return entries.slice(at + 1)
 }
 
+// The entries before the one that plays or waits, newest first; none while none does.
+function past(queue) {
+    var entries = queue.entries || []
+    var at = entries.findIndex(function (entry) { return entry.key === queue.playing })
+    return entries.slice(0, Math.max(0, at)).reverse()
+}
+
+// Whether row i of `model` is `entries[i + shift]`, for all rows that have one.
+function matches(model, entries, shift) {
+    for (var i = Math.max(0, -shift); i < model.count; i++) {
+        if (model.get(i).key !== entries[i + shift].key) {
+            return false
+        }
+    }
+    return true
+}
+
+// Whether `past` only has more at its top than `model` shows: a song or more went by.
+function grew(model, entries) {
+    var more = entries.length - model.count
+    return model.count > 0 && more > 0 && matches(model, entries, more)
+}
+
+// Says on each row whether its entry, `entries[i + shift]`, cannot be played: with repeat all
+// a song already gone by is marked so. Only the flag: no row moves.
+function markBroken(model, entries, shift) {
+    for (var i = Math.max(0, -shift); i < model.count; i++) {
+        var broken = entries[i + shift].broken
+        if (model.get(i).broken !== broken) {
+            model.setProperty(i, "broken", broken)
+        }
+    }
+}
+
+// Brings the ListModel of `past` in line. It grows and shrinks at its top, so only that is
+// touched; `sync` would take too long over thousands of rows.
+function syncPast(model, entries) {
+    var more = entries.length - model.count
+    if (!matches(model, entries, more)) {
+        model.clear()
+        more = entries.length
+    }
+    if (more < 0) {
+        model.remove(0, -more)
+    } else if (more > 0) {
+        // "again": no heading, as for songs that come again.
+        model.insert(0, entries.slice(0, more).map(function (entry) { return row(entry, "again") }))
+    }
+    markBroken(model, entries, 0)
+}
+
 // The song ids of the whole queue in order, played, playing and to come; broken ones left out.
 function savable(queue) {
     return (queue.entries || [])
@@ -118,6 +169,6 @@ function grouped(entries) {
 }
 
 function row(entry, group) {
-    return { key: entry.key, broken: entry.broken, group: group, title: entry.song.title,
+    return { key: entry.key, songId: entry.song.id, broken: entry.broken, group: group, title: entry.song.title,
              artist: entry.song.artist, duration: entry.song.duration || 0 }
 }

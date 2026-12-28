@@ -44,6 +44,9 @@ ShellWindow {
     }
     property alias uiDisplay: ui.display
     property alias uiVisual: ui.visual
+    milk: MilkdropState {}
+    // The miniplayer shows Milkdrop where this window does.
+    Binding { target: root.milk; property: "visual"; value: ui.visual; when: !!root.milk }
     // What stands under the lyrics' lines (LyricsView).
     property alias uiTranslation: ui.translation
     property alias uiPronunciation: ui.pronunciation

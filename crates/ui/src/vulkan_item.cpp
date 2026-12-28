@@ -68,6 +68,7 @@ VulkanItem::~VulkanItem()
 void VulkanItem::meet(QQuickWindow *window)
 {
     if (!window) {
+        look();
         return;
     }
     connect(window, &QQuickWindow::frameSwapped, this, &VulkanItem::next);
@@ -80,6 +81,8 @@ void VulkanItem::meet(QQuickWindow *window)
         connect(window, &QQuickWindow::sceneGraphInvalidated, window, forget, Qt::DirectConnection);
         window->setProperty("klangStage", true);
     }
+    // the window may be shown already
+    look();
 }
 
 // Covered counts where the system says so: under Wayland a covered window gets no more frame
@@ -94,8 +97,13 @@ bool VulkanItem::seen() const
 // Something changed who sees it: rest, or draw a fresh picture at once.
 void VulkanItem::look()
 {
-    if (!seen()) {
+    const bool exposed = seen();
+    if (!exposed) {
         rest();
+    }
+    if (exposed != m_exposed) {
+        m_exposed = exposed;
+        Q_EMIT exposedChanged();
     }
     update();
 }

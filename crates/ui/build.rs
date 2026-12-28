@@ -170,6 +170,12 @@ const SHELL: &[&str] = &[
     "qml/MountainDisplay.qml",
     "qml/PrismDisplay.qml",
     "qml/ClockDisplay.qml",
+    "qml/MilkdropState.qml",
+    "qml/MilkdropDisplay.qml",
+    "qml/MilkdropStage.qml",
+    "qml/MilkdropBar.qml",
+    "qml/MilkdropSettings.qml",
+    "qml/PresetCount.qml",
     "qml/SearchTab.qml",
     "qml/AlbumsTab.qml",
     "qml/StationsTab.qml",
@@ -288,6 +294,8 @@ fn main() {
     .qrc(modes_qrc)
     // Kante, copied unchanged by tools/sync-kante.sh, compiled in under qrc:/qt/qml/Kante.
     .qrc("qml/kante.qrc")
+    // The heart: Breeze has no filled one, and Plasma's button draws files only.
+    .qrc("qml/icons.qrc")
     .qrc(shaders)
     .file("src/app.rs")
     // What QML may load (`src/offline.rs`).
@@ -301,6 +309,8 @@ fn main() {
     .cpp_file("src/train_ride.cpp")
     .cpp_file("src/milkdrop_item.h")
     .cpp_file("src/milkdrop_item.cpp")
+    .cpp_file("src/preset_folder.h")
+    .cpp_file("src/preset_folder.cpp")
     .cpp_file("src/stage.cpp")
     .build();
 }

@@ -2,7 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use klang_milkdrop::State;
+use klang_milkdrop::{Light, State};
 
 use super::*;
 
@@ -62,6 +62,66 @@ fn opened_paused_it_counts_shows_one_preset_and_rests() {
         frames += 1;
         assert!(frames < 60);
     }
+}
+
+#[test]
+fn without_a_folder_it_rests() {
+    let mut dance = Dance::new(1);
+    let mut all = Told {
+        folder: "/nowhere/at/all".into(),
+        ..Default::default()
+    };
+    all.live = false;
+    dance.tell(&all);
+    next_load(&mut dance, 3.0);
+    assert!(!dance.awake());
+    assert_eq!(dance.status(&State::Empty), Status::NoFolder);
+}
+
+#[test]
+fn another_chooses_and_this_one_follows() {
+    let folder = folder(4);
+    let mut dance = Dance::new(1);
+    let mut all = told(&folder, true);
+    let path = folder.path().join("2.milk");
+    all.follow = path.to_string_lossy().into();
+    dance.tell(&all);
+    assert_eq!(next_load(&mut dance, 1.0).unwrap().1, path);
+    // nor after half a minute, nor when asked
+    dance.wish(Command::Next);
+    assert!(next_load(&mut dance, 40.0).is_none());
+
+    // followed while paused, too
+    all.live = false;
+    all.follow = folder.path().join("3.milk").to_string_lossy().into();
+    dance.tell(&all);
+    assert_eq!(
+        next_load(&mut dance, 1.0).unwrap().1,
+        folder.path().join("3.milk")
+    );
+
+    // alone again it goes on with the same, and back through what it followed
+    all.follow = String::new();
+    all.live = true;
+    dance.tell(&all);
+    assert!(next_load(&mut dance, 5.0).is_none());
+    assert_eq!(dance.path(), Some(folder.path().join("3.milk").as_path()));
+    dance.wish(Command::Previous);
+    assert_eq!(next_load(&mut dance, 1.0).unwrap().1, path);
+}
+
+#[test]
+fn a_preset_followed_that_fails_is_not_asked_again() {
+    let folder = folder(3);
+    let mut dance = Dance::new(1);
+    let mut all = told(&folder, true);
+    let path = folder.path().join("2.milk");
+    all.follow = path.to_string_lossy().into();
+    dance.tell(&all);
+    next_load(&mut dance, 1.0).unwrap();
+    let other = dance.step(FRAME, &State::Failed(path.clone()));
+    assert_ne!(other, Some(path.clone()));
+    assert_ne!(dance.step(FRAME, &State::Shown), Some(path));
 }
 
 #[test]
@@ -211,3 +271,117 @@ fn a_new_folder_inherits_nothing_of_the_old() {
 }
 
 mod random;
+
+/// A dance that plays its first preset, black, with these samples sounding.
+fn black(folder: &tempfile::TempDir, told: &Told, level: i16) -> (Dance, PathBuf) {
+    let mut dance = Dance::new(1);
+    dance.tell(told);
+    let (_, first) = next_load(&mut dance, 1.0).expect("a first one");
+    assert!(first.starts_with(folder.path()));
+    dance.step(FRAME, &State::Shown);
+    dance.saw(Light::Dark);
+    dance.hear(&[level, -level]);
+    (dance, first)
+}
+
+const LOUD: i16 = 8000;
+
+#[test]
+fn a_preset_that_stays_black_with_music_gives_way() {
+    let folder = folder(3);
+    let (mut dance, first) = black(&folder, &told(&folder, true), LOUD);
+    let (after, next) = next_load(&mut dance, 6.0).expect("another one");
+    assert!(after >= DARK_AFTER - 0.1, "{after}");
+    assert_ne!(next, first);
+}
+
+#[test]
+fn black_that_says_nothing_about_the_preset_stays() {
+    let folder = folder(3);
+    let held = Told {
+        held: true,
+        ..told(&folder, true)
+    };
+    for (why, told, level) in [
+        ("quiet", told(&folder, true), 100),
+        ("held", held, LOUD),
+        ("paused", told(&folder, false), LOUD),
+    ] {
+        let (mut dance, _) = black(&folder, &told, level);
+        assert!(next_load(&mut dance, 8.0).is_none(), "{why}");
+    }
+}
+
+#[test]
+fn a_preset_chosen_by_hand_stays_black() {
+    let folder = folder(3);
+    let (mut dance, _) = black(&folder, &told(&folder, true), LOUD);
+    dance.wish(Command::Next);
+    next_load(&mut dance, 1.0).expect("the wished one");
+    dance.step(FRAME, &State::Shown);
+    dance.saw(Light::Dark);
+    assert!(next_load(&mut dance, 8.0).is_none());
+}
+
+#[test]
+fn a_black_picture_at_rest_is_blank() {
+    let folder = folder(3);
+    let mut dance = Dance::new(1);
+    dance.tell(&told(&folder, false));
+    next_load(&mut dance, 1.0).expect("one preset");
+    for _ in 0..90 {
+        dance.step(FRAME, &State::Shown);
+    }
+    dance.saw(Light::Dark);
+    assert!(dance.blank());
+    dance.saw(Light::Lit);
+    assert!(!dance.blank());
+}
+
+#[test]
+fn a_pause_lets_a_blend_finish() {
+    let folder = folder(3);
+    let mut dance = Dance::new(1);
+    dance.tell(&told(&folder, true));
+    next_load(&mut dance, 1.0).expect("one preset");
+    dance.set_blending(true);
+    dance.tell(&told(&folder, false));
+    for _ in 0..180 {
+        dance.step(FRAME, &State::Shown);
+    }
+    assert!(dance.awake(), "rests half blended");
+    dance.set_blending(false);
+    for _ in 0..90 {
+        dance.step(FRAME, &State::Shown);
+    }
+    assert!(!dance.awake());
+}
+
+#[test]
+fn a_followed_preset_that_is_not_there_gives_way() {
+    let folder = folder(3);
+    let gone = folder.path().join("gone.milk");
+    let mut dance = Dance::new(1);
+    dance.tell(&Told {
+        follow: gone.to_string_lossy().into(),
+        ..told(&folder, true)
+    });
+    let (_, path) = next_load(&mut dance, 1.0).expect("one of the folder");
+    assert!(path.starts_with(folder.path()));
+}
+
+#[test]
+fn a_followed_preset_that_does_not_load_gives_way() {
+    let folder = folder(3);
+    let broken = folder.path().join("0.milk");
+    let mut dance = Dance::new(1);
+    dance.tell(&Told {
+        follow: broken.to_string_lossy().into(),
+        ..told(&folder, true)
+    });
+    let (_, first) = next_load(&mut dance, 1.0).expect("the followed one");
+    assert_eq!(first, broken);
+    let failed = State::Failed(first);
+    let next = (0..60).find_map(|_| dance.step(FRAME, &failed));
+    assert_ne!(next.expect("another one"), broken);
+}

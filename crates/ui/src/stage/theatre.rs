@@ -235,6 +235,7 @@ impl<S: Show> Theatre<S> {
             frames: show.frames(),
             moving: show.due() || waits,
             failed: false,
+            wake: false,
         }
     }
 }

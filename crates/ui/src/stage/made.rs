@@ -194,11 +194,6 @@ impl<E: Engine> Slot<E> {
         }
     }
 
-    /// Whether an engine is there or being made.
-    pub(super) fn begun(&self) -> bool {
-        !self.made.borrow().is_empty()
-    }
-
     pub(super) fn claim(&self) {
         self.shown.set(self.shown.get() + 1);
     }

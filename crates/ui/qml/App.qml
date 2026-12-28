@@ -29,9 +29,11 @@ QtObject {
             category: "ui"
             property int style: KanteStyle.Kind.Kante
         },
+        MilkdropState { id: milkdrop },
         Windows {
             id: windows
             klang: app
+            milk: milkdrop
             bigForm: Component { Main {} }
             style: ui.style
             onDone: Qt.quit()

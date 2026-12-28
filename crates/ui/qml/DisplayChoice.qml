@@ -24,6 +24,8 @@ KantePopover {
     property real length: 0
     property color tint: "transparent"
     property bool asks: true
+    /** MilkdropState. */
+    property var milk: null
 
     /** The person chose this one; the popover is closed. */
     signal picked(string name)
@@ -126,6 +128,7 @@ KantePopover {
                                 length: choice.length
                                 tint: choice.tint
                                 asks: choice.asks
+                                milk: choice.milk
                                 preview: true
                             }
                         }

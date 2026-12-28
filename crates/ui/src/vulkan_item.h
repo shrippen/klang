@@ -12,7 +12,7 @@
 
 // The same layouts as in stage.rs.
 struct Device { uint64_t instance, card, device; uint32_t api, family, queue; };
-struct Drawn { uint64_t image; uint32_t waitMs, frames; bool moving, failed; };
+struct Drawn { uint64_t image; uint32_t waitMs, frames; bool moving, failed, wake; };
 
 // The engine that draws for a kind of item: each picture on screen claims it, and releases
 // it when it goes, naming its item. Both on the render thread.
@@ -24,6 +24,8 @@ class VulkanItem : public QQuickItem
     // A picture is shown / the engine cannot be used.
     Q_PROPERTY(bool ready READ ready NOTIFY stateChanged)
     Q_PROPERTY(bool failed READ failed NOTIFY stateChanged)
+    // Somebody can see the item: a minimized or covered window says no.
+    Q_PROPERTY(bool exposed READ exposed NOTIFY exposedChanged)
     // Pictures drawn so far, for tests; it tells of no change.
     Q_PROPERTY(int frames READ frames)
 
@@ -32,10 +34,12 @@ public:
 
     bool ready() const { return m_ready; }
     bool failed() const { return m_failed; }
+    bool exposed() const { return m_exposed; }
     int frames() const { return m_frames; }
 
 Q_SIGNALS:
     void stateChanged();
+    void exposedChanged();
 
 protected:
     VulkanItem(EngineHold engine, QQuickItem *parent);
@@ -64,5 +68,5 @@ private:
 
     const EngineHold m_engine;
     int m_wait = 0, m_frames = 0;
-    bool m_moving = false, m_ready = false, m_failed = false, m_news = false;
+    bool m_moving = false, m_exposed = false, m_ready = false, m_failed = false, m_news = false;
 };
