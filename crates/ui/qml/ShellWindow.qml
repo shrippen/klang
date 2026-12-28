@@ -94,7 +94,9 @@ Kirigami.ApplicationWindow {
         }
         var now = JSON.parse(klang.status)
         var queue = JSON.parse(klang.queue)
-        if (found.opens === "queue" && keepsQueue(now)) {
+        if (Coming.keeps(found.opens, now)) {
+            // Without a scene `toQueue` does nothing.
+            klang.toQueue(ambienceFadeS)
             return null
         }
         if (found.opens === "song") {
@@ -107,23 +109,6 @@ Kirigami.ApplicationWindow {
         return null
     }
 
-    // A mode's ambience or scene sounds; the queue, if there is one, waits under it.
-    function overQueue(now) {
-        return now.scene === true || !!now.ambience
-    }
-
-    // The queue stays on, or comes back as it was (a held one held); false: nothing to keep.
-    // Without a scene `toQueue` does nothing.
-    function keepsQueue(now) {
-        var kept = overQueue(now) ? !now.rests
-            : Coming.running(now)
-        if (!kept) {
-            return false
-        }
-        klang.toQueue(ambienceFadeS)
-        return true
-    }
-
     // The song that sounds, else the one waiting under a mode; null while paused or silent.
     // A song heard under a scene plays on into the next one.
     function takeAlong(now, queue) {
@@ -134,7 +119,7 @@ Kirigami.ApplicationWindow {
             return now.song
         }
         // A station waiting under the mode would come back, not the queue's song.
-        if (now.airWaits || now.rests || !overQueue(now) || typeof queue.waits !== "number") {
+        if (now.airWaits || now.rests || !Coming.overQueue(now) || typeof queue.waits !== "number") {
             return null
         }
         klang.toQueue(ambienceFadeS)

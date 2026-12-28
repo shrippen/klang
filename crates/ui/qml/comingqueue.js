@@ -14,6 +14,17 @@ function running(status) {
     return on && status.paused !== true
 }
 
+// A mode's ambience or scene sounds; the queue, if there is one, waits under it.
+function overQueue(status) {
+    return status.scene === true || !!status.ambience
+}
+
+// Whether what is heard stays on as a mode opens (its `opens`, modes.yaml); under a mode,
+// whether it comes back. `ShellWindow` acts on it, the modes tab says it.
+function keeps(opens, status) {
+    return opens === "queue" && (overQueue(status) ? !status.rests : running(status))
+}
+
 // Something waits behind an internet radio: leaving it leads there.
 function waiting(queue) {
     return typeof queue.waits === "number" || coming(queue).length > 0
