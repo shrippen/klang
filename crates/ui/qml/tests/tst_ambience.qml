@@ -179,6 +179,38 @@ Item {
             compare(carried ? carried.id : null, data.carried)
         }
 
+        // An internet radio goes on under a mode of the queue (`toQueue` leaves it alone); a mode of a song cannot take it.
+        function station(state) {
+            return { song: null, paused: state === "paused", onAir: { id: "r", name: "R", state: state, title: "", why: "" } }
+        }
+        function test_a_mode_opens_over_an_internet_radio_data() {
+            return [{ tag: "queue", mode: "linie", state: "playing", asks: ["toQueue"] },
+                    { tag: "queue, buffering", mode: "theke", state: "buffering", asks: ["toQueue"] },
+                    { tag: "queue, paused", mode: "linie", state: "paused", asks: ["ambience"] },
+                    { tag: "queue, failed", mode: "linie", state: "failed", asks: ["ambience"] },
+                    { tag: "song", mode: "lauschen", state: "playing", asks: ["ambience"] },
+                    { tag: "ambience", mode: "wetter", state: "playing", asks: ["ambience"] }]
+        }
+        function test_a_mode_opens_over_an_internet_radio(data) {
+            compare(kinds(into(data.mode, station(data.state), 12)), data.asks)
+        }
+
+        // From a mode with its own sound into one that takes a song: a station waits under it,
+        // not the queue's song.
+        function test_a_song_mode_over_a_waiting_station() {
+            var waiting = { song: null, paused: false, ambience: "wetter", rests: false,
+                            airWaits: { id: "r", name: "R", state: "paused", title: "", why: "" } }
+            var t = into("lauschen", waiting, 40)
+            compare(kinds(t), ["ambience"])
+            compare(page(t).carried, null)
+        }
+
+        function test_the_bar_brings_a_waiting_station_like_the_media_key() {
+            var t = inside({ ambience: "haiku", paused: false,
+                             airWaits: { id: "r", name: "R", state: "paused", title: "", why: "" } }, null)
+            compare(press(t), ["toQueue", "resume"])
+        }
+
         function test_linie_and_theke_open_on_the_queue_with_ambience_off_too_data() {
             return [{ tag: "linie" }, { tag: "theke" }, { tag: "block" }]
         }

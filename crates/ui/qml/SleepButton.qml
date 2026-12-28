@@ -13,6 +13,8 @@ KanteToolButton {
     property var app
     /** The sleep timer: {kind: "off" | "after" | "song", left: seconds or null}. */
     property var sleep: ({ kind: "off", left: null })
+    /** An internet radio is on: no "until the song ends". */
+    property bool live: false
 
     // What the timer waits for: "Sleep in 12:30", "until the song ends"; empty when off.
     readonly property string waitsFor: {
@@ -65,7 +67,7 @@ KanteToolButton {
         margins: 0
         KantePopupSkin { popup: menu }
         Instantiator {
-            model: Commands.SLEEPS
+            model: Commands.sleeps(button.live)
             delegate: SleepItem {
                 required property var modelData
                 objectName: kind === "after" ? "sleep" + minutes : (kind === "off" ? "sleepOff" : "sleepSong")

@@ -20,6 +20,8 @@ RowLayout {
     property int extent: Controls.Extent.Transport
     /** A song is heard and not paused. */
     property bool running: false
+    /** An internet radio is on: only play and pause. */
+    property bool live: false
     /** What happens at the end: "off", "one" (the song again) or "all" (the queue again). */
     property string repeat: "off"
     /** The next mode in the repeat button's round. */
@@ -46,6 +48,7 @@ RowLayout {
 
     Control {
         objectName: "shuffle"
+        enabled: !controls.live
         visible: controls.full
         icon.name: "media-playlist-shuffle"
         text: Lang.t("Mischen", "Shuffle")
@@ -53,6 +56,7 @@ RowLayout {
     }
     Control {
         objectName: "back"
+        enabled: !controls.live
         icon.name: "media-skip-backward"
         text: Lang.t("Zurück", "Back")
         key: Commands.keys("back", controls.lang)
@@ -67,6 +71,7 @@ RowLayout {
     }
     Control {
         objectName: "skip"
+        enabled: !controls.live
         icon.name: "media-skip-forward"
         text: Lang.t("Nächster Song", "Next song")
         key: Commands.keys("skip", controls.lang)
@@ -74,6 +79,7 @@ RowLayout {
     }
     Control {
         objectName: "repeat"
+        enabled: !controls.live
         visible: controls.full
         icon.name: controls.repeat === "one" ? "media-repeat-single" : "media-playlist-repeat"
         checked: controls.repeat !== "off"

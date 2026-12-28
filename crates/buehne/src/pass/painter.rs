@@ -434,15 +434,10 @@ impl Painter {
             Samples::Scene => &[&fine.prime, &fine.solid][..],
             Samples::Mirror => &[&fine.solid][..],
         };
-        let drawn = move |layer: Layer| match samples {
-            Samples::Scene => true,
-            Samples::Mirror => layer != Layer::Unmirrored,
-        };
         for pipeline in rounds {
             pass.set_pipeline(pipeline);
-            self.things.draw(pass, tally, hidden, |layer| {
-                layer != Layer::Sheet && drawn(layer)
-            });
+            self.things
+                .draw(pass, tally, hidden, |layer| layer != Layer::Sheet);
         }
         let models = self.models.as_ref().and_then(|m| match samples {
             Samples::Scene => Some(&m.draw),
@@ -450,7 +445,8 @@ impl Painter {
         });
         for (pipeline, sides) in models.into_iter().flatten().zip(SIDES) {
             pass.set_pipeline(pipeline);
-            self.things.draw_models(pass, tally, hidden, sides, drawn);
+            self.things
+                .draw_models(pass, tally, hidden, sides, |_| true);
         }
         if let Some(land) = &self.land {
             let pictured = match samples {

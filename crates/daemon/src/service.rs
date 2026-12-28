@@ -488,8 +488,8 @@ fn play(core: &mut Core, wanted: Play) {
 
 fn transport(core: &mut Core, button: Transport) {
     match button {
-        Transport::Pause => core.with_player(|player| player.pause()),
-        Transport::Resume => core.with_player(|player| player.resume()),
+        Transport::Pause => core.pause(),
+        Transport::Resume => core.resume(),
         Transport::Stop => core.stop(),
         Transport::Reopen => core.with_player(|player| player.reopen_output()),
         Transport::Seek { seconds } => core.with_player(|player| player.seek(seconds)),

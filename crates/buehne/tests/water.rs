@@ -325,31 +325,20 @@ fn one_water_goes_and_the_other_stays() {
     let shot = |waters: Vec<Water>, drained: u32| {
         let mut scene = Pond::new(tower(), STILL);
         (scene.waters, scene.drained) = (waters, drained);
-        seen(&gpu, &mut scene, over())
+        let mut stage = Stage::new(&gpu, &scene, Quality::HIGH).expect("a scene");
+        let sound = Ear::default().sound;
+        let setting = scene.step(0.0, &sound);
+        let now = now(&scene, &setting, &sound);
+        let picture = still(&gpu, &mut stage, &[over()], SIZE, &now).expect("a picture");
+        (picture.concat(), stage.spent(&gpu).tally.draws)
     };
-    let left = shot(vec![sheet(), low], 0b01);
-    let alone = shot(vec![low], 0);
-    let both = shot(vec![sheet(), low], 0);
+    let (left, draws) = shot(vec![sheet(), low], 0b01);
+    let (alone, fewest) = shot(vec![low], 0);
+    let (both, _) = shot(vec![sheet(), low], 0);
+    assert_eq!(draws, fewest, "a picture is mirrored for nobody");
     let (same, other) = (apart(&left, &alone), apart(&both, &alone));
     assert!(same.1 <= 1, "not as the lower one alone: {same:?}");
     assert!(other.0 > 0.5, "the upper one shows nothing: {other:?}");
-}
-
-/// What no water could show is left out of the mirrored pictures, not out of the scene.
-#[test]
-fn an_unmirrored_thing_is_seen_but_not_mirrored() {
-    let Some(gpu) = gpu() else { return };
-    let view = over();
-    let shot = |layer: Layer| {
-        let mut scene = Pond::new(Vec::new(), STILL);
-        scene.props.add(0, layer, mesh::block(0.0), tower());
-        seen(&gpu, &mut scene, view)
-    };
-    let (shown, kept) = (shot(Layer::Bare), shot(Layer::Unmirrored));
-    let at = |p: &[u8], spot: Vec3| level_at(p, &view, spot);
-    assert!((at(&shown, TOP) - at(&kept, TOP)).abs() < 2.0, "the thing");
-    let (bright, none) = (at(&shown, mirrored(TOP)), at(&kept, mirrored(TOP)));
-    assert!(bright > none + 30.0, "{bright} mirrored, {none} without");
 }
 
 /// Levels of 255 from one row's mean to the next that no soft dimming reaches. On NVIDIA

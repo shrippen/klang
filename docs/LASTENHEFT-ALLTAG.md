@@ -19,7 +19,7 @@ klang am 11.12.2026.
 | 2 | Karte | Schmales Fenster: Cover, Song, die Warteschlange darunter; Aufteilung siehe Hauptfenster unten. |
 | 3 | Suchzeile | Ein Feld für Songs, Alben, Künstler und Modi; Befehle mit `>`. |
 | 5 | Drei Platten | Drei vorgeschlagene Alben mit Begründung: oft gehört, lange her, kaum bekannt. |
-| 6 | Sender | Drehregler über feste Ausschnitte der Bibliothek, läuft endlos. (vorhanden: Querbeet, Lieblinge, Neu dabei, Lange nicht gehört, Jahrzehnte, Stimmungen; Internetradio fehlt) |
+| 6 | Sender | Drehregler über feste Ausschnitte der Bibliothek, läuft endlos. (vorhanden: Querbeet, Lieblinge, Neu dabei, Lange nicht gehört, Jahrzehnte, Stimmungen; die Internetradios des Servers) |
 | 7 | Weiterhören | Mehrere angefangene Alben und Radios, jedes merkt sich seine Stelle. |
 | 10 | Plasma-Widget | Symbol in der Kontrollleiste mit Steuerung zum Ausklappen. |
 | 11 | Drehbühne | Der laufende Song geht in einen Modus mit; für die Warteschlange gilt die Entscheidung unten. |
@@ -206,7 +206,7 @@ Abgeglichen am 11.12.2026 mit der OpenSubsonic-Beschreibung und dem Quelltext vo
 | Playlists | auch intelligente, Besitzer, Beschreibung, schreibgeschützt | liest sie mit Besitzer, Beschreibung und Schreibschutz; Songs hinzufügen, neue Playlist anlegen, Umbenennen, Löschen, Song entfernen und Song um einen Platz verschieben gehen; intelligente nach Regeln anlegen und ändern | Playlists |
 | Warteschlange | gespeichert mit Stelle | sichert und liest sie; die eines anderen Geräts steht unter Weiterhören | Weiterhören |
 | Lesezeichen | Stelle in einem Song | fehlt | Weiterhören |
-| Internetradio | Name, Adresse, Webseite, Cover | fehlt | unter den Sendern (6), als eigene Gruppe |
+| Internetradio | Name, Adresse, Webseite, Cover | spielt sie ab; Name und Cover sichtbar | unter den Sendern (6), als eigene Gruppe |
 | Kennzeichen | anstößige Texte, Kommentar, Sortiername, ISRC, MusicBrainz | fehlt | Sortierung, Beiheft |
 | Klangähnlichkeit | nur mit Erweiterung auf dem Server | über AudioMuse-AI | Beiheft, Radio |
 | Transkodieren | Entscheidung des Servers, Start mitten im Song | Einstellung „Übertragung“ (Original, Opus 128/192, MP3 320); der Server wandelt um | Einstellungen |

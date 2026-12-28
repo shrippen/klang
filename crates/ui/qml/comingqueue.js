@@ -8,10 +8,44 @@ function current(queue) {
     return found.length > 0 ? found[0] : null
 }
 
+// Music is on: a song, or an internet radio that has not failed, and no pause.
+function running(status) {
+    var on = !!status.song || (!!status.onAir && status.onAir.state !== "failed")
+    return on && status.paused !== true
+}
+
+// A mode's ambience or scene sounds; the queue, if there is one, waits under it.
+function overQueue(status) {
+    return status.scene === true || !!status.ambience
+}
+
+// Whether what is heard stays on as a mode opens (its `opens`, modes.yaml); under a mode,
+// whether it comes back. `ShellWindow` acts on it, the modes tab says it.
+function keeps(opens, status) {
+    return opens === "queue" && (overQueue(status) ? !status.rests : running(status))
+}
+
+// Something waits behind an internet radio: leaving it leads there.
+function waiting(queue) {
+    return typeof queue.waits === "number" || coming(queue).length > 0
+}
+
+// `heard` while an internet radio is on.
+function onStation(status, queue, entry) {
+    return { entry: entry, scene: false, sounding: false, running: running(status), song: null,
+             position: queue.waits || 0, length: entry ? entry.song.duration || 0 : 0, air: status.onAir,
+             listened: status.position || 0 }
+}
+
 // The song that plays, or the one the silent queue waits at, from the app's `status` and
-// `queue`: {entry, scene, sounding, running, song, position, length}.
+// `queue`: {entry, scene, sounding, running, song, position, length, air, listened}. While an
+// internet radio is on (`air`, `status.onAir`) no song sounds: `position` stays where the
+// queue waits, and what was heard of the station is `listened`, never a place in a song.
 function heard(status, queue) {
     var entry = current(queue)
+    if (status.onAir) {
+        return onStation(status, queue, entry)
+    }
     // A mode's voices still sing over the queue: it waits under them.
     var scene = !!status.song && typeof queue.waits === "number"
     var sounding = !!status.song && !scene
@@ -20,10 +54,12 @@ function heard(status, queue) {
         entry: entry,
         scene: scene,
         sounding: sounding,
-        running: !!status.song && status.paused !== true,
+        running: running(status),
         song: song,
         position: sounding ? status.position || 0 : queue.waits || 0,
-        length: sounding && status.length ? status.length : (song ? song.duration || 0 : 0)
+        length: sounding && status.length ? status.length : (song ? song.duration || 0 : 0),
+        air: null,
+        listened: 0
     }
 }
 

@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
+import "../radio.js" as Radio
 import ".."
 import "../volume.js" as Volume
 import "../time.js" as Time
@@ -311,7 +312,17 @@ ModePage {
         say("dim", t("Pegel ", "Level ") + Math.round(v * 100))
     }
 
+    // The status line of an internet radio: no length, only the time heard.
+    function radioLine() {
+        return (paused || onAir.state === "failed" ? "❚❚ " : "▶ ") + Radio.title(onAir) + (onAir.title ? " · " + onAir.name : "") + "  "
+            + Time.clock(status.position || 0) + " / Live"
+    }
+
     function cmdStatus() {
+        if (onAir) {
+            say("dim", radioLine())
+            return
+        }
         if (!song) {
             say("dim", t("▮ leer", "▮ idle"))
             return
@@ -518,7 +529,8 @@ ModePage {
                             elide: Text.ElideRight
                             color: page.accent
                             font: KanteStyle.monoFont(Kirigami.Theme.defaultFont.pointSize, false)
-                            text: !page.song ? "▮ " + page.t("leer", "idle")
+                            text: page.onAir ? page.radioLine()
+                                : !page.song ? "▮ " + page.t("leer", "idle")
                                 : (page.paused ? "❚❚ " : "▶ ") + page.song.title + " · " + page.song.artist
                                   + "  " + Time.clock(page.status.position || 0)
                                   + (page.status.length ? " / " + Time.clock(page.status.length) : "")
@@ -628,6 +640,7 @@ ModePage {
                         }
                         TextInput {
                             id: input
+                            objectName: "deckInput"
                             Layout.fillWidth: true
                             color: "#e6fff0"
                             selectionColor: page.accent

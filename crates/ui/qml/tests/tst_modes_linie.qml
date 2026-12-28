@@ -76,6 +76,33 @@ Item {
             compare(find(m, "signIn").text, m.page.t("in 2:30", "in 2:30"))
         }
 
+        // A station is on: the queue waits at 40 s of song 3, the station's seconds are not a place in it.
+        function test_under_a_station_the_train_stands_without_times() {
+            var m = ride()
+            var entries = JSON.parse(queueOf([1, 2, 3, 4, 5, 6], 3)).entries
+            m.app.queue = JSON.stringify({ playing: 3, waits: 40, entries: entries })
+            m.app.status = JSON.stringify({ song: null, position: 130, length: null, paused: false,
+                                            onAir: { id: "r", name: "R", state: "playing", title: "", why: "" } })
+            waitForRendering(m.page)
+            compare(m.page.position, 40)
+            verify(!find(m, "signIn").visible)
+            compare(find(m, "label4").text, "--:-- Title 4")
+            verify(find(m, "signEnd").text.indexOf("--:--") >= 0, find(m, "signEnd").text)
+            verify(find(m, "signNext").text.indexOf(m.page.t("Sender", "station")) >= 0, find(m, "signNext").text)
+            compare(find(m, "ride").running, false)
+        }
+
+        function test_the_sign_says_how_the_station_is() {
+            var m = ride()
+            var said = function (state) {
+                m.app.status = JSON.stringify({ song: null, position: 1, paused: state === "paused",
+                                                onAir: { id: "r", name: "R", state: state, title: "", why: "" } })
+                return find(m, "signNext").text
+            }
+            compare(said("paused"), m.page.t("Ein Sender ist angehalten: der Zug wartet", "A station is paused: the train waits"))
+            compare(said("failed"), m.page.t("Ein Sender ist ausgefallen: der Zug wartet", "A station has failed: the train waits"))
+        }
+
         function test_a_tap_jumps() {
             var m = ride()
             mouseClick(find(m, "grip5"))

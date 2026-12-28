@@ -18,7 +18,7 @@ Item {
     // Landscape speed: 1 at `bpmPace` beats a minute, `calm` when nobody knows the tempo.
     readonly property real bpmPace: 110
     readonly property real calm: 0.7
-    readonly property real pace: !host.heard.running || !motion ? 0
+    readonly property real pace: !host.heard.running || host.onStation || !motion ? 0
         : bpm > 0 ? Math.max(0.6, Math.min(1.6, bpm / bpmPace)) : calm
     // How fast the speed follows the pace, per second.
     readonly property real ease: 6

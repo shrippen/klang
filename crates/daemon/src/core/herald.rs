@@ -206,7 +206,8 @@ impl Core {
         let Some(heading) = self.herald.titles.due(now) else {
             return;
         };
-        let air = status.on_air.as_ref();
+        // A pause or a failure since keeps it quiet.
+        let air = status.on_air.as_ref().filter(|_| heard(status));
         if air.is_some_and(|air| air.id == heading.radio && air.title == heading.title) {
             self.show_title(&heading);
         }

@@ -22,16 +22,20 @@ impl Core {
 }
 
 fn note_of(status: &Status) -> Option<Note> {
-    // Under a mode there is none: the status names it only where it is the music.
-    let on_air = status.on_air.as_ref().map(|air| air.id.clone());
-    if !heard(status) {
+    // The station that waits under a mode comes back as its window leaves: unless the mode
+    // is paused, or leaving brings silence.
+    let waits = status.air_waits.as_ref();
+    let waits = waits.filter(|_| !status.paused && !status.rests);
+    let air = status.on_air.as_ref().or(waits);
+    if waits.is_none() && !heard(status) {
         return None;
     }
-    // A mode's scene ends with its window; after it only a song of the queue that waits is
-    // heard.
-    if status.scene && status.queue.waits().is_none() {
+    // A mode's scene ends with its window; after it a station, or a song of the queue that
+    // waits, is heard.
+    if status.scene && air.is_none() && status.queue.waits().is_none() {
         return None;
     }
+    let on_air = air.map(|air| air.id.clone());
     let sleep = match status.sleep {
         // It fades out already: taken up again it would be loud once more.
         Rest::Left(seconds) if seconds <= 0.0 => return None,

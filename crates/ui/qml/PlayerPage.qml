@@ -6,6 +6,7 @@ import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
 import "commands.js" as Commands
+import "comingqueue.js" as Coming
 import "stations.js" as Stations
 import "volume.js" as Volume
 
@@ -46,6 +47,27 @@ Kirigami.Page {
     // Every mode but this player.
     readonly property string self: "jetzt"
     readonly property var others: window ? window.modes.filter(function (mode) { return mode.id !== self }) : []
+
+    // While an internet radio is on: the ids of the modes it plays on under, as JSON; else
+    // "null". Without the modes' ambience a `queue` mode leaves it in every state; the others'
+    // scenes still take its place.
+    readonly property string staying: {
+        var now = JSON.parse(page.app.status)
+        var station = now.onAir || now.airWaits
+        if (!station) {
+            return "null"
+        }
+        var ambience = JSON.parse(page.app.settings).ambience !== false
+        var spared = others.filter(function (mode) {
+            return mode.opens === "queue" && (!ambience || Coming.keeps(mode.opens, now))
+        })
+        return JSON.stringify(spared.map(function (mode) { return mode.id }))
+    }
+
+    readonly property bool stationStands: {
+        var station = JSON.parse(page.app.status).onAir
+        return !!station && (station.state === "paused" || station.state === "failed")
+    }
 
     // Opening a mode removes this page: not from within its own handler.
     function leaveFor(mode) { Qt.callLater(window.openMode, mode) }
@@ -127,6 +149,12 @@ Kirigami.Page {
         app.tune(station)
         goTo("stations")
     }
+    // The same for an internet radio; its list says if it did not start.
+    property int liveAsked: 0
+    function tuneLiveTo(radio) {
+        liveAsked = app.tuneLive(radio)
+        goTo("stations")
+    }
     // The search tab with these words typed in.
     function searchFor(words) {
         searching().home()
@@ -137,12 +165,16 @@ Kirigami.Page {
     KanteCommandPalette {
         id: palette
         objectName: "palette"
-        commands: Commands.commands({ modes: page.others, stations: Stations.sorted(JSON.parse(page.app.stations)) },
+        commands: Commands.commands({ modes: page.others, stations: Stations.sorted(JSON.parse(page.app.stations)),
+                                      radios: JSON.parse(page.app.radios), live: now.air !== null },
                                     Lang.t("de", "en"))
         // The stations are asked for when the list of them is first wanted.
         onOpenedChanged: {
             if (opened && page.app.stations === "[]") {
                 page.app.loadStations()
+            }
+            if (opened && page.app.radios === "[]") {
+                page.app.loadRadios()
             }
         }
         fallback: Commands.fallback(query, Lang.t("de", "en"))
@@ -258,7 +290,7 @@ Kirigami.Page {
         width: sizes.swatch
         height: sizes.swatch
         app: page.app
-        art: now.song ? now.song.cover || null : null
+        art: now.air ? now.air.cover : now.song ? now.song.cover || null : null
         pixels: sizes.coverPixels
         change: Cover.Change.AtOnce
         onShownChanged: page.takeColour()
@@ -393,11 +425,14 @@ Kirigami.Page {
             LateTab {
                 sourceComponent: StationsTab {
                     app: page.app
+                    liveAsked: page.liveAsked
                 }
             }
             LateTab {
                 sourceComponent: ModesTab {
                     modes: page.others
+                    staying: page.staying
+                    stationStands: page.stationStands
                     onPicked: function (id) { page.leaveFor(id) }
                 }
             }
