@@ -1,6 +1,7 @@
 //! Tells the desktop when a new song begins and the window is not the one in front, and once
 //! that klang plays on after its window was closed.
 
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -41,6 +42,58 @@ enum Parting {
     Said,
 }
 
+/// Titles of one internet radio that are not told again.
+const TITLES_KEPT: usize = 10;
+/// From one notice of a title to the next, at least.
+const TITLE_GAP: Duration = Duration::from_secs(20);
+
+/// The titles of the internet radios, as far as they are worth a notice.
+#[derive(Default)]
+pub(super) struct Titles {
+    /// The last titles of each station, by its id.
+    heard: HashMap<String, VecDeque<String>>,
+    /// When a title was told last.
+    told: Option<Instant>,
+    /// The newest one that came too soon after it.
+    held: Option<Heading>,
+}
+
+/// A title to tell of the station `radio`, named `name`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Heading {
+    pub(super) radio: String,
+    pub(super) name: String,
+    pub(super) title: String,
+}
+
+impl Titles {
+    /// A title has begun; the one to tell now, if any.
+    pub(super) fn offer(&mut self, heading: Heading, now: Instant) -> Option<Heading> {
+        let heard = self.heard.entry(heading.radio.clone()).or_default();
+        // Back to one of a moment ago, as with a jingle between songs: nothing new.
+        if heard.contains(&heading.title) {
+            return None;
+        }
+        heard.push_back(heading.title.clone());
+        if heard.len() > TITLES_KEPT {
+            heard.pop_front();
+        }
+
+        self.held = Some(heading);
+        self.due(now)
+    }
+
+    /// The one held back whose time has come.
+    pub(super) fn due(&mut self, now: Instant) -> Option<Heading> {
+        if self.told.is_some_and(|told| now < told + TITLE_GAP) {
+            return None;
+        }
+        let heading = self.held.take()?;
+        self.told = Some(now);
+        Some(heading)
+    }
+}
+
 /// Desktop notices for songs that begin. `seen` is the id of the song that sounds. A seek,
 /// a pause, a resume, a repeat-one replay and the same song again right after itself (from
 /// another entry) keep it and get no notice; another song, or a song after a stop, does.
@@ -52,6 +105,7 @@ pub(super) struct Herald {
     window: Window,
     parting: Parting,
     pub(super) lang: Lang,
+    titles: Titles,
     /// The desktop; none in tests.
     pub(super) notifier: Option<Notifier>,
 }
@@ -64,6 +118,12 @@ impl Herald {
             lang: Lang::from_env(),
             ..Herald::default()
         }
+    }
+
+    /// A new title of an internet radio. The player names each once, so a reconnect tells
+    /// nothing. The one to show now, if any.
+    pub(super) fn title(&mut self, heading: Heading, now: Instant) -> Option<Heading> {
+        self.titles.offer(heading, now)
     }
 
     pub(super) fn window_gone(&mut self, now: Instant) {
@@ -141,16 +201,29 @@ impl Core {
         }
     }
 
-    /// Shows a new title of an internet radio, under the rules of a new song. The player
-    /// names each once, so a reconnect tells nothing.
-    pub(super) fn herald_title(&self, player: &Player, title: &str, name: &str) {
+    /// Shows the title held back, if it still runs.
+    pub(super) fn herald_held(&mut self, status: &Status, now: Instant) {
+        let Some(heading) = self.herald.titles.due(now) else {
+            return;
+        };
+        let air = status.on_air.as_ref();
+        if air.is_some_and(|air| air.id == heading.radio && air.title == heading.title) {
+            self.show_title(&heading);
+        }
+    }
+
+    /// Under the rules of a new song.
+    pub(super) fn show_title(&self, heading: &Heading) {
         let wanted = self.herald.window == Window::Inactive && self.settings.get().notify;
         let Some(notifier) = self.herald.notifier.as_ref().filter(|_| wanted) else {
             return;
         };
+        let Some(player) = &self.player else {
+            return;
+        };
 
         let cover = player.status().on_air.and_then(|air| air.cover);
-        let (title, body) = notify::text(title, name, "");
+        let (title, body) = notify::text(&heading.title, &heading.name, "");
         notifier.show(Message {
             about: About::Song,
             title,
@@ -346,5 +419,70 @@ mod tests {
         let mut status = playing("a");
         status.scene = true;
         assert!(!due(&mut herald, &status, Window::Inactive));
+    }
+
+    fn heading(radio: &str, title: &str) -> Heading {
+        Heading {
+            radio: radio.into(),
+            name: format!("Radio {radio}"),
+            title: title.into(),
+        }
+    }
+
+    /// Titles offered at seconds after the first: what each brought to tell.
+    fn told(titles: &mut Titles, offers: &[(u64, &str, &str)]) -> Vec<String> {
+        let start = Instant::now();
+        offers
+            .iter()
+            .filter_map(|(second, radio, title)| {
+                let at = start + Duration::from_secs(*second);
+                titles.offer(heading(radio, title), at)
+            })
+            .map(|heading| heading.title)
+            .collect()
+    }
+
+    #[test]
+    fn a_title_among_the_last_ten_is_not_told_again() {
+        let mut titles = Titles::default();
+        let offers = [
+            (0, "x", "A"),
+            (30, "x", "B"),
+            (60, "x", "A"),
+            (90, "x", "B"),
+        ];
+        assert_eq!(told(&mut titles, &offers), ["A", "B"]);
+    }
+
+    #[test]
+    fn a_title_older_than_the_last_ten_is_told_again() {
+        let mut titles = Titles::default();
+        let names: Vec<String> = (0..=TITLES_KEPT).map(|i| format!("t{i}")).collect();
+        let mut offers: Vec<(u64, &str, &str)> = Vec::new();
+        for (i, name) in names.iter().enumerate() {
+            offers.push((30 * i as u64, "x", name));
+        }
+        offers.push((30 * 20, "x", "t0"));
+        assert_eq!(told(&mut titles, &offers).last().unwrap(), "t0");
+    }
+
+    #[test]
+    fn each_station_has_its_own_titles() {
+        let mut titles = Titles::default();
+        let offers = [(0, "x", "A"), (30, "y", "A")];
+        assert_eq!(told(&mut titles, &offers), ["A", "A"]);
+    }
+
+    #[test]
+    fn titles_in_quick_succession_wait_and_the_last_counts() {
+        let mut titles = Titles::default();
+        let start = Instant::now();
+        let at = |second| start + Duration::from_secs(second);
+        assert!(titles.offer(heading("x", "A"), at(0)).is_some());
+        assert_eq!(titles.offer(heading("x", "B"), at(5)), None);
+        assert_eq!(titles.offer(heading("x", "C"), at(9)), None);
+        assert_eq!(titles.due(at(19)), None);
+        assert_eq!(titles.due(at(20)), Some(heading("x", "C")));
+        assert_eq!(titles.due(at(60)), None);
     }
 }

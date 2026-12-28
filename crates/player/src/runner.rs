@@ -615,6 +615,7 @@ impl Runner {
             rests: self.core.rests(),
             station,
             on_air,
+            air_waits: self.core.air_waits(),
             next: self.core.next(),
             queue: self.core.queue(),
             begun: self.core.begun(),

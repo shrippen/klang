@@ -434,11 +434,11 @@ pub mod qobject {
         /// Plays the internet radio `id` (from `radios`) until other music is asked for; the
         /// queue waits. `status.onAir` is {id, name, cover, homePage, state, title, song, why}
         /// while it is on, `state` "connecting", "playing", "buffering", "retrying", "paused"
-        /// or "failed"; else null. There is no song to sleep after then. A failure is
-        /// `trouble`.
+        /// or "failed"; else null. There is no song to sleep after then. Returns the id of the
+        /// load (`loaded`, kind "tune"; `failed` without a server or for an unknown id).
         #[qinvokable]
         #[cxx_name = "tuneLive"]
-        fn tune_live(self: Pin<&mut KlangApp>, id: &QString);
+        fn tune_live(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// Leaves the internet radio: the queue plays on if it played before, else it waits.
         #[qinvokable]

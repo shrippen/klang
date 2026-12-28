@@ -8,6 +8,7 @@ use super::super::{AirState, Edit, Heard, News, OnAir, Repeat, Sleep, find_song}
 use super::*;
 use crate::Rest;
 
+mod comeback;
 mod leaving;
 
 const SECRET: &str = "s3cret";

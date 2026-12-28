@@ -34,6 +34,7 @@ pub(super) enum Then {
     StartRadio(Vec<Song>),
     Tune(Station, Vec<Song>),
     TuneLive(InternetRadio),
+    LiveBack(InternetRadio),
 }
 
 impl Brought {
@@ -306,6 +307,15 @@ impl Brought {
             said: Vec::new(),
             then: Then::Nothing,
         }
+    }
+
+    /// The internet radio of the run before.
+    pub(super) fn live_back(radio: InternetRadio) -> Brought {
+        let mut brought = Brought::tuned_live(radio);
+        if let Then::TuneLive(radio) = brought.then {
+            brought.then = Then::LiveBack(radio);
+        }
+        brought
     }
 
     /// The internet radio asked for.

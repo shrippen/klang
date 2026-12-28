@@ -6,7 +6,7 @@ its own over one process that hides its window, and confirmed on 22.12.2026: the
 
 | Question | Decided |
 |---|---|
-| When does the service end? | On "Quit", or after 15 minutes of silence with no window open. It starts with the window, not at login. |
+| When does the service end? | On "Quit", or after 15 minutes of silence with no window open (an internet radio that is only connecting or retrying is silence). It starts with the window, not at login. |
 | The window closes during a mode with its own scene | Blend back to the queue; without one, or if it was silent before the mode, fade to silence (`to_queue(fade)`). |
 | Haptics without a window | Pause, and go on when a window is back. |
 
@@ -56,7 +56,7 @@ commands, receives updates, and keeps no player state of its own.
   sleep timer). The next one reads and deletes it, and takes it only if it is this user's
   plain file, younger than 30 s. Queue and second come from the queue's file, so the demo,
   which keeps none, stays silent. Of an internet radio it holds the id (`on_air`), never the
-  address: the next klangd asks the server for the list and tunes in, or stays silent. No note while the sleep timer fades the song out.
+  address: the next klangd asks the server for the list and tunes in, or stays silent (`docs/PLAYER.md`, "Internet radio"). No note while the sleep timer fades the song out.
 - A click on "Raise" while the window is closing: if it leaves within 5 s without saying it
   came, and none waits to take its place, klangd starts a `klang-ui` with that click's token.
 - "Quit" (settings, Ctrl+Q, command palette, MPRIS, symbol): an open window is told to close and waited

@@ -7,7 +7,10 @@ use klang_wire::{Page, Property, SleepKind, ToWindow};
 
 use super::told::value_of;
 use crate::core::herald::SETTLE;
-use crate::core::{Core, Scratch, Update, Window};
+use crate::core::on_air::sounds;
+use crate::core::remote::now;
+use crate::core::{Core, Outcome, Scratch, Update, Window};
+use crate::mpris::Wish;
 use crate::notify::{About, Message, Notifier};
 
 const TIMEOUT: Duration = Duration::from_secs(60);
@@ -132,9 +135,9 @@ fn no_message_names_an_address() {
 #[test]
 fn an_unknown_radio_is_said_and_nothing_else_happens() {
     let (_dir, mut core) = core();
-    core.tune_live("nowhere");
-    let updates = until(&mut core, |_, updates| !troubles(updates).is_empty());
-    assert_eq!(troubles(&updates), ["no such internet radio"]);
+    let id = core.tune_live("nowhere");
+    let why = until_failed(&mut core, id);
+    assert_eq!(why, "no such internet radio");
     assert_eq!(status(&core).on_air, None);
 }
 
@@ -283,4 +286,136 @@ fn a_paused_station_leaves_no_note() {
     core.with_player(|player| player.pause());
     until(&mut core, |status, _| status.paused);
     assert_eq!(core.note(), None);
+}
+
+/// A service that took over the note of one with the station heard, a window just come.
+fn taken_over(dir: &std::path::Path) -> Core {
+    let note = left_on_air(dir);
+    let mut core = Core::scratch(dir, Scratch::Demo);
+    core.take_note(Some(note));
+    core.start();
+    core
+}
+
+fn settle(core: &mut Core) {
+    std::thread::sleep(Duration::from_secs(1));
+    until(core, |_, _| true);
+}
+
+/// A window that opens in a mode asks for its ambience of its own.
+#[test]
+fn a_mode_that_opens_does_not_drop_the_station_coming_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = taken_over(dir.path());
+    core.ambience("garten", 0.5);
+    settle(&mut core);
+    core.with_player(|player| player.to_queue(0.5));
+    until(&mut core, |status, _| playing(status));
+}
+
+#[test]
+fn other_music_drops_the_station_coming_back() {
+    type Choice = fn(&mut Core);
+    let choices: [Choice; 2] = [Core::stop, |core| {
+        core.tune_live("nowhere");
+    }];
+    for choose in choices {
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = taken_over(dir.path());
+        choose(&mut core);
+        settle(&mut core);
+        assert_eq!(status(&core).on_air, None);
+    }
+}
+
+/// A jump, a skip and the way back are choices too; a pause is not.
+#[test]
+fn a_step_in_the_queue_keeps_a_loading_station_away() {
+    type Choice = fn(&mut Core);
+    let choices: [Choice; 3] = [|core| core.jump(0), Core::skip, Core::back];
+    for choose in choices {
+        let (_dir, mut core) = core();
+        core.tune_live(RADIO);
+        choose(&mut core);
+        settle(&mut core);
+        assert_eq!(status(&core).on_air, None);
+    }
+
+    let (_dir, mut core) = core();
+    core.tune_live(RADIO);
+    core.with_player(|player| player.pause());
+    until(&mut core, |status, _| playing(status));
+}
+
+#[test]
+fn a_media_key_to_the_next_song_keeps_a_loading_station_away() {
+    let (_dir, mut core) = core();
+    core.tune_live(RADIO);
+    core.grant(&Wish::Next);
+    settle(&mut core);
+    assert_eq!(status(&core).on_air, None);
+}
+
+#[test]
+fn one_press_brings_the_station_waiting_under_an_ambience() {
+    let (_dir, mut core) = core();
+    tuned(&mut core);
+    core.ambience("garten", 0.5);
+    until(&mut core, |status, _| status.on_air.is_none());
+    settle(&mut core);
+    let shown = now(&status(&core), 1.0, |_| String::new());
+    assert!(shown.can_play);
+    assert_eq!(shown.track.map(|track| track.artist), Some(NAME.into()));
+
+    core.grant(&Wish::PlayPause);
+    until(&mut core, |status, _| playing(status));
+}
+
+#[test]
+fn only_a_station_that_sounds_keeps_the_service() {
+    let (_dir, mut core) = core();
+    tuned(&mut core);
+    let mut now = status(&core);
+    let cases = [
+        (AirState::Playing, true),
+        (AirState::Buffering, true),
+        (AirState::Connecting, false),
+        (AirState::Retrying, false),
+        (AirState::Paused, false),
+        (AirState::Failed, false),
+    ];
+    for (state, keeps) in cases {
+        now.on_air.as_mut().unwrap().state = state;
+        assert_eq!(sounds(&now), keeps, "{state:?}");
+    }
+}
+
+#[test]
+fn a_wish_that_failed_waits_no_more() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::scratch(dir.path(), Scratch::Servers);
+    core.start();
+    let id = core.tune_live(RADIO);
+    until_failed(&mut core, id);
+    assert!(core.book.take_waiting().is_empty(), "it would start later");
+}
+
+/// Why the load `asked` failed, as the window is told.
+fn until_failed(core: &mut Core, asked: i32) -> String {
+    let start = Instant::now();
+    loop {
+        for update in core.poll() {
+            if let Update::Loaded {
+                id,
+                outcome: Outcome::Failed(why),
+                ..
+            } = update
+                && id == asked
+            {
+                return why;
+            }
+        }
+        assert!(start.elapsed() < TIMEOUT, "no failure told");
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }

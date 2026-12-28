@@ -81,10 +81,6 @@ impl qobject::KlangApp {
         self.tell(Command::Play(Play::ToQueue { fade }));
     }
 
-    pub(super) fn tune_live(self: Pin<&mut Self>, id: &QString) {
-        self.tell(Command::Play(Play::TuneLive { id: s(id) }));
-    }
-
     pub(super) fn leave_live(self: Pin<&mut Self>) {
         self.tell(Command::Play(Play::LeaveLive));
     }

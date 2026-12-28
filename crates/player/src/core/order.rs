@@ -35,7 +35,9 @@ impl Core {
             Input::Resumed => self.go_on(),
             Input::Restore(kept) => self.restore(kept),
             Input::Stop => self.stop(),
-            station @ (Input::Live(_) | Input::LeaveLive) => self.stations(station),
+            station @ (Input::Live(_) | Input::LiveBack(_) | Input::LeaveLive) => {
+                self.stations(station)
+            }
             other => {
                 if let Some(fact) = self.own_queues(other, now) {
                     return Some(fact);
@@ -52,6 +54,7 @@ impl Core {
     fn stations(&mut self, input: Input) {
         match input {
             Input::Live(radio) => self.tune_live(radio),
+            Input::LiveBack(radio) => self.bring_back_air(radio),
             Input::LeaveLive if matches!(self.want, Want::Live) => self.off_air(),
             _ => {}
         }

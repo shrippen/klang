@@ -23,7 +23,7 @@ plays on (`docs/SERVICE.md`).
 | `loadStations()` | `stations`: the stations there are, `[{id, kind, songs?}]` in the dial's order (no names, QML gives them: `stations.js`). `id`: `mixed` (anything), `loved` (hearts, and songs with four or five stars on the best rated albums: the server has no list of rated songs), `fresh` (the 20 albums added last), `dusty` (songs played, last over 180 days ago, of the most played albums heard that long ago), `decade:1990` (by the song's year), `mood:calm`, `awake`, `dark`, `bright` (the lowest or highest 30 % of energy or valence, ranked among 200 random songs). `kind`: `mix`, `decade`, `mood`. A station with fewer than 15 songs is left out; moods need AudioMuse-AI and give no `songs` (a score is asked per song only when tuned). No genres, no internet radio (a later group). Kind `stations`, only the last one asked fills it. |
 | `tune(id)` | The station plays without end: a song of it (not the one playing) is put on as by `radio` (it goes to `begun`, there as kind `radio`; taken up again, alike songs follow, not the station), then random songs of the station: none of the last half of the pool (at most 100), not the same artist twice in a row where another is there; a pool that is through is loaded anew. `status.station` names it until other music is chosen (`play`, `playList`, `playFrom`, `queueList`, `fadeTo`, `radio`, `takeUp`, `undo`; not by queue edits or `jump`); under a mode's scene it is null and comes back with the queue. It turns `repeat` off, as `radio` does. The station on already goes on with its song, also out of a pause. Not kept over a restart. Returns a load id (kind `tune`; `failed` for an unknown id, `empty` without songs; only the last choice plays: other music, a mode's scene or ambience, a radio or a stop asked for while it loads makes it `replaced`; the same holds for `radio`). |
 | `loadRadios()` | `radios`: the internet radios the server keeps, `[{id, name, cover, homePage}]`, never their addresses. Returns a load id (kind `radios`). |
-| `tuneLive(id)` | Plays the internet radio (below, "Internet radio"); the service asks the server for the list and takes the one with `id`. An unknown id or a failure is `trouble`. The one on already goes on, also out of a pause. Only the last choice plays, as for `tune`. No window offers it yet. |
+| `tuneLive(id)` | Plays the internet radio (below, "Internet radio"); the service asks the server for the list and takes the one with `id`. Returns a load id (kind `tune`; `failed` for an unknown id or without a server; a wish that failed is forgotten, it never starts later). The one on already goes on, also out of a pause. Only the last choice plays, as for `tune`. No window offers it yet. |
 | `leaveLive()` | Leaves the internet radio for the queue. Nothing without one, or under a mode's scene over it. |
 | `play(id)` | That song now, cut. Then songs that sound alike. |
 | `playList(idsJson, fade, after)` | The songs in order, the first faded in over `fade` s (0 cuts). `after` is `"next"` (then alike songs) or `"stop"` (the last song plays to its own end, no transition, then silence). `[]` stops. |
@@ -245,9 +245,15 @@ title, not for the same one after a reconnect.
 - `seek`, `skip`, `back` and "sleep after the song" do nothing; `follow` and queue edits change
   the waiting queue. While `status.onAir` is set there is no song to sleep after.
 - No history, scrobble, mix or analysis. A station does not survive a quit.
-- Without a window it plays on and keeps `klangd` alive, as a song does (not while paused or
-  failed). A replaced `klangd` notes its id; the next one asks the server for the list and
-  tunes in, else it stays silent, with one line in the log.
+- Without a window it plays on. It keeps `klangd` alive only while it sounds or buffers:
+  connecting, retrying, paused and failed count as silence (15 minutes, `docs/SERVICE.md`);
+  MPRIS still says it plays while it tries. A replaced `klangd` notes its id; the next one asks the server for the list and
+  tunes in, else it stays silent, with one line in the log. A mode's ambience or scene that
+  is on by then, asked for by the window itself, keeps its place: the station waits under it
+  and comes with `toQueue`. Music the person chooses meanwhile (a song, list, station, radio,
+  jump, skip, back, stop) drops it; a pause does not.
+- MPRIS, the panel and the media keys name a station that waits under an ambience, and one
+  press of play brings it.
 The demo's two stations play a made-up sound without a network.
 
 **Settings page**: "Equalizer" is a card of its own (`EqEditor.qml`, `EqGraph.qml`, `eq.js`): switch, up to 10 bands as handles on the frequency response (drag: frequency and gain; Tab reaches each, arrows move it, Shift in larger steps, `+`/`-` change Q, Delete removes it), the chosen band's values as fields, presets (Neutral, More bass, More treble, Voice, Quiet listening; "Undo" brings back what they replaced until the next change), a hint if the curve plus preamp goes above 0 dB with the limiter off. Moving a band sets `dsp.eq.bands` at most every 100 ms. "Output device" (`OutputRow.qml`, `outputs.js`) offers the default device (`output.device` null) and `outputs`, never `alsa:null`; the song plays on there at once. Below it "Exclusive" (`ExclusiveRow.qml`, `output.sharing`): a switch, shown for a device with `exclusive` or while it is on; it says the rate and format once open alone, and why not otherwise, with "Open again" (`reopenOutput`). Test: `tst_exclusive.qml`. While klang plays elsewhere than chosen (`status.output`) the row says where; once the chosen one is listed again it offers "Back to <name>"; with no output open it says so and offers "Open again". "Applies after Connect" only without a player (`connection.player`), not merely without Navidrome. Test: `tst_eq.qml`, `tst_settings.qml`.
@@ -276,7 +282,9 @@ closed first and the new one replaces none, since Plasma updates an expired noti
 file is on disk (never downloaded for this). Not on a seek, pause, resume or a repeat-one
 replay, nor when the same song follows itself; yes on another song and on a song after a stop
 (it is the song that sounds that counts, not the queue entry, which moves earlier). Not for a mode's voices. Setting `notify` (default `true`, "Meldung bei neuem Song"
-on the settings page). Each new title of an internet radio is told under the same rules:
+on the settings page). Each new title of an internet radio is told under the same rules (not one of its last 10
+titles again, and at most one in 20 s: of those that came meanwhile the last, if it still
+runs):
 title, then the station's name; a `Trouble` is not. No bus or no notification server:
 nothing, quietly. No desktop file
 exists yet, so no `desktop-entry` hint.

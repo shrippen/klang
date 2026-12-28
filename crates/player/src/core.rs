@@ -137,6 +137,8 @@ pub(crate) enum Input {
     Stop,
     /// The person tunes to an internet radio.
     Live(InternetRadio),
+    /// The station of the run before: a mode's ambience or scene keeps its place.
+    LiveBack(InternetRadio),
     /// What the reception of connection `take` says.
     OnAir {
         take: u64,

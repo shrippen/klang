@@ -85,7 +85,6 @@ fn plays() -> Vec<Play> {
             fade: 2.0,
         },
         Play::ToQueue { fade: 1.0 },
-        Play::TuneLive { id: id() },
         Play::LeaveLive,
         Play::Ambience {
             mode: "feuer".into(),
@@ -171,6 +170,7 @@ fn loads() -> Vec<Load> {
         Load::Endless(Endless::Stations),
         Load::Endless(Endless::Tune { id: id() }),
         Load::Endless(Endless::Radios),
+        Load::Endless(Endless::TuneLive { id: id() }),
     ]
     .into_iter()
     .chain(albums)

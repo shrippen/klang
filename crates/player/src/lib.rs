@@ -121,6 +121,8 @@ pub struct Status {
     pub station: Option<Station>,
     /// The internet radio tuned to; none while a mode's scene sounds.
     pub on_air: Option<OnAir>,
+    /// The internet radio that waits, disconnected, under a mode's ambience or scene.
+    pub air_waits: Option<OnAir>,
     /// The songs played and to come. A change makes a new one (`Arc::ptr_eq`).
     pub queue: Arc<Queue>,
     /// The queues laid aside, newest first; a change makes a new list too.
@@ -429,6 +431,12 @@ impl Player {
     /// pause disconnects, and play connects anew.
     pub fn tune_live(&self, radio: InternetRadio) {
         self.send(Command::Step(Input::Live(radio)));
+    }
+
+    /// The station of the run before comes back: as `tune_live`, but a mode's ambience or
+    /// scene that is on keeps its place, and the station waits under it for `to_queue`.
+    pub fn tune_live_back(&self, radio: InternetRadio) {
+        self.send(Command::Step(Input::LiveBack(radio)));
     }
 
     /// As `put_on` with the one song, after which `then` goes on without end. Repeating is

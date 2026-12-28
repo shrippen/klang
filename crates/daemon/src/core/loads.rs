@@ -87,6 +87,10 @@ pub(super) struct Book {
     disowned: i32,
     /// The last load asked for, per kind.
     newest: HashMap<Kind, i32>,
+    /// The load that brings back the station of the run before.
+    comeback: Option<i32>,
+    /// The last internet radio wished for: it does not wait for a server that failed.
+    wish: Option<i32>,
     waiting: Vec<(Ticket, Waiting)>,
     /// Why no player opens, once known: a load asked for now fails at once, and still waits
     /// in case one opens later (the server set up meanwhile).
@@ -133,7 +137,37 @@ impl Book {
     /// The person chose other music: a radio or a station still loading must not take over.
     pub(super) fn chosen(&mut self) {
         self.newest.remove(&Kind::Radio);
-        self.newest.remove(&Kind::Tune);
+        let dropped = self.newest.remove(&Kind::Tune);
+        if dropped.is_some() && dropped == self.comeback.take() {
+            log::info!("the internet radio does not come back: other music was chosen");
+        }
+    }
+
+    /// A mode's ambience or scene, which its window may ask for by itself: as `chosen`, but
+    /// the station coming back waits under it.
+    pub(super) fn covered(&mut self) {
+        if self.comeback.is_some() && self.newest.get(&Kind::Tune) == self.comeback.as_ref() {
+            self.newest.remove(&Kind::Radio);
+            return;
+        }
+        self.chosen();
+    }
+
+    pub(super) fn coming_back(&mut self, id: i32) {
+        self.comeback = Some(id);
+    }
+
+    /// The load `id` was wished for just now: if no server answers, it is told and gone.
+    pub(super) fn wished(&mut self, id: i32) {
+        self.wish = Some(id);
+        if self.no_player.is_some() {
+            self.drop_wish();
+        }
+    }
+
+    fn drop_wish(&mut self) {
+        let wish = self.wish;
+        self.waiting.retain(|(ticket, _)| Some(ticket.id) != wish);
     }
 
     /// Queues a load for the player; the loads of its kind still waiting are replaced and
@@ -163,10 +197,13 @@ impl Book {
     /// No player opens, for `why`: every waiting load fails with it, and keeps waiting.
     pub(super) fn give_up(&mut self, why: &str) -> Vec<Update> {
         self.no_player = Some(why.to_string());
-        self.waiting
+        let failed = self
+            .waiting
             .iter()
             .map(|(ticket, _)| tell::loaded(*ticket, Outcome::Failed(why.to_string())))
-            .collect()
+            .collect();
+        self.drop_wish();
+        failed
     }
 }
 

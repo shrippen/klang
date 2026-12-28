@@ -67,6 +67,9 @@ fn shown(status: &Status) -> Option<Shown<'_>> {
     if let Some(air) = &status.on_air {
         return Some(of_station(air, status.position_s));
     }
+    if let Some(air) = waiting_air(status) {
+        return Some(of_station(air, 0.0));
+    }
     let queue = &status.queue;
     let at = queue.playing();
     let entry = queue.entries().iter().find(|entry| Some(entry.key) == at);
@@ -95,6 +98,14 @@ fn shown(status: &Status) -> Option<Shown<'_>> {
 
 fn hex(id: &str) -> String {
     id.bytes().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// The station under a mode's ambience: it is what play brings.
+fn waiting_air(status: &Status) -> Option<&OnAir> {
+    status
+        .air_waits
+        .as_ref()
+        .filter(|_| status.ambience.is_some())
 }
 
 /// `cover` gives the picture's URL, "" while there is none.
@@ -153,7 +164,8 @@ fn leap(shown: &Shown, wish: &Wish) -> Option<Leap> {
 /// Whether the play/pause key pauses. An ambience with no music under it pauses too; over
 /// waiting music the key brings that.
 fn running(status: &Status) -> bool {
-    let alone = status.ambience.is_some() && status.queue.waits().is_none();
+    let waits = status.queue.waits().is_some() || status.air_waits.is_some();
+    let alone = status.ambience.is_some() && !waits;
     heard(status) || (alone && !status.paused)
 }
 
@@ -232,6 +244,10 @@ impl Core {
                 None
             }
             _ => {
+                // Another song is other music than what still loads.
+                if matches!(wish, Wish::Next | Wish::Back) {
+                    self.book.chosen();
+                }
                 self.with_player(|player| act(player, wish));
                 None
             }

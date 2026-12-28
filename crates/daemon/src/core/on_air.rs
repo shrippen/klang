@@ -16,15 +16,19 @@ impl Core {
 
     /// The list is asked for in the background; then the station plays. It counts as a
     /// station tuned to: only the last choice comes. The one on already goes on.
-    pub(crate) fn tune_live(&mut self, id: &str) {
+    /// Returns the id its report carries, as `tune`.
+    pub(crate) fn tune_live(&mut self, id: &str) -> i32 {
         self.book.chosen();
         if self.airing() == Some(id.to_string()) {
-            return self.with_player(|player| player.resume());
+            self.with_player(|player| player.resume());
+            return self.spawn(Kind::Tune, |_| Ok(Brought::on_air()));
         }
         let id = id.to_string();
-        self.spawn(Kind::Tune, move |library| {
+        let load = self.spawn(Kind::Tune, move |library| {
             find(&library, &id).map(Brought::tuned_live)
         });
+        self.book.wished(load);
+        load
     }
 
     pub(crate) fn leave_live(&mut self) {
@@ -38,13 +42,14 @@ impl Core {
         let Some(id) = self.live_again.take() else {
             return;
         };
-        self.spawn(Kind::Tune, move |library| {
-            let found = find(&library, &id).map(Brought::tuned_live);
+        let load = self.spawn(Kind::Tune, move |library| {
+            let found = find(&library, &id).map(Brought::live_back);
             Ok(found.unwrap_or_else(|why| {
                 log::info!("the internet radio does not come back: {why}");
                 Brought::added()
             }))
         });
+        self.book.coming_back(load);
     }
 
     fn airing(&self) -> Option<String> {
@@ -57,6 +62,15 @@ fn find(library: &Library, id: &str) -> Result<InternetRadio, String> {
     let radios = library.internet_radios().map_err(|why| why.to_string())?;
     let found = radios.into_iter().find(|radio| radio.id == id);
     found.ok_or_else(|| "no such internet radio".into())
+}
+
+/// What keeps a service without a window alive.
+pub(super) fn sounds(status: &Status) -> bool {
+    // One that is being asked for, maybe without end, is silence.
+    let air = status.on_air.as_ref();
+    let tries =
+        air.is_some_and(|air| !matches!(air.state, AirState::Playing | AirState::Buffering));
+    heard(status) && !tries
 }
 
 /// Music is heard: a song, or an internet radio that has not failed, and no pause.

@@ -129,6 +129,41 @@ pub(super) struct Air {
     link: Option<(u64, String)>,
 }
 
+impl Air {
+    /// Not connected yet.
+    fn new(radio: InternetRadio, before: Before, owed: Owed, state: AirState) -> Air {
+        Air {
+            radio,
+            before,
+            owed,
+            state,
+            title: String::new(),
+            told: String::new(),
+            song: None,
+            losses: 0,
+            why: String::new(),
+            tries: 0,
+            tried_at: 0.0,
+            complained: false,
+            link: None,
+        }
+    }
+
+    /// What the status shows of it.
+    fn shown(&self, state: AirState) -> OnAir {
+        OnAir {
+            id: self.radio.id.clone(),
+            name: self.radio.name.clone(),
+            cover: self.radio.cover.clone(),
+            home_page: self.radio.home_page.clone(),
+            state,
+            title: self.title.clone(),
+            song: self.song.clone(),
+            why: self.why.clone(),
+        }
+    }
+}
+
 impl Core {
     /// The station plays from now on; the queue waits where it is.
     pub(super) fn tune_live(&mut self, radio: InternetRadio) {
@@ -150,24 +185,28 @@ impl Core {
         self.aside.undo = None;
 
         self.want = Want::Live;
-        self.air = Some(Air {
-            radio,
-            before,
-            owed,
-            state: AirState::Connecting,
-            title: String::new(),
-            told: String::new(),
-            song: None,
-            losses: 0,
-            why: String::new(),
-            tries: 0,
-            tried_at: 0.0,
-            complained: false,
-            link: None,
-        });
+        self.air = Some(Air::new(radio, before, owed, AirState::Connecting));
         // Out of a pause, at the person's volume.
         self.resume = true;
         self.connect(0.0);
+    }
+
+    /// The station of the run before. A mode's ambience or scene, which its window asked for
+    /// by itself, keeps its place: the station waits under it for the way back.
+    pub(super) fn bring_back_air(&mut self, radio: InternetRadio) {
+        // A station there already was chosen meanwhile.
+        if self.air.is_some() {
+            return;
+        }
+        if !matches!(self.want, Want::Scene { .. }) {
+            return self.tune_live(radio);
+        }
+        // So was a song of the queue that still sounds under the scene.
+        if self.lead.is_some() {
+            return;
+        }
+        let before = self.before_air();
+        self.air = Some(Air::new(radio, before, Owed::Nothing, AirState::Paused));
     }
 
     /// How the queue is as a station comes; in a mode, how it was before the mode.
@@ -575,6 +614,16 @@ impl Core {
         Some(&link.1)
     }
 
+    /// The station that waits under a mode, disconnected.
+    pub(crate) fn air_waits(&self) -> Option<OnAir> {
+        let under = matches!(self.want, Want::Scene { .. });
+        let air = self
+            .air
+            .as_ref()
+            .filter(|air| under && air.link.is_none())?;
+        Some(air.shown(air.state))
+    }
+
     /// The station, while it is what is wanted or still sounds.
     pub(crate) fn on_air(&self, heard: Heard) -> Option<OnAir> {
         let air = self.air.as_ref()?;
@@ -585,15 +634,6 @@ impl Core {
             (AirState::Playing, Heard::Nothing) => AirState::Buffering,
             (state, _) => state,
         };
-        Some(OnAir {
-            id: air.radio.id.clone(),
-            name: air.radio.name.clone(),
-            cover: air.radio.cover.clone(),
-            home_page: air.radio.home_page.clone(),
-            state,
-            title: air.title.clone(),
-            song: air.song.clone(),
-            why: air.why.clone(),
-        })
+        Some(air.shown(state))
     }
 }

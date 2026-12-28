@@ -41,6 +41,21 @@ impl Core {
         self.with_player(|player| player.put_on(songs, first, then));
     }
 
+    pub(crate) fn jump(&mut self, key: u32) {
+        self.book.chosen();
+        self.with_player(|player| player.jump(key));
+    }
+
+    pub(crate) fn skip(&mut self) {
+        self.book.chosen();
+        self.with_player(|player| player.skip());
+    }
+
+    pub(crate) fn back(&mut self) {
+        self.book.chosen();
+        self.with_player(|player| player.back());
+    }
+
     /// A queue laid aside plays on; after it come alike songs, as after any list.
     pub(crate) fn take_up(&mut self, id: u32) {
         self.book.chosen();

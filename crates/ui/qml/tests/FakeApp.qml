@@ -130,7 +130,7 @@ QtObject {
     function loadStations() { return begin("stations", []) }
     function tune(id) { return begin("tune", [id]) }
     function loadRadios() { return begin("radios", []) }
-    function tuneLive(id) { record("tuneLive", [id]) }
+    function tuneLive(id) { return begin("tuneLive", [id]) }
     function leaveLive() { record("leaveLive", []) }
     function loadPlaylists() { return begin("playlists", []) }
     function loadPlaylist(id) { return begin("playlist", [id]) }
