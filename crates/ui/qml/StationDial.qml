@@ -134,9 +134,13 @@ Item {
         }
     }
 
+    /** The wheel turns the dial; off where the page scrolls: the dial would come under the
+     *  pointer and tune. */
+    property bool wheels: true
     // One notch, one detent; a touchpad's small turns add up.
     property real turned: 0
     WheelHandler {
+        enabled: dial.wheels
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         onWheel: function (event) {
             dial.turned += event.angleDelta.y

@@ -148,6 +148,7 @@ Item {
                     Layout.bottomMargin: -Math.round(Layout.preferredWidth * tab.openShare)
                     visible: tab.stations.length > 0
                     stations: tab.stations
+                    wheels: scroll.contentHeight <= scroll.height + 1
                     onTune: function (index) { tab.tune(index) }
                     onPressed: function (index) { tab.press(index) }
 

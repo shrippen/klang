@@ -367,6 +367,22 @@ Item {
             tryVerify(function () { return scroll.contentY > 0 }, 2000, "the tab stays at " + scroll.contentY)
         }
 
+        // Scrolled back up, the dial comes under the pointer: it must not tune.
+        function test_the_wheel_never_turns_a_dial_that_scrolls_along() {
+            var t = many(680, 700)
+            var scroll = find(t, "tabScroll")
+            var dial = find(t, "dial")
+            scroll.contentY = 300
+            var calls = t.app.calls.length
+            for (var i = 0; i < 12; i++) {
+                mouseWheel(t.item, 340, 350, 0, 120)
+                wait(30)
+            }
+            tryCompare(scroll, "contentY", 0)
+            wait(dial.restMs + 100)
+            compare(t.app.calls.slice(calls), [])
+        }
+
         function test_the_wheel_over_the_list_beside_the_dial_scrolls_the_list() {
             var t = many(820, 700)
             var list = find(t, "radios")
@@ -441,6 +457,9 @@ Item {
         function test_the_warning_stays_translated_after_another_station() {
             compare(Radio.told("Alt: decoder: bad", true, "Alt"), "Alt: der Ton lässt sich nicht abspielen")
             compare(Radio.told("Alt: decoder: bad", true, "Neu"), "Alt: der Ton lässt sich nicht abspielen")
+            // One name begins another.
+            Radio.told("", true, "Alt: Zwei")
+            compare(Radio.told("Alt: Zwei: decoder: bad", true, "Neu"), "Alt: Zwei: der Ton lässt sich nicht abspielen")
         }
 
         function test_the_deck_shows_no_play_sign_for_a_failed_station() {
