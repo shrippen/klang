@@ -85,11 +85,6 @@ Item {
     // Room the dial and its words need.
     readonly property real dialNeeds: words.implicitHeight + KanteStyle.unit(8)
 
-    function reveal(row) {
-        var y = row.mapToItem(scroll.contentItem, 0, 0).y
-        scroll.contentY = Math.max(y + row.height - scroll.height, Math.min(scroll.contentY, y))
-    }
-
     Flickable {
         id: scroll
         objectName: "tabScroll"
@@ -97,10 +92,9 @@ Item {
         contentWidth: width
         contentHeight: tab.beside ? height : pane.height + radioList.height
         clip: true
-        // Not by drag: that turns the dial.
-        interactive: false
         QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
-        Wheel { target: scroll; follows: false }
+        // A finger scrolls, the mouse does not; what gets the focus comes into sight.
+        Wheel { target: scroll }
 
         Item {
             id: pane
@@ -207,7 +201,6 @@ Item {
             height: tab.beside ? tab.height : Math.max(natural, tab.height - pane.height)
             app: tab.app
             asked: tab.liveAsked
-            onFocused: function (row) { tab.reveal(row) }
         }
     }
 }

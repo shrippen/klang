@@ -106,6 +106,19 @@ Item {
             verify(!bar || !bar.visible || bar.width === 0, "the station's seconds as a place")
         }
 
+        function test_the_board_says_how_the_station_is() {
+            var m = move_in()
+            ring(m, "a")
+            sound(m, "a", 0, 10)
+            station(m, "a")
+            var now = JSON.parse(m.app.status)
+            now.paused = true
+            now.onAir.state = "paused"
+            m.app.status = JSON.stringify(now)
+            compare(find(m, "boardStatus").text,
+                    m.page.t("Ein Sender ist angehalten, das Album wartet.", "A station is paused, the album waits."))
+        }
+
         function test_opening_changes_nothing() {
             var m = move_in()
             var touched = m.app.calls.filter(function (c) {

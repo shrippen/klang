@@ -269,7 +269,9 @@ no song of the library; a `queue` mode leaves it on, `song` and `ambience` modes
 ambience over it, also while a station waits under a mode (the mode's bar brings that one, as
 the media key does). No mode gets a place in a song from a station: "Linie" stands without
 times, "Block" says that the album waits, and a tap on it leaves the station; Theke's greeting
-names it. The notice over a mode is a footer, shown once per station.
+names it. They say "is on" only while it is heard, else that it connects, is paused or has
+failed (`radio.js`). The notice over a mode is a footer; per station it counts as seen once
+closed or after 6 s.
 Tests: `tst_onair.qml`, `tst_ambience.qml`.
 
 **Settings page**: "Equalizer" is a card of its own (`EqEditor.qml`, `EqGraph.qml`, `eq.js`): switch, up to 10 bands as handles on the frequency response (drag: frequency and gain; Tab reaches each, arrows move it, Shift in larger steps, `+`/`-` change Q, Delete removes it), the chosen band's values as fields, presets (Neutral, More bass, More treble, Voice, Quiet listening; "Undo" brings back what they replaced until the next change), a hint if the curve plus preamp goes above 0 dB with the limiter off. Moving a band sets `dsp.eq.bands` at most every 100 ms. "Output device" (`OutputRow.qml`, `outputs.js`) offers the default device (`output.device` null) and `outputs`, never `alsa:null`; the song plays on there at once. Below it "Exclusive" (`ExclusiveRow.qml`, `output.sharing`): a switch, shown for a device with `exclusive` or while it is on; it says the rate and format once open alone, and why not otherwise, with "Open again" (`reopenOutput`). Test: `tst_exclusive.qml`. While klang plays elsewhere than chosen (`status.output`) the row says where; once the chosen one is listed again it offers "Back to <name>"; with no output open it says so and offers "Open again". "Applies after Connect" only without a player (`connection.player`), not merely without Navidrome. Test: `tst_eq.qml`, `tst_settings.qml`.
@@ -579,7 +581,8 @@ Under the dial (from 700 units wide: beside it) stand the internet radios (`Radi
 cover, name, the one on marked with its title and state. A tap or Enter tunes in; on the one
 on it pauses or goes on. They are asked for when the tab opens. The command palette lists them
 as "Internet radio: <name>". Above the list: "Tuning …", or why a station did not start, until another one gets going or
-another wish. The dial keeps its size on a low window; the tab scrolls.
+another wish. The dial keeps its size on a low window; the tab scrolls, by wheel (not over the
+dial, which it turns), by finger and to what gets the focus.
 
 ## Booklet
 

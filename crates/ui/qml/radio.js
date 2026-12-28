@@ -47,11 +47,18 @@ function reason(why, german) {
     return known(why, german) || (german ? "der Ton lässt sich nicht abspielen" : "the sound cannot be played")
 }
 
+// The names of the stations that were on: a warning about one may outlast it.
+var stations = {}
+
 /** A `trouble` line: a station's reason translated, any other line as it is. `station` is
- *  the name of the one on: its reason is never left in English. */
+ *  the name of the one on: a reason of it, or of one before, is never left in English. */
 function told(trouble, german, station) {
-    if (station && trouble.indexOf(station + ": ") === 0) {
-        return station + ": " + reason(trouble.substring(station.length + 2), german)
+    if (station) {
+        stations[station] = true
+    }
+    var name = Object.keys(stations).find(function (one) { return trouble.indexOf(one + ": ") === 0 })
+    if (name) {
+        return name + ": " + reason(trouble.substring(name.length + 2), german)
     }
     var at = trouble.lastIndexOf(": ")
     var said = known(at < 0 ? trouble : trouble.substring(at + 2), german)
@@ -79,6 +86,23 @@ function state(air, german) {
     return text + " (" + why + ")"
 }
 
+/** Whether the station is heard, about to be, held or gone: "sounds", "connecting",
+ *  "paused" or "failed". */
+function kind(air) {
+    return { connecting: "connecting", retrying: "connecting", paused: "paused", failed: "failed" }[air.state]
+        || "sounds"
+}
+
+/** The verb of a sentence about the station: "A station … ". */
+function is(air, german) {
+    return {
+        sounds: german ? "läuft" : "is on",
+        connecting: german ? "verbindet sich" : "is connecting",
+        paused: german ? "ist angehalten" : "is paused",
+        failed: german ? "ist ausgefallen" : "has failed"
+    }[kind(air)]
+}
+
 /** What runs, else the station's name. */
 function title(air) {
     return air.title || air.name
@@ -87,13 +111,14 @@ function title(air) {
 // The stations whose notice over a mode was shown, for as long as the program runs.
 var noticed = {}
 
-/** True the first time it is asked for the station `id`. */
-function firstNotice(id) {
-    if (noticed[id]) {
-        return false
-    }
+/** Whether the notice of the station `id` was seen. */
+function isNoticed(id) {
+    return !!noticed[id]
+}
+
+/** The notice of the station `id` was read or closed. */
+function setNoticed(id) {
     noticed[id] = true
-    return true
 }
 
 /** What `NowLine` says of it: what runs over the name, else the name, once. */

@@ -315,8 +315,11 @@ Item {
             var page = function (id) {
                 return findChild(open(barMaker, { width: 700, height: 500 }, { status: status({ id: id }) }).item, "radioNotice")
             }
-            tryCompare(page("once-a"), "visible", true)
-            wait(20)
+            var first = page("once-a")
+            tryCompare(first, "visible", true)
+            // Stood long enough to be read.
+            first.standMs = 50
+            wait(150)
             compare(page("once-a").visible, false)
             tryCompare(page("once-b"), "visible", true)
         }
@@ -331,6 +334,118 @@ Item {
             var bottom = input.mapToItem(root, 0, input.height).y
             var top = notice.mapToItem(root, 0, 0).y
             verify(bottom <= top, "input to " + bottom + ", notice from " + top)
+        }
+
+        // ---- review round 2 of PR 255 ----------------------------------------------------
+
+        function many(width, height) {
+            var t = open(tabMaker, { width: width, height: height })
+            t.app.stations = JSON.stringify([{ id: "mixed" }, { id: "loved" }, { id: "new" }])
+            t.app.end("stations", "ok")
+            var forty = []
+            for (var i = 0; i < 40; i++) {
+                forty.push({ id: "m" + i, name: "Station " + i, cover: null })
+            }
+            t.app.radios = JSON.stringify(forty)
+            t.app.end("radios", "ok")
+            waitForRendering(t.item)
+            wait(100)
+            return t
+        }
+        function wheel(item, x, y) {
+            for (var i = 0; i < 4; i++) {
+                mouseWheel(item, x, y, 0, -120)
+                wait(30)
+            }
+        }
+
+        function test_the_wheel_over_the_list_under_the_dial_scrolls_the_tab() {
+            var t = many(680, 700)
+            var scroll = find(t, "tabScroll")
+            var at = find(t, "radios").mapToItem(t.item, 100, 0)
+            wheel(t.item, at.x, Math.min(at.y + 60, 690))
+            tryVerify(function () { return scroll.contentY > 0 }, 2000, "the tab stays at " + scroll.contentY)
+        }
+
+        function test_the_wheel_over_the_list_beside_the_dial_scrolls_the_list() {
+            var t = many(820, 700)
+            var list = find(t, "radios")
+            var before = list.contentY
+            wheel(list, 100, 200)
+            tryVerify(function () { return list.contentY > before }, 2000, "the list stays")
+            compare(find(t, "tabScroll").contentY, 0)
+        }
+
+        function swipe(t, item, x, y, dx, dy) {
+            var touch = touchEvent(t.item)
+            var from = item.mapToItem(t.item, x, y)
+            touch.press(0, t.item, from.x, from.y).commit()
+            for (var i = 1; i <= 10; i++) {
+                wait(16)
+                touch.move(0, t.item, from.x + dx * i / 10, from.y + dy * i / 10).commit()
+            }
+            touch.release(0, t.item, from.x + dx, from.y + dy).commit()
+            wait(100)
+        }
+
+        function test_a_finger_scrolls_the_tab_but_not_while_it_turns_the_dial() {
+            var t = many(460, 700)
+            var scroll = find(t, "tabScroll")
+            var dial = find(t, "dial")
+            swipe(t, dial, dial.width - 30, dial.height / 2, 0, -150)
+            compare(scroll.contentY, 0, "the dial pulled the tab along")
+            var at = find(t, "radios").mapToItem(t.item, 100, 0)
+            swipe(t, t.item, at.x, 660, 0, -300)
+            tryVerify(function () { return scroll.contentY > 0 }, 2000, "no swipe")
+        }
+
+        function test_the_dial_with_the_focus_comes_into_sight() {
+            var t = many(460, 700)
+            var scroll = find(t, "tabScroll")
+            var dial = find(t, "dial")
+            scroll.contentY = scroll.contentHeight - scroll.height
+            wait(50)
+            verify(!inside(dial, t.item))
+            dial.forceActiveFocus(Qt.TabFocusReason)
+            tryVerify(function () { return dial.mapToItem(t.item, 0, 0).y >= -1 }, 2000,
+                      "at " + dial.mapToItem(t.item, 0, 0).y)
+        }
+
+        function modeNotice(id) {
+            var t = open(barMaker, { width: 700, height: 500 }, { status: status({ id: id }) })
+            var notice = findChild(t.item, "radioNotice")
+            tryCompare(notice, "visible", true)
+            return { app: t.app, notice: notice }
+        }
+
+        function test_a_notice_nobody_could_read_comes_again() {
+            var first = modeNotice("short")
+            first.app.status = "{}"
+            tryCompare(first.notice, "visible", false)
+            modeNotice("short")
+        }
+
+        function test_a_closed_notice_does_not_come_again() {
+            modeNotice("closed").notice.visible = false
+            var again = open(barMaker, { width: 700, height: 500 }, { status: status({ id: "closed" }) })
+            wait(50)
+            verify(!findChild(again.item, "radioNotice").visible)
+        }
+
+        function test_the_states_of_a_station_in_words() {
+            var said = function (state) { return Radio.is({ state: state }, true) }
+            compare(["playing", "buffering", "connecting", "retrying", "paused", "failed"].map(said),
+                    ["läuft", "läuft", "verbindet sich", "verbindet sich", "ist angehalten", "ist ausgefallen"])
+        }
+
+        function test_the_warning_stays_translated_after_another_station() {
+            compare(Radio.told("Alt: decoder: bad", true, "Alt"), "Alt: der Ton lässt sich nicht abspielen")
+            compare(Radio.told("Alt: decoder: bad", true, "Neu"), "Alt: der Ton lässt sich nicht abspielen")
+        }
+
+        function test_the_deck_shows_no_play_sign_for_a_failed_station() {
+            var t = open(deckMaker, { width: 800, height: 600, window: shell }, { status: status({ state: "failed" }) })
+            verify(t.item.radioLine().indexOf("▶") < 0, t.item.radioLine())
         }
 
         function test_the_one_on_pauses_and_goes_on() {

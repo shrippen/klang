@@ -26,8 +26,6 @@ Item {
     readonly property var status: app ? JSON.parse(app.status) : ({})
     readonly property var air: status.onAir || null
     readonly property string airId: air ? air.id : ""
-    /** A row got the focus: the tab around it scrolls it into sight. */
-    signal focused(Item row)
     // A list changes rarely: asked anew only after this long.
     readonly property int staleMs: 300000
     property real askedAt: 0
@@ -132,7 +130,9 @@ Item {
             clip: true
             model: radios.stations
             QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
-            Wheel { target: list }
+            // Only where the list scrolls itself: under the dial every row is out, and the
+            // wheel is the tab's.
+            Wheel { target: list.contentHeight > list.height + 1 ? list : null }
 
             delegate: KanteListRow {
                 id: row
@@ -150,7 +150,6 @@ Item {
                 onActiveFocusChanged: {
                     if (activeFocus) {
                         list.positionViewAtIndex(index, ListView.Contain)
-                        radios.focused(row)
                     }
                 }
                 Accessible.onPressAction: radios.press(modelData.id)

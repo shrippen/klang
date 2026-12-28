@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import Kante
 import ".."
 import "../range.js" as Range
+import "../radio.js" as Radio
 
 // Hautmusik: music you feel. A body map with three zones, each pulsing with one band of
 // what is heard.
@@ -168,7 +169,9 @@ ModePage {
         running: true
         repeat: true
         onTriggered: {
-            var live = (page.song !== null || page.onAir !== null) && !page.paused
+            // A station only counts while it is heard.
+            var station = page.onAir !== null && Radio.kind(page.onAir) === "sounds"
+            var live = (page.song !== null || station) && !page.paused
             page.lowNow += ((live ? Range.clamp(page.app.low * page.bandGain) : 0) - page.lowNow) * page.smoothing
             page.midNow += ((live ? Range.clamp(page.app.mid * page.bandGain) : 0) - page.midNow) * page.smoothing
             page.highNow += ((live ? Range.clamp(page.app.high * page.bandGain) : 0) - page.highNow) * page.smoothing

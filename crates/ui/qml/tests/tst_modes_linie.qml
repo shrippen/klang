@@ -92,6 +92,17 @@ Item {
             compare(find(m, "ride").running, false)
         }
 
+        function test_the_sign_says_how_the_station_is() {
+            var m = ride()
+            var said = function (state) {
+                m.app.status = JSON.stringify({ song: null, position: 1, paused: state === "paused",
+                                                onAir: { id: "r", name: "R", state: state, title: "", why: "" } })
+                return find(m, "signNext").text
+            }
+            compare(said("paused"), m.page.t("Ein Sender ist angehalten: der Zug wartet", "A station is paused: the train waits"))
+            compare(said("failed"), m.page.t("Ein Sender ist ausgefallen: der Zug wartet", "A station has failed: the train waits"))
+        }
+
         function test_a_tap_jumps() {
             var m = ride()
             mouseClick(find(m, "grip5"))

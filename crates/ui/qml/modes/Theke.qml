@@ -6,6 +6,7 @@ import ".."
 import "../lang.js" as Lang
 import "../begun.js" as Begun
 import "../time.js" as Time
+import "../radio.js" as Radio
 import "theke.js" as Theke
 
 // Theke: the library is a person behind a bar counter. One talks instead of searching: she
@@ -138,7 +139,8 @@ ModePage {
         if (!now.ready) {
             line = phrase(now.trouble ? "offline" : "loading", { why: now.trouble })
         } else if (onAir) {
-            line = phrase("radio", { station: onAir.name })
+            var kind = Radio.kind(onAir)
+            line = phrase(kind === "sounds" ? "radio" : "radio_" + kind, { station: onAir.name })
         } else if (!now.song) {
             line = phrase(now.waits ? "waits" : "quiet")
         } else {
@@ -521,8 +523,8 @@ ModePage {
             greet()
         }
     }
-    // Another station, or none any more: she says so.
-    readonly property string station: onAir ? onAir.id : ""
+    // Another station, none any more, or it goes silent: she says so.
+    readonly property string station: onAir ? onAir.id + " " + Radio.kind(onAir) : ""
     onStationChanged: {
         if (greeting) {
             greet()

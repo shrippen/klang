@@ -2,6 +2,8 @@ import QtQuick
 import Kante
 import ".."
 import "block.js" as Block
+import "../lang.js" as Lang
+import "../radio.js" as Radio
 
 // Block: the albums live in a house, a floor per decade. A window is lit if it was heard
 // lately. A ring plays one album whole, in order, and then there is silence.
@@ -258,8 +260,9 @@ ModePage {
     }
 
     function stationText() {
-        return waiting ? t("Ein Sender läuft, das Album wartet.", "A station is on, the album waits.")
-            : t("Ein Sender läuft.", "A station is on.")
+        var words = waiting ? t("Ein Sender %1, das Album wartet.", "A station %1, the album waits.")
+            : t("Ein Sender %1.", "A station %1.")
+        return words.arg(Radio.is(onAir, Lang.de))
     }
 
     // The words for the album rung: how far it is from the silence.

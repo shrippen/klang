@@ -314,7 +314,7 @@ ModePage {
 
     // The status line of an internet radio: no length, only the time heard.
     function radioLine() {
-        return (paused ? "❚❚ " : "▶ ") + Radio.title(onAir) + (onAir.title ? " · " + onAir.name : "") + "  "
+        return (paused || onAir.state === "failed" ? "❚❚ " : "▶ ") + Radio.title(onAir) + (onAir.title ? " · " + onAir.name : "") + "  "
             + Time.clock(status.position || 0) + " / Live"
     }
 

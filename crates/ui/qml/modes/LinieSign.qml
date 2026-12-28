@@ -2,6 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 import Kante
 import "../time.js" as Time
+import "../lang.js" as Lang
+import "../radio.js" as Radio
 
 // The departure sign: amber on black. The next stop and how long to it, the terminus and how
 // many stops are left.
@@ -53,7 +55,8 @@ Rectangle {
             Layout.row: sign.narrow ? 1 : 0
             Layout.column: sign.narrow ? 0 : 1
             Layout.columnSpan: sign.narrow ? 2 : 1
-            text: sign.host.onStation ? sign.host.t("Ein Sender läuft: der Zug wartet", "A station is on: the train waits")
+            text: sign.host.onStation ? sign.host.t("Ein Sender %1: der Zug wartet", "A station %1: the train waits")
+                    .arg(Radio.is(sign.host.heard.air, Lang.de))
                 : sign.next ? sign.next.title + " · " + sign.next.artist + (sign.again ? sign.host.t(" (noch einmal)", " (again)") : "")
                 : sign.host.t("keiner mehr: Endstation", "none: end of the line")
         }

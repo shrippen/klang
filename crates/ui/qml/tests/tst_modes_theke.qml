@@ -50,6 +50,22 @@ Item {
             tryVerify(function () { return line(m).indexOf("Welle Eins") >= 0 }, 2000, line(m))
         }
 
+        function test_she_does_not_listen_to_a_station_that_is_silent() {
+            var on = function (state) {
+                return JSON.stringify({ song: null, paused: state === "paused",
+                                        onAir: { id: "r", name: "Welle Eins", state: state, title: "", why: "" } })
+            }
+            var m = bar(null, { status: on("playing") })
+            var listens = m.page.t("läuft", "is on")
+            var say = function (state, word) {
+                m.app.status = on(state)
+                tryVerify(function () { return line(m).indexOf(word) >= 0 }, 2000, state + ": " + line(m))
+                verify(line(m).indexOf(listens) < 0, line(m))
+            }
+            say("paused", m.page.t("angehalten", "paused"))
+            say("failed", m.page.t("ausgefallen", "failed"))
+        }
+
         // The library's songs as AudioMuse-AI hears them.
         readonly property var heard: ({ low: { title: "Soft", artist: "X", energy: 0.2 },
                                         high: { title: "Loud", artist: "Y", energy: 0.9 } })

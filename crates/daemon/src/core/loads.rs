@@ -175,7 +175,7 @@ impl Book {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, feature = "demo"))]
     pub(super) fn awaits_comeback(&self) -> bool {
         self.comeback.is_some()
     }
