@@ -142,6 +142,7 @@ impl Scene for Field {
             lamps: Vec::new(),
             own,
             hidden: 0,
+            dry: 0,
             sparks: 0,
             close: Vec::new(),
             exposure: 1.0,

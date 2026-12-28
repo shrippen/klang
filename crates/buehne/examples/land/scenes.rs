@@ -655,6 +655,7 @@ impl Scene for Small {
             lamps: self.lamps(sound),
             own,
             hidden: 0,
+            dry: 0,
             sparks: if self.kind == Kind::Rain || self.kind == Kind::Garden {
                 260
             } else {

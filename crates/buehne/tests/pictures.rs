@@ -132,6 +132,7 @@ impl Scene for Wall {
             lamps: Vec::new(),
             own: [Vec4::ZERO; OWN],
             hidden: 0,
+            dry: 0,
             sparks: 0,
             close: self.close.clone(),
             exposure: 1.0,

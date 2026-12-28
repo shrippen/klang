@@ -47,6 +47,8 @@ pub(super) struct Pond {
     pub(super) props: Props,
     pub(super) clouds: Vec<Cloud>,
     pub(super) swarms: Vec<Swarm>,
+    /// `Setting::dry`.
+    pub(super) drained: u32,
 }
 
 pub(super) fn thing(size: Vec3, at: Vec3, colour: Vec3) -> Thing {
@@ -77,6 +79,7 @@ impl Pond {
             props,
             clouds: Vec::new(),
             swarms: Vec::new(),
+            drained: 0,
         }
     }
 
@@ -174,6 +177,7 @@ impl Scene for Pond {
             lamps: Vec::new(),
             own,
             hidden: 0,
+            dry: self.drained,
             sparks: 0,
             close: Vec::new(),
             exposure: 1.0,

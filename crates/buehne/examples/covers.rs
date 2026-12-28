@@ -156,6 +156,7 @@ impl Scene for Shelf {
             lamps: Vec::new(),
             own: [Vec4::ZERO; OWN],
             hidden: 0,
+            dry: 0,
             sparks: 0,
             close: [NEAR].into_iter().chain(WALL..WALL + 7).collect(),
             exposure: 1.0,

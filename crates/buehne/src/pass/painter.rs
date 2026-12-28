@@ -333,7 +333,8 @@ impl Painter {
         sparks: u32,
     ) {
         let fresh = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
-        let Some(wet) = &self.wet else {
+        let wet = self.wet.as_ref().filter(|wet| wet.waters.any_there());
+        let Some(wet) = wet else {
             let what = wgpu::RenderPassDescriptor {
                 color_attachments: &[Some(colour(to.lit, to.light, fresh))],
                 depth_stencil_attachment: Some(fresh_depth(to.depth)),
@@ -433,10 +434,15 @@ impl Painter {
             Samples::Scene => &[&fine.prime, &fine.solid][..],
             Samples::Mirror => &[&fine.solid][..],
         };
+        let drawn = move |layer: Layer| match samples {
+            Samples::Scene => true,
+            Samples::Mirror => layer != Layer::Unmirrored,
+        };
         for pipeline in rounds {
             pass.set_pipeline(pipeline);
-            self.things
-                .draw(pass, tally, hidden, |layer| layer != Layer::Sheet);
+            self.things.draw(pass, tally, hidden, |layer| {
+                layer != Layer::Sheet && drawn(layer)
+            });
         }
         let models = self.models.as_ref().and_then(|m| match samples {
             Samples::Scene => Some(&m.draw),
@@ -444,8 +450,7 @@ impl Painter {
         });
         for (pipeline, sides) in models.into_iter().flatten().zip(SIDES) {
             pass.set_pipeline(pipeline);
-            self.things
-                .draw_models(pass, tally, hidden, sides, |_| true);
+            self.things.draw_models(pass, tally, hidden, sides, drawn);
         }
         if let Some(land) = &self.land {
             let pictured = match samples {

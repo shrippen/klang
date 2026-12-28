@@ -5,7 +5,7 @@
 mod common;
 #[path = "water/pond.rs"]
 mod pond;
-use pond::{Pond, ROUGH, STILL, Stuffed, floor, thing};
+use pond::{Pond, ROUGH, STILL, Stuffed, floor, sheet, thing};
 #[path = "../examples/water/scenes.rs"]
 mod scenes;
 
@@ -16,7 +16,7 @@ use klang_buehne::mesh;
 use klang_buehne::model::Model;
 use klang_buehne::props::{Layer, Props, Thing};
 use klang_buehne::quality::Quality;
-use klang_buehne::scene::{Body, Cloud, Scene, Setting, Swarm};
+use klang_buehne::scene::{Body, Cloud, Scene, Setting, Swarm, Water};
 use klang_buehne::sound::{Ear, Sound};
 use klang_buehne::stage::{Change, Now, Stage, Way};
 use klang_buehne::still::{still, still_changing};
@@ -275,6 +275,81 @@ fn no_water_costs_nothing() {
     let both = timed("water") && timed("mirror");
     assert!(with.passes.is_empty() || both, "{:?}", with.passes);
     assert!(with.tally.draws > without.tally.draws);
+}
+
+/// A water said to be gone (`Setting::dry`) is as if the scene had none there.
+#[test]
+fn a_drained_water_is_neither_drawn_nor_mirrored() {
+    let Some(gpu) = gpu_metered() else { return };
+    // A bed under the level: water over it would dim and dapple it.
+    let things = || {
+        let mut things = tower();
+        things.push(floor(-1.5, Vec3::splat(0.3)));
+        things
+    };
+    let stuff = Stuffed {
+        absorb: 0.5,
+        web: 1.0,
+        sun: (Vec3::Y, 2.0),
+        ..ROUGH
+    };
+    let shot = |mut scene: Pond| {
+        let mut stage = Stage::new(&gpu, &scene, Quality::HIGH).expect("a scene");
+        stage.meter(&gpu);
+        let sound = Ear::default().sound;
+        let setting = scene.step(0.0, &sound);
+        let now = now(&scene, &setting, &sound);
+        let picture = still(&gpu, &mut stage, &[over()], SIZE, &now).expect("a picture");
+        (picture.concat(), stage.spent(&gpu))
+    };
+    let mut drained = Pond::new(things(), stuff);
+    drained.drained = 1;
+    let (drained, spent) = shot(drained);
+    let (dry, _) = shot(Pond::dry(things(), stuff));
+    let (wet, _) = shot(Pond::new(things(), stuff));
+    let ours = |p: &(&str, f32)| p.0 == "water" || p.0 == "mirror";
+    assert!(!spent.passes.iter().any(ours), "{:?}", spent.passes);
+    let (same, other) = (apart(&drained, &dry), apart(&wet, &dry));
+    assert!(same.1 <= 1, "not as without water: {same:?}");
+    assert!(other.0 > 1.0, "the water shows nothing: {other:?}");
+}
+
+/// Of two waters one can go and the other stay, with its mirrored picture.
+#[test]
+fn one_water_goes_and_the_other_stays() {
+    let Some(gpu) = gpu() else { return };
+    let low = Water {
+        at: vec3(0.0, -0.5, -20.0),
+        ..sheet()
+    };
+    let shot = |waters: Vec<Water>, drained: u32| {
+        let mut scene = Pond::new(tower(), STILL);
+        (scene.waters, scene.drained) = (waters, drained);
+        seen(&gpu, &mut scene, over())
+    };
+    let left = shot(vec![sheet(), low], 0b01);
+    let alone = shot(vec![low], 0);
+    let both = shot(vec![sheet(), low], 0);
+    let (same, other) = (apart(&left, &alone), apart(&both, &alone));
+    assert!(same.1 <= 1, "not as the lower one alone: {same:?}");
+    assert!(other.0 > 0.5, "the upper one shows nothing: {other:?}");
+}
+
+/// What no water could show is left out of the mirrored pictures, not out of the scene.
+#[test]
+fn an_unmirrored_thing_is_seen_but_not_mirrored() {
+    let Some(gpu) = gpu() else { return };
+    let view = over();
+    let shot = |layer: Layer| {
+        let mut scene = Pond::new(Vec::new(), STILL);
+        scene.props.add(0, layer, mesh::block(0.0), tower());
+        seen(&gpu, &mut scene, view)
+    };
+    let (shown, kept) = (shot(Layer::Bare), shot(Layer::Unmirrored));
+    let at = |p: &[u8], spot: Vec3| level_at(p, &view, spot);
+    assert!((at(&shown, TOP) - at(&kept, TOP)).abs() < 2.0, "the thing");
+    let (bright, none) = (at(&shown, mirrored(TOP)), at(&kept, mirrored(TOP)));
+    assert!(bright > none + 30.0, "{bright} mirrored, {none} without");
 }
 
 /// Levels of 255 from one row's mean to the next that no soft dimming reaches. On NVIDIA
@@ -597,6 +672,7 @@ fn a_change_of_scenes_carries_it() {
             props: Props::default(),
             clouds: Vec::new(),
             swarms: Vec::new(),
+            drained: 0,
         };
         fresh.props.add(0, Layer::Solid, mesh::block(0.0), tower());
         assert!(done == seen(&gpu, &mut fresh, over()), "way {way}");

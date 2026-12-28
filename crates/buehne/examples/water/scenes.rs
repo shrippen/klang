@@ -632,6 +632,7 @@ impl Scene for Small {
             lamps: self.lamps(sound),
             own,
             hidden: 0,
+            dry: 0,
             sparks: match self.kind {
                 Kind::Deep => 240,
                 Kind::Mirror => 90,

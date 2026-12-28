@@ -24,6 +24,9 @@ pub struct Setting {
     pub own: [Vec4; OWN],
     /// Parts (`Group::part`) that are nowhere to be seen, one bit each.
     pub hidden: u32,
+    /// Sheets of water (`Scene::waters`) that are nowhere to be seen, one bit each. With all
+    /// of them gone, no picture is mirrored and no water drawn.
+    pub dry: u32,
     /// Sparks, flakes, dust: how many of the scene's `spark(i)` are drawn.
     pub sparks: u32,
     /// Pictures seen close, nearest first: they are kept fine (`Stage::wanted`).

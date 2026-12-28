@@ -343,6 +343,7 @@ impl Scene for Ride {
             lamps,
             own: self.own(tint),
             hidden: self.hidden(),
+            dry: 0,
             sparks: SPARKS,
             close: self.close(),
             exposure: 1.0,

@@ -91,6 +91,7 @@ impl Scene for Table {
             lamps: self.lamps.clone(),
             own: [Vec4::ZERO; OWN],
             hidden: 0,
+            dry: 0,
             sparks: 0,
             close: Vec::new(),
             exposure: 1.0,

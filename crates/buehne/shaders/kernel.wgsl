@@ -35,6 +35,8 @@ struct Frame {
     // the song's energy, warmth (valence), tempo; .5 when unknown. w: 1 in a picture that water
     // mirrors, else 0 (`Look`)
     mood: vec4f,
+    // Sheets of water that are not there, one bit each (`Setting::dry`).
+    dry: u32,
     bands: array<vec4f, 8>,
     own: array<vec4f, 32>,
 }
