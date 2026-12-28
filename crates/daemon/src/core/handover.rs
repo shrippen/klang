@@ -6,6 +6,7 @@ use std::time::Duration;
 use klang_player::{Player, Rest, Sleep, Status};
 
 use super::Core;
+use super::on_air::heard;
 use crate::note::{Note, Timer};
 
 impl Core {
@@ -21,7 +22,9 @@ impl Core {
 }
 
 fn note_of(status: &Status) -> Option<Note> {
-    if status.song.is_none() || status.paused {
+    // Under a mode there is none: the status names it only where it is the music.
+    let on_air = status.on_air.as_ref().map(|air| air.id.clone());
+    if !heard(status) {
         return None;
     }
     // A mode's scene ends with its window; after it only a song of the queue that waits is
@@ -39,12 +42,14 @@ fn note_of(status: &Status) -> Option<Note> {
     Some(Note {
         playing: true,
         sleep,
+        on_air,
     })
 }
 
-/// The music of the klangd before goes on, with its sleep timer.
-pub(super) fn carry_on(player: &Player, note: Note) {
-    if note.playing {
+/// The music of the klangd before goes on, with its sleep timer. An internet radio is
+/// tuned in anew instead (`tune_in_again`): the queue under it stays waiting.
+pub(super) fn carry_on(player: &Player, note: &Note) {
+    if note.playing && note.on_air.is_none() {
         player.resume();
     }
     let wish = match note.sleep {

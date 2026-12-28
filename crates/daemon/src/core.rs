@@ -31,6 +31,7 @@ mod history;
 mod later;
 mod loads;
 mod marks;
+mod on_air;
 mod opening;
 mod outputs;
 mod playlists;
@@ -53,9 +54,9 @@ use albums::album_by_id;
 use albums::album_order;
 use brought::{Brought, Loaded, Then};
 use covers::Covers;
-use herald::Herald;
 #[cfg(all(test, feature = "demo"))]
 pub(crate) use herald::Window;
+use herald::{Heading, Herald};
 #[cfg(test)]
 use klang_player::AlbumOrder;
 use loads::{Book, Kind, Outcome, Ticket};
@@ -136,6 +137,8 @@ pub(crate) struct Core {
     sounding: bool,
     /// The note of the klangd this one replaced, until the first player opens.
     handover: Option<Note>,
+    /// The id of its internet radio, until the server can be asked for it.
+    live_again: Option<String>,
     /// At rest without a window; told to each player that opens.
     haptics: Haptics,
     /// Beats heard so far: the window is told the running total.
@@ -201,6 +204,7 @@ impl Core {
             last_status: Instant::now(),
             sounding: false,
             handover: None,
+            live_again: None,
             haptics: Haptics::Rest,
             beats: 0,
             wave: Feed::Off,
@@ -223,6 +227,7 @@ impl Core {
             let opened = self.open(Muse::Ask);
             if opened.is_ok() {
                 self.run_waiting();
+                self.tune_in_again();
             }
             self.pending.push(live(
                 Live::Connection,
@@ -291,11 +296,15 @@ impl Core {
                     why.to_string()
                 }
             };
+            if self.live_again.take().is_some() {
+                log::info!("the internet radio does not come back: {why}");
+            }
             updates.extend(self.book.give_up(&why));
             self.covers.give_up(&why);
             return updates;
         }
         self.run_waiting();
+        self.tune_in_again();
         updates
     }
 
@@ -327,7 +336,8 @@ impl Core {
         }
         player.haptics(self.haptics);
         if let Some(note) = handover {
-            handover::carry_on(&player, note);
+            handover::carry_on(&player, &note);
+            self.live_again = note.on_air;
         }
         self.player = Some(player);
         Ok(())
@@ -378,19 +388,27 @@ impl Core {
             updates.push(tell::counted(&mut self.beats, levels));
             updates.extend(wave.map(Update::Wave));
         }
+        let mut titles = Vec::new();
         for event in player.events().try_iter() {
             match event {
                 Event::Failed { song, why } => {
                     updates.push(Update::Trouble(format!("{}: {why}", song.title)))
                 }
                 Event::Trouble(why) => updates.push(Update::Trouble(why)),
+                Event::Title { radio, name, title } => {
+                    let heading = Heading { radio, name, title };
+                    titles.extend(self.herald.title(heading, Instant::now()));
+                }
                 _ => {}
             }
+        }
+        for heading in &titles {
+            self.show_title(heading);
         }
         if self.last_status.elapsed() >= STATUS_EVERY {
             self.last_status = Instant::now();
             let now = player.status();
-            self.sounding = now.song.is_some() && !now.paused;
+            self.sounding = on_air::sounds(&now);
             if !Arc::ptr_eq(&self.queue, &now.queue) {
                 self.queue = now.queue.clone();
                 updates.push(live(Live::Queue, views::queue(&now.queue).to_string()));
@@ -405,6 +423,7 @@ impl Core {
             self.refresh_playing();
             self.tell_bus(&now);
             self.herald(&now);
+            self.herald_held(&now, Instant::now());
             self.plays_on(&now, Instant::now());
         }
         updates
@@ -456,6 +475,8 @@ impl Core {
             Then::KeepSounds(sounds) => self.sounds = sounds,
             Then::StartRadio(seeds) => self.start_radio(&seeds),
             Then::Tune(station, pool) => self.with_player(|player| player.tune(station, pool)),
+            Then::TuneLive(radio) => self.with_player(|player| player.tune_live(radio)),
+            Then::LiveBack(radio) => self.with_player(|player| player.tune_live_back(radio)),
         }
         let mut updates: Vec<Update> = brought.told.into_iter().collect();
         updates.push(tell::loaded(ticket, brought.outcome));
@@ -561,7 +582,7 @@ impl Core {
         // Turned off it brings nothing: a station still loading may come.
         let on = |player: &Player| player.settings().ambience;
         if self.player.as_ref().is_some_and(on) {
-            self.book.chosen();
+            self.book.covered();
         }
         self.with_player(|player| player.ambience(mode, fade_s));
     }
@@ -570,7 +591,7 @@ impl Core {
     /// highpass, lowpass}}] of catalog songs; all but `id` may be left out (a looping,
     /// flat voice at full level). Unknown ids are left out.
     pub(crate) fn scene(&mut self, parts: &[Value], fade_s: f32) {
-        self.book.chosen();
+        self.book.covered();
         let parts: Vec<Part> = parts
             .iter()
             .filter_map(|value| Some(part(self.song(value["id"].as_str()?)?, value)))

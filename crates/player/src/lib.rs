@@ -121,6 +121,8 @@ pub struct Status {
     pub station: Option<Station>,
     /// The internet radio tuned to; none while a mode's scene sounds.
     pub on_air: Option<OnAir>,
+    /// The internet radio that waits, disconnected, under a mode's ambience or scene.
+    pub air_waits: Option<OnAir>,
     /// The songs played and to come. A change makes a new one (`Arc::ptr_eq`).
     pub queue: Arc<Queue>,
     /// The queues laid aside, newest first; a change makes a new list too.
@@ -425,10 +427,16 @@ impl Player {
     }
 
     /// Plays the internet radio `radio` until other music is asked for; the queue waits at
-    /// its second, and `to_queue` brings it back. `Status::on_air` tells how it stands. A
+    /// its second, and `leave_live` brings it back. `Status::on_air` tells how it stands. A
     /// pause disconnects, and play connects anew.
     pub fn tune_live(&self, radio: InternetRadio) {
         self.send(Command::Step(Input::Live(radio)));
+    }
+
+    /// The station of the run before comes back: as `tune_live`, but a mode's ambience or
+    /// scene that is on keeps its place, and the station waits under it for `to_queue`.
+    pub fn tune_live_back(&self, radio: InternetRadio) {
+        self.send(Command::Step(Input::LiveBack(radio)));
     }
 
     /// As `put_on` with the one song, after which `then` goes on without end. Repeating is
@@ -473,8 +481,14 @@ impl Player {
         self.send(Command::Ambience(mode.to_string(), fade_s));
     }
 
+    /// Leaves the internet radio: the queue plays on if it played before it, else it waits.
+    /// Nothing without a station, or under a mode's scene over it.
+    pub fn leave_live(&self) {
+        self.send(Command::Step(Input::LeaveLive));
+    }
+
     /// Ends a mode's scene: over `fade_s` its voices give way to the queue's song, where that
-    /// waits. Nothing without a scene.
+    /// waits, or to the station under it. Nothing without a scene.
     pub fn to_queue(&self, fade_s: f32) {
         self.send(Command::Step(Input::ToQueue { fade_s }));
     }

@@ -9,6 +9,7 @@ const OWNER_MODE: u32 = 0o600;
 
 const NOTE: Note = Note {
     playing: true,
+    on_air: None,
     sleep: Timer::Left(540.0),
 };
 
@@ -88,4 +89,16 @@ fn a_note_makes_no_folder() {
     leave(&missing.join("k.next"), &NOTE);
     let made = missing.exists();
     assert!(!made);
+}
+
+#[test]
+fn a_note_names_a_station_by_its_id_and_an_older_one_names_none() {
+    let with = Note {
+        on_air: Some("r-1".into()),
+        ..NOTE
+    };
+    let text = serde_norway::to_string(&with).unwrap();
+    assert_eq!(serde_norway::from_str::<Note>(&text).unwrap(), with);
+    let older: Note = serde_norway::from_str("playing: true\nsleep: off\n").unwrap();
+    assert_eq!(older.on_air, None);
 }

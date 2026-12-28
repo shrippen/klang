@@ -62,3 +62,46 @@ fn a_place_outside_the_song_or_in_another_is_ignored() {
     assert_eq!(to(&path, 101.0), None);
     assert_eq!(to("/other", 12.0), None);
 }
+
+fn station(title: &str) -> Status {
+    Status {
+        on_air: Some(klang_player::OnAir {
+            id: "r-1".into(),
+            name: "Harbour".into(),
+            cover: Some("ra-1".into()),
+            home_page: None,
+            state: klang_player::AirState::Playing,
+            title: title.into(),
+            song: None,
+            why: String::new(),
+        }),
+        position_s: 12.0,
+        ..Status::default()
+    }
+}
+
+#[test]
+fn a_station_is_named_by_its_title_and_cannot_be_sought_or_skipped() {
+    let status = station("Vane - Salt Road");
+    let now = now(&status, 0.5, |id| format!("file:///{id}"));
+    assert_eq!(now.playing, Playing::Yes);
+    assert!(now.can_play && !now.can_skip && !now.can_seek);
+    assert!(running(&status), "play/pause pauses");
+    let track = now.track.unwrap();
+    assert_eq!(
+        (track.title.as_str(), track.artist.as_str()),
+        ("Vane - Salt Road", "Harbour")
+    );
+    assert_eq!(track.cover, "file:///ra-1");
+    assert_eq!(track.length_s, 0.0);
+}
+
+#[test]
+fn a_station_without_a_title_goes_by_its_name_and_a_paused_one_is_paused() {
+    let mut status = station("");
+    status.paused = true;
+    let now = now(&status, 0.5, |_| String::new());
+    assert_eq!(now.playing, Playing::Paused);
+    assert!(!running(&status));
+    assert_eq!(now.track.unwrap().title, "Harbour");
+}

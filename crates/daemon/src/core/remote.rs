@@ -1,11 +1,12 @@
 //! What the session bus hears of the player, and what comes from there (`mpris.rs`, and the
 //! symbol in the panel, `panel.rs`): the same commands the everyday player has on its buttons.
 
-use klang_player::{Player, Song, Status};
+use klang_player::{OnAir, Player, Song, Status};
 use serde_json::json;
 
 use klang_wire::Live;
 
+use super::on_air::heard;
 use super::{Core, Update, live};
 use crate::mpris::{Mpris, Now, Playing, Track, Wish};
 use crate::panel::Panel;
@@ -14,10 +15,15 @@ use crate::panel::Panel;
 pub(super) const COVER_PIXELS: i32 = 600;
 const ENTRY_PATH: &str = "/org/shrippen/klang/entry/";
 const VOICE_PATH: &str = "/org/shrippen/klang/voice/";
+const RADIO_PATH: &str = "/org/shrippen/klang/radio/";
 
-/// The song named on the bus: the one heard, else the one the silent queue waits at.
+/// What is named on the bus: the internet radio on, else the song heard, else the one the
+/// silent queue waits at.
 struct Shown<'a> {
-    song: &'a Song,
+    title: &'a str,
+    artist: &'a str,
+    album: &'a str,
+    cover: Option<&'a str>,
     path: String,
     position_s: f64,
     length_s: f64,
@@ -28,59 +34,104 @@ fn seekable(status: &Status) -> bool {
     status.song.is_some() && !status.scene
 }
 
+fn of_song(song: &Song, path: String, position_s: f64, length_s: f64) -> Shown<'_> {
+    Shown {
+        title: &song.title,
+        artist: &song.artist,
+        album: &song.album,
+        cover: song.cover.as_deref(),
+        path,
+        position_s,
+        length_s,
+    }
+}
+
+/// A station has no length: nothing to seek in.
+fn of_station(air: &OnAir, position_s: f64) -> Shown<'_> {
+    let title = match air.title.as_str() {
+        "" => &air.name,
+        title => title,
+    };
+    Shown {
+        title,
+        artist: &air.name,
+        album: "",
+        cover: air.cover.as_deref(),
+        path: format!("{RADIO_PATH}{}", hex(&air.id)),
+        position_s,
+        length_s: 0.0,
+    }
+}
+
 fn shown(status: &Status) -> Option<Shown<'_>> {
+    if let Some(air) = &status.on_air {
+        return Some(of_station(air, status.position_s));
+    }
+    if let Some(air) = waiting_air(status) {
+        return Some(of_station(air, 0.0));
+    }
     let queue = &status.queue;
     let at = queue.playing();
     let entry = queue.entries().iter().find(|entry| Some(entry.key) == at);
     let Some(song) = &status.song else {
-        return entry.map(|entry| Shown {
-            song: &entry.song,
-            path: format!("{ENTRY_PATH}{}", entry.key),
-            position_s: queue.waits().unwrap_or(0.0),
-            length_s: f64::from(entry.song.duration_s),
+        return entry.map(|entry| {
+            let path = format!("{ENTRY_PATH}{}", entry.key);
+            let position_s = queue.waits().unwrap_or(0.0);
+            of_song(
+                &entry.song,
+                path,
+                position_s,
+                f64::from(entry.song.duration_s),
+            )
         });
     };
 
     let entry = entry.filter(|entry| !status.scene && entry.song.id == song.id);
-    Some(Shown {
-        song,
-        path: match entry {
-            Some(entry) => format!("{ENTRY_PATH}{}", entry.key),
-            // An object path takes no other letters than these.
-            None => format!("{VOICE_PATH}{}", hex(&song.id)),
-        },
-        position_s: status.position_s,
-        length_s: status.length_s.unwrap_or(f64::from(song.duration_s)),
-    })
+    let path = match entry {
+        Some(entry) => format!("{ENTRY_PATH}{}", entry.key),
+        // An object path takes no other letters than these.
+        None => format!("{VOICE_PATH}{}", hex(&song.id)),
+    };
+    let length_s = status.length_s.unwrap_or(f64::from(song.duration_s));
+    Some(of_song(song, path, status.position_s, length_s))
 }
 
 fn hex(id: &str) -> String {
     id.bytes().map(|byte| format!("{byte:02x}")).collect()
 }
 
+/// The station under a mode's ambience: it is what play brings.
+fn waiting_air(status: &Status) -> Option<&OnAir> {
+    status
+        .air_waits
+        .as_ref()
+        .filter(|_| status.ambience.is_some())
+}
+
 /// `cover` gives the picture's URL, "" while there is none.
 pub(super) fn now(status: &Status, volume: f64, cover: impl FnOnce(&str) -> String) -> Now {
     let shown = shown(status);
     let queue = &status.queue;
-    let alone = !status.scene;
+    let skips = !status.scene && status.on_air.is_none();
+    let on = status.song.is_some() || status.on_air.is_some();
     Now {
-        playing: match (&status.song, status.paused) {
-            (None, _) => Playing::No,
-            (Some(_), true) => Playing::Paused,
-            (Some(_), false) => Playing::Yes,
+        playing: match (on, status.paused) {
+            _ if heard(status) => Playing::Yes,
+            (true, true) => Playing::Paused,
+            _ => Playing::No,
         },
         position_s: shown.as_ref().map_or(0.0, |shown| shown.position_s),
         volume,
         can_play: shown.is_some() || !queue.entries().is_empty(),
-        can_skip: alone && queue.playing().is_some(),
+        can_skip: skips && queue.playing().is_some(),
         can_seek: seekable(status),
         track: shown.map(|shown| Track {
             path: shown.path,
-            title: shown.song.title.clone(),
-            artist: shown.song.artist.clone(),
-            album: shown.song.album.clone(),
+            title: shown.title.to_string(),
+            artist: shown.artist.to_string(),
+            album: shown.album.to_string(),
             length_s: shown.length_s,
-            cover: shown.song.cover.as_deref().map_or(String::new(), cover),
+            cover: shown.cover.map_or(String::new(), cover),
         }),
     }
 }
@@ -113,8 +164,9 @@ fn leap(shown: &Shown, wish: &Wish) -> Option<Leap> {
 /// Whether the play/pause key pauses. An ambience with no music under it pauses too; over
 /// waiting music the key brings that.
 fn running(status: &Status) -> bool {
-    let alone = status.ambience.is_some() && status.queue.waits().is_none();
-    (status.song.is_some() || alone) && !status.paused
+    let waits = status.queue.waits().is_some() || status.air_waits.is_some();
+    let alone = status.ambience.is_some() && !waits;
+    heard(status) || (alone && !status.paused)
 }
 
 fn act(player: &Player, wish: &Wish) {
@@ -192,6 +244,10 @@ impl Core {
                 None
             }
             _ => {
+                // Another song is other music than what still loads.
+                if matches!(wish, Wish::Next | Wish::Back) {
+                    self.book.chosen();
+                }
                 self.with_player(|player| act(player, wish));
                 None
             }

@@ -93,6 +93,8 @@ pub(crate) enum Input {
         mode: String,
         fade_s: f32,
     },
+    /// The station is left for the queue.
+    LeaveLive,
     /// The mode's scene is over: back to the queue, over `fade_s`.
     ToQueue {
         fade_s: f32,
@@ -135,6 +137,8 @@ pub(crate) enum Input {
     Stop,
     /// The person tunes to an internet radio.
     Live(InternetRadio),
+    /// The station of the run before: a mode's ambience or scene keeps its place.
+    LiveBack(InternetRadio),
     /// What the reception of connection `take` says.
     OnAir {
         take: u64,
