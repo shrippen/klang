@@ -312,7 +312,7 @@ impl Shapes {
             part: group.part(),
             sides: match group.layer() {
                 Layer::Sheet => Sides::Both,
-                Layer::Solid | Layer::Bare | Layer::Unmirrored => Sides::Front,
+                Layer::Solid | Layer::Bare => Sides::Front,
             },
             faces: Vec::new(),
             tree: Tree::new(Vec::new(), EDGE),
