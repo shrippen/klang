@@ -100,7 +100,7 @@ klang am 11.12.2026.
 
 ## Kann
 
-- Verlauf in der Warteschlange (teilweise vorhanden)
+- Verlauf in der Warteschlange (vorhanden: „Davor“ in „Jetzt“)
 - Warteschlange als Playlist sichern (teilweise vorhanden: nur solange noch etwas kommt)
 - Tempo ändern (teilweise vorhanden)
 - Kompressor für leises Hören (vorhanden)

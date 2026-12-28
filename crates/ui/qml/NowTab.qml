@@ -17,7 +17,7 @@ import "radio.js" as Radio
 //   ──●────────
 //   |◀  ▶  ▶|
 //   mute ──●──
-//   Next: rows (drag, jump, remove)
+//   Next: rows (drag, jump, remove)       or Earlier: rows (jump, play next), newest first
 //
 // An internet radio stands where the song would: its cover and title, its state for the stars,
 // "Live" for the length, and the way back to the queue under the volume.
@@ -66,6 +66,14 @@ Item {
     readonly property bool hasNext: coming.some(function (e) { return e.next === true })
     readonly property real comingSeconds: coming.reduce(function (sum, e) { return sum + (e.song.duration || 0) }, 0)
 
+    /** Which list is below the controls: what comes, or what stands before the song. */
+    enum Side { Coming, Past }
+    property int side: NowTab.Side.Coming
+    readonly property bool showsPast: side === NowTab.Side.Past
+    readonly property var past: Coming.past(queue)
+    // How many rows "what comes" holds; the heading's grid has a `rows` of its own.
+    readonly property int listed: rows.count
+
     /** The internet radio that is on, or null. */
     readonly property var air: heard.air
     /** Something is on: a song or an internet radio. */
@@ -83,13 +91,17 @@ Item {
 
     function t(de, en) { return Lang.t(de, en) }
 
+    function songCount(count) {
+        return count === 1 ? t("1 Song", "1 song") : t("%1 Songs", "%1 songs").arg(count)
+    }
+
     function toggle() {
         Commands.playPause(app, running)
     }
 
     // "12 songs, until 14:47": the clock time only while it runs towards it.
     function comingText() {
-        var count = coming.length === 1 ? t("1 Song", "1 song") : t("%1 Songs", "%1 songs").arg(coming.length)
+        var count = songCount(coming.length)
         if (!running || air) {
             return count
         }
@@ -123,6 +135,60 @@ Item {
         app.queueMove(rows.get(to).key, after)
     }
 
+    function inRows(item) {
+        for (var p = item; p; p = p.parent) {
+            if (p.objectName === "row") {
+                return true
+            }
+        }
+        return false
+    }
+
+    // The other list comes in where this one was: the view does not jump to the top.
+    function show(side) {
+        if (side === page.side) {
+            return
+        }
+        var at = list.contentY - list.originY
+        // A view hands the focus to its first row as the other list comes in: whoever had it
+        // outside the rows keeps it.
+        var holder = page.Window.activeFocusItem
+        var held = holder !== null && !inRows(holder)
+        earlier.clear()
+        if (side === NowTab.Side.Past) {
+            Coming.syncPast(earlier, past)
+        }
+        page.side = side
+        list.forceLayout()
+        if (held) {
+            // Not revealed: the view stays where it is.
+            holder.forceActiveFocus(Qt.MouseFocusReason)
+        }
+        list.contentY = list.originY + Math.max(0, Math.min(at, list.contentHeight - list.height))
+    }
+    // No row moves under the pointer: songs gone by wait until it has left the rows.
+    function refreshPast() {
+        if (showsPast && !(pointer.overRows && Coming.grew(earlier, past))) {
+            Coming.syncPast(earlier, past)
+        }
+    }
+    // Nothing before the song any more, or the oldest is another one (a new list).
+    onPastChanged: {
+        var left = past.length === 0
+        var other = !left && earlier.count > 0 && past[past.length - 1].key !== earlier.get(earlier.count - 1).key
+        if (showsPast && (left || other)) {
+            show(NowTab.Side.Coming)
+        } else {
+            refreshPast()
+        }
+    }
+    // It opens on what comes.
+    onVisibleChanged: {
+        if (!visible) {
+            show(NowTab.Side.Coming)
+        }
+    }
+
     // With the first song the cover comes in above what was the top: show it. Only then, the
     // place in the list is the person's.
     property bool topDue: true
@@ -137,6 +203,7 @@ Item {
 
     /** The top of the page: what plays. */
     function home() {
+        show(NowTab.Side.Coming)
         topDue = true
         showTop()
     }
@@ -152,6 +219,7 @@ Item {
     }
 
     ListModel { id: rows }
+    ListModel { id: earlier }
 
     ListView {
         id: list
@@ -159,7 +227,14 @@ Item {
         anchors.fill: parent
         QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
         clip: true
-        model: rows
+        model: page.showsPast ? earlier : rows
+        HoverHandler {
+            id: pointer
+            // In the content's coordinates, as the header's `y` is.
+            readonly property bool overRows: hovered && list.headerItem !== null
+                && point.position.y > list.headerItem.y + list.headerItem.height
+            onOverRowsChanged: page.refreshPast()
+        }
         // "Als Nächstes" (added as next) above "Danach"; no heading while nothing is marked,
         // nor over songs that come again before the marked ones (after going back).
         section.property: "group"
@@ -412,23 +487,65 @@ Item {
                     text: page.t("Zu den Alben", "To the albums")
                     onClicked: page.albumsWanted()
                 }
-                RowLayout {
-                    visible: rows.count > 0
+                GridLayout {
+                    visible: page.listed > 0 || page.past.length > 0
+                    // Too narrow for switch, count and buttons: the switch gets a row of its own.
+                    readonly property bool wraps: hasPast && width < switcher.implicitWidth
+                        + comingLabel.implicitWidth + save.implicitWidth + clear.implicitWidth + 3 * columnSpacing
+                    columns: wraps ? 3 : 4
                     Layout.fillWidth: true
                     Layout.topMargin: KanteStyle.unit(8)
+                    id: head
+                    readonly property string next: page.hasNext ? page.t("Warteschlange", "Queue")
+                                                                : page.t("Als Nächstes", "Next")
+                    // For the switch: in there, `page` is the bar's own function.
+                    readonly property var sides: [next, page.t("Davor", "Earlier")]
+                    readonly property var spoken: [next + ", " + page.songCount(page.coming.length),
+                                                   sides[1] + ", " + page.songCount(page.past.length)]
+                    readonly property int side: page.side
+                    readonly property bool hasPast: page.past.length > 0
+                    function pick(index) {
+                        page.show(index)
+                    }
                     KanteSectionLabel {
+                        objectName: "queueLabel"
+                        visible: page.past.length === 0
                         Layout.fillWidth: true
-                        text: page.hasNext ? page.t("Warteschlange", "Queue") : page.t("Als Nächstes", "Next")
+                        text: head.next
+                    }
+                    // With something before the song, the heading is the switch to it.
+                    KanteTabBar {
+                        id: switcher
+                        objectName: "sides"
+                        visible: head.hasPast
+                        Layout.columnSpan: head.wraps ? 3 : 1
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: implicitWidth
+                        look: KanteTabBar.Look.Underline
+                        edgeColor: KanteStyle.dialogColor
+                        model: head.sides
+                        names: head.spoken
+                        onActivated: function (index) { head.pick(index) }
+                        // The bar sets its index itself on a tap, which would end a plain binding.
+                        Binding on currentIndex {
+                            value: head.side
+                            restoreMode: Binding.RestoreNone
+                        }
                     }
                     QQC2.Label {
+                        id: comingLabel
                         objectName: "comingText"
-                        text: page.comingText()
+                        Layout.fillWidth: head.wraps
+                        horizontalAlignment: Text.AlignRight
+                        visible: page.showsPast || page.listed > 0
+                        text: page.showsPast ? page.songCount(earlier.count) : page.comingText()
                         font: KanteStyle.labelFont()
                         color: KanteStyle.mutedTextColor
                     }
                     KanteToolButton {
                         id: save
                         objectName: "saveQueue"
+                        visible: !page.showsPast && page.listed > 0
                         display: QQC2.AbstractButton.IconOnly
                         enabled: Coming.savable(page.queue).length > 0
                         icon.name: saveTold.running ? "checkmark" : "document-save-as"
@@ -451,7 +568,9 @@ Item {
                         }
                     }
                     KanteToolButton {
+                        id: clear
                         objectName: "clear"
+                        visible: !page.showsPast && page.listed > 0
                         display: QQC2.AbstractButton.IconOnly
                         icon.name: "edit-clear-all"
                         text: page.t("Warteschlange leeren", "Clear the queue")
@@ -463,10 +582,11 @@ Item {
             }
         }
 
-        // [handle][song: a tap jumps to it][take out]. The drag handle needs what it drags
-        // as a child of the delegate.
+        // [handle][song: a tap jumps to it][take out], before the song only
+        // [song][play next]. The drag handle needs what it drags as a child of the delegate.
         delegate: Item {
             id: slot
+            objectName: "row"
             width: list.inner
             height: row.implicitHeight
 
@@ -479,6 +599,7 @@ Item {
 
                 Kirigami.ListItemDragHandle {
                     objectName: "handle"
+                    visible: !page.showsPast
                     implicitWidth: Kirigami.Units.iconSizes.medium
                     listItem: row
                     listView: list
@@ -503,12 +624,29 @@ Item {
                 }
                 KanteToolButton {
                     objectName: "remove"
+                    visible: !page.showsPast
                     display: QQC2.AbstractButton.IconOnly
                     icon.name: "list-remove"
                     text: page.t("Aus der Warteschlange nehmen", "Take out of the queue")
                     QQC2.ToolTip.text: text
                     QQC2.ToolTip.visible: hovered
                     onClicked: page.app.queueRemove(slot.key)
+                }
+                // The list before the song does not change by it: a tick says it was done.
+                KanteToolButton {
+                    objectName: "again"
+                    visible: page.showsPast
+                    display: QQC2.AbstractButton.IconOnly
+                    icon.name: told.running ? "checkmark" : "media-playlist-append-next"
+                    text: page.t("Als Nächstes spielen", "Play next")
+                    Accessible.name: text
+                    QQC2.ToolTip.text: text
+                    QQC2.ToolTip.visible: hovered
+                    onClicked: {
+                        page.app.queueAdd(JSON.stringify([model.songId]), "next")
+                        told.restart()
+                    }
+                    Timer { id: told; interval: 1500 }
                 }
             }
         }
