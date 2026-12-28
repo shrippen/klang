@@ -52,9 +52,23 @@ fn lies(uv: vec2f) -> vec3f {
 // would tilt it.
 const NORMAL = 48.;
 const NEAREST = 5.;
+// The cosine between the ways from two neighbours above which they count as one line.
+const STRAIGHT = .9;
 // The looks around a spot spread at most over this share of the height: what is very near
 // would else read all over the picture.
 const WIDEST = 8.;
+
+// The way along the surface from `here`, the spot under `uv`, `off` over the picture: of the
+// two neighbours the nearer one lies on the same surface. w: 1 where neither does, both
+// beyond `reach` and not on one straight line through `here`: a thing narrower than the way
+// to them, with air behind it. On a floor seen flat the way is as long, but straight.
+fn beside(uv: vec2f, off: vec2f, here: vec3f, reach: f32) -> vec4f {
+    let after = lies(uv + off) - here;
+    let before = here - lies(uv - off);
+    let way = select(before, after, dot(after, after) < dot(before, before));
+    let bent = dot(after, before) < STRAIGHT * length(after) * length(before);
+    return vec4f(way, select(0., 1., bent && dot(way, way) > reach * reach));
+}
 
 fn corners(uv: vec2f, end: f32, turn: f32) -> f32 {
     if end > 150. { return 1.; }
@@ -62,23 +76,19 @@ fn corners(uv: vec2f, end: f32, turn: f32) -> f32 {
     // A share of the picture's height, not pixels: a fine picture finds the same corners.
     let size = vec2f(textureDimensions(drawn));
     let step = max(size.y / NORMAL, NEAREST) / size;
-    let right = lies(uv + vec2f(step.x, 0.)) - here;
-    let left = here - lies(uv - vec2f(step.x, 0.));
-    let up = lies(uv - vec2f(0., step.y)) - here;
-    let down = here - lies(uv + vec2f(0., step.y));
-    // Of two neighbours the nearer one lies on the same surface.
-    let across = select(left, right, dot(right, right) < dot(left, left));
-    let along = select(down, up, dot(up, up) < dot(down, down));
-    let n = normalize(cross(across, along) + vec3f(1e-9));
-
     let reach = clamp(end * .07, .16, 2.5);
+    let across = beside(uv, vec2f(step.x, 0.), here, reach);
+    let along = beside(uv, vec2f(0., -step.y), here, reach);
+    if across.w + along.w > 0. { return 1.; }
+    let n = normalize(cross(across.xyz, along.xyz) + vec3f(1e-9));
+
     let wide = min(reach / end / 1.3, 1. / WIDEST) * frame.size.y;
     // Distances are stored coarsely (16 bit): what rises less than that above the surface
     // is not there.
     let rough_ = end * .0015;
     // And what tilts the normal by no more than those steps can: the shorter the way it was
     // taken over, the more.
-    let tilt = .04 + end * .004 / max(min(length(across), length(along)), 1e-3);
+    let tilt = .04 + end * .004 / max(min(length(across.xyz), length(along.xyz)), 1e-3);
     var closed = 0.;
     for (var i = 0u; i < 8u; i++) {
         // Closer together near the middle: there the contact is.
