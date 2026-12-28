@@ -1,6 +1,6 @@
 //! Playing lists and changing the queue, as QML asks for it: ids in, songs to the player.
 
-use klang_player::{Chooser, Edit, Pause, Radio, Shuffle, Silence, Song, Spot, Start};
+use klang_player::{Chooser, Edit, Pause, Player, Radio, Shuffle, Silence, Song, Spot, Start};
 use klang_wire as wire;
 pub(crate) use klang_wire::After;
 
@@ -41,19 +41,43 @@ impl Core {
         self.with_player(|player| player.put_on(songs, first, then));
     }
 
+    pub(crate) fn pause(&mut self) {
+        self.book.hold();
+        self.with_player(|player| player.pause());
+    }
+
+    pub(crate) fn resume(&mut self) {
+        self.book.release();
+        self.with_player(|player| player.resume());
+    }
+
     pub(crate) fn jump(&mut self, key: u32) {
         self.book.chosen();
         self.with_player(|player| player.jump(key));
     }
 
+    /// The window's "next" also takes effect under a mode, not on a station.
     pub(crate) fn skip(&mut self) {
-        self.book.chosen();
+        let status = self.player.as_ref().map(Player::status);
+        if status.is_none_or(|status| status.on_air.is_none()) {
+            self.book.chosen();
+        }
         self.with_player(|player| player.skip());
     }
 
     pub(crate) fn back(&mut self) {
-        self.book.chosen();
+        self.chose_step();
         self.with_player(|player| player.back());
+    }
+
+    /// Back, or a media key's next, is other music only where it does something: not on a
+    /// station, nor under a mode.
+    pub(super) fn chose_step(&mut self) {
+        let status = self.player.as_ref().map(Player::status);
+        if status.is_some_and(|status| status.scene || status.on_air.is_some()) {
+            return;
+        }
+        self.book.chosen();
     }
 
     /// A queue laid aside plays on; after it come alike songs, as after any list.

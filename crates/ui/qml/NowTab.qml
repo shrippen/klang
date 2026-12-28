@@ -7,6 +7,7 @@ import "lang.js" as Lang
 import "comingqueue.js" as Coming
 import "time.js" as Time
 import "commands.js" as Commands
+import "radio.js" as Radio
 
 // "Jetzt": on top the cover and the controls, below them what comes next. It scrolls.
 //
@@ -17,6 +18,9 @@ import "commands.js" as Commands
 //   |◀  ▶  ▶|
 //   mute ──●──
 //   Next: rows (drag, jump, remove)
+//
+// An internet radio stands where the song would: its cover and title, its state for the stars,
+// "Live" for the length, and the way back to the queue under the volume.
 Item {
     id: page
 
@@ -54,16 +58,24 @@ Item {
     readonly property var song: heard.song
     readonly property bool sounding: heard.sounding
     readonly property bool running: heard.running
-    readonly property real position: heard.position
-    readonly property real length: heard.length
+    // On a station: what was heard of it.
+    readonly property real position: air ? heard.listened : heard.position
+    readonly property real length: air ? 0 : heard.length
     readonly property var coming: Coming.coming(queue)
     /** Some of what comes was added as "next": the list shows two groups. */
     readonly property bool hasNext: coming.some(function (e) { return e.next === true })
     readonly property real comingSeconds: coming.reduce(function (sum, e) { return sum + (e.song.duration || 0) }, 0)
 
+    /** The internet radio that is on, or null. */
+    readonly property var air: heard.air
+    /** Something is on: a song or an internet radio. */
+    readonly property bool on: song !== null || air !== null
+
     /** What stands in the cover's square. */
     enum Face { Cover, Lyrics, Display }
     property int face: NowTab.Face.Cover
+    // A station has no words and no display of its own.
+    readonly property int shownFace: air ? NowTab.Face.Cover : face
 
     function turn() {
         face = (face + 1) % 3
@@ -78,7 +90,7 @@ Item {
     // "12 songs, until 14:47": the clock time only while it runs towards it.
     function comingText() {
         var count = coming.length === 1 ? t("1 Song", "1 song") : t("%1 Songs", "%1 songs").arg(coming.length)
-        if (!running) {
+        if (!running || air) {
             return count
         }
         var end = new Date(Date.now() + (length - position + comingSeconds) * 1000)
@@ -114,7 +126,7 @@ Item {
     // With the first song the cover comes in above what was the top: show it. Only then, the
     // place in the list is the person's.
     property bool topDue: true
-    readonly property bool empty: song === null
+    readonly property bool empty: !on
     onEmptyChanged: topDue = true
     function showTop() {
         if (topDue) {
@@ -133,6 +145,8 @@ Item {
         id: sizes
         readonly property real margin: KanteStyle.unit(20)
         readonly property int coverPixels: 600
+        // The smallest the cover gets on a low window.
+        readonly property real coverLeast: KanteStyle.unit(120)
         // The volume row's part of the card's width.
         readonly property real volumeShare: 0.6
     }
@@ -190,26 +204,35 @@ Item {
                 width: parent.width
                 spacing: KanteStyle.unit(10)
 
+                // The height left for the cover above name, state, place and transport: summed
+                // from their own heights, which do not depend on the cover's.
+                readonly property real coverRoom: Math.max(sizes.coverLeast, list.height
+                    - nameRow.implicitHeight - airLine.implicitHeight - place.implicitHeight
+                    - transport.implicitHeight - 4 * spacing - KanteStyle.unit(8))
+
                 // One square for all faces: a turn that changed the header's height would
-                // move the list under it.
+                // move the list under it. On a station it gives way, so that the way out and
+                // the transport are in sight without scrolling.
                 Item {
-                    visible: page.song !== null
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: width
+                    visible: page.on
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: page.air ? Math.min(list.inner, top.coverRoom) : list.inner
+                    Layout.preferredHeight: Layout.preferredWidth
 
                     Cover {
                         id: cover
                         objectName: "cover"
                         anchors.fill: parent
-                        visible: page.face === NowTab.Face.Cover
+                        visible: page.shownFace === NowTab.Face.Cover
                         app: page.app
-                        art: page.song ? page.song.cover || null : null
+                        note: page.air ? Radio.ICON : "media-album-cover"
+                        art: page.air ? page.air.cover : page.song ? page.song.cover || null : null
                         pixels: sizes.coverPixels
                         cut: KanteStyle.chamfer * 2
                     }
                     Loader {
                         anchors.fill: parent
-                        active: page.song !== null && page.face === NowTab.Face.Lyrics
+                        active: page.song !== null && page.shownFace === NowTab.Face.Lyrics
                         visible: active
                         sourceComponent: LyricsView {
                             objectName: "lyrics"
@@ -221,7 +244,7 @@ Item {
                     }
                     Loader {
                         anchors.fill: parent
-                        active: page.song !== null && page.face === NowTab.Face.Display
+                        active: page.song !== null && page.shownFace === NowTab.Face.Display
                         visible: active
                         sourceComponent: CoverDisplay {
                             objectName: "visual"
@@ -240,14 +263,21 @@ Item {
                     }
                 }
                 RowLayout {
-                    visible: page.song !== null
+                    id: nameRow
+                    visible: page.on
                     Layout.fillWidth: true
                     NowLine {
+                        objectName: "nowLine"
                         Layout.fillWidth: true
-                        status: ({ song: page.song })
+                        status: ({ song: page.air ? Radio.line(page.air) : page.song })
+                        // "Artist - Title" of a station is long: two lines, held, so the next
+                        // title moves nothing.
+                        titleLines: page.air ? 2 : 1
+                        holdTitleLines: page.air !== null
                     }
                     KanteToolButton {
                         objectName: "read"
+                        enabled: !page.air
                         display: QQC2.AbstractButton.IconOnly
                         // What comes next: the words, the display, the cover.
                         icon.name: ["view-media-lyrics", "view-media-visualization", "view-media-album-cover"][page.face]
@@ -259,7 +289,8 @@ Item {
                     }
                     KanteToolButton {
                         objectName: "booklet"
-                        visible: page.wide && page.song !== null
+                        visible: page.wide && page.on
+                        enabled: !page.air
                         display: QQC2.AbstractButton.IconOnly
                         icon.name: "documentinfo"
                         text: page.t("Beiheft", "Booklet")
@@ -269,13 +300,21 @@ Item {
                     }
                     SleepButton {
                         id: sleepButton
-                        visible: page.song !== null
+                        visible: page.on
                         app: page.app
                         sleep: page.sleep
+                        live: page.air !== null
+                    }
+                    // The station's song, once the library has it.
+                    AddButton {
+                        visible: !!page.air && !!page.air.song
+                        app: page.app
+                        songs: page.air && page.air.song ? [page.air.song] : []
                     }
                     HeartButton {
+                        visible: !page.air || !!page.air.song
                         app: page.app
-                        item: page.song
+                        item: page.air ? page.air.song : page.song
                     }
                 }
                 StarPicker {
@@ -284,9 +323,18 @@ Item {
                     app: page.app
                     item: page.song
                 }
+                AirLine {
+                    id: airLine
+                    visible: page.air !== null
+                    Layout.fillWidth: true
+                    app: page.app
+                    air: page.air
+                    buttons: AirLine.Buttons.Below
+                }
                 // The display (the waveform, or another one chosen), then the slider.
                 ColumnLayout {
-                    visible: page.song !== null
+                    id: place
+                    visible: page.on
                     Layout.fillWidth: true
                     spacing: 0
                     Displays {
@@ -295,7 +343,7 @@ Item {
                         Layout.fillWidth: true
                         app: page.app
                         chosen: page.display
-                        asks: page.face !== NowTab.Face.Display || page.visual !== "wave"
+                        asks: page.shownFace !== NowTab.Face.Display || page.visual !== "wave"
                         onPicked: function (name) { page.displayPicked(name) }
                         live: page.running
                         songId: page.sounding && page.song ? page.song.id : ""
@@ -309,21 +357,24 @@ Item {
                         position: page.position
                         length: page.length
                         playable: page.sounding
+                        live: page.air !== null
                         // The list scrolls, over the slider too.
                         onWheeled: function (wheel) { pager.turn(wheel) }
                     }
                 }
                 Controls {
-                    visible: page.song !== null
+                    id: transport
+                    visible: page.on
                     Layout.alignment: Qt.AlignHCenter
                     app: page.app
                     extent: Controls.Extent.Full
                     running: page.running
                     repeat: page.repeat
+                    live: page.air !== null
                 }
                 VolumeRow {
                     objectName: "volumeRow"
-                    visible: page.song !== null
+                    visible: page.on
                     Layout.alignment: Qt.AlignHCenter
                     Layout.preferredWidth: list.inner * sizes.volumeShare
                     app: page.app
@@ -332,14 +383,14 @@ Item {
                 }
                 QQC2.Label {
                     objectName: "sleepText"
-                    visible: page.song !== null && page.sleep.kind !== "off"
+                    visible: page.on && page.sleep.kind !== "off"
                     Layout.alignment: Qt.AlignHCenter
                     text: sleepButton.waitsFor
                     font: KanteStyle.labelFont()
                     color: KanteStyle.mutedTextColor
                 }
                 KanteEmptyState {
-                    visible: page.song === null && rows.count === 0
+                    visible: !page.on && rows.count === 0
                     Layout.fillWidth: true
                     title: page.t("Nichts aufgelegt", "Nothing on")
                     text: page.t("Leg ein Album auf oder öffne einen Modus.",
@@ -348,7 +399,7 @@ Item {
                 // Songs added while nothing was on wait below.
                 KanteButton {
                     objectName: "begin"
-                    visible: page.song === null && rows.count > 0
+                    visible: !page.on && rows.count > 0
                     Layout.alignment: Qt.AlignHCenter
                     emphasis: KanteButton.Emphasis.Primary
                     text: page.t("Abspielen", "Play")
@@ -356,7 +407,7 @@ Item {
                 }
                 KanteButton {
                     objectName: "toAlbums"
-                    visible: page.song === null && rows.count === 0
+                    visible: !page.on && rows.count === 0
                     Layout.alignment: Qt.AlignHCenter
                     text: page.t("Zu den Alben", "To the albums")
                     onClicked: page.albumsWanted()

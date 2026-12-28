@@ -6,6 +6,7 @@ import ".."
 import "../lang.js" as Lang
 import "../begun.js" as Begun
 import "../time.js" as Time
+import "../radio.js" as Radio
 import "theke.js" as Theke
 
 // Theke: the library is a person behind a bar counter. One talks instead of searching: she
@@ -95,7 +96,7 @@ ModePage {
         var out = {
             lang: Lang.de ? "de" : "en", hour: hour, song: song !== null, paused: paused,
             ready: app ? app.ready : true, trouble: app ? app.trouble : "",
-            waits: !song && queue.waits !== null && queue.waits !== undefined,
+            waits: !song && !onAir && queue.waits !== null && queue.waits !== undefined,
             begun: begun.map(function (b) {
                 return { id: b.id, name: Begun.title(b), time: Time.clock(b.position) }
             }),
@@ -137,6 +138,9 @@ ModePage {
         var now = collect()
         if (!now.ready) {
             line = phrase(now.trouble ? "offline" : "loading", { why: now.trouble })
+        } else if (onAir) {
+            var kind = Radio.kind(onAir)
+            line = phrase(kind === "sounds" ? "radio" : "radio_" + kind, { station: onAir.name })
         } else if (!now.song) {
             line = phrase(now.waits ? "waits" : "quiet")
         } else {
@@ -516,6 +520,13 @@ ModePage {
         if (keeps) {
             keeps = false
         } else if (topic === Theke.Topic.Home) {
+            greet()
+        }
+    }
+    // Another station, none any more, or it goes silent: she says so.
+    readonly property string station: onAir ? onAir.id + " " + Radio.kind(onAir) : ""
+    onStationChanged: {
+        if (greeting) {
             greet()
         }
     }

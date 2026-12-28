@@ -5,6 +5,7 @@ import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
 import "commands.js" as Commands
+import "radio.js" as Radio
 import "volume.js" as Volume
 
 // The bar over a mode: the way back to the player, to every other mode and to the settings,
@@ -53,15 +54,18 @@ Item {
     readonly property string self: "jetzt"
     // Under the mode's ambience, with music waiting, "play" means that music.
     readonly property bool ambient: !!page.status.ambience
-    readonly property bool waiting: ambient && typeof JSON.parse(page.app.queue).waits === "number"
+    readonly property bool waiting: ambient && (!!page.status.airWaits
+        || typeof JSON.parse(page.app.queue).waits === "number")
     readonly property real backFadeS: 1.5
+    // Paused, or an internet radio that gave up: "play" tries it again.
+    readonly property bool stopped: page.paused || (!!page.onAir && page.onAir.state === "failed")
     function playOrPause() {
         if (waiting) {
             page.app.toQueue(backFadeS)
             page.app.resume()
             return
         }
-        page.paused ? page.app.resume() : page.app.pause()
+        stopped ? page.app.resume() : page.app.pause()
     }
     readonly property var others: able ? window.modes.filter(function (mode) { return mode.id !== bar.self }) : []
 
@@ -321,8 +325,9 @@ Item {
                 QQC2.Label {
                     objectName: "barSong"
                     anchors { fill: parent; leftMargin: sizes.margin; rightMargin: sizes.margin }
-                    visible: bar.titled && bar.page.song !== null
-                    text: bar.page.song ? bar.page.song.title + " · " + bar.page.song.artist : ""
+                    visible: bar.titled && text !== ""
+                    text: bar.page.onAir ? Radio.title(bar.page.onAir) + (bar.page.onAir.title ? " · " + bar.page.onAir.name : "")
+                        : bar.page.song ? bar.page.song.title + " · " + bar.page.song.artist : ""
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     verticalAlignment: Text.AlignVCenter
@@ -331,10 +336,10 @@ Item {
             }
             Part {
                 objectName: "barPlay"
-                readonly property bool play: bar.page.paused || bar.waiting
+                readonly property bool play: bar.stopped || bar.waiting
                 icon.name: play ? "media-playback-start" : "media-playback-pause"
                 text: play ? bar.t("Weiter", "Play") : "Pause"
-                enabled: bar.page.song !== null || bar.ambient
+                enabled: bar.page.song !== null || bar.page.onAir !== null || bar.ambient
                 onClicked: {
                     bar.playOrPause()
                     bar.release()

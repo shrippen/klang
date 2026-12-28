@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use super::*;
 use crate::core::{After, Scratch};
+use klang_player::{AirState, OnAir, Song};
 
 /// Generous: a loaded machine.
 const TIMEOUT: Duration = Duration::from_secs(60);
@@ -126,4 +127,47 @@ fn a_song_fading_to_sleep_leaves_no_note() {
     let mut status = heard(dir.path());
     status.sleep = Rest::Left(0.0);
     assert_eq!(note_of(&status), None);
+}
+
+/// A station waiting under a mode, as the status says it.
+fn waiting() -> OnAir {
+    OnAir {
+        id: "r".into(),
+        name: "R".into(),
+        cover: None,
+        home_page: None,
+        state: AirState::Paused,
+        title: String::new(),
+        song: None,
+        why: String::new(),
+    }
+}
+
+/// The window leaves the mode, and with it the station is back: the note names it.
+#[test]
+fn a_station_waiting_under_a_mode_is_noted() {
+    let under = Status {
+        scene: true,
+        ambience: Some("garten".into()),
+        air_waits: Some(waiting()),
+        ..Status::default()
+    };
+    let note = note_of(&under).expect("no note");
+    assert_eq!(note.on_air.as_deref(), Some("r"));
+
+    // Also under voices of a mode: the station comes, not the queue.
+    let voices = Status {
+        song: Some(Song::default()),
+        ambience: None,
+        ..under.clone()
+    };
+    let note = note_of(&voices).expect("no note");
+    assert_eq!(note.on_air.as_deref(), Some("r"));
+
+    // Paused before the mode, or failed: silence.
+    let rests = Status {
+        rests: true,
+        ..under
+    };
+    assert_eq!(note_of(&rests), None);
 }

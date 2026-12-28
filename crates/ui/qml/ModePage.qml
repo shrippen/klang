@@ -27,6 +27,8 @@ Kirigami.Page {
     /** The player's status, parsed once per change. */
     readonly property var status: app ? JSON.parse(app.status) : ({})
     readonly property var song: status.song || null
+    /** The internet radio that is on (`status.onAir`), or null: music without a song. */
+    readonly property var onAir: status.onAir || null
 
     function t(de, en) { return Lang.t(de, en) }
 
@@ -129,6 +131,10 @@ Kirigami.Page {
     HoverHandler { onPointChanged: bar.moved(point.position) }
     // Connected late: after a mode's own handlers on the page, which may take the key.
     Component.onCompleted: Keys.pressed.connect(bar.keyPressed)
+
+    footer: RadioNotice {
+        air: page.onAir
+    }
 
     TroubleMessage {
         app: page.app

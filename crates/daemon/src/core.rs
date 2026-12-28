@@ -446,6 +446,7 @@ impl Core {
             other => return self.take_other(other),
         };
         let mut told = self.keep(ticket, loaded);
+        self.book.done(ticket.id);
         // Its window is gone: what it does is done, nobody is told. Only that a change to a
         // playlist was lost the person must still hear.
         if self.book.disowned(ticket) {
@@ -475,8 +476,14 @@ impl Core {
             Then::KeepSounds(sounds) => self.sounds = sounds,
             Then::StartRadio(seeds) => self.start_radio(&seeds),
             Then::Tune(station, pool) => self.with_player(|player| player.tune(station, pool)),
-            Then::TuneLive(radio) => self.with_player(|player| player.tune_live(radio)),
-            Then::LiveBack(radio) => self.with_player(|player| player.tune_live_back(radio)),
+            Then::TuneLive(radio) => {
+                self.with_player(|player| player.tune_live(radio));
+                self.hold_back(ticket.id);
+            }
+            Then::LiveBack(radio) => {
+                self.with_player(|player| player.tune_live_back(radio));
+                self.hold_back(ticket.id);
+            }
         }
         let mut updates: Vec<Update> = brought.told.into_iter().collect();
         updates.push(tell::loaded(ticket, brought.outcome));

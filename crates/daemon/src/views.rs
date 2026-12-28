@@ -358,6 +358,7 @@ pub(crate) fn status(status: &Status) -> Value {
         "rests": status.rests,
         "station": status.station.map(Station::id),
         "onAir": status.on_air.as_ref().map(on_air),
+        "airWaits": status.air_waits.as_ref().map(on_air),
         "sleep": sleep(status.sleep),
         "repeat": status.queue.repeat().name(),
         "undo": undo(status.undo.as_deref()),

@@ -127,6 +127,12 @@ Kirigami.Page {
         app.tune(station)
         goTo("stations")
     }
+    // The same for an internet radio; its list says if it did not start.
+    property int liveAsked: 0
+    function tuneLiveTo(radio) {
+        liveAsked = app.tuneLive(radio)
+        goTo("stations")
+    }
     // The search tab with these words typed in.
     function searchFor(words) {
         searching().home()
@@ -137,12 +143,16 @@ Kirigami.Page {
     KanteCommandPalette {
         id: palette
         objectName: "palette"
-        commands: Commands.commands({ modes: page.others, stations: Stations.sorted(JSON.parse(page.app.stations)) },
+        commands: Commands.commands({ modes: page.others, stations: Stations.sorted(JSON.parse(page.app.stations)),
+                                      radios: JSON.parse(page.app.radios), live: now.air !== null },
                                     Lang.t("de", "en"))
         // The stations are asked for when the list of them is first wanted.
         onOpenedChanged: {
             if (opened && page.app.stations === "[]") {
                 page.app.loadStations()
+            }
+            if (opened && page.app.radios === "[]") {
+                page.app.loadRadios()
             }
         }
         fallback: Commands.fallback(query, Lang.t("de", "en"))
@@ -258,7 +268,7 @@ Kirigami.Page {
         width: sizes.swatch
         height: sizes.swatch
         app: page.app
-        art: now.song ? now.song.cover || null : null
+        art: now.air ? now.air.cover : now.song ? now.song.cover || null : null
         pixels: sizes.coverPixels
         change: Cover.Change.AtOnce
         onShownChanged: page.takeColour()
@@ -393,6 +403,7 @@ Kirigami.Page {
             LateTab {
                 sourceComponent: StationsTab {
                     app: page.app
+                    liveAsked: page.liveAsked
                 }
             }
             LateTab {

@@ -45,7 +45,7 @@ Column {
         id: about
         width: line.width
         height: Math.ceil(aboutLine.height)
-        text: line.song ? line.song.artist + " · " + line.song.album : ""
+        text: line.song ? [line.song.artist, line.song.album].filter(Boolean).join(" · ") : ""
         color: line.ink
         opacity: KanteStyle.dimOpacity
         elide: Text.ElideRight
