@@ -18,6 +18,9 @@ Item {
         property Component albumMaker: Qt.createComponent(Qt.resolvedUrl("../AlbumView.qml"))
         property Component artistMaker: Qt.createComponent(Qt.resolvedUrl("../ArtistView.qml"))
 
+        // Also after a failure.
+        function cleanup() { KanteStyle.kind = KanteStyle.Kind.System }
+
         function make(maker, properties) {
             var app = createTemporaryObject(fakeMaker, root)
             var item = createTemporaryObject(maker, root, Object.assign({ app: app }, properties))
@@ -73,7 +76,6 @@ Item {
             return rows
         }
         function test_a_heart_is_drawn(row) {
-            var before = KanteStyle.kind
             KanteStyle.kind = row.kind
             var ground = createTemporaryQmlObject("import QtQuick; import Kante; "
                 + "Rectangle { width: 80; height: 80; color: KanteStyle.backgroundColor }", root)
@@ -96,7 +98,11 @@ Item {
             compare(inked(image, box, ground.color, 0.5, 0.45), row.given, "filled")
             var colour = row.given ? KanteStyle.accentTextColor : KanteStyle.textColor
             verify(distance(box.color, colour) < 0.3, "ink " + box.color + ", not " + colour)
-            KanteStyle.kind = before
+            // In the middle of the button, and faint where it is off.
+            fuzzyCompare((box.left + box.right) / 2 / scale, heart.x + heart.width / 2, 1.5)
+            fuzzyCompare((box.top + box.bottom) / 2 / scale, heart.y + heart.height / 2, 1.5)
+            heart.enabled = false
+            tryVerify(function () { return ink(grabImage(ground), ground.color).far < box.far * 0.7 }, 2000, "bright though off")
         }
 
         function test_the_heart_turns() {

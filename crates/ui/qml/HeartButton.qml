@@ -37,6 +37,7 @@ KanteToolButton {
         anchors.centerIn: parent
         width: Kirigami.Units.iconSizes.smallMedium
         height: width
+        opacity: button.enabled ? 1 : 0.4
         iconSource: Qt.resolvedUrl(button.given ? "heart-filled.svg" : "heart.svg")
         color: button.given ? KanteStyle.accentTextColor : KanteStyle.textColor
     }
