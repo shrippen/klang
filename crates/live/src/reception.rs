@@ -9,7 +9,7 @@ use klang_http::{Agent, Ask, Failure, Response};
 
 use crate::icy::{Icy, Part, text};
 use crate::playlist::{self, Kind};
-use crate::{Pace, Refusal, Shared, Sink, State, Station};
+use crate::{Broke, Pace, Refusal, Shared, Sink, State, Station};
 
 /// Bytes of a list that are read.
 const LIST_MOST: u64 = 64 * 1024;
@@ -28,7 +28,7 @@ const REDIRECTED: std::ops::Range<u16> = 300..400;
 /// How one connection ended.
 enum Lost {
     /// Ask again.
-    ForNow,
+    ForNow(Broke),
     ForGood(Refusal),
     /// The tuner was stopped.
     Stopped,
@@ -42,20 +42,20 @@ pub(crate) fn run(address: &str, sink: &Shared, pace: Pace, woken: &Receiver<()>
             return;
         }
         let began = Instant::now();
-        match receive(&agent, address, sink, pace.list) {
+        let why = match receive(&agent, address, sink, pace.list) {
             Lost::Stopped => return,
             Lost::ForGood(why) => {
                 tell(sink, |sink| sink.state(State::GaveUp(why)));
                 return;
             }
-            Lost::ForNow => {}
-        }
+            Lost::ForNow(why) => why,
+        };
 
         // One that lasted starts over; one that drops at once is asked ever less.
         if began.elapsed() >= pace.most {
             wait = pace.first;
         }
-        if !tell(sink, |sink| sink.state(State::Retrying)) {
+        if !tell(sink, |sink| sink.state(State::Retrying(why))) {
             return;
         }
         if woken.recv_timeout(wait) != Err(RecvTimeoutError::Timeout) {
@@ -120,12 +120,12 @@ fn read_list(reply: Response, sink: &Shared, most: Duration) -> Result<Vec<u8>, 
             return Err(Lost::Stopped);
         }
         if began.elapsed() >= most {
-            return Err(Lost::ForNow);
+            return Err(Lost::ForNow(Broke::TimedOut));
         }
         match body.read(&mut chunk) {
             Ok(0) => return Ok(list),
             Ok(count) => list.extend_from_slice(&chunk[..count]),
-            Err(_) => return Err(Lost::ForNow),
+            Err(why) => return Err(Lost::ForNow(broke(&why))),
         }
     }
 }
@@ -138,14 +138,23 @@ fn ask(agent: &Agent, address: &str) -> Result<(Response, String), Lost> {
     let (reply, end) = match agent.stream(address, Ask::Titles) {
         Ok(answer) => answer,
         Err(Failure::BadUrl) => return Err(Lost::ForGood(Refusal::BadAddress)),
-        Err(Failure::Unreachable | Failure::TimedOut) => return Err(Lost::ForNow),
+        Err(Failure::Unreachable) => return Err(Lost::ForNow(Broke::Unreachable)),
+        Err(Failure::TimedOut) => return Err(Lost::ForNow(Broke::TimedOut)),
     };
 
     match reply.status().as_u16() {
         OK => Ok((reply, end)),
         status if NO.contains(&status) => Err(Lost::ForGood(Refusal::Gone(status))),
         status if REDIRECTED.contains(&status) => Err(Lost::ForGood(Refusal::Unsupported)),
-        _ => Err(Lost::ForNow),
+        status => Err(Lost::ForNow(Broke::Status(status))),
+    }
+}
+
+/// How reading the body failed.
+fn broke(why: &std::io::Error) -> Broke {
+    match why.kind() {
+        std::io::ErrorKind::TimedOut => Broke::TimedOut,
+        _ => Broke::Ended,
     }
 }
 
@@ -185,7 +194,8 @@ fn play(reply: Response, sink: &Shared) -> Lost {
     let mut chunk = [0; CHUNK];
     loop {
         let count = match body.read(&mut chunk) {
-            Ok(0) | Err(_) => return Lost::ForNow,
+            Ok(0) => return Lost::ForNow(Broke::Ended),
+            Err(why) => return Lost::ForNow(broke(&why)),
             Ok(count) => count,
         };
         let told = tell(sink, |sink| {

@@ -2,7 +2,7 @@
 //! heard, told or shown as one.
 
 use klang_engine::Ending;
-use klang_navidrome::Song;
+use klang_navidrome::{InternetRadio, Song};
 
 use super::Core;
 use super::next::waiting;
@@ -10,6 +10,8 @@ use crate::{Part, Place, Strip};
 
 /// Keeps a sound's source and file keys apart from the ids of songs: `ambience:<mode>`.
 const AMBIENCE_KEY: &str = "ambience:";
+/// The same for a station: `live:<id>`.
+const LIVE_KEY: &str = "live:";
 
 // One value per message; a box would only add a step for every reader.
 #[allow(clippy::large_enum_variant)]
@@ -19,6 +21,11 @@ pub(crate) enum Piece {
     /// A mode's ambience, rendered from the mode's name instead of fetched.
     Ambience {
         mode: String,
+        key: String,
+    },
+    /// An internet radio station: no song, no file, no end.
+    Live {
+        radio: InternetRadio,
         key: String,
     },
 }
@@ -31,11 +38,18 @@ impl Piece {
         }
     }
 
+    pub(super) fn live(radio: &InternetRadio) -> Piece {
+        Piece::Live {
+            radio: radio.clone(),
+            key: format!("{LIVE_KEY}{}", radio.id),
+        }
+    }
+
     /// What its file and its sources are known by.
     pub(crate) fn id(&self) -> &str {
         match self {
             Piece::Song(song) => &song.id,
-            Piece::Ambience { key, .. } => key,
+            Piece::Ambience { key, .. } | Piece::Live { key, .. } => key,
         }
     }
 
@@ -43,14 +57,14 @@ impl Piece {
     pub(crate) fn song(&self) -> Option<&Song> {
         match self {
             Piece::Song(song) => Some(song),
-            Piece::Ambience { .. } => None,
+            Piece::Ambience { .. } | Piece::Live { .. } => None,
         }
     }
 
     /// The mode whose ambience this is.
     pub(super) fn mode(&self) -> Option<&str> {
         match self {
-            Piece::Song(_) => None,
+            Piece::Song(_) | Piece::Live { .. } => None,
             Piece::Ambience { mode, .. } => Some(mode),
         }
     }

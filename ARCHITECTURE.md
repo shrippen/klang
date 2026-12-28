@@ -98,7 +98,7 @@ and one engine.
 - The player re-exports the value types a mode needs (song, album, levels, devices),
   never a whole crate.
 - Server clients, smartmix, haptik and live know neither each other, nor engine, nor player.
-- Only the player uses `klang-live`; it asks through `klang-http`.
+- Only the player uses `klang-live` (its `on_air.rs`); it asks through `klang-http`.
 - Only the two server clients and `klang-live` use `klang-http`; only it names `ureq`.
 - Any crate may use `klang-dsp` types. That is the one allowed skip.
 - The mixer core never touches device, clock, file or lock, and does not allocate while
@@ -116,6 +116,7 @@ and one engine.
 |---|---|
 | A new mode | `crates/ui/qml/modes/<Name>.qml` (a `ModePage`) and one line in `crates/ui/qml/modes/modes.yaml` (id, file, names, `opens`: what is heard as it opens, `docs/PLAYER.md`); the build, `Main.qml`, `tools/perf.sh` and `tools/modes-check.sh` read that file. Its ambience: a recipe in `crates/dsp/src/ambience`. Data it lacks: a command or property on `KlangApp` (`crates/ui/src/app.rs`, its slot in `app/state.rs`; a loader in the topic's file in `core/`, `views.rs`, all in `crates/daemon/src`; a scene's part: `core/scene.rs`). Loading, empty and failed: `LoadState`, never a copy. The headphones line of a spatial mode: `EarsHint`, never a copy. |
 | A new kind of load | In `crates/wire`: its `Kind`, its property, its variant of `Load` or of one of its groups (`message.rs`). In the core (`crates/daemon/src/core`): whether only the last one counts (`last_counts`, `loads.rs`), one constructor in `brought.rs`, its loader in the topic's file there (`albums.rs`, `playlists.rs`, `search.rs`, `history.rs`, `sounds.rs`, …), called from `service.rs`; a line in the tables of `wire/src/tests.rs` and `daemon/src/service/tests/loads.rs`. In the window: the command and property on `KlangApp` (`app.rs`, `app/loads.rs`, `app/updates.rs`; a property's slot and first value: `app/state.rs`), both also in `qml/tests/FakeApp.qml`. Its name in the two lists of `docs/PLAYER.md`. |
+| A change to internet radio | What it means for the queue and what plays: `crates/player/src/core/live.rs`. Receiving it: `crates/player/src/on_air.rs` (over `klang-live`). The demo's made-up broadcast: `demo/broadcast.rs`. |
 | A change to the queue | Its data `crates/player/src/core/queue.rs`, what it means for what plays `core/order.rs`, for what comes next `core/next.rs`, queues laid aside `core/begun.rs`, how it is kept over a restart `keep.rs`. The queue on the server: what is news and worth a save `serverqueue.rs`, the talking `runner/sync.rs`. |
 | A new chooser (what comes after the queue) | `crates/player/src/chooser.rs`, exported in the player's `lib.rs`. Picking by sound (energy, mood, tempo): `catalog.rs`. |
 | A new DSP effect | `crates/dsp/src/<effect>.rs`, its place in `chain.rs`, its values in `dsp/src/settings.rs`. Per source: also the effects strip of the scene. |
@@ -139,8 +140,7 @@ Numbers are findings of the audit of 30.11.2026 (`AUDIT.md`). Steps: 1 offline e
 2 player seams, 3 scene in engine, 4 player core, 5 scale, 6 place, 7 audionimbus. No PR
 changes the engine's render path and the player's runner together.
 
-- Nothing uses `crates/live`, the engine's `Stream` or `Library::internet_radios` yet; they
-  come with internet radio (#202).
+- Internet radio (#202) is in the player only: the service and the window do not offer it yet.
 - No page shows `MilkdropItem` yet but its tests; the cover does next (#186).
 - Opening a deck (a source begins, a loop's next round, a virtual source heard again)
   allocates its ring on the render thread; offline, decks decode inside the mixer core.

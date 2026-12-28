@@ -46,6 +46,9 @@ pub(super) enum Timer {
 
 impl Core {
     pub(super) fn set_sleep(&mut self, wish: Sleep, now: Instant) {
+        if self.refuses(wish) {
+            return;
+        }
         let was = std::mem::replace(
             &mut self.sleep,
             match wish {

@@ -196,6 +196,9 @@ impl Core {
         let Some(piece) = self.names.get(id).cloned() else {
             return;
         };
+        if matches!(piece, Piece::Live { .. }) {
+            return self.air_failed(id, &why);
+        }
         // The engine dropped it, and whatever waited for it and had not begun (a source
         // that began waits for nothing). The mix it led out of goes on in the engine: the
         // incoming song keeps its curve.
@@ -238,6 +241,8 @@ impl Core {
                 self.emit(Event::Trouble(format!("{mode}: {why}")));
                 return self.no_ambience(&piece, &why);
             }
+            // See `air_failed`.
+            Piece::Live { .. } => return,
         };
         if lead {
             self.spoil(&song);
@@ -285,7 +290,8 @@ impl Core {
     pub(super) fn done(&self) -> bool {
         let fetching = self.coming();
         let voices = self.parts_sound();
-        self.lead.is_none() && !fetching && !voices && !matches!(self.pick, Pick::Asking(_))
+        let asking = matches!(self.pick, Pick::Asking(_));
+        self.lead.is_none() && !fetching && !voices && !asking && !self.airing()
     }
 
     pub(super) fn position(&mut self, id: String, seconds: f64) {

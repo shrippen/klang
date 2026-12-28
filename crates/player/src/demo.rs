@@ -4,6 +4,7 @@
 //! It answers what Navidrome and AudioMuse-AI would, from the world's data, and renders an
 //! audio file per song from its tempo, key and energy, so every mode can be heard.
 
+mod broadcast;
 mod cover;
 mod past;
 mod smart;
@@ -23,6 +24,7 @@ use klang_navidrome::{
 
 use crate::catalog::{self, Sound};
 use crate::history::{Listen, YearShare};
+pub(crate) use broadcast::{Broadcast, is_station};
 use world::{Loaded, Track};
 
 const PLAYLIST_LEN: usize = 8;
@@ -480,7 +482,7 @@ impl Demo {
         let made = |id: &str, name: &str| InternetRadio {
             id: id.to_string(),
             name: name.to_string(),
-            stream_url: format!("http://radio.invalid/{id}"),
+            stream_url: format!("{}{id}", broadcast::HOST),
             home_page: None,
             cover: None,
         };

@@ -219,7 +219,7 @@ impl Core {
     /// The queue plays, waits, or goes on as soon as its next song is there.
     pub(super) fn unfinished(&self) -> bool {
         let called = matches!(self.want, Want::Single(_)) && self.coming();
-        let goes_on = self.skip || !matches!(self.owed, Owed::Nothing);
+        let goes_on = self.skip || !matches!(self.owed, Owed::Nothing) || self.air_owes();
         self.queue.waits().is_some() || self.lead.is_some() || called || goes_on
     }
 

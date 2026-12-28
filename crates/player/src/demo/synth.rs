@@ -100,7 +100,7 @@ pub(super) fn write(spec: &Spec, to: &Path) -> Result<(), String> {
     std::fs::rename(&part, to).map_err(|why| format!("{}: {why}", to.display()))
 }
 
-fn render(spec: &Spec) -> Vec<f32> {
+pub(super) fn render(spec: &Spec) -> Vec<f32> {
     let total = (spec.seconds * RATE) as usize;
     let mut out = vec![0.0; total];
     let tonic = PITCHES
@@ -257,7 +257,7 @@ fn finish(out: &mut [f32]) {
     }
 }
 
-fn wav(samples: &[f32]) -> Vec<u8> {
+pub(super) fn wav(samples: &[f32]) -> Vec<u8> {
     const HEADER: u32 = 44;
     const BITS: u16 = 16;
     let data = samples.len() as u32 * 2;
