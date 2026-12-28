@@ -550,6 +550,7 @@ impl Scene for Table {
             lamps: vec![lamp, cool, warm],
             own: [Vec4::ZERO; OWN],
             hidden: 0,
+            dry: 0,
             sparks: 0,
             close: (0..SLEEVES).collect(),
             exposure: 1.0,

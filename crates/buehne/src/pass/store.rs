@@ -55,6 +55,9 @@ struct Frame {
     hits: Vec4,
     course: Vec4,
     mood: Vec4,
+    /// `Setting::dry`.
+    dry: u32,
+    pad: [u32; 3],
     bands: [f32; BANDS],
     own: [Vec4; OWN],
 }
@@ -317,6 +320,8 @@ impl Store {
             hits: Vec3::from_array(sound.onset).extend(sound.drop),
             course: Vec4::new(sound.calm, sound.build, sound.bright, sound.rough),
             mood: Vec4::new(mood.energy, mood.valence, mood.tempo, look as u32 as f32),
+            dry: now.setting.dry,
+            pad: [0; 3],
             bands: sound.bands,
             own: set.own,
         };

@@ -212,6 +212,7 @@ impl Scene for Small {
             lamps,
             own,
             hidden: 0,
+            dry: 0,
             sparks: 150,
             close: Vec::new(),
             exposure: 1.0,

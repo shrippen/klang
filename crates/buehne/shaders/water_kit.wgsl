@@ -28,7 +28,7 @@ struct Liquid {
 
 fn water_over(w: u32, at: vec2f) -> bool {
     let i = min(w, 3u);
-    return all(abs(at - water_at[i].xz) <= water_half[i].xy);
+    return (frame.dry >> i & 1u) == 0u && all(abs(at - water_at[i].xz) <= water_half[i].xy);
 }
 
 // A number, or 0: by its bits, so no compiler reasons the test away.

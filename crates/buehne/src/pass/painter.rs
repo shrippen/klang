@@ -333,7 +333,8 @@ impl Painter {
         sparks: u32,
     ) {
         let fresh = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
-        let Some(wet) = &self.wet else {
+        let wet = self.wet.as_ref().filter(|wet| wet.waters.any_there());
+        let Some(wet) = wet else {
             let what = wgpu::RenderPassDescriptor {
                 color_attachments: &[Some(colour(to.lit, to.light, fresh))],
                 depth_stencil_attachment: Some(fresh_depth(to.depth)),

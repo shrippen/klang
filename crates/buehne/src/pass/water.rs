@@ -112,6 +112,10 @@ struct Sheets {
 pub struct Waters {
     waters: Vec<Water>,
     levels: Vec<f32>,
+    /// The level of each water.
+    of: Vec<usize>,
+    /// `Setting::dry` of the frame at hand.
+    dry: Cell<u32>,
     shader: wgpu::ShaderModule,
     layout: wgpu::BindGroupLayout,
     lined: wgpu::PipelineLayout,
@@ -213,7 +217,7 @@ impl Waters {
     ) -> Result<Self, String> {
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let waters = waters[..waters.len().min(WATERS)].to_vec();
-        let (levels, _) = levels(&waters);
+        let (levels, of) = levels(&waters);
         let two = wgpu::TextureViewDimension::D2;
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("water"),
@@ -235,6 +239,8 @@ impl Waters {
             shader: shader.clone(),
             waters,
             levels,
+            of,
+            dry: Cell::default(),
             layout,
             lined,
             samples,
@@ -317,7 +323,11 @@ impl Waters {
 
     /// Writes the numbers of eye `eye`'s mirrored pictures, `size` its drawn picture.
     pub fn tell(&self, queue: &wgpu::Queue, eye: usize, view: &View, size: [u32; 2], now: &Moment) {
-        let under = self.waters.iter().any(|w| {
+        self.dry.set(now.setting.dry);
+        let under = self.waters.iter().enumerate().any(|(i, w)| {
+            if !self.there(i) {
+                return false;
+            }
             let off = (view.at - w.at).abs();
             view.at.y < w.at.y && off.x <= w.half.x && off.z <= w.half.y
         });
@@ -329,6 +339,15 @@ impl Waters {
             let seen = (Look::Mirrored, [see, back], at);
             Store::write(queue, buffer, seen, small.into(), now);
         }
+    }
+
+    fn there(&self, water: usize) -> bool {
+        self.dry.get() >> water & 1 == 0
+    }
+
+    /// Whether any water is there in this frame.
+    pub fn any_there(&self) -> bool {
+        (0..self.waters.len()).any(|i| self.there(i))
     }
 
     /// Eye `eye` sees from `view` after all: so do its mirrored pictures.
@@ -347,7 +366,13 @@ impl Waters {
         let sheets = self.eyes.get(eye);
         sheets.into_iter().flat_map(move |sheets| {
             let layers = sheets.layers.iter().enumerate();
-            layers.map(move |(level, view)| (&self.frames[level * EYES + eye], view, &sheets.depth))
+            let there = move |level: usize| {
+                let mut waters = self.of.iter().enumerate();
+                waters.any(|(i, of)| *of == level && self.there(i))
+            };
+            layers
+                .filter(move |(level, _)| there(*level))
+                .map(move |(level, view)| (&self.frames[level * EYES + eye], view, &sheets.depth))
         })
     }
 
