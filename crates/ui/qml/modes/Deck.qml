@@ -640,6 +640,7 @@ ModePage {
                         }
                         TextInput {
                             id: input
+                            objectName: "deckInput"
                             Layout.fillWidth: true
                             color: "#e6fff0"
                             selectionColor: page.accent

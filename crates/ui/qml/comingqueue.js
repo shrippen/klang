@@ -19,15 +19,21 @@ function waiting(queue) {
     return typeof queue.waits === "number" || coming(queue).length > 0
 }
 
+// `heard` while an internet radio is on.
+function onStation(status, queue, entry) {
+    return { entry: entry, scene: false, sounding: false, running: running(status), song: null,
+             position: queue.waits || 0, length: entry ? entry.song.duration || 0 : 0, air: status.onAir,
+             listened: status.position || 0 }
+}
+
 // The song that plays, or the one the silent queue waits at, from the app's `status` and
-// `queue`: {entry, scene, sounding, running, song, position, length, air}. While an internet
-// radio is on (`air`, `status.onAir`) there is no song; `position` counts what was heard.
+// `queue`: {entry, scene, sounding, running, song, position, length, air, listened}. While an
+// internet radio is on (`air`, `status.onAir`) no song sounds: `position` stays where the
+// queue waits, and what was heard of the station is `listened`, never a place in a song.
 function heard(status, queue) {
     var entry = current(queue)
-    var air = status.onAir || null
-    if (air) {
-        return { entry: entry, scene: false, sounding: false, running: running(status), song: null,
-                 position: status.position || 0, length: 0, air: air }
+    if (status.onAir) {
+        return onStation(status, queue, entry)
     }
     // A mode's voices still sing over the queue: it waits under them.
     var scene = !!status.song && typeof queue.waits === "number"
@@ -41,7 +47,8 @@ function heard(status, queue) {
         song: song,
         position: sounding ? status.position || 0 : queue.waits || 0,
         length: sounding && status.length ? status.length : (song ? song.duration || 0 : 0),
-        air: null
+        air: null,
+        listened: 0
     }
 }
 

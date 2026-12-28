@@ -58,8 +58,9 @@ Item {
     readonly property var song: heard.song
     readonly property bool sounding: heard.sounding
     readonly property bool running: heard.running
-    readonly property real position: heard.position
-    readonly property real length: heard.length
+    // On a station: what was heard of it.
+    readonly property real position: air ? heard.listened : heard.position
+    readonly property real length: air ? 0 : heard.length
     readonly property var coming: Coming.coming(queue)
     /** Some of what comes was added as "next": the list shows two groups. */
     readonly property bool hasNext: coming.some(function (e) { return e.next === true })

@@ -166,8 +166,8 @@ Item {
             visible: mini.on
             Layout.fillWidth: true
             app: mini.app
-            position: mini.heard.position
-            length: mini.heard.length
+            position: mini.air ? mini.heard.listened : mini.heard.position
+            length: mini.air ? 0 : mini.heard.length
             playable: mini.heard.sounding
             live: mini.air !== null
         }

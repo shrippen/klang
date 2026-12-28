@@ -25,9 +25,17 @@ Item {
     readonly property var stations: app ? JSON.parse(app.radios) : []
     readonly property var status: app ? JSON.parse(app.status) : ({})
     readonly property var air: status.onAir || null
+    readonly property string airId: air ? air.id : ""
+    /** A row got the focus: the tab around it scrolls it into sight. */
+    signal focused(Item row)
     // A list changes rarely: asked anew only after this long.
     readonly property int staleMs: 300000
     property real askedAt: 0
+
+    // Its height with every row out: the tab around it then scrolls, not the list.
+    readonly property real natural: heading.height + 2 * sizes.margin
+        + (failure.visible ? failure.height + sizes.margin : 0)
+        + (stations.length > 0 ? list.contentHeight : sizes.hint)
 
     function ask() {
         askedAt = Date.now()
@@ -35,6 +43,8 @@ Item {
     }
     function press(id) {
         if (air && air.id === id) {
+            // Also a new wish: what failed before is over.
+            tuning.request = 0
             Commands.playPause(app, Coming.running(status))
             return
         }
@@ -49,9 +59,9 @@ Item {
     }
 
     onAskedChanged: tuning.request = asked
-    // Over once a station is on.
-    onAirChanged: {
-        if (air && !tuning.running) {
+    // Over once another station gets going.
+    onAirIdChanged: {
+        if (airId !== "" && !tuning.running) {
             tuning.request = 0
         }
     }
@@ -69,11 +79,13 @@ Item {
         id: sizes
         readonly property real margin: KanteStyle.unit(8)
         readonly property real cover: KanteStyle.unit(40)
+        // Room for the hint where there is no station.
+        readonly property real hint: KanteStyle.unit(130)
         // Every row asks for the same size: one file each.
         readonly property int coverPixels: 96
     }
 
-    // The station being tuned: only its failure is told, in the line under the heading.
+    // The station being tuned: the line under the heading says that it is, or why not.
     LoadState {
         id: tuning
         app: radios.app
@@ -95,11 +107,12 @@ Item {
         id: failure
         objectName: "radioFailure"
         anchors { left: heading.left; right: heading.right; top: heading.bottom; topMargin: sizes.margin }
-        visible: tuning.phase === "failed"
-        text: Lang.t("Sender nicht gestartet: %1", "The station did not start: %1").arg(Radio.loadReason(tuning.reason, Lang.de))
+        visible: tuning.phase === "failed" || tuning.phase === "loading"
+        text: tuning.phase === "loading" ? Lang.t("Sender wird geladen …", "Tuning …")
+            : Lang.t("Sender nicht gestartet: %1", "The station did not start: %1").arg(Radio.loadReason(tuning.reason, Lang.de))
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
-        color: KanteStyle.negativeTextColor
+        color: tuning.phase === "failed" ? KanteStyle.negativeTextColor : KanteStyle.mutedTextColor
     }
     Item {
         anchors { left: parent.left; right: parent.right; top: failure.visible ? failure.bottom : heading.bottom; bottom: parent.bottom; topMargin: sizes.margin }
@@ -137,6 +150,7 @@ Item {
                 onActiveFocusChanged: {
                     if (activeFocus) {
                         list.positionViewAtIndex(index, ListView.Contain)
+                        radios.focused(row)
                     }
                 }
                 Accessible.onPressAction: radios.press(modelData.id)

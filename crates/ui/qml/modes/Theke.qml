@@ -137,6 +137,8 @@ ModePage {
         var now = collect()
         if (!now.ready) {
             line = phrase(now.trouble ? "offline" : "loading", { why: now.trouble })
+        } else if (onAir) {
+            line = phrase("radio", { station: onAir.name })
         } else if (!now.song) {
             line = phrase(now.waits ? "waits" : "quiet")
         } else {
@@ -516,6 +518,13 @@ ModePage {
         if (keeps) {
             keeps = false
         } else if (topic === Theke.Topic.Home) {
+            greet()
+        }
+    }
+    // Another station, or none any more: she says so.
+    readonly property string station: onAir ? onAir.id : ""
+    onStationChanged: {
+        if (greeting) {
             greet()
         }
     }

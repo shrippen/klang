@@ -56,8 +56,12 @@ impl Core {
         self.with_player(|player| player.jump(key));
     }
 
+    /// The window's "next" also takes effect under a mode, not on a station.
     pub(crate) fn skip(&mut self) {
-        self.chose_step();
+        let status = self.player.as_ref().map(Player::status);
+        if status.is_none_or(|status| status.on_air.is_none()) {
+            self.book.chosen();
+        }
         self.with_player(|player| player.skip());
     }
 
@@ -66,8 +70,8 @@ impl Core {
         self.with_player(|player| player.back());
     }
 
-    /// Next or back is other music only where it does something: not on a station, nor
-    /// under a mode.
+    /// Back, or a media key's next, is other music only where it does something: not on a
+    /// station, nor under a mode.
     pub(super) fn chose_step(&mut self) {
         let status = self.player.as_ref().map(Player::status);
         if status.is_some_and(|status| status.scene || status.on_air.is_some()) {

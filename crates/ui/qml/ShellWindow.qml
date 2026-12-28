@@ -133,7 +133,8 @@ Kirigami.ApplicationWindow {
         if (now.song) {
             return now.song
         }
-        if (now.rests || !overQueue(now) || typeof queue.waits !== "number") {
+        // A station waiting under the mode would come back, not the queue's song.
+        if (now.airWaits || now.rests || !overQueue(now) || typeof queue.waits !== "number") {
             return null
         }
         klang.toQueue(ambienceFadeS)

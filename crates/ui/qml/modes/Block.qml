@@ -66,7 +66,7 @@ ModePage {
     readonly property bool waiting: typeof queue.waits === "number"
     // The album rung is over and nothing follows: its last song was heard, and none sounds.
     readonly property bool silent: rung !== null && rung.sounded === queue.playing && song === null
-        && !waiting && atEnd
+        && onAir === null && !waiting && atEnd
 
     // The album on the board, with its songs.
     property var shown: null
@@ -130,6 +130,7 @@ ModePage {
 
     // Whether the queue is this album and nothing else, paused or stopped.
     function haltedAt(id) {
+        // Behind an internet radio it waits as behind a stop.
         var stands = waiting ? song === null : song !== null && paused
         return stands && entries.length > 0 && entries.every(function (e) { return e.song.albumId === id })
     }
@@ -144,6 +145,10 @@ ModePage {
             return
         }
         if (halted) {
+            // `resume` alone would go on with the station.
+            if (onAir) {
+                app.leaveLive()
+            }
             app.resume()
         }
         if (!shown || shown.id !== album.id) {
@@ -252,8 +257,16 @@ ModePage {
         return ringText()
     }
 
+    function stationText() {
+        return waiting ? t("Ein Sender läuft, das Album wartet.", "A station is on, the album waits.")
+            : t("Ein Sender läuft.", "A station is on.")
+    }
+
     // The words for the album rung: how far it is from the silence.
     function ringText() {
+        if (onAir) {
+            return stationText()
+        }
         if (rung.keys !== null && song === null && unloadable()) {
             return entries.every(function (e) { return e.broken })
                 ? t("Keins der Lieder lässt sich laden.", "None of its songs can be loaded.")

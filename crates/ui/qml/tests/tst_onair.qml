@@ -2,6 +2,8 @@ import QtQuick
 import QtTest
 import ".."
 import "../lang.js" as Lang
+import "../comingqueue.js" as Coming
+import "../Kante"
 import "../radio.js" as Radio
 import "../commands.js" as Commands
 
@@ -16,6 +18,7 @@ Item {
         id: shell
         property var modes: [{ id: "jetzt", de: "Jetzt", en: "Now" }]
         function openMode(id) {}
+        function arg(name, fallback) { return fallback }
     }
 
     TestCase {
@@ -115,7 +118,7 @@ Item {
             verify(line.text.indexOf(t2("den Sender gibt es nicht mehr", "not there any more")) >= 0, line.text)
             // The next one that plays ends it.
             mouseClick(rows(t)[1])
-            verify(!line.visible)
+            compare(line.text, t2("Sender wird geladen …", "Tuning …"))
             t.app.end("tuneLive", "ok")
             verify(!line.visible)
         }
@@ -214,6 +217,120 @@ Item {
             tryVerify(function () { return note(now.item) === "media-album-cover" })
             compare(note(open(miniMaker, {}, { status: status() }).item), "radio")
             compare(note(rows(tab(420))[0]), "radio")
+        }
+
+        // ---- review round 1 of PR 255 ----------------------------------------------------
+
+        function test_no_place_in_a_song_comes_from_a_station() {
+            var queue = { playing: 1, waits: 12, entries: [{ key: 1, broken: false, song: { id: "a", duration: 90 } }] }
+            var heard = Coming.heard({ song: null, position: 65, onAir: { state: "playing" } }, queue)
+            compare([heard.position, heard.length, heard.listened], [12, 90, 65])
+        }
+
+        function test_a_failure_stays_while_another_station_is_on() {
+            var t = tab(420, { status: status() })
+            var line = find(t, "radioFailure")
+            mouseClick(rows(t)[1])
+            t.app.end("tuneLive", "failed", "no such internet radio")
+            tryCompare(line, "visible", true)
+            t.app.status = status({}, { position: 66 })
+            wait(20)
+            verify(line.visible, "gone with the next status")
+            // Another one gets going: over.
+            t.app.status = status({ id: "r9" })
+            tryCompare(line, "visible", false)
+        }
+
+        function test_the_list_says_that_a_station_is_on_its_way() {
+            var t = tab(420)
+            var line = find(t, "radioFailure")
+            mouseClick(rows(t)[0])
+            tryCompare(line, "visible", true)
+            compare(line.text, t2("Sender wird geladen …", "Tuning …"))
+            t.app.end("tuneLive", "ok")
+            tryCompare(line, "visible", false)
+        }
+
+        function test_no_raw_reason_in_the_warning() {
+            compare(Radio.told("no such internet radio", true, ""), "den Sender gibt es nicht mehr")
+            compare(Radio.told("Welle Eins: decoder: bad frame", true, "Welle Eins"),
+                    "Welle Eins: der Ton lässt sich nicht abspielen")
+            // Not a station's: as it is.
+            compare(Radio.told("Song: decoder: bad frame", true, "Welle Eins"), "Song: decoder: bad frame")
+        }
+
+        // The English reasons as they are written where they come from.
+        function text(path) {
+            var request = new XMLHttpRequest()
+            request.open("GET", Qt.resolvedUrl("../../../" + path), false)
+            request.send()
+            verify(request.responseText.length > 0, path)
+            return request.responseText
+        }
+        function test_every_reason_of_a_station_is_translated() {
+            var said = []
+            var live = text("live/src/lib.rs")
+            var written = /(?:f\.write_str\(|write!\(f, )"([^"]+)"/g
+            var hit
+            while ((hit = written.exec(live)) !== null) {
+                said.push(hit[1].replace("{status}", "503"))
+            }
+            verify(said.length >= 8, said.join("; "))
+            said.push(/const KEEPS_BREAKING: &str = "([^"]+)"/.exec(text("player/src/core/live.rs"))[1])
+            said.push(/ok_or_else\(\|\| "([^"]+)"/.exec(text("daemon/src/core/on_air.rs"))[1])
+            said.forEach(function (why) {
+                verify(Radio.loadReason(why, true) !== why, "not translated: " + why)
+            })
+        }
+
+        // As large as on main, where the dial has the whole tab's height.
+        function test_the_dial_does_not_shrink_on_a_low_window_data() {
+            return [{ tag: "low", width: 444, height: 500, radios: true },
+                    { tag: "lower", width: 444, height: 420, radios: true },
+                    { tag: "low, none", width: 444, height: 500, radios: false },
+                    { tag: "wide, none", width: 820, height: 700, radios: false }]
+        }
+        function test_the_dial_does_not_shrink_on_a_low_window(row) {
+            var t = open(tabMaker, { width: row.width, height: row.height })
+            t.app.stations = JSON.stringify([{ id: "mixed" }, { id: "loved" }, { id: "new" }])
+            t.app.end("stations", "ok")
+            if (row.radios) {
+                t.app.radios = JSON.stringify(radios)
+            }
+            t.app.end("radios", row.radios ? "ok" : "empty")
+            var dial = find(t, "dial")
+            var asOnMain = Math.min(row.width - 2 * KanteStyle.unit(8), KanteStyle.unit(380), row.height - KanteStyle.unit(120))
+            tryCompare(dial, "width", asOnMain)
+            if (!row.radios) {
+                fuzzyCompare(dial.mapToItem(t.item, dial.width / 2, 0).x, row.width / 2, 1)
+                return
+            }
+            var scroll = find(t, "tabScroll")
+            verify(scroll.contentHeight > scroll.height, "nothing to scroll: " + scroll.contentHeight)
+            rows(t)[1].forceActiveFocus()
+            tryVerify(function () { return inside(rows(t)[1], t.item) }, 2000, "the row with the focus is out of sight")
+        }
+
+        function test_the_notice_comes_once_per_station() {
+            var page = function (id) {
+                return findChild(open(barMaker, { width: 700, height: 500 }, { status: status({ id: id }) }).item, "radioNotice")
+            }
+            tryCompare(page("once-a"), "visible", true)
+            wait(20)
+            compare(page("once-a").visible, false)
+            tryCompare(page("once-b"), "visible", true)
+        }
+
+        property Component deckMaker: Qt.createComponent(Qt.resolvedUrl("../modes/Deck.qml"))
+        function test_the_notice_covers_no_input() {
+            var t = open(deckMaker, { width: 800, height: 600, window: shell }, { status: status({ id: "deck" }) })
+            var notice = findChild(t.item, "radioNotice")
+            var input = findChild(t.item, "deckInput")
+            tryCompare(notice, "visible", true)
+            wait(100)
+            var bottom = input.mapToItem(root, 0, input.height).y
+            var top = notice.mapToItem(root, 0, 0).y
+            verify(bottom <= top, "input to " + bottom + ", notice from " + top)
         }
 
         function test_the_one_on_pauses_and_goes_on() {
@@ -321,7 +438,7 @@ Item {
         }
 
         function test_a_mode_says_that_there_is_no_song() {
-            var t = open(barMaker, { width: 700, height: 500 }, { status: status() })
+            var t = open(barMaker, { width: 700, height: 500 }, { status: status({ id: "said" }) })
             var notice = find(t, "radioNotice")
             tryCompare(notice, "visible", true)
             verify(notice.text.indexOf("Welle Eins") >= 0)

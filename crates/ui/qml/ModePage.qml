@@ -132,7 +132,7 @@ Kirigami.Page {
     // Connected late: after a mode's own handlers on the page, which may take the key.
     Component.onCompleted: Keys.pressed.connect(bar.keyPressed)
 
-    RadioNotice {
+    footer: RadioNotice {
         air: page.onAir
     }
 

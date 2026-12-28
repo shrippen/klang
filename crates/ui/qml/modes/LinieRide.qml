@@ -24,11 +24,11 @@ Item {
     readonly property string stops: JSON.stringify(Line.ride(host.entries, host.catalog))
     readonly property string line: JSON.stringify({
         current: host.current,
-        left: host.songLength > 0 ? Math.max(0, host.songLength - host.position) : null,
+        left: !host.onStation && host.songLength > 0 ? Math.max(0, host.songLength - host.position) : null,
         again: host.looping,
         bpm: song && song.bpm || 0
     })
-    readonly property bool running: host.heard.running === true
+    readonly property bool running: !host.onStation && host.heard.running === true
     readonly property bool motion: KanteStyle.motion && Kirigami.Units.longDuration > 0
     // Where the pointer is, from the middle: the passenger leans that way.
     readonly property point lean: pointer.hovered

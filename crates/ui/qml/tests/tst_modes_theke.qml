@@ -44,6 +44,12 @@ Item {
         function calls(m, kind) {
             return m.app.calls.filter(function (c) { return c.kind === kind }).map(function (c) { return c.args })
         }
+        function test_she_knows_the_station() {
+            var m = bar(null, { status: JSON.stringify({ song: null, paused: false,
+                                onAir: { id: "r", name: "Welle Eins", state: "playing", title: "", why: "" } }) })
+            tryVerify(function () { return line(m).indexOf("Welle Eins") >= 0 }, 2000, line(m))
+        }
+
         // The library's songs as AudioMuse-AI hears them.
         readonly property var heard: ({ low: { title: "Soft", artist: "X", energy: 0.2 },
                                         high: { title: "Loud", artist: "Y", energy: 0.9 } })

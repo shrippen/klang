@@ -10,13 +10,14 @@ Kirigami.InlineMessage {
     /** The KlangApp object. */
     property var app
     readonly property string trouble: app ? app.trouble : ""
+    readonly property var air: app && app.status ? JSON.parse(app.status).onAir || null : null
 
     objectName: "trouble"
     z: 10
     anchors { left: parent.left; right: parent.right; top: parent.top; margins: Kirigami.Units.largeSpacing }
     type: Kirigami.MessageType.Warning
     // What an internet radio's trouble names as its reason is in the person's language.
-    text: Radio.told(trouble, Lang.de)
+    text: Radio.told(trouble, Lang.de, air ? air.name : "")
     showCloseButton: true
 
     // Set, not bound: the close button sets `visible` too, which would end a binding, and no

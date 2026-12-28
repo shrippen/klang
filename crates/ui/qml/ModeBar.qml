@@ -54,7 +54,8 @@ Item {
     readonly property string self: "jetzt"
     // Under the mode's ambience, with music waiting, "play" means that music.
     readonly property bool ambient: !!page.status.ambience
-    readonly property bool waiting: ambient && typeof JSON.parse(page.app.queue).waits === "number"
+    readonly property bool waiting: ambient && (!!page.status.airWaits
+        || typeof JSON.parse(page.app.queue).waits === "number")
     readonly property real backFadeS: 1.5
     // Paused, or an internet radio that gave up: "play" tries it again.
     readonly property bool stopped: page.paused || (!!page.onAir && page.onAir.state === "failed")

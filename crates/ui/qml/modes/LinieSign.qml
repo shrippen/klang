@@ -53,7 +53,8 @@ Rectangle {
             Layout.row: sign.narrow ? 1 : 0
             Layout.column: sign.narrow ? 0 : 1
             Layout.columnSpan: sign.narrow ? 2 : 1
-            text: sign.next ? sign.next.title + " · " + sign.next.artist + (sign.again ? sign.host.t(" (noch einmal)", " (again)") : "")
+            text: sign.host.onStation ? sign.host.t("Ein Sender läuft: der Zug wartet", "A station is on: the train waits")
+                : sign.next ? sign.next.title + " · " + sign.next.artist + (sign.again ? sign.host.t(" (noch einmal)", " (again)") : "")
                 : sign.host.t("keiner mehr: Endstation", "none: end of the line")
         }
         Words {
@@ -61,7 +62,7 @@ Rectangle {
             Layout.row: 0
             Layout.column: sign.narrow ? 1 : 2
             Layout.alignment: Qt.AlignRight
-            visible: sign.next !== null && sign.host.current >= 0
+            visible: !sign.host.onStation && sign.next !== null && sign.host.current >= 0
             text: visible ? "in " + Time.clock(sign.wait) : ""
         }
         Head {

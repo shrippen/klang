@@ -74,6 +74,38 @@ Item {
             m.app.status = JSON.stringify({ song: null, position: 0, length: null, paused: false })
         }
 
+        // An internet radio is on; the album waits behind it.
+        function station(m, id) {
+            var list = songs(id)
+            m.app.queue = JSON.stringify({ playing: 10, waits: 40, entries: list.map(function (s, i) {
+                return { key: 10 + i, broken: false, next: false, song: s }
+            }) })
+            m.app.status = JSON.stringify({ song: null, position: 130, length: null, paused: false,
+                                            onAir: { id: "r", name: "R", state: "playing", title: "", why: "" } })
+        }
+
+        function test_the_album_behind_a_station_is_played_by_its_window() {
+            var m = move_in()
+            station(m, "a")
+            m.app.calls = []
+            mouseClick(find(m, "window-a"))
+            var kinds = m.app.calls.map(function (c) { return c.kind })
+                .filter(function (k) { return ["leaveLive", "resume", "playFrom"].indexOf(k) >= 0 })
+            compare(kinds, ["leaveLive", "resume"])
+        }
+
+        function test_the_board_says_no_silence_while_a_station_runs() {
+            var m = move_in()
+            ring(m, "a")
+            sound(m, "a", 0, 10)
+            station(m, "a")
+            var said = find(m, "boardStatus").text
+            verify(said.indexOf(m.page.t("Sender", "station")) >= 0, said)
+            verify(said.indexOf(m.page.t("Stille", "silence")) < 0, said)
+            var bar = findChild(m.page, "songBar")
+            verify(!bar || !bar.visible || bar.width === 0, "the station's seconds as a place")
+        }
+
         function test_opening_changes_nothing() {
             var m = move_in()
             var touched = m.app.calls.filter(function (c) {

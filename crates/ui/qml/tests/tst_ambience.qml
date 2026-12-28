@@ -195,6 +195,22 @@ Item {
             compare(kinds(into(data.mode, station(data.state), 12)), data.asks)
         }
 
+        // From a mode with its own sound into one that takes a song: a station waits under it,
+        // not the queue's song.
+        function test_a_song_mode_over_a_waiting_station() {
+            var waiting = { song: null, paused: false, ambience: "wetter", rests: false,
+                            airWaits: { id: "r", name: "R", state: "paused", title: "", why: "" } }
+            var t = into("lauschen", waiting, 40)
+            compare(kinds(t), ["ambience"])
+            compare(page(t).carried, null)
+        }
+
+        function test_the_bar_brings_a_waiting_station_like_the_media_key() {
+            var t = inside({ ambience: "haiku", paused: false,
+                             airWaits: { id: "r", name: "R", state: "paused", title: "", why: "" } }, null)
+            compare(press(t), ["toQueue", "resume"])
+        }
+
         function test_linie_and_theke_open_on_the_queue_with_ambience_off_too_data() {
             return [{ tag: "linie" }, { tag: "theke" }, { tag: "block" }]
         }

@@ -47,11 +47,15 @@ function reason(why, german) {
     return known(why, german) || (german ? "der Ton lässt sich nicht abspielen" : "the sound cannot be played")
 }
 
-/** A `trouble` line, "Name: why" of a station translated; any other as it is. */
-function told(trouble, german) {
+/** A `trouble` line: a station's reason translated, any other line as it is. `station` is
+ *  the name of the one on: its reason is never left in English. */
+function told(trouble, german, station) {
+    if (station && trouble.indexOf(station + ": ") === 0) {
+        return station + ": " + reason(trouble.substring(station.length + 2), german)
+    }
     var at = trouble.lastIndexOf(": ")
-    var said = at < 0 ? "" : known(trouble.substring(at + 2), german)
-    return said === "" ? trouble : trouble.substring(0, at + 2) + said
+    var said = known(at < 0 ? trouble : trouble.substring(at + 2), german)
+    return said === "" ? trouble : trouble.substring(0, at + 2 > 1 ? at + 2 : 0) + said
 }
 
 /** Why `tuneLive` failed: translated where known, else as the service says it. */
@@ -78,6 +82,18 @@ function state(air, german) {
 /** What runs, else the station's name. */
 function title(air) {
     return air.title || air.name
+}
+
+// The stations whose notice over a mode was shown, for as long as the program runs.
+var noticed = {}
+
+/** True the first time it is asked for the station `id`. */
+function firstNotice(id) {
+    if (noticed[id]) {
+        return false
+    }
+    noticed[id] = true
+    return true
 }
 
 /** What `NowLine` says of it: what runs over the name, else the name, once. */

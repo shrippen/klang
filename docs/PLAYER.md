@@ -222,7 +222,7 @@ stays in the player, never in a log, the status or on the socket.
 
 **Internet radio** (`Player::tune_live(radio)`, `tuneLive(id)`, #202): the station plays without end and the queue waits at its second. `status.on_air`
 (`onAir` in QML) is `{id, name, cover, home_page, state, title, song, why}`; `song`, `next`
-and `station` are empty, `position` counts the seconds heard of the connection, `length` is
+and `station` are empty (`airWaits`, shaped like `onAir`, is the station waiting under a mode), `position` counts the seconds heard of the connection, `length` is
 empty. `state`: `Connecting`, `Playing`, `Buffering`, `Retrying` (the connection is lost and
 asked again), `Paused`, `Failed` (in QML in lower case). `title` is what the station names; `song` the library's song of the same
 title and artist ("Artist - Title"), for the heart and the queue; one search at a time, then
@@ -251,7 +251,8 @@ title, not for the same one after a reconnect.
   tunes in, else it stays silent, with one line in the log. A mode's ambience or scene that
   is on by then, asked for by the window itself, keeps its place: the station waits under it
   and comes with `toQueue`. Music the person chooses meanwhile (a song, list, station, radio,
-  jump, skip, back, stop) drops it; a pause does not.
+  jump, skip, back, stop) drops it; a pause does not. Under a mode only the window's next is
+  such a choice; back and the media keys' next do nothing there.
 - MPRIS, the panel and the media keys name a station that waits under an ambience, and one
   press of play brings it.
 The demo's two stations play a made-up sound without a network.
@@ -265,7 +266,11 @@ on "Jetzt" right under the state line, where the cover gives way so that it and 
 are in sight without scrolling.
 The sleep timer offers no "until the song ends". A mode that opens over it says that there is
 no song of the library; a `queue` mode leaves it on, `song` and `ambience` modes start their
-ambience over it. Tests: `tst_onair.qml`, `tst_ambience.qml`.
+ambience over it, also while a station waits under a mode (the mode's bar brings that one, as
+the media key does). No mode gets a place in a song from a station: "Linie" stands without
+times, "Block" says that the album waits, and a tap on it leaves the station; Theke's greeting
+names it. The notice over a mode is a footer, shown once per station.
+Tests: `tst_onair.qml`, `tst_ambience.qml`.
 
 **Settings page**: "Equalizer" is a card of its own (`EqEditor.qml`, `EqGraph.qml`, `eq.js`): switch, up to 10 bands as handles on the frequency response (drag: frequency and gain; Tab reaches each, arrows move it, Shift in larger steps, `+`/`-` change Q, Delete removes it), the chosen band's values as fields, presets (Neutral, More bass, More treble, Voice, Quiet listening; "Undo" brings back what they replaced until the next change), a hint if the curve plus preamp goes above 0 dB with the limiter off. Moving a band sets `dsp.eq.bands` at most every 100 ms. "Output device" (`OutputRow.qml`, `outputs.js`) offers the default device (`output.device` null) and `outputs`, never `alsa:null`; the song plays on there at once. Below it "Exclusive" (`ExclusiveRow.qml`, `output.sharing`): a switch, shown for a device with `exclusive` or while it is on; it says the rate and format once open alone, and why not otherwise, with "Open again" (`reopenOutput`). Test: `tst_exclusive.qml`. While klang plays elsewhere than chosen (`status.output`) the row says where; once the chosen one is listed again it offers "Back to <name>"; with no output open it says so and offers "Open again". "Applies after Connect" only without a player (`connection.player`), not merely without Navidrome. Test: `tst_eq.qml`, `tst_settings.qml`.
 
@@ -573,7 +578,8 @@ The player's tab "Stations" (`StationsTab.qml`, `StationDial.qml`, names and pla
 Under the dial (from 700 units wide: beside it) stand the internet radios (`RadioList.qml`):
 cover, name, the one on marked with its title and state. A tap or Enter tunes in; on the one
 on it pauses or goes on. They are asked for when the tab opens. The command palette lists them
-as "Internet radio: <name>". A station that did not start is said above the list.
+as "Internet radio: <name>". Above the list: "Tuning …", or why a station did not start, until another one gets going or
+another wish. The dial keeps its size on a low window; the tab scrolls.
 
 ## Booklet
 

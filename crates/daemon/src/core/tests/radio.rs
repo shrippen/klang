@@ -486,15 +486,51 @@ fn a_step_without_effect_keeps_a_loading_station() {
     }
 }
 
-#[test]
-fn a_step_under_a_mode_keeps_a_loading_station() {
-    let (_dir, mut core) = core();
+fn under_a_mode() -> (tempfile::TempDir, Core, i32) {
+    let (dir, mut core) = core();
     core.ambience("garten", 0.5);
-    until(&mut core, |status, _| status.ambience.is_some());
-    core.tune_live(RADIO);
+    until(&mut core, |status, _| {
+        status.ambience.is_some() && status.scene
+    });
+    let load = core.tune_live(RADIO);
+    (dir, core, load)
+}
+
+/// Polls until the load `asked` has arrived.
+fn until_loaded(core: &mut Core, asked: i32) {
+    until(core, |_, updates| {
+        let arrived = |update: &Update| matches!(update, Update::Loaded { id, .. } if *id == asked);
+        updates.iter().any(arrived)
+    });
+}
+
+#[test]
+fn a_media_key_under_a_mode_keeps_a_loading_station() {
+    let (_dir, mut core, _load) = under_a_mode();
     core.grant(&Wish::Next);
-    core.skip();
     until(&mut core, |status, _| playing(status));
+}
+
+/// The window's "next" takes effect under a mode: the song chosen stays.
+#[test]
+fn a_skip_from_the_window_under_a_mode_drops_a_loading_station() {
+    let (_dir, mut core, load) = under_a_mode();
+    core.skip();
+    until_loaded(&mut core, load);
+    // The player runs on a thread of its own.
+    settle(&mut core);
+    assert_eq!(status(&core).on_air, None);
+    assert_eq!(status(&core).air_waits, None);
+}
+
+#[test]
+fn the_window_is_told_of_a_station_waiting_under_a_mode() {
+    let (_dir, mut core) = core();
+    tuned(&mut core);
+    core.ambience("garten", 0.5);
+    until(&mut core, |status, _| status.air_waits.is_some());
+    let json = crate::views::status(&status(&core));
+    assert_eq!(json["airWaits"]["id"], RADIO);
 }
 
 #[test]

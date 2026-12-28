@@ -59,6 +59,8 @@ ModePage {
     readonly property string repeats: status.repeat || "off"
     // The song playing follows itself: nothing behind it has a time.
     readonly property bool looping: repeats === "one"
+    // A station is on: the queue stands, and no stop has a time.
+    readonly property bool onStation: heard.air !== null
     readonly property string afterwards: looping ? t("danach dasselbe Lied noch einmal", "then the same song again")
         : repeats === "all" ? t("danach von vorn", "then from the start again")
         : t("danach fährt klang nach Gehör weiter", "after that klang goes on by ear")
@@ -89,7 +91,7 @@ ModePage {
     // Songs asked for that the queue does not show yet.
     property var asked: []
 
-    function clockAt(t) { return looping && t > 0 ? "--:--" : Line.hhmm(Line.when(t, position, now)) }
+    function clockAt(t) { return onStation || (looping && t > 0) ? "--:--" : Line.hhmm(Line.when(t, position, now)) }
     function stopName(stop) {
         var number = ahead.findIndex(function (s) { return s.key === stop.key }) + 1
         var which = stop.state === Line.State.Passed ? t("Vorbei", "Passed")

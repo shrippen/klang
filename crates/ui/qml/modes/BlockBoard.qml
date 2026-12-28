@@ -202,7 +202,9 @@ Rectangle {
                 }
                 // How far the song is.
                 Rectangle {
-                    visible: row.now
+                    objectName: "songBar"
+                    // No song sounds, no place in one: a station's seconds are none.
+                    visible: row.now && board.host.song !== null
                     anchors.bottom: parent.bottom
                     width: parent.width * Math.min(1, (board.host.status.position || 0) / (board.host.status.length || 1))
                     height: KanteStyle.unit(2)
