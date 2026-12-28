@@ -46,9 +46,8 @@ impl Textures {
     /// Of two files with one name the one of the earlier folder counts.
     pub(crate) fn scan(folders: &[PathBuf]) -> Textures {
         let mut files = BTreeMap::new();
-        let mut budget = walk::MAX_ENTRIES;
         for folder in folders {
-            walk::files(folder, MAX_DEPTH, &mut budget, &mut |path| {
+            walk::files(folder, MAX_DEPTH, walk::MAX_ENTRIES, &mut |path| {
                 add(&mut files, path);
             });
         }

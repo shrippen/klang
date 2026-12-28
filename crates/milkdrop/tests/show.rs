@@ -371,6 +371,76 @@ fn a_preset_comes_with_its_textures_on(card: &Card) {
     assert!(blue > (red + green).max(1) * 4, "{red} {green} {blue}");
 }
 
+/// wgpu gives a device up while the driver still answers, e.g. out of memory: only the
+/// device's callback tells.
+#[test]
+fn a_device_given_up_is_told() {
+    on_a_big_stack(a_device_given_up_is_told_on);
+}
+
+fn a_device_given_up_is_told_on(card: &Card) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut show = card.show();
+    show.load(&preset(&folder, "green.milk", GREEN));
+    card.settle(&mut show);
+    card.device.destroy();
+    for frame in 0..5 {
+        card.draw(&mut show, frame);
+    }
+    assert_eq!(*show.state(), State::Lost);
+}
+
+fn resident_bytes() -> usize {
+    let status = fs::read_to_string("/proc/self/status").unwrap();
+    let line = status.lines().find(|l| l.starts_with("VmRSS:")).unwrap();
+    let kib: usize = line.split_whitespace().nth(1).unwrap().parse().unwrap();
+    kib * 1024
+}
+
+/// Prepared presets nobody draws, as under a covered window, must not pile up.
+#[test]
+fn only_the_newest_prepared_preset_is_kept() {
+    on_a_big_stack(only_the_newest_prepared_preset_is_kept_on);
+}
+
+fn only_the_newest_prepared_preset_is_kept_on(card: &Card) {
+    const SIDE: u32 = 2048;
+    const LOADS: usize = 16;
+    let folder = tempfile::tempdir().unwrap();
+    let file = fs::File::create(folder.path().join("big.png")).unwrap();
+    let mut encoder = png::Encoder::new(file, SIDE, SIDE);
+    encoder.set_color(png::ColorType::Rgb);
+    let mut writer = encoder.write_header().unwrap();
+    writer
+        .write_image_data(&vec![128; (SIDE * SIDE * 3) as usize])
+        .unwrap();
+    drop(writer);
+
+    let setup = Setup {
+        format: FORMAT,
+        width: WIDTH,
+        height: HEIGHT,
+        textures: vec![folder.path().into()],
+        seed: 1,
+    };
+    let mut show = Show::new(&card.device, &card.queue, setup).unwrap();
+    // 16 MB a preset once decoded
+    let path = preset(
+        &folder,
+        "big.milk",
+        &format!("{GREEN}// sampler_big is asked for\n"),
+    );
+    show.load(&path);
+    std::thread::sleep(Duration::from_secs(2));
+    let before = resident_bytes();
+    for _ in 0..LOADS {
+        show.load(&path);
+        std::thread::sleep(Duration::from_millis(600));
+    }
+    let grown = resident_bytes().saturating_sub(before);
+    assert!(grown < 100 << 20, "{} MiB more", grown >> 20);
+}
+
 #[test]
 fn another_size_and_damping() {
     on_a_big_stack(another_size_and_damping_on);

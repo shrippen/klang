@@ -2,7 +2,7 @@
 // scene graph, so this part is C++.
 //
 //   VulkanItem (window, visibility, Qt's device and node)
-//     └─ TrainRide (what is told, what is drawn)
+//     └─ TrainRide, MilkdropItem (what is told, what is drawn)
 #pragma once
 
 #include <QtQuick/QQuickItem>
@@ -15,8 +15,8 @@ struct Device { uint64_t instance, card, device; uint32_t api, family, queue; };
 struct Drawn { uint64_t image; uint32_t waitMs, frames; bool moving, failed; };
 
 // The engine that draws for a kind of item: each picture on screen claims it, and releases
-// it when it goes. Both on the render thread.
-struct EngineHold { void (*claim)(); void (*release)(); };
+// it when it goes, naming its item. Both on the render thread.
+struct EngineHold { void (*claim)(); void (*release)(uint64_t item); };
 
 class VulkanItem : public QQuickItem
 {

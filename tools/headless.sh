@@ -42,4 +42,4 @@ trap 'exit 143' TERM
 export KLANG_SOCKET="$own/klang.sock"
 
 # Not `exec`: the folder goes afterwards; the exit code stays the command's.
-xvfb-run --auto-servernum --server-args="-screen 0 1920x1200x24" "$@"
+xvfb-run --auto-servernum --server-args="-screen 0 ${KLANG_SCREEN:-1920x1200x24}" "$@"

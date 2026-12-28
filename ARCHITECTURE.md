@@ -36,6 +36,7 @@ and one engine.
 | `crates/buehne` | The stage, klang's 3D engine (Rust, wgpu on Vulkan): draws a **scene** the way it sounds, for one eye or two. Knows scenes, light, cameras and values from 0 to 1; no songs, no player, no Qt. A scene names what it wants (things, models, swarms, clouds, water, land with plants, pictures, lamps) and says in its own WGSL what they are made of; the passes draw it. Around that: values from the sound (`sound`), pointing and taking by mouse or hand (`pick`, `hands`), and what keeps the frame rate (`quality`). `ride` holds the train ride: the track, the carriage (`carriage/`: window, table, room) and one file per world. |
 | `crates/ui/src/{vulkan_item.{h,cpp},stage.{rs,cpp},stage/}` (the stage's item) | Puts a picture into the window: Qt's Vulkan device in, a texture out. `VulkanItem` meets the window and rests unseen; `stage/made.rs` makes the engine and makes it again where the card was lost, `stage/target.rs` is its texture, `stage/theatre.rs` shows a `Show` on the stage. The C++ here is this, `offline.cpp` and `train_ride.cpp`. |
 | `crates/ui/src/{train_ride.{h,cpp},stage/train.rs,journey.rs,pictures.rs,worlds.rs}` (the train ride's item) | `TrainRide`, a `VulkanItem`: words turned into what the ride understands (a song into a world), its signs and cover. |
+| `crates/ui/src/{milkdrop_item.{h,cpp},stage/milk.rs,stage/dance.rs}` (Milkdrop's item) | `MilkdropItem`, a `VulkanItem`: all items of a window show one picture, the largest leads. `dance.rs` says which preset and when, and lets a paused picture come to rest; it knows no card and no Qt. |
 | `crates/ui/qml` | The shell: `App.qml` (holds `KlangApp`; `Windows.qml` its windows: the big one, `Main.qml`, the miniplayer, `MiniPlayer.qml` in `MiniWindow.qml`, on Wayland `MiniCorner.qml`, or both), the way from page to page (`ShellWindow`), the everyday player (`PlayerPage`: one card with the tabs `NowTab`, `SearchTab`, `AlbumsTab`, `StationsTab` with its `StationDial`, `ModesTab`; drawn wide, `NowTab` beside the others, with the song's `Booklet` opening in the side card), `PlaylistView`, `LookBack` (the listening statistics), `ModePage` with its `ModeBar`, `LoadState`, `Cover`, settings page. Shared with the modes, by subject: `time.js` (how a time is written), `range.js`, `colors.js`, `songs.js`. Uses Kante as it is. |
 | `crates/ui/qml/modes`, `shaders` | One page per mode and its shaders; what several modes share lies beside them (`labels.js`: a free spot for each song title). A mode may leave Kante (`agent.md`). |
 | `crates/ui/qml/Kante` | Synced copy of Kante (`tools/sync-kante.sh`). Never edited here. |
@@ -74,7 +75,7 @@ and one engine.
  modes (QML) ──► the stage's item (ui/src) ──► klang-buehne   beside the column above
    klang-buehne:  scene (ride, …) ─► stage ─► passes ─► gpu
 
- the window that shows Milkdrop (not yet) ──► klang-milkdrop ──► lactea
+ the stage's item (ui/src) ──► klang-milkdrop ──► lactea
    klang-milkdrop:  shelf, pick, turn (pure) · show ─► the caller's device
 ```
 
@@ -85,6 +86,8 @@ and one engine.
   mode hands the sound's values from one to the other.
 - Only `crates/ui` uses `klang-buehne`, which uses no other crate of klang. Its core never
   names a scene; a scene never names a pass; only `gpu.rs` holds raw Vulkan handles.
+- Only `crates/ui` uses `klang-milkdrop`. The stage and Milkdrop never name each other; what
+  both need of Qt's window lies in `VulkanItem`, `stage/made.rs` and `stage/target.rs`.
 - Whoever shows the stage gives it cameras, targets and the time: a window one of each, a
   headset two. The stage never asks for a window.
 - klang draws with Vulkan where a card has it, else with OpenGL as before; a mode with a
@@ -138,8 +141,7 @@ changes the engine's render path and the player's runner together.
 
 - Nothing uses `crates/live`, the engine's `Stream` or `Library::internet_radios` yet; they
   come with internet radio (#202).
-- Nothing uses `crates/milkdrop` yet but its tests and example; the window that shows
-  it comes next (#186).
+- No page shows `MilkdropItem` yet but its tests; the cover does next (#186).
 - Opening a deck (a source begins, a loop's next round, a virtual source heard again)
   allocates its ring on the render thread; offline, decks decode inside the mixer core.
 - On headphones Steam Audio's decoder runs in the mixer core once per block; that it

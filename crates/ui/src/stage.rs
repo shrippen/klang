@@ -3,8 +3,10 @@
 //!
 //! ```text
 //!  VulkanItem (C++) ──► Slot (this thread's: the engine, kept while the window lives)
-//!   └ TrainRide           └──► Made<Theatre> ──► Stage, Governor, Target
-//!        └──► Journey (the item's: what is told, the ride) ── as the theatre's Show
+//!   ├ TrainRide           ├──► Made<Theatre> ──► Stage, Governor, Target
+//!   │    └──► Journey (the item's: what is told, the ride) ── as the theatre's Show
+//!   └ MilkdropItem        └──► Made<Milk> ──► one Show, a Target each item
+//!        └──► Dancer (the item's: what is told)          └ Dance: which preset, when
 //! ```
 
 use std::env;
@@ -13,11 +15,15 @@ use klang_buehne::gpu;
 
 use crate::pictures::Order;
 
+mod dance;
 mod made;
+mod milk;
 mod target;
 mod theatre;
 mod train;
 
+#[cfg(test)]
+pub(crate) use milk::measure;
 #[cfg(test)]
 pub(crate) use train::SOUNDED;
 
@@ -89,6 +95,32 @@ struct Drawn {
     failed: bool,
 }
 
+/// A text as an item passes it on, in the layout of `vulkan_item.h`.
+#[repr(C)]
+struct Utf8 {
+    data: *const u8,
+    len: usize,
+}
+
+impl Utf8 {
+    fn of(text: &str) -> Utf8 {
+        Utf8 {
+            data: text.as_ptr(),
+            len: text.len(),
+        }
+    }
+
+    /// # Safety
+    /// `data` holds `len` bytes for as long as the result is used.
+    unsafe fn text(&self) -> &str {
+        if self.data.is_null() {
+            return "";
+        }
+        let bytes = unsafe { std::slice::from_raw_parts(self.data, self.len) };
+        std::str::from_utf8(bytes).unwrap_or_default()
+    }
+}
+
 /// Takes the order; on any thread.
 ///
 /// # Safety
@@ -107,10 +139,11 @@ unsafe extern "C" fn klang_order_fill(
     order.fill(width, height, pixels);
 }
 
-/// Qt's device is about to go: every engine goes before it.
+/// Qt's `device` is about to go: every engine on it goes before it.
 #[unsafe(no_mangle)]
-extern "C" fn klang_stage_forget() {
-    train::forget();
+extern "C" fn klang_stage_forget(device: u64) {
+    train::forget(device);
+    milk::forget(device);
 }
 
 #[cfg(test)]

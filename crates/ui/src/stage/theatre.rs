@@ -16,8 +16,6 @@ use klang_buehne::scene::{Scene, Setting};
 use klang_buehne::sound::Sound;
 use klang_buehne::stage::{Now, Shot, Stage};
 use klang_buehne::view::View;
-use klang_buehne::vk::Handle;
-use klang_buehne::wgpu;
 
 use super::Drawn;
 use super::made::Engine;
@@ -94,9 +92,16 @@ impl<S> Drop for Theatre<S> {
 impl<S: Show> Engine for Theatre<S> {
     const NAME: &str = "3D stage";
 
+    /// Nothing of it is bound to a thread.
+    type Parts = Self;
+
+    fn finish(parts: Self) -> Result<Self, String> {
+        Ok(parts)
+    }
+
     /// Can take a second: the scene works out its light, and the driver translates the
     /// shaders. Nothing is submitted to the card.
-    fn new(gpu: Gpu, refresh: f32) -> Result<Self, String> {
+    fn prepare(gpu: Gpu, refresh: f32) -> Result<Self, String> {
         let scene = S::scene();
         scene.props();
         let governor = Governor::new(gpu.software, budget(refresh));
@@ -201,15 +206,7 @@ impl<S: Show> Theatre<S> {
         };
         let mut orders = self.gpu.device.create_command_encoder(&Default::default());
         self.stage.draw(&self.gpu, &mut orders, &[shot], &now);
-        // Ready for Qt's shaders; Qt submits to the same queue afterwards.
-        orders.transition_resources(
-            std::iter::empty(),
-            std::iter::once(wgpu::TextureTransition {
-                texture: &target.texture,
-                selector: None,
-                state: wgpu::TextureUses::RESOURCE,
-            }),
-        );
+        self.target.hand(&mut orders);
         self.gpu.queue.submit([orders.finish()]);
         self.stage.sent(&self.gpu);
         self.complete(show);
@@ -229,12 +226,11 @@ impl<S: Show> Theatre<S> {
 
     /// The picture as it is, and when the next is wanted: `rest` s from now.
     fn shown(&self, show: &mut S, rest: f32) -> Drawn {
-        let image = self.target.current().map(|t| Gpu::image(&t.texture));
         // Nothing to draw, but a picture on its way: come back for it.
         let waits = !show.due() && show.pictures().coming();
         let rest = if waits { LOOK_AGAIN } else { rest };
         Drawn {
-            image: image.map_or(0, Handle::as_raw),
+            image: self.target.image(),
             wait_ms: (rest * 1000.0).ceil() as u32,
             frames: show.frames(),
             moving: show.due() || waits,

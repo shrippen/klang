@@ -1,0 +1,312 @@
+//! Which preset Milkdrop shows, when it changes and whether its picture moves. Knows no card
+//! and no Qt: what the leading item is told comes in, what to load goes out.
+//!
+//! ```text
+//!  Told ──► Dance (Shelf, Picker, Turn) ──► load this preset
+//!             └ playing ──pause──► settling (0.8 s) ──► still: nothing loads, nothing moves
+//! ```
+
+use std::path::{Path, PathBuf};
+use std::thread::JoinHandle;
+
+use klang_milkdrop::{Hold, Motion, Picker, Shelf, State, Turn};
+use serde_json::Value;
+
+/// Seconds a paused picture takes to come to rest.
+const SETTLE: f64 = 0.8;
+/// The most a late frame moves on.
+const LONGEST: f64 = 0.1;
+
+/// What an item was told.
+#[derive(Clone, Default, PartialEq)]
+pub(super) struct Told {
+    /// Of the presets; "" none.
+    pub(super) folder: String,
+    /// The id of the song heard; "" none.
+    pub(super) song: String,
+    /// `KlangApp.grid`, the bars of a song.
+    pub(super) grid: String,
+    /// A JSON list of preset paths.
+    pub(super) favorites: String,
+    /// Seconds into the song.
+    pub(super) position: f64,
+    /// Of the song heard, 0..1; None where unknown.
+    pub(super) energy: Option<f32>,
+    pub(super) live: bool,
+    pub(super) held: bool,
+    pub(super) damped: bool,
+    pub(super) only_favorites: bool,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Command {
+    Next,
+    Previous,
+}
+
+/// As `MilkdropItem.status` in QML; `milkdrop_item.h` has the same numbers.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub(super) enum Status {
+    #[default]
+    Scanning = 0,
+    /// The folder is none.
+    NoFolder = 1,
+    /// The folder has no presets.
+    Empty = 2,
+    Loading = 3,
+    Shown = 4,
+    /// No preset loads.
+    Failed = 5,
+    /// Paused before anything was looked for.
+    Resting = 6,
+}
+
+#[derive(Default)]
+struct Bars {
+    song: String,
+    /// Seconds into the song where bars begin.
+    at: Vec<f64>,
+}
+
+impl Bars {
+    fn read(grid: &str) -> Bars {
+        let value: Value = serde_json::from_str(grid).unwrap_or_default();
+        let at = value["bars"].as_array();
+        Bars {
+            song: value["id"].as_str().unwrap_or_default().to_owned(),
+            at: at.map_or_else(Vec::new, |all| {
+                all.iter().filter_map(Value::as_f64).collect()
+            }),
+        }
+    }
+}
+
+pub(super) struct Dance {
+    told: Told,
+    bars: Bars,
+    shelf: Option<Shelf>,
+    motion: Vec<Motion>,
+    scan: Option<JoinHandle<Shelf>>,
+    picker: Picker,
+    turn: Turn,
+    current: Option<usize>,
+    /// Wishes not yet fulfilled.
+    wishes: Vec<Command>,
+    /// Seconds drawn; stands still with the picture.
+    time: f64,
+    /// 1 while playing, down to 0 at rest.
+    pace: f64,
+    /// `told.position` came at this `time`.
+    heard_at: f64,
+}
+
+impl Dance {
+    pub(super) fn new(seed: u64) -> Dance {
+        Dance {
+            told: Told::default(),
+            bars: Bars::default(),
+            shelf: None,
+            motion: Vec::new(),
+            scan: None,
+            picker: Picker::new(seed),
+            turn: Turn::new(),
+            current: None,
+            wishes: Vec::new(),
+            time: 0.0,
+            pace: 0.0,
+            heard_at: 0.0,
+        }
+    }
+
+    pub(super) fn tell(&mut self, told: &Told) {
+        if told.folder != self.told.folder {
+            self.shelf = None;
+            self.scan = None;
+            self.current = None;
+            self.motion.clear();
+        }
+        if told.song != self.told.song {
+            self.turn.song_changed();
+        }
+        if told.grid != self.told.grid {
+            self.bars = Bars::read(&told.grid);
+        }
+        if told.position != self.told.position || told.song != self.told.song {
+            self.heard_at = self.time;
+        }
+        let hold = match told.held {
+            true => Hold::Held,
+            false => Hold::Free,
+        };
+        self.turn.set_hold(hold);
+        self.told = told.clone();
+    }
+
+    /// Somebody asks, paused or not: the picture runs until the preset is there.
+    pub(super) fn wish(&mut self, wish: Command) {
+        self.wishes.push(wish);
+        self.pace = 1.0;
+    }
+
+    /// The picture moves: it is drawn anew, and presets load.
+    pub(super) fn awake(&self) -> bool {
+        self.told.live || self.pace > 0.0
+    }
+
+    /// Seconds to draw the picture at.
+    pub(super) fn time(&self) -> f64 {
+        self.time
+    }
+
+    pub(super) fn told(&self) -> &Told {
+        &self.told
+    }
+
+    /// Goes on by `seconds`; `shown` is what the picture says. The preset to load now.
+    pub(super) fn step(&mut self, seconds: f64, shown: &State) -> Option<PathBuf> {
+        let seconds = seconds.min(LONGEST);
+        let loading = *shown == State::Loading;
+        if self.told.live {
+            self.pace = 1.0;
+        } else if !loading {
+            self.pace = (self.pace - seconds / SETTLE).max(0.0);
+        }
+        if !self.awake() {
+            return None;
+        }
+        self.time += seconds * self.pace;
+        self.stock();
+        self.shelf.as_ref()?;
+
+        if let State::Failed(path) = shown
+            && self.path().is_some_and(|current| current == path)
+            && let Some(failed) = self.current.take()
+        {
+            self.picker.failed(failed);
+        }
+        let index = self.choose()?;
+        self.current = Some(index);
+        self.path().map(Path::to_path_buf)
+    }
+
+    /// The preset to change to, if one is due.
+    fn choose(&mut self) -> Option<usize> {
+        if let Some(wish) = (!self.wishes.is_empty()).then(|| self.wishes.remove(0)) {
+            self.turn.by_hand(self.time);
+            return match wish {
+                Command::Next => self.pick(),
+                Command::Previous => self.picker.previous(),
+            };
+        }
+        // the first one
+        if self.current.is_none() {
+            return self.pick();
+        }
+        let next_bar = self.next_bar();
+        if !self.told.live || !self.turn.poll(self.time, next_bar) {
+            return None;
+        }
+        self.pick()
+    }
+
+    fn pick(&mut self) -> Option<usize> {
+        let favorites = self.favorites();
+        let only = (!favorites.is_empty()).then_some(favorites.as_slice());
+        self.picker.next(&self.motion, only, self.told.energy)
+    }
+
+    /// Indices of the favorites where only those are wanted and some are there.
+    fn favorites(&self) -> Vec<usize> {
+        let Some(shelf) = self.shelf.as_ref().filter(|_| self.told.only_favorites) else {
+            return Vec::new();
+        };
+        let paths: Vec<String> = serde_json::from_str(&self.told.favorites).unwrap_or_default();
+        paths
+            .iter()
+            .filter_map(|p| shelf.find(Path::new(p)))
+            .collect()
+    }
+
+    /// When the next bar begins, on the clock of `time`.
+    fn next_bar(&self) -> Option<f64> {
+        if self.bars.song != self.told.song || self.told.song.is_empty() {
+            return None;
+        }
+        let position = self.told.position + (self.time - self.heard_at);
+        let bar = self.bars.at.iter().find(|&&bar| bar > position)?;
+        Some(self.time + (bar - position))
+    }
+
+    /// Looks through the folder on a thread of its own, once.
+    fn stock(&mut self) {
+        if self.shelf.is_some() || self.told.folder.is_empty() {
+            return;
+        }
+        if self.scan.is_none() {
+            let folder = PathBuf::from(&self.told.folder);
+            let scan = std::thread::Builder::new().name("milkdrop shelf".into());
+            self.scan = scan.spawn(move || Shelf::scan(&[folder])).ok();
+        }
+        let Some(scan) = self.scan.take_if(|scan| scan.is_finished()) else {
+            return;
+        };
+        let shelf = scan.join().unwrap_or_else(|_| Shelf::scan(&[]));
+        self.motion = shelf.presets().iter().map(|p| p.motion()).collect();
+        self.shelf = Some(shelf);
+    }
+
+    /// Whether the folder is still being looked through: ask again.
+    pub(super) fn scanning(&self) -> bool {
+        self.scan.is_some()
+    }
+
+    pub(super) fn status(&self, shown: &State) -> Status {
+        let folder = Path::new(&self.told.folder);
+        if self.told.folder.is_empty() || !folder.is_dir() {
+            return Status::NoFolder;
+        }
+        let Some(shelf) = &self.shelf else {
+            return match self.scan {
+                Some(_) => Status::Scanning,
+                None => Status::Resting,
+            };
+        };
+        if shelf.presets().is_empty() {
+            return Status::Empty;
+        }
+        match shown {
+            State::Shown => Status::Shown,
+            State::Failed(_) if self.current.is_none() => Status::Failed,
+            _ => Status::Loading,
+        }
+    }
+
+    /// Presets found; 0 while looking.
+    pub(super) fn presets(&self) -> usize {
+        self.shelf.as_ref().map_or(0, |s| s.presets().len())
+    }
+
+    pub(super) fn cut(&self) -> bool {
+        self.shelf.as_ref().is_some_and(Shelf::cut)
+    }
+
+    /// Of the preset chosen.
+    pub(super) fn path(&self) -> Option<&Path> {
+        let shelf = self.shelf.as_ref()?;
+        Some(shelf.presets().get(self.current?)?.path())
+    }
+}
+
+/// `{rate, samples: [l, r, ...]}` as the player reports it.
+pub(super) fn heard(samples: &str) -> Option<(u32, Vec<i16>)> {
+    let value: Value = serde_json::from_str(samples).ok()?;
+    let rate = u32::try_from(value["rate"].as_u64()?).ok()?;
+    let all = value["samples"].as_array()?.iter();
+    let samples: Vec<i16> = all
+        .filter_map(|v| i16::try_from(v.as_i64()?).ok())
+        .collect();
+    (!samples.is_empty()).then_some((rate, samples))
+}
+
+#[cfg(test)]
+mod tests;

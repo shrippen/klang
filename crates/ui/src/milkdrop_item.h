@@ -1,0 +1,84 @@
+// Milkdrop as a QML item: what it is told of the song and the choice of presets, and what it
+// says of them. What it shows is drawn in Rust (stage/milk.rs).
+#pragma once
+
+#include "vulkan_item.h"
+
+struct Dancer; // stage/milk.rs
+
+class MilkdropItem : public VulkanItem
+{
+    Q_OBJECT
+    // The folder with the presets.
+    Q_PROPERTY(QString folder MEMBER m_folder NOTIFY changed)
+    // The id of the song heard, and seconds into it.
+    Q_PROPERTY(QString song MEMBER m_song NOTIFY changed)
+    Q_PROPERTY(qreal position MEMBER m_position NOTIFY changed)
+    // `KlangApp.grid` and `KlangApp.samples`.
+    Q_PROPERTY(QString grid MEMBER m_grid NOTIFY changed)
+    Q_PROPERTY(QString samples MEMBER m_samples NOTIFY sampled)
+    // Of the song, 0..1; -1 unknown.
+    Q_PROPERTY(qreal energy MEMBER m_energy NOTIFY changed)
+    // A song is running.
+    Q_PROPERTY(bool live MEMBER m_live NOTIFY changed)
+    // The preset stays.
+    Q_PROPERTY(bool held MEMBER m_held NOTIFY changed)
+    // Flashes are slowed down.
+    Q_PROPERTY(bool damped MEMBER m_damped NOTIFY changed)
+    // A JSON list of preset paths.
+    Q_PROPERTY(QString favorites MEMBER m_favorites NOTIFY changed)
+    Q_PROPERTY(bool onlyFavorites MEMBER m_onlyFavorites NOTIFY changed)
+    Q_PROPERTY(MilkdropItem::Status status READ status NOTIFY stateChanged)
+    // Found in the folder; `cut`: it holds too much to look at all of it.
+    Q_PROPERTY(int presets READ presets NOTIFY stateChanged)
+    Q_PROPERTY(bool cut READ cut NOTIFY stateChanged)
+    // The path and name of the preset shown.
+    Q_PROPERTY(QString preset READ preset NOTIFY stateChanged)
+    Q_PROPERTY(QString presetName READ presetName NOTIFY stateChanged)
+    // Pictures are being drawn: the samples are wanted.
+    Q_PROPERTY(bool drawing READ drawing NOTIFY stateChanged)
+
+public:
+    // The same numbers as in stage/dance.rs.
+    enum Status { Scanning, NoFolder, Empty, Loading, Shown, Failed, Resting };
+    Q_ENUM(Status)
+
+    explicit MilkdropItem(QQuickItem *parent = nullptr);
+    ~MilkdropItem() override;
+
+    Status status() const { return m_status; }
+    int presets() const { return m_presets; }
+    bool cut() const { return m_cut; }
+    QString preset() const { return m_preset; }
+    QString presetName() const;
+    bool drawing() const { return m_drawing; }
+
+    Q_INVOKABLE void next();
+    Q_INVOKABLE void previous();
+
+Q_SIGNALS:
+    void changed();
+    void sampled();
+
+protected:
+    Drawn draw(const Device &device, const QSize &size, float refresh) override;
+    void rest() override;
+    void blank() override;
+
+private:
+    void meetWindow(QQuickWindow *window);
+    void tell();
+    void hear();
+    void wish(int which);
+    void take();
+    void setDrawing(bool drawing);
+
+    Dancer *m_dancer;
+    QString m_folder, m_song, m_grid, m_samples, m_favorites, m_preset;
+    qreal m_position = 0, m_energy = -1;
+    bool m_live = false, m_held = false, m_damped = false, m_onlyFavorites = false;
+    bool m_cut = false, m_drawing = false, m_presented = false;
+    int m_presets = 0;
+    Status m_status = Resting;
+    QMetaObject::Connection m_swap;
+};

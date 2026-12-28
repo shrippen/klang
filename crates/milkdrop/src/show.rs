@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Mutex, PoisonError};
 use std::thread::JoinHandle;
 
 use lactea::{Engine, EngineConfig, FrameClock, PreparedPreset, Preparer, Transition};
@@ -97,6 +98,14 @@ impl Clock {
     }
 }
 
+/// Holds the newest preset prepared until `draw` takes it: nothing piles up, with its
+/// pictures, where nobody draws.
+type Post = Arc<Mutex<Option<Done>>>;
+
+fn post(slot: &Post) -> std::sync::MutexGuard<'_, Option<Done>> {
+    slot.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// wgpu panics where it finds the card lost while it asks (as `klang-buehne`'s `gpu::poll`).
 fn guard<T>(what: impl FnOnce() -> T) -> Option<T> {
     catch_unwind(AssertUnwindSafe(what)).ok()
@@ -109,6 +118,8 @@ fn there(device: &wgpu::Device) -> bool {
 
 /// Draws presets on the device it is made on.
 ///
+/// It takes over the device's callback for a lost card (`set_device_lost_callback`).
+///
 /// It is not `Send`: make, draw and drop it on one thread, the one that submits to the queue.
 /// That thread needs `STACK` of stack. Making it takes the driver's time to build pipelines
 /// (`warm` shortens that), and dropping it waits for the preset being prepared.
@@ -118,7 +129,9 @@ pub struct Show {
     queue: wgpu::Queue,
     /// None only while dropping.
     jobs: Option<Sender<Job>>,
-    done: Receiver<Done>,
+    done: Post,
+    /// The device told that it is lost.
+    lost: Arc<AtomicBool>,
     worker: Option<JoinHandle<()>>,
     /// Of the last `load`: older preparations are thrown away.
     ticket: u64,
@@ -160,7 +173,7 @@ impl Show {
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, setup: Setup) -> Result<Show, String> {
         let made = guard(|| Show::build(device, queue, setup));
         let show = made.ok_or("lactea panicked while starting")??;
-        if !there(device) {
+        if !show.card_there() {
             return Err("the card is lost".into());
         }
         Ok(show)
@@ -170,15 +183,21 @@ impl Show {
         let config = config(setup.format, (setup.width, setup.height), setup.seed);
         let engine = Engine::new(device, queue, config).map_err(|e| e.to_string())?;
 
+        // wgpu also gives a device up while the driver answers, as out of memory
+        let lost = Arc::new(AtomicBool::new(false));
+        let told = lost.clone();
+        device.set_device_lost_callback(move |_, _| told.store(true, Ordering::Release));
+
         let (jobs, asked) = channel();
-        let (tell, done) = channel();
+        let done = Post::default();
         let closed = Arc::new(AtomicBool::new(false));
         let worker = Worker {
             preparer: engine.preparer(),
-            textures: Textures::scan(&setup.textures),
+            textures: setup.textures,
             seed: setup.seed,
             closed: closed.clone(),
         };
+        let tell = done.clone();
         let worker = std::thread::Builder::new()
             .name("milkdrop".into())
             .stack_size(STACK)
@@ -190,6 +209,7 @@ impl Show {
             queue: queue.clone(),
             jobs: Some(jobs),
             done,
+            lost,
             worker: Some(worker),
             ticket: 0,
             state: State::Empty,
@@ -270,7 +290,7 @@ impl Show {
         self.take_prepared();
         let time = self.clock.advance(seconds);
         let drawn = guard(|| self.submit(view, time)).is_some();
-        if !there(&self.device) {
+        if !self.card_there() {
             self.state = State::Lost;
             return;
         }
@@ -279,6 +299,11 @@ impl Show {
             return;
         }
         self.keep_pace();
+    }
+
+    /// Polls the card: the loss shows there, or in the callback the poll runs.
+    fn card_there(&self) -> bool {
+        there(&self.device) && !self.lost.load(Ordering::Acquire)
     }
 
     fn submit(&mut self, view: &wgpu::TextureView, time: f64) {
@@ -326,20 +351,19 @@ impl Show {
 
     /// Puts in what the thread has finished.
     fn take_prepared(&mut self) {
-        while let Ok(done) = self.done.try_recv() {
-            if done.ticket != self.ticket {
-                continue;
+        let newest = post(&self.done).take();
+        let Some(done) = newest.filter(|done| done.ticket == self.ticket) else {
+            return;
+        };
+        match done.ready.and_then(|ready| self.put(ready)) {
+            Ok(()) => {
+                self.name = done.path.file_stem().map(|n| n.to_string_lossy().into());
+                self.path = done.path;
+                self.state = State::Shown;
             }
-            match done.ready.and_then(|ready| self.put(ready)) {
-                Ok(()) => {
-                    self.name = done.path.file_stem().map(|n| n.to_string_lossy().into());
-                    self.path = done.path;
-                    self.state = State::Shown;
-                }
-                Err(why) => {
-                    log::warn!("milkdrop: {}: {why}", done.path.display());
-                    self.state = State::Failed(done.path);
-                }
+            Err(why) => {
+                log::warn!("milkdrop: {}: {why}", done.path.display());
+                self.state = State::Failed(done.path);
             }
         }
     }
@@ -378,14 +402,16 @@ impl Drop for Show {
 /// What the preparing thread has.
 struct Worker {
     preparer: Preparer,
-    textures: Textures,
+    /// The folders; looked through on the thread.
+    textures: Vec<PathBuf>,
     seed: u64,
     closed: Arc<AtomicBool>,
 }
 
 impl Worker {
     /// Reads and prepares the newest preset asked for.
-    fn run(self, asked: Receiver<Job>, tell: Sender<Done>) {
+    fn run(self, asked: Receiver<Job>, tell: Post) {
+        let textures = Textures::scan(&self.textures);
         // else the first blend builds them in a frame
         if guard(|| self.preparer.prepare_transitions()).is_none() {
             log::warn!("milkdrop: no blends prepared");
@@ -398,24 +424,22 @@ impl Worker {
                 return;
             }
             let Job { ticket, path } = job;
-            let ready = guard(|| self.one(&path)).unwrap_or_else(|| Err("lactea panicked".into()));
-            let done = Done {
+            let ready = guard(|| self.one(&textures, &path));
+            let ready = ready.unwrap_or_else(|| Err("lactea panicked".into()));
+            *post(&tell) = Some(Done {
                 ticket,
                 path,
                 ready,
-            };
-            if tell.send(done).is_err() {
-                return;
-            }
+            });
         }
     }
 
-    fn one(&self, path: &Path) -> Result<(PreparedPreset, Pictures), String> {
+    fn one(&self, textures: &Textures, path: &Path) -> Result<(PreparedPreset, Pictures), String> {
         let text = shelf::read(path).ok_or("cannot be read")?;
         // the ending tells lactea a double preset
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let ready = self.preparer.prepare(&text, &name);
         let ready = ready.map_err(|e| e.to_string())?;
-        Ok((ready, self.textures.decode(&text, self.seed)))
+        Ok((ready, textures.decode(&text, self.seed)))
     }
 }

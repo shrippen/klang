@@ -19,7 +19,7 @@ pub struct Turn {
     since: Option<f64>,
     /// A change is wanted, by a new song or by time.
     wanted: bool,
-    /// When the wanted change happens: the next bar, or at once.
+    /// The bar the wanted change waits for.
     at: Option<f64>,
 }
 
@@ -70,15 +70,14 @@ impl Turn {
         if !self.wanted {
             return false;
         }
-        let near = |bar: &f64| *bar - now <= MAX_WAIT;
-        // a bar chosen before a seek may lie far off now
-        let at = self
-            .at
-            .filter(near)
-            .unwrap_or_else(|| next_bar.filter(near).unwrap_or(now));
-        self.at = Some(at);
-        if now < at {
-            return false;
+        // the bar waited for has come
+        let come = self.at.is_some_and(|at| at <= now && now - at <= MAX_WAIT);
+        if !come {
+            // asked each time: the song or its tempo may have changed meanwhile
+            self.at = next_bar.filter(|bar| bar - now <= MAX_WAIT);
+            if self.at.is_some_and(|at| now < at) {
+                return false;
+            }
         }
         self.restart(Some(now));
         true
@@ -146,6 +145,18 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Another song or tempo while a change waits: its bar is asked again.
+    #[test]
+    fn the_bar_is_the_one_now_known() {
+        let mut turn = Turn::new();
+        assert!(!turn.poll(0.0, None));
+        turn.song_changed();
+        assert!(!turn.poll(10.0, Some(12.0)));
+        assert!(!turn.poll(11.0, Some(13.5)));
+        assert!(!turn.poll(12.0, Some(13.5)), "the bar of the tempo before");
+        assert!(turn.poll(13.5, Some(16.0)));
     }
 
     #[test]

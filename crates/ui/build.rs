@@ -294,6 +294,8 @@ fn main() {
     .cpp_file("src/vulkan_item.cpp")
     .cpp_file("src/train_ride.h")
     .cpp_file("src/train_ride.cpp")
+    .cpp_file("src/milkdrop_item.h")
+    .cpp_file("src/milkdrop_item.cpp")
     .cpp_file("src/stage.cpp")
     .build();
 }

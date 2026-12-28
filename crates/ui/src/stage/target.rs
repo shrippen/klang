@@ -1,7 +1,9 @@
 //! The texture a picture is drawn into and Qt shows, with those of old sizes that Qt may
 //! still be reading.
 
+use klang_buehne::gpu::Gpu;
 use klang_buehne::stage::FORMAT;
+use klang_buehne::vk::Handle;
 use klang_buehne::wgpu;
 
 /// So many frames a texture outlives its last use: Qt has up to three on their way, and
@@ -24,6 +26,11 @@ pub(super) struct Target {
 impl Target {
     pub(super) fn current(&self) -> Option<&Picked> {
         self.current.as_ref()
+    }
+
+    /// The one of the size before, while it lives.
+    pub(super) fn before(&self) -> Option<&wgpu::Texture> {
+        self.old.last().map(|(texture, _)| texture)
     }
 
     /// A target of `size`; true when it is new and so still empty.
@@ -55,6 +62,27 @@ impl Target {
         let old = self.current.replace(new);
         self.old.extend(old.map(|old| (old.texture, OUTLIVES)));
         true
+    }
+
+    /// Readies the picture drawn for Qt's shaders; Qt submits to the same queue afterwards.
+    pub(super) fn hand(&self, orders: &mut wgpu::CommandEncoder) {
+        let Some(picked) = &self.current else {
+            return;
+        };
+        orders.transition_resources(
+            std::iter::empty(),
+            std::iter::once(wgpu::TextureTransition {
+                texture: &picked.texture,
+                selector: None,
+                state: wgpu::TextureUses::RESOURCE,
+            }),
+        );
+    }
+
+    /// The Vulkan image Qt shows; 0: none.
+    pub(super) fn image(&self) -> u64 {
+        let image = self.current.as_ref().map(|t| Gpu::image(&t.texture));
+        image.map_or(0, Handle::as_raw)
     }
 
     /// A frame has gone by.

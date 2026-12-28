@@ -3,30 +3,44 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Entries one scan looks at, so that a huge folder chosen by mistake ends: Cream of the Crop
-/// has 10,000.
+/// Entries looked at below one folder chosen, so that a huge one chosen by mistake ends:
+/// Cream of the Crop has 10,000.
 pub(crate) const MAX_ENTRIES: usize = 100_000;
 
 /// Calls `found` for each file below `root`, those in folders first, each by name: the same
 /// order every time. Links to folders are not followed, links to files only where they stay
-/// below `root`. Folders `depth` deep are still read, and no more entries than `budget`,
-/// which is counted down. What cannot be read is passed over.
-pub(crate) fn files(root: &Path, depth: usize, budget: &mut usize, found: &mut dyn FnMut(&Path)) {
+/// below `root`. Folders `depth` deep are still read, and no more than `entries` entries.
+/// What cannot be read is passed over. False, with a warning, where `entries` were too few.
+pub(crate) fn files(
+    root: &Path,
+    depth: usize,
+    entries: usize,
+    found: &mut dyn FnMut(&Path),
+) -> bool {
     let Ok(real) = root.canonicalize() else {
-        return;
+        return true;
     };
-    Walk {
+    let mut walk = Walk {
         real,
-        budget,
+        left: entries,
+        cut: false,
         found,
+    };
+    walk.folder(root, depth);
+    if walk.cut {
+        log::warn!(
+            "{}: more than {entries} entries, the rest is not looked at",
+            root.display()
+        );
     }
-    .folder(root, depth);
+    !walk.cut
 }
 
 struct Walk<'a> {
     /// The root with no link in its path.
     real: PathBuf,
-    budget: &'a mut usize,
+    left: usize,
+    cut: bool,
     found: &'a mut dyn FnMut(&Path),
 }
 
@@ -44,10 +58,11 @@ impl Walk<'_> {
         };
         let mut inside: Vec<(Kind, PathBuf)> = Vec::new();
         for entry in entries {
-            if *self.budget == 0 {
+            if self.left == 0 {
+                self.cut = true;
                 break;
             }
-            *self.budget -= 1;
+            self.left -= 1;
             let Ok(entry) = entry else {
                 continue;
             };
@@ -91,10 +106,9 @@ mod tests {
         for name in ["a", "b", "c", "more/d", "more/e"] {
             fs::write(root.path().join(name), "x").unwrap();
         }
-        let mut budget = 3;
         let mut found = 0;
-        files(root.path(), 8, &mut budget, &mut |_| found += 1);
+        assert!(!files(root.path(), 8, 3, &mut |_| found += 1));
         assert!(found <= 3, "{found}");
-        assert_eq!(budget, 0);
+        assert!(files(root.path(), 8, 6, &mut |_| {}));
     }
 }
