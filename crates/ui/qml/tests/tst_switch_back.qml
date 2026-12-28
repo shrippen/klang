@@ -40,6 +40,21 @@ Item {
             tryVerify(function () { return page(t) === player })
         }
 
+        // #256: the page row's own Back key must not make the player's ambiguous.
+        function test_back_leads_out_of_an_album() {
+            var t = start("jetzt", { width: 460 })
+            arrive(t, "jetzt")
+            var player = page(t)
+            player.tab = 2
+            var pages = null
+            tryVerify(function () { pages = findChild(player, "pages"); return pages !== null && pages.visible && pages.width > 0 })
+            pages.parent.openAlbum("al0")
+            tryCompare(pages, "depth", 2)
+            tryCompare(pages, "busy", false)
+            keyClick(Qt.Key_Left, Qt.AltModifier)
+            tryCompare(pages, "depth", 1)
+        }
+
         function test_the_mode_last_open_shows_its_way_out_at_once() {
             var t = start("wetter")
             arrive(t, "wetter")

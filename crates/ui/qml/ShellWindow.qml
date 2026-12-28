@@ -37,6 +37,8 @@ Kirigami.ApplicationWindow {
         Qt.quit()
     }
 
+    PageRowKeys { row: root.pageStack }
+
     QuitKey {
         window: root
         onActivated: root.quit()
