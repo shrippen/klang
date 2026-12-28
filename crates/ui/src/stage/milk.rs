@@ -1,7 +1,9 @@
 //! Milkdrop on Qt's device: one `Show` for all its items, each with a target of its own.
 //! While one of them plays, the largest seen leads: it says what is heard and the show draws
 //! its size; the others copy its picture. All paused, whichever Qt draws moves the one
-//! picture on, in the largest target, and hands it to all. And what `milkdrop_item.cpp` calls.
+//! picture on, in the largest target, and hands the newest to all. All items say the same;
+//! the one that drew has the others drawn when that changes. And what `milkdrop_item.cpp`
+//! calls.
 //!
 //! ```text
 //!  Dancer (item's) ──told──► Milk: Dance ──load──► Show ──draws──► leader's Target
@@ -15,7 +17,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use klang_buehne::gpu::Gpu;
 use klang_buehne::stage::FORMAT;
 use klang_buehne::wgpu;
-use klang_milkdrop::{Damping, Setup, Show, State};
+use klang_milkdrop::{Change, Damping, Setup, Show, State};
 
 use super::dance::{Command, Dance, Status, Told, heard};
 use super::made::{Engine, Slot};
@@ -31,6 +33,8 @@ mod tests;
 const LEADS: Duration = Duration::from_millis(500);
 /// Until the next look whether the folder is looked through.
 const LOOK_MS: u32 = 30;
+/// While the picture moves it is looked at this often, to tell a black preset.
+const LOOK_EVERY: Duration = Duration::from_millis(250);
 
 /// What one item knows.
 #[derive(Default)]
@@ -43,13 +47,15 @@ struct Dancer {
     frames: u32,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default, PartialEq)]
 struct Report {
     status: Status,
     presets: usize,
     cut: bool,
     /// Of the preset shown.
     preset: String,
+    /// At rest and black.
+    dark: bool,
 }
 
 /// One item's picture.
@@ -61,8 +67,14 @@ struct Picture {
     /// The target of this size holds a picture.
     drawn: bool,
     /// Which draw's picture that is.
-    #[cfg(test)]
     shows: u64,
+}
+
+impl Picture {
+    fn area(&self) -> u64 {
+        let size = self.target.current().map_or([0, 0], |t| t.size);
+        u64::from(size[0]) * u64::from(size[1])
+    }
 }
 
 #[derive(PartialEq, Eq)]
@@ -89,8 +101,14 @@ struct Milk {
     copier: wgpu::util::TextureBlitter,
     pictures: HashMap<u64, Picture>,
     stepped: Option<Instant>,
-    #[cfg(test)]
     draws: u64,
+    /// What all items were last told to say.
+    said: Report,
+    /// An item got its first picture from another one's draw.
+    filled: bool,
+    /// The item whose picture was drawn and not yet looked at.
+    unseen: Option<u64>,
+    looked: Option<Instant>,
 }
 
 impl Drop for Milk {
@@ -125,8 +143,11 @@ impl Engine for Milk {
             copier,
             pictures: HashMap::new(),
             stepped: None,
-            #[cfg(test)]
             draws: 0,
+            said: Report::default(),
+            filled: false,
+            unseen: None,
+            looked: None,
         })
     }
 
@@ -154,6 +175,9 @@ impl Engine for Milk {
 impl Milk {
     fn draw(&mut self, dancer: &mut Dancer, key: u64, size: [u32; 2]) -> Drawn {
         self.fit(key, size, dancer.told.live);
+        if let Some(light) = self.painter.as_mut().and_then(|p| p.show.light()) {
+            self.dance.saw(light);
+        }
         for wish in dancer.wishes.drain(..) {
             self.dance.wish(wish);
         }
@@ -164,24 +188,46 @@ impl Milk {
         } else if self.follow(key) == Copied::Yes {
             dancer.frames += 1;
         }
-        self.tell(dancer);
+        let looking = self.look();
+        let wake = self.tell(dancer);
 
         let Some(picture) = self.pictures.get_mut(&key) else {
             return Drawn::default();
         };
         picture.target.age();
-        let scanning = self.dance.scanning();
+        let waits = self.dance.scanning() || looking;
         Drawn {
             image: if picture.drawn {
                 picture.target.image()
             } else {
                 0
             },
-            wait_ms: if scanning { LOOK_MS } else { 0 },
+            wait_ms: if waits { LOOK_MS } else { 0 },
             frames: dancer.frames,
-            moving: self.dance.busy(),
+            // the item comes back only while something moves: for a resting look too
+            moving: self.dance.busy() || looking,
             failed: self.broken.is_some(),
+            wake,
         }
+    }
+
+    /// Looks at the newest picture drawn; true while a resting picture waits for that. A
+    /// moving one is drawn again anyway and must not be held up.
+    fn look(&mut self) -> bool {
+        let Some(painter) = &mut self.painter else {
+            return false;
+        };
+        let moving = self.dance.busy();
+        let due = !moving || self.looked.is_none_or(|at| at.elapsed() >= LOOK_EVERY);
+        if let Some(key) = self.unseen.filter(|_| due && !painter.show.looking()) {
+            self.unseen = None;
+            let picture = self.pictures.get(&key);
+            if let Some(target) = picture.and_then(|p| p.target.current()) {
+                painter.show.look(&target.view);
+                self.looked = Some(Instant::now());
+            }
+        }
+        !moving && (self.unseen.is_some() || painter.show.looking())
     }
 
     /// The item's target in `size`.
@@ -194,7 +240,6 @@ impl Milk {
             seen: Instant::now(),
             live,
             drawn: false,
-            #[cfg(test)]
             shows: 0,
         });
         picture.seen = Instant::now();
@@ -216,12 +261,16 @@ impl Milk {
     /// The key of the largest picture `among` those.
     fn largest(&self, among: impl Fn(&Picture) -> bool) -> Option<u64> {
         let those = self.pictures.iter().filter(|(_, p)| among(p));
-        let area = |p: &Picture| {
-            let size = p.target.current().map_or([0, 0], |t| t.size);
-            u64::from(size[0]) * u64::from(size[1])
-        };
         those
-            .max_by_key(|(key, p)| (area(p), **key))
+            .max_by_key(|(key, p)| (p.area(), **key))
+            .map(|(k, _)| *k)
+    }
+
+    /// The key of the picture drawn last, of equal ones the largest.
+    fn newest(&self) -> Option<u64> {
+        let drawn = self.pictures.iter().filter(|(_, p)| p.drawn);
+        drawn
+            .max_by_key(|(key, p)| (p.shows, p.area(), **key))
             .map(|(k, _)| *k)
     }
 
@@ -236,17 +285,19 @@ impl Milk {
             return;
         };
         self.lead(dancer, canvas, size);
-        self.mirror(canvas);
+        // the canvas may have been out of sight and hold an old one: all get the newest
+        if let Some(newest) = self.newest() {
+            self.mirror(newest);
+        }
     }
 
     fn mirror(&mut self, from: u64) {
-        let Some(source) = self.pictures.get(&from).filter(|p| p.drawn) else {
+        let Some(source) = self.pictures.get(&from) else {
             return;
         };
         let Some(view) = source.target.current().map(|t| t.view.clone()) else {
             return;
         };
-        #[cfg(test)]
         let shows = source.shows;
         let others: Vec<u64> = self
             .pictures
@@ -255,8 +306,8 @@ impl Milk {
             .filter(|&k| k != from)
             .collect();
         for key in others {
+            self.filled |= self.pictures.get(&key).is_some_and(|p| !p.drawn);
             self.copy(&view, key);
-            #[cfg(test)]
             self.pictures.entry(key).and_modify(|p| p.shows = shows);
         }
     }
@@ -269,10 +320,18 @@ impl Milk {
 
         let none = State::Empty;
         let state = self.painter.as_ref().map_or(&none, |p| p.show.state());
+        // a blend of another folder's show is never drawn on
+        let folder = &self.dance.told().folder;
+        let drawn = self.painter.as_ref().filter(|p| p.folder == *folder);
+        self.dance
+            .set_blending(drawn.is_some_and(|p| p.show.blending()));
         let load = self.dance.step(seconds, state);
         if !self.dance.awake() {
             self.still(key);
-            return;
+            if self.newest().is_some() {
+                return;
+            }
+            // every picture left and they came back: the show draws what it holds
         }
         self.stock(size);
         let Some(painter) = &mut self.painter else {
@@ -294,12 +353,18 @@ impl Milk {
                 Err(why) => log::warn!("milkdrop: {why}"),
             }
         }
+        // what comes while paused must not stand half blended
+        painter.show.set_change(match dancer.told.live {
+            true => Change::Blend,
+            false => Change::Cut,
+        });
         if painter.damped != dancer.told.damped {
             painter.damped = dancer.told.damped;
             painter.show.set_flash_limit(damping(painter.damped));
         }
         if let Some((rate, samples)) = dancer.samples.take().as_deref().and_then(heard) {
             painter.show.sound(&samples, rate);
+            self.dance.hear(&samples);
         }
 
         let Some(picture) = self.pictures.get_mut(&key) else {
@@ -318,11 +383,9 @@ impl Milk {
         self.gpu.queue.submit([orders.finish()]);
         picture.drawn = true;
         dancer.frames += 1;
-        #[cfg(test)]
-        {
-            self.draws += 1;
-            picture.shows = self.draws;
-        }
+        self.unseen = Some(key);
+        self.draws += 1;
+        picture.shows = self.draws;
     }
 
     /// Makes the show for the folder told, at the first preset to load.
@@ -377,10 +440,8 @@ impl Milk {
             return Copied::No;
         };
         let from = from.view.clone();
-        #[cfg(test)]
         let shows = leader.shows;
         self.copy(&from, key);
-        #[cfg(test)]
         self.pictures.entry(key).and_modify(|p| p.shows = shows);
         Copied::Yes
     }
@@ -391,25 +452,14 @@ impl Milk {
             return;
         };
         let before = own.target.before();
-        let before = before.map(|t| t.create_view(&Default::default()));
+        let before = before.map(|t| (t.create_view(&Default::default()), own.shows));
         let other = || {
-            let drawn = self.pictures.values().filter(|p| p.drawn);
-            let views = drawn.filter_map(|p| p.target.current());
-            let largest = views.max_by_key(|t| u64::from(t.size[0]) * u64::from(t.size[1]));
-            largest.map(|t| t.view.clone())
+            let newest = self.pictures.get(&self.newest()?)?;
+            let view = newest.target.current()?.view.clone();
+            Some((view, newest.shows))
         };
-        #[cfg(test)]
-        let shows = match &before {
-            Some(_) => own.shows,
-            None => {
-                let drawn = self.pictures.values().filter(|p| p.drawn);
-                let largest = drawn.max_by_key(|p| p.target.current().map(|t| t.size));
-                largest.map_or(0, |p| p.shows)
-            }
-        };
-        if let Some(from) = before.or_else(other) {
+        if let Some((from, shows)) = before.or_else(other) {
             self.copy(&from, key);
-            #[cfg(test)]
             self.pictures.entry(key).and_modify(|p| p.shows = shows);
         }
     }
@@ -429,18 +479,28 @@ impl Milk {
         picture.drawn = true;
     }
 
-    fn tell(&self, dancer: &mut Dancer) {
+    /// The same to every item; true when the others have to be drawn to hear it.
+    fn tell(&mut self, dancer: &mut Dancer) -> bool {
         let none = State::Empty;
         let painter = self.painter.as_ref();
         let state = painter.map_or(&none, |p| p.show.state());
         let shown = painter.filter(|_| *state == State::Shown);
-        let report = &mut dancer.report;
-        report.status = self.dance.status(state);
-        report.presets = self.dance.presets();
-        report.cut = self.dance.cut();
-        if let Some(painter) = shown {
-            report.preset = painter.asked.to_string_lossy().into();
-        }
+        let preset = match shown {
+            Some(painter) => painter.asked.to_string_lossy().into(),
+            None => self.said.preset.clone(),
+        };
+        let report = Report {
+            status: self.dance.status(state),
+            presets: self.dance.presets(),
+            cut: self.dance.cut(),
+            preset,
+            dark: self.dance.blank(),
+        };
+        let news = report != self.said;
+        self.said.clone_from(&report);
+        dancer.report = report;
+        let filled = std::mem::take(&mut self.filled);
+        (news || filled) && self.pictures.len() > 1
     }
 }
 
@@ -482,6 +542,7 @@ struct Properties {
     song: Utf8,
     grid: Utf8,
     favorites: Utf8,
+    follow: Utf8,
     position: f64,
     /// Below 0: unknown.
     energy: f32,
@@ -497,6 +558,7 @@ struct Said {
     status: i32,
     presets: i32,
     cut: bool,
+    dark: bool,
 }
 
 #[unsafe(no_mangle)]
@@ -523,6 +585,7 @@ unsafe extern "C" fn klang_dancer_tell(dancer: *mut Dancer, told: &Properties) {
         song: text(&told.song),
         grid: text(&told.grid),
         favorites: text(&told.favorites),
+        follow: text(&told.follow),
         position: told.position,
         energy: (told.energy >= 0.0).then_some(told.energy),
         live: told.live,
@@ -566,6 +629,7 @@ unsafe extern "C" fn klang_dancer_said(dancer: *const Dancer, said: &mut Said) {
         status: report.status as i32,
         presets: i32::try_from(report.presets).unwrap_or(i32::MAX),
         cut: report.cut,
+        dark: report.dark,
     };
 }
 
@@ -584,11 +648,6 @@ unsafe extern "C" fn klang_dancer_draw(
 ) -> Drawn {
     let dancer = unsafe { &mut *dancer };
     SLOT.with(|slot| {
-        // Paused from the start: nothing is made, looked for or loaded.
-        if !slot.begun() && !dancer.told.live && dancer.wishes.is_empty() {
-            dancer.report.status = Status::Resting;
-            return Drawn::default();
-        }
         // SAFETY: see above.
         unsafe {
             slot.draw(device, refresh, |milk| {

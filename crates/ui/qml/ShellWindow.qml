@@ -14,6 +14,8 @@ Kirigami.ApplicationWindow {
 
     /** The KlangApp object. */
     required property var klang
+    /** What both windows hold of Milkdrop (MilkdropState), or null. */
+    property var milk: null
     /** The player first ("jetzt"), then the modes: [{id, file, de, en, opens}], `file` under
      *  modes/, `opens` see modes.yaml. */
     property var modes: []

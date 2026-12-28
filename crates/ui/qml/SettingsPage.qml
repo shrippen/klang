@@ -150,6 +150,7 @@ Kirigami.ScrollablePage {
     //   Bibliothek    | Ausgabe
     //   Equalizer     | Klang
     //   Haptik        | Übergänge, Meldungen, Darstellung
+    //   Milkdrop      |
     Item {
         id: cards
 
@@ -160,6 +161,7 @@ Kirigami.ScrollablePage {
         function under(card) { return card ? card.y + card.height + gap : 0 }
 
         implicitHeight: under(quitting) - gap
+        readonly property var milk: page.window && page.window.milk || null
 
         Card {
             id: library
@@ -552,7 +554,7 @@ Kirigami.ScrollablePage {
             id: look
             width: cards.column
             x: cards.second
-            y: cards.under(cards.two ? notices : haptics)
+            y: cards.under(cards.two ? notices : milkdrop)
             title: page.t("Darstellung", "Look")
             LastRow {
                 KanteSettingRow {
@@ -567,11 +569,19 @@ Kirigami.ScrollablePage {
             }
         }
 
+        MilkdropSettings {
+            id: milkdrop
+            objectName: "milkSettings"
+            width: cards.column
+            y: cards.under(haptics)
+            milk: cards.milk
+        }
+
         // Last on the page: it ends the music too.
         ColumnLayout {
             id: quitting
             width: cards.width
-            y: Math.max(cards.under(haptics), cards.under(look))
+            y: Math.max(cards.under(milkdrop), cards.under(look))
             KanteButton {
                 objectName: "quit"
                 Layout.alignment: Qt.AlignHCenter

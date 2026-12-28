@@ -17,6 +17,7 @@ use std::thread::JoinHandle;
 
 use lactea::{Engine, EngineConfig, FrameClock, PreparedPreset, Preparer, Transition};
 
+use crate::glance::{Glance, Light};
 use crate::pace::{Pace, Timer};
 use crate::shelf;
 use crate::textures::{Pictures, Textures};
@@ -44,6 +45,14 @@ pub struct Setup {
     /// Where the collection keeps its textures.
     pub textures: Vec<PathBuf>,
     pub seed: u64,
+}
+
+/// How the next preset comes: blended in, or all at once, as onto a picture at rest, which
+/// would else stand half blended.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Change {
+    Blend,
+    Cut,
 }
 
 /// Whether flashes are slowed down.
@@ -143,6 +152,7 @@ pub struct Show {
     path: PathBuf,
     name: Option<String>,
     blend: f64,
+    change: Change,
     frame: u32,
     clock: Clock,
     /// Set on drop: nothing that still waits is prepared.
@@ -150,6 +160,7 @@ pub struct Show {
     rate: u32,
     pace: Pace,
     timer: Option<Timer>,
+    glance: Glance,
 }
 
 /// The engine's settings; also what `warm` builds.
@@ -222,12 +233,14 @@ impl Show {
             path: PathBuf::new(),
             name: None,
             blend: BLEND,
+            change: Change::Blend,
             frame: 0,
             clock: Clock::default(),
             closed,
             rate: RATE,
             pace: Pace::new(),
             timer: Timer::new(device, queue),
+            glance: Glance::new(device),
         })
     }
 
@@ -273,9 +286,19 @@ impl Show {
         self.name.as_deref()
     }
 
+    /// A preset is being blended in.
+    pub fn blending(&self) -> bool {
+        self.engine.transition_progress().is_some()
+    }
+
     /// Seconds a change blends; 0 cuts.
     pub fn set_blend(&mut self, seconds: f64) {
         self.blend = seconds;
+    }
+
+    /// For presets put in from the next `draw` on.
+    pub fn set_change(&mut self, change: Change) {
+        self.change = change;
     }
 
     pub fn set_flash_limit(&mut self, damping: Damping) {
@@ -311,6 +334,35 @@ impl Show {
             return;
         }
         self.keep_pace();
+    }
+
+    /// Takes a look at `picture`, which `draw` was given and which can be sampled; `light`
+    /// says later what it saw. Nothing while a look is under way: ask `looking`.
+    pub fn look(&mut self, picture: &wgpu::TextureView) {
+        if self.state == State::Lost || self.looking() {
+            return;
+        }
+        let looked = guard(|| {
+            let mut encoder = self.device.create_command_encoder(&Default::default());
+            self.glance.record(&mut encoder, picture);
+            self.queue.submit(Some(encoder.finish()));
+            self.glance.ask();
+        });
+        if looked.is_none() {
+            log::warn!("milkdrop: no look at the picture: wgpu panicked");
+        }
+    }
+
+    pub fn looking(&self) -> bool {
+        !self.glance.free()
+    }
+
+    /// Whether the picture of the last `look` shows anything, once known. Does not wait.
+    pub fn light(&mut self) -> Option<Light> {
+        if !self.looking() || !self.card_there() {
+            return None;
+        }
+        guard(|| self.glance.read())?
     }
 
     /// Polls the card: the loss shows there, or in the callback the poll runs.
@@ -385,9 +437,11 @@ impl Show {
             self.scale(1.0);
         }
         self.pace.reset();
-        let blend = Transition::Soft {
-            seconds: self.blend,
+        let seconds = match self.change {
+            Change::Blend => self.blend,
+            Change::Cut => 0.0,
         };
+        let blend = Transition::Soft { seconds };
         let put = guard(|| {
             self.engine.set_texture_provider(Box::new(pictures));
             self.engine.load_prepared(ready, blend)

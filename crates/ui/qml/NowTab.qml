@@ -38,6 +38,8 @@ Item {
     /** What the turned cover shows, of displays.js COVER; and another one chosen. */
     property string visual: "night"
     signal visualPicked(string name)
+    /** MilkdropState. */
+    property var milk: null
     /** The cover's colour, "transparent" if not known. */
     property color coverColor: "transparent"
 
@@ -249,6 +251,7 @@ Item {
                         sourceComponent: CoverDisplay {
                             objectName: "visual"
                             app: page.app
+                            art: page.song ? page.song.cover || null : null
                             chosen: page.visual
                             tint: page.coverColor
                             live: page.running
@@ -258,6 +261,7 @@ Item {
                             playable: page.sounding
                             loader: page.display === "wave" ? displays.shownItem : null
                             inSight: list.contentY - list.originY < height
+                            milk: page.milk
                             onPicked: function (name) { page.visualPicked(name) }
                         }
                     }

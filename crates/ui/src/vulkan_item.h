@@ -12,7 +12,7 @@
 
 // The same layouts as in stage.rs.
 struct Device { uint64_t instance, card, device; uint32_t api, family, queue; };
-struct Drawn { uint64_t image; uint32_t waitMs, frames; bool moving, failed; };
+struct Drawn { uint64_t image; uint32_t waitMs, frames; bool moving, failed, wake; };
 
 // The engine that draws for a kind of item: each picture on screen claims it, and releases
 // it when it goes, naming its item. Both on the render thread.

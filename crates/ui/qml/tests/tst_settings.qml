@@ -170,7 +170,7 @@ Item {
                 .sort(function (a, b) { return a.y - b.y }).map(function (c) { return c.title })
             compare(order, [Lang.t("Bibliothek", "Library"), Lang.t("Ausgabe", "Output"), Lang.t("Klang", "Sound"),
                 "Equalizer", Lang.t("Übergänge", "Transitions"), Lang.t("Meldungen", "Notifications"), Lang.t("Haptik", "Haptics"),
-                Lang.t("Darstellung", "Look")])
+                "Milkdrop", Lang.t("Darstellung", "Look")])
         }
 
         // The device row asks for the list as the page opens, and again on the button.

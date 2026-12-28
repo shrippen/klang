@@ -15,6 +15,8 @@ Window {
 
     /** The KlangApp object. */
     property var klang
+    /** MilkdropState. */
+    property var milk: null
     /** As `Mini.corner` says. */
     property var corner: Mini.corner(null, [])
     signal openAsked()
@@ -115,6 +117,7 @@ Window {
         objectName: "mini"
         anchors.fill: parent
         app: window.klang
+        milk: window.milk
         seen: window.revealed
         onOpenAsked: window.openAsked()
         opacity: window.revealed ? 1 : 0

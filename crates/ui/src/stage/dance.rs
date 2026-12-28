@@ -6,12 +6,18 @@
 //!             └ playing ──pause──► settling (0.8 s) ──► still: nothing loads, nothing moves
 //! ```
 //!
+//! Opened paused it loads one preset and settles. Told to follow another window's preset it
+//! chooses nothing itself.
+//!
+//! A preset that stays black for `DARK_AFTER` seconds of music is dropped like a broken one,
+//! unless it is held or was chosen by hand.
+//!
 //! When the picture rests is said in `Dance::keep_pace`, nowhere else.
 
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
-use klang_milkdrop::{Hold, Motion, Picker, Shelf, State, Turn};
+use klang_milkdrop::{Hold, Light, Motion, Picker, Shelf, State, Turn};
 use serde_json::Value;
 
 /// Seconds a paused picture takes to come to rest.
@@ -20,6 +26,11 @@ const SETTLE: f64 = 0.8;
 const GIVE_UP: u32 = 8;
 /// The most a late frame moves on.
 const LONGEST: f64 = 0.1;
+/// Seconds of music a preset may stay black.
+const DARK_AFTER: f64 = 3.0;
+/// Root mean square of the samples below which the music is too quiet to say anything about
+/// a preset: -40 dB of full scale.
+const QUIET: f64 = 328.0;
 
 /// What an item was told.
 #[derive(Clone, Default, PartialEq)]
@@ -32,6 +43,8 @@ pub(super) struct Told {
     pub(super) grid: String,
     /// A JSON list of preset paths.
     pub(super) favorites: String,
+    /// The preset another window chose; "": this one chooses.
+    pub(super) follow: String,
     /// Seconds into the song.
     pub(super) position: f64,
     /// Of the song heard, 0..1; None where unknown.
@@ -99,7 +112,7 @@ pub(super) struct Dance {
     wishes: Vec<Command>,
     /// Seconds drawn; stands still with the picture.
     time: f64,
-    /// A new folder has not shown a preset yet: one, paused or not.
+    /// A new folder or preset to follow is not shown yet: one, paused or not.
     owed: bool,
     /// The preset last asked for is on its way.
     pending: bool,
@@ -109,6 +122,16 @@ pub(super) struct Dance {
     pace: f64,
     /// `told.position` came at this `time`.
     heard_at: f64,
+    /// The last look at the picture found it black.
+    dark: bool,
+    /// Seconds of music it has been.
+    dark_for: f64,
+    /// The last samples were not too quiet.
+    audible: bool,
+    /// Somebody chose the current preset: it stays, black or not.
+    by_hand: bool,
+    /// One preset is being blended into the next.
+    blending: bool,
 }
 
 impl Dance {
@@ -130,6 +153,11 @@ impl Dance {
             failed: 0,
             pace: 0.0,
             heard_at: 0.0,
+            dark: false,
+            dark_for: 0.0,
+            audible: false,
+            by_hand: false,
+            blending: false,
         }
     }
 
@@ -143,6 +171,11 @@ impl Dance {
             self.picker = Picker::new(self.seed);
             self.owed = true;
             self.pending = false;
+            self.failed = 0;
+            self.dark = false;
+        }
+        if told.follow != self.told.follow && !told.follow.is_empty() {
+            self.owed = true;
             self.failed = 0;
         }
         if told.song != self.told.song {
@@ -167,6 +200,28 @@ impl Dance {
         self.wishes.push(wish);
         self.failed = 0;
         self.pace = 1.0;
+    }
+
+    /// What a look at the picture found.
+    pub(super) fn saw(&mut self, light: Light) {
+        self.dark = light == Light::Dark;
+    }
+
+    /// The samples heard now.
+    pub(super) fn hear(&mut self, samples: &[i16]) {
+        let squares = samples.iter().map(|&s| f64::from(s) * f64::from(s));
+        let mean = squares.sum::<f64>() / samples.len().max(1) as f64;
+        self.audible = mean.sqrt() > QUIET;
+    }
+
+    /// Whether the show still blends: a pause lets it finish.
+    pub(super) fn set_blending(&mut self, blending: bool) {
+        self.blending = blending;
+    }
+
+    /// Paused at rest on a black picture: the cover says more.
+    pub(super) fn blank(&self) -> bool {
+        self.dark && !self.told.live && !self.awake()
     }
 
     /// The picture moves: it is drawn anew, and presets load.
@@ -200,7 +255,15 @@ impl Dance {
             && let Some(failed) = self.current.take()
         {
             self.picker.failed(failed);
-            self.failed += 1;
+            // followed, there is no other to take: asking again would not help
+            if self.told.follow.is_empty() {
+                self.failed += 1;
+            } else {
+                self.current = Some(failed);
+            }
+        }
+        if let Some(next) = self.instead_of_black(seconds, shown) {
+            return self.take(next);
         }
         if self.told.live {
             self.failed = 0;
@@ -210,12 +273,41 @@ impl Dance {
         }
         let index = self.choose();
         self.owed = false;
-        let index = index?;
+        self.take(index?)
+    }
+
+    /// `index` is the preset now; what to load for it.
+    fn take(&mut self, index: usize) -> Option<PathBuf> {
         self.current = Some(index);
         self.pending = true;
         // loaded while paused, it gets its time to settle
         self.pace = 1.0;
+        self.dark = false;
+        self.dark_for = 0.0;
         self.path().map(Path::to_path_buf)
+    }
+
+    /// Another preset, once this one was black for too long while the music sounded.
+    fn instead_of_black(&mut self, seconds: f64, shown: &State) -> Option<usize> {
+        if !self.dark {
+            self.dark_for = 0.0;
+            return None;
+        }
+        // silence and quiet passages say nothing
+        let heard = self.told.live && self.audible && *shown == State::Shown;
+        let theirs = self.told.held || self.by_hand || !self.told.follow.is_empty();
+        if !heard || theirs || self.pending {
+            return None;
+        }
+        self.dark_for += seconds;
+        if self.dark_for < DARK_AFTER {
+            return None;
+        }
+        self.dark_for = 0.0;
+        self.picker.failed(self.current?);
+        let next = self.pick()?;
+        self.turn.by_hand(self.time);
+        Some(next)
     }
 
     /// When the picture rests: the one place that says so.
@@ -224,6 +316,7 @@ impl Dance {
     ///  playing                                        moves
     ///  paused, the preset asked for is on its way     moves
     ///  paused, a new folder or a wish has no preset   moves, once there are some
+    ///  paused while blending                          moves until the blend is done
     ///  else                                           comes to rest within SETTLE
     /// ```
     ///
@@ -235,7 +328,7 @@ impl Dance {
             self.wishes.clear();
         }
         let wanted = self.presets() > 0 && (self.owed || !self.wishes.is_empty());
-        if self.told.live || wanted {
+        if self.told.live || wanted || self.blending {
             self.pace = 1.0;
         } else if !self.pending {
             self.pace = (self.pace - seconds / SETTLE).max(0.0);
@@ -249,8 +342,12 @@ impl Dance {
 
     /// The preset to change to, if one is due.
     fn choose(&mut self) -> Option<usize> {
+        if !self.told.follow.is_empty() {
+            return self.follow();
+        }
         if let Some(wish) = (!self.wishes.is_empty()).then(|| self.wishes.remove(0)) {
             self.turn.by_hand(self.time);
+            self.by_hand = true;
             return match wish {
                 Command::Next => self.pick(),
                 // without one before and none shown, any
@@ -263,13 +360,31 @@ impl Dance {
         // the first one: its half minute begins now
         if self.current.is_none() {
             self.turn.by_hand(self.time);
+            self.by_hand = false;
             return self.pick();
         }
         let next_bar = self.next_bar();
         if !self.told.live || !self.turn.poll(self.time, next_bar) {
             return None;
         }
+        self.by_hand = false;
         self.pick()
+    }
+
+    /// The other window's preset, when it is another one. Kept in the history: alone again,
+    /// this one goes on from it.
+    fn follow(&mut self) -> Option<usize> {
+        self.wishes.clear();
+        let shelf = self.shelf.as_ref()?;
+        let index = shelf.find(Path::new(&self.told.follow))?;
+        if self.current == Some(index) {
+            return None;
+        }
+        self.picker.chose(index);
+        self.turn.by_hand(self.time);
+        // the other one says whether to drop it
+        self.by_hand = true;
+        Some(index)
     }
 
     fn pick(&mut self) -> Option<usize> {
@@ -339,7 +454,9 @@ impl Dance {
         }
         match shown {
             State::Shown => Status::Shown,
-            State::Failed(_) if self.current.is_none() => Status::Failed,
+            State::Failed(_) if self.current.is_none() || !self.told.follow.is_empty() => {
+                Status::Failed
+            }
             _ => Status::Loading,
         }
     }

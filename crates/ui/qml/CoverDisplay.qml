@@ -22,11 +22,14 @@ Item {
     // What DisplayView shows.
     property bool live: false
     property string songId: ""
+    property var art: null
     property real position: 0
     property real length: 0
     property bool playable: false
     /** The Waveform under the cover, if it loads the song's wave; null: the one here does. */
     property Item loader: null
+    /** MilkdropState. */
+    property var milk: null
     /** The square is on the screen; scrolled away the picture rests. */
     property bool inSight: true
 
@@ -92,11 +95,14 @@ Item {
             name: square.shown
             live: square.live
             songId: square.songId
+            art: square.art
             position: square.position
             length: square.length
             playable: square.playable
             tint: square.tint
             asks: square.loader === null
+            milk: square.milk
+            inSight: square.inSight
         }
     }
 
@@ -141,6 +147,7 @@ Item {
         length: square.length
         tint: square.tint
         asks: square.loader === null && square.shown !== "wave"
+        milk: square.milk
         onPicked: function (name) { square.picked(name) }
     }
 }

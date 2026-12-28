@@ -1,5 +1,6 @@
 // What Qt is told before it starts: the items, and Vulkan for them.
 #include "milkdrop_item.h"
+#include "preset_folder.h"
 #include "train_ride.h"
 
 #include <QtQml/qqml.h>
@@ -13,4 +14,5 @@ extern "C" void klang_stage_register(int vulkan)
     }
     qmlRegisterType<TrainRide>("org.shrippen.klang.stage", 1, 0, "TrainRide");
     qmlRegisterType<MilkdropItem>("org.shrippen.klang.stage", 1, 0, "MilkdropItem");
+    qmlRegisterType<PresetFolder>("org.shrippen.klang.stage", 1, 0, "PresetFolder");
 }

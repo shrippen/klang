@@ -28,6 +28,8 @@ class MilkdropItem : public VulkanItem
     // A JSON list of preset paths.
     Q_PROPERTY(QString favorites MEMBER m_favorites NOTIFY changed)
     Q_PROPERTY(bool onlyFavorites MEMBER m_onlyFavorites NOTIFY changed)
+    // The preset another window chose: this one shows it and chooses nothing; "" none.
+    Q_PROPERTY(QString follow MEMBER m_follow NOTIFY changed)
     Q_PROPERTY(MilkdropItem::Status status READ status NOTIFY stateChanged)
     // Found in the folder; `cut`: it holds too much to look at all of it.
     Q_PROPERTY(int presets READ presets NOTIFY stateChanged)
@@ -35,6 +37,8 @@ class MilkdropItem : public VulkanItem
     // The path and name of the preset shown.
     Q_PROPERTY(QString preset READ preset NOTIFY stateChanged)
     Q_PROPERTY(QString presetName READ presetName NOTIFY stateChanged)
+    // Paused on a black picture.
+    Q_PROPERTY(bool dark READ dark NOTIFY stateChanged)
     // Pictures are being drawn: the samples are wanted.
     Q_PROPERTY(bool drawing READ drawing NOTIFY stateChanged)
 
@@ -51,6 +55,7 @@ public:
     bool cut() const { return m_cut; }
     QString preset() const { return m_preset; }
     QString presetName() const;
+    bool dark() const { return m_dark; }
     bool drawing() const { return m_drawing; }
 
     Q_INVOKABLE void next();
@@ -72,12 +77,15 @@ private:
     void wish(int which);
     void take();
     void setDrawing(bool drawing);
+    void wakeOthers();
+    // Every one there is, on the GUI thread.
+    static QList<MilkdropItem *> &items();
 
     Dancer *m_dancer;
-    QString m_folder, m_song, m_grid, m_samples, m_favorites, m_preset;
+    QString m_folder, m_song, m_grid, m_samples, m_favorites, m_follow, m_preset;
     qreal m_position = 0, m_energy = -1;
     bool m_live = false, m_held = false, m_damped = false, m_onlyFavorites = false;
-    bool m_cut = false, m_drawing = false, m_presented = false;
+    bool m_dark = false, m_cut = false, m_drawing = false, m_presented = false;
     int m_presets = 0;
     Status m_status = Resting;
     QMetaObject::Connection m_swap;
