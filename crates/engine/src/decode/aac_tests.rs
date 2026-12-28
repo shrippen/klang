@@ -32,7 +32,7 @@ fn decoded(name: &str) -> (u32, Vec<f32>) {
     let mut decoder = Decoder::try_open(&testdata(name), CD, 0.0, None)
         .unwrap()
         .unwrap();
-    let rate = decoder.file_rate();
+    let rate = decoder.file_rate().expect("told at open");
     let mut out = Vec::new();
     while matches!(decoder.next(&mut out).unwrap(), Step::More) {}
     (rate, out)
@@ -186,6 +186,55 @@ fn surround_aac_keeps_its_centre() {
     assert!((peak(0) - peak(1)).abs() < 0.01, "{} {}", peak(0), peak(1));
 }
 
+/// The fixtures have a tone in one channel: 5.0 in the left surround, quad in the left
+/// rear, 4.0 in the rear centre.
+#[test]
+fn surround_aac_keeps_every_side() {
+    if !installed("surround_aac_sides") {
+        return;
+    }
+    for (name, left, right) in [
+        ("lc50.aac", true, false),
+        ("quad.m4a", true, false),
+        ("lc40.m4a", true, true),
+    ] {
+        let (_, out) = decoded(name);
+        let peak = |side| {
+            let samples = channel(&out, side).into_iter();
+            samples.fold(0.0_f32, |most, sample| most.max(sample.abs()))
+        };
+        let there = (peak(0) > 0.05, peak(1) > 0.05);
+        assert_eq!(there, (left, right), "{name}: {} {}", peak(0), peak(1));
+    }
+}
+
+/// ADTS that names its channels only in the stream (configuration 0): no configuration can
+/// be built from the header, and the library is not to blame.
+#[test]
+fn adts_without_a_channel_layout_says_so() {
+    if !installed("adts_without_a_layout") {
+        return;
+    }
+    let mut bytes = std::fs::read(testdata("lc22.aac")).unwrap();
+    let mut at = 0;
+    while at + 7 <= bytes.len() {
+        let [a, b, c] = [3, 4, 5].map(|n| usize::from(bytes[at + n]));
+        bytes[at + 2] &= !0x01;
+        bytes[at + 3] &= !0xc0;
+        at += (a & 3) << 11 | b << 3 | c >> 5;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("pce.aac");
+    std::fs::write(&path, bytes).unwrap();
+
+    let why = Decoder::try_open(&path, CD, 0.0, None)
+        .err()
+        .expect("it cannot play");
+
+    assert!(!why.contains("not installed"), "{why}");
+    assert!(why.contains("channel"), "{why}");
+}
+
 /// A station that changes its format within a connection, then connects anew.
 #[test]
 fn another_aac_within_a_stream_does_no_harm() {
@@ -256,7 +305,7 @@ fn broken_he_aac_in_a_stream_plays_on() {
     let Opening::Ready(mut decoder) = opened else {
         panic!("not opened");
     };
-    assert_eq!(decoder.file_rate(), CD);
+    assert_eq!(decoder.file_rate(), Some(CD));
     let mut out = Vec::new();
     while matches!(decoder.next(&mut out).unwrap(), Step::More) {}
 

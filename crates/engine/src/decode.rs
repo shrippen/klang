@@ -29,9 +29,6 @@ use crate::growing::{Gate, Growing, State, Tracked};
 use crate::resample::Converter;
 use crate::stream::{self, After, Dry, Flow, Opening as Ready, Ring, STREAM_LOST, Stream};
 
-/// Centre and surrounds go into each side at -3 dB when a file has more than two channels.
-const SIDE_SHARE: f32 = std::f32::consts::FRAC_1_SQRT_2;
-
 pub(crate) enum Step {
     More,
     End,
@@ -103,10 +100,15 @@ fn probe(source: Box<dyn MediaSource>, hint: &Hint) -> Result<Box<dyn FormatRead
         .map_err(|e| e.to_string())
 }
 
+mod fold;
+use fold::stereo_planes;
+
 /// SBR that the header does not announce (HE-AAC in ADTS) sits on a core this fast at most.
 const SBR_CORE_MOST: u32 = 24_000;
 const NEEDS_FDK: &str = "klang cannot decode this AAC (HE-AAC or more than two channels) \
                          without libfdk-aac.so.2, which is not installed";
+const NO_LAYOUT: &str = "klang cannot decode this AAC: its header names no channel layout \
+                         klang knows";
 
 /// Who decodes a track.
 enum Codec {
@@ -161,6 +163,7 @@ fn audio_decoder(params: &AudioCodecParameters) -> Result<Codec, String> {
     }
     match fdk_aac(params) {
         Some(opened) => opened.map(Codec::Fdk),
+        None if fdk::installed() => Err(NO_LAYOUT.into()),
         None => Err(NEEDS_FDK.into()),
     }
 }
@@ -407,9 +410,13 @@ impl Decoder {
         })
     }
 
-    /// The file's own rate.
-    pub(crate) fn file_rate(&self) -> u32 {
-        self.rate_in
+    /// The file's own rate; none while libfdk-aac has yet to decode a frame: the header
+    /// may name half of it.
+    pub(crate) fn file_rate(&self) -> Option<u32> {
+        match &self.decoder {
+            Codec::Fdk(decoder) if !decoder.started() => None,
+            _ => Some(self.rate_in),
+        }
     }
 
     /// Whether what it decodes may go into the ring now: a file's always.
@@ -481,13 +488,15 @@ impl Decoder {
         Ok(())
     }
 
-    /// libfdk-aac tells rate and channels with the first frame only: it is decoded before
-    /// the deck asks for the file's rate, and waits in `pending`.
+    /// libfdk-aac tells rate and channels with the first frame only, so that one is decoded
+    /// at opening and waits in `pending`. A loading file needs far less stock for it than
+    /// for playing; where even that is missing, the rate is told later
+    /// ([`Decoder::file_rate`]).
     fn prime(&mut self) {
         if !matches!(self.decoder, Codec::Fdk(_)) {
             return;
         }
-        while self.pending[0].is_empty() && matches!(self.gate(), Gate::Go) {
+        while self.pending[0].is_empty() && matches!(self.first_gate(), Gate::Go) {
             // Nothing there, or a failure: the first `next` meets it again.
             let Ok(Some(packet)) = self.format.next_packet() else {
                 return;
@@ -495,6 +504,14 @@ impl Decoder {
             if packet.track_id == self.track_id && self.keep(&packet).is_err() {
                 return;
             }
+        }
+    }
+
+    /// [`Decoder::gate`] for the packet decoded at opening.
+    fn first_gate(&mut self) -> Gate {
+        match &self.growing {
+            Some((growing, read)) => growing.before_first_packet(read.load(Ordering::Acquire)),
+            None => self.gate(),
         }
     }
 
@@ -609,55 +626,6 @@ fn converter(rate_in: u32, rate_out: u32) -> Result<Option<Converter>, String> {
     Converter::new(rate_in, rate_out).map(Some)
 }
 
-/// A decoded buffer as two planes, dropping its first `skip` frames.
-/// Mono goes to both sides; a third channel and beyond (centre, surrounds) are folded in.
-fn stereo_planes(
-    buf: &GenericAudioBufferRef,
-    scratch: &mut Vec<f32>,
-    skip: usize,
-    planes: &mut [Vec<f32>; 2],
-) {
-    let channels = buf.num_planes().max(1);
-    scratch.clear();
-    buf.copy_to_vec_interleaved(scratch);
-
-    for frame in scratch.chunks_exact(channels).skip(skip) {
-        let (left, right) = match channels {
-            1 => (frame[0], frame[0]),
-            2 => (frame[0], frame[1]),
-            _ => fold(frame),
-        };
-        planes[0].push(left);
-        planes[1].push(right);
-    }
-}
-
-/// More than two channels to stereo: odd extras go left, even ones right, the centre to both.
-fn fold(frame: &[f32]) -> (f32, f32) {
-    const CENTRE: usize = 2;
-    const LFE: usize = 3;
-    let mut left = frame[0];
-    let mut right = frame[1];
-
-    for (index, sample) in frame.iter().enumerate().skip(CENTRE) {
-        if index == LFE {
-            continue;
-        }
-        if index == CENTRE {
-            left += sample * SIDE_SHARE;
-            right += sample * SIDE_SHARE;
-            continue;
-        }
-        if index % 2 == 0 {
-            left += sample * SIDE_SHARE;
-        } else {
-            right += sample * SIDE_SHARE;
-        }
-    }
-    let norm = 1.0 / (1.0 + SIDE_SHARE * (frame.len() as f32 - 2.0) / 2.0);
-    (left * norm, right * norm)
-}
-
 fn interleave(planes: &[impl AsRef<[f32]>], out: &mut Vec<f32>) {
     let (left, right) = (planes[0].as_ref(), planes[1].as_ref());
     out.reserve(left.len() * 2);
@@ -669,6 +637,8 @@ fn interleave(planes: &[impl AsRef<[f32]>], out: &mut Vec<f32>) {
 
 #[cfg(test)]
 mod aac_tests;
+#[cfg(test)]
+mod fold_tests;
 
 #[cfg(test)]
 mod tests {

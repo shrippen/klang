@@ -14,8 +14,8 @@ use std::sync::OnceLock;
 
 use libloading::Library;
 use symphonia::core::audio::{
-    AsGenericAudioBufferRef, Audio, AudioBuffer, AudioMut, AudioSpec, Channels,
-    GenericAudioBufferRef, layouts,
+    AsGenericAudioBufferRef, Audio, AudioBuffer, AudioMut, AudioSpec, ChannelLabel, Channels,
+    GenericAudioBufferRef, Position, layouts,
 };
 use symphonia::core::errors::Error as Failure;
 
@@ -50,14 +50,22 @@ const RATES: [u32; 13] = [
 /// The object type of AAC-LC.
 const LC: u16 = 2;
 
+// `AUDIO_CHANNEL_TYPE`, at normal height.
+const ACT_FRONT: c_int = 1;
+const ACT_SIDE: c_int = 2;
+const ACT_BACK: c_int = 3;
+const ACT_LFE: c_int = 4;
+
 /// The head of `CStreamInfo`, as far as klang reads it; the library owns the whole.
 #[repr(C)]
 struct StreamInfo {
     sample_rate: c_int,
     frame_size: c_int,
     num_channels: c_int,
-    channel_type: *const c_void,
-    channel_indices: *const c_void,
+    /// `num_channels` of `AUDIO_CHANNEL_TYPE`, one for each plane.
+    channel_type: *const c_int,
+    /// As many: the channel's number among those of its type.
+    channel_indices: *const u8,
     aac_sample_rate: c_int,
     profile: c_int,
     aot: c_int,
@@ -133,7 +141,6 @@ fn api() -> Option<&'static Api> {
     .as_ref()
 }
 
-#[cfg(test)]
 pub(crate) fn installed() -> bool {
     api().is_some()
 }
@@ -149,6 +156,31 @@ pub(crate) fn lc_config(rate: u32, channels: usize) -> Option<[u8; 2]> {
         _ => return None,
     };
     Some((LC << 11 | rate << 7 | channels << 3).to_be_bytes())
+}
+
+/// Where each plane's speaker stands, from its type and its number among that type: an odd
+/// one out is the centre (number 0), the others are pairs, left first. So 5.1 is front 1, 2,
+/// 0, LFE 0, back 0, 1. Heights and the like: only the count is told.
+fn speakers(types: &[c_int], indices: &[u8]) -> Channels {
+    let label = |(&kind, &index): (&c_int, &u8)| {
+        let odd = types.iter().filter(|&&other| other == kind).count() % 2;
+        let centre = odd == 1 && index == 0;
+        let nth = usize::from(index).saturating_sub(odd);
+        let pair = |left, right| if nth % 2 == 0 { left } else { right };
+        let position = match kind {
+            ACT_LFE => Position::LFE1,
+            ACT_FRONT if centre => Position::FRONT_CENTER,
+            ACT_FRONT if nth < 2 => pair(Position::FRONT_LEFT, Position::FRONT_RIGHT),
+            ACT_FRONT => pair(Position::FRONT_LEFT_CENTER, Position::FRONT_RIGHT_CENTER),
+            ACT_SIDE if !centre => pair(Position::SIDE_LEFT, Position::SIDE_RIGHT),
+            ACT_BACK if centre => Position::REAR_CENTER,
+            ACT_BACK => pair(Position::REAR_LEFT, Position::REAR_RIGHT),
+            _ => return None,
+        };
+        Some(ChannelLabel::Positioned(position))
+    };
+    let labels: Option<Box<[_]>> = types.iter().zip(indices).map(label).collect();
+    labels.map_or(Channels::Discrete(types.len() as u16), Channels::Custom)
 }
 
 /// One decoder.
@@ -245,6 +277,11 @@ impl Aac {
         Ok((self.out.as_generic_audio_buffer_ref(), lead))
     }
 
+    /// Whether a frame was decoded: only then are rate and channels known.
+    pub(crate) fn started(&self) -> bool {
+        self.skip.is_some()
+    }
+
     /// What the delay still holds, once, at the end of the stream.
     pub(crate) fn tail(&mut self) -> Option<GenericAudioBufferRef<'_>> {
         let held = std::mem::take(&mut self.held);
@@ -299,7 +336,20 @@ impl Aac {
         let layout = match channels {
             1 => layouts::CHANNEL_LAYOUT_MONO,
             2 => layouts::CHANNEL_LAYOUT_STEREO,
-            more => Channels::Discrete(more as u16),
+            more => {
+                if info.channel_type.is_null() || info.channel_indices.is_null() {
+                    return Err("AAC: no channel types");
+                }
+                // SAFETY: both arrays hold one entry for each of the `num_channels` planes
+                // and live in the decoder, which is not used while they are read.
+                let (types, indices) = unsafe {
+                    (
+                        std::slice::from_raw_parts(info.channel_type, more),
+                        std::slice::from_raw_parts(info.channel_indices, more),
+                    )
+                };
+                speakers(types, indices)
+            }
         };
         let spec = AudioSpec::new(rate, layout);
         if *self.out.spec() != spec || self.out.capacity() < frames {
