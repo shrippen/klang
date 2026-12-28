@@ -18,10 +18,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use klang_dsp::Plan;
-use klang_engine::{
-    Event as EngineEvent, Growing, Held, Opened, Ramp, Scene, Sharing, Side, Source,
-};
-use klang_navidrome::{Scrobble, Song};
+use klang_engine::{Event as EngineEvent, Growing, Ramp, Scene, Side, Source, Stream};
+use klang_navidrome::{InternetRadio, Scrobble, Song};
 
 use crate::fetches::Fetches;
 use crate::mixer::{Made, Transition};
@@ -32,8 +30,10 @@ mod ambience;
 mod begun;
 mod engine;
 mod lead;
+mod live;
 mod next;
 mod order;
+mod outlet;
 mod parts;
 mod piece;
 mod queue;
@@ -45,7 +45,11 @@ use begun::Aside;
 pub use begun::{Begun, What};
 use engine::Losses;
 use lead::{Lead, Onset};
+use live::Air;
+pub use live::{AirState, OnAir};
+pub(crate) use live::{Heard, News, same_song, sought_song};
 use next::waiting;
+pub(crate) use outlet::{Outlet, heard_on};
 use parts::{Home, Owed, gain_db};
 pub(crate) use piece::Piece;
 use piece::ScenePart;
@@ -129,6 +133,19 @@ pub(crate) enum Input {
     /// The queue laid aside under this id is not wanted any more.
     Forget(u32),
     Stop,
+    /// The person tunes to an internet radio.
+    Live(InternetRadio),
+    /// What the reception of connection `take` says.
+    OnAir {
+        take: u64,
+        news: News,
+    },
+    /// The library's song of the title station `radio` named, if it has one.
+    Found {
+        radio: String,
+        title: String,
+        song: Option<Song>,
+    },
     Sleep(Sleep),
     /// Time passed; the sleep timer counts on it.
     Tick,
@@ -200,42 +217,19 @@ pub(crate) enum Effect {
     Scrobble(Song, Scrobble),
     /// A song left the scene after `seconds` heard: one line in the listening log.
     Listen(Song, f64),
-}
-
-/// Where the music goes.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum Outlet {
-    /// The device the settings name; the engine takes the default where that is missing.
-    Chosen,
-    Default,
-}
-
-impl Outlet {
-    /// The device and the sharing to ask the engine for.
-    pub(crate) fn wants(self, output: &crate::settings::Output) -> (Option<String>, Sharing) {
-        let device = match self {
-            Outlet::Chosen => output.device.clone(),
-            Outlet::Default => None,
-        };
-        let sharing = match self {
-            Outlet::Chosen => output.asked(),
-            Outlet::Default => Sharing::Shared,
-        };
-        (device, sharing)
-    }
-}
-
-/// The engine's output as the person chose: after a loss the default is asked for, which
-/// the engine takes for the wish itself.
-pub(crate) fn heard_on(open: Opened, chosen: Option<&str>, outlet: Outlet) -> Opened {
-    if outlet == Outlet::Chosen {
-        return open;
-    }
-    let held = match chosen {
-        Some(chosen) if chosen != open.id => Held::Fallback,
-        _ => open.held,
-    };
-    Opened { held, ..open }
+    /// Receive `radio` into `stream`; what was received before ends.
+    Tune {
+        take: u64,
+        radio: InternetRadio,
+        stream: Stream,
+    },
+    /// Receive nothing.
+    Untune,
+    /// Look for the title station `radio` named in the library.
+    Search {
+        radio: String,
+        title: String,
+    },
 }
 
 /// A device lost again within this time did not come back.
@@ -262,6 +256,8 @@ enum Want {
         parts: Vec<ScenePart>,
         fade_s: f32,
     },
+    /// An internet radio, see `air`.
+    Live,
 }
 
 /// What follows the lead.
@@ -347,6 +343,8 @@ pub(crate) struct Core {
     /// The part heard loudest, last told as playing.
     loudest: Option<String>,
     losses: Losses,
+    /// The station tuned to, also while a mode's scene is over it.
+    air: Option<Air>,
     takes: u64,
     asks: u64,
     /// Picks that could not be fetched since the last one that could.
@@ -389,6 +387,7 @@ impl Core {
             over: Vec::new(),
             loudest: None,
             losses: Losses::default(),
+            air: None,
             takes: 0,
             asks: 0,
             failed_picks: 0,
@@ -401,6 +400,7 @@ impl Core {
         if let Some(fact) = self.person(input, now) {
             self.fact(fact, now);
         }
+        self.settle_air();
         if std::mem::take(&mut self.dirty) {
             let scene = Scene {
                 sources: self.scene.clone(),
@@ -460,6 +460,7 @@ impl Core {
             Input::PickFailed { ask, song, why } => self.pick_failed(ask, song, why),
             Input::NothingMore { ask } => self.nothing_more(ask),
             Input::Position { id, seconds } => self.position(id, seconds),
+            station @ (Input::OnAir { .. } | Input::Found { .. }) => self.air_fact(station),
             Input::Sought(seconds) => self.sought(seconds),
             // The person's wishes went to `person`.
             _ => {}
@@ -484,6 +485,10 @@ impl Core {
         // However short it was heard: the person did not leave it.
         self.lay_aside(0.0);
         self.queue_mut().follow(songs);
+        // A station plays on; they wait behind it.
+        if matches!(self.want, Want::Live) {
+            return;
+        }
         self.owed = Owed::Nothing;
         self.drop_next();
         let over = self.lead.is_none() && !self.coming();
@@ -549,6 +554,8 @@ impl Core {
         let song = match piece {
             Piece::Song(song) => song,
             Piece::Ambience { .. } => return self.no_ambience(&piece, &why),
+            // Never fetched.
+            Piece::Live { .. } => return,
         };
         self.fetches.failed(&song.id);
         let waited = matches!(&self.want, Want::Single(wanted) if wanted.id == song.id)
@@ -594,7 +601,7 @@ impl Core {
             Want::Scene { parts, .. } => parts
                 .iter()
                 .any(|part| self.fetches.pending(part.piece.id())),
-            Want::Nothing => false,
+            Want::Nothing | Want::Live => false,
         }
     }
 

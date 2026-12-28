@@ -35,6 +35,7 @@ impl Core {
             Input::Resumed => self.go_on(),
             Input::Restore(kept) => self.restore(kept),
             Input::Stop => self.stop(),
+            Input::Live(radio) => self.tune_live(radio),
             other => {
                 if let Some(fact) = self.own_queues(other, now) {
                     return Some(fact);
@@ -104,7 +105,11 @@ impl Core {
     /// back. Not over a mode's own scene, nor while something is on its way.
     fn go_on(&mut self) {
         self.paused = false;
-        let back = self.ambient().is_some() && self.queue.waits().is_some();
+        if matches!(self.want, Want::Live) {
+            return self.resume_air();
+        }
+        let waits = self.queue.waits().is_some() || self.air.is_some();
+        let back = self.ambient().is_some() && waits;
         // Asked for: whatever it was before the mode, it plays from now on. A silent queue stays
         // so if it is empty, or if it is the mode's own sound that goes on.
         let stays = self.parts_sound() || self.queue.entries().is_empty();
@@ -166,9 +171,16 @@ impl Core {
     /// The mode's scene is over, what of it still loads never sounds, and what `homeward`
     /// says comes: voices that sound give way to it. A pause stays.
     pub(super) fn give_way(&mut self, fade_s: f32) {
-        if !matches!(self.want, Want::Scene { .. }) {
-            return;
+        match self.want {
+            Want::Live => self.off_air(),
+            Want::Scene { .. } if self.air.is_some() => self.back_on_air(fade_s),
+            Want::Scene { .. } => self.come_home(fade_s),
+            Want::Nothing | Want::Single(_) => {}
         }
+    }
+
+    /// Over a queue, not a station.
+    fn come_home(&mut self, fade_s: f32) {
         let home = self.homeward();
         let voices = self.parts_sound();
         // Nothing of the scene sounds: parts that broke end with it.
@@ -331,7 +343,7 @@ impl Core {
     /// The song before this one; well into a song, or with none before, this one anew.
     /// A song still on its way counts as not begun.
     fn back(&mut self, position_s: f64) {
-        if matches!(self.want, Want::Scene { .. }) {
+        if matches!(self.want, Want::Scene { .. } | Want::Live) {
             return;
         }
         // A song not begun yet has no position in the engine.
@@ -351,6 +363,9 @@ impl Core {
     }
 
     fn skip(&mut self) {
+        if matches!(self.want, Want::Live) {
+            return;
+        }
         self.wake = true;
         // A song lined up behind itself (repeat) is not what a skip goes to.
         let again = self.follows.is_some() && self.follows == self.queue.playing();

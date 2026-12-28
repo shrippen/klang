@@ -1767,6 +1767,7 @@ dependencies = [
  "klang-dsp",
  "klang-engine",
  "klang-haptik",
+ "klang-live",
  "klang-navidrome",
  "klang-smartmix",
  "log",

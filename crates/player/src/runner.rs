@@ -22,12 +22,15 @@ use klang_navidrome::Song;
 
 use crate::ambience::{self, Kept};
 use crate::chooser::{Chooser, Radio, Shuffle};
-use crate::core::{Core, Effect, Input, Outlet, Piece, Tuning, heard_on};
+use crate::core::{
+    Core, Effect, Heard, Input, Outlet, Piece, Tuning, heard_on, same_song, sought_song,
+};
 use crate::date::clock_now;
 use crate::history::{self, Listen};
 use crate::keep::Keeper;
 use crate::library::Library;
 use crate::mixer::Mixer;
+use crate::on_air;
 use crate::pool::{Lane, Pool};
 use crate::serverqueue::Sound;
 use crate::settings::{Settings, SettingsCell};
@@ -48,6 +51,8 @@ use sync::Sync;
 
 /// How often positions and the status refresh without anything else happening.
 const TICK: Duration = Duration::from_millis(100);
+/// Songs looked through for a station's title.
+const TITLE_HITS: usize = 20;
 
 pub(crate) struct Wires {
     pub(crate) commands: Receiver<Command>,
@@ -79,6 +84,8 @@ struct Runner {
     core: Core,
     /// The share of the volume the sleep timer leaves.
     hush: f32,
+    /// The station being received; dropping it stops, without waiting for the network.
+    tuner: Option<on_air::Reception>,
     /// Writes the queue for the next run, if the app wants it kept.
     keeper: Option<Keeper>,
     /// The queue on the server; only for a queue that is kept.
@@ -125,6 +132,7 @@ impl Runner {
             wires,
             core: Core::new(tuning),
             hush: 1.0,
+            tuner: None,
             keeper: None,
             sync: None,
             pool: Pool::new(Lane::Downloads),
@@ -339,6 +347,9 @@ impl Runner {
             } => self.ask(ask, queued, current, history),
             Effect::Seek(seconds) => self.parts.engine.seek(seconds),
             Effect::Output(outlet) => self.output(outlet),
+            station @ (Effect::Tune { .. } | Effect::Untune | Effect::Search { .. }) => {
+                self.station_effect(station)
+            }
             Effect::Resume => self.awake(),
             Effect::Pause => self.pause(),
             Effect::Hush(share) => {
@@ -366,6 +377,23 @@ impl Runner {
         }
     }
 
+    fn station_effect(&mut self, effect: Effect) {
+        match effect {
+            Effect::Tune {
+                take,
+                radio,
+                stream,
+            } => {
+                let facts = self.facts.0.clone();
+                let tuner = on_air::tune(&self.parts.library, &radio, take, stream, facts);
+                self.tuner = Some(tuner);
+            }
+            Effect::Untune => self.tuner = None,
+            Effect::Search { radio, title } => self.search(radio, title),
+            _ => {}
+        }
+    }
+
     /// Downloads a song, or renders a sound, in the pool; `Again` drops the file first, so
     /// nothing picks up the old one in between.
     fn fetch(&self, piece: Piece, how: Fetch) {
@@ -375,6 +403,8 @@ impl Runner {
                 let mode = mode.clone();
                 return self.render(piece, mode, how);
             }
+            // Received, not fetched.
+            Piece::Live { .. } => return,
         };
         let (library, facts) = (self.parts.library.clone(), self.facts.0.clone());
         self.pool.run(move || {
@@ -443,6 +473,23 @@ impl Runner {
         };
         self.latest.store(ask, Ordering::Release);
         self.pool.run(move || job.run());
+    }
+
+    /// The library's song of a station's title, if it has that very one.
+    fn search(&self, radio: String, title: String) {
+        let (library, facts) = (self.parts.library.clone(), self.facts.0.clone());
+        self.pool.run(move || {
+            let hits = sought_song(&title).map(|song| library.search(song, TITLE_HITS));
+            let song = match hits {
+                Some(Ok(hits)) => same_song(&title, hits.songs),
+                Some(Err(why)) => {
+                    log::warn!("station title search: {why}");
+                    None
+                }
+                None => None,
+            };
+            let _ = facts.send(Input::Found { radio, title, song });
+        });
     }
 
     /// Without a new one the old one stays.
@@ -550,8 +597,17 @@ impl Runner {
             .unheard(engine.playing.as_deref())
             .unwrap_or((engine.position_s, engine.length_s));
 
-        // A mode's scene plays other music; back from it the station goes on.
-        let station = self.station.filter(|_| !self.core.in_scene());
+        let sounds = self.core.air_source() == engine.playing.as_deref() && !engine.waiting;
+        let heard = match sounds {
+            true => Heard::Sound,
+            false => Heard::Nothing,
+        };
+        let on_air = self.core.on_air(heard);
+
+        // A mode's scene and an internet radio play other music; back from them the
+        // station goes on.
+        let other = self.core.in_scene() || on_air.is_some();
+        let station = self.station.filter(|_| !other);
         let Ok(mut status) = self.wires.status.lock() else {
             return;
         };
@@ -561,6 +617,7 @@ impl Runner {
             ambience: self.core.ambient().map(str::to_string),
             rests: self.core.rests(),
             station,
+            on_air,
             next: self.core.next(),
             queue: self.core.queue(),
             begun: self.core.begun(),

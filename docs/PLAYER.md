@@ -205,7 +205,7 @@ AudioMuse-AI.
 player is open), `Player::set` writes the same cell and applies it, so the settings page works
 with or without a player; `Muse::Skip` leaves AudioMuse-AI out; servers that are not set up or
 not valid give a library whose every ask fails with that reason, the player still opens);
-`events()` (`Playing`, `Next`, `Mixing`, `Failed`, `Idle`, `Trouble`), `levels()`,
+`events()` (`Playing`, `Next`, `Mixing`, `Failed`, `Idle`, `Trouble`, `Title`), `levels()`,
 `status()`, `library()`, `devices()`, `connect_haptik(url)`, `haptics(Follow or Rest)` (at rest no device moves, whatever plays).
 
 A **chooser** decides what follows the queue (`Chooser::next(&Context) -> Option<Song>`):
@@ -214,8 +214,28 @@ A new one goes in `crates/player/src/chooser.rs`.
 
 The **library** (`Player::library()`): `song`, `search`, `random`, `albums`, `album`, `artist`, `picks`,
 `shelf`, `mark`, `similar`, `describe`, `path`, `scores`, `catalog`, `history`, `look_back`, `fetch`, `cover`, `cover_on_disk`,
-`internet_radios` (the stations the server keeps; nothing plays them yet, #202). A station's address can carry a password: it
+`internet_radios` (the stations the server keeps, see below). A station's address can carry a password: it
 stays in the player, never in a log, the status or on the socket.
+
+**Internet radio** (`Player::tune_live(radio)`, #202; the window and the service do not offer
+it yet): the station plays without end and the queue waits at its second. `status.on_air` is
+`{id, name, cover, home_page, state, title, song}`; `song`, `next` and `station` are empty,
+`position` counts the seconds heard of the connection, `length` is empty. `state`:
+`Connecting`, `Playing`, `Buffering`, `Retrying` (the connection is lost and asked again),
+`Paused`, `Failed`. `title` is what the station names; `song` the library's song of the same
+title and artist ("Artist - Title"), for the heart and the queue. `Event::Title` for each new
+title, not for the same one after a reconnect.
+- Pause (also the sleep timer's) disconnects; play connects anew: the current broadcast.
+- Failed: the station said no, klang cannot play it, or its stream was lost 3 times without
+  30 s of sound. `Trouble` names it and why. It stays silent until `resume` or `tune_live`.
+- `to_queue` leaves it: the queue plays on if it played before the station, is back paused if
+  it was paused, else waits. `stop` leaves it waiting. Other music replaces the station, and a
+  queue put on lays the waiting one aside.
+- A mode's scene or ambience disconnects it once it sounds; its end connects anew.
+- `seek`, `skip`, `back` and "sleep after the song" do nothing; `follow` and queue edits change
+  the waiting queue.
+- No history, scrobble, mix or analysis. A station survives neither restart nor quit.
+The demo's two stations play a made-up sound without a network.
 
 **Settings page**: "Equalizer" is a card of its own (`EqEditor.qml`, `EqGraph.qml`, `eq.js`): switch, up to 10 bands as handles on the frequency response (drag: frequency and gain; Tab reaches each, arrows move it, Shift in larger steps, `+`/`-` change Q, Delete removes it), the chosen band's values as fields, presets (Neutral, More bass, More treble, Voice, Quiet listening; "Undo" brings back what they replaced until the next change), a hint if the curve plus preamp goes above 0 dB with the limiter off. Moving a band sets `dsp.eq.bands` at most every 100 ms. "Output device" (`OutputRow.qml`, `outputs.js`) offers the default device (`output.device` null) and `outputs`, never `alsa:null`; the song plays on there at once. Below it "Exclusive" (`ExclusiveRow.qml`, `output.sharing`): a switch, shown for a device with `exclusive` or while it is on; it says the rate and format once open alone, and why not otherwise, with "Open again" (`reopenOutput`). Test: `tst_exclusive.qml`. While klang plays elsewhere than chosen (`status.output`) the row says where; once the chosen one is listed again it offers "Back to <name>"; with no output open it says so and offers "Open again". "Applies after Connect" only without a player (`connection.player`), not merely without Navidrome. Test: `tst_eq.qml`, `tst_settings.qml`.
 
@@ -428,7 +448,7 @@ decoded. A heard Ogg stream under a new source id therefore fails at once with `
 bytes that never come. Following the song's rate
 (`Rates::Follow`), the card takes the rate of the first connection, however long that takes.
 A paused stream goes on filling: who wants what is sent after a pause makes a new one.
-No command of the player plays one yet; `klang-live` receives stations for it (not HLS, not
+The player's stations come this way, received by `klang-live` (not HLS, not
 old Shoutcast servers that answer `ICY 200 OK`).
 
 ## The engine's output

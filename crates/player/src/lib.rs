@@ -29,6 +29,7 @@ mod lookback;
 mod mixer;
 mod names;
 pub mod offline;
+mod on_air;
 mod picks;
 mod pool;
 mod runner;
@@ -48,6 +49,7 @@ use klang_dsp::{Layout, Levels};
 
 pub use catalog::Sound;
 pub use chooser::{Chooser, Context, Path, Radio, Seeded, Shuffle, Silence, Tuned};
+pub use core::{AirState, OnAir};
 pub use core::{Begun, Edit, Entry, Pause, Queue, Repeat, Rest, Sleep, Spot, Undo, What};
 pub use date::{days_from_civil, today};
 pub use keep::path as queue_path;
@@ -96,6 +98,12 @@ pub enum Event {
     Idle,
     /// Something that is not about one song went wrong (a server, the device).
     Trouble(String),
+    /// The internet radio `radio` (its id), called `name`, names a new title.
+    Title {
+        radio: String,
+        name: String,
+        title: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -111,6 +119,8 @@ pub struct Status {
     pub rests: bool,
     /// The station tuned to; none while a mode's scene is on.
     pub station: Option<Station>,
+    /// The internet radio tuned to; none while a mode's scene sounds.
+    pub on_air: Option<OnAir>,
     /// The songs played and to come. A change makes a new one (`Arc::ptr_eq`).
     pub queue: Arc<Queue>,
     /// The queues laid aside, newest first; a change makes a new list too.
@@ -412,6 +422,13 @@ impl Player {
             return;
         };
         self.put_on_endless(first, Box::new(tuned));
+    }
+
+    /// Plays the internet radio `radio` until other music is asked for; the queue waits at
+    /// its second, and `to_queue` brings it back. `Status::on_air` tells how it stands. A
+    /// pause disconnects, and play connects anew.
+    pub fn tune_live(&self, radio: InternetRadio) {
+        self.send(Command::Step(Input::Live(radio)));
     }
 
     /// As `put_on` with the one song, after which `then` goes on without end. Repeating is

@@ -40,6 +40,11 @@ impl Core {
     /// Where the lead stands while the engine follows no source of it (not begun yet, or
     /// just ended), and how long it is.
     pub(crate) fn unheard(&self, followed: Option<&str>) -> Option<(f64, Option<f64>)> {
+        // A station has no length, and nothing of it is heard before its source is.
+        if matches!(self.want, Want::Live) {
+            let sounds = followed.is_some() && followed == self.air_source();
+            return (!sounds).then_some((0.0, None));
+        }
         let lead = self.lead.as_ref()?;
         if followed == Some(lead.id.as_str()) {
             return None;

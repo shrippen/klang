@@ -46,6 +46,9 @@ impl Core {
     /// How the music is now, for the mode that opens. What was asked for and has not come yet
     /// is `owed`.
     pub(super) fn music(&self) -> Before {
+        if matches!(self.want, Want::Live) {
+            return self.air_music();
+        }
         let silent =
             self.lead.is_none() && !self.parts_sound() && matches!(self.owed, Owed::Nothing);
 
@@ -74,6 +77,9 @@ impl Core {
     pub(crate) fn rests(&self) -> bool {
         if !matches!(self.want, Want::Scene { .. }) {
             return false;
+        }
+        if let Some(rests) = self.air_rests() {
+            return rests;
         }
         let held = self.before == Some(Before::Paused);
 

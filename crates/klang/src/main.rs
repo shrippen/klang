@@ -211,6 +211,7 @@ fn show(event: &Event) -> Flow {
         Event::Mixing { from, to } => println!("  mixing {} → {}", from.title, to.title),
         Event::Failed { song, why } => println!("  skipped {}: {why}", song.title),
         Event::Trouble(why) => println!("  ! {why}"),
+        Event::Title { name, title, .. } => println!("▶ {name}: {title}"),
         Event::Idle => {
             println!("■ nothing more");
             return Flow::Quit;
