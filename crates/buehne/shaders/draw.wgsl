@@ -170,6 +170,15 @@ fn put(i: In) -> Corner {
     return vec4f(min(fogged(lighted(s, p), p.at), vec3f(200.)), distance(p.at, frame.at));
 }
 
+// Before `solid`, depth only: what lies behind something else is then never shaded. The
+// scene's surface runs for what it discards; the rest of it the driver leaves out.
+@fragment fn prime(seen: Point) -> @location(0) vec4f {
+    var p = seen;
+    p.open = saturate(p.open);
+    _ = surface(p);
+    return vec4f(0.);
+}
+
 @fragment fn glass(p: Point) -> @location(0) vec4f { return sheet(p); }
 
 struct Ray { @builtin(position) screen: vec4f, @location(0) way: vec3f }

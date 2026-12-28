@@ -58,7 +58,8 @@ while [ "$round" -lt "$ROUNDS_LEAST" ] || [ $((SECONDS - start)) -lt "$SECONDS_W
 done
 
 echo "${width}x$height, tier $TIER, $round rounds; A = $1, B = $repo as it is"
-# Lines: side round look tier card step draw
+# Lines: side round look tier card step draw p95 (the card's 95 %). A checkout from before
+# prints no p95 and no `wechsel`: they read 0, and `wechsel` stays out of `all`.
 awk '
 function median(list,    n, v, i, j, t) {
     n = split(list, v, " ")
@@ -68,20 +69,20 @@ function median(list,    n, v, i, j, t) {
     return n % 2 ? v[(n + 1) / 2] : (v[n / 2] + v[n / 2 + 1]) / 2
 }
 function line(name, a, b) {
-    printf "%-10s %-5s %10.3f %10.3f %+8.1f %%\n", name, kind, a, b, (a > 0 ? (b / a - 1) * 100 : 0)
+    printf "%-10s %-5s %10.3f %10.3f %10s\n", name, kind, a, b, (a > 0 ? sprintf("%+.1f %%", (b / a - 1) * 100) : "-")
 }
 {
     if (!($3 in seen)) { seen[$3] = 1; looks[++count] = $3 }
-    for (k = 1; k <= 3; k++) {
-        of[$1, $3, k] = of[$1, $3, k] " " $(4 + k)
-        sum[$1, $2, k] += $(4 + k)
+    for (k = 1; k <= 4; k++) {
+        of[$1, $3, k] = of[$1, $3, k] " " ($(4 + k) + 0)
+        if ($3 != "wechsel") { sum[$1, $2, k] += $(4 + k) }
     }
     rounds[$2] = 1
 }
 END {
-    split("card step draw", kinds, " ")
+    split("card step draw p95", kinds, " ")
     printf "%-10s %-5s %10s %10s %10s\n", "look", "ms", "A", "B", "B to A"
-    for (k = 1; k <= 3; k++) {
+    for (k = 1; k <= 4; k++) {
         kind = kinds[k]
         for (i = 1; i <= count; i++) { line(looks[i], median(of["a", looks[i], k]), median(of["b", looks[i], k])) }
         a = ""; b = ""
