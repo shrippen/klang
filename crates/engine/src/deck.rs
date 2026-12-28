@@ -61,9 +61,18 @@ impl Default for Shared {
 impl Shared {
     /// What the decoder learnt on opening the file.
     fn told(&self, decoder: &Decoder) {
-        self.file_rate.store(decoder.file_rate(), Ordering::Release);
+        self.told_rate(decoder);
         let bits = decoder.length_s.map_or(UNKNOWN, f64::to_bits);
         self.length_bits.store(bits, Ordering::Release);
+    }
+
+    /// The rate, once: a decoder may know it only after its first frame.
+    fn told_rate(&self, decoder: &Decoder) {
+        if self.file_rate.load(Ordering::Acquire) != 0 {
+            return;
+        }
+        let rate = decoder.file_rate().unwrap_or(0);
+        self.file_rate.store(rate, Ordering::Release);
     }
 
     fn length(&self) -> Option<f64> {
@@ -443,7 +452,7 @@ impl Deck {
                 continue;
             };
             match decoder.next(&mut inline.frames) {
-                Ok(Step::More) => {}
+                Ok(Step::More) => self.shared.told_rate(decoder),
                 Ok(Step::Wait) => return,
                 Ok(Step::End) => inline.ended = true,
                 Ok(Step::Again) => inline.decoder = None,
@@ -550,7 +559,10 @@ impl Feed {
             return (true, false);
         };
         match decoder.next(&mut self.frames) {
-            Ok(Step::More) => (true, true),
+            Ok(Step::More) => {
+                self.shared.told_rate(decoder);
+                (true, true)
+            }
             // Waiting for the download: no work, come back later.
             Ok(Step::Wait) => (false, true),
             Ok(Step::End) => {

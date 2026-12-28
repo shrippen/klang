@@ -163,6 +163,11 @@ impl Live {
 
     /// The file's rate; none while its deck has not opened it.
     pub(super) fn file_rate(&mut self) -> Option<u32> {
+        // libfdk-aac knows the rate only after a frame, and a deck that decodes inside the
+        // mixer core does so only when asked.
+        if self.file_rate.is_none() {
+            self.ready();
+        }
         let told = self.deck.as_ref().and_then(Deck::file_rate);
         self.file_rate = told.or(self.file_rate);
         self.file_rate

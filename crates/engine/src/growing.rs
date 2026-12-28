@@ -16,6 +16,9 @@ use symphonia::core::io::MediaSource;
 const OPEN_BYTES: u64 = 256 * 1024;
 /// Bytes that must lie unread before the next packet is decoded.
 const AHEAD_BYTES: u64 = 1024 * 1024;
+/// Bytes that must lie unread for the packet decoded at opening: more than symphonia reads
+/// at once (32 KiB) and an access unit (6 KiB at most).
+const FIRST_BYTES: u64 = 64 * 1024;
 
 // A state of 0 (the default) is growing.
 const DONE: u8 = 1;
@@ -107,10 +110,18 @@ impl Growing {
             State::Done => Gate::Go,
             State::Growing if start_s > 0.0 || self.written() < OPEN_BYTES => Gate::Wait,
             // Every probe reads all that is written: none again before more came.
-            State::Growing if self.written() <= self.0.missed.load(Ordering::Acquire) => {
-                Gate::Wait
-            }
+            State::Growing if self.written() <= self.0.missed.load(Ordering::Acquire) => Gate::Wait,
             State::Growing => Gate::Go,
+        }
+    }
+
+    /// Whether the packet decoded at opening may be read without reaching the end of what
+    /// is written.
+    pub(crate) fn before_first_packet(&self, read: u64) -> Gate {
+        match self.state() {
+            State::Growing if self.written().saturating_sub(read) < FIRST_BYTES => Gate::Wait,
+            State::Growing | State::Done => Gate::Go,
+            State::Failed => Gate::Failed(self.why()),
         }
     }
 

@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use super::*;
+use crate::decode::Decoder;
 use crate::testwav::tone_rated;
 
 const CD: u32 = 44_100;
@@ -406,4 +407,92 @@ fn a_scene_emptied_while_its_source_waits_is_idle() {
 
     assert_eq!(engine.switched(), []);
     assert_eq!(events(&engine), [Event::Idle]);
+}
+
+/// An HE-AAC file still loading, `written` bytes of it there, on a card that also offers
+/// the rate of its core (22 050 Hz): the card takes the file's rate.
+fn loading_he_aac(name: &str, whole: Vec<u8>, written: usize) {
+    if !crate::fdk::installed() {
+        // Past the test harness's capture: a skip shows.
+        let _ = std::io::Write::write_all(
+            &mut std::io::stderr(),
+            b"SKIPPED loading_he_aac: no libfdk-aac.so.2\n",
+        );
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(name);
+    std::fs::write(&path, b"").unwrap();
+    let download = Download {
+        whole,
+        path,
+        growing: Growing::new(),
+    };
+    let engine = at_rate(RATE);
+    engine.card(&[CD / 2, CD, RATE], |_| true);
+    download.write_to(written);
+    let opened = Decoder::try_open(&download.path, RATE, 0.0, Some(&download.growing));
+    assert!(matches!(opened, Ok(Some(_))), "not open while loading");
+
+    solo(&engine, download.track());
+    let _ = render(&engine, 0.5);
+    download.finish();
+    let out = take(&engine, CD as usize);
+
+    let switched = engine.switched();
+    assert!(matches!(switched[..], [(_, CD)]), "{switched:?}");
+    assert!(peak(&out, out.len() / 4, 2048) > THERE, "silent");
+}
+
+fn testdata(name: &str) -> Vec<u8> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
+    std::fs::read(path.join(name)).unwrap()
+}
+
+#[test]
+fn a_loading_he_aac_file_is_heard_at_its_rate() {
+    let whole = testdata("he1.aac").repeat(127);
+    loading_he_aac("growing.aac", whole, 600_000);
+}
+
+/// A tag like cover art: at opening next to nothing of the audio is there, so the rate is
+/// known only later.
+#[test]
+fn a_loading_he_aac_file_behind_a_tag_tells_its_rate_later() {
+    const TAG: usize = 300_000;
+    // ID3v2: the size in four bytes of seven bits each, without the header's ten.
+    let size = TAG - 10;
+    let mut whole = b"ID3\x04\0\0".to_vec();
+    whole.extend([21, 14, 7, 0].map(|bits| (size >> bits) as u8 & 0x7f));
+    whole.resize(TAG, 0);
+    whole.extend(testdata("he1.aac").repeat(40));
+    loading_he_aac("tagged.aac", whole, TAG + 30_000);
+}
+
+#[test]
+fn a_loading_he_aac_m4a_is_heard_at_its_rate() {
+    let whole = with_gap(testdata("he2fast.m4a"), 300_000);
+    let written = whole.len();
+    loading_he_aac("growing.m4a", whole, written);
+}
+
+/// A `free` box of `gap` bytes before the audio of a fast-start M4A, its chunk offsets
+/// moved along.
+fn with_gap(mut file: Vec<u8>, gap: usize) -> Vec<u8> {
+    let find = |file: &[u8], name: &[u8]| file.windows(4).position(|at| at == name).unwrap();
+    let word = |file: &[u8], at: usize| u32::from_be_bytes(file[at..at + 4].try_into().unwrap());
+
+    // `stco`: version and flags, the count, the offsets.
+    let table = find(&file, b"stco") + 8;
+    for entry in 0..word(&file, table) as usize {
+        let at = table + 4 + entry * 4;
+        let moved = word(&file, at) + gap as u32;
+        file[at..at + 4].copy_from_slice(&moved.to_be_bytes());
+    }
+    let mut free = (gap as u32).to_be_bytes().to_vec();
+    free.extend_from_slice(b"free");
+    free.resize(gap, 0);
+    let audio = find(&file, b"mdat") - 4;
+    file.splice(audio..audio, free);
+    file
 }

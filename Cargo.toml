@@ -37,6 +37,8 @@ rubato = "0.14"
 symphonia = { version = "0.6", features = ["all"] }
 cpal = "0.18.1"
 md-5 = "0.10"
+# Loads the system's libfdk-aac if there is one; already in the tree through wgpu.
+libloading = "0.8"
 hex = "0.4"
 tempfile = "3"
 
