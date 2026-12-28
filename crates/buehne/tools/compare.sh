@@ -69,7 +69,7 @@ function median(list,    n, v, i, j, t) {
     return n % 2 ? v[(n + 1) / 2] : (v[n / 2] + v[n / 2 + 1]) / 2
 }
 function line(name, a, b) {
-    printf "%-10s %-5s %10.3f %10.3f %+8.1f %%\n", name, kind, a, b, (a > 0 ? (b / a - 1) * 100 : 0)
+    printf "%-10s %-5s %10.3f %10.3f %10s\n", name, kind, a, b, (a > 0 ? sprintf("%+.1f %%", (b / a - 1) * 100) : "-")
 }
 {
     if (!($3 in seen)) { seen[$3] = 1; looks[++count] = $3 }
