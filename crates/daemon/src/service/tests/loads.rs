@@ -350,6 +350,9 @@ fn check_stations(window: &mut Window) {
     let first = text(&stations[0]["id"]);
     let came = window.load(&json!({"Tune": {"id": first}}));
     assert_eq!(came.kind, "tune");
+
+    let radios = window.brought(json!("Radios"), &page(Page::Radios));
+    assert_eq!(radios[0]["id"], "harbour-wave");
 }
 
 fn world(window: &mut Window) -> World {

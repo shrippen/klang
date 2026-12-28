@@ -8,6 +8,9 @@ use super::super::{AirState, Edit, Heard, News, OnAir, Repeat, Sleep, find_song}
 use super::*;
 use crate::Rest;
 
+mod comeback;
+mod leaving;
+
 const SECRET: &str = "s3cret";
 /// The second the queue's song is at as the station comes.
 const AT_S: f64 = 42.0;
@@ -93,6 +96,12 @@ fn playing_a() -> Run {
     run
 }
 
+/// The person leaves the station.
+fn leave_live(run: &mut Run) -> Vec<Effect> {
+    run.step(Input::LeaveLive)
+}
+
+/// A mode is left.
 fn to_queue(run: &mut Run) -> Vec<Effect> {
     run.step(Input::ToQueue { fade_s: 1.0 })
 }
@@ -265,7 +274,7 @@ fn a_source_the_engine_cannot_play_fails_the_station() {
 fn back_to_the_queue_it_plays_on_at_its_second() {
     let mut run = playing_a();
     tune(&mut run, "x");
-    let effects = to_queue(&mut run);
+    let effects = leave_live(&mut run);
 
     assert!(untuned(&effects));
     assert_eq!(song_a(&run), Some(AT_S));
@@ -279,7 +288,7 @@ fn also_after_another_station_and_a_pause_in_between() {
     tune(&mut run, "x");
     run.step(Input::Paused);
     tune(&mut run, "y");
-    to_queue(&mut run);
+    leave_live(&mut run);
     assert_eq!(song_a(&run), Some(AT_S));
 }
 
@@ -288,7 +297,7 @@ fn a_silent_queue_stays_silent_after_the_station() {
     let mut run = playing_a();
     run.step(Input::Stop);
     tune(&mut run, "x");
-    to_queue(&mut run);
+    leave_live(&mut run);
 
     assert!(run.ids().is_empty());
     assert_eq!(run.core.queue().waits(), Some(AT_S));
@@ -301,7 +310,7 @@ fn a_paused_queue_comes_back_paused() {
     let effects = run.step(Input::Live(radio("x")));
     assert!(effects.iter().any(|e| matches!(e, Effect::Resume)));
 
-    let effects = to_queue(&mut run);
+    let effects = leave_live(&mut run);
     assert_eq!(song_a(&run), Some(AT_S));
     assert!(effects.iter().any(|e| matches!(e, Effect::Pause)));
 }
@@ -317,7 +326,7 @@ fn a_song_on_its_way_comes_back_after_the_station() {
     run.local("a");
     assert_eq!(run.ids(), [station_source(&run).unwrap()]);
 
-    to_queue(&mut run);
+    leave_live(&mut run);
     assert_eq!(song_a(&run), Some(0.0));
 }
 
@@ -443,7 +452,7 @@ fn a_scene_takes_the_stations_place_and_gives_it_back() {
     assert!(tuned(&effects).is_some());
     assert_eq!(run.ids(), [station_source(&run).unwrap()]);
 
-    to_queue(&mut run);
+    leave_live(&mut run);
     assert_eq!(song_a(&run), Some(AT_S));
 }
 
@@ -513,7 +522,7 @@ fn a_song_tapped_out_of_a_pause_plays_after_the_station() {
         pause: super::super::Pause::End,
     });
     tune(&mut run, "x");
-    to_queue(&mut run);
+    leave_live(&mut run);
 
     let effects = run.local("b");
     assert!(effects.iter().any(|e| matches!(e, Effect::Resume)));
@@ -532,7 +541,7 @@ fn a_pause_at_the_station_holds_the_song_that_was_coming() {
     });
     tune(&mut run, "x");
     run.step(Input::Paused);
-    to_queue(&mut run);
+    leave_live(&mut run);
     assert!(!run.local("b").iter().any(|e| matches!(e, Effect::Resume)));
 }
 
@@ -542,7 +551,7 @@ fn the_choosers_song_still_asked_for_comes_after_the_station() {
     let mut run = Run::new();
     run.step(Input::Choose(Vec::new()));
     tune(&mut run, "x");
-    to_queue(&mut run);
+    leave_live(&mut run);
     run.picked("c", Transition::Gapless);
     assert_eq!(run.ids(), [run.id_of("c")]);
 }
@@ -558,7 +567,7 @@ fn a_song_here_but_not_placed_yet_comes_after_the_station() {
     run.step(Input::Choose(Vec::new()));
     run.picked("a", Transition::Gapless);
     tune(&mut run, "x");
-    to_queue(&mut run);
+    leave_live(&mut run);
     assert_eq!(song_a(&run), Some(0.0));
 }
 

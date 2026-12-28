@@ -96,6 +96,8 @@ pub mod qobject {
         #[qproperty(QString, album_notes, cxx_name = "albumNotes")]
         /// The stations there are: [{id, kind: "mix"|"decade"|"mood", songs?}].
         #[qproperty(QString, stations)]
+        /// The internet radios of the last `loadRadios`: [{id, name, cover, homePage}].
+        #[qproperty(QString, radios)]
         /// {id: {starred, rating}}: hearts and stars that lie over what the songs and albums
         /// above say of themselves; what is missing here is as they say.
         #[qproperty(QString, marks)]
@@ -334,7 +336,7 @@ pub mod qobject {
         fn load_grid(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, heard, describe, find,
-        /// albums, genres, artist, playlists, playlist, rules, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio, stations, tune, outputs.
+        /// albums, genres, artist, playlists, playlist, rules, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio, stations, tune, radios, outputs.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
@@ -424,6 +426,25 @@ pub mod qobject {
         #[qinvokable]
         fn tune(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
+        /// The internet radios the server keeps, into `radios`.
+        #[qinvokable]
+        #[cxx_name = "loadRadios"]
+        fn load_radios(self: Pin<&mut KlangApp>) -> i32;
+
+        /// Plays the internet radio `id` (from `radios`) until other music is asked for; the
+        /// queue waits. `status.onAir` is {id, name, cover, homePage, state, title, song, why}
+        /// while it is on, `state` "connecting", "playing", "buffering", "retrying", "paused"
+        /// or "failed"; else null. There is no song to sleep after then. Returns the id of the
+        /// load (`loaded`, kind "tune"; `failed` without a server or for an unknown id).
+        #[qinvokable]
+        #[cxx_name = "tuneLive"]
+        fn tune_live(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+
+        /// Leaves the internet radio: the queue plays on if it played before, else it waits.
+        #[qinvokable]
+        #[cxx_name = "leaveLive"]
+        fn leave_live(self: Pin<&mut KlangApp>);
+
         /// Plays the songs of `ids` (a JSON array) in order, the first faded in over `fade`
         /// seconds (0 cuts), then `after`: "next" songs that sound alike, "stop" nothing (the
         /// last song plays to its end). An empty array stops.
@@ -450,7 +471,8 @@ pub mod qobject {
         #[qinvokable]
         fn scene(self: Pin<&mut KlangApp>, parts: &QString, fade: f64);
 
-        /// Ends a mode's scene: its voices give way to the queue's song, where that waits.
+        /// Ends a mode's scene: its voices give way to the queue's song, where that waits, or
+        /// to the internet radio under it. Without a scene nothing: a station stays.
         #[qinvokable]
         #[cxx_name = "toQueue"]
         fn to_queue(self: Pin<&mut KlangApp>, fade: f64);

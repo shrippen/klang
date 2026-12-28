@@ -482,6 +482,7 @@ fn play(core: &mut Core, wanted: Play) {
         Play::ToQueue { fade } => core.with_player(|player| player.to_queue(fade as f32)),
         Play::Ambience { mode, fade } => core.ambience(&mode, fade as f32),
         Play::Sleep { kind, minutes } => core.sleep(kind, minutes),
+        Play::LeaveLive => core.leave_live(),
     }
 }
 
@@ -495,9 +496,9 @@ fn transport(core: &mut Core, button: Transport) {
         Transport::TakeUp { id } => core.take_up(id),
         Transport::Undo => core.undo(),
         Transport::Forget { id } => core.with_player(|player| player.forget(id)),
-        Transport::Jump { key } => core.with_player(|player| player.jump(key)),
-        Transport::Skip => core.with_player(|player| player.skip()),
-        Transport::Back => core.with_player(|player| player.back()),
+        Transport::Jump { key } => core.jump(key),
+        Transport::Skip => core.skip(),
+        Transport::Back => core.back(),
     }
 }
 
@@ -607,6 +608,8 @@ fn endless(core: &mut Core, wanted: Endless) -> i32 {
         Endless::Radio { what, id } => core.radio(what, &id),
         Endless::Stations => core.load_stations(),
         Endless::Tune { id } => core.tune(&id),
+        Endless::Radios => core.load_radios(),
+        Endless::TuneLive { id } => core.tune_live(&id),
     }
 }
 

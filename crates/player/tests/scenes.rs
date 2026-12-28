@@ -98,13 +98,29 @@ impl Stage {
     fn until(&mut self, heard: impl Fn(&Status) -> bool) -> bool {
         let end = Instant::now() + PATIENCE;
         while Instant::now() < end {
+            // The status first: what was told before it was published is collected then.
+            let done = heard(&self.player.status());
             self.events.extend(self.player.events().try_iter());
-            if heard(&self.player.status()) {
+            if done {
                 return true;
             }
             std::thread::sleep(Duration::from_millis(50));
         }
         false
+    }
+
+    /// Waits for `event`, which may come after the status that goes with it; false after
+    /// `PATIENCE`.
+    fn told(&mut self, event: &Event) -> bool {
+        let end = Instant::now() + PATIENCE;
+        while !self.events.contains(event) {
+            let left = end.saturating_duration_since(Instant::now());
+            let Ok(next) = self.player.events().recv_timeout(left) else {
+                return false;
+            };
+            self.events.push(next);
+        }
+        true
     }
 
     /// Lets the scene run for `seconds`, collecting events.
@@ -198,6 +214,7 @@ fn a_list_without_a_follow_up_ends_in_silence() {
     stage.player.seek(length - NEAR_END_S);
     let idle = |status: &Status| status.song.is_none();
     assert!(stage.until(idle), "the player did not end with the list");
+    assert!(stage.told(&Event::Idle), "no idle event");
 
     let strangers = stage
         .events
@@ -205,7 +222,6 @@ fn a_list_without_a_follow_up_ends_in_silence() {
         .filter(|event| matches!(event, Event::Playing(s) if s.id != first.id && s.id != last.id))
         .count();
     assert_eq!(strangers, 0, "a song of its own followed the list");
-    assert!(stage.events.contains(&Event::Idle), "no idle event");
 }
 
 /// The queue by hand: a jump out of a pause plays its song, back returns, and a song
