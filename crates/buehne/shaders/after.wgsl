@@ -47,11 +47,21 @@ fn lies(uv: vec2f) -> vec3f {
     return frame.at + wayto(middle) * far(middle);
 }
 
+// The neighbours that give a surface's normal lie this share of the picture's height off
+// (1 of so many), at least `NEAREST` pixels: closer, the steps of the distance's numbers
+// would tilt it.
+const NORMAL = 48.;
+const NEAREST = 5.;
+// The looks around a spot spread at most over this share of the height: what is very near
+// would else read all over the picture.
+const WIDEST = 8.;
+
 fn corners(uv: vec2f, end: f32, turn: f32) -> f32 {
     if end > 150. { return 1.; }
     let here = lies(uv);
-    // Wide enough that the steps of the distance's numbers do not tilt the normal.
-    let step = 5. / vec2f(textureDimensions(drawn));
+    // A share of the picture's height, not pixels: a fine picture finds the same corners.
+    let size = vec2f(textureDimensions(drawn));
+    let step = max(size.y / NORMAL, NEAREST) / size;
     let right = lies(uv + vec2f(step.x, 0.)) - here;
     let left = here - lies(uv - vec2f(step.x, 0.));
     let up = lies(uv - vec2f(0., step.y)) - here;
@@ -62,7 +72,7 @@ fn corners(uv: vec2f, end: f32, turn: f32) -> f32 {
     let n = normalize(cross(across, along) + vec3f(1e-9));
 
     let reach = clamp(end * .07, .16, 2.5);
-    let wide = reach / end * frame.size.y / 1.3;
+    let wide = min(reach / end / 1.3, 1. / WIDEST) * frame.size.y;
     // Distances are stored coarsely (16 bit): what rises less than that above the surface
     // is not there.
     let rough_ = end * .0015;
