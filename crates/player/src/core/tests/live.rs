@@ -3,7 +3,8 @@
 use klang_engine::{STREAM_LOST, Stream};
 use klang_navidrome::InternetRadio;
 
-use super::super::{AirState, Edit, Heard, News, OnAir, Repeat, Sleep, same_song};
+use super::super::live::same_song;
+use super::super::{AirState, Edit, Heard, News, OnAir, Repeat, Sleep, find_song};
 use super::*;
 use crate::Rest;
 
@@ -559,4 +560,166 @@ fn a_song_here_but_not_placed_yet_comes_after_the_station() {
     tune(&mut run, "x");
     to_queue(&mut run);
     assert_eq!(song_a(&run), Some(0.0));
+}
+
+fn retrying(run: &mut Run, take: u64) -> Vec<Effect> {
+    let why = klang_live::Broke::Status(503);
+    news(run, take, News::State(klang_live::State::Retrying(why)))
+}
+
+fn troubles(effects: &[Effect]) -> usize {
+    let trouble = |event: &&Event| matches!(event, Event::Trouble(_));
+    emitted(effects).into_iter().filter(trouble).count()
+}
+
+#[test]
+fn a_station_that_keeps_breaking_off_says_why_once() {
+    let mut run = Run::new();
+    let take = tune(&mut run, "x");
+    assert_eq!(on_air(&run).why, "");
+
+    assert_eq!(troubles(&retrying(&mut run, take)), 0);
+    assert_eq!(on_air(&run).why, "the station answers HTTP 503");
+    // The next try does not end that it is asked again.
+    news(&mut run, take, News::State(klang_live::State::Connecting));
+    assert_eq!(on_air(&run).state, AirState::Retrying);
+    assert_eq!(troubles(&retrying(&mut run, take)), 0);
+    let told = Event::Trouble("Radio x: the station answers HTTP 503".into());
+    assert_eq!(emitted(&retrying(&mut run, take)), [&told]);
+    assert_eq!(troubles(&retrying(&mut run, take)), 0);
+    assert_eq!(on_air(&run).state, AirState::Retrying);
+    assert!(station_source(&run).is_some(), "it goes on trying");
+
+    news(&mut run, take, News::State(klang_live::State::Playing));
+    assert_eq!(on_air(&run).why, "");
+}
+
+#[test]
+fn half_a_minute_of_sound_at_a_stretch_and_it_may_say_so_again() {
+    let mut run = Run::new();
+    let take = tune(&mut run, "x");
+    let id = station_source(&run).unwrap();
+    let heard = |run: &mut Run, seconds| {
+        run.step(Input::Position {
+            id: id.clone(),
+            seconds,
+        });
+    };
+    // 20 s before each break: never 30 at a stretch.
+    for seconds in [20.0, 40.0] {
+        heard(&mut run, seconds);
+        assert_eq!(troubles(&retrying(&mut run, take)), 0);
+    }
+    heard(&mut run, 60.0);
+    assert_eq!(troubles(&retrying(&mut run, take)), 1);
+
+    heard(&mut run, 91.0);
+    assert_eq!(troubles(&retrying(&mut run, take)), 0);
+    assert_eq!(troubles(&retrying(&mut run, take)), 0);
+    assert_eq!(troubles(&retrying(&mut run, take)), 1);
+}
+
+fn ambience_local(run: &mut Run) {
+    run.step(Input::Local {
+        piece: Piece::Ambience {
+            mode: "feuer".into(),
+            key: "ambience:feuer".into(),
+        },
+        path: path("feuer"),
+        growing: None,
+    });
+}
+
+#[test]
+fn play_under_an_ambience_tries_a_failed_station_again() {
+    let mut run = Run::new();
+    tune(&mut run, "x");
+    lose(&mut run, "no audio");
+    run.step(Input::Ambience {
+        mode: "feuer".into(),
+        fade_s: 1.0,
+    });
+    ambience_local(&mut run);
+
+    let effects = run.step(Input::Resumed);
+    assert!(tuned(&effects).is_some());
+    assert_eq!(run.ids(), [station_source(&run).unwrap()]);
+}
+
+#[test]
+fn pause_and_play_while_voices_load_bring_the_station_back_meanwhile() {
+    let mut run = Run::new();
+    tune(&mut run, "x");
+    run.step(Input::Scene {
+        parts: vec![voice("v", 1.0)],
+        fade_s: 1.0,
+    });
+    run.step(Input::Paused);
+    let effects = run.step(Input::Resumed);
+    assert!(tuned(&effects).is_some());
+    assert_eq!(run.ids(), [station_source(&run).unwrap()]);
+
+    let effects = run.local("v");
+    assert!(untuned(&effects));
+    assert_eq!(run.ids(), [run.id_of("v")]);
+}
+
+#[test]
+fn titles_are_searched_one_at_a_time_and_then_the_newest() {
+    let mut run = Run::new();
+    let take = tune(&mut run, "x");
+    let asked: Vec<String> = (0..100)
+        .filter_map(|n| {
+            let effects = title(&mut run, take, &format!("Vane - {n}"));
+            searched(&effects).map(str::to_string)
+        })
+        .collect();
+    assert_eq!(asked, ["Vane - 0"]);
+
+    let found = |title: &str| Input::Found {
+        radio: "x".into(),
+        title: title.into(),
+        song: None,
+    };
+    assert_eq!(searched(&run.step(found("Vane - 0"))), Some("Vane - 99"));
+    assert_eq!(searched(&run.step(found("Vane - 99"))), None);
+}
+
+#[test]
+fn the_artist_is_searched_too_and_the_title_alone_after_nothing() {
+    let hit = Song {
+        artist: "Vane".into(),
+        title: "Home".into(),
+        ..song("s")
+    };
+    let mut asked = Vec::new();
+    let found = find_song("Vane - Home", |query| {
+        asked.push(query.to_string());
+        Ok::<_, ()>(vec![hit.clone()])
+    });
+    assert_eq!(found, Ok(Some(hit.clone())));
+    assert_eq!(asked, ["Vane Home"]);
+
+    asked.clear();
+    let found = find_song("Vane - Home", |query| {
+        asked.push(query.to_string());
+        Ok::<_, ()>(Vec::new())
+    });
+    assert_eq!(found, Ok(None));
+    assert_eq!(asked, ["Vane Home", "Home"]);
+}
+
+#[test]
+fn no_sleep_after_the_song_over_the_way_back_to_a_station() {
+    let mut run = Run::new();
+    tune(&mut run, "x");
+    run.step(Input::Scene {
+        parts: vec![voice("v", 1.0)],
+        fade_s: 1.0,
+    });
+    run.step(Input::Sleep(Sleep::SongEnd));
+    to_queue(&mut run);
+
+    assert_eq!(on_air(&run).id, "x");
+    assert_eq!(run.core.rest(run.now), Rest::Off);
 }

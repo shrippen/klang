@@ -22,9 +22,7 @@ use klang_navidrome::Song;
 
 use crate::ambience::{self, Kept};
 use crate::chooser::{Chooser, Radio, Shuffle};
-use crate::core::{
-    Core, Effect, Heard, Input, Outlet, Piece, Tuning, heard_on, same_song, sought_song,
-};
+use crate::core::{Core, Effect, Heard, Input, Outlet, Piece, Tuning, find_song, heard_on};
 use crate::date::clock_now;
 use crate::history::{self, Listen};
 use crate::keep::Keeper;
@@ -479,15 +477,14 @@ impl Runner {
     fn search(&self, radio: String, title: String) {
         let (library, facts) = (self.parts.library.clone(), self.facts.0.clone());
         self.pool.run(move || {
-            let hits = sought_song(&title).map(|song| library.search(song, TITLE_HITS));
-            let song = match hits {
-                Some(Ok(hits)) => same_song(&title, hits.songs),
-                Some(Err(why)) => {
-                    log::warn!("station title search: {why}");
-                    None
-                }
-                None => None,
+            let search = |query: &str| {
+                let hits = library.search(query, TITLE_HITS);
+                hits.map(|hits| hits.songs)
             };
+            let song = find_song(&title, search).unwrap_or_else(|why| {
+                log::warn!("station title search: {why}");
+                None
+            });
             let _ = facts.send(Input::Found { radio, title, song });
         });
     }

@@ -47,7 +47,7 @@ use engine::Losses;
 use lead::{Lead, Onset};
 use live::Air;
 pub use live::{AirState, OnAir};
-pub(crate) use live::{Heard, News, same_song, sought_song};
+pub(crate) use live::{Heard, News, find_song};
 use next::waiting;
 pub(crate) use outlet::{Outlet, heard_on};
 use parts::{Home, Owed, gain_db};
@@ -345,6 +345,8 @@ pub(crate) struct Core {
     losses: Losses,
     /// The station tuned to, also while a mode's scene is over it.
     air: Option<Air>,
+    /// A search for a station's title is under way.
+    seeking: bool,
     takes: u64,
     asks: u64,
     /// Picks that could not be fetched since the last one that could.
@@ -388,6 +390,7 @@ impl Core {
             loudest: None,
             losses: Losses::default(),
             air: None,
+            seeking: false,
             takes: 0,
             asks: 0,
             failed_picks: 0,

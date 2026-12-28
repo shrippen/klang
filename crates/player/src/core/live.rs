@@ -3,7 +3,7 @@
 //!
 //! ```text
 //!            tune                  news: playing
-//!  queue ──────────▶ connecting ───────────────────▶ playing ◀─▶ retrying
+//!  queue ──────────▶ connecting ───────────────────▶ playing ◀─▶ retrying (says why, goes on)
 //!    ▲                  ▲   │ gave up, or the stream      │ pause
 //!    │ toQueue, stop    │   ▼ lost thrice                 ▼
 //!    └──────────────────┴─ failed ◀──── resume ────▶  paused     (both disconnected)
@@ -23,6 +23,8 @@ use crate::{Event, Start};
 
 /// Streams lost in a row before the station counts as failed.
 const LOST_MOST: u32 = 3;
+/// Tries in a row without that much sound at a stretch before the reason is told.
+const TRIES_UNTOLD: u32 = 3;
 /// A connection heard this long ends the row.
 const HELD_S: f64 = 30.0;
 /// Said once the row is full.
@@ -55,6 +57,8 @@ pub struct OnAir {
     pub title: String,
     /// The same song in the library.
     pub song: Option<Song>,
+    /// Why nothing more comes; empty while all is well. Without the address.
+    pub why: String,
 }
 
 /// What a reception says.
@@ -77,13 +81,23 @@ fn split_title(title: &str) -> Option<(&str, &str)> {
     (!artist.is_empty() && !song.is_empty()).then_some((artist, song))
 }
 
-/// What to search the library for, to find the song of `title`.
-pub(crate) fn sought_song(title: &str) -> Option<&str> {
-    split_title(title).map(|(_, song)| song)
+/// The library's song of a station's `title`, asked through `search`: by artist and title,
+/// and by the title alone where that finds nothing.
+pub(crate) fn find_song<E>(
+    title: &str,
+    mut search: impl FnMut(&str) -> Result<Vec<Song>, E>,
+) -> Result<Option<Song>, E> {
+    let Some((artist, song)) = split_title(title) else {
+        return Ok(None);
+    };
+    if let Some(found) = same_song(title, search(&format!("{artist} {song}"))?) {
+        return Ok(Some(found));
+    }
+    Ok(same_song(title, search(song)?))
 }
 
 /// The hit that is the song of `title`: the same title by the same artist, else none.
-pub(crate) fn same_song(title: &str, hits: Vec<Song>) -> Option<Song> {
+pub(super) fn same_song(title: &str, hits: Vec<Song>) -> Option<Song> {
     let (artist, song) = split_title(title)?;
     let same = |one: &str, other: &str| one.trim().to_lowercase() == other.to_lowercase();
     hits.into_iter()
@@ -103,6 +117,14 @@ pub(super) struct Air {
     song: Option<Song>,
     /// Streams lost in a row.
     losses: u32,
+    /// Why nothing more comes; empty while all is well.
+    why: String,
+    /// Tries in a row that brought no stretch of sound.
+    tries: u32,
+    /// The second of the source the last try ended at.
+    tried_at: f64,
+    /// The reason was told, and nothing played long since.
+    complained: bool,
     /// The connection's take and source id; none while disconnected.
     link: Option<(u64, String)>,
 }
@@ -137,6 +159,10 @@ impl Core {
             told: String::new(),
             song: None,
             losses: 0,
+            why: String::new(),
+            tries: 0,
+            tried_at: 0.0,
+            complained: false,
             link: None,
         });
         // Out of a pause, at the person's volume.
@@ -209,6 +235,8 @@ impl Core {
         };
         air.link = Some((take, id.clone()));
         air.state = AirState::Connecting;
+        air.why = String::new();
+        air.tried_at = 0.0;
         let radio = air.radio.clone();
 
         self.names.insert(id.clone(), piece);
@@ -218,10 +246,6 @@ impl Core {
             stream,
         });
         self.set_scene(vec![Source::new(&id, track)], glide_s);
-        // A station has no song to end at.
-        if matches!(self.sleep, Timer::SongEnd) {
-            self.sleep = Timer::Off;
-        }
     }
 
     /// Disconnects; the station stays.
@@ -260,7 +284,43 @@ impl Core {
             return;
         };
         air.losses = 0;
+        air.tries = 0;
         self.connect(0.0);
+    }
+
+    /// A failed station is to be tried again as it comes back: the person asked to play.
+    pub(super) fn retry_air(&mut self) {
+        let failed = |air: &&mut Air| air.state == AirState::Failed;
+        if let Some(air) = self.air.as_mut().filter(failed) {
+            air.state = AirState::Paused;
+            air.losses = 0;
+            air.tries = 0;
+        }
+    }
+
+    /// The connection is lost and asked again. After a few tries without a stretch of sound
+    /// the reason is told, once until one played.
+    fn air_broke(&mut self, why: klang_live::Broke) {
+        let Some(air) = self.air.as_mut() else {
+            return;
+        };
+        let second = air.link.as_ref().and_then(|(_, id)| self.heard.get(id));
+        let second = second.copied().unwrap_or(0.0);
+        if second - air.tried_at >= HELD_S {
+            air.tries = 0;
+            air.complained = false;
+        }
+        air.tried_at = second;
+        air.tries += 1;
+        air.state = AirState::Retrying;
+        air.why = why.to_string();
+
+        if air.tries < TRIES_UNTOLD || air.complained {
+            return;
+        }
+        air.complained = true;
+        let told = format!("{}: {why}", air.radio.name);
+        self.emit(Event::Trouble(told));
     }
 
     fn give_up(&mut self, why: &str) {
@@ -269,6 +329,7 @@ impl Core {
             return;
         };
         air.state = AirState::Failed;
+        air.why = why.to_string();
         let told = format!("{}: {why}", air.radio.name);
         self.emit(Event::Trouble(told));
     }
@@ -313,16 +374,17 @@ impl Core {
         let title = match news {
             News::Title(title) => title,
             News::State(klang_live::State::GaveUp(why)) => return self.give_up(&why.to_string()),
+            News::State(klang_live::State::Retrying(why)) => return self.air_broke(why),
             News::State(klang_live::State::Connecting) => {
-                air.state = AirState::Connecting;
+                // Trying again is still retrying.
+                if air.state != AirState::Retrying {
+                    air.state = AirState::Connecting;
+                }
                 return;
             }
             News::State(klang_live::State::Playing) => {
                 air.state = AirState::Playing;
-                return;
-            }
-            News::State(klang_live::State::Retrying) => {
-                air.state = AirState::Retrying;
+                air.why = String::new();
                 return;
             }
         };
@@ -338,21 +400,35 @@ impl Core {
         let (radio, name) = (air.radio.id.clone(), air.radio.name.clone());
         let new = air.told != title;
         air.told = title.clone();
-        if sought_song(&title).is_some() {
-            self.effects.push(Effect::Search {
-                radio: radio.clone(),
-                title: title.clone(),
-            });
-        }
+        self.seek_song();
         if new {
             self.emit(Event::Title { radio, name, title });
         }
     }
 
+    /// Looks for the title running now, one search at a time: a slow server is not asked
+    /// for every title gone by.
+    fn seek_song(&mut self) {
+        let Some(air) = self.air.as_ref() else {
+            return;
+        };
+        if self.seeking || split_title(&air.title).is_none() {
+            return;
+        }
+        self.seeking = true;
+        self.effects.push(Effect::Search {
+            radio: air.radio.id.clone(),
+            title: air.title.clone(),
+        });
+    }
+
     fn air_found(&mut self, radio: &str, title: &str, song: Option<Song>) {
+        self.seeking = false;
         let current = |air: &&mut Air| air.radio.id == radio && air.title == title;
-        if let Some(air) = self.air.as_mut().filter(current) {
-            air.song = song;
+        match self.air.as_mut().filter(current) {
+            Some(air) => air.song = song,
+            // Another title runs by now.
+            None => self.seek_song(),
         }
     }
 
@@ -427,6 +503,8 @@ impl Core {
     /// After every input: other music ends the station, a scene's sound disconnects it.
     pub(super) fn settle_air(&mut self) {
         match self.want {
+            // A station has no song to end at, also one back from a mode.
+            Want::Live if matches!(self.sleep, Timer::SongEnd) => self.sleep = Timer::Off,
             Want::Live => {}
             Want::Scene { .. } => {
                 let link = self.air.as_ref().and_then(|air| air.link.as_ref());
@@ -502,6 +580,7 @@ impl Core {
             state,
             title: air.title.clone(),
             song: air.song.clone(),
+            why: air.why.clone(),
         })
     }
 }

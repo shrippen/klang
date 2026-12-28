@@ -53,9 +53,31 @@ pub enum State {
     Connecting,
     Playing,
     /// The connection is lost or failed: waiting to ask again.
-    Retrying,
+    Retrying(Broke),
     /// Nothing follows.
     GaveUp(Refusal),
+}
+
+/// Why the last try gave no more audio, though another may.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Broke {
+    Unreachable,
+    TimedOut,
+    /// The server answers, with this HTTP status.
+    Status(u16),
+    /// The connection was closed or broke off.
+    Ended,
+}
+
+impl std::fmt::Display for Broke {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Broke::Unreachable => f.write_str("no connection to the station"),
+            Broke::TimedOut => f.write_str("the station does not answer in time"),
+            Broke::Status(status) => write!(f, "the station answers HTTP {status}"),
+            Broke::Ended => f.write_str("the connection was ended"),
+        }
+    }
 }
 
 /// Why asking again would not help.

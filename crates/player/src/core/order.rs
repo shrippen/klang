@@ -117,7 +117,12 @@ impl Core {
             self.before = self.before.map(|_| Before::Playing);
         }
         if back {
+            self.retry_air();
             return self.give_way(BACK_S);
+        }
+        // Voices still on their way: the station is back until they are.
+        if self.coming() && !self.parts_sound() {
+            self.resume_air();
         }
         let scene = self.in_scene();
         if scene || !self.done() {

@@ -219,15 +219,21 @@ stays in the player, never in a log, the status or on the socket.
 
 **Internet radio** (`Player::tune_live(radio)`, #202; the window and the service do not offer
 it yet): the station plays without end and the queue waits at its second. `status.on_air` is
-`{id, name, cover, home_page, state, title, song}`; `song`, `next` and `station` are empty,
+`{id, name, cover, home_page, state, title, song, why}`; `song`, `next` and `station` are empty,
 `position` counts the seconds heard of the connection, `length` is empty. `state`:
 `Connecting`, `Playing`, `Buffering`, `Retrying` (the connection is lost and asked again),
 `Paused`, `Failed`. `title` is what the station names; `song` the library's song of the same
-title and artist ("Artist - Title"), for the heart and the queue. `Event::Title` for each new
+title and artist ("Artist - Title"), for the heart and the queue; one search at a time, then
+for the newest title. `Event::Title` for each new
 title, not for the same one after a reconnect.
 - Pause (also the sleep timer's) disconnects; play connects anew: the current broadcast.
-- Failed: the station said no, klang cannot play it, or its stream was lost 3 times without
-  30 s of sound. `Trouble` names it and why. It stays silent until `resume` or `tune_live`.
+- A connection that is lost or never stands is asked again without end (`Retrying`);
+  `status.on_air.why` says why (no connection, no answer in time, the HTTP status, ended),
+  empty while all is well. After 3 tries in a row without 30 s of sound at a stretch,
+  `Trouble` names the station and the reason, once until 30 s played.
+- Failed: the station said no, klang cannot play it, or the engine's decoder lost its stream
+  3 times without 30 s of sound. `Trouble` names it and why (also in `why`). It stays silent
+  until `resume` or `tune_live`.
 - `to_queue` leaves it: the queue plays on if it played before the station, is back paused if
   it was paused, else waits. `stop` leaves it waiting. Other music replaces the station, and a
   queue put on lays the waiting one aside.
