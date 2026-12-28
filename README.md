@@ -18,7 +18,9 @@ where Arch puts it; elsewhere name it in `QSB`, on Fedora `QSB=/usr/lib64/qt6/bi
 paths. The Vulkan headers (Arch: `vulkan-headers`). The Secret Service key store (KWallet serves it). Optional: Intiface Central for
 haptics.
 
-Optional at run time: `layer-shell-qt`, to anchor the miniplayer beside the panel on Wayland.
+Optional at run time: `layer-shell-qt`, to anchor the miniplayer beside the panel on Wayland;
+`libfdk-aac.so.2` (Arch: `libfdk-aac`), for HE-AAC and AAC with more than two channels. klang
+loads the system's library; it neither links nor ships it, and its licence is its own.
 
 The first build downloads Steam Audio (about 180 MB, for binaural hearing; needs `curl`
 or `wget` and Clang) and links its `libphonon.so`. `cargo run`, `cargo test` and

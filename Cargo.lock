@@ -1695,6 +1695,7 @@ dependencies = [
  "crossbeam-channel",
  "klang-dsp",
  "libc",
+ "libloading",
  "log",
  "rtrb",
  "rubato",

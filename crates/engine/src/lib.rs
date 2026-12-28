@@ -21,6 +21,7 @@ mod decode;
 mod decoders;
 mod envelope;
 mod excerpt;
+mod fdk;
 mod growing;
 mod mix;
 mod offline;
