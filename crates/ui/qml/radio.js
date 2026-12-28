@@ -56,7 +56,9 @@ function told(trouble, german, station) {
     if (station) {
         stations[station] = true
     }
-    var name = Object.keys(stations).find(function (one) { return trouble.indexOf(one + ": ") === 0 })
+    // The longest: "Radio" also begins "Radio: One".
+    var name = Object.keys(stations).filter(function (one) { return trouble.indexOf(one + ": ") === 0 })
+        .sort(function (a, b) { return b.length - a.length })[0]
     if (name) {
         return name + ": " + reason(trouble.substring(name.length + 2), german)
     }

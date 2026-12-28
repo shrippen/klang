@@ -580,14 +580,14 @@ file with each step.
 
 ## Stations
 
-The player's tab "Stations" (`StationsTab.qml`, `StationDial.qml`, names and places in `stations.js`): a knob with a pointer in a ring of detents, open below, grouped mixes, decades, moods; straight down is off. Drag round, wheel (a notch a detent), arrows, Home, End, or tap a detent or its name; it tunes 0.4 s after it rests. Enter and Space play or pause the station that runs, else tune at once. Other music turns it off. Names that would cover each other are left out (the chosen and the pointed one come first; its full name stands in the knob; decades are short, "90"). Tests: `tst_stations.qml`.
+The player's tab "Stations" (`StationsTab.qml`, `StationDial.qml`, names and places in `stations.js`): a knob with a pointer in a ring of detents, open below, grouped mixes, decades, moods; straight down is off. Drag round, wheel (a notch a detent, where the tab does not scroll), arrows, Home, End, or tap a detent or its name; it tunes 0.4 s after it rests. Enter and Space play or pause the station that runs, else tune at once. Other music turns it off. Names that would cover each other are left out (the chosen and the pointed one come first; its full name stands in the knob; decades are short, "90"). Tests: `tst_stations.qml`.
 
 Under the dial (from 700 units wide: beside it) stand the internet radios (`RadioList.qml`):
 cover, name, the one on marked with its title and state. A tap or Enter tunes in; on the one
 on it pauses or goes on. They are asked for when the tab opens. The command palette lists them
 as "Internet radio: <name>". Above the list: "Tuning …", or why a station did not start, until another one gets going or
-another wish. The dial keeps its size on a low window; the tab scrolls, by wheel (not over the
-dial, which it turns), by finger and to what gets the focus.
+another wish. The dial keeps its size on a low window; the tab scrolls, by wheel (which
+then does not turn the dial), by finger and to what gets the focus.
 
 ## Booklet
 
