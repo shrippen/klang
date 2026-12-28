@@ -34,6 +34,11 @@ RowLayout {
     // Along time, not along the reading direction.
     LayoutMirroring.enabled: false
 
+    /** The keys go to play or pause. */
+    function takeKeys() {
+        play.forceActiveFocus(Qt.TabFocusReason)
+    }
+
     component Control: KanteToolButton {
         /** The window's key for it, named in the tooltip. */
         property string key
@@ -63,6 +68,7 @@ RowLayout {
         onClicked: controls.app.back()
     }
     Control {
+        id: play
         objectName: "play"
         icon.name: controls.running ? "media-playback-pause" : "media-playback-start"
         text: controls.running ? Lang.t("Pause", "Pause") : Lang.t("Abspielen", "Play")

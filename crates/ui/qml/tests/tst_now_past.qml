@@ -43,6 +43,8 @@ Item {
                                                             height: height || root.height })
             verify(page, maker.errorString())
             waitForRendering(page)
+            // Where an earlier test left the pointer, it would rest over this page's rows.
+            mouseMove(page, 1, 1)
             return { app: app, page: page }
         }
         function find(item, name) {
@@ -229,6 +231,104 @@ Item {
             })
             verify(!sides(t).moreAfter && !sides(t).moreBefore, "a tab is hidden")
             verify(!parts[1].truncated, "cut: " + parts[1].text)
+        }
+
+        // `queueOf`, with the entry `key` marked as not playable.
+        function marked(ids, playing, key) {
+            var queue = JSON.parse(queueOf(ids, playing))
+            queue.entries[key - 1].broken = true
+            return JSON.stringify(queue)
+        }
+
+        // Repeat all marks a song that already stands before: the row says so, and stays.
+        function test_a_row_is_marked_broken_where_it_stands_data() {
+            return [{ tag: "as it is", hover: false }, { tag: "under the pointer", hover: true }]
+        }
+        function test_a_row_is_marked_broken_where_it_stands(data) {
+            var t = open({ status: on("c"), queue: queueOf(["a", "b", "c", "d"], 3) })
+            toPast(t)
+            var slot = rowAt(t, 1)
+            var row = find(slot, "song")
+            if (data.hover) {
+                mouseMove(row, row.width / 2, row.height / 2)
+                wait(50)
+            }
+            t.app.queue = marked(["a", "b", "c", "d"], 3, 1)
+            compare(row.subtitle, t_("Nicht abspielbar", "Cannot be played"))
+            compare(rowAt(t, 1), slot, "the list was made anew")
+            // Also while the next song waits for the pointer to leave.
+            t.app.queue = marked(["a", "b", "c", "d"], 4, 2)
+            compare(find(rowAt(t, data.hover ? 0 : 1), "song").subtitle, t_("Nicht abspielbar", "Cannot be played"))
+        }
+
+        // Only new rows wait for the pointer: a jump back takes rows away at once.
+        function test_under_the_pointer_a_jump_back_shows_at_once() {
+            var t = open({ status: on("d"), queue: queueOf(["a", "b", "c", "d"], 4) })
+            toPast(t)
+            var row = find(rowAt(t, 1), "song")
+            mouseMove(row, row.width / 2, row.height / 2)
+            wait(50)
+            t.app.queue = queueOf(["a", "b", "c", "d"], 3)
+            compare(titles(t), "b a")
+        }
+
+        function test_home_shows_what_comes() {
+            var t = open({ status: on("c"), queue: queueOf(["a", "b", "c"], 3) })
+            toPast(t)
+            t.page.home()
+            verify(!t.page.showsPast)
+        }
+
+        // The switch stays where it was tapped.
+        function test_switching_keeps_the_view() {
+            var t = open({ status: on("s40"), queue: queueOf(many(80), 41) }, 460, 560)
+            var view = list(t)
+            // The page still places its top.
+            wait(100)
+            view.forceLayout()
+            view.contentY += sides(t).mapToItem(t.page, 0, 0).y - 100
+            waitForRendering(t.page)
+            var y = Math.round(sides(t).mapToItem(t.page, 0, 0).y)
+            compare(y, 100)
+            mouseClick(sides(t).tabAt(1))
+            view.forceLayout()
+            waitForRendering(t.page)
+            compare(Math.round(sides(t).mapToItem(t.page, 0, 0).y), y)
+            mouseClick(sides(t).tabAt(0))
+            view.forceLayout()
+            waitForRendering(t.page)
+            compare(Math.round(sides(t).mapToItem(t.page, 0, 0).y), y)
+        }
+
+        // The first song again: the switch goes, and the keys do not stay on it.
+        function test_the_keys_leave_a_switch_that_goes_data() {
+            var ids = ["a", "b", "c"]
+            return [{ tag: "first song again", queue: queueOf(ids, 1), status: on("a"), to: "play" },
+                    { tag: "cleared", queue: queueOf([], null), status: "{}", to: "toAlbums" }]
+        }
+        function test_the_keys_leave_a_switch_that_goes(data) {
+            var t = open({ status: on("c"), queue: queueOf(["a", "b", "c"], 3) })
+            var bar = sides(t)
+            bar.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Right)
+            verify(t.page.showsPast)
+            t.app.status = data.status
+            t.app.queue = data.queue
+            var to = find(t.page, data.to)
+            tryVerify(function () { return to.activeFocus }, 1000, "the focus is not on " + data.to)
+            verify(to.visible)
+            keyClick(Qt.Key_Right)
+            verify(!t.page.showsPast)
+        }
+
+        // Nothing before: nothing to switch to, also for one who asks.
+        function test_nothing_before_is_never_shown() {
+            var t = open({ status: on("a"), queue: queueOf(["a", "b"], 1) })
+            sides(t).select(1)
+            verify(!t.page.showsPast)
+            compare(titles(t), "b")
+            t.app.queue = queueOf(["a", "b"], 2)
+            compare(sides(t).currentIndex, 0)
         }
 
         // 2000 songs before: opening and a new song stay far under a frame's worth of notice.

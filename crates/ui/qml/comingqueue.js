@@ -93,6 +93,17 @@ function grew(model, entries) {
     return model.count > 0 && more > 0 && matches(model, entries, more)
 }
 
+// Says on each row whether its entry, `entries[i + shift]`, cannot be played: with repeat all
+// a song already gone by is marked so. Only the flag: no row moves.
+function markBroken(model, entries, shift) {
+    for (var i = Math.max(0, -shift); i < model.count; i++) {
+        var broken = entries[i + shift].broken
+        if (model.get(i).broken !== broken) {
+            model.setProperty(i, "broken", broken)
+        }
+    }
+}
+
 // Brings the ListModel of `past` in line. It grows and shrinks at its top, so only that is
 // touched; `sync` would take too long over thousands of rows.
 function syncPast(model, entries) {
@@ -107,6 +118,7 @@ function syncPast(model, entries) {
         // "again": no heading, as for songs that come again.
         model.insert(0, entries.slice(0, more).map(function (entry) { return row(entry, "again") }))
     }
+    markBroken(model, entries, 0)
 }
 
 // The song ids of the whole queue in order, played, playing and to come; broken ones left out.

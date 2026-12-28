@@ -146,7 +146,7 @@ Item {
 
     // The other list comes in where this one was: the view does not jump to the top.
     function show(side) {
-        if (side === page.side) {
+        if (side === page.side || (side === NowTab.Side.Past && past.length === 0)) {
             return
         }
         var at = list.contentY - list.originY
@@ -168,9 +168,14 @@ Item {
     }
     // No row moves under the pointer: songs gone by wait until it has left the rows.
     function refreshPast() {
-        if (showsPast && !(pointer.overRows && Coming.grew(earlier, past))) {
-            Coming.syncPast(earlier, past)
+        if (!showsPast) {
+            return
         }
+        if (pointer.overRows && Coming.grew(earlier, past)) {
+            Coming.markBroken(earlier, past, past.length - earlier.count)
+            return
+        }
+        Coming.syncPast(earlier, past)
     }
     // Nothing before the song any more, or the oldest is another one (a new list).
     onPastChanged: {
@@ -473,6 +478,7 @@ Item {
                 }
                 // Songs added while nothing was on wait below.
                 KanteButton {
+                    id: begin
                     objectName: "begin"
                     visible: !page.on && rows.count > 0
                     Layout.alignment: Qt.AlignHCenter
@@ -481,6 +487,7 @@ Item {
                     onClicked: page.app.resume()
                 }
                 KanteButton {
+                    id: toAlbums
                     objectName: "toAlbums"
                     visible: !page.on && rows.count === 0
                     Layout.alignment: Qt.AlignHCenter
@@ -490,8 +497,14 @@ Item {
                 GridLayout {
                     visible: page.listed > 0 || page.past.length > 0
                     // Too narrow for switch, count and buttons: the switch gets a row of its own.
+                    // By what comes, on both sides: the head keeps its height as they change.
                     readonly property bool wraps: hasPast && width < switcher.implicitWidth
-                        + comingLabel.implicitWidth + save.implicitWidth + clear.implicitWidth + 3 * columnSpacing
+                        + comingWidth.advanceWidth + save.implicitWidth + clear.implicitWidth + 3 * columnSpacing
+                    TextMetrics {
+                        id: comingWidth
+                        font: comingLabel.font
+                        text: page.comingText()
+                    }
                     columns: wraps ? 3 : 4
                     Layout.fillWidth: true
                     Layout.topMargin: KanteStyle.unit(8)
@@ -506,6 +519,19 @@ Item {
                     readonly property bool hasPast: page.past.length > 0
                     function pick(index) {
                         page.show(index)
+                    }
+                    // A switch that goes does not keep the keys: they move to what is there.
+                    onHasPastChanged: Qt.callLater(leaveSwitch)
+                    function leaveSwitch() {
+                        if (hasPast || !switcher.activeFocus) {
+                            return
+                        }
+                        if (transport.visible) {
+                            transport.takeKeys()
+                            return
+                        }
+                        var other = begin.visible ? begin : toAlbums
+                        other.forceActiveFocus(Qt.TabFocusReason)
                     }
                     KanteSectionLabel {
                         objectName: "queueLabel"
@@ -525,7 +551,11 @@ Item {
                         edgeColor: KanteStyle.dialogColor
                         model: head.sides
                         names: head.spoken
-                        onActivated: function (index) { head.pick(index) }
+                        onActivated: function (index) {
+                            head.pick(index)
+                            // Nothing to show there: the mark stays where the list is.
+                            currentIndex = head.side
+                        }
                         // The bar sets its index itself on a tap, which would end a plain binding.
                         Binding on currentIndex {
                             value: head.side
@@ -536,6 +566,8 @@ Item {
                         id: comingLabel
                         objectName: "comingText"
                         Layout.fillWidth: head.wraps
+                        Layout.preferredHeight: head.wraps ? save.implicitHeight : implicitHeight
+                        verticalAlignment: Text.AlignVCenter
                         horizontalAlignment: Text.AlignRight
                         visible: page.showsPast || page.listed > 0
                         text: page.showsPast ? page.songCount(earlier.count) : page.comingText()
