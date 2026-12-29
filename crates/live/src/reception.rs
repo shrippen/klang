@@ -5,7 +5,7 @@ use std::sync::PoisonError;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use klang_http::{Agent, Ask, Failure, Response};
+use klang_http::{Agent, Ask, Failure, Reach, Response};
 
 use crate::icy::{Icy, Part, text};
 use crate::playlist::{self, Kind};
@@ -34,8 +34,8 @@ enum Lost {
     Stopped,
 }
 
-pub(crate) fn run(address: &str, sink: &Shared, pace: Pace, woken: &Receiver<()>) {
-    let agent = Agent::new();
+pub(crate) fn run(address: &str, reach: Reach, sink: &Shared, pace: Pace, woken: &Receiver<()>) {
+    let agent = Agent::reaching(reach);
     let mut wait = pace.first;
     loop {
         if !tell(sink, |sink| sink.state(State::Connecting)) {

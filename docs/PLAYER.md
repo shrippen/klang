@@ -305,7 +305,8 @@ asking fails or brings less than half as many, and asking waits a day then. Noth
 - `stations`: `{id, name, url, wire, codec, bitrate, tags, country, popularity, place}`; a place
   lists its busiest first. One station in several formats is one entry with the address best to
   play; entries are one only with the same name (in doubt it is listed twice). `wire` `Plain`: http, readable on the way. HLS and video are left out (klang plays
-  neither), and so are addresses into one's own network. Names are plain text.
+  neither), and so are addresses into one's own network; `klang_live::tune` with `Reach::Outside` asks
+  that again of every address on the way (list entry, redirect, what DNS says). Names are plain text.
 - `search(words, most)`: places by town, region or country (both names; accents ignored,
   `koeln` finds Köln, `usa` the USA), stations by name, genre, town or country; every word
   must fit.

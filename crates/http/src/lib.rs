@@ -14,11 +14,16 @@ use std::time::{Duration, Instant};
 use ureq::RequestBuilder;
 use ureq::http::Uri;
 use ureq::http::uri::Scheme;
+use ureq::unversioned::resolver::{DefaultResolver, Resolver};
+use ureq::unversioned::transport::DefaultConnector;
 
+mod reach;
 #[cfg(feature = "testing")]
 pub mod testing;
 #[cfg(test)]
 mod tests;
+
+pub use reach::is_public;
 
 /// Where a redirect from an address to a `Location` may lead; none: not followed.
 type Target = fn(&str, &str) -> Option<String>;
@@ -63,6 +68,16 @@ pub enum Ask {
     Titles,
 }
 
+/// Where a request may go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    /// Anywhere, also into the person's own network: addresses the person typed, or their
+    /// own server gave.
+    Anywhere,
+    /// Only out to the internet: addresses anyone may have written.
+    Outside,
+}
+
 /// What a request carries: one without a body is a GET, `Put` a PUT, the others a POST.
 #[derive(Clone, Copy)]
 pub enum Body<'a> {
@@ -98,6 +113,7 @@ pub fn base(address: &str) -> Result<String, Failure> {
 
 pub struct Agent {
     agent: ureq::Agent,
+    reach: Reach,
 }
 
 impl Default for Agent {
@@ -108,16 +124,32 @@ impl Default for Agent {
 
 impl Agent {
     pub fn new() -> Agent {
-        let agent = ureq::Agent::config_builder()
+        Agent::reaching(Reach::Anywhere)
+    }
+
+    pub fn reaching(reach: Reach) -> Agent {
+        Agent::resolving(reach, DefaultResolver::default())
+    }
+
+    fn resolving(reach: Reach, resolver: impl Resolver) -> Agent {
+        let config = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .timeout_connect(Some(CONNECT_TIMEOUT))
             // Followed here: ureq would turn a redirected POST into a GET without body and
             // leave the token out.
-            .max_redirects(0)
-            .build()
-            .new_agent();
+            .max_redirects(0);
+        let connector = DefaultConnector::default();
+        let agent = match reach {
+            Reach::Anywhere => ureq::Agent::with_parts(config.build(), connector, resolver),
+            // No proxy: it would resolve the name itself, unseen.
+            Reach::Outside => ureq::Agent::with_parts(
+                config.proxy(None).build(),
+                connector,
+                reach::Outside(resolver),
+            ),
+        };
 
-        Agent { agent }
+        Agent { agent, reach }
     }
 
     /// The answer, whatever its status. A redirect that may not be followed is the answer
@@ -210,6 +242,10 @@ impl Agent {
         call: &Call,
         end: Option<Instant>,
     ) -> Result<Response, Failure> {
+        if self.reach == Reach::Outside && !is_public(url) {
+            return Err(Failure::BadUrl);
+        }
+
         let answer = match call.body {
             Body::None => prepared(self.agent.get(url), query, call, end)?.call(),
             Body::Form(form) => prepared(self.agent.post(url), query, call, end)?

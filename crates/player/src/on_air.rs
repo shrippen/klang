@@ -3,7 +3,7 @@
 
 use crossbeam_channel::Sender;
 use klang_engine::Stream;
-use klang_live::{Sink, State, Station, Tuner};
+use klang_live::{Reach, Sink, State, Station, Tuner};
 use klang_navidrome::InternetRadio;
 
 use crate::core::{Input, News};
@@ -79,6 +79,6 @@ pub(crate) fn tune(
     let _ = library;
 
     Reception::Network {
-        _tuner: klang_live::tune(&radio.stream_url, feed),
+        _tuner: klang_live::tune(&radio.stream_url, Reach::Anywhere, feed),
     }
 }

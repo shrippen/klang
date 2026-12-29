@@ -81,7 +81,7 @@ impl Sink for Record {
 
 fn listen(address: &str) -> (Tuner, Receiver<Seen>) {
     let (tx, seen) = mpsc::channel();
-    (tune_paced(address, Record(tx), PACE), seen)
+    (tune_paced(address, Reach::Anywhere, Record(tx), PACE), seen)
 }
 
 /// Everything told until `last` holds.
@@ -356,7 +356,12 @@ fn a_list_that_takes_too_long_is_given_up_for_now() {
     };
     let (tx, seen) = mpsc::channel();
 
-    let _tuner = tune_paced(&format!("{address}/l.m3u"), Record(tx), pace);
+    let _tuner = tune_paced(
+        &format!("{address}/l.m3u"),
+        Reach::Anywhere,
+        Record(tx),
+        pace,
+    );
 
     until(&seen, |s| matches!(s, Seen::State(State::Retrying(_))));
 }
