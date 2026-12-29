@@ -36,6 +36,7 @@ REACH = 16.0  # picture pixels the distance field reaches, as in globe/map.rs
 MASK_W = 16384
 MAGIC = b"KLN1"
 ONE = 32767
+LAKE_RANK = 3  # lakes up to this scalerank are water, with a shore
 STEP = np.radians(0.5)  # no chord longer: it would dip below the ball
 # How far a thinned line may stray, in radii.
 COAST_STRAY = 0.00012
@@ -62,6 +63,10 @@ def lines(feature):
     return [g["coordinates"]] if g["type"] == "LineString" else g["coordinates"]
 
 
+def wet(lake):
+    return lake.get("scalerank", 9) <= LAKE_RANK
+
+
 def land_mask(folder):
     size = (MASK_W, MASK_W // 2)
     img = Image.new("L", size, 0)
@@ -76,7 +81,7 @@ def land_mask(folder):
             for hole in poly[1:]:
                 draw.polygon(flat(hole), fill=0)
     for f in geo(folder, "ne_10m_lakes"):
-        if f["properties"].get("scalerank", 9) <= 3:
+        if wet(f["properties"]):
             for poly in polygons(f):
                 draw.polygon(flat(poly[0]), fill=0)
     return np.asarray(img, dtype=np.float32) / 255
@@ -182,7 +187,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     faces(folder)
     line_file(folder, "coasts", [("ne_10m_coastline", lambda p: True),
-                                 ("ne_10m_lakes", lambda p: p.get("scalerank", 9) <= 2)],
+                                 ("ne_10m_lakes", wet)],
               COAST_STRAY)
     line_file(folder, "borders", [("ne_50m_admin_0_boundary_lines_land", lambda p: True)],
               BORDER_STRAY)

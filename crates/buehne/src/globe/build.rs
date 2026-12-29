@@ -104,7 +104,8 @@ pub fn all(props: &mut Props, places: &[Place]) {
 
     // Areas below, the towns' lights on top of them.
     for (kind, look) in [(Kind::Area, AREA), (Kind::Town, TOWN)] {
-        let lights = places.iter().filter(|p| p.kind == kind).map(|p| {
+        let these = places.iter().filter(|p| p.kind == kind && p.somewhere());
+        let lights = these.map(|p| {
             let out = way(p.lat, p.lon);
             // The shader reads the way to the place from the tint.
             Thing::new(Affine3A::from_translation(out * RADIUS), out)

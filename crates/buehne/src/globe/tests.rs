@@ -108,7 +108,7 @@ fn a_town_goes_before_the_area_around_it() {
     over(&mut lone, 50.0, 10.0, 0.5);
     // An area is as wide as its ring: beyond a finger's reach.
     let pixels = lone.pixels();
-    let off = lone.area_size(500) - 1.0;
+    let off = area_size(500, 0.5) - 1.0;
     let at = lone.seen_at(50.0, 10.0).expect("in front") + vec2(off, 0.0) / pixels;
     assert!(off > 2.0);
     assert_eq!(lone.place_at(at, 2.0), Some(0));
@@ -175,5 +175,83 @@ fn the_clock_turns_day_to_night() {
     for (unix, side) in [(1_798_545_600, 1.0), (1_798_502_400, -1.0)] {
         globe.clock(UNIX_EPOCH + Duration::from_secs(unix));
         assert!(globe.sun.dot(way(0.0, 0.0)) * side > 0.8);
+    }
+}
+
+#[test]
+fn a_broken_step_does_not_stay() {
+    let mut globe = Globe::new(vec![town(0.0, 0.0)]);
+    over(&mut globe, 0.0, 0.0, 0.3);
+    let sound = crate::sound::Ear::default().sound;
+    globe.choose(Some(Chosen {
+        place: 0,
+        level: f32::NAN,
+    }));
+    for seconds in [-1.0, f32::NAN, f32::INFINITY, FRAME] {
+        globe.step(seconds, &sound);
+    }
+    globe.choose(Some(Chosen {
+        place: 0,
+        level: 0.5,
+    }));
+    globe.step(FRAME, &sound);
+    assert!(
+        globe.pulse.is_finite() && globe.pulse > 0.0,
+        "{}",
+        globe.pulse
+    );
+}
+
+#[test]
+fn a_place_nowhere_hides_no_name_and_shifts_no_index() {
+    for (lat, lon) in [(f32::NAN, 0.0), (0.0, f32::INFINITY)] {
+        let mut lost = town(lat, lon);
+        lost.stations = 9999;
+        let mut globe = Globe::new(vec![lost, town(0.0, 0.0)]);
+        over(&mut globe, 0.0, 0.0, 0.3);
+        globe.step(FRAME, &crate::sound::Ear::default().sound);
+        let named: Vec<usize> = globe.named().iter().map(|n| n.place).collect();
+        assert_eq!(named, [1], "{lat} {lon}");
+        assert_eq!(globe.under_cross(SLACK), Some(1));
+        globe.choose(Some(Chosen {
+            place: 0,
+            level: 1.0,
+        }));
+        assert_eq!(globe.own()[2], Vec4::ZERO);
+    }
+}
+
+/// A new stage has none of the pictures: the app asks again for all.
+#[test]
+fn every_written_name_is_told_on_demand() {
+    let mut globe = Globe::new(vec![town(0.0, 0.0), town(0.0, 5.0)]);
+    over(&mut globe, 0.0, 2.0, 0.3);
+    globe.step(FRAME, &crate::sound::Ear::default().sound);
+    let mut first: Vec<(u32, usize)> = globe.named().iter().map(|n| (n.id, n.place)).collect();
+    assert!(globe.named().is_empty() && first.len() == 2);
+    let mut again: Vec<(u32, usize)> = globe.names().iter().map(|n| (n.id, n.place)).collect();
+    first.sort_unstable();
+    again.sort_unstable();
+    assert_eq!(first, again);
+}
+
+#[test]
+fn a_narrow_window_holds_the_whole_ball_from_high_up() {
+    for (aspect, left) in [(0.5, 0.0), (0.7, 0.0), (1.2, 0.5)] {
+        let mut globe = Globe::new(Vec::new());
+        globe.frame(aspect, left);
+        over(&mut globe, 0.0, 0.0, HIGH);
+        // The rim: where a ray from the eye only touches the ball.
+        let view = globe.view();
+        let deep = (RADIUS / view.at.length()).acos();
+        let out = view.at.normalize();
+        let (right, up) = (view.turned * Vec3::X, view.turned * Vec3::Y);
+        for turn in 0..36 {
+            let around = (turn as f32 * 10.0).to_radians();
+            let rim = out * deep.cos() + (right * around.cos() + up * around.sin()) * deep.sin();
+            let clip = view.matrix() * (rim * RADIUS).extend(1.0);
+            let at = vec2(clip.x, clip.y) / clip.w;
+            assert!(at.abs().max_element() < 1.0, "{aspect} {left}: {at}");
+        }
     }
 }

@@ -32,13 +32,15 @@ use crate::light::{Fog, Sun};
 use crate::picture::Picture;
 use crate::props::Props;
 use crate::scene::{OWN, Scene, Setting};
-use crate::sound::Sound;
+use crate::sound::{Sound, sane};
 use crate::view::{Lens, View};
 
 /// Metres from the middle of the earth to its ground.
 const RADIUS: f32 = 10.0;
 /// Radians from the top of the picture to its bottom.
 const HEIGHT_OF_VIEW: f32 = 0.61;
+/// Room around the ball in a narrow picture, as a factor of its rim.
+const RIM_ROOM: f32 = 1.02;
 /// The lowest and highest the eye may stand, in radii above the ground.
 pub const LOW: f32 = 0.04;
 pub const HIGH: f32 = 3.2;
@@ -56,6 +58,20 @@ const AREA_SIZE: [f32; 4] = [3.2, 1.05, 0.72, 1.8];
 const FAR_OFF: f32 = 3.0;
 const CLOSE_BY: f32 = 0.1;
 
+/// 0 at `height` radii high up (the whole ball), 1 close over the ground. As `globe_close` in
+/// the shader.
+fn closeness(height: f32) -> f32 {
+    let span = FAR_OFF.ln() - CLOSE_BY.ln();
+    ((FAR_OFF.ln() - height.ln()) / span).clamp(0.0, 1.0)
+}
+
+/// Radius of an area's ring in pixels. As `area_size` in the shader.
+fn area_size(stations: u32, height: f32) -> f32 {
+    let [base, grow, far, near] = AREA_SIZE;
+    let size = base + grow * (1.0 + stations as f32).log2();
+    size * (far + (near - far) * closeness(height))
+}
+
 /// A place with stations, or an area of which nothing closer is known.
 #[derive(Clone, Copy, Debug)]
 pub struct Place {
@@ -66,6 +82,13 @@ pub struct Place {
     pub kind: Kind,
     /// Width by height of the picture of its name.
     pub name_shape: f32,
+}
+
+impl Place {
+    /// Whether it lies anywhere: broken coordinates are never drawn, named or found.
+    fn somewhere(&self) -> bool {
+        self.lat.is_finite() && self.lon.is_finite()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,7 +177,7 @@ impl Globe {
     }
 
     pub fn choose(&mut self, chosen: Option<Chosen>) {
-        self.chosen = chosen.filter(|c| c.place < self.places.len());
+        self.chosen = chosen.filter(|c| self.places.get(c.place).is_some_and(Place::somewhere));
     }
 
     /// The picture's width by height, and how far left of the middle the globe stands (in
@@ -168,12 +191,21 @@ impl Globe {
         self.labels.fresh()
     }
 
+    /// Every name written now: a new stage has none of their pictures.
+    pub fn names(&self) -> Vec<Named> {
+        self.labels.all()
+    }
+
     pub fn view(&self) -> View {
         let out = way(self.eye.lat, self.eye.lon);
         let right = Vec3::Y.cross(out).normalize_or(Vec3::Z);
         let turned = Quat::from_mat3(&Mat3::from_cols(right, out.cross(right), out));
         let (aspect, left) = self.shape;
-        let mut lens = Lens::even(HEIGHT_OF_VIEW, aspect);
+        // A narrow picture sees wider, so that the ball fits from high up.
+        let room = aspect * (1.0 - left.abs());
+        let rim = ((1.0 + HIGH).powi(2) - 1.0).sqrt().recip() * RIM_ROOM;
+        let tall = 2.0 * (rim / room).atan().max(HEIGHT_OF_VIEW / 2.0);
+        let mut lens = Lens::even(tall, aspect);
         let shift = left * lens.right;
         lens.left += shift;
         lens.right += shift;
@@ -187,19 +219,6 @@ impl Globe {
     /// The picture's size as if it were 1080 high.
     fn pixels(&self) -> Vec2 {
         vec2(1080.0 * self.shape.0, 1080.0)
-    }
-
-    /// 0 high up (the whole ball), 1 close over the ground. As `globe_close` in the shader.
-    fn closeness(&self) -> f32 {
-        let span = FAR_OFF.ln() - CLOSE_BY.ln();
-        ((FAR_OFF.ln() - self.eye.height.ln()) / span).clamp(0.0, 1.0)
-    }
-
-    /// Radius of an area's ring in pixels. As `area_size` in the shader.
-    fn area_size(&self, stations: u32) -> f32 {
-        let [base, grow, far, near] = AREA_SIZE;
-        let size = base + grow * (1.0 + stations as f32).log2();
-        size * (far + (near - far) * self.closeness())
     }
 
     /// The faces of the map, the one most looked at first: a weak card keeps only the first
@@ -236,7 +255,13 @@ impl Scene for Globe {
     }
 
     fn step(&mut self, seconds: f32, _sound: &Sound) -> Setting {
-        let heard = self.chosen.map_or(0.0, |c| c.level.clamp(0.0, 1.0));
+        let seconds = sane(seconds);
+        let heard = self.chosen.map_or(0.0, |c| c.level);
+        let heard = if heard.is_finite() {
+            heard.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let speed = if heard > self.pulse { RISE } else { FALL };
         self.pulse += (heard - self.pulse) * (1.0 - (-speed * seconds).exp());
 
