@@ -38,16 +38,31 @@ impl Order {
         post.last.get(&self.id) != Some(&self.number)
     }
 
+    /// Posts a picture prepared already, unless a later order came.
+    pub(crate) fn post(self, picture: Picture) {
+        self.give(Some(picture));
+    }
+
+    /// Prepares the picture of words from their coverage, a byte a pixel.
+    pub(crate) fn ink(self, width: u32, height: u32, coverage: &[u8]) {
+        if !self.stale(&lock(&self.post)) {
+            self.give(Picture::ink(width, height, coverage));
+        }
+    }
+
+    fn give(&self, picture: Option<Picture>) {
+        let mut post = lock(&self.post);
+        if !self.stale(&post) {
+            post.ready.extend(picture.map(|p| (self.id, p)));
+        }
+    }
+
     /// Prepares the picture from straight RGBA and posts it, unless a later order came.
     pub(crate) fn fill(self, width: u32, height: u32, rgba: &[u8]) {
         if self.stale(&lock(&self.post)) {
             return;
         }
-        let picture = Picture::colour(width, height, rgba);
-        let mut post = lock(&self.post);
-        if !self.stale(&post) {
-            post.ready.extend(picture.map(|p| (self.id, p)));
-        }
+        self.give(Picture::colour(width, height, rgba));
     }
 }
 
@@ -75,6 +90,20 @@ impl Pictures {
             post: Arc::clone(&self.post),
             id,
             number: *number,
+        }
+    }
+
+    /// Drops every picture but those of `stay`, kept, waiting or still being prepared.
+    pub(crate) fn forget_all_but(&mut self, stay: &[u32]) {
+        self.kept.retain(|id, _| stay.contains(id));
+
+        let mut post = lock(&self.post);
+        post.ready.retain(|(id, _)| stay.contains(id));
+        // A later number makes an open order worthless.
+        for (id, number) in &mut post.last {
+            if !stay.contains(id) {
+                *number += 1;
+            }
         }
     }
 
@@ -141,6 +170,22 @@ mod tests {
         assert!(pictures.arrived().is_empty());
         drop(newer);
         assert!(!pictures.coming(), "an order given up");
+    }
+
+    #[test]
+    fn what_is_forgotten_neither_arrives_nor_is_kept() {
+        let mut pictures = Pictures::default();
+        pictures.order(0).fill(1, 1, &PIXEL);
+        pictures.order(8).fill(1, 1, &PIXEL);
+        pictures.arrived();
+        pictures.order(9).fill(1, 1, &PIXEL);
+        let late = pictures.order(10);
+
+        pictures.forget_all_but(&[0]);
+        late.fill(1, 1, &PIXEL);
+
+        assert!(pictures.arrived().is_empty() && !pictures.coming());
+        assert_eq!(ids(pictures.again(&[0, 8, 9, 10])), [0]);
     }
 
     #[test]

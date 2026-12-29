@@ -822,6 +822,27 @@ as "Internet radio: <name>". Above the list: "Tuning …", or why a station did 
 another wish. The dial keeps its size on a low window; the tab scrolls, by wheel (which
 then does not turn the dial), by finger and to what gets the focus.
 
+## Globe
+
+The mode "Globe" (`qml/modes/Globus.qml`, `GlobusStage.qml`, the item `globe_item.cpp` with
+`atlas.rs`) shows the places of `loadPlaces` as lights on the night earth (`klang-buehne`'s
+globe). Drag turns it (it glides on), wheel and two fingers zoom, a click or tap on a light
+flies there. Where the person has moved it and it rests 0.8 s, the place under the crosshair
+plays its first station (`loadPlace`, `tuneStation`); nothing plays before. The card says place
+and station and goes to the next or previous station of the place. A station that does not
+play (failed, or silent for 8 s) gives way to the next, once round the place; then the card says
+so. A place known only as a country or region reads "…, exact place unknown". Where such an
+area lies exactly on a town, the town comes first; a click there again, or Enter, changes over.
+Keys: arrows turn, + and - zoom, Enter plays at once, Page Down and Page Up change the station,
+Space pauses. The first view is the middle of the computer's time zone; in the south the town
+the zone is named after, if the list has it under that name (else 45° north of the zone's
+longitude). Later it is the last view (`globus.conf`). The mode shows no notice that an internet
+radio has no song. Without the yes to Radio Browser it asks first (`RadioConsent`); without
+Vulkan it only says that it needs it. Silent, it sounds the hiss of a receiver. The
+reduced-motion setting of the desktop stops glide, flight and breathing rings. Not yet: a list
+of places for screen readers, search, random place, keeping stations. Tests: `tst_globus.qml`,
+`atlas/tests.rs`, `globe_test.rs` (a real window).
+
 ## Booklet
 
 In the wide window, "Now playing" has a "Booklet" button for the song on (`Booklet.qml`): its

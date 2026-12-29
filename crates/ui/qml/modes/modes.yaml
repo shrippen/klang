@@ -38,3 +38,4 @@
 - {id: linie, file: Linie, de: "Linie", en: "Line", opens: queue}
 - {id: block, file: Block, de: "Block", en: "Tenement", opens: queue}
 - {id: theke, file: Theke, de: "Theke", en: "Counter", opens: queue}
+- {id: globus, file: Globus, de: "Globus", en: "Globe", opens: queue}

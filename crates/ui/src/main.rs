@@ -8,6 +8,7 @@
 //!   ./start.sh demo --shot out.png --mode wetter
 
 mod app;
+mod atlas;
 mod icons;
 mod journey;
 mod link;
@@ -20,6 +21,8 @@ mod worlds;
 mod build_test;
 #[cfg(test)]
 mod fakeapp_test;
+#[cfg(test)]
+mod globe_test;
 #[cfg(test)]
 mod scroll_test;
 #[cfg(test)]

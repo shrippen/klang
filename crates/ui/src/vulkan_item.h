@@ -2,7 +2,7 @@
 // scene graph, so this part is C++.
 //
 //   VulkanItem (window, visibility, Qt's device and node)
-//     └─ TrainRide, MilkdropItem (what is told, what is drawn)
+//     └─ TrainRide, GlobeItem, MilkdropItem (what is told, what is drawn)
 #pragma once
 
 #include <QtQuick/QQuickItem>
