@@ -15,7 +15,7 @@ optdepends=('kwallet: keeps the password (or another Secret Service)'
             'libfdk-aac: HE-AAC and AAC with more than two channels'
             'pipewire-alsa: sound beside other programs')
 # makepkg's LTO flags turn the C parts of crates into bitcode that Rust's link cannot read.
-options=(!lto)
+options=(!lto !debug)
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('SKIP')
 
@@ -28,6 +28,8 @@ build() {
   cd "$pkgname-$pkgver"
   export CARGO_TARGET_DIR=target QMAKE=/usr/bin/qmake6
   export RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,-rpath,\$ORIGIN"
+  # The builder's folders are nobody's business, and differ from build to build.
+  RUSTFLAGS+=" --remap-path-prefix=$srcdir=/src --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
   cargo build --release --locked -p klang-ui -p klang-daemon
   python3 -I tools/licences.py target/THIRD-PARTY.txt
 }
