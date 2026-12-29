@@ -152,3 +152,51 @@ fn switching_to_smart_levels_what_plays_at_once() {
     run.step(Input::Settings(tuned(Loudness::Smart, CROSSFADE_S)));
     assert_eq!(gain_of(&run, "a"), ALBUM_DB);
 }
+
+/// `a` of an album, heard for 40 s at the album's value, its neighbour taken out since;
+/// then other music is put on, whose file is still on its way.
+fn replaced_mid_song() -> Run {
+    let album = [of("a", "x", 1), of("b", "x", 2)];
+    let mut run = Run::new();
+    run.step(Input::Settings(tuned(Loudness::Smart, CROSSFADE_S)));
+    run.step(Input::PutOn {
+        songs: album.to_vec(),
+        at: 0,
+        guests: Guests::Never,
+    });
+    arrives(&mut run, &album[0]);
+    let id = run.id_of("a");
+    run.engine(EngineEvent::Started { id: id.clone() });
+    run.step(Input::Position { id, seconds: 40.0 });
+    let key = run.core.queue().entries()[1].key;
+    run.step(Input::Edit(Edit::Remove { key }));
+    run.step(Input::PutOn {
+        songs: vec![of("y", "y", 1)],
+        at: 0,
+        guests: Guests::Never,
+    });
+    run
+}
+
+#[test]
+fn an_undo_leaves_the_song_still_sounding_at_its_value() {
+    let mut run = replaced_mid_song();
+    let before = run.id_of("a");
+
+    run.step(Input::Undo);
+
+    assert_ne!(run.id_of("a"), before, "placed anew");
+    assert_eq!(gain_of(&run, "a"), ALBUM_DB);
+}
+
+#[test]
+fn taking_up_the_song_still_sounding_leaves_its_value() {
+    let mut run = replaced_mid_song();
+    let before = run.id_of("a");
+    let id = run.core.begun()[0].id;
+
+    run.step(Input::TakeUp(id));
+
+    assert_ne!(run.id_of("a"), before, "placed anew");
+    assert_eq!(gain_of(&run, "a"), ALBUM_DB);
+}

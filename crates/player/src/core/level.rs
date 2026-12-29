@@ -9,10 +9,11 @@
 //! Decided as a song's source is built. What waits to begin is decided again when the queue
 //! changes; what has begun keeps its value until the setting changes.
 
+use klang_engine::Source;
 use klang_navidrome::Song;
 
 use super::parts::gain_db;
-use super::{Core, Pick, Piece};
+use super::{Core, Lead, Pick, Piece};
 use crate::mixer::album_goes_on;
 use crate::settings::Loudness;
 
@@ -30,6 +31,18 @@ impl Core {
         }
     }
 
+    /// `lead` is about to take over. Is it the song playing, going on where that one is (an
+    /// undo, a queue taken up again), its value stays.
+    pub(super) fn keep_level(&self, lead: &mut Source) {
+        let goes_on = |old: &&Lead| old.song.id == lead.track.id && old.position_s == lead.start_s;
+        let Some(old) = self.lead.as_ref().filter(goes_on) else {
+            return;
+        };
+        if let Some(sounding) = self.scene.iter().find(|source| source.id == old.id) {
+            lead.track.gain_db = sounding.track.gain_db;
+        }
+    }
+
     /// New setting: every source is decided again.
     pub(super) fn relevel(&mut self) {
         for index in 0..self.scene.len() {
@@ -39,7 +52,7 @@ impl Core {
 
     /// What follows has not begun: the queue around it may have changed.
     pub(super) fn relevel_waiting(&mut self) {
-        let waiting = |source: &klang_engine::Source| self.waits_as_pick(&source.id);
+        let waiting = |source: &Source| self.waits_as_pick(&source.id);
         if let Some(index) = self.scene.iter().position(waiting) {
             self.relevel_source(index);
         }

@@ -656,6 +656,7 @@ impl Core {
                 self.recounted.insert(id.clone());
             }
         }
+        self.keep_level(&mut lead);
         let position_s = lead.start_s;
         self.begun.insert(id.clone(), position_s);
         let how = std::mem::replace(&mut self.how, Start::Cut);

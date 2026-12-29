@@ -94,9 +94,8 @@ function levelling(settings, loud) {
     if (!loud || !mode || mode === "off") {
         return ""
     }
-    // Which of the two plays is the player's, and it does not say.
     if (mode === "smart") {
-        return known(loud.trackGain) || known(loud.albumGain) ? Lang.t("Smart-Pegel", "Smart level") : ""
+        return smartLevelling(loud)
     }
     var own = mode === "album" ? "albumGain" : "trackGain"
     var other = mode === "album" ? "trackGain" : "albumGain"
@@ -106,6 +105,24 @@ function levelling(settings, loud) {
     }
     var name = from === "albumGain" ? Lang.t("Album-Pegel", "Album level") : Lang.t("Titel-Pegel", "Track level")
     return name + " " + db(loud[from])
+}
+
+// Which of the two values plays is the player's, and it does not say: a number only where
+// it cannot be another.
+function smartLevelling(loud) {
+    var track = known(loud.trackGain)
+    var album = known(loud.albumGain)
+    if (!track && !album) {
+        return ""
+    }
+    if (!album) {
+        return Lang.t("Titel-Pegel", "Track level") + " " + db(loud.trackGain)
+    }
+    if (!track) {
+        return Lang.t("Album-Pegel", "Album level") + " " + db(loud.albumGain)
+    }
+    var name = Lang.t("Smart-Pegel", "Smart level")
+    return loud.trackGain === loud.albumGain ? name + " " + db(loud.trackGain) : name
 }
 
 // The chain (dsp/src/chain.rs) in order: preamp, equalizer, width, crossfeed.
