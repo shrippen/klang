@@ -232,6 +232,16 @@ pub(crate) fn installed() -> bool {
     api().is_some()
 }
 
+/// The core's rate in an AudioSpecificConfig: the 4 bits after the 5 of the object type.
+/// None for a rate that is spelled out instead.
+pub(crate) fn core_rate(config: &[u8]) -> Option<u32> {
+    let &[first, second, ..] = config else {
+        return None;
+    };
+    let index = (u16::from_be_bytes([first, second]) >> 7) & 0x0f;
+    RATES.get(usize::from(index)).copied()
+}
+
 /// The AudioSpecificConfig of AAC-LC, for ADTS whose access units come without one:
 /// 5 bits object type, 4 bits rate, 4 bits channel configuration.
 pub(crate) fn lc_config(rate: u32, channels: usize) -> Option<[u8; 2]> {

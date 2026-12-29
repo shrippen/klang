@@ -178,22 +178,24 @@ fn audio_decoder(params: &AudioCodecParameters) -> Result<Codec, String> {
     }
 }
 
-/// HE-AAC: its header says so (M4A), or its core is as slow as SBR's (ADTS says nothing).
+/// HE-AAC. M4A: its header begins with SBR, or the container's rate is above the core's the
+/// header names (22 050 in a 44 100 file). ADTS says nothing: a core as slow as SBR's.
 fn may_want_sbr(params: &AudioCodecParameters) -> bool {
-    let named = params.extra_data.as_deref().and_then(<[u8]>::first);
+    let Some(header) = params.extra_data.as_deref() else {
+        return params.sample_rate.is_some_and(|rate| rate <= SBR_CORE_MOST);
+    };
+    let named = header.first();
     let named = named.is_some_and(|first| SBR_OBJECTS.contains(&(first >> 3)));
-    named || params.sample_rate.is_some_and(|rate| rate <= SBR_CORE_MOST)
+    let rates = fdk::core_rate(header).zip(params.sample_rate);
+    named || rates.is_some_and(|(core, full)| full > core)
 }
 
 /// Whether such a track plays its core only, without a word.
 fn misses_sbr(params: &AudioCodecParameters, own: Option<&dyn AudioDecoder>) -> bool {
-    // An M4A may name the full rate where its header means the core: symphonia tells that.
-    let core = own.and_then(|own| own.codec_params().sample_rate);
-    let slow_core = core.is_some_and(|rate| rate <= SBR_CORE_MOST);
     // A library without SBR; or none, where symphonia takes the track for AAC-LC (ADTS, or
     // M4A that does not begin with SBR). What it refuses fails and says why.
     let silent = !fdk::installed() && own.is_some();
-    (may_want_sbr(params) || slow_core) && (fdk::lacks_sbr() || silent)
+    may_want_sbr(params) && (fdk::lacks_sbr() || silent)
 }
 
 /// None: not installed, or ADTS of a kind there is no configuration for.
