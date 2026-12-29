@@ -193,6 +193,11 @@ impl Painter {
         })
     }
 
+    /// The things anew, from props whose changes it has not followed.
+    pub fn renew(&mut self, device: &wgpu::Device, props: &Props) {
+        self.things = Batches::new(device, props);
+    }
+
     /// Changes the samples per pixel.
     pub fn refine(&mut self, device: &wgpu::Device, samples: u32) {
         if self.fine.samples != samples {

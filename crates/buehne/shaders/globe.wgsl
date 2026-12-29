@@ -33,6 +33,23 @@ fn facing(middle: vec3f, corner: vec2f, reach: vec2f, shift: vec2f) -> vec3f {
     return at + (globe_right() * off.x + globe_up() * off.y) * px;
 }
 
+// How far from its light the middle of a name's picture lies: right, left, above, below, then
+// the corners (`Side` in labels.rs; CORNER there). The picture has 6 pixels of its own to
+// each side of the letters.
+fn name_shift(side: u32, gap: f32, wide: f32) -> vec2f {
+    let aside = gap + wide - 6.;
+    let over = gap + TALL * .3;
+    if side == 1u { return vec2f(-aside, 0.); }
+    if side == 2u { return vec2f(0., over); }
+    if side == 3u { return vec2f(0., -over); }
+    if side >= 4u {
+        let x = select(1., -1., side >= 6u) * (.7 * gap + wide - 6.);
+        let y = select(1., -1., side == 5u || side == 7u) * (.7 * gap + TALL * .3);
+        return vec2f(x, y);
+    }
+    return vec2f(aside, 0.);
+}
+
 fn bend(at: vec3f, c: Corner) -> vec3f {
     let kind = c.stuff.z;
     if kind == BALL { return at; }
@@ -44,7 +61,7 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
     if kind == AREA { return facing(c.hub, c.uv, vec2f(area_size(c.home.x) + 4.), vec2f(0.)); }
     if kind == NAME {
         let wide = TALL * c.home.x * .5;
-        return facing(c.hub, c.uv, vec2f(wide, TALL * .5), vec2f(c.home.y + wide - 6., 0.));
+        return facing(c.hub, c.uv, vec2f(wide, TALL * .5), name_shift(u32(c.stuff.x), c.home.y, wide));
     }
     if kind == CROSS { return facing(frame.own[3].xyz * R, c.uv, vec2f(CROSS_REACH), vec2f(0.)); }
     let show = frame.own[2].z;

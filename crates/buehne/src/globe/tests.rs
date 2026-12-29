@@ -7,6 +7,8 @@ use super::*;
 /// Pixels a finger may miss by, of a picture 1080 high.
 const SLACK: f32 = 12.0;
 const FRAME: f32 = 1.0 / 60.0;
+/// The group of the towns' lights (`build::all`).
+const TOWNS: usize = 4;
 
 fn town(lat: f32, lon: f32) -> Place {
     Place {
@@ -254,4 +256,40 @@ fn a_narrow_window_holds_the_whole_ball_from_high_up() {
             assert!(at.abs().max_element() < 1.0, "{aspect} {left}: {at}");
         }
     }
+}
+
+#[test]
+fn a_card_beside_it_as_wide_as_the_picture_leaves_a_lens() {
+    for left in [1.0, -1.0, 3.0] {
+        let mut globe = Globe::new(Vec::new());
+        globe.frame(1.6, left);
+        let lens = globe.view().lens;
+        assert!(
+            lens.up > 0.0 && lens.up < 20.0 && lens.right > lens.left,
+            "{left}: {lens:?}"
+        );
+    }
+}
+
+#[test]
+fn a_place_nowhere_has_no_light() {
+    let lights = |places| Globe::new(places).props().groups()[TOWNS].things().len();
+    assert_eq!(lights(vec![town(f32::NAN, 0.0), town(0.0, 0.0)]), 1);
+}
+
+/// In the middle of a ring there is no side that keeps off it: only the crosshair names
+/// the town there.
+#[test]
+fn a_step_names_the_place_under_the_cross() {
+    let places = vec![
+        Place {
+            stations: 5000,
+            ..area(0.0, 0.0)
+        },
+        town(0.0, 0.0),
+    ];
+    let mut globe = Globe::new(places);
+    over(&mut globe, 0.0, 0.0, 0.05);
+    globe.step(FRAME, &crate::sound::Ear::default().sound);
+    assert!(globe.named().iter().any(|n| n.place == 1));
 }

@@ -87,6 +87,12 @@ impl Thing {
     pub(crate) fn told(&self) -> Vec4 {
         self.home
     }
+
+    /// As `told`: metal, glow, kind, seed.
+    #[cfg(test)]
+    pub(crate) fn told_stuff(&self) -> Vec4 {
+        self.stuff
+    }
 }
 
 /// How a group of things is drawn.

@@ -181,6 +181,15 @@ impl Places {
         (Some(at as u32), gone)
     }
 
+    /// The ids that hold letters.
+    pub fn letters(&self) -> Vec<u32> {
+        let ink = self
+            .held
+            .iter()
+            .filter(|(_, held)| held.sort() == Sort::Ink);
+        ink.map(|(&id, _)| id).collect()
+    }
+
     pub fn forget(&mut self, id: u32) {
         match self.held.remove(&id) {
             Some(Held::Colour { small, fine }) => {
