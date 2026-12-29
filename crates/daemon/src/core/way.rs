@@ -105,7 +105,108 @@ fn artist_songs(library: &Library, id: &str) -> Result<Vec<Song>, LibraryError> 
 
 #[cfg(test)]
 mod tests {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::{TcpListener, TcpStream};
+
+    use klang_player::Settings;
+
     use super::*;
+
+    /// Navidrome and AudioMuse-AI in one, on this machine: `find_path` gets `status` and
+    /// `body`, a `getSong` the song of its id, titled by the id up to its first '-'.
+    fn servers(status: &'static str, body: &'static str) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+
+        std::thread::spawn(move || {
+            for mut socket in listener.incoming().flatten() {
+                let (asked, form) = request(&socket);
+
+                let (status, body) = match asked.contains("/api/find_path") {
+                    true => (status, body.to_string()),
+                    false => ("200 OK", song_answer(&form)),
+                };
+                let reply = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\n\
+                     Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                socket.write_all(reply.as_bytes()).unwrap();
+            }
+        });
+
+        address
+    }
+
+    /// The request line and the body, a form for Navidrome.
+    fn request(socket: &TcpStream) -> (String, String) {
+        let mut from = BufReader::new(socket);
+        let mut asked = String::new();
+        from.read_line(&mut asked).unwrap();
+
+        let mut length = 0;
+        for header in from.by_ref().lines().map(Result::unwrap) {
+            if header.is_empty() {
+                break;
+            }
+            let header = header.to_ascii_lowercase();
+            if let Some(value) = header.strip_prefix("content-length:") {
+                length = value.trim().parse().unwrap();
+            }
+        }
+        let mut body = vec![0; length];
+        from.read_exact(&mut body).unwrap();
+
+        (asked, String::from_utf8(body).unwrap())
+    }
+
+    /// Example: the form `…&id=from-copy` asks for the song "from".
+    fn song_answer(form: &str) -> String {
+        let mut parts = form.split('&');
+        let id = parts.find_map(|part| part.strip_prefix("id="));
+        let id = id.unwrap_or_default();
+        let title = id.split('-').next();
+
+        let song = serde_json::json!({ "id": id, "title": title, "artist": "Ada" });
+        serde_json::json!({ "subsonic-response": { "status": "ok", "song": song } }).to_string()
+    }
+
+    /// The way from "from" to "to" against such servers.
+    fn asked(status: &'static str, body: &'static str) -> Result<Way, String> {
+        let address = servers(status, body);
+        let mut settings = Settings::default();
+        settings.navidrome.url = address.clone();
+        settings.audiomuse.url = address;
+        let dir = tempfile::tempdir().unwrap();
+        let history = dir.path().join("history.yaml");
+        let library = Library::open(&settings, dir.path(), history).unwrap();
+
+        let end = |id: &str| WayEnd {
+            what: What::Song,
+            id: id.into(),
+        };
+        way(&library, &end("from"), &end("to"), 10)
+    }
+
+    /// From AudioMuse-AI's refusal through player and service to `Way::Same`.
+    #[test]
+    fn two_copies_of_one_recording_as_ends_are_the_same_song() {
+        let body = r#"{"error":"Start and end songs cannot be the same"}"#;
+        let found = asked("400 Bad Request", body);
+
+        assert!(matches!(found, Ok(Way::Same)), "{:?}", found.err());
+    }
+
+    #[test]
+    fn a_way_the_server_found_has_no_copy_in_it() {
+        let body = r#"{"path":[{"item_id":"from"},{"item_id":"from-copy"},{"item_id":"b"},{"item_id":"to"}]}"#;
+        let Ok(Way::Songs(songs)) = asked("200 OK", body) else {
+            panic!("no way");
+        };
+        let ids: Vec<&str> = songs.iter().map(|song| song.id.as_str()).collect();
+
+        assert_eq!(ids, ["from", "b", "to"]);
+    }
 
     fn song(id: &str, title: &str) -> Song {
         Song {
