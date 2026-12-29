@@ -25,6 +25,7 @@ Flickable {
     signal playlistPicked(string id)
     signal rulesWanted()
     signal lookBackWanted()
+    signal mixWanted()
 
     property var picks: []
     property var lately: ({ heard: [], added: [] })
@@ -167,6 +168,23 @@ Flickable {
         columnSpacing: KanteStyle.unit(28)
         rowSpacing: KanteStyle.unit(20)
 
+        // Without AudioMuse-AI there is no way to look for.
+        KanteListRow {
+            objectName: "mixRow"
+            Layout.columnSpan: blocks.columns
+            Layout.fillWidth: true
+            visible: !!start.app && start.app.muse
+            text: Lang.t("Mischung", "Mix")
+            subtitle: Lang.t("Ein Weg von einem Song zum anderen", "A way from one song to another")
+            overflow: KanteListRow.Overflow.Wrap
+            trailing: KanteIcon {
+                width: KanteStyle.unit(16)
+                height: width
+                iconSource: "go-next"
+                color: KanteStyle.mutedTextColor
+            }
+            onClicked: start.mixWanted()
+        }
         BegunList {
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignTop

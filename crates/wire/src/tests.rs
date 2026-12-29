@@ -159,6 +159,17 @@ fn loads() -> Vec<Load> {
         Load::Lists(Lists::Playlists),
         Load::Lists(Lists::Playlist { id: id() }),
         Load::Lists(Lists::Rules { id: None }),
+        Load::Way {
+            from: WayEnd {
+                what: What::Song,
+                id: id(),
+            },
+            to: WayEnd {
+                what: What::Album,
+                id: id(),
+            },
+            count: 2,
+        },
         Load::Lyrics { id: id() },
         Load::WorkedOut(WorkedOut::Wave { id: id() }),
         Load::WorkedOut(WorkedOut::Grid { id: id() }),
@@ -280,7 +291,7 @@ fn every_request_comes_through() {
 /// pinned: the groups of the enum do not show on the wire.
 #[test]
 fn every_load_keeps_its_line_and_kind() {
-    const TABLE: [(&str, &str); 30] = [
+    const TABLE: [(&str, &str); 31] = [
         (r#"{"Catalog":{"count":1}}"#, "catalog"),
         (r#"{"CatalogWith":{"count":1,"id":"a"}}"#, "catalog"),
         (r#"{"Sounds":{"ids":["a"]}}"#, "catalog"),
@@ -293,6 +304,10 @@ fn every_load_keeps_its_line_and_kind() {
         (r#""Playlists""#, "playlists"),
         (r#"{"Playlist":{"id":"a"}}"#, "playlist"),
         (r#"{"Rules":{"id":null}}"#, "rules"),
+        (
+            r#"{"Way":{"from":{"what":"Song","id":"a"},"to":{"what":"Album","id":"a"},"count":1}}"#,
+            "way",
+        ),
         (r#"{"Lyrics":{"id":"a"}}"#, "lyrics"),
         (r#"{"Wave":{"id":"a"}}"#, "wave"),
         (r#"{"Grid":{"id":"a"}}"#, "grid"),

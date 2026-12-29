@@ -178,6 +178,8 @@ const SHELL: &[&str] = &[
     "qml/MilkdropSettings.qml",
     "qml/PresetCount.qml",
     "qml/SearchTab.qml",
+    "qml/MixPage.qml",
+    "qml/MixEnd.qml",
     "qml/AlbumsTab.qml",
     "qml/StationsTab.qml",
     "qml/StationDial.qml",

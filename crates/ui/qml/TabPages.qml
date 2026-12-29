@@ -45,6 +45,7 @@ FocusScope {
     function openBooklet(song) { stack.push(bookletPage, { song: song }) }
     function openDecade(from) { stack.push(decadePage, { from: from }) }
     function openLookBack() { stack.push(lookBackPage) }
+    function openMix() { stack.push(mixPage) }
 
     QQC2.StackView {
         id: stack
@@ -131,6 +132,18 @@ FocusScope {
             onPlayed: pages.played()
             onAlbumPicked: function (id) { pages.openAlbum(id) }
             onArtistPicked: function (id) { pages.openArtist(id) }
+        }
+    }
+
+    Component {
+        id: mixPage
+        MixPage {
+            objectName: "mixPage"
+            app: pages.app
+            onTop: pages.onTop && pages.visible
+            onBack: pages.back()
+            onPlayed: pages.played()
+            Component.onCompleted: Qt.callLater(focusFirst)
         }
     }
 

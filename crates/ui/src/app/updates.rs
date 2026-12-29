@@ -72,6 +72,7 @@ impl qobject::KlangApp {
             Found::Albums => self.set_albums(json),
             Found::Genres => self.set_genres(json),
             Found::Artist => self.set_artist(json),
+            Found::Way => self.set_way(json),
         }
     }
 

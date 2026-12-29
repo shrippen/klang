@@ -337,7 +337,12 @@ impl Source for Servers {
     }
 
     fn path(&self, from: &str, to: &str, steps: usize) -> Result<Vec<Song>, Error> {
-        let ids = self.muse()?.path(from, to, steps).map_err(am)?;
+        let ids = match self.muse()?.path(from, to, steps) {
+            // No way is an answer, not a failure.
+            Err(klang_audiomuse::Error::NoPath) => Vec::new(),
+            Err(klang_audiomuse::Error::SameSong) => return Err(Error::SameSong),
+            answer => answer.map_err(am)?,
+        };
         Ok(self.songs(&ids))
     }
 

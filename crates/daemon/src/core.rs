@@ -46,6 +46,7 @@ mod sleep;
 mod sounds;
 mod station;
 mod tell;
+mod way;
 mod window;
 
 #[cfg(all(test, feature = "demo"))]

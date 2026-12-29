@@ -22,6 +22,7 @@ QtObject {
     property string history: "[]"
     property string described: "[]"
     property string found: '{"songs":[],"albums":[],"artists":[]}'
+    property string way: '{"songs":[],"same":false}'
     property string albums: "[]"
     property string genres: "[]"
     property string outputs: "[]"
@@ -122,6 +123,7 @@ QtObject {
     function loadOutputs() { return begin("outputs", []) }
     function eqCurve(eq, hz) { return JSON.stringify(fakeCurve(JSON.parse(eq), JSON.parse(hz))) }
     function loadArtist(id) { return begin("artist", [id]) }
+    function loadWay(fromWhat, from, toWhat, to, count) { return begin("way", [fromWhat, from, toWhat, to, count]) }
     function loadLately(n) { return begin("lately", [n]) }
     function loadUnheard(n) { return begin("unheard", [n]) }
     function loadLyrics(id) { return begin("lyrics", [id]) }

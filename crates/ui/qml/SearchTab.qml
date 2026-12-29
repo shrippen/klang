@@ -185,6 +185,7 @@ TabPages {
                 onPlaylistPicked: function (id) { tab.openPlaylist(id) }
                 onRulesWanted: tab.openRules("")
                 onLookBackWanted: tab.openLookBack()
+                onMixWanted: tab.openMix()
             }
         }
     }

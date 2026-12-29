@@ -179,6 +179,21 @@ fn song_rows(world: &World) -> Vec<Row> {
             sets(found(Found::Found), |value| value["songs"].is_array()),
         ),
         (
+            json!({"Way": {
+                "from": {"what": "Song", "id": song},
+                "to": {"what": "Song", "id": other},
+                "count": 5,
+            }}),
+            "way",
+            sets(found(Found::Way), {
+                let ends = [song.clone(), other.clone()];
+                move |value| {
+                    let ids = ids(&value["songs"]);
+                    ids.len() == 5 && [ids[0].clone(), ids[4].clone()] == ends
+                }
+            }),
+        ),
+        (
             json!({"Lyrics": {"id": song}}),
             "lyrics",
             sets(page(Page::Lyrics), of(&song)),

@@ -50,6 +50,9 @@ pub mod qobject {
         #[qproperty(QString, described)]
         /// What the last `find` found: {songs, albums, artists}.
         #[qproperty(QString, found)]
+        /// The way of the last `loadWay`: {songs, same}; `songs` as in the catalog, the first and
+        /// last the two ends, none if there is no way; `same`: both ends are one song.
+        #[qproperty(QString, way)]
         /// The last page of `loadAlbums`: albums as in `shelf`, their `songs` empty.
         #[qproperty(QString, albums)]
         /// The genres of the last `loadGenres`: [{name, albums}], `albums` their album count.
@@ -200,6 +203,20 @@ pub mod qobject {
         #[qinvokable]
         fn find(self: Pin<&mut KlangApp>, text: &QString, count: i32) -> i32;
 
+        /// Up to `count` songs from one end to the other into `way`. An end is a `what`
+        /// ("song", "album", "artist") and its id; an album or artist stands there with its
+        /// most played song.
+        #[qinvokable]
+        #[cxx_name = "loadWay"]
+        fn load_way(
+            self: Pin<&mut KlangApp>,
+            from_what: &QString,
+            from: &QString,
+            to_what: &QString,
+            to: &QString,
+            count: i32,
+        ) -> i32;
+
         /// `count` albums in `order` (as in `loadShelf`, or `artist`, `highest`, `genre:<name>`,
         /// `years:<from>:<to>`, newest first if `from` is the later) from the one at `offset`
         /// on, into `albums`: one request, for lists that grow as they are scrolled.
@@ -336,7 +353,7 @@ pub mod qobject {
         fn load_grid(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, heard, describe, find,
-        /// albums, genres, artist, playlists, playlist, rules, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio, stations, tune, radios, outputs.
+        /// albums, genres, artist, playlists, playlist, rules, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio, stations, tune, radios, outputs, way.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.

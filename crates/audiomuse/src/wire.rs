@@ -86,6 +86,38 @@ pub(crate) fn read<'a, T: Deserialize<'a>>(body: &'a [u8]) -> Result<T, Error> {
 }
 
 #[derive(Deserialize)]
+struct FoundPath {
+    path: Vec<Step>,
+}
+
+#[derive(Deserialize)]
+struct Step {
+    item_id: String,
+}
+
+/// The song ids of a `find_path` answer, both ends among them.
+pub(crate) fn found_path(body: &[u8]) -> Result<Vec<String>, Error> {
+    let found: FoundPath = read(body)?;
+
+    Ok(found.path.into_iter().map(|step| step.item_id).collect())
+}
+
+/// Whether the body is an error AudioMuse-AI words itself: `{"error": ...}`.
+pub(crate) fn is_error(body: &[u8]) -> bool {
+    read::<serde_json::Value>(body).is_ok_and(|value| value.get("error").is_some())
+}
+
+/// Whether such an error's words hold `part`.
+pub(crate) fn error_says(body: &[u8], part: &str) -> bool {
+    let value = read::<serde_json::Value>(body);
+    value.is_ok_and(|value| {
+        value["error"]
+            .as_str()
+            .is_some_and(|why| why.contains(part))
+    })
+}
+
+#[derive(Deserialize)]
 struct Hit {
     item_id: String,
 }

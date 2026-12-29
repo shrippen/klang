@@ -15,8 +15,8 @@ mod word;
 pub use frame::{FrameError, Lines, send};
 pub use message::{
     BySound, Change, Command, Endless, Found, Json, Levels, Lists, Live, Load, Page, Past, Play,
-    Property, Query, Reply, Shelves, ToService, ToWindow, Transport, Update, Wave, WorkedOut,
-    Write,
+    Property, Query, Reply, Shelves, ToService, ToWindow, Transport, Update, Wave, WayEnd,
+    WorkedOut, Write,
 };
 pub use outbox::Outbox;
 pub use place::{BUSY_EXIT, World, socket};

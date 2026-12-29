@@ -129,13 +129,20 @@ impl Chooser for Path {
     fn next(&mut self, context: &Context) -> Option<Song> {
         if self.route.is_none() {
             let from = context.last()?;
-            let route = context
-                .library
-                .path(&from.id, &self.goal, self.steps)
-                .unwrap_or_default();
+            let found = context.library.path(&from.id, &self.goal, self.steps);
+            let route = route(found, || context.library.song(&self.goal).ok());
             self.route = Some(route.into());
         }
         self.route.as_mut()?.pop_front()
+    }
+}
+
+/// What `Path` plays: the way found; straight to the goal if there is none; nothing if
+/// it could not be asked for.
+fn route<E>(found: Result<Vec<Song>, E>, goal: impl FnOnce() -> Option<Song>) -> Vec<Song> {
+    match found {
+        Ok(way) if way.is_empty() => goal().into_iter().collect(),
+        other => other.unwrap_or_default(),
     }
 }
 
@@ -310,6 +317,21 @@ mod tests {
     use super::*;
 
     const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
+
+    #[test]
+    fn without_a_way_a_path_still_goes_to_its_goal() {
+        let goal = Song {
+            id: "goal".into(),
+            ..Song::default()
+        };
+        let ids = |found: Result<Vec<Song>, ()>| {
+            let route = route(found, || Some(goal.clone()));
+            route.into_iter().map(|song| song.id).collect::<Vec<_>>()
+        };
+
+        assert_eq!(ids(Ok(Vec::new())), ["goal"]);
+        assert!(ids(Err(())).is_empty(), "a server that does not answer");
+    }
 
     #[test]
     fn the_radio_finds_a_song_not_played_yet() {

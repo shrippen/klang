@@ -11,6 +11,7 @@ use klang_wire::{Live, Property};
 use serde_json::Value;
 
 use super::super::loads::every_kind;
+use super::super::way::Way;
 use super::super::{Arrived, Core, Kind, Outcome, Update};
 use super::{Brought, Loaded};
 use crate::views::{self, ArtistPage};
@@ -286,6 +287,19 @@ fn artist_case() -> Case {
     }
 }
 
+fn way_case() -> Case {
+    let json = |songs: Vec<Value>| serde_json::json!({ "songs": songs, "same": false });
+    let full = Ok(Brought::way(Way::Songs(SONGS.map(song).to_vec())));
+    let empty = Ok(Brought::way(Way::Songs(Vec::new())));
+    let listed = SONGS.map(|id| views::song(&song(id))).to_vec();
+    let told = told("way", json(listed), json(Vec::new()));
+    Case {
+        songs: &SONGS,
+        hearts: &SONGS,
+        ..case(Kind::Way, full, empty, told)
+    }
+}
+
 fn playlists_cases() -> [Case; 2] {
     let list = || Playlist {
         id: "p1".into(),
@@ -442,6 +456,7 @@ fn cases() -> Vec<Case> {
         genres_case(),
         outputs_case(),
         artist_case(),
+        way_case(),
         picks_case(),
         lately_case(),
         lyrics_case(),
