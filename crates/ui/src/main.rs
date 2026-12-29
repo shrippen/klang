@@ -8,6 +8,7 @@
 //!   ./start.sh demo --shot out.png --mode wetter
 
 mod app;
+mod icons;
 mod journey;
 mod link;
 mod offline;
@@ -44,6 +45,7 @@ fn main() {
             .set_organization_name(&QString::from("shrippen"));
         app.as_mut().set_application_name(&QString::from("klang"));
     }
+    icons::fall_back_to_breeze();
     let mut engine = QQmlApplicationEngine::new();
     if let Some(mut engine) = engine.as_mut() {
         offline::keep(engine.as_mut());

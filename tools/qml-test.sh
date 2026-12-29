@@ -10,6 +10,12 @@ cd "$(dirname "$0")/.."
 
 export RUNNER="${QMLTESTRUNNER:-/usr/lib/qt6/bin/qmltestrunner}"
 export QT_QPA_PLATFORM=offscreen
+# As under Plasma, where its platform theme is there: without one Qt finds no symbols and a
+# button shows its words. Set QT_QPA_PLATFORMTHEME to test another.
+PLUGINS="${RUNNER%/bin/*}/plugins"
+if [ -z "${QT_QPA_PLATFORMTHEME:-}" ] && [ -e "$PLUGINS/platformthemes/KDEPlasmaPlatformTheme6.so" ]; then
+    export QT_QPA_PLATFORMTHEME=kde
+fi
 # ShellCase reads modes/modes.yaml.
 export QML_XHR_ALLOW_FILE_READ=1
 # On a busy disk, writing the compiled files takes longer than the tests.
