@@ -384,6 +384,22 @@ Item {
             compare(found.join("\n"), "")
         }
 
+        // The card's tint is what was read from the cover (`NowTab` gets the same colour). The
+        // software renderer reads one colour from any picture, so the binding is checked.
+        function test_the_card_takes_its_tint_from_the_cover() {
+            var t = make({})
+            var page = createTemporaryObject(playerMaker, root, { app: t.app, window: fakeWindow, width: 460, height: 700 })
+            verify(page, playerMaker.errorString())
+            wait(50)
+            t.app.calls.filter(function (c) { return c.kind === "cover" }).forEach(function (c) {
+                t.app.coverReady("al-a", c.args[1], String(Qt.resolvedUrl("theme-red.png")))
+            })
+            tryCompare(page, "coloured", true)
+            var now = findChild(page, "now")
+            tryVerify(function () { return String(page.coverTint) === String(now.coverColor) }, 3000,
+                      page.coverTint + " is not the cover's " + now.coverColor)
+        }
+
         function test_a_late_look_at_a_cover_is_dropped() {
             var t = make({ from: "cover" })
             told(t, "a", "red")
@@ -420,11 +436,25 @@ Item {
                     KanteStyle.ownPalette = KanteStyle.makePalette(brightness, accent, "warm")
                     var at = brightness + " " + accent
                     apart("Haut " + at, haut.bands.map(function (b) { return b.color }))
-                    apart("Fahrzeit " + at, [fahrzeit.songColor, fahrzeit.liveColor])
+                    apart("Fahrzeit " + at, [fahrzeit.songColor, fahrzeit.liveColor, fahrzeit.arcColor])
                     apart("Garten " + at, [garten.playingColor, garten.queuedColor])
                     apart("ClockRing " + at, [ring.hourColor, ring.namedColor])
                 }
             }
+            // The arc lies over the bars, in every other style too.
+            KanteStyle.ownPalette = null
+            for (const kind of [KanteStyle.Kind.Kante, KanteStyle.Kind.KanteLight, KanteStyle.Kind.System]) {
+                for (const light of [false, true]) {
+                    KanteStyle.kind = kind
+                    KanteStyle.preferDark = !light
+                    KanteStyle.preferLight = light
+                    apart("Fahrzeit kind " + kind + " " + light,
+                          [fahrzeit.songColor, fahrzeit.liveColor, fahrzeit.arcColor])
+                }
+            }
+            KanteStyle.kind = KanteStyle.Kind.Kante
+            KanteStyle.preferDark = false
+            KanteStyle.preferLight = false
             compare(found.slice(0, 8).join("\n"), "")
         }
 

@@ -47,6 +47,7 @@ ModePage {
     // A song in the chart and the one playing: two of Kante's data series, apart in any theme.
     readonly property color songColor: KanteStyle.dataColor(0)
     readonly property color liveColor: KanteStyle.dataColor(1)
+    readonly property color arcColor: KanteStyle.dataColor(2)
     readonly property int minutesMin: 10
     readonly property int minutesMax: 90
     readonly property int minutesStart: 34
@@ -339,7 +340,7 @@ ModePage {
                 }
 
                 function drawArc(g) {
-                    g.strokeStyle = KanteStyle.dataColor(1)
+                    g.strokeStyle = page.arcColor
                     g.lineWidth = KanteStyle.lineWidth * 2
                     g.setLineDash([6, 4])
                     g.beginPath()
@@ -402,7 +403,7 @@ ModePage {
         KanteLegend {
             Layout.fillWidth: true
             model: [
-                { color: KanteStyle.dataColor(1), marker: "line", text: page.t("Bogen: gewünschte Energie", "Arc: wanted energy") },
+                { color: page.arcColor, marker: "line", text: page.t("Bogen: gewünschte Energie", "Arc: wanted energy") },
                 { color: page.songColor, text: page.t("Balken: ein Lied, so breit wie lang, so hoch wie seine Energie", "Bar: one song, as wide as it is long, as high as its energy") },
                 { color: page.liveColor, text: page.t("das spielende Lied", "the song playing") },
                 { color: KanteStyle.negativeTextColor, marker: "ring", text: page.t("gestrichelt: gekappt", "dashed: cut") },
