@@ -49,6 +49,8 @@ pub(super) fn part(kind: Kind) -> Part {
         Kind::Hole => ("hole", include_str!("../../shaders/hole.wgsl")),
         Kind::Coast => ("coast", include_str!("../../shaders/coast.wgsl")),
         Kind::Reef => ("reef", include_str!("../../shaders/reef.wgsl")),
+        Kind::Ink => ("ink", include_str!("../../shaders/ink.wgsl")),
+        Kind::Crystal => ("crystal", include_str!("../../shaders/crystal.wgsl")),
     };
     Part { name, code }
 }
@@ -193,6 +195,12 @@ const TINT = {}u;
         );
     }
     code.push_str("        default: { return at; }\n    }\n}\n");
+
+    code.push_str("fn worlds_sheet(world: u32, p: Point, face: vec3f) -> vec4f {\n    switch world {\n");
+    for (i, Part { name, .. }) in parts.iter().enumerate() {
+        let _ = writeln!(code, "        case {i}u: {{ return {name}_sheet(p, face); }}");
+    }
+    code.push_str("        default: { return vec4f(0.); }\n    }\n}\n");
 
     let head = "fn worlds_sky(way: vec3f, w: Weights) -> vec3f";
     sum(&mut code, head, parts, SEEN, "sky(way)");

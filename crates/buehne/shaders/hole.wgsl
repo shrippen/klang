@@ -4,6 +4,8 @@ const DISC_IN = 5.2;
 const DISC_OUT = 21.0;
 const DISC_UP = vec3f(.2107, .9576, .1963);
 const hole_wet = 0.;
+// Nothing of it is seen through.
+fn hole_sheet(p: Point, face: vec3f) -> vec4f { return vec4f(0.); }
 
 fn hole_bend(at: vec3f, c: Corner, x: f32, w: f32) -> vec3f {
     // Boulders tumble slowly and rise a little on the deep notes.

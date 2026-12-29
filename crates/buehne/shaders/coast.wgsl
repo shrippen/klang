@@ -2,6 +2,8 @@
 // (`Dawn`: gold, pastel, clear). Between two coasts one becomes the other.
 
 const coast_wet = 0.;
+// Nothing of it is seen through.
+fn coast_sheet(p: Point, face: vec3f) -> vec4f { return vec4f(0.); }
 const DAWN = 16u;
 // `Kind::Coast`, `SEA` of `coast.rs`.
 const COAST = 3u;

@@ -10,7 +10,9 @@ mod build;
 mod carriage;
 mod city;
 pub mod coast;
+mod crystal;
 mod hole;
+mod ink;
 mod mine;
 mod platform;
 mod reef;
@@ -68,6 +70,8 @@ pub struct Ride {
     time: f32,
     /// How far a drop lights the world, 0..1.
     glory: f32,
+    /// The drops in the ink world.
+    drops: ink::Drops,
     /// Where the passenger leans, -0.5..0.5 to each side, and where to.
     lean: Vec2,
     pub leans_to: Vec2,
@@ -94,6 +98,8 @@ fn world(kind: Kind) -> &'static dyn World {
         Kind::Hole => &hole::Hole,
         Kind::Coast => &coast::Coast,
         Kind::Reef => &reef::Reef,
+        Kind::Ink => &ink::Ink,
+        Kind::Crystal => &crystal::Crystal,
     }
 }
 
@@ -105,6 +111,7 @@ impl Default for Ride {
             track: Track::default(),
             time: 0.0,
             glory: 0.0,
+            drops: Default::default(),
             lean: Vec2::ZERO,
             leans_to: Vec2::ZERO,
             signs: [None; SIGNS],
@@ -183,6 +190,15 @@ impl Ride {
         self.time
     }
 
+    /// The train goes on; what floats outside is left behind by the way it ran.
+    fn run(&mut self, sound: &Sound, seconds: f32) {
+        let before = self.track.at;
+        self.track.go(&self.line, sound.swell, self.motion, seconds);
+        // A jump to another place is no way run.
+        let way = (self.track.at - before).clamp(-2.0, 2.0) as f32;
+        self.drops.step(sound, way, seconds);
+    }
+
     fn slot(&self, platform: Option<Platform>) -> (f32, f32) {
         let Some(platform) = platform else {
             return (1e6, 0.0);
@@ -223,6 +239,7 @@ impl Ride {
         own[LAYOUT.song] = vec4(moves, self.glory, 0.0, 0.0);
         own[LAYOUT.tint] = tint.extend(0.0);
         own[DAWN] = Vec3::from(track.dawns(0.0)).extend(0.0);
+        self.drops.tell(&mut own[ink::DROPS_AT..]);
         own
     }
 
@@ -292,7 +309,7 @@ impl Scene for Ride {
 
     fn step(&mut self, seconds: f32, sound: &Sound) -> Setting {
         let seconds = sound::sane(seconds);
-        self.track.go(&self.line, sound.swell, self.motion, seconds);
+        self.run(sound, seconds);
         self.time = (self.time + seconds) % TURN;
         self.lean += (self.leans_to - self.lean) * (1.0 - (-seconds * 4.0).exp());
         self.light_up(sound.drop, seconds);
@@ -339,8 +356,10 @@ impl Scene for Ride {
             lamp.colour *= tint;
         }
 
-        // Against the low sun: developed darker, spilling less.
+        // Against the low sun or a light ground: developed darker, spilling less.
         let coast = track.weights(0.0)[Kind::Coast as usize];
+        let paper = track.weights(0.0)[Kind::Ink as usize];
+        let garden = track.weights(0.0)[Kind::Crystal as usize];
         Setting {
             sun: Sun {
                 way: mood.way.normalize_or(Vec3::Y),
@@ -362,8 +381,8 @@ impl Scene for Ride {
             dry: self.hidden() >> Kind::Coast.part() & 1,
             sparks: SPARKS,
             close: self.close(),
-            exposure: 1.0 - 0.16 * coast,
-            bloom: (0.075 + 0.015 * sound.low) * (1.0 - 0.55 * coast),
+            exposure: 1.0 - 0.16 * coast - 0.1 * paper - 0.1 * garden,
+            bloom: (0.075 + 0.015 * sound.low) * (1.0 - 0.55 * coast - 0.6 * paper - 0.3 * garden),
         }
     }
 }

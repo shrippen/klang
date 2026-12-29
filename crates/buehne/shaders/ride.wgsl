@@ -70,6 +70,18 @@ fn lampglow() -> f32 { return .6 + .8 * frame.sound.x + .2 * frame.hits.x; }
 fn turn2(a: f32) -> mat2x2f { return mat2x2f(cos(a), sin(a), -sin(a), cos(a)); }
 
 fn bend(at: vec3f, c: Corner) -> vec3f {
+    var p = stood(at, c);
+    // Ink has no ground that would hide what sank of another world, and nothing near enough
+    // to stand before what lies far off: once the train is in it, all others are gone. The
+    // screen at the border hides that moment.
+    let here = weights(0.);
+    let world = u32(max(c.home.y, 0.));
+    // The platforms (place 2) stay.
+    if c.home.x != 2. && c.home.y >= 0. && ((world != INK && of_world(here, INK) > .5) || (world != CRYSTAL && of_world(here, CRYSTAL) > .5)) { p.y -= 1000.; }
+    return p;
+}
+
+fn stood(at: vec3f, c: Corner) -> vec3f {
     let world = min(u32(max(c.home.y, 0.)), WORLDS - 1u);
     var p = at;
     switch u32(c.home.x) {
@@ -91,7 +103,7 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
             p.x += x;
             let there = weights(x);
             // Under water too the far side of a platform is open.
-            let seaside = of_world(there, COAST) + of_world(there, REEF) > .5;
+            let seaside = of_world(there, COAST) + of_world(there, REEF) + of_world(there, INK) + of_world(there, CRYSTAL) > .5;
             if (c.home.z == 1. && seaside) || (c.home.z == 2. && !seaside) { p.y -= 60.; }
             if c.stuff.w > 0. { p.y += .02 * heard(c.stuff.w, 0.) * max(c.raw.y, 0.); }
             return p;
@@ -114,7 +126,7 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
         p.y -= select(0., 60., min(abs(x - two.x), abs(x - two.y)) < 27.);
         // Nor before the sea.
         let here = weights(x);
-        p.y -= select(0., 60., of_world(here, COAST) + of_world(here, REEF) > .5);
+        p.y -= select(0., 60., of_world(here, COAST) + of_world(here, REEF) + of_world(here, INK) + of_world(here, CRYSTAL) > .5);
         return p;
     }
     return worlds_bend(world, p, c, x, of_world(weights(x), world));
@@ -252,6 +264,9 @@ fn material(p: Point) -> Stuff {
         case LOOK_BLADE: { return blade(p, plain); }
         case LOOK_GULL: { return feathers(p, plain); }
         case LOOK_WINDOW: { return window(p, plain); }
+        case LOOK_CLEAR: { return clear(p, plain, face); }
+        case LOOK_GRAVEL: { return gravel(p, plain); }
+        case LOOK_SCROLL: { return scroll(p, plain); }
         case LOOK_SEABED: { return seabed(p, plain, face); }
         case LOOK_CORAL, LOOK_BRAIN, LOOK_ANEMONE: { return coral(p, plain); }
         case LOOK_FROND: { return frond(p, plain); }
@@ -291,7 +306,7 @@ const LIT = .18;
 fn sheet(p: Point) -> vec4f {
     let face = normalize(cross(dpdy(p.at), dpdx(p.at)) + vec3f(0., 0., 1e-9));
     // A world's own sheets; all else is the window.
-    if p.home.y >= 0. { return reef_sheet(p, face); }
+    if p.home.y >= 0. { return worlds_sheet(min(u32(p.home.y), WORLDS - 1u), p, face); }
     let u = p.raw.xy;
     let v = normalize(p.at - frame.at);
     // Where the look, thrown back by the pane, meets the lamp on the table.

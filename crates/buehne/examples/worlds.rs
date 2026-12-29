@@ -74,6 +74,8 @@ fn kind(name: &str) -> Kind {
         "bergwerk" => Kind::Mine,
         "loch" => Kind::Hole,
         "kueste" => Kind::Coast,
+        "tinte" => Kind::Ink,
+        "kristall" => Kind::Crystal,
         _ => Kind::Reef,
     }
 }
@@ -119,13 +121,24 @@ impl Way {
         stage
             .picture(ride::COVER, raw("KLANG_COVER", 512, 512))
             .expect("room");
-        Self {
+        let mut way = Self {
             ride,
             ear: Ear::default(),
             time: 0.0,
             loudness,
             switches: way != "fahrt",
+        };
+        way.mooded();
+        way
+    }
+
+    /// `KLANG_DARK`: a sad song.
+    fn mooded(&mut self) {
+        let mut mood = klang_buehne::sound::Mood::default();
+        if std::env::var_os("KLANG_DARK").is_some() {
+            mood.valence = 0.15;
         }
+        self.ear.set_mood(mood);
     }
 
     fn frame(&mut self, stage: &mut Stage) -> Setting {

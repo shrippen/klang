@@ -75,6 +75,7 @@ fn stand_in(number: usize) -> Part {
 fn {name}_bend(at: vec3f, c: Corner, x: f32, w: f32) -> vec3f {{ return at; }}
 fn {name}_sky(way: vec3f) -> vec3f {{ return vec3f(0., {green:?}, 0.); }}
 fn {name}_glance(way: vec3f) -> vec3f {{ return vec3f(0.); }}
+fn {name}_sheet(p: Point, face: vec3f) -> vec4f {{ return vec4f(0.); }}
 fn {name}_spark(g: Grain) -> vec3f {{ return vec3f(0.); }}
 fn {name}_drift(s: Spark, g: Grain) -> Spark {{ return s; }}
 "

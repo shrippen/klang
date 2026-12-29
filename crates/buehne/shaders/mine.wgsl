@@ -1,6 +1,8 @@
 // Mine.
 
 const mine_wet = 0.;
+// Nothing of it is seen through.
+fn mine_sheet(p: Point, face: vec3f) -> vec4f { return vec4f(0.); }
 
 fn mine_sky(way: vec3f) -> vec3f { return vec3f(.001, .0015, .003); }
 

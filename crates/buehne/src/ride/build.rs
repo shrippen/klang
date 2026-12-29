@@ -104,6 +104,10 @@ looks! {
     Glass = 58,
     Rib = 59,
     Beast = 60,
+    Scroll = 70,
+    Clear = 80,
+    Gravel = 81,
+    Haze = 82,
 }
 
 pub trait Looks {

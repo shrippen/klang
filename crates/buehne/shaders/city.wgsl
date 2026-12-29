@@ -2,6 +2,8 @@
 
 // Its rain on the pane.
 const city_wet = 1.;
+// Nothing of it is seen through.
+fn city_sheet(p: Point, face: vec3f) -> vec4f { return vec4f(0.); }
 
 fn city_bend(at: vec3f, c: Corner, x: f32, w: f32) -> vec3f {
     // Where the city ends its houses sink into the ground.
