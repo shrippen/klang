@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::sync::mpsc::channel;
 
-use klang_wire::Show;
+use klang_wire::{Show, ToService, send};
 
 use super::*;
 use crate::core::{Core, Scratch};
@@ -181,4 +181,29 @@ fn a_window_that_waits_takes_the_place_of_one_that_was_clicked() {
         host.arrived(theirs);
     });
     assert_eq!(started, []);
+}
+
+/// A window of a newer protocol is served by nobody older.
+#[test]
+fn a_window_that_asks_it_to_make_way_ends_it_for_a_new_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let scratch = dir.path().to_path_buf();
+    let service = serve(move || Core::scratch(&scratch, Scratch::Servers), |_| {}).unwrap();
+    let (events, heard) = channel();
+    let mut host = Host::new(&service, &events, None, Box::new(|_, _| {}));
+
+    let (mut window, theirs) = UnixStream::pair().unwrap();
+    assert_eq!(host.arrived(theirs), Next::Serve);
+    send(&mut window, &ToService::MakeWay).unwrap();
+    // The window stays: only its word can end the service.
+    let until = Instant::now() + ANSWER_WAIT;
+    let mut next = Next::Serve;
+    while next == Next::Serve && Instant::now() < until {
+        if let Ok(Event::Seated(what)) = heard.recv_timeout(Duration::from_millis(100)) {
+            next = host.seated(what);
+        }
+    }
+    drop(host);
+    drop(service);
+    assert_eq!(next, Next::End(End::Replaced));
 }

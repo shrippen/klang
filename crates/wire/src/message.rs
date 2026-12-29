@@ -44,12 +44,18 @@ pub enum ToService {
     },
     /// The answer to `Update::Raise`: this window is open and has come to the front.
     Raised,
+    /// From the served window to a service of an older `PROTOCOL`: end, and leave the note
+    /// for the next one. Every version must read it, so its spelling never changes.
+    MakeWay,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ToWindow {
-    /// The first message to a window that is served, before how things are.
-    Welcome,
+    /// The first message to a window that is served, before how things are. Every version
+    /// must read its `protocol`: the shape never changes, fields may join.
+    Welcome {
+        protocol: u32,
+    },
     /// Another window is open and has come to the front: this one ends.
     Taken,
     Reply {

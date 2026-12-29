@@ -9,6 +9,21 @@ use serde::de::DeserializeOwned;
 
 use crate::names;
 
+/// The folder of one kind of result, named with the version of what makes them. What an
+/// earlier one left, also without a version, is of no use and is removed.
+pub(crate) fn folder(cache: &Path, name: &str, version: u32) -> PathBuf {
+    let earlier = (1..version).map(|old| format!("{name}-{old}"));
+    for old in earlier.chain([name.to_string()]) {
+        // Mostly not there.
+        let _ = std::fs::remove_dir_all(cache.join(old));
+    }
+
+    let folder = cache.join(format!("{name}-{version}"));
+    // Without the folder results are just not kept.
+    let _ = std::fs::create_dir_all(&folder);
+    folder
+}
+
 /// The file of one result.
 pub(crate) struct Slot(PathBuf);
 

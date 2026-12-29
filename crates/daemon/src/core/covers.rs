@@ -404,7 +404,7 @@ mod tests {
     fn the_servers_player_caches_in_the_tests_folder() {
         let (dir, mut core) = core();
         core.open(klang_player::Muse::Skip).unwrap();
-        let made = ["audio", "covers", "waves", "beats"]
+        let made = ["audio", "covers", "waves-1", "beats-1"]
             .iter()
             .map(|name| dir.path().join("cache").join(name).is_dir())
             .collect::<Vec<_>>();

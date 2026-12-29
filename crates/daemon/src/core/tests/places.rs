@@ -18,7 +18,7 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 const STATION: &str = "tram-nine";
 const HOST: &str = "radio.invalid";
 /// Where the demo keeps the list.
-const LIST_FILE: &str = "demo/radios.yaml";
+const LIST_FILE: &str = "demo/radios-1.yaml";
 
 fn core() -> (tempfile::TempDir, Core) {
     let dir = tempfile::tempdir().unwrap();

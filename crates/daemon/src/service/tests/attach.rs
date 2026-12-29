@@ -55,7 +55,7 @@ impl Window {
             match self.read() {
                 ToWindow::Update(update) => before.push(update),
                 ToWindow::Reply { id: got, reply } if got == id => return (before, reply),
-                ToWindow::Reply { .. } | ToWindow::Welcome | ToWindow::Taken => {}
+                ToWindow::Reply { .. } | ToWindow::Welcome { .. } | ToWindow::Taken => {}
             }
         }
     }

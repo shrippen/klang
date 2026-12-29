@@ -22,6 +22,10 @@ Kirigami.InlineMessage {
         + "without its highs, some in mono. Install the full libfdk-aac "
         + "(Fedora: package fdk-aac from RPM Fusion nonfree)."
 
+    // The window's words where the player speaks another protocol (`wired.rs`).
+    readonly property string newerPlayer: "klang's player is newer than this window. Close the window and start the newly installed klang, or quit klang from its panel symbol and start it again."
+    readonly property string olderPlayer: "klang's player is older than this window and cannot be replaced. Quit klang from its panel symbol, or install klang again."
+
     // That, and what an internet radio's trouble names as its reason, in the person's language;
     // then what keeps the settings from being saved.
     function told(said, german) {
@@ -31,6 +35,14 @@ Kirigami.InlineMessage {
             words = "HE-AAC: Dieses System kann das nicht vollständig dekodieren, solche Musik klingt ohne "
                 + "Höhen, manche in Mono. Abhilfe: die vollständige libfdk-aac "
                 + "(Fedora: Paket fdk-aac aus RPM Fusion nonfree)."
+        }
+        if (german && said === newerPlayer) {
+            words = "Der Player von klang ist neuer als dieses Fenster. Fenster schließen und das neu "
+                + "installierte klang starten, oder klang über das Symbol in der Leiste beenden und neu starten."
+        }
+        if (german && said === olderPlayer) {
+            words = "Der Player von klang ist älter als dieses Fenster und lässt sich nicht ersetzen. "
+                + "klang über das Symbol in der Leiste beenden, oder klang neu installieren."
         }
         return Troubles.withFile(words, connection, german)
     }

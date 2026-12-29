@@ -4,6 +4,10 @@ use std::path::Path;
 
 use crate::kept::Slot;
 
+/// Of the kept waveforms. It goes up when one is measured otherwise (how many points, what
+/// a point says), so none measured before is taken for one of now.
+pub(crate) const VERSION: u32 = 1;
+
 /// Values per waveform: enough for a wide bar, small to keep and send.
 pub(crate) const POINTS: usize = 300;
 

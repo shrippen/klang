@@ -68,9 +68,14 @@ impl Link {
 
     /// A link to nothing: every ask is neutral, and the next poll says why.
     pub(crate) fn dead(why: &str) -> Link {
+        Link::silent(format!("{GONE}: {why}"))
+    }
+
+    /// As `dead`, with `said` as all the person reads.
+    pub(crate) fn silent(said: String) -> Link {
         let mut link = Link {
             to: None,
-            gone: format!("{GONE}: {why}"),
+            gone: said,
             from: channel().1,
             held: Outbox::default(),
             last_ask: 0,
@@ -220,7 +225,7 @@ impl Link {
             // The service started anew: what failed may be asked for again.
             ToWindow::Update(Update::Ready { .. }) => self.forget_failed(),
             // A reply nobody waits for any more; the greeting is read before the link is.
-            ToWindow::Reply { .. } | ToWindow::Welcome | ToWindow::Taken => return,
+            ToWindow::Reply { .. } | ToWindow::Welcome { .. } | ToWindow::Taken => return,
             _ => {}
         }
         self.held.push(message);

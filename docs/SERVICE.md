@@ -49,9 +49,16 @@ commands, receives updates, and keeps no player state of its own.
   `KLANG_LINGER_S` sets the seconds; `0` ends with the window, playing or not (test runs).
 - A new build: klangd notes its program file at its start (path, device, inode, time, length).
   A window that comes while none is open, after that file changed, is not welcomed: klangd
-  ends, the window starts the one beside it. No version goes over the wire: klangd decides
-  before a word is said. With a window open nothing is replaced; then a further window of the
-  new build only has to understand the old one's `Taken`.
+  ends, the window starts the one beside it. With a window open nothing is replaced; then a
+  further window of the new build only has to understand the old one's `Taken`.
+- Protocol versions: `Welcome` carries `klang_wire::PROTOCOL`. It goes up when a message
+  changes so that a side of the version before would misread or reject it. Two things never
+  change, so that any two versions understand them: `{"Welcome":{"protocol":N}}` (fields may
+  join) and `"MakeWay"`. A window that hears an older number (a klangd of another folder, or
+  one that did not notice its new build) sends `MakeWay`: klangd ends as for a new build, with
+  its note, and the window starts the one beside it, once. A window that hears a newer number
+  leaves that klangd alone and says so (close it and start the newer klang, or quit from the
+  panel symbol); so too if the klangd beside it is still older.
 - The music goes on: a replaced klangd that was heard leaves `<socket>.next` (`playing`, the
   sleep timer). The next one reads and deletes it, and takes it only if it is this user's
   plain file, younger than 30 s. Queue and second come from the queue's file, so the demo,

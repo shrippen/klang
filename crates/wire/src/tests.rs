@@ -403,7 +403,7 @@ fn every_reply_and_update_comes_through() {
         Update::Quit,
     ];
     messages.extend(updates.into_iter().map(ToWindow::Update));
-    messages.extend([ToWindow::Welcome, ToWindow::Taken]);
+    messages.extend([ToWindow::Welcome { protocol: 1 }, ToWindow::Taken]);
     round(&messages);
 }
 
@@ -526,4 +526,18 @@ fn a_shows_click_is_a_word_for_qml() {
     assert_eq!(Show::Mini { at }.at(), "-5,30");
     assert_eq!(Show::Mini { at: None }.at(), "");
     assert_eq!(Show::Window.at(), "");
+}
+
+/// What two versions of klang say first: these spellings are for good.
+#[test]
+fn the_greeting_of_versions_is_spelled_for_good() {
+    let mut wire = Vec::new();
+    send(&mut wire, &ToWindow::Welcome { protocol: 1 }).unwrap();
+    send(&mut wire, &ToService::MakeWay).unwrap();
+    assert_eq!(wire, b"{\"Welcome\":{\"protocol\":1}}\n\"MakeWay\"\n");
+
+    // A later one says more.
+    let later = b"{\"Welcome\":{\"protocol\":7,\"build\":\"x\"}}\n";
+    let read = Lines::new(Cursor::new(later)).read::<ToWindow>().unwrap();
+    assert_eq!(read, Some(ToWindow::Welcome { protocol: 7 }));
 }

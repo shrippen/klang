@@ -21,7 +21,10 @@ use klang_radiobrowser::{Client, Record};
 use super::Error;
 use crate::settings::put;
 
-pub(super) const RADIOS_FILE: &str = "radios.yaml";
+/// The kept list. The number goes up when a `Record` means something else.
+pub(super) const RADIOS_FILE: &str = "radios-1.yaml";
+/// What a list without a version left.
+pub(super) const UNVERSIONED: [&str; 2] = ["radios.yaml", "radios.failed"];
 const KEEP_FOR: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// After a failed renewal, so a slow or broken server is not waited for again and again.
 const PAUSE: Duration = Duration::from_secs(24 * 60 * 60);

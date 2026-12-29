@@ -294,6 +294,20 @@ Item {
             compare(message.told(said, false), said)
         }
 
+        // Window and player of two versions: the window says which way out.
+        function test_the_version_sentences_are_translated() {
+            var source = text("ui/src/app/wired.rs")
+            var message = createTemporaryObject(troubleMaker, root, { app: null })
+            verify(message, troubleMaker.errorString())
+            var names = ["NEWER_SERVICE", "OLDER_SERVICE"]
+            for (var i = 0; i < names.length; i++) {
+                var written = new RegExp("const " + names[i] + ': &str = "((?:[^"\\\\]|\\\\[\\s\\S])+)"').exec(source)[1]
+                var said = written.replace(/\\\n\s*/g, "")
+                verify(message.told(said, true) !== said, "not translated: " + said)
+                compare(message.told(said, false), said)
+            }
+        }
+
         // As large as on main, where the dial has the whole tab's height.
         function test_the_dial_does_not_shrink_on_a_low_window_data() {
             return [{ tag: "low", width: 444, height: 500, radios: true },
