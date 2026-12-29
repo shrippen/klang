@@ -8,14 +8,23 @@ use klang_dsp::Plan;
 use klang_engine::{Begin, Ending, Event as EngineEvent, Growing, Scene, Side};
 use klang_navidrome::{ReplayGain, Scrobble, Song};
 
-use super::{Core, Effect, Input, LOST_AGAIN, Outlet, Piece, Tuning};
+use super::{Core, Effect, Guests, Input, LOST_AGAIN, Outlet, Piece, Tuning};
 use crate::mixer::{Made, Transition};
-use crate::settings::Loudness;
+use crate::settings::{Dj, Loudness};
 use crate::{Event, Part, Place, Start, Strip};
 
 mod gap;
 
 const CROSSFADE_S: f64 = 6.0;
+
+fn tuned(loudness: Loudness, crossfade_s: f64) -> Tuning {
+    Tuning {
+        loudness,
+        crossfade_s,
+        ambience: true,
+        dj: Dj::Off,
+    }
+}
 
 fn song(id: &str) -> Song {
     Song {
@@ -40,13 +49,8 @@ struct Run {
 
 impl Run {
     fn new() -> Run {
-        let tuning = Tuning {
-            loudness: Loudness::Off,
-            crossfade_s: CROSSFADE_S,
-            ambience: true,
-        };
         Run {
-            core: Core::new(tuning),
+            core: Core::new(tuned(Loudness::Off, CROSSFADE_S)),
             now: Instant::now(),
             asks: Vec::new(),
             scene: None,
@@ -729,6 +733,7 @@ fn the_outgoing_song_failing_mid_mix_keeps_the_incoming_one() {
 
 mod ambience;
 mod begun;
+mod dj;
 mod failures;
 mod homeward;
 mod keep;
@@ -769,11 +774,7 @@ fn a_loudness_change_levels_what_plays_at_once() {
     });
     assert_eq!(gain_of(&run, "a"), 0.0, "loudness is off");
 
-    let effects = run.step(Input::Settings(Tuning {
-        loudness: Loudness::Album,
-        crossfade_s: CROSSFADE_S,
-        ambience: true,
-    }));
+    let effects = run.step(Input::Settings(tuned(Loudness::Album, CROSSFADE_S)));
 
     assert!(
         effects.iter().any(|e| matches!(e, Effect::Scene(_))),
@@ -787,11 +788,7 @@ fn a_change_that_levels_nothing_sends_no_scene() {
     let mut run = Run::new();
     run.playing("a");
 
-    let effects = run.step(Input::Settings(Tuning {
-        loudness: Loudness::Track,
-        crossfade_s: CROSSFADE_S + 1.0,
-        ambience: true,
-    }));
+    let effects = run.step(Input::Settings(tuned(Loudness::Track, CROSSFADE_S + 1.0)));
 
     assert!(effects.is_empty(), "{effects:?}");
 }

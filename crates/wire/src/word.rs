@@ -21,6 +21,24 @@ impl After {
     }
 }
 
+/// Whether the DJ may bring guests into a list the person puts on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Guests {
+    Welcome,
+    /// A mix or a mode chose the songs itself.
+    Never,
+}
+
+impl Guests {
+    /// QML's word; anything but "welcome" is "never".
+    pub fn parse(word: &str) -> Guests {
+        match word {
+            "welcome" => Guests::Welcome,
+            _ => Guests::Never,
+        }
+    }
+}
+
 /// Where songs added to the queue go.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Spot {

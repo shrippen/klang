@@ -39,7 +39,7 @@ fn playing(dir: &Path) -> Core {
     let songs = core.library().unwrap().random(1).unwrap();
     let id = songs[0].id.clone();
     core.songs.insert(id.clone(), songs[0].clone());
-    core.play_from(&[id], 0, After::Stop);
+    core.play_from(&[id], 0, After::Stop, klang_wire::Guests::Never);
     until(&mut core, |now| now.song.is_some() && !now.paused);
     core.with_player(|player| player.seek(SECOND_S));
     core.sleep(klang_wire::SleepKind::After, SLEEP_MIN);

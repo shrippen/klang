@@ -11,6 +11,8 @@ use std::ops::Range;
 use klang_navidrome::Song;
 use serde::{Deserialize, Serialize};
 
+use crate::mixer::album_goes_on;
+
 /// One place in the queue.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entry {
@@ -20,8 +22,60 @@ pub struct Entry {
     pub broken: bool,
     /// It joined after the queue's end because it sounds alike.
     alike: bool,
+    /// The DJ brought it, and why this one.
+    pub guest: Option<Guest>,
     /// Added with `Spot::Next` and not yet played: stays in the block after the song playing.
     pub next: bool,
+}
+
+/// Why the DJ chose a guest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Guest {
+    NeverHeard,
+    /// Not for half a year.
+    LongAgo,
+    /// With a heart, or four stars and more.
+    Loved,
+    Often,
+    /// Just sounds or goes well with it.
+    Alike,
+}
+
+impl Guest {
+    pub fn name(self) -> &'static str {
+        match self {
+            Guest::NeverHeard => "never-heard",
+            Guest::LongAgo => "long-ago",
+            Guest::Loved => "loved",
+            Guest::Often => "often",
+            Guest::Alike => "alike",
+        }
+    }
+}
+
+/// Whether the DJ may bring guests into a queue.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Guests {
+    /// A radio, a station, a mix or a mode chooses its songs itself.
+    #[default]
+    Never,
+    Welcome,
+}
+
+/// A guest's place in a kept queue.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Invited {
+    pub(crate) at: usize,
+    pub(crate) why: Guest,
+}
+
+impl Entry {
+    /// The person's own song: not one that joined by itself.
+    fn own(&self) -> bool {
+        !self.alike && self.guest.is_none()
+    }
 }
 
 /// Where added songs go.
@@ -88,6 +142,9 @@ pub(crate) struct Kept {
     pub(crate) position_s: f64,
     /// Indices of the songs that joined because they sound alike.
     pub(crate) alike: Vec<usize>,
+    /// The DJ's guests.
+    pub(crate) invited: Vec<Invited>,
+    pub(crate) guests: Guests,
     /// Indices of the songs added as "next" that still wait.
     pub(crate) next: Vec<usize>,
     pub(crate) by: By,
@@ -119,7 +176,8 @@ pub(crate) enum By {
 impl Kept {
     /// The songs put on, without those that joined later.
     pub(super) fn own(&self) -> Vec<&Song> {
-        let own = |index: &usize| !self.alike.contains(index);
+        let guest = |index: &usize| self.invited.iter().any(|one| one.at == *index);
+        let own = |index: &usize| !self.alike.contains(index) && !guest(index);
         let indices = (0..self.songs.len()).filter(own);
         indices.map(|index| &self.songs[index]).collect()
     }
@@ -162,6 +220,7 @@ pub struct Queue {
     /// nothing that comes between loses it; another song takes it away.
     waits: Option<f64>,
     by: By,
+    guests: Guests,
     repeat: Repeat,
     /// Key of the entry it was put on at.
     first: Option<u32>,
@@ -201,6 +260,13 @@ impl Queue {
             alike: (0..self.entries.len())
                 .filter(|index| self.entries[*index].alike)
                 .collect(),
+            invited: self
+                .entries
+                .iter()
+                .enumerate()
+                .filter_map(|(at, entry)| entry.guest.map(|why| Invited { at, why }))
+                .collect(),
+            guests: self.guests,
             next: (0..self.entries.len())
                 .filter(|index| self.entries[*index].next)
                 .collect(),
@@ -228,6 +294,12 @@ impl Queue {
                 entry.alike = true;
             }
         }
+        for one in kept.invited {
+            if let Some(entry) = self.entries.get_mut(one.at) {
+                entry.guest = Some(one.why);
+            }
+        }
+        self.guests = kept.guests;
         for index in kept.next {
             if let Some(entry) = self.entries.get_mut(index) {
                 entry.next = true;
@@ -276,6 +348,63 @@ impl Queue {
         self.entries[..at].iter().rev().find(|entry| !entry.broken)
     }
 
+    pub(super) fn guests(&self) -> Guests {
+        self.guests
+    }
+
+    /// The next song, if a guest belongs behind it: an own song with an own one after it,
+    /// outside the "next" block and not inside an album, and with it `every - 1` own songs
+    /// since the last guest, counted from after `since` too.
+    pub(super) fn host(&self, every: usize, since: Option<u32>) -> Option<&Entry> {
+        let coming = self.coming();
+        let sound = |entry: &Entry| !entry.broken;
+        let at = coming + self.entries[coming..].iter().position(sound)?;
+        let host = &self.entries[at];
+        let after = self.entries[at + 1..].iter().find(|entry| sound(entry))?;
+        let block = host.next && after.next;
+        if !host.own() || !after.own() || block || album_goes_on(&host.song, &after.song) {
+            return None;
+        }
+
+        let playing = coming.saturating_sub(1);
+        let put_on = self.first.and_then(|key| self.index(key)).unwrap_or(0);
+        let counted = since
+            .and_then(|key| self.index(key))
+            .map_or(0, |key| key + 1);
+        let from = put_on.min(playing).max(counted).min(at + 1);
+        let run = self.entries[from..=at].iter().rev();
+        let run = run.take_while(|entry| entry.guest.is_none()).count();
+
+        (run + 1 >= every).then_some(host)
+    }
+
+    /// The DJ's `song` joins behind `host`.
+    pub(super) fn invite(&mut self, host: u32, song: Song, why: Guest) {
+        let Some(at) = self.index(host) else {
+            return;
+        };
+        self.insert(at + 1, vec![song]);
+        self.entries[at + 1].guest = Some(why);
+    }
+
+    /// Takes out the guests still to come.
+    pub(super) fn drop_guests(&mut self) {
+        let coming = self.coming();
+        let mut index = 0;
+        self.entries.retain(|entry| {
+            index += 1;
+            index <= coming || entry.guest.is_none()
+        });
+    }
+
+    /// The entry in front of `key`, if that is a guest still to come.
+    pub(super) fn before_guest(&self, key: u32) -> Option<u32> {
+        let at = self.index(key).filter(|at| *at >= self.coming().max(1))?;
+        self.entries[at].guest?;
+
+        Some(self.entries[at - 1].key)
+    }
+
     pub(super) fn song(&self, key: u32) -> Option<&Song> {
         self.index(key).map(|index| &self.entries[index].song)
     }
@@ -286,6 +415,7 @@ impl Queue {
         self.at = None;
         self.waits = None;
         self.by = By::Mode;
+        self.guests = Guests::Never;
         self.first = None;
         self.over = None;
         self.insert(0, songs);
@@ -302,7 +432,8 @@ impl Queue {
     }
 
     /// The person put it on, at the entry playing now.
-    pub(super) fn own(&mut self) {
+    pub(super) fn own(&mut self, guests: Guests) {
+        self.guests = guests;
         self.by = By::Person;
         self.first = self.at;
     }
@@ -310,6 +441,7 @@ impl Queue {
     /// A mode puts `songs` in place of everything still to come: the queue is the mode's.
     pub(super) fn follow(&mut self, songs: Vec<Song>) {
         self.by = By::Mode;
+        self.guests = Guests::Never;
         self.entries.truncate(self.coming());
         self.insert(self.entries.len(), songs);
     }
@@ -348,6 +480,10 @@ impl Queue {
                     Spot::End => self.entries.len(),
                 };
                 let count = songs.len();
+                // Songs added up from nothing are the person's own list.
+                if self.entries.is_empty() {
+                    self.guests = Guests::Welcome;
+                }
                 self.insert(index, songs);
                 if spot == Spot::Next {
                     self.entries[index..index + count]
@@ -362,6 +498,7 @@ impl Queue {
             Edit::Remove { .. } => {}
             Edit::Clear => self.entries.truncate(self.coming()),
             Edit::Shuffle { seed } => {
+                self.drop_guests();
                 let from = self.block().end;
                 shuffle(&mut self.entries[from..], seed);
             }
@@ -422,6 +559,7 @@ impl Queue {
             song,
             broken: false,
             alike: false,
+            guest: None,
             next: false,
         });
         self.entries.splice(index..index, entries);

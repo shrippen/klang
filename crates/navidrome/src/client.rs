@@ -148,6 +148,14 @@ impl Client {
         songs_in(&answer, "topSongs")
     }
 
+    /// Songs that go with the song `id`, as the server's agents see it; up to `count`.
+    pub fn similar_songs(&self, id: &str, count: usize) -> Result<Vec<Song>, Error> {
+        let params = [("id", id.to_string()), ("count", count.to_string())];
+        let answer = self.call("getSimilarSongs2", &params)?;
+
+        songs_in(&answer, "similarSongs2")
+    }
+
     /// The playlists the person may see, smart ones too.
     pub fn playlists(&self) -> Result<Vec<Playlist>, Error> {
         let answer = self.call("getPlaylists", &[])?;

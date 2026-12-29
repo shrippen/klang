@@ -3,10 +3,14 @@ use super::settings::apply;
 use super::*;
 use klang_player::{Ending, Place, Position};
 #[cfg(feature = "demo")]
+use klang_wire::Guests;
+#[cfg(feature = "demo")]
 use klang_wire::{Found, Property};
 
 #[cfg(feature = "demo")]
 mod ambience;
+#[cfg(feature = "demo")]
+mod dj;
 mod find;
 #[cfg(feature = "demo")]
 mod lyrics;
@@ -638,14 +642,14 @@ fn a_list_played_from_its_middle_reaches_the_page() {
     let songs = core.library().unwrap().random(2).unwrap();
     let ids = [&songs[0].id, "nobody-knows-me", &songs[1].id].map(str::to_string);
 
-    core.play_from(&ids, 2, After::Stop);
+    core.play_from(&ids, 2, After::Stop, Guests::Never);
     let queue = poll_queue(&mut core, 2);
     let entries = queue["entries"].as_array().unwrap();
     assert_eq!(entries[1]["song"]["id"], songs[1].id);
     assert_eq!(queue["playing"], entries[1]["key"]);
 
     // The song asked for is not there: said, and the queue stays.
-    core.play_from(&ids, 1, After::Stop);
+    core.play_from(&ids, 1, After::Stop, Guests::Never);
     let updates = core.poll();
     let said = |update: &Update| matches!(update, Update::Trouble(why) if !why.is_empty());
     assert!(updates.iter().any(said), "nothing said");
@@ -665,7 +669,7 @@ fn the_queue_waits_after_a_restart() {
     core.connect();
     let songs = core.library().unwrap().random(2).unwrap();
     let ids: Vec<String> = songs.iter().map(|song| song.id.clone()).collect();
-    core.play_from(&ids, 1, After::Next);
+    core.play_from(&ids, 1, After::Next, Guests::Never);
     poll_queue(&mut core, 2);
 
     core.connect();
@@ -685,12 +689,12 @@ fn a_queue_left_can_be_taken_up_after_a_restart() {
     core.connect();
     let songs = core.library().unwrap().random(3).unwrap();
     let ids: Vec<String> = songs.iter().map(|song| song.id.clone()).collect();
-    core.play_from(&ids[..2], 0, After::Next);
+    core.play_from(&ids[..2], 0, After::Next, Guests::Never);
     let queue = poll_queue(&mut core, 2);
     // Further than its first song: begun.
     let second = queue["entries"][1]["key"].as_u64().unwrap() as u32;
     core.with_player(|player| player.jump(second));
-    core.play_from(&ids[2..], 0, After::Next);
+    core.play_from(&ids[2..], 0, After::Next, Guests::Never);
     let begun = poll_begun(&mut core);
     assert_eq!(begun[0]["song"]["id"], ids[1]);
 
@@ -747,7 +751,7 @@ fn poll_queue(core: &mut Core, count: usize) -> serde_json::Value {
 fn a_list_before_the_player_is_open_is_no_trouble() {
     let dir = tempfile::tempdir().unwrap();
     let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
-    core.play_from(&["a".to_string()], 0, After::Next);
+    core.play_from(&["a".to_string()], 0, After::Next, Guests::Never);
     let trouble = core
         .poll()
         .into_iter()

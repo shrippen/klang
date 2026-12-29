@@ -7,7 +7,7 @@ use klang_navidrome::{Scrobble, Song};
 
 use super::{Run, fetched, song, voice};
 use crate::Start;
-use crate::core::{Begun, Effect, Input, Kept, Pause, Piece, What};
+use crate::core::{Begun, Effect, Guests, Input, Kept, Pause, Piece, What};
 use crate::mixer::Transition;
 
 impl Run {
@@ -16,6 +16,7 @@ impl Run {
         self.step(Input::PutOn {
             songs: songs.to_vec(),
             at,
+            guests: Guests::Never,
         });
         self.hear(&songs[at].id, seconds);
     }
@@ -218,6 +219,7 @@ fn a_song_taken_up_is_not_counted_again() {
     run.step(Input::PutOn {
         songs: songs(&["x"]),
         at: 0,
+        guests: Guests::Never,
     });
     // Laid aside while it still sounds: it counts once the new song cuts it off.
     let cut = run.local("x");
@@ -241,6 +243,7 @@ fn a_song_taken_up_before_the_other_came_counts_once() {
     run.step(Input::PutOn {
         songs: songs(&["x"]),
         at: 0,
+        guests: Guests::Never,
     });
     let a = run.core.begun()[0].id;
     let mut count = played(&run.step(Input::TakeUp(a)));
@@ -390,6 +393,7 @@ fn songs_never_heard_do_not_push_out_what_was() {
         run.step(Input::PutOn {
             songs: songs(&[id, &next]),
             at: 0,
+            guests: Guests::Never,
         });
         run.step(Input::FetchFailed {
             piece: Piece::Song(song(id)),
@@ -411,6 +415,7 @@ fn songs_never_heard_do_not_push_out_what_was() {
     run.step(Input::PutOn {
         songs: songs(&["a", "b"]),
         at: 0,
+        guests: Guests::Never,
     });
     let mut run = restarted(run);
     assert_eq!(run.order(), "[a] b");
@@ -559,6 +564,7 @@ fn a_song_undone_after_it_was_cut_is_not_counted_again() {
     run.step(Input::PutOn {
         songs: songs(&["x"]),
         at: 0,
+        guests: Guests::Never,
     });
     let cut = run.local("x");
     let mut count = played(&cut);
@@ -579,6 +585,7 @@ fn a_song_undone_before_the_other_came_counts_once() {
     run.step(Input::PutOn {
         songs: songs(&["x"]),
         at: 0,
+        guests: Guests::Never,
     });
     let mut count = played(&run.step(Input::Undo));
     let a = run.id_of("a");
@@ -597,6 +604,7 @@ fn a_song_heard_on_past_its_count_and_undone_counts_once() {
     run.step(Input::PutOn {
         songs: songs(&["x"]),
         at: 0,
+        guests: Guests::Never,
     });
     let a = run.id_of("a");
     run.step(Input::Position {
@@ -621,6 +629,7 @@ fn a_song_heard_on_past_its_count_and_taken_up_counts_once() {
     run.step(Input::PutOn {
         songs: songs(&["x"]),
         at: 0,
+        guests: Guests::Never,
     });
     let a = run.id_of("a");
     run.step(Input::Position {

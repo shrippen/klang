@@ -215,6 +215,10 @@ impl Source for Held {
         Source::describe(&self.demo, text, count)
     }
 
+    fn company(&self, id: &str, count: usize) -> Result<Vec<Song>, Error> {
+        Source::company(&self.demo, id, count)
+    }
+
     fn path(&self, from: &str, to: &str, steps: usize) -> Result<Vec<Song>, Error> {
         Source::path(&self.demo, from, to, steps)
     }

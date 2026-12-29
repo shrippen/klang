@@ -1,0 +1,68 @@
+//! The DJ from the setting to the page, on the demo library.
+
+use super::*;
+use crate::core::queue::taken;
+use klang_player::AlbumOrder;
+use klang_wire::Guests;
+
+/// The first songs of albums by different artists: nothing the DJ has to leave whole.
+fn mixed(core: &Core) -> Vec<String> {
+    let library = core.library().unwrap();
+    let albums = library
+        .albums(AlbumOrder::AlphabeticalByName, 20, 0)
+        .unwrap();
+    let mut artists = Vec::new();
+    let mut ids = Vec::new();
+    for album in albums {
+        if artists.contains(&album.artist) || ids.len() == 4 {
+            continue;
+        }
+        artists.push(album.artist.clone());
+        ids.push(library.album(&album.id).unwrap().1[0].id.clone());
+    }
+    ids
+}
+
+#[test]
+fn the_dj_s_guest_reaches_the_page_and_says_why() {
+    let (_dir, mut core) = demo_core();
+    core.set_setting("dj", "\"often\"").unwrap();
+    let ids = mixed(&core);
+
+    core.play_from(&ids, 0, After::Next, Guests::Welcome);
+    // The guest is asked for once the first song plays, and the demo computes it first.
+    let queue = queue_once(&mut core, ids.len() + 1);
+    core.player = None;
+
+    let entries = queue["entries"].as_array().unwrap();
+    assert!(entries[2]["guest"].is_string(), "{queue}");
+    assert!(!ids.contains(&entries[2]["song"]["id"].as_str().unwrap().to_string()));
+    assert!(entries[1]["guest"].is_null());
+}
+
+/// The queue once it has `count` entries; waits as long as the demo's music may take.
+fn queue_once(core: &mut Core, count: usize) -> serde_json::Value {
+    let start = Instant::now();
+    while start.elapsed() < MUSIC_IN {
+        for update in core.poll() {
+            let Some(json) = value_of(&update, QUEUE) else {
+                continue;
+            };
+            let queue: serde_json::Value = serde_json::from_str(json).unwrap();
+            if queue["entries"].as_array().unwrap().len() == count {
+                return queue;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    panic!("the queue never had {count} entries");
+}
+
+#[test]
+fn a_list_that_ends_in_silence_takes_no_guests() {
+    use klang_player::Guests as Taken;
+
+    assert_eq!(taken(Guests::Welcome, After::Next), Taken::Welcome);
+    assert_eq!(taken(Guests::Welcome, After::Stop), Taken::Never);
+    assert_eq!(taken(Guests::Never, After::Next), Taken::Never);
+}

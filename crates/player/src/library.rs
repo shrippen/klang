@@ -39,6 +39,8 @@ pub use smart::RulesPage;
 const GB: f64 = 1024.0 * 1024.0 * 1024.0;
 const COVER_CACHE_BYTES: u64 = 200 * 1024 * 1024;
 const COVER_SUFFIX: &str = "cover";
+/// Songs the DJ chooses a guest from.
+const COMPANY: usize = 50;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Error {
@@ -330,6 +332,11 @@ impl Library {
     /// Songs that sound like `id`, nearest first.
     pub fn similar(&self, id: &str, count: usize) -> Result<Vec<Neighbour>, Error> {
         self.source()?.similar(id, count)
+    }
+
+    /// Songs for the DJ to choose a guest from, to go with the song `id`.
+    pub(crate) fn company(&self, id: &str) -> Result<Vec<Song>, Error> {
+        self.source()?.company(id, COMPANY)
     }
 
     /// Songs that match a description, e.g. "rain on a tin roof".

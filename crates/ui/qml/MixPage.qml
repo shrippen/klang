@@ -296,7 +296,7 @@ ColumnLayout {
             enabled: songs.count > 0
             text: Lang.t("Abspielen", "Play")
             onClicked: {
-                view.app.playFrom(view.ids(), 0, "next")
+                view.app.playFrom(view.ids(), 0, "next", "never")
                 view.played()
             }
         }

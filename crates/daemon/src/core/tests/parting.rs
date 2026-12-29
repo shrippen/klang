@@ -14,7 +14,12 @@ fn playing() -> (tempfile::TempDir, Core, Told) {
     let (notifier, told) = Notifier::unplugged();
     core.herald.notifier = Some(notifier);
     let songs = core.library().unwrap().random(1).unwrap();
-    core.play_from(std::slice::from_ref(&songs[0].id), 0, After::Stop);
+    core.play_from(
+        std::slice::from_ref(&songs[0].id),
+        0,
+        After::Stop,
+        klang_wire::Guests::Never,
+    );
     wait(&core, |s| s.song.is_some() && !s.paused);
     (dir, core, told)
 }

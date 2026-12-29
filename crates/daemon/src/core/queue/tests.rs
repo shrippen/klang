@@ -20,7 +20,7 @@ fn songs_are_added_next_or_at_the_end() {
     }
     let ids: Vec<String> = songs.iter().map(|song| song.id.clone()).collect();
 
-    core.play_from(&ids[..2], 0, After::Stop);
+    core.play_from(&ids[..2], 0, After::Stop, klang_wire::Guests::Never);
     core.queue_add(&ids[2..3], wire::Spot::Next);
     core.queue_add(&ids[3..], wire::Spot::End);
 

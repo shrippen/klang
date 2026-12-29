@@ -97,14 +97,14 @@ Item {
             tryVerify(function () { return list.itemAtIndex(1) !== null })
             // Left of the buttons at the row's end.
             mouseClick(list.itemAtIndex(1), 10, 10)
-            compare(last(t.app), 'playFrom ["a","b","c"] 1 next')
+            compare(last(t.app), 'playFrom ["a","b","c"] 1 next welcome')
             compare(played, 1)
         }
 
         function test_play_all_starts_at_the_first_song() {
             var t = opened()
             mouseClick(findChild(t.view, "playAll"))
-            compare(last(t.app), 'playFrom ["a","b","c"] 0 next')
+            compare(last(t.app), 'playFrom ["a","b","c"] 0 next welcome')
         }
 
         function test_an_empty_playlist_has_no_play_button() {

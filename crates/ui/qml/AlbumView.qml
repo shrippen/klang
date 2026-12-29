@@ -36,7 +36,7 @@ Item {
     readonly property bool loaded: album.songs.length > 0
 
     function playFrom(index) {
-        app.playFrom(Albums.ids(album.songs), index, "next")
+        app.playFrom(Albums.ids(album.songs), index, "next", "welcome")
         played()
     }
 

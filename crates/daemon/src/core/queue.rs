@@ -1,6 +1,8 @@
 //! Playing lists and changing the queue, as QML asks for it: ids in, songs to the player.
 
-use klang_player::{Chooser, Edit, Pause, Player, Radio, Shuffle, Silence, Song, Spot, Start};
+use klang_player::{
+    Chooser, Edit, Guests, Pause, Player, Radio, Shuffle, Silence, Song, Spot, Start,
+};
 use klang_wire as wire;
 pub(crate) use klang_wire::After;
 
@@ -21,7 +23,13 @@ impl Core {
     /// The person puts the list on: it is the queue, played from the song at `at`, also out of a pause. Without
     /// that song nothing changes and `trouble` says why; before the player is open nothing
     /// happens.
-    pub(crate) fn play_from(&mut self, ids: &[String], at: usize, after: After) {
+    pub(crate) fn play_from(
+        &mut self,
+        ids: &[String],
+        at: usize,
+        after: After,
+        guests: wire::Guests,
+    ) {
         let Some(id) = ids.get(at) else {
             return;
         };
@@ -38,7 +46,8 @@ impl Core {
         let first = songs.len();
         songs.extend(self.known(&ids[at..]));
         let then = self.after(after);
-        self.with_player(|player| player.put_on(songs, first, then));
+        let guests = taken(guests, after);
+        self.with_player(|player| player.put_on(songs, first, then, guests));
     }
 
     pub(crate) fn pause(&mut self) {
@@ -154,3 +163,11 @@ fn start(fade: f64) -> Start {
 
 #[cfg(all(test, feature = "demo"))]
 mod tests;
+
+/// Whether the DJ may bring guests into a list put on so: not where silence follows it.
+pub(crate) fn taken(guests: wire::Guests, after: After) -> Guests {
+    match (guests, after) {
+        (wire::Guests::Welcome, After::Next) => Guests::Welcome,
+        _ => Guests::Never,
+    }
+}

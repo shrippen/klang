@@ -20,7 +20,9 @@ pub use message::{
 };
 pub use outbox::Outbox;
 pub use place::{BUSY_EXIT, World, socket};
-pub use word::{After, Feed, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot, What, Window};
+pub use word::{
+    After, Feed, Guests, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot, What, Window,
+};
 
 /// The setting path of the Navidrome password.
 pub const PASSWORD: &str = "navidrome.password";

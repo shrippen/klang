@@ -115,6 +115,9 @@ pub(crate) trait Source: Send + Sync {
 
     fn describe(&self, text: &str, count: usize) -> Result<Vec<Song>, Error>;
 
+    /// Songs that go well with the song `id`; none if no server knows any.
+    fn company(&self, id: &str, count: usize) -> Result<Vec<Song>, Error>;
+
     fn path(&self, from: &str, to: &str, steps: usize) -> Result<Vec<Song>, Error>;
 
     fn scores(&self, ids: &[String]) -> Result<Vec<Score>, Error>;
@@ -336,6 +339,20 @@ impl Source for Servers {
         Ok(self.songs(&ids))
     }
 
+    fn company(&self, id: &str, count: usize) -> Result<Vec<Song>, Error> {
+        // Navidrome asks its plugins (what is heard together); AudioMuse-AI by sound after.
+        let listed = self.navidrome.similar_songs(id, count).map_err(nd);
+        let by_sound = self.audiomuse.as_ref().map(|muse| {
+            move || {
+                let near = muse.similar(id, count).map_err(am)?;
+                let ids: Vec<String> = near.into_iter().map(|near| near.id).collect();
+                Ok(self.songs(&ids))
+            }
+        });
+
+        or_by_sound(listed, by_sound)
+    }
+
     fn path(&self, from: &str, to: &str, steps: usize) -> Result<Vec<Song>, Error> {
         let ids = match self.muse()?.path(from, to, steps) {
             // No way is an answer, not a failure.
@@ -375,9 +392,43 @@ impl Source for Servers {
     }
 }
 
+/// `listed`, or what `by_sound` finds where that is empty or failed and there is one to ask.
+fn or_by_sound(
+    listed: Result<Vec<Song>, Error>,
+    by_sound: Option<impl FnOnce() -> Result<Vec<Song>, Error>>,
+) -> Result<Vec<Song>, Error> {
+    let found = listed.as_ref().is_ok_and(|songs| !songs.is_empty());
+    match by_sound {
+        Some(by_sound) if !found => by_sound(),
+        _ => listed,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn audiomuse_is_asked_only_where_navidrome_gives_nothing() {
+        let one = |id: &str| {
+            let song = Song {
+                id: id.into(),
+                ..Song::default()
+            };
+            Ok(vec![song])
+        };
+        let by_sound = || one("sound");
+
+        assert_eq!(or_by_sound(one("listed"), Some(by_sound)), one("listed"));
+        assert_eq!(or_by_sound(Ok(Vec::new()), Some(by_sound)), one("sound"));
+        assert_eq!(
+            or_by_sound(Err(Error::NotFound), Some(by_sound)),
+            one("sound")
+        );
+
+        let none = None::<fn() -> Result<Vec<Song>, Error>>;
+        assert_eq!(or_by_sound(Ok(Vec::new()), none), Ok(Vec::new()));
+    }
 
     /// Navidrome's "no such item" (code 70) stays a not-found, not a server error.
     #[test]

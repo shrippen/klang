@@ -156,6 +156,14 @@ impl Source for Demo {
         Ok(Demo::describe(self, text, count))
     }
 
+    fn company(&self, id: &str, count: usize) -> Result<Vec<Song>, Error> {
+        let near = Demo::similar(self, id, count);
+        Ok(near
+            .iter()
+            .filter_map(|near| Source::song(self, &near.id).ok())
+            .collect())
+    }
+
     fn path(&self, from: &str, to: &str, steps: usize) -> Result<Vec<Song>, Error> {
         Ok(Demo::path(self, from, to, steps))
     }

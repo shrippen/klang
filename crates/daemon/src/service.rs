@@ -475,7 +475,12 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
 fn play(core: &mut Core, wanted: Play) {
     match wanted {
         Play::List { ids, fade, after } => core.play_list(&ids, fade, after),
-        Play::From { ids, at, after } => core.play_from(&ids, at, after),
+        Play::From {
+            ids,
+            at,
+            after,
+            guests,
+        } => core.play_from(&ids, at, after, guests),
         Play::Follow { ids } => core.queue_list(&ids),
         Play::FadeTo { id, fade } => core.fade_to(&id, fade),
         Play::Scene { parts, fade } => core.scene(&parts, fade as f32),

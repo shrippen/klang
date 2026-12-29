@@ -46,7 +46,7 @@ Item {
     }
 
     function playFrom(index) {
-        app.playFrom(Albums.ids(playlist.songs), index, "next")
+        app.playFrom(Albums.ids(playlist.songs), index, "next", "welcome")
         played()
     }
 

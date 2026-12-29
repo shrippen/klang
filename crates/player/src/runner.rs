@@ -210,10 +210,15 @@ impl Runner {
                     pause,
                 });
             }
-            Command::PutOn { songs, at, then } => {
+            Command::PutOn {
+                songs,
+                at,
+                then,
+                guests,
+            } => {
                 self.set_chooser(then);
                 self.go();
-                self.step(Input::PutOn { songs, at });
+                self.step(Input::PutOn { songs, at, guests });
             }
             Command::Again(input, then) => {
                 self.set_chooser(then);
@@ -343,6 +348,7 @@ impl Runner {
                 current,
                 history,
             } => self.ask(ask, queued, current, history),
+            Effect::Company { ask, like } => self.look_for_company(ask, like),
             Effect::Seek(seconds) => self.parts.engine.seek(seconds),
             Effect::Output(outlet) => self.output(outlet),
             station @ (Effect::Tune { .. } | Effect::Untune | Effect::Search { .. }) => {
@@ -471,6 +477,19 @@ impl Runner {
         };
         self.latest.store(ask, Ordering::Release);
         self.pool.run(move || job.run());
+    }
+
+    /// The DJ's songs like `like`; none if the servers give none.
+    fn look_for_company(&self, ask: u64, like: Song) {
+        let (library, facts) = (self.parts.library.clone(), self.facts.0.clone());
+        self.pool.run(move || {
+            let songs = library.company(&like.id).unwrap_or_else(|why| {
+                log::warn!("dj: {why}");
+                Vec::new()
+            });
+            let day = crate::today();
+            let _ = facts.send(Input::Company { ask, songs, day });
+        });
     }
 
     /// The library's song of a station's title, if it has that very one.
@@ -685,6 +704,7 @@ fn tuning(settings: &Settings) -> Tuning {
         loudness: settings.loudness,
         crossfade_s: settings.mix.crossfade_s,
         ambience: settings.ambience,
+        dj: settings.dj,
     }
 }
 

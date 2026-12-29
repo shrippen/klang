@@ -23,11 +23,12 @@ use klang_navidrome::{InternetRadio, Scrobble, Song};
 
 use crate::fetches::Fetches;
 use crate::mixer::{Made, Transition};
-use crate::settings::Loudness;
+use crate::settings::{Dj, Loudness};
 use crate::{Event, Part, Start};
 
 mod ambience;
 mod begun;
+mod dj;
 mod engine;
 mod lead;
 mod live;
@@ -43,6 +44,7 @@ mod undo;
 use ambience::Before;
 use begun::Aside;
 pub use begun::{Begun, What};
+use dj::Booth;
 use engine::Losses;
 use lead::{Lead, Onset};
 use live::Air;
@@ -54,7 +56,7 @@ use parts::{Home, Owed, gain_db};
 pub(crate) use piece::Piece;
 use piece::ScenePart;
 pub(crate) use queue::Kept;
-pub use queue::{Edit, Entry, Queue, Repeat, Spot};
+pub use queue::{Edit, Entry, Guest, Guests, Queue, Repeat, Spot};
 use sleep::Timer;
 pub use sleep::{Rest, Sleep};
 pub use undo::Undo;
@@ -127,6 +129,13 @@ pub(crate) enum Input {
     PutOn {
         songs: Vec<Song>,
         at: usize,
+        guests: Guests,
+    },
+    /// The songs for the DJ's ask `ask`; `day` in days since 1970.
+    Company {
+        ask: u64,
+        songs: Vec<Song>,
+        day: i64,
     },
     /// The queue the last `PutOn` replaced plays again.
     Undo,
@@ -208,6 +217,11 @@ pub(crate) enum Effect {
         history: Vec<Song>,
     },
     Emit(Event),
+    /// Look for songs like `like`, for the DJ.
+    Company {
+        ask: u64,
+        like: Song,
+    },
     /// Jump to this second of the lead.
     Seek(f64),
     /// End the pause.
@@ -293,6 +307,8 @@ pub(crate) struct Tuning {
     pub(crate) crossfade_s: f64,
     /// Modes bring an ambience of their own.
     pub(crate) ambience: bool,
+    /// How often the DJ brings a guest.
+    pub(crate) dj: Dj,
 }
 
 pub(crate) struct Core {
@@ -305,6 +321,7 @@ pub(crate) struct Core {
     /// The lead the pick was asked for: its entry and song.
     asked_for: Option<(Option<u32>, String)>,
     queue: Arc<Queue>,
+    booth: Booth,
     aside: Aside,
     /// The queue's entry the pick stands for; none: the chooser's.
     follows: Option<u32>,
@@ -368,6 +385,7 @@ impl Core {
             pick: Pick::None,
             asked_for: None,
             queue: Arc::default(),
+            booth: Booth::default(),
             aside: Aside::default(),
             follows: None,
             wake: false,
@@ -408,6 +426,7 @@ impl Core {
             self.fact(fact, now);
         }
         self.settle_air();
+        self.invite();
         if std::mem::take(&mut self.dirty) {
             let scene = Scene {
                 sources: self.scene.clone(),
@@ -470,7 +489,7 @@ impl Core {
             station @ (Input::OnAir { .. } | Input::Found { .. }) => self.air_fact(station),
             Input::Sought(seconds) => self.sought(seconds),
             // The person's wishes went to `person`.
-            _ => {}
+            other => self.booth_fact(other),
         }
     }
 
@@ -688,7 +707,11 @@ impl Core {
     /// New settings: what sounds is leveled anew; the rest is used as it comes.
     fn tune(&mut self, tuning: Tuning) {
         let leveled = tuning.loudness != self.tuning.loudness;
+        let booked = tuning.dj != self.tuning.dj;
         self.tuning = tuning;
+        if booked {
+            self.booth_changed();
+        }
         if !tuning.ambience
             && self.ambient().is_some()
             && let Want::Scene { fade_s, .. } = self.want

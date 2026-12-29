@@ -75,6 +75,7 @@ fn plays() -> Vec<Play> {
             ids: ids(),
             at: 1,
             after: After::Next,
+            guests: Guests::Welcome,
         },
         Play::FadeTo {
             id: id(),

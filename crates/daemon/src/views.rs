@@ -6,9 +6,9 @@ use klang_player::{
     AirState, Denied, Device, Format, HaptikStatus, Held, NotAlone, Opened, OutputDevice, Sharing,
 };
 use klang_player::{
-    Album, Artist, ArtistInfo, Begun, Genre, Hits, InternetRadio, Listed, Made, OnAir, Person,
-    Playlist, Queue, Reason, Release, Rest, RulesPage, Song, Sound, Station, Status, Undo, What,
-    days_from_civil, today,
+    Album, Artist, ArtistInfo, Begun, Genre, Guest, Hits, InternetRadio, Listed, Made, OnAir,
+    Person, Playlist, Queue, Reason, Release, Rest, RulesPage, Song, Sound, Station, Status, Undo,
+    What, days_from_civil, today,
 };
 use serde_json::{Value, json};
 
@@ -431,13 +431,16 @@ fn on_air(air: &OnAir) -> Value {
     })
 }
 
-/// {playing: key or null, waits: seconds or null, entries: [{key, broken, next, song}]}, in
-/// playing order.
+/// {playing: key or null, waits: seconds or null, entries: [{key, broken, next, guest, song}]}, in
+/// playing order. `guest`: null, or why the DJ chose the song (`Guest::name`).
 pub(crate) fn queue(queue: &Queue) -> Value {
     let entries: Vec<Value> = queue
         .entries()
         .iter()
-        .map(|entry| json!({"key": entry.key, "broken": entry.broken, "next": entry.next, "song": song(&entry.song)}))
+        .map(|entry| {
+            let guest = entry.guest.map(Guest::name);
+            json!({"key": entry.key, "broken": entry.broken, "next": entry.next, "guest": guest, "song": song(&entry.song)})
+        })
         .collect();
     json!({"playing": queue.playing(), "waits": queue.waits(), "entries": entries})
 }

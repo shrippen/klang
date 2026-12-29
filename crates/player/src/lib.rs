@@ -50,7 +50,9 @@ use klang_dsp::{Layout, Levels};
 pub use catalog::Sound;
 pub use chooser::{Chooser, Context, Path, Radio, Seeded, Shuffle, Silence, Tuned};
 pub use core::{AirState, OnAir};
-pub use core::{Begun, Edit, Entry, Pause, Queue, Repeat, Rest, Sleep, Spot, Undo, What};
+pub use core::{
+    Begun, Edit, Entry, Guest, Guests, Pause, Queue, Repeat, Rest, Sleep, Spot, Undo, What,
+};
 pub use date::{days_from_civil, today};
 pub use keep::path as queue_path;
 pub use klang_audiomuse::FadeStyle;
@@ -70,7 +72,7 @@ pub use mixer::Made;
 pub use picks::Reason;
 pub use secrets::KeyStore;
 pub use settings::{
-    AccentFrom, AskServer, Brightness, Loudness, Mix, MixMode, OutputRates, OutputSharing,
+    AccentFrom, AskServer, Brightness, Dj, Loudness, Mix, MixMode, OutputRates, OutputSharing,
     Settings, SettingsCell, Theme, Transcode, TransferFormat, cache_dir, path as settings_path,
     write_private,
 };
@@ -193,6 +195,7 @@ pub(crate) enum Command {
         songs: Vec<Song>,
         at: usize,
         then: Box<dyn Chooser>,
+        guests: Guests,
     },
     /// A queue comes back (`TakeUp`, `Undo`), `then` after it.
     Again(Input, Box<dyn Chooser>),
@@ -412,8 +415,13 @@ impl Player {
     /// The person puts on `songs`, played from the one at `at`, also out of a pause; after
     /// the last, `then` picks. Left before its end for another queue, it is laid aside
     /// (`Status::begun`); a queue from `play_list` or `start` is not.
-    pub fn put_on(&self, songs: Vec<Song>, at: usize, then: Box<dyn Chooser>) {
-        self.send(Command::PutOn { songs, at, then });
+    pub fn put_on(&self, songs: Vec<Song>, at: usize, then: Box<dyn Chooser>, guests: Guests) {
+        self.send(Command::PutOn {
+            songs,
+            at,
+            then,
+            guests,
+        });
     }
 
     /// The person tunes to a station: one song of `pool` (not the one playing) is put on as
@@ -444,7 +452,7 @@ impl Player {
     /// turned off: "all" would play this queue of one song over and over.
     pub fn put_on_endless(&self, first: Song, then: Box<dyn Chooser>) {
         self.edit(Edit::Repeat(Repeat::Off));
-        self.put_on(vec![first], 0, then);
+        self.put_on(vec![first], 0, then, Guests::Never);
     }
 
     /// A queue laid aside plays on from its place, also out of a pause. `then` as in `put_on`.

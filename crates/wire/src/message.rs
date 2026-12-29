@@ -4,7 +4,9 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use serde_json::value::RawValue;
 
-use crate::word::{After, Feed, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot, What, Window};
+use crate::word::{
+    After, Feed, Guests, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot, What, Window,
+};
 
 /// JSON that is finished text already: embedded as it is, not escaped again.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -109,6 +111,7 @@ pub enum Play {
         ids: Vec<String>,
         at: usize,
         after: After,
+        guests: Guests,
     },
     Follow {
         ids: Vec<String>,

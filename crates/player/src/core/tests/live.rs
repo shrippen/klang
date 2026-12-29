@@ -368,6 +368,7 @@ fn a_queue_put_on_lays_the_waiting_one_aside_with_its_second() {
     run.step(Input::PutOn {
         songs: vec![song("a")],
         at: 0,
+        guests: Guests::Never,
     });
     run.local("a");
     let id = run.id_of("a");
@@ -377,6 +378,7 @@ fn a_queue_put_on_lays_the_waiting_one_aside_with_its_second() {
     run.step(Input::PutOn {
         songs: vec![song("b")],
         at: 0,
+        guests: Guests::Never,
     });
 
     let begun = run.core.begun();

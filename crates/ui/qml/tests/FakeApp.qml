@@ -182,7 +182,7 @@ QtObject {
     function unwatchSamples() { watchers--; record("unwatchSamples", []) }
     function playList(ids, fade, after) { record("playList", [ids]) }
     function queueList(ids) { record("queueList", [ids]) }
-    function playFrom(ids, at, after) { record("playFrom", [ids, at, after]) }
+    function playFrom(ids, at, after, guests) { record("playFrom", [ids, at, after, guests]) }
     function takeUp(id) { record("takeUp", [id]) }
     function forget(id) { record("forget", [id]) }
     function jump(key) { record("jump", [key]) }

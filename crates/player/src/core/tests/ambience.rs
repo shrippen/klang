@@ -127,6 +127,7 @@ fn switched_off_nothing_happens() {
         loudness: Loudness::Off,
         crossfade_s: CROSSFADE_S,
         ambience: false,
+        dj: Dj::Off,
     }));
     run.playing("a");
     let effects = run.ambience();
@@ -454,6 +455,7 @@ fn switched_off_a_sounding_ambience_ends() {
         loudness: Loudness::Off,
         crossfade_s: CROSSFADE_S,
         ambience: false,
+        dj: Dj::Off,
     }));
 
     assert_eq!(run.core.ambient(), None);

@@ -4,7 +4,7 @@ use klang_navidrome::Song;
 
 use super::*;
 use crate::core::{Core, Pause, Piece, Tuning};
-use crate::{Loudness, Start};
+use crate::{Dj, Loudness, Start};
 
 fn song(id: &str) -> Song {
     Song {
@@ -20,6 +20,7 @@ fn playing() -> (tempfile::TempDir, Core, Sync) {
         loudness: Loudness::Off,
         crossfade_s: 0.0,
         ambience: true,
+        dj: Dj::Off,
     });
     let songs = vec![song("a"), song("b")];
     core.step(

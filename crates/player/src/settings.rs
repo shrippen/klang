@@ -50,6 +50,8 @@ pub struct Settings {
     pub ambience: bool,
     /// The own look; the window draws it, nothing here does.
     pub theme: Theme,
+    /// The DJ puts songs of its choosing between the person's own.
+    pub dj: Dj,
     /// The secrets as the key store has them, so a save leaves an unchanged one alone.
     #[serde(skip)]
     kept: Kept,
@@ -70,7 +72,31 @@ impl Default for Settings {
             notify: true,
             ambience: true,
             theme: Theme::default(),
+            dj: Dj::default(),
             kept: Kept::default(),
+        }
+    }
+}
+
+/// How often the DJ brings a guest: every sixth, fourth or second song.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Dj {
+    #[default]
+    Off,
+    Rare,
+    Sometimes,
+    Often,
+}
+
+impl Dj {
+    /// Every how many songs is a guest; none while off.
+    pub fn every(self) -> Option<usize> {
+        match self {
+            Dj::Off => None,
+            Dj::Rare => Some(6),
+            Dj::Sometimes => Some(4),
+            Dj::Often => Some(2),
         }
     }
 }

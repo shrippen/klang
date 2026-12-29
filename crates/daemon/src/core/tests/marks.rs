@@ -54,7 +54,12 @@ fn the_song_playing_is_asked_anew() {
     library
         .mark(klang_player::Markable::Song, &song.id, Mark::Rated(2))
         .unwrap();
-    core.play_from(std::slice::from_ref(&song.id), 0, After::Stop);
+    core.play_from(
+        std::slice::from_ref(&song.id),
+        0,
+        After::Stop,
+        klang_wire::Guests::Never,
+    );
     let wanted = json!({"starred": song.starred, "rating": 2});
     wait_marks(&mut core, &song.id, wanted);
     core.player = None;
@@ -77,7 +82,7 @@ fn the_bus_pauses_skips_and_seeks() {
     let (_dir, mut core) = demo_core();
     let songs = core.library().unwrap().random(2).unwrap();
     let ids: Vec<String> = songs.iter().map(|song| song.id.clone()).collect();
-    core.play_from(&ids, 0, After::Stop);
+    core.play_from(&ids, 0, After::Stop, klang_wire::Guests::Never);
     let until = |core: &Core, what: &str, ok: &dyn Fn(&klang_player::Status) -> bool| {
         let start = Instant::now();
         while start.elapsed() < MUSIC_IN {
@@ -159,7 +164,12 @@ fn a_mode_over_a_queue_at_its_end_is_left_alone() {
     for song in &songs {
         core.songs.insert(song.id.clone(), song.clone());
     }
-    core.play_from(std::slice::from_ref(&songs[0].id), 0, After::Stop);
+    core.play_from(
+        std::slice::from_ref(&songs[0].id),
+        0,
+        After::Stop,
+        klang_wire::Guests::Never,
+    );
     let status = wait_status(&core, |s| s.song.is_some() && s.length_s.is_some());
     core.with_player(|player| player.seek(status.length_s.unwrap() - 0.5));
     wait_status(&core, |s| s.song.is_none());
@@ -179,7 +189,7 @@ fn the_bus_does_not_seek_in_silence() {
     let (_dir, mut core) = demo_core();
     let songs = core.library().unwrap().random(2).unwrap();
     let ids: Vec<String> = songs.iter().map(|song| song.id.clone()).collect();
-    core.play_from(&ids, 0, After::Stop);
+    core.play_from(&ids, 0, After::Stop, klang_wire::Guests::Never);
     wait_status(&core, |s| s.song.is_some());
     core.grant(&Wish::Stop);
     let status = wait_status(&core, |s| s.song.is_none());
@@ -209,7 +219,12 @@ fn the_symbol_in_the_panel_is_told_and_heard() {
     assert!(core.poll().contains(&raise));
 
     let songs = core.library().unwrap().random(1).unwrap();
-    core.play_from(std::slice::from_ref(&songs[0].id), 0, After::Stop);
+    core.play_from(
+        std::slice::from_ref(&songs[0].id),
+        0,
+        After::Stop,
+        klang_wire::Guests::Never,
+    );
     let status = wait_status(&core, |s| s.song.is_some());
     core.tell_bus(&status);
     assert!(told.try_iter().next().is_some(), "nothing told");
@@ -238,13 +253,13 @@ fn a_new_song_behind_the_window_is_shown() {
     let songs = core.library().unwrap().random(2).unwrap();
     let ids: Vec<String> = songs.iter().map(|song| song.id.clone()).collect();
 
-    core.play_from(&ids[..1], 0, After::Stop);
+    core.play_from(&ids[..1], 0, After::Stop, klang_wire::Guests::Never);
     let status = wait_status(&core, |s| s.song.is_some());
     core.herald(&status);
     assert!(told.try_recv().is_err(), "told while in front");
 
     core.set_window(super::super::Window::Inactive);
-    core.play_from(&ids[1..], 0, After::Stop);
+    core.play_from(&ids[1..], 0, After::Stop, klang_wire::Guests::Never);
     let status = wait_status(&core, |s| s.song.as_ref().is_some_and(|s| s.id == ids[1]));
     core.herald(&status);
     let message = told.try_recv().expect("nothing shown");
@@ -266,7 +281,7 @@ fn a_skip_tells_the_new_song_only() {
     let songs = core.library().unwrap().random(3).unwrap();
     let ids: Vec<String> = songs.iter().map(|song| song.id.clone()).collect();
 
-    core.play_from(&ids, 0, After::Stop);
+    core.play_from(&ids, 0, After::Stop, klang_wire::Guests::Never);
     let status = wait_status(&core, |s| s.song.is_some());
     core.herald(&status);
     let first = told.try_recv().expect("nothing shown for the first song");
@@ -300,12 +315,12 @@ fn a_list_over_the_same_song_tells_nothing() {
     let songs = core.library().unwrap().random(2).unwrap();
     let ids: Vec<String> = songs.iter().map(|song| song.id.clone()).collect();
 
-    core.play_from(&ids, 0, After::Stop);
+    core.play_from(&ids, 0, After::Stop, klang_wire::Guests::Never);
     let status = wait_status(&core, |s| s.song.is_some());
     core.herald(&status);
     assert!(told.try_recv().is_ok(), "nothing shown for the first song");
 
-    core.play_from(&ids, 0, After::Stop);
+    core.play_from(&ids, 0, After::Stop, klang_wire::Guests::Never);
     let first = status.queue.playing();
     let status = wait_status(&core, |s| s.song.is_some() && s.queue.playing() != first);
     core.herald(&status);

@@ -112,7 +112,12 @@ fn a_late_station_leaves_other_music_alone() {
     let id = songs[0]["id"].as_str().expect("an id").to_string();
 
     core.tune("decade:1980");
-    core.play_from(&[id], 0, super::super::After::Stop);
+    core.play_from(
+        &[id],
+        0,
+        super::super::After::Stop,
+        klang_wire::Guests::Never,
+    );
     let tuned = until(&mut core, |update| outcome(update, Kind::Tune));
 
     core.radio(klang_wire::What::Album, "none");

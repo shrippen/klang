@@ -12,7 +12,7 @@ use std::time::Instant;
 
 use klang_navidrome::Song;
 
-use super::queue::By;
+use super::queue::{By, Guests};
 use super::undo::Undo;
 use super::{Core, Input, Kept, Owed, Pause, Want};
 use crate::Start;
@@ -172,7 +172,7 @@ impl Core {
     /// What the person does with queues of their own; any other input comes back.
     pub(super) fn own_queues(&mut self, input: Input, now: Instant) -> Option<Input> {
         match input {
-            Input::PutOn { songs, at } => self.put_on(songs, at, now),
+            Input::PutOn { songs, at, guests } => self.put_on(songs, at, guests, now),
             Input::Undo => self.undo(now),
             Input::TakeUp(id) => self.take_up(id),
             Input::Forget(id) => self.forget(id),
@@ -193,7 +193,7 @@ impl Core {
     }
 
     /// The person puts on `songs`, played from the one at `at`, also out of a pause.
-    fn put_on(&mut self, songs: Vec<Song>, at: usize, now: Instant) {
+    fn put_on(&mut self, songs: Vec<Song>, at: usize, guests: Guests, now: Instant) {
         if songs.is_empty() {
             return;
         }
@@ -201,7 +201,7 @@ impl Core {
         let source = self.own_lead().map(|lead| lead.id.clone());
         self.play_list(songs, at, Start::Cut, Pause::End);
         self.replaced_by_put_on(replaced, source, now);
-        self.queue_mut().own();
+        self.queue_mut().own(guests);
         let kept = self.kept();
         self.aside.drop_same(&kept);
     }

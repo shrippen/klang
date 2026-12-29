@@ -327,7 +327,7 @@ ModePage {
     function putOn(ids) {
         keeps = true
         asideBefore = begun.map(function (b) { return b.id })
-        app.playFrom(JSON.stringify(ids), 0, "next")
+        app.playFrom(JSON.stringify(ids), 0, "next", "never")
     }
 
     function askPicks(surprise) {

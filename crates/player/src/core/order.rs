@@ -413,6 +413,7 @@ impl Core {
     }
 
     fn edit(&mut self, edit: Edit) {
+        self.before_edit(&edit);
         self.queue_mut().edit(edit);
         self.recheck();
     }
