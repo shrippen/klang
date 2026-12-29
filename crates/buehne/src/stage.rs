@@ -107,6 +107,13 @@ impl Stage {
         })
     }
 
+    /// Takes the things of another scene of the kind the stage was built for: its shader and
+    /// pipelines stay. For a scene whose things come from outside (the globe's places).
+    pub fn renew(&mut self, gpu: &Gpu, props: &Props) {
+        self.changing = None;
+        self.painter.renew(&gpu.device, props);
+    }
+
     /// Draws finer or plainer from the next frame on.
     pub fn refine(&mut self, gpu: &Gpu, quality: Quality) {
         if quality == self.quality {

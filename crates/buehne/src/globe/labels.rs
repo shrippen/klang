@@ -43,6 +43,7 @@ struct Slot {
     shown: f32,
     /// As last written.
     gap: f32,
+    side: Side,
 }
 
 pub(super) struct Labels {
@@ -58,6 +59,94 @@ pub(super) struct Seen<'a> {
     pub view: View,
     pub pixels: Vec2,
     pub chosen: Option<usize>,
+    /// The place under the crosshair: named whatever lies there.
+    pub cross: Option<usize>,
+}
+
+/// Where a name stands from its light, the first choice first.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+enum Side {
+    #[default]
+    Right,
+    Left,
+    Above,
+    Below,
+    // The corners: right of the light and above it, and so on.
+    RightAbove,
+    RightBelow,
+    LeftAbove,
+    LeftBelow,
+}
+
+const SIDES: [Side; 8] = [
+    Side::Right,
+    Side::Left,
+    Side::Above,
+    Side::Below,
+    Side::RightAbove,
+    Side::RightBelow,
+    Side::LeftAbove,
+    Side::LeftBelow,
+];
+/// Of the gap a name in a corner stands off, each way: as far off the light as aside.
+const CORNER: f32 = 0.7;
+
+fn apart(a: &[Vec2; 2], b: &[Vec2; 2]) -> bool {
+    a[0].cmpge(b[1]).any() || b[0].cmpge(a[1]).any()
+}
+
+/// The ring of an area: its middle and radius in pixels.
+#[derive(Clone, Copy)]
+struct Ring {
+    middle: Vec2,
+    radius: f32,
+}
+
+impl Ring {
+    fn clear_of(&self, room: &[Vec2; 2]) -> bool {
+        self.middle
+            .clamp(room[0], room[1])
+            .distance_squared(self.middle)
+            >= self.radius.powi(2)
+    }
+}
+
+/// The rings of the areas, drawn with or without a name: also of those whose middle lies
+/// past the edge of the picture.
+fn rings(seen: &Seen) -> Vec<Ring> {
+    let matrix = seen.view.matrix();
+    let picture = [Vec2::ZERO, seen.pixels];
+    let areas = seen.places.iter().filter(|p| p.kind == Kind::Area);
+    areas
+        .filter_map(|place| {
+            let out = way(place.lat, place.lon);
+            if !place.somewhere() || out.dot((seen.view.at - out * RADIUS).normalize()) <= 0.0 {
+                return None;
+            }
+            let clip = matrix * (out * RADIUS).extend(1.0);
+            let ring = Ring {
+                middle: (vec2(clip.x, -clip.y) / clip.w * 0.5 + 0.5) * seen.pixels,
+                radius: area_size(place.stations, seen.eye.height),
+            };
+            (clip.w > 0.0 && !ring.clear_of(&picture)).then_some(ring)
+        })
+        .collect()
+}
+
+/// The room of a name `gap` pixels to `side` of the light at `pixel` (y downwards).
+fn name_box(side: Side, pixel: Vec2, gap: f32, shape: f32) -> [Vec2; 2] {
+    let size = vec2(NAME_TALL * shape, 0.6 * NAME_TALL);
+    let least = match side {
+        Side::Right => pixel + vec2(gap, -0.3 * NAME_TALL),
+        Side::Left => pixel + vec2(-gap - size.x, -0.3 * NAME_TALL),
+        Side::Above => pixel + vec2(-0.5 * size.x, -gap - size.y),
+        Side::Below => pixel + vec2(-0.5 * size.x, gap),
+        Side::RightAbove => pixel + vec2(CORNER * gap, -CORNER * gap - size.y),
+        Side::RightBelow => pixel + vec2(CORNER * gap, CORNER * gap),
+        Side::LeftAbove => pixel + vec2(-CORNER * gap - size.x, -CORNER * gap - size.y),
+        Side::LeftBelow => pixel + vec2(-CORNER * gap - size.x, CORNER * gap),
+    };
+    [least, least + size]
 }
 
 fn hidden() -> Thing {
@@ -102,9 +191,17 @@ impl Labels {
     pub fn step(&mut self, props: &mut Props, seconds: f32, seen: &Seen) {
         let wanted = self.choose(seen);
         for slot in &mut self.slots {
-            slot.wanted = slot.place.is_some_and(|p| wanted.contains(&p));
+            let found = wanted.iter().find(|w| slot.place == Some(w.0));
+            slot.wanted = found.is_some();
+            if let Some(&(_, side)) = found
+                && side != slot.side
+            {
+                // Written anew, on its other side.
+                slot.side = side;
+                slot.gap = f32::NAN;
+            }
         }
-        for &place in &wanted {
+        for &(place, side) in &wanted {
             if self.slots.iter().any(|s| s.place == Some(place)) {
                 continue;
             }
@@ -114,6 +211,7 @@ impl Labels {
             self.slots[at] = Slot {
                 place: Some(place),
                 wanted: true,
+                side,
                 ..Slot::default()
             };
             let id = FIRST_ID + at as u32;
@@ -122,53 +220,44 @@ impl Labels {
         self.show(props, seconds, seen);
     }
 
-    /// The places whose names have room, the busiest first.
-    fn choose(&self, seen: &Seen) -> Vec<usize> {
+    /// The places whose names have room and on which side, the busiest first.
+    fn choose(&self, seen: &Seen) -> Vec<(usize, Side)> {
         if seen.eye.height > FROM_HEIGHT {
             return Vec::new();
         }
+        let rings = rings(seen);
         let mut boxes: Vec<[Vec2; 2]> = Vec::new();
         let mut wanted = Vec::new();
-        let in_sight = self.in_sight(seen);
-
-        // The rings of areas are drawn with or without a name.
-        let rings: Vec<[Vec2; 2]> = in_sight
-            .iter()
-            .filter(|(i, _)| seen.places[*i].kind == Kind::Area)
-            .map(|&(i, pixel)| {
-                let ring = area_size(seen.places[i].stations, seen.eye.height);
-                [pixel - Vec2::splat(ring), pixel + Vec2::splat(ring)]
-            })
-            .collect();
-
-        for (i, pixel) in in_sight {
-            let left = pixel + vec2(gap(seen, i), -0.3 * NAME_TALL);
-            let size = vec2(NAME_TALL * seen.places[i].name_shape, 0.6 * NAME_TALL);
-            let new = [left, left + size];
-            // The chosen one is named whatever lies there.
-            let rings = if seen.chosen == Some(i) {
-                &[]
-            } else {
-                rings.as_slice()
+        for (i, pixel) in self.in_sight(seen) {
+            // The chosen one and the one under the crosshair are named whatever lies there.
+            let asked = seen.chosen == Some(i) || seen.cross == Some(i);
+            let off = gap(seen, i);
+            let shape = seen.places[i].name_shape;
+            let free = |room: &[Vec2; 2], rings: &[Ring]| {
+                boxes.iter().all(|b| apart(room, b)) && rings.iter().all(|r| r.clear_of(room))
             };
-            let free = boxes
-                .iter()
-                .chain(rings)
-                .all(|b| new[0].cmpge(b[1]).any() || b[0].cmpge(new[1]).any());
-            if !free {
-                continue;
+            let kept = self.slots.iter().find(|s| s.wanted && s.place == Some(i));
+            let sides = kept.map(|s| s.side).into_iter().chain(SIDES);
+            let rooms = sides.map(|side| (side, name_box(side, pixel, off, shape)));
+            let mut found = rooms.clone().find(|(_, room)| free(room, &rings));
+            if found.is_none() && asked {
+                found = rooms
+                    .clone()
+                    .find(|(_, room)| free(room, &[]))
+                    .or_else(|| rooms.clone().next());
             }
+            let Some((side, room)) = found else {
+                continue;
+            };
             // The light itself must not be written over either, nor the chosen one's rings.
             let around = if seen.chosen == Some(i) {
                 AROUND + 14.0
             } else {
                 6.0
             };
-            boxes.push([
-                pixel - Vec2::splat(around),
-                new[1].max(pixel + Vec2::splat(around)),
-            ]);
-            wanted.push(i);
+            boxes.push([pixel - Vec2::splat(around), pixel + Vec2::splat(around)]);
+            boxes.push(room);
+            wanted.push((i, side));
             if wanted.len() == MOST {
                 break;
             }
@@ -197,13 +286,18 @@ impl Labels {
                 continue;
             }
             let pixel = (at * 0.5 + 0.5) * seen.pixels;
-            let weight = match (seen.chosen == Some(i), written(i)) {
+            let asked = seen.chosen == Some(i) || seen.cross == Some(i);
+            let weight = match (asked, written(i)) {
                 (true, _) => f32::MAX,
                 (_, true) => place.stations as f32 * STAYS,
                 _ => place.stations as f32,
             };
             // An area's name is long and says little: it comes after the towns.
-            let kind = if place.kind == Kind::Area { 0.02 } else { 1.0 };
+            let kind = if place.kind == Kind::Area && !asked {
+                0.02
+            } else {
+                1.0
+            };
             in_sight.push((weight * kind, i, pixel));
         }
         in_sight.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
@@ -225,7 +319,8 @@ impl Labels {
                 slot.place = None;
                 continue;
             }
-            // Written once; after that only a fade or the choice changes it.
+            // Written anew when its fade, its side or its distance changes: that of the chosen
+            // one, and an area's with the height.
             let aside = gap(seen, place);
             if before == slot.shown && before > 0.0 && slot.gap == aside {
                 continue;
@@ -242,6 +337,8 @@ impl Labels {
             let thing = Thing::new(Affine3A::from_translation(out * RADIUS), out)
                 .kind(build::NAME)
                 .seed((FIRST_ID + number as u32) as f32)
+                // Where the name stands, for the shader.
+                .metal(f32::from(slot.side as u8))
                 .home(home);
             props.set(id, thing);
         }
@@ -287,6 +384,7 @@ mod tests {
             view,
             pixels: vec2(1728.0, 1080.0),
             chosen: Some(0),
+            cross: None,
         };
         let mut props = Props::default();
         let mut labels = Labels::new(&mut props);
@@ -313,7 +411,7 @@ mod tests {
         place(lat, lon, stations, Kind::Town)
     }
 
-    /// From a twentieth of a radius over lat 0, lon 0: a degree is some 290 pixels.
+    /// From a twentieth of a radius over lat 0, lon 0: a degree is some 600 pixels.
     fn seen(places: &[Place]) -> Seen<'_> {
         let view = View {
             at: Vec3::X * RADIUS * 1.05,
@@ -330,6 +428,7 @@ mod tests {
             view,
             pixels: vec2(1728.0, 1080.0),
             chosen: None,
+            cross: None,
         }
     }
 
@@ -345,9 +444,14 @@ mod tests {
     }
 
     #[test]
-    fn names_do_not_overlap_and_the_busier_wins() {
+    fn names_do_not_overlap_and_the_busier_has_the_first_side() {
         let places = [town(0.0, 0.0, 3), town(0.01, 0.02, 30)];
-        assert_eq!(named(&places).0, [1]);
+        let seen = seen(&places);
+        let names = written(&stepped(&seen), &seen);
+        assert_eq!(names.len(), 2, "{names:?}");
+        assert!(apart(&names[0].2, &names[1].2), "{names:?}");
+        let busier = names.iter().find(|n| n.0 == 1).unwrap();
+        assert_eq!(busier.1, Side::Right);
     }
 
     #[test]
@@ -370,35 +474,122 @@ mod tests {
 
     #[test]
     fn a_written_name_keeps_its_place_against_a_slightly_busier_one() {
-        let mut places = [town(0.0, 0.0, 10), town(0.01, 0.02, 5)];
+        let mut places = [town(0.0, 0.0, 10), town(0.0, 1.0, 5)];
         let mut props = Props::default();
         let mut labels = Labels::new(&mut props);
-        labels.step(&mut props, STEP, &seen(&places));
-        assert_eq!(labels.fresh()[0].place, 0);
+        labels.step(&mut props, STEP, &seen(&places[..1]));
+        let first = |labels: &Labels, places: &[Place]| labels.in_sight(&seen(places))[0].0;
         places[1].stations = 12;
-        labels.step(&mut props, STEP, &seen(&places));
-        assert!(labels.fresh().is_empty());
+        assert_eq!(first(&labels, &places), 0);
         places[1].stations = 100;
-        labels.step(&mut props, STEP, &seen(&places));
-        labels.step(&mut props, STEP, &seen(&places));
-        assert_eq!(labels.fresh()[0].place, 1);
+        assert_eq!(first(&labels, &places), 1);
     }
 
-    /// The ring of an area is drawn with or without its name: no name lies on it.
+    /// The names written for `seen`, each with its room.
+    fn written(labels: &Labels, seen: &Seen) -> Vec<(usize, Side, [Vec2; 2])> {
+        let sight = labels.in_sight(seen);
+        labels
+            .slots
+            .iter()
+            .filter(|s| s.wanted)
+            .filter_map(|s| {
+                let place = s.place?;
+                let pixel = sight.iter().find(|(i, _)| *i == place)?.1;
+                let shape = seen.places[place].name_shape;
+                Some((
+                    place,
+                    s.side,
+                    name_box(s.side, pixel, gap(seen, place), shape),
+                ))
+            })
+            .collect()
+    }
+
+    /// Where the light of `place` is, in the picture or past its edge.
+    fn light(seen: &Seen, place: &Place) -> Vec2 {
+        let out = way(place.lat, place.lon);
+        let clip = seen.view.matrix() * (out * RADIUS).extend(1.0);
+        (vec2(clip.x, -clip.y) / clip.w * 0.5 + 0.5) * seen.pixels
+    }
+
+    fn on_ring(seen: &Seen, area: &Place, room: [Vec2; 2]) -> bool {
+        let ring = Ring {
+            middle: light(seen, area),
+            radius: area_size(area.stations, seen.eye.height),
+        };
+        !ring.clear_of(&room)
+    }
+
+    fn stepped(seen: &Seen) -> Labels {
+        let mut props = Props::default();
+        let mut labels = Labels::new(&mut props);
+        labels.step(&mut props, STEP, seen);
+        labels
+    }
+
+    /// The ring of an area is drawn with or without its name: the names go round it.
     #[test]
     fn no_name_lies_on_the_ring_of_an_area() {
-        // A town just left of the area's middle: its name would run across the ring.
+        // A town just left of the area's middle: to the right its name would cross the ring.
         let places = [
             place(0.0, 0.0, 5000, Kind::Area),
             town(0.0, -0.2, 30),
             town(0.3, 0.0, 30),
         ];
-        assert_eq!(named(&places).0, [0, 2]);
+        let seen = seen(&places);
+        let labels = stepped(&seen);
+        let names = written(&labels, &seen);
+        assert_eq!(names.len(), 3, "{names:?}");
+        for (i, _, room) in &names[..] {
+            assert!(!on_ring(&seen, &places[0], *room), "{i} {names:?}");
+        }
+        let side = |i| names.iter().find(|n| n.0 == i).unwrap().1;
+        assert_eq!((side(1), side(2)), (Side::Left, Side::Right));
 
+        let ring = area_size(5000, 0.05);
+        let area = labels.slots.iter().find(|s| s.place == Some(0)).unwrap();
+        assert!(area.gap > ring, "{} {ring}", area.gap);
+    }
+
+    /// Its middle lies past the edge, a part of the ring does not.
+    #[test]
+    fn a_ring_at_the_edge_is_kept_free_too() {
+        let places = [place(-0.86, 0.0, 5000, Kind::Area), town(-0.83, -0.2, 30)];
+        let seen = seen(&places);
+        let labels = stepped(&seen);
+        let names = written(&labels, &seen);
+        let town = names.iter().find(|n| n.0 == 1).expect("the town");
+        assert!(!on_ring(&seen, &places[0], town.2), "{names:?}");
+    }
+
+    #[test]
+    fn a_name_stays_on_its_side_while_that_is_free() {
+        let mut places = [place(0.0, 0.0, 5000, Kind::Area), town(0.0, -0.2, 30)];
         let mut props = Props::default();
         let mut labels = Labels::new(&mut props);
-        labels.step(&mut props, STEP, &seen(&places[..1]));
-        let ring = area_size(5000, 0.05);
-        assert!(labels.slots[0].gap > ring, "{} {ring}", labels.slots[0].gap);
+        labels.step(&mut props, STEP, &seen(&places));
+        let side = |labels: &Labels| {
+            labels
+                .slots
+                .iter()
+                .find(|s| s.place == Some(1))
+                .unwrap()
+                .side
+        };
+        assert_eq!(side(&labels), Side::Left);
+        // The ring moves away: the right would be free again.
+        places[0].lon = 1.0;
+        labels.step(&mut props, STEP, &seen(&places));
+        assert_eq!(side(&labels), Side::Left);
+    }
+
+    #[test]
+    fn the_place_under_the_cross_is_always_named() {
+        // In the middle of a ring there is no side that keeps off it.
+        let places = [place(0.0, 0.0, 5000, Kind::Area), town(0.0, 0.0, 3)];
+        let mut seen = seen(&places);
+        seen.cross = Some(1);
+        let labels = stepped(&seen);
+        assert!(written(&labels, &seen).iter().any(|n| n.0 == 1));
     }
 }

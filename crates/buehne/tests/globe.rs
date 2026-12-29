@@ -189,3 +189,23 @@ fn the_rings_never_flash() {
     // They do breathe.
     assert!(apart(&pictures[97], &pictures[105]) > 0.02);
 }
+
+/// The app builds its stage before the places are known.
+#[test]
+fn a_stage_takes_the_things_of_another_globe() {
+    let Some(gpu) = gpu() else { return };
+    let places = || vec![place(10.0, 0.0, 200, Kind::Town)];
+    let mut fresh = Sight::new(&gpu, places());
+    let mut renewed = Sight::new(&gpu, Vec::new());
+    renewed.globe = Globe::new(places());
+    renewed.globe.frame(SIZE[0] as f32 / SIZE[1] as f32, 0.0);
+    renewed.stage.renew(&gpu, renewed.globe.props());
+    let [fresh, renewed] = [&mut fresh, &mut renewed].map(|sight| {
+        sight.clock(MIDNIGHT);
+        sight.look(10.0, 0.0, 1.0);
+        sight.shoot(&gpu)
+    });
+    // The town's light, at its strongest pixel.
+    let off = gained(&renewed, &fresh);
+    assert!(off.iter().all(|&c| c < 8), "{off:?}");
+}
