@@ -91,9 +91,8 @@ FocusScope {
     /** What stands in the cover's square. */
     enum Face { Cover, Lyrics, Display }
     property int face: NowTab.Face.Cover
-    // A station has no words, and of the displays only Milkdrop needs no song.
-    readonly property bool turnable: !air || visual === "milkdrop"
-    readonly property int shownFace: !air || (turnable && face === NowTab.Face.Display) ? face : NowTab.Face.Cover
+    // A station has no words.
+    readonly property int shownFace: !air || face === NowTab.Face.Display ? face : NowTab.Face.Cover
     readonly property int nextFace: !air ? (face + 1) % 3
         : shownFace === NowTab.Face.Display ? NowTab.Face.Cover : NowTab.Face.Display
 
@@ -396,7 +395,6 @@ FocusScope {
                     }
                     KanteToolButton {
                         objectName: "read"
-                        enabled: page.turnable
                         display: QQC2.AbstractButton.IconOnly
                         // What comes next: the cover, the words or the display.
                         icon.name: ["view-media-album-cover", "view-media-lyrics", "view-media-visualization"][page.nextFace]

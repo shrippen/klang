@@ -12,16 +12,23 @@ var NAMES = ["wave", "spectrum", "spectrogram", "loudness", "vu", "oscilloscope"
 var VISUALS = ["night", "mountains", "prism", "clock", "milkdrop"]
 var COVER = VISUALS.concat(NAMES, ["stereo"])
 
+// A station has sound and no song: these need one (its wave, its bars).
+var SONG_ONLY = ["wave", "clock"]
+
+function offered(onStation) {
+    return onStation ? COVER.filter(function (name) { return SONG_ONLY.indexOf(name) < 0 }) : COVER
+}
+
+// What the cover shows of `name`: on a station, the first visualizer for one that needs a song.
+function shownCover(name, onStation) {
+    return offered(onStation).indexOf(name) >= 0 ? name : COVER[0]
+}
+
 // The VU meter is wider than high: its height in a room of this size.
 var VU_SHAPE = 0.62
 
 function heightIn(name, width, height) {
     return name === "vu" ? Math.min(height, width * VU_SHAPE) : height
-}
-
-// A stored name for the cover, or the first visualizer.
-function knownCover(name) {
-    return COVER.indexOf(name) >= 0 ? name : COVER[0]
 }
 
 // A stored name, or the waveform for one this build lacks.

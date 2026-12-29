@@ -16,8 +16,13 @@ Kirigami.InlineMessage {
     z: 10
     anchors { left: parent.left; right: parent.right; top: parent.top; margins: Kirigami.Units.largeSpacing }
     type: Kirigami.MessageType.Warning
+    // The player says in English that HE-AAC cannot be decoded fully here.
+    readonly property bool noSbr: trouble.indexOf("HE-AAC: ") === 0
     // What an internet radio's trouble names as its reason is in the person's language.
-    text: Radio.told(trouble, Lang.de, air ? air.name : "")
+    text: noSbr && Lang.de ? "HE-AAC: Die libfdk-aac dieses Systems kann das nicht vollständig, solche Musik "
+            + "klingt ohne Höhen, manche in Mono. Abhilfe: die vollständige Bibliothek "
+            + "(Fedora: Paket fdk-aac aus RPM Fusion nonfree)."
+        : Radio.told(trouble, Lang.de, air ? air.name : "")
     showCloseButton: true
 
     // Set, not bound: the close button sets `visible` too, which would end a binding, and no

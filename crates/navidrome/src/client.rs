@@ -22,6 +22,7 @@ use crate::wire::{
 };
 
 mod native;
+mod report;
 
 pub use native::SmartList;
 

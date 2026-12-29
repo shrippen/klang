@@ -39,18 +39,25 @@ mod next;
 mod openings;
 mod refusal;
 mod reopen;
+mod report;
 mod sync;
 
 use next::NextJob;
 use openings::Openings;
 use refusal::Refusal;
 use reopen::Change;
+use report::Reports;
 use sync::Sync;
 
 /// How often positions and the status refresh without anything else happening.
 const TICK: Duration = Duration::from_millis(100);
 /// Songs looked through for a station's title.
 const TITLE_HITS: usize = 20;
+/// Told once when HE-AAC meets a libfdk-aac without SBR; `TroubleMessage.qml` words it in
+/// German by its start.
+const NO_SBR: &str = "HE-AAC: this system's libfdk-aac cannot decode it fully, so such music \
+                      plays without its highs, some in mono. Install the full library \
+                      (Fedora: package fdk-aac from RPM Fusion nonfree).";
 /// The longest the DJ's question to the servers may take, all of it.
 const COMPANY_LIMIT: Duration = Duration::from_secs(10);
 
@@ -90,6 +97,10 @@ struct Runner {
     keeper: Option<Keeper>,
     /// The queue on the server; only for a queue that is kept.
     sync: Option<Sync>,
+    /// What plays, told to the server.
+    reports: Reports,
+    /// [`NO_SBR`] was said.
+    told_no_sbr: bool,
     pool: Pool,
     plans: Pool,
     /// The DJ's questions, one at a time: a slow server holds up nothing else.
@@ -136,6 +147,7 @@ impl Runner {
         let shuffle: Box<dyn Chooser> = Box::new(Shuffle);
         let applied = parts.settings.get();
         let tuning = tuning(&applied);
+        let reports = Reports::new(parts.library.clone());
         Runner {
             parts,
             haptics: Haptics::Follow,
@@ -149,6 +161,8 @@ impl Runner {
             tuner: None,
             keeper: None,
             sync: None,
+            reports,
+            told_no_sbr: false,
             pool: Pool::new(Lane::Downloads),
             plans: Pool::new(Lane::Plans),
             guests: Pool::new(Lane::Guests),
@@ -193,6 +207,7 @@ impl Runner {
                 return;
             }
             self.tick();
+            self.warn_of_no_sbr();
         }
     }
 
@@ -299,6 +314,7 @@ impl Runner {
         self.keep();
         // The server may keep it waiting: not with the music on.
         self.parts.engine.pause();
+        self.reports.close();
         self.close_sync();
         for effect in self.core.step(Input::Stop, Instant::now()) {
             if matches!(effect, Effect::Listen(..)) {
@@ -608,6 +624,14 @@ impl Runner {
         }
     }
 
+    fn warn_of_no_sbr(&mut self) {
+        if self.told_no_sbr || !klang_engine::missed_sbr() {
+            return;
+        }
+        self.told_no_sbr = true;
+        let _ = self.wires.events.send(Event::Trouble(NO_SBR.into()));
+    }
+
     /// The engine's position to the core, then the status for the mode.
     fn tick(&mut self) {
         self.step(Input::Tick);
@@ -687,6 +711,7 @@ impl Runner {
             haptik: self.haptik().map(|haptik| haptik.status()),
             voices: self.core.voices(engine.voices),
         };
+        self.reports.note(&status, engine.playing.is_some());
     }
 
     fn level(&self, level: Levels) {

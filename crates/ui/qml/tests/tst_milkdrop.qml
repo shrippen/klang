@@ -308,8 +308,7 @@ Item {
             turn.clicked()
             var shown = find(now, "milkdropDisplay")
             verify(shown.stage.live)
-            // the others need a song: nothing to choose here
-            verify(!find(now, "visualName").visible)
+            verify(find(now, "visualName").visible, "another one can be chosen here")
             app.status = onAir("playing", "Ada - Zwei")
             compare(shown.stage.title, "Ada - Zwei")
             verify(find(now, "airState").visible)
@@ -317,7 +316,7 @@ Item {
             app.status = onAir("playing", "Ada - Zwei", { id: "c" })
             shown.stage.dark = true
             compare(find(shown, "milkCover").item.art.id, "c")
-            // "choose another visualizer" would lead nowhere here
+            // the words are the station's own: no "choose another visualizer"
             shown.stage.failed = true
             compare(shown.trouble.indexOf("Vulkan") > 0, true)
             verify(!/visualizer/i.test(shown.trouble), shown.trouble)
@@ -325,9 +324,11 @@ Item {
             tryVerify(function () { return !findChild(now, "milkdropDisplay") })
             verify(find(now, "cover").visible)
 
-            // and with another visualizer chosen the station's picture stays
+            // another visualizer is shown on a station too
             now.visual = "night"
-            verify(!turn.enabled)
+            verify(turn.enabled)
+            turn.clicked()
+            find(now, "nightDisplay")
         }
 
         function test_the_word_on_flashing_fits_a_small_square() {

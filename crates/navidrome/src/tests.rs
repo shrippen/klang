@@ -12,6 +12,7 @@ mod lyrics;
 mod playlists;
 mod playqueue;
 mod radios;
+mod report;
 
 const PASSWORD: &str = "hunter2-secret";
 const USER: &str = "ada";

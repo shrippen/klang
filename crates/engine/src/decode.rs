@@ -16,7 +16,7 @@ use symphonia::core::codecs::audio::{AudioCodecParameters, AudioDecoder, AudioDe
 use symphonia::core::codecs::registry::RegisterableAudioDecoder;
 use symphonia::core::errors::Error as Failure;
 use symphonia::core::formats::probe::Hint;
-use symphonia::core::formats::well_known::FORMAT_ID_OGG;
+use symphonia::core::formats::well_known::{FORMAT_ID_OGG, FORMAT_ID_WAVE};
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
 use symphonia::core::io::{MediaSource, MediaSourceStream};
 use symphonia::core::meta::MetadataOptions;
@@ -69,6 +69,8 @@ pub(crate) struct Decoder {
     /// A growing file, and how many bytes of it were read so far.
     growing: Option<(Growing, Arc<AtomicU64>)>,
     stream: Option<Connection>,
+    /// How its channels are placed; only more than two care.
+    speakers: Speakers,
     /// Seconds of the file, when the container says.
     pub(crate) length_s: Option<f64>,
 }
@@ -101,10 +103,14 @@ fn probe(source: Box<dyn MediaSource>, hint: &Hint) -> Result<Box<dyn FormatRead
 }
 
 mod fold;
+mod wave;
 use fold::stereo_planes;
+use wave::Speakers;
 
 /// SBR that the header does not announce (HE-AAC in ADTS) sits on a core this fast at most.
 const SBR_CORE_MOST: u32 = 24_000;
+/// The object types of an AudioSpecificConfig that begin with SBR: HE-AAC v1 and v2.
+const SBR_OBJECTS: [u8; 2] = [5, 29];
 const NEEDS_FDK: &str = "klang cannot decode this AAC (HE-AAC or more than two channels) \
                          without libfdk-aac.so.2, which is not installed";
 const NO_LAYOUT: &str = "klang cannot decode this AAC: its header names no channel layout \
@@ -150,6 +156,11 @@ fn audio_decoder(params: &AudioCodecParameters) -> Result<Codec, String> {
             .map_err(|e| e.to_string());
     }
 
+    // A library without SBR decodes only the core of HE-AAC.
+    if may_want_sbr(params) && fdk::lacks_sbr() {
+        fdk::note_missed_sbr();
+    }
+
     // What symphonia reads at a faster core is AAC-LC and stays its own.
     let core = own.as_ref().and_then(|own| own.codec_params().sample_rate);
     if let Some(own) = own {
@@ -166,6 +177,13 @@ fn audio_decoder(params: &AudioCodecParameters) -> Result<Codec, String> {
         None if fdk::installed() => Err(NO_LAYOUT.into()),
         None => Err(NEEDS_FDK.into()),
     }
+}
+
+/// HE-AAC: its header says so (M4A), or its core is as slow as SBR's (ADTS says nothing).
+fn may_want_sbr(params: &AudioCodecParameters) -> bool {
+    let named = params.extra_data.as_deref().and_then(<[u8]>::first);
+    let named = named.is_some_and(|first| SBR_OBJECTS.contains(&(first >> 3)));
+    named || params.sample_rate.is_some_and(|rate| rate <= SBR_CORE_MOST)
 }
 
 /// None: not installed, or ADTS of a kind there is no configuration for.
@@ -306,6 +324,9 @@ impl Decoder {
         let track = open_track(path, read.clone(), growing.clone())?;
         let mut decoder = Decoder::over(track, rate_out)?;
         decoder.growing = growing.map(|growing| (growing, read));
+        if decoder.format.format_info().format == FORMAT_ID_WAVE {
+            decoder.speakers = wave::speakers(path);
+        }
 
         if start_s > 0.0 {
             let time = Time::try_from_secs_f64(start_s).unwrap_or_default();
@@ -406,6 +427,7 @@ impl Decoder {
             skip_until: 0.0,
             growing: None,
             stream: None,
+            speakers: Speakers::Named,
             length_s,
         })
     }
@@ -474,7 +496,13 @@ impl Decoder {
         }
 
         let skip = ((self.skip_until - start).max(0.0) * f64::from(rate)) as usize;
-        stereo_planes(&decoded, &mut self.interleaved, skip, &mut self.pending);
+        stereo_planes(
+            &decoded,
+            self.speakers,
+            &mut self.interleaved,
+            skip,
+            &mut self.pending,
+        );
         self.follow(rate)
     }
 
@@ -598,7 +626,13 @@ impl Decoder {
     /// The file is over: what the resampler still holds comes out.
     fn flush(&mut self, out: &mut Vec<f32>) -> Result<Step, String> {
         if let Some(tail) = self.decoder.tail() {
-            stereo_planes(&tail, &mut self.interleaved, 0, &mut self.pending);
+            stereo_planes(
+                &tail,
+                self.speakers,
+                &mut self.interleaved,
+                0,
+                &mut self.pending,
+            );
         }
         // Also what was decoded at opening, of a file that ends there.
         self.give(out)?;
@@ -639,6 +673,8 @@ fn interleave(planes: &[impl AsRef<[f32]>], out: &mut Vec<f32>) {
 mod aac_tests;
 #[cfg(test)]
 mod fold_tests;
+#[cfg(test)]
+mod wave_tests;
 
 #[cfg(test)]
 mod tests {

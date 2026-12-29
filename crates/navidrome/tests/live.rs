@@ -8,7 +8,7 @@ use std::fs;
 
 use klang_navidrome::{
     Album, AlbumOrder, Client, Codec, Condition, Config, Delivery, Error, Field, Mark, Markable,
-    Op, Rules, Scrobble, Song, Sort, Value,
+    Op, PlayState, Playback, Rules, Scrobble, Song, Sort, Value,
 };
 
 const URL_VAR: &str = "KLANG_TEST_NAVIDROME_URL";
@@ -390,10 +390,7 @@ fn rules_need_the_password_and_a_plain_list_has_none() {
         password: "wrong".to_string(),
         ..config()
     };
-    assert_eq!(
-        allowed(&wrong).check_rules_access(),
-        Err(Error::Auth)
-    );
+    assert_eq!(allowed(&wrong).check_rules_access(), Err(Error::Auth));
 
     let plain = client.create_playlist("Live smart plain", &[]).unwrap();
     let scratch = Scratch {
@@ -431,4 +428,26 @@ fn the_play_queue_is_kept_with_its_place_and_device() {
     assert_eq!(kept.position_s, 0.5);
     assert_eq!(kept.changed_by, "klang (test)");
     assert!(!kept.changed.is_empty());
+}
+
+/// A report to the end of a song counts no play: that stays the scrobble's.
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn playback_reports_are_taken_and_count_nothing() {
+    let client = client();
+    assert_eq!(client.reports_playback(), Ok(true));
+    let song = album(&client, "Slow Orchard").1.remove(0);
+    let before = client.song(&song.id).unwrap().play_count;
+
+    for state in [PlayState::Playing, PlayState::Paused, PlayState::Stopped] {
+        let playback = Playback {
+            id: song.id.clone(),
+            state,
+            position_s: f64::from(song.duration_s),
+            rate: 1.0,
+        };
+        client.report_playback(&playback, "klang-test").unwrap();
+    }
+
+    assert_eq!(client.song(&song.id).unwrap().play_count, before);
 }

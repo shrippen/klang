@@ -498,7 +498,7 @@ Item {
             compare(find(t, "leaveLive").text, t2("Zurück zur Warteschlange", "Back to the queue"))
             compare(find(t, "length").text, "Live")
             compare(find(t, "position").text, "1:05")
-            ;["seek", "back", "skip", "shuffle", "repeat", "read"].forEach(function (name) {
+            ;["seek", "back", "skip", "shuffle", "repeat"].forEach(function (name) {
                 verify(!find(t, name).enabled, name)
             })
             verify(find(t, "play").enabled)

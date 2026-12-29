@@ -312,3 +312,32 @@ fn broken_he_aac_in_a_stream_plays_on() {
     let seconds = out.len() as f32 / 2.0 / CD as f32;
     assert!(seconds > 6.0, "{seconds} s");
 }
+
+/// HE-AAC is told apart where a library without SBR (Fedora's) would halve it.
+#[test]
+fn he_aac_wants_sbr() {
+    for (name, wants) in [
+        ("he2.m4a", true),
+        ("he1.aac", true),
+        ("he2.aac", true),
+        ("lc40.m4a", false),
+        ("lc50.aac", false),
+    ] {
+        let path = testdata(name);
+        let format = open_file(&path, Default::default(), None).unwrap();
+        let track = format.first_track(TrackType::Audio).unwrap();
+        let params = track.codec_params.as_ref().and_then(|p| p.audio());
+        assert_eq!(may_want_sbr(params.unwrap()), wants, "{name}");
+    }
+}
+
+/// A library without SBR is noted at such a track.
+#[test]
+fn he_aac_without_sbr_is_noted() {
+    if !installed("he_aac_without_sbr_is_noted") {
+        return;
+    }
+    let path = testdata("he2.m4a");
+    fdk::without_sbr(|| Decoder::try_open(&path, CD, 0.0, None).map(drop)).unwrap();
+    assert!(fdk::missed_sbr());
+}
