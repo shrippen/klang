@@ -219,6 +219,9 @@ Item {
         function test_a_row_is_moved_by_keys() {
             var t = open({ status: playing("a", 5), queue: queueOf(["a", "b", "c", "d"], 1) })
             var handle = find(find(t.page, "coming").itemAtIndex(0), "handle")
+            if (!("reorderModeActive" in handle)) {
+                skip("Kirigami before 6.33: the handle takes no keys")
+            }
             handle.forceActiveFocus()
             keyClick(Qt.Key_Space)
             keyClick(Qt.Key_Down)

@@ -56,6 +56,7 @@ leaves it as it is. Once it is played to its end, the songs that sound alike joi
 as they begin. A song that cannot be fetched or played is marked `broken` and passed over until
 the person jumps to it or plays it anew; after a few in a row the player waits for the song
 playing to end and tries once more.
+Its rows are moved by their handle (`NowTab`); moving them by keys needs Kirigami 6.33.
 
 **Before the song** (`NowTab`). With entries in the queue before the one that plays or waits,
 the heading of "what comes" is a switch, "Als Nächstes | Davor" ("Next | Earlier"). "Davor"

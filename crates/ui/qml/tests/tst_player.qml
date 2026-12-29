@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
+import ".."
 import "../lang.js" as Lang
 import "probe.js" as Probe
 
@@ -28,7 +29,9 @@ Item {
             width: 460
             height: 800
             visible: true
+            id: stackWindow
             property var modes: []
+            PageRowKeys { row: stackWindow.pageStack }
             Component.onCompleted: pageStack.columnView.columnResizeMode = Kirigami.ColumnView.SingleColumn
         }
     }

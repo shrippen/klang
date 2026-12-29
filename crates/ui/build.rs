@@ -148,6 +148,7 @@ const SHELL: &[&str] = &[
     "qml/SleepButton.qml",
     "qml/PlayerPage.qml",
     "qml/QuitKey.qml",
+    "qml/PageRowKeys.qml",
     "qml/NowTab.qml",
     "qml/LyricsView.qml",
     "qml/Waveform.qml",
