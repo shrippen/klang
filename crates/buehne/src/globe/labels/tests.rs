@@ -302,6 +302,21 @@ fn the_name_under_the_cross_keeps_off_the_chosen_one() {
     assert!(apart(&names[0].2, &names[1].2), "{names:?}");
 }
 
+/// The chosen place is served first also where the other comes first in the list: the name
+/// under the crosshair is the one that goes farther out.
+#[test]
+fn the_chosen_name_goes_before_the_crosshair() {
+    let places = [town(0.0, 0.0, 30), town(0.01, 0.02, 3)];
+    let mut seen = seen(&places);
+    (seen.chosen, seen.cross) = (Some(1), Some(0));
+    let labels = stepped(&seen);
+    let far = |place| {
+        let slot = labels.slots.iter().find(|s| s.place == Some(place));
+        slot.expect("a name").spot.far
+    };
+    assert!(far(1) == 0 && far(0) > 0, "{} {}", far(1), far(0));
+}
+
 #[test]
 fn a_name_leaves_the_edge_of_the_picture() {
     // Right of it, the name would end past the picture.
