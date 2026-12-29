@@ -715,29 +715,6 @@ impl Core {
         self.set_scene(sources, 0.0);
     }
 
-    /// New settings: what sounds is leveled anew; the rest is used as it comes.
-    fn tune(&mut self, tuning: Tuning) {
-        let leveled = tuning.loudness != self.tuning.loudness;
-        let was = self.tuning.dj_mode;
-        let booked = tuning.dj != self.tuning.dj || tuning.dj_mode != was;
-        self.tuning = tuning;
-        if booked {
-            self.booth_changed(was);
-        }
-        if !tuning.tempo_button {
-            self.tempo = Tempo::NORMAL;
-        }
-        if !tuning.ambience
-            && self.ambient().is_some()
-            && let Want::Scene { fade_s, .. } = self.want
-        {
-            self.give_way(fade_s);
-        }
-        if leveled {
-            self.relevel();
-        }
-    }
-
     // ── helpers ──────────────────────────────────────────────────────────────────────
 
     fn set_scene(&mut self, sources: Vec<Source>, glide_s: f32) {
