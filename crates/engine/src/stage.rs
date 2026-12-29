@@ -31,6 +31,8 @@ const CURVE_STEP: usize = 64;
 const GONE: f32 = 1e-4;
 /// A level reaches about 95 % of its target after the glide time: e^-3 ≈ 0.05.
 const SETTLE: f32 = 3.0;
+/// Seconds a song's level takes to a new loudness correction: heard as a change, no click.
+const CORRECT_S: f32 = 0.1;
 
 pub(crate) struct Stage {
     opener: Opener,
@@ -91,7 +93,7 @@ impl Stage {
         self.outbox.drain(..)
     }
 
-    /// What should sound from now on. A source whose id and track sound already keeps its
+    /// What should sound from now on. A source whose id and audio sound already keeps its
     /// deck and its level; a new one opens its deck and waits or glides in from silence;
     /// one left out glides out (at once when `glide_s` is 0). Sources already leaving keep
     /// their own glide. Whether what was heard before is cut off: nothing sounded, or a
@@ -107,10 +109,7 @@ impl Stage {
                 strip: source.strip.finite(),
                 ..source
             });
-            let kept = self
-                .lives
-                .iter()
-                .position(|live| live.source.id == source.id && live.source.track == source.track);
+            let kept = self.lives.iter().position(|live| live.plays(&source));
             match kept {
                 Some(index) => {
                     let mut live = self.lives.swap_remove(index);
@@ -205,6 +204,7 @@ impl Stage {
             .collect();
         live.source = source;
         if live.state == State::Waiting {
+            live.correct_at_once();
             live.replace(rate, self.spatial.spot(rate, live.source.place));
         }
 

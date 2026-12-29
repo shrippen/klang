@@ -60,7 +60,8 @@ pub struct Track {
     /// The caller's id, handed back in events.
     pub id: String,
     pub path: PathBuf,
-    /// Loudness correction, e.g. ReplayGain.
+    /// Loudness correction, e.g. ReplayGain. Another one while it plays is the same song:
+    /// its level glides there.
     pub gain_db: f32,
     /// Seconds, when the caller knows better than the file.
     pub length_s: Option<f64>,

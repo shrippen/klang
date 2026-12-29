@@ -12,8 +12,8 @@ use crate::deck::{Deck, Opener};
 use crate::scene::{Ending, Ramp, Side, Source};
 use crate::spatial::{Spatial, Spot};
 
-use super::rescaled;
 use super::retune::Held;
+use super::{CORRECT_S, glide, rescaled};
 
 /// Below this level, curves included, a source cannot be heard: it gives up its deck.
 const AUDIBLE: f32 = 1e-3;
@@ -62,6 +62,8 @@ pub(super) struct Live {
     pub(super) state: State,
     /// The level heard now, gliding toward the target.
     pub(super) now: f32,
+    /// The loudness correction heard now, linear, gliding toward the track's.
+    correction: f32,
     /// Share of the gap to the target closed per frame.
     pub(super) glide: f32,
     /// One run per ramp of `source`, in the same order.
@@ -88,6 +90,7 @@ impl Live {
         let runs = source.ramps.iter().map(|_| Run::default()).collect();
         Live {
             at_s: source.start_s.max(0.0),
+            correction: db(source.track.gain_db),
             source,
             deck: Some(deck),
             next: None,
@@ -107,6 +110,22 @@ impl Live {
             strip,
             spot,
         }
+    }
+
+    /// Whether `source` is this one going on: the same id and audio. How loud it is made,
+    /// and how much of its file is written, are not another song.
+    pub(super) fn plays(&self, source: &Source) -> bool {
+        let (old, new) = (&self.source.track, &source.track);
+        self.source.id == source.id
+            && old.id == new.id
+            && old.path == new.path
+            && old.length_s == new.length_s
+            && old.stream == new.stream
+    }
+
+    /// Not heard yet: its correction holds from the first frame.
+    pub(super) fn correct_at_once(&mut self) {
+        self.correction = db(self.source.track.gain_db);
     }
 
     /// Its strip and place as if opened with them, not gliding from the old ones: it has
@@ -368,8 +387,8 @@ impl Live {
         filter(self, clock, rate, scratch);
         self.run_strip(rate, scratch);
 
-        let gain = curve.map_or(1.0, |state| state.volume) * db(self.source.track.gain_db);
-        self.level(gain, scratch);
+        let gain = curve.map_or(1.0, |state| state.volume);
+        self.level(gain, glide(CORRECT_S, rate), scratch);
         self.measure(rate, scratch);
         spatial.place(&mut self.spot, self.source.place, scratch, out);
         read
@@ -393,12 +412,14 @@ impl Live {
         filter.process(stereo);
     }
 
-    /// Scales `stereo` by its gliding level.
-    fn level(&mut self, gain: f32, stereo: &mut [f32]) {
+    /// Scales `stereo` by its gliding level, and by its correction gliding at `correct`.
+    fn level(&mut self, gain: f32, correct: f32, stereo: &mut [f32]) {
         let target = self.target();
+        let correction = db(self.source.track.gain_db);
         for frame in stereo.as_chunks_mut::<2>().0 {
             self.now += (target - self.now) * self.glide;
-            let level = self.now * gain;
+            self.correction += (correction - self.correction) * correct;
+            let level = self.now * self.correction * gain;
             frame[0] *= level;
             frame[1] *= level;
         }
@@ -460,6 +481,8 @@ impl Live {
     /// Virtual: time moves on as if heard, the level glides down, a loop wraps. Rising to
     /// be heard (a deck on its way or catching up) the level holds: it glides once heard.
     fn pass(&mut self, frames: usize, speed: f64, rate: u32) {
+        // Unheard, there is nothing to glide.
+        self.correction = db(self.source.track.gain_db);
         self.at_s += frames as f64 * speed / f64::from(rate);
         if self.source.ending == Ending::Loop
             && let Some(length) = self.length().filter(|length| *length > 0.0)

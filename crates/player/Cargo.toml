@@ -44,3 +44,7 @@ required-features = ["demo"]
 [[test]]
 name = "scenes"
 required-features = ["demo"]
+
+[[test]]
+name = "settings_live"
+required-features = ["demo"]
