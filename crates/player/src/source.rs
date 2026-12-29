@@ -147,8 +147,8 @@ pub(crate) trait Source: Send + Sync {
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error>;
 
     /// Whether the server takes [`Source::report_playback`].
-    fn reports_playback(&self) -> bool {
-        false
+    fn reports_playback(&self) -> Result<bool, Error> {
+        Ok(false)
     }
     /// Where a song of `device` is, for the server's "now playing" list.
     fn report_playback(&self, _playback: &Playback, _device: &str) -> Result<(), Error> {
@@ -377,15 +377,13 @@ impl Source for Servers {
             .map_err(nd)
     }
 
-    fn reports_playback(&self) -> bool {
+    fn reports_playback(&self) -> Result<bool, Error> {
         if let Some(&reports) = self.reports.get() {
-            return reports;
+            return Ok(reports);
         }
         // No answer is asked again the next time.
-        let Ok(reports) = self.navidrome.reports_playback() else {
-            return false;
-        };
-        *self.reports.get_or_init(|| reports)
+        let reports = self.navidrome.reports_playback().map_err(nd)?;
+        Ok(*self.reports.get_or_init(|| reports))
     }
 
     fn report_playback(&self, playback: &Playback, device: &str) -> Result<(), Error> {

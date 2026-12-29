@@ -29,6 +29,7 @@ Item {
         property Component tabMaker: Qt.createComponent(Qt.resolvedUrl("../StationsTab.qml"))
         property Component nowMaker: Qt.createComponent(Qt.resolvedUrl("../NowTab.qml"))
         property Component miniMaker: Qt.createComponent(Qt.resolvedUrl("../MiniPlayer.qml"))
+        property Component troubleMaker: Qt.createComponent(Qt.resolvedUrl("../TroubleMessage.qml"))
         property Component barMaker: Qt.createComponent(Qt.resolvedUrl("../ModePage.qml"))
 
         readonly property var radios: [{ id: "r1", name: "Welle Eins", cover: null }, { id: "r2", name: "Zwei", cover: null }]
@@ -281,6 +282,16 @@ Item {
             said.forEach(function (why) {
                 verify(Radio.loadReason(why, true) !== why, "not translated: " + why)
             })
+        }
+
+        function test_the_he_aac_warning_is_translated() {
+            var written = /const NO_SBR: &str = "((?:[^"\\]|\\[\s\S])+)"/.exec(text("player/src/runner.rs"))[1]
+            var said = written.replace(/\\\n\s*/g, "")
+            var message = createTemporaryObject(troubleMaker, root, { app: null })
+            verify(message, troubleMaker.errorString())
+            var german = message.told(said, true)
+            verify(german !== said && german.indexOf("HE-AAC") === 0, "not translated: " + said)
+            compare(message.told(said, false), said)
         }
 
         // As large as on main, where the dial has the whole tab's height.

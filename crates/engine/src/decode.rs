@@ -156,8 +156,7 @@ fn audio_decoder(params: &AudioCodecParameters) -> Result<Codec, String> {
             .map_err(|e| e.to_string());
     }
 
-    // A library without SBR decodes only the core of HE-AAC.
-    if may_want_sbr(params) && fdk::lacks_sbr() {
+    if misses_sbr(params) {
         fdk::note_missed_sbr();
     }
 
@@ -184,6 +183,13 @@ fn may_want_sbr(params: &AudioCodecParameters) -> bool {
     let named = params.extra_data.as_deref().and_then(<[u8]>::first);
     let named = named.is_some_and(|first| SBR_OBJECTS.contains(&(first >> 3)));
     named || params.sample_rate.is_some_and(|rate| rate <= SBR_CORE_MOST)
+}
+
+/// Whether such a track plays its core only, without a word.
+fn misses_sbr(params: &AudioCodecParameters) -> bool {
+    // A library without SBR; or none, where ADTS still plays. M4A then fails and says why.
+    let silent = !fdk::installed() && params.extra_data.is_none();
+    may_want_sbr(params) && (fdk::lacks_sbr() || silent)
 }
 
 /// None: not installed, or ADTS of a kind there is no configuration for.

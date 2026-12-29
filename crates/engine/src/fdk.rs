@@ -11,7 +11,7 @@
 use std::ffi::{c_int, c_uint, c_void};
 use std::ptr::NonNull;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use libloading::Library;
 use symphonia::core::audio::{
@@ -78,8 +78,11 @@ struct LibInfo {
     version_str: [u8; 32],
 }
 
-/// Set once a track that wants SBR met a library without it.
-static MISSED_SBR: AtomicBool = AtomicBool::new(false);
+/// Whether a track that wants SBR went without: not yet, so, or so and handed out.
+static SBR: AtomicU8 = AtomicU8::new(SBR_UNMET);
+const SBR_UNMET: u8 = 0;
+const SBR_MISSED: u8 = 1;
+const SBR_HANDED_OUT: u8 = 2;
 
 /// The head of `CStreamInfo`, as far as klang reads it; the library owns the whole.
 #[repr(C)]
@@ -176,12 +179,15 @@ pub(crate) fn lacks_sbr() -> bool {
 }
 
 pub(crate) fn note_missed_sbr() {
-    MISSED_SBR.store(true, Ordering::Relaxed);
+    let (from, to) = (SBR_UNMET, SBR_MISSED);
+    let _ = SBR.compare_exchange(from, to, Ordering::Relaxed, Ordering::Relaxed);
 }
 
-/// Whether a track met the lack of SBR since klang started.
-pub fn missed_sbr() -> bool {
-    MISSED_SBR.load(Ordering::Relaxed)
+/// Whether a track went without SBR; true once while klang runs, however many players.
+pub fn take_missed_sbr() -> bool {
+    let (from, to) = (SBR_MISSED, SBR_HANDED_OUT);
+    SBR.compare_exchange(from, to, Ordering::Relaxed, Ordering::Relaxed)
+        .is_ok()
 }
 
 #[cfg(test)]

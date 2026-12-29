@@ -10,10 +10,10 @@
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crossbeam_channel::{Receiver, Sender};
+use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 use klang_navidrome::{PlayState, Playback};
 
-use crate::library::Library;
+use crate::library::{Error, Library};
 use crate::serverqueue;
 use crate::{Status, Tempo};
 
@@ -23,6 +23,10 @@ const SLACK_S: f64 = 3.0;
 const GAP: Duration = Duration::from_secs(5);
 /// How long closing waits for the last word at most.
 const CLOSE_WAIT: Duration = Duration::from_secs(1);
+/// A report that did not get through goes again after this long,
+const RETRY_EVERY: Duration = Duration::from_secs(30);
+/// this many times at most.
+const RETRIES: usize = 5;
 
 /// What the status says about the queue's song.
 #[derive(Debug, Clone, PartialEq)]
@@ -128,7 +132,9 @@ impl Reports {
         thread::Builder::new()
             .name("klang-report".into())
             .spawn(move || {
-                sender(&take, &library, &serverqueue::device());
+                let device = serverqueue::device();
+                let send = |playback: &Playback| library.report_playback(playback, &device);
+                sender(&take, send, RETRY_EVERY);
                 drop::<Sender<()>>(ending);
             })
             .expect("the report thread starts");
@@ -158,26 +164,47 @@ impl Reports {
     }
 }
 
-/// Sends until the player ends. A failure is one line in the log until the next success.
-fn sender(take: &Receiver<Playback>, library: &Library, device: &str) {
+/// Sends until the player ends. What failed goes again, [`RETRIES`] times at most and while
+/// nothing newer came. A failure is one line in the log until the next success.
+fn sender(
+    take: &Receiver<Playback>,
+    mut send: impl FnMut(&Playback) -> Result<(), Error>,
+    every: Duration,
+) {
     let mut failing = false;
-    while let Ok(mut playback) = take.recv() {
-        while let Ok(newer) = take.try_recv() {
-            playback = newer;
-        }
-        let sent = library.report_playback(&playback, device);
-        if let Err(why) = &sent
-            && !failing
-        {
+    let mut unsent: Option<(Playback, Instant, usize)> = None;
+    loop {
+        let next = match unsent {
+            Some(_) => take.recv_timeout(every),
+            None => take.recv().map_err(|_| RecvTimeoutError::Disconnected),
+        };
+        let (playback, since, tries) = match (next, unsent.take()) {
+            (Ok(newer), _) => (take.try_iter().last().unwrap_or(newer), Instant::now(), 0),
+            (Err(RecvTimeoutError::Timeout), Some(again)) => again,
+            _ => return,
+        };
+        let current = Playback {
+            position_s: worked_out(&playback, since, Instant::now()),
+            ..playback.clone()
+        };
+        let Err(why) = send(&current) else {
+            failing = false;
+            continue;
+        };
+        if !failing {
             log::warn!("playback report: {why}");
         }
-        failing = sent.is_err();
+        failing = true;
+        unsent = (tries < RETRIES).then_some((playback, since, tries + 1));
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::tuning;
     use super::*;
+    use crate::core::{Core, Input, Kept};
+    use crate::{AirState, OnAir, Settings};
 
     fn song(id: &str, state: PlayState, position_s: f64) -> Seen {
         Seen::Song(Playback {
@@ -224,5 +251,106 @@ mod tests {
             a("c", Stopped, 15),
             "the queue is over"
         );
+    }
+
+    /// Runs the sender on `sends` failures in a row, then success; what it sent.
+    fn sent_after(sends: usize) -> Vec<Playback> {
+        const EVERY: Duration = Duration::from_millis(20);
+        let (give, take) = crossbeam_channel::unbounded();
+        let (tell, told) = crossbeam_channel::unbounded();
+        let mut failures = sends;
+        let thread = thread::spawn(move || {
+            let send = |playback: &Playback| {
+                let _ = tell.send(playback.clone());
+                if failures == 0 {
+                    return Ok(());
+                }
+                failures -= 1;
+                Err(Error::NotFound)
+            };
+            sender(&take, send, EVERY);
+        });
+        let Seen::Song(playback) = song("a", PlayState::Playing, 10.0) else {
+            unreachable!()
+        };
+        give.send(playback).unwrap();
+        thread::sleep(EVERY * 20);
+        drop(give);
+        thread.join().unwrap();
+        told.try_iter().collect()
+    }
+
+    #[test]
+    fn a_report_that_failed_goes_again() {
+        let sent = sent_after(1);
+        assert_eq!(sent.len(), 2);
+        assert!(sent[1].position_s > sent[0].position_s, "worked out anew");
+    }
+
+    #[test]
+    fn a_server_that_keeps_refusing_is_left_alone() {
+        assert_eq!(sent_after(usize::MAX).len(), 1 + RETRIES);
+    }
+
+    #[test]
+    fn what_the_status_says_of_the_queue() {
+        let songs = |id: &str| klang_navidrome::Song {
+            id: id.to_string(),
+            ..Default::default()
+        };
+        let status = Status {
+            song: Some(songs("a")),
+            position_s: 12.0,
+            ..Status::default()
+        };
+        let playing = song("a", PlayState::Playing, 12.0);
+        assert_eq!(Seen::of(&status, true), playing);
+        assert_eq!(Seen::of(&status, false), Seen::Between, "still loading");
+        let with = |change: fn(&mut Status)| {
+            let mut status = status.clone();
+            change(&mut status);
+            Seen::of(&status, true)
+        };
+        assert_eq!(with(|s| s.song = None), Seen::Between);
+        assert_eq!(
+            with(|s| s.paused = true),
+            song("a", PlayState::Paused, 12.0)
+        );
+        let Seen::Song(faster) = with(|s| s.tempo = Some(Tempo::of(150))) else {
+            panic!("a song");
+        };
+        assert_eq!(faster.rate, 1.5);
+        assert_eq!(with(|s| s.scene = true), Seen::Silent);
+        assert_eq!(with(|s| s.ambience = Some("wetter".into())), Seen::Silent);
+        assert_eq!(
+            with(|s| {
+                s.on_air = Some(OnAir {
+                    id: "r".into(),
+                    name: "Funk".into(),
+                    cover: None,
+                    home_page: None,
+                    state: AirState::Playing,
+                    title: String::new(),
+                    song: None,
+                    why: String::new(),
+                })
+            }),
+            Seen::Silent
+        );
+
+        // A queue kept from the last run waits for its song.
+        let mut core = Core::new(tuning(&Settings::default()));
+        let kept = Kept {
+            at: Some(0),
+            songs: vec![songs("a")],
+            ..Kept::default()
+        };
+        core.step(Input::Restore(kept), Instant::now());
+        let waits = Status {
+            queue: core.queue(),
+            ..status.clone()
+        };
+        assert!(waits.queue.waits().is_some());
+        assert_eq!(Seen::of(&waits, true), Seen::Silent);
     }
 }

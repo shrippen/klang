@@ -316,10 +316,10 @@ Item {
             app.status = onAir("playing", "Ada - Zwei", { id: "c" })
             shown.stage.dark = true
             compare(find(shown, "milkCover").item.art.id, "c")
-            // the words are the station's own: no "choose another visualizer"
+            // another can be chosen here, and the words say so
             shown.stage.failed = true
             compare(shown.trouble.indexOf("Vulkan") > 0, true)
-            verify(!/visualizer/i.test(shown.trouble), shown.trouble)
+            verify(/visualizer/i.test(shown.trouble), shown.trouble)
             turn.clicked()
             tryVerify(function () { return !findChild(now, "milkdropDisplay") })
             verify(find(now, "cover").visible)

@@ -349,7 +349,7 @@ impl Library {
     pub(crate) fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
         let source = self.source()?;
         // The playback reports say what plays; this would add a second entry at 0:00.
-        if kind == Scrobble::NowPlaying && source.reports_playback() {
+        if kind == Scrobble::NowPlaying && source.reports_playback().unwrap_or(false) {
             return Ok(());
         }
         source.scrobble(id, kind)
@@ -358,7 +358,7 @@ impl Library {
     /// Where a song of `device` is, if the server takes that.
     pub(crate) fn report_playback(&self, playback: &Playback, device: &str) -> Result<(), Error> {
         let source = self.source()?;
-        if !source.reports_playback() {
+        if !source.reports_playback()? {
             return Ok(());
         }
         source.report_playback(playback, device)
@@ -646,3 +646,6 @@ mod stream_tests;
 
 #[cfg(test)]
 mod no_server_tests;
+
+#[cfg(test)]
+mod report_tests;

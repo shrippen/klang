@@ -53,10 +53,9 @@ use sync::Sync;
 const TICK: Duration = Duration::from_millis(100);
 /// Songs looked through for a station's title.
 const TITLE_HITS: usize = 20;
-/// Told once when HE-AAC meets a libfdk-aac without SBR; `TroubleMessage.qml` words it in
-/// German by its start.
-const NO_SBR: &str = "HE-AAC: this system's libfdk-aac cannot decode it fully, so such music \
-                      plays without its highs, some in mono. Install the full library \
+/// Told once when HE-AAC plays without its SBR; `TroubleMessage.qml` words it in German.
+const NO_SBR: &str = "HE-AAC: this system cannot decode it fully, so such music plays \
+                      without its highs, some in mono. Install the full libfdk-aac \
                       (Fedora: package fdk-aac from RPM Fusion nonfree).";
 /// The longest the DJ's question to the servers may take, all of it.
 const COMPANY_LIMIT: Duration = Duration::from_secs(10);
@@ -99,8 +98,6 @@ struct Runner {
     sync: Option<Sync>,
     /// What plays, told to the server.
     reports: Reports,
-    /// [`NO_SBR`] was said.
-    told_no_sbr: bool,
     pool: Pool,
     plans: Pool,
     /// The DJ's questions, one at a time: a slow server holds up nothing else.
@@ -162,7 +159,6 @@ impl Runner {
             keeper: None,
             sync: None,
             reports,
-            told_no_sbr: false,
             pool: Pool::new(Lane::Downloads),
             plans: Pool::new(Lane::Plans),
             guests: Pool::new(Lane::Guests),
@@ -624,12 +620,10 @@ impl Runner {
         }
     }
 
-    fn warn_of_no_sbr(&mut self) {
-        if self.told_no_sbr || !klang_engine::missed_sbr() {
-            return;
+    fn warn_of_no_sbr(&self) {
+        if klang_engine::take_missed_sbr() {
+            let _ = self.wires.events.send(Event::Trouble(NO_SBR.into()));
         }
-        self.told_no_sbr = true;
-        let _ = self.wires.events.send(Event::Trouble(NO_SBR.into()));
     }
 
     /// The engine's position to the core, then the status for the mode.

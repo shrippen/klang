@@ -338,6 +338,24 @@ fn he_aac_without_sbr_is_noted() {
         return;
     }
     let path = testdata("he2.m4a");
-    fdk::without_sbr(|| Decoder::try_open(&path, CD, 0.0, None).map(drop)).unwrap();
-    assert!(fdk::missed_sbr());
+    let play = || fdk::without_sbr(|| Decoder::try_open(&path, CD, 0.0, None).map(drop)).unwrap();
+    play();
+    assert!(fdk::take_missed_sbr(), "the first player hears of it");
+    // A reconnect makes a new player; the next track meets the same library.
+    play();
+    assert!(!fdk::take_missed_sbr(), "not told again");
+}
+
+/// Without the library ADTS plays its core and nothing fails: that is missed too.
+#[test]
+fn he_aac_without_the_library_is_missed() {
+    let misses = |name| {
+        let format = open_file(&testdata(name), Default::default(), None).unwrap();
+        let track = format.first_track(TrackType::Audio).unwrap();
+        let params = track.codec_params.as_ref().and_then(|p| p.audio());
+        fdk::hidden(|| misses_sbr(params.unwrap()))
+    };
+    assert!(misses("he2.aac"));
+    assert!(!misses("he2.m4a"), "it fails with its own reason");
+    assert!(!misses("lc40.m4a"));
 }

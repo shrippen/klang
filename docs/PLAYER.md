@@ -90,7 +90,8 @@ guest's row has an accent "✦" before its title and says "from the DJ, <why> ·
 with `reportPlayback` as "klang (<machine>)": another song, pause, resume, stop (also for a
 mode, a station, the queue's end after 5 s and on closing), another tempo, and a place more
 than 3 s from what the server works out (a seek, a stall). No heartbeat. A thread of its own
-sends; only the latest goes, a failure is one line in the log. Always `ignoreScrobble`: plays
+sends; only the latest goes. A failure (also of the question for the extension) is one line
+in the log; the report goes again every 30 s, the place worked out anew, 5 times at most. Always `ignoreScrobble`: plays
 are counted by klang's scrobble alone. The "now playing" scrobble is then left out. Other
 servers get that scrobble as before. Code: `player/src/runner/report.rs`.
 
@@ -607,8 +608,10 @@ file that names SBR in its header (M4A) fails with a reason that names the libra
 that need it print `SKIPPED` without it.
 A library without SBR decoder (Fedora's `fdk-aac-free`; `aacDecoder_GetLibInfo` lists no
 `FDK_SBRDEC`) plays such music at half the rate, without highs, HE-AAC v2 in mono. The first
-AAC track that names SBR in its header or has a core of 24 kHz or less then gives one `trouble` per run of `klangd`, in the
-window in German or English. A plain AAC-LC file that slow is warned of too.
+AAC track that names SBR in its header or has a core of 24 kHz or less then gives one
+`trouble` while `klangd` runs, also over reconnects, in the window in German or English; so
+does such an ADTS track or station without any library. A plain AAC-LC file that slow is
+warned of too.
 
 A track may instead be a **stream** (`Track::stream`, `klang_engine::Stream`), a source
 without end that someone fills: `connect(content type)` per connection, `push(bytes)`,
