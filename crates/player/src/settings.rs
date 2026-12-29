@@ -400,6 +400,11 @@ pub fn path() -> PathBuf {
     xdg("XDG_CONFIG_HOME", ".config").join("settings.yaml")
 }
 
+/// Where what the person has fetched to keep lives.
+pub(crate) fn data_dir() -> PathBuf {
+    xdg("XDG_DATA_HOME", ".local/share")
+}
+
 /// Where downloads and analyses live.
 pub fn cache_dir() -> PathBuf {
     xdg("XDG_CACHE_HOME", ".cache")

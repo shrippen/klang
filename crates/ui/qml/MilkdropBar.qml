@@ -11,6 +11,9 @@ FocusScope {
 
     property var milk
     property string name: ""
+    /** What the screen button does: from a window's picture to full screen, or back. */
+    enum Screen { Enter, Leave }
+    property int offers: MilkdropBar.Screen.Enter
     /** The pointer is over the picture. */
     property bool pointed: false
     /** Little room: only "next" and "hold", no name. */
@@ -77,6 +80,14 @@ FocusScope {
             text: checked ? Lang.t("Preset aus den Favoriten nehmen", "Take the preset out of the favourites")
                           : Lang.t("Preset zu den Favoriten", "Add the preset to the favourites")
             onClicked: bar.milk.toggleFavorite()
+        }
+        Key {
+            objectName: "milkFull"
+            readonly property bool leaves: bar.offers === MilkdropBar.Screen.Leave
+            visible: !bar.compact
+            icon.name: leaves ? "view-restore" : "view-fullscreen"
+            text: leaves ? Lang.t("Vollbild beenden", "Leave full screen") : Lang.t("Vollbild", "Full screen")
+            onClicked: bar.milk.askFull()
         }
         QQC2.Label {
             objectName: "milkName"

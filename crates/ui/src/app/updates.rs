@@ -59,6 +59,7 @@ impl qobject::KlangApp {
             Live::Marks => self.set_marks(json),
             Live::Connection => self.set_connection(json),
             Live::Settings => self.set_settings(json),
+            Live::Presets => self.set_presets(json),
         }
     }
 

@@ -215,5 +215,8 @@ QtObject {
     function raised() { record("raised", []) }
     function quit() { record("quit", []) }
     function connectHaptik() {}
+    property string presets: "{}"
+    function fetchPresets() { record("fetchPresets", []) }
+    function stopPresets() { record("stopPresets", []) }
     function bridgePath(from, to, steps) { return "[]" }
 }

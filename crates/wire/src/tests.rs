@@ -37,6 +37,8 @@ fn commands() -> Vec<Command> {
         Command::Start,
         Command::Reconnect,
         Command::ConnectHaptik,
+        Command::Presets(Collection::Fetch),
+        Command::Presets(Collection::Stop),
         Command::SetSetting {
             key: id(),
             value: "0.5".into(),

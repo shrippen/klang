@@ -10,6 +10,8 @@ import "lang.js" as Lang
 KanteSettingGroup {
     id: card
 
+    /** The KlangApp object. */
+    property var app
     /** MilkdropState. */
     property var milk
     title: "Milkdrop"
@@ -29,6 +31,26 @@ KanteSettingGroup {
         property: "folder"
         value: card.milk ? card.milk.folder : ""
         when: card.counter !== null
+    }
+
+    // `KlangApp.presets`: {state, got, of, folder, why}.
+    readonly property var fetch: JSON.parse(app && app.presets || "{}")
+    readonly property bool fetching: fetch.state === "loading" || fetch.state === "stopping"
+    /** The person is being told what would be fetched. */
+    property bool asking: false
+
+    readonly property var reasons: ({
+        unreachable: Lang.t("GitHub ist nicht zu erreichen.", "GitHub cannot be reached."),
+        refused: Lang.t("GitHub gibt die Presets nicht heraus.", "GitHub does not hand out the presets."),
+        full: Lang.t("Zu wenig Platz auf dem Datenträger.", "Not enough space on the disk."),
+        archive: Lang.t("Das Archiv ist beschädigt oder unerwartet.", "The archive is broken or not as expected."),
+        write: Lang.t("Die Presets ließen sich nicht speichern.", "The presets could not be saved.")
+    })
+
+    function confirmFetch() {
+        asking = false
+        milk.awaits = true
+        app.fetchPresets()
     }
 
     function found() {
@@ -65,6 +87,77 @@ KanteSettingGroup {
                 visible: !!card.milk && card.milk.chosenFolder !== ""
                 text: Lang.t("Vorgabe", "Default")
                 onClicked: card.milk.chosenFolder = ""
+            }
+        }
+    }
+    KanteSettingRow {
+        Layout.fillWidth: true
+        title: Lang.t("Presets herunterladen", "Download presets")
+        hint: card.fetching
+            ? Lang.t("%1 von etwa %2 MB", "%1 of about %2 MB")
+                .arg(Math.round((card.fetch.got || 0) / 1e6)).arg(Math.round((card.fetch.of || 0) / 1e6))
+            : Lang.t("„Cream of the Crop“, rund 10 000 Presets von projectM.",
+                     "“Cream of the Crop”, about 10,000 presets from projectM.")
+
+        KanteButton {
+            objectName: "milkFetch"
+            visible: !card.fetching
+            enabled: !card.asking
+            text: Lang.t("Herunterladen …", "Download …")
+            onClicked: card.asking = true
+        }
+        KanteButton {
+            objectName: "milkFetchStop"
+            visible: card.fetching
+            enabled: card.fetch.state === "loading"
+            text: card.fetch.state === "stopping" ? Lang.t("Wird abgebrochen …", "Stopping …")
+                                                  : Lang.t("Abbrechen", "Cancel")
+            onClicked: card.app.stopPresets()
+        }
+    }
+    KanteProgressBar {
+        objectName: "milkFetchProgress"
+        Layout.fillWidth: true
+        visible: card.fetching
+        value: card.fetch.of ? Math.min(1, card.fetch.got / card.fetch.of) : 0
+        Accessible.name: Lang.t("Fortschritt des Downloads", "Download progress")
+    }
+    QQC2.Label {
+        objectName: "milkFetchTrouble"
+        Layout.fillWidth: true
+        visible: card.fetch.state === "failed"
+        wrapMode: Text.WordWrap
+        textFormat: Text.PlainText
+        color: KanteStyle.textColor
+        text: card.reasons[card.fetch.why] || ""
+    }
+    // nothing goes out before the yes under this sentence
+    ColumnLayout {
+        Layout.fillWidth: true
+        visible: card.asking
+        spacing: KanteStyle.unit(8)
+
+        QQC2.Label {
+            objectName: "milkFetchWords"
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
+            color: KanteStyle.textColor
+            text: Lang.t("Lädt von GitHub (projectM) etwa 36 MB, entpackt etwa 180 MB, in deinen Datenordner. Die Lizenz der Presets ist unklar: ihre Urheber haben keine angegeben, projectM hält sie für gemeinfrei.",
+                         "Downloads about 36 MB from GitHub (projectM), about 180 MB unpacked, into your data folder. The presets' licence is unclear: their authors named none, projectM takes them to be in the public domain.")
+        }
+        RowLayout {
+            spacing: KanteStyle.unit(8)
+            KanteButton {
+                objectName: "milkFetchYes"
+                emphasis: KanteButton.Emphasis.Primary
+                text: Lang.t("Herunterladen", "Download")
+                onClicked: card.confirmFetch()
+            }
+            KanteButton {
+                objectName: "milkFetchNo"
+                text: Lang.t("Abbrechen", "Cancel")
+                onClicked: card.asking = false
             }
         }
     }

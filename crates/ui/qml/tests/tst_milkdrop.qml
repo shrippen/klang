@@ -24,6 +24,15 @@ Item {
         readonly property int big: 0
         readonly property int mini: 1
         readonly property int preview: 2
+        readonly property int full: 3
+
+        property Component fullMaker: Qt.createComponent(Qt.resolvedUrl("../MilkdropFull.qml"))
+        property Component asks: Component { SignalSpy { signalName: "fullAsked" } }
+
+        // a pointer left over a picture would show its bar in the next test
+        function cleanup() {
+            mouseMove(root, root.width - 1, root.height - 1)
+        }
 
         function state(props) {
             var milk = createTemporaryObject(stateMaker, root, Object.assign({
@@ -429,6 +438,135 @@ Item {
             compare(made, 0, "made anew for the song")
         }
 
+        function asked(milk) {
+            return createTemporaryObject(asks, root, { target: milk })
+        }
+
+        function test_the_big_picture_asks_for_full_screen() {
+            var milk = state()
+            var spy = asked(milk)
+            var o = open(milk)
+            mouseClick(find(o.display, "milkFull"))
+            compare(spy.count, 1)
+            mouseDoubleClickSequence(o.display, 150, 100)
+            compare(spy.count, 2)
+            // two quick clicks on a button are not one on the picture
+            mouseDoubleClickSequence(find(o.display, "milkNext"))
+            compare(spy.count, 2)
+        }
+
+        function test_only_the_big_picture_asks_for_full_screen_data() {
+            return [{ tag: "mini", role: mini }, { tag: "preview", role: preview }]
+        }
+        function test_only_the_big_picture_asks_for_full_screen(data) {
+            var milk = state()
+            var spy = asked(milk)
+            var o = open(milk, { role: data.role })
+            verify(!find(o.display, "milkFull").visible)
+            mouseDoubleClickSequence(o.display, 150, 100)
+            compare(spy.count, 0)
+        }
+
+        function test_full_screen_leads_and_the_others_follow() {
+            var milk = state()
+            var a = open(milk)
+            var b = open(milk, { role: full })
+            compare(milk.leader, b.display)
+            tryCompare(b.display, "follow", "")
+            compare(b.display.stage.preset, a.display.stage.preset)
+            milk.ask("next")
+            compare(b.display.stage.asked, ["next"])
+            compare(a.display.stage.asked, [])
+            tryCompare(a.display.stage, "preset", "/p/next1.milk")
+            b.display.destroy()
+            tryCompare(a.display, "follow", "")
+            compare(milk.leader, a.display)
+        }
+
+        function screen(props) {
+            var milk = state()
+            var app = createTemporaryObject(fakeMaker, root, { status: onSong() })
+            var view = createTemporaryObject(fullMaker, root, Object.assign(
+                { app: app, milk: milk, width: 400, height: 300, restMs: 60, titleMs: 250 }, props || {}))
+            verify(view, fullMaker.errorString())
+            view.forceActiveFocus()
+            waitForRendering(view)
+            return { app: app, view: view, milk: milk, spy: asked(milk) }
+        }
+
+        function test_full_screen_shows_only_the_picture_at_rest() {
+            var t = screen()
+            var title = find(t.view, "fullTitle")
+            var keys = find(t.view, "fullKeys")
+            tryCompare(keys, "visible", false)
+            tryCompare(title, "visible", false)
+            compare(find(t.view, "fullPointer").cursorShape, Qt.BlankCursor)
+
+            mouseMove(t.view, 20, 100)
+            mouseMove(t.view, 60, 110)
+            tryCompare(keys, "visible", true)
+            tryCompare(title, "visible", true)
+            compare(find(t.view, "fullPointer").cursorShape, Qt.ArrowCursor)
+            tryCompare(keys, "visible", false)
+
+            keyClick(Qt.Key_Shift)
+            tryCompare(keys, "visible", true)
+        }
+
+        function test_full_screen_names_a_new_song_or_title() {
+            var t = screen()
+            var title = find(t.view, "fullTitle")
+            tryCompare(title, "visible", false)
+            t.app.status = JSON.stringify({ song: { id: "b", title: "Next", artist: "B", duration: 9 }, position: 0,
+                                            length: 9, paused: false })
+            tryCompare(title, "visible", true)
+            compare(find(t.view, "fullName").text, "Next")
+            // the title alone: no buttons over the picture
+            verify(!find(t.view, "fullKeys").visible)
+            tryCompare(title, "visible", false)
+            t.app.status = onAir("playing", "Ada - Eins")
+            tryCompare(title, "visible", true)
+            compare(find(t.view, "fullName").text, "Ada - Eins")
+        }
+
+        function test_full_screen_is_left_by_key_and_double_click_data() {
+            return [{ tag: "escape", key: Qt.Key_Escape }, { tag: "F11", key: Qt.Key_F11 }, { tag: "double", key: 0 }]
+        }
+        function test_full_screen_is_left_by_key_and_double_click(data) {
+            var t = screen()
+            if (data.key) {
+                keyClick(data.key)
+            } else {
+                mouseDoubleClickSequence(t.view, 200, 120)
+            }
+            compare(t.spy.count, 1)
+        }
+
+        function test_full_screen_has_the_transport_and_the_presets() {
+            var t = screen({ restMs: 60000 })
+            mouseMove(t.view, 20, 100)
+            mouseMove(t.view, 60, 110)
+            var keys = find(t.view, "fullKeys")
+            tryCompare(keys, "visible", true)
+            waitForRendering(t.view)
+            mouseClick(find(keys, "play"))
+            mouseClick(find(keys, "skip"))
+            mouseClick(find(keys, "back"))
+            compare([t.app.count("pause"), t.app.count("skip"), t.app.count("back")], [1, 1, 1])
+            keyClick(Qt.Key_Right, Qt.ControlModifier)
+            compare(t.app.count("skip"), 2)
+            var display = find(t.view, "milkdropDisplay")
+            mouseClick(find(keys, "milkNext"))
+            compare(display.stage.asked, ["next"])
+            find(keys, "milkPrevious")
+            find(keys, "milkHold")
+            find(keys, "milkFavorite")
+            mouseClick(find(keys, "milkFull"))
+            compare(t.spy.count, 1)
+            // one bar, not the picture's own too
+            verify(!find(display, "milkBar").visible)
+        }
+
         function test_the_settings_say_what_the_folder_holds() {
             var milk = state()
             milk.chosenFolder = ""
@@ -454,6 +592,97 @@ Item {
             compare(milk.onlyFavorites, true)
             mouseClick(find(card, "milkDamped"))
             compare(milk.damped, true)
+        }
+
+        function card() {
+            var milk = state()
+            milk.awaits = false
+            var app = createTemporaryObject(fakeMaker, root)
+            var card = createTemporaryObject(settingsMaker, root, { app: app, milk: milk, width: 400 })
+            verify(card, settingsMaker.errorString())
+            waitForRendering(card)
+            return { app: app, card: card, milk: milk }
+        }
+
+        function told(state, got) {
+            return JSON.stringify({ state: state, got: got || 0, of: 1000, folder: "/data/milkdrop/presets",
+                                    why: state === "failed" ? "full" : "" })
+        }
+
+        function test_nothing_is_fetched_without_a_yes() {
+            var t = card()
+            verify(!find(t.card, "milkFetchWords").visible)
+            mouseClick(find(t.card, "milkFetch"))
+            var words = find(t.card, "milkFetchWords")
+            tryCompare(words, "visible", true)
+            verify(/GitHub/.test(words.text), words.text)
+            verify(/36 MB/.test(words.text), words.text)
+            verify(/unklar|unclear/.test(words.text), words.text)
+            compare(t.app.count("fetchPresets"), 0)
+            waitForRendering(t.card)
+            mouseClick(find(t.card, "milkFetchNo"))
+            tryCompare(words, "visible", false)
+            compare(t.app.count("fetchPresets"), 0)
+
+            mouseClick(find(t.card, "milkFetch"))
+            waitForRendering(t.card)
+            mouseClick(find(t.card, "milkFetchYes"))
+            compare(t.app.count("fetchPresets"), 1)
+            tryCompare(words, "visible", false)
+        }
+
+        function test_a_fetch_shows_how_far_it_is_and_can_be_stopped() {
+            var t = card()
+            t.milk.fetched = told("loading", 250)
+            t.app.presets = told("loading", 250)
+            var bar = find(t.card, "milkFetchProgress")
+            tryCompare(bar, "visible", true)
+            compare(bar.value, 0.25)
+            verify(!find(t.card, "milkFetch").visible)
+            waitForRendering(t.card)
+            mouseClick(find(t.card, "milkFetchStop"))
+            compare(t.app.count("stopPresets"), 1)
+            t.app.presets = told("stopping", 250)
+            verify(!find(t.card, "milkFetchStop").enabled)
+            t.app.presets = told("stopped")
+            tryCompare(bar, "visible", false)
+            verify(find(t.card, "milkFetch").visible)
+        }
+
+        function test_why_a_fetch_failed_is_said() {
+            var t = card()
+            t.app.presets = told("failed")
+            var note = find(t.card, "milkFetchTrouble")
+            tryCompare(note, "visible", true)
+            verify(/Platz|space/.test(note.text), note.text)
+            verify(find(t.card, "milkFetch").visible)
+        }
+
+        function test_what_was_asked_for_is_chosen_when_it_is_there() {
+            var milk = state()
+            milk.awaits = true
+            milk.fetched = told("loading")
+            compare(milk.folder, "/p")
+            milk.fetched = told("done")
+            compare(milk.folder, "/data/milkdrop/presets")
+            compare(milk.awaits, false)
+
+            // chosen once: a later choice stays though the service still says done
+            milk.chosenFolder = "/mine"
+            milk.fetched = ""
+            milk.fetched = told("done")
+            compare(milk.folder, "/mine")
+        }
+
+        function test_a_fetch_that_came_to_nothing_chooses_nothing_data() {
+            return [{ tag: "failed" }, { tag: "stopped" }]
+        }
+        function test_a_fetch_that_came_to_nothing_chooses_nothing(data) {
+            var milk = state()
+            milk.awaits = true
+            milk.fetched = told(data.tag)
+            compare(milk.folder, "/p")
+            compare(milk.awaits, false)
         }
     }
 }

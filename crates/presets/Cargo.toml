@@ -1,0 +1,22 @@
+[package]
+name = "klang-presets"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Fetches collections of Milkdrop presets and unpacks them, whole or not at all."
+
+[lints]
+workspace = true
+
+[dependencies]
+klang-http.workspace = true
+log.workspace = true
+serde_norway.workspace = true
+sha2.workspace = true
+# GitHub hands out a commit as a zip; already in the tree through audionimbus.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[dev-dependencies]
+tempfile.workspace = true
