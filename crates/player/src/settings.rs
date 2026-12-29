@@ -438,10 +438,10 @@ fn xdg(var: &str, fallback: &str) -> PathBuf {
 
 /// klang's folder below the XDG folder `set`, or below `fallback` in `home`.
 fn under(set: Option<OsString>, home: OsString, fallback: &str) -> PathBuf {
-    // Empty counts as unset: the folder would be relative.
+    // The XDG rules ignore a relative value, an empty one too.
     let base = set
-        .filter(|set| !set.is_empty())
         .map(PathBuf::from)
+        .filter(|set| set.is_absolute())
         .unwrap_or_else(|| PathBuf::from(home).join(fallback));
     base.join("klang")
 }

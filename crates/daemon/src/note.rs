@@ -13,7 +13,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
+use serde_norway::Value;
 
 /// An older note would start music long after anybody expects it.
 const FRESH: Duration = Duration::from_secs(30);
@@ -21,46 +22,52 @@ const FRESH: Duration = Duration::from_secs(30);
 #[cfg(test)]
 mod tests;
 
-/// It goes from one version to the next: these names stay, and a value this klang does not
-/// know costs that field alone.
+/// It goes from one version to the next: these names stay.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(from = "Written")]
 pub(crate) struct Note {
     /// A song was heard.
-    #[serde(deserialize_with = "lenient")]
     pub(crate) playing: bool,
-    #[serde(deserialize_with = "lenient")]
     pub(crate) sleep: Timer,
     /// The internet radio heard, by its id: never its address.
-    #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) on_air: Option<String>,
 }
 
-impl Default for Note {
-    fn default() -> Self {
+/// A note as found, its values not yet read: another version may have written it.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Written {
+    playing: Value,
+    sleep: Option<Value>,
+    on_air: Option<Value>,
+}
+
+impl From<Written> for Note {
+    fn from(written: Written) -> Note {
+        // None: not there. Some(None): there, but this klang cannot read it.
+        let sleep = written.sleep.map(read_as::<Timer>);
+        let on_air = written.on_air.map(read_as::<String>);
+
+        // Other music than before, or music without its end, does not start by itself.
+        let doubtful = matches!(sleep, Some(None)) || matches!(on_air, Some(None));
         Note {
-            playing: false,
-            sleep: Timer::Off,
-            on_air: None,
+            playing: !doubtful && read_as(written.playing).unwrap_or(false),
+            sleep: sleep.flatten().unwrap_or(Timer::Off),
+            on_air: on_air.flatten().filter(|_| !doubtful),
         }
     }
 }
 
-/// The default for a value that does not read, also one with a YAML tag.
-fn lenient<'de, D, T>(from: D) -> Result<T, D::Error>
-where
-    D: Deserializer<'de>,
-    T: DeserializeOwned + Default,
-{
-    let value = serde_norway::Value::deserialize(from)?;
-    Ok(serde_norway::from_value(value).unwrap_or_default())
+/// `value` as a `T`, also one with a YAML tag.
+fn read_as<T: DeserializeOwned>(value: Value) -> Option<T> {
+    serde_norway::from_value(value).ok()
 }
 
 /// The sleep timer as it stood.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Timer {
-    #[default]
     Off,
     /// Seconds until the fade begins.
     Left(f64),

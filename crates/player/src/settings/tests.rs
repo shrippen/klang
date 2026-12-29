@@ -642,12 +642,13 @@ fn a_value_left_aside_is_logged_without_its_words() {
     );
 }
 
-/// An empty variable would make the folder relative, and klang removes old files there.
+/// The XDG rules ignore relative values; klang removes old files in these folders.
 #[test]
-fn an_empty_folder_variable_counts_as_unset() {
+fn a_relative_folder_variable_counts_as_unset() {
     let cache = |set: Option<&str>| under(set.map(Into::into), "/home/ada".into(), ".cache");
 
     assert_eq!(cache(Some("")), Path::new("/home/ada/.cache/klang"));
+    assert_eq!(cache(Some("cache")), Path::new("/home/ada/.cache/klang"));
     assert_eq!(cache(None), Path::new("/home/ada/.cache/klang"));
     assert_eq!(cache(Some("/tmp/c")), Path::new("/tmp/c/klang"));
 }

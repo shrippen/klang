@@ -55,7 +55,7 @@ commands, receives updates, and keeps no player state of its own.
   changes so that a side of the version before would misread or reject it. What any two
   versions share never changes: `{"Welcome":{"protocol":N}}` (fields may join), `"MakeWay"`,
   `"Taken"`, and the note's `playing`, `sleep` (`off`, `!left <seconds>`, `song-end`) and
-  `on_air` (a value a klangd does not know costs that field alone). A window that hears an
+  `on_air` (where a klangd cannot read it or `sleep`, nothing plays by itself). A window that hears an
   older number (a klangd of another folder, or one that did not notice its new build) sends
   `MakeWay`: klangd ends as for a new build, with its note, and the window starts the one
   beside it, once. A greeting it cannot read is a klangd from before protocols: it does not

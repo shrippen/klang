@@ -306,6 +306,8 @@ Item {
                 var said = written.replace(/\\\n\s*/g, "")
                 verify(message.told(said, true) !== said, "not translated: " + said)
                 compare(message.told(said, false), said)
+                // Without the panel symbol, the process is the way out.
+                verify(said.indexOf("the process klangd") >= 0, said)
                 // What `LoadState`, Haut and Theke word it with.
                 compare(Troubles.told(said, "", true), message.told(said, true))
             }

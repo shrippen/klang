@@ -33,7 +33,8 @@ const SERVICE: &str = "klangd";
 const DEMO_SWITCH: &str = "--demo";
 /// Said when the service speaks another protocol; `TroubleMessage.qml` words both in German.
 const NEWER_SERVICE: &str = "klang's player is newer than this window. Close the window and \
-    start the newly installed klang, or quit klang from its panel symbol and start it again.";
+    start the newly installed klang, or quit klang from its panel symbol (or end the process \
+    klangd) and start it again.";
 const OLDER_SERVICE: &str = "klang's player is older than this window and cannot be replaced. \
     Quit klang from its panel symbol (or end the process klangd) and start it again; if that \
     does not help, install klang again.";
