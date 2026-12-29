@@ -292,6 +292,41 @@ Item {
             compare(t.window.activeFocusItem, there)
         }
 
+        // Under the palette the list keeps its columns too: rows made anew lose the keys.
+        function test_new_columns_under_the_palette_keep_the_focus_data() {
+            return [{ tag: "wider", from: 900, to: 1280 }, { tag: "narrower", from: 1280, to: 900 },
+                    { tag: "one card", from: 1280, to: 460 }]
+        }
+        function test_new_columns_under_the_palette_keep_the_focus(data) {
+            var t = open(station("playing"), data.from)
+            var palette = findChild(page(t), "palette")
+            row(t.tab, "haiku").forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_K, Qt.ControlModifier)
+            tryCompare(palette, "opened", true)
+            t.window.width = data.to
+            wait(150)
+            keyClick(Qt.Key_Escape)
+            tryCompare(palette, "visible", false)
+            tryVerify(function () { return t.window.activeFocusItem === row(t.tab, "haiku") })
+            // Then the columns that fit.
+            tryVerify(function () { return t.tab.columns === Math.max(1, Math.floor((t.tab.width - 2 * t.tab.margin) / 220)) })
+        }
+
+        // Rows made anew while the keys are elsewhere leave the view where it was.
+        function test_a_change_without_the_keys_does_not_scroll() {
+            var t = open(station("paused"))
+            t.window.height = 300
+            wait(50)
+            row(t.tab, "haiku").forceActiveFocus(Qt.TabFocusReason)
+            findChild(page(t), "gear").forceActiveFocus(Qt.TabFocusReason)
+            t.tab.positionViewAtBeginning()
+            wait(50)
+            var at = t.tab.contentY - t.tab.originY
+            t.app.status = station("playing")
+            wait(200)
+            compare(t.tab.contentY - t.tab.originY, at)
+        }
+
         // Keys that went elsewhere stay there.
         function test_a_change_takes_no_focus_from_elsewhere() {
             var t = open(station("playing"))

@@ -27,7 +27,10 @@ GridView {
     // gives the keys back to the very row that had them.
     property string shown: "null"
     onStayingChanged: follow()
-    onCoveredChanged: follow()
+    onCoveredChanged: {
+        arrange()
+        follow()
+    }
     function follow() {
         if (!pointer.hovered && !covered) {
             shown = staying
@@ -40,6 +43,7 @@ GridView {
     readonly property string layout: JSON.stringify(cells(JSON.parse(shown), columns))
     onLayoutChanged: rebuild()
     Component.onCompleted: {
+        arrange()
         follow()
         rebuild()
     }
@@ -90,7 +94,7 @@ GridView {
             currentItem.forceActiveFocus(Qt.OtherFocusReason)
             return
         }
-        currentItem.focus = true
+        // The view made this row its own focus: only its place is to be put back.
         contentY = originY + Math.max(0, Math.min(at, contentHeight - height))
     }
 
@@ -183,7 +187,15 @@ GridView {
 
     readonly property real margin: KanteStyle.unit(20)
     readonly property real gap: KanteStyle.unit(20)
-    readonly property int columns: Math.max(1, Math.floor((width - 2 * margin) / KanteStyle.unit(220)))
+    // As many as fit, but not others under the palette: that makes the rows anew.
+    readonly property int fit: Math.max(1, Math.floor((width - 2 * margin) / KanteStyle.unit(220)))
+    property int columns: 1
+    onFitChanged: arrange()
+    function arrange() {
+        if (!covered) {
+            columns = fit
+        }
+    }
 
     objectName: "modes"
     clip: true
