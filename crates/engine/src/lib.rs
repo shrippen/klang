@@ -44,7 +44,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use crossbeam_channel::{Receiver, Sender};
-use klang_dsp::{DspSettings, Layout, Levels};
+use klang_dsp::{DspSettings, Head, Layout, Levels};
 
 pub use envelope::envelope;
 pub use excerpt::{Excerpt, excerpt, whole_mono};
@@ -238,6 +238,7 @@ enum Command {
     Tempo(f64),
     Dsp(Box<DspSettings>),
     Output(output::Wanted),
+    Head(Option<Head>),
     Quit,
 }
 
@@ -427,6 +428,11 @@ impl Engine {
         self.send(Command::Dsp(Box::new(settings.clone())));
     }
 
+    /// Where to tell how the listener's head is turned, from any thread.
+    pub fn listener(&self) -> Listener {
+        Listener(self.commands.clone())
+    }
+
     pub fn events(&self) -> &Receiver<Event> {
         &self.events
     }
@@ -446,6 +452,20 @@ impl Engine {
     fn send(&self, command: Command) {
         // The render thread only ends on Quit, so a send can only fail during Drop.
         let _ = self.commands.send(command);
+    }
+}
+
+/// The one who listens: how their head is turned. While it is told, on headphones
+/// ([`klang_dsp::Hearing`]), the music comes from two speakers that stand still in the room
+/// and points keep their place, and less is rendered ahead, so a turn is heard soon.
+#[derive(Clone)]
+pub struct Listener(Sender<Command>);
+
+impl Listener {
+    /// The head from now on; none: it is not followed, the music is flat as ever.
+    pub fn turn(&self, head: Option<Head>) {
+        // Without an engine there is no one to hear it.
+        let _ = self.0.send(Command::Head(head));
     }
 }
 

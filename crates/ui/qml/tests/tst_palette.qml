@@ -289,6 +289,17 @@ Item {
             compare(ids({ tempo: true }).join(" "), "tempo:faster tempo:slower tempo:normal")
         }
 
+        function test_the_front_is_set_only_while_the_camera_is_on() {
+            var t = playing()
+            t.app.status = JSON.stringify({ song: null, head: { state: "rests" } })
+            compare(popup(t).commands.filter(function (c) { return c.id === "centreHead" }).length, 0)
+            t.app.status = JSON.stringify({ song: null, head: { state: "seen", yaw: 5 } })
+            openPalette(t)
+            field(t).text = t2("Vorn ist hier", "Front is here")
+            keyClick(Qt.Key_Return)
+            tryVerify(function () { return t.app.count("centreHead") === 1 })
+        }
+
         function test_the_tempo_commands_do_what_they_say_data() {
             return [
                 { tag: "faster", de: "Schneller", en: "Faster", want: "setTempo 115" },

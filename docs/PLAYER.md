@@ -181,7 +181,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 
 | Property | Content |
 |---|---|
-| `status` (JSON) | `{song, scene, ambience, rests, station, guests, next: {song, made}, position, length, paused, sleep, tempo, repeat, undo, mixing, layout, binaural, voices: [{id, level, heard}], haptik, onAir, devices}`. `onAir` null, or the internet radio on: `{id, name, cover, homePage, state, title, song, why}` (below, "Internet radio"). `guests` true while the queue is one the DJ brings guests to; `song` null when idle; `scene` true while a mode's scene or ambience is on; `ambience` the mode whose ambience sounds, else null; `rests` true under a mode whose end brings no music back (the queue was paused or silent before it, or there is none); `station` the id of the station tuned to, else null; `next` null until the next song is chosen; `haptik` null without Intiface; `length` null when unknown; `binaural` false where the device cannot hear points binaurally (above 48 kHz; headphones are then heard as speakers); a voice's `level` is the gain it glides to, `heard` how loud it sounds now (after strip, curve and place fall-off; a peak, about 0.25 for a full-scale tone at level 1, released over ~0.3 s; 0 while it is silent); `mixing` 0..1 during a mix, else null. `undo` is `{kind, count, named}` (as an entry of `begun`) for what `undo()` would bring back, else null. `{}` until the player is open (`ready`). `made.by`: gapless, crossfade (`why`), server (`style`: AudioMuse-AI's `beat_mix`, `beat_rise`, `percussion_mix`, `eq_blend`, `filter_rise`, `vocal_handoff`, `crossfade`, or `other` for a name not known; `tempoFrom`, `tempoTo`: beats per minute it measured, each null if it sent none), here. |
+| `status` (JSON) | `{song, scene, ambience, rests, station, guests, next: {song, made}, position, length, paused, sleep, tempo, repeat, undo, mixing, layout, binaural, voices: [{id, level, heard}], haptik, head, onAir, devices}`. `head` as below, "The head". `onAir` null, or the internet radio on: `{id, name, cover, homePage, state, title, song, why}` (below, "Internet radio"). `guests` true while the queue is one the DJ brings guests to; `song` null when idle; `scene` true while a mode's scene or ambience is on; `ambience` the mode whose ambience sounds, else null; `rests` true under a mode whose end brings no music back (the queue was paused or silent before it, or there is none); `station` the id of the station tuned to, else null; `next` null until the next song is chosen; `haptik` null without Intiface; `length` null when unknown; `binaural` false where the device cannot hear points binaurally (above 48 kHz; headphones are then heard as speakers); a voice's `level` is the gain it glides to, `heard` how loud it sounds now (after strip, curve and place fall-off; a peak, about 0.25 for a full-scale tone at level 1, released over ~0.3 s; 0 while it is silent); `mixing` 0..1 during a mix, else null. `undo` is `{kind, count, named}` (as an entry of `begun`) for what `undo()` would bring back, else null. `{}` until the player is open (`ready`). `made.by`: gapless, crossfade (`why`), server (`style`: AudioMuse-AI's `beat_mix`, `beat_rise`, `percussion_mix`, `eq_blend`, `filter_rise`, `vocal_handoff`, `crossfade`, or `other` for a name not known; `tempoFrom`, `tempoTo`: beats per minute it measured, each null if it sent none), here. |
 | `queue` (JSON) | `{playing: key or null, waits: seconds or null, entries: [{key, broken, next, guest, song}]}` in playing order; `next` is the mark above, `guest` see "The DJ"; before `playing` what was played. An entry keeps its `key` while the queue lives (a song may stand twice). `playing` moves at once on a jump, `status.song` when the song is heard. |
 | `level`, `low`, `mid`, `high` | Loudness 0..~1 as it reaches the ear (device latency compensated). |
 | `beats` | +1 on every beat heard. |
@@ -301,7 +301,7 @@ player is open), `Player::set` writes the same cell and applies it, so the setti
 with or without a player; `Muse::Skip` leaves AudioMuse-AI out; servers that are not set up or
 not valid give a library whose every ask fails with that reason, the player still opens);
 `events()` (`Playing`, `Next`, `Mixing`, `Failed`, `Idle`, `Trouble`, `Title`), `levels()`,
-`status()`, `library()`, `devices()`, `connect_haptik(url)`, `haptics(Follow or Rest)` (at rest no device moves, whatever plays).
+`status()`, `library()`, `devices()`, `connect_haptik(url)`, `haptics(Follow or Rest)` (at rest no device moves, whatever plays), `centre_head()`.
 
 A **chooser** decides what follows the queue (`Chooser::next(&Context) -> Option<Song>`):
 `Radio` (AudioMuse neighbours), `Seeded` (neighbours of a set of seed songs in turn: radio from an album or artist), `Tuned` (a station: `Library::stations`, `station_pool`; `Player::tune(station, pool)` puts it on), `Path` (towards a goal), `Shuffle`, `Silence` (nothing).
@@ -427,6 +427,26 @@ sings, its loudest voice is named and only play, pause, stop and volume work. An
 radio is named by its title (without one by its name), the artist is its name, with its
 cover; no next, previous or seek; pause disconnects, play connects anew. Runs of
 `tools/headless.sh` stay off the owner's bus; `KLANG_BUS=<address>` puts them on another.
+
+### The head
+
+Setting `head`: `{follow (default false), source ("webcam"), camera (a name, or null for the
+first)}`, the row "Keep the music in the room" (`HeadRow.qml`, words in `headtracking.js`). On
+headphones (`dsp.hearing`), in stereo at 44.1 or 48 kHz, the flat mix then comes from two
+speakers at ±30° that stand still while the head turns, points keep their place, and
+crossfeed is off. The camera is on only while music plays and 10 s after, never otherwise; its
+pictures stay in memory for the moment they are looked at.
+
+The front is where the head looks calmly for the first 0.7 s, or on `centreHead()` ("Front is
+here": the row, the camera mark in `HeadKeys`, the palette). It holds until following is
+switched off or another camera is chosen. A head out of sight is held for 0.5 s, then the music
+goes to the front over 1.5 s.
+`status.head` is `{state, yaw, trouble, detail, cameras}`: `state` `off`, `unheard` (speakers,
+surround or the rate), `rests` (no music: camera off), `opens`, `seen` (`yaw` in degrees to the
+right), `lost`, `failed` (`trouble`: `no-camera`, `busy`, `denied`, `unfit`, `failed`; tried
+again every 3 s). While the camera is on, the symbol in the panel says so too. Try it without
+klang: `cargo run --release -p klang-head --example head`. Tests: `tst_headtracking.qml`,
+`crates/engine/src/behaviour/head.rs`.
 
 ### Notification
 

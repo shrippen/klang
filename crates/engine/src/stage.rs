@@ -9,7 +9,7 @@
 //! ```
 //! Events go to an outbox the mixer empties, so it can name sources as its caller does.
 
-use klang_dsp::{DeckFilter, Hearing};
+use klang_dsp::{DeckFilter, Head, Hearing};
 
 use crate::Event;
 use crate::deck::Opener;
@@ -69,7 +69,9 @@ impl Stage {
     pub(crate) fn move_to(&mut self, rate: u32) {
         let was = self.opener.rate;
         self.opener.rate = rate;
+        let head = self.spatial.followed();
         self.spatial = Spatial::new(rate, self.spatial.wanted());
+        self.spatial.follow(head);
         self.clock = rescaled(self.clock, was, rate);
         for live in &mut self.lives {
             let spot = self.spatial.spot(rate, live.source.place);
@@ -86,6 +88,20 @@ impl Stage {
     pub(crate) fn finish(&mut self, ears: &mut [f32]) {
         self.in_block = 0;
         self.spatial.finish(ears);
+    }
+
+    /// The listener's head from now on; none: it is not followed.
+    pub(crate) fn follow_head(&mut self, head: Option<Head>) {
+        self.spatial.follow(head);
+    }
+
+    pub(crate) fn head(&self) -> Option<Head> {
+        self.spatial.followed()
+    }
+
+    /// Once per block of output: see [`Spatial::room`].
+    pub(crate) fn room(&mut self, flat: &mut [f32], ears: &mut [f32]) {
+        self.spatial.room(flat, ears);
     }
 
     /// The events since the last call, in order.

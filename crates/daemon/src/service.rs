@@ -501,6 +501,7 @@ fn transport(core: &mut Core, button: Transport) {
         Transport::Resume => core.resume(),
         Transport::Stop => core.stop(),
         Transport::Reopen => core.with_player(|player| player.reopen_output()),
+        Transport::CentreHead => core.with_player(|player| player.centre_head()),
         Transport::Seek { seconds } => core.with_player(|player| player.seek(seconds)),
         Transport::Tempo { percent } => {
             core.with_player(|player| player.set_tempo(Tempo::of(percent)));

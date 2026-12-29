@@ -150,6 +150,11 @@ pub mod qobject {
         #[cxx_name = "connectHaptik"]
         fn connect_haptik(self: Pin<&mut KlangApp>);
 
+        /// Where the head looks now is the front, while it is followed.
+        #[qinvokable]
+        #[cxx_name = "centreHead"]
+        fn centre_head(self: Pin<&mut KlangApp>);
+
         /// Fetches the Milkdrop preset collection from GitHub; the person has said yes.
         #[qinvokable]
         #[cxx_name = "fetchPresets"]

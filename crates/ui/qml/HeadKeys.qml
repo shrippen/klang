@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import Kante
+import "headtracking.js" as Tracking
 import "lang.js" as Lang
 import "tempo.js" as Tempo
 
@@ -36,7 +37,9 @@ GridLayout {
     readonly property bool booked: wide && on
     readonly property bool added: !!air && !!air.song
     readonly property bool timed: on && Tempo.of(status) !== null
-    readonly property int shown: [true, hearted, booked, added, on, timed]
+    readonly property var head: Tracking.of(status)
+    readonly property bool filmed: Tracking.films(head)
+    readonly property int shown: [true, hearted, booked, added, on, timed, filmed]
         .filter(function (one) { return one }).length
     readonly property int inOneRow: 3
 
@@ -88,6 +91,19 @@ GridLayout {
         app: keys.app
         sleep: keys.sleep
         live: keys.air !== null
+    }
+    // Shown as long as the camera is on, so one always knows.
+    KanteToolButton {
+        objectName: "headMark"
+        visible: keys.filmed
+        Layout.alignment: Qt.AlignCenter
+        display: QQC2.AbstractButton.IconOnly
+        icon.name: "camera-web"
+        text: Lang.t("Vorn ist hier", "Front is here")
+        QQC2.ToolTip.text: Tracking.said(keys.head) + "\n" + Lang.t("Klick: Vorn ist, wohin du gerade schaust.",
+                                                                   "Click: the front is where you look now.")
+        QQC2.ToolTip.visible: hovered
+        onClicked: keys.app.centreHead()
     }
     // As wide as its widest mark: nothing moves when the tempo changes.
     TempoButton {

@@ -5,7 +5,8 @@
 //!   mode ──commands──▶ Player ──▶ worker thread ──▶ Engine (decks, mix, DSP, output)
 //!     ▲                              │  ├─ jobs: download, next song, transition plan
 //!     │                              │  ├─ Library (Navidrome, AudioMuse-AI)
-//!     └──events, status, levels──────┘  └─ Haptik (buttplug.io)
+//!     └──events, status, levels──────┘  ├─ Haptik (buttplug.io)
+//!                                       └─ head tracking (webcam) ──▶ Engine
 //! ```
 
 mod ambience;
@@ -62,6 +63,7 @@ pub use klang_audiomuse::FadeStyle;
 pub use klang_dsp::{Place, Position, Strip};
 pub use klang_engine::{Denied, Ending, Format, Held, Opened, OutputDevice, Sharing, devices};
 pub use klang_haptik::{Device, Status as HaptikStatus};
+pub use klang_head::{State as HeadState, Trouble as HeadTrouble};
 pub use klang_navidrome::{
     Album, AlbumOrder, Also, Artist, ArtistInfo, Contributor, DiscTitle, Genre, Hits,
     InternetRadio, Line, Lyrics, Mark, Markable, Movement, Person, Playlist, Release, ReplayGain,
@@ -164,9 +166,42 @@ pub struct Status {
     /// Why the chosen device is not open alone though the settings ask for it.
     pub not_alone: Option<NotAlone>,
     pub haptik: Option<HaptikStatus>,
+    pub head: HeadStatus,
     /// While several songs play at once: each song id with its level and how loud it
     /// sounds now.
     pub voices: Vec<(String, f32, f32)>,
+}
+
+/// Whether the music stays in the room while the head turns.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct HeadStatus {
+    pub heed: Heed,
+    /// The cameras to choose from; known once one was looked for.
+    pub cameras: Vec<String>,
+}
+
+impl HeadStatus {
+    /// The camera is on, or about to be.
+    pub fn films(&self) -> bool {
+        matches!(
+            self.heed,
+            Heed::Follows(HeadState::Opening | HeadState::Seen(_) | HeadState::Lost)
+        )
+    }
+}
+
+/// What becomes of the listener's head.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum Heed {
+    /// The settings do not ask for it.
+    #[default]
+    Off,
+    /// Only headphones, in stereo at 44.1 or 48 kHz, can hold the music in the room.
+    Unheard,
+    /// Nothing plays: the camera is off.
+    Rests,
+    /// The source is at work.
+    Follows(HeadState),
 }
 
 /// Why a card asked for alone did not open.
@@ -237,6 +272,8 @@ pub(crate) enum Transport {
     Seek(f64),
     Stop,
     Reopen,
+    /// Where the head looks now is the front.
+    CentreHead,
 }
 
 /// How a song started by [`Player::start`] comes in.
@@ -629,6 +666,11 @@ impl Player {
     /// player's do.
     pub fn haptics(&self, haptics: Haptics) {
         self.send(Command::Haptics(haptics));
+    }
+
+    /// Where the head looks now is the front; nothing while it is not followed.
+    pub fn centre_head(&self) {
+        self.send(Command::Transport(Transport::CentreHead));
     }
 
     /// The devices Intiface lists; none while the haptics are off.

@@ -1,9 +1,12 @@
 //! The master chain: every stage the person sets, in a fixed order.
 //!
 //! ```text
+//!           ╭──────────── shape ─────────────╮   ╭───────────── finish ──────────────╮
 //!  stereo in ─▶ preamp ─▶ EQ ─▶ width ─▶ crossfeed ─┬─▶ compressor ─▶ upmix ─▶ limiter ─▶ out
 //!  ears ──────▶ preamp ─▶ EQ ────────────────────────┘                (2 → layout channels)
 //! ```
+//! Between the two the engine may move the stereo to the ears (its virtual speakers).
+//!
 //! The ears (binaural, on headphones) join after width and crossfeed: both would smear the
 //! differences between the ears that tell where a sound is. The compressor, after them,
 //! hears everything.
@@ -87,10 +90,9 @@ impl Chain {
         self.limiter.latency() + up
     }
 
-    /// Processes interleaved stereo `input`, and the interleaved stereo `ears` (as long as
-    /// `input`, or empty), into interleaved `output` of `layout().channels()` channels.
-    /// `output.len() / channels == input.len() / 2`. May change `input` and `ears`.
-    pub fn process(&mut self, input: &mut [f32], ears: &mut [f32], output: &mut [f32]) {
+    /// The first half: interleaved stereo `input` and the interleaved stereo `ears` (as long
+    /// as `input`, or empty), each through its own stages, in place.
+    pub fn shape(&mut self, input: &mut [f32], ears: &mut [f32]) {
         if !(self.preamp.settled() && self.preamp.value() == 1.0) {
             let mut ears = ears.as_chunks_mut::<2>().0.iter_mut();
             for frame in input.as_chunks_mut::<2>().0 {
@@ -106,11 +108,14 @@ impl Chain {
         self.eq.process(input);
         self.width.process(input);
         self.crossfeed.process(input);
-        if !ears.is_empty() {
-            self.ears_eq.process(ears);
-            for (sample, ear) in input.iter_mut().zip(ears.iter()) {
-                *sample += ear;
-            }
+        self.ears_eq.process(ears);
+    }
+
+    /// The second half: both together into interleaved `output` of `layout().channels()`
+    /// channels. `output.len() / channels == input.len() / 2`. May change `input`.
+    pub fn finish(&mut self, input: &mut [f32], ears: &[f32], output: &mut [f32]) {
+        for (sample, ear) in input.iter_mut().zip(ears) {
+            *sample += ear;
         }
         self.compressor.process(input);
         match &mut self.upmix {
@@ -128,6 +133,11 @@ mod tests {
     use std::f32::consts::PI;
 
     const RATE: u32 = 48_000;
+
+    fn process(chain: &mut Chain, input: &mut [f32], ears: &mut [f32], output: &mut [f32]) {
+        chain.shape(input, ears);
+        chain.finish(input, ears, output);
+    }
 
     fn sine(frames: usize, amp: f32) -> Vec<f32> {
         (0..frames)
@@ -154,7 +164,7 @@ mod tests {
             .flat_map(|frame| [frame[0], 0.0])
             .collect();
         let mut out = vec![0.0; frames * 2];
-        chain.process(&mut flat, &mut ears, &mut out);
+        process(&mut chain, &mut flat, &mut ears, &mut out);
 
         let tail = &out[out.len() / 2..];
         let peak = |channel: usize| {
@@ -173,7 +183,7 @@ mod tests {
         let input = sine(RATE as usize, 0.1);
         let mut work = input.clone();
         let mut out = vec![0.0; input.len()];
-        chain.process(&mut work, &mut [], &mut out);
+        process(&mut chain, &mut work, &mut [], &mut out);
         let d = chain.latency() * 2;
         assert_eq!(out[d..], input[..input.len() - d]);
     }
@@ -188,7 +198,7 @@ mod tests {
         );
         let mut work = sine(RATE as usize, 0.1);
         let mut out = vec![0.0; RATE as usize * 6];
-        chain.process(&mut work, &mut [], &mut out);
+        process(&mut chain, &mut work, &mut [], &mut out);
         assert!(out[out.len() / 2..].iter().any(|x| x.abs() > 0.01));
     }
 
@@ -201,7 +211,7 @@ mod tests {
         let mut chain = Chain::new(RATE, Layout::Stereo, &s);
         let mut work = sine(RATE as usize, 0.9);
         let mut out = vec![0.0; work.len()];
-        chain.process(&mut work, &mut [], &mut out);
+        process(&mut chain, &mut work, &mut [], &mut out);
         let ceiling = db(s.limiter.ceiling_db);
         assert!(out.iter().all(|x| x.abs() <= ceiling));
     }
@@ -222,10 +232,15 @@ mod tests {
         s.preamp_db = -3.0;
         let first = sine(RATE as usize / 2, 0.1);
         let mut out1 = vec![0.0; first.len()];
-        chain.process(&mut first.clone(), &mut [], &mut out1);
+        process(&mut chain, &mut first.clone(), &mut [], &mut out1);
         chain.update(&s);
         let mut out2 = vec![0.0; first.len()];
-        chain.process(&mut sine(RATE as usize / 2, 0.1), &mut [], &mut out2);
+        process(
+            &mut chain,
+            &mut sine(RATE as usize / 2, 0.1),
+            &mut [],
+            &mut out2,
+        );
         let step = (out2[0] - out1[out1.len() - 2]).abs();
         assert!(step < 0.05, "{step}");
         assert_ne!(out1[out1.len() / 2..], out2[out2.len() / 2..]);

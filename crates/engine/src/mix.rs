@@ -5,7 +5,8 @@
 //!  commands ─▶ scene ─▶ Stage
 //!  block ─▶ segments (until the next trigger or curve step) ─▶ Stage::fill
 //!        ─▶ Tempo (only off normal: as many song blocks as the output block takes)
-//!        ─▶ Analyzer (levels) ─▶ Chain ─▶ volume, pause ramp ─▶ the block
+//!        ─▶ Analyzer (levels) ─▶ Chain (between its halves: the room, for a head that is
+//!        followed) ─▶ volume, pause ramp ─▶ the block
 //! ```
 //! A segment ends where something changes (a source begins, a track ends), so a mix
 //! starts on the exact frame its plan names.
@@ -13,7 +14,8 @@
 use std::collections::VecDeque;
 
 use crossbeam_channel::Sender;
-use klang_dsp::{Analyzer, Chain, DspSettings, Layout, Levels};
+use klang_dsp::settings::Crossfeed;
+use klang_dsp::{Analyzer, Chain, DspSettings, Head, Layout, Levels};
 
 use crate::deck::Opener;
 use crate::rates::Offered;
@@ -43,7 +45,7 @@ pub(crate) struct Mixer {
     opener: Opener,
     layout: Layout,
     events: Sender<Event>,
-    /// What `chain` is set to.
+    /// As the person set it; `chain` has it but for what a room replaces (`heard_so`).
     dsp: DspSettings,
     chain: Chain,
     analyzer: Analyzer,
@@ -148,14 +150,38 @@ impl Mixer {
             Command::Volume(volume) => self.volume_target = volume,
             Command::Dsp(settings) => {
                 self.stage.hear(settings.hearing);
-                self.chain.update(&settings);
                 self.dsp = *settings;
+                self.chain.update(&self.heard_so());
             }
+            Command::Head(head) => self.follow_head(head),
             // The render thread opens the device and moves the mixer there itself.
             Command::Output(wanted) => self.move_to(self.opener.rate, wanted.layout),
             Command::Quit => return Flow::Quit,
         }
         Flow::Go
+    }
+
+    fn follow_head(&mut self, head: Option<Head>) {
+        let followed = self.stage.head().is_some();
+        self.stage.follow_head(head);
+        if followed != head.is_some() {
+            self.chain.update(&self.heard_so());
+        }
+    }
+
+    /// The settings the chain takes: speakers in a room reach both ears by themselves, a
+    /// crossfeed would do it twice.
+    fn heard_so(&self) -> DspSettings {
+        let mut dsp = self.dsp.clone();
+        if self.stage.head().is_some() {
+            dsp.crossfeed = Crossfeed::Off;
+        }
+        dsp
+    }
+
+    /// The head is followed: what is rendered should be heard soon.
+    pub(crate) fn hurried(&self) -> bool {
+        self.stage.head().is_some()
     }
 
     /// A source whose end is still to be heard has left the stage: a caller that does not
@@ -197,7 +223,7 @@ impl Mixer {
             self.tempo = self.tempo.anew(rate);
         }
         self.layout = layout;
-        self.chain = Chain::new(rate, layout, &self.dsp);
+        self.chain = Chain::new(rate, layout, &self.heard_so());
         self.muted = self.chain.latency() + (FILTERS_S * rate as f32) as usize;
         self.rendered = vec![0.0; BLOCK * layout.channels()];
     }
@@ -263,8 +289,10 @@ impl Mixer {
             *heard = mix + ear;
         }
         self.analyzer.feed(&self.heard, levels);
+        self.chain.shape(&mut self.mix, &mut self.ears);
+        self.stage.room(&mut self.mix, &mut self.ears);
         self.chain
-            .process(&mut self.mix, &mut self.ears, &mut self.rendered);
+            .finish(&mut self.mix, &self.ears, &mut self.rendered);
         self.apply_gain();
         &self.rendered
     }

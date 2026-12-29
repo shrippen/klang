@@ -1,0 +1,188 @@
+//! A webcam through Video4Linux: small YUYV pictures, 30 a second. They stay in the
+//! driver's memory; nothing is copied, kept or sent.
+
+use std::io::{self, ErrorKind};
+use std::path::PathBuf;
+use std::time::Duration;
+
+use v4l::buffer::Type;
+use v4l::capability::Flags;
+use v4l::framesize::FrameSizeEnum;
+use v4l::io::mmap::Stream;
+use v4l::io::traits::CaptureStream;
+use v4l::video::Capture;
+use v4l::video::capture::Parameters;
+use v4l::{Device, FourCC};
+
+use super::picture::Picture;
+use crate::Trouble;
+
+/// What every webcam sends uncompressed at small sizes.
+const YUYV: &[u8; 4] = b"YUYV";
+/// The narrowest picture taken: a face an arm's length away still fills the model's piece.
+const WIDTH: u32 = 640;
+const PER_SECOND: u32 = 30;
+/// Pictures the driver holds. With more, a slow computer would see old ones.
+const BUFFERS: u32 = 2;
+/// The longest wait for a picture; a camera needs up to a second for its first.
+const WAIT: Duration = Duration::from_secs(3);
+/// Linux' "device or resource busy".
+const BUSY: i32 = 16;
+
+pub(super) struct Camera {
+    stream: Stream<'static>,
+    width: usize,
+    height: usize,
+    stride: usize,
+    /// Declared last: the stream ends before its device.
+    _device: Device,
+}
+
+impl Camera {
+    /// The camera called `name`, else the first there is.
+    pub(super) fn open(name: Option<&str>) -> Result<Camera, Trouble> {
+        let mut nodes = nodes();
+        // The chosen one first; the others in their order.
+        nodes.sort_by_key(|(_, called)| Some(called.as_str()) != name);
+        let mut first = Trouble::NoCamera;
+        for (path, _) in nodes {
+            match Camera::start(&path) {
+                Ok(camera) => return Ok(camera),
+                Err(why) if first == Trouble::NoCamera => first = why,
+                Err(_) => {}
+            }
+        }
+        Err(first)
+    }
+
+    fn start(path: &PathBuf) -> Result<Camera, Trouble> {
+        let device = Device::with_path(path).map_err(trouble)?;
+        let (width, height) = size(&device)?;
+        let mut format = device.format().map_err(trouble)?;
+        (format.width, format.height) = (width, height);
+        format.fourcc = FourCC::new(YUYV);
+        let format = device.set_format(&format).map_err(trouble)?;
+        if format.fourcc != FourCC::new(YUYV) {
+            return Err(Trouble::Unfit);
+        }
+        // One that knows only its own pace is taken at that.
+        if let Err(why) = device.set_params(&Parameters::with_fps(PER_SECOND)) {
+            log::info!("head: the camera keeps its pace: {why}");
+        }
+
+        let mut stream =
+            Stream::with_buffers(&device, Type::VideoCapture, BUFFERS).map_err(trouble)?;
+        stream.set_timeout(WAIT);
+        Ok(Camera {
+            stream,
+            width: format.width as usize,
+            height: format.height as usize,
+            stride: format.stride as usize,
+            _device: device,
+        })
+    }
+
+    /// Waits for the next picture.
+    pub(super) fn next(&mut self) -> Result<Picture<'_>, Trouble> {
+        let (width, height, stride) = (self.width, self.height, self.stride);
+        let (bytes, _) = CaptureStream::next(&mut self.stream).map_err(trouble)?;
+        Ok(Picture {
+            bytes,
+            width,
+            height,
+            stride,
+        })
+    }
+}
+
+/// The names of the cameras there are.
+pub(crate) fn names() -> Vec<String> {
+    let mut names: Vec<String> = nodes().into_iter().map(|(_, name)| name).collect();
+    // One camera may have several nodes.
+    names.dedup();
+    names
+}
+
+/// The cameras' files and names in their order. Read from the system; none is switched on.
+fn nodes() -> Vec<(PathBuf, String)> {
+    let mut nodes = v4l::context::enum_devices();
+    nodes.sort_by_key(|node| node.index());
+    nodes
+        .into_iter()
+        .filter(|node| films(node.path()))
+        .map(|node| {
+            let name = node.name();
+            (node.path().to_path_buf(), name.unwrap_or_default())
+        })
+        .collect()
+}
+
+/// A camera's further nodes carry only data about its pictures.
+fn films(path: &std::path::Path) -> bool {
+    Device::with_path(path)
+        .and_then(|device| device.query_caps())
+        .is_ok_and(|caps| caps.capabilities.contains(Flags::VIDEO_CAPTURE))
+}
+
+/// The smallest picture that is wide enough, else the widest.
+fn size(device: &Device) -> Result<(u32, u32), Trouble> {
+    let sizes = device
+        .enum_framesizes(FourCC::new(YUYV))
+        .map_err(|_| Trouble::Unfit)?;
+    let sizes: Vec<(u32, u32)> = sizes
+        .into_iter()
+        .flat_map(|size| match size.size {
+            FrameSizeEnum::Discrete(size) => vec![(size.width, size.height)],
+            // Any size will do: the common one.
+            FrameSizeEnum::Stepwise(_) => vec![(WIDTH, WIDTH * 3 / 4)],
+        })
+        .collect();
+    pick(&sizes).ok_or(Trouble::Unfit)
+}
+
+fn pick(sizes: &[(u32, u32)]) -> Option<(u32, u32)> {
+    let enough = sizes.iter().filter(|(width, _)| *width >= WIDTH);
+    // Of two as wide the higher one shows more of the person.
+    enough
+        .min_by_key(|(width, height)| (*width, u32::MAX - height))
+        .or_else(|| sizes.iter().max())
+        .copied()
+}
+
+fn trouble(why: io::Error) -> Trouble {
+    match (why.kind(), why.raw_os_error()) {
+        (ErrorKind::PermissionDenied, _) => Trouble::Denied,
+        (ErrorKind::NotFound, _) => Trouble::NoCamera,
+        (ErrorKind::ResourceBusy, _) | (_, Some(BUSY)) => Trouble::Busy,
+        _ => Trouble::Failed(why.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_smallest_picture_wide_enough_is_taken() {
+        let sizes = [
+            (320, 240),
+            (1280, 720),
+            (640, 360),
+            (640, 480),
+            (1920, 1080),
+        ];
+        assert_eq!(pick(&sizes), Some((640, 480)));
+        assert_eq!(pick(&[(160, 120), (320, 240)]), Some((320, 240)));
+        assert_eq!(pick(&[]), None);
+    }
+
+    #[test]
+    fn a_busy_camera_is_told_from_a_broken_one() {
+        assert_eq!(trouble(io::Error::from_raw_os_error(BUSY)), Trouble::Busy);
+        assert_eq!(trouble(ErrorKind::PermissionDenied.into()), Trouble::Denied);
+        assert!(matches!(
+            trouble(ErrorKind::TimedOut.into()),
+            Trouble::Failed(_)
+        ));
+    }
+}

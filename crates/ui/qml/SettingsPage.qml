@@ -378,6 +378,14 @@ Kirigami.ScrollablePage {
                     onActivated: function (index) { page.set("dsp.hearing", page.hearings[index]) }
                 }
             }
+            HeadRow {
+                objectName: "headRow"
+                Layout.fillWidth: true
+                app: page.app
+                headphones: page.get("dsp.hearing", "speakers") === "headphones"
+                asked: page.get("head", ({}))
+                onPicked: function (key, value) { page.set(key, value) }
+            }
             KanteSettingRow {
                 Layout.fillWidth: true
                 title: page.t("Hochmischen", "Upmix")

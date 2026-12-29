@@ -25,6 +25,7 @@ and one engine.
 | `crates/smartmix` | Plans a beat-matched transition from the analysed ends of two tracks, and finds the bars of a whole one. Pure. |
 | `crates/haptik` | Drives buttplug.io devices through Intiface Central, following the levels. |
 | `crates/milkdrop` | Milkdrop presets: finds them in folders, chooses one (by energy, without repeating; how restless a preset looks is known only of measured collections, from `known.bin`, which `examples/measure.rs` writes; those measured to stand still are not chosen on their own), says when to change, and draws it with `lactea` into a view it is given; says afterwards, without waiting, whether such a picture shows anything (`glance.rs`). Knows no song, server or Qt, and not `klang-buehne`: device, queue, samples, times and numbers from 0 to 1 come in. |
+| `crates/head` | Follows how the listener's head is turned: a source says how it stands (`Sensor`; today the webcam, with MediaPipe's face models in `models/`), `follow.rs` makes of it what is heard (front, noise, delay, a head out of sight). |
 | `crates/player` | Decides what is heard: settings, library, what comes next (the stations too, `station.rs`), the transition, scrobbles, haptics. The only crate that knows servers and engine together. Passwords and tokens only in the system's key store, through `secrets.rs`, and never in the log: a program that holds the player starts it with `logging.rs`. A file only its owner may read is written by `write_private` (`settings/file.rs`), by the service too. |
 | `crates/wire` | What window and service say to each other: requests, replies, updates, and their framing on a Unix socket, and the outbox of messages that wait to be read (both ends use it). No player, no Qt. |
 | `crates/daemon` | `klangd`, the service, a program of its own: holds the one player and serves one window at a time on its socket (`listen.rs`: one instance; `host.rs`: which window, when it ends; `program.rs`: whether a new build replaced it; `note.rs`: what it leaves the next one), keeps playing without it. Its `core` turns requests into player commands and what happens into updates. Design and steps: `docs/SERVICE.md`. |
@@ -66,12 +67,14 @@ and one engine.
         │            ├── klang-live ── klang-http
         │            ├── klang-presets ── klang-http
         │            ├── klang-smartmix
-        │            └── klang-haptik
+        │            ├── klang-haptik
+        │            └── klang-head   (its thread tells the engine the head)
  klang-engine   handle: set(scene), events, status, levels
    shell:       output device and pace; `Engine::offline` has neither
    reserve:     asks the session bus for a card before it is opened alone
    mixer core:  render(frames): sources -> flat stereo bus + spatial bus -> chain;
-                the ears (binaural) join the chain after width and crossfeed
+                the ears (binaural) join the chain after width and crossfeed;
+                there a followed head gets the flat mix from speakers in the room
    decode pool: files to frames (a stream: a thread of its own); up to 255 sources, the inaudible ones virtual
    spatial:     the one seam to audionimbus (Steam Audio): binaural, ambisonics
    tempo:       between stage and chain, only off 100 %; alone names Signalsmith Stretch
@@ -103,7 +106,7 @@ and one engine.
 - The service sees the library only as the player hands it out; it never builds one.
 - The player re-exports the value types a mode needs (song, album, levels, devices),
   never a whole crate.
-- Server clients, radiobrowser, smartmix, haptik and live know neither each other, nor
+- Server clients, radiobrowser, smartmix, haptik, head and live know neither each other, nor
   engine, nor player.
 - Only the player uses `klang-live` (its `on_air.rs`); it asks through `klang-http`.
 - Only the player uses `klang-presets` (its `presets.rs`); it needs no open player.
@@ -134,6 +137,7 @@ and one engine.
 | A new source property (place, automation) | The scene type in `crates/engine`, the mixer core that applies it, the maths in `crates/dsp`. The player passes it through `Player::scene`; its core changes only if the player must decide it. |
 | A new server or library feature | The client (`crates/navidrome` or `crates/audiomuse`, with a fixture), then the `Source` trait and both implementations (`player/src/source.rs`, `player/src/demo/source.rs`), and `Library` if every caller needs it. |
 | A new station | Its variant, id, count and pool in `crates/player/src/station.rs` (a new group: also its `kind` in `crates/daemon/src/views.rs` and `GROUPS` in `qml/stations.js`), its names and line in `qml/stations.js`. |
+| A new source for the head (headphones with sensors, a headset, opentrack) | `crates/head`: an entry of `Source`, a module with its `Sensor`. Nothing after it changes; the settings row then needs a choice (`HeadRow.qml`). |
 | A new setting | `crates/player/src/settings.rs` (the YAML file), what the player does with a change in `runner.rs` (`Runner::settings`) or `core.rs` (`Tuning`), and a row in `SettingsPage.qml`. |
 | A new shader | `crates/ui/qml/shaders/<mode>-<what>.frag`; the build compiles every `.frag` and `.vert` of the folder. Hashes and value noise: `#include "noise.glsl"` (not compiled on its own), never a copy. |
 | A new world of the train ride | `crates/buehne/src/ride/<world>.rs` (things, mood, lamps), `crates/buehne/shaders/<world>.wgsl` (what `ride.wgsl` lists), its `Kind` in `ride/world.rs`, its file in `ride/shader.rs`, its case in `ride/mod.rs`, its surfaces (a `Look` in `ride/build.rs`, its case in `material()` of `ride.wgsl`), what it shares with its Rust file as constants in `ride/shader.rs`, its row in the table that gives songs their world (`crates/ui/src/worlds.rs`), its name in `worlds` of `crates/ui/qml/modes/LinieRide.qml`, its line in `worlds!` of `crates/buehne/tests/sound.rs` (whether it shows the sound; a test tells if it is missing). |

@@ -8,6 +8,7 @@
 //! loudness: smart
 //! mix: { mode: smart, crossfade-s: 6, audiomuse: ask }
 //! haptik: { url: ws://127.0.0.1:12345 }
+//! head: { follow: true, source: webcam, camera: null }
 //! notify: true
 //! theme: { brightness: light, accent: violet, tone: cool, from: cover }
 //! transcode: { format: opus, kbps: 128 }   # default: { format: original }
@@ -40,6 +41,7 @@ pub struct Settings {
     pub dsp: DspSettings,
     pub mix: Mix,
     pub haptik: Haptik,
+    pub head: HeadTracking,
     pub cache: Cache,
     /// How song files come from the server; a change applies to songs fetched after it.
     pub transcode: Transcode,
@@ -75,6 +77,7 @@ impl Default for Settings {
             dsp: DspSettings::default(),
             mix: Mix::default(),
             haptik: Haptik::default(),
+            head: HeadTracking::default(),
             cache: Cache::default(),
             transcode: Transcode::default(),
             notify: true,
@@ -289,6 +292,18 @@ impl Default for Mix {
 pub struct Haptik {
     pub url: String,
     pub prefs: klang_haptik::Prefs,
+}
+
+/// On headphones the music stays where it is while the head turns.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HeadTracking {
+    /// Off until the person says yes: it may switch a camera on.
+    pub follow: bool,
+    #[serde(deserialize_with = "known")]
+    pub source: klang_head::Source,
+    /// The name of the camera to look through; none is the first there is.
+    pub camera: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

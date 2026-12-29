@@ -161,6 +161,8 @@ pub enum Transport {
     Stop,
     /// Opens the chosen output anew.
     Reopen,
+    /// Where the listener's head looks now is the front.
+    CentreHead,
     Seek {
         #[serde(deserialize_with = "number")]
         seconds: f64,

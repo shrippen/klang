@@ -130,6 +130,10 @@ impl qobject::KlangApp {
         self.tell(Command::Transport(Transport::Stop));
     }
 
+    pub(super) fn centre_head(self: Pin<&mut Self>) {
+        self.tell(Command::Transport(Transport::CentreHead));
+    }
+
     pub(super) fn reopen_output(self: Pin<&mut Self>) {
         self.tell(Command::Transport(Transport::Reopen));
     }

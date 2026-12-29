@@ -30,6 +30,10 @@ or `wget` and Clang) and links its `libphonon.so`. `cargo run`, `cargo test` and
 `start.sh` find it; a binary started directly needs it on `LD_LIBRARY_PATH`, as
 `tools/headless.sh` sets it.
 
+On headphones klang can keep the music in the room while you turn your head, watched by a webcam
+(settings, "Keep the music in the room"; off at first). It uses MediaPipe's face models (Google,
+Apache-2.0, `crates/head/models`) on your computer; no picture is kept or sent.
+
 ## Start
 
 ```sh

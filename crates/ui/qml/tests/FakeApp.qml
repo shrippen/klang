@@ -215,6 +215,7 @@ QtObject {
     function raised() { record("raised", []) }
     function quit() { record("quit", []) }
     function connectHaptik() {}
+    function centreHead() { record("centreHead", []) }
     property string presets: "{}"
     function fetchPresets() { record("fetchPresets", []) }
     function stopPresets() { record("stopPresets", []) }

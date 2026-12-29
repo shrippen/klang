@@ -35,6 +35,7 @@ use crate::settings::{Settings, SettingsCell};
 use crate::station::Station;
 use crate::{Command, Event, Haptics, Status, Transport};
 
+mod heed;
 mod next;
 mod openings;
 mod refusal;
@@ -42,6 +43,7 @@ mod reopen;
 mod report;
 mod sync;
 
+use heed::Heeding;
 use next::NextJob;
 use openings::Openings;
 use refusal::Refusal;
@@ -79,6 +81,8 @@ struct Runner {
     parts: Parts,
     /// At rest no level reaches a device, also not one connected meanwhile.
     haptics: Haptics,
+    /// The listener's head, followed.
+    heeding: Heeding,
     /// What the engine and the core were last set to, to tell what changed.
     applied: Settings,
     /// What the engine was last asked to play into.
@@ -146,6 +150,7 @@ impl Runner {
         let tuning = tuning(&applied);
         let reports = Reports::new(parts.library.clone());
         Runner {
+            heeding: Heeding::new(parts.engine.listener()),
             parts,
             haptics: Haptics::Follow,
             applied,
@@ -300,6 +305,7 @@ impl Runner {
                 self.step(Input::Stop);
             }
             Transport::Reopen => self.output_asked(),
+            Transport::CentreHead => self.heeding.centre(),
         }
     }
 
@@ -356,6 +362,17 @@ impl Runner {
     fn keep(&mut self) {
         if let Some(keeper) = &mut self.keeper {
             keeper.write(self.core.queue(), &self.core.kept());
+            keeper.write_begun(self.core.begun());
+        }
+    }
+
+    /// Keeps what changed since the last time.
+    fn keep_due(&mut self) {
+        let due = |keeper: &Keeper| keeper.due(&self.core.queue(), self.core.kept_s());
+        if self.keeper.as_ref().is_some_and(due) {
+            self.keep();
+        }
+        if let Some(keeper) = &mut self.keeper {
             keeper.write_begun(self.core.begun());
         }
     }
@@ -639,13 +656,8 @@ impl Runner {
                 seconds: engine.position_s,
             });
         }
-        let due = |keeper: &Keeper| keeper.due(&self.core.queue(), self.core.kept_s());
-        if self.keeper.as_ref().is_some_and(due) {
-            self.keep();
-        }
-        if let Some(keeper) = &mut self.keeper {
-            keeper.write_begun(self.core.begun());
-        }
+        self.heeding.tick(&self.applied, &engine, Instant::now());
+        self.keep_due();
         self.sync_tick(match engine.paused {
             true => Sound::Off,
             false => Sound::On,
@@ -703,6 +715,7 @@ impl Runner {
             output,
             not_alone,
             haptik: self.haptik().map(|haptik| haptik.status()),
+            head: self.heeding.status(),
             voices: self.core.voices(engine.voices),
         };
         self.reports.note(&status, engine.playing.is_some());

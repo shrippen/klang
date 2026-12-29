@@ -55,6 +55,7 @@ fn commands() -> Vec<Command> {
         Command::UnnoteLater { id: id() },
         Command::Play(Play::Follow { ids: ids() }),
         Command::Transport(Transport::Pause),
+        Command::Transport(Transport::CentreHead),
         Command::Queue(Change::Clear),
         Command::Quit,
     ]
