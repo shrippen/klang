@@ -632,6 +632,20 @@ fn a_guest_heard_does_not_come_with_the_next_round() {
     assert_eq!(set.queue(), "a b c");
 }
 
+// Back while repeating, not to the first song: the guests ahead leave there too.
+#[test]
+fn a_guest_heard_does_not_come_after_a_jump_back() {
+    let mut set = Set::new(Dj::Often);
+    set.put_on(own(&["a", "b", "c"]), Guests::Welcome);
+    set.give(vec![fresh("x")]);
+    set.play("c");
+    set.step(Input::Edit(Edit::Repeat(Repeat::All)));
+    assert_eq!(set.queue(), "a b X c");
+
+    set.play("b");
+    assert_eq!(set.queue(), "a b c");
+}
+
 #[test]
 fn a_round_does_not_begin_with_a_guest() {
     let mut set = Set::new(Dj::Often);

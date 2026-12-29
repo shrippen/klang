@@ -512,6 +512,10 @@ impl Queue {
             self.entries
                 .retain(|entry| entry.key == key || entry.guest.is_none());
         }
+        // Back in the list while it repeats: those ahead leave as well.
+        if self.repeat != Repeat::Off {
+            self.drop_guests();
+        }
         self.tidy();
     }
 
