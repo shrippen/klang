@@ -8,6 +8,7 @@
 //!
 //! Without a session bus klang runs as ever, only nobody can reach it that way.
 
+use klang_player::Tempo;
 use klang_wire::Show;
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -23,6 +24,8 @@ const NAME: &str = "org.mpris.MediaPlayer2.klang";
 /// The spec's path for "no track".
 const NO_TRACK: &str = "/org/mpris/MediaPlayer2/TrackList/NoTrack";
 const US_PER_S: f64 = 1e6;
+/// The spec's rate of a song as it is.
+const NORMAL_RATE: f64 = 1.0;
 /// The position is told anew only when it is this far from where playing on leads.
 const JUMP_S: f64 = 1.0;
 
@@ -46,6 +49,8 @@ pub(crate) enum Wish {
         at_s: f64,
     },
     Volume(f64),
+    /// Song seconds per second.
+    Rate(f64),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -75,6 +80,8 @@ pub(crate) struct Now {
     pub(crate) track: Option<Track>,
     pub(crate) position_s: f64,
     pub(crate) volume: f64,
+    /// Song seconds per second; none where it cannot be changed, and 1 then.
+    pub(crate) rate: Option<f64>,
     pub(crate) can_play: bool,
     pub(crate) can_skip: bool,
     pub(crate) can_seek: bool,
@@ -193,6 +200,11 @@ async fn signal(face: &InterfaceRef<PlayerFace>, before: &Heard, now: &Now) -> z
     if was.volume != now.volume {
         player.volume_changed(to).await?;
     }
+    if was.rate != now.rate {
+        player.rate_changed(to).await?;
+        player.minimum_rate_changed(to).await?;
+        player.maximum_rate_changed(to).await?;
+    }
     signal_abilities(&player, to, was, now).await?;
     if before.jumped(now) {
         PlayerFace::seeked(to, us(now.position_s)).await?;
@@ -246,7 +258,10 @@ impl Heard {
     /// Where the song is by now.
     fn position_s(&self) -> f64 {
         match self.now.playing {
-            Playing::Yes => self.now.position_s + self.at.elapsed().as_secs_f64(),
+            Playing::Yes => {
+                let rate = self.now.rate.unwrap_or(NORMAL_RATE);
+                self.now.position_s + self.at.elapsed().as_secs_f64() * rate
+            }
             _ => self.now.position_s,
         }
     }
@@ -390,17 +405,28 @@ impl PlayerFace {
 
     #[zbus(property)]
     fn rate(&self) -> f64 {
-        1.0
+        self.now().rate.unwrap_or(NORMAL_RATE)
+    }
+
+    /// The spec: 0 is a pause; where the rate cannot change, others do nothing.
+    #[zbus(property)]
+    fn set_rate(&self, rate: f64) {
+        match rate == 0.0 {
+            true => self.wish(Wish::Pause),
+            false => self.wish(Wish::Rate(rate)),
+        }
     }
 
     #[zbus(property)]
     fn minimum_rate(&self) -> f64 {
-        1.0
+        let offered = self.now().rate.map(|_| Tempo::of(Tempo::MIN).ratio());
+        offered.unwrap_or(NORMAL_RATE)
     }
 
     #[zbus(property)]
     fn maximum_rate(&self) -> f64 {
-        1.0
+        let offered = self.now().rate.map(|_| Tempo::of(Tempo::MAX).ratio());
+        offered.unwrap_or(NORMAL_RATE)
     }
 
     #[zbus(property)]

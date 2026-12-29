@@ -4,6 +4,7 @@ use klang_player::connect::{Check, Checks, Problem};
 use klang_player::history::{Heard, Missing};
 use klang_player::{
     AirState, Denied, Device, Format, HaptikStatus, Held, NotAlone, Opened, OutputDevice, Sharing,
+    Tempo,
 };
 use klang_player::{
     Album, Artist, ArtistInfo, Begun, Genre, Guest, Hits, InternetRadio, Listed, Made, OnAir,
@@ -360,6 +361,7 @@ pub(crate) fn status(status: &Status) -> Value {
         "onAir": status.on_air.as_ref().map(on_air),
         "airWaits": status.air_waits.as_ref().map(on_air),
         "sleep": sleep(status.sleep),
+        "tempo": status.tempo.map(Tempo::percent),
         "repeat": status.queue.repeat().name(),
         "guests": status.takes_guests,
         "undo": undo(status.undo.as_deref()),

@@ -1,7 +1,7 @@
 //! What the session bus hears of the player, and what comes from there (`mpris.rs`, and the
 //! symbol in the panel, `panel.rs`): the same commands the everyday player has on its buttons.
 
-use klang_player::{OnAir, Player, Song, Status};
+use klang_player::{OnAir, Player, Song, Status, Tempo};
 use serde_json::json;
 
 use klang_wire::Live;
@@ -122,6 +122,7 @@ pub(super) fn now(status: &Status, volume: f64, cover: impl FnOnce(&str) -> Stri
         },
         position_s: shown.as_ref().map_or(0.0, |shown| shown.position_s),
         volume,
+        rate: status.tempo.map(Tempo::ratio),
         can_play: shown.is_some() || !queue.entries().is_empty(),
         can_skip: skips && queue.playing().is_some(),
         can_seek: seekable(status),
@@ -176,6 +177,7 @@ fn act(player: &Player, wish: &Wish) {
         Wish::Play => player.resume(),
         Wish::PlayPause if !running => player.resume(),
         Wish::Pause | Wish::PlayPause => player.pause(),
+        Wish::Rate(rate) => player.set_tempo(Tempo::of_ratio(*rate)),
         Wish::Next if !status.scene => player.skip(),
         Wish::Back if !status.scene => player.back(),
         Wish::SeekBy(_) | Wish::SeekTo { .. } if seekable(&status) => {

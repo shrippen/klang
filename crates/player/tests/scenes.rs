@@ -16,6 +16,7 @@ use klang_dsp::Layout;
 use klang_player::{
     Edit, Ending, Event, Format, Guests, Held, Library, Made, Opened, Part, Pause, Place, Player,
     Repeat, Settings, SettingsCell, Sharing, Silence, Song, Spot, Start, Station, Status, Strip,
+    Tempo,
 };
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
@@ -633,4 +634,26 @@ fn a_new_output_plays_the_song_on() {
     assert!(stage.until(on), "the song stopped");
     let at = stage.player.status().position_s;
     assert!(at < before + 10.0, "it jumped from {before} to {at}");
+}
+
+#[test]
+fn a_faster_tempo_moves_the_song_on_faster() {
+    let mut stage = Stage::new();
+    let mut settings = stage.player.settings();
+    settings.tempo_button = true;
+    stage.player.set(settings);
+    let songs = stage.songs(2);
+    stage.plays([&songs[0], &songs[1]]);
+    let moved = |status: &Status| playing(&songs[0].id)(status) && status.position_s > MOVED_S;
+    assert!(stage.until(moved), "it never began");
+
+    stage.player.set_tempo(Tempo::of(200));
+    let faster = |status: &Status| status.tempo == Some(Tempo::of(200));
+    assert!(stage.until(faster), "the tempo stayed");
+    let (from, since) = (stage.player.status().position_s, Instant::now());
+    stage.hold(3.0);
+    let pace = (stage.player.status().position_s - from) / since.elapsed().as_secs_f64();
+
+    // A busy machine renders late, never early.
+    assert!((1.5..2.3).contains(&pace), "{pace} song seconds a second");
 }

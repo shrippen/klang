@@ -20,7 +20,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use klang_player::{Edit, Mark};
+use klang_player::{Edit, Mark, Tempo};
 use klang_wire as wire;
 use klang_wire::{
     BySound, Change, Command, Endless, Json, Lines, Lists, Live, Load, Outbox, Past, Play, Query,
@@ -498,6 +498,9 @@ fn transport(core: &mut Core, button: Transport) {
         Transport::Stop => core.stop(),
         Transport::Reopen => core.with_player(|player| player.reopen_output()),
         Transport::Seek { seconds } => core.with_player(|player| player.seek(seconds)),
+        Transport::Tempo { percent } => {
+            core.with_player(|player| player.set_tempo(Tempo::of(percent)));
+        }
         Transport::TakeUp { id } => core.take_up(id),
         Transport::Undo => core.undo(),
         Transport::Forget { id } => core.with_player(|player| player.forget(id)),

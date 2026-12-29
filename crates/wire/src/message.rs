@@ -157,6 +157,10 @@ pub enum Transport {
         #[serde(deserialize_with = "number")]
         seconds: f64,
     },
+    /// The songs' tempo in percent; the player takes the nearest step it offers.
+    Tempo {
+        percent: u16,
+    },
     TakeUp {
         id: u32,
     },

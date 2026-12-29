@@ -104,6 +104,7 @@ fn transports() -> Vec<Transport> {
         Transport::Stop,
         Transport::Reopen,
         Transport::Seek { seconds: 12.5 },
+        Transport::Tempo { percent: 125 },
         Transport::TakeUp { id: 1 },
         Transport::Undo,
         Transport::Forget { id: 2 },

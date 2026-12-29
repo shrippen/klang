@@ -1,3 +1,5 @@
+use klang_player::Tempo;
+
 use super::*;
 
 fn song() -> Song {
@@ -36,6 +38,16 @@ fn the_song_heard_is_named_with_its_cover() {
     assert_eq!(track.cover, "file:///al-1");
     // Ids hold letters an object path does not take.
     assert_eq!(track.path, format!("{VOICE_PATH}612d312fc3bc"));
+}
+
+#[test]
+fn the_rate_on_the_bus_is_the_tempo_where_it_can_be_changed() {
+    let rate = |tempo| {
+        let status = Status { tempo, ..heard() };
+        now(&status, 0.5, |_| String::new()).rate
+    };
+    assert_eq!(rate(None), None);
+    assert_eq!(rate(Some(Tempo::of(125))), Some(1.25));
 }
 
 #[test]
