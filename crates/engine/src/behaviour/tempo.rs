@@ -8,6 +8,7 @@ use super::*;
 use crate::Command;
 use crate::deck::{Decoding, Opener};
 use crate::mix::{BLOCK, Mixer};
+use crate::testwav::tone_rated;
 
 /// Seconds the level and pitch are read over.
 const READING: f64 = 0.2;
@@ -460,5 +461,260 @@ fn from_the_pool_a_start_and_a_seek_are_as_quick_as_at_normal() {
             "{tempo}: start {start} {normal:?}"
         );
         assert!(seek <= normal.1 + most, "{tempo}: seek {seek} {normal:?}");
+    }
+}
+
+/// A gapless line of tones, `seconds` each.
+fn line(engine: &Engine, dir: &Path, seconds: &[f64]) -> Vec<Source> {
+    let mut sources: Vec<Source> = Vec::new();
+    for (index, &seconds) in seconds.iter().enumerate() {
+        let id = ["a", "b", "c"][index];
+        let frames = (seconds * f64::from(RATE)) as u32;
+        let hz = [A_HZ, B_HZ, A_HZ][index];
+        let path = tone_rated(dir, id, frames, RATE, hz);
+        let begin = sources
+            .last()
+            .map_or(Begin::Now, |one| Begin::AfterEnd(one.id.clone()));
+        sources.push(Source {
+            begin,
+            ..Source::new(id, track(&path, id))
+        });
+    }
+    sing(engine, sources.clone(), 0.0);
+    sources
+}
+
+/// Blocks after which every line here is over at any tempo.
+const OVER: usize = 700;
+
+/// Renders block by block until the engine says it is idle; what it told.
+fn told_until_idle(engine: &Engine) -> Vec<Event> {
+    let mut told = Vec::new();
+    for _ in 0..OVER {
+        told.extend(events(engine));
+        if told.last() == Some(&Event::Idle) {
+            break;
+        }
+        engine.render(BLOCK).expect("offline");
+    }
+    told.extend(events(engine));
+    told
+}
+
+/// Back at normal shortly before a seam, the stretcher runs empty while events wait: each
+/// is still told, once and in order.
+fn loses_no_event(from: f64, to: f64) {
+    let dir = tempfile::tempdir().unwrap();
+    let engine_at = |tempo| {
+        let engine = engine();
+        engine.set_tempo(tempo);
+        line(&engine, dir.path(), &[1.0, 0.2]);
+        engine
+    };
+    let all = told_until_idle(&engine_at(1.0));
+    assert_eq!(all.last(), Some(&Event::Idle), "{all:?}");
+
+    let block = BLOCK as f64 / f64::from(RATE);
+    let mut lost = Vec::new();
+    // Every block of the last 0.9 s before the seam, as heard at the old tempo.
+    let seam = (1.0 / from / block) as usize;
+    for at in seam.saturating_sub((0.9 / block) as usize)..=seam {
+        let engine = engine_at(from);
+        engine.render(at * BLOCK).expect("offline");
+        let mut told = events(&engine);
+        engine.set_tempo(to);
+        told.extend(told_until_idle(&engine));
+        if told.len() != all.len() || !in_order(&told, &all) {
+            lost.push(seam - at);
+        }
+    }
+    assert!(lost.is_empty(), "{from} to {to}, blocks before: {lost:?}");
+}
+
+#[test]
+fn from_half_to_normal_near_the_end_loses_no_event() {
+    loses_no_event(0.5, 1.0);
+}
+
+#[test]
+fn from_three_quarters_to_normal_near_the_end_loses_no_event() {
+    loses_no_event(0.75, 1.0);
+}
+
+#[test]
+fn from_nearly_normal_to_normal_near_the_end_loses_no_event() {
+    loses_no_event(0.95, 1.0);
+}
+
+#[test]
+fn from_double_to_normal_near_the_end_loses_no_event() {
+    loses_no_event(2.0, 1.0);
+}
+
+#[test]
+fn from_half_to_double_near_the_end_loses_no_event() {
+    loses_no_event(0.5, 2.0);
+}
+
+#[test]
+fn from_double_to_half_near_the_end_loses_no_event() {
+    loses_no_event(2.0, 0.5);
+}
+
+/// Numbers that look random and are the same on every run.
+struct Dice(u64);
+
+impl Dice {
+    fn below(&mut self, most: usize) -> usize {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        (self.0 >> 33) as usize % most
+    }
+}
+
+/// Whether `told` is `all` or a beginning of it, each once: songs begin in their order and
+/// end in it, none ends before it began. A next one may begin as the one before ends or
+/// just before (the seam's frame), so those two may swap.
+fn in_order(told: &[Event], all: &[Event]) -> bool {
+    let of = |events: &[Event], starts: bool| -> Vec<Event> {
+        let kind = |e: &&Event| matches!(e, Event::Started { .. }) == starts;
+        events.iter().filter(kind).cloned().collect()
+    };
+    let began = |id: &str, by: usize| {
+        let start = Event::Started { id: id.into() };
+        told[..by].contains(&start)
+    };
+    let ends_late = told.iter().enumerate().all(|(at, event)| match event {
+        Event::Ended { id } => began(id, at),
+        _ => true,
+    });
+    ends_late
+        && of(all, true).starts_with(&of(told, true))
+        && of(all, false).starts_with(&of(told, false))
+}
+
+/// Seeks, pauses, stops, other rates and tempi in any order: what is told is what happened,
+/// each once and in order.
+#[test]
+fn any_commands_tell_each_event_once_and_in_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let started = |engine: &Engine| {
+        line(engine, dir.path(), &[0.6, 0.4, 0.4]);
+    };
+    let plain = engine();
+    started(&plain);
+    let all = told_until_idle(&plain);
+
+    let mut dice = Dice(7);
+    for run in 0..200 {
+        let engine = engine();
+        started(&engine);
+        let mut told = Vec::new();
+        let mut done = Vec::new();
+        let mut stopped = false;
+        for _ in 0..dice.below(10) + 1 {
+            engine.render(dice.below(30) * BLOCK).expect("offline");
+            told.extend(events(&engine));
+            let command = dice.below(12);
+            done.push(command);
+            match command {
+                0 => engine.seek(dice.below(60) as f64 / 100.0),
+                1 => engine.pause(),
+                2 => engine.resume(),
+                3 => engine.move_to([44_100, RATE][dice.below(2)]),
+                4 if dice.below(4) == 0 => {
+                    engine.stop();
+                    stopped = true;
+                    break;
+                }
+                _ => engine.set_tempo([0.5, 0.75, 0.95, 1.0, 1.0, 1.25, 2.0][dice.below(7)]),
+            }
+        }
+        engine.resume();
+        told.extend(told_until_idle(&engine));
+        if stopped {
+            assert_eq!(told.pop(), Some(Event::Idle), "{run}: {done:?}");
+            assert!(in_order(&told, &all), "{run}: {done:?} {told:?}");
+            continue;
+        }
+        let whole = told.len() == all.len() && in_order(&told, &all);
+        assert!(whole, "{run}: {done:?} {told:?}");
+    }
+}
+
+/// The stage has let an ended song go while its end is still to be heard: a scene that
+/// still names it does not begin it anew, and what is left of it plays out.
+#[test]
+fn a_scene_before_an_end_is_heard_does_not_begin_the_song_again() {
+    for tempo in [0.5, 1.25, 2.0] {
+        for songs in [1, 2] {
+            let dir = tempfile::tempdir().unwrap();
+            let engine = engine();
+            engine.set_tempo(tempo);
+            let mut sources = line(&engine, dir.path(), &[1.0, 0.6][..songs]);
+            // 50 ms before the end of A is heard.
+            let end = 1.0 / tempo;
+            let mut out = hear(&engine, end - 0.05);
+            let mut told = events(&engine);
+
+            // The next one is chosen: the scene as before, and one more.
+            let path = tone_at(dir.path(), "next.wav", 1, B_HZ);
+            let last = sources.last().expect("a line").id.clone();
+            sources.push(Source {
+                begin: Begin::AfterEnd(last),
+                ..Source::new("next", track(&path, "next"))
+            });
+            sing(&engine, sources, 0.0);
+            out.extend(hear(&engine, 1.5));
+            told.extend(events(&engine));
+
+            let at = format!("{tempo}, {songs} songs");
+            let count = |event| told.iter().filter(|&one| *one == event).count();
+            assert_eq!(count(Event::Ended { id: "a".into() }), 1, "{at}: {told:?}");
+            assert_eq!(
+                count(Event::Started { id: "a".into() }),
+                1,
+                "{at}: {told:?}"
+            );
+            let next = Event::Started { id: "next".into() };
+            let started = told.iter().position(|e| *e == next);
+            let before = &told[..started.unwrap_or(told.len())];
+            assert!(
+                songs == 2 || !before.contains(&Event::Idle),
+                "{at}: {told:?}"
+            );
+            let tail = level_of(&out, A_HZ, end - 0.05);
+            assert!(tail > 0.15, "{at}: the end of A is cut: {tail}");
+            let again = level_of(&out, A_HZ, end + 0.1);
+            assert!(again < THERE, "{at}: A again: {again}");
+        }
+    }
+}
+
+/// The level of `hz` over 50 ms from `at_s` on.
+fn level_of(out: &[f32], hz: f32, at_s: f64) -> f32 {
+    heard(out, 2, hz, (at_s * f64::from(RATE)) as usize, WHOLE)
+}
+
+/// The stretcher still holds output of the old tempo: the position goes on from there.
+#[test]
+fn a_change_of_tempo_never_takes_the_position_back() {
+    for (from, to) in [(0.5, 2.0), (2.0, 0.5), (0.75, 1.5), (1.0, 2.0), (2.0, 1.0)] {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = playing(dir.path(), 8, from);
+        hear(&engine, 0.5);
+        engine.set_tempo(to);
+        let mut last = engine.status().position_s;
+        for block in 0..60 {
+            engine.render(BLOCK).expect("offline");
+            let now = engine.status().position_s;
+            assert!(
+                now >= last - 0.001,
+                "{from} to {to}, block {block}: {last} to {now}"
+            );
+            last = now;
+        }
     }
 }

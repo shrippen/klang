@@ -29,6 +29,8 @@ pub const FASTEST: f64 = 2.0;
 const FADE_S: f64 = 0.02;
 /// Seconds the new signal may be shifted to meet the old one: a period of 100 Hz.
 const SEARCH_S: f64 = 0.01;
+/// Frames a second the first, rough search for that shift looks at.
+const ROUGH_HZ: u32 = 12_000;
 /// The longest a start or a change waits for the decks, in seconds: a song still loading
 /// plays with what there is.
 const PATIENCE_S: f64 = 0.3;
@@ -52,6 +54,13 @@ pub(crate) struct Tempo {
     read: usize,
     /// The stretcher holds the music up to `read`.
     primed: bool,
+    /// Song frames in the output the stretcher has made and not given out: after a change
+    /// of tempo, some of both.
+    spread: f64,
+    /// Song frames ever pushed: the count `heard` goes by.
+    pushed: u64,
+    /// Every how many frames the rough search for a join looks.
+    rough: usize,
     /// The share of a song frame still owed.
     owed: f64,
     /// What priming renders and nobody hears.
@@ -87,6 +96,9 @@ impl Tempo {
             queue: Vec::with_capacity(frames * 2),
             read: 0,
             primed: false,
+            spread: 0.0,
+            pushed: 0,
+            rough: (rate / ROUGH_HZ).max(1) as usize,
             owed: 0.0,
             discard,
             old: vec![0.0; fade * 2],
@@ -139,6 +151,16 @@ impl Tempo {
     pub(crate) fn held(&self) -> usize {
         let joined = (self.joined() as f64 * self.ratio).round() as usize;
         self.unread() + self.lag() + joined
+    }
+
+    /// Song frames that ever went in.
+    pub(crate) fn pushed(&self) -> u64 {
+        self.pushed
+    }
+
+    /// Song frames that ever went in and are heard by now: all of them once it is empty.
+    pub(crate) fn heard(&self) -> u64 {
+        self.pushed.saturating_sub(self.held() as u64)
     }
 
     /// `song` frames as heard at this tempo.
@@ -225,6 +247,7 @@ impl Tempo {
             self.read -= gone;
         }
         self.queue.extend_from_slice(song);
+        self.pushed += (song.len() / 2) as u64;
     }
 
     /// The next output frames; `wants` said no before.
@@ -257,6 +280,7 @@ impl Tempo {
         self.stretch
             .process(&self.queue[from..from + take * 2], out);
         self.read += take;
+        self.carry(frames);
     }
 
     /// Whether the tempo asked for goes into the stretcher or out of it.
@@ -287,7 +311,7 @@ impl Tempo {
         let mut new = std::mem::take(&mut self.new);
         self.play(&mut new);
 
-        let shift = best_match(&old, &new);
+        let shift = best_match(&old, &new, self.rough);
         self.tail.clear();
         self.tail.extend_from_slice(&new[shift * 2..]);
         self.tail_at = 0;
@@ -322,7 +346,16 @@ impl Tempo {
         self.stretch
             .process(&self.queue[from..from + ahead * 2], &mut self.discard);
         self.read += ahead;
+        self.spread = self.stretch.output_latency() as f64 * self.ratio;
         self.primed = true;
+    }
+
+    /// `frames` went out of the stretcher's output and as many came in at this tempo. So
+    /// what it holds changes bit by bit, and the position never goes back.
+    fn carry(&mut self, frames: usize) {
+        let room = self.stretch.output_latency() as f64;
+        let moved = (frames as f64).min(room);
+        self.spread += moved * (self.ratio - self.spread / room);
     }
 
     fn takes(&self, frames: usize) -> usize {
@@ -335,27 +368,36 @@ impl Tempo {
 
     fn lag(&self) -> usize {
         match self.primed {
-            true => lag_at(&self.stretch, self.ratio),
+            true => self.stretch.input_latency() + self.spread.round() as usize,
             false => 0,
         }
     }
 }
 
-/// The frame of `new` from where it is most like `old` (both interleaved stereo).
-fn best_match(old: &[f32], new: &[f32]) -> usize {
-    let likeness = |shift: usize| {
+/// The frame of `new` from where it is most like `old` (both interleaved stereo). Searched
+/// roughly first, at every `rough`th frame and shift, then to the frame around that: whole,
+/// the search would take several blocks' time at high rates.
+fn best_match(old: &[f32], new: &[f32], rough: usize) -> usize {
+    let last = (new.len() - old.len()) / 2;
+    let likeness = |shift: usize, every: usize| {
         let there = &new[shift * 2..shift * 2 + old.len()];
         let (mut both, mut energy) = (0.0, f32::EPSILON);
-        for (a, b) in old.iter().zip(there) {
-            both += a * b;
-            energy += b * b;
+        let pairs = old.as_chunks::<2>().0.iter().zip(there.as_chunks::<2>().0);
+        for (was, is) in pairs.step_by(every) {
+            both += was[0] * is[0] + was[1] * is[1];
+            energy += is[0] * is[0] + is[1] * is[1];
         }
         both / energy.sqrt()
     };
-    (0..=(new.len() - old.len()) / 2)
-        .map(|shift| (shift, likeness(shift)))
-        .max_by(|a, b| a.1.total_cmp(&b.1))
-        .map_or(0, |(shift, _)| shift)
+    let best = |shifts: std::iter::StepBy<std::ops::RangeInclusive<usize>>, every: usize| {
+        shifts
+            .map(|shift| (shift, likeness(shift, every)))
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map_or(0, |(shift, _)| shift)
+    };
+    let near = best((0..=last).step_by(rough), rough);
+    let around = near.saturating_sub(rough - 1)..=(near + rough - 1).min(last);
+    best(around.step_by(1), 1)
 }
 
 /// Song frames the stretcher takes beyond the one heard.

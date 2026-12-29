@@ -152,6 +152,11 @@ impl Stage {
         cut
     }
 
+    /// Nothing sounds and nothing waits.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.lives.is_empty()
+    }
+
     /// The first `frames` of the block are not the stage's to fill.
     pub(crate) fn skip(&mut self, frames: usize) {
         self.in_block += frames;
