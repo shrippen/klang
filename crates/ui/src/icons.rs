@@ -24,14 +24,19 @@ mod ffi {
     }
 }
 
-/// What Qt names when a platform has no theme of its own to fall back on.
-const NONE: [&str; 2] = ["", "hicolor"];
+/// What Qt names when a platform has no theme of its own to fall back on; `gnome` without
+/// GTK's plugin, a theme GNOME itself has given up.
+const NONE: [&str; 3] = ["", "hicolor", "gnome"];
+
+fn has_symbols(theme: &str) -> bool {
+    !NONE.contains(&theme)
+}
 
 /// To be called once the application is there, before the first page is loaded. Plasma names
 /// its own (`breeze`) and keeps it.
 pub(crate) fn fall_back_to_breeze() {
     let named = ffi::QIcon::fallbackThemeName().to_string();
-    if !NONE.contains(&named.as_str()) {
+    if has_symbols(&named) {
         return;
     }
     ffi::QIcon::setFallbackThemeName(&cxx_qt_lib::QString::from("breeze"));
@@ -71,6 +76,14 @@ Window {
         let file = QUrl::from_local_file(&QString::from(page.to_str().unwrap()));
         engine.as_mut().unwrap().load(&file);
         assert_eq!(app.as_mut().unwrap().exec(), 0, "no symbol");
+    }
+
+    #[test]
+    fn only_a_theme_that_names_the_symbols_is_kept() {
+        assert!(super::has_symbols("breeze"));
+        for none in ["", "hicolor", "gnome"] {
+            assert!(!super::has_symbols(none), "{none}");
+        }
     }
 
     #[test]
