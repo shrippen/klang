@@ -200,3 +200,19 @@ fn taking_up_the_song_still_sounding_leaves_its_value() {
     assert_ne!(run.id_of("a"), before, "placed anew");
     assert_eq!(gain_of(&run, "a"), ALBUM_DB);
 }
+
+/// Put on anew it begins anew, though both stand at 0 s.
+#[test]
+fn an_album_put_on_over_its_first_song_is_levelled_as_one() {
+    let album = [of("a", "x", 1), of("b", "x", 2)];
+    let mut run = smart(&album[..1], 0);
+    assert_eq!(gain_of(&run, "a"), TRACK_DB);
+
+    run.step(Input::PutOn {
+        songs: album.to_vec(),
+        at: 0,
+        guests: Guests::Never,
+    });
+
+    assert_eq!(gain_of(&run, "a"), ALBUM_DB);
+}

@@ -391,7 +391,7 @@ Tests: `tst_onair.qml`, `tst_ambience.qml`, `tst_modestab.qml`.
 belongs to it as for gapless transitions, else the track's. It is decided as the song is
 placed; what waits to begin is decided again when the queue changes, what has begun keeps
 its value until the setting changes, also when an undo or a queue taken up again goes on
-with it. A mode's parts get the track's, but the queue's own song. Limit: the first song
+with it while it still sounds. A mode's parts get the track's, but the queue's own song. Limit: the first song
 keeps the track's value where its neighbour is only seen later: track numbers missing, a
 track missing (1, 3, 4), or the neighbour added while it already plays), EQ, compressor, width,
 crossfeed, listen on speakers or headphones (binaural), upmix to 2.1–7.1, limiter. **Haptics**: buttplug.io via Intiface follows

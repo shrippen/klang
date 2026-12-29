@@ -214,7 +214,7 @@ fn first_settings() -> DspSettings {
 }
 
 /// Each on top of those before. `upmix.layout` is not one: the engine upmixes to its
-/// output's layout. The limiter's switch comes with its own fix.
+/// output's layout.
 const CHANGES: &[Change] = &[
     ("preamp", |s| s.preamp_db = -12.0),
     ("eq", |s| {
@@ -236,6 +236,8 @@ const CHANGES: &[Change] = &[
     ("upmix centre", |s| s.upmix.center = 0.1),
     ("upmix surrounds", |s| s.upmix.surround_db = -12.0),
     ("preamp up", |s| s.preamp_db = 6.0),
+    ("limiter off", |s| s.limiter.enabled = false),
+    ("limiter on", |s| s.limiter.enabled = true),
 ];
 
 /// Left and right of the song, and the voice at a place.

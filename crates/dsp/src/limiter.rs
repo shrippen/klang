@@ -8,10 +8,13 @@
 //!
 //! The minimum covers the peak for the whole box average, so the gain has fallen to
 //! the target by the time the peak leaves the delay. The delay stays in the path even
-//! when the limiter is off, so the latency never changes.
+//! when the limiter is off, so the latency never changes. The gain is followed while off
+//! too: the switch only fades it in or out, and switched on it knows the peaks already in
+//! the delay.
 
 use crate::db;
 use crate::settings::LimiterSettings;
+use crate::util::{Glide, glide_frames};
 
 /// Look-ahead, and so the latency, in seconds.
 const LOOKAHEAD_SECONDS: f32 = 0.005;
@@ -24,7 +27,8 @@ pub fn lookahead(rate: u32) -> usize {
 pub struct Limiter {
     channels: usize,
     look: usize,
-    active: bool,
+    /// How much of the gain is applied: 0 off, 1 on, between while switching.
+    share: Glide,
     ceiling: f32,
     release: f32,
     rate: f32,
@@ -48,7 +52,7 @@ impl Limiter {
         let mut l = Limiter {
             channels,
             look,
-            active: false,
+            share: Glide::new(share_of(settings)),
             ceiling: 1.0,
             release: 0.0,
             rate: rate as f32,
@@ -72,18 +76,8 @@ impl Limiter {
         self.ceiling = db(settings.ceiling_db);
         let seconds = (settings.release_ms / 1000.0).max(1e-4);
         self.release = 1.0 - (-1.0 / (seconds * self.rate)).exp();
-        if settings.enabled && !self.active {
-            self.reset_gain();
-        }
-        self.active = settings.enabled;
-    }
-
-    /// Forgets the gain history, as after a pause in limiting.
-    fn reset_gain(&mut self) {
-        self.q_len = 0;
-        self.follow = 1.0;
-        self.boxed.fill(1.0);
-        self.box_sum = self.look as f64;
+        self.share
+            .set(share_of(settings), glide_frames(self.rate as u32));
     }
 
     /// Frames of delay.
@@ -131,21 +125,30 @@ impl Limiter {
     pub fn process(&mut self, buf: &mut [f32]) {
         for frame in buf.chunks_exact_mut(self.channels) {
             let peak = frame.iter().fold(0.0_f32, |m, x| m.max(x.abs()));
-            let gain = match self.active {
-                true => self.next_gain(peak),
-                false => 1.0,
-            };
+            let limit = self.next_gain(peak);
+            let share = self.share.next();
+            // Exactly 1 while off: the signal stays as it is.
+            let gain = 1.0 + (limit - 1.0) * share;
             let slot = &mut self.delay[self.delay_pos * self.channels..][..self.channels];
             for (x, old) in frame.iter_mut().zip(slot.iter_mut()) {
                 let out = *old * gain;
                 *old = *x;
-                *x = match self.active {
+                // Only on and settled: clamping would cut the fade short.
+                *x = match share == 1.0 {
                     true => out.clamp(-self.ceiling, self.ceiling),
                     false => out,
                 };
             }
             self.delay_pos = (self.delay_pos + 1) % self.look;
         }
+    }
+}
+
+/// The share of the gain `settings` ask for.
+fn share_of(settings: &LimiterSettings) -> f32 {
+    match settings.enabled {
+        true => 1.0,
+        false => 0.0,
     }
 }
 
@@ -226,5 +229,69 @@ mod tests {
         l.process(&mut out);
         let d = l.latency() * 2;
         assert_eq!(out[d..], input[..input.len() - d]);
+    }
+
+    // 200 Hz has its crests 60 frames into each period of 240: both switches fall there.
+    const OFF_AT: usize = 4860;
+    const ON_AT: usize = 9660;
+    const SWITCHED: usize = 14_580;
+
+    /// Runs a tone of `amp` through, the switch going off and on again, each time on a
+    /// crest. The left channel of what comes out.
+    fn switched(amp: f32) -> Vec<f32> {
+        let on = settings();
+        let off = LimiterSettings {
+            enabled: false,
+            ..on
+        };
+        let input = hot_sine(SWITCHED, amp);
+        let mut limiter = Limiter::new(RATE, 2, &on);
+        let mut out = input;
+        let mut from = 0;
+        for (to, settings) in [(OFF_AT, on), (ON_AT, off), (SWITCHED, on)] {
+            limiter.update(&settings);
+            limiter.process(&mut out[2 * from..2 * to]);
+            from = to;
+        }
+        out.iter().step_by(2).copied().collect()
+    }
+
+    #[test]
+    fn switching_above_the_ceiling_does_not_click() {
+        let mut clicks = Vec::new();
+        for amp in [1.0, 4.0] {
+            let out = switched(amp);
+            let own = amp * 2.0 * PI * 200.0 / RATE as f32;
+            for (name, frames) in [("off", 4800..9600), ("on", 9600..SWITCHED)] {
+                let largest = out[frames]
+                    .windows(2)
+                    .fold(0.0_f32, |m, pair| m.max((pair[1] - pair[0]).abs()));
+                if largest > own * 1.2 {
+                    clicks.push(format!("{amp} {name}: a step of {largest}, own {own}"));
+                }
+            }
+        }
+        assert!(clicks.is_empty(), "{clicks:#?}");
+    }
+
+    #[test]
+    fn switched_on_again_it_holds_the_ceiling() {
+        let out = switched(4.0);
+        let ceiling = db(settings().ceiling_db);
+
+        // Off in between, then on and settled.
+        let off = out[7000..ON_AT].iter().fold(0.0_f32, |m, x| m.max(x.abs()));
+        assert!(off > 3.9, "still limited while off: {off}");
+        let on = out[11_400..].iter().fold(0.0_f32, |m, x| m.max(x.abs()));
+        assert!(on <= ceiling, "{on} > {ceiling}");
+    }
+
+    #[test]
+    fn below_the_ceiling_the_switch_changes_nothing() {
+        let amp = 0.8;
+        let input: Vec<f32> = hot_sine(SWITCHED, amp).into_iter().step_by(2).collect();
+        let out = switched(amp);
+        let delay = lookahead(RATE);
+        assert_eq!(out[delay..], input[..input.len() - delay]);
     }
 }
