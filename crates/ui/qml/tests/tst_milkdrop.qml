@@ -1,24 +1,19 @@
 import QtQuick
 import QtTest
 
-// Milkdrop in the cover's square, the miniplayer and the settings, against the fake app and
-// a stand-in for the picture.
+// Milkdrop in the cover's square, the miniplayer and full screen, against the fake app and
+// a stand-in for the picture. Its settings card: tst_milkdrop_settings.qml.
 Item {
     id: root
     width: 420
     height: 900
 
-    TestCase {
+    MilkCase {
         name: "Milkdrop"
-        when: windowShown
-
-        property Component fakeMaker: Qt.createComponent(Qt.resolvedUrl("FakeApp.qml"))
-        property Component stateMaker: Qt.createComponent(Qt.resolvedUrl("../MilkdropState.qml"))
         property Component maker: Qt.createComponent(Qt.resolvedUrl("../MilkdropDisplay.qml"))
         property Component coverMaker: Qt.createComponent(Qt.resolvedUrl("../CoverDisplay.qml"))
         property Component nowMaker: Qt.createComponent(Qt.resolvedUrl("../NowTab.qml"))
         property Component miniMaker: Qt.createComponent(Qt.resolvedUrl("../MiniPlayer.qml"))
-        property Component settingsMaker: Qt.createComponent(Qt.resolvedUrl("../MilkdropSettings.qml"))
 
         // As MilkdropDisplay.Role and .Status.
         readonly property int big: 0
@@ -29,27 +24,6 @@ Item {
         property Component fullMaker: Qt.createComponent(Qt.resolvedUrl("../MilkdropFull.qml"))
         property Component asks: Component { SignalSpy { signalName: "fullAsked" } }
 
-        // a pointer left over a picture would show its bar in the next test
-        function cleanup() {
-            mouseMove(root, root.width - 1, root.height - 1)
-        }
-
-        function state(props) {
-            var milk = createTemporaryObject(stateMaker, root, Object.assign({
-                stageFile: Qt.resolvedUrl("FakeMilk.qml"), countFile: Qt.resolvedUrl("FakeCount.qml") }, props || {}))
-            verify(milk, stateMaker.errorString())
-            // Without the app's name nothing is kept between tests; start from the defaults.
-            milk.hintSeen = true
-            // set here, not only as it is made: what is kept would overwrite it
-            milk.visual = props && props.visual || "night"
-            milk.damped = false
-            milk.onlyFavorites = false
-            milk.favorites = "[]"
-            // where FakeMilk's presets lie
-            milk.chosenFolder = "/p"
-            return milk
-        }
-
         function open(milk, props) {
             var app = createTemporaryObject(fakeMaker, root)
             var all = Object.assign({ app: app, milk: milk, width: 300, height: 300, live: true, songId: "a" }, props || {})
@@ -57,12 +31,6 @@ Item {
             verify(display, maker.errorString())
             waitForRendering(display)
             return { app: app, display: display, milk: milk }
-        }
-
-        function find(item, name) {
-            var found = findChild(item, name)
-            verify(found, name)
-            return found
         }
 
         function test_nothing_is_drawn_before_the_word_on_flashing() {
@@ -596,6 +564,49 @@ Item {
             tryCompare(keys, "visible", true)
         }
 
+        // Used without a move of the mouse, the buttons must not leave from under it.
+        function test_the_buttons_stay_while_they_are_used_data() {
+            return [{ tag: "clicks" }, { tag: "Space", key: Qt.Key_Space }, { tag: "Return", key: Qt.Key_Return },
+                    { tag: "Tab", key: Qt.Key_Tab }]
+        }
+        function test_the_buttons_stay_while_they_are_used(data) {
+            var t = screen({ restMs: 400 })
+            t.view.Window.window.requestActivate()
+            tryCompare(t.view.Window, "active", true)
+            mouseMove(t.view, 20, 100)
+            mouseMove(t.view, 60, 110)
+            var keys = find(t.view, "fullKeys")
+            tryCompare(keys, "visible", true)
+            waitForRendering(t.view)
+            var next = find(keys, "milkNext")
+            if (data.key) {
+                // as a keyboard comes to it
+                next.forceActiveFocus(Qt.TabFocusReason)
+                keyClick(Qt.Key_Shift)
+            } else {
+                mouseClick(next)
+            }
+            for (var i = 0; i < 6; i++) {
+                wait(150)
+                verify(keys.shown && keys.visible, "gone after " + i)
+                if (data.key) {
+                    keyClick(data.key)
+                } else {
+                    mouseClick(next)
+                }
+            }
+            compare(t.spy.count, 0)
+            compare(t.app.count("pause"), 0)
+            // every one of them arrived
+            var stage = find(t.view, "milkdropDisplay").stage
+            if (data.key !== Qt.Key_Tab) {
+                // Return lets go a moment after it pressed
+                tryVerify(function () { return stage.asked.length === (data.key ? 6 : 7) })
+            }
+            // and they still rest afterwards
+            tryCompare(keys, "visible", false)
+        }
+
         function test_full_screen_has_the_transport_and_the_presets() {
             var t = screen({ restMs: 60000 })
             mouseMove(t.view, 20, 100)
@@ -619,152 +630,6 @@ Item {
             compare(t.spy.count, 1)
             // one bar, not the picture's own too
             verify(!find(display, "milkBar").visible)
-        }
-
-        function test_the_settings_say_what_the_folder_holds() {
-            var milk = state()
-            milk.chosenFolder = ""
-            var card = createTemporaryObject(settingsMaker, root, { milk: milk, width: 400 })
-            verify(card, settingsMaker.errorString())
-            waitForRendering(card)
-            var row = find(card, "milkFolderRow")
-            compare(card.counter.folder, milk.usualFolder)
-            verify(row.hint.indexOf(milk.usualFolder) >= 0)
-            verify(row.hint.indexOf("12 Preset") >= 0, row.hint)
-            card.counter.status = 1
-            verify(/nicht|not exist/.test(row.hint), row.hint)
-            card.counter.status = 2
-            verify(/Keine|No presets/.test(row.hint), row.hint)
-
-            milk.chosenFolder = card.path("file:///tmp/my%20presets")
-            compare(milk.folder, "/tmp/my presets")
-            compare(card.counter.folder, "/tmp/my presets")
-            mouseClick(find(card, "milkFolderUsual"))
-            compare(milk.folder, milk.usualFolder)
-
-            mouseClick(find(card, "milkOnlyFavorites"))
-            compare(milk.onlyFavorites, true)
-            mouseClick(find(card, "milkDamped"))
-            compare(milk.damped, true)
-        }
-
-        function card() {
-            var milk = state()
-            milk.awaits = false
-            var app = createTemporaryObject(fakeMaker, root)
-            var card = createTemporaryObject(settingsMaker, root, { app: app, milk: milk, width: 400 })
-            verify(card, settingsMaker.errorString())
-            waitForRendering(card)
-            return { app: app, card: card, milk: milk }
-        }
-
-        function told(state, got, why) {
-            return JSON.stringify({ state: state, got: got || 0, of: 1000, folder: "/data/milkdrop/presets",
-                                    why: why || (state === "failed" ? "full" : ""), run: 1 })
-        }
-
-        function test_nothing_is_fetched_without_a_yes() {
-            var t = card()
-            verify(!find(t.card, "milkFetchWords").visible)
-            mouseClick(find(t.card, "milkFetch"))
-            var words = find(t.card, "milkFetchWords")
-            tryCompare(words, "visible", true)
-            verify(/GitHub/.test(words.text), words.text)
-            verify(/36 MB/.test(words.text), words.text)
-            verify(/unklar|unclear/.test(words.text), words.text)
-            compare(t.app.count("fetchPresets"), 0)
-            waitForRendering(t.card)
-            mouseClick(find(t.card, "milkFetchNo"))
-            tryCompare(words, "visible", false)
-            compare(t.app.count("fetchPresets"), 0)
-
-            mouseClick(find(t.card, "milkFetch"))
-            waitForRendering(t.card)
-            mouseClick(find(t.card, "milkFetchYes"))
-            compare(t.app.count("fetchPresets"), 1)
-            tryCompare(words, "visible", false)
-        }
-
-        function test_a_fetch_shows_how_far_it_is_and_can_be_stopped() {
-            var t = card()
-            t.milk.fetched = told("loading", 250)
-            t.app.presets = told("loading", 250)
-            var bar = find(t.card, "milkFetchProgress")
-            tryCompare(bar, "visible", true)
-            compare(bar.value, 0.25)
-            verify(!find(t.card, "milkFetch").visible)
-            waitForRendering(t.card)
-            mouseClick(find(t.card, "milkFetchStop"))
-            compare(t.app.count("stopPresets"), 1)
-            t.app.presets = told("stopped")
-            tryCompare(bar, "visible", false)
-            verify(find(t.card, "milkFetch").visible)
-        }
-
-        function test_why_a_fetch_failed_is_said() {
-            var t = card()
-            t.app.presets = told("failed")
-            var note = find(t.card, "milkFetchTrouble")
-            tryCompare(note, "visible", true)
-            verify(/Platz|space/.test(note.text), note.text)
-            verify(find(t.card, "milkFetch").visible)
-        }
-
-        function test_a_collection_that_is_there_is_said_and_chosen() {
-            var t = card()
-            var words = find(t.card, "milkFetchWords")
-            verify(/schon da|already there/.test(words.text), words.text)
-            var note = find(t.card, "milkFetchThere")
-            verify(!note.visible)
-            t.app.presets = told("done", 0, "there")
-            tryCompare(note, "visible", true)
-            verify(/nichts geladen|nothing was downloaded/.test(note.text), note.text)
-
-            t.milk.awaits = true
-            t.milk.fetched = told("done", 0, "there")
-            compare(t.milk.folder, "/data/milkdrop/presets")
-        }
-
-        // Deleted and fetched anew, the folder has the same path: it is counted again.
-        function test_the_count_is_read_again_after_a_fetch() {
-            var t = card()
-            var looked = 0
-            t.card.counter.folderChanged.connect(function () { looked++ })
-            t.app.presets = told("loading")
-            compare(looked, 0)
-            t.app.presets = told("done")
-            // as App.qml binds it
-            t.milk.fetched = t.app.presets
-            verify(looked > 0)
-            compare(t.milk.stocked, 1)
-            compare(t.card.counter.folder, t.milk.folder)
-        }
-
-        function test_what_was_asked_for_is_chosen_when_it_is_there() {
-            var milk = state()
-            milk.awaits = true
-            milk.fetched = told("loading")
-            compare(milk.folder, "/p")
-            milk.fetched = told("done")
-            compare(milk.folder, "/data/milkdrop/presets")
-            compare(milk.awaits, false)
-
-            // chosen once: a later choice stays though the service still says done
-            milk.chosenFolder = "/mine"
-            milk.fetched = ""
-            milk.fetched = told("done")
-            compare(milk.folder, "/mine")
-        }
-
-        function test_a_fetch_that_came_to_nothing_chooses_nothing_data() {
-            return [{ tag: "failed" }, { tag: "stopped" }]
-        }
-        function test_a_fetch_that_came_to_nothing_chooses_nothing(data) {
-            var milk = state()
-            milk.awaits = true
-            milk.fetched = told(data.tag)
-            compare(milk.folder, "/p")
-            compare(milk.awaits, false)
         }
     }
 }

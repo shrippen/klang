@@ -147,8 +147,11 @@ KanteSettingGroup {
         wrapMode: Text.WordWrap
         textFormat: Text.PlainText
         color: KanteStyle.textColor
-        text: Lang.t("Die Sammlung war schon da, es wurde nichts geladen.",
-                     "The collection was there already; nothing was downloaded.")
+        // the folder told is the presets' in the collection
+        readonly property string collection: String(card.fetch.folder || "").replace(/\/presets$/, "")
+        text: Lang.t("Die Sammlung war schon da, es wurde nichts geladen. Zum Neuladen diesen Ordner löschen: %1",
+                     "The collection was there already; nothing was downloaded. To load it anew, delete this folder: %1")
+            .arg(collection)
     }
     // nothing goes out before the yes under this sentence
     ColumnLayout {
@@ -162,8 +165,8 @@ KanteSettingGroup {
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
             color: KanteStyle.textColor
-            text: Lang.t("Lädt von GitHub (projectM) etwa 36 MB, entpackt etwa 180 MB, in deinen Datenordner. Die Lizenz der Presets ist unklar: ihre Urheber haben keine angegeben, projectM hält sie für gemeinfrei. Ist die Sammlung schon da, wird sie nur ausgewählt.",
-                         "Downloads about 36 MB from GitHub (projectM), about 180 MB unpacked, into your data folder. The presets' licence is unclear: their authors named none, projectM takes them to be in the public domain. A collection that is already there is only chosen.")
+            text: Lang.t("Lädt von GitHub (projectM) etwa 36 MB, entpackt etwa 180 MB, in deinen Datenordner. Die Lizenz der Presets ist unklar: ihre Urheber haben keine angegeben, projectM hält sie für gemeinfrei. Ist die Sammlung schon da, wird sie nur ausgewählt. Endet klang währenddessen, bleiben Reste in „klang/milkdrop/.download-…“, die du löschen kannst.",
+                         "Downloads about 36 MB from GitHub (projectM), about 180 MB unpacked, into your data folder. The presets' licence is unclear: their authors named none, projectM takes them to be in the public domain. A collection that is already there is only chosen. If klang ends meanwhile, leftovers stay in “klang/milkdrop/.download-…”; you can delete them.")
         }
         RowLayout {
             spacing: KanteStyle.unit(8)

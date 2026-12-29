@@ -52,6 +52,8 @@ FocusScope {
     Timer {
         id: resting
         interval: full.restMs
+        // not with `awake`, which a restart turns off for a moment
+        onTriggered: idle.forceActiveFocus()
     }
     Timer {
         id: telling
@@ -102,6 +104,18 @@ FocusScope {
     Keys.onPressed: function (event) {
         full.wake()
         event.accepted = false
+    }
+    // A focused button keeps its keys from the handler above: hear them at the button.
+    readonly property var focused: Window.activeFocusItem
+    onFocusedChanged: {
+        if (focused instanceof T.AbstractButton) {
+            wake()
+        }
+    }
+    Connections {
+        target: full.focused instanceof T.AbstractButton ? full.focused : null
+        function onPressed() { full.wake() }
+        function onClicked() { full.wake() }
     }
 
     component Key: Shortcut {
@@ -176,16 +190,20 @@ FocusScope {
     Veil {
         objectName: "fullKeys"
         shown: full.awake
-        onShownChanged: {
-            if (!shown) {
-                idle.forceActiveFocus()
-            }
-        }
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: KanteStyle.unit(24)
         width: keys.implicitWidth
         height: keys.implicitHeight
+
+        // A click without a move: the buttons must not leave from under it.
+        PointHandler {
+            onActiveChanged: {
+                if (active) {
+                    full.wake()
+                }
+            }
+        }
 
         RowLayout {
             id: keys
