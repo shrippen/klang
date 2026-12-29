@@ -494,3 +494,28 @@ mod tests {
         }
     }
 }
+
+/// Throwaway: the carriage alone, for a train that goes where it likes.
+pub fn cabin() -> (
+    Props,
+    Vec<(crate::props::Id, crate::props::Thing, glam::Affine3A)>,
+) {
+    let mut props = Props::default();
+    carriage::props(&mut props);
+    let mut all = Vec::new();
+    for (g, group) in props.groups().iter().enumerate() {
+        for (i, thing) in group.things().iter().enumerate() {
+            all.push((
+                crate::props::Id::new(g, group.number(i)),
+                *thing,
+                thing.place(),
+            ));
+        }
+    }
+    (props, all)
+}
+pub fn cabin_lamps(sound: &Sound, glow: Vec3, spill: f32) -> Vec<crate::light::Lamp> {
+    let mut lamps = Vec::new();
+    carriage::lamps(sound, 0.0, glow, spill, &mut lamps);
+    lamps
+}

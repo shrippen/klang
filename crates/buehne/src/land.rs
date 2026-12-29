@@ -16,7 +16,7 @@ pub const PLANTS: usize = 8;
 /// Quads to a side of a node of ground: the smallest piece drawn.
 pub(crate) const NODE: u32 = 16;
 /// The most times the map is halved: 2049 samples to a side.
-const MOST_LEVELS: u32 = 7;
+const MOST_LEVELS: u32 = 8;
 
 /// The shape of a plant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

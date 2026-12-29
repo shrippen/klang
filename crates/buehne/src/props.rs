@@ -52,6 +52,12 @@ impl Thing {
         Affine3A::from_mat4(Mat4::from_cols(x, y, z, Vec4::W).transpose())
     }
 
+    /// The same thing, put elsewhere.
+    pub fn placed(self, by: Affine3A) -> Self {
+        let rows = Self::new(by, Vec3::ONE).rows;
+        Self { rows, ..self }
+    }
+
     pub fn rough(mut self, rough: f32) -> Self {
         self.tint.w = rough;
         self
