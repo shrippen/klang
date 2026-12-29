@@ -557,6 +557,7 @@ struct Properties {
     grid: Utf8,
     favorites: Utf8,
     follow: Utf8,
+    title: Utf8,
     position: f64,
     /// Below 0: unknown.
     energy: f32,
@@ -609,6 +610,7 @@ unsafe extern "C" fn klang_dancer_tell(dancer: *mut Dancer, told: &Properties) {
         damped: told.damped,
         only_favorites: told.only_favorites,
         mute: told.mute,
+        title: text(&told.title),
     };
 }
 

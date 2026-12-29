@@ -28,6 +28,9 @@ const GIVE_UP: u32 = 8;
 const LONGEST: f64 = 0.1;
 /// Seconds of music a preset may stay black.
 const DARK_AFTER: f64 = 3.0;
+/// Seconds a preset has run before a station's new title changes it: titles can come
+/// quickly after one another.
+const TITLE_APART: f64 = 10.0;
 /// Root mean square of the samples below which the music is too quiet to say anything about
 /// a preset: -40 dB of full scale.
 const QUIET: f64 = 328.0;
@@ -39,6 +42,8 @@ pub(super) struct Told {
     pub(super) folder: String,
     /// The id of the song heard; "" none.
     pub(super) song: String,
+    /// What the station on names as running; "" nothing.
+    pub(super) title: String,
     /// `KlangApp.grid`, the bars of a song.
     pub(super) grid: String,
     /// A JSON list of preset paths.
@@ -122,6 +127,10 @@ pub(super) struct Dance {
     failed: u32,
     /// 1 while playing, down to 0 at rest.
     pace: f64,
+    /// The last title a station named.
+    title: String,
+    /// The current preset was chosen at this `time`.
+    taken_at: f64,
     /// `told.position` came at this `time`.
     heard_at: f64,
     /// The last look at the picture found it black.
@@ -156,6 +165,8 @@ impl Dance {
             pending: false,
             failed: 0,
             pace: 0.0,
+            title: String::new(),
+            taken_at: 0.0,
             heard_at: 0.0,
             dark: false,
             dark_for: 0.0,
@@ -186,6 +197,13 @@ impl Dance {
         }
         if told.song != self.told.song {
             self.turn.song_changed();
+        }
+        // the same title again, after a new connection, is no new one
+        if !told.title.is_empty() && told.title != self.title {
+            self.title.clone_from(&told.title);
+            if self.time - self.taken_at >= TITLE_APART {
+                self.turn.song_changed();
+            }
         }
         if told.grid != self.told.grid {
             self.bars = Bars::read(&told.grid);
@@ -286,6 +304,7 @@ impl Dance {
     /// `index` is the preset now; what to load for it.
     fn take(&mut self, index: usize) -> Option<PathBuf> {
         self.current = Some(index);
+        self.taken_at = self.time;
         self.pending = true;
         // loaded while paused, it gets its time to settle
         self.pace = 1.0;

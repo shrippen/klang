@@ -14,7 +14,8 @@ MilkdropItem {
     position: view.position
     grid: app.grid
     samples: app.samples
-    live: view.live
+    live: view.playing
+    title: view.title
     held: milk.held
     damped: milk.damped
     favorites: milk.favorites

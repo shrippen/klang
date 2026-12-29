@@ -17,9 +17,11 @@ class MilkdropItem : public VulkanItem
     // `KlangApp.grid` and `KlangApp.samples`.
     Q_PROPERTY(QString grid MEMBER m_grid NOTIFY changed)
     Q_PROPERTY(QString samples MEMBER m_samples NOTIFY sampled)
+    // What a station names as running; a new one is as a new song. "" for songs.
+    Q_PROPERTY(QString title MEMBER m_title NOTIFY changed)
     // Of the song, 0..1; -1 unknown.
     Q_PROPERTY(qreal energy MEMBER m_energy NOTIFY changed)
-    // A song is running.
+    // A song or a station is heard.
     Q_PROPERTY(bool live MEMBER m_live NOTIFY changed)
     // The preset stays.
     Q_PROPERTY(bool held MEMBER m_held NOTIFY changed)
@@ -87,7 +89,7 @@ private:
     static QList<MilkdropItem *> &items();
 
     Dancer *m_dancer;
-    QString m_folder, m_song, m_grid, m_samples, m_favorites, m_follow, m_preset, m_missing;
+    QString m_folder, m_song, m_grid, m_samples, m_favorites, m_follow, m_title, m_preset, m_missing;
     qreal m_position = 0, m_energy = -1;
     bool m_live = false, m_held = false, m_damped = false, m_onlyFavorites = false, m_mute = false;
     bool m_dark = false, m_cut = false, m_drawing = false, m_presented = false;

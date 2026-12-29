@@ -79,16 +79,21 @@ Item {
     /** The internet radio that is on, or null. */
     readonly property var air: heard.air
     /** Something is on: a song or an internet radio. */
-    readonly property bool on: song !== null || air !== null
+    // From `heard` itself: `song` and `air` follow it one after the other, and in between,
+    // as a station takes a song's place, both are null and what hangs on this is made anew.
+    readonly property bool on: !!heard.song || !!heard.air
 
     /** What stands in the cover's square. */
     enum Face { Cover, Lyrics, Display }
     property int face: NowTab.Face.Cover
-    // A station has no words and no display of its own.
-    readonly property int shownFace: air ? NowTab.Face.Cover : face
+    // A station has no words, and of the displays only Milkdrop needs no song.
+    readonly property bool turnable: !air || visual === "milkdrop"
+    readonly property int shownFace: !air || (turnable && face === NowTab.Face.Display) ? face : NowTab.Face.Cover
+    readonly property int nextFace: !air ? (face + 1) % 3
+        : shownFace === NowTab.Face.Display ? NowTab.Face.Cover : NowTab.Face.Display
 
     function turn() {
-        face = (face + 1) % 3
+        face = nextFace
     }
 
     function t(de, en) { return Lang.t(de, en) }
@@ -326,12 +331,13 @@ Item {
                     }
                     Loader {
                         anchors.fill: parent
-                        active: page.song !== null && page.shownFace === NowTab.Face.Display
+                        active: page.on && page.shownFace === NowTab.Face.Display
                         visible: active
                         sourceComponent: CoverDisplay {
                             objectName: "visual"
                             app: page.app
-                            art: page.song ? page.song.cover || null : null
+                            art: page.air ? page.air.cover : page.song ? page.song.cover || null : null
+                            air: page.air
                             chosen: page.visual
                             tint: page.coverColor
                             live: page.running
@@ -361,12 +367,12 @@ Item {
                     }
                     KanteToolButton {
                         objectName: "read"
-                        enabled: !page.air
+                        enabled: page.turnable
                         display: QQC2.AbstractButton.IconOnly
-                        // What comes next: the words, the display, the cover.
-                        icon.name: ["view-media-lyrics", "view-media-visualization", "view-media-album-cover"][page.face]
-                        text: [page.t("Songtext zeigen", "Show the lyrics"), page.t("Visualizer zeigen", "Show the visualizer"),
-                               page.t("Cover zeigen", "Show the cover")][page.face]
+                        // What comes next: the cover, the words or the display.
+                        icon.name: ["view-media-album-cover", "view-media-lyrics", "view-media-visualization"][page.nextFace]
+                        text: [page.t("Cover zeigen", "Show the cover"), page.t("Songtext zeigen", "Show the lyrics"),
+                               page.t("Visualizer zeigen", "Show the visualizer")][page.nextFace]
                         QQC2.ToolTip.text: text
                         QQC2.ToolTip.visible: hovered
                         onClicked: page.turn()

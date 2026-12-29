@@ -16,6 +16,7 @@ Item {
         property Component stateMaker: Qt.createComponent(Qt.resolvedUrl("../MilkdropState.qml"))
         property Component maker: Qt.createComponent(Qt.resolvedUrl("../MilkdropDisplay.qml"))
         property Component coverMaker: Qt.createComponent(Qt.resolvedUrl("../CoverDisplay.qml"))
+        property Component nowMaker: Qt.createComponent(Qt.resolvedUrl("../NowTab.qml"))
         property Component miniMaker: Qt.createComponent(Qt.resolvedUrl("../MiniPlayer.qml"))
         property Component settingsMaker: Qt.createComponent(Qt.resolvedUrl("../MilkdropSettings.qml"))
 
@@ -280,10 +281,86 @@ Item {
             verify(!find(card, "cover").visible)
             verify(!find(shown, "milkName").visible)
 
-            // on a station the cover's place keeps the station
-            app.status = JSON.stringify({ onAir: { id: "r", name: "Funk", cover: null } })
-            tryVerify(function () { return !findChild(card, "milkdropDisplay") })
-            verify(find(card, "cover").visible)
+        }
+
+        function onAir(state, title, cover) {
+            return JSON.stringify({ song: null, position: 5, length: null, paused: state === "paused",
+                onAir: { id: "r", name: "Funk", cover: cover || null, homePage: null, state: state, title: title || "",
+                         song: null, why: "" } })
+        }
+
+        function test_the_miniplayer_shows_it_on_a_station_data() {
+            return [
+                { tag: "playing", state: "playing", live: true },
+                { tag: "connecting", state: "connecting", live: false },
+                { tag: "buffering", state: "buffering", live: false },
+                { tag: "retrying", state: "retrying", live: false },
+                { tag: "paused", state: "paused", live: false },
+                { tag: "failed", state: "failed", live: false }
+            ]
+        }
+        function test_the_miniplayer_shows_it_on_a_station(data) {
+            var milk = state({ visual: "milkdrop" })
+            var app = createTemporaryObject(fakeMaker, root, { status: onAir(data.state, "Ada - Eins") })
+            var card = createTemporaryObject(miniMaker, root, { app: app, milk: milk, width: 300, height: 400 })
+            verify(card, miniMaker.errorString())
+            var shown = find(card, "milkdropDisplay")
+            compare(shown.stage.live, data.live)
+            compare(shown.stage.title, "Ada - Eins")
+            compare(app.count("grid"), 0)
+
+            // at rest on a black picture: the station's sign, it has no picture of its own
+            shown.stage.dark = true
+            var black = find(shown, "milkCover")
+            compare(!!black.item, true)
+            compare(find(black.item, "coverNote").source.toString(), "radio")
+        }
+
+        function test_now_shows_it_on_a_station() {
+            var milk = state({ visual: "milkdrop" })
+            var app = createTemporaryObject(fakeMaker, root, { status: onAir("playing") })
+            var now = createTemporaryObject(nowMaker, root, { app: app, milk: milk, visual: "milkdrop",
+                                                             width: 420, height: 780 })
+            verify(now, nowMaker.errorString())
+            waitForRendering(now)
+            var turn = find(now, "read")
+            verify(turn.enabled, "cover and Milkdrop can be turned")
+            compare(findChild(now, "milkdropDisplay"), null)
+            turn.clicked()
+            var shown = find(now, "milkdropDisplay")
+            verify(shown.stage.live)
+            // the others need a song: nothing to choose here
+            verify(!find(now, "visualName").visible)
+            app.status = onAir("playing", "Ada - Zwei")
+            compare(shown.stage.title, "Ada - Zwei")
+            verify(find(now, "airState").visible)
+            // at rest on a black picture: the station's own
+            app.status = onAir("playing", "Ada - Zwei", { id: "c" })
+            shown.stage.dark = true
+            compare(find(shown, "milkCover").item.art.id, "c")
+            // "choose another visualizer" would lead nowhere here
+            shown.stage.failed = true
+            compare(shown.trouble.indexOf("Vulkan") > 0, true)
+            verify(!/visualizer/i.test(shown.trouble), shown.trouble)
+            turn.clicked()
+            tryVerify(function () { return !findChild(now, "milkdropDisplay") })
+            verify(find(now, "cover").visible)
+
+            // and with another visualizer chosen the station's picture stays
+            now.visual = "night"
+            verify(!turn.enabled)
+        }
+
+        function test_the_word_on_flashing_fits_a_small_square() {
+            var milk = state()
+            milk.hintSeen = false
+            var o = open(milk, { width: 120, height: 120 })
+            var card = find(o.display, "milkHint")
+            waitForRendering(card)
+            var at = card.mapToItem(o.display, Qt.rect(0, 0, card.width, card.height))
+            verify(at.x >= 0 && at.y >= 0 && at.right <= 120 && at.bottom <= 120, "card at " + at)
+            var word = find(card, "milkHintDamp").parent
+            verify(word.implicitWidth <= word.width + 1, word.implicitWidth + " in " + word.width)
         }
 
         function test_the_cover_chooses_it_like_any_visualizer() {
@@ -295,6 +372,61 @@ Item {
             verify(square.picture)
             compare(milk.big, find(square, "milkdropDisplay"))
             compare(find(square, "visualName").text, "Milkdrop")
+        }
+
+        property Component windowMaker: Component { Window { width: 200; height: 200; visible: true } }
+
+        // Only what shares a window with the chooser keeps still.
+        function test_only_the_preview_of_the_choosers_window_is_mute() {
+            var milk = state()
+            var app = createTemporaryObject(fakeMaker, root)
+            var square = createTemporaryObject(coverMaker, root, {
+                app: app, milk: milk, chosen: "milkdrop", live: true, songId: "a", width: 320, height: 320 })
+            verify(square, coverMaker.errorString())
+            var other = createTemporaryObject(windowMaker, root)
+            var small = createTemporaryObject(maker, other.contentItem, {
+                app: app, milk: milk, role: mini, live: true, songId: "a", width: 96, height: 96 })
+            verify(small, maker.errorString())
+            var big = find(square, "milkdropDisplay")
+            mouseClick(find(square, "visualName"))
+            var choice = findChild(square, "visualChoice")
+            tryCompare(choice, "opened", true)
+            var preview = null
+            tryVerify(function () {
+                preview = findChild(choice.contentItem, "milkdropDisplay")
+                return preview !== null
+            })
+            compare(milk.leader, big)
+            compare(big.stage.mute, false)
+            compare(preview.stage.mute, true)
+            compare(small.stage.mute, false)
+            choice.close()
+        }
+
+        function onSong() {
+            return JSON.stringify({ song: { id: "a", title: "T", artist: "A", duration: 200 }, position: 5, length: 200,
+                                    paused: false })
+        }
+        function test_the_picture_stays_from_song_to_station_and_back_data() {
+            return [{ tag: "now", maker: nowMaker }, { tag: "miniplayer", maker: miniMaker }]
+        }
+        // Made anew it would start over, with a stall.
+        function test_the_picture_stays_from_song_to_station_and_back(data) {
+            var milk = state({ visual: "milkdrop" })
+            var app = createTemporaryObject(fakeMaker, root, { status: onSong() })
+            var page = createTemporaryObject(data.maker, root, Object.assign({ app: app, milk: milk, width: 420,
+                height: 780 }, data.tag === "now" ? { visual: "milkdrop", face: 2 } : {}))
+            verify(page, data.maker.errorString())
+            var shown = find(page, "milkdropDisplay")
+            shown.objectName = "milkdropDisplay"
+            var made = 0
+            shown.Component.destruction.connect(function () { made++ })
+            app.status = onAir("playing")
+            wait(50)
+            compare(made, 0, "made anew for the station")
+            app.status = onSong()
+            wait(50)
+            compare(made, 0, "made anew for the song")
         }
 
         function test_the_settings_say_what_the_folder_holds() {
