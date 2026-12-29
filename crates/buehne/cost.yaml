@@ -1,4 +1,4 @@
-driver: NVIDIA GeForce RTX 3070 Ti; 620.73.04
+driver: NVIDIA GeForce RTX 3090; 620.85.02
 size:
 - 320
 - 180
@@ -7,7 +7,7 @@ looks:
     buffer_bytes: 35952240
     copies: 9173
     draws: 222
-    fragment_runs: 500647
+    fragment_runs: 510661
     lamps: 14
     texture_bytes: 112745984
     triangles: 2356077
@@ -16,7 +16,7 @@ looks:
     buffer_bytes: 35952240
     copies: 5552
     draws: 165
-    fragment_runs: 159177
+    fragment_runs: 164489
     lamps: 14
     texture_bytes: 45478400
     triangles: 1683158
@@ -25,7 +25,7 @@ looks:
     buffer_bytes: 35952240
     copies: 7233
     draws: 194
-    fragment_runs: 354122
+    fragment_runs: 362452
     lamps: 14
     texture_bytes: 48730112
     triangles: 2019358
@@ -34,7 +34,7 @@ looks:
     buffer_bytes: 35952240
     copies: 4132
     draws: 137
-    fragment_runs: 103378
+    fragment_runs: 105820
     lamps: 13
     texture_bytes: 29546496
     triangles: 1347479
@@ -43,7 +43,7 @@ looks:
     buffer_bytes: 35952240
     copies: 6881
     draws: 172
-    fragment_runs: 496666
+    fragment_runs: 497615
     lamps: 24
     texture_bytes: 112745984
     triangles: 1927014
@@ -52,7 +52,7 @@ looks:
     buffer_bytes: 35952240
     copies: 4269
     draws: 145
-    fragment_runs: 148452
+    fragment_runs: 148611
     lamps: 16
     texture_bytes: 45478400
     triangles: 1592762
@@ -61,7 +61,7 @@ looks:
     buffer_bytes: 35952240
     copies: 5841
     draws: 172
-    fragment_runs: 359360
+    fragment_runs: 359895
     lamps: 20
     texture_bytes: 48730112
     triangles: 1924934
@@ -70,7 +70,7 @@ looks:
     buffer_bytes: 35952240
     copies: 2958
     draws: 119
-    fragment_runs: 99128
+    fragment_runs: 99031
     lamps: 13
     texture_bytes: 29546496
     triangles: 1261111
@@ -79,7 +79,7 @@ looks:
     buffer_bytes: 35952240
     copies: 8721
     draws: 188
-    fragment_runs: 453070
+    fragment_runs: 452749
     lamps: 14
     texture_bytes: 112745984
     triangles: 3266534
@@ -88,7 +88,7 @@ looks:
     buffer_bytes: 35952240
     copies: 6900
     draws: 187
-    fragment_runs: 137724
+    fragment_runs: 136923
     lamps: 14
     texture_bytes: 45478400
     triangles: 3262893
@@ -97,7 +97,7 @@ looks:
     buffer_bytes: 35952240
     copies: 7681
     draws: 188
-    fragment_runs: 329047
+    fragment_runs: 329889
     lamps: 14
     texture_bytes: 48730112
     triangles: 3264454
@@ -106,7 +106,7 @@ looks:
     buffer_bytes: 35952240
     copies: 5129
     draws: 157
-    fragment_runs: 94493
+    fragment_runs: 94485
     lamps: 13
     texture_bytes: 29546496
     triangles: 2596362
@@ -115,7 +115,7 @@ looks:
     buffer_bytes: 35952240
     copies: 8273
     draws: 194
-    fragment_runs: 508329
+    fragment_runs: 512133
     lamps: 14
     texture_bytes: 112745984
     triangles: 2021438
@@ -124,7 +124,7 @@ looks:
     buffer_bytes: 35952240
     copies: 6452
     draws: 193
-    fragment_runs: 160175
+    fragment_runs: 161799
     lamps: 14
     texture_bytes: 45478400
     triangles: 2017797
@@ -133,7 +133,7 @@ looks:
     buffer_bytes: 35952240
     copies: 7233
     draws: 194
-    fragment_runs: 366460
+    fragment_runs: 369549
     lamps: 14
     texture_bytes: 48730112
     triangles: 2019358
@@ -142,7 +142,7 @@ looks:
     buffer_bytes: 35952240
     copies: 5032
     draws: 165
-    fragment_runs: 104922
+    fragment_runs: 105264
     lamps: 13
     texture_bytes: 29546496
     triangles: 1682118
@@ -151,7 +151,7 @@ looks:
     buffer_bytes: 35952240
     copies: 6881
     draws: 172
-    fragment_runs: 496913
+    fragment_runs: 498639
     lamps: 24
     texture_bytes: 112745984
     triangles: 1927014
@@ -160,7 +160,7 @@ looks:
     buffer_bytes: 35952240
     copies: 4269
     draws: 145
-    fragment_runs: 146434
+    fragment_runs: 147253
     lamps: 16
     texture_bytes: 45478400
     triangles: 1592762
@@ -169,7 +169,7 @@ looks:
     buffer_bytes: 35952240
     copies: 5841
     draws: 172
-    fragment_runs: 356821
+    fragment_runs: 359091
     lamps: 20
     texture_bytes: 48730112
     triangles: 1924934
@@ -178,7 +178,7 @@ looks:
     buffer_bytes: 35952240
     copies: 2958
     draws: 119
-    fragment_runs: 99187
+    fragment_runs: 99117
     lamps: 13
     texture_bytes: 29546496
     triangles: 1261111
@@ -187,7 +187,7 @@ looks:
     buffer_bytes: 41587136
     copies: 45465
     draws: 324
-    fragment_runs: 599526
+    fragment_runs: 602576
     lamps: 5
     texture_bytes: 112745984
     triangles: 17864838
@@ -196,7 +196,7 @@ looks:
     buffer_bytes: 41587136
     copies: 41824
     draws: 323
-    fragment_runs: 166325
+    fragment_runs: 204972
     lamps: 5
     texture_bytes: 45478400
     triangles: 17857557
@@ -205,7 +205,7 @@ looks:
     buffer_bytes: 41587136
     copies: 43385
     draws: 324
-    fragment_runs: 427316
+    fragment_runs: 428724
     lamps: 5
     texture_bytes: 48730112
     triangles: 17860678
@@ -214,7 +214,7 @@ looks:
     buffer_bytes: 41587136
     copies: 39196
     draws: 205
-    fragment_runs: 106594
+    fragment_runs: 139664
     lamps: 5
     texture_bytes: 29546496
     triangles: 16515943
@@ -223,7 +223,7 @@ looks:
     buffer_bytes: 35952240
     copies: 4937
     draws: 156
-    fragment_runs: 452394
+    fragment_runs: 451588
     lamps: 5
     texture_bytes: 112745984
     triangles: 2689046
@@ -232,7 +232,7 @@ looks:
     buffer_bytes: 35952240
     copies: 3116
     draws: 155
-    fragment_runs: 136149
+    fragment_runs: 136216
     lamps: 5
     texture_bytes: 45478400
     triangles: 2685405
@@ -241,7 +241,7 @@ looks:
     buffer_bytes: 35952240
     copies: 3897
     draws: 156
-    fragment_runs: 327874
+    fragment_runs: 328561
     lamps: 5
     texture_bytes: 48730112
     triangles: 2686966
@@ -250,7 +250,7 @@ looks:
     buffer_bytes: 35952240
     copies: 2044
     draws: 131
-    fragment_runs: 93656
+    fragment_runs: 93801
     lamps: 5
     texture_bytes: 29546496
     triangles: 2148082
@@ -259,7 +259,7 @@ looks:
     buffer_bytes: 35952240
     copies: 4489
     draws: 162
-    fragment_runs: 550659
+    fragment_runs: 560080
     lamps: 16
     texture_bytes: 112745984
     triangles: 1443950
@@ -268,7 +268,7 @@ looks:
     buffer_bytes: 35952240
     copies: 2668
     draws: 161
-    fragment_runs: 174779
+    fragment_runs: 181274
     lamps: 16
     texture_bytes: 45478400
     triangles: 1440309
@@ -277,7 +277,7 @@ looks:
     buffer_bytes: 35952240
     copies: 3449
     draws: 162
-    fragment_runs: 396292
+    fragment_runs: 403867
     lamps: 16
     texture_bytes: 48730112
     triangles: 1441870
@@ -286,7 +286,7 @@ looks:
     buffer_bytes: 35952240
     copies: 1947
     draws: 139
-    fragment_runs: 112411
+    fragment_runs: 114015
     lamps: 13
     texture_bytes: 29546496
     triangles: 1233838

@@ -32,6 +32,8 @@ use shader::LAYOUT;
 use track::{Line, Motion, Platform, Track};
 use world::{Here, Kind, Mood, PERIOD, Weights, World};
 
+/// Metres to each side of the train in which a world counts as there.
+const SIGHT: f32 = 210.0;
 /// Picture ids: below `SIGNS` the platforms' signs, then the song's cover.
 const SIGNS: usize = 2;
 /// Place and time are told to the shader within these bounds, where f32 is still fine.
@@ -46,8 +48,6 @@ pub const COVER: u32 = SIGNS as u32;
 const LAMPS_ON: [f32; 2] = [0.6, 0.95];
 /// Sparks near the window.
 const SPARKS: u32 = 2600;
-/// `DAWN` of `coast.wgsl`.
-const DAWN: usize = 16;
 /// A drop fades in the ear within a second; a world stays wide and bright for longer. It
 /// lights up softly (no flash) and goes out over seconds. Seconds to two thirds of the way.
 const GLORY_UP: f32 = 0.25;
@@ -220,13 +220,13 @@ impl Ride {
         };
         own[LAYOUT.song] = vec4(moves, self.glory, 0.0, 0.0);
         own[LAYOUT.tint] = tint.extend(0.0);
-        own[DAWN] = Vec3::from(track.dawns(0.0)).extend(0.0);
+        own[LAYOUT.dawn] = Vec3::from(track.dawns(0.0)).extend(0.0);
         own
     }
 
     /// Worlds that are anywhere in sight, and what is not.
     fn hidden(&self) -> u32 {
-        let places = (-10..=10).map(|i| self.track.weights(i as f32 * 21.0));
+        let places = (-10..=10).map(|i| self.track.weights(i as f32 * SIGHT / 10.0));
         let most = places.fold(Weights::default(), |most, here| {
             std::array::from_fn(|i| most[i].max(here[i]))
         });

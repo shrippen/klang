@@ -101,7 +101,8 @@ impl Scene for Field {
         }
         if !self.waters.is_empty() {
             code += "fn liquid(w: u32) -> Liquid { return Liquid(); }
-                     fn foam(w: u32, at: vec3f, deep: f32) -> f32 { return 0.; }";
+                     fn foam(w: u32, at: vec3f, deep: f32) -> f32 { return 0.; }
+                     fn water_shows(w: u32, at: vec3f) -> f32 { return 1.; }";
         }
         code.into()
     }

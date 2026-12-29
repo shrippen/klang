@@ -1,4 +1,4 @@
-//! Coast in the morning (draft, #166): the track halfway up above the sea, capes and bays,
+//! Coast in the morning (#166): the track halfway up above the sea, capes and bays,
 //! marram grass, stacks in the surf, a fishing village, a lighthouse, gulls.
 //!
 //! ```text
@@ -32,14 +32,20 @@ pub const SEA: f32 = -28.0;
 /// The ground by the track.
 const LEDGE: f32 = -2.05;
 /// Capes: place along the track, how far they reach out, how wide.
-const CAPES: [[f32; 3]; 2] = [[62.0, 58.0, 17.0], [268.0, 96.0, 24.0]];
+pub(super) const CAPES: [[f32; 3]; 2] = [[62.0, 58.0, 17.0], [268.0, 96.0, 24.0]];
 const PIECE: f32 = 30.0;
 const FARTHEST: f32 = 205.0;
 const ROWS: u32 = 190;
 /// Where the fishing village lies along the track.
-const VILLAGE: f32 = 168.0;
-/// How far the village's bay reaches in beyond the shore's line.
-const BAY: f32 = 70.0;
+pub(super) const VILLAGE: f32 = 168.0;
+/// How far the village's bay reaches in beyond the shore's line, and how wide it is.
+pub(super) const BAY: f32 = 70.0;
+pub(super) const BAY_WIDE: f32 = 40.0;
+/// Half a grass blade's width at its foot, and how much of it is gone at the tip.
+pub(super) const BLADE_HALF: f32 = 0.007;
+pub(super) const BLADE_TAPER: f32 = 0.92;
+/// How far out the shore's line lies where nothing moves it.
+pub(super) const SHORE: f32 = -68.0;
 
 /// The light of a morning (`Dawn`), as it falls on things; its sky is in `coast.wgsl`.
 #[derive(Clone, Copy)]
@@ -109,7 +115,7 @@ fn shore(x: f32) -> f32 {
         .iter()
         .map(|[place, reach, wide]| reach * headland(x, *place, *wide))
         .sum();
-    -68.0 + ragged - capes - BAY * headland(x, VILLAGE, 40.0)
+    SHORE + ragged - capes - BAY * headland(x, VILLAGE, BAY_WIDE)
 }
 
 /// Noise that repeats with the period.
@@ -269,7 +275,7 @@ fn tuft(joints: u32) -> Mesh {
         for joint in 0..=joints {
             let up = joint as f32 / joints as f32;
             let at = foot + out * lean * up * up + Vec3::Y * tall * (up - 0.25 * lean * up * up);
-            let half = side * 0.007 * (1.0 - up * 0.92);
+            let half = side * BLADE_HALF * (1.0 - up * BLADE_TAPER);
             let normal = (out + Vec3::Y * 0.5).normalize();
             tuft.corner(at - half, normal, vec2(0.0, up));
             tuft.corner(at + half, normal, vec2(1.0, up));
@@ -439,6 +445,10 @@ fn gull() -> Mesh {
             bird.order.extend([a, a + 3, a + 1, a, a + 2, a + 3]);
         }
     }
+    // One place for `bend`, or the parts sink each by itself.
+    for corner in &mut bird.corners {
+        corner.hub = Vec3::ZERO;
+    }
     bird
 }
 
@@ -505,8 +515,9 @@ fn village(props: &mut Props) {
                 continue;
             }
             let by = turned(place, vec3(0.55, 0.7, 0.06), turn);
+            // `home.w`: metres beside its house's middle, where it sinks with the house.
             panes.push(
-                along(KIND, by, vec3(1.0, 0.55, 0.18), [0.0; 2])
+                along(KIND, by, vec3(1.0, 0.55, 0.18), [0.0, place.x - x])
                     .glow(3.4)
                     .seed(hash(n + 8.0 + w as f32))
                     .look(Look::Window),
@@ -540,10 +551,9 @@ fn village(props: &mut Props) {
 
 /// On the tip of the farther cape.
 fn lighthouse(props: &mut Props) {
-    let [place, reach, _] = CAPES[1];
+    let [place, _, _] = CAPES[1];
     let z = shore(place) + 14.0;
     let ground = height(place, z);
-    debug_assert!(reach > 0.0);
     let ring = |points: &[(f32, f32)]| {
         mesh::lathe(
             &points.iter().map(|p| vec2(p.0, p.1)).collect::<Vec<_>>(),

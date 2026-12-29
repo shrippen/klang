@@ -2,12 +2,6 @@
 // (`Dawn`: gold, pastel, clear). Between two coasts one becomes the other.
 
 const coast_wet = 0.;
-const DAWN = 16u;
-// `Kind::Coast`, `SEA` of `coast.rs`.
-const COAST = 3u;
-// `Kind::City`.
-const CITY = 0u;
-const SEA = -28.;
 
 fn dawns() -> vec3f { return frame.own[DAWN].xyz; }
 // Of three values, one a morning, what holds now.
@@ -16,16 +10,17 @@ fn mixed(gold: vec3f, pastel: vec3f, clear: vec3f) -> vec3f { return mat3x3f(gol
 // Metres along the track of what is at `x`.
 fn abeam(x: f32) -> f32 { return x + frame.own[0].x; }
 
-fn cape(x: f32, place: f32, reach: f32, wide: f32) -> f32 {
-    let off = (fract((x - place) / PERIOD + .5) - .5) * PERIOD / wide;
+// How much `cape` (place, reach, wide) pushes the shore out at `x`.
+fn cape(x: f32, cape_: vec3f) -> f32 {
+    let off = (fract((x - cape_.x) / PERIOD + .5) - .5) * PERIOD / cape_.z;
     let o2 = off * off;
-    return reach * exp(-o2 * o2);
+    return cape_.y * exp(-o2 * o2);
 }
 // As `shore` of `coast.rs`.
 fn shore(x: f32) -> f32 {
     let turn = x * 2. * PI / PERIOD;
     let ragged = 9. * sin(3. * turn + 1.) + 5. * sin(7. * turn) + 2.5 * sin(17. * turn + 2.) + 3.5 * sin(41. * turn);
-    return -68. + ragged - cape(x, 62., 58., 17.) - cape(x, 268., 96., 24.) - cape(x, 168., 70., 40.);
+    return SHORE + ragged - cape(x, NEAR_CAPE) - cape(x, FAR_CAPE) - cape(x, vec3f(VILLAGE, BAY, BAY_WIDE));
 }
 
 // The wall between city and sea stands at its border, on the sea's side of it. `hub.x`: how
@@ -50,7 +45,10 @@ fn coast_bend(at: vec3f, c: Corner, x: f32, w: f32) -> vec3f {
     let two = frame.own[PLATFORMS];
     if p.z > -10. && min(abs(x - two.x), abs(x - two.y)) < 27. { p.y -= 60.; }
     // The ground and what is built along it: each place by itself, or they come apart.
-    let there = select(w, of_world(weights(p.x), COAST), c.home.z < 0.);
+    var there = w;
+    if c.home.z < 0. { there = of_world(weights(p.x), COAST); }
+    // A window sinks with its house, not by its own place beside its middle.
+    if c.home.z == 0. && c.home.w != 0. { there = of_world(weights(x - c.home.w), COAST); }
     let gone = 1. - smoothstep(.1, .9, there);
     p.y -= gone * gone * 70.;
     if c.home.z == 1. {
@@ -59,6 +57,14 @@ fn coast_bend(at: vec3f, c: Corner, x: f32, w: f32) -> vec3f {
         let gust = sin(swing(1.9) + x * .35 + p.z * .2) * .6 + sin(swing(3.1) + c.home.w * 30. + x * .9) * .3;
         p.x += up * up * (.16 + gust * (.1 + .14 * frame.sound.y));
         p.z += up * up * gust * .06;
+        // Without smoothed edges (LOW and PLAIN, which march no air either) a blade thinner
+        // than a pixel falls into bright dots: none is left thinner (one of the usual size;
+        // `tuft` tapers it).
+        if frame.airsteps == 0u {
+            let side = normalize(vec3f(-c.normal.z, 0., c.normal.x));
+            let half = BLADE_HALF * (1. - c.uv.y * BLADE_TAPER);
+            p += side * (c.uv.x * 2. - 1.) * max(.5 * pixel(p) - half, 0.);
+        }
     }
     if c.home.z == 2. {
         // A gull: beats its wings, glides, circles; the highs make it livelier.
@@ -295,7 +301,7 @@ fn coast_drift(spark_: Spark, g: Grain) -> Spark {
         // Bursts where the sea meets rock: at the capes' tips and the bay's two corners,
         // thrown higher the louder the bass.
         let burst = floor(g.n / 76.);
-        let rocks = array<f32, 4>(62., 268., 126., 212.);
+        let rocks = array<f32, 4>(NEAR_CAPE.x, FAR_CAPE.x, VILLAGE - 42., VILLAGE + 44.);
         let along = rocks[u32(burst) % 4u] + (hash1(burst * 3.1) - .5) * 30.;
         let x = near(along);
         let z = shore(along) - 8. - hash1(burst) * 4.;
@@ -364,6 +370,17 @@ fn threads(at: vec2f, t: f32) -> f32 {
     let a = ringed(vec3f(at.x * 1.3, at.y * 1.3, t * .5), RING * 1.3);
     let b = ringed(vec3f(at.x * 3.4 + 3., at.y * 3.4, t * .8), RING * 3.4);
     return saturate(1. - abs(a + b * .6 - .8) * 2.4);
+}
+
+// The sea goes as the coast does. Near, by the place: at a border it is there up to where
+// the coast outweighs the other world, the street's edge. Farther than the street reaches,
+// by the way one looks, as the sky does (`sky` of `ride.wgsl`), or a strip of it stays in
+// another world's sky. Beyond `SIGHT` as at it: there nobody asks whether there is a coast.
+fn water_shows(w: u32, at: vec3f) -> f32 {
+    let off = at - frame.at;
+    let far = smoothstep(STREET_REACH, 2. * STREET_REACH, length(off.xz));
+    let x = mix(clamp(at.x, -SIGHT, SIGHT), normalize(off).x * SKY_SPREAD, far);
+    return smoothstep(0., .5, of_world(weights(x), COAST));
 }
 
 fn foam(w: u32, at: vec3f, deep: f32) -> f32 {

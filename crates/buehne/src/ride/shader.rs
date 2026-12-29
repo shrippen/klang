@@ -12,7 +12,7 @@ use glam::Vec4;
 use super::build::Look;
 use super::track::{SPAN, STRETCHES};
 use super::world::{Kind, PERIOD};
-use super::{COVER, TURN, WAY, carriage, city, platform};
+use super::{COVER, SIGHT, TURN, WAY, carriage, city, coast, platform};
 use crate::scene::OWN;
 
 /// Numbers a vec4 holds.
@@ -60,6 +60,7 @@ pub(super) struct Layout {
     pub(super) hole: usize,
     pub(super) song: usize,
     pub(super) tint: usize,
+    pub(super) dawn: usize,
 }
 
 /// The ride's own.
@@ -75,8 +76,9 @@ impl Layout {
             hole: platforms + 1,
             song: platforms + 2,
             tint: platforms + 3,
+            dawn: platforms + 4,
         };
-        assert!(layout.tint < OWN, "too many worlds for `own`");
+        assert!(layout.dawn < OWN, "too many worlds for `own`");
         layout
     }
 
@@ -130,6 +132,7 @@ const COVER = {COVER}u;
 const HALF = {:?};
 const SIGN = vec2f({sign_wide:?}, {sign_high:?});
 const STREET = {:?};
+const STREET_REACH = {:?};
 const LAMP_STEP = {:?};
 const NEAR_LANE = {near_lane:?};
 const FAR_LANE = {far_lane:?};
@@ -147,6 +150,7 @@ const LANE_SHIFT = {:?};
         cup.z,
         platform::HALF,
         city::STREET,
+        city::STREET_REACH,
         city::LAMPS,
         city::CARS,
         city::CAR_SPEED,
@@ -154,6 +158,32 @@ const LANE_SHIFT = {:?};
         city::JITTER,
         city::JITTER_STEP,
         city::LANE_SHIFT,
+    );
+    let [near_cape, far_cape] =
+        coast::CAPES.map(|[place, reach, wide]| format!("vec3f({place:?}, {reach:?}, {wide:?})"));
+    let _ = writeln!(
+        code,
+        "const COAST = {}u;
+const CITY = {}u;
+const SEA = {:?};
+const SHORE = {:?};
+const NEAR_CAPE = {near_cape};
+const FAR_CAPE = {far_cape};
+const VILLAGE = {:?};
+const BAY = {:?};
+const BAY_WIDE = {:?};
+const SIGHT = {SIGHT:?};
+const BLADE_HALF = {:?};
+const BLADE_TAPER = {:?};",
+        Kind::Coast as u32,
+        Kind::City as u32,
+        coast::SEA,
+        coast::SHORE,
+        coast::VILLAGE,
+        coast::BAY,
+        coast::BAY_WIDE,
+        coast::BLADE_HALF,
+        coast::BLADE_TAPER,
     );
     for &look in Look::ALL {
         let name = format!("{look:?}").to_uppercase();
@@ -174,6 +204,7 @@ const PLATFORMS = {}u;
 const HOLE_AT = {}u;
 const SONG = {}u;
 const TINT = {}u;
+const DAWN = {}u;
 ",
         parts.len(),
         layout.rows,
@@ -182,6 +213,7 @@ const TINT = {}u;
         layout.hole,
         layout.song,
         layout.tint,
+        layout.dawn,
     );
 
     code.push_str("fn worlds_bend(world: u32, at: vec3f, c: Corner, x: f32, w: f32) -> vec3f {\n    switch world {\n");

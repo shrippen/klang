@@ -386,7 +386,13 @@ fn apart(a: &[u8], b: &[u8]) -> f32 {
 
 /// How much the picture changes from step to step until `number`, which the shader gets,
 /// starts anew: in that step, and at most in one shortly before or after.
-fn across(gpu: &Gpu, kind: Kind, motion: Motion, number: fn(&Setting) -> f32) -> (f32, f32) {
+fn across(
+    gpu: &Gpu,
+    kind: Kind,
+    motion: Motion,
+    number: fn(&Setting) -> f32,
+    seen: Seen,
+) -> (f32, f32) {
     let sound = Ear::default().sound;
     // The ride again from its start, up to the step before the number starts anew.
     let mut way = Vec::new();
@@ -418,15 +424,9 @@ fn across(gpu: &Gpu, kind: Kind, motion: Motion, number: fn(&Setting) -> f32) ->
             // The same film grain in every picture.
             time: 0.0,
         };
-        still(
-            gpu,
-            &mut stage,
-            &[ride.view(STRIP[0] as f32 / STRIP[1] as f32)],
-            STRIP,
-            &now,
-        )
-        .expect("a picture")
-        .remove(0)
+        still(gpu, &mut stage, &[seen.view(&ride)], STRIP, &now)
+            .expect("a picture")
+            .remove(0)
     };
     let mut last = picture(0.0);
     let mut changes = (0..=count + AFTER).map(|_| {
@@ -436,6 +436,28 @@ fn across(gpu: &Gpu, kind: Kind, motion: Motion, number: fn(&Setting) -> f32) ->
     let usual = changes.by_ref().take(count).fold(0.0, f32::max);
     let jump = changes.next().expect("the step across");
     (jump, changes.fold(usual, f32::max))
+}
+
+/// Where the picture across is taken from.
+#[derive(Clone, Copy)]
+enum Seen {
+    Seat,
+    /// From over the sea back at the cliff: from the seat the grass hides it.
+    Cliff,
+}
+
+impl Seen {
+    fn view(self, ride: &Ride) -> View {
+        let aspect = STRIP[0] as f32 / STRIP[1] as f32;
+        match self {
+            Seen::Seat => ride.view(aspect),
+            Seen::Cliff => View {
+                at: vec3(0.0, -14.0, -75.0),
+                turned: Quat::from_rotation_y(std::f32::consts::PI),
+                lens: Lens::even(1.0, aspect),
+            },
+        }
+    }
 }
 
 /// Place and time are told to the shader within bounds: where they start anew, nothing of
@@ -454,11 +476,15 @@ fn nothing_jumps_where_place_and_time_start_anew() {
             ("time", Motion::Reduced, time),
             ("land", Motion::Full, land),
         ] {
-            let (jump, usual) = across(&gpu, kind, motion, number);
+            let (jump, usual) = across(&gpu, kind, motion, number, Seen::Seat);
             if jump > usual * 1.5 + UNSEEN {
                 jumps.push(format!("{kind:?}, {name}: {jump:.3}, else {usual:.3}"));
             }
         }
+    }
+    let (jump, usual) = across(&gpu, Kind::Coast, Motion::Full, land, Seen::Cliff);
+    if jump > usual * 1.5 + UNSEEN {
+        jumps.push(format!("the cliff: {jump:.3}, else {usual:.3}"));
     }
     assert!(jumps.is_empty(), "the picture jumps: {jumps:#?}");
 }
