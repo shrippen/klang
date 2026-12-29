@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.shrippen.klang</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>EUPL-1.2</project_license>
+  <name>klang</name>
+  <summary>Music player for Navidrome with many ways of listening</summary>
+  <summary xml:lang="de">Musikplayer für Navidrome, mit vielen Arten zu hören</summary>
+  <description>
+    <p>klang plays the music of your Navidrome server. It is an everyday player with search, albums, playlists and a miniplayer, and it has modes: pages that are each their own idea of listening, from a weather that follows the music to a loom that weaves a song.</p>
+    <p xml:lang="de">klang spielt die Musik deines Navidrome-Servers. Es ist ein Player für jeden Tag mit Suche, Alben, Playlists und Miniplayer, und es hat Modi: Seiten, die je eine eigene Idee vom Hören sind, vom Wetter, das der Musik folgt, bis zum Webstuhl, der ein Lied webt.</p>
+    <p>This is an early preview. You need a Navidrome server; similar songs and the DJ get better with AudioMuse-AI.</p>
+    <p xml:lang="de">Das ist eine frühe Vorschau. Du brauchst einen Navidrome-Server; ähnliche Songs und der DJ werden mit AudioMuse-AI besser.</p>
+  </description>
+  <launchable type="desktop-id">org.shrippen.klang.desktop</launchable>
+  <provides>
+    <binary>klang-ui</binary>
+  </provides>
+  <url type="homepage">https://shrippen.github.io/klang/</url>
+  <url type="bugtracker">https://github.com/shrippen/klang/issues</url>
+  <url type="vcs-browser">https://github.com/shrippen/klang</url>
+  <developer id="io.github.shrippen">
+    <name>shrippen</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+</component>

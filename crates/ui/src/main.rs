@@ -49,6 +49,8 @@ fn main() {
     if let Some(app) = app.as_mut() {
         identity::name(app);
     }
+    // The desktop finds the window's name and symbol by the package's .desktop file.
+    QGuiApplication::set_desktop_file_name(&QString::from("org.shrippen.klang"));
     icons::fall_back_to_breeze();
     let mut engine = QQmlApplicationEngine::new();
     if let Some(mut engine) = engine.as_mut() {

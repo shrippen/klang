@@ -19,6 +19,9 @@ mod views;
 
 use std::io;
 
+/// The package's .desktop file: by it the desktop knows klang's name and symbol.
+const DESKTOP_ENTRY: &str = "org.shrippen.klang";
+
 /// The log of a program that runs the service.
 pub use klang_player::logging;
 pub use listen::listen;

@@ -132,6 +132,7 @@ async fn notify(server: &Proxy<'_>, message: Message) -> zbus::Result<u32> {
         .map_or(String::new(), |path| path.to_string_lossy().into_owned());
     let actions: Vec<&str> = Vec::new();
     let mut hints: HashMap<&str, Variant<'_>> = HashMap::new();
+    hints.insert("desktop-entry", Variant::from(crate::DESKTOP_ENTRY));
     if message.about == About::Song {
         hints.insert("transient", Variant::from(true));
     }

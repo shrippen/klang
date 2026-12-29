@@ -68,11 +68,10 @@ fn a_client_reads_the_song_and_presses_the_keys() {
         }
         player.call_method("Seek", &(-5_000_000_i64)).await.unwrap();
         player.set_property("Volume", 0.3).await.unwrap();
-        face(&client, "org.mpris.MediaPlayer2")
-            .await
-            .call_method("Raise", &())
-            .await
-            .unwrap();
+        let app = face(&client, "org.mpris.MediaPlayer2").await;
+        let entry: String = app.get_property("DesktopEntry").await.unwrap();
+        assert_eq!(entry, crate::DESKTOP_ENTRY);
+        app.call_method("Raise", &()).await.unwrap();
         let asked: Vec<Wish> = wishes.try_iter().collect();
         assert_eq!(
             asked,
