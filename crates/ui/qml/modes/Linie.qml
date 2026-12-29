@@ -4,6 +4,7 @@ import Kante
 import ".."
 import "../comingqueue.js" as Coming
 import "linie.js" as Line
+import "../tempo.js" as Tempo
 
 // Linie: the queue as a railway line. Every song is a stop with the clock time it begins, the
 // person sits in the train and says how far it goes. It holds the queue: never a scene.
@@ -68,6 +69,8 @@ ModePage {
 
     /** The clock, epoch s. */
     property real now: Date.now() / 1000
+    // Song seconds per second heard.
+    readonly property real pace: Tempo.ratio(status)
     property real forcedHour: window && window.arg ? Number(window.arg("--hour", "-1")) : -1
     readonly property real hour: forcedHour >= 0 ? forcedHour
         : new Date(now * 1000).getHours() + new Date(now * 1000).getMinutes() / 60
@@ -91,7 +94,7 @@ ModePage {
     // Songs asked for that the queue does not show yet.
     property var asked: []
 
-    function clockAt(t) { return onStation || (looping && t > 0) ? "--:--" : Line.hhmm(Line.when(t, position, now)) }
+    function clockAt(t) { return onStation || (looping && t > 0) ? "--:--" : Line.hhmm(Line.when(t, position, now, pace)) }
     function stopName(stop) {
         var number = ahead.findIndex(function (s) { return s.key === stop.key }) + 1
         var which = stop.state === Line.State.Passed ? t("Vorbei", "Passed")

@@ -58,8 +58,9 @@ function endOf(list) {
 }
 
 // The clock time (epoch s) of `t`, when the current song is `position` s old at `now`.
-function when(t, position, now) {
-    return now - position + t
+// `ratio`: song seconds per second heard (tempo), 1 if none.
+function when(t, position, now, ratio) {
+    return now + (t - position) / (ratio || 1)
 }
 
 // "03:14"

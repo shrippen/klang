@@ -9,6 +9,7 @@ import "time.js" as Time
 import "commands.js" as Commands
 import "radio.js" as Radio
 import "dj.js" as Dj
+import "tempo.js" as Tempo
 
 // "Jetzt": on top the cover and the controls, below them what comes next. It scrolls.
 //
@@ -116,7 +117,7 @@ FocusScope {
         if (!running || air) {
             return count
         }
-        var end = new Date(Date.now() + (length - position + comingSeconds) * 1000)
+        var end = new Date(Date.now() + (length - position + comingSeconds) / Tempo.ratio(status) * 1000)
         return count + t(", bis ", ", until ") + Qt.formatTime(end, "hh:mm")
     }
 
@@ -415,6 +416,11 @@ FocusScope {
                         QQC2.ToolTip.text: text
                         QQC2.ToolTip.visible: hovered
                         onClicked: page.bookletWanted(page.song)
+                    }
+                    TempoButton {
+                        visible: page.on && tempo !== null
+                        app: page.app
+                        tempo: Tempo.of(page.status)
                     }
                     SleepButton {
                         id: sleepButton

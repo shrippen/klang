@@ -66,7 +66,7 @@ Rectangle {
             Layout.column: sign.narrow ? 1 : 2
             Layout.alignment: Qt.AlignRight
             visible: !sign.host.onStation && sign.next !== null && sign.host.current >= 0
-            text: visible ? "in " + Time.clock(sign.wait) : ""
+            text: visible ? "in " + Time.clock(sign.wait / sign.host.pace) : ""
         }
         Head {
             Layout.row: sign.narrow ? 2 : 1

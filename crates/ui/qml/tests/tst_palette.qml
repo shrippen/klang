@@ -277,5 +277,14 @@ Item {
             tryCompare(t.page, "tab", 1)
             compare(findChild(t.page, "words").text, "qqqzzz")
         }
+
+        function test_the_tempo_commands_show_only_where_the_tempo_can_change() {
+            function ids(context) {
+                return Commands.commands(context, "en").map(function (c) { return c.id })
+                    .filter(function (id) { return id.indexOf("tempo") === 0 })
+            }
+            compare(ids({}).length, 0)
+            compare(ids({ tempo: true }).join(" "), "tempo:faster tempo:slower tempo:normal")
+        }
     }
 }

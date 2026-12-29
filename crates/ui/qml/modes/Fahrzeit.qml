@@ -6,6 +6,7 @@ import Kante
 import ".."
 import "labels.js" as Labels
 import "../time.js" as Time
+import "../tempo.js" as Tempo
 
 // Fahrzeit: the person says how long the way is and what shape the energy should take; the
 // player lays songs along that arc so that their lengths add up to the time.
@@ -82,13 +83,48 @@ ModePage {
     readonly property var arc: arcs[arcIndex]
     readonly property int playingAt: plan.findIndex(function (p) { return p.song.id === songId })
     readonly property bool cutLast: plan.length > 0 && plan[plan.length - 1].cut
-    // Seconds into the journey: the playing song's place plus its position, else the clock.
+    // The plan counts song seconds, the journey real ones: at 200 % a minute takes two
+    // minutes of songs. From `paceSong` (heard at `paceReal`) on, `pace` song seconds are one.
+    readonly property real ratio: Tempo.ratio(status)
+    property real pace: 1
+    property real paceSong: 0
+    property real paceReal: 0
+    // Where the playing song is in the plan, in song seconds.
+    readonly property real songAt: playingAt < 0 ? 0
+        : plan[playingAt].at + Math.min(plan[playingAt].len, Number(status.position || 0))
+    // Seconds into the journey: by the playing song's place, else the clock.
     readonly property real elapsed: !running ? 0
-        : started && playingAt >= 0 ? plan[playingAt].at + Math.min(plan[playingAt].len, Number(status.position || 0))
-        : Math.max(0, clock - startedAt)
+        : started && playingAt >= 0 ? realAt(songAt) : Math.max(0, clock - startedAt)
     // Where the plan ends: the minute, unless the songs end sooner.
-    readonly property real planEnd: plan.length === 0 ? total : plan[plan.length - 1].at + plan[plan.length - 1].len
+    readonly property real planEnd: plan.length === 0 ? total : realAt(plan[plan.length - 1].at + plan[plan.length - 1].len)
     readonly property date arrival: new Date(((running ? startedAt : clock) + planEnd) * 1000)
+
+    // The journey's second at which the song second `at` of the plan is heard.
+    function realAt(at) {
+        return paceReal + (at - paceSong) / pace
+    }
+
+    // What was driven stays as it was; the rest runs at the new tempo. Before the drive began
+    // the plan is made anew: a mode opened in silence learns the tempo only once music plays.
+    function repace() {
+        if (running && started) {
+            paceReal = elapsed
+            paceSong = songAt
+            pace = ratio
+            return
+        }
+        paceReal = 0
+        paceSong = 0
+        pace = ratio
+        build()
+        if (running) {
+            play()
+        }
+    }
+
+    function play() {
+        app.playList(JSON.stringify(plan.map(function (p) { return p.song.id })), fadeSeconds, "stop")
+    }
 
     // The plan: the player's songs along the arc, each used once, the last one cut to the time.
     function build() {
@@ -105,7 +141,7 @@ ModePage {
         }
         var byId = {}
         songs.forEach(function (s) { byId[s.id] = s })
-        plan = JSON.parse(app.fillPlan(total, JSON.stringify(points))).map(function (p) {
+        plan = JSON.parse(app.fillPlan(total * pace, JSON.stringify(points))).map(function (p) {
             return { song: byId[p.id], at: p.at, len: p.len, cut: p.cut }
         })
     }
@@ -120,7 +156,7 @@ ModePage {
         songBefore = songId
         furthest = -1
         running = true
-        app.playList(JSON.stringify(plan.map(function (p) { return p.song.id })), fadeSeconds, "stop")
+        play()
     }
 
     function halt() {
@@ -185,6 +221,7 @@ ModePage {
         return Qt.formatTime(d, "hh:mm")
     }
 
+    onRatioChanged: repace()
     // A drive keeps the plan it set off with.
     onMinutesChanged: running || build()
     onArcIndexChanged: running || build()
@@ -198,6 +235,7 @@ ModePage {
         }
     }
     Component.onCompleted: {
+        pace = ratio
         clock = Date.now() / 1000
         load.request = app.loadCatalog(catalogCount)
         build()
@@ -274,13 +312,13 @@ ModePage {
             function stepMin() { return page.minutes <= 30 ? 5 : page.minutes <= 60 ? 10 : 15 }
             function songAtX(x) {
                 var s = (x - padLeft) / plotW * page.total
-                return page.plan.findIndex(function (p) { return s >= p.at && s < p.at + p.len })
+                return page.plan.findIndex(function (p) { return s >= page.realAt(p.at) && s < page.realAt(p.at + p.len) })
             }
 
             KanteCanvas {
                 id: canvas
                 anchors.fill: parent
-                repaintOn: [page.plan, page.playingAt, page.pointedAt, page.elapsed, page.running]
+                repaintOn: [page.plan, page.planEnd, page.playingAt, page.pointedAt, page.elapsed, page.running]
 
                 // Grid and axes labels; `small` is the font's size in px.
                 function drawAxes(g, small) {
@@ -310,8 +348,8 @@ ModePage {
                 // One bar per song.
                 function drawBars(g, small) {
                     page.plan.forEach(function (p, n) {
-                        var x = chart.xOf(p.at)
-                        var w = Math.max(1, p.len / page.total * chart.plotW - 2)
+                        var x = chart.xOf(page.realAt(p.at))
+                        var w = Math.max(1, p.len / page.pace / page.total * chart.plotW - 2)
                         var top = chart.yOf(p.song.energy)
                         var live = n === page.playingAt
                         g.fillStyle = live ? page.liveColor : page.songColor
@@ -393,8 +431,8 @@ ModePage {
                 target: touch
                 text: page.pointedAt < 0 ? "" : page.plan[page.pointedAt].song.title + " · "
                     + page.plan[page.pointedAt].song.artist + "\n"
-                    + page.t("ab ", "from ") + Time.clock(page.plan[page.pointedAt].at) + ", "
-                    + Time.clock(page.plan[page.pointedAt].len) + " min, "
+                    + page.t("ab ", "from ") + Time.clock(page.realAt(page.plan[page.pointedAt].at)) + ", "
+                    + Time.clock(page.plan[page.pointedAt].len / page.pace) + " min, "
                     + page.t("Energie ", "energy ") + page.plan[page.pointedAt].song.energy.toFixed(2)
                     + (page.plan[page.pointedAt].cut ? page.t(" (gekappt)", " (cut)") : "")
             }

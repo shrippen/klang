@@ -395,5 +395,66 @@ Item {
             mouseClick(button)
             compare(last(t.app), "repeat off")
         }
+
+        function paced(tempo) {
+            return JSON.stringify({ song: song("a"), next: null, position: 50, length: 100, paused: false, tempo: tempo })
+        }
+
+        function test_without_the_setting_there_is_no_tempo_button() {
+            var t = open({ status: paced(null), queue: queueOf(["a", "b"], 1) })
+            verify(!find(t.page, "tempo").visible)
+        }
+
+        function test_the_tempo_button_shows_another_tempo_as_a_mark() {
+            var t = open({ status: paced(100), queue: queueOf(["a", "b"], 1) })
+            var button = find(t.page, "tempo")
+            verify(button.visible)
+            verify(!button.marked)
+            t.app.status = paced(110)
+            verify(button.marked)
+            compare(button.text, "110 %")
+        }
+
+        function test_the_tempo_popup_steps_picks_and_resets() {
+            // The mark comes while the button is there, as when the tempo is first changed.
+            var t = open({ status: paced(100), queue: queueOf(["a", "b"], 1) })
+            t.app.status = paced(110)
+            waitForRendering(t.page)
+            mouseClick(find(t.page, "tempo"))
+            var popup = find(t.page, "tempoPopup")
+            tryCompare(popup, "opened", true)
+            compare(find(t.page, "tempoValue").text, "110 %")
+            // Opening it leaves the mark as it is.
+            verify(find(t.page, "tempo").checked)
+            mouseClick(find(t.page, "tempoFaster"))
+            compare(last(t.app), "setTempo 115")
+            mouseClick(find(t.page, "tempoSlower"))
+            compare(last(t.app), "setTempo 105")
+            find(t.page, "tempoPresets").select(0)
+            compare(last(t.app), "setTempo 50")
+            mouseClick(find(t.page, "tempoNormal"))
+            compare(last(t.app), "setTempo 100")
+        }
+
+        function test_the_tempo_ends_at_its_bounds() {
+            var t = open({ status: paced(200), queue: queueOf(["a", "b"], 1) })
+            mouseClick(find(t.page, "tempo"))
+            tryCompare(find(t.page, "tempoPopup"), "opened", true)
+            verify(!find(t.page, "tempoFaster").enabled)
+            t.app.status = paced(50)
+            verify(!find(t.page, "tempoSlower").enabled)
+            verify(find(t.page, "tempoFaster").enabled)
+        }
+
+        // 50 s of the song and 100 to come: 75 s at double speed.
+        function test_the_end_of_the_queue_counts_the_tempo() {
+            var t = open({ status: paced(200), queue: queueOf(["a", "b"], 1) })
+            var before = Date.now()
+            var text = t.page.comingText()
+            var want = [0, 1].map(function (late) {
+                return Qt.formatTime(new Date(before + 75000 + late * 1000), "hh:mm")
+            })
+            verify(text.indexOf(want[0]) >= 0 || text.indexOf(want[1]) >= 0, text + " " + want)
+        }
     }
 }

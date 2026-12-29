@@ -1,5 +1,6 @@
 .pragma library
 .import "dj.js" as Dj
+.import "tempo.js" as Tempo
 
 // The command palette's commands, pure so a test can read them. Each runs what a button or
 // key of the player does, through the same calls; `run` carries it out by `id`.
@@ -21,6 +22,9 @@ var KEYS = {
     back: { de: "Strg+Links", en: "Ctrl+Left" },
     louder: { de: "Strg+Hoch", en: "Ctrl+Up" },
     quieter: { de: "Strg+Runter", en: "Ctrl+Down" },
+    faster: { de: "Strg+Plus", en: "Ctrl++" },
+    slower: { de: "Strg+Minus", en: "Ctrl+-" },
+    normalTempo: { de: "Strg+0", en: "Ctrl+0" },
     settings: { de: "Strg+,", en: "Ctrl+," },
     quit: { de: "Strg+Q", en: "Ctrl+Q" }
 }
@@ -73,6 +77,19 @@ function djEntries() {
     })
 }
 
+// The tempo's commands; `key` names the shortcut in KEYS.
+var TEMPOS = [
+    { id: "faster", key: "faster", de: "Schneller", en: "Faster" },
+    { id: "slower", key: "slower", de: "Langsamer", en: "Slower" },
+    { id: "normal", key: "normalTempo", de: "Normales Tempo", en: "Normal tempo" }
+]
+
+function tempoEntries() {
+    return TEMPOS.map(function (t) {
+        return { id: "tempo:" + t.id, de: t.de, en: t.en, keysDe: keys(t.key, "de"), keysEn: keys(t.key, "en") }
+    })
+}
+
 // `keysDe`, `keysEn`: the shortcut as shown in each language, "" for none.
 function entry(id, de, en) {
     return { id: id, de: de, en: en, keysDe: keys(id, "de"), keysEn: keys(id, "en") }
@@ -94,7 +111,7 @@ function tabEntries() {
  * All commands. `context.modes`: [{id, de, en}], the modes the page can open;
  * `context.stations`: the same of the stations there are;
  * `context.radios`: [{id, name}], the internet radios; `context.live`: one is on;
- * `context.muse`: AudioMuse-AI is set up.
+ * `context.muse`: AudioMuse-AI is set up; `context.tempo`: the tempo can be changed.
  */
 function entries(context) {
     var live = !!(context && context.live)
@@ -110,6 +127,9 @@ function entries(context) {
             list.push(entry("repeat:" + r.id, r.de, r.en))
         })
         list = list.concat(djEntries())
+    }
+    if (context && context.tempo) {
+        list = list.concat(tempoEntries())
     }
     list = list.concat(sleepEntries(live), tabEntries())
     list.push(entry("lookback", "Rückblick", "Looking back"))
@@ -162,6 +182,13 @@ var RUNNERS = {
     shuffle: function (page) { page.app.shuffle() },
     repeat: function (page, parts) { page.app.repeat(parts[1]) },
     dj: function (page, parts) { Dj.set(page.app, parts[1]) },
+    tempo: function (page, parts) {
+        if (parts[1] === "normal") {
+            Tempo.reset(page.app)
+            return
+        }
+        Tempo.nudge(page.app, parts[1] === "faster" ? Tempo.STEP : -Tempo.STEP)
+    },
     sleep: function (page, parts) { page.app.sleep(parts[1], parseInt(parts[2])) },
     tab: function (page, parts) { page.goTo(parts[1]) },
     // Opening a mode or the settings removes the page: later, as `leaveFor` does.

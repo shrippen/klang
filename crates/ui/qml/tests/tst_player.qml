@@ -661,5 +661,22 @@ Item {
             mouseClick(list.itemAtIndex(0))
             tryCompare(fakeWindow, "opened", "wetter")
         }
+
+        function test_the_tempo_keys() {
+            var t = open({ status: JSON.stringify({ song: null, tempo: 110 }) })
+            keyClick(Qt.Key_Plus, Qt.ControlModifier)
+            compare(last(t.app), "setTempo 115")
+            keyClick(Qt.Key_Minus, Qt.ControlModifier)
+            compare(last(t.app), "setTempo 105")
+            keyClick(Qt.Key_0, Qt.ControlModifier)
+            compare(last(t.app), "setTempo 100")
+        }
+
+        function test_without_a_tempo_its_keys_do_nothing() {
+            var t = open({ status: JSON.stringify({ song: null, tempo: null }) })
+            keyClick(Qt.Key_Plus, Qt.ControlModifier)
+            keyClick(Qt.Key_0, Qt.ControlModifier)
+            compare(t.app.count("setTempo"), 0)
+        }
     }
 }

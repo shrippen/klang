@@ -68,5 +68,35 @@ Item {
             at(m, "f2", 100)
             compare(m.app.count("stop"), 1)
         }
+
+        function paced(m, id, position, tempo) {
+            m.app.status = JSON.stringify({ song: { id: id }, position: position, tempo: tempo })
+            m.page.watch()
+        }
+
+        // 10 min at double speed take 20 min of songs; the page speaks of real time.
+        function test_the_drive_counts_the_tempo() {
+            var m = open("Fahrzeit", { status: JSON.stringify({ tempo: 200 }) })
+            m.page.minutes = 10
+            m.app.catalog = Data.songs("f", 8, 200)
+            m.app.end("catalog", "ok", "")
+            compare(m.page.plan.length, 6)
+            compare(m.page.total, 600)
+            compare(m.page.planEnd, 600)
+            m.page.go()
+            paced(m, "f0", 100, 200)
+            compare(m.page.elapsed, 50)
+        }
+
+        // Slowed on the way: what is driven stays, the rest takes longer.
+        function test_a_tempo_changed_on_the_way() {
+            var m = drive(3, 200)
+            paced(m, "f0", 100, 100)
+            paced(m, "f0", 100, 50)
+            compare(m.page.elapsed, 100)
+            compare(m.page.planEnd, 1100)
+            paced(m, "f0", 150, 50)
+            compare(m.page.elapsed, 200)
+        }
     }
 }

@@ -10,6 +10,7 @@ import "theme.js" as Theme
 import "comingqueue.js" as Coming
 import "stations.js" as Stations
 import "volume.js" as Volume
+import "tempo.js" as Tempo
 
 // The everyday player: one narrow card with tabs, in some of the cover's colour. Drawn wider,
 // "Jetzt" stays on the card and the other tabs open beside it.
@@ -212,6 +213,11 @@ Kirigami.Page {
     Key { sequence: Commands.keys("back", "en"); onActivated: app.back() }
     Key { sequence: Commands.keys("louder", "en"); autoRepeat: true; onActivated: page.louder(page.volumeStep) }
     Key { sequence: Commands.keys("quieter", "en"); autoRepeat: true; onActivated: page.louder(-page.volumeStep) }
+    Key { sequence: Commands.keys("faster", "en"); autoRepeat: true; onActivated: Tempo.nudge(app, Tempo.STEP) }
+    // The key of "+" without Shift, on layouts that put "=" there.
+    Key { sequence: "Ctrl+="; autoRepeat: true; onActivated: Tempo.nudge(app, Tempo.STEP) }
+    Key { sequence: Commands.keys("slower", "en"); autoRepeat: true; onActivated: Tempo.nudge(app, -Tempo.STEP) }
+    Key { sequence: Commands.keys("normalTempo", "en"); onActivated: Tempo.reset(app) }
     Key { sequence: Commands.keys("settings", "en"); onActivated: page.window.openSettings() }
     Key { sequence: "Ctrl+K"; enabled: page.isCurrentPage && !palette.opened; onActivated: palette.open() }
     Key { sequence: "Ctrl+Shift+P"; enabled: page.isCurrentPage && !palette.opened; onActivated: palette.open() }
@@ -244,7 +250,8 @@ Kirigami.Page {
         id: palette
         objectName: "palette"
         commands: Commands.commands({ modes: page.others, stations: Stations.sorted(JSON.parse(page.app.stations)),
-                                      radios: JSON.parse(page.app.radios), live: now.air !== null, muse: page.app.muse },
+                                      radios: JSON.parse(page.app.radios), live: now.air !== null, muse: page.app.muse,
+                                      tempo: Tempo.of(JSON.parse(page.app.status)) !== null },
                                     Lang.t("de", "en"))
         // The stations are asked for when the list of them is first wanted.
         onOpenedChanged: {

@@ -454,5 +454,13 @@ Item {
             compare(m.app.count("scene"), 0)
             compare(m.app.count("playList"), 0)
         }
+
+        // 150 s of the song left: 75 at double speed.
+        function test_the_times_count_the_tempo() {
+            var m = ride()
+            m.app.status = JSON.stringify({ song: song(3), position: 50, length: 200, paused: false, tempo: 200 })
+            compare(find(m, "label4").text, "03:01 Title 4")
+            compare(find(m, "signIn").text, m.page.t("in 1:15", "in 1:15"))
+        }
     }
 }

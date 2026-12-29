@@ -505,6 +505,12 @@ pub mod qobject {
         #[qinvokable]
         fn sleep(self: Pin<&mut KlangApp>, kind: &QString, minutes: f64);
 
+        /// The songs' tempo in percent, at the same pitch; the player takes the nearest step
+        /// it offers. `status.tempo` shows it, null where it cannot be changed.
+        #[qinvokable]
+        #[cxx_name = "setTempo"]
+        fn set_tempo(self: Pin<&mut KlangApp>, percent: i32);
+
         /// Puts the songs after the "next" block in random order.
         #[qinvokable]
         fn shuffle(self: Pin<&mut KlangApp>);

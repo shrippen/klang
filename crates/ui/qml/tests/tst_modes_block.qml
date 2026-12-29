@@ -584,5 +584,18 @@ Item {
             m.app.end("albums", "failed", "no server")
             verify(says(m.page, "no server"))
         }
+
+        function test_the_silence_counts_the_tempo() {
+            var m = move_in()
+            ring(m, "c")
+            sound(m, "c", 1, 50)
+            var status = JSON.parse(m.app.status)
+            status.tempo = 200
+            m.app.status = JSON.stringify(status)
+            m.page.now = new Date(2026, 0, 1, 3, 45, 0).getTime() / 1000
+            // 350 s of songs: 175.
+            var text = find(m, "boardStatus").text
+            verify(text.indexOf("03:47") >= 0, text)
+        }
     }
 }

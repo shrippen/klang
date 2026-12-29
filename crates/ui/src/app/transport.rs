@@ -99,6 +99,12 @@ impl qobject::KlangApp {
         }));
     }
 
+    pub(super) fn set_tempo(self: Pin<&mut Self>, percent: i32) {
+        // Out of u16's range is out of the player's too: it clamps.
+        let percent = percent.clamp(0, i32::from(u16::MAX)) as u16;
+        self.tell(Command::Transport(Transport::Tempo { percent }));
+    }
+
     pub(super) fn sleep(self: Pin<&mut Self>, kind: &QString, minutes: f64) {
         let kind = SleepKind::parse(&s(kind));
         self.tell(Command::Play(Play::Sleep { kind, minutes }));

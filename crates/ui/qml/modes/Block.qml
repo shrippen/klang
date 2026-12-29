@@ -2,6 +2,7 @@ import QtQuick
 import Kante
 import ".."
 import "block.js" as Block
+import "../tempo.js" as Tempo
 import "../lang.js" as Lang
 import "../radio.js" as Radio
 
@@ -284,6 +285,7 @@ ModePage {
         // Where it waits counts, not what sings over it.
         var left = waiting ? Block.left(entries, queue.playing, queue.waits, 0)
             : Block.left(entries, queue.playing, status.position || 0, status.length)
+        left /= Tempo.ratio(status)
         var minutes = Math.max(1, Math.round(left / 60))
         if (waiting || !sounding) {
             return t("Angehalten · noch %1 min bis zur Stille", "Halted · %1 min left to the silence").arg(minutes)

@@ -274,5 +274,24 @@ Item {
             compare(corner("9000,9000"), "-1 bottom right")
             compare(corner("100,100"), "-1 bottom right")
         }
+
+        function paced(tempo) {
+            return JSON.stringify({ song: song("a"), next: null, position: 10, length: 100, paused: false, tempo: tempo })
+        }
+
+        function test_the_mini_marks_another_tempo_and_a_tap_resets_it() {
+            var t = open({ status: paced(100) })
+            var mark = find(t.mini, "tempo")
+            verify(!mark.visible)
+            t.app.status = paced(null)
+            verify(!mark.visible)
+            t.app.status = paced(110)
+            verify(mark.visible)
+            compare(mark.text, "110 %")
+            waitForRendering(t.mini)
+            mouseClick(mark)
+            var call = t.app.calls[t.app.calls.length - 1]
+            compare(call.kind + " " + call.args.join(","), "setTempo 100")
+        }
     }
 }

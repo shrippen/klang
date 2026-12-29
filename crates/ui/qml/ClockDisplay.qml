@@ -3,6 +3,7 @@ import QtQuick.Shapes
 import Kante
 import "visual.js" as Sound
 import "lang.js" as Lang
+import "tempo.js" as Tempo
 
 // Bar clock: all bars of the song as a ring, clockwise from 12, each as long as it is loud,
 // in groups of 4 and 16. The bar now is a wedge that fills beat by beat; a hand goes round
@@ -30,6 +31,8 @@ VisualDisplay {
     // Seconds drawn for each second that passes, and seconds since the last report.
     property real rate: 1
     property real since: 0
+    // Song seconds per second heard.
+    readonly property real tempo: app ? Tempo.ratio(JSON.parse(app.status)) : 1
     readonly property int bar: gridded ? barAt(at) : 0
     /** The beat of the bar, 1 to 4; 0 before the first bar. */
     readonly property int beatOfBar: gridded ? beatAt(at, bar) : 0
@@ -176,13 +179,13 @@ VisualDisplay {
     function run(seconds, sound) {
         var aim = 1
         // Where the player is now, before this step.
-        var due = position + Math.min(since, sizes.slack)
+        var due = position + Math.min(since * tempo, sizes.slack)
         since += seconds
         if (sound === LiveDisplay.Step.Playing) {
             aim = Math.max(sizes.slowest, Math.min(sizes.fastest, 1 + (due - at) * sizes.pull))
         }
         rate = Sound.follow(rate, aim, seconds, 0.12, 0.12)
-        at = Math.min(Math.max(at, position + sizes.slack), at + seconds * rate * pace)
+        at = Math.min(Math.max(at, position + sizes.slack), at + seconds * rate * pace * tempo)
     }
 
     function move(seconds, sound) {

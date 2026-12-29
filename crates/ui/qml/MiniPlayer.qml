@@ -6,6 +6,7 @@ import Kante
 import "lang.js" as Lang
 import "comingqueue.js" as Coming
 import "radio.js" as Radio
+import "tempo.js" as Tempo
 
 // The miniplayer's card, as high as what it holds. While a song is on it keeps that height:
 // room is held for two title lines, the sleep timer stands beside its button, and trouble
@@ -178,6 +179,12 @@ Item {
                         font: KanteStyle.labelFont()
                         color: KanteStyle.mutedTextColor
                         elide: Text.ElideRight
+                    }
+                    TempoButton {
+                        visible: marked
+                        app: mini.app
+                        tempo: Tempo.of(mini.status)
+                        tap: TempoButton.Tap.Resets
                     }
                 }
             }
