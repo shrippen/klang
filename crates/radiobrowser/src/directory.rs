@@ -36,8 +36,8 @@ pub struct Station {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     /// A town: `name`, `lat` and `lon` are its own. It also holds the stations around it:
-    /// within 15 km a larger town wins over a nearer one, farther out the nearest, up to
-    /// 150 km.
+    /// within 15 km size and nearness count together (a much larger town wins over a nearer
+    /// small one), farther out the nearest, up to 150 km.
     Town,
     /// Only the country: "somewhere in …".
     Country,
