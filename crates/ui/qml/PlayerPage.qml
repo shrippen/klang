@@ -130,14 +130,23 @@ Kirigami.Page {
         openSide(index)
     }
 
-    // Nothing out of sight takes Enter: keys on what was hidden (another tab, a narrower
-    // window) go to the tab shown, to where they were in it (a scope remembers), else to its
-    // first control. What is still seen keeps them, and keys on nothing stay there.
+    // Nothing out of sight takes Enter, and no control takes the keys by itself:
+    //
+    //   keys on what got hidden ─▶ `neutral`: Space pauses, Enter does nothing, Tab leads into
+    //                              the tab shown; seen again, they go back
+    //
+    // Only the search takes them into its field. What is still seen keeps them.
+    property Item lost: null
     onTabChanged: Qt.callLater(bringKeys)
     onWideChanged: Qt.callLater(bringKeys)
     onIsCurrentPageChanged: Qt.callLater(bringKeys)
     // A command changes the tab under the palette, which hands the keys back as it closes.
     onCommandsOpenChanged: Qt.callLater(bringKeys)
+    // Coming back to this page, they may be set on a hidden item only later.
+    Connections {
+        target: page.Window.window
+        function onActiveFocusItemChanged() { Qt.callLater(page.bringKeys) }
+    }
     function within(item, outer) {
         for (var i = item; i; i = i.parent) {
             if (i === outer) {
@@ -148,24 +157,34 @@ Kirigami.Page {
     }
     function bringKeys() {
         var at = page.Window.activeFocusItem
-        if (commandsOpen || !isCurrentPage || !at || at.visible) {
+        if (commandsOpen || !isCurrentPage || !at) {
             return
         }
+        if (at === neutral && lost && lost.visible) {
+            lost.forceActiveFocus(Qt.TabFocusReason)
+            return
+        }
+        if (at.visible) {
+            return
+        }
+        lost = at
         // The search's words are ready to be typed.
         if (sideTab === PlayerPage.Tab.Search && (wide || tab === PlayerPage.Tab.Search)) {
             field.forceActiveFocus(Qt.TabFocusReason)
             return
         }
-        var shows = !wide && tab === PlayerPage.Tab.Now ? now : stack.children[stack.currentIndex]
-        shows.forceActiveFocus(Qt.TabFocusReason)
-
-        var got = page.Window.activeFocusItem
-        if (got && got.activeFocusOnTab && within(got, shows)) {
-            return
-        }
-        var first = shows.nextItemInFocusChain(true)
-        if (within(first, shows)) {
-            first.forceActiveFocus(Qt.TabFocusReason)
+        neutral.forceActiveFocus(Qt.OtherFocusReason)
+    }
+    // Outside every scope: none hands the keys on to a control it had before.
+    Item {
+        id: neutral
+        objectName: "neutral"
+        Keys.onTabPressed: {
+            var shows = !page.wide && page.tab === PlayerPage.Tab.Now ? now : stack.children[stack.currentIndex]
+            var first = shows.nextItemInFocusChain(true)
+            if (page.within(first, shows)) {
+                first.forceActiveFocus(Qt.TabFocusReason)
+            }
         }
     }
     Key {

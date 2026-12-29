@@ -2,7 +2,8 @@ import QtQuick
 import QtTest
 
 // Where the keys are after the player shows something else, narrow (one card) and wide (a
-// second one beside "Jetzt"): they move only off what is no longer seen.
+// second one beside "Jetzt"): off what is no longer seen they go to no control, and back to it
+// once it is seen again.
 Item {
     id: root
     width: 100
@@ -72,27 +73,112 @@ Item {
             return at !== null && at.visible && within(at, holder(t, digit))
         }
 
-        // From a control of one tab, by the keys, to the next: it is hidden, the keys follow.
-        function test_the_keys_follow_the_tab() {
-            var t = open(narrow)
-            findChild(holder(t, 1), "skip").forceActiveFocus(Qt.TabFocusReason)
-            var round = [3, 4, 5, 1, 3, 1, 5, 2]
-            round.forEach(function (digit) {
+        // No control has them: they rest where Space pauses and Enter does nothing.
+        function rests(t) {
+            var at = t.window.activeFocusItem
+            return at !== null && at.visible && at.objectName === "neutral"
+        }
+
+        // From a control of one tab to another: it is hidden, no other takes its keys.
+        function test_no_control_takes_the_keys_of_a_hidden_one_data() {
+            return [{ tag: "narrow", width: narrow, from: 1, to: [3, 4, 5] },
+                    { tag: "wide", width: wide, from: 5, to: [3, 4] },
+                    { tag: "narrow search", width: narrow, from: 5, to: [2] },
+                    { tag: "wide search", width: wide, from: 5, to: [2] }]
+        }
+        function test_no_control_takes_the_keys_of_a_hidden_one(data) {
+            var t = open(data.width)
+            go(t, data.from)
+            var item = data.from === 1 ? findChild(page(t), "skip") : row(holder(t, 5), "haiku")
+            item.forceActiveFocus(Qt.TabFocusReason)
+            data.to.forEach(function (digit) {
+                if (digit === 2) {
+                    // The search's field is the exception.
+                    go(t, digit)
+                    tryVerify(function () { return findChild(page(t), "words").activeFocus })
+                    return
+                }
                 go(t, digit)
-                tryVerify(function () { return keysIn(t, digit) }, 1000, "tab " + digit + ": " + t.window.activeFocusItem)
+                tryVerify(function () { return rests(t) }, 1000, "tab " + digit + ": " + t.window.activeFocusItem)
             })
         }
 
-        // Beside the player: from section to section.
-        function test_the_keys_follow_the_section() {
-            var t = open(wide)
+        function test_tab_leads_into_the_tab_shown_data() {
+            return [{ tag: "narrow", width: narrow }, { tag: "wide", width: wide }]
+        }
+        function test_tab_leads_into_the_tab_shown(data) {
+            var t = open(data.width)
             go(t, 5)
             row(holder(t, 5), "haiku").forceActiveFocus(Qt.TabFocusReason)
-            var round = [3, 4, 5, 2]
-            round.forEach(function (digit) {
-                go(t, digit)
-                tryVerify(function () { return keysIn(t, digit) }, 1000, "tab " + digit + ": " + t.window.activeFocusItem)
-            })
+            go(t, 3)
+            tryVerify(function () { return rests(t) })
+            keyClick(Qt.Key_Tab)
+            var at = t.window.activeFocusItem
+            verify(at.activeFocusOnTab && keysIn(t, 3), "" + at)
+        }
+
+        // A song put on by a click: Space pauses it.
+        function test_a_clicked_hit_leaves_space_to_the_player() {
+            var t = open(narrow)
+            go(t, 2)
+            findChild(page(t), "words").text = "qqq"
+            tryVerify(function () { return t.app.count("find") === 1 })
+            t.app.found = JSON.stringify({ songs: [{ id: "h", title: "Qqq", artist: "A", duration: 90 }], albums: [], artists: [] })
+            t.app.end("find", "ok")
+            var hits = findChild(page(t), "hits")
+            tryVerify(function () { return hits.itemAtIndex(0) !== null })
+            mouseClick(findChild(hits.itemAtIndex(0), "hit"), 80, 10)
+            compare(page(t).tab, 0)
+            wait(100)
+            keyClick(Qt.Key_Space)
+            compare(t.app.count("pause"), 1)
+        }
+
+        function test_an_album_s_page_left_for_now_leaves_space_to_the_player() {
+            var t = open(narrow)
+            go(t, 3)
+            mouseClick(findChild(page(t), "albums").itemAtIndex(0).children[0])
+            var pages = findChild(page(t), "pages")
+            var view = null
+            tryVerify(function () { view = findChild(page(t), "goBack"); return view !== null && view.visible })
+            view.forceActiveFocus(Qt.TabFocusReason)
+            page(t).showNow()
+            wait(100)
+            keyClick(Qt.Key_Space)
+            compare(t.app.count("pause"), 1)
+            verify(rests(t), "" + t.window.activeFocusItem)
+        }
+
+        function test_the_bar_s_taps_leave_space_to_the_player() {
+            var t = open(narrow)
+            var bar = findChild(page(t), "tabBar")
+            var cell = bar.width / 5
+            mouseClick(bar, cell * 1.5, bar.height / 2)
+            compare(page(t).tab, 1)
+            wait(100)
+            mouseClick(bar, cell * 0.5, bar.height / 2)
+            compare(page(t).tab, 0)
+            wait(100)
+            keyClick(Qt.Key_Space)
+            compare(t.app.count("pause"), 1)
+        }
+
+        // Narrowed behind the settings: the keys are set back on the hidden button only later.
+        function test_a_window_narrowed_behind_the_settings() {
+            var t = open(wide)
+            go(t, 3)
+            var skip = findChild(page(t), "skip")
+            var player = page(t)
+            skip.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Comma, Qt.ControlModifier)
+            settings(t)
+            t.window.width = narrow
+            wait(100)
+            keyClick(Qt.Key_Escape)
+            tryVerify(function () { return page(t) === player && player.isCurrentPage }, 5000)
+            tryVerify(function () { return rests(t) }, 2000, "" + t.window.activeFocusItem)
+            keyClick(Qt.Key_Return)
+            compare(t.app.count("skip"), 0)
         }
 
         // What is still seen keeps the keys.
@@ -191,9 +277,11 @@ Item {
             skip.forceActiveFocus(Qt.TabFocusReason)
             t.window.width = narrow
             tryVerify(function () { return !page(t).wide })
-            tryVerify(function () { return keysIn(t, 3) }, 1000, "" + t.window.activeFocusItem)
+            tryVerify(function () { return rests(t) }, 1000, "" + t.window.activeFocusItem)
             keyClick(Qt.Key_Return)
             compare(t.app.count("skip"), 0)
+            t.window.width = wide
+            tryVerify(function () { return t.window.activeFocusItem === skip })
         }
 
         // #224's neighbour: a mode's row kept the keys under another tab, and Enter opened it.
@@ -217,7 +305,7 @@ Item {
             go(t, 5)
             row(holder(t, 5), "haiku").forceActiveFocus(Qt.TabFocusReason)
             page(t).tab = 3 // the stations
-            tryVerify(function () { return keysIn(t, 4) }, 1000, "" + t.window.activeFocusItem)
+            tryVerify(function () { return rests(t) }, 1000, "" + t.window.activeFocusItem)
             keyClick(Qt.Key_Return)
             compare(t.window.mode, "jetzt")
         }
@@ -228,15 +316,9 @@ Item {
         function test_the_keys_come_back_where_they_were(data) {
             var t = open(data.width)
             go(t, 5)
-            var mode = row(holder(t, 5), "haiku")
-            mode.forceActiveFocus(Qt.TabFocusReason)
+            row(holder(t, 5), "haiku").forceActiveFocus(Qt.TabFocusReason)
             go(t, 3)
-            var grid = findChild(page(t), "albums")
-            var tile = grid.itemAtIndex(1).children[0]
-            tile.forceActiveFocus(Qt.TabFocusReason)
             go(t, 4)
-            go(t, 3)
-            tryVerify(function () { return t.window.activeFocusItem === tile }, 1000, "albums: " + t.window.activeFocusItem)
             go(t, 5)
             tryVerify(function () { return t.window.activeFocusItem === row(holder(t, 5), "haiku") }, 1000, "modes: " + t.window.activeFocusItem)
         }
@@ -264,10 +346,10 @@ Item {
             compare(t.window.activeFocusItem, item)
         }
 
-        function test_a_command_of_the_palette_takes_the_keys_along_data() {
+        function test_a_command_of_the_palette_takes_the_keys_off_the_hidden_data() {
             return [{ tag: "narrow", width: narrow }, { tag: "wide", width: wide }]
         }
-        function test_a_command_of_the_palette_takes_the_keys_along(data) {
+        function test_a_command_of_the_palette_takes_the_keys_off_the_hidden(data) {
             var t = open(data.width)
             go(t, 3)
             findChild(page(t), "albums").itemAtIndex(0).children[0].forceActiveFocus(Qt.TabFocusReason)
@@ -277,7 +359,7 @@ Item {
             palette.triggered("tab:modes")
             palette.close()
             tryCompare(palette, "visible", false)
-            tryVerify(function () { return keysIn(t, 5) }, 1000, "" + t.window.activeFocusItem)
+            tryVerify(function () { return rests(t) }, 1000, "" + t.window.activeFocusItem)
         }
     }
 }
