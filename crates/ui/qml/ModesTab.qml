@@ -21,21 +21,29 @@ GridView {
     property string staying: "null"
     /** The station is paused or failed: nothing to play on. */
     property bool stationStands: false
-    // `staying` as shown: the list does not move under the pointer.
+    /** The command palette is open over the list. */
+    property bool covered: false
+    // `staying` as shown: the list does not move under the pointer, nor under the palette, which
+    // gives the keys back to the very row that had them.
     property string shown: "null"
     onStayingChanged: follow()
+    onCoveredChanged: {
+        arrange()
+        follow()
+    }
     function follow() {
-        if (!pointer.hovered) {
+        if (!pointer.hovered && !covered) {
             shown = staying
         }
     }
 
-    // The mode whose row has the keys.
+    // The mode whose row had the keys last.
     property string held
     // The cells as JSON: a change of it alone makes the rows anew.
     readonly property string layout: JSON.stringify(cells(JSON.parse(shown), columns))
     onLayoutChanged: rebuild()
     Component.onCompleted: {
+        arrange()
         follow()
         rebuild()
     }
@@ -65,8 +73,11 @@ GridView {
         return out
     }
 
-    // The keys stay with their mode, the view where it was.
+    // The keys stay with their mode, the view where it was. They are only taken where the list
+    // has them: with the palette, the settings or another window in front, the row is just the
+    // one they come back to.
     function rebuild() {
+        var keys = activeFocus
         var id = held
         var at = contentY - originY
         var next = JSON.parse(layout)
@@ -79,7 +90,12 @@ GridView {
         }
         currentIndex = index
         forceLayout()
-        currentItem.forceActiveFocus(Qt.OtherFocusReason)
+        if (keys) {
+            currentItem.forceActiveFocus(Qt.OtherFocusReason)
+            return
+        }
+        // The view made this row its own focus: only its place is to be put back.
+        contentY = originY + Math.max(0, Math.min(at, contentHeight - height))
     }
 
     // The arrows go from mode to mode, past headings and gaps. The next one, `way` 1 or -1:
@@ -171,7 +187,15 @@ GridView {
 
     readonly property real margin: KanteStyle.unit(20)
     readonly property real gap: KanteStyle.unit(20)
-    readonly property int columns: Math.max(1, Math.floor((width - 2 * margin) / KanteStyle.unit(220)))
+    // As many as fit, but not others under the palette: that makes the rows anew.
+    readonly property int fit: Math.max(1, Math.floor((width - 2 * margin) / KanteStyle.unit(220)))
+    property int columns: 1
+    onFitChanged: arrange()
+    function arrange() {
+        if (!covered) {
+            columns = fit
+        }
+    }
 
     objectName: "modes"
     clip: true
@@ -202,9 +226,6 @@ GridView {
                 if (tab.shown !== "null") {
                     tab.currentIndex = index
                 }
-            } else if (Window.active && tab.held === modelData.id) {
-                // Not where only another window came in front.
-                tab.held = ""
             }
         }
     }

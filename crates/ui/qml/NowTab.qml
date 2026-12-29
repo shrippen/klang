@@ -21,7 +21,8 @@ import "radio.js" as Radio
 //
 // An internet radio stands where the song would: its cover and title, its state for the stars,
 // "Live" for the length, and the way back to the queue under the volume.
-Item {
+// A scope: it remembers which of its controls had the keys.
+FocusScope {
     id: page
 
     /** The KlangApp object. */
