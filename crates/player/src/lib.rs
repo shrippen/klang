@@ -53,7 +53,7 @@ use klang_dsp::{Layout, Levels};
 
 pub use catalog::Sound;
 pub use chooser::{Chooser, Context, Path, Radio, Seeded, Shuffle, Silence, Tuned};
-pub use core::{AirState, OnAir};
+pub use core::{AirState, OnAir, RadioOrigin};
 pub use core::{
     Begun, Edit, Entry, Guest, Guests, Pause, Queue, Repeat, Rest, Sleep, Spot, Tempo, Undo, What,
 };
@@ -75,7 +75,7 @@ pub use klang_radiobrowser::{
 };
 pub use klang_smartmix::SongBeats;
 pub use later::Noted;
-pub use library::{Error as LibraryError, Library, RulesPage};
+pub use library::{Error as LibraryError, Library, RadioAge, RulesPage};
 pub use lookback::{HeardAlbum, HeardArtist, HeardHour, HeardSong, LookBack};
 pub use mixer::Made;
 pub use picks::Reason;
@@ -83,6 +83,7 @@ pub use presets::{
     PRESET_BYTES, PRESET_NAME, Pack, PresetFailure, PresetFetch, PresetState, PresetsCame,
     PresetsHow, preset_folder, preset_home, preset_packs,
 };
+pub use runner::{HeadStatus, Heed};
 pub use secrets::KeyStore;
 pub use settings::{
     AccentFrom, AskServer, Brightness, Dj, DjMode, Loudness, Mix, MixMode, OutputRates,
@@ -170,38 +171,6 @@ pub struct Status {
     /// While several songs play at once: each song id with its level and how loud it
     /// sounds now.
     pub voices: Vec<(String, f32, f32)>,
-}
-
-/// Whether the music stays in the room while the head turns.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct HeadStatus {
-    pub heed: Heed,
-    /// The cameras to choose from; known once one was looked for.
-    pub cameras: Vec<String>,
-}
-
-impl HeadStatus {
-    /// The camera is on, or about to be.
-    pub fn films(&self) -> bool {
-        matches!(
-            self.heed,
-            Heed::Follows(HeadState::Opening | HeadState::Seen(_) | HeadState::Lost)
-        )
-    }
-}
-
-/// What becomes of the listener's head.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub enum Heed {
-    /// The settings do not ask for it.
-    #[default]
-    Off,
-    /// Only headphones, in stereo at 44.1 or 48 kHz, can hold the music in the room.
-    Unheard,
-    /// Nothing plays: the camera is off.
-    Rests,
-    /// The source is at work.
-    Follows(HeadState),
 }
 
 /// Why a card asked for alone did not open.
@@ -492,13 +461,25 @@ impl Player {
     /// its second, and `leave_live` brings it back. `Status::on_air` tells how it stands. A
     /// pause disconnects, and play connects anew.
     pub fn tune_live(&self, radio: InternetRadio) {
-        self.send(Command::Step(Input::Live(radio)));
+        self.send(Command::Step(Input::Live(radio, RadioOrigin::Server)));
+    }
+
+    /// As `tune_live`, for a station of the list of the world's radios, at its `place`.
+    pub fn tune_listed(&self, station: &RadioStation, place: String) {
+        let (radio, origin) = listed(station, place);
+        self.send(Command::Step(Input::Live(radio, origin)));
     }
 
     /// The station of the run before comes back: as `tune_live`, but a mode's ambience or
     /// scene that is on keeps its place, and the station waits under it for `to_queue`.
     pub fn tune_live_back(&self, radio: InternetRadio) {
-        self.send(Command::Step(Input::LiveBack(radio)));
+        self.send(Command::Step(Input::LiveBack(radio, RadioOrigin::Server)));
+    }
+
+    /// As `tune_live_back`, for a station of the list.
+    pub fn tune_listed_back(&self, station: &RadioStation, place: String) {
+        let (radio, origin) = listed(station, place);
+        self.send(Command::Step(Input::LiveBack(radio, origin)));
     }
 
     /// As `put_on` with the one song, after which `then` goes on without end. Repeating is
@@ -720,6 +701,18 @@ impl Drop for Player {
             let _ = worker.join();
         }
     }
+}
+
+/// A station of the list as the player receives it: no cover, no home page.
+fn listed(station: &RadioStation, place: String) -> (InternetRadio, RadioOrigin) {
+    let radio = InternetRadio {
+        id: station.id.clone(),
+        name: station.name.clone(),
+        stream_url: station.url.clone(),
+        ..InternetRadio::default()
+    };
+
+    (radio, RadioOrigin::Listed { place })
 }
 
 /// The output to play into: in a demo build a headless run stays silent, whatever is chosen

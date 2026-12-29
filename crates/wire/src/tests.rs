@@ -187,6 +187,9 @@ fn loads() -> Vec<Load> {
         Load::Endless(Endless::Tune { id: id() }),
         Load::Endless(Endless::Radios),
         Load::Endless(Endless::TuneLive { id: id() }),
+        Load::Endless(Endless::Places),
+        Load::Endless(Endless::Place { id: id() }),
+        Load::Endless(Endless::TuneStation { id: id() }),
     ]
     .into_iter()
     .chain(albums)

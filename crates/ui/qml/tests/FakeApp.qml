@@ -42,6 +42,8 @@ QtObject {
     property string albumNotes: '{"id":"","notes":""}'
     property string stations: "[]"
     property string radios: "[]"
+    property string places: "[]"
+    property string place: '{"id":"","stations":[]}'
     property string marks: "{}"
     property string spectrum: "[]"
     property string samples: '{"rate":0,"samples":[]}'
@@ -133,6 +135,9 @@ QtObject {
     function tune(id) { return begin("tune", [id]) }
     function loadRadios() { return begin("radios", []) }
     function tuneLive(id) { return begin("tuneLive", [id]) }
+    function loadPlaces() { return begin("places", []) }
+    function loadPlace(id) { return begin("place", [id]) }
+    function tuneStation(id) { return begin("tuneStation", [id]) }
     function leaveLive() { record("leaveLive", []) }
     function loadPlaylists() { return begin("playlists", []) }
     function loadPlaylist(id) { return begin("playlist", [id]) }

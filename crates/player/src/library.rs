@@ -40,6 +40,8 @@ use crate::source::Search;
 use crate::source::{Servers, Source, own_history};
 use crate::waveform;
 
+use crate::SettingsCell;
+pub use radios::RadioAge;
 use radios::{RADIOS_FILE, Radios};
 pub use smart::RulesPage;
 
@@ -128,7 +130,7 @@ impl Library {
             cache.join("history.yaml"),
         )?;
         library.radios = Arc::new(Radios::new(
-            Box::new(|| Ok(crate::demo::radios())),
+            Box::new(|_| Ok(crate::demo::radios())),
             cache.join(RADIOS_FILE),
         ));
 
@@ -255,12 +257,18 @@ impl Library {
     /// yes in `settings`; asks Radio Browser at most once a week and keeps what came.
     /// Takes long the first time and about a second after: call it from a background
     /// thread and keep the result.
-    pub fn radio_directory(&self, settings: &Settings) -> Result<RadioDirectory, Error> {
-        if !settings.radio_browser {
+    pub fn radio_directory(
+        &self,
+        settings: &SettingsCell,
+        age: RadioAge,
+    ) -> Result<RadioDirectory, Error> {
+        let allowed = || settings.get().radio_browser;
+        if !allowed() {
             return Err(Error::RadioNotAllowed);
         }
 
-        Ok(RadioDirectory::arrange(self.radios.records()?))
+        let records = self.radios.records(age, &allowed)?;
+        Ok(RadioDirectory::arrange(records))
     }
 
     /// The internet radio stations of the server.

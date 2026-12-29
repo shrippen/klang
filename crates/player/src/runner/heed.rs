@@ -11,12 +11,44 @@ use klang_dsp::{Head, Hearing, Layout};
 use klang_engine::{Listener, Status as EngineStatus};
 use klang_head::{Tracker, Turn};
 
+use crate::HeadState;
 use crate::settings::{HeadTracking, Settings};
-use crate::{HeadStatus, Heed};
 
 /// How long the camera stays on after the music: a pause to talk to someone, or the moment
 /// between two songs, does not switch it off and on.
 const LINGER: Duration = Duration::from_secs(10);
+
+/// Whether the music stays in the room while the head turns.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct HeadStatus {
+    pub heed: Heed,
+    /// The cameras to choose from; known once one was looked for.
+    pub cameras: Vec<String>,
+}
+
+impl HeadStatus {
+    /// The camera is on, or about to be.
+    pub fn films(&self) -> bool {
+        matches!(
+            self.heed,
+            Heed::Follows(HeadState::Opening | HeadState::Seen(_) | HeadState::Lost)
+        )
+    }
+}
+
+/// What becomes of the listener's head.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum Heed {
+    /// The settings do not ask for it.
+    #[default]
+    Off,
+    /// Only headphones, in stereo at 44.1 or 48 kHz, can hold the music in the room.
+    Unheard,
+    /// Nothing plays: the camera is off.
+    Rests,
+    /// The source is at work.
+    Follows(HeadState),
+}
 
 pub(super) struct Heeding {
     listener: Listener,

@@ -351,6 +351,7 @@ mod tests {
             with(|s| {
                 s.on_air = Some(OnAir {
                     id: "r".into(),
+                    origin: Default::default(),
                     name: "Funk".into(),
                     cover: None,
                     home_page: None,

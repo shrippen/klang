@@ -44,6 +44,7 @@ mod report;
 mod sync;
 
 use heed::Heeding;
+pub use heed::{HeadStatus, Heed};
 use next::NextJob;
 use openings::Openings;
 use refusal::Refusal;
@@ -444,10 +445,11 @@ impl Runner {
             Effect::Tune {
                 take,
                 radio,
+                origin,
                 stream,
             } => {
                 let facts = self.facts.0.clone();
-                let tuner = on_air::tune(&self.parts.library, &radio, take, stream, facts);
+                let tuner = on_air::tune(&self.parts.library, &radio, &origin, take, stream, facts);
                 self.tuner = Some(tuner);
             }
             Effect::Untune => self.tuner = None,

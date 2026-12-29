@@ -30,9 +30,15 @@ impl Core {
     /// Without a player the value is set in the cell alone.
     pub(crate) fn set_setting(&mut self, key: &str, value: &str) -> Result<(), String> {
         let settings = self.silenced(apply(&self.settings.get(), key, value)?);
+        let consent = settings.radio_browser;
         match &self.player {
             Some(player) => player.set(settings),
             None => self.settings.set(settings),
+        }
+        // After the setting is set: a load that ends now sees the no, see `Atlas::keep`.
+        if !consent {
+            self.book.withdraw();
+            self.atlas.forget();
         }
         if let Some(why) = &self.unreadable {
             return Err(format!("Settings not saved, file not read: {why}"));

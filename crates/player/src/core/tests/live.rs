@@ -4,7 +4,7 @@ use klang_engine::{STREAM_LOST, Stream};
 use klang_navidrome::InternetRadio;
 
 use super::super::live::same_song;
-use super::super::{AirState, Edit, Heard, News, OnAir, Repeat, Sleep, find_song};
+use super::super::{AirState, Edit, Heard, News, OnAir, RadioOrigin, Repeat, Sleep, find_song};
 use super::*;
 use crate::Rest;
 
@@ -57,7 +57,7 @@ fn on_air(run: &Run) -> OnAir {
 }
 
 fn tune(run: &mut Run, id: &str) -> u64 {
-    let effects = run.step(Input::Live(radio(id)));
+    let effects = run.step(Input::Live(radio(id), RadioOrigin::Server));
     tuned(&effects).expect("tuned").0
 }
 
@@ -117,7 +117,7 @@ fn song_a(run: &Run) -> Option<f64> {
 fn tuning_leaves_the_queue_waiting_and_connects() {
     let mut run = playing_a();
     let asked = run.asks.len();
-    let effects = run.step(Input::Live(radio("x")));
+    let effects = run.step(Input::Live(radio("x"), RadioOrigin::Server));
 
     assert!(tuned(&effects).is_some());
     assert_eq!(run.ids(), [station_source(&run).unwrap()]);
@@ -212,7 +212,7 @@ fn a_pause_disconnects_and_play_connects_anew() {
 #[test]
 fn a_lost_stream_is_connected_anew_thrice_at_most() {
     let mut run = Run::new();
-    run.step(Input::Live(radio("x")));
+    run.step(Input::Live(radio("x"), RadioOrigin::Server));
     let first = station_source(&run).unwrap();
 
     let effects = lose(&mut run, STREAM_LOST);
@@ -231,7 +231,7 @@ fn a_lost_stream_is_connected_anew_thrice_at_most() {
 #[test]
 fn half_a_minute_of_sound_ends_the_row_of_losses() {
     let mut run = Run::new();
-    run.step(Input::Live(radio("x")));
+    run.step(Input::Live(radio("x"), RadioOrigin::Server));
     lose(&mut run, STREAM_LOST);
     lose(&mut run, STREAM_LOST);
 
@@ -264,7 +264,7 @@ fn a_station_that_says_no_fails_and_stays_silent_until_asked() {
 #[test]
 fn a_source_the_engine_cannot_play_fails_the_station() {
     let mut run = Run::new();
-    run.step(Input::Live(radio("x")));
+    run.step(Input::Live(radio("x"), RadioOrigin::Server));
     let effects = lose(&mut run, "no audio");
     let why = Event::Trouble("Radio x: no audio".into());
     assert_eq!(emitted(&effects), [&why]);
@@ -307,7 +307,7 @@ fn a_silent_queue_stays_silent_after_the_station() {
 fn a_paused_queue_comes_back_paused() {
     let mut run = playing_a();
     run.step(Input::Paused);
-    let effects = run.step(Input::Live(radio("x")));
+    let effects = run.step(Input::Live(radio("x"), RadioOrigin::Server));
     assert!(effects.iter().any(|e| matches!(e, Effect::Resume)));
 
     let effects = leave_live(&mut run);
@@ -502,7 +502,7 @@ fn a_failed_station_does_not_come_back_by_itself_after_a_mode() {
 #[test]
 fn the_address_is_told_to_nobody() {
     let mut run = Run::new();
-    let effects = run.step(Input::Live(radio("x")));
+    let effects = run.step(Input::Live(radio("x"), RadioOrigin::Server));
     let take = tuned(&effects).unwrap().0;
     assert!(!counted(&effects));
     let mut told = format!("{:?}", run.scene);
@@ -733,4 +733,18 @@ fn no_sleep_after_the_song_over_the_way_back_to_a_station() {
 
     assert_eq!(on_air(&run).id, "x");
     assert_eq!(run.core.rest(run.now), Rest::Off);
+}
+
+/// A station of the list is told apart from one of the server.
+#[test]
+fn the_status_says_where_a_station_comes_from() {
+    let mut run = Run::new();
+    tune(&mut run, "x");
+    assert_eq!(on_air(&run).origin, RadioOrigin::Server);
+
+    let listed = RadioOrigin::Listed {
+        place: "town/DE/Hamburg".into(),
+    };
+    run.step(Input::Live(radio("y"), listed.clone()));
+    assert_eq!(on_air(&run).origin, listed);
 }

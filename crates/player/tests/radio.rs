@@ -10,7 +10,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use klang_player::{
-    AirState, Event, InternetRadio, Library, OnAir, Player, Settings, SettingsCell, Status,
+    AirState, Event, InternetRadio, Library, OnAir, Player, RadioStation, RadioWire, Settings,
+    SettingsCell, Status,
 };
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
@@ -249,4 +250,33 @@ fn a_demo_station_plays_and_names_a_song_of_the_library() {
             on.state == AirState::Playing && on.song.is_some() && status.position_s > 2.0
         })
     });
+}
+
+/// Anyone can enter a station in the list, also one that leads home; the same address played
+/// from the server's stations is the person's own.
+#[test]
+fn a_listed_station_does_not_lead_into_the_own_network() {
+    let (home, url) = Station::start();
+    let dir = tempfile::tempdir().unwrap();
+    let player = player(dir.path());
+    let listed = RadioStation {
+        id: "x".into(),
+        name: "X".into(),
+        url,
+        wire: RadioWire::Plain,
+        codec: "MP3".into(),
+        bitrate: 128,
+        tags: String::new(),
+        country: String::new(),
+        popularity: 0,
+        place: 0,
+    };
+
+    player.tune_listed(&listed, "town/DE/Hamburg".into());
+    until("given up", || {
+        shows(&player, |_, on| on.state != AirState::Connecting)
+    });
+
+    assert!(shows(&player, |_, on| on.state == AirState::Failed));
+    assert_eq!(home.connections.load(Ordering::SeqCst), 0, "asked");
 }

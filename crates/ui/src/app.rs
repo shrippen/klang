@@ -101,6 +101,8 @@ pub mod qobject {
         #[qproperty(QString, stations)]
         /// The internet radios of the last `loadRadios`: [{id, name, cover, homePage}].
         #[qproperty(QString, radios)]
+        #[qproperty(QString, places)]
+        #[qproperty(QString, place)]
         /// {id: {starred, rating}}: hearts and stars that lie over what the songs and albums
         /// above say of themselves; what is missing here is as they say.
         #[qproperty(QString, marks)]
@@ -459,6 +461,23 @@ pub mod qobject {
         /// names it while it plays. Returns the id of the load (`loaded`, kind "tune").
         #[qinvokable]
         fn tune(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+
+        /// The places of the world's internet radios (Radio Browser) into `places`; needs
+        /// the setting `radio-browser`, else `failed` with "no-consent".
+        #[qinvokable]
+        #[cxx_name = "loadPlaces"]
+        fn load_places(self: Pin<&mut KlangApp>) -> i32;
+
+        /// The stations of the place `id` into `place`, as `loadPlaces`.
+        #[qinvokable]
+        #[cxx_name = "loadPlace"]
+        fn load_place(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+
+        /// As `tuneLive`, for a station of `place`; `status.onAir` names it (`station`) and
+        /// its place (`placeId`).
+        #[qinvokable]
+        #[cxx_name = "tuneStation"]
+        fn tune_station(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// The internet radios the server keeps, into `radios`.
         #[qinvokable]

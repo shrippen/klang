@@ -624,6 +624,9 @@ fn endless(core: &mut Core, wanted: Endless) -> i32 {
         Endless::Tune { id } => core.tune(&id),
         Endless::Radios => core.load_radios(),
         Endless::TuneLive { id } => core.tune_live(&id),
+        Endless::Places => core.load_places(),
+        Endless::Place { id } => core.load_place(&id),
+        Endless::TuneStation { id } => core.tune_station(&id),
     }
 }
 

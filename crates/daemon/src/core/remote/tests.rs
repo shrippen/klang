@@ -79,6 +79,7 @@ fn station(title: &str) -> Status {
     Status {
         on_air: Some(klang_player::OnAir {
             id: "r-1".into(),
+            origin: Default::default(),
             name: "Harbour".into(),
             cover: Some("ra-1".into()),
             home_page: None,

@@ -3,8 +3,8 @@
 
 use klang_player::history::Heard;
 use klang_player::{
-    Album, Genre, Hits, InternetRadio, Listed, LookBack, Lyrics, OutputDevice, Playlist, Reason,
-    RulesPage, Song, SongBeats, Sound, Station,
+    Album, Genre, Hits, InternetRadio, Listed, LookBack, Lyrics, OutputDevice, Playlist,
+    RadioDirectory, RadioPlace, RadioStation, Reason, RulesPage, Song, SongBeats, Sound, Station,
 };
 use klang_wire::{Found, Page, Property};
 use serde_json::Value;
@@ -12,7 +12,11 @@ use serde_json::Value;
 use super::marks::Said;
 use super::way::Way;
 use super::{Outcome, Update, tell};
+use crate::lang::Lang;
 use crate::views::{self, ArtistPage};
+
+/// The reason of a load that needs the person's yes to Radio Browser; QML tells it apart.
+const NO_CONSENT: &str = "no-consent";
 
 /// A load that finished in the background: what it brought, or why not.
 pub(super) type Loaded = Result<Brought, String>;
@@ -36,6 +40,9 @@ pub(super) enum Then {
     Tune(Station, Vec<Song>),
     TuneLive(InternetRadio),
     LiveBack(InternetRadio),
+    /// A station of the list, at the place with this id.
+    TuneListed(Box<RadioStation>, String),
+    ListedBack(Box<RadioStation>, String),
 }
 
 impl Brought {
@@ -324,6 +331,50 @@ impl Brought {
             songs: Vec::new(),
             said: Vec::new(),
             then: Then::Nothing,
+        }
+    }
+
+    /// The places of the world's internet radios.
+    pub(super) fn places(directory: &RadioDirectory, lang: Lang) -> Brought {
+        let json = views::places(directory, lang);
+        Brought {
+            told: told(Property::Page(Page::Places), json),
+            outcome: filled(directory.places.len()),
+            ..Brought::added()
+        }
+    }
+
+    /// The stations of one place.
+    pub(super) fn place(directory: &RadioDirectory, place: &RadioPlace) -> Brought {
+        let json = views::place(directory, place);
+        Brought {
+            told: told(Property::Page(Page::Place), json),
+            outcome: filled(place.stations.len()),
+            ..Brought::added()
+        }
+    }
+
+    /// The station of the list asked for, and where it is.
+    pub(super) fn tuned_listed(station: RadioStation, place: String) -> Brought {
+        Brought {
+            then: Then::TuneListed(Box::new(station), place),
+            ..Brought::added()
+        }
+    }
+
+    /// The station of the list of the run before.
+    pub(super) fn listed_back(station: RadioStation, place: String) -> Brought {
+        Brought {
+            then: Then::ListedBack(Box::new(station), place),
+            ..Brought::added()
+        }
+    }
+
+    /// Nothing was asked of anybody: the person has not said yes.
+    pub(super) fn refused() -> Brought {
+        Brought {
+            outcome: Outcome::Failed(NO_CONSENT.into()),
+            ..Brought::added()
         }
     }
 
