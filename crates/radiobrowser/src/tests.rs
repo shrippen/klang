@@ -68,16 +68,22 @@ fn a_place_near_a_town_keeps_its_id() {
     let west = |id: &str| au(id, -24.5, 133.0);
     let north = |id: &str| au(id, -24.4, 133.0);
     let east = |id: &str| au(id, -24.5, 134.7);
-    let near = |records: Vec<Record>| -> Vec<String> {
+    // Id and where it lies.
+    let near = |records: Vec<Record>| -> Vec<(String, f32, f32)> {
         let places = crate::Directory::arrange(records).places;
-        places.into_iter().map(|place| place.id).collect()
+        places
+            .into_iter()
+            .map(|place| (place.id, place.lat, place.lon))
+            .collect()
     };
 
     let before = near(vec![west("a"), west("b"), north("c")]);
     let after = near(vec![west("a"), north("c"), north("d")]);
-    assert!(before[0].starts_with("near/AU/"), "{before:?}");
+    assert!(before[0].0.starts_with("near/AU/"), "{before:?}");
     assert_eq!(before, after);
     assert_eq!(near(vec![west("a"), east("b")]), before);
+    // The busier side turns: the point does not jump.
+    assert_eq!(near(vec![west("a"), east("b"), east("c")]), before);
 }
 
 fn at(mut record: Record, lat: f32, lon: f32) -> Record {

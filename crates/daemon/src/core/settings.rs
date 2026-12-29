@@ -37,6 +37,7 @@ impl Core {
         }
         // After the setting is set: a load that ends now sees the no, see `Atlas::keep`.
         if !consent {
+            self.book.withdraw();
             self.atlas.forget();
         }
         if let Some(why) = &self.unreadable {

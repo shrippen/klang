@@ -1,5 +1,6 @@
 //! What goes out and what is taken of the answer.
 
+use std::cell::Cell;
 use std::time::{Duration, Instant};
 
 use klang_http::Agent;
@@ -18,6 +19,8 @@ const LIST: &str = r#"[
   "geo_lat":"x","bitrate":-3,"clickcount":"many"}
 ]"#;
 
+const YES: fn() -> bool = || true;
+
 fn client(port: u16) -> Client {
     Client::at(&format!("http://127.0.0.1:{port}"))
 }
@@ -25,7 +28,7 @@ fn client(port: u16) -> Client {
 #[test]
 fn it_asks_for_the_working_stations_by_a_plain_name() {
     let (port, seen) = server(Duration::ZERO, vec![ok(LIST)]);
-    client(port).fetch().unwrap();
+    client(port).fetch(&YES).unwrap();
 
     let request = seen.recv().unwrap();
     assert!(
@@ -45,7 +48,7 @@ fn it_asks_for_the_working_stations_by_a_plain_name() {
 #[test]
 fn broken_entries_are_left_out_and_odd_fields_are_empty() {
     let (port, _seen) = server(Duration::ZERO, vec![ok(LIST)]);
-    let records = client(port).fetch().unwrap();
+    let records = client(port).fetch(&YES).unwrap();
 
     let ids: Vec<_> = records.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(ids, ["a", "c"]);
@@ -66,7 +69,7 @@ fn an_answer_that_is_no_list_is_refused() {
         ("[]", Error::Empty),
     ] {
         let (port, _seen) = server(Duration::ZERO, vec![ok(answer)]);
-        assert_eq!(client(port).fetch(), Err(error), "{answer}");
+        assert_eq!(client(port).fetch(&YES), Err(error), "{answer}");
     }
 }
 
@@ -74,7 +77,7 @@ fn an_answer_that_is_no_list_is_refused() {
 fn an_error_status_is_told() {
     let answer = ("502 Bad Gateway".to_string(), "");
     let (port, _seen) = server(Duration::ZERO, vec![answer]);
-    assert_eq!(client(port).fetch(), Err(Error::Status(502)));
+    assert_eq!(client(port).fetch(&YES), Err(Error::Status(502)));
 }
 
 #[test]
@@ -83,7 +86,7 @@ fn a_redirect_to_another_host_is_not_followed() {
         Duration::ZERO,
         vec![redirect(302, "http://elsewhere.invalid/x")],
     );
-    assert_eq!(client(port).fetch(), Err(Error::Status(302)));
+    assert_eq!(client(port).fetch(&YES), Err(Error::Status(302)));
 }
 
 #[test]
@@ -102,7 +105,7 @@ fn coordinates_off_the_globe_are_none_and_the_list_reads_back() {
         "geo_lat":1e39,"geo_long":9.0},
         {"stationuuid":"b","name":"B","url":"https://radio.invalid/b","geo_lat":100.5,"geo_long":9.0}]"#;
     let (port, _seen) = server(Duration::ZERO, vec![ok(list)]);
-    let records = client(port).fetch().unwrap();
+    let records = client(port).fetch(&YES).unwrap();
 
     assert!(records.iter().all(|r| r.at.is_none()));
     let kept = serde_json::to_string(&records).unwrap();
@@ -117,7 +120,7 @@ fn names_are_plain_text() {
     let list = "[{\"stationuuid\":\"a\",\"url\":\"https://radio.invalid/a\",
         \"name\":\"<b>Ra\u{202e}dio</b> <3 <img src=x>\"}]";
     let (port, _seen) = server(Duration::ZERO, vec![ok(list)]);
-    assert_eq!(client(port).fetch().unwrap()[0].name, "Radio <3");
+    assert_eq!(client(port).fetch(&YES).unwrap()[0].name, "Radio <3");
 }
 
 /// `count` stations as the server would send them.
@@ -134,7 +137,7 @@ fn limited(body: &'static str, change: impl FnOnce(&mut Limits)) -> Result<usize
     let mut client = client(port);
     change(&mut client.limits);
 
-    client.fetch().map(|records| records.len())
+    client.fetch(&YES).map(|records| records.len())
 }
 
 #[test]
@@ -183,7 +186,34 @@ fn the_time_is_for_all_servers_together() {
         ..Limits::default()
     };
 
-    let answer = first_answer(&Agent::new(), &bases, limits, Instant::now() + limits.time);
+    let until = Instant::now() + limits.time;
+    let answer = first_answer(&Agent::new(), &bases, limits, until, &YES);
     assert_eq!(answer, Err(Error::TimedOut));
     assert!(second.try_recv().is_err());
+}
+
+/// Every connection asks again: after the no, no further server learns the address.
+#[test]
+fn after_the_no_the_next_server_is_not_asked() {
+    let down = ("502 Bad Gateway".to_string(), "");
+    let (first, asked) = server(Duration::ZERO, vec![down]);
+    let (second, unasked) = server(Duration::ZERO, vec![ok(many(1))]);
+    let bases = [first, second].map(|port| format!("http://127.0.0.1:{port}"));
+    let limits = Limits::default();
+    let questions = Cell::new(0);
+    // Yes for the first server, no from then on.
+    let once = || questions.replace(questions.get() + 1) == 0;
+
+    let until = Instant::now() + limits.time;
+    let answer = first_answer(&Agent::new(), &bases, limits, until, &once);
+    assert_eq!(answer, Err(Error::NotAllowed));
+    assert!(asked.try_recv().is_ok());
+    assert!(unasked.try_recv().is_err());
+}
+
+#[test]
+fn without_the_yes_the_client_connects_to_nobody() {
+    let (port, seen) = server(Duration::ZERO, vec![ok(LIST)]);
+    assert_eq!(client(port).fetch(&|| false), Err(Error::NotAllowed));
+    assert!(seen.try_recv().is_err());
 }

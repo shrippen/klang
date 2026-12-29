@@ -130,7 +130,7 @@ impl Library {
             cache.join("history.yaml"),
         )?;
         library.radios = Arc::new(Radios::new(
-            Box::new(|| Ok(crate::demo::radios())),
+            Box::new(|_| Ok(crate::demo::radios())),
             cache.join(RADIOS_FILE),
         ));
 

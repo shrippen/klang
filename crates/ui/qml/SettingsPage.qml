@@ -265,7 +265,7 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 visible: page.get("radio-browser", false)
                 title: page.t("Senderliste von Radio Browser", "Radio Browser's station list")
-                hint: page.t("Jeder Sender, den du hörst, sieht deine IP-Adresse.", "Every station you listen to sees your IP address.")
+                hint: page.t("Radio Browser und jeder Sender, den du hörst, sehen deine IP-Adresse.", "Radio Browser and every station you listen to see your IP address.")
                 KanteSwitch {
                     objectName: "radioSwitch"
                     checked: page.get("radio-browser", false)

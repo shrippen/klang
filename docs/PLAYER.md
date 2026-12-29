@@ -321,7 +321,8 @@ stays in the player, never in a log, the status or on the socket.
 asked for, at most once a week, and kept as `radios.yaml` in the cache; an old one stands when
 asking fails or brings less than half as many, and asking waits a day then. Nothing is told back (no clicks, no votes), the User-Agent is `klang/<version>`.
 - `places`: `{kind, name, german, country, lat, lon, stations}`, the most stations first. `kind`:
-  `Town`; `Near` (no town there: `name` is the nearest, at most 150 km off); `Country`, `State`
+  `Town`; `Near` (no town there: `name` is the nearest, at most 150 km off; the place lies at
+  that town's coordinates, and all points near it are one place); `Country`, `State`
   (a state of the USA) and `Region` (a German Land, a Spanish community …): no more is known,
   "somewhere in …".
 - `stations`: `{id, name, url, wire, codec, bitrate, tags, country, popularity, place}`; a place
@@ -343,7 +344,8 @@ asking fails or brings less than half as many, and asking waits a day then. Noth
 - `klangd` reads the list on the load's thread (up to 300 s the first time) and keeps the
   last one; `loadPlaces` reads it anew, so the weekly renewal happens. Cancelling ends only the
   window's wait. Taking the yes back drops the list, and what a load then brings does nothing
-  (`no-consent`); a station on goes on. A station of the list comes back after a new `klangd`
+  (`no-consent`, a failed one too), also if the yes is given again meanwhile; no further server
+  is asked. A station on goes on. A station of the list comes back after a new `klangd`
   from the list on disk, however old.
 - `RadioConsent.qml` explains what goes out and sets `radio-browser` (signal `agreed()`); the
   settings show it until agreed, then a switch to take it back.

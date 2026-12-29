@@ -88,6 +88,10 @@ pub(super) struct Book {
     last: i32,
     /// Loads asked up to here belong to a window that is gone.
     disowned: i32,
+    /// Loads asked up to here were asked before the yes to Radio Browser was taken back.
+    withdrawn: i32,
+    /// The last station asked from the list of the world's radios.
+    listed: Option<i32>,
     /// The last load asked for, per kind.
     newest: HashMap<Kind, i32>,
     /// The load that brings back the station of the run before.
@@ -117,6 +121,24 @@ impl Book {
 
     pub(super) fn disowned(&self, ticket: Ticket) -> bool {
         ticket.id <= self.disowned
+    }
+
+    /// The yes to Radio Browser is taken back: a yes given again revives no load.
+    pub(super) fn withdraw(&mut self) {
+        self.withdrawn = self.last;
+    }
+
+    pub(super) fn withdrawn(&self, ticket: Ticket) -> bool {
+        ticket.id <= self.withdrawn
+    }
+
+    /// The load `id` asks the list for a station.
+    pub(super) fn listed(&mut self, id: i32) {
+        self.listed = Some(id);
+    }
+
+    pub(super) fn asks_list(&self, ticket: Ticket) -> bool {
+        matches!(ticket.kind, Kind::Places | Kind::Place) || self.listed == Some(ticket.id)
     }
 
     /// A number in the loads' order for an ask that makes no report.

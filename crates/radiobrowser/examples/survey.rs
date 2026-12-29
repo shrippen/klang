@@ -35,7 +35,7 @@ fn main() {
 
     let start = Instant::now();
     let records = Client::at(&format!("http://127.0.0.1:{port}"))
-        .fetch()
+        .fetch(&|| true)
         .expect("a list");
     let read = start.elapsed();
     let start = Instant::now();

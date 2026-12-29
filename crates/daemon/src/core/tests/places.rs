@@ -313,3 +313,48 @@ fn the_kinds_are_places_place_and_tune() {
         assert_eq!(of, Some(kind));
     }
 }
+
+/// Long enough for a load of the demo to lie there, not yet taken.
+const ARRIVAL: Duration = Duration::from_millis(500);
+
+fn take_back(core: &mut Core) {
+    core.set_setting("radio-browser", "false").unwrap();
+}
+
+#[test]
+fn a_load_that_fails_after_the_yes_is_taken_back_says_no_consent_alone() {
+    let (_dir, mut core) = consenting();
+    let id = core.tune_station("nowhere");
+    std::thread::sleep(ARRIVAL);
+    take_back(&mut core);
+    let (updates, outcome) = ended(&mut core, id);
+    assert_eq!(outcome, no_consent());
+    let troubled = updates.iter().any(|u| matches!(u, Update::Trouble(_)));
+    assert!(!troubled, "{updates:?}");
+
+    let ticket = core.book.ticket(Kind::Places);
+    let failed = Err("Radio Browser did not answer".into());
+    let updates = core.take(Arrived::Load(ticket, failed));
+    let [Update::Loaded { outcome, .. }] = &updates[..] else {
+        panic!("{updates:?}");
+    };
+    assert_eq!(*outcome, no_consent());
+}
+
+#[test]
+fn a_yes_given_again_revives_no_old_wish() {
+    let (_dir, mut core) = consenting();
+    let id = core.tune_station(STATION);
+    std::thread::sleep(ARRIVAL);
+    take_back(&mut core);
+    core.set_setting("radio-browser", "true").unwrap();
+
+    assert_eq!(ended(&mut core, id).1, no_consent());
+    std::thread::sleep(ARRIVAL);
+    core.poll();
+    assert_eq!(core.player.as_ref().unwrap().status().on_air, None);
+
+    // A new wish counts.
+    let id = core.tune_station(STATION);
+    assert_eq!(ended(&mut core, id).1, Outcome::Ok);
+}

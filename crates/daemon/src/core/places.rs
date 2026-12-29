@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use klang_player::{Library, LibraryError, RadioAge, RadioDirectory, RadioStation, SettingsCell};
 
 use super::brought::{Loaded, Then};
-use super::loads::Kind;
+use super::loads::{Kind, Ticket};
 use super::{Brought, Core};
 use crate::lang::Lang;
 
@@ -134,15 +134,19 @@ impl Core {
         self.spawn_now(kind, || Ok(Brought::refused()))
     }
 
-    /// What came of the list counts only while the yes stands: it may have been taken back
-    /// while the load ran.
-    pub(super) fn still_allowed(&self, kind: Kind, brought: Brought) -> Brought {
-        let of_list = matches!(kind, Kind::Places | Kind::Place)
-            || matches!(brought.then, Then::TuneListed(..) | Then::ListedBack(..));
-        if of_list && !self.consented() {
-            return Brought::refused();
-        }
-        brought
+    /// What comes of the list, a failure too, counts only while the yes stands, and not
+    /// for a load asked before it was taken back.
+    pub(super) fn void(&self, ticket: Ticket, loaded: &Loaded) -> bool {
+        // The station coming back is the list's only once it is found there.
+        let found = matches!(
+            loaded,
+            Ok(Brought {
+                then: Then::TuneListed(..) | Then::ListedBack(..),
+                ..
+            })
+        );
+        let of_list = found || self.book.asks_list(ticket);
+        of_list && (!self.consented() || self.book.withdrawn(ticket))
     }
 
     /// The places into `places`.
@@ -180,9 +184,12 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use klang_player::Settings;
 
     use super::*;
+    use crate::core::Scratch;
 
     #[test]
     fn a_station_that_stays_away_says_both_reasons() {
@@ -204,5 +211,29 @@ mod tests {
 
         assert!(matches!(kept, Err(Refusal::NoConsent)));
         assert!(atlas.kept().is_none());
+    }
+
+    /// The setting is set before the list is dropped: a load that ends between sees the no.
+    #[test]
+    fn the_no_is_set_before_the_list_is_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = Core::scratch(dir.path(), Scratch::Servers);
+        core.set_setting("radio-browser", "true").unwrap();
+        let (atlas, settings) = (core.atlas.clone(), core.settings.clone());
+        let (held, holds) = std::sync::mpsc::channel();
+
+        // Holds the list, so `forget` waits, and looks at the setting then.
+        let seen = std::thread::spawn(move || {
+            let kept = atlas.kept();
+            held.send(()).unwrap();
+            std::thread::sleep(Duration::from_millis(300));
+            let yes = settings.get().radio_browser;
+            drop(kept);
+            yes
+        });
+        holds.recv().unwrap();
+        core.set_setting("radio-browser", "false").unwrap();
+
+        assert!(!seen.join().unwrap(), "dropped before the no was set");
     }
 }

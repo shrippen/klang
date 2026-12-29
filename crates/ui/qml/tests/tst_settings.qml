@@ -67,6 +67,7 @@ Item {
 
             t.app.settings = JSON.stringify({ "radio-browser": true })
             verify(!consent.visible && row.visible)
+            verify(row.hint.indexOf("Radio Browser") >= 0, row.hint)
             var toggle = findChild(row, "radioSwitch")
             verify(toggle.checked)
             toggle.toggle()

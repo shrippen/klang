@@ -470,6 +470,10 @@ impl Core {
         if self.book.overtaken(ticket) {
             return vec![tell::loaded(ticket, Outcome::Replaced)];
         }
+        let loaded = match self.void(ticket, &loaded) {
+            true => Ok(Brought::refused()),
+            false => loaded,
+        };
         let brought = match loaded {
             Ok(brought) => brought,
             Err(why) => {
@@ -478,7 +482,6 @@ impl Core {
             }
         };
 
-        let brought = self.still_allowed(ticket.kind, brought);
         self.marks.loaded(ticket.id, &brought.said);
         self.remember_all(brought.songs);
         match brought.then {

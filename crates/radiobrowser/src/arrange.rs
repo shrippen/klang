@@ -182,8 +182,9 @@ fn named_id(kind: Kind, country: &str, name: &str) -> String {
     format!("{kind}/{country}/{name}")
 }
 
-/// A place of one point or more, before its stations are known.
-fn town(gazetteer: &Gazetteer, at: (f32, f32), country: &str) -> Option<Place> {
+/// A place of one point or more, before its stations are known, and where it is to lie in
+/// the end: one near a town lies at that town, whichever of its points is the busiest.
+fn town(gazetteer: &Gazetteer, at: (f32, f32), country: &str) -> Option<(Place, (f32, f32))> {
     let weight = |(town, far): &(&Town, f32)| {
         town.thousands.max(1) as f32 / (1.0 + far / NAME_HALF_KM).powi(2)
     };
@@ -203,7 +204,11 @@ fn town(gazetteer: &Gazetteer, at: (f32, f32), country: &str) -> Option<Place> {
         country => country,
     };
 
-    Some(Place {
+    let lies = match kind {
+        Kind::Near => town.at,
+        _ => at,
+    };
+    let place = Place {
         id: format!("{}@{fixed}", named_id(kind, land, &town.name)),
         kind,
         name: town.name.clone(),
@@ -212,7 +217,9 @@ fn town(gazetteer: &Gazetteer, at: (f32, f32), country: &str) -> Option<Place> {
         lat: at.0,
         lon: at.1,
         stations: Vec::new(),
-    })
+    };
+
+    Some((place, lies))
 }
 
 fn region(gazetteer: &Gazetteer, country: &str, spot: &Spot) -> Option<Place> {
@@ -285,6 +292,8 @@ fn towns(
     let mut given: HashMap<(i32, i32), usize> = HashMap::new();
     let mut cells: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
     let mut names: HashMap<(String, String), Vec<usize>> = HashMap::new();
+    // Moved once all points are joined, which goes by where the points are.
+    let mut moved = Vec::new();
     for (point, (_, country)) in points {
         let at = degrees(point);
         let close = |km: f32, i: &usize| distance(at, (places[*i].lat, places[*i].lon)) <= km;
@@ -298,7 +307,7 @@ fn towns(
             continue;
         }
 
-        let Some(new) = town(gazetteer, at, country) else {
+        let Some((new, lies)) = town(gazetteer, at, country) else {
             continue;
         };
         let twins = names
@@ -314,7 +323,11 @@ fn towns(
         let cell = (at.0.floor() as i32, at.1.floor() as i32);
         cells.entry(cell).or_default().push(places.len());
         given.insert(point, places.len());
+        moved.push((places.len(), lies));
         places.push(new);
+    }
+    for (place, lies) in moved {
+        (places[place].lat, places[place].lon) = lies;
     }
 
     given

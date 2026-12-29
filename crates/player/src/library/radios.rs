@@ -37,7 +37,9 @@ pub enum RadioAge {
     Any,
 }
 
-type Fetch = Box<dyn Fn() -> Result<Vec<Record>, klang_radiobrowser::Error> + Send + Sync>;
+/// Takes the check for the yes, to ask it before every connection.
+type Fetch =
+    Box<dyn Fn(&dyn Fn() -> bool) -> Result<Vec<Record>, klang_radiobrowser::Error> + Send + Sync>;
 
 /// What is known without the file.
 #[derive(Default)]
@@ -70,7 +72,7 @@ impl Radios {
     }
 
     pub(super) fn browser(file: PathBuf) -> Radios {
-        Radios::new(Box::new(|| Client::new().fetch()), file)
+        Radios::new(Box::new(|allowed| Client::new().fetch(allowed)), file)
     }
 
     /// `allowed`: the person's yes as it stands now; asked again right before a request.
@@ -107,7 +109,22 @@ impl Radios {
             return Err(Error::Radio(why.clone()));
         }
 
-        let fetched = (self.fetch)().map_err(|why| why.to_string());
+        self.renew(&mut flight, kept, allowed)
+    }
+
+    /// Asks for the list; `kept` stands when that fails.
+    fn renew(
+        &self,
+        flight: &mut Flight,
+        kept: Option<Vec<Record>>,
+        allowed: &dyn Fn() -> bool,
+    ) -> Result<Vec<Record>, Error> {
+        let failed = self.file.with_extension(FAILED_ENDING);
+        // Stopped by a no on the way: no failure, so no pause.
+        let fetched = match (self.fetch)(allowed) {
+            Err(klang_radiobrowser::Error::NotAllowed) => return Err(Error::RadioNotAllowed),
+            answer => answer.map_err(|why| why.to_string()),
+        };
         let fetched = fetched.and_then(|records| match &kept {
             Some(old) if records.len() < old.len() / 2 => Err(format!(
                 "only {} of {} stations came",

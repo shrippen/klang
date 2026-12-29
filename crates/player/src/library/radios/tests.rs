@@ -26,7 +26,7 @@ fn radios(
 ) -> (Radios, Arc<AtomicUsize>) {
     let asked = Arc::new(AtomicUsize::new(0));
     let count = asked.clone();
-    let fetch = move || {
+    let fetch = move |_: &dyn Fn() -> bool| {
         count.fetch_add(1, Ordering::SeqCst);
         answer.clone()
     };
@@ -243,7 +243,7 @@ fn who_waited_for_a_failed_request_does_not_ask_again() {
     let asked = Arc::new(AtomicUsize::new(0));
     let (answer, held) = std::sync::mpsc::channel::<()>();
     let (count, held) = (asked.clone(), std::sync::Mutex::new(held));
-    let fetch = move || {
+    let fetch = move |_: &dyn Fn() -> bool| {
         count.fetch_add(1, Ordering::SeqCst);
         let _ = held.lock().unwrap().recv();
         Err(Fetched::Unreachable)
@@ -263,4 +263,51 @@ fn who_waited_for_a_failed_request_does_not_ask_again() {
         }
     });
     assert_eq!(asked.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn after_a_failure_the_next_try_without_a_list_asks_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let (down, asked) = radios(&dir.path().join(RADIOS_FILE), Err(Fetched::Unreachable));
+    for _ in 0..2 {
+        assert!(down.records(RadioAge::Current, &YES).is_err());
+    }
+    assert_eq!(asked.load(Ordering::SeqCst), 2);
+}
+
+/// A no on the way is no failure of the server: nothing waits a day for it.
+#[test]
+fn a_fetch_stopped_by_the_no_pauses_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join(RADIOS_FILE);
+    let (stopped, _) = radios(&file, Err(Fetched::NotAllowed));
+
+    let answer = stopped.records(RadioAge::Current, &YES);
+    assert_eq!(answer, Err(Error::RadioNotAllowed));
+    assert!(!file.with_extension(FAILED_ENDING).exists());
+}
+
+/// The fetch is handed the yes as it stands, not as it stood when it was asked for.
+#[test]
+fn the_fetch_sees_a_yes_taken_back_meanwhile() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = crate::SettingsCell::default();
+    settings.edit(|settings| settings.radio_browser = true);
+
+    let held = settings.clone();
+    let fetch = move |allowed: &dyn Fn() -> bool| {
+        held.edit(|settings| settings.radio_browser = false);
+        assert!(!allowed());
+        Err(Fetched::NotAllowed)
+    };
+    let mut library = crate::Library::open(
+        &crate::Settings::default(),
+        dir.path(),
+        dir.path().join("h"),
+    )
+    .unwrap();
+    library.radios = Radios::new(Box::new(fetch), dir.path().join(RADIOS_FILE)).into();
+
+    let answer = library.radio_directory(&settings, RadioAge::Current);
+    assert_eq!(answer.map(|_| ()), Err(Error::RadioNotAllowed));
 }

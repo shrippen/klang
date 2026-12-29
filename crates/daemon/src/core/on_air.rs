@@ -49,6 +49,7 @@ impl Core {
             let tuned = found.map(|(station, place)| Brought::tuned_listed(station, place));
             tuned.or_else(Refusal::told)
         });
+        self.book.listed(load);
         self.book.wished(load);
         load
     }
