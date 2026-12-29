@@ -13,27 +13,27 @@ var NOT_SET_UP = "Navidrome is not set up; see the settings"
 var NO_DEVICE = "audio device: no audio output device found"
 // How the engine's other reasons begin where a device does not open.
 var NOT_OPENED = ["audio device: the audio device failed: ", "audio device: no exclusive playback: "]
-// How klangd begins what it says of a settings file it does not write.
-var OF_THE_FILE = ["Settings file not read", "Settings not saved", NO_KEY_STORE]
+// How `settings_unread` begins (core/settings.rs).
+var UNREAD = "Settings file not read: "
 
-/** `said` in the person's language, other words as they are; "": nothing for a banner. */
-function told(said, german) {
-    // No error: the greeting and `LoadState` say what is to do.
-    if (said === NOT_SET_UP) {
-        return ""
+// What is worded here: [German, English].
+var WORDS = {}
+WORDS[NOT_SET_UP] = ["Noch kein Server eingerichtet; siehe Einstellungen.", NOT_SET_UP]
+WORDS[NO_KEY_STORE] = ["Das Passwort braucht einen Schlüsselspeicher, z. B. KWallet oder GNOME Keyring; keiner antwortet. Entsperre ihn, beende klang (Strg+Q) und starte es neu. Ein eingegebenes Passwort dann noch einmal eingeben.", NO_KEY_STORE]
+WORDS[NO_ANSWER] = ["Navidrome antwortet nicht; siehe Einstellungen.", NO_ANSWER]
+WORDS[REFUSED] = ["Navidrome lehnt Benutzer oder Passwort ab; siehe Einstellungen.", REFUSED]
+WORDS[NO_DEVICE] = ["Kein Tongerät: klang bleibt stumm. Sobald eines da ist, in den Einstellungen unter „Ausgabe“ neu öffnen.",
+                    "No sound device: klang stays silent. Once there is one, open it again in the settings under \"Output\"."]
+
+/** `said` in the person's language, other words as they are. `connection` is
+ *  `app.connection` (JSON): a file not read is worded with its path. */
+function told(said, connection, german) {
+    var file = fileOf(connection)
+    if (file && file.kind === "unread" && said.indexOf(UNREAD) === 0) {
+        return ofFile(file, german)
     }
-    if (said === NO_KEY_STORE && german) {
-        return "Das Passwort braucht einen Schlüsselspeicher, z. B. KWallet oder GNOME Keyring; keiner antwortet. Entsperre ihn, beende klang (Strg+Q) und starte es neu. Ein eingegebenes Passwort dann noch einmal eingeben."
-    }
-    if (said === NO_ANSWER && german) {
-        return "Navidrome antwortet nicht; siehe Einstellungen."
-    }
-    if (said === REFUSED && german) {
-        return "Navidrome lehnt Benutzer oder Passwort ab; siehe Einstellungen."
-    }
-    if (said === NO_DEVICE) {
-        return german ? "Kein Tongerät: klang bleibt stumm. Sobald eines da ist, in den Einstellungen unter „Ausgabe“ neu öffnen."
-                      : "No sound device: klang stays silent. Once there is one, open it again in the settings under \"Output\"."
+    if (WORDS.hasOwnProperty(said)) {
+        return WORDS[said][german ? 0 : 1]
     }
     var start = NOT_OPENED.filter(function (start) { return said.indexOf(start) === 0 })[0]
     if (start) {
@@ -43,14 +43,21 @@ function told(said, german) {
     return said
 }
 
-// A file kept from being written only by the missing key store: its settings hold.
-function applies(file) {
-    return file.why.indexOf("key store: ") === 0
+/** What the banner shows: `said`, else what keeps the file from being written; "": nothing. */
+function banner(said, connection, german) {
+    // No error: the greeting and `LoadState` say what is to do.
+    var words = said === NOT_SET_UP ? "" : told(said, connection, german)
+    var file = fileOf(connection)
+    return words !== "" || !file ? words : ofFile(file, german)
 }
 
-/** What keeps the settings `file` ({path, why}) from being written, as a sentence. */
+function fileOf(connection) {
+    return JSON.parse(connection || "{}").file
+}
+
+// The sentence of the settings `file` ({kind, path, why}) that is not written.
 function ofFile(file, german) {
-    if (applies(file)) {
+    if (file.kind === "held") {
         return german ? "Die Datei " + file.path + " gilt, aber nichts wird gespeichert: Sie enthält Zugangsdaten, und kein Schlüsselspeicher (KWallet, GNOME Keyring) nimmt sie an. Entsperre ihn, beende klang (Strg+Q) und starte es neu."
                       : file.path + " applies, but nothing is saved: it holds credentials, and no key store (KWallet, GNOME Keyring) takes them. Unlock it, quit klang (Ctrl+Q) and start it again."
     }
@@ -60,17 +67,4 @@ function ofFile(file, german) {
         : "mistake at line " + at[1] + ", column " + at[2]
     return german ? "Die Einstellungsdatei " + file.path + " ist nicht gelesen (" + why + "). Nichts wird gespeichert, bis sie stimmt. Danach klang beenden (Strg+Q) und neu starten."
                   : "The settings file " + file.path + " is not read (" + why + "). Nothing is saved until it is right. Then quit klang (Ctrl+Q) and start it again."
-}
-
-/** As `told`, with `connection` (`app.connection`, JSON): a file not written says so itself. */
-function about(said, connection, german) {
-    var file = JSON.parse(connection || "{}").file
-    var ofIt = said === "" || OF_THE_FILE.some(function (start) { return said.indexOf(start) === 0 })
-    return file && ofIt ? ofFile(file, german) : told(said, german)
-}
-
-/** As `about`, for what a load failed with: beside a file that holds, its server was asked. */
-function ofLoad(said, connection, german) {
-    var file = JSON.parse(connection || "{}").file
-    return file && !applies(file) ? about(said, connection, german) : told(said, german)
 }

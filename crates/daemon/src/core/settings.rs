@@ -29,19 +29,25 @@ fn worded(why: String) -> String {
 
 /// Said when the settings file could not be read, with the reason.
 pub(super) fn settings_unread(why: &str) -> String {
-    if why.starts_with(KEY_STORE_SAYS) {
-        return worded(why.to_string());
-    }
     format!("Settings file not read: {why}")
+}
+
+/// How the settings file stands since the start.
+#[derive(Default, PartialEq)]
+pub(super) enum SettingsFile {
+    #[default]
+    Read,
+    /// It holds a secret and no key store takes it: its settings hold, nothing is written.
+    Held,
+    /// Not read, with why: the defaults stand, nothing is written.
+    Unread(String),
 }
 
 /// What `read_settings` found.
 #[derive(Default)]
 pub(super) struct Found {
     pub(super) settings: Settings,
-    /// Why the file is not to be written: it could not be read (then the defaults stand),
-    /// or it holds a password no key store took (then it stands).
-    pub(super) unreadable: Option<String>,
+    pub(super) file: SettingsFile,
     /// No key store answered.
     pub(super) keyless: bool,
 }
@@ -52,18 +58,22 @@ pub(super) fn read_settings(file: &Path, key_store: KeyStore) -> Found {
             let in_file =
                 !settings.navidrome.password.is_empty() || !settings.audiomuse.token.is_empty();
             let keyless = locked.is_some();
-            let unsaved = locked
-                .inspect(|why| log::warn!("{why}"))
-                .filter(|_| in_file);
+            if let Some(why) = locked {
+                log::warn!("{why}");
+            }
+            let file = match keyless && in_file {
+                true => SettingsFile::Held,
+                false => SettingsFile::Read,
+            };
             Found {
                 settings,
-                unreadable: unsaved,
+                file,
                 keyless,
             }
         }
         Err(why) => Found {
             settings: Settings::default(),
-            unreadable: Some(why),
+            file: SettingsFile::Unread(why),
             keyless: false,
         },
     }
@@ -73,11 +83,16 @@ impl Core {
     /// `servers` (each one's answer) with how the settings file and the key store stand.
     pub(super) fn connection(&self, mut servers: Value) -> Update {
         servers["keyless"] = json!(self.keyless);
-        if let Some(why) = &self.unreadable {
-            servers["file"] = json!({"path": self.settings_file.display().to_string(), "why": why});
-            // The defaults have no address; that is not a first start.
-            if servers["navidrome"]["problem"] == "missing" {
-                servers["navidrome"]["problem"] = json!("unread");
+        let path = self.settings_file.display().to_string();
+        match &self.file {
+            SettingsFile::Read => {}
+            SettingsFile::Held => servers["file"] = json!({"kind": "held", "path": path}),
+            SettingsFile::Unread(why) => {
+                servers["file"] = json!({"kind": "unread", "path": path, "why": why});
+                // The defaults have no address; that is not a first start.
+                if servers["navidrome"]["problem"] == "missing" {
+                    servers["navidrome"]["problem"] = json!("unread");
+                }
             }
         }
         live(Live::Connection, servers.to_string())
@@ -93,13 +108,24 @@ impl Core {
         tree.to_string()
     }
 
+    /// Sets one value; what the window is then told of trouble. A change not saved is told
+    /// with what stands (maybe nothing); one saved takes no standing reason away.
+    pub(crate) fn change(&mut self, key: &str, value: &str) -> Option<Update> {
+        match self.set_setting(key, value) {
+            Err(why) => Some(Update::Trouble(why)),
+            Ok(()) => self
+                .standing
+                .is_empty()
+                .then(|| Update::Trouble(String::new())),
+        }
+    }
+
     /// Sets one value by its path ("output.volume"); `value` is JSON ("0.5", "\"smart\"").
     /// The player applies what changed at once; servers on the next start.
     /// Without a player the value is set in the cell alone.
     pub(crate) fn set_setting(&mut self, key: &str, value: &str) -> Result<(), String> {
         let settings = self.silenced(apply(&self.settings.get(), key, value)?);
         let consent = settings.radio_browser;
-        // A password typed is a password to be judged.
         let secret = key == PASSWORD || key == TOKEN;
         match &self.player {
             Some(player) => player.set(settings),
@@ -110,8 +136,8 @@ impl Core {
             self.book.withdraw();
             self.atlas.forget();
         }
-        if let Some(why) = &self.unreadable {
-            return Err(format!("Settings not saved, file not read: {why}"));
+        if self.file != SettingsFile::Read {
+            return Err(self.standing.clone());
         }
         match self.origin {
             Origin::Servers => match self.settings.save(&self.settings_file, self.key_store) {

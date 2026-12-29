@@ -15,12 +15,20 @@ impl qobject::KlangApp {
         }
     }
 
+    // Told again is news again: a banner closed over the same words comes back.
+    fn troubled(self: Pin<&mut Self>, why: QString) {
+        if *self.trouble() == why {
+            return self.trouble_changed();
+        }
+        self.set_trouble(why);
+    }
+
     fn apply(mut self: Pin<&mut Self>, update: Update) {
         match update {
             Update::Set { property, value } => self.put(property, QString::from(value.text())),
             Update::Levels(levels) => self.levels(levels),
             Update::Wave(wave) => self.heard_samples(wave),
-            Update::Trouble(why) => self.set_trouble(QString::from(&why)),
+            Update::Trouble(why) => self.troubled(QString::from(&why)),
             Update::Haptik(said) => self.haptik(said.text()),
             Update::Loaded { id, kind, outcome } => self.loaded(
                 id,

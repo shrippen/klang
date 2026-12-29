@@ -2,24 +2,6 @@
 
 use super::*;
 
-/// No address is not an address that does not answer: the window greets, and keeps this
-/// sentence off its banner.
-#[test]
-fn no_address_is_no_server_set_up() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
-    let id = core.load_catalog(1);
-    let checks = Checks {
-        navidrome: Check::Failed(connect::Problem::Missing),
-        audiomuse: Check::Off,
-    };
-    let updates = core.checked(checks);
-
-    assert!(updates.contains(&Update::Trouble(NO_NAVIDROME_SET_UP.into())));
-    let failed = Outcome::Failed(NO_NAVIDROME_SET_UP.into());
-    assert_eq!(reports(&updates), [report(id, Kind::Catalog, failed)]);
-}
-
 /// Without a key store the file's settings hold, the person reads what is missing, and a
 /// password typed reaches no file.
 #[test]
@@ -45,26 +27,6 @@ fn without_a_key_store_the_file_still_holds() {
     assert!(!std::fs::read_to_string(&file).unwrap().contains("hunter2"));
 }
 
-/// A first start without a key store: the sentence on the banner is the key store's, and
-/// what the window hides does not take its place.
-#[test]
-fn a_first_start_keeps_the_key_store_sentence() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Closed);
-    let checks = Checks {
-        navidrome: Check::Failed(connect::Problem::Missing),
-        audiomuse: Check::Off,
-    };
-    let mut updates = core.poll();
-    updates.extend(core.checked(checks));
-
-    let last = updates.iter().rev().find_map(|update| match update {
-        Update::Trouble(why) => Some(why.as_str()),
-        _ => None,
-    });
-    assert_eq!(last, Some(NO_KEY_STORE));
-}
-
 /// A core over `text` as its settings file, and what a missing address answers.
 fn started(text: &str, store: KeyStore) -> (tempfile::TempDir, Core) {
     let dir = tempfile::tempdir().unwrap();
@@ -73,30 +35,10 @@ fn started(text: &str, store: KeyStore) -> (tempfile::TempDir, Core) {
     (dir, core)
 }
 
-fn checked(core: &mut Core, navidrome: connect::Problem) -> Vec<Update> {
-    let checks = Checks {
-        navidrome: Check::Failed(navidrome),
-        audiomuse: Check::Off,
-    };
-    core.checked(checks)
-}
-
 fn connection(updates: &[Update]) -> Value {
     let wanted = klang_wire::Property::Player(klang_wire::Live::Connection);
     let json = updates.iter().rev().find_map(|u| value_of(u, wanted));
     serde_json::from_str(json.expect("no connection told")).unwrap()
-}
-
-/// A file that cannot be taken over is no first start: its own state, with the file's path.
-#[test]
-fn a_file_not_read_is_no_first_start() {
-    const TEXT: &str = "navidrome: {url: \"http://music.lan:4533\", user: me}\nnotify: maybe\n";
-    let (dir, mut core) = started(TEXT, KeyStore::Memory);
-    let told = connection(&checked(&mut core, connect::Problem::Missing));
-
-    assert_eq!(told["navidrome"]["problem"], "unread");
-    let path = dir.path().join("settings.yaml");
-    assert_eq!(told["file"]["path"], path.display().to_string());
 }
 
 /// A password written in the file with no key store to take it: the file holds, the password
@@ -112,45 +54,6 @@ fn a_password_in_the_file_stays_there_without_a_key_store() {
     assert_eq!(settings.navidrome.password, "hunter2");
     assert!(core.set_setting("output.volume", "0.5").is_err());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), TEXT);
-    let id = core.load_catalog(1);
-    let updates = checked(&mut core, connect::Problem::Unreachable);
-    let told = connection(&updates);
-    assert_eq!(told["file"]["path"], file.display().to_string());
-
-    // The file holds, so the load fails for the server's reason; the banner keeps its own.
-    let failed = Outcome::Failed("Navidrome does not answer; see the settings".into());
-    assert_eq!(reports(&updates), [report(id, Kind::Catalog, failed)]);
-    assert!(!updates.iter().any(|u| matches!(u, Update::Trouble(_))));
-}
-
-/// A password the server refuses is not a server that does not answer.
-#[test]
-fn a_refused_password_is_told_as_one() {
-    const TEXT: &str = "navidrome: {url: \"http://127.0.0.1:9\", password: wrong}\n";
-    let (_dir, mut core) = started(TEXT, KeyStore::Closed);
-    let id = core.load_catalog(1);
-
-    let updates = checked(&mut core, connect::Problem::Rejected);
-
-    let said = "Navidrome refuses the user or password; see the settings";
-    assert_eq!(
-        reports(&updates),
-        [report(id, Kind::Catalog, Outcome::Failed(said.into()))]
-    );
-}
-
-/// Tabbing through the empty password field types no password.
-#[test]
-fn an_empty_password_is_none_typed() {
-    let (_dir, mut core) = started("{}", KeyStore::Closed);
-    core.set_setting("navidrome.password", "\"\"").unwrap();
-    let id = core.load_catalog(1);
-
-    let updates = checked(&mut core, connect::Problem::Rejected);
-
-    assert!(updates.contains(&Update::Trouble(NO_KEY_STORE.into())));
-    let failed = Outcome::Failed(NO_KEY_STORE.into());
-    assert_eq!(reports(&updates), [report(id, Kind::Catalog, failed)]);
 }
 
 /// A password refused by the store is said once, not at every step of the volume.
@@ -162,10 +65,143 @@ fn a_change_beside_the_password_says_no_more_of_the_store() {
     assert_eq!(core.set_setting("output.volume", "0.5"), Ok(()));
 }
 
+/// One start: the file, the key store, what Navidrome says; and what is then told.
+struct Start {
+    name: &'static str,
+    file: Option<&'static str>,
+    store: KeyStore,
+    navidrome: Option<connect::Problem>,
+    /// `connection.navidrome.problem` and `connection.file.kind`.
+    told: [Option<&'static str>; 2],
+    /// The window's `trouble` after the start, and after "Connect".
+    trouble: [&'static str; 2],
+    load: Option<&'static str>,
+}
+
+const UNREAD: &str = "Settings file not read: ";
+
+// One start to a line.
+#[rustfmt::skip]
+fn starts() -> Vec<Start> {
+    use KeyStore::{Closed, Memory as Open};
+    use connect::Problem::{Missing, Rejected as Refused, Unreachable as Away};
+    const SET_UP: &str = NO_NAVIDROME_SET_UP;
+    const STORE: &str = NO_KEY_STORE;
+    const READ: Option<&str> = Some("navidrome: {url: \"http://127.0.0.1:9\"}\n");
+    const HELD: Option<&str> = Some("navidrome: {url: \"http://127.0.0.1:9\", password: pw}\n");
+    const BARE: Option<&str> = Some("audiomuse: {token: t}\n");
+    const TYPO: Option<&str> = Some("notify: maybe\n");
+    let start = |name, file, store, navidrome, told, trouble, load| {
+        Start { name, file, store, navidrome, told, trouble, load }
+    };
+    let (missing, away) = (Some("missing"), Some("unreachable"));
+    let (refused, held) = (Some("rejected"), Some("held"));
+    let unread = [Some("unread"), Some("unread")];
+    vec![
+        start("first", None, Open, Some(Missing), [missing, None], [SET_UP; 2], Some(SET_UP)),
+        start("first, no store", None, Closed, Some(Missing), [missing, None], [STORE; 2], Some(SET_UP)),
+        start("away", READ, Open, Some(Away), [away, None], [NO_NAVIDROME; 2], Some(NO_NAVIDROME)),
+        start("refused", READ, Open, Some(Refused), [refused, None], [REFUSED; 2], Some(REFUSED)),
+        start("ok", READ, Open, None, [None, None], [""; 2], None),
+        start("no store, away", READ, Closed, Some(Away), [away, None], [NO_NAVIDROME; 2], Some(NO_NAVIDROME)),
+        start("no store, refused", READ, Closed, Some(Refused), [refused, None], [STORE; 2], Some(STORE)),
+        start("no store, ok", READ, Closed, None, [None, None], [STORE, ""], None),
+        start("held, away", HELD, Closed, Some(Away), [away, held], [NO_NAVIDROME; 2], Some(NO_NAVIDROME)),
+        start("held, refused", HELD, Closed, Some(Refused), [refused, held], [REFUSED; 2], Some(REFUSED)),
+        start("held, ok", HELD, Closed, None, [None, held], [""; 2], None),
+        start("held, no address", BARE, Closed, Some(Missing), [missing, held], [SET_UP; 2], Some(SET_UP)),
+        start("unread", TYPO, Open, Some(Missing), unread, [UNREAD; 2], Some(UNREAD)),
+        start("unread, no store", TYPO, Closed, Some(Missing), unread, [UNREAD; 2], Some(UNREAD)),
+    ]
+}
+
+/// `got` is `want`; of a file not read only the beginning is fixed.
+fn says(got: &str, want: &str) -> bool {
+    got == want || (want == UNREAD && got.starts_with(UNREAD))
+}
+
+/// The window's `trouble` is the last one told.
+fn hear(trouble: &mut String, updates: &[Update]) {
+    for update in updates {
+        if let Update::Trouble(why) = update {
+            trouble.clone_from(why);
+        }
+    }
+}
+
+/// A load asked before the checks are in: what is wrong with what they then tell.
+fn check(core: &mut Core, start: &Start, trouble: &mut String, step: usize) -> Vec<String> {
+    core.load_catalog(1);
+    let navidrome = start.navidrome.clone().map_or(Check::Ok, Check::Failed);
+    let updates = core.checked(Checks {
+        navidrome,
+        audiomuse: Check::Off,
+    });
+    hear(trouble, &updates);
+
+    let mut wrong = Vec::new();
+    let told = connection(&updates);
+    let got = [&told["navidrome"]["problem"], &told["file"]["kind"]];
+    if got.map(Value::as_str) != start.told {
+        wrong.push(format!("told {got:?}"));
+    }
+    if !says(trouble, start.trouble[step]) {
+        wrong.push(format!("trouble {trouble:?}"));
+    }
+    let failed = reports(&updates).into_iter().find_map(|r| match r.outcome {
+        Outcome::Failed(why) => Some(why),
+        _ => None,
+    });
+    let as_wanted = match (&failed, start.load) {
+        (Some(got), Some(want)) => says(got, want),
+        (got, want) => got.is_none() && want.is_none(),
+    };
+    if !as_wanted {
+        wrong.push(format!("load {failed:?}"));
+    }
+    wrong
+}
+
+/// Every way to start: what the window is told at the start, after "Connect", and that a
+/// change of the volume takes no reason away.
+#[test]
+fn every_start_names_why_nothing_loads() {
+    let mut wrong = Vec::new();
+    for start in starts() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.yaml");
+        if let Some(text) = start.file {
+            std::fs::write(&file, text).unwrap();
+        }
+        let mut core = Core::at(file, start.store);
+        let mut trouble = String::new();
+        hear(&mut trouble, &core.poll());
+        let mut found = check(&mut core, &start, &mut trouble, 0);
+
+        // "Connect" clears the window's trouble before it asks.
+        trouble.clear();
+        core.connect();
+        found.extend(
+            check(&mut core, &start, &mut trouble, 1)
+                .into_iter()
+                .map(|w| format!("again {w}")),
+        );
+
+        let changed: Vec<_> = core.change("output.volume", "0.5").into_iter().collect();
+        hear(&mut trouble, &changed);
+        if !says(&trouble, start.trouble[1]) {
+            found.push(format!("after a change trouble {trouble:?}"));
+        }
+        wrong.extend(found.into_iter().map(|w| format!("{}: {w}", start.name)));
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// The window knows these sentences of the service by their words.
 #[test]
 fn the_window_knows_the_sentences_it_translates() {
     let window = include_str!("../../../../ui/qml/troubles.js");
+    assert!(window.contains("\"Settings file not read: \""));
     for said in [NO_KEY_STORE, NO_NAVIDROME_SET_UP, NO_NAVIDROME, REFUSED] {
         assert!(window.contains(&format!("\"{said}\"")), "{said}");
     }

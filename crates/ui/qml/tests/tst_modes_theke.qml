@@ -1,5 +1,8 @@
 import QtQuick
 import QtTest
+import "states.js" as States
+import "../troubles.js" as Troubles
+import "../lang.js" as Lang
 
 // The mode "Theke": the library as a person behind a counter. It holds the queue.
 Item {
@@ -350,6 +353,17 @@ Item {
             var lost = bar(null, { ready: false, trouble: "No route to host" })
             verify(line(lost).indexOf("No route to host") >= 0, line(lost))
             compare(acts(lost), "retry settings")
+        }
+
+        function test_why_nothing_loads_is_said_data() {
+            return States.rows
+        }
+        function test_why_nothing_loads_is_said(row) {
+            var connection = JSON.stringify(row.connection)
+            var m = bar(null, { ready: false, trouble: row.trouble, connection: connection })
+            var why = Troubles.told(row.trouble, connection, Lang.de)
+            verify(why !== "" && line(m).indexOf(why) >= 0, line(m))
+            compare(acts(m), "retry settings")
         }
 
         function test_typing_finds_and_enter_takes_the_first() {

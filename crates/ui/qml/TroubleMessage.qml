@@ -29,7 +29,7 @@ Kirigami.InlineMessage {
                 + "Höhen, manche in Mono. Abhilfe: die vollständige libfdk-aac "
                 + "(Fedora: Paket fdk-aac aus RPM Fusion nonfree)."
         }
-        return Radio.told(Troubles.about(said, app ? app.connection : "", german), german, air ? air.name : "")
+        return Radio.told(Troubles.banner(said, app ? app.connection : "", german), german, air ? air.name : "")
     }
 
     // "": nothing to show of it.
@@ -38,25 +38,14 @@ Kirigami.InlineMessage {
     showCloseButton: true
 
     // Set, not bound: the close button sets `visible` too, which would end a binding, and no
-    // later problem would show.
+    // later problem would show. Closing only hides: the trouble stands for who else reads it.
     visible: false
-    // Closing another message lays bare the file's words again: those do not come back for that.
-    property bool closing: false
-    onWordsChanged: visible = words !== "" && !closing
-    // Said again, shown again: the words of an unwritten file stay the same.
-    onTroubleChanged: {
-        if (trouble !== "") {
-            visible = told(trouble, Lang.de) !== ""
-        }
-    }
-    // Closed by the person (the page itself still shows): it is seen to, so the same words
-    // later are a new problem.
-    onVisibleChanged: {
-        if (!visible && words !== "" && parent && parent.visible) {
-            closing = true
-            app.trouble = ""
-            closing = false
-        }
+    onWordsChanged: visible = words !== ""
+    // Told again, shown again (`KlangApp` says so also of the same words).
+    Connections {
+        target: message.app
+        ignoreUnknownSignals: true
+        function onTroubleChanged() { message.visible = message.told(message.app.trouble, Lang.de) !== "" }
     }
     Component.onCompleted: visible = words !== ""
 }

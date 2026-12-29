@@ -5,6 +5,7 @@ import Kante
 import ".."
 import "../lang.js" as Lang
 import "../begun.js" as Begun
+import "../troubles.js" as Troubles
 import "../time.js" as Time
 import "../radio.js" as Radio
 import "theke.js" as Theke
@@ -95,7 +96,7 @@ ModePage {
     function collect() {
         var out = {
             lang: Lang.de ? "de" : "en", hour: hour, song: song !== null, paused: paused,
-            ready: app ? app.ready : true, trouble: app ? app.trouble : "",
+            ready: app ? app.ready : true, trouble: app ? Troubles.told(app.trouble, app.connection, Lang.de) : "",
             waits: !song && !onAir && queue.waits !== null && queue.waits !== undefined,
             begun: begun.map(function (b) {
                 return { id: b.id, name: Begun.title(b), time: Time.clock(b.position) }

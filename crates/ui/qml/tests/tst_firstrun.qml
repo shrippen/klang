@@ -2,6 +2,8 @@ import QtQuick
 import QtTest
 import Kante
 import "../troubles.js" as Troubles
+import "states.js" as States
+import "../lang.js" as Lang
 
 // A klang without a server greets instead of failing: address, user and password, "Connect",
 // and the start page once Navidrome answers.
@@ -98,15 +100,15 @@ Item {
         function test_a_file_not_read_is_told_data() {
             var path = "/home/x/.config/klang/settings.yaml"
             return [
-                { tag: "typo", why: path + ": not valid settings at line 3, column 9",
+                { tag: "typo", kind: "unread", why: path + ": not valid settings at line 3, column 9",
                   reason: /line 3|Zeile 3/ },
-                { tag: "password", why: "key store: no key store", reason: /KWallet/ }
+                { tag: "password", kind: "held", why: "key store: no key store", reason: /KWallet/ }
             ]
         }
         function test_a_file_not_read_is_told(data) {
             var path = "/home/x/.config/klang/settings.yaml"
             var t = start("jetzt", {}, { ready: false, connection: JSON.stringify({
-                navidrome: { state: "failed", problem: "unread" }, file: { path: path, why: data.why } }) })
+                navidrome: { state: "failed", problem: "unread" }, file: { kind: data.kind, path: path, why: data.why } }) })
             tryVerify(function () { return page(t) !== null })
             compare(part_of(t, "welcome").visible, false)
             var banner = part_of(t, "trouble")
@@ -119,7 +121,7 @@ Item {
 
             // Closed, it comes back where a change is not saved.
             banner.visible = false
-            t.app.trouble = "Settings not saved, file not read: " + data.why
+            t.app.troubleChanged()
             tryCompare(banner, "visible", true)
         }
 
@@ -159,29 +161,37 @@ Item {
         property Component stateMaker: Qt.createComponent(Qt.resolvedUrl("../LoadState.qml"))
 
         function held(why) {
-            return JSON.stringify({ keyless: true, file: { path: "/x/settings.yaml", why: why } })
+            return JSON.stringify({ keyless: true, file: { kind: "held", path: "/x/settings.yaml", why: why } })
         }
 
-        // The file holds and its server was asked: a load says what the server did.
-        function test_a_load_names_the_server_beside_a_file_that_holds_data() {
-            return [
-                { tag: "away", said: "Navidrome does not answer; see the settings",
-                  shown: /does not answer|antwortet nicht/ },
-                { tag: "refused", said: "Navidrome refuses the user or password; see the settings",
-                  shown: /refuses|lehnt/ },
-                { tag: "token only", said: "The password needs a key store, such as KWallet or GNOME Keyring; none answers. "
-                  + "Unlock it, quit klang (Ctrl+Q) and start it again. A typed password must then be entered again.",
-                  shown: /The password needs|Das Passwort braucht/ }
-            ]
+        property Component bannerMaker: Qt.createComponent(Qt.resolvedUrl("../TroubleMessage.qml"))
+
+        function test_why_nothing_loads_is_said_data() {
+            return States.rows
         }
-        function test_a_load_names_the_server_beside_a_file_that_holds(data) {
-            var app = createTemporaryObject(fakeMaker, host, { connection: held("key store: none") })
+        function test_why_nothing_loads_is_said(row) {
+            var connection = JSON.stringify(row.connection)
+            var german = /antwortet|lehnt|Schlüsselspeicher|Noch kein Server|Einstellungsdatei/
+            verify(german.test(Troubles.told(row.trouble, connection, true)), Troubles.told(row.trouble, connection, true))
+            verify(german.test(Troubles.told(row.load, connection, true)), Troubles.told(row.load, connection, true))
+
+            var app = createTemporaryObject(fakeMaker, host, { connection: connection })
             var state = createTemporaryObject(stateMaker, host, { app: app })
+            var banner = createTemporaryObject(bannerMaker, host, { app: app })
             state.request = 1
-            app.loaded(1, "catalog", "failed", data.said)
-            var said = said_by(state, "text")
-            verify(data.shown.test(said), said)
-            verify(!/settings\.yaml/.test(said), said)
+            app.trouble = row.trouble
+            app.loaded(1, "catalog", "failed", row.load)
+
+            var missing = row.connection.navidrome.problem === "missing"
+            var said = said_by(state, missing ? "title" : "text")
+            var wanted = missing ? Lang.t("Noch kein Server", "No server yet")
+                : Troubles.told(row.load, connection, Lang.de)
+            verify(wanted !== "" && said.toUpperCase().indexOf(wanted.toUpperCase()) >= 0, said)
+
+            // A first start: the greeting says it, not the banner.
+            var greets = row.trouble === States.SET_UP && !row.connection.file
+            compare(banner.visible, !greets)
+            verify(greets || banner.text !== "", row.tag)
         }
 
         // Typed and emptied before the first is reported back: both go.
@@ -225,7 +235,8 @@ Item {
             wait(50)
             compare(banner.visible, false)
 
-            t.app.trouble = "Settings not saved, file not read: key store: none"
+            // A change not saved, with nothing wrong at the server.
+            t.app.trouble = ""
             tryCompare(banner, "visible", true)
             verify(/credentials|Zugangsdaten/.test(banner.text), banner.text)
         }
@@ -331,23 +342,23 @@ Item {
         function test_the_services_sentences() {
             var store = "The password needs a key store, such as KWallet or GNOME Keyring; none answers. "
                 + "Unlock it, quit klang (Ctrl+Q) and start it again. A typed password must then be entered again."
-            compare(Troubles.told(store, false), store)
-            verify(Troubles.told(store, true).indexOf("Entsperre ihn, beende klang (Strg+Q)") >= 0, Troubles.told(store, true))
-            verify(/noch einmal eingeben/.test(Troubles.told(store, true)), Troubles.told(store, true))
+            compare(Troubles.told(store, "{}", false), store)
+            verify(Troubles.told(store, "{}", true).indexOf("Entsperre ihn, beende klang (Strg+Q)") >= 0, Troubles.told(store, "{}", true))
+            verify(/noch einmal eingeben/.test(Troubles.told(store, "{}", true)), Troubles.told(store, "{}", true))
 
-            verify(/antwortet nicht/.test(Troubles.told("Navidrome does not answer; see the settings", true)))
-            verify(/lehnt/.test(Troubles.told("Navidrome refuses the user or password; see the settings", true)))
+            verify(/antwortet nicht/.test(Troubles.told("Navidrome does not answer; see the settings", "{}", true)))
+            verify(/lehnt/.test(Troubles.told("Navidrome refuses the user or password; see the settings", "{}", true)))
 
             var none = "audio device: no audio output device found"
-            verify(/^No sound device/.test(Troubles.told(none, false)), Troubles.told(none, false))
-            verify(/^Kein Tongerät/.test(Troubles.told(none, true)), Troubles.told(none, true))
+            verify(/^No sound device/.test(Troubles.told(none, "{}", false)), Troubles.told(none, "{}", false))
+            verify(/^Kein Tongerät/.test(Troubles.told(none, "{}", true)), Troubles.told(none, "{}", true))
 
             var busy = "audio device: the audio device failed: Device or resource busy"
-            compare(Troubles.told(busy, false), "The sound device cannot be opened: Device or resource busy")
-            compare(Troubles.told(busy, true), "Das Tongerät lässt sich nicht öffnen: Device or resource busy")
+            compare(Troubles.told(busy, "{}", false), "The sound device cannot be opened: Device or resource busy")
+            compare(Troubles.told(busy, "{}", true), "Das Tongerät lässt sich nicht öffnen: Device or resource busy")
 
             var alone = "audio device: no exclusive playback: the chosen output is not a sound card of its own"
-            verify(/^Das Tongerät lässt sich nicht öffnen: /.test(Troubles.told(alone, true)), Troubles.told(alone, true))
+            verify(/^Das Tongerät lässt sich nicht öffnen: /.test(Troubles.told(alone, "{}", true)), Troubles.told(alone, "{}", true))
         }
 
         // A mode or a tab without a server: no "Loading failed".

@@ -314,23 +314,6 @@ fn a_navidrome_not_set_up_is_named_as_such() {
     assert_eq!(said, [&NO_NAVIDROME_SET_UP.to_string()]);
 }
 
-/// A settings file that could not be read keeps its own message: it is why Navidrome is
-/// missing.
-#[test]
-fn an_unreadable_settings_file_keeps_its_message() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("settings.yaml");
-    std::fs::write(&file, "navidrome: [not, a, map").unwrap();
-    let mut core = Core::at(file, KeyStore::Memory);
-    let checks = Checks {
-        navidrome: Check::Off,
-        audiomuse: Check::Off,
-    };
-    let updates = core.checked(checks);
-
-    assert!(!updates.iter().any(|u| matches!(u, Update::Trouble(_))));
-}
-
 /// With Navidrome away the player opens (into the silent device), the settings page reads
 /// and writes the one value, and the app is not ready.
 #[test]
@@ -575,26 +558,6 @@ fn a_failed_load_runs_when_a_player_opens_later() {
     let mut again: Vec<i32> = reports(&opened).iter().map(|r| r.ticket.id).collect();
     again.sort();
     assert_eq!(again, [early, late], "{:?}", reports(&opened));
-}
-
-#[test]
-fn an_unreadable_settings_file_is_the_reason_loads_fail() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("settings.yaml");
-    std::fs::write(&file, "navidrome: [not, a, map").unwrap();
-    let mut core = Core::at(file, KeyStore::Memory);
-    let id = core.load_catalog(1);
-    let checks = Checks {
-        navidrome: Check::Off,
-        audiomuse: Check::Off,
-    };
-    let updates = core.checked(checks);
-
-    let reported = reports(&updates);
-    assert_eq!(reported.len(), 1, "{reported:?}");
-    assert_eq!(reported[0].ticket.id, id);
-    let why = reported[0].outcome.reason();
-    assert!(why.starts_with("Settings file not read"), "{why}");
 }
 
 /// Another kind's load ending does not report this one; each reports itself once.

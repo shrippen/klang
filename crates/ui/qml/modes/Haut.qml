@@ -5,6 +5,8 @@ import Kante
 import ".."
 import "../range.js" as Range
 import "../radio.js" as Radio
+import "../troubles.js" as Troubles
+import "../lang.js" as Lang
 
 // Hautmusik: music you feel. A body map with three zones, each pulsing with one band of
 // what is heard.
@@ -108,7 +110,8 @@ ModePage {
             return t("Lädt …", "Loading …")
         }
         if (start.phase === "failed") {
-            return t("Laden fehlgeschlagen: ", "Loading failed: ") + (start.reason !== "" ? start.reason : app.trouble)
+            return t("Laden fehlgeschlagen: ", "Loading failed: ")
+                + Troubles.told(start.reason !== "" ? start.reason : app.trouble, app.connection, Lang.de)
         }
         if (start.phase === "empty" || noSong) {
             return t("Die Bibliothek hat kein Album zum Starten.", "The library has no album to start.")
