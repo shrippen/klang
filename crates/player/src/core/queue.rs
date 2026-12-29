@@ -36,6 +36,15 @@ pub enum Guest {
     /// With a heart, or four stars and more.
     Loved,
     Often,
+    /// It sounds like the song before.
+    Alike,
+    SameArtist,
+    /// Out about the same year as the song before.
+    SameEra,
+    /// On the way by sound to the song after.
+    Bridge,
+    /// It keeps the mood.
+    Mood,
 }
 
 impl Guest {
@@ -45,6 +54,11 @@ impl Guest {
             Guest::LongAgo => "long-ago",
             Guest::Loved => "loved",
             Guest::Often => "often",
+            Guest::Alike => "alike",
+            Guest::SameArtist => "same-artist",
+            Guest::SameEra => "same-era",
+            Guest::Bridge => "bridge",
+            Guest::Mood => "mood",
         }
     }
 }
@@ -404,13 +418,15 @@ impl Queue {
         (run + 1 >= every).then_some((host, after))
     }
 
-    /// The DJ's `song` joins behind `host`.
-    pub(super) fn invite(&mut self, host: u32, song: Song, why: Guest) {
+    /// The DJ's `guests` join behind `host`, in their order.
+    pub(super) fn invite(&mut self, host: u32, guests: Vec<(Song, Guest)>) {
         let Some(at) = self.index(host) else {
             return;
         };
-        self.insert(at + 1, vec![song]);
-        self.entries[at + 1].guest = Some(why);
+        let (songs, whys): (Vec<Song>, Vec<Guest>) = guests.into_iter().unzip();
+        self.insert(at + 1, songs);
+        let joined = self.entries[at + 1..].iter_mut().zip(whys);
+        joined.for_each(|(entry, why)| entry.guest = Some(why));
     }
 
     /// Takes out the guests still to come.

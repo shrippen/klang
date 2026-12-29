@@ -409,3 +409,38 @@ fn the_yes_to_radio_browser_is_read_from_the_file() {
     assert!(!read("notify: false\n"));
     assert!(read("radio-browser: true\n"));
 }
+
+/// The names in the file are for good; one unknown leaves the rest of the file readable.
+#[test]
+fn an_unknown_dj_or_mode_reads_as_the_default() {
+    let read = |yaml: &str| serde_norway::from_str::<Settings>(yaml).expect("readable");
+
+    let kept = read("dj: often\ndj-mode: same-time\nnotify: false\n");
+    assert_eq!((kept.dj, kept.dj_mode), (Dj::Often, DjMode::SameTime));
+    for odd in ["a-later-one", "5", "null", "[1]", "{ a: 1 }"] {
+        let odd = read(&format!("dj: {odd}\ndj-mode: {odd}\nnotify: false\n"));
+        assert_eq!((odd.dj, odd.dj_mode), (Dj::Off, DjMode::Discover));
+        assert!(!odd.notify);
+    }
+}
+
+/// What is written is read by every later klang: none of these may change.
+#[test]
+fn the_dj_and_its_modes_are_written_by_these_names() {
+    let modes = [
+        (DjMode::Discover, "discover"),
+        (DjMode::Similar, "similar"),
+        (DjMode::SameArtist, "same-artist"),
+        (DjMode::SameTime, "same-time"),
+        (DjMode::Bridge, "bridge"),
+        (DjMode::Mood, "mood"),
+    ];
+    for (dj_mode, name) in modes {
+        let settings = Settings {
+            dj_mode,
+            ..Settings::default()
+        };
+        let written = serde_norway::to_string(&settings).unwrap();
+        assert!(written.contains(&format!("dj-mode: {name}\n")), "{written}");
+    }
+}

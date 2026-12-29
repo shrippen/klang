@@ -483,6 +483,7 @@ fn no_question_for_a_guest_between_two_songs_of_an_album() {
     let library = Library::with(Ok(Arc::new(held)), dir.path(), u64::MAX, history).unwrap();
     let ask = |after: &Song| {
         let wish = Wish {
+            mode: Default::default(),
             like: songs[0].clone(),
             after: after.clone(),
             taste: Taste::default(),

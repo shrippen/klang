@@ -77,6 +77,14 @@ function djEntries() {
     })
 }
 
+// "DJ mode: bridge": one command per mode that works.
+function djModeEntries(muse) {
+    var working = Dj.MODES.filter(function (mode) { return !Dj.locked(mode, muse) })
+    return working.map(function (mode) {
+        return entry("djmode:" + mode.id, "DJ-Modus: " + mode.de, "DJ mode: " + mode.en.toLowerCase())
+    })
+}
+
 // The tempo's commands; `key` names the shortcut in KEYS.
 var TEMPOS = [
     { id: "faster", key: "faster", de: "Schneller", en: "Faster" },
@@ -126,7 +134,7 @@ function entries(context) {
         REPEATS.forEach(function (r) {
             list.push(entry("repeat:" + r.id, r.de, r.en))
         })
-        list = list.concat(djEntries())
+        list = list.concat(djEntries(), djModeEntries(!!(context && context.muse)))
     }
     if (context && context.tempo) {
         list = list.concat(tempoEntries())
@@ -182,6 +190,7 @@ var RUNNERS = {
     shuffle: function (page) { page.app.shuffle() },
     repeat: function (page, parts) { page.app.repeat(parts[1]) },
     dj: function (page, parts) { Dj.set(page.app, parts[1]) },
+    djmode: function (page, parts) { Dj.setMode(page.app, parts[1]) },
     tempo: function (page, parts) {
         if (parts[1] === "normal") {
             Tempo.reset(page.app)

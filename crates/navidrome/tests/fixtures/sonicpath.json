@@ -1,0 +1,33 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "openSubsonic": true,
+    "sonicMatch": [
+      {
+        "entry": {
+          "id": "s-1",
+          "title": "s-1",
+          "isDir": false
+        },
+        "similarity": 1.0
+      },
+      {
+        "entry": {
+          "id": "s-2",
+          "title": "s-2",
+          "isDir": false
+        },
+        "similarity": 0.8
+      },
+      {
+        "entry": {
+          "id": "s-5",
+          "title": "s-5",
+          "isDir": false
+        },
+        "similarity": 0.7
+      }
+    ]
+  }
+}

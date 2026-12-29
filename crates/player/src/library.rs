@@ -390,9 +390,8 @@ impl Library {
     ) -> Result<Vec<Song>, Error> {
         let source = self.source()?;
         let search = Search {
-            like: &wish.like.id,
+            wish,
             day,
-            taste: &wish.taste,
             until,
             wanted,
         };

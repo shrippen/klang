@@ -9,6 +9,7 @@ use klang_navidrome::{
 };
 
 use super::Demo;
+use crate::core::Ask;
 use crate::history::{Listen, YearShare};
 use crate::library::Error;
 use crate::source::Search;
@@ -158,11 +159,18 @@ impl Source for Demo {
     }
 
     fn company(&self, search: &Search) -> Result<Vec<Song>, Error> {
-        let near = Demo::similar(self, search.like, search.most());
-        Ok(near
-            .iter()
-            .filter_map(|near| Source::song(self, &near.id).ok())
-            .collect())
+        let like = &search.wish.like.id;
+        match search.wish.ask() {
+            Ask::Company | Ask::Sound => {
+                let near = Demo::similar(self, like, search.most());
+                Ok(near
+                    .iter()
+                    .filter_map(|near| Source::song(self, &near.id).ok())
+                    .collect())
+            }
+            Ask::Artist(name) => Ok(Source::search(self, &name, search.most())?.songs),
+            Ask::Way(to) => Ok(Demo::path(self, like, &to, search.steps())),
+        }
     }
 
     fn path(&self, from: &str, to: &str, steps: usize) -> Result<Vec<Song>, Error> {

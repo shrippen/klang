@@ -4,7 +4,7 @@ use klang_engine::Event as EngineEvent;
 use klang_navidrome::Song;
 
 use super::{Run, song};
-use crate::core::{Edit, Effect, Guest, Guests, Input, Repeat};
+use crate::core::{Ask, Edit, Effect, Guest, Guests, Input, Repeat};
 use crate::mixer::Transition;
 use crate::settings::Dj;
 
@@ -17,12 +17,12 @@ fn iso(day: i64) -> String {
 }
 
 /// Songs of their own artists, none of an album.
-fn own(ids: &[&str]) -> Vec<Song> {
+pub(super) fn own(ids: &[&str]) -> Vec<Song> {
     ids.iter().map(|id| known(id, id)).collect()
 }
 
 /// A song heard three times, long enough ago to be no "recently played" one.
-fn known(id: &str, artist: &str) -> Song {
+pub(super) fn known(id: &str, artist: &str) -> Song {
     Song {
         artist: artist.into(),
         play_count: 3,
@@ -32,7 +32,7 @@ fn known(id: &str, artist: &str) -> Song {
 }
 
 /// Never heard.
-fn fresh(id: &str) -> Song {
+pub(super) fn fresh(id: &str) -> Song {
     Song {
         play_count: 0,
         played: None,
@@ -48,31 +48,39 @@ fn loved(id: &str) -> Song {
     }
 }
 
-struct Set {
-    run: Run,
+pub(super) struct Set {
+    pub(super) run: Run,
     /// The DJ's asks: (ask, the song it is to be like).
     asked: Vec<(u64, String)>,
+    /// What each of them asked the servers.
+    pub(super) asks: Vec<Ask>,
 }
 
 impl Set {
-    fn new(level: Dj) -> Set {
+    pub(super) fn new(level: Dj) -> Set {
         let mut run = Run::new();
         run.core.tuning.dj = level;
         Set {
             run,
             asked: Vec::new(),
+            asks: Vec::new(),
         }
     }
 
-    fn step(&mut self, input: Input) {
+    fn note(&mut self, effect: Effect) {
+        if let Effect::Company { ask, wish } = effect {
+            self.asks.push(wish.ask());
+            self.asked.push((ask, wish.like.id));
+        }
+    }
+
+    pub(super) fn step(&mut self, input: Input) {
         for effect in self.run.step(input) {
-            if let Effect::Company { ask, wish } = effect {
-                self.asked.push((ask, wish.like.id));
-            }
+            self.note(effect);
         }
     }
 
-    fn put_on(&mut self, songs: Vec<Song>, guests: Guests) {
+    pub(super) fn put_on(&mut self, songs: Vec<Song>, guests: Guests) {
         let first = songs[0].id.clone();
         self.step(Input::PutOn {
             songs,
@@ -85,16 +93,14 @@ impl Set {
     /// The file of `id` comes and it begins.
     fn sound(&mut self, id: &str) {
         for effect in self.run.local(id) {
-            if let Effect::Company { ask, wish } = effect {
-                self.asked.push((ask, wish.like.id));
-            }
+            self.note(effect);
         }
         let source = self.run.id_of(id);
         self.step(Input::Engine(EngineEvent::Started { id: source }));
     }
 
     /// The person taps the entry of `id`.
-    fn play(&mut self, id: &str) {
+    pub(super) fn play(&mut self, id: &str) {
         let entries = self.run.core.queue();
         let entry = entries.entries().iter().find(|entry| entry.song.id == id);
         let key = entry.expect("in the queue").key;
@@ -103,7 +109,7 @@ impl Set {
     }
 
     /// The servers answer the last ask.
-    fn give(&mut self, songs: Vec<Song>) {
+    pub(super) fn give(&mut self, songs: Vec<Song>) {
         let ask = self.asked.last().expect("asked").0;
         self.step(Input::Company {
             ask,
@@ -112,12 +118,20 @@ impl Set {
         });
     }
 
-    fn like(&self) -> Option<&str> {
+    /// The person takes the entry of `id` out.
+    pub(super) fn remove(&mut self, id: &str) {
+        let queue = self.run.core.queue();
+        let entry = queue.entries().iter().find(|entry| entry.song.id == id);
+        let key = entry.expect("in the queue").key;
+        self.step(Input::Edit(Edit::Remove { key }));
+    }
+
+    pub(super) fn like(&self) -> Option<&str> {
         self.asked.last().map(|(_, like)| like.as_str())
     }
 
     /// The queue's ids, a guest in upper case.
-    fn queue(&self) -> String {
+    pub(super) fn queue(&self) -> String {
         let queue = self.run.core.queue();
         let named = queue.entries().iter().map(|entry| match entry.guest {
             Some(_) => entry.song.id.to_uppercase(),
@@ -126,7 +140,7 @@ impl Set {
         named.collect::<Vec<_>>().join(" ")
     }
 
-    fn whys(&self) -> Vec<Guest> {
+    pub(super) fn whys(&self) -> Vec<Guest> {
         let queue = self.run.core.queue();
         queue
             .entries()

@@ -51,7 +51,11 @@ pub struct Settings {
     /// The own look; the window draws it, nothing here does.
     pub theme: Theme,
     /// The DJ puts songs of its choosing between the person's own.
+    #[serde(deserialize_with = "known")]
     pub dj: Dj,
+    /// Which songs the DJ brings.
+    #[serde(deserialize_with = "known")]
+    pub dj_mode: DjMode,
     /// The player offers another tempo for the songs, at the same pitch.
     pub tempo_button: bool,
     /// The yes to asking Radio Browser for the internet radios of the world; without it
@@ -78,6 +82,7 @@ impl Default for Settings {
             ambience: true,
             theme: Theme::default(),
             dj: Dj::default(),
+            dj_mode: DjMode::default(),
             tempo_button: false,
             radio_browser: false,
             kept: Kept::default(),
@@ -106,6 +111,44 @@ impl Dj {
             Dj::Often => Some(2),
         }
     }
+}
+
+/// A value this klang does not know (a later one's, a typo) reads as the default, so it
+/// never keeps the file from being read.
+fn known<'de, D, T>(from: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de> + Default,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Value<T> {
+        Known(T),
+        Other(IgnoredAny),
+    }
+
+    Ok(match Value::deserialize(from)? {
+        Value::Known(value) => value,
+        Value::Other(_) => T::default(),
+    })
+}
+
+/// Which DJ: what its guests are. Each has its entry in `core/dj/modes.rs`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DjMode {
+    /// Unheard and proven songs take turns.
+    #[default]
+    Discover,
+    /// The nearest in sound, however often heard.
+    Similar,
+    SameArtist,
+    /// Alike and at most three years apart.
+    SameTime,
+    /// Between the song before and the one after, by sound.
+    Bridge,
+    /// Several that sound like the song before.
+    Mood,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]

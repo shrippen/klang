@@ -1,8 +1,8 @@
 .pragma library
 .import "lang.js" as Lang
 
-// The DJ (setting `dj`): its levels, and why it brought a guest (an entry's `guest` in the
-// app's `queue`).
+// The DJ: its levels (setting `dj`), its modes (setting `dj-mode`), and why it brought a
+// guest (an entry's `guest` in the app's `queue`).
 
 // `songs`: every how many songs is a guest.
 var LEVELS = [
@@ -12,11 +12,61 @@ var LEVELS = [
     { id: "often", de: "Oft", en: "Often", songs: 2 }
 ]
 
+// One row per mode of the player (`DjMode`), in the order shown. `needs`: "sound" for what
+// only AudioMuse-AI can do.
+var MODES = [
+    { id: "discover", de: "Entdecker", en: "Explorer", needs: "",
+      saysDe: "Unerhörtes und Bewährtes im Wechsel.",
+      saysEn: "Unheard and proven songs take turns." },
+    { id: "similar", de: "Ähnlich", en: "Alike", needs: "sound",
+      saysDe: "Was klanglich am nächsten ist, egal wie oft gehört.",
+      saysEn: "What sounds nearest, however often heard." },
+    { id: "same-artist", de: "Gleicher Künstler", en: "Same artist", needs: "",
+      saysDe: "Noch ein Song desselben Künstlers.",
+      saysEn: "Another song by the same artist." },
+    { id: "same-time", de: "Gleiche Zeit", en: "Same time", needs: "sound",
+      saysDe: "Ähnliches, höchstens drei Jahre entfernt.",
+      saysEn: "Alike, at most three years apart." },
+    { id: "bridge", de: "Brücke", en: "Bridge", needs: "",
+      saysDe: "Klingt zwischen dem Song davor und danach. Ohne AudioMuse-AI braucht Navidrome dafür ein Klang-Plugin.",
+      saysEn: "Sounds between the song before and after. Without AudioMuse-AI, Navidrome needs a sound plugin for it." },
+    { id: "mood", de: "Stimmung halten", en: "Keep the mood", needs: "sound",
+      saysDe: "Drei Songs, die wie der davor klingen, dann geht die Liste weiter.",
+      saysEn: "Three songs that sound like the one before, then the list goes on." }
+]
+
+// Whether `mode` cannot work: `muse` says if AudioMuse-AI is there.
+function locked(mode, muse) {
+    return mode.needs === "sound" && !muse
+}
+
+// The mode's row, from the app's `settings`; the first where it says nothing known.
+function mode(settings) {
+    return MODES.find(function (one) { return one.id === settings["dj-mode"] }) || MODES[0]
+}
+
+function setMode(app, id) {
+    app.setSetting("dj-mode", JSON.stringify(id))
+}
+
+// Why some modes are locked.
+function lockedWords() {
+    var names = MODES.filter(function (one) { return locked(one, false) })
+        .map(function (one) { return Lang.t(one.de, one.en) })
+    var list = names.slice(0, -1).join(", ") + " " + Lang.t("und", "and") + " " + names[names.length - 1]
+    return Lang.t(list + " brauchen AudioMuse-AI.", list + " need AudioMuse-AI.")
+}
+
 var REASONS = {
     "never-heard": { de: "nie gehört", en: "never heard" },
     "long-ago": { de: "lange nicht gehört", en: "not heard for long" },
     "loved": { de: "gut bewertet", en: "highly rated" },
-    "often": { de: "oft gehört", en: "heard often" }
+    "often": { de: "oft gehört", en: "heard often" },
+    "alike": { de: "klingt ähnlich", en: "sounds alike" },
+    "same-artist": { de: "gleicher Künstler", en: "same artist" },
+    "same-era": { de: "gleiche Zeit", en: "same time" },
+    "bridge": { de: "als Brücke", en: "as a bridge" },
+    "mood": { de: "gleiche Stimmung", en: "same mood" }
 }
 // "loved" is a heart or a good rating: the heart is named where there is one.
 var HEART = { de: "mit Herz", en: "with a heart" }

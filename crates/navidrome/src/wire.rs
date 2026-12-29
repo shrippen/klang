@@ -118,6 +118,13 @@ struct RawContributor {
     artist: Person,
 }
 
+/// One song of a `sonicMatch` list.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub(crate) struct SonicMatch {
+    pub(crate) entry: RawSong,
+}
+
 #[derive(Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct RawSong {

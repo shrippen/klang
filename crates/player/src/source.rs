@@ -16,8 +16,9 @@ use klang_navidrome::{
     Markable, PlayQueue, Playback, Playlist, Rules, Scrobble, SmartList, Song,
 };
 
+mod company;
+
 use crate::connect;
-use crate::core::Taste;
 use crate::history::{self, Listen, YearShare};
 use crate::library::Error;
 use crate::settings::Settings;
@@ -38,41 +39,7 @@ pub(crate) fn own_history(log: &Path) -> Result<Vec<YearShare>, String> {
     history::read(log).map(|log| history::shares(&log))
 }
 
-/// Songs the DJ chooses a guest from.
-const COMPANY: usize = 50;
-/// Songs AudioMuse-AI named that are asked of Navidrome, one by one.
-const LOOKUPS: usize = 10;
-
-/// The DJ's question to the servers.
-pub(crate) struct Search<'a> {
-    /// The song the guest is to go with.
-    pub(crate) like: &'a str,
-    /// In days since 1970.
-    pub(crate) day: i64,
-    pub(crate) taste: &'a Taste,
-    /// No request goes on after this.
-    pub(crate) until: Instant,
-    /// Whether the answer is still wanted.
-    pub(crate) wanted: &'a dyn Fn() -> bool,
-}
-
-impl Search<'_> {
-    /// The time left for the next request; none once unwanted or too late.
-    pub(crate) fn left(&self) -> Option<Duration> {
-        let left = self.until.saturating_duration_since(Instant::now());
-        (!left.is_zero() && (self.wanted)()).then_some(left)
-    }
-
-    /// Songs to ask for.
-    #[cfg(feature = "demo")]
-    pub(crate) fn most(&self) -> usize {
-        COMPANY
-    }
-
-    pub(crate) fn fits(&self, song: &Song) -> bool {
-        self.taste.why(song, self.day).is_some()
-    }
-}
+pub(crate) use company::Search;
 
 /// What `Library` asks of its songs' origin. Blocking.
 pub(crate) trait Source: Send + Sync {
@@ -162,7 +129,7 @@ pub(crate) trait Source: Send + Sync {
 
     fn describe(&self, text: &str, count: usize) -> Result<Vec<Song>, Error>;
 
-    /// Songs that go well with the one of `search`; none if no server knows any.
+    /// Songs for the DJ's wish; none if no server knows any.
     fn company(&self, search: &Search) -> Result<Vec<Song>, Error>;
 
     /// The songs of the album `id` in their order, for `search`; none if they do not come.
@@ -407,37 +374,8 @@ impl Source for Servers {
         Ok(self.songs(&ids))
     }
 
-    /// Navidrome asks its plugins (what is heard together); AudioMuse-AI by sound where
-    /// that holds nothing fit. Both together within the search's time.
     fn company(&self, search: &Search) -> Result<Vec<Song>, Error> {
-        let Some(left) = search.left() else {
-            return Ok(Vec::new());
-        };
-        let asked = self.navidrome.within(left);
-        let listed = asked.similar_songs(search.like, COMPANY).map_err(nd);
-        let fit = |songs: &Vec<Song>| songs.iter().any(|song| search.fits(song));
-        if listed.as_ref().is_ok_and(fit) {
-            return listed;
-        }
-        let (Some(muse), Some(left)) = (self.audiomuse.as_ref(), search.left()) else {
-            return listed;
-        };
-
-        let near = muse
-            .within(left)
-            .similar(search.like, COMPANY)
-            .map_err(am)?;
-        // Each song is a request of its own: none for those already known, and only a few.
-        let new = near.iter().filter(|near| !search.taste.knows(&near.id));
-        let mut found = Vec::new();
-        for near in new.take(LOOKUPS) {
-            let Some(left) = search.left() else {
-                break;
-            };
-            found.extend(self.navidrome.within(left).song(&near.id).ok());
-        }
-
-        Ok(found)
+        self.brought(search)
     }
 
     fn listed(&self, id: &str, search: &Search) -> Option<Vec<Song>> {
@@ -491,7 +429,11 @@ mod tests {
     use std::net::{TcpListener, TcpStream};
     use std::sync::{Arc, Mutex};
 
+    use std::time::{Duration, Instant};
+
     use super::*;
+    use crate::core::{Taste, Wish};
+    use crate::settings::DjMode;
 
     /// Navidrome's "no such item" (code 70) stays a not-found, not a server error.
     #[test]
@@ -588,6 +530,20 @@ mod tests {
         Servers::open(&settings).unwrap()
     }
 
+    /// A wish of the DJ `mode` to follow the song "like".
+    fn wished(mode: DjMode, taste: Taste) -> Wish {
+        let song = |id: &str| Song {
+            id: id.into(),
+            ..Song::default()
+        };
+        Wish {
+            mode,
+            like: song("like"),
+            after: song("after"),
+            taste,
+        }
+    }
+
     /// The ids of the songs for the DJ, asked with `time` to spare.
     fn company(
         address: &str,
@@ -595,10 +551,10 @@ mod tests {
         time: Duration,
         wanted: &dyn Fn() -> bool,
     ) -> Vec<String> {
+        let wish = wished(DjMode::Discover, taste.clone());
         let search = Search {
-            like: "like",
+            wish: &wish,
             day: 21_000,
-            taste,
             until: Instant::now() + time,
             wanted,
         };
@@ -667,5 +623,59 @@ mod tests {
         company(&address, &Taste::default(), PLENTY, &once);
 
         assert_eq!(asked.lock().unwrap().len(), 1, "{asked:?}");
+    }
+
+    /// Asks as the DJ `mode` does.
+    fn ask_as(address: &str, mode: DjMode) {
+        let wish = wished(mode, Taste::default());
+        let search = Search {
+            wish: &wish,
+            day: 21_000,
+            until: Instant::now() + PLENTY,
+            wanted: &|| true,
+        };
+        let _ = opened(address).company(&search);
+    }
+
+    /// One fitting song is enough; where none fits, more are looked up, but not all.
+    #[test]
+    fn a_mode_looks_up_as_many_songs_as_it_needs() {
+        for (mode, lookups) in [
+            (DjMode::Similar, 1),
+            (DjMode::Mood, 3),
+            (DjMode::SameTime, 30),
+        ] {
+            let (address, asked) = servers(false, Duration::ZERO);
+            ask_as(&address, mode);
+
+            assert_eq!(count(&asked, "/rest/getSong "), lookups, "{mode:?}");
+            assert_eq!(count(&asked, "/rest/getSimilarSongs2"), 0);
+        }
+    }
+
+    #[test]
+    fn the_same_artist_is_searched_for_at_navidrome() {
+        let (address, asked) = servers(false, Duration::ZERO);
+        let mut wish = wished(DjMode::SameArtist, Taste::default());
+        wish.like.artist = "Ada".into();
+        let search = Search {
+            wish: &wish,
+            day: 21_000,
+            until: Instant::now() + PLENTY,
+            wanted: &|| true,
+        };
+        opened(&address).company(&search).unwrap();
+
+        assert_eq!(count(&asked, "/rest/search3"), 1);
+        assert_eq!(count(&asked, "/api/"), 0);
+    }
+
+    /// AudioMuse-AI's answer here is none klang reads: Navidrome's sonic path is asked.
+    #[test]
+    fn a_bridge_without_a_way_of_audiomuse_asks_navidrome() {
+        let (address, asked) = servers(false, Duration::ZERO);
+        ask_as(&address, DjMode::Bridge);
+
+        assert_eq!(count(&asked, "/rest/findSonicPath"), 1);
     }
 }

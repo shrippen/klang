@@ -47,7 +47,9 @@ use ambience::Before;
 use begun::Aside;
 pub use begun::{Begun, What};
 use dj::Booth;
-pub(crate) use dj::{Taste, Wish};
+#[cfg(test)]
+pub(crate) use dj::Taste;
+pub(crate) use dj::{Ask, Take, Wish};
 use engine::Losses;
 use lead::{Lead, Onset};
 use live::Air;
@@ -715,10 +717,11 @@ impl Core {
     /// New settings: what sounds is leveled anew; the rest is used as it comes.
     fn tune(&mut self, tuning: Tuning) {
         let leveled = tuning.loudness != self.tuning.loudness;
-        let booked = tuning.dj != self.tuning.dj;
+        let was = self.tuning.dj_mode;
+        let booked = tuning.dj != self.tuning.dj || tuning.dj_mode != was;
         self.tuning = tuning;
         if booked {
-            self.booth_changed();
+            self.booth_changed(was);
         }
         if !tuning.tempo_button {
             self.tempo = Tempo::NORMAL;
