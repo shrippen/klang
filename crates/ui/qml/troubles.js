@@ -43,13 +43,27 @@ function told(said, connection, german) {
     return said
 }
 
-/** What the banner shows: `said`, else what keeps the file from being written; "": nothing. */
-function banner(said, connection, german) {
-    // No error: the greeting and `LoadState` say what is to do.
-    var words = said === NOT_SET_UP ? "" : told(said, connection, german)
-    var file = fileOf(connection)
-    return words !== "" || !file ? words : ofFile(file, german)
+/** `said` as a reason for the banner; "": no error, the greeting and `LoadState` say what is
+ *  to do. */
+function reason(said, connection, german) {
+    return said === NOT_SET_UP ? "" : told(said, connection, german)
 }
+
+/** What the banner shows: `words`, and always that a file is not written, neither twice. */
+function withFile(words, connection, german) {
+    var file = fileOf(connection)
+    if (!file) {
+        return words
+    }
+    var unsaved = ofFile(file, german)
+    return words === "" || words === unsaved ? unsaved : words + "\n" + unsaved
+}
+
+// The words a person closed: every page has a banner of its own, and none shows them anew.
+var closed = ""
+function close(words) { closed = words }
+function forget() { closed = "" }
+function isClosed(words) { return words === closed }
 
 function fileOf(connection) {
     return JSON.parse(connection || "{}").file

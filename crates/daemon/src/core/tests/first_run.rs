@@ -142,6 +142,10 @@ fn check(core: &mut Core, start: &Start, trouble: &mut String, step: usize) -> V
     let mut wrong = Vec::new();
     let told = connection(&updates);
     let got = [&told["navidrome"]["problem"], &told["file"]["kind"]];
+    let path = core.settings_file.display().to_string();
+    if start.told[1].is_some() && told["file"]["path"] != path {
+        wrong.push(format!("path {}", told["file"]["path"]));
+    }
     if got.map(Value::as_str) != start.told {
         wrong.push(format!("told {got:?}"));
     }
@@ -162,8 +166,8 @@ fn check(core: &mut Core, start: &Start, trouble: &mut String, step: usize) -> V
     wrong
 }
 
-/// Every way to start: what the window is told at the start, after "Connect", and that a
-/// change of the volume takes no reason away.
+/// The starts of the table: what the window is told after the checks, after "Connect", and
+/// that a change of the volume takes no reason away.
 #[test]
 fn every_start_names_why_nothing_loads() {
     let mut wrong = Vec::new();
@@ -195,6 +199,31 @@ fn every_start_names_why_nothing_loads() {
         wrong.extend(found.into_iter().map(|w| format!("{}: {w}", start.name)));
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A save that failed is taken back by the next that works, also while the server's reason
+/// stands; then the volume says nothing again.
+#[test]
+fn a_save_that_works_again_takes_the_failure_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.yaml");
+    let mut core = Core::at(file.clone(), KeyStore::Memory);
+    core.checked(Checks {
+        navidrome: Check::Failed(connect::Problem::Unreachable),
+        audiomuse: Check::Off,
+    });
+    // A folder in the file's place cannot be written.
+    std::fs::create_dir(&file).unwrap();
+    let failed = core.change("output.volume", "0.5");
+    assert!(
+        matches!(&failed, Some(Update::Trouble(why)) if why != NO_NAVIDROME),
+        "{failed:?}"
+    );
+
+    std::fs::remove_dir(&file).unwrap();
+    let saved = core.change("output.volume", "0.6");
+    assert_eq!(saved, Some(Update::Trouble(NO_NAVIDROME.into())));
+    assert_eq!(core.change("output.volume", "0.7"), None);
 }
 
 /// The window knows these sentences of the service by their words.

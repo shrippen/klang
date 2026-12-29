@@ -492,11 +492,15 @@ also after the big window was closed beside it. With both open the big window co
   `connection.file` carries the last two with their path. Only `unread` turns a missing
   address into the problem `unread`; else it is a first start, greeted.
 - **Why nothing loads** is in `trouble`: the server's reason or the key store's, or that the
-  file is not read; told after every check, and a saved change leaves it there. `troubles.js`
-  words it for the banner, `LoadState`, Theke and Haut. The banner shows `trouble`, else the
-  file's sentence. Closing only hides it, in that window; it comes back when a trouble is
-  told again, as after a change that is not saved. Test: `every_start_names_why_nothing_loads`,
-  `tst_firstrun.qml`, `tst_modes_theke.qml`.
+  file is not read; told after every check, and a saved change leaves it there. A save that
+  failed is taken back by the next that works. A later message takes its place until then,
+  also the engine's, such as "no sound device" at a start without one. `troubles.js` words it
+  for the banner, `LoadState`, Theke and Haut.
+- **The banner** shows `trouble`, and beside it always the file's sentence while the file is
+  not written. Closed, it stays closed on the pages and windows opened after; one already open
+  elsewhere stays. It comes back when a trouble is told again or there are other words. Test:
+  `every_start_names_why_nothing_loads`, `tst_firstrun.qml`, `tst_modes_theke.qml`,
+  `the_same_trouble_told_again_is_heard`.
 - **No sound device** at the start: the player opens all the same, silent, and asks as after
   a loss (the chosen device, then the default). One that comes later is taken by "Open
   again" or by choosing it in the settings; it is not noticed by itself. Only where there is

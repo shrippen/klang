@@ -166,6 +166,34 @@ Item {
 
         property Component bannerMaker: Qt.createComponent(Qt.resolvedUrl("../TroubleMessage.qml"))
 
+        // The consent to Radio Browser is withdrawn while the server is away: the change tells
+        // the server's reason, and that the no will not last must be said all the same.
+        function test_a_withdrawn_consent_is_said_to_be_unsaved() {
+            var app = createTemporaryObject(fakeMaker, host, { connection: held("key store: none") })
+            var banner = createTemporaryObject(bannerMaker, host, { app: app })
+            app.trouble = States.AWAY
+            verify(/nothing is saved|nichts wird gespeichert/.test(banner.text), banner.text)
+            verify(/does not answer|antwortet nicht/.test(banner.text), banner.text)
+        }
+
+        // Every page has a banner of its own: what was closed on one stays closed on the next.
+        function test_a_closed_banner_stays_closed_on_another_page() {
+            var app = createTemporaryObject(fakeMaker, host, { trouble: "Song: gone" })
+            var first = createTemporaryObject(bannerMaker, host, { app: app })
+            tryCompare(first, "visible", true)
+            first.visible = false
+
+            var next = createTemporaryObject(bannerMaker, host, { app: app })
+            wait(50)
+            compare(next.visible, false)
+            // Told again, and other words.
+            app.troubleChanged()
+            tryCompare(next, "visible", true)
+            next.visible = false
+            app.trouble = "Other: gone"
+            tryCompare(next, "visible", true)
+        }
+
         function test_why_nothing_loads_is_said_data() {
             return States.rows
         }
@@ -192,6 +220,9 @@ Item {
             var greets = row.trouble === States.SET_UP && !row.connection.file
             compare(banner.visible, !greets)
             verify(greets || banner.text !== "", row.tag)
+            // A file that is not written: always said, beside the server's reason.
+            var unsaved = /[Nn]othing is saved|[Nn]ichts wird gespeichert/g
+            compare((banner.text.match(unsaved) || []).length, row.connection.file ? 1 : 0, banner.text)
         }
 
         // Typed and emptied before the first is reported back: both go.

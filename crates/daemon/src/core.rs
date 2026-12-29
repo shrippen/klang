@@ -123,6 +123,8 @@ pub(crate) struct Core {
     keyless: bool,
     /// Why nothing loads, as the window was told; empty: no such reason.
     standing: String,
+    /// The last change was not saved.
+    failed_save: bool,
     player: Option<Player>,
     songs: HashMap<String, Song>,
     sounds: Vec<Sound>,
@@ -206,6 +208,7 @@ impl Core {
             file: found.file,
             keyless: found.keyless,
             standing,
+            failed_save: false,
             player: None,
             songs: HashMap::new(),
             sounds: Vec::new(),

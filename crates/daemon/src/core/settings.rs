@@ -109,14 +109,18 @@ impl Core {
     }
 
     /// Sets one value; what the window is then told of trouble. A change not saved is told
-    /// with what stands (maybe nothing); one saved takes no standing reason away.
+    /// with what stands (maybe nothing), and so is the next one saved: the failure is over.
+    /// Any other saved change takes no standing reason away.
     pub(crate) fn change(&mut self, key: &str, value: &str) -> Option<Update> {
         match self.set_setting(key, value) {
-            Err(why) => Some(Update::Trouble(why)),
-            Ok(()) => self
-                .standing
-                .is_empty()
-                .then(|| Update::Trouble(String::new())),
+            Err(why) => {
+                self.failed_save = true;
+                Some(Update::Trouble(why))
+            }
+            Ok(()) => {
+                let over = std::mem::take(&mut self.failed_save);
+                (over || self.standing.is_empty()).then(|| Update::Trouble(self.standing.clone()))
+            }
         }
     }
 
