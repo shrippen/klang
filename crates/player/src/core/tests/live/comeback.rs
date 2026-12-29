@@ -16,7 +16,7 @@ fn under_an_ambience_it_waits_for_the_way_back() {
     ambient(&mut run);
     let sounding = run.ids();
 
-    let effects = run.step(Input::LiveBack(radio("x")));
+    let effects = run.step(Input::LiveBack(radio("x"), RadioOrigin::Server));
     assert!(tuned(&effects).is_none());
     assert_eq!(run.ids(), sounding);
     assert_eq!(run.core.ambient(), Some("garten"));
@@ -31,7 +31,7 @@ fn under_an_ambience_it_waits_for_the_way_back() {
 #[test]
 fn with_nothing_over_it_it_plays() {
     let mut run = Run::new();
-    let effects = run.step(Input::LiveBack(radio("x")));
+    let effects = run.step(Input::LiveBack(radio("x"), RadioOrigin::Server));
     assert!(tuned(&effects).is_some());
     assert_eq!(run.core.air_waits().map(|air| air.id), None);
 }
@@ -44,6 +44,6 @@ fn a_song_under_the_scene_keeps_the_station_away() {
         mode: "garten".into(),
         fade_s: 1.0,
     });
-    run.step(Input::LiveBack(radio("x")));
+    run.step(Input::LiveBack(radio("x"), RadioOrigin::Server));
     assert_eq!(run.core.air_waits().map(|air| air.id), None);
 }

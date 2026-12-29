@@ -53,7 +53,7 @@ pub(crate) use dj::{Ask, Take, Wish};
 use engine::Losses;
 use lead::{Lead, Onset};
 use live::Air;
-pub use live::{AirState, OnAir};
+pub use live::{AirState, OnAir, RadioOrigin};
 pub(crate) use live::{Heard, News, find_song};
 use next::waiting;
 pub(crate) use outlet::{Outlet, heard_on};
@@ -153,9 +153,9 @@ pub(crate) enum Input {
     Forget(u32),
     Stop,
     /// The person tunes to an internet radio.
-    Live(InternetRadio),
+    Live(InternetRadio, RadioOrigin),
     /// The station of the run before: a mode's ambience or scene keeps its place.
-    LiveBack(InternetRadio),
+    LiveBack(InternetRadio, RadioOrigin),
     /// What the reception of connection `take` says.
     OnAir {
         take: u64,
@@ -256,6 +256,7 @@ pub(crate) enum Effect {
     Tune {
         take: u64,
         radio: InternetRadio,
+        origin: RadioOrigin,
         stream: Stream,
     },
     /// Receive nothing.
@@ -712,29 +713,6 @@ impl Core {
         lead.ramps.push(ramp(Side::Incoming));
         sources.push(lead);
         self.set_scene(sources, 0.0);
-    }
-
-    /// New settings: what sounds is leveled anew; the rest is used as it comes.
-    fn tune(&mut self, tuning: Tuning) {
-        let leveled = tuning.loudness != self.tuning.loudness;
-        let was = self.tuning.dj_mode;
-        let booked = tuning.dj != self.tuning.dj || tuning.dj_mode != was;
-        self.tuning = tuning;
-        if booked {
-            self.booth_changed(was);
-        }
-        if !tuning.tempo_button {
-            self.tempo = Tempo::NORMAL;
-        }
-        if !tuning.ambience
-            && self.ambient().is_some()
-            && let Want::Scene { fade_s, .. } = self.want
-        {
-            self.give_way(fade_s);
-        }
-        if leveled {
-            self.relevel();
-        }
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────────────

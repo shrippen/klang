@@ -359,6 +359,16 @@ pub enum Endless {
     TuneLive {
         id: String,
     },
+    /// The places of the world's internet radios (Radio Browser).
+    Places,
+    /// The stations of one of these places.
+    Place {
+        id: String,
+    },
+    /// Plays a station of these places; its report is of the kind `tune`.
+    TuneStation {
+        id: String,
+    },
 }
 
 impl Endless {
@@ -368,7 +378,9 @@ impl Endless {
             Endless::Stations => Kind::Stations,
             Endless::Tune { .. } => Kind::Tune,
             Endless::Radios => Kind::Radios,
-            Endless::TuneLive { .. } => Kind::Tune,
+            Endless::TuneLive { .. } | Endless::TuneStation { .. } => Kind::Tune,
+            Endless::Places => Kind::Places,
+            Endless::Place { .. } => Kind::Place,
         }
     }
 }
@@ -559,6 +571,8 @@ pub enum Page {
     Stations,
     Radios,
     Outputs,
+    Places,
+    Place,
 }
 
 /// How the music sounds now.

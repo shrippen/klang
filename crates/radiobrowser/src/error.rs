@@ -13,6 +13,8 @@ pub enum Error {
     TooLarge,
     /// A list without a single station.
     Empty,
+    /// The person's yes was taken back before the next connection.
+    NotAllowed,
 }
 
 impl fmt::Display for Error {
@@ -26,6 +28,7 @@ impl fmt::Display for Error {
             Error::Malformed => "Radio Browser sent an answer this player cannot read",
             Error::TooLarge => "Radio Browser's list is larger than klang takes",
             Error::Empty => "Radio Browser's list is empty",
+            Error::NotAllowed => "Radio Browser is not allowed",
         };
 
         f.write_str(text)

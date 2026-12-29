@@ -246,6 +246,32 @@ Kirigami.ScrollablePage {
                     }
                 }
             }
+            // The list of the world's radios: agreed to under its explanation, taken back here.
+            KanteSettingRow {
+                Layout.fillWidth: true
+                visible: consent.visible
+                title: page.t("Radiosender der Welt", "The world's radio stations")
+            }
+            RadioConsent {
+                id: consent
+                objectName: "radioConsent"
+                Layout.fillWidth: true
+                Layout.bottomMargin: Kirigami.Units.largeSpacing
+                visible: !page.get("radio-browser", false)
+                app: page.app
+            }
+            KanteSettingRow {
+                objectName: "radioRow"
+                Layout.fillWidth: true
+                visible: page.get("radio-browser", false)
+                title: page.t("Senderliste von Radio Browser", "Radio Browser's station list")
+                hint: page.t("Radio Browser und jeder Sender, den du hörst, sehen deine IP-Adresse.", "Radio Browser and every station you listen to see your IP address.")
+                KanteSwitch {
+                    objectName: "radioSwitch"
+                    checked: page.get("radio-browser", false)
+                    onToggled: page.set("radio-browser", checked)
+                }
+            }
             LastRow {
                 KanteSettingRow {
                     width: parent.width

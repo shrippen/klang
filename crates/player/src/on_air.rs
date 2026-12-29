@@ -6,7 +6,7 @@ use klang_engine::Stream;
 use klang_live::{Reach, Sink, State, Station, Tuner};
 use klang_navidrome::InternetRadio;
 
-use crate::core::{Input, News};
+use crate::core::{Input, News, RadioOrigin};
 use crate::library::Library;
 
 /// What receives a station; dropping it stops.
@@ -60,6 +60,7 @@ impl Sink for Feed {
 pub(crate) fn tune(
     library: &Library,
     radio: &InternetRadio,
+    origin: &RadioOrigin,
     take: u64,
     stream: Stream,
     facts: Sender<Input>,
@@ -78,7 +79,12 @@ pub(crate) fn tune(
     #[cfg(not(feature = "demo"))]
     let _ = library;
 
+    // Anyone can enter a station in the list: its address may not lead into the own network.
+    let reach = match origin {
+        RadioOrigin::Server => Reach::Anywhere,
+        RadioOrigin::Listed { .. } => Reach::Outside,
+    };
     Reception::Network {
-        _tuner: klang_live::tune(&radio.stream_url, Reach::Anywhere, feed),
+        _tuner: klang_live::tune(&radio.stream_url, reach, feed),
     }
 }

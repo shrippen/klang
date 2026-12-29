@@ -35,7 +35,7 @@ fn main() {
 
     let start = Instant::now();
     let records = Client::at(&format!("http://127.0.0.1:{port}"))
-        .fetch()
+        .fetch(&|| true)
         .expect("a list");
     let read = start.elapsed();
     let start = Instant::now();
@@ -50,13 +50,7 @@ fn main() {
     )
     .expect("out");
     writeln!(out, "stations {}", directory.stations.len()).expect("out");
-    for kind in [
-        Kind::Town,
-        Kind::Near,
-        Kind::Country,
-        Kind::State,
-        Kind::Region,
-    ] {
+    for kind in [Kind::Town, Kind::Country, Kind::State, Kind::Region] {
         let places = directory.places.iter().filter(|p| p.kind == kind);
         let (n, held) = places.fold((0, 0), |(n, held), p| (n + 1, held + p.stations.len()));
         writeln!(out, "{kind:?}: {n} places, {held} stations").expect("out");

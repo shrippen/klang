@@ -74,11 +74,16 @@ impl Client {
     }
 
     /// All stations that lately worked. Takes long and much: ask rarely.
-    pub fn fetch(&self) -> Result<Vec<Record>, Error> {
+    /// `allowed`: the person's yes as it stands, asked before each connection to a server
+    /// (a redirect on the same host is part of it).
+    pub fn fetch(&self, allowed: &dyn Fn() -> bool) -> Result<Vec<Record>, Error> {
+        if !allowed() {
+            return Err(Error::NotAllowed);
+        }
         let agent = Agent::new();
         let until = Instant::now() + self.limits.time;
 
-        first_answer(&agent, &self.bases(&agent), self.limits, until)
+        first_answer(&agent, &self.bases(&agent), self.limits, until, allowed)
     }
 
     /// The servers to try, in an order that differs from run to run so none bears all.
@@ -109,11 +114,15 @@ pub(crate) fn first_answer(
     bases: &[String],
     limits: Limits,
     until: Instant,
+    allowed: &dyn Fn() -> bool,
 ) -> Result<Vec<Record>, Error> {
     let mut failed = Error::Unreachable;
     for base in bases {
         if Instant::now() >= until {
             return Err(Error::TimedOut);
+        }
+        if !allowed() {
+            return Err(Error::NotAllowed);
         }
         match stations(agent, base, limits, until) {
             Ok(records) => return Ok(records),

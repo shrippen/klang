@@ -36,7 +36,7 @@ impl Core {
             Input::Resumed => self.go_on(),
             Input::Restore(kept) => self.restore(kept),
             Input::Stop => self.stop(),
-            station @ (Input::Live(_) | Input::LiveBack(_) | Input::LeaveLive) => {
+            station @ (Input::Live(..) | Input::LiveBack(..) | Input::LeaveLive) => {
                 self.stations(station)
             }
             other => {
@@ -54,8 +54,8 @@ impl Core {
     /// The person's choice of an internet radio, or of leaving it.
     fn stations(&mut self, input: Input) {
         match input {
-            Input::Live(radio) => self.tune_live(radio),
-            Input::LiveBack(radio) => self.bring_back_air(radio),
+            Input::Live(radio, origin) => self.tune_live(radio, origin),
+            Input::LiveBack(radio, origin) => self.bring_back_air(radio, origin),
             Input::LeaveLive if matches!(self.want, Want::Live) => self.off_air(),
             _ => {}
         }

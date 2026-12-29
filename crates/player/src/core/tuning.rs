@@ -1,5 +1,6 @@
 //! What the core is told of how to play: the settings it decides by, what a pause is worth.
 
+use super::{Core, Tempo, Want};
 use crate::settings::{Dj, DjMode, Loudness};
 
 /// What a pause is worth when a song is asked for.
@@ -24,4 +25,29 @@ pub(crate) struct Tuning {
     pub(crate) dj_mode: DjMode,
     /// The settings offer another tempo.
     pub(crate) tempo_button: bool,
+}
+
+impl Core {
+    /// New settings: what sounds is leveled anew; the rest is used as it comes.
+    pub(super) fn tune(&mut self, tuning: Tuning) {
+        let leveled = tuning.loudness != self.tuning.loudness;
+        let was = self.tuning.dj_mode;
+        let booked = tuning.dj != self.tuning.dj || tuning.dj_mode != was;
+        self.tuning = tuning;
+        if booked {
+            self.booth_changed(was);
+        }
+        if !tuning.tempo_button {
+            self.tempo = Tempo::NORMAL;
+        }
+        if !tuning.ambience
+            && self.ambient().is_some()
+            && let Want::Scene { fade_s, .. } = self.want
+        {
+            self.give_way(fade_s);
+        }
+        if leveled {
+            self.relevel();
+        }
+    }
 }

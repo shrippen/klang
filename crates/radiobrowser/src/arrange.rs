@@ -7,11 +7,11 @@
 //!                                                                     └▶ Place + Station
 //! ```
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use crate::directory::{Directory, Kind, Place, Station, Wire};
 use crate::fold::searched;
-use crate::gazetteer::{Gazetteer, Town, cells_near, distance};
+use crate::gazetteer::{Gazetteer, Town, distance};
 use crate::locate;
 use crate::merge::{Merged, merged};
 use crate::record::{Record, on_globe};
@@ -36,13 +36,9 @@ const USA: &str = "US";
 const WASHINGTON: &str = "Washington";
 const CAPITAL: (f32, f32) = (38.907, -77.037);
 const CAPITAL_KM: f32 = 5.0;
-/// Spots closer than this are one town.
-const ONE_TOWN_KM: f32 = 12.0;
 /// A town this close may give a spot its name; large ones win over nearer small ones.
 const NAME_KM: f32 = 15.0;
 const NAME_HALF_KM: f32 = 4.0;
-/// Two places of one name this close are one.
-const SAME_NAME_KM: f32 = 40.0;
 /// Coordinates farther than this from any town say nothing: only the country holds.
 const NEAR_KM: f32 = 150.0;
 /// What people also call a country.
@@ -169,7 +165,20 @@ fn spotted<'a>(records: &'a [Record], gazetteer: &Gazetteer) -> Vec<(&'a Record,
     spotted
 }
 
-/// A place of one point or more, before its stations are known.
+/// E.g. `state/US/Texas`.
+fn named_id(kind: Kind, country: &str, name: &str) -> String {
+    let kind = match kind {
+        Kind::Town => "town",
+        Kind::Country => "country",
+        Kind::State => "state",
+        Kind::Region => "region",
+    };
+
+    format!("{kind}/{country}/{name}")
+}
+
+/// The place of the town that names a point, before its stations are known. All of it is
+/// the town's, so it is the same whatever stations the list has.
 fn town(gazetteer: &Gazetteer, at: (f32, f32), country: &str) -> Option<Place> {
     let weight = |(town, far): &(&Town, f32)| {
         town.thousands.max(1) as f32 / (1.0 + far / NAME_HALF_KM).powi(2)
@@ -177,22 +186,23 @@ fn town(gazetteer: &Gazetteer, at: (f32, f32), country: &str) -> Option<Place> {
     let own = gazetteer
         .within(at, NAME_KM)
         .filter(|(town, _)| country.is_empty() || town.country == country);
-    let near = own.max_by(|a, b| weight(a).total_cmp(&weight(b)));
-    let (town, kind) = match near {
-        Some((town, _)) => (town, Kind::Town),
-        None => (gazetteer.nearest(at, country, NEAR_KM)?, Kind::Near),
+    let named = own.max_by(|a, b| weight(a).total_cmp(&weight(b)));
+    let town = match named {
+        Some((town, _)) => town,
+        // None close by: the nearest one far off.
+        None => gazetteer.nearest(at, country, NEAR_KM)?,
     };
 
+    let (lat, lon) = town.at;
+    let id = named_id(Kind::Town, &town.country, &town.name);
     Some(Place {
-        kind,
+        id: format!("{id}@{lat:.2},{lon:.2}"),
+        kind: Kind::Town,
         name: town.name.clone(),
         german: town.german.clone(),
-        country: match country {
-            "" => town.country.clone(),
-            country => country.to_string(),
-        },
-        lat: at.0,
-        lon: at.1,
+        country: town.country.clone(),
+        lat,
+        lon,
         stations: Vec::new(),
     })
 }
@@ -234,6 +244,7 @@ fn region(gazetteer: &Gazetteer, country: &str, spot: &Spot) -> Option<Place> {
     };
 
     Some(Place {
+        id: named_id(kind, country, &name),
         kind,
         name,
         german: Some(german),
@@ -244,59 +255,39 @@ fn region(gazetteer: &Gazetteer, country: &str, spot: &Spot) -> Option<Place> {
     })
 }
 
-/// The places of the points in use: points near a busier one join it, and two of one name
-/// close together are one. Gives each point the number of its place.
-fn towns(
+/// The places of the points in use, one for each town. Gives each point of a country the
+/// number of its place.
+fn towns<'a>(
     gazetteer: &Gazetteer,
-    stations: &[Merged],
+    stations: &[Merged<'a>],
     places: &mut Vec<Place>,
-) -> HashMap<(i32, i32), usize> {
-    let mut crowd: HashMap<(i32, i32), (usize, &str)> = HashMap::new();
-    for station in stations {
-        if let Spot::Point(lat, lon) = station.spot {
-            let entry = crowd
-                .entry((lat, lon))
-                .or_insert((0, station.best.country.as_str()));
-            entry.0 += 1;
-        }
-    }
-    let mut points: Vec<_> = crowd.into_iter().collect();
-    points.sort_by(|a, b| b.1.0.cmp(&a.1.0).then(a.0.cmp(&b.0)));
-
-    let mut given: HashMap<(i32, i32), usize> = HashMap::new();
-    let mut cells: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
-    let mut names: HashMap<(String, String), Vec<usize>> = HashMap::new();
-    for (point, (_, country)) in points {
-        let at = degrees(point);
-        let close = |km: f32, i: &usize| distance(at, (places[*i].lat, places[*i].lon)) <= km;
-        let joins = cells_near(at, ONE_TOWN_KM)
-            .filter_map(|cell| cells.get(&cell))
-            .flatten()
-            .find(|i| close(ONE_TOWN_KM, i))
-            .copied();
-        if let Some(place) = joins {
-            given.insert(point, place);
-            continue;
-        }
-
-        let Some(new) = town(gazetteer, at, country) else {
+) -> HashMap<Point<'a>, usize> {
+    let points: BTreeSet<Point> = stations.iter().filter_map(point).collect();
+    let mut given = HashMap::new();
+    let mut known: HashMap<String, usize> = HashMap::new();
+    for (at, country) in points {
+        let Some(new) = town(gazetteer, degrees(at), country) else {
             continue;
         };
-        let twins = names
-            .entry((new.name.clone(), new.country.clone()))
-            .or_default();
-        if let Some(&twin) = twins.iter().find(|i| close(SAME_NAME_KM, i)) {
-            given.insert(point, twin);
-            continue;
-        }
-        twins.push(places.len());
-        let cell = (at.0.floor() as i32, at.1.floor() as i32);
-        cells.entry(cell).or_default().push(places.len());
-        given.insert(point, places.len());
-        places.push(new);
+        let place = *known.entry(new.id.clone()).or_insert_with(|| {
+            places.push(new);
+            places.len() - 1
+        });
+        given.insert((at, country), place);
     }
 
     given
+}
+
+/// A station's spot and country, if it has coordinates.
+type Point<'a> = ((i32, i32), &'a str);
+
+fn point<'a>(station: &Merged<'a>) -> Option<Point<'a>> {
+    let Spot::Point(lat, lon) = station.spot else {
+        return None;
+    };
+
+    Some(((lat, lon), station.best.country.as_str()))
 }
 
 /// Where a station is that only has a land or state: its name, then its state field. Where
@@ -336,7 +327,7 @@ fn placed(gazetteer: &Gazetteer, mut stations: Vec<Merged>) -> (Vec<Place>, Vec<
     for station in stations {
         let country = station.best.country.as_str();
         let point = match &station.spot {
-            Spot::Point(lat, lon) => points.get(&(*lat, *lon)).copied(),
+            Spot::Point(lat, lon) => points.get(&((*lat, *lon), country)).copied(),
             _ => None,
         };
         // A point no town is near holds only the country.
@@ -399,6 +390,7 @@ fn placed(gazetteer: &Gazetteer, mut stations: Vec<Merged>) -> (Vec<Place>, Vec<
 impl Place {
     fn empty() -> Place {
         Place {
+            id: String::new(),
             kind: Kind::Town,
             name: String::new(),
             german: None,

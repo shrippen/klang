@@ -24,6 +24,9 @@ plays on (`docs/SERVICE.md`).
 | `tune(id)` | The station plays without end: a song of it (not the one playing) is put on as by `radio` (it goes to `begun`, there as kind `radio`; taken up again, alike songs follow, not the station), then random songs of the station: none of the last half of the pool (at most 100), not the same artist twice in a row where another is there; a pool that is through is loaded anew. `status.station` names it until other music is chosen (`play`, `playList`, `playFrom`, `queueList`, `fadeTo`, `radio`, `takeUp`, `undo`; not by queue edits or `jump`); under a mode's scene it is null and comes back with the queue. It turns `repeat` off, as `radio` does. The station on already goes on with its song, also out of a pause. Not kept over a restart. Returns a load id (kind `tune`; `failed` for an unknown id, `empty` without songs; only the last choice plays: other music, a mode's scene or ambience, a radio or a stop asked for while it loads makes it `replaced`; the same holds for `radio`). |
 | `loadRadios()` | `radios`: the internet radios the server keeps, `[{id, name, cover, homePage}]`, never their addresses. Returns a load id (kind `radios`). |
 | `tuneLive(id)` | Plays the internet radio (below, "Internet radio"); the service asks the server for the list and takes the one with `id`. Returns a load id (kind `tune`; `failed` for an unknown id or without a server; a wish that failed is forgotten, it never starts later). The one on already goes on, also out of a pause. Only the last choice plays, as for `tune`. The stations tab and the command palette offer it. |
+| `loadPlaces()` | `places`: the places of the world's internet radios (below), `[{id, name, country, kind, lat, lon, stations}]`, the most stations first. `id` stays the same when the list is renewed; `name` is German for a German locale where the list knows it; `kind` `"town"` (a point: that town's) or `"area"` (only a country, state or region: `lat`, `lon` its middle); `stations` their number. Kind `places`, only the last one asked fills it. Without the setting `radio-browser` it is `failed` with `no-consent` (no `trouble`), and nothing goes out. |
+| `loadPlace(id)` | `place`: `{id, stations: [{id, name, tags, codec, bitrate, secure}]}`, never addresses; encrypted stations (`secure`) first, each half the busiest first. `failed` for an unknown id and as `loadPlaces` without consent. Kind `place`, only the last one asked fills it. |
+| `tuneStation(id)` | As `tuneLive`, for a station of `place`; `status.onAir` (and `airWaits`) then name it in `station` (its id) and its place in `placeId`, both null for a server's radio. Returns a load id (kind `tune`; `failed` for an unknown id, or `no-consent`). |
 | `leaveLive()` | Leaves the internet radio for the queue. Nothing without one, or under a mode's scene over it. |
 | `play(id)` | That song now, cut. Then songs that sound alike. |
 | `playList(idsJson, fade, after)` | The songs in order, the first faded in over `fade` s (0 cuts). `after` is `"next"` (then alike songs) or `"stop"` (the last song plays to its own end, no transition, then silence). `[]` stops. |
@@ -181,7 +184,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 
 | Property | Content |
 |---|---|
-| `status` (JSON) | `{song, scene, ambience, rests, station, guests, next: {song, made}, position, length, paused, sleep, tempo, repeat, undo, mixing, layout, binaural, voices: [{id, level, heard}], haptik, onAir, devices}`. `onAir` null, or the internet radio on: `{id, name, cover, homePage, state, title, song, why}` (below, "Internet radio"). `guests` true while the queue is one the DJ brings guests to; `song` null when idle; `scene` true while a mode's scene or ambience is on; `ambience` the mode whose ambience sounds, else null; `rests` true under a mode whose end brings no music back (the queue was paused or silent before it, or there is none); `station` the id of the station tuned to, else null; `next` null until the next song is chosen; `haptik` null without Intiface; `length` null when unknown; `binaural` false where the device cannot hear points binaurally (above 48 kHz; headphones are then heard as speakers); a voice's `level` is the gain it glides to, `heard` how loud it sounds now (after strip, curve and place fall-off; a peak, about 0.25 for a full-scale tone at level 1, released over ~0.3 s; 0 while it is silent); `mixing` 0..1 during a mix, else null. `undo` is `{kind, count, named}` (as an entry of `begun`) for what `undo()` would bring back, else null. `{}` until the player is open (`ready`). `made.by`: gapless, crossfade (`why`), server (`style`: AudioMuse-AI's `beat_mix`, `beat_rise`, `percussion_mix`, `eq_blend`, `filter_rise`, `vocal_handoff`, `crossfade`, or `other` for a name not known; `tempoFrom`, `tempoTo`: beats per minute it measured, each null if it sent none), here. |
+| `status` (JSON) | `{song, scene, ambience, rests, station, guests, next: {song, made}, position, length, paused, sleep, tempo, repeat, undo, mixing, layout, binaural, voices: [{id, level, heard}], haptik, onAir, devices}`. `onAir` null, or the internet radio on: `{id, name, cover, homePage, state, title, song, why, station, placeId}` (below, "Internet radio"; the last two only for a station of the list, else null). `guests` true while the queue is one the DJ brings guests to; `song` null when idle; `scene` true while a mode's scene or ambience is on; `ambience` the mode whose ambience sounds, else null; `rests` true under a mode whose end brings no music back (the queue was paused or silent before it, or there is none); `station` the id of the station tuned to, else null; `next` null until the next song is chosen; `haptik` null without Intiface; `length` null when unknown; `binaural` false where the device cannot hear points binaurally (above 48 kHz; headphones are then heard as speakers); a voice's `level` is the gain it glides to, `heard` how loud it sounds now (after strip, curve and place fall-off; a peak, about 0.25 for a full-scale tone at level 1, released over ~0.3 s; 0 while it is silent); `mixing` 0..1 during a mix, else null. `undo` is `{kind, count, named}` (as an entry of `begun`) for what `undo()` would bring back, else null. `{}` until the player is open (`ready`). `made.by`: gapless, crossfade (`why`), server (`style`: AudioMuse-AI's `beat_mix`, `beat_rise`, `percussion_mix`, `eq_blend`, `filter_rise`, `vocal_handoff`, `crossfade`, or `other` for a name not known; `tempoFrom`, `tempoTo`: beats per minute it measured, each null if it sent none), here. |
 | `queue` (JSON) | `{playing: key or null, waits: seconds or null, entries: [{key, broken, next, guest, song}]}` in playing order; `next` is the mark above, `guest` see "The DJ"; before `playing` what was played. An entry keeps its `key` while the queue lives (a song may stand twice). `playing` moves at once on a jump, `status.song` when the song is heard. |
 | `level`, `low`, `mid`, `high` | Loudness 0..~1 as it reaches the ear (device latency compensated). |
 | `beats` | +1 on every beat heard. |
@@ -274,9 +277,9 @@ asking and waiting. A loaded picture fades in (over the placeholder, or over the
 
 Every `load…` call, `find` and `describe` return an integer id. When that load ends, the signal
 `loaded(id, kind, outcome, reason)` fires once, after the property is set. `kind` is `catalog`,
-`shelf`, `album`, `history`, `heard`, `describe`, `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `rules`, `toPlaylist`, `picks`, `lately`, `later`, `unheard`, `lyrics`, `albumNotes`, `wave`, `grid`, `radio`, `stations`, `tune`, `radios`, `outputs` or `way`. `outcome` is `ok`, `empty` (ok, nothing came),
+`shelf`, `album`, `history`, `heard`, `describe`, `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `rules`, `toPlaylist`, `picks`, `lately`, `later`, `unheard`, `lyrics`, `albumNotes`, `wave`, `grid`, `radio`, `stations`, `tune`, `radios`, `outputs`, `way`, `places` or `place`. `outcome` is `ok`, `empty` (ok, nothing came),
 `failed` (`reason` is the error text) or `replaced` (a newer load of the same kind took its
-place while it still waited for the player; for `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `rules`, `picks`, `lately`, `later`, `unheard`, `heard`, `lyrics`, `albumNotes`, `wave`, `grid`, `radio`, `stations`, `tune`, `radios`, `outputs` and `way` also while it ran). `outputs` never waits. Every other load asked for before `ready` waits for the
+place while it still waited for the player; for `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `rules`, `picks`, `lately`, `later`, `unheard`, `heard`, `lyrics`, `albumNotes`, `wave`, `grid`, `radio`, `stations`, `tune`, `radios`, `outputs`, `way`, `places` and `place` also while it ran). `outputs` never waits. Every other load asked for before `ready` waits for the
 server check and runs once the player is open and Navidrome answered. The player opens after
 the check whatever its outcome, but `ready` is true only when it is open and Navidrome answered
 (`muse` likewise): if Navidrome did not
@@ -312,13 +315,14 @@ The **library** (`Player::library()`): `song`, `search`, `random`, `albums`, `al
 `internet_radios` (the stations the server keeps, see below). A station's address can carry a password: it
 stays in the player, never in a log, the status or on the socket.
 
-**Internet radios of the world** (`Library::radio_directory(&settings)`, #217; no request on the
-socket and nothing in QML yet). Answers only with `radio-browser: true` in the settings (off; else
+**Internet radios of the world** (`Library::radio_directory(&settings, age)`, `loadPlaces`,
+`loadPlace`, `tuneStation`, #217; no page shows them yet). Answers only with `radio-browser: true` in the settings (off; else
 `RadioNotAllowed`): then the whole list of [Radio Browser](https://www.radio-browser.info) is
 asked for, at most once a week, and kept as `radios.yaml` in the cache; an old one stands when
 asking fails or brings less than half as many, and asking waits a day then. Nothing is told back (no clicks, no votes), the User-Agent is `klang/<version>`.
 - `places`: `{kind, name, german, country, lat, lon, stations}`, the most stations first. `kind`:
-  `Town`; `Near` (no town there: `name` is the nearest, at most 150 km off); `Country`, `State`
+  `Town` (name and coordinates are the town's; far from every town, up to 150 km, a station
+  counts for the nearest one); `Country`, `State`
   (a state of the USA) and `Region` (a German Land, a Spanish community …): no more is known,
   "somewhere in …".
 - `stations`: `{id, name, url, wire, codec, bitrate, tags, country, popularity, place}`; a place
@@ -335,10 +339,23 @@ asking fails or brings less than half as many, and asking waits a day then. Noth
   500 000); the region it says; else somewhere in their country. A rule that could mean
   something else says nothing: where name and state field say places over 50 km apart, neither
   names a town.
+- `id` (a place): kind, country and name, a town's also with its coordinates
+  (`town/DE/Siegen@50.88,8.02`). Which town a point belongs to comes from the shipped towns
+  alone, so a renewed list keeps the id. One town is one place; neighbouring towns stay apart.
+- `klangd` reads the list on the load's thread (up to 300 s the first time) and keeps the
+  last one; `loadPlaces` reads it anew, so the weekly renewal happens. Cancelling ends only the
+  window's wait. Taking the yes back drops the list, and what a load then brings does nothing
+  (`no-consent`, a failed one too), also if the yes is given again meanwhile; no further server
+  is asked. A station on goes on. A station of the list comes back after a new `klangd`
+  from the list on disk, however old.
+- `RadioConsent.qml` explains what goes out and sets `radio-browser` (signal `agreed()`); the
+  settings show it until agreed, then a switch to take it back.
 - The demo answers with seven invented stations.
 
-**Internet radio** (`Player::tune_live(radio)`, `tuneLive(id)`, #202): the station plays without end and the queue waits at its second. `status.on_air`
-(`onAir` in QML) is `{id, name, cover, home_page, state, title, song, why}`; `song`, `next`
+**Internet radio** (`Player::tune_live(radio)`, `tuneLive(id)`, #202; a station of the list:
+`tune_listed(station, place)`, `status.on_air.origin` says `Listed`): the station plays without end and the queue waits at its second. `status.on_air`
+(`onAir` in QML) is `{id, name, cover, home_page, state, title, song, why}` (and `station`,
+`placeId`); `song`, `next`
 and `station` are empty (`airWaits`, shaped like `onAir`, is the station waiting under a mode), `position` counts the seconds heard of the connection, `length` is
 empty. `state`: `Connecting`, `Playing`, `Buffering`, `Retrying` (the connection is lost and
 asked again), `Paused`, `Failed` (in QML in lower case). `title` is what the station names; `song` the library's song of the same
@@ -365,7 +382,7 @@ title, not for the same one after a reconnect.
 - Without a window it plays on. It keeps `klangd` alive only while it sounds or buffers:
   connecting, retrying, paused and failed count as silence (15 minutes, `docs/SERVICE.md`);
   MPRIS still says it plays while it tries. A replaced `klangd` notes its id; the next one asks the server for the list and
-  tunes in, else it stays silent, with one line in the log. A mode's ambience or scene that
+  tunes in (else looks in the list), else it stays silent, with one line in the log. A mode's ambience or scene that
   is on by then, asked for by the window itself, keeps its place: the station waits under it
   and comes with `toQueue`. Music the person chooses meanwhile (a song, list, station, radio,
   jump, skip, back, stop) drops it; a pause does not. Under a mode only the window's next is
