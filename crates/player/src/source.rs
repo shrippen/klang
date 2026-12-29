@@ -63,6 +63,7 @@ impl Search<'_> {
     }
 
     /// Songs to ask for.
+    #[cfg(feature = "demo")]
     pub(crate) fn most(&self) -> usize {
         COMPANY
     }

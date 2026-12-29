@@ -73,8 +73,9 @@ started, not rated one star, and not by the artist of the song before or after i
 sorts, which take turns: never or not for 180 days heard, and proven (heart, 4 stars, 5 plays);
 any other song is none. Each entry of `queue` says why in `guest`: null (own song),
 `never-heard`, `long-ago`, `loved`, `often`. A guest taken out does not come into that list
-again. Repeat on, or no own song left after it, takes the guest to come out; off takes out the
-guests to come, also of queues laid aside or loaded; shuffle takes them out and places new ones.
+again. Repeat on, or no own song left after it, takes the guest to come out (guests already
+played leave as repeat all starts over); off takes out the guests
+to come, also of queues laid aside or loaded; shuffle takes them out and places new ones.
 Without a fitting answer there is no guest and no message.
 
 **Before the song** (`NowTab`). With entries in the queue before the one that plays or waits,

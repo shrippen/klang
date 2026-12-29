@@ -601,3 +601,54 @@ fn the_queues_of_the_last_run_load_without_guests_while_off() {
     take_up(&mut again);
     assert_eq!(again.queue(), "a b c d");
 }
+
+// A file changed by hand may name a guest's place twice.
+#[test]
+fn a_guest_named_twice_in_a_kept_queue_is_taken_out_once() {
+    let mut set = Set::new(Dj::Often);
+    set.put_on(own(&["a", "b", "c"]), Guests::Welcome);
+    set.give(vec![fresh("x")]);
+    let mut kept = set.run.core.kept();
+    kept.invited.push(kept.invited[0]);
+
+    let mut again = Set::new(Dj::Off);
+    again.step(Input::Restore(kept));
+    assert_eq!(again.queue(), "a b c");
+}
+
+#[test]
+fn a_guest_heard_does_not_come_with_the_next_round() {
+    let mut set = Set::new(Dj::Often);
+    set.put_on(own(&["a", "b", "c"]), Guests::Welcome);
+    set.give(vec![fresh("x")]);
+    set.play("b");
+    set.play("x");
+    set.play("c");
+    set.step(Input::Edit(Edit::Repeat(Repeat::All)));
+    // What was played stays while the round lasts.
+    assert_eq!(set.queue(), "a b X c");
+
+    set.step(Input::Skip);
+    assert_eq!(set.queue(), "a b c");
+}
+
+#[test]
+fn a_round_does_not_begin_with_a_guest() {
+    let mut set = Set::new(Dj::Often);
+    set.put_on(own(&["a", "b", "c"]), Guests::Welcome);
+    set.give(vec![fresh("x")]);
+    set.play("c");
+    for id in ["a", "b"] {
+        let entries = set.run.core.queue();
+        let entry = entries.entries().iter().find(|entry| entry.song.id == id);
+        let key = entry.expect("in the queue").key;
+        set.step(Input::Edit(Edit::Remove { key }));
+    }
+    assert_eq!(set.queue(), "X c");
+
+    set.step(Input::Edit(Edit::Repeat(Repeat::All)));
+    let next = set.run.core.next().map(|(song, _)| song.id);
+    assert_ne!(next.as_deref(), Some("x"));
+    set.step(Input::Skip);
+    assert_eq!(set.queue(), "c");
+}

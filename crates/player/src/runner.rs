@@ -120,6 +120,16 @@ pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
         .expect("the player thread starts")
 }
 
+/// The DJ's ask that no question has: asks count from 1.
+const NO_ASK: u64 = 0;
+
+impl Drop for Runner {
+    /// The player ends: no question to the servers is wanted any more.
+    fn drop(&mut self) {
+        self.wished.store(NO_ASK, Ordering::Release);
+    }
+}
+
 impl Runner {
     fn new(parts: Parts, wires: Wires) -> Runner {
         let mixer = Arc::new(Mixer::new(parts.library.clone(), &parts.cache));

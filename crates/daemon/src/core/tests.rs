@@ -2,7 +2,6 @@ use super::scene::{place, strip};
 use super::settings::apply;
 use super::*;
 use klang_player::{Ending, Place, Position};
-#[cfg(feature = "demo")]
 use klang_wire::Guests;
 #[cfg(feature = "demo")]
 use klang_wire::{Found, Property};

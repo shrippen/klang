@@ -177,6 +177,8 @@ impl Kept {
         let mut gone: Vec<usize> = self.invited.iter().map(|one| one.at).collect();
         gone.retain(|at| *at >= from && *at < self.songs.len());
         gone.sort_unstable();
+        // A file changed by hand may name one twice.
+        gone.dedup();
 
         // From the back, so the places still to go hold.
         for at in gone.into_iter().rev() {
@@ -341,7 +343,8 @@ impl Queue {
         self.repeat
     }
 
-    /// The next entry that is not broken; with `Repeat::All` after the last, the first.
+    /// The next entry that is not broken; with `Repeat::All` after the last, the first
+    /// that is no guest.
     pub(super) fn next(&self) -> Option<&Entry> {
         let after = self.entries[self.coming()..]
             .iter()
@@ -349,7 +352,9 @@ impl Queue {
         if after.is_some() || self.repeat != Repeat::All {
             return after;
         }
-        self.entries.iter().find(|entry| !entry.broken)
+        // A new round is of the person's songs alone.
+        let own = |entry: &&Entry| !entry.broken && entry.guest.is_none();
+        self.entries.iter().find(own)
     }
 
     /// What is lined up behind the song playing: with `Repeat::One` the song itself,
@@ -495,13 +500,27 @@ impl Queue {
         self.insert(self.entries.len(), songs);
     }
 
-    /// The entry plays now.
+    /// The entry plays now. Where that begins a new round, the guests of the last one leave.
     pub(super) fn go(&mut self, key: u32) {
-        if self.index(key).is_some() {
-            self.at = Some(key);
-            self.waits = None;
-            self.tidy();
+        if self.index(key).is_none() {
+            return;
         }
+        let wraps = self.wraps_to(key);
+        self.at = Some(key);
+        self.waits = None;
+        if wraps {
+            self.entries
+                .retain(|entry| entry.key == key || entry.guest.is_none());
+        }
+        self.tidy();
+    }
+
+    /// Whether `key` is where `Repeat::All` begins again after the last entry.
+    fn wraps_to(&self, key: u32) -> bool {
+        let last = self.entries[self.coming()..]
+            .iter()
+            .all(|entry| entry.broken);
+        self.repeat == Repeat::All && last && self.next().is_some_and(|next| next.key == key)
     }
 
     /// A song from outside the queue (the radio) plays now, so it joins as the last one.
