@@ -27,6 +27,9 @@ ModePage {
         "Wiedergabezähler und letztes Hördatum je Album aus Navidrome.",
         "Play count and last played date per album from Navidrome.")
 
+    // The bars under a plant that plays and one that is next: apart in any theme.
+    readonly property color playingColor: KanteStyle.dataColor(0)
+    readonly property color queuedColor: KanteStyle.dataColor(1)
     readonly property int bloomDays: 60
     readonly property int budDays: 200
     readonly property int dryDays: 600
@@ -306,7 +309,7 @@ ModePage {
             anchors.fill: parent
             visible: plant.inView
             color: Qt.rgba(KanteStyle.cardColor.r, KanteStyle.cardColor.g, KanteStyle.cardColor.b, KanteStyle.cardColor.a * plant.cardShare)
-            barColor: plant.playing ? KanteStyle.focusColor : plant.queued ? KanteStyle.accentColor : "transparent"
+            barColor: plant.playing ? page.playingColor : plant.queued ? page.queuedColor : "transparent"
             chamfer: KanteStyle.chamferSmall
             interactive: true
         }

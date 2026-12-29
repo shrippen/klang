@@ -53,6 +53,10 @@ Item {
         readonly property real gap: 2
     }
 
+    // An hour and the one read out: two of Kante's data series, apart in any theme.
+    readonly property color hourColor: KanteStyle.dataColor(1)
+    readonly property color namedColor: KanteStyle.dataColor(0)
+
     Behavior on grown { NumberAnimation { duration: KanteStyle.durationSlow; easing.type: Easing.OutCubic } }
     Component.onCompleted: grown = 1
 
@@ -60,7 +64,7 @@ Item {
         id: canvas
         anchors.fill: parent
         readonly property var state: [ring.hours, ring.named, ring.grown, ring.radius,
-                                      KanteStyle.accentColor, KanteStyle.focusColor, KanteStyle.tint1Color]
+                                      ring.hourColor, ring.namedColor, KanteStyle.tint1Color]
         onStateChanged: requestPaint()
         onPaint: {
             var ctx = getContext("2d")
@@ -85,7 +89,7 @@ Item {
                 wedge(h, full, KanteStyle.tint1Color)
                 var share = ring.hours[h] / fullest * ring.grown
                 if (share > 0) {
-                    wedge(h, hole + Math.max(2, share * (full - hole)), h === ring.named ? KanteStyle.focusColor : KanteStyle.accentColor)
+                    wedge(h, hole + Math.max(2, share * (full - hole)), h === ring.named ? ring.namedColor : ring.hourColor)
                 }
             }
         }

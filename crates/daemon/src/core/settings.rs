@@ -95,7 +95,8 @@ mod tests {
             tree["theme"],
             serde_json::json!({"brightness": "light", "accent": "yellow", "tone": "warm", "from": "cover"})
         );
-        assert!(apply(&cover, "theme.from", "\"moon\"").is_err());
+        let odd = apply(&cover, "theme.from", "\"moon\"").unwrap();
+        assert_eq!(odd.theme.from, klang_player::AccentFrom::Chosen);
     }
 
     #[test]

@@ -115,7 +115,7 @@ klang am 11.12.2026.
 - Suche mit einem Satz (vorhanden)
 - Song in Playlist legen (vorhanden)
 - Playlists verwalten (vorhanden: umbenennen, löschen, Song entfernen, Song um einen Platz verschieben)
-- Eigene Farbthemen (teilweise vorhanden)
+- Eigene Farbthemen (vorhanden: Stil „Eigenes“, `docs/PLAYER.md`)
 - Meldung bei neuem Song (vorhanden)
 - Fernsteuerung
 - DLNA und Sonos

@@ -377,3 +377,20 @@ fn the_own_theme_is_kept_and_starts_dark_yellow_warm() {
     assert!(text.contains("from: cover"), "{text}");
     assert_eq!(back.theme, set.theme);
 }
+
+#[test]
+fn an_unknown_look_is_kantes_own_and_the_file_still_reads() {
+    let (_dir, file) = file();
+    for theme in [
+        "theme: { brightness: pink, from: moon, accent: 7, tone: [a] }",
+        "theme: pink",
+        "theme:",
+        "theme: { brightness: , from: { x: 1 } }",
+    ] {
+        std::fs::write(&file, format!("notify: false\n{theme}\n")).unwrap();
+        let read = Settings::load(&file, KeyStore::Memory).expect(theme);
+
+        assert_eq!(read.theme, Theme::default(), "{theme}");
+        assert!(!read.notify, "{theme}: the rest is read");
+    }
+}

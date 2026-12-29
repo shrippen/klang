@@ -182,6 +182,7 @@ Item {
             property string uiDisplay: "wave"
             property string uiVisual: "night"
             property var modes: []
+            function arg(name, fallback) { return fallback }
             function openSettings() {}
             function closeSettings() {}
             function quit() {}
@@ -268,29 +269,184 @@ Item {
 
         function over(top, ground) { return Qt.tint(ground, top) }
 
-        // The cover tints the card: text on it stays readable, also with a white and a black one.
-        function test_the_tinted_card_stays_readable_data() {
-            return [{ tag: "light black", brightness: "light", picture: "black" },
-                    { tag: "light blue", brightness: "light", picture: "blue" },
-                    { tag: "dark white", brightness: "dark", picture: "white" }]
+        // The cover tints the player's card as far as everything on it stays readable.
+        readonly property var covers: ["#ffffff", "#000000", "#808080", "#ff0000", "#00ff00", "#0000ff", "#ffff00", "#00ffff"]
+        readonly property real most: 0.16
+
+        // What the card's inks miss on `fill`: 4.5 for text, the accent's fill 3, on a light
+        // card as much as Kante's yellow on Leinen; never more than the untinted card gives.
+        // Where the desktop gives the colours ("System", "Kante Light") only text counts.
+        function misses(what, fill, found) {
+            var base = over(KanteStyle.cardColor, KanteStyle.backgroundColor)
+            var ground = over(fill, KanteStyle.backgroundColor)
+            var light = KanteStyle.relLum(base) > 0.18
+            var leinen = KantePalette.light
+            // Kante's rule: on the faintest of its own light grounds.
+            var floor = light ? 0.99 * Math.min(...[leinen.ground, over(leinen.card, leinen.ground),
+                over(leinen.sunken, leinen.ground), over(leinen.dialog, leinen.ground)]
+                .map(function (g) { return KanteStyle.contrastOf(leinen.accent, g) })) : 3
+            var inks = [["text", KanteStyle.textColor, 4.5], ["muted", KanteStyle.mutedTextColor, 4.5],
+                        ["accent text", KanteStyle.accentTextColor, 4.5], ["accent", KanteStyle.accentColor, floor]]
+            if (!KanteStyle.themed) {
+                inks = inks.slice(0, 2)
+            }
+            for (const ink of inks) {
+                var least = Math.min(ink[2], KanteStyle.contrastOf(over(ink[1], base), base)) - 0.005
+                var ratio = KanteStyle.contrastOf(over(ink[1], ground), ground)
+                if (ratio < least) {
+                    found.push(what + " " + ink[0] + " " + ratio.toFixed(2) + " < " + least.toFixed(2))
+                }
+            }
         }
-        function test_the_tinted_card_stays_readable(data) {
-            var t = make({ brightness: data.brightness, accent: "yellow" })
-            t.app.status = playing("a")
+        function readable(what, found) {
+            for (const cover of covers) {
+                misses(what + " " + cover, Theme.cardFill(KanteStyle, KantePalette.light, Qt.color(cover), most), found)
+            }
+        }
+
+        function test_the_card_fill_stays_readable_with_own_colours() {
+            var found = []
+            for (const brightness of [KanteStyle.Brightness.Dark, KanteStyle.Brightness.Light]) {
+                for (const accent of KanteStyle.accentNames) {
+                    for (const tone of KanteStyle.toneNames) {
+                        KanteStyle.ownPalette = KanteStyle.makePalette(brightness, accent, tone)
+                        readable(brightness + " " + accent + " " + tone, found)
+                    }
+                }
+            }
+            compare(found.slice(0, 12).join("\n"), "")
+        }
+
+        function test_the_card_fill_stays_readable_in_the_other_styles() {
+            var found = []
+            for (const kind of [KanteStyle.Kind.Kante, KanteStyle.Kind.KanteLight, KanteStyle.Kind.System]) {
+                KanteStyle.kind = kind
+                for (const light of [false, true]) {
+                    KanteStyle.preferDark = !light
+                    KanteStyle.preferLight = light
+                    readable("kind " + kind + (light ? " light" : " dark"), found)
+                }
+            }
+            KanteStyle.kind = KanteStyle.Kind.Kante
+            KanteStyle.preferDark = false
+            KanteStyle.preferLight = false
+            compare(found.slice(0, 12).join("\n"), "")
+        }
+
+        // An ordinary cover on Kante's own colours: the full share, as before.
+        function test_an_ordinary_cover_tints_as_before() {
+            KanteStyle.preferDark = true
+            var cover = Qt.color("#5a4a6a")
+            var fill = Theme.cardFill(KanteStyle, KantePalette.light, cover, most)
+            compare(String(fill), String(Qt.tint(KanteStyle.cardColor, Qt.alpha(cover, most))))
+            KanteStyle.preferDark = false
+            KanteStyle.preferLight = true
+            var warm = Qt.color("#be8b6b")
+            var light = Theme.cardFill(KanteStyle, KantePalette.light, warm, most)
+            compare(String(light), String(Qt.tint(KanteStyle.cardColor, Qt.alpha(warm, most))), "Leinen")
+            KanteStyle.preferLight = false
+        }
+
+        // The desktop's colours: an ordinary cover tints in full, also where the accent text is
+        // under 4.5:1 without any tint.
+        function test_the_desktops_styles_keep_their_tint_data() {
+            return [{ tag: "Kante Light", kind: KanteStyle.Kind.KanteLight },
+                    { tag: "System", kind: KanteStyle.Kind.System }]
+        }
+        function test_the_desktops_styles_keep_their_tint(data) {
+            KanteStyle.kind = data.kind
+            var cover = Qt.color("#a78167")
+            var fill = String(Theme.cardFill(KanteStyle, KantePalette.light, cover, most))
+            var full = String(Qt.tint(KanteStyle.cardColor, Qt.alpha(cover, most)))
+            KanteStyle.kind = KanteStyle.Kind.Kante
+            compare(fill, full)
+        }
+
+        // The page puts the rule to work. The software renderer cannot read a cover's colour, so
+        // it is set here.
+        function test_the_players_card_takes_the_rule_data() {
+            return [{ tag: "dark white", brightness: "dark", cover: "#ffffff" },
+                    { tag: "light black", brightness: "light", cover: "#000000" }]
+        }
+        function test_the_players_card_takes_the_rule(data) {
+            var t = make({ brightness: data.brightness, accent: "blue" })
+            t.app.status = playing("")
             var page = createTemporaryObject(playerMaker, root, { app: t.app, window: fakeWindow, width: 460, height: 700 })
             verify(page, playerMaker.errorString())
             wait(50)
-            t.app.calls.filter(function (c) { return c.kind === "cover" }).forEach(function (c) {
-                t.app.coverReady("al-a", c.args[1], String(Qt.resolvedUrl("theme-" + data.picture + ".png")))
-            })
-            tryCompare(page, "coloured", true)
+            page.coverTint = data.cover
+            page.coloured = true
             var card = findChild(page, "card")
-            wait(600)
-            var ground = over(card.fillColor, KanteStyle.backgroundColor)
-            for (const ink of [KanteStyle.textColor, KanteStyle.mutedTextColor, KanteStyle.accentTextColor]) {
-                var ratio = KanteStyle.contrastOf(ink, ground)
-                verify(ratio >= 4.45, ink + " on " + ground + " " + ratio.toFixed(2))
+            var wanted = Theme.cardFill(KanteStyle, KantePalette.light, Qt.color(data.cover), most)
+            tryVerify(function () { return String(card.fillColor) === String(wanted) }, 3000, String(card.fillColor))
+            var found = []
+            misses(data.tag, card.fillColor, found)
+            compare(found.join("\n"), "")
+        }
+
+        function test_a_late_look_at_a_cover_is_dropped() {
+            var t = make({ from: "cover" })
+            told(t, "a", "red")
+            // At once: the next song, whose cover fails, before the red one was looked at.
+            t.app.status = playing("b")
+            told(t, "b", "")
+            wait(800)
+            compare(worn(), accentFor("violet"))
+        }
+
+        property Component fahrzeitMaker: Qt.createComponent(Qt.resolvedUrl("../modes/Fahrzeit.qml"))
+        property Component gartenMaker: Qt.createComponent(Qt.resolvedUrl("../modes/Garten.qml"))
+        property Component hautMaker: Qt.createComponent(Qt.resolvedUrl("../modes/Haut.qml"))
+        property Component ringMaker: Qt.createComponent(Qt.resolvedUrl("../ClockRing.qml"))
+
+        // Colours that tell things apart stay apart, whatever the accent.
+        function test_telling_colours_stay_apart() {
+            var app = createTemporaryObject(fakeMaker, root, {})
+            var given = { app: app, window: fakeWindow, width: 900, height: 700 }
+            var haut = createTemporaryObject(hautMaker, root, given)
+            var fahrzeit = createTemporaryObject(fahrzeitMaker, root, given)
+            var garten = createTemporaryObject(gartenMaker, root, given)
+            var ring = createTemporaryObject(ringMaker, root, { hours: [1, 2], width: 200, height: 200 })
+            verify(haut && fahrzeit && garten && ring)
+            var found = []
+            function apart(what, colours) {
+                var seen = colours.map(String)
+                if (new Set(seen).size !== seen.length) {
+                    found.push(what + " " + seen.join(" "))
+                }
             }
+            for (const brightness of [KanteStyle.Brightness.Dark, KanteStyle.Brightness.Light]) {
+                for (const accent of KanteStyle.accentNames) {
+                    KanteStyle.ownPalette = KanteStyle.makePalette(brightness, accent, "warm")
+                    var at = brightness + " " + accent
+                    apart("Haut " + at, haut.bands.map(function (b) { return b.color }))
+                    apart("Fahrzeit " + at, [fahrzeit.songColor, fahrzeit.liveColor])
+                    apart("Garten " + at, [garten.playingColor, garten.queuedColor])
+                    apart("ClockRing " + at, [ring.hourColor, ring.namedColor])
+                }
+            }
+            compare(found.slice(0, 8).join("\n"), "")
+        }
+
+        // In Kante's own colours they look as before.
+        function test_telling_colours_keep_kantes_look() {
+            KanteStyle.preferDark = true
+            var app = createTemporaryObject(fakeMaker, root, {})
+            var given = { app: app, window: fakeWindow, width: 900, height: 700 }
+            var haut = createTemporaryObject(hautMaker, root, given)
+            var fahrzeit = createTemporaryObject(fahrzeitMaker, root, given)
+            var garten = createTemporaryObject(gartenMaker, root, given)
+            var ring = createTemporaryObject(ringMaker, root, { hours: [1, 2], width: 200, height: 200 })
+            var same = function (a, b) { compare(String(a), String(b)) }
+            same(haut.bands[0].color, KanteStyle.warningColor)
+            same(haut.bands[1].color, KanteStyle.accentColor)
+            same(haut.bands[2].color, KanteStyle.infoColor)
+            same(fahrzeit.liveColor, KanteStyle.accentColor)
+            same(garten.playingColor, KanteStyle.focusColor)
+            same(garten.queuedColor, KanteStyle.accentColor)
+            same(ring.hourColor, KanteStyle.accentColor)
+            same(ring.namedColor, KanteStyle.focusColor)
+            KanteStyle.preferDark = false
         }
     }
 }

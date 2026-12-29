@@ -454,6 +454,9 @@ Own. The window keeps the choice (`ui/style`: 0 to 3). Own is Kante in the perso
 | `theme.tone` | `warm`, `neutral`, `cool`, `green`: tints the surfaces |
 | `theme.from` | `chosen`, `cover`: the accent is the cover's strong colour (of what the player's card shows), fading to the next; at once with reduced motion or no window to be seen. A grey, black, white or missing cover, and nothing on: `theme.accent`. Until the next cover is known the colour before stays, at most 4 s (`OwnTheme.qml`, `CoverAccent.qml`) |
 
+An unknown value or a `theme` that is no map reads as the default. The player's card takes on
+its cover's colour only as far as what stands on it stays readable: text and muted text in every
+style, the accent and accent text too in Kante and Own.
 Kante moves an accent in lightness where it would not read. Modes with colours of their own and
 the visualizers keep them. Test: `tst_own_theme.qml`.
 

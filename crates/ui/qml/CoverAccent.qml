@@ -19,6 +19,8 @@ QtObject {
     /** How long the next cover, or the next song, is waited for. */
     property int waitMs: 4000
     property color colour: "transparent"
+    // The picture whose colour is awaited; "": none, so a late look at one is dropped.
+    property string awaited: ""
 
     function ask() {
         if (!art) {
@@ -27,6 +29,7 @@ QtObject {
             return
         }
         gap.stop()
+        awaited = ""
         late.restart()
         take(app.cover(art, pixels))
     }
@@ -36,6 +39,7 @@ QtObject {
             return
         }
         late.stop()
+        awaited = url
         // The same picture again (the song before the last one) is not looked at anew.
         if (String(colors.source) === url) {
             pick()
@@ -46,6 +50,9 @@ QtObject {
     }
 
     function pick() {
+        if (!awaited) {
+            return
+        }
         // An empty palette: the picture could not be read, the colours are the theme's.
         var found = art && colors.palette.length > 0 && !Theme.grey(colors.highlight)
         colour = found ? colors.highlight : "transparent"
@@ -53,6 +60,7 @@ QtObject {
 
     function none() {
         late.stop()
+        awaited = ""
         colour = "transparent"
     }
 
