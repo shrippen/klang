@@ -46,6 +46,8 @@ pub enum Error {
     /// The server has no such item (a deleted album, say).
     NotFound,
     AudioMuse(String),
+    /// AudioMuse-AI keeps both ends of a way as one song (copies of a recording).
+    SameSong,
     /// AudioMuse-AI is not set up.
     NoAudioMuse,
     Cache(String),
@@ -59,6 +61,7 @@ impl std::fmt::Display for Error {
             Error::Navidrome(why) => write!(f, "Navidrome: {why}"),
             Error::NotFound => write!(f, "Navidrome: no such item"),
             Error::AudioMuse(why) => write!(f, "AudioMuse-AI: {why}"),
+            Error::SameSong => write!(f, "AudioMuse-AI takes both ends for one song"),
             Error::NoAudioMuse => write!(f, "AudioMuse-AI is not set up"),
             Error::Cache(why) => write!(f, "cache: {why}"),
             Error::PlaylistChanged => write!(f, "the playlist changed; reloaded"),

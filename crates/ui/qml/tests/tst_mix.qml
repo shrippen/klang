@@ -6,7 +6,7 @@ import "../commands.js" as Commands
 // "Mischung": two ends chosen, a way looked over, played or saved; and the ways in.
 Item {
     id: root
-    width: 700
+    width: 1100
     height: 760
 
     QtObject {
@@ -93,6 +93,47 @@ Item {
             mouseClick(part(t, "playWay"))
             var call = asked(t.app, "playFrom").pop()
             compare(call.args, [JSON.stringify(["a", "y", "z"]), 0, "next"])
+        }
+
+        // Taking out by keyboard keeps the place: the row that moves up, or the one above.
+        function test_the_focus_goes_on_to_the_next_row() {
+            var t = opened()
+            found(t)
+            var list = part(t, "mixSongs")
+            var takeOut = function (at, then) {
+                findChild(list.itemAtIndex(at), "takeOut").forceActiveFocus()
+                keyClick(Qt.Key_Space)
+                tryVerify(function () {
+                    var row = list.itemAtIndex(Math.min(at, list.count - 1))
+                    return row !== null && row.activeFocus && row.songId === then
+                }, 1000, "focus on " + then)
+            }
+            takeOut(1, "y")
+            takeOut(2, "y")
+        }
+
+        // Every button stays on the page, narrow and wide.
+        function test_it_fits_narrow_and_wide_data() {
+            return [{ tag: "narrow", width: 460 }, { tag: "wide", width: 1100 }]
+        }
+        function test_it_fits_narrow_and_wide(data) {
+            var t = opened()
+            t.view.width = data.width
+            wait(50)
+            var inside = function (item) {
+                var x = item.mapToItem(t.view, 0, 0).x
+                verify(item.width > 0 && x >= 0 && x + item.width <= data.width, item.objectName + " at " + x + ", " + item.width)
+            }
+            ends(t)
+            var form = ["from", "to", "length 10", "length 40", "search"]
+            form.forEach(function (name) { inside(part(t, name)) })
+            mouseClick(part(t, "search"))
+            t.app.way = way(["a", "x"])
+            t.app.end("way", "ok")
+            wait(50)
+            var list = ["playWay", "saveWay", "changeEnds", "mixSongs"]
+            list.forEach(function (name) { inside(part(t, name)) })
+            inside(findChild(part(t, "mixSongs").itemAtIndex(0), "takeOut"))
         }
 
         function test_the_way_is_saved_as_a_playlist_and_says_so() {
@@ -190,6 +231,8 @@ Item {
             var page = createTemporaryObject(pageMaker, root, { app: app, window: fakeWindow, width: root.width, height: root.height })
             verify(page, pageMaker.errorString())
             wait(50)
+            var listed = findChild(page, "palette").commands
+            verify(listed.some(function (c) { return c.id === "mix" }), "no entry in the palette")
             Commands.run(page, "mix", "")
             tryVerify(function () { return findChild(page, "mixPage") !== null })
             keyClick(Qt.Key_Escape)

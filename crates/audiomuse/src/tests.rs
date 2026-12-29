@@ -443,19 +443,64 @@ fn path_asks_the_server_for_the_way() {
     assert_eq!(sent.len(), 1);
     assert_eq!(
         sent[0].query,
-        [("start_song_id", "from"), ("end_song_id", "to"), ("max_steps", "10")]
-            .map(|(key, value)| (key.to_string(), value.to_string()))
+        [
+            ("start_song_id", "from"),
+            ("end_song_id", "to"),
+            ("max_steps", "10")
+        ]
+        .map(|(key, value)| (key.to_string(), value.to_string()))
     );
 }
 
 #[test]
 fn a_found_way_is_no_longer_than_asked_and_names_no_song_twice() {
-    let body = r#"{"path":[{"item_id":"a"},{"item_id":"a"},{"item_id":"b"},{"item_id":"from"},{"item_id":"c"}]}"#;
+    let body = r#"{"path":[{"item_id":"from"},{"item_id":"a"},{"item_id":"a"},{"item_id":"b"},{"item_id":"from"},{"item_id":"c"},{"item_id":"to"}]}"#;
     let fake = Fake::default().route(FIND_PATH, 200, body);
 
-    // The target ends it even where the server left it out.
-    assert_eq!(fake.client().path("from", "to", 9).unwrap(), ["a", "b", "c", "to"]);
-    assert_eq!(fake.client().path("from", "to", 3).unwrap(), ["a", "b", "to"]);
+    assert_eq!(
+        fake.client().path("from", "to", 9).unwrap(),
+        ["a", "b", "c", "to"]
+    );
+    assert_eq!(
+        fake.client().path("from", "to", 3).unwrap(),
+        ["a", "b", "to"]
+    );
+}
+
+/// AudioMuse-AI keeps the copies of a recording (album, best-of) under one id, and may
+/// name another copy than the one asked for.
+#[test]
+fn the_ends_of_a_found_way_are_the_ones_asked_for() {
+    let body = r#"{"path":[{"item_id":"from-copy"},{"item_id":"a"},{"item_id":"b"},{"item_id":"to-copy"}]}"#;
+    let fake = Fake::default().route(FIND_PATH, 200, body);
+
+    assert_eq!(
+        fake.client().path("from", "to", 9).unwrap(),
+        ["a", "b", "to"]
+    );
+}
+
+#[test]
+fn two_copies_of_one_recording_are_told_as_the_same_song() {
+    let body = r#"{"error":"Start and end songs cannot be the same"}"#;
+    let fake = Fake::default().route(FIND_PATH, 400, body);
+    assert_eq!(fake.client().path("from", "to", 5), Err(Error::SameSong));
+
+    let other = Fake::default().route(FIND_PATH, 400, r#"{"error":"max_steps"}"#);
+    assert_eq!(
+        other.client().path("from", "to", 5),
+        Err(Error::Status(400))
+    );
+}
+
+/// An instance without `find_path` that does not know an end has no way either.
+#[test]
+fn a_walk_from_or_to_an_unknown_song_is_no_way() {
+    let no_target = library(&[("from", &[("x", 0.2)])]);
+    assert_eq!(no_target.client().path("from", "to", 5), Err(Error::NoPath));
+
+    let no_start = library(&[("to", &[("a", 0.8)])]);
+    assert_eq!(no_start.client().path("from", "to", 5), Err(Error::NoPath));
 }
 
 #[test]
@@ -467,11 +512,17 @@ fn no_way_between_two_songs_is_told_apart_from_a_server_without_the_call() {
     assert_eq!(empty.client().path("from", "to", 5), Err(Error::NoPath));
 
     let broken = Fake::default().route(FIND_PATH, 500, "");
-    assert_eq!(broken.client().path("from", "to", 5), Err(Error::Status(500)));
+    assert_eq!(
+        broken.client().path("from", "to", 5),
+        Err(Error::Status(500))
+    );
 
     // A song is where it is: nothing to ask.
     let fake = Fake::default();
-    assert_eq!(fake.client().path("to", "to", 5), Ok(vec!["to".to_string()]));
+    assert_eq!(
+        fake.client().path("to", "to", 5),
+        Ok(vec!["to".to_string()])
+    );
     assert!(fake.sent().is_empty());
 }
 

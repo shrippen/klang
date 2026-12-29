@@ -40,8 +40,10 @@ fn way(library: &Library, from: &WayEnd, to: &WayEnd, count: usize) -> Result<Wa
         return Ok(Way::Same);
     }
 
-    let found = library.path(&from.id, &to.id, count.saturating_sub(1));
-    let mut songs = found.map_err(|why| why.to_string())?;
+    let mut songs = match library.path(&from.id, &to.id, count.saturating_sub(1)) {
+        Err(LibraryError::SameSong) => return Ok(Way::Same),
+        found => found.map_err(|why| why.to_string())?,
+    };
     if songs.is_empty() {
         return Ok(Way::Songs(songs));
     }
@@ -53,7 +55,24 @@ fn way(library: &Library, from: &WayEnd, to: &WayEnd, count: usize) -> Result<Wa
         songs.drain(count - 1..songs.len() - 1);
     }
 
-    Ok(Way::Songs(songs))
+    Ok(Way::Songs(without_copies(songs)))
+}
+
+/// The way with no recording twice in a row.
+fn without_copies(mut songs: Vec<Song>) -> Vec<Song> {
+    // A copy (album, best-of) has its own id: told by title and artist.
+    let copy = |a: &Song, b: &Song| a.title == b.title && a.artist == b.artist;
+    let Some(end) = songs.pop() else {
+        return songs;
+    };
+
+    songs.dedup_by(|next, before| copy(next, before));
+    while songs.len() > 1 && songs.last().is_some_and(|last| copy(last, &end)) {
+        songs.pop();
+    }
+    songs.push(end);
+
+    songs
 }
 
 /// The song that stands for an end: itself, or the most played one of the album or artist.
@@ -82,4 +101,42 @@ fn artist_songs(library: &Library, id: &str) -> Result<Vec<Song>, LibraryError> 
     }
 
     Ok(songs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn song(id: &str, title: &str) -> Song {
+        Song {
+            id: id.into(),
+            title: title.into(),
+            artist: "Ada".into(),
+            ..Song::default()
+        }
+    }
+
+    fn ids(songs: Vec<Song>) -> Vec<String> {
+        without_copies(songs)
+            .into_iter()
+            .map(|song| song.id)
+            .collect()
+    }
+
+    /// A recording kept twice (album, best-of) has two ids.
+    #[test]
+    fn a_copy_of_the_song_before_is_left_out_and_the_ends_stay() {
+        let way = vec![
+            song("from", "A"),
+            song("from-copy", "A"),
+            song("b", "B"),
+            song("b-copy", "B"),
+            song("to-copy", "C"),
+            song("to", "C"),
+        ];
+        assert_eq!(ids(way), ["from", "b", "to"]);
+
+        let ends = vec![song("from", "A"), song("to", "A")];
+        assert_eq!(ids(ends), ["from", "to"]);
+    }
 }

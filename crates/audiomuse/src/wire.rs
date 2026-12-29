@@ -107,6 +107,16 @@ pub(crate) fn is_error(body: &[u8]) -> bool {
     read::<serde_json::Value>(body).is_ok_and(|value| value.get("error").is_some())
 }
 
+/// Whether such an error's words hold `part`.
+pub(crate) fn error_says(body: &[u8], part: &str) -> bool {
+    let value = read::<serde_json::Value>(body);
+    value.is_ok_and(|value| {
+        value["error"]
+            .as_str()
+            .is_some_and(|why| why.contains(part))
+    })
+}
+
 #[derive(Deserialize)]
 struct Hit {
     item_id: String,

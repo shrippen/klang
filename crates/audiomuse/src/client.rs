@@ -6,7 +6,7 @@ use klang_http::Agent;
 
 use crate::error::Error;
 use crate::http::{Method, Reply, Request, Transport};
-use crate::wire::{self, Neighbour, ServerPlan, Score};
+use crate::wire::{self, Neighbour, Score, ServerPlan};
 
 /// Quick lookups.
 const QUICK_TIMEOUT: Duration = Duration::from_secs(8);
@@ -24,6 +24,8 @@ const FORBIDDEN: u16 = 403;
 const NOT_FOUND: u16 = 404;
 const UNAVAILABLE: u16 = 503;
 const FIND_PATH: &str = "/api/find_path";
+/// What `find_path` says of two ends that are one recording to it.
+const SAME_SONG: &str = "cannot be the same";
 /// Songs around the target that tell how close a path is to it.
 const PATH_POOL: usize = 300;
 /// A song id no library has, asked only to see whether the token is taken.
@@ -143,8 +145,11 @@ impl Client {
             return Err(Error::NoPath);
         }
 
+        // The first and last are the ends, perhaps under the id of a copy (album, best-of):
+        // the asked ones stand for them.
+        let between = found.get(1..found.len() - 1).unwrap_or_default();
         let mut seen: HashSet<&str> = HashSet::from([from, to]);
-        let mut path: Vec<String> = found
+        let mut path: Vec<String> = between
             .iter()
             .filter(|id| seen.insert(id.as_str()))
             .take(steps - 1)
@@ -165,6 +170,9 @@ impl Client {
     /// It ends early, at `to`, when no neighbour is closer.
     fn walked_path(&self, from: &str, to: &str, steps: usize) -> Result<Vec<String>, Error> {
         let pool = self.similar(to, PATH_POOL)?;
+        if pool.is_empty() {
+            return Err(Error::NoPath);
+        }
         let target: HashMap<&str, f32> = pool
             .iter()
             .map(|hit| (hit.id.as_str(), hit.distance))
@@ -180,6 +188,10 @@ impl Client {
 
         for hop in 1..steps {
             let near = self.similar(&here, PATH_NEIGHBOURS)?;
+            // Only the start can be a song the server does not know.
+            if hop == 1 && near.is_empty() {
+                return Err(Error::NoPath);
+            }
             if near.iter().any(|hit| hit.id == to) {
                 break;
             }
@@ -279,6 +291,9 @@ impl Client {
         match status {
             UNAUTHORIZED | FORBIDDEN => Err(Error::Rejected),
             HTTP_OK_FIRST..=HTTP_OK_LAST => Ok(body),
+            BAD_REQUEST if path == FIND_PATH && wire::error_says(&body, SAME_SONG) => {
+                Err(Error::SameSong)
+            }
             // The call's own 404 carries a JSON error; an instance without it sends a page.
             NOT_FOUND if path == FIND_PATH && wire::is_error(&body) => Err(Error::NoPath),
             NOT_FOUND if path == FIND_PATH => Err(Error::NotOffered),

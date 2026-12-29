@@ -340,6 +340,7 @@ impl Source for Servers {
         let ids = match self.muse()?.path(from, to, steps) {
             // No way is an answer, not a failure.
             Err(klang_audiomuse::Error::NoPath) => Vec::new(),
+            Err(klang_audiomuse::Error::SameSong) => return Err(Error::SameSong),
             answer => answer.map_err(am)?,
         };
         Ok(self.songs(&ids))

@@ -79,9 +79,14 @@ ColumnLayout {
     function remove(index) {
         songs.remove(index)
         saved = ""
-        var next = rows.itemAtIndex(Math.min(index, songs.count - 1))
-        if (next) {
-            next.forceActiveFocus()
+        // The list takes the change up only after this: the rows are still the old ones.
+        Qt.callLater(focusRow, Math.min(index, songs.count - 1))
+    }
+    function focusRow(index) {
+        rows.forceLayout()
+        var row = rows.itemAtIndex(index)
+        if (row) {
+            row.forceActiveFocus()
         }
     }
 
