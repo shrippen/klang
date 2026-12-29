@@ -15,13 +15,11 @@
 //! The Navidrome password and the AudioMuse-AI token live in the system's key store
 //! (`secrets.rs`), never in the file. One typed into the file moves there on load.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use klang_dsp::{DspSettings, Layout};
+use klang_dsp::{DspSettings, Layout, Loose, known};
 use klang_navidrome::{Codec, Delivery};
-use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
 use crate::secrets::KeyStore;
@@ -37,6 +35,7 @@ pub struct Settings {
     pub navidrome: Navidrome,
     pub audiomuse: AudioMuse,
     pub output: Output,
+    #[serde(deserialize_with = "known")]
     pub loudness: Loudness,
     pub dsp: DspSettings,
     pub mix: Mix,
@@ -51,7 +50,11 @@ pub struct Settings {
     /// The own look; the window draws it, nothing here does.
     pub theme: Theme,
     /// The DJ puts songs of its choosing between the person's own.
+    #[serde(deserialize_with = "known")]
     pub dj: Dj,
+    /// Which songs the DJ brings.
+    #[serde(deserialize_with = "known")]
+    pub dj_mode: DjMode,
     /// The player offers another tempo for the songs, at the same pitch.
     pub tempo_button: bool,
     /// The yes to asking Radio Browser for the internet radios of the world; without it
@@ -78,6 +81,7 @@ impl Default for Settings {
             ambience: true,
             theme: Theme::default(),
             dj: Dj::default(),
+            dj_mode: DjMode::default(),
             tempo_button: false,
             radio_browser: false,
             kept: Kept::default(),
@@ -106,6 +110,24 @@ impl Dj {
             Dj::Often => Some(2),
         }
     }
+}
+
+/// Which DJ: what its guests are. Each has its entry in `core/dj/modes.rs`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DjMode {
+    /// Unheard and proven songs take turns.
+    #[default]
+    Discover,
+    /// The nearest in sound, however often heard.
+    Similar,
+    SameArtist,
+    /// Alike and at most three years apart.
+    SameTime,
+    /// Between the song before and the one after, by sound.
+    Bridge,
+    /// Several that sound like the song before.
+    Mood,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -142,12 +164,15 @@ pub struct AudioMuse {
 pub struct Output {
     /// A device id from `klang devices`; none is the system default.
     pub device: Option<String>,
+    #[serde(deserialize_with = "known")]
     pub layout: Layout,
     pub volume: f32,
     /// The last volume above silence: what unmuting goes back to. 0 while unknown.
     pub heard: f32,
+    #[serde(deserialize_with = "known")]
     /// How the chosen device is opened.
     pub sharing: OutputSharing,
+    #[serde(deserialize_with = "known")]
     /// The sample rate of a card open alone.
     pub rates: OutputRates,
 }
@@ -239,8 +264,10 @@ pub enum AskServer {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Mix {
+    #[serde(deserialize_with = "known")]
     pub mode: MixMode,
     pub crossfade_s: f64,
+    #[serde(deserialize_with = "known")]
     pub audiomuse: AskServer,
     pub style: klang_smartmix::Style,
 }
@@ -292,6 +319,7 @@ pub enum TransferFormat {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Transcode {
+    #[serde(deserialize_with = "known")]
     pub format: TransferFormat,
     pub kbps: u32,
 }
@@ -324,7 +352,7 @@ impl Transcode {
 /// Accent and tone are Kante's names; one it does not know shows as Kante's own. Anything
 /// else unknown here reads as the default, so a look never keeps the file from being read.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(from = "Written")]
+#[serde(from = "Loose")]
 pub struct Theme {
     pub brightness: Brightness,
     /// Also what shows where the cover gives no colour.
@@ -364,29 +392,15 @@ pub enum AccentFrom {
 }
 
 /// `theme` as written: a map of words, or anything else.
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Written {
-    Map(BTreeMap<String, Word>),
-    Other(IgnoredAny),
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Word {
-    Text(String),
-    Other(IgnoredAny),
-}
-
-impl From<Written> for Theme {
-    fn from(written: Written) -> Theme {
+impl From<Loose> for Theme {
+    fn from(written: Loose) -> Theme {
         let mut theme = Theme::default();
-        let Written::Map(map) = written else {
+        let Loose::Map(map) = written else {
             return theme;
         };
 
         for (key, word) in map {
-            let Word::Text(text) = word else {
+            let Loose::Text(text) = word else {
                 continue;
             };
             match key.as_str() {

@@ -58,32 +58,43 @@ the person jumps to it or plays it anew; after a few in a row the player waits f
 playing to end and tries once more.
 Its rows are moved by their handle (`NowTab`); moving them by keys needs Kirigami 6.33.
 
-**The DJ** (setting `dj`: `"off"` (default), `"rare"`, `"sometimes"`, `"often"` = every
-6th, 4th, 2nd song). It puts songs of its choosing, guests, into a
-queue the person put on (`playFrom` with `"welcome"`) or added up from nothing (`queueAdd`); not
-into radio, station, mix, mode or `playList` queues, nor into a queue kept by an older klang. As
-a song starts and a guest is due, it asks for songs like the next one (Navidrome
-`getSimilarSongs2`, so a plugin such as Musikgraph answers; AudioMuse-AI if that holds nothing
-fit, at most 10 of its songs looked up) and puts one behind that next song: one guest ahead at a
-time. The question runs on a thread of its own, one at a time and at most 10 s; an outdated one
-is dropped. None between two songs that may follow each other on their album (by number or the
-album's list; in doubt they do), inside the "Als Nächstes" block, after the last own song, or
-with `repeat` on. A guest is not in the queue already, not played today, yesterday or since klang
-started, not rated one star, and not by the artist of the song before or after it. There are two
-sorts, which take turns: never or not for 180 days heard, and proven (heart, 4 stars, 5 plays);
-any other song is none. Each entry of `queue` says why in `guest`: null (own song),
-`never-heard`, `long-ago`, `loved`, `often`. A guest taken out does not come into that list
-again. Repeat on, or no own song left after it, takes the guest to come out (guests already
-played leave as repeat all starts over); off takes out the guests
-to come, also of queues laid aside or loaded; shuffle takes them out and places new ones.
-Without a fitting answer there is no guest and no message.
-In the window: the switch "DJ" (`DjSwitch.qml`: Off, Rare, Sometimes, Often) above the queue in
-`NowTab`, shown with the queue's header while `status.guests` is true (not on a station, radio,
-mix or mode queue; repeating keeps it, its tooltips say no guests come), and "DJ: …" in the
-palette. A
-guest's row has an accent "✦" before its title and says "from the DJ, <why> · artist" (`dj.js`; only
-"from the DJ" for a reason the window does not know); it is not shown or read as selected. Its
-"−" takes it out. Test: `tst_dj.qml`.
+**The DJ** (two settings: how often, `dj`: `"off"` (default), `"rare"`, `"sometimes"`,
+`"often"` = every 6th, 4th, 2nd song; which one, `dj-mode`). It puts songs of its choosing,
+guests, into a queue the person put on (`playFrom` with `"welcome"`) or added up from nothing
+(`queueAdd`); not into radio, station, mix, mode or `playList` queues, nor into a queue kept by
+an older klang. As a song starts and a guest is due, it asks for songs to go behind the next one
+and puts them there: one visit ahead at a time. The question runs on a thread of its own, one at
+a time and at most 10 s; an outdated one is dropped.
+
+| `dj-mode` | Brings, to follow the song before | Asks | `guest` |
+|---|---|---|---|
+| `discover` (default) | never or not for 180 days heard, and proven (heart, 4 stars, 5 plays) songs in turns; none played today or yesterday | `getSimilarSongs2` (so a plugin such as Musikgraph answers); AudioMuse-AI if that holds nothing fit, at most 10 of its songs looked up | `never-heard`, `long-ago`, `loved`, `often` |
+| `similar` | the nearest in sound, however often or lately heard | AudioMuse-AI | `alike` |
+| `same-artist` | a song of the same artist (the only one that may stand beside its artist): told by the ids in `artists`, so "Air feat. Beck" counts; by the name shown only where a song has no ids | the albums of the artist's id (`getArtist`, up to 10 with `getAlbum`); `search3` by name where the song has no id or they give none | `same-artist` |
+| `same-time` | alike and at most 3 years apart; a song without a year is none | AudioMuse-AI, up to 30 songs looked up; not asked where the song before has no year | `same-era` |
+| `bridge` | the middle of the way to the song after | AudioMuse-AI's path (its requests within the 10 s together); else Navidrome `findSonicPath` (needs a plugin there) | `bridge` |
+| `mood` | three songs that sound like it, no artist twice in a row; then the list goes on | AudioMuse-AI | `mood` |
+
+Common to all modes: none between two songs that may follow each other on their album (by number
+or the album's list; in doubt they do), inside the "Als Nächstes" block, after the last own
+song, or with `repeat` on. A guest is not in the queue already, not played since klang started,
+not rated one star, and (but for `same-artist`) not by the artist of the song before or after
+it. Each entry of `queue` says why in `guest` (null: own song). A guest taken out does not come
+into that list again. Repeat on, or no own song left after it, takes the guest to come out
+(guests already played leave as repeat all starts over); off, or another mode, takes out the
+guests to come, also of queues laid aside or loaded; shuffle takes them out and places new
+ones. Without a fitting answer there is no guest and no message.
+A mode is an entry in `core/dj/modes.rs` and a row in `dj.js`. The levels' tooltips say for
+`mood` after how many own songs its three come. The names in the settings file
+stay as they are; a `dj` or `dj-mode` this klang does not know reads as `off` or `discover`.
+In the window (`DjSwitch.qml`, above the queue in `NowTab`, shown with the queue's header while
+`status.guests` is true: not on a station, radio, mix or mode queue): the switch "DJ" (Off,
+Rare, Sometimes, Often; while repeating its tooltips say no guests come), and while the DJ is on
+a chip for each mode with a sentence on the chosen one. Without AudioMuse-AI "Ähnlich", "Gleiche
+Zeit" and "Stimmung halten" are off and a line says why. "DJ: …" and "DJ-Modus: …" (only the
+modes that work) in the palette. A guest's row has an accent "✦" before its title and says "from
+the DJ, <why> · artist" (`dj.js`; only "from the DJ" for a reason the window does not know); it
+is not shown or read as selected. Its "−" takes it out. Test: `tst_dj.qml`.
 
 **What plays, told to the server.** Where Navidrome lists the OpenSubsonic extension
 `playbackReport` (asked once, `getOpenSubsonicExtensions`), klang reports the queue's song
@@ -125,6 +136,14 @@ seconds on setting off (minutes times tempo), and the drive ends when they are p
 on the way moves the arrival (the rest at the present tempo plus the time gone by). Tests:
 `tst_mode_fahrzeit.qml`, `tst_now.qml`, `tst_mini.qml`, `tst_player.qml`, `tst_palette.qml`,
 `tst_settings.qml`, the modes' tests.
+
+What a later klang may write into a choice and this one does not know never costs the file,
+whatever its shape (a word, a number, a list, a map, a YAML tag): it reads as the default. So in
+the queue (`guests`, `by`, `repeat`, a guest's reason, then shown as "from the DJ"; `begun.yaml`
+too) and in every choice of `settings.yaml`. The log says that a value was left aside, not which
+(`klang_dsp::known`; `theme` says nothing). Only the file is read so: `setSetting` with a value
+klang does not know fails (`theme` takes it and shows the default). A value of the wrong kind
+where a number or a text is meant still makes the file unreadable.
 
 The queue survives a restart (`queue.yaml` beside the listening log; not in the demo), and so do those in `begun` (`begun.yaml`). It comes back silent:
 `status.song` is null, `waits` says at which second its song goes on, and `resume()` lets it.

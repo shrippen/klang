@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::known;
 use crate::layout::Layout;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -13,7 +14,9 @@ pub struct DspSettings {
     pub compressor: CompressorSettings,
     /// Stereo width: 0 mono, 1 unchanged, 2 twice as wide.
     pub width: f32,
+    #[serde(deserialize_with = "known")]
     pub crossfeed: Crossfeed,
+    #[serde(deserialize_with = "known")]
     pub hearing: Hearing,
     pub upmix: UpmixSettings,
     pub limiter: LimiterSettings,
@@ -34,9 +37,10 @@ impl Default for DspSettings {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum FilterKind {
+    #[default]
     Peak,
     LowShelf,
     HighShelf,
@@ -48,6 +52,7 @@ pub enum FilterKind {
 /// One parametric EQ band.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Band {
+    #[serde(deserialize_with = "known")]
     pub kind: FilterKind,
     pub hz: f32,
     /// Ignored by pass and notch filters.
@@ -123,8 +128,10 @@ pub enum UpmixMethod {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UpmixSettings {
+    #[serde(deserialize_with = "known")]
     /// The layout to fill. Stereo means no upmix.
     pub layout: Layout,
+    #[serde(deserialize_with = "known")]
     pub method: UpmixMethod,
     /// How much of the shared signal moves to the centre, 0 to 1.
     pub center: f32,

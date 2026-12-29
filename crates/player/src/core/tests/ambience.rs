@@ -128,6 +128,7 @@ fn switched_off_nothing_happens() {
         crossfade_s: CROSSFADE_S,
         ambience: false,
         dj: Dj::Off,
+        dj_mode: Default::default(),
         tempo_button: false,
     }));
     run.playing("a");
@@ -457,6 +458,7 @@ fn switched_off_a_sounding_ambience_ends() {
         crossfade_s: CROSSFADE_S,
         ambience: false,
         dj: Dj::Off,
+        dj_mode: Default::default(),
         tempo_button: false,
     }));
 

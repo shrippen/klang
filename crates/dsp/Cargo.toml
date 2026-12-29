@@ -11,5 +11,6 @@ description = "Pure signal processing: EQ, crossfeed, upmix, limiter, loudness, 
 workspace = true
 
 [dependencies]
+log.workspace = true
 serde.workspace = true
 realfft.workspace = true

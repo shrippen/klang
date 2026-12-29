@@ -40,6 +40,21 @@ fn the_dj_s_guest_reaches_the_page_and_says_why() {
     assert!(entries[1]["guest"].is_null());
 }
 
+/// The mode set from the window holds, and its guests say their reason.
+#[test]
+fn the_dj_s_mode_reaches_the_guests() {
+    let (_dir, mut core) = demo_core();
+    core.set_setting("dj", "\"often\"").unwrap();
+    core.set_setting("dj-mode", "\"similar\"").unwrap();
+    let ids = mixed(&core);
+
+    core.play_from(&ids, 0, After::Next, Guests::Welcome);
+    let queue = queue_once(&mut core, ids.len() + 1);
+    core.player = None;
+
+    assert_eq!(queue["entries"][2]["guest"], "alike", "{queue}");
+}
+
 /// The queue once it has `count` entries; waits as long as the demo's music may take.
 fn queue_once(core: &mut Core, count: usize) -> serde_json::Value {
     let start = Instant::now();

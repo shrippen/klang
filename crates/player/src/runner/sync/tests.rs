@@ -21,6 +21,7 @@ fn playing() -> (tempfile::TempDir, Core, Sync) {
         crossfade_s: 0.0,
         ambience: true,
         dj: Dj::Off,
+        dj_mode: Default::default(),
         tempo_button: false,
     });
     let songs = vec![song("a"), song("b")];

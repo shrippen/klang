@@ -409,3 +409,235 @@ fn the_yes_to_radio_browser_is_read_from_the_file() {
     assert!(!read("notify: false\n"));
     assert!(read("radio-browser: true\n"));
 }
+
+/// The names in the file are for good; one unknown leaves the rest of the file readable.
+#[test]
+fn an_unknown_dj_or_mode_reads_as_the_default() {
+    let read = |yaml: &str| serde_norway::from_str::<Settings>(yaml).expect("readable");
+
+    let kept = read("dj: often\ndj-mode: same-time\nnotify: false\n");
+    assert_eq!((kept.dj, kept.dj_mode), (Dj::Often, DjMode::SameTime));
+    for odd in ["a-later-one", "5", "null", "[1]", "{ a: 1 }"] {
+        let odd = read(&format!("dj: {odd}\ndj-mode: {odd}\nnotify: false\n"));
+        assert_eq!((odd.dj, odd.dj_mode), (Dj::Off, DjMode::Discover));
+        assert!(!odd.notify);
+    }
+}
+
+/// What is written is read by every later klang: none of these may change.
+#[test]
+fn the_dj_and_its_modes_are_written_by_these_names() {
+    let modes = [
+        (DjMode::Discover, "discover"),
+        (DjMode::Similar, "similar"),
+        (DjMode::SameArtist, "same-artist"),
+        (DjMode::SameTime, "same-time"),
+        (DjMode::Bridge, "bridge"),
+        (DjMode::Mood, "mood"),
+    ];
+    for (dj_mode, name) in modes {
+        let settings = Settings {
+            dj_mode,
+            ..Settings::default()
+        };
+        let written = serde_norway::to_string(&settings).unwrap();
+        assert!(written.contains(&format!("dj-mode: {name}\n")), "{written}");
+    }
+
+    let levels = [
+        (Dj::Off, "off"),
+        (Dj::Rare, "rare"),
+        (Dj::Sometimes, "sometimes"),
+        (Dj::Often, "often"),
+    ];
+    for (dj, name) in levels {
+        let settings = Settings {
+            dj,
+            ..Settings::default()
+        };
+        let written = serde_norway::to_string(&settings).unwrap();
+        // YAML quotes `off`.
+        let line = written.lines().find(|line| line.starts_with("dj: "));
+        assert_eq!(
+            line.map(|line| line[4..].trim_matches('\'')),
+            Some(name),
+            "{written}"
+        );
+    }
+}
+
+/// Every word in the file a later klang may know and this one does not: the file stays
+/// readable and only that value falls back.
+#[test]
+fn unknown_words_never_keep_the_settings_from_being_read() {
+    let yaml = "
+navidrome: { url: http://music.lan, user: ada }
+loudness: a-later-one
+output: { layout: a-later-one, sharing: a-later-one, rates: a-later-one, volume: 0.3 }
+dsp:
+  preamp_db: -3.0
+  crossfeed: a-later-one
+  hearing: a-later-one
+  upmix: { layout: a-later-one, method: a-later-one }
+  eq:
+    enabled: true
+    bands: [{ kind: a-later-one, hz: 100.0, gain_db: 2.0, q: 1.0 }]
+mix:
+  mode: a-later-one
+  audiomuse: a-later-one
+  style:
+    mid-dip: a-later-one
+    high-swap: a-later-one
+    phrases: a-later-one
+    bars: a-later-one
+    key-rule: a-later-one
+transcode: { format: a-later-one, kbps: 96 }
+haptik:
+  url: ws://toys.lan
+  prefs: { master: 0.2, follow: a-later-one, devices: { toy: { device-cap: 0.4, follow: a-later-one } } }
+";
+    let read: Settings = serde_norway::from_str(yaml).expect("readable");
+    let usual = Settings::default();
+
+    assert_eq!(read.navidrome.url, "http://music.lan");
+    assert_eq!(read.loudness, usual.loudness);
+    assert_eq!(
+        (read.output.layout, read.output.volume),
+        (usual.output.layout, 0.3)
+    );
+    assert_eq!(read.output.sharing, usual.output.sharing);
+    assert_eq!(read.dsp.preamp_db, -3.0);
+    assert_eq!(read.dsp.eq.bands.len(), 1);
+    assert_eq!(read.dsp.upmix, usual.dsp.upmix);
+    assert_eq!(read.mix.mode, usual.mix.mode);
+    assert_eq!(read.mix.style, usual.mix.style);
+    assert_eq!(
+        (read.transcode.format, read.transcode.kbps),
+        (usual.transcode.format, 96)
+    );
+    assert_eq!(read.haptik.prefs.master, 0.2);
+    assert_eq!(read.haptik.prefs.device("toy").device_cap, 0.4);
+}
+
+/// The one setting with a value of its own, written as a YAML tag, and one a later klang
+/// may write the same way.
+#[test]
+fn a_fixed_length_of_the_mix_is_read_back() {
+    let read = |bars: &str| {
+        let yaml = format!("mix: {{ style: {{ bars: {bars} }} }}\nnotify: false\n");
+        serde_norway::from_str::<Settings>(&yaml).expect("readable")
+    };
+
+    let fixed = read("!fixed 8");
+    let written = serde_norway::to_string(&fixed).unwrap();
+    assert!(written.contains("bars: !fixed 8"), "{written}");
+    let later = read("!beats 4");
+    assert_eq!(later.mix.style, Settings::default().mix.style);
+    assert!(!later.notify);
+}
+
+/// Every shape a later klang may write where this one expects a choice.
+const SHAPES: &[&str] = &[
+    "a-later-one",
+    "5",
+    "~",
+    "[1, 2]",
+    "{ a: 1 }",
+    "!x y",
+    "!x { a: 1 }",
+    "!x [1]",
+    "!x { a: !y [!z 1] }",
+    "99999999999999999999",
+    "!x -99999999999999999999",
+];
+
+/// Each choice of the file, `?` in its place, and the word its default is written as.
+const CHOICES: &[(&str, &str)] = &[
+    ("loudness: ?", "smart"),
+    ("output: { layout: ? }", "stereo"),
+    ("output: { sharing: ? }", "shared"),
+    ("output: { rates: ? }", "follow"),
+    ("dsp: { crossfeed: ? }", "off"),
+    ("dsp: { hearing: ? }", "speakers"),
+    ("dsp: { upmix: { layout: ? } }", "stereo"),
+    ("dsp: { upmix: { method: ? } }", "spectral"),
+    (
+        "dsp: { eq: { bands: [{ kind: ?, hz: 100.0, gain_db: 2.0, q: 1.0 }] } }",
+        "peak",
+    ),
+    ("mix: { mode: ? }", "smart"),
+    ("mix: { audiomuse: ? }", "ask"),
+    ("mix: { style: { mid-dip: ? } }", "incoming"),
+    ("mix: { style: { high-swap: ? } }", "on"),
+    ("mix: { style: { phrases: ? } }", "follow"),
+    ("mix: { style: { bars: ? } }", "auto"),
+    ("mix: { style: { key-rule: ? } }", "ignore"),
+    ("transcode: { format: ? }", "original"),
+    ("haptik: { prefs: { follow: ? } }", "level"),
+    (
+        "haptik: { prefs: { devices: { toy: { follow: ? } } } }",
+        "~",
+    ),
+    ("dj: ?", "off"),
+    ("dj-mode: ?", "discover"),
+    ("theme: ?", "{}"),
+    ("theme: { brightness: ? }", "dark"),
+    ("theme: { from: ? }", "chosen"),
+];
+
+#[test]
+fn a_choice_of_any_shape_reads_as_the_default() {
+    let read = |yaml: &str| {
+        serde_norway::from_str::<Settings>(&format!("{yaml}\nnotify: false\n"))
+            .map_err(|why| why.to_string())
+    };
+
+    let mut wrong = Vec::new();
+    for (field, usual) in CHOICES {
+        let expected = read(&field.replace('?', usual)).expect("the default");
+        for shape in SHAPES {
+            let yaml = field.replace('?', shape);
+            if read(&yaml).as_ref() != Ok(&expected) {
+                wrong.push(yaml);
+            }
+        }
+    }
+    // A colour is a word of the window's: any other shape is none.
+    for field in ["theme: { accent: ? }", "theme: { tone: ? }"] {
+        let expected = read(&field.replace('?', "~")).expect("the default");
+        for shape in &SHAPES[1..] {
+            let yaml = field.replace('?', shape);
+            if read(&yaml).as_ref() != Ok(&expected) {
+                wrong.push(yaml);
+            }
+        }
+    }
+    // The one choice with a number.
+    for shape in [
+        "8",
+        "[4, 8]",
+        "!fixed 8.5",
+        "!fixed { min: 4 }",
+        "!fixed -1",
+    ] {
+        let yaml = format!("mix: {{ style: {{ bars: {shape} }} }}");
+        if read(&yaml).map(|read| read.mix.style) != Ok(Default::default()) {
+            wrong.push(yaml);
+        }
+    }
+
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// One line, and nothing of what the file says: it may be private.
+#[test]
+fn a_value_left_aside_is_logged_without_its_words() {
+    crate::testlog::listen();
+    serde_norway::from_str::<Settings>("loudness: hunter2\n").unwrap();
+
+    let warned = crate::testlog::warnings();
+    assert_eq!(
+        warned,
+        ["unknown value for a setting or a queue: left aside"]
+    );
+}

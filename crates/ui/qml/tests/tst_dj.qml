@@ -101,6 +101,17 @@ Item {
             verify(levels.width >= levels.implicitWidth, "segments are cut off: " + levels.width + " < " + levels.implicitWidth)
         }
 
+        // "Keep the mood" brings three at once: not every second song is a guest.
+        function test_the_hint_of_a_level_fits_the_mode() {
+            var t = open()
+            var levels = find(t.page, "djLevels")
+            compare(levels.tooltips[3], t_("Jeder 2. Song ist ein Gast", "A guest every 2 songs"))
+
+            t.app.settings = JSON.stringify({ dj: "often", "dj-mode": "mood" })
+            compare(levels.tooltips[3], t_("Nach jedem eigenen Song kommen 3 Gäste", "3 guests after every song of yours"))
+            compare(levels.tooltips[1], t_("Nach je 5 eigenen Songs kommen 3 Gäste", "3 guests after every 5 songs of yours"))
+        }
+
         // Nothing was sent back (no service, or it said no): the switch shows what holds.
         function test_a_refused_level_leaves_the_switch_where_it_is() {
             var t = open()
@@ -166,7 +177,7 @@ Item {
 
         function test_an_unknown_reason_says_only_the_dj() {
             var t = open({ queue: JSON.stringify({ playing: 1, waits: null,
-                                                   entries: [entry(1, "a"), entry(2, "g", "alike")] }) })
+                                                   entries: [entry(1, "a"), entry(2, "g", "from-a-later-klang")] }) })
             compare(line(t, 0).subtitle, t_("vom DJ", "from the DJ") + " · Ada")
         }
 
@@ -295,6 +306,90 @@ Item {
                 var row = list.itemAtIndex(0)
                 return row !== null && row.key === next && findChild(row, "song").activeFocus
             })
+        }
+
+        function chip(t, id) { return find(t.page, "djMode:" + id) }
+
+        function test_the_modes_show_the_chosen_one_and_set_another() {
+            var t = open({ settings: JSON.stringify({ dj: "rare", "dj-mode": "bridge" }) })
+            verify(chip(t, "bridge").checked)
+            verify(!chip(t, "discover").checked)
+            verify(find(t.page, "djSays").text.length > 0)
+            verify(!find(t.page, "djLocked").visible)
+
+            mouseClick(chip(t, "similar"))
+            compare(said(t, "setSetting").pop(), ["dj-mode", "\"similar\""])
+            // What the player says counts, not the tap.
+            verify(chip(t, "bridge").checked)
+
+            chip(t, "mood").forceActiveFocus()
+            keyClick(Qt.Key_Space)
+            compare(said(t, "setSetting").pop(), ["dj-mode", "\"mood\""])
+        }
+
+        function test_no_mode_while_the_dj_is_off() {
+            var t = open({ settings: JSON.stringify({ dj: "off" }) })
+            verify(!chip(t, "discover").visible)
+            verify(!find(t.page, "djSays").visible)
+        }
+
+        function test_without_audiomuse_some_modes_are_locked_and_say_why() {
+            var t = open({ muse: false })
+            var locked = ["similar", "same-time", "mood"]
+            for (var i = 0; i < locked.length; i++) {
+                verify(!chip(t, locked[i]).enabled, locked[i])
+                mouseClick(chip(t, locked[i]))
+            }
+            compare(said(t, "setSetting").length, 0)
+            for (var id of ["discover", "same-artist", "bridge"]) {
+                verify(chip(t, id).enabled, id)
+            }
+            var why = find(t.page, "djLocked")
+            verify(why.visible)
+            verify(why.text.indexOf("AudioMuse-AI") >= 0, why.text)
+        }
+
+        function test_every_mode_fits_data() {
+            return [{ tag: "phone", width: 360 }, { tag: "narrow", width: 460 }, { tag: "wide", width: 900 }]
+        }
+        function test_every_mode_fits(data) {
+            var t = open({}, data.width)
+            var ids = ["discover", "similar", "same-artist", "same-time", "bridge", "mood"]
+            for (var i = 0; i < ids.length; i++) {
+                var item = chip(t, ids[i])
+                verify(item.visible, ids[i])
+                var x = item.mapToItem(t.page, 0, 0).x
+                verify(x >= 0 && x + item.width <= data.width, ids[i] + " at " + x + ", " + item.width)
+            }
+        }
+
+        function test_a_guest_says_why_in_every_mode_data() {
+            return [{ tag: "alike", de: "klingt ähnlich", en: "sounds alike" },
+                    { tag: "same-artist", de: "gleicher Künstler", en: "same artist" },
+                    { tag: "same-era", de: "gleiche Zeit", en: "same time" },
+                    { tag: "bridge", de: "als Brücke", en: "as a bridge" },
+                    { tag: "mood", de: "gleiche Stimmung", en: "same mood" }]
+        }
+        function test_a_guest_says_why_in_every_mode(data) {
+            var list = JSON.stringify({ playing: 1, waits: null,
+                                        entries: [entry(1, "a"), entry(2, "g", data.tag)] })
+            var t = open({ queue: list })
+            var line_ = line(t, 0).subtitle
+            verify(line_.indexOf(t_(data.de, data.en)) >= 0, line_)
+        }
+
+        function test_the_palette_has_every_mode() {
+            var modes = function (muse) {
+                return Commands.commands({ muse: muse }, "de")
+                    .filter(function (c) { return c.id.indexOf("djmode:") === 0 })
+                    .map(function (c) { return c.id })
+            }
+            compare(modes(true).length, 6)
+            compare(modes(false), ["djmode:discover", "djmode:same-artist", "djmode:bridge"])
+
+            var app = createTemporaryObject(fakeMaker, root)
+            Commands.run({ app: app }, "djmode:bridge", "")
+            compare(app.calls.pop().args, ["dj-mode", "\"bridge\""])
         }
 
         function test_the_palette_has_every_level() {

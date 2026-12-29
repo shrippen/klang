@@ -20,6 +20,7 @@ pub mod chain;
 pub mod compressor;
 pub mod crossfeed;
 pub mod eq;
+mod known;
 pub mod layout;
 pub mod limiter;
 pub mod loudness;
@@ -28,6 +29,8 @@ pub mod place;
 pub mod settings;
 pub mod strip;
 pub mod upmix;
+
+pub use known::{Loose, known, known_some, left_aside};
 mod util;
 pub mod width;
 

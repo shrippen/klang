@@ -27,7 +27,7 @@ pub struct Entry {
 }
 
 /// Why the DJ chose a guest.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Guest {
     NeverHeard,
@@ -36,6 +36,18 @@ pub enum Guest {
     /// With a heart, or four stars and more.
     Loved,
     Often,
+    /// It sounds like the song before.
+    Alike,
+    SameArtist,
+    /// Out about the same year as the song before.
+    SameEra,
+    /// On the way by sound to the song after.
+    Bridge,
+    /// It keeps the mood.
+    Mood,
+    /// A later klang's reason, unknown here.
+    #[default]
+    Other,
 }
 
 impl Guest {
@@ -45,6 +57,12 @@ impl Guest {
             Guest::LongAgo => "long-ago",
             Guest::Loved => "loved",
             Guest::Often => "often",
+            Guest::Alike => "alike",
+            Guest::SameArtist => "same-artist",
+            Guest::SameEra => "same-era",
+            Guest::Bridge => "bridge",
+            Guest::Mood => "mood",
+            Guest::Other => "other",
         }
     }
 }
@@ -63,6 +81,7 @@ pub enum Guests {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Invited {
     pub(crate) at: usize,
+    #[serde(deserialize_with = "klang_dsp::known")]
     pub(crate) why: Guest,
 }
 
@@ -139,12 +158,15 @@ pub(crate) struct Kept {
     pub(crate) alike: Vec<usize>,
     /// The DJ's guests.
     pub(crate) invited: Vec<Invited>,
+    #[serde(deserialize_with = "klang_dsp::known")]
     pub(crate) guests: Guests,
     /// Ids of the guests the person took out: not to come into this list again.
     pub(crate) refused: Vec<String>,
     /// Indices of the songs added as "next" that still wait.
     pub(crate) next: Vec<usize>,
+    #[serde(deserialize_with = "klang_dsp::known")]
     pub(crate) by: By,
+    #[serde(deserialize_with = "klang_dsp::known")]
     pub(crate) repeat: Repeat,
     /// Index of the song it was put on at.
     pub(crate) first: Option<usize>,
@@ -404,13 +426,15 @@ impl Queue {
         (run + 1 >= every).then_some((host, after))
     }
 
-    /// The DJ's `song` joins behind `host`.
-    pub(super) fn invite(&mut self, host: u32, song: Song, why: Guest) {
+    /// The DJ's `guests` join behind `host`, in their order.
+    pub(super) fn invite(&mut self, host: u32, guests: Vec<(Song, Guest)>) {
         let Some(at) = self.index(host) else {
             return;
         };
-        self.insert(at + 1, vec![song]);
-        self.entries[at + 1].guest = Some(why);
+        let (songs, whys): (Vec<Song>, Vec<Guest>) = guests.into_iter().unzip();
+        self.insert(at + 1, songs);
+        let joined = self.entries[at + 1..].iter_mut().zip(whys);
+        joined.for_each(|(entry, why)| entry.guest = Some(why));
     }
 
     /// Takes out the guests still to come.

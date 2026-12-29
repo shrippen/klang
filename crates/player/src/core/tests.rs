@@ -23,6 +23,7 @@ fn tuned(loudness: Loudness, crossfade_s: f64) -> Tuning {
         crossfade_s,
         ambience: true,
         dj: Dj::Off,
+        dj_mode: Default::default(),
         tempo_button: false,
     }
 }
@@ -735,6 +736,7 @@ fn the_outgoing_song_failing_mid_mix_keeps_the_incoming_one() {
 mod ambience;
 mod begun;
 mod dj;
+mod dj_modes;
 mod failures;
 mod homeward;
 mod keep;

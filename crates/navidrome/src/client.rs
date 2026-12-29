@@ -18,7 +18,7 @@ use crate::model::{
 };
 use crate::wire::{
     self, RawAlbum, RawAlbumInfo, RawArtist, RawArtistInfo, RawInternetRadio, RawInternetRadios,
-    RawLibraryGenre, RawLyrics, RawPlayQueue, RawPlaylist, RawSong,
+    RawLibraryGenre, RawLyrics, RawPlayQueue, RawPlaylist, RawSong, SonicMatch,
 };
 
 mod native;
@@ -166,6 +166,23 @@ impl Client {
         let answer = self.call("getSimilarSongs2", &params)?;
 
         songs_in(&answer, "similarSongs2")
+    }
+
+    /// Songs on a way by sound from `from` to `to`, up to `count`, both ends among them
+    /// (OpenSubsonic `findSonicPath`; Navidrome needs a plugin for it).
+    pub fn sonic_path(&self, from: &str, to: &str, count: usize) -> Result<Vec<Song>, Error> {
+        let params = [
+            ("startSongId", from.to_string()),
+            ("endSongId", to.to_string()),
+            ("count", count.to_string()),
+        ];
+        let answer = self.call("findSonicPath", &params)?;
+        let matches: Vec<SonicMatch> = wire::field(&answer, "sonicMatch")?;
+
+        Ok(matches
+            .into_iter()
+            .map(|one| Song::from(one.entry))
+            .collect())
     }
 
     /// The playlists the person may see, smart ones too.

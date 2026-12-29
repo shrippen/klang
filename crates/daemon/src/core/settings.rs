@@ -6,6 +6,9 @@ use serde_json::{Value, json};
 
 use super::{Core, Origin};
 
+/// The keys of the own look begin so.
+const THEME: &str = "theme";
+
 /// Said when the settings file could not be read, with the reason.
 pub(super) fn settings_unread(why: &str) -> String {
     format!("Settings file not read: {why}")
@@ -63,13 +66,40 @@ pub(super) fn apply(settings: &Settings, key: &str, value: &str) -> Result<Setti
             let slot = tree
                 .pointer_mut(&pointer)
                 .ok_or_else(|| format!("no setting {key}"))?;
-            *slot = value;
+            *slot = value.clone();
             let made: Settings = serde_json::from_value(tree).map_err(|e| format!("{key}: {e}"))?;
+            // The file's reader takes an unknown word as the default; whoever sets one is told.
+            // `theme` alone takes any: its words are the window's.
+            if !key.starts_with(THEME) && !holds(&made, &pointer, &value)? {
+                return Err(format!("{key}: unknown value"));
+            }
             changed = made.with_secrets_of(settings);
         }
     }
     changed.output.heard = heard(settings, &changed);
     Ok(changed)
+}
+
+/// Whether `settings` say at `pointer` what was asked there.
+fn holds(settings: &Settings, pointer: &str, asked: &Value) -> Result<bool, String> {
+    let made = serde_json::to_value(settings).map_err(|e| e.to_string())?;
+    let made = made.pointer(pointer).unwrap_or(&Value::Null);
+    Ok(same_words(asked, made))
+}
+
+/// Whether every word `asked` for is in `made`, and no word stands there for something
+/// else. Numbers may differ, as a float does from what was typed.
+fn same_words(asked: &Value, made: &Value) -> bool {
+    match (asked, made) {
+        (Value::String(_), _) | (_, Value::String(_)) => asked == made,
+        (Value::Object(asked), _) => asked
+            .iter()
+            .all(|(key, value)| same_words(value, made.get(key).unwrap_or(&Value::Null))),
+        (Value::Array(asked), Value::Array(made)) => {
+            asked.len() == made.len() && asked.iter().zip(made).all(|(a, m)| same_words(a, m))
+        }
+        _ => true,
+    }
 }
 
 /// The last volume above silence, for unmuting.
@@ -119,5 +149,34 @@ mod tests {
         old.output.volume = 0.0;
         let still = apply(&old, "output.volume", "0").unwrap();
         assert_eq!(still.output.heard, 0.0);
+    }
+
+    /// Leniency is for the file alone: whoever sets a value hears that klang has none such.
+    #[test]
+    fn an_unknown_value_is_not_set() {
+        let band = r#"[{"kind":"comb","hz":100.0,"gain_db":0.0,"q":1.0}]"#;
+        let cases = [
+            ("loudness", r#""a-later-one""#),
+            ("loudness", "5"),
+            ("dj", r#""every""#),
+            ("dj-mode", r#""flow""#),
+            ("mix.style.bars", r#""eight""#),
+            ("mix.style.bars", "8"),
+            ("haptik.prefs.follow", r#""band""#),
+            ("dsp.eq.bands", band),
+        ];
+        let taken: Vec<_> = cases
+            .iter()
+            .filter(|(key, value)| apply(&Settings::default(), key, value).is_ok())
+            .collect();
+        assert!(taken.is_empty(), "{taken:?}");
+
+        for (key, value) in [
+            ("mix.style.bars", r#"{"fixed":8}"#),
+            ("dsp.eq.bands", &band.replace("comb", "notch")),
+            ("output.volume", "1"),
+        ] {
+            apply(&Settings::default(), key, value).unwrap();
+        }
     }
 }

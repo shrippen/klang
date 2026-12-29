@@ -197,6 +197,7 @@ mod tests {
             crossfade_s: 0.0,
             ambience: true,
             dj: settings::Dj::Off,
+            dj_mode: Default::default(),
             tempo_button: false,
         });
         let kept = Kept {
@@ -220,6 +221,22 @@ mod tests {
         std::fs::write(&file, "at: [not, a, number").unwrap();
         let (kept, _) = Keeper::open(file.clone(), Arc::default());
         assert_eq!(kept.queue, None);
+    }
+
+    /// What a later klang writes and this one does not know: the queue is still there.
+    #[test]
+    fn a_queue_with_unknown_words_comes_back() {
+        let (_dir, file) = file();
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let text = "at: 0\ninvited: [{ at: 1, why: a-later-one }]\nguests: a-later-one\n\
+                    by: a-later-one\nrepeat: a-later-one\nsongs: [{ id: a }, { id: b }]\n";
+        std::fs::write(&file, text).unwrap();
+        let (left, _) = Keeper::open(file.clone(), Arc::default());
+        let kept = left.queue.expect("read");
+
+        assert_eq!(kept.songs.len(), 2);
+        let why: Vec<_> = kept.invited.iter().map(|one| one.why.name()).collect();
+        assert_eq!(why, ["other"]);
     }
 
     #[test]
@@ -246,5 +263,43 @@ mod tests {
         let aside = std::fs::read(file.with_extension(ASIDE));
         assert_eq!(kept.queue, None);
         assert_eq!(aside.unwrap(), [0xff, 0xfe]);
+    }
+
+    /// Every shape in the queue's choices, which `begun.yaml` keeps the same way.
+    #[test]
+    fn a_choice_of_any_shape_keeps_the_queue() {
+        let shapes = [
+            "a-later-one",
+            "5",
+            "~",
+            "[1, 2]",
+            "{ a: 1 }",
+            "!x y",
+            "!x { a: 1 }",
+            "!x [1]",
+            "!x { a: !y [!z 1] }",
+        ];
+        let fields = [
+            ("guests: ?", "never"),
+            ("by: ?", "mode"),
+            ("repeat: ?", "off"),
+            ("invited: [{ at: 0, why: ? }]", "other"),
+        ];
+        let read = |yaml: String| {
+            let text = format!("{yaml}\nsongs: [{{ id: a }}]\n");
+            serde_norway::from_str::<Kept>(&text).map_err(|why| why.to_string())
+        };
+
+        let mut wrong = Vec::new();
+        for (field, usual) in fields {
+            let expected = read(field.replace('?', usual)).expect("the default");
+            for shape in shapes {
+                let yaml = field.replace('?', shape);
+                if read(yaml.clone()).as_ref() != Ok(&expected) {
+                    wrong.push(yaml);
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }

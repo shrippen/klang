@@ -760,6 +760,7 @@ fn tuning(settings: &Settings) -> Tuning {
         crossfade_s: settings.mix.crossfade_s,
         ambience: settings.ambience,
         dj: settings.dj,
+        dj_mode: settings.dj_mode,
         tempo_button: settings.tempo_button,
     }
 }

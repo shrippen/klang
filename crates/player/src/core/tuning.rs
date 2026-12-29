@@ -1,6 +1,6 @@
 //! What the core is told of how to play: the settings it decides by, what a pause is worth.
 
-use crate::settings::{Dj, Loudness};
+use crate::settings::{Dj, DjMode, Loudness};
 
 /// What a pause is worth when a song is asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,6 +20,8 @@ pub(crate) struct Tuning {
     pub(crate) ambience: bool,
     /// How often the DJ brings a guest.
     pub(crate) dj: Dj,
+    /// Which one.
+    pub(crate) dj_mode: DjMode,
     /// The settings offer another tempo.
     pub(crate) tempo_button: bool,
 }

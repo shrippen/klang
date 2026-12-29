@@ -39,6 +39,8 @@ mod serverqueue;
 mod settings;
 mod source;
 mod station;
+#[cfg(test)]
+mod testlog;
 mod verdict;
 mod waveform;
 
@@ -81,9 +83,9 @@ pub use presets::{
 };
 pub use secrets::KeyStore;
 pub use settings::{
-    AccentFrom, AskServer, Brightness, Dj, Loudness, Mix, MixMode, OutputRates, OutputSharing,
-    Settings, SettingsCell, Theme, Transcode, TransferFormat, cache_dir, path as settings_path,
-    write_private,
+    AccentFrom, AskServer, Brightness, Dj, DjMode, Loudness, Mix, MixMode, OutputRates,
+    OutputSharing, Settings, SettingsCell, Theme, Transcode, TransferFormat, cache_dir,
+    path as settings_path, write_private,
 };
 pub use station::{Listed, MIN_SONGS, Mood, Station};
 
