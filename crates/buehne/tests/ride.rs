@@ -11,7 +11,7 @@ use klang_buehne::pick::{Picker, Ray, Role};
 use klang_buehne::quality::Quality;
 use klang_buehne::ride::Ride;
 use klang_buehne::ride::track::Motion;
-use klang_buehne::ride::world::{CARRIAGE, Kind};
+use klang_buehne::ride::world::{CARRIAGE, Dawn, Kind};
 use klang_buehne::scene::{Scene, Setting};
 use klang_buehne::sound::{Ear, Sound};
 use klang_buehne::stage::{Now, Stage};
@@ -45,6 +45,40 @@ fn the_curtains_hang_in_every_world() {
             r > 6.0 && r > 3.0 * g,
             "no curtain in {kind:?}: red {r}, green {g}"
         );
+    }
+}
+
+/// The sea is the coast's alone: elsewhere it is neither drawn nor mirrored.
+#[test]
+fn the_sea_is_there_only_for_a_coast() {
+    for kind in Kind::ALL {
+        let mut ride = riding(kind, Motion::Full);
+        let dry = ride.step(FRAME, &Ear::default().sound).dry;
+        assert_eq!(dry == 0, kind == Kind::Coast, "{kind:?}: {dry}");
+    }
+}
+
+#[test]
+fn each_morning_has_its_own_picture() {
+    let Some(gpu) = gpu() else { return };
+    let seen = [Dawn::Gold, Dawn::Pastel, Dawn::Clear].map(|dawn| {
+        let mut ride = riding(Kind::Coast, Motion::Reduced);
+        ride.line.stops[0].dawn = dawn;
+        for _ in 0..(8.0 / FRAME) as u32 {
+            ride.step(FRAME, &Ear::default().sound);
+        }
+        let mut stage =
+            Stage::new(&gpu, &ride, Quality::PLAIN).unwrap_or_else(|why| panic!("{why}"));
+        shoot(&gpu, &mut stage, &mut ride, &Ear::default().sound, SIZE)
+    });
+    for (a, b) in [(0, 1), (1, 2), (0, 2)] {
+        let apart: u32 = seen[a]
+            .iter()
+            .zip(&seen[b])
+            .map(|(a, b)| u32::from(a.abs_diff(*b)))
+            .sum();
+        let mean = apart as f32 / seen[a].len() as f32;
+        assert!(mean > 3.0, "mornings {a} and {b} look alike: {mean}");
     }
 }
 
@@ -411,11 +445,14 @@ fn nothing_jumps_where_place_and_time_start_anew() {
     let Some(gpu) = gpu() else { return };
     let place: fn(&Setting) -> f32 = |s| s.own[0].y;
     let time: fn(&Setting) -> f32 = |s| s.own[0].w;
+    // One round of the land within the way.
+    let land: fn(&Setting) -> f32 = |s| s.own[0].x;
     let mut jumps = Vec::new();
     for kind in Kind::ALL {
         for (name, motion, number) in [
             ("place", Motion::Full, place),
             ("time", Motion::Reduced, time),
+            ("land", Motion::Full, land),
         ] {
             let (jump, usual) = across(&gpu, kind, motion, number);
             if jump > usual * 1.5 + UNSEEN {

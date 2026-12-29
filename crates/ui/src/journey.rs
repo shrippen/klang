@@ -167,7 +167,12 @@ impl Journey {
         self.ride.line.stops = known
             .iter()
             .zip(worlds::assign(&songs))
-            .map(|((key, _), kind)| Stop { key: *key, kind })
+            .zip(&songs)
+            .map(|(((key, _), kind), song)| Stop {
+                key: *key,
+                kind,
+                dawn: worlds::dawn(song),
+            })
             .collect();
         self.feel();
         self.dirty = true;

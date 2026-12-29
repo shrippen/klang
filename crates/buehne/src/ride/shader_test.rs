@@ -10,7 +10,7 @@ use crate::gpu::Gpu;
 use crate::props::Props;
 use crate::quality::Quality;
 use crate::ride::Ride;
-use crate::scene::{Scene, Setting};
+use crate::scene::{Scene, Setting, Water};
 use crate::sound::{Ear, Sound};
 use crate::stage::{Now, Stage};
 use crate::still::still;
@@ -38,6 +38,10 @@ impl Scene for Many {
 
     fn props(&self) -> &Props {
         self.ride.props()
+    }
+
+    fn waters(&self) -> &[Water] {
+        self.ride.waters()
     }
 
     fn step(&mut self, seconds: f32, sound: &Sound) -> Setting {

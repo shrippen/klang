@@ -20,11 +20,15 @@
 
 use glam::Vec4;
 
-use super::world::{Kind, Weights};
+use super::world::{Dawn, Dawns, Kind, Weights};
 use crate::light::smoothstep;
 
 /// Metres over which one world becomes the next.
 pub const SPAN: f32 = 70.0;
+/// What a coast not at a place still counts for its morning there, and the metres over
+/// which that fades.
+const AFAR: f32 = 1e-3;
+const FADING: f32 = 60.0;
 /// From the middle of a border to the platform behind it.
 const BEFORE: f64 = 105.0;
 /// From a platform to the middle of any other border at least: the hall lies in one world.
@@ -57,6 +61,8 @@ const NEVER: f64 = 1e6;
 pub struct Stop {
     pub key: i32,
     pub kind: Kind,
+    /// Shown where the world is a coast.
+    pub dawn: Dawn,
 }
 
 /// What the ride is told.
@@ -89,6 +95,9 @@ struct Stretch {
     kind: Kind,
     /// How much of each world it shows: runs to `kind`.
     mix: Weights,
+    dawn: Dawn,
+    /// As `mix`, for the mornings: runs to `dawn`.
+    skies: Dawns,
 }
 
 impl Stretch {
@@ -98,6 +107,8 @@ impl Stretch {
             from,
             kind: stop.kind,
             mix: stop.kind.only(),
+            dawn: stop.dawn,
+            skies: stop.dawn.only(),
         }
     }
 }
@@ -205,23 +216,34 @@ impl Track {
                 .map(|(a, b)| (a - b) * (a - b));
             apart.sum::<f32>().sqrt() > 0.004
         };
+        let dawning = |s: &Stretch| {
+            let apart = s
+                .skies
+                .iter()
+                .zip(s.dawn.only())
+                .map(|(a, b)| (a - b).abs());
+            apart.sum::<f32>() > 0.004
+        };
         self.speed.abs() > 0.01
             || matches!(self.going, Going::Hurrying { .. })
-            || self.stretches.iter().any(melting)
+            || self.stretches.iter().any(|s| melting(s) || dawning(s))
     }
 
-    fn kind_of(line: &Line, key: i32) -> Option<Kind> {
-        line.stops.iter().find(|s| s.key == key).map(|s| s.kind)
+    fn stop_of(line: &Line, key: i32) -> Option<Stop> {
+        line.stops.iter().find(|s| s.key == key).copied()
     }
 
     /// Worlds whose song was given another one melt into it.
     fn repaint(&mut self, line: &Line, seconds: f32) {
         let share = 1.0 - (-seconds / 0.5).exp();
         for stretch in &mut self.stretches {
-            if let Some(kind) = Self::kind_of(line, stretch.key) {
-                stretch.kind = kind;
+            if let Some(stop) = Self::stop_of(line, stretch.key) {
+                (stretch.kind, stretch.dawn) = (stop.kind, stop.dawn);
             }
             for (much, to) in stretch.mix.iter_mut().zip(stretch.kind.only()) {
+                *much += (to - *much) * share;
+            }
+            for (much, to) in stretch.skies.iter_mut().zip(stretch.dawn.only()) {
                 *much += (to - *much) * share;
             }
         }
@@ -252,18 +274,18 @@ impl Track {
         let order: Vec<i32> = line.stops.iter().map(|s| s.key).collect();
         let places = std::mem::replace(&mut self.order, order);
         let Some(key) = line.current else { return };
-        let Some(kind) = Self::kind_of(line, key) else {
+        let Some(stop) = Self::stop_of(line, key) else {
             // Told of the song before the queue: come back when the queue has it.
             self.current = old;
             return;
         };
 
         if motion == Motion::Reduced {
-            self.stand(key, kind);
+            self.stand(stop);
             return;
         }
         if self.stretches.is_empty() {
-            self.arrive(key, kind);
+            self.arrive(stop);
             return;
         }
         if let Some(platform) = self.platform_of(key) {
@@ -281,25 +303,25 @@ impl Track {
             (None, Some(to), Some(from)) => to - from,
             _ => 1,
         };
-        self.lay(line, key, kind, if steps == 0 { 1 } else { steps });
+        self.lay(line, stop, if steps == 0 { 1 } else { steps });
     }
 
     /// The picture without a ride: the song's world all around.
-    fn stand(&mut self, key: i32, kind: Kind) {
-        let mix = self.stretch_here().map_or(kind.only(), |s| s.mix);
-        self.stretches = vec![Stretch {
-            key,
-            from: f64::NEG_INFINITY,
-            kind,
-            mix,
-        }];
+    fn stand(&mut self, stop: Stop) {
+        let here = self.stretch_here().map(|s| (s.mix, s.skies));
+        let mut stretch = Stretch::new(&stop, f64::NEG_INFINITY);
+        (stretch.mix, stretch.skies) = here.unwrap_or((stretch.mix, stretch.skies));
+        self.stretches = vec![stretch];
         self.platforms.clear();
     }
 
     /// The ride begins at the song's platform, its name on the sign, and leaves after a halt.
-    fn arrive(&mut self, key: i32, kind: Kind) {
-        self.stand(key, kind);
-        self.platforms.push(Platform { key, at: self.at });
+    fn arrive(&mut self, stop: Stop) {
+        self.stand(stop);
+        self.platforms.push(Platform {
+            key: stop.key,
+            at: self.at,
+        });
         self.going = Going::Halting { left: HALT };
     }
 
@@ -309,11 +331,10 @@ impl Track {
     }
 
     /// Lays the track to a stop `steps` ahead (or behind, below 0) and sets off.
-    fn lay(&mut self, line: &Line, key: i32, kind: Kind, steps: i64) {
+    fn lay(&mut self, line: &Line, target: Stop, steps: i64) {
         self.drop_ahead();
         self.drop_behind();
         let hops = (steps.unsigned_abs() as usize).min(HOPS);
-        let target = Stop { key, kind };
         let to = if steps > 0 {
             self.lay_ahead(line, target, hops)
         } else {
@@ -527,7 +548,7 @@ impl Track {
 
     fn rename(&mut self, next: Stop) {
         if let Some(last) = self.stretches.last_mut() {
-            (last.key, last.kind) = (next.key, next.kind);
+            (last.key, last.kind, last.dawn) = (next.key, next.kind, next.dawn);
         }
         if let Some(platform) = self.platforms.last_mut() {
             platform.key = next.key;
@@ -623,6 +644,33 @@ impl Track {
             .count();
         let end = self.stretches.len().min(first + STRETCHES);
         &self.stretches[first.min(end)..end]
+    }
+
+    /// The mornings of the coasts `x` metres ahead of the train: over a border between two
+    /// of them one becomes the other. Away from all coasts the nearest one's, so that its
+    /// sky does not switch while it is seen from afar.
+    pub fn dawns(&self, x: f32) -> Dawns {
+        let borders = self.borders().to_array();
+        let half = SPAN / 2.0;
+        let passed = |i: usize| smoothstep(borders[i] - half, borders[i] + half, x);
+        let mut sum = Dawns::default();
+        for (i, stretch) in self.window().iter().enumerate() {
+            let begun = if i == 0 { 1.0 } else { passed(i - 1) };
+            let over = if i + 1 == STRETCHES { 0.0 } else { passed(i) };
+            let from = if i == 0 { f32::MIN } else { borders[i - 1] };
+            let to = borders.get(i).copied().unwrap_or(f32::MAX);
+            let off = (from - x).max(x - to).max(0.0);
+            let afar = AFAR * (-off / FADING).exp();
+            let coast = stretch.mix[Kind::Coast as usize] * (begun - over + afar);
+            for (sum, much) in sum.iter_mut().zip(stretch.skies) {
+                *sum += much * coast;
+            }
+        }
+        let all: f32 = sum.iter().sum();
+        if all <= f32::MIN_POSITIVE {
+            return Dawn::Gold.only();
+        }
+        sum.map(|much| much / all)
     }
 
     /// How much each world is there `x` metres ahead of the train. Same as in the shader.
