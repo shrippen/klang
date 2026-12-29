@@ -173,7 +173,7 @@ impl Mixer {
     /// One end's beats, from the cache or analysed now and cached.
     fn beats(&self, (song, path): (&Song, &Path), end: End) -> Result<EndBeats, String> {
         let slot = Slot::part(&self.beats_dir, &song.id, end_name(end));
-        let verdict = match slot.read() {
+        let verdict = match slot.read().filter(is_whole) {
             Some(kept) => kept,
             None => {
                 let analysed = analyse(song, path, end)?;
@@ -182,6 +182,15 @@ impl Mixer {
             }
         };
         verdict.result()
+    }
+}
+
+/// A file cut off at a line's end still reads: an end has one loudness for each bar from
+/// one downbeat to the next.
+fn is_whole(kept: &Verdict<EndBeats>) -> bool {
+    match kept {
+        Verdict::Beats(beats) => beats.loudness_db.len() + 1 == beats.downbeats.len(),
+        Verdict::Untrusted(_) => true,
     }
 }
 
@@ -334,6 +343,25 @@ mod tests {
         let kept = kept.expect("the old file is read");
         assert_eq!((kept.bpm, kept.downbeats), (120.0, vec![10.5, 12.5]));
         assert_eq!(none, Err("no steady beat".to_string()));
+    }
+
+    /// Cut off at a line's end it still reads, with a bar's loudness missing.
+    #[test]
+    fn a_kept_end_short_of_a_loudness_is_not_read() {
+        let (dir, mixer) = mixer();
+        let file = dir.path().join("beats").join("s-tail.yaml");
+        std::fs::write(
+            &file,
+            "!beats\nbpm: 120.0\nconfidence: 0.75\nresidual_ms: 4.25\n\
+             downbeat_confidence: 0.5\nkey: null\n\
+             downbeats:\n- 10.5\n- 12.5\n- 14.5\nloudness_db:\n- -14.5\n",
+        )
+        .unwrap();
+
+        // Analysed anew, which fails without the audio.
+        let read = beats(&mixer, &dir.path().join("no-such.wav"));
+
+        assert!(read.is_err(), "{read:?}");
     }
 
     #[test]
