@@ -5,7 +5,7 @@ use std::path::Path;
 
 use klang_dsp::Plan;
 
-use crate::testwav::{RATE, heard, tone_at};
+use crate::testwav::{RATE, heard, tone_at, tone_from, tone_then_silence};
 use crate::{Begin, Config, Ending, Engine, Event, Growing, Ramp, Scene, Side, Source, Track};
 
 const A_HZ: f32 = 440.0;
@@ -747,3 +747,4 @@ mod place;
 mod rates;
 mod scale;
 mod stream;
+mod tempo;

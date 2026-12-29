@@ -18,6 +18,7 @@ libloading.workspace = true
 cpal.workspace = true
 rubato.workspace = true
 rtrb.workspace = true
+signalsmith-stretch.workspace = true
 crossbeam-channel.workspace = true
 log.workspace = true
 # Asks the session bus for a sound card before it is opened alone.

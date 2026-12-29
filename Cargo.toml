@@ -35,6 +35,9 @@ crossbeam-channel = "0.5"
 rtrb = "0.3"
 realfft = "3"
 rubato = "0.14"
+# Time stretching at the same pitch: a C++ header and its binding, both MIT, built from the
+# crate's own sources.
+signalsmith-stretch = "0.1.3"
 symphonia = { version = "0.6", features = ["all"] }
 cpal = "0.18.1"
 md-5 = "0.10"
