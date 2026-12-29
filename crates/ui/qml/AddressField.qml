@@ -14,6 +14,8 @@ RowLayout {
     /** The address set. */
     property string value
     property alias field: input
+    /** The field's width; 0: its own. */
+    property real fieldWidth: 0
 
     signal edited(string text)
     /** Enter, after `edited`. */
@@ -28,6 +30,8 @@ RowLayout {
     }
     KanteTextField {
         id: input
+        Layout.preferredWidth: address.fieldWidth > 0 ? address.fieldWidth : implicitWidth
+        Accessible.name: "Navidrome"
         text: address.value
         onEditingFinished: address.edited(text)
         // `editingFinished` comes after `accepted`.

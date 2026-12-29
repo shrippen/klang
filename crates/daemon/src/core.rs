@@ -115,11 +115,13 @@ pub(crate) struct Core {
     queue_file: Option<PathBuf>,
     /// Where the secrets are kept: the system's key store, in tests memory.
     key_store: KeyStore,
-    /// Why the settings file could not be read. Then it is kept as it is, for the owner
-    /// to repair, and not overwritten with the defaults.
+    /// Why the settings file is not written (`Found::unreadable`). Then it is kept as it
+    /// is, for the owner to repair, and not overwritten.
     unreadable: Option<String>,
-    /// No key store answered at the start and no password was typed since.
+    /// No key store answered.
     keyless: bool,
+    /// A password was typed since the start.
+    typed: bool,
     player: Option<Player>,
     songs: HashMap<String, Song>,
     sounds: Vec<Sound>,
@@ -200,6 +202,7 @@ impl Core {
             key_store,
             unreadable: found.unreadable,
             keyless: found.keyless,
+            typed: false,
             player: None,
             songs: HashMap::new(),
             sounds: Vec::new(),
@@ -237,6 +240,7 @@ impl Core {
         self.marks.reset();
         self.refreshed = None;
         self.hush_bus();
+        self.reread();
         self.checks += 1;
         if self.origin != Origin::Servers {
             let opened = self.open(Muse::Ask);
@@ -244,10 +248,8 @@ impl Core {
                 self.run_waiting();
                 self.tune_in_again();
             }
-            self.pending.push(live(
-                Live::Connection,
-                views::demo_checks(opened.as_ref().err()).to_string(),
-            ));
+            let told = self.connection(views::demo_checks(opened.as_ref().err()));
+            self.pending.push(told);
             self.reach = match opened {
                 Ok(()) => Reach::Ready,
                 Err(_) => Reach::No,
@@ -259,8 +261,8 @@ impl Core {
             return;
         }
         self.reach = Reach::Checking;
-        self.pending
-            .push(live(Live::Connection, views::checking().to_string()));
+        let told = self.connection(views::checking());
+        self.pending.push(told);
         self.pending.push(Update::Ready {
             ready: false,
             muse: false,
@@ -281,10 +283,7 @@ impl Core {
             _ => Muse::Skip,
         };
         let opened = self.open(muse);
-        let mut updates = vec![live(
-            Live::Connection,
-            views::checks(&checks, opened.as_ref().err()).to_string(),
-        )];
+        let mut updates = vec![self.connection(views::checks(&checks, opened.as_ref().err()))];
         // Ready means the player is open and Navidrome answered, as it always has.
         let ready = opened.is_ok() && checks.navidrome == Check::Ok;
         self.reach = match ready {
@@ -307,7 +306,9 @@ impl Core {
                         // A first start: the window greets and shows no banner of it.
                         Check::Off | Check::Failed(Problem::Missing) => NO_NAVIDROME_SET_UP,
                         // The empty password is why.
-                        Check::Failed(Problem::Rejected) if self.keyless => NO_KEY_STORE,
+                        Check::Failed(Problem::Rejected) if self.keyless && !self.typed => {
+                            NO_KEY_STORE
+                        }
                         _ => NO_NAVIDROME,
                     };
                     // The window hides this one: it must not replace the key store's.

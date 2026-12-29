@@ -16,6 +16,7 @@
 
 use std::path::Path;
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 use klang_player::connect::Check;
 use klang_player::{
@@ -26,8 +27,10 @@ use klang_player::{
 const MIX_AFTER_S: f64 = 20.0;
 const PATH_STEPS: usize = 8;
 const DESCRIBE_COUNT: usize = 20;
+/// How long the player has to say that an output is open.
+const OUTPUT_WAIT: Duration = Duration::from_secs(3);
 /// How long the loop waits for an event before it looks at the keys.
-const EVENT_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
+const EVENT_WAIT: Duration = Duration::from_millis(100);
 
 fn main() -> ExitCode {
     klang_player::logging::start();
@@ -84,7 +87,32 @@ fn write_settings() -> Result<(), String> {
 }
 
 fn open() -> Result<Player, String> {
-    Player::open(SettingsCell::new(settings()?), Muse::Ask).map_err(|e| e.to_string())
+    let player =
+        Player::open(SettingsCell::new(settings()?), Muse::Ask).map_err(|e| e.to_string())?;
+    let trouble = || match player.events().recv_timeout(EVENT_WAIT) {
+        Ok(Event::Trouble(why)) => Some(why),
+        _ => None,
+    };
+    await_output(|| player.status().output.is_some(), trouble, OUTPUT_WAIT)?;
+    Ok(player)
+}
+
+/// Without a device the player runs silent, to try again later; this program has no later.
+/// Waits until an output is `open`, else ends with the first `trouble` told.
+fn await_output(
+    mut open: impl FnMut() -> bool,
+    mut trouble: impl FnMut() -> Option<String>,
+    limit: Duration,
+) -> Result<(), String> {
+    let end = Instant::now() + limit;
+    let mut why = None;
+    while !open() {
+        if Instant::now() >= end {
+            return Err(why.unwrap_or_else(|| "no audio output".into()));
+        }
+        why = why.or_else(&mut trouble);
+    }
+    Ok(())
 }
 
 fn check() -> Result<(), String> {
@@ -218,4 +246,26 @@ fn show(event: &Event) -> Flow {
         }
     }
     Flow::Go
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `klang play` without a device ends with the reason instead of waiting for ever.
+    #[test]
+    fn without_an_output_the_program_ends_with_the_reason() {
+        let mut said = Some("audio device: no audio output device found".to_string());
+        let ended = await_output(|| false, || said.take(), Duration::from_millis(20));
+
+        assert_eq!(
+            ended,
+            Err("audio device: no audio output device found".into())
+        );
+    }
+
+    #[test]
+    fn with_an_output_the_program_goes_on() {
+        assert_eq!(await_output(|| true, || None, Duration::ZERO), Ok(()));
+    }
 }

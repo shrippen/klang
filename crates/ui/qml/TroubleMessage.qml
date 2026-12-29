@@ -29,7 +29,7 @@ Kirigami.InlineMessage {
                 + "Höhen, manche in Mono. Abhilfe: die vollständige libfdk-aac "
                 + "(Fedora: Paket fdk-aac aus RPM Fusion nonfree)."
         }
-        return Radio.told(Troubles.told(said, german), german, air ? air.name : "")
+        return Radio.told(Troubles.about(said, app ? app.connection : "", german), german, air ? air.name : "")
     }
 
     // "": nothing to show of it.

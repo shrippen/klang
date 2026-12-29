@@ -63,3 +63,138 @@ fn a_first_start_keeps_the_key_store_sentence() {
     });
     assert_eq!(last, Some(NO_KEY_STORE));
 }
+
+/// A core over `text` as its settings file, and what a missing address answers.
+fn started(text: &str, store: KeyStore) -> (tempfile::TempDir, Core) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("settings.yaml"), text).unwrap();
+    let core = Core::at(dir.path().join("settings.yaml"), store);
+    (dir, core)
+}
+
+fn checked(core: &mut Core, navidrome: connect::Problem) -> Vec<Update> {
+    let checks = Checks {
+        navidrome: Check::Failed(navidrome),
+        audiomuse: Check::Off,
+    };
+    core.checked(checks)
+}
+
+fn connection(updates: &[Update]) -> Value {
+    let wanted = klang_wire::Property::Player(klang_wire::Live::Connection);
+    let json = updates.iter().rev().find_map(|u| value_of(u, wanted));
+    serde_json::from_str(json.expect("no connection told")).unwrap()
+}
+
+/// A file that cannot be taken over is no first start: its own state, with the file's path.
+#[test]
+fn a_file_not_read_is_no_first_start() {
+    const TEXT: &str = "navidrome: {url: \"http://music.lan:4533\", user: me}\nnotify: maybe\n";
+    let (dir, mut core) = started(TEXT, KeyStore::Memory);
+    let told = connection(&checked(&mut core, connect::Problem::Missing));
+
+    assert_eq!(told["navidrome"]["problem"], "unread");
+    let path = dir.path().join("settings.yaml");
+    assert_eq!(told["file"]["path"], path.display().to_string());
+}
+
+/// A password written in the file with no key store to take it: the file holds, the password
+/// serves from memory, and nothing is written until a store takes it.
+#[test]
+fn a_password_in_the_file_stays_there_without_a_key_store() {
+    const TEXT: &str = "navidrome: {url: \"http://127.0.0.1:9\", password: hunter2}\n";
+    let (dir, mut core) = started(TEXT, KeyStore::Closed);
+    let file = dir.path().join("settings.yaml");
+
+    let settings = core.settings.get();
+    assert_eq!(settings.navidrome.url, "http://127.0.0.1:9");
+    assert_eq!(settings.navidrome.password, "hunter2");
+    assert!(core.set_setting("output.volume", "0.5").is_err());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), TEXT);
+    let told = connection(&checked(&mut core, connect::Problem::Unreachable));
+    assert_eq!(told["file"]["path"], file.display().to_string());
+
+    core.key_store = KeyStore::Memory;
+    core.connect();
+    assert!(!std::fs::read_to_string(&file).unwrap().contains("hunter2"));
+    assert_eq!(core.set_setting("output.volume", "0.5"), Ok(()));
+}
+
+/// A key store unlocked after the start is read on "Connect".
+#[test]
+fn connect_asks_the_key_store_again() {
+    let (dir, mut before) = started("{}", KeyStore::Memory);
+    before.set_setting("navidrome.password", "\"pw\"").unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Closed);
+    assert_eq!(
+        connection(&checked(&mut core, connect::Problem::Missing))["keyless"],
+        true
+    );
+
+    core.key_store = KeyStore::Memory;
+    core.connect();
+
+    assert_eq!(core.settings.get().navidrome.password, "pw");
+    assert_eq!(connection(&core.poll())["keyless"], false);
+}
+
+/// Tabbing through the empty password field types no password.
+#[test]
+fn an_empty_password_is_none_typed() {
+    let (_dir, mut core) = started("{}", KeyStore::Closed);
+    core.set_setting("navidrome.password", "\"\"").unwrap();
+    let id = core.load_catalog(1);
+
+    let updates = checked(&mut core, connect::Problem::Rejected);
+
+    assert!(updates.contains(&Update::Trouble(NO_KEY_STORE.into())));
+    let failed = Outcome::Failed(NO_KEY_STORE.into());
+    assert_eq!(reports(&updates), [report(id, Kind::Catalog, failed)]);
+}
+
+/// A password refused by the store is said once, not at every step of the volume.
+#[test]
+fn a_change_beside_the_password_says_no_more_of_the_store() {
+    let (_dir, mut core) = started("{}", KeyStore::Closed);
+    assert!(core.set_setting("navidrome.password", "\"pw\"").is_err());
+
+    assert_eq!(core.set_setting("output.volume", "0.5"), Ok(()));
+}
+
+/// The window knows two sentences of the service by their words.
+#[test]
+fn the_window_knows_the_sentences_it_translates() {
+    let window = include_str!("../../../../ui/qml/troubles.js");
+    for said in [NO_KEY_STORE, NO_NAVIDROME_SET_UP] {
+        assert!(window.contains(&format!("\"{said}\"")), "{said}");
+    }
+}
+
+/// A password typed before the store was unlocked goes into it on "Connect".
+#[test]
+fn connect_stores_a_password_typed_before() {
+    let (dir, mut core) = started("{}", KeyStore::Closed);
+    assert!(core.set_setting("navidrome.password", "\"typed\"").is_err());
+
+    core.key_store = KeyStore::Memory;
+    core.connect();
+
+    assert_eq!(connection(&core.poll())["keyless"], false);
+    let after = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
+    assert_eq!(after.settings.get().navidrome.password, "typed");
+}
+
+/// Without a store, "Connect" learns nothing from the file and keeps what was entered.
+#[test]
+fn connect_without_a_key_store_keeps_what_was_entered() {
+    const TEXT: &str = "navidrome: {url: \"http://127.0.0.1:9\", password: hunter2}\n";
+    let (_dir, mut core) = started(TEXT, KeyStore::Closed);
+    assert!(
+        core.set_setting("navidrome.url", "\"http://127.0.0.1:10\"")
+            .is_err()
+    );
+
+    core.connect();
+
+    assert_eq!(core.settings.get().navidrome.url, "http://127.0.0.1:10");
+}

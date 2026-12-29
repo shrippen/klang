@@ -3,10 +3,10 @@
 use std::path::Path;
 
 use klang_player::{KeyStore, Settings};
-use klang_wire::{PASSWORD, TOKEN};
+use klang_wire::{Live, PASSWORD, TOKEN, Update};
 use serde_json::{Value, json};
 
-use super::{Core, Origin};
+use super::{Core, Origin, live};
 
 /// The keys of the own look begin so.
 const THEME: &str = "theme";
@@ -38,19 +38,28 @@ pub(super) fn settings_unread(why: &str) -> String {
 #[derive(Default)]
 pub(super) struct Found {
     pub(super) settings: Settings,
-    /// Why the file could not be read; then the defaults stand.
+    /// Why the file is not to be written: it could not be read (then the defaults stand),
+    /// or it holds a password no key store took (then it stands).
     pub(super) unreadable: Option<String>,
-    /// No key store answered: the secrets are missing, the file's settings hold.
+    /// No key store answered.
     pub(super) keyless: bool,
 }
 
 pub(super) fn read_settings(file: &Path, key_store: KeyStore) -> Found {
     match Settings::load_or_locked(file, key_store) {
-        Ok((settings, locked)) => Found {
-            settings,
-            unreadable: None,
-            keyless: locked.map(worded).is_some(),
-        },
+        Ok((settings, locked)) => {
+            let in_file =
+                !settings.navidrome.password.is_empty() || !settings.audiomuse.token.is_empty();
+            let keyless = locked.is_some();
+            let unsaved = locked
+                .inspect(|why| log::warn!("{why}"))
+                .filter(|_| in_file);
+            Found {
+                settings,
+                unreadable: unsaved,
+                keyless,
+            }
+        }
         Err(why) => Found {
             settings: Settings::default(),
             unreadable: Some(why),
@@ -60,6 +69,52 @@ pub(super) fn read_settings(file: &Path, key_store: KeyStore) -> Found {
 }
 
 impl Core {
+    /// `servers` (each one's answer) with how the settings file and the key store stand.
+    pub(super) fn connection(&self, mut servers: Value) -> Update {
+        servers["keyless"] = json!(self.keyless);
+        if let Some(why) = &self.unreadable {
+            servers["file"] = json!({"path": self.settings_file.display().to_string(), "why": why});
+            // The defaults have no address; that is not a first start.
+            if servers["navidrome"]["problem"] == "missing" {
+                servers["navidrome"]["problem"] = json!("unread");
+            }
+        }
+        live(Live::Connection, servers.to_string())
+    }
+
+    /// A file not taken over, or a key store that did not answer, is tried again.
+    pub(super) fn reread(&mut self) {
+        let waits = self.unreadable.is_some() || self.keyless;
+        if self.origin != Origin::Servers || !waits {
+            return;
+        }
+        let mut found = read_settings(&self.settings_file, self.key_store);
+        // Still broken: what is in memory stays.
+        if found.unreadable.is_some() && !found.keyless {
+            self.unreadable = found.unreadable;
+            return;
+        }
+        // Still no store: nothing new, and what was entered since stays.
+        if found.keyless && self.keyless {
+            return;
+        }
+        // A password typed is newer than what the file or a store holds.
+        if self.typed {
+            found.settings.navidrome.password = self.settings.get().navidrome.password;
+        }
+        self.settings.set(self.silenced(found.settings));
+        self.unreadable = found.unreadable;
+        self.keyless = found.keyless;
+        if self.typed
+            && !self.keyless
+            && let Err(why) = self.settings.save(&self.settings_file, self.key_store)
+        {
+            log::warn!("{why}");
+        }
+        // What was said of the file is over.
+        self.pending.push(Update::Trouble(String::new()));
+    }
+
     /// The settings for the settings page, secrets included: they never go to the file,
     /// so they are not in the settings' own JSON.
     pub(crate) fn settings_json(&self) -> String {
@@ -77,8 +132,9 @@ impl Core {
         let settings = self.silenced(apply(&self.settings.get(), key, value)?);
         let consent = settings.radio_browser;
         // A password typed is a password to be judged.
-        if key == PASSWORD {
-            self.keyless = false;
+        let secret = key == PASSWORD || key == TOKEN;
+        if key == PASSWORD && !settings.navidrome.password.is_empty() {
+            self.typed = true;
         }
         match &self.player {
             Some(player) => player.set(settings),
@@ -93,10 +149,11 @@ impl Core {
             return Err(format!("Settings not saved, file not read: {why}"));
         }
         match self.origin {
-            Origin::Servers => self
-                .settings
-                .save(&self.settings_file, self.key_store)
-                .map_err(worded),
+            Origin::Servers => match self.settings.save(&self.settings_file, self.key_store) {
+                // The file is written before the store is asked: said once, at the secret.
+                Err(why) if why.starts_with(KEY_STORE_SAYS) && self.keyless && !secret => Ok(()),
+                saved => saved.map_err(worded),
+            },
             #[cfg(feature = "demo")]
             Origin::Demo => Ok(()),
         }

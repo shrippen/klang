@@ -136,6 +136,11 @@ fn open_first(
             }
             Err(error) => {
                 log::warn!("{error}");
+                // No device at all explains every other refusal.
+                if error == Error::NoDevice {
+                    first = Some(error);
+                    continue;
+                }
                 first.get_or_insert(error);
             }
         }
@@ -436,6 +441,20 @@ mod tests {
         assert_eq!(
             told.try_iter().collect::<Vec<_>>(),
             [Event::output_failed(&why)]
+        );
+    }
+
+    /// Exclusive and without any device: that there is none is the reason, not the card.
+    #[test]
+    fn no_device_is_the_reason_before_any_other() {
+        let none = |wanted: &Wanted| match wanted.sharing {
+            Sharing::Exclusive => Err(Error::NotExclusive(Denied::NoCard)),
+            Sharing::Shared => Err(Error::NoDevice),
+        };
+        let (events, _told) = crossbeam_channel::unbounded();
+        assert_eq!(
+            first(busy_card(), &events, none).err(),
+            Some(Error::NoDevice)
         );
     }
 

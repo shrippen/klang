@@ -21,6 +21,9 @@ Flickable {
     /** The settings are asked for. */
     signal settingsWanted()
 
+    // "Connect" was tried: from then on a missing address is said.
+    property bool tried: false
+
     QtObject {
         id: sizes
         readonly property real widest: KanteStyle.unit(520)
@@ -33,11 +36,14 @@ Flickable {
     contentHeight: card.implicitHeight + 2 * sizes.edge
     QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
     Wheel { target: welcome }
-    onVisibleChanged: {
+    // Not only on a change: the page may be made with the greeting already due.
+    function focusAddress() {
         if (visible) {
             Qt.callLater(rows.takeKeys)
         }
     }
+    onVisibleChanged: focusAddress()
+    Component.onCompleted: focusAddress()
 
     KanteSettingGroup {
         id: card
@@ -52,19 +58,24 @@ Flickable {
             Layout.topMargin: sizes.edge
             wrapMode: Text.WordWrap
             color: KanteStyle.textColor
-            text: Lang.t("klang spielt deine Musik von einem Navidrome-Server. Wo steht er?",
-                         "klang plays your music from a Navidrome server. Where is yours?")
+            text: Lang.t("klang spielt deine Musik von einem Navidrome-Server. Trag ihn hier ein.",
+                         "klang plays your music from a Navidrome server. Enter it here.")
         }
         NavidromeRows {
             id: rows
             Layout.fillWidth: true
             app: welcome.app
-            fresh: true
-            onAccepted: welcome.app.reconnect()
+            fresh: !welcome.tried
+            roomy: true
+            onAccepted: {
+                welcome.tried = true
+                welcome.app.reconnect()
+            }
         }
         ConnectRow {
             Layout.fillWidth: true
             app: welcome.app
+            onAsked: welcome.tried = true
         }
         KanteText {
             Layout.fillWidth: true

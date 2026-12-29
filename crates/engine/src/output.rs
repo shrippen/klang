@@ -227,10 +227,18 @@ pub(crate) fn open(
     match wanted.sharing {
         Sharing::Shared => {
             exclusive::hand_back(kept, lingering);
-            open_shared(wanted, events)
+            open_shared(wanted, events).map_err(listed_none)
         }
         Sharing::Exclusive => exclusive::open(wanted, kept, lingering, events),
     }
+}
+
+/// Where no output is listed at all, that is why, whatever the default said.
+fn listed_none(error: Error) -> Error {
+    if devices().is_empty() {
+        return Error::NoDevice;
+    }
+    error
 }
 
 fn open_shared(wanted: &Wanted, events: Sender<Event>) -> Result<Output, Error> {

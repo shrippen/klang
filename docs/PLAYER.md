@@ -477,18 +477,22 @@ also after the big window was closed beside it. With both open the big window co
   (`Welcome.qml`: address, user, password, "Connect", a way to the settings; the rows are the
   settings page's own). It stays while a server is tried out and goes once Navidrome answered;
   a server that is only away is no first start. "Navidrome is not set up" shows on no
-  banner; loads fail with it, which `LoadState` shows as "No server yet", and no queue is
-  asked of a server. Tab shortcuts and the command palette are off
+  banner; loads fail with it, which `LoadState` and the miniplayer show as "No server yet",
+  and no queue is asked of a server. Tab shortcuts and the command palette are off
   meanwhile. Test: `tst_firstrun.qml`.
 - **No key store** (no `org.freedesktop.secrets`, or it stays locked): the settings file
   holds, the secrets are missing, and the person reads that the password needs KWallet, GNOME
-  Keyring or the like (`troubles.js` words it in German). A password typed is kept in memory
-  until `klangd` ends, never in a file. A password still written in the file is left there,
-  and nothing of the file is applied or saved.
+  Keyring or the like; the password field says a typed one holds only until klang ends. It is
+  kept in memory, never in a file. "Connect" asks the store again and stores a password typed
+  before. A password written in the file is used and stays there; then nothing is saved.
+- **Settings file not taken over** (a mistake in it, or a password in it and no key store):
+  no greeting; the banner and `LoadState` give the reason, the file's path and that nothing is
+  saved (`troubles.js`, `connection` with `file`, problem `unread`). "Connect" reads it again.
 - **No sound device** at the start: the player opens all the same, silent, and asks as after
   a loss (the chosen device, then the default). One that comes later is taken by "Open
-  again" or by choosing it in the settings; it is not noticed by itself. Test:
-  `crates/engine/tests/no_device.rs`.
+  again" or by choosing it in the settings; it is not noticed by itself. Only where there is
+  no device does the sentence say so; other failures keep their reason. `klang play` ends
+  with the reason and code 1 instead. Test: `crates/engine/tests/no_device.rs`.
 - A song that cannot be downloaded or played is reported in `trouble` (event `Failed`).
 - Each song is downloaded once however many ask (`crates/player/src/cache.rs`). A file
   being written has a marker `<file>.loading` beside it: trimming leaves it, one found at
@@ -587,7 +591,7 @@ next, previous, quit. Without a panel klang runs as ever.
 
 The window program as `klang-ui --mini` (`--at x,y`: the click): cover, title, artist, a plain
 seek line, back, play/pause, next, volume, heart, sleep timer, and "Open the window"; with
-nothing on only "Nothing on" and that button. It is shown once whole: after the first status,
+nothing on only "Nothing on" ("No server yet" without a server) and that button. It is shown once whole: after the first status,
 with the cover (waited for 300 ms at most), after 1.5 s in any case, and fades in (reduced
 motion: at once). With an internet radio it shows the station as "Jetzt" does (above). While a song is on its size stays: two title lines are held, the sleep
 timer's rest stands beside its button, trouble lies over the card, and a moment without a song

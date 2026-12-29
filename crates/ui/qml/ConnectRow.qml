@@ -11,6 +11,9 @@ KanteSettingRow {
     property var app
     readonly property var connection: app ? JSON.parse(app.connection) : ({})
 
+    /** The button was pressed. */
+    signal asked()
+
     title: Lang.t("Verbindung", "Connection")
     hint: Connection.failed(connection.player)
         ? Lang.t("Wiedergabe konnte nicht starten: ", "Playback could not start: ") + connection.player.detail
@@ -20,6 +23,9 @@ KanteSettingRow {
         objectName: "connect"
         text: Lang.t("Verbinden", "Connect")
         busy: !!row.connection.navidrome && row.connection.navidrome.state === "checking"
-        onClicked: row.app.reconnect()
+        onClicked: {
+            row.app.reconnect()
+            row.asked()
+        }
     }
 }

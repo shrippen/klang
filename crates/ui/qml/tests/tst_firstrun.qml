@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Kante
+import "../troubles.js" as Troubles
 
 // A klang without a server greets instead of failing: address, user and password, "Connect",
 // and the start page once Navidrome answers.
@@ -27,11 +28,92 @@ Item {
         function typed(t, name, text) {
             var field = findChild(page(t), name)
             verify(field, name)
-            field.forceActiveFocus()
+            tryCompare(field, "activeFocus", true)
             keyClick(Qt.Key_A, Qt.ControlModifier)
             for (var i = 0; i < text.length; i++) {
                 keyClick(text[i])
             }
+        }
+
+        // Every `property` of the items under `item` that are seen, joined.
+        function said_by(item, property) {
+            var words = item.visible && item[property] ? String(item[property]) + "\n" : ""
+            var kids = item.children || []
+            for (var i = 0; i < kids.length; i++) {
+                words += said_by(kids[i], property)
+            }
+            return words
+        }
+        function part_of(t, name) {
+            var found = findChild(page(t), name)
+            verify(found, name)
+            return found
+        }
+
+        function test_the_address_has_the_focus() {
+            var t = fresh(0)
+            tryCompare(part_of(t, "address"), "activeFocus", true)
+        }
+
+        function test_the_fields_have_names() {
+            var t = fresh(0)
+            var names = ["address", "user", "password"].map(function (name) { return part_of(t, name).Accessible.name })
+            verify(names.every(function (name) { return name !== "" }), JSON.stringify(names))
+        }
+
+        function test_an_address_fits_its_field_data() {
+            return [{ tag: "broad", width: 1100 }, { tag: "narrow", width: 460 }]
+        }
+        function test_an_address_fits_its_field(data) {
+            var t = fresh(data.width)
+            var welcome = part_of(t, "welcome")
+            tryVerify(function () { return welcome.width > 0 })
+            var names = ["address", "user", "password"]
+            for (var i = 0; i < names.length; i++) {
+                tryVerify(function () { return part_of(t, names[i]).width >= KanteStyle.unit(280) }, 1000,
+                          names[i] + " " + part_of(t, names[i]).width)
+            }
+        }
+
+        function test_connect_with_no_address_says_so() {
+            var t = fresh(0)
+            var welcome = part_of(t, "welcome")
+            var missing = /No address set|Keine Adresse eingetragen/
+            verify(!missing.test(said_by(welcome, "hint")), "said before anything was done")
+            mouseClick(part_of(t, "connect"))
+            compare(t.app.count("reconnect"), 1)
+            tryVerify(function () { return missing.test(said_by(welcome, "hint")) })
+        }
+
+        function test_without_a_key_store_the_password_says_how_long() {
+            var said_so = /until klang ends|bis klang beendet/
+            var t = fresh(0)
+            var welcome = part_of(t, "welcome")
+            verify(!said_so.test(said_by(welcome, "hint")))
+            t.app.connection = JSON.stringify({ navidrome: { state: "failed", problem: "missing" }, keyless: true })
+            tryVerify(function () { return said_so.test(said_by(welcome, "hint")) })
+        }
+
+        // A file that was not taken over: no greeting, but the reason and the file.
+        function test_a_file_not_read_is_told_data() {
+            var path = "/home/x/.config/klang/settings.yaml"
+            return [
+                { tag: "typo", why: path + ": not valid settings at line 3, column 9",
+                  reason: /line 3|Zeile 3/ },
+                { tag: "password", why: "key store: no key store", reason: /KWallet/ }
+            ]
+        }
+        function test_a_file_not_read_is_told(data) {
+            var path = "/home/x/.config/klang/settings.yaml"
+            var t = start("jetzt", {}, { ready: false, connection: JSON.stringify({
+                navidrome: { state: "failed", problem: "unread" }, file: { path: path, why: data.why } }) })
+            tryVerify(function () { return page(t) !== null })
+            compare(part_of(t, "welcome").visible, false)
+            var banner = part_of(t, "trouble")
+            tryCompare(banner, "visible", true)
+            verify(banner.text.indexOf(path) >= 0, banner.text)
+            verify(data.reason.test(banner.text), banner.text)
+            verify(/Nothing is saved|[Nn]ichts wird gespeichert/.test(banner.text), banner.text)
         }
 
         function test_greets_without_a_server_data() {
@@ -119,6 +201,34 @@ Item {
             compare(String(lead.color), String(KanteStyle.textColor))
             KanteStyle.ownPalette = null
             KanteStyle.kind = kind
+        }
+
+        property Component miniMaker: Qt.createComponent(Qt.resolvedUrl("../MiniPlayer.qml"))
+
+        function test_the_miniplayer_says_that_there_is_no_server() {
+            var app = createTemporaryObject(fakeMaker, host, {
+                connection: JSON.stringify({ navidrome: { state: "failed", problem: "missing" } }) })
+            var mini = createTemporaryObject(miniMaker, host, { app: app })
+            verify(mini, miniMaker.errorString())
+            var said = findChild(mini, "nothing").text.toUpperCase()
+            verify(said === "NO SERVER YET" || said === "NOCH KEIN SERVER", said)
+        }
+
+        function test_the_services_sentences() {
+            var store = "The password needs a key store, such as KWallet or GNOME Keyring; none answers."
+            compare(Troubles.told(store, false), store)
+            verify(Troubles.told(store, true).indexOf("Schlüsselspeicher") >= 0)
+
+            var none = "audio device: no audio output device found"
+            verify(/^No sound device/.test(Troubles.told(none, false)), Troubles.told(none, false))
+            verify(/^Kein Tongerät/.test(Troubles.told(none, true)), Troubles.told(none, true))
+
+            var busy = "audio device: the audio device failed: Device or resource busy"
+            compare(Troubles.told(busy, false), "The sound device cannot be opened: Device or resource busy")
+            compare(Troubles.told(busy, true), "Das Tongerät lässt sich nicht öffnen: Device or resource busy")
+
+            var alone = "audio device: no exclusive playback: the chosen output is not a sound card of its own"
+            verify(/^Das Tongerät lässt sich nicht öffnen: /.test(Troubles.told(alone, true)), Troubles.told(alone, true))
         }
 
         // A mode or a tab without a server: no "Loading failed".

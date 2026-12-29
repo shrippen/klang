@@ -30,8 +30,9 @@ impl Settings {
         }
     }
 
-    /// As [`Settings::load`], but a key store that cannot be read costs only the secrets:
-    /// the file's settings stand, with why.
+    /// As [`Settings::load`], but a key store that does not answer costs no settings: the
+    /// file's stand, with why. Secrets written in the file then stay there and come along;
+    /// the caller must not [`Settings::save`], which would drop them from it.
     pub fn load_or_locked(
         path: &Path,
         store: KeyStore,
@@ -50,12 +51,19 @@ impl Settings {
             (Secret::AudioMuseToken, &settings.audiomuse.token),
         ];
         let mut moved = false;
+        let mut refused = None;
         for (secret, value) in found {
             if value.is_empty() {
                 continue;
             }
-            secrets::keep(secret, value, store)?;
+            if let Err(why) = secrets::keep(secret, value, store) {
+                refused = Some(why);
+                break;
+            }
             moved = true;
+        }
+        if refused.is_some() {
+            return Ok((settings, refused));
         }
         if moved {
             settings.write(path).map_err(|why| {

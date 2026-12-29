@@ -7,6 +7,7 @@ import "lang.js" as Lang
 import "comingqueue.js" as Coming
 import "radio.js" as Radio
 import "tempo.js" as Tempo
+import "connection.js" as Connection
 
 // The miniplayer's card, as high as what it holds. While a song is on it keeps that height:
 // room is held for two title lines, the sleep timer stands beside its button, and trouble
@@ -223,7 +224,8 @@ Item {
             Layout.topMargin: sizes.gap
             Layout.bottomMargin: sizes.gap
             horizontalAlignment: Text.AlignHCenter
-            text: KanteStyle.caps(Lang.t("Nichts aufgelegt", "Nothing on"), font)
+            text: KanteStyle.caps(mini.app && Connection.noServer(mini.app.connection)
+                ? Lang.t("Noch kein Server", "No server yet") : Lang.t("Nichts aufgelegt", "Nothing on"), font)
             font: KanteStyle.headingFont(Kirigami.Theme.defaultFont.pointSize * 1.4)
             wrapMode: Text.WordWrap
         }

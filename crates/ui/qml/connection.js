@@ -19,6 +19,7 @@ function said(check) {
             + (check.detail ? " (" + check.detail + ")" : "")
     case "unreachable": return t("Keine Antwort unter dieser Adresse. Läuft der Server, stimmt der Port?", "No answer at this address. Is the server running, is the port right?")
     case "timed-out": return t("Der Server hat zu lange gebraucht.", "The server took too long.")
+    case "unread": return t("Die Einstellungsdatei ist nicht gelesen.", "The settings file is not read.")
     case "rejected": return t("Zugang abgelehnt: Benutzer, Passwort oder Token stimmen nicht.", "Access refused: user, password or token are wrong.")
     }
     return t("Fehler: ", "Error: ") + (check.detail || "")
