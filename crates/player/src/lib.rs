@@ -65,6 +65,10 @@ pub use klang_navidrome::{
     InternetRadio, Line, Lyrics, Mark, Markable, Movement, Person, Playlist, Release, ReplayGain,
     Rules, Song, Translation, Word,
 };
+pub use klang_radiobrowser::{
+    Directory as RadioDirectory, Found as RadioFound, Kind as RadioKind, Place as RadioPlace,
+    Station as RadioStation, Wire as RadioWire,
+};
 pub use klang_smartmix::SongBeats;
 pub use later::Noted;
 pub use library::{Error as LibraryError, Library, RulesPage};

@@ -1,0 +1,15 @@
+# Invented stations, none of them exists; the addresses are the demo broadcast's.
+- {id: harbour-wave, name: "Harbour Wave", url: "http://radio.invalid/harbour-wave", homepage: "", country: "DE", state: "Hamburg",
+   at: [53.551, 9.993], tags: "pop,local", codec: MP3, bitrate: 128, clicks: 90, hls: false}
+- {id: night-orchard, name: "Night Orchard Radio", url: "http://radio.invalid/night-orchard", homepage: "", country: "DE", state: "",
+   at: [48.137, 11.575], tags: "jazz,night", codec: AAC, bitrate: 192, clicks: 70, hls: false}
+- {id: paper-lantern, name: "Paper Lantern FM", url: "http://radio.invalid/paper-lantern", homepage: "", country: "JP", state: "",
+   at: [35.689, 139.692], tags: "ambient", codec: MP3, bitrate: 128, clicks: 60, hls: false}
+- {id: tram-nine, name: "Tram Nine", url: "http://radio.invalid/tram-nine", homepage: "", country: "PT", state: "",
+   at: [38.717, -9.133], tags: "world,talk", codec: MP3, bitrate: 96, clicks: 40, hls: false}
+- {id: salt-flats, name: "Salt Flats Radio", url: "http://radio.invalid/salt-flats", homepage: "", country: "US", state: "Texas",
+   at: null, tags: "country", codec: MP3, bitrate: 128, clicks: 30, hls: false}
+- {id: north-ferry, name: "North Ferry", url: "http://radio.invalid/north-ferry", homepage: "", country: "NO", state: "",
+   at: null, tags: "classical", codec: AAC, bitrate: 128, clicks: 20, hls: false}
+- {id: southern-kite, name: "Southern Kite", url: "http://radio.invalid/southern-kite", homepage: "", country: "AR", state: "",
+   at: [-34.603, -58.382], tags: "rock", codec: OGG, bitrate: 160, clicks: 10, hls: false}

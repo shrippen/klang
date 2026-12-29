@@ -1,0 +1,21 @@
+[package]
+name = "klang-radiobrowser"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Radio Browser client: the world's internet radios, put into places, and searched."
+
+[lints]
+workspace = true
+
+[dependencies]
+klang-http.workspace = true
+log.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+serde_norway.workspace = true
+
+[dev-dependencies]
+klang-http = { workspace = true, features = ["testing"] }

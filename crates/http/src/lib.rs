@@ -1,6 +1,7 @@
 //! How klang asks its servers: the address check, time limits, redirects. Knows no server
-//! and no answer's meaning; both clients (Navidrome, AudioMuse-AI) ask through it, and
-//! `klang-live` for stations and `klang-presets` for its archives (`Agent::download`).
+//! and no answer's meaning; the clients (Navidrome, AudioMuse-AI, Radio Browser) ask through
+//! it, `klang-live` for stations (`Agent::stream`) and `klang-presets` for its archives
+//! (`Agent::download`).
 //!
 //! ```text
 //!  Agent::send(Call) ──▶ POST http://navi.lan/rest/ping

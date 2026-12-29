@@ -1,0 +1,182 @@
+//! From records to places.
+
+use super::{at, station};
+use crate::{Directory, Kind, Record, Wire};
+
+/// The middle of Germany as geocoders give it: no town there.
+const MIDDLE: (f32, f32) = (51.166, 10.451);
+const HAMBURG: (f32, f32) = (53.551, 9.993);
+
+fn arranged(records: Vec<Record>) -> Directory {
+    Directory::arrange(records)
+}
+
+fn names(directory: &Directory) -> Vec<(&str, Kind, usize)> {
+    directory
+        .places
+        .iter()
+        .map(|p| (p.name.as_str(), p.kind, p.stations.len()))
+        .collect()
+}
+
+#[test]
+fn coordinates_near_each_other_are_one_town_with_its_german_name() {
+    let directory = arranged(vec![
+        at(station("a", "A"), 48.137, 11.575),
+        at(station("b", "B"), 48.16, 11.6),
+        at(station("c", "C"), HAMBURG.0, HAMBURG.1),
+    ]);
+
+    let munich = &directory.places[0];
+    assert_eq!(
+        (munich.name.as_str(), munich.german.as_deref()),
+        ("Munich", Some("München"))
+    );
+    assert_eq!(munich.stations.len(), 2);
+    assert_eq!(names(&directory)[1], ("Hamburg", Kind::Town, 1));
+}
+
+#[test]
+fn stations_without_coordinates_are_somewhere_in_their_country() {
+    let directory = arranged(vec![station("a", "A"), at(station("b", "B"), 0.0, 0.0)]);
+    assert_eq!(names(&directory), [("Germany", Kind::Country, 2)]);
+    assert_eq!(directory.places[0].german.as_deref(), Some("Deutschland"));
+}
+
+#[test]
+fn many_stations_on_the_middle_of_a_country_are_somewhere_in_it() {
+    let many = ["a", "b", "c"].map(|id| at(station(id, id), MIDDLE.0, MIDDLE.1));
+    let directory = arranged(many.to_vec());
+    assert_eq!(names(&directory), [("Germany", Kind::Country, 3)]);
+}
+
+#[test]
+fn a_single_station_there_keeps_its_spot() {
+    let directory = arranged(vec![at(station("a", "A"), MIDDLE.0, MIDDLE.1)]);
+    assert_eq!(directory.places[0].kind, Kind::Town);
+}
+
+#[test]
+fn a_large_town_in_the_middle_stays_a_town() {
+    // Madrid lies in the middle of Spain.
+    let many = ["a", "b", "c"].map(|id| {
+        let mut record = at(station(id, id), 40.417, -3.704);
+        record.country = "ES".into();
+        record
+    });
+    assert_eq!(arranged(many.to_vec()).places[0].kind, Kind::Town);
+}
+
+#[test]
+fn a_states_middle_is_somewhere_in_that_state() {
+    let many: Vec<Record> = (0..10)
+        .map(|i| {
+            let mut record = at(station(&format!("s{i}"), &format!("S{i}")), 31.055, -97.564);
+            record.country = "US".into();
+            record.state = "Texas".into();
+            record
+        })
+        .collect();
+    let directory = arranged(many);
+    assert_eq!(names(&directory), [("Texas", Kind::State, 10)]);
+}
+
+#[test]
+fn washington_in_washington_dc_means_the_state() {
+    let mut record = at(station("a", "A"), 38.907, -77.037);
+    record.country = "US".into();
+    record.state = "Washington".into();
+    assert_eq!(
+        names(&arranged(vec![record])),
+        [("Washington", Kind::State, 1)]
+    );
+}
+
+#[test]
+fn one_station_in_several_formats_is_one_entry_with_the_best_address() {
+    let variant = |id: &str, name: &str, url: &str, codec: &str, bitrate, clicks| {
+        let mut record = station(id, name);
+        record.homepage = "https://www.funk.invalid/live".into();
+        (record.url, record.codec, record.bitrate, record.clicks) =
+            (url.into(), codec.into(), bitrate, clicks);
+        record
+    };
+    let directory = arranged(vec![
+        variant(
+            "a",
+            "Funk | MP3 128k",
+            "http://s.invalid/mp3",
+            "MP3",
+            128,
+            50,
+        ),
+        variant(
+            "b",
+            "Funk | AAC 192k",
+            "https://s.invalid/aac",
+            "AAC",
+            192,
+            5,
+        ),
+        variant(
+            "c",
+            "Funk (OPUS 24 kbit/s)",
+            "https://s.invalid/opus",
+            "OGG",
+            24,
+            2,
+        ),
+        variant("d", "Funk", "http://s.invalid/mp3/", "MP3", 128, 1),
+        variant("e", "Funk Nova", "https://s.invalid/nova", "MP3", 128, 3),
+    ]);
+
+    let mut found: Vec<_> = directory
+        .stations
+        .iter()
+        .map(|s| (s.name.as_str(), s.url.as_str(), s.wire, s.popularity))
+        .collect();
+    found.sort_by_key(|s| s.0);
+    assert_eq!(
+        found,
+        [
+            ("Funk", "https://s.invalid/aac", Wire::Secure, 58),
+            ("Funk Nova", "https://s.invalid/nova", Wire::Secure, 3),
+        ]
+    );
+}
+
+#[test]
+fn hls_video_and_other_schemes_are_left_out_and_plain_is_marked() {
+    let mut hls = station("a", "A");
+    hls.hls = true;
+    let mut list = station("b", "B");
+    list.url = "https://radio.invalid/x.m3u8?k=1".into();
+    let mut video = station("c", "C");
+    video.codec = "AAC,H.264".into();
+    let mut other = station("d", "D");
+    other.url = "rtmp://radio.invalid/d".into();
+    let mut plain = station("e", "E");
+    plain.url = "http://radio.invalid/e".into();
+    let mut nowhere = station("f", "F");
+    nowhere.country = String::new();
+
+    let directory = arranged(vec![hls, list, video, other, plain, nowhere]);
+    assert_eq!(directory.stations.len(), 1);
+    assert_eq!(directory.stations[0].wire, Wire::Plain);
+}
+
+#[test]
+fn a_places_stations_come_busiest_first() {
+    let clicked = |id: &str, clicks| {
+        let mut record = station(id, id);
+        record.clicks = clicks;
+        record
+    };
+    let directory = arranged(vec![clicked("a", 1), clicked("b", 9), clicked("c", 4)]);
+    let order: Vec<_> = directory.places[0]
+        .stations
+        .iter()
+        .map(|&i| directory.stations[i].id.as_str())
+        .collect();
+    assert_eq!(order, ["b", "c", "a"]);
+}

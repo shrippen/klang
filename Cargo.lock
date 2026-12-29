@@ -1905,6 +1905,7 @@ dependencies = [
  "klang-live",
  "klang-navidrome",
  "klang-presets",
+ "klang-radiobrowser",
  "klang-smartmix",
  "log",
  "serde",
@@ -1922,6 +1923,17 @@ dependencies = [
  "sha2",
  "tempfile",
  "zip",
+]
+
+[[package]]
+name = "klang-radiobrowser"
+version = "0.1.0"
+dependencies = [
+ "klang-http",
+ "log",
+ "serde",
+ "serde_json",
+ "serde_norway",
 ]
 
 [[package]]

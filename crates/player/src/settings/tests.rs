@@ -394,3 +394,18 @@ fn an_unknown_look_is_kantes_own_and_the_file_still_reads() {
         assert!(!read.notify, "{theme}: the rest is read");
     }
 }
+
+// The key as `docs/PLAYER.md` names it.
+#[test]
+fn the_yes_to_radio_browser_is_read_from_the_file() {
+    let (_dir, file) = file();
+    let read = |text: &str| {
+        std::fs::write(&file, text).unwrap();
+        Settings::load(&file, KeyStore::Memory)
+            .unwrap()
+            .radio_browser
+    };
+
+    assert!(!read("notify: false\n"));
+    assert!(read("radio-browser: true\n"));
+}

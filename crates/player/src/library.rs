@@ -8,6 +8,7 @@
 
 mod cuts;
 mod playqueue;
+mod radios;
 mod smart;
 
 use std::collections::HashMap;
@@ -21,6 +22,7 @@ use klang_navidrome::{
     Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark,
     Markable, Playlist, Scrobble, Song,
 };
+use klang_radiobrowser::Directory as RadioDirectory;
 use klang_smartmix::SongBeats;
 
 use crate::cache::AudioCache;
@@ -38,6 +40,7 @@ use crate::source::Search;
 use crate::source::{Servers, Source, own_history};
 use crate::waveform;
 
+use radios::{RADIOS_FILE, Radios};
 pub use smart::RulesPage;
 
 const GB: f64 = 1024.0 * 1024.0 * 1024.0;
@@ -57,6 +60,10 @@ pub enum Error {
     Cache(String),
     /// A playlist is not as the person saw it (an edit went by a stale place).
     PlaylistChanged,
+    /// The person has not said yes to asking Radio Browser.
+    RadioNotAllowed,
+    /// The internet radios of the world cannot be had, neither new nor kept.
+    Radio(String),
 }
 
 impl std::fmt::Display for Error {
@@ -69,6 +76,8 @@ impl std::fmt::Display for Error {
             Error::NoAudioMuse => write!(f, "AudioMuse-AI is not set up"),
             Error::Cache(why) => write!(f, "cache: {why}"),
             Error::PlaylistChanged => write!(f, "the playlist changed; reloaded"),
+            Error::RadioNotAllowed => write!(f, "asking Radio Browser is not allowed"),
+            Error::Radio(why) => write!(f, "internet radios: {why}"),
         }
     }
 }
@@ -86,6 +95,7 @@ pub struct Library {
     grids: Arc<PathBuf>,
     history: Arc<PathBuf>,
     later: Arc<Later>,
+    radios: Arc<Radios>,
     /// How files are fetched from now on; shared by every clone.
     delivery: Arc<Mutex<Delivery>>,
     /// The delivery each song was last fetched with: its file is looked up under that key
@@ -111,12 +121,18 @@ impl Library {
     #[cfg(feature = "demo")]
     pub fn demo(world: &Path, cache: &Path) -> Result<Library, Error> {
         let demo = crate::demo::Demo::load(world).map_err(Error::Cache)?;
-        Library::with(
+        let mut library = Library::with(
             Ok(Arc::new(demo)),
             cache,
             u64::MAX,
             cache.join("history.yaml"),
-        )
+        )?;
+        library.radios = Arc::new(Radios::new(
+            Box::new(|| Ok(crate::demo::radios())),
+            cache.join(RADIOS_FILE),
+        ));
+
+        Ok(library)
     }
 
     fn with(
@@ -143,6 +159,7 @@ impl Library {
             grids: Arc::new(grid_dir),
             later: Arc::new(Later::open(history.with_file_name(keep::LATER_FILE))),
             history: Arc::new(history),
+            radios: Arc::new(Radios::browser(cache.join(RADIOS_FILE))),
             delivery: Arc::default(),
             fetched: Arc::default(),
         })
@@ -232,6 +249,18 @@ impl Library {
     /// The songs of the artist called `name` heard most, up to `count`.
     pub fn top_songs(&self, name: &str, count: usize) -> Result<Vec<Song>, Error> {
         self.source()?.top_songs(name, count)
+    }
+
+    /// The internet radios of the world, put into places (Radio Browser). Only with the
+    /// yes in `settings`; asks Radio Browser at most once a week and keeps what came.
+    /// Takes long the first time and about a second after: call it from a background
+    /// thread and keep the result.
+    pub fn radio_directory(&self, settings: &Settings) -> Result<RadioDirectory, Error> {
+        if !settings.radio_browser {
+            return Err(Error::RadioNotAllowed);
+        }
+
+        Ok(RadioDirectory::arrange(self.radios.records()?))
     }
 
     /// The internet radio stations of the server.
