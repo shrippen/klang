@@ -1,6 +1,7 @@
 //! AAC beyond what symphonia reads. The fixtures in `testdata` are 1 s made with
 //! GStreamer's `fdkaacenc`: `he1.aac`, `he2.aac`, `he2.m4a` (HE-AAC v1 and v2, left white
-//! noise, right 440 Hz) and `lc22.aac` (AAC-LC at 22 050 Hz, ffmpeg).
+//! noise, right 440 Hz) and `lc22.aac` (AAC-LC at 22 050 Hz, ffmpeg). `he2imp.m4a` is
+//! `he2.m4a` with a header that names AAC-LC only (bytes `eb 8a 08 00` to `13 88 00 00`).
 
 use std::io::Write as _;
 
@@ -100,6 +101,7 @@ fn he_aac_in_m4a_plays() {
         return;
     }
     assert_full("he2.m4a", 26);
+    assert_full("he2imp.m4a", 26);
 }
 
 /// Low-rate AAC-LC goes to libfdk too: the same frames, the same level, no delay.
@@ -352,10 +354,17 @@ fn he_aac_without_the_library_is_missed() {
     let misses = |name| {
         let format = open_file(&testdata(name), Default::default(), None).unwrap();
         let track = format.first_track(TrackType::Audio).unwrap();
-        let params = track.codec_params.as_ref().and_then(|p| p.audio());
-        fdk::hidden(|| misses_sbr(params.unwrap()))
+        let params = track.codec_params.as_ref().and_then(|p| p.audio()).unwrap();
+        let own = symphonia::default::get_codecs()
+            .make_audio_decoder(params, &Default::default())
+            .ok();
+        misses_sbr(params, own.as_deref())
     };
-    assert!(misses("he2.aac"));
-    assert!(!misses("he2.m4a"), "it fails with its own reason");
-    assert!(!misses("lc40.m4a"));
+    let without = |name| fdk::hidden(|| misses(name));
+    assert!(without("he2.aac"));
+    assert!(!without("he2.m4a"), "it fails with its own reason");
+    assert!(without("he2imp.m4a"), "symphonia takes it for AAC-LC");
+    assert!(!without("lc40.m4a"));
+    // A library without SBR halves it too.
+    assert!(fdk::without_sbr(|| misses("he2imp.m4a")));
 }
