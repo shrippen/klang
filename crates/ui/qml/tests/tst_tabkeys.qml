@@ -117,6 +117,39 @@ Item {
             verify(at.activeFocusOnTab && keysIn(t, 3), "" + at)
         }
 
+        // Its search takes the keys while still hidden, the library being read.
+        function test_the_filters_take_typing_the_first_time_data() {
+            return [{ tag: "narrow", width: narrow }, { tag: "wide", width: wide }]
+        }
+        function test_the_filters_take_typing_the_first_time(data) {
+            var t = open(data.width)
+            go(t, 3)
+            mouseClick(findChild(page(t), "addFilter"))
+            var popup = findChild(page(t), "filterPopup")
+            tryCompare(popup, "opened", true)
+            wait(50)
+            t.app.albums = JSON.stringify(albums(3).map(function (a) { a.genre = "Jazz"; return a }))
+            t.app.end("albums", "ok")
+            var search = findChild(popup.contentItem, "filterSearch")
+            tryVerify(function () { return search.visible })
+            type("ja")
+            compare(search.text, "ja")
+            keyClick(Qt.Key_Escape)
+            tryCompare(popup, "visible", false)
+        }
+
+        // Nothing to lead to: Tab goes on, to the bar.
+        function test_tab_goes_on_from_a_tab_without_controls() {
+            var t = start("jetzt", { width: narrow, height: 700 }, { status: song })
+            arrive(t, "jetzt")
+            go(t, 5)
+            row(holder(t, 5), "haiku").forceActiveFocus(Qt.TabFocusReason)
+            go(t, 4)
+            tryVerify(function () { return rests(t) })
+            keyClick(Qt.Key_Tab)
+            verify(!rests(t) && t.window.activeFocusItem.visible, "" + t.window.activeFocusItem)
+        }
+
         // A song put on by a click: Space pauses it.
         function test_a_clicked_hit_leaves_space_to_the_player() {
             var t = open(narrow)

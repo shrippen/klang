@@ -133,19 +133,31 @@ Kirigami.Page {
     // Nothing out of sight takes Enter, and no control takes the keys by itself:
     //
     //   keys on what got hidden ─▶ `neutral`: Space pauses, Enter does nothing, Tab leads into
-    //                              the tab shown; seen again, they go back
+    //                              the tab shown; seen again (while it is still there), they
+    //                              go back
     //
-    // Only the search takes them into its field. What is still seen keeps them.
+    // Only the search takes them into its field. What is still seen keeps them. Popups, menus
+    // and dialogs lie outside the page: theirs are never touched.
     property Item lost: null
     onTabChanged: Qt.callLater(bringKeys)
     onWideChanged: Qt.callLater(bringKeys)
-    onIsCurrentPageChanged: Qt.callLater(bringKeys)
+    // Coming back to this page, they may be set on a hidden item only later: asked once more then.
+    property bool returned: false
+    onIsCurrentPageChanged: {
+        returned = isCurrentPage
+        Qt.callLater(bringKeys)
+    }
     // A command changes the tab under the palette, which hands the keys back as it closes.
     onCommandsOpenChanged: Qt.callLater(bringKeys)
-    // Coming back to this page, they may be set on a hidden item only later.
     Connections {
         target: page.Window.window
-        function onActiveFocusItemChanged() { Qt.callLater(page.bringKeys) }
+        enabled: page.returned
+        function onActiveFocusItemChanged() {
+            if (page.within(page.Window.activeFocusItem, page)) {
+                page.returned = false
+                Qt.callLater(page.bringKeys)
+            }
+        }
     }
     function within(item, outer) {
         for (var i = item; i; i = i.parent) {
@@ -157,7 +169,7 @@ Kirigami.Page {
     }
     function bringKeys() {
         var at = page.Window.activeFocusItem
-        if (commandsOpen || !isCurrentPage || !at) {
+        if (commandsOpen || !isCurrentPage || !within(at, page)) {
             return
         }
         if (at === neutral && lost && lost.visible) {
@@ -179,12 +191,15 @@ Kirigami.Page {
     Item {
         id: neutral
         objectName: "neutral"
-        Keys.onTabPressed: {
+        Keys.onTabPressed: function (event) {
             var shows = !page.wide && page.tab === PlayerPage.Tab.Now ? now : stack.children[stack.currentIndex]
             var first = shows.nextItemInFocusChain(true)
             if (page.within(first, shows)) {
                 first.forceActiveFocus(Qt.TabFocusReason)
+                return
             }
+            // Nothing there: Tab goes on, to the bar.
+            event.accepted = false
         }
     }
     Key {
