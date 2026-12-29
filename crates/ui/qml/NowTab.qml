@@ -8,6 +8,7 @@ import "comingqueue.js" as Coming
 import "time.js" as Time
 import "commands.js" as Commands
 import "radio.js" as Radio
+import "dj.js" as Dj
 
 // "Jetzt": on top the cover and the controls, below them what comes next. It scrolls.
 //
@@ -505,6 +506,13 @@ FocusScope {
                     text: page.t("Zu den Alben", "To the albums")
                     onClicked: page.albumsWanted()
                 }
+                // Guests are for a queue; a station has none.
+                DjSwitch {
+                    visible: head.visible && !page.air
+                    Layout.fillWidth: true
+                    Layout.topMargin: KanteStyle.unit(8)
+                    app: page.app
+                }
                 GridLayout {
                     visible: page.listed > 0 || page.past.length > 0
                     // Too narrow for switch, count and buttons: the switch gets a row of its own.
@@ -626,7 +634,7 @@ FocusScope {
         }
 
         // [handle][song: a tap jumps to it][take out], before the song only
-        // [song][play next]. The drag handle needs what it drags as a child of the delegate.
+        // [song][play next]. A guest of the DJ's is marked "✦", stands out and says why. The drag handle needs what it drags as a child of the delegate.
         delegate: Item {
             id: slot
             objectName: "row"
@@ -658,8 +666,11 @@ FocusScope {
                 KanteListRow {
                     objectName: "song"
                     Layout.fillWidth: true
-                    text: model.title
-                    subtitle: model.broken ? page.t("Nicht abspielbar", "Cannot be played") : model.artist
+                    readonly property bool guest: model.guest !== ""
+                    text: (guest ? "✦ " : "") + model.title
+                    subtitle: model.broken ? page.t("Nicht abspielbar", "Cannot be played")
+                        : guest ? model.artist + " · " + Dj.said(model.guest, model.starred) : model.artist
+                    selected: guest
                     meta: Time.clock(model.duration)
                     rule: false
                     opacity: model.broken ? KanteStyle.dimOpacity : 1

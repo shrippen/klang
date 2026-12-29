@@ -1,4 +1,5 @@
 .pragma library
+.import "dj.js" as Dj
 
 // The command palette's commands, pure so a test can read them. Each runs what a button or
 // key of the player does, through the same calls; `run` carries it out by `id`.
@@ -65,6 +66,13 @@ var REPEATS = [
     { id: "one", de: "Song wiederholen", en: "Repeat song" }
 ]
 
+// "DJ: often": one command per level of the DJ.
+function djEntries() {
+    return Dj.LEVELS.map(function (level) {
+        return entry("dj:" + level.id, "DJ: " + level.de.toLowerCase(), "DJ: " + level.en.toLowerCase())
+    })
+}
+
 // `keysDe`, `keysEn`: the shortcut as shown in each language, "" for none.
 function entry(id, de, en) {
     return { id: id, de: de, en: en, keysDe: keys(id, "de"), keysEn: keys(id, "en") }
@@ -101,6 +109,7 @@ function entries(context) {
         REPEATS.forEach(function (r) {
             list.push(entry("repeat:" + r.id, r.de, r.en))
         })
+        list = list.concat(djEntries())
     }
     list = list.concat(sleepEntries(live), tabEntries())
     list.push(entry("lookback", "Rückblick", "Looking back"))
@@ -152,6 +161,7 @@ var RUNNERS = {
     quieter: function (page) { page.louder(-page.volumeStep) },
     shuffle: function (page) { page.app.shuffle() },
     repeat: function (page, parts) { page.app.repeat(parts[1]) },
+    dj: function (page, parts) { Dj.set(page.app, parts[1]) },
     sleep: function (page, parts) { page.app.sleep(parts[1], parseInt(parts[2])) },
     tab: function (page, parts) { page.goTo(parts[1]) },
     // Opening a mode or the settings removes the page: later, as `leaveFor` does.

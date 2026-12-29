@@ -111,7 +111,7 @@ klang am 11.12.2026.
 - Merkliste „später hören“ (vorhanden)
 - Klangpfad zwischen zwei Songs (vorhanden: Seite „Mischung“ und Modi)
 - Mix aus mehreren Songs oder Künstlern
-- DJ, der Passendes einstreut
+- DJ, der Passendes einstreut (vorhanden)
 - Suche mit einem Satz (vorhanden)
 - Song in Playlist legen (vorhanden)
 - Playlists verwalten (vorhanden: umbenennen, löschen, Song entfernen, Song um einen Platz verschieben)
