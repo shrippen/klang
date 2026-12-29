@@ -4,12 +4,13 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import "modes.js" as Modes
+import "theme.js" as Theme
 
 // klang's window: the everyday player ("Jetzt") or one mode fills it (`ShellWindow.qml` leads
 // from one to the other). None of the modes is a list of songs. `App.qml` opens it.
 //
 // Screenshot mode, only in a build with the feature `demo` (klang.demoBuild):
-// --demo --shot out.png [--mode wetter] [--kind 0|1|2] [--width W --height H] [--wait ms] [--bar]
+// --demo --shot out.png [--mode wetter] [--kind 0|1|2|3] [--width W --height H] [--wait ms] [--bar]
 ShellWindow {
     id: root
     width: Number(arg("--width", "1100"))
@@ -53,8 +54,9 @@ ShellWindow {
     // The album filters kept (AlbumsTab), as JSON.
     property alias uiAlbumFilters: ui.albumFilters
     property alias uiStyle: ui.style
-    readonly property int styleKind: arg("--kind", "") !== "" ? Number(arg("--kind", "1")) : ui.style
-    Binding { target: KanteStyle; property: "kind"; value: root.styleKind }
+    // The style choice shown (`theme.js`); `Windows.qml` colours "own".
+    readonly property int look: arg("--kind", "") !== "" ? Number(arg("--kind", "1")) : ui.style
+    Binding { target: KanteStyle; property: "kind"; value: Theme.kind(root.look) }
 
     // A screenshot or perf run (demo builds only): it ends with an exit code.
     testRun: arg("--shot", "") !== "" || arg("--perf", "") !== ""

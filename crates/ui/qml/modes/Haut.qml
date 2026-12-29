@@ -58,9 +58,9 @@ ModePage {
 
     // The three bands: where they land, what they are called, what colour marks them.
     readonly property var bands: [
-        { zone: t("Brust", "Chest"), band: t("Tiefen", "Lows"), color: KanteStyle.warningColor },
-        { zone: t("Hände", "Hands"), band: t("Mitten", "Mids"), color: KanteStyle.accentColor },
-        { zone: t("Nacken", "Neck"), band: t("Höhen", "Highs"), color: KanteStyle.infoColor }
+        { zone: t("Brust", "Chest"), band: t("Tiefen", "Lows"), color: KanteStyle.dataColor(4) },
+        { zone: t("Hände", "Hands"), band: t("Mitten", "Mids"), color: KanteStyle.dataColor(1) },
+        { zone: t("Nacken", "Neck"), band: t("Höhen", "Highs"), color: KanteStyle.dataColor(0) }
     ]
 
     // Smoothed band values 0..1 and the beat flash 0..1.
@@ -427,9 +427,9 @@ ModePage {
             KanteLegend {
                 Layout.fillWidth: true
                 model: [
-                    { color: KanteStyle.warningColor, text: page.t("Tiefen: Brust", "Lows: chest") },
-                    { color: KanteStyle.accentColor, text: page.t("Mitten: Hände", "Mids: hands") },
-                    { color: KanteStyle.infoColor, text: page.t("Höhen: Nacken", "Highs: neck") },
+                    { color: page.bands[0].color, text: page.t("Tiefen: Brust", "Lows: chest") },
+                    { color: page.bands[1].color, text: page.t("Mitten: Hände", "Mids: hands") },
+                    { color: page.bands[2].color, text: page.t("Höhen: Nacken", "Highs: neck") },
                     { color: KanteStyle.strongTextColor, marker: "ring", text: page.t("Ringe: Stärke des Bandes, Blitz: Takt", "rings: strength of the band, flash: beat") }
                 ]
             }

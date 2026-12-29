@@ -9,16 +9,19 @@
 //! mix: { mode: smart, crossfade-s: 6, audiomuse: ask }
 //! haptik: { url: ws://127.0.0.1:12345 }
 //! notify: true
+//! theme: { brightness: light, accent: violet, tone: cool, from: cover }
 //! transcode: { format: opus, kbps: 128 }   # default: { format: original }
 //! ```
 //! The Navidrome password and the AudioMuse-AI token live in the system's key store
 //! (`secrets.rs`), never in the file. One typed into the file moves there on load.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use klang_dsp::{DspSettings, Layout};
 use klang_navidrome::{Codec, Delivery};
+use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
 use crate::secrets::KeyStore;
@@ -45,6 +48,8 @@ pub struct Settings {
     pub notify: bool,
     /// A mode begins with a sound of its own; the music waits meanwhile.
     pub ambience: bool,
+    /// The own look; the window draws it, nothing here does.
+    pub theme: Theme,
     /// The secrets as the key store has them, so a save leaves an unchanged one alone.
     #[serde(skip)]
     kept: Kept,
@@ -64,6 +69,7 @@ impl Default for Settings {
             transcode: Transcode::default(),
             notify: true,
             ambience: true,
+            theme: Theme::default(),
             kept: Kept::default(),
         }
     }
@@ -276,6 +282,87 @@ impl Transcode {
             codec,
             max_kbps: self.kbps,
         }
+    }
+}
+
+/// The colours of the style "own": which of them shows is the window's choice of style.
+/// Accent and tone are Kante's names; one it does not know shows as Kante's own. Anything
+/// else unknown here reads as the default, so a look never keeps the file from being read.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(from = "Written")]
+pub struct Theme {
+    pub brightness: Brightness,
+    /// Also what shows where the cover gives no colour.
+    pub accent: String,
+    pub tone: String,
+    pub from: AccentFrom,
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Theme {
+            brightness: Brightness::Dark,
+            accent: "yellow".into(),
+            tone: "warm".into(),
+            from: AccentFrom::Chosen,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Brightness {
+    #[default]
+    Dark,
+    Light,
+}
+
+/// Where the accent comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AccentFrom {
+    /// The one picked.
+    #[default]
+    Chosen,
+    /// The cover of what plays, changing with it.
+    Cover,
+}
+
+/// `theme` as written: a map of words, or anything else.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Written {
+    Map(BTreeMap<String, Word>),
+    Other(IgnoredAny),
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Word {
+    Text(String),
+    Other(IgnoredAny),
+}
+
+impl From<Written> for Theme {
+    fn from(written: Written) -> Theme {
+        let mut theme = Theme::default();
+        let Written::Map(map) = written else {
+            return theme;
+        };
+
+        for (key, word) in map {
+            let Word::Text(text) = word else {
+                continue;
+            };
+            match key.as_str() {
+                "brightness" if text == "light" => theme.brightness = Brightness::Light,
+                "from" if text == "cover" => theme.from = AccentFrom::Cover,
+                "accent" => theme.accent = text,
+                "tone" => theme.tone = text,
+                _ => {}
+            }
+        }
+        theme
     }
 }
 

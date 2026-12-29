@@ -346,3 +346,51 @@ fn the_temp_file_is_named_after_the_whole_file_name() {
     let saved = Settings::default().save(&dir.path().join("klang.conf"), KeyStore::Memory);
     assert_eq!(saved, Ok(()));
 }
+
+#[test]
+fn the_own_theme_is_kept_and_starts_dark_yellow_warm() {
+    let (_dir, file) = file();
+    // A file from before the value.
+    std::fs::write(&file, "notify: false\n").unwrap();
+    let old = Settings::load(&file, KeyStore::Memory).unwrap();
+    let mut set = old.clone();
+    set.theme = Theme {
+        brightness: Brightness::Light,
+        accent: "violet".into(),
+        tone: "cool".into(),
+        from: AccentFrom::Cover,
+    };
+    set.save(&file, KeyStore::Memory).unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+    let back = Settings::load(&file, KeyStore::Memory).unwrap();
+
+    assert_eq!(old.theme, Theme::default());
+    assert_eq!(
+        (
+            old.theme.brightness,
+            old.theme.accent.as_str(),
+            old.theme.tone.as_str(),
+            old.theme.from
+        ),
+        (Brightness::Dark, "yellow", "warm", AccentFrom::Chosen)
+    );
+    assert!(text.contains("from: cover"), "{text}");
+    assert_eq!(back.theme, set.theme);
+}
+
+#[test]
+fn an_unknown_look_is_kantes_own_and_the_file_still_reads() {
+    let (_dir, file) = file();
+    for theme in [
+        "theme: { brightness: pink, from: moon, accent: 7, tone: [a] }",
+        "theme: pink",
+        "theme:",
+        "theme: { brightness: , from: { x: 1 } }",
+    ] {
+        std::fs::write(&file, format!("notify: false\n{theme}\n")).unwrap();
+        let read = Settings::load(&file, KeyStore::Memory).expect(theme);
+
+        assert_eq!(read.theme, Theme::default(), "{theme}");
+        assert!(!read.notify, "{theme}: the rest is read");
+    }
+}

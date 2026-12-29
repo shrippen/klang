@@ -6,6 +6,7 @@ import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
 import "commands.js" as Commands
+import "theme.js" as Theme
 import "comingqueue.js" as Coming
 import "stations.js" as Stations
 import "volume.js" as Volume
@@ -335,7 +336,7 @@ Kirigami.Page {
         readonly property real barGap: KanteStyle.unit(6)
         readonly property real swatch: 32
         readonly property int coverPixels: 600
-        // How much of the cover's colour the card takes on; text stays readable on white ones.
+        // How much of the cover's colour the card takes on at most (`Theme.cardFill`).
         readonly property real tint: 0.16
     }
 
@@ -367,6 +368,8 @@ Kirigami.Page {
         onTriggered: page.coloured = false
     }
     Kirigami.ImageColors { id: colors }
+    // The colour the card takes on.
+    property color coverTint: colors.average
     Cover {
         id: swatch
         x: -2 * width
@@ -383,12 +386,14 @@ Kirigami.Page {
     // The cards lie still behind what scrolls.
     KantePolygon {
         id: card
+        objectName: "card"
         x: page.wide ? sizes.edge : (parent.width - width) / 2
         y: sizes.edge
         height: parent.height - 2 * sizes.edge
         width: page.wide ? sizes.wideCard : Math.min(parent.width - 2 * sizes.edge, sizes.cardWidth)
         cutTopRight: KanteStyle.chamfer * 2
-        fillColor: page.coloured ? Qt.tint(KanteStyle.cardColor, Qt.alpha(colors.average, sizes.tint)) : KanteStyle.cardColor
+        fillColor: page.coloured ? Theme.cardFill(KanteStyle, KantePalette.light, page.coverTint, sizes.tint)
+            : KanteStyle.cardColor
         Behavior on fillColor { ColorAnimation { duration: Kirigami.Units.longDuration } }
     }
     KantePolygon {

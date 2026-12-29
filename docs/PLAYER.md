@@ -44,7 +44,7 @@ plays on (`docs/SERVICE.md`).
 | `repeat(mode)` | `"off"`, `"one"` (the song is lined up behind itself like any next song (same transition); a skip still goes on to the next entry; the sleep timer's song end wins and pauses) or `"all"` (after the last entry the queue goes on at its first, not the chooser). If the song's copy cannot be fetched (with `"one"`, or `"all"` on a one-song queue), the repeat turns off and what follows comes; the failure is reported. Kept over a restart with the queue. `status.repeat` is the mode. `NowTab` has both buttons beside the playback controls (repeat goes off, all, one). |
 | `setWindowActive(active)` | `Main.qml` tells whether the window is the active one (`onActiveChanged`). While it is not, a new song gives a desktop notification (see Notification below). Until told, the window counts as active. |
 | `setWindowMini()` | `Windows.qml` tells that the miniplayer is the only window (beside the big one that one counts): no notice for a new song while it is open, none that klang plays on when it closes. |
-| `setSetting(key, value)` | One setting (`output.volume`, `mix.mode`, …), saved and handed to the player, which applies at once what changed: output device, sharing and layout (the song plays on), volume, sound, loudness, mix, haptics prefs (servers and cache on the next start). Transfer: `transcode` is `{format: original|opus|mp3, kbps}` (default original; a missing key keeps it): the stream call then carries Subsonic `format` and `maxBitRate`, the original sends neither. It applies to songs fetched after the change; files kept stay. A transcode is cached under its own key (`<id>~opus128.opus`), so it is never taken for the original and back. `output.sharing` is `"shared"` (default; a missing key too) or `"exclusive"`: the chosen device is opened alone, as `reopenOutput` and the start do. The default device (`output.device` null) is always shared; the value is kept. `output.rates` is `"follow"` (default; a missing key too) or `"fixed"` and counts only for a card had alone: with `follow` it takes each song's rate between two songs, with `fixed` it keeps one and the others are converted. A change opens a card had alone anew (a short silence, also mid-song; to `follow` it keeps the rate it runs at until the next song); a card refused or given to another program is not asked for again. The settings page has the switch "Always convert" under "Exclusive", only while that is on (test `tst_exclusive.qml`). The settings page row "Transfer" offers Original, Opus 128, Opus 192, MP3 320 (`SettingsPage.qml`, test `tst_settings.qml`). The demo ignores it. `output.heard` follows by itself: the last volume above silence, what unmuting goes back to. `value` is JSON text: `JSON.stringify(0.8)`, `JSON.stringify("smart")`. |
+| `setSetting(key, value)` | One setting (`output.volume`, `mix.mode`, …), saved and handed to the player, which applies at once what changed: output device, sharing and layout (the song plays on), volume, sound, loudness, mix, haptics prefs (servers and cache on the next start). Transfer: `transcode` is `{format: original|opus|mp3, kbps}` (default original; a missing key keeps it): the stream call then carries Subsonic `format` and `maxBitRate`, the original sends neither. It applies to songs fetched after the change; files kept stay. A transcode is cached under its own key (`<id>~opus128.opus`), so it is never taken for the original and back. `output.sharing` is `"shared"` (default; a missing key too) or `"exclusive"`: the chosen device is opened alone, as `reopenOutput` and the start do. The default device (`output.device` null) is always shared; the value is kept. `output.rates` is `"follow"` (default; a missing key too) or `"fixed"` and counts only for a card had alone: with `follow` it takes each song's rate between two songs, with `fixed` it keeps one and the others are converted. A change opens a card had alone anew (a short silence, also mid-song; to `follow` it keeps the rate it runs at until the next song); a card refused or given to another program is not asked for again. The settings page has the switch "Always convert" under "Exclusive", only while that is on (test `tst_exclusive.qml`). The settings page row "Transfer" offers Original, Opus 128, Opus 192, MP3 320 (`SettingsPage.qml`, test `tst_settings.qml`). The demo ignores it. `theme.*` colours the style "Own" (below, "Look"); the player ignores it. `output.heard` follows by itself: the last volume above silence, what unmuting goes back to. `value` is JSON text: `JSON.stringify(0.8)`, `JSON.stringify("smart")`. |
 
 An id the app has not seen yet is looked up in the library first (blocking). Ids the
 library does not know are left out without a word: `play` and `playList` with none left stop the music, `fadeTo` does
@@ -440,6 +440,25 @@ window open, closing the miniplayer closes only that; "Open the window" brings t
 the front; closing the big window keeps the miniplayer (a mode's scene blends back to the
 queue). "Open the window", the menu's entry, MPRIS "Raise" and a second start of klang bring
 the big window and close the miniplayer. Tests: `tst_mini.qml`, `tst_mini_windows.qml`.
+
+## Look
+
+Settings → Look → Style: System, Kante, Kante Light (Kante's shapes in the desktop's colours) or
+Own. The window keeps the choice (`ui/style`: 0 to 3). Own is Kante in the person's colours,
+`theme` in the settings file, applied at once in the big window and the miniplayer:
+
+| Key | Values (first: default) |
+|---|---|
+| `theme.brightness` | `dark`, `light`; holds whatever the desktop's scheme is |
+| `theme.accent` | `yellow`, `orange`, `red`, `violet`, `blue`, `turquoise`, `green` (Kante's; one unknown shows Kante's own) |
+| `theme.tone` | `warm`, `neutral`, `cool`, `green`: tints the surfaces |
+| `theme.from` | `chosen`, `cover`: the accent is the cover's strong colour (of what the player's card shows), fading to the next; at once with reduced motion or no window to be seen. A grey, black, white or missing cover, and nothing on: `theme.accent`. Until the next cover is known the colour before stays, at most 4 s (`OwnTheme.qml`, `CoverAccent.qml`) |
+
+An unknown value or a `theme` that is no map reads as the default. The player's card takes on
+its cover's colour only as far as what stands on it stays readable: text and muted text in every
+style, the accent and accent text too in Kante and Own.
+Kante moves an accent in lightness where it would not read. Modes with colours of their own and
+the visualizers keep them. Test: `tst_own_theme.qml`.
 
 ## Test it
 

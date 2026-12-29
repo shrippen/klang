@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
+import "theme.js" as Theme
 import "volume.js" as Volume
 
 // The settings every mode shares: library, output, sound, mixing, haptics, look.
@@ -84,7 +85,9 @@ Kirigami.ScrollablePage {
     // The wheel is the page's: a slider turned in passing would change a setting. Plasma's
     // style takes it in the slider's background, whatever `wheelEnabled` says.
     component PageSlider: QQC2.Slider {
+        id: pageSlider
         wheelEnabled: false
+        KanteSliderSkin { control: pageSlider }
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.NoButton
@@ -252,7 +255,7 @@ Kirigami.ScrollablePage {
                         : (page.app && page.app.ready ? page.t("Bereit.", "Ready.") : page.t("Nicht verbunden.", "Not connected."))
                     KanteButton {
                         text: page.t("Verbinden", "Connect")
-                        busy: page.connection.navidrome && page.connection.navidrome.state === "checking"
+                        busy: !!page.connection.navidrome && page.connection.navidrome.state === "checking"
                         onClicked: page.app.reconnect()
                     }
                 }
@@ -552,18 +555,83 @@ Kirigami.ScrollablePage {
 
         Card {
             id: look
+            objectName: "lookCard"
             width: cards.column
             x: cards.second
             y: cards.under(cards.two ? notices : milkdrop)
             title: page.t("Darstellung", "Look")
+            // The rows below belong to the style "own" (`theme` in the settings file).
+            readonly property bool own: !!page.window && page.window.uiStyle === Theme.OWN
+            readonly property bool light: page.get("theme.brightness", "dark") === "light"
+            // Four choices beside a title do not fit a narrower card: the control goes below.
+            readonly property bool stacked: width < KanteStyle.unit(480)
             LastRow {
+                last: !look.own
                 KanteSettingRow {
+                    narrow: look.stacked
                     width: parent.width
                     title: page.t("Stil", "Style")
                     KanteSegmented {
-                        model: ["System", "Kante", page.t("Kante Hell", "Kante Light")]
+                        objectName: "styleChoice"
+                        model: ["System", "Kante", page.t("Kante Hell", "Kante Light"), page.t("Eigenes", "Own")]
                         currentIndex: page.window ? page.window.uiStyle : 1
                         onActivated: function (index) { page.window.uiStyle = index }
+                    }
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                narrow: look.stacked
+                visible: look.own
+                title: page.t("Helligkeit", "Brightness")
+                KanteSegmented {
+                    objectName: "themeBrightness"
+                    model: [page.t("Dunkel", "Dark"), page.t("Hell", "Light")]
+                    currentIndex: look.light ? 1 : 0
+                    onActivated: function (index) { page.set("theme.brightness", index === 1 ? "light" : "dark") }
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                narrow: look.stacked
+                visible: look.own
+                title: page.t("Akzent", "Accent")
+                KanteSwatchPicker {
+                    objectName: "themeAccent"
+                    // Each as it would be worn.
+                    colors: KanteStyle.accentNames.map(function (name) {
+                        return KanteStyle.makePalette(look.light ? KanteStyle.Brightness.Light : KanteStyle.Brightness.Dark,
+                                                      name, "").accent
+                    })
+                    names: KanteStyle.accentNames.map(function (name) { return Theme.colourName(name, page.t) })
+                    currentIndex: KanteStyle.accentNames.indexOf(page.get("theme.accent", "yellow"))
+                    onPicked: function (index) { page.set("theme.accent", KanteStyle.accentNames[index]) }
+                }
+            }
+            KanteSettingRow {
+                Layout.fillWidth: true
+                narrow: look.stacked
+                visible: look.own
+                title: page.t("Grundton", "Tone")
+                KanteSegmented {
+                    objectName: "themeTone"
+                    model: KanteStyle.toneNames.map(function (name) { return Theme.toneName(name, page.t) })
+                    currentIndex: KanteStyle.toneNames.indexOf(page.get("theme.tone", "warm"))
+                    onActivated: function (index) { page.set("theme.tone", KanteStyle.toneNames[index]) }
+                }
+            }
+            LastRow {
+                visible: look.own
+                KanteSettingRow {
+                    narrow: look.stacked
+                    width: parent.width
+                    title: page.t("Akzent aus dem Cover", "Accent from the cover")
+                    hint: page.t("Wechselt mit dem Lied. Ohne Farbe im Cover gilt der Akzent oben.",
+                                 "Changes with the song. A cover without colour leaves the accent above.")
+                    KanteSwitch {
+                        objectName: "themeCover"
+                        checked: page.get("theme.from", "chosen") === "cover"
+                        onToggled: page.set("theme.from", checked ? "cover" : "chosen")
                     }
                 }
             }
@@ -601,11 +669,12 @@ Kirigami.ScrollablePage {
 
     component Card: KanteSettingGroup {}
 
-    // A card's last row: without the line under it.
+    // A card's last row: without the line under it, while nothing follows (`last`).
     component LastRow: Item {
         default property alias row: holder.data
+        property bool last: true
         Layout.fillWidth: true
-        implicitHeight: holder.childrenRect.height - KanteStyle.borderWidth
+        implicitHeight: holder.childrenRect.height - (last ? KanteStyle.borderWidth : 0)
         clip: true
         Item {
             id: holder

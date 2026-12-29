@@ -44,6 +44,10 @@ ModePage {
         { id: "plateau", de: "Plateau", en: "Plateau", at: function (f) { return 0.65 } },
         { id: "fall", de: "Abstieg", en: "Fall", at: function (f) { return 0.85 - 0.65 * f } }
     ]
+    // A song in the chart and the one playing: two of Kante's data series, apart in any theme.
+    readonly property color songColor: KanteStyle.dataColor(0)
+    readonly property color liveColor: KanteStyle.dataColor(1)
+    readonly property color arcColor: KanteStyle.dataColor(2)
     readonly property int minutesMin: 10
     readonly property int minutesMax: 90
     readonly property int minutesStart: 34
@@ -310,7 +314,7 @@ ModePage {
                         var w = Math.max(1, p.len / page.total * chart.plotW - 2)
                         var top = chart.yOf(p.song.energy)
                         var live = n === page.playingAt
-                        g.fillStyle = live ? KanteStyle.accentColor : KanteStyle.dataColor(0)
+                        g.fillStyle = live ? page.liveColor : page.songColor
                         g.globalAlpha = live ? 1 : (n === page.pointedAt ? 0.9 : 0.6)
                         g.fillRect(x, top, w, chart.yOf(0) - top)
                         g.globalAlpha = 1
@@ -328,7 +332,7 @@ ModePage {
                         g.beginPath()
                         g.rect(x, chart.padTop, w, chart.plotH)
                         g.clip()
-                        g.fillStyle = live ? KanteStyle.accentForegroundColor : KanteStyle.strongTextColor
+                        g.fillStyle = live ? KanteStyle.inkOn(page.liveColor) : KanteStyle.strongTextColor
                         g.textAlign = "left"
                         g.fillText(Labels.shorten(g, p.song.title, room), x + 4, chart.yOf(0) - 5)
                         g.restore()
@@ -336,7 +340,7 @@ ModePage {
                 }
 
                 function drawArc(g) {
-                    g.strokeStyle = KanteStyle.dataColor(1)
+                    g.strokeStyle = page.arcColor
                     g.lineWidth = KanteStyle.lineWidth * 2
                     g.setLineDash([6, 4])
                     g.beginPath()
@@ -399,9 +403,9 @@ ModePage {
         KanteLegend {
             Layout.fillWidth: true
             model: [
-                { color: KanteStyle.dataColor(1), marker: "line", text: page.t("Bogen: gewünschte Energie", "Arc: wanted energy") },
-                { color: KanteStyle.dataColor(0), text: page.t("Balken: ein Lied, so breit wie lang, so hoch wie seine Energie", "Bar: one song, as wide as it is long, as high as its energy") },
-                { color: KanteStyle.accentColor, text: page.t("das spielende Lied", "the song playing") },
+                { color: page.arcColor, marker: "line", text: page.t("Bogen: gewünschte Energie", "Arc: wanted energy") },
+                { color: page.songColor, text: page.t("Balken: ein Lied, so breit wie lang, so hoch wie seine Energie", "Bar: one song, as wide as it is long, as high as its energy") },
+                { color: page.liveColor, text: page.t("das spielende Lied", "the song playing") },
                 { color: KanteStyle.negativeTextColor, marker: "ring", text: page.t("gestrichelt: gekappt", "dashed: cut") },
                 { color: KanteStyle.textColor, marker: "line", text: page.t("Linie: jetzt", "Line: now") }
             ]

@@ -84,6 +84,21 @@ fn heard(was: &Settings, is: &Settings) -> f32 {
 mod tests {
     use super::*;
 
+    /// The settings page sets the own look value by value.
+    #[test]
+    fn a_part_of_the_own_theme_is_set_alone() {
+        let light = apply(&Settings::default(), "theme.brightness", "\"light\"").unwrap();
+        let cover = apply(&light, "theme.from", "\"cover\"").unwrap();
+
+        let tree = serde_json::to_value(&cover).unwrap();
+        assert_eq!(
+            tree["theme"],
+            serde_json::json!({"brightness": "light", "accent": "yellow", "tone": "warm", "from": "cover"})
+        );
+        let odd = apply(&cover, "theme.from", "\"moon\"").unwrap();
+        assert_eq!(odd.theme.from, klang_player::AccentFrom::Chosen);
+    }
+
     #[test]
     fn silence_keeps_the_volume_of_before() {
         let loud = apply(&Settings::default(), "output.volume", "0.5").unwrap();
