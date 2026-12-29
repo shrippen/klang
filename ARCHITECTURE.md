@@ -15,7 +15,7 @@ and one engine.
 | Path | Its one task |
 |---|---|
 | `crates/dsp` | Pure signal maths (EQ, limiter, upmix, analysis, mix curves, the panner, the synthesized ambiences of the modes): no I/O, no threads, no clock. Its value types (plan, levels, sound settings, layout) are the vocabulary every crate shares. |
-| `crates/engine` | Plays one **scene**: a list of sources, each with its own id (not the track's), gain, speed, effects strip, place (flat or at a position), begin (now, at a time, after another source ends) and automation curves. `set(scene)` reconciles by source id. Opens the output through the sound server or, asked to, one card alone (`Sharing::Exclusive`). The only place in the engine that speaks D-Bus is `reserve.rs`, the only one that loads a system library at run time (libfdk-aac, for HE-AAC) is `fdk.rs`. A source is a file, a file still being written, or an endless stream someone fills (`Stream`). Knows nothing of songs, servers or modes. |
+| `crates/engine` | Plays one **scene**: a list of sources, each with its own id (not the track's), gain, speed, effects strip, place (flat or at a position), begin (now, at a time, after another source ends) and automation curves. `set(scene)` reconciles by source id. Opens the output through the sound server or, asked to, one card alone (`Sharing::Exclusive`). The only place in the engine that speaks D-Bus is `reserve.rs`, the only one that loads a system library at run time (libfdk-aac, for HE-AAC) is `fdk.rs`. A source is a file, a file still being written, or an endless stream someone fills (`Stream`). Knows nothing of songs, servers or modes. Another tempo at the same pitch is one stretcher behind the stage (`tempo.rs`): the stage goes on in the sources' own seconds. |
 | `crates/navidrome` | Subsonic client: songs, albums, files, scrobbles. `client/native.rs`: Navidrome's own API with its sign-in, only for the rules of smart playlists (`rules.rs`). |
 | `crates/audiomuse` | AudioMuse-AI client: similar songs, text search, paths, scores, server mix plans. |
 | `crates/http` | How a server is asked: address check, time limits, redirects (only to the same host and port; from http to https on that host the port may change). A public stream has a call of its own that follows anywhere over http or https and carries no token and no password on. Knows no server and no answer's meaning. |
@@ -70,6 +70,7 @@ and one engine.
                 the ears (binaural) join the chain after width and crossfeed
    decode pool: files to frames (a stream: a thread of its own); up to 255 sources, the inaudible ones virtual
    spatial:     the one seam to audionimbus (Steam Audio): binaural, ambisonics
+   tempo:       between stage and chain, only off 100 %; alone names Signalsmith Stretch
         │
  klang-dsp      vocabulary of all crates; depends on none of them
 
@@ -108,6 +109,7 @@ and one engine.
   everything it wants done goes out as effects. A smart mix is automation on two sources.
 - Only `engine/src/fdk.rs` names `libloading` and libfdk-aac.
 - Only `engine/src/spatial` names audionimbus.
+- Only `engine/src/tempo.rs` names signalsmith-stretch.
 - In the engine only `reserve.rs` names zbus.
 - Demo code is reachable only with the feature `demo`.
 

@@ -94,8 +94,10 @@ impl Stage {
     /// What should sound from now on. A source whose id and track sound already keeps its
     /// deck and its level; a new one opens its deck and waits or glides in from silence;
     /// one left out glides out (at once when `glide_s` is 0). Sources already leaving keep
-    /// their own glide.
-    pub(crate) fn set(&mut self, scene: Scene) {
+    /// their own glide. Whether what was heard before is cut off: nothing sounded, or a
+    /// sounding source went at once.
+    pub(crate) fn set(&mut self, scene: Scene) -> bool {
+        let mut cut = self.lives.iter().all(|live| live.state == State::Waiting);
         let glide = glide(scene.glide_s, self.opener.rate);
         let mut next: Vec<Live> = Vec::new();
 
@@ -129,7 +131,10 @@ impl Stage {
                     continue;
                 }
                 State::Leaving => {}
-                State::Sounding if glide >= 1.0 => continue,
+                State::Sounding if glide >= 1.0 => {
+                    cut = true;
+                    continue;
+                }
                 State::Sounding => {
                     live.state = State::Leaving;
                     live.glide = glide;
@@ -144,6 +149,25 @@ impl Stage {
         }
         self.thin_out();
         self.begin_due();
+        cut
+    }
+
+    /// Nothing sounds and nothing waits.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.lives.is_empty()
+    }
+
+    /// The first `frames` of the block are not the stage's to fill.
+    pub(crate) fn skip(&mut self, frames: usize) {
+        self.in_block += frames;
+    }
+
+    /// Whether every sounding source holds `frames` it can give at once.
+    pub(crate) fn stocked(&self, frames: usize) -> bool {
+        self.lives
+            .iter()
+            .filter(|live| live.state != State::Waiting)
+            .all(|live| live.stocked(frames))
     }
 
     /// A source in the scene again: same deck; it glides anew only when its level changes,

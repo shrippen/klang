@@ -4,10 +4,13 @@
 //! ```text
 //!  commands ─▶ scene ─▶ Stage
 //!  block ─▶ segments (until the next trigger or curve step) ─▶ Stage::fill
+//!        ─▶ Tempo (only off normal: as many song blocks as the output block takes)
 //!        ─▶ Analyzer (levels) ─▶ Chain ─▶ volume, pause ramp ─▶ the block
 //! ```
 //! A segment ends where something changes (a source begins, a track ends), so a mix
 //! starts on the exact frame its plan names.
+
+use std::collections::VecDeque;
 
 use crossbeam_channel::Sender;
 use klang_dsp::{Analyzer, Chain, DspSettings, Layout, Levels};
@@ -15,8 +18,11 @@ use klang_dsp::{Analyzer, Chain, DspSettings, Layout, Levels};
 use crate::deck::Opener;
 use crate::rates::Offered;
 use crate::stage::Stage;
-use crate::{Command, Config, Event, Status};
+use crate::tempo::{Tempo, Turn};
+use crate::{Command, Config, Event, Scene, Status};
 
+/// Events that wait to be heard, at most: allocated once.
+const EVENTS: usize = 64;
 /// Frames rendered at once: about 11 ms at 48 kHz.
 pub(crate) const BLOCK: usize = 512;
 /// Seconds a pause or resume fades.
@@ -52,6 +58,10 @@ pub(crate) struct Mixer {
     /// Frames of silence rendered since the stage wished for another rate.
     quiet: usize,
     stage: Stage,
+    tempo: Tempo,
+    /// The stage's events, each with the song frames the stretcher had taken by then: told
+    /// once all of them are heard.
+    untold: VecDeque<(u64, Event)>,
     mix: Vec<f32>,
     /// What the ears hear of the points on headphones: it joins the chain after width
     /// and crossfeed.
@@ -73,6 +83,8 @@ impl Mixer {
             opener,
             layout,
             stage: Stage::new(opener, config.dsp.hearing),
+            tempo: Tempo::new(opener.rate, BLOCK),
+            untold: VecDeque::with_capacity(EVENTS),
             events,
             dsp: config.dsp.clone(),
             chain: Chain::new(opener.rate, layout, &config.dsp),
@@ -112,20 +124,24 @@ impl Mixer {
 
     pub(crate) fn handle(&mut self, command: Command) -> Flow {
         let flow = self.command(command);
-        self.send_events();
+        self.queue_events();
+        self.tell();
         flow
     }
 
     fn command(&mut self, command: Command) -> Flow {
         match command {
-            Command::Set(scene) => self.stage.set(scene),
+            Command::Set(scene) => self.set(scene),
+            Command::Tempo(tempo) => self.tempo.set(tempo),
             Command::Pause => self.pause_target = 0.0,
             Command::Resume => self.pause_target = 1.0,
             Command::Seek(seconds) => {
                 self.analyzer.reset();
+                self.drop_held();
                 self.stage.seek(seconds);
             }
             Command::Stop => {
+                self.drop_held();
                 self.stage.cut();
                 self.emit(Event::Idle);
             }
@@ -142,6 +158,29 @@ impl Mixer {
         Flow::Go
     }
 
+    /// A source whose end is still to be heard has left the stage: a caller that does not
+    /// know yet names it again, and it must not begin anew.
+    fn set(&mut self, mut scene: Scene) {
+        let named = scene.sources.len();
+        scene.sources.retain(|source| !self.over(&source.id));
+        let over = scene.sources.len() < named;
+        // What is held is of what was cut: never heard. Not so while its end is awaited.
+        if self.stage.set(scene) && !over {
+            self.drop_held();
+        }
+        // Something is on again: that nothing is must not be told after it.
+        if !self.stage.is_empty() {
+            self.untold.retain(|(_, event)| *event != Event::Idle);
+        }
+    }
+
+    /// Whether `id` ended or failed and that is not told yet.
+    fn over(&self, id: &str) -> bool {
+        self.untold.iter().any(|(_, event)| {
+            matches!(event, Event::Ended { id: over } | Event::Failed { id: over, .. } if over == id)
+        })
+    }
+
     /// Goes on at another output's rate and layout, every source from where it stands. It
     /// comes in over the pause fade.
     pub(crate) fn move_to(&mut self, rate: u32, layout: Layout) {
@@ -153,6 +192,9 @@ impl Mixer {
             self.opener.rate = rate;
             self.stage.move_to(rate);
             self.analyzer = Analyzer::new(rate);
+            // What it held is of the old rate: lost like what the old output had not played.
+            self.tell_all();
+            self.tempo = self.tempo.anew(rate);
         }
         self.layout = layout;
         self.chain = Chain::new(rate, layout, &self.dsp);
@@ -176,7 +218,8 @@ impl Mixer {
     /// is rendered. None while paused.
     pub(crate) fn wish(&self) -> Option<u32> {
         // The block the wish came in may still hold the last frames.
-        let flushed = self.quiet >= self.chain.latency() + BLOCK;
+        let held = self.tempo.output_frames(self.tempo.held());
+        let flushed = self.quiet >= self.chain.latency() + held + BLOCK;
         self.stage
             .wish()
             .filter(|_| flushed && self.pause_target > 0.0)
@@ -204,18 +247,12 @@ impl Mixer {
     /// Renders one block of `BLOCK` frames in the output layout. `levels` gets what the
     /// analyzer measured, in order.
     pub(crate) fn render(&mut self, levels: impl FnMut(Levels)) -> &[f32] {
-        self.mix.fill(0.0);
-        let mut done = 0;
-        while done < BLOCK {
-            self.stage.begin_due();
-            let segment = self.stage.segment(BLOCK - done);
-            let out = &mut self.mix[done * 2..(done + segment) * 2];
-            self.stage.fill(out, &mut self.scratch[..segment * 2]);
-            done += segment;
-            self.stage.advance(segment);
+        match self.tempo.idle() {
+            true => self.mix_song(0),
+            false => self.mix_stretched(),
         }
-        self.stage.finish(&mut self.ears);
-        self.send_events();
+        self.queue_events();
+        self.tell();
         self.quiet = match self.stage.wish() {
             Some(_) => self.quiet.saturating_add(BLOCK),
             None => 0,
@@ -230,6 +267,50 @@ impl Mixer {
             .process(&mut self.mix, &mut self.ears, &mut self.rendered);
         self.apply_gain();
         &self.rendered
+    }
+
+    /// The next block of the stage into `mix` and `ears`, in the sources' own time, from
+    /// frame `from` of it on.
+    fn mix_song(&mut self, from: usize) {
+        self.mix.fill(0.0);
+        self.stage.skip(from);
+        let mut done = from;
+        while done < BLOCK {
+            self.stage.begin_due();
+            let segment = self.stage.segment(BLOCK - done);
+            let out = &mut self.mix[done * 2..(done + segment) * 2];
+            self.stage.fill(out, &mut self.scratch[..segment * 2]);
+            done += segment;
+            self.stage.advance(segment);
+        }
+        self.stage.finish(&mut self.ears);
+    }
+
+    /// A block at another tempo: song blocks go in until the stretcher has what it takes.
+    /// The ears are stretched with the rest, so width and crossfeed reach them too: songs
+    /// are flat, only a mode's points have ears, and a mode plays at normal tempo.
+    fn mix_stretched(&mut self) {
+        let stage = &self.stage;
+        if self.tempo.turn(BLOCK, |frames| stage.stocked(frames)) == Turn::Rests {
+            self.mix.fill(0.0);
+            self.ears.fill(0.0);
+            return;
+        }
+        if let Some(left) = self.tempo.rest(BLOCK) {
+            self.mix_song(left);
+            self.tempo.drain(&mut self.mix);
+            return;
+        }
+        while self.tempo.wants(BLOCK) {
+            self.mix_song(0);
+            for (mix, ear) in self.mix.iter_mut().zip(&self.ears) {
+                *mix += ear;
+            }
+            self.tempo.push(&self.mix);
+            self.queue_events();
+        }
+        self.tempo.pull(&mut self.mix);
+        self.ears.fill(0.0);
     }
 
     /// Volume and the pause ramp, per frame so neither clicks.
@@ -264,7 +345,9 @@ impl Mixer {
         self.voices(&mut status.voices);
         renew(&mut status.playing, self.stage.lead_id());
         renew(&mut status.queued, self.stage.waiting_id());
-        status.position_s = lead.map_or(0.0, |(position, _)| position);
+        // The stage is ahead of the speaker by what the stretcher holds.
+        let held = self.tempo.held() as f64 / f64::from(self.opener.rate);
+        status.position_s = lead.map_or(0.0, |(position, _)| (position - held).max(0.0));
         status.length_s = lead.and_then(|(_, length)| length);
         status.paused = self.pause_target == 0.0;
         status.mixing = self.stage.mixing();
@@ -278,12 +361,32 @@ impl Mixer {
         let _ = self.events.send(event);
     }
 
-    /// The stage's events out.
-    fn send_events(&mut self) {
-        let events: Vec<Event> = self.stage.events().collect();
-        for event in events {
+    /// The stage's events, to be told once what they tell of is heard.
+    fn queue_events(&mut self) {
+        let taken = self.tempo.pushed();
+        let events = self.stage.events().map(|event| (taken, event));
+        self.untold.extend(events);
+    }
+
+    /// Tells what is heard by now, in order. With nothing held that is everything, however
+    /// the tempo changed meanwhile.
+    fn tell(&mut self) {
+        let heard = self.tempo.heard();
+        while let Some((_, event)) = self.untold.pop_front_if(|(taken, _)| *taken <= heard) {
             self.emit(event);
         }
+    }
+
+    fn tell_all(&mut self) {
+        while let Some((_, event)) = self.untold.pop_front() {
+            self.emit(event);
+        }
+    }
+
+    /// Drops what the stretcher holds; what it had to tell is told now.
+    fn drop_held(&mut self) {
+        self.tempo.clear();
+        self.tell_all();
     }
 
     /// The voices, their levels and how loud they sound into `slot`; allocates only when

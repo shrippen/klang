@@ -35,6 +35,7 @@ mod scene;
 mod spatial;
 mod stage;
 mod stream;
+mod tempo;
 #[cfg(test)]
 mod testwav;
 
@@ -51,6 +52,7 @@ pub use growing::{Growing, State as GrowingState};
 pub use output::{Format, Held, Opened, OutputDevice, devices};
 pub use scene::{Begin, Ending, Ramp, Scene, Side, Source};
 pub use stream::{STREAM_LOST, Stream};
+pub use tempo::{FASTEST, NORMAL, SLOWEST};
 
 /// One file to play.
 #[derive(Debug, Clone, PartialEq)]
@@ -231,6 +233,7 @@ enum Command {
     Seek(f64),
     Stop,
     Volume(f32),
+    Tempo(f64),
     Dsp(Box<DspSettings>),
     Output(output::Wanted),
     Quit,
@@ -386,6 +389,13 @@ impl Engine {
 
     pub fn set_volume(&self, volume: f32) {
         self.send(Command::Volume(volume));
+    }
+
+    /// Plays faster or slower at the same pitch, [`SLOWEST`] to [`FASTEST`]; [`NORMAL`] is
+    /// the music bit for bit. All that sounds goes faster: sources keep their time, so
+    /// begins, plans and fades count in the track's seconds.
+    pub fn set_tempo(&self, tempo: f64) {
+        self.send(Command::Tempo(tempo));
     }
 
     /// Plays on through another output (none: the system's default) in `layout`, from where

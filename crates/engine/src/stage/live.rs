@@ -239,6 +239,11 @@ impl Live {
         due && self.source.track.stream.is_some()
     }
 
+    /// Whether its deck holds `frames` to give at once, or all there is.
+    pub(super) fn stocked(&self, frames: usize) -> bool {
+        self.deck.as_ref().is_none_or(|deck| deck.stocked(frames))
+    }
+
     pub(super) fn failure(&self) -> Option<String> {
         self.deck.as_ref().and_then(Deck::failure)
     }

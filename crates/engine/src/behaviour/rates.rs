@@ -108,6 +108,30 @@ fn another_rate_switches_once_and_loses_no_frame() {
     assert_eq!(engine.status().rate, HIRES);
 }
 
+/// What the stretcher holds is heard before the card changes.
+#[test]
+fn another_rate_waits_for_the_end_at_another_tempo() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b) = (song(dir.path(), "a", CD), song(dir.path(), "b", HIRES));
+    let engine = following(CD);
+    engine.set_tempo(0.5);
+
+    let mut lineup = solo(&engine, track(&a, "a"));
+    follow(&engine, &mut lineup, track(&b, "b"), Join::Gapless);
+    let out = take(&engine, 2 * HIRES as usize);
+
+    let [(at, HIRES)] = engine.switched()[..] else {
+        panic!("{:?}", engine.switched());
+    };
+    // Half a second of A at half tempo, heard up to the switch.
+    let last = out[..at * 2].iter().rposition(|s| s.abs() > THERE);
+    let heard = last.expect("A") / 2;
+    assert!(
+        heard as f64 > 0.97 * f64::from(CD),
+        "cut after {heard} frames"
+    );
+}
+
 #[test]
 fn from_silence_the_card_takes_the_songs_rate_first() {
     let dir = tempfile::tempdir().unwrap();
