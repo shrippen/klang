@@ -535,3 +535,104 @@ fn a_fixed_length_of_the_mix_is_read_back() {
     assert_eq!(later.mix.style, Settings::default().mix.style);
     assert!(!later.notify);
 }
+
+/// Every shape a later klang may write where this one expects a choice.
+const SHAPES: &[&str] = &[
+    "a-later-one",
+    "5",
+    "~",
+    "[1, 2]",
+    "{ a: 1 }",
+    "!x y",
+    "!x { a: 1 }",
+    "!x [1]",
+    "!x { a: !y [!z 1] }",
+];
+
+/// Each choice of the file, `?` in its place, and the word its default is written as.
+const CHOICES: &[(&str, &str)] = &[
+    ("loudness: ?", "track"),
+    ("output: { layout: ? }", "stereo"),
+    ("output: { sharing: ? }", "shared"),
+    ("output: { rates: ? }", "follow"),
+    ("dsp: { crossfeed: ? }", "off"),
+    ("dsp: { hearing: ? }", "speakers"),
+    ("dsp: { upmix: { layout: ? } }", "stereo"),
+    ("dsp: { upmix: { method: ? } }", "spectral"),
+    (
+        "dsp: { eq: { bands: [{ kind: ?, hz: 100.0, gain_db: 2.0, q: 1.0 }] } }",
+        "peak",
+    ),
+    ("mix: { mode: ? }", "smart"),
+    ("mix: { audiomuse: ? }", "ask"),
+    ("mix: { style: { mid-dip: ? } }", "incoming"),
+    ("mix: { style: { high-swap: ? } }", "on"),
+    ("mix: { style: { phrases: ? } }", "follow"),
+    ("mix: { style: { bars: ? } }", "auto"),
+    ("mix: { style: { key-rule: ? } }", "ignore"),
+    ("transcode: { format: ? }", "original"),
+    ("haptik: { prefs: { follow: ? } }", "level"),
+    (
+        "haptik: { prefs: { devices: { toy: { follow: ? } } } }",
+        "~",
+    ),
+    ("dj: ?", "off"),
+    ("dj-mode: ?", "discover"),
+    ("theme: ?", "{}"),
+    ("theme: { brightness: ? }", "dark"),
+    ("theme: { from: ? }", "chosen"),
+];
+
+#[test]
+fn a_choice_of_any_shape_reads_as_the_default() {
+    let read = |yaml: &str| {
+        serde_norway::from_str::<Settings>(&format!("{yaml}\nnotify: false\n"))
+            .map_err(|why| why.to_string())
+    };
+
+    let mut wrong = Vec::new();
+    for (field, usual) in CHOICES {
+        let expected = read(&field.replace('?', usual)).expect("the default");
+        for shape in SHAPES {
+            let yaml = field.replace('?', shape);
+            if read(&yaml).as_ref() != Ok(&expected) {
+                wrong.push(yaml);
+            }
+        }
+    }
+    // A colour is a word of the window's: any other shape is none.
+    for field in ["theme: { accent: ? }", "theme: { tone: ? }"] {
+        let expected = read(&field.replace('?', "~")).expect("the default");
+        for shape in &SHAPES[1..] {
+            let yaml = field.replace('?', shape);
+            if read(&yaml).as_ref() != Ok(&expected) {
+                wrong.push(yaml);
+            }
+        }
+    }
+    // The one choice with a number.
+    for shape in [
+        "8",
+        "[4, 8]",
+        "!fixed 8.5",
+        "!fixed { min: 4 }",
+        "!fixed -1",
+    ] {
+        let yaml = format!("mix: {{ style: {{ bars: {shape} }} }}");
+        if read(&yaml).map(|read| read.mix.style) != Ok(Default::default()) {
+            wrong.push(yaml);
+        }
+    }
+
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// One line, and nothing of what the file says: it may be private.
+#[test]
+fn a_value_left_aside_is_logged_without_its_words() {
+    crate::testlog::listen();
+    serde_norway::from_str::<Settings>("loudness: hunter2\n").unwrap();
+
+    let warned = crate::testlog::warnings();
+    assert_eq!(warned, ["unknown value in a file: the default holds"]);
+}

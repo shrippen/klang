@@ -39,6 +39,8 @@ mod serverqueue;
 mod settings;
 mod source;
 mod station;
+#[cfg(test)]
+mod testlog;
 mod verdict;
 mod waveform;
 

@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use super::*;
 use crate::core::{Taste, Wish};
 use crate::settings::DjMode;
+use crate::testlog::{listen, warnings};
 
 /// Navidrome's "no such item" (code 70) stays a not-found, not a server error.
 #[test]
@@ -160,7 +161,10 @@ fn wished(mode: DjMode, taste: Taste) -> Wish {
     };
     Wish {
         mode,
-        like: song("like"),
+        like: Song {
+            year: Some(1990),
+            ..song("like")
+        },
         after: song("after"),
         taste,
     }
@@ -366,31 +370,16 @@ fn an_unwanted_walk_is_not_carried_on() {
     assert_eq!(asked.lock().unwrap().len(), 2, "{asked:?}");
 }
 
-static WARNED: Mutex<Vec<String>> = Mutex::new(Vec::new());
-
-struct Capture;
-
-impl log::Log for Capture {
-    fn enabled(&self, _: &log::Metadata) -> bool {
-        true
-    }
-    fn log(&self, record: &log::Record) {
-        WARNED.lock().unwrap().push(record.args().to_string());
-    }
-    fn flush(&self) {}
-}
-
 #[test]
 fn a_way_audiomuse_fails_to_give_is_logged() {
-    let _ = log::set_logger(&Capture);
-    log::set_max_level(log::LevelFilter::Warn);
+    listen();
     let (address, _) = fake(Fake {
         way: (502, "[]"),
         ..Fake::default()
     });
     ask_as(&address, DjMode::Bridge);
 
-    let warned = WARNED.lock().unwrap();
+    let warned = warnings();
     assert!(
         warned.iter().any(|line| line.contains("HTTP 502")),
         "{warned:?}"
@@ -439,4 +428,41 @@ fn missing_songs_count_against_the_lookups() {
 
         assert_eq!(count(&asked, "/rest/getSong "), lookups, "{mode:?}");
     }
+}
+
+#[test]
+fn a_bridge_no_longer_wanted_is_no_fault_of_audiomuse() {
+    listen();
+    let (address, _) = fake(walking());
+    let calls = Cell::new(0);
+    let once = || {
+        calls.set(calls.get() + 1);
+        calls.get() == 1
+    };
+    let wish = wished(DjMode::Bridge, Taste::default());
+    let search = Search {
+        wish: &wish,
+        day: 21_000,
+        until: Instant::now() + PLENTY,
+        wanted: &once,
+    };
+    let _ = opened(&address).company(&search);
+
+    assert_eq!(warnings(), Vec::<String>::new());
+}
+
+#[test]
+fn the_same_time_is_not_asked_for_without_a_year() {
+    let (address, asked) = servers(false, Duration::ZERO);
+    let mut wish = wished(DjMode::SameTime, Taste::default());
+    wish.like.year = None;
+    let search = Search {
+        wish: &wish,
+        day: 21_000,
+        until: Instant::now() + PLENTY,
+        wanted: &|| true,
+    };
+    opened(&address).company(&search).unwrap();
+
+    assert_eq!(*asked.lock().unwrap(), Vec::<String>::new());
 }

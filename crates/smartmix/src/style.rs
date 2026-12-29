@@ -1,8 +1,6 @@
 //! How a mix sounds. A missing field takes the default.
 
-use std::fmt;
-
-use serde::de::{EnumAccess, IgnoredAny, MapAccess, VariantAccess, Visitor};
+use klang_dsp::Loose;
 use serde::{Deserialize, Deserializer, Serialize};
 
 const LIGHT_SWEEP_HZ: f32 = 300.;
@@ -44,52 +42,35 @@ pub enum Bars {
     Fixed(usize),
 }
 
-/// Read by hand, because `known` cannot read the YAML tag of `!fixed 8`: a later klang's
-/// word or tag reads as `Auto`. Also reads JSON's `{"fixed": 8}`.
+/// Read by hand: the one choice with a number. `!fixed 8` in the file, `{"fixed": 8}` over
+/// the wire; a later klang's word or shape reads as `Auto`.
 impl<'de> Deserialize<'de> for Bars {
     fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Bars, D::Error> {
-        from.deserialize_any(BarsWord)
+        let bars = match Loose::deserialize(from)? {
+            Loose::Text(word) if word == AUTO => Some(Bars::Auto),
+            Loose::Tagged(tag, count) if tag == FIXED => fixed(&count),
+            Loose::Map(entries) => {
+                let found = entries.iter().find(|(name, _)| name == FIXED);
+                found.and_then(|(_, count)| fixed(count))
+            }
+            _ => None,
+        };
+
+        Ok(bars.unwrap_or_else(|| {
+            klang_dsp::left_aside();
+            Bars::Auto
+        }))
     }
 }
 
+const AUTO: &str = "auto";
 const FIXED: &str = "fixed";
 
-struct BarsWord;
-
-impl<'de> Visitor<'de> for BarsWord {
-    type Value = Bars;
-
-    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str("a length of the mix")
-    }
-
-    /// `auto`, or a word this klang does not know.
-    fn visit_str<E>(self, _: &str) -> Result<Bars, E> {
-        Ok(Bars::Auto)
-    }
-
-    fn visit_enum<A: EnumAccess<'de>>(self, data: A) -> Result<Bars, A::Error> {
-        let (name, value) = data.variant::<String>()?;
-        if name == FIXED {
-            return value.newtype_variant().map(Bars::Fixed);
-        }
-
-        value.newtype_variant::<IgnoredAny>()?;
-        Ok(Bars::Auto)
-    }
-
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Bars, A::Error> {
-        let mut bars = Bars::Auto;
-        while let Some(name) = map.next_key::<String>()? {
-            if name == FIXED {
-                bars = Bars::Fixed(map.next_value()?);
-                continue;
-            }
-
-            map.next_value::<IgnoredAny>()?;
-        }
-        Ok(bars)
-    }
+fn fixed(count: &Loose) -> Option<Bars> {
+    let Loose::Whole(count) = count else {
+        return None;
+    };
+    usize::try_from(*count).ok().map(Bars::Fixed)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

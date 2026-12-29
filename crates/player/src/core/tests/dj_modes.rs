@@ -37,7 +37,8 @@ fn each_mode_asks_the_servers_its_own_question() {
         (DjMode::Mood, Ask::Sound),
     ];
     for (mode, ask) in cases {
-        let set = asked(mode, own(&["a", "b", "c"]));
+        let songs = ["a", "b", "c"].map(|id| in_year(id, 1990));
+        let set = asked(mode, songs.to_vec());
         assert_eq!(set.asks.last(), Some(&ask), "{mode:?}");
     }
 }
@@ -166,4 +167,31 @@ fn a_guest_taken_out_of_a_visit_stays_out() {
 
     assert_eq!(set.queue(), "a b X Z c");
     assert_eq!(set.asks.len(), 1);
+}
+
+/// "Air feat. Beck" is by Air; another band called Air is not.
+#[test]
+fn the_same_artist_is_told_by_id() {
+    let by = |id: &str, artist: &str, ids: &[&str]| Song {
+        artists: ids
+            .iter()
+            .map(|id| klang_navidrome::Person {
+                id: id.to_string(),
+                name: String::new(),
+            })
+            .collect(),
+        ..known(id, artist)
+    };
+    let songs = vec![
+        by("a", "x", &["x"]),
+        by("b", "Air feat. Beck", &["air", "beck"]),
+        by("c", "y", &["y"]),
+    ];
+    let mut set = asked(DjMode::SameArtist, songs);
+    set.give(vec![
+        by("namesake", "Air feat. Beck", &["other"]),
+        by("more", "Air", &["air"]),
+    ]);
+
+    assert_eq!(set.queue(), "a b MORE c");
 }

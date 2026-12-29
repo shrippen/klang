@@ -37,6 +37,8 @@ pub(crate) enum Ask {
     Artist(String),
     /// Songs on a way by sound from it to the song of this id.
     Way(String),
+    /// Nothing: no answer could fit.
+    Nothing,
 }
 
 /// Which of the fitting songs are taken.
@@ -85,17 +87,17 @@ const SIMILAR: Mode = Mode {
 
 const SAME_ARTIST: Mode = Mode {
     ask: |wish| Ask::Artist(wish.like.artist.clone()),
-    why: |wish, song, _| {
-        let same = !song.artist.is_empty() && song.artist == wish.like.artist;
-        same.then_some(Guest::SameArtist)
-    },
+    why: |wish, song, _| same_artist(&wish.like, song).then_some(Guest::SameArtist),
     beside: Beside::Any,
     pick: Take::First,
     block: 1,
 };
 
 const SAME_TIME: Mode = Mode {
-    ask: |_| Ask::Sound,
+    ask: |wish| match wish.like.year {
+        Some(_) => Ask::Sound,
+        None => Ask::Nothing,
+    },
     why: |wish, song, _| {
         let apart = wish.like.year?.abs_diff(song.year?);
         (apart <= ERA_YEARS).then_some(Guest::SameEra)
@@ -131,6 +133,21 @@ pub(crate) fn of(mode: DjMode) -> &'static Mode {
         DjMode::Bridge => &BRIDGE,
         DjMode::Mood => &MOOD,
     }
+}
+
+/// By the artists' ids where both songs have some: "Air feat. Beck" is by Air. Else by
+/// the name shown.
+fn same_artist(like: &Song, song: &Song) -> bool {
+    let ids = |song: &Song| {
+        let ids = song.artists.iter().map(|one| one.id.clone());
+        ids.filter(|id| !id.is_empty()).collect::<Vec<_>>()
+    };
+    let (liked, theirs) = (ids(like), ids(song));
+    if liked.is_empty() || theirs.is_empty() {
+        return !song.artist.is_empty() && song.artist == like.artist;
+    }
+
+    theirs.iter().any(|id| liked.contains(id))
 }
 
 /// Never heard, not for long, or liked and known; none lately.

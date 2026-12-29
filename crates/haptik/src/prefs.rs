@@ -17,7 +17,7 @@ pub struct DevicePrefs {
     /// A cap from 0 to 1, on top of the master.
     pub device_cap: f32,
     /// `None` follows the overall choice.
-    #[serde(deserialize_with = "klang_dsp::known")]
+    #[serde(deserialize_with = "klang_dsp::known_some")]
     pub follow: Option<Follow>,
 }
 

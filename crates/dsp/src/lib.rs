@@ -30,7 +30,7 @@ pub mod settings;
 pub mod strip;
 pub mod upmix;
 
-pub use known::known;
+pub use known::{Loose, known, known_some, left_aside};
 mod util;
 pub mod width;
 

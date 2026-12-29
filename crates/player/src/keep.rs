@@ -264,4 +264,42 @@ mod tests {
         assert_eq!(kept.queue, None);
         assert_eq!(aside.unwrap(), [0xff, 0xfe]);
     }
+
+    /// Every shape in the queue's choices, which `begun.yaml` keeps the same way.
+    #[test]
+    fn a_choice_of_any_shape_keeps_the_queue() {
+        let shapes = [
+            "a-later-one",
+            "5",
+            "~",
+            "[1, 2]",
+            "{ a: 1 }",
+            "!x y",
+            "!x { a: 1 }",
+            "!x [1]",
+            "!x { a: !y [!z 1] }",
+        ];
+        let fields = [
+            ("guests: ?", "never"),
+            ("by: ?", "mode"),
+            ("repeat: ?", "off"),
+            ("invited: [{ at: 0, why: ? }]", "other"),
+        ];
+        let read = |yaml: String| {
+            let text = format!("{yaml}\nsongs: [{{ id: a }}]\n");
+            serde_norway::from_str::<Kept>(&text).map_err(|why| why.to_string())
+        };
+
+        let mut wrong = Vec::new();
+        for (field, usual) in fields {
+            let expected = read(field.replace('?', usual)).expect("the default");
+            for shape in shapes {
+                let yaml = field.replace('?', shape);
+                if read(yaml.clone()).as_ref() != Ok(&expected) {
+                    wrong.push(yaml);
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
 }

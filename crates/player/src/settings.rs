@@ -15,14 +15,11 @@
 //! The Navidrome password and the AudioMuse-AI token live in the system's key store
 //! (`secrets.rs`), never in the file. One typed into the file moves there on load.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use klang_dsp::known;
-use klang_dsp::{DspSettings, Layout};
+use klang_dsp::{DspSettings, Layout, Loose, known};
 use klang_navidrome::{Codec, Delivery};
-use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
 use crate::secrets::KeyStore;
@@ -355,7 +352,7 @@ impl Transcode {
 /// Accent and tone are Kante's names; one it does not know shows as Kante's own. Anything
 /// else unknown here reads as the default, so a look never keeps the file from being read.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(from = "Written")]
+#[serde(from = "Loose")]
 pub struct Theme {
     pub brightness: Brightness,
     /// Also what shows where the cover gives no colour.
@@ -395,29 +392,15 @@ pub enum AccentFrom {
 }
 
 /// `theme` as written: a map of words, or anything else.
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Written {
-    Map(BTreeMap<String, Word>),
-    Other(IgnoredAny),
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Word {
-    Text(String),
-    Other(IgnoredAny),
-}
-
-impl From<Written> for Theme {
-    fn from(written: Written) -> Theme {
+impl From<Loose> for Theme {
+    fn from(written: Loose) -> Theme {
         let mut theme = Theme::default();
-        let Written::Map(map) = written else {
+        let Loose::Map(map) = written else {
             return theme;
         };
 
         for (key, word) in map {
-            let Word::Text(text) = word else {
+            let Loose::Text(text) = word else {
                 continue;
             };
             match key.as_str() {

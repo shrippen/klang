@@ -70,8 +70,8 @@ a time and at most 10 s; an outdated one is dropped.
 |---|---|---|---|
 | `discover` (default) | never or not for 180 days heard, and proven (heart, 4 stars, 5 plays) songs in turns; none played today or yesterday | `getSimilarSongs2` (so a plugin such as Musikgraph answers); AudioMuse-AI if that holds nothing fit, at most 10 of its songs looked up | `never-heard`, `long-ago`, `loved`, `often` |
 | `similar` | the nearest in sound, however often or lately heard | AudioMuse-AI | `alike` |
-| `same-artist` | a song of the same artist (the only one that may stand beside its artist) | the albums of the artist's id (`getArtist`, up to 10 with `getAlbum`); `search3` by name where the song has no id or they give none | `same-artist` |
-| `same-time` | alike and at most 3 years apart; none where a year is missing | AudioMuse-AI, up to 30 songs looked up | `same-era` |
+| `same-artist` | a song of the same artist (the only one that may stand beside its artist): told by the ids in `artists`, so "Air feat. Beck" counts; by the name shown only where a song has no ids | the albums of the artist's id (`getArtist`, up to 10 with `getAlbum`); `search3` by name where the song has no id or they give none | `same-artist` |
+| `same-time` | alike and at most 3 years apart; a song without a year is none | AudioMuse-AI, up to 30 songs looked up; not asked where the song before has no year | `same-era` |
 | `bridge` | the middle of the way to the song after | AudioMuse-AI's path (its requests within the 10 s together); else Navidrome `findSonicPath` (needs a plugin there) | `bridge` |
 | `mood` | three songs that sound like it, no artist twice in a row; then the list goes on | AudioMuse-AI | `mood` |
 
@@ -137,9 +137,13 @@ on the way moves the arrival (the rest at the present tempo plus the time gone b
 `tst_mode_fahrzeit.qml`, `tst_now.qml`, `tst_mini.qml`, `tst_player.qml`, `tst_palette.qml`,
 `tst_settings.qml`, the modes' tests.
 
-A word a later klang may write and this one does not know never costs the file: in the queue
-(`guests`, `by`, `repeat`, a guest's reason, shown as "from the DJ") and in `settings.yaml`
-(every value of a choice) it reads as the default (`klang_dsp::known`, `Bars`).
+What a later klang may write into a choice and this one does not know never costs the file,
+whatever its shape (a word, a number, a list, a map, a YAML tag): it reads as the default. So in
+the queue (`guests`, `by`, `repeat`, a guest's reason, then shown as "from the DJ"; `begun.yaml`
+too) and in every choice of `settings.yaml`. The log says that a value was left aside, not which
+(`klang_dsp::known`; `theme` says nothing). Only the file is read so: `setSetting` with a value
+klang does not know fails (`theme` takes it and shows the default). A value of the wrong kind
+where a number or a text is meant still makes the file unreadable.
 
 The queue survives a restart (`queue.yaml` beside the listening log; not in the demo), and so do those in `begun` (`begun.yaml`). It comes back silent:
 `status.song` is null, `waits` says at which second its song goes on, and `resume()` lets it.

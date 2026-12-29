@@ -77,6 +77,7 @@ impl Servers {
             Ask::Sound => self.sounding(search),
             Ask::Artist(name) => self.by_artist(search, &name),
             Ask::Way(to) => self.on_the_way(search, &to),
+            Ask::Nothing => Ok(Vec::new()),
         }
     }
 
@@ -171,7 +172,10 @@ impl Servers {
             // The time is for all of the way's requests together.
             let ids = muse.path_while(from, to, BRIDGE_STEPS, &|| search.left());
             let ids = ids.unwrap_or_else(|why| {
-                log::warn!("DJ: no way from AudioMuse-AI: {why}");
+                // An overtaken question is not carried on: that is no fault to tell.
+                if (search.wanted)() {
+                    log::warn!("DJ: no way from AudioMuse-AI: {why}");
+                }
                 Vec::new()
             });
             let mut found = Vec::new();

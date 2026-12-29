@@ -170,6 +170,7 @@ impl Source for Demo {
             }
             Ask::Artist(name) => Ok(Source::search(self, &name, search.most())?.songs),
             Ask::Way(to) => Ok(Demo::path(self, like, &to, search.steps())),
+            Ask::Nothing => Ok(Vec::new()),
         }
     }
 
