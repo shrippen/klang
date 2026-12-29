@@ -10,7 +10,7 @@ use crate::gpu::Gpu;
 use crate::props::Props;
 use crate::quality::Quality;
 use crate::ride::Ride;
-use crate::scene::{Scene, Setting};
+use crate::scene::{Scene, Setting, Water};
 use crate::sound::{Ear, Sound};
 use crate::stage::{Now, Stage};
 use crate::still::still;
@@ -38,6 +38,10 @@ impl Scene for Many {
 
     fn props(&self) -> &Props {
         self.ride.props()
+    }
+
+    fn waters(&self) -> &[Water] {
+        self.ride.waters()
     }
 
     fn step(&mut self, seconds: f32, sound: &Sound) -> Setting {
@@ -140,4 +144,14 @@ fn each_stretch_shows_its_world_of_twelve() {
     let seen: Vec<f32> = (0..STRETCHES).map(|i| green(&gpu, worlds, i)).collect();
     let alone = worlds.map(|only| green(&gpu, [only; STRETCHES], 0));
     assert_eq!(seen, alone);
+}
+
+/// The coast's morning has a place of its own, however many worlds take places before it.
+#[test]
+fn the_morning_lies_apart_from_the_mixes() {
+    for worlds in 1..=PLANNED {
+        let layout = Layout::of(worlds);
+        let taken = MIXES..=layout.tint;
+        assert!(!taken.contains(&layout.dawn), "{worlds} worlds: shared");
+    }
 }

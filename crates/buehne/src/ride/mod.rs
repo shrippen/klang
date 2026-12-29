@@ -9,6 +9,7 @@
 mod build;
 mod carriage;
 mod city;
+pub mod coast;
 mod hole;
 mod mine;
 mod platform;
@@ -24,13 +25,15 @@ use glam::{EulerRot, Quat, Vec2, Vec3, Vec4, vec3, vec4};
 
 use crate::light::{Fog, Sun, smoothstep};
 use crate::props::Props;
-use crate::scene::{OWN, Scene, Setting};
+use crate::scene::{OWN, Scene, Setting, Water};
 use crate::sound::{self, Sound};
 use crate::view::{Lens, View};
 use shader::LAYOUT;
 use track::{Line, Motion, Platform, Track};
 use world::{Here, Kind, Mood, PERIOD, Weights, World};
 
+/// Metres to each side of the train in which a world counts as there.
+const SIGHT: f32 = 210.0;
 /// Picture ids: below `SIGNS` the platforms' signs, then the song's cover.
 const SIGNS: usize = 2;
 /// Place and time are told to the shader within these bounds, where f32 is still fine.
@@ -88,6 +91,7 @@ fn world(kind: Kind) -> &'static dyn World {
         Kind::City => &city::City,
         Kind::Mine => &mine::Mine,
         Kind::Hole => &hole::Hole,
+        Kind::Coast => &coast::Coast,
     }
 }
 
@@ -216,12 +220,13 @@ impl Ride {
         };
         own[LAYOUT.song] = vec4(moves, self.glory, 0.0, 0.0);
         own[LAYOUT.tint] = tint.extend(0.0);
+        own[LAYOUT.dawn] = Vec3::from(track.dawns(0.0)).extend(0.0);
         own
     }
 
     /// Worlds that are anywhere in sight, and what is not.
     fn hidden(&self) -> u32 {
-        let places = (-10..=10).map(|i| self.track.weights(i as f32 * 21.0));
+        let places = (-10..=10).map(|i| self.track.weights(i as f32 * SIGHT / 10.0));
         let most = places.fold(Weights::default(), |most, here| {
             std::array::from_fn(|i| most[i].max(here[i]))
         });
@@ -278,6 +283,11 @@ impl Scene for Ride {
         &BUILT
     }
 
+    fn waters(&self) -> &[Water] {
+        static SEA: LazyLock<[Water; 1]> = LazyLock::new(coast::sea);
+        &*SEA
+    }
+
     fn step(&mut self, seconds: f32, sound: &Sound) -> Setting {
         let seconds = sound::sane(seconds);
         self.track.go(&self.line, sound.swell, self.motion, seconds);
@@ -291,6 +301,7 @@ impl Scene for Ride {
             time: self.time,
             sound,
             glory: self.glory,
+            dawns: track.dawns(0.0),
         };
         let (mood, glow) = blend(&here, track.weights(0.0));
         let tint = tint(sound.mood);
@@ -326,6 +337,8 @@ impl Scene for Ride {
             lamp.colour *= tint;
         }
 
+        // Against the low sun: developed darker, spilling less.
+        let coast = track.weights(0.0)[Kind::Coast as usize];
         Setting {
             sun: Sun {
                 way: mood.way.normalize_or(Vec3::Y),
@@ -343,11 +356,12 @@ impl Scene for Ride {
             lamps,
             own: self.own(tint),
             hidden: self.hidden(),
-            dry: 0,
+            // The sea is the coast's alone: nowhere else is it looked for.
+            dry: self.hidden() >> Kind::Coast.part() & 1,
             sparks: SPARKS,
             close: self.close(),
-            exposure: 1.0,
-            bloom: 0.075 + 0.015 * sound.low,
+            exposure: 1.0 - 0.16 * coast,
+            bloom: (0.075 + 0.015 * sound.low) * (1.0 - 0.55 * coast),
         }
     }
 }
@@ -369,10 +383,15 @@ mod tests {
                 ..Default::default()
             };
             ride.line.stops = vec![
-                Stop { key: 0, kind },
+                Stop {
+                    key: 0,
+                    kind,
+                    dawn: Default::default(),
+                },
                 Stop {
                     key: 1,
                     kind: Kind::Hole,
+                    dawn: Default::default(),
                 },
             ];
             ride.line.current = Some(0);
@@ -399,6 +418,7 @@ mod tests {
         let stop = Stop {
             key: 0,
             kind: Kind::City,
+            dawn: Default::default(),
         };
         let line = Line {
             stops: vec![stop],
@@ -443,6 +463,7 @@ mod tests {
                     time: 0.0,
                     sound: &sound,
                     glory: 0.0,
+                    dawns: Default::default(),
                 };
                 let mut lamps = Vec::new();
                 world(kind).lamps(&here, &|_| 1.0, &mut lamps);

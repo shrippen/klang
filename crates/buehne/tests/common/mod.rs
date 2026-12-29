@@ -77,7 +77,11 @@ pub fn boarding(kind: Kind, motion: Motion) -> Ride {
     let mut ride = Ride::default();
     ride.motion = motion;
     ride.line = Line {
-        stops: vec![Stop { key: 0, kind }],
+        stops: vec![Stop {
+            key: 0,
+            kind,
+            dawn: Default::default(),
+        }],
         current: Some(0),
         running: true,
         ..Default::default()

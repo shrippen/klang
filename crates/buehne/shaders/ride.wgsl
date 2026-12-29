@@ -10,6 +10,7 @@
 //   own[SONG]      may things travel (1, 0 under reduced motion), how far a drop lights
 //                  the world
 //   own[TINT]      the colour the song's mood gives a world
+//   own[DAWN]      how much there is of each of the coast's mornings
 //
 // These places, `Weights` and the `worlds_*` calls are written by `ride/shader.rs`. So is
 // every name in capitals that no `.wgsl` file declares: measures and numbers from Rust,
@@ -76,7 +77,11 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
         case 0u: {
             // Aboard (world -1); or a world's ground that rides along and sinks where it ends.
             if c.home.y >= 0. {
-                let gone = 1. - of_world(weights(p.x), world);
+                let w = weights(p.x);
+                let sea = of_world(w, COAST);
+                // Up to the sea the street stays whole: `surface` cuts it at the quay's wall,
+                // by the pixel; its corners are metres apart.
+                let gone = saturate(1. - of_world(w, world) - sea);
                 p.y -= gone * gone * 60.;
             }
             return p;
@@ -86,6 +91,8 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
             let two = frame.own[PLATFORMS];
             let x = select(two.y, two.x, abs(two.x) < abs(two.y));
             p.x += x;
+            let seaside = of_world(weights(x), COAST) > .5;
+            if (c.home.z == 1. && seaside) || (c.home.z == 2. && !seaside) { p.y -= 60.; }
             if c.stuff.w > 0. { p.y += .02 * heard(c.stuff.w, 0.) * max(c.raw.y, 0.); }
             return p;
         }
@@ -105,6 +112,8 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
         // A mast: none where a platform is.
         let two = frame.own[PLATFORMS];
         p.y -= select(0., 60., min(abs(x - two.x), abs(x - two.y)) < 27.);
+        // Nor before the sea.
+        p.y -= select(0., 60., of_world(weights(x), COAST) > .5);
         return p;
     }
     return worlds_bend(world, p, c, x, of_world(weights(x), world));
@@ -184,6 +193,15 @@ fn surface(p: Point) -> Stuff {
     if p.home.y >= 0. {
         // A world that comes apart stays outside: nothing of it shows within the wall.
         if p.at.z > WALL { discard; }
+        // A world's ground ends where the sea outweighs it, and where it is not at all. The
+        // city's houses that sink lie flat under the street: theirs would stick out of the
+        // quay's wall.
+        let ground = u32(p.home.x) == 0u;
+        if ground || (u32(p.home.y) == CITY && p.at.y < STREET - .5) {
+            let w = weights(p.at.x);
+            let here = of_world(w, min(u32(p.home.y), WORLDS - 1u));
+            if of_world(w, COAST) > here || (ground && here <= 0.) { discard; }
+        }
         s.colour *= mix(vec3f(1.), tint(), .5);
         s.glow *= tint();
     } else {
@@ -236,6 +254,10 @@ fn material(p: Point) -> Stuff {
         case LOOK_ROCK: { return rock(p, plain); }
         case LOOK_CRYSTAL: { return crystal(p, plain); }
         case LOOK_BOULDER: { return boulder(p, plain); }
+        case LOOK_CLIFF: { return cliff(p, plain); }
+        case LOOK_BLADE: { return blade(p, plain); }
+        case LOOK_GULL: { return feathers(p, plain); }
+        case LOOK_WINDOW: { return window(p, plain); }
         default: {}
     }
     return s;
@@ -313,8 +335,10 @@ fn stars(way: vec3f) -> vec3f {
     return mix(vec3f(.7, .82, 1.2), vec3f(1.2, .85, .6), hash3(i + 9.)) * bright * blink;
 }
 
+// Metres along the track of the worlds a look to the side shows of the sky.
+const SKY_SPREAD = 60.;
 fn sky(way: vec3f) -> vec3f {
-    return worlds_sky(way, weights(way.x * 60.)) * tint();
+    return worlds_sky(way, weights(way.x * SKY_SPREAD)) * tint();
 }
 
 fn glance(way: vec3f) -> vec3f {

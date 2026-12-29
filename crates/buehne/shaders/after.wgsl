@@ -3,6 +3,9 @@
 @group(2) @binding(0) var drawn: texture_2d<f32>;
 @group(2) @binding(1) var second: texture_2d<f32>;
 @group(2) @binding(2) var third: texture_2d<f32>;
+// The distance each of the air's pixels was drawn for, beside them: `airat` asks for
+// seventeen of them a pixel, and here they lie close together.
+@group(2) @binding(3) var fars: texture_2d<f32>;
 
 struct Seen { @builtin(position) screen: vec4f, @location(0) uv: vec2f }
 
@@ -158,7 +161,9 @@ fn beam(l: Lamp, way: vec3f, long: f32, turn: f32) -> f32 {
     return sum;
 }
 
-@fragment fn air(s: Seen) -> @location(0) vec4f {
+struct Air { @location(0) light: vec4f, @location(1) far: f32 }
+
+@fragment fn air(s: Seen) -> Air {
     let way = wayto(s.uv);
     let end = far(s.uv);
     let turn = turned(s.screen.xy);
@@ -169,7 +174,9 @@ fn beam(l: Lamp, way: vec3f, long: f32, turn: f32) -> f32 {
     }
 
     sum += beams(way, min(end, 90.), turn);
-    return vec4f(min(sum, vec3f(60.)), corners(s.uv, end, turn));
+    // Asked at the very place `airat` would: between two texels of `drawn` a hair decides.
+    let half = vec2f((textureDimensions(drawn) + 1u) / 2u);
+    return Air(vec4f(min(sum, vec3f(60.)), corners(s.uv, end, turn)), far(s.screen.xy / half));
 }
 
 // ---- glow: smaller and smaller, then added up again --------------------------------------
@@ -205,7 +212,7 @@ fn airat(uv: vec2f) -> vec4f {
     var weight = 0.;
     for (var i = 0u; i < 16u; i++) {
         let p = clamp(first_ + vec2f(f32(i & 3u), f32(i >> 2u)), vec2f(0.), size - 1.);
-        let d = abs(far((p + .5) / size) - end);
+        let d = abs(textureLoad(fars, vec2i(p), 0).r - end);
         let w = 1. / (1e-3 + d / max(end, .1));
         sum += textureLoad(second, vec2i(p), 0) * w;
         weight += w;

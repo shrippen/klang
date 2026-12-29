@@ -4,6 +4,8 @@
 //   fn liquid(w: u32) -> Liquid                      how it moves and what it swallows
 //   fn foam(w: u32, at: vec3f, deep: f32) -> f32     how much foam at `at`, 0..1; `deep`:
 //                                                    metres of water under it
+//   fn water_shows(w: u32, at: vec3f) -> f32         how much of the sheet is there at `at`,
+//                                                    seen from above: 1 all, 0 none
 //
 // `Liquid()` is a still, clear mirror. Both see `frame`; only it may move them: give them a
 // clock of your own (`own`) that stands in a pause.

@@ -2,6 +2,9 @@
 //! same. Runs on any Vulkan driver (`common::gpu`).
 
 mod common;
+#[path = "water/pond.rs"]
+#[allow(dead_code)]
+mod pond;
 
 use std::borrow::Cow;
 
@@ -28,6 +31,8 @@ struct Field {
 }
 
 const COUNT: usize = 2000;
+/// How much `a_sifted_group_follows_its_mesh` makes each block larger.
+const GROWN: f32 = 8.0;
 
 /// Where block `i` of the field stands.
 fn thing(i: usize) -> Thing {
@@ -54,6 +59,15 @@ impl Field {
             props,
             swarms: Vec::new(),
         }
+    }
+
+    /// Just these things, each a block.
+    fn with(things: Vec<Thing>, sifted: bool) -> Self {
+        let mut field = Self::of(mesh::block(0.05), 0, sifted);
+        for thing in things {
+            field.props.insert(0, thing);
+        }
+        field
     }
 
     fn new(sifted: bool) -> Self {
@@ -366,4 +380,111 @@ fn a_sifted_sheet_costs_no_sifting() {
     shot(&gpu, &mut stage, &mut field, &[look(0.0)]);
     let passes = stage.spent(&gpu).passes;
     assert!(passes.iter().all(|(name, _)| *name != "sift"), "{passes:?}");
+}
+
+/// A block `size` wide, made at `at`: seen 6.5 m higher.
+fn block(size: Vec3, at: Vec3) -> Thing {
+    let by = Affine3A::from_scale_rotation_translation(size, Quat::IDENTITY, at);
+    Thing::new(by, vec3(0.9, 0.5, 0.2))
+}
+
+/// A thing whose middle is far outside the view may reach into it.
+#[test]
+fn a_large_thing_at_the_edge_is_seen() {
+    let Some(gpu) = gpu() else { return };
+    let row = |sifted| {
+        let things = (-5..=5)
+            .map(|i| block(Vec3::splat(6.0), vec3(i as f32 * 7.0, -9.0, -14.0)))
+            .collect();
+        Field::with(things, sifted)
+    };
+    for turn in [0.0, 0.1, 0.2, 0.3, 0.45] {
+        let all = shoot(&gpu, row(false), &[look(turn)]);
+        let kept = shoot(&gpu, row(true), &[look(turn)]);
+        let off = off(&all[0], &kept[0]);
+        assert!(off == 0, "turned {turn}: {off} values differ");
+    }
+}
+
+/// The shadow maps look from the sun: they need what the eye does not see.
+#[test]
+fn what_is_out_of_view_still_throws_its_shadow() {
+    let Some(gpu) = gpu() else { return };
+    let yard = |casters: bool, sifted| {
+        let mut things = vec![block(vec3(40.0, 0.2, 40.0), vec3(0.0, -10.6, -10.0))];
+        if casters {
+            let above = |x| block(Vec3::splat(2.0), vec3(x, 2.5, -14.0));
+            things.extend([-4.0, 0.0, 4.0].map(above));
+        }
+        Field::with(things, sifted)
+    };
+    let bare = shoot(&gpu, yard(false, false), &[look(0.0)]);
+    let all = shoot(&gpu, yard(true, false), &[look(0.0)]);
+    // The second frame: before the first there is nothing kept to cast from by mistake.
+    let mut field = yard(true, true);
+    let mut stage = staged(&gpu, &field);
+    shot(&gpu, &mut stage, &mut field, &[look(0.0)]);
+    let kept = shot(&gpu, &mut stage, &mut field, &[look(0.0)]);
+    assert!(off(&bare[0], &all[0]) > 100, "no shadow to be seen");
+    let off = off(&all[0], &kept[0]);
+    assert!(off == 0, "{off} values differ");
+}
+
+/// Another mesh has another ball and other numbers to draw by.
+#[test]
+fn a_sifted_group_follows_its_mesh() {
+    let Some(gpu) = gpu() else { return };
+    let view = [look(0.0)];
+    let mut field = Field::of(mesh::block(0.05), COUNT, true);
+    let mut stage = staged(&gpu, &field);
+    shot(&gpu, &mut stage, &mut field, &view);
+
+    // Much larger: blocks beside the view reach into it, which the old ball round them
+    // would not.
+    let grown = || {
+        let mut grown = Mesh::default();
+        let by = Affine3A::from_scale(Vec3::splat(GROWN));
+        grown.join(&mesh::block(0.05), by, Vec3::ONE);
+        grown
+    };
+    field.props.reshape(0, grown());
+    let kept = shot(&gpu, &mut stage, &mut field, &view);
+    let all = shoot(&gpu, Field::of(grown(), COUNT, false), &view);
+    let off = off(&all[0], &kept[0]);
+    assert!(off == 0, "{off} values differ");
+}
+
+/// The mirrored picture looks from under the water: it shows what the eye itself cannot see,
+/// also of a sifted group.
+#[test]
+fn a_thing_out_of_view_is_still_mirrored() {
+    let Some(gpu) = gpu() else { return };
+    let water = |lit: bool, sifted: bool| {
+        let block = pond::thing(Vec3::splat(0.5), vec3(0.0, 7.0, -12.0), Vec3::ONE).glow(12.0);
+        let things = if lit { vec![block] } else { Vec::new() };
+        let mut scene = pond::Pond::new(things, pond::STILL);
+        if sifted {
+            scene.props.sift(0);
+        }
+        let mut stage = Stage::new(&gpu, &scene, Quality::HIGH).expect("a scene");
+        let sound = Ear::default().sound;
+        let setting = scene.step(0.0, &sound);
+        let now = Now {
+            props: &scene.props,
+            setting: &setting,
+            sound: &sound,
+            time: 0.0,
+        };
+        // A metre above the water, looking down on it: the block is well above the picture,
+        // further than the sifting's leeway.
+        let view = View {
+            at: vec3(0.0, 1.0, 0.0),
+            ..look(0.0)
+        };
+        still(&gpu, &mut stage, &[view], SIZE, &now).expect("a picture")
+    };
+    let (none, all, kept) = (water(false, false), water(true, false), water(true, true));
+    assert!(off(&none[0], &all[0]) > 20, "no image in the water");
+    let off = off(&all[0], &kept[0]);
+    assert!(off == 0, "{off} values differ");
 }
