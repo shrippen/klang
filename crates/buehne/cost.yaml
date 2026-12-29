@@ -111,6 +111,78 @@ looks:
     texture_bytes: 29546496
     triangles: 2596362
     vertex_runs: 3102189
+  globus_kugel/high:
+    buffer_bytes: 33465696
+    copies: 4716
+    draws: 22
+    fragment_runs: 273487
+    lamps: 0
+    texture_bytes: 134225408
+    triangles: 660782
+    vertex_runs: 725288
+  globus_kugel/low:
+    buffer_bytes: 33465696
+    copies: 4715
+    draws: 21
+    fragment_runs: 104693
+    lamps: 0
+    texture_bytes: 45263360
+    triangles: 660781
+    vertex_runs: 725285
+  globus_kugel/middle:
+    buffer_bytes: 33465696
+    copies: 4716
+    draws: 22
+    fragment_runs: 202282
+    lamps: 0
+    texture_bytes: 70504448
+    triangles: 660782
+    vertex_runs: 725288
+  globus_kugel/plain:
+    buffer_bytes: 33465696
+    copies: 4715
+    draws: 21
+    fragment_runs: 78457
+    lamps: 0
+    texture_bytes: 29414400
+    triangles: 660781
+    vertex_runs: 725285
+  globus_ort/high:
+    buffer_bytes: 33465808
+    copies: 4716
+    draws: 22
+    fragment_runs: 180796
+    lamps: 0
+    texture_bytes: 134225408
+    triangles: 660782
+    vertex_runs: 725288
+  globus_ort/low:
+    buffer_bytes: 33465808
+    copies: 4715
+    draws: 21
+    fragment_runs: 92947
+    lamps: 0
+    texture_bytes: 45263360
+    triangles: 660781
+    vertex_runs: 725285
+  globus_ort/middle:
+    buffer_bytes: 33465808
+    copies: 4716
+    draws: 22
+    fragment_runs: 138108
+    lamps: 0
+    texture_bytes: 70504448
+    triangles: 660782
+    vertex_runs: 725288
+  globus_ort/plain:
+    buffer_bytes: 33465808
+    copies: 4715
+    draws: 21
+    fragment_runs: 73321
+    lamps: 0
+    texture_bytes: 29414400
+    triangles: 660781
+    vertex_runs: 725285
   grenze/high:
     buffer_bytes: 35952240
     copies: 8273

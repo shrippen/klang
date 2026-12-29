@@ -13,11 +13,14 @@ mod shared;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use klang_buehne::globe::{Eye, Globe, Kind, Place};
 use klang_buehne::quality::Quality;
 use klang_buehne::ride::Ride;
-use klang_buehne::stage::Stage;
+use klang_buehne::scene::Scene;
+use klang_buehne::sound::Ear;
+use klang_buehne::stage::{Now, Stage};
 use serde::{Deserialize, Serialize};
-use shared::{Bench, LOOKS, MOST_FRAMES, TIERS, Trip};
+use shared::{Bench, FRAME, LOOKS, MOST_FRAMES, TIERS, Trip};
 
 const SIZE: [u32; 2] = [320, 180];
 /// The share a value may rise by.
@@ -54,10 +57,66 @@ fn today() -> Ledger {
             looks.insert(format!("{}/{tier}", look.0), bench.counts(&spent));
         }
     }
+    globe(&mut looks);
     Ledger {
         driver,
         size: SIZE,
         looks,
+    }
+}
+
+/// Places scattered over the globe, about as many as there are.
+const PLACES: u32 = 4600;
+/// The looks at the globe: name, latitude, longitude, height.
+const GLOBE: [(&str, f32, f32, f32); 2] = [
+    ("globus_kugel", 24.0, 2.0, 3.0),
+    ("globus_ort", 52.5, 13.4, 0.16),
+];
+/// Frames until the map is on the card and the names are chosen.
+const ARRIVED: usize = 30;
+
+fn places() -> Vec<Place> {
+    let place = |i: u32| Place {
+        lat: (i as f32 * 0.618).fract() * 170.0 - 85.0,
+        lon: (i as f32 * 0.381).fract() * 360.0 - 180.0,
+        stations: 1 + i % 40,
+        kind: if i.is_multiple_of(17) {
+            Kind::Area
+        } else {
+            Kind::Town
+        },
+        name_shape: 3.0,
+    };
+    (0..PLACES).map(place).collect()
+}
+
+/// What the looks at the globe are made of, with its own stage.
+fn globe(looks: &mut BTreeMap<String, BTreeMap<String, u64>>) {
+    for (tier, quality) in TIERS {
+        let mut globe = Globe::new(places());
+        globe.frame(SIZE[0] as f32 / SIZE[1] as f32, 0.0);
+        let mut bench = Bench::of(SIZE, quality, &globe);
+        for (id, map) in Globe::pictures() {
+            bench.stage.picture(id, map).expect("room");
+        }
+        let ear = Ear::default();
+        for (name, lat, lon, height) in GLOBE {
+            globe.look(Eye { lat, lon, height });
+            for _ in 0..ARRIVED {
+                let setting = globe.step(FRAME, &ear.sound);
+                let now = Now {
+                    props: globe.props(),
+                    setting: &setting,
+                    sound: &ear.sound,
+                    time: 0.0,
+                };
+                bench
+                    .canvas
+                    .shoot(&bench.gpu, &mut bench.stage, globe.view(), &now);
+            }
+            let spent = bench.stage.spent(&bench.gpu);
+            looks.insert(format!("{name}/{tier}"), bench.counts(&spent));
+        }
     }
 }
 

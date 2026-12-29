@@ -15,6 +15,7 @@ use klang_buehne::ride::{self, Ride};
 use klang_buehne::scene::{Scene, Setting};
 use klang_buehne::sound::{BANDS, Ear, Heard};
 use klang_buehne::stage::{FORMAT, Now, Shot, Stage};
+use klang_buehne::view::View;
 use klang_buehne::wgpu;
 
 pub const FRAME: f32 = 1.0 / 60.0;
@@ -185,20 +186,26 @@ impl Canvas {
 
     /// Draws and submits one frame. Returns the milliseconds the CPU took for `draw`.
     pub fn draw(&self, gpu: &Gpu, stage: &mut Stage, trip: &Trip, setting: &Setting) -> f32 {
-        let shot = Shot {
-            view: trip.ride.view(self.size[0] as f32 / self.size[1] as f32),
-            target: &self.target,
-            size: self.size,
-        };
+        let view = trip.ride.view(self.size[0] as f32 / self.size[1] as f32);
         let now = Now {
             props: trip.ride.props(),
             setting,
             sound: &trip.ear.sound,
             time: trip.ride.time(),
         };
+        self.shoot(gpu, stage, view, &now)
+    }
+
+    /// As `draw`, of any scene.
+    pub fn shoot(&self, gpu: &Gpu, stage: &mut Stage, view: View, now: &Now) -> f32 {
+        let shot = Shot {
+            view,
+            target: &self.target,
+            size: self.size,
+        };
         let mut orders = gpu.device.create_command_encoder(&Default::default());
         let start = std::time::Instant::now();
-        stage.draw(gpu, &mut orders, &[shot], &now);
+        stage.draw(gpu, &mut orders, &[shot], now);
         let took = start.elapsed().as_secs_f32() * 1e3;
         gpu.queue.submit([orders.finish()]);
         stage.sent(gpu);
@@ -223,10 +230,14 @@ pub struct Bench {
 
 impl Bench {
     pub fn new(size: [u32; 2], quality: Quality) -> Self {
+        Self::of(size, quality, &Ride::default())
+    }
+
+    /// A stage for `scene`.
+    pub fn of(size: [u32; 2], quality: Quality, scene: &dyn Scene) -> Self {
         let gpu = Gpu::own_metered().expect("a Vulkan driver");
         let canvas = Canvas::new(&gpu, size);
-        let mut stage =
-            Stage::new(&gpu, &Ride::default(), quality).unwrap_or_else(|why| panic!("{why}"));
+        let mut stage = Stage::new(&gpu, scene, quality).unwrap_or_else(|why| panic!("{why}"));
         let before = held(&gpu);
         stage.meter(&gpu);
         let meter = [0, 1].map(|i| held(&gpu)[i] - before[i]);
