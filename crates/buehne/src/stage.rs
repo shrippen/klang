@@ -109,8 +109,10 @@ impl Stage {
 
     /// Takes the things of another scene of the kind the stage was built for: its shader and
     /// pipelines stay. For a scene whose things come from outside (the globe's places).
+    /// Letters (`Picture::ink`) named the old things: they are forgotten, pictures stay.
     pub fn renew(&mut self, gpu: &Gpu, props: &Props) {
         self.changing = None;
+        self.store.album.forget_letters();
         self.painter.renew(&gpu.device, props);
     }
 

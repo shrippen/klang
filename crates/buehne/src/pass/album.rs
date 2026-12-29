@@ -280,6 +280,12 @@ impl Album {
         self.show(id, Vec4::ZERO);
     }
 
+    pub fn forget_letters(&mut self) {
+        for id in self.places.letters() {
+            self.forget(id);
+        }
+    }
+
     pub fn wanted(&self) -> Vec<u32> {
         self.places.wanted(self.count)
     }

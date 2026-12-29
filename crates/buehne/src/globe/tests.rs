@@ -276,3 +276,20 @@ fn a_place_nowhere_has_no_light() {
     let lights = |places| Globe::new(places).props().groups()[TOWNS].things().len();
     assert_eq!(lights(vec![town(f32::NAN, 0.0), town(0.0, 0.0)]), 1);
 }
+
+/// In the middle of a ring there is no side that keeps off it: only the crosshair names
+/// the town there.
+#[test]
+fn a_step_names_the_place_under_the_cross() {
+    let places = vec![
+        Place {
+            stations: 5000,
+            ..area(0.0, 0.0)
+        },
+        town(0.0, 0.0),
+    ];
+    let mut globe = Globe::new(places);
+    over(&mut globe, 0.0, 0.0, 0.05);
+    globe.step(FRAME, &crate::sound::Ear::default().sound);
+    assert!(globe.named().iter().any(|n| n.place == 1));
+}
