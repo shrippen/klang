@@ -120,8 +120,6 @@ pub(crate) struct Core {
     unreadable: Option<String>,
     /// No key store answered.
     keyless: bool,
-    /// A password was typed since the start.
-    typed: bool,
     player: Option<Player>,
     songs: HashMap<String, Song>,
     sounds: Vec<Sound>,
@@ -202,7 +200,6 @@ impl Core {
             key_store,
             unreadable: found.unreadable,
             keyless: found.keyless,
-            typed: false,
             player: None,
             songs: HashMap::new(),
             sounds: Vec::new(),
@@ -240,7 +237,6 @@ impl Core {
         self.marks.reset();
         self.refreshed = None;
         self.hush_bus();
-        self.reread();
         self.checks += 1;
         if self.origin != Origin::Servers {
             let opened = self.open(Muse::Ask);
@@ -306,7 +302,10 @@ impl Core {
                         // A first start: the window greets and shows no banner of it.
                         Check::Off | Check::Failed(Problem::Missing) => NO_NAVIDROME_SET_UP,
                         // The empty password is why.
-                        Check::Failed(Problem::Rejected) if self.keyless && !self.typed => {
+                        Check::Failed(Problem::Rejected)
+                            if self.keyless
+                                && self.settings.get().navidrome.password.is_empty() =>
+                        {
                             NO_KEY_STORE
                         }
                         _ => NO_NAVIDROME,

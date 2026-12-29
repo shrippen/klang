@@ -56,7 +56,11 @@ ColumnLayout {
             width: rows.fieldWidth > 0 ? rows.fieldWidth : implicitWidth
             Accessible.name: Lang.t("Benutzer", "User")
             text: rows.settings.user || ""
-            onEditingFinished: rows.setSetting("navidrome.user", text)
+            onEditingFinished: {
+                if (text !== (rows.settings.user || "")) {
+                    rows.setSetting("navidrome.user", text)
+                }
+            }
             // `editingFinished` comes after `accepted`.
             onAccepted: Qt.callLater(rows.accepted)
         }
@@ -74,7 +78,11 @@ ColumnLayout {
             Accessible.name: Lang.t("Passwort", "Password")
             echoMode: TextInput.Password
             text: rows.settings.password || ""
-            onEditingFinished: rows.setSetting("navidrome.password", text)
+            onEditingFinished: {
+                if (text !== (rows.settings.password || "")) {
+                    rows.setSetting("navidrome.password", text)
+                }
+            }
             onAccepted: Qt.callLater(rows.accepted)
         }
     }

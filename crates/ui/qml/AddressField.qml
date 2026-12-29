@@ -33,7 +33,12 @@ RowLayout {
         Layout.preferredWidth: address.fieldWidth > 0 ? address.fieldWidth : implicitWidth
         Accessible.name: "Navidrome"
         text: address.value
-        onEditingFinished: address.edited(text)
+        // Left as it was, it says nothing.
+        onEditingFinished: {
+            if (text !== address.value) {
+                address.edited(text)
+            }
+        }
         // `editingFinished` comes after `accepted`.
         onAccepted: Qt.callLater(address.accepted)
     }

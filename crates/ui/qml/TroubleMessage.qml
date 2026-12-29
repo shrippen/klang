@@ -41,6 +41,12 @@ Kirigami.InlineMessage {
     // later problem would show.
     visible: false
     onWordsChanged: visible = words !== ""
+    // Said again, shown again: the words of an unwritten file stay the same.
+    onTroubleChanged: {
+        if (trouble !== "") {
+            visible = told(trouble, Lang.de) !== ""
+        }
+    }
     // Closed by the person (the page itself still shows): it is seen to, so the same words
     // later are a new problem.
     onVisibleChanged: {

@@ -12,8 +12,8 @@ use super::{Core, Origin, live};
 const THEME: &str = "theme";
 
 /// Said when no key store answers; `troubles.js` words it in German.
-pub(super) const NO_KEY_STORE: &str =
-    "The password needs a key store, such as KWallet or GNOME Keyring; none answers.";
+pub(super) const NO_KEY_STORE: &str = "The password needs a key store, such as KWallet or \
+    GNOME Keyring; none answers. Unlock it, quit klang (Ctrl+Q) and start it again.";
 /// How the player begins a key store's reasons (`secrets.rs`).
 const KEY_STORE_SAYS: &str = "key store: ";
 
@@ -82,39 +82,6 @@ impl Core {
         live(Live::Connection, servers.to_string())
     }
 
-    /// A file not taken over, or a key store that did not answer, is tried again.
-    pub(super) fn reread(&mut self) {
-        let waits = self.unreadable.is_some() || self.keyless;
-        if self.origin != Origin::Servers || !waits {
-            return;
-        }
-        let mut found = read_settings(&self.settings_file, self.key_store);
-        // Still broken: what is in memory stays.
-        if found.unreadable.is_some() && !found.keyless {
-            self.unreadable = found.unreadable;
-            return;
-        }
-        // Still no store: nothing new, and what was entered since stays.
-        if found.keyless && self.keyless {
-            return;
-        }
-        // A password typed is newer than what the file or a store holds.
-        if self.typed {
-            found.settings.navidrome.password = self.settings.get().navidrome.password;
-        }
-        self.settings.set(self.silenced(found.settings));
-        self.unreadable = found.unreadable;
-        self.keyless = found.keyless;
-        if self.typed
-            && !self.keyless
-            && let Err(why) = self.settings.save(&self.settings_file, self.key_store)
-        {
-            log::warn!("{why}");
-        }
-        // What was said of the file is over.
-        self.pending.push(Update::Trouble(String::new()));
-    }
-
     /// The settings for the settings page, secrets included: they never go to the file,
     /// so they are not in the settings' own JSON.
     pub(crate) fn settings_json(&self) -> String {
@@ -133,9 +100,6 @@ impl Core {
         let consent = settings.radio_browser;
         // A password typed is a password to be judged.
         let secret = key == PASSWORD || key == TOKEN;
-        if key == PASSWORD && !settings.navidrome.password.is_empty() {
-            self.typed = true;
-        }
         match &self.player {
             Some(player) => player.set(settings),
             None => self.settings.set(settings),

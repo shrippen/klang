@@ -113,7 +113,46 @@ Item {
             tryCompare(banner, "visible", true)
             verify(banner.text.indexOf(path) >= 0, banner.text)
             verify(data.reason.test(banner.text), banner.text)
-            verify(/Nothing is saved|[Nn]ichts wird gespeichert/.test(banner.text), banner.text)
+            verify(/[Nn]othing is saved|[Nn]ichts wird gespeichert/.test(banner.text), banner.text)
+            verify(/\((Strg|Ctrl)\+Q\)/.test(banner.text), banner.text)
+            verify(!/Verbinden|Connect/.test(banner.text), banner.text)
+
+            // Closed, it comes back where a change is not saved.
+            banner.visible = false
+            t.app.trouble = "Settings not saved, file not read: " + data.why
+            tryCompare(banner, "visible", true)
+        }
+
+        // A field left as it was sends nothing: an empty one would else remove a secret.
+        function test_a_field_left_unchanged_sends_nothing() {
+            var t = fresh(0)
+            var names = ["address", "user", "password"]
+            for (var i = 0; i < names.length; i++) {
+                part_of(t, names[i]).forceActiveFocus()
+                keyClick(Qt.Key_Tab)
+            }
+            compare(t.app.count("setSetting"), 0)
+
+            part_of(t, "password").forceActiveFocus()
+            keyClick(Qt.Key_X)
+            keyClick(Qt.Key_Tab)
+            compare(t.app.count("setSetting"), 1)
+        }
+
+        property Component settingsMaker: Qt.createComponent(Qt.resolvedUrl("../SettingsPage.qml"))
+
+        function test_the_token_field_without_a_key_store() {
+            var app = createTemporaryObject(fakeMaker, host, {
+                connection: JSON.stringify({ keyless: true }) })
+            var settings = createTemporaryObject(settingsMaker, host, { app: app, width: 600, height: 600 })
+            verify(settings, settingsMaker.errorString())
+            var token = findChild(settings, "token")
+            verify(token, "no token field")
+            token.forceActiveFocus()
+            keyClick(Qt.Key_Tab)
+            compare(app.count("setSetting"), 0)
+            verify(/until klang ends|bis klang beendet/.test(said_by(settings.contentItem, "hint")),
+                   said_by(settings.contentItem, "hint"))
         }
 
         function test_greets_without_a_server_data() {
@@ -215,9 +254,10 @@ Item {
         }
 
         function test_the_services_sentences() {
-            var store = "The password needs a key store, such as KWallet or GNOME Keyring; none answers."
+            var store = "The password needs a key store, such as KWallet or GNOME Keyring; none answers. "
+                + "Unlock it, quit klang (Ctrl+Q) and start it again."
             compare(Troubles.told(store, false), store)
-            verify(Troubles.told(store, true).indexOf("Schlüsselspeicher") >= 0)
+            verify(Troubles.told(store, true).indexOf("Entsperre ihn, beende klang (Strg+Q)") >= 0, Troubles.told(store, true))
 
             var none = "audio device: no audio output device found"
             verify(/^No sound device/.test(Troubles.told(none, false)), Troubles.told(none, false))

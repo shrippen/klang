@@ -181,11 +181,19 @@ Kirigami.ScrollablePage {
             KanteSettingRow {
                 Layout.fillWidth: true
                 title: page.t("AudioMuse-Token", "AudioMuse token")
-                hint: page.t("Das API-Token aus AudioMuse-AI; leer, wenn es keins verlangt. Liegt im Schlüsselspeicher des Systems.", "The API token from AudioMuse-AI; empty if it asks for none. Kept in the system's key store.")
+                hint: page.t("Das API-Token aus AudioMuse-AI; leer, wenn es keins verlangt. ", "The API token from AudioMuse-AI; empty if it asks for none. ")
+                    + (page.connection.keyless === true
+                        ? page.t("Kein Schlüsselspeicher antwortet. Gilt nur, bis klang beendet wird.", "No key store answers. Holds only until klang ends.")
+                        : page.t("Liegt im Schlüsselspeicher des Systems.", "Kept in the system's key store."))
                 KanteTextField {
+                    objectName: "token"
                     echoMode: TextInput.Password
                     text: page.get("audiomuse.token", "")
-                    onEditingFinished: page.set("audiomuse.token", text)
+                    onEditingFinished: {
+                        if (text !== page.get("audiomuse.token", "")) {
+                            page.set("audiomuse.token", text)
+                        }
+                    }
                 }
             }
             KanteSettingRow {

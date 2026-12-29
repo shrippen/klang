@@ -482,12 +482,15 @@ also after the big window was closed beside it. With both open the big window co
   meanwhile. Test: `tst_firstrun.qml`.
 - **No key store** (no `org.freedesktop.secrets`, or it stays locked): the settings file
   holds, the secrets are missing, and the person reads that the password needs KWallet, GNOME
-  Keyring or the like; the password field says a typed one holds only until klang ends. It is
-  kept in memory, never in a file. "Connect" asks the store again and stores a password typed
-  before. A password written in the file is used and stays there; then nothing is saved.
+  Keyring or the like; the password and token fields say a typed one holds only until klang
+  ends. It is kept in memory, never in a file; once the store opens, the next change stores it.
+  A password written in the file is used and stays there; then nothing is saved. File and key
+  store are read only when `klangd` starts: unlock, quit klang (Ctrl+Q) and start it again.
+  A field left unchanged sends nothing.
 - **Settings file not taken over** (a mistake in it, or a password in it and no key store):
   no greeting; the banner and `LoadState` give the reason, the file's path and that nothing is
-  saved (`troubles.js`, `connection` with `file`, problem `unread`). "Connect" reads it again.
+  saved (`troubles.js`, `connection` with `file`, problem `unread`). Read again after Ctrl+Q
+  and a new start. A closed banner comes back at the next change that is not saved.
 - **No sound device** at the start: the player opens all the same, silent, and asks as after
   a loss (the chosen device, then the default). One that comes later is taken by "Open
   again" or by choosing it in the settings; it is not noticed by itself. Only where there is
