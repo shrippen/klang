@@ -147,7 +147,7 @@ fn old_grids_and_waveforms_are_read() {
 
     std::fs::write(
         &grid,
-        "!beats\nbpm: 120.0\nconfidence: 0.5\ndownbeats:\n- 0.5\n- 2.5\nloudness_db:\n- -12.0\n",
+        "!beats\nbpm: 120.0\nconfidence: 0.5\ndownbeats:\n- 0.5\n- 2.5\nloudness_db:\n- -12.0\n- -12.0\n",
     )
     .unwrap();
     let found = library.grid(&song());

@@ -24,9 +24,15 @@ pub(crate) struct Bus {
 
 impl Bus {
     pub(crate) fn start() -> Bus {
-        let dir = tempfile::tempdir().unwrap();
+        Bus::start_in(&std::env::temp_dir())
+    }
+
+    fn start_in(folder: &std::path::Path) -> Bus {
+        let dir = tempfile::tempdir_in(folder).unwrap();
         let config = dir.path().join("bus.conf");
-        let listen = format!("<listen>unix:dir={}</listen>", dir.path().display());
+        // Abstract: no file, so a long `TMPDIR` does not count. Named after the folder.
+        let name = dir.path().file_name().unwrap().to_string_lossy();
+        let listen = format!("<listen>unix:abstract=klang-test-{name}</listen>");
         let policy = r#"<policy context="default"><allow own="*"/>
             <allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/></policy>"#;
         let text = format!("<busconfig><type>session</type>{listen}{policy}</busconfig>");
@@ -252,6 +258,18 @@ fn a_bus_that_ends_does_not_ask_for_the_card() {
     bus.daemon.wait().unwrap();
     std::thread::sleep(Duration::from_millis(300));
     assert!(!reserved.asked_back());
+}
+
+/// A socket's path holds some 100 bytes, `TMPDIR` alone may be longer.
+#[test]
+fn the_test_bus_starts_in_a_deep_folder() {
+    let outer = tempfile::tempdir().unwrap();
+    let deep = outer.path().join("d".repeat(120));
+    std::fs::create_dir(&deep).unwrap();
+
+    let bus = Bus::start_in(&deep);
+
+    assert!(bus.take().unwrap().is_some());
 }
 
 #[test]

@@ -18,7 +18,15 @@ pub(crate) fn too_long(song: &Song) -> bool {
 
 /// What was kept of song `id`, if anything.
 pub(crate) fn read(dir: &Path, id: &str) -> Option<Verdict<SongBeats>> {
-    Slot::of(dir, id).read()
+    Slot::of(dir, id).read().filter(is_whole)
+}
+
+/// A file cut off at a line's end still reads: a grid has one loudness for each downbeat.
+fn is_whole(kept: &Verdict<SongBeats>) -> bool {
+    match kept {
+        Verdict::Beats(beats) => beats.loudness_db.len() == beats.downbeats.len(),
+        Verdict::Untrusted(_) => true,
+    }
 }
 
 /// Keeps `kept` for song `id`.
@@ -71,5 +79,17 @@ mod tests {
         };
         assert!(too_long(&song(3_600)));
         assert!(!too_long(&song(300)));
+    }
+
+    #[test]
+    fn a_grid_short_of_a_loudness_is_not_read() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("s.yaml"),
+            "!beats\nbpm: 120.0\nconfidence: 0.9\ndownbeats:\n- 0.5\n- 2.5\nloudness_db:\n- -12.0\n",
+        )
+        .unwrap();
+
+        assert_eq!(read(dir.path(), "s"), None);
     }
 }
