@@ -284,7 +284,7 @@ The **library** (`Player::library()`): `song`, `search`, `random`, `albums`, `al
 stays in the player, never in a log, the status or on the socket.
 
 **Internet radios of the world** (`Library::radio_directory(&settings)`, #217; no request on the
-socket and nothing in QML yet). Answers only with `radio_browser: true` in the settings (off; else
+socket and nothing in QML yet). Answers only with `radio-browser: true` in the settings (off; else
 `RadioNotAllowed`): then the whole list of [Radio Browser](https://www.radio-browser.info) is
 asked for, at most once a week, and kept as `radios.yaml` in the cache; an old one stands when
 asking fails or brings less than half as many, and asking waits a day then. Nothing is told back (no clicks, no votes), the User-Agent is `klang/<version>`.
