@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=klang
+GenericName=Music Player
+GenericName[de]=Musikplayer
+Comment=Your Navidrome library, with many ways of listening
+Comment[de]=Deine Navidrome-Sammlung, auf viele Arten gehört
+Exec=klang-ui
+Icon=org.shrippen.klang
+Terminal=false
+Categories=AudioVideo;Audio;Player;Qt;KDE;
+Keywords=music;navidrome;subsonic;radio;player;Musik;Sender;
