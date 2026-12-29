@@ -91,7 +91,7 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
             p.x += x;
             // Open to the sea, the plane and the woods.
             let there = weights(x);
-            let seaside = of_world(there, COAST) + of_world(there, NEON) + of_world(there, GHOST) > .5;
+            let seaside = of_world(there, COAST) + of_world(there, NEON) + of_world(there, GHOST) + of_world(there, FAIR) > .5;
             if (c.home.z == 1. && seaside) || (c.home.z == 2. && !seaside) { p.y -= 60.; }
             if c.stuff.w > 0. { p.y += .02 * heard(c.stuff.w, 0.) * max(c.raw.y, 0.); }
             return p;
@@ -262,6 +262,11 @@ fn material(p: Point) -> Stuff {
         case LOOK_FLAME: { return flame(p, plain); }
         case LOOK_EYE: { return eye_(p, plain); }
         case LOOK_RAVEN: { return raven(p, plain); }
+        case LOOK_MEADOW: { return meadow(p, plain); }
+        case LOOK_PAINT: { return paint(p, plain); }
+        case LOOK_CANVAS: { return canvas(p, plain); }
+        case LOOK_BULB: { return lightbulb(p, plain); }
+        case LOOK_LEAF: { return leaf(p, plain); }
         default: {}
     }
     return s;

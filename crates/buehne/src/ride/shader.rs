@@ -12,7 +12,7 @@ use glam::Vec4;
 use super::build::Look;
 use super::track::{SPAN, STRETCHES};
 use super::world::{Kind, PERIOD};
-use super::{COVER, TURN, WAY, carriage, city, ghost, neon, platform};
+use super::{COVER, TURN, WAY, carriage, city, fair, ghost, neon, platform};
 use crate::scene::OWN;
 
 /// Numbers a vec4 holds.
@@ -50,6 +50,7 @@ pub(super) fn part(kind: Kind) -> Part {
         Kind::Coast => ("coast", include_str!("../../shaders/coast.wgsl")),
         Kind::Neon => ("neon", include_str!("../../shaders/neon.wgsl")),
         Kind::Ghost => ("ghost", include_str!("../../shaders/ghost.wgsl")),
+        Kind::Fair => ("fair", include_str!("../../shaders/fair.wgsl")),
     };
     Part { name, code }
 }
@@ -159,6 +160,7 @@ const LANE_SHIFT = {:?};
     );
     code.push_str(&neon::measures());
     code.push_str(&ghost::measures());
+    code.push_str(&fair::measures());
     for &look in Look::ALL {
         let name = format!("{look:?}").to_uppercase();
         let _ = writeln!(code, "const LOOK_{name} = {}u;", look as u32);

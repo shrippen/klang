@@ -10,6 +10,7 @@ mod build;
 mod carriage;
 mod city;
 pub mod coast;
+mod fair;
 mod ghost;
 mod hole;
 mod mine;
@@ -69,6 +70,8 @@ pub struct Ride {
     time: f32,
     /// How far a drop lights the world, 0..1.
     glory: f32,
+    /// How far the fair's wheels have turned.
+    spin: f32,
     /// Where the passenger leans, -0.5..0.5 to each side, and where to.
     lean: Vec2,
     pub leans_to: Vec2,
@@ -96,6 +99,7 @@ fn world(kind: Kind) -> &'static dyn World {
         Kind::Coast => &coast::Coast,
         Kind::Neon => &neon::Neon,
         Kind::Ghost => &ghost::Ghost,
+        Kind::Fair => &fair::Fair,
     }
 }
 
@@ -107,6 +111,7 @@ impl Default for Ride {
             track: Track::default(),
             time: 0.0,
             glory: 0.0,
+            spin: 0.0,
             lean: Vec2::ZERO,
             leans_to: Vec2::ZERO,
             signs: [None; SIGNS],
@@ -225,6 +230,7 @@ impl Ride {
         own[LAYOUT.song] = vec4(moves, self.glory, 0.0, 0.0);
         own[LAYOUT.tint] = tint.extend(0.0);
         own[DAWN] = Vec3::from(track.dawns(0.0)).extend(0.0);
+        own[fair::OWN_SPIN] = vec4(self.spin, 0.0, 0.0, 0.0);
         own
     }
 
@@ -298,6 +304,9 @@ impl Scene for Ride {
         self.time = (self.time + seconds) % TURN;
         self.lean += (self.leans_to - self.lean) * (1.0 - (-seconds * 4.0).exp());
         self.light_up(sound.drop, seconds);
+        if self.motion == Motion::Full {
+            self.spin = fair::spun(self.spin, sound.swell, seconds);
+        }
 
         let track = &self.track;
         let here = Here {

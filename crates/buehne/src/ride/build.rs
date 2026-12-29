@@ -107,6 +107,11 @@ looks! {
     Eye = 65,
     Raven = 66,
     Shade = 67,
+    Meadow = 70,
+    Paint = 71,
+    Canvas = 72,
+    Bulb = 73,
+    Leaf = 74,
 }
 
 pub trait Looks {
