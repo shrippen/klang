@@ -15,6 +15,8 @@ const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const WIDTH: u32 = 128;
 const HEIGHT: u32 = 72;
 const RATE: u32 = 48_000;
+/// Texture folders of a long search.
+const FOLDERS: usize = 50;
 /// Stereo frames of klang's window, and what is new in the next one.
 const WINDOW: usize = 2048;
 const HOP: usize = 800;
@@ -505,7 +507,7 @@ fn dropping_does_not_wait_for_the_textures_on(card: &Card) {
         width: WIDTH,
         height: HEIGHT,
         // one folder many times over: a long search with few files made
-        textures: vec![textures.path().into(); 50],
+        textures: vec![textures.path().into(); FOLDERS],
         seed: 1,
     };
     let show = Show::new(&card.device, &card.queue, setup).unwrap();
@@ -514,5 +516,15 @@ fn dropping_does_not_wait_for_the_textures_on(card: &Card) {
     let began = Instant::now();
     drop(show);
     let held = began.elapsed();
-    assert!(held < Duration::from_millis(100), "held {held:?}");
+
+    // No fixed limit: under load all is slow. The search reads at least this much, now.
+    let began = Instant::now();
+    for _ in 0..FOLDERS {
+        for entry in fs::read_dir(textures.path()).unwrap() {
+            entry.unwrap().file_type().unwrap();
+        }
+    }
+    let read = began.elapsed();
+    eprintln!("drop held {held:?}, reading the folders takes {read:?}");
+    assert!(held < read, "held {held:?}, reading takes {read:?}");
 }

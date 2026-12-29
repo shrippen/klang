@@ -306,10 +306,17 @@ mod tests {
         assert_eq!(cache.find("a", "flac"), None);
 
         let made = AtomicUsize::new(0);
+        let (starts, started) = std::sync::mpsc::channel();
         let found = std::thread::scope(|scope| {
-            scope.spawn(|| cache.get("a", "flac", slow(&made, 10)).unwrap());
-            // Let the download take its flight first.
-            std::thread::sleep(Duration::from_millis(30));
+            scope.spawn(|| {
+                let download = slow(&made, 10);
+                cache.get("a", "flac", |path| {
+                    starts.send(()).unwrap();
+                    download(path)
+                })
+            });
+            // The download holds its flight by now.
+            started.recv().unwrap();
             cache.find("a", "flac")
         });
         assert!(found.is_some(), "did not wait for the download");

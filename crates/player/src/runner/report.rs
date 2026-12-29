@@ -120,7 +120,8 @@ fn worked_out(last: &Playback, at: Instant, now: Instant) -> f64 {
 
 pub(super) struct Reports {
     told: Told,
-    send: Sender<Playback>,
+    /// With when its place held.
+    send: Sender<(Playback, Instant)>,
     /// Closes when the thread ended.
     ended: Receiver<()>,
 }
@@ -148,15 +149,17 @@ impl Reports {
 
     /// Takes in how things stand.
     pub(super) fn note(&mut self, status: &Status, loaded: bool) {
-        if let Some(playback) = self.told.news(Seen::of(status, loaded), Instant::now()) {
-            let _ = self.send.send(playback);
+        let now = Instant::now();
+        if let Some(playback) = self.told.news(Seen::of(status, loaded), now) {
+            let _ = self.send.send((playback, now));
         }
     }
 
     /// The player ends: the server hears of the stop, if it answers soon.
     pub(super) fn close(&mut self) {
-        if let Some(playback) = self.told.stop(Instant::now()) {
-            let _ = self.send.send(playback);
+        let now = Instant::now();
+        if let Some(playback) = self.told.stop(now) {
+            let _ = self.send.send((playback, now));
         }
         // No more to come: the thread sends what it has and ends.
         self.send = crossbeam_channel::unbounded().0;
@@ -167,7 +170,7 @@ impl Reports {
 /// Sends until the player ends. What failed goes again, [`RETRIES`] times at most and while
 /// nothing newer came. A failure is one line in the log until the next success.
 fn sender(
-    take: &Receiver<Playback>,
+    take: &Receiver<(Playback, Instant)>,
     mut send: impl FnMut(&Playback) -> Result<(), Error>,
     every: Duration,
 ) {
@@ -179,7 +182,10 @@ fn sender(
             None => take.recv().map_err(|_| RecvTimeoutError::Disconnected),
         };
         let (playback, since, tries) = match (next, unsent.take()) {
-            (Ok(newer), _) => (take.try_iter().last().unwrap_or(newer), Instant::now(), 0),
+            (Ok(newer), _) => {
+                let (playback, since) = take.try_iter().last().unwrap_or(newer);
+                (playback, since, 0)
+            }
             (Err(RecvTimeoutError::Timeout), Some(again)) => again,
             _ => return,
         };
@@ -273,11 +279,30 @@ mod tests {
         let Seen::Song(playback) = song("a", PlayState::Playing, 10.0) else {
             unreachable!()
         };
-        give.send(playback).unwrap();
+        give.send((playback, Instant::now())).unwrap();
         thread::sleep(EVERY * 20);
         drop(give);
         thread.join().unwrap();
         told.try_iter().collect()
+    }
+
+    /// As after a call that hung before the thread came to this one.
+    #[test]
+    fn a_report_that_waited_tells_the_place_by_now() {
+        let (give, take) = crossbeam_channel::unbounded();
+        let Seen::Song(playback) = song("a", PlayState::Playing, 600.0) else {
+            unreachable!()
+        };
+        let waited = Instant::now() - Duration::from_secs(13);
+        give.send((playback, waited)).unwrap();
+        drop(give);
+        let mut sent = Vec::new();
+        let send = |playback: &Playback| {
+            sent.push(playback.position_s);
+            Ok(())
+        };
+        sender(&take, send, RETRY_EVERY);
+        assert!(sent[0] >= 613.0, "{sent:?}");
     }
 
     #[test]

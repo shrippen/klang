@@ -156,7 +156,7 @@ fn audio_decoder(params: &AudioCodecParameters) -> Result<Codec, String> {
             .map_err(|e| e.to_string());
     }
 
-    if misses_sbr(params) {
+    if misses_sbr(params, own.as_deref()) {
         fdk::note_missed_sbr();
     }
 
@@ -186,10 +186,14 @@ fn may_want_sbr(params: &AudioCodecParameters) -> bool {
 }
 
 /// Whether such a track plays its core only, without a word.
-fn misses_sbr(params: &AudioCodecParameters) -> bool {
-    // A library without SBR; or none, where ADTS still plays. M4A then fails and says why.
-    let silent = !fdk::installed() && params.extra_data.is_none();
-    may_want_sbr(params) && (fdk::lacks_sbr() || silent)
+fn misses_sbr(params: &AudioCodecParameters, own: Option<&dyn AudioDecoder>) -> bool {
+    // An M4A may name the full rate where its header means the core: symphonia tells that.
+    let core = own.and_then(|own| own.codec_params().sample_rate);
+    let slow_core = core.is_some_and(|rate| rate <= SBR_CORE_MOST);
+    // A library without SBR; or none, where symphonia takes the track for AAC-LC (ADTS, or
+    // M4A that does not begin with SBR). What it refuses fails and says why.
+    let silent = !fdk::installed() && own.is_some();
+    (may_want_sbr(params) || slow_core) && (fdk::lacks_sbr() || silent)
 }
 
 /// None: not installed, or ADTS of a kind there is no configuration for.
