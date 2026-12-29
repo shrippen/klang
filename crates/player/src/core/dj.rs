@@ -160,11 +160,18 @@ impl Core {
         self.recheck();
     }
 
+    /// Whether this queue is one the DJ brings guests to: the person's own, not under a
+    /// mode's scene or an internet radio. Told to the window too.
+    pub(crate) fn takes_guests(&self) -> bool {
+        let aside = matches!(self.want, Want::Scene { .. } | Want::Live);
+        self.queue.guests() == Guests::Welcome && !aside
+    }
+
     /// The entries a guest belongs between now. None while the DJ is off, the queue takes no
-    /// guests or repeats, or something else than the queue plays.
+    /// guests or repeats, or does not play.
     fn host(&self) -> Option<(Entry, Entry)> {
         let every = self.tuning.dj.every()?;
-        let welcome = self.queue.guests() == Guests::Welcome && self.queue.repeat() == Repeat::Off;
+        let welcome = self.takes_guests() && self.queue.repeat() == Repeat::Off;
         let plays = matches!(self.want, Want::Single(_)) && self.own_lead().is_some();
         if !welcome || !plays {
             return None;

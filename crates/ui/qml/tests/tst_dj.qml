@@ -29,8 +29,17 @@ Item {
                 entry(1, "a"), entry(2, "b"), entry(3, "g", "never-heard"), entry(4, "c"), entry(5, "h", "loved", true)] })
         }
 
+        // What the app says of the song playing, with `more`.
+        function status(more) {
+            var all = { song: song("a"), position: 10, length: 100, paused: false, guests: true }
+            for (var key in more) {
+                all[key] = more[key]
+            }
+            return JSON.stringify(all)
+        }
+
         function open(props, width) {
-            var all = { queue: queue(), status: JSON.stringify({ song: song("a"), position: 10, length: 100, paused: false }),
+            var all = { queue: queue(), status: status({}),
                         settings: JSON.stringify({ dj: "rare" }) }
             for (var key in props || {}) {
                 all[key] = props[key]
@@ -90,10 +99,45 @@ Item {
             verify(levels.width >= levels.implicitWidth, "segments are cut off: " + levels.width + " < " + levels.implicitWidth)
         }
 
-        function test_on_a_station_there_is_no_switch() {
-            var t = open({ status: JSON.stringify({ song: null, onAir: { id: "r", name: "Radio", state: "playing" } }) })
+        // Nothing was sent back (no service, or it said no): the switch shows what holds.
+        function test_a_refused_level_leaves_the_switch_where_it_is() {
+            var t = open()
+            var levels = find(t.page, "djLevels")
+            mouseClick(levels, levels.width - 10, levels.height / 2)
+            compare(levels.currentIndex, 1)
+            mouseClick(levels, levels.width - 10, levels.height / 2)
+            compare(said(t, "setSetting").length, 2)
+        }
+
+        // Stations, radios, mixes and modes: the service says the queue takes no guests.
+        function test_a_queue_that_takes_no_guests_has_no_switch_data() {
+            return [{ tag: "station of klang", more: { guests: false, station: "long-ago" } },
+                    { tag: "internet radio", more: { guests: false, song: null,
+                                                     onAir: { id: "r", name: "Radio", state: "playing" } } },
+                    { tag: "not told", more: { guests: undefined } }]
+        }
+        function test_a_queue_that_takes_no_guests_has_no_switch(data) {
+            var t = open({ status: status(data.more) })
             var levels = findChild(t.page, "djLevels")
             verify(!levels || !levels.visible)
+        }
+
+        function test_without_a_queue_there_is_no_switch() {
+            var t = open({ queue: JSON.stringify({ playing: null, waits: null, entries: [] }), status: status({ song: null }) })
+            var levels = findChild(t.page, "djLevels")
+            verify(!levels || !levels.visible)
+        }
+
+        function test_each_level_says_how_often() {
+            var every = function (n) { return t_("Jeder %1. Song ist ein Gast", "A guest every %1 songs").arg(n) }
+            var levels = find(open().page, "djLevels")
+            compare(levels.tooltips, [t_("Keine Gäste", "No guests"), every(6), every(4), every(2)])
+        }
+
+        function test_repeating_is_said_to_hold_the_guests_off() {
+            var held = t_("Beim Wiederholen kommen keine Gäste", "No guests while repeating")
+            var levels = find(open({ status: status({ repeat: "all" }) }).page, "djLevels")
+            compare(levels.tooltips, [t_("Keine Gäste", "No guests"), held, held, held])
         }
 
         function test_a_guest_says_that_the_dj_brought_it_and_why() {
@@ -103,8 +147,8 @@ Item {
             compare(mark(t, 0), "")
             compare(line(t, 1).text, "Title g")
             compare(mark(t, 1), "✦")
-            compare(line(t, 1).subtitle, "Ada · " + t_("vom DJ, nie gehört", "from the DJ, never heard"))
-            compare(line(t, 3).subtitle, "Ada · " + t_("vom DJ, mit Herz", "from the DJ, with a heart"))
+            compare(line(t, 1).subtitle, t_("vom DJ, nie gehört", "from the DJ, never heard") + " · Ada")
+            compare(line(t, 3).subtitle, t_("vom DJ, mit Herz", "from the DJ, with a heart") + " · Ada")
         }
 
         // A screen reader hears the song and why it is there, never that it is selected.
@@ -112,7 +156,7 @@ Item {
             var t = open()
             var row = line(t, 1)
             compare(row.Accessible.name, "Title g")
-            compare(row.Accessible.description, "Ada · " + t_("vom DJ, nie gehört", "from the DJ, never heard"))
+            compare(row.Accessible.description, t_("vom DJ, nie gehört", "from the DJ, never heard") + " · Ada")
             verify(!row.Accessible.selected)
             verify(!row.selected)
             verify(find(row, "djMark").Accessible.ignored)
@@ -121,7 +165,7 @@ Item {
         function test_an_unknown_reason_says_only_the_dj() {
             var t = open({ queue: JSON.stringify({ playing: 1, waits: null,
                                                    entries: [entry(1, "a"), entry(2, "g", "alike")] }) })
-            compare(line(t, 0).subtitle, "Ada · " + t_("vom DJ", "from the DJ"))
+            compare(line(t, 0).subtitle, t_("vom DJ", "from the DJ") + " · Ada")
         }
 
         function test_each_reason_has_its_words_data() {
@@ -134,7 +178,7 @@ Item {
         function test_each_reason_has_its_words(data) {
             var t = open({ queue: JSON.stringify({ playing: 1, waits: null,
                                                    entries: [entry(1, "a"), entry(2, "g", data.tag, data.starred)] }) })
-            compare(line(t, 0).subtitle, "Ada · " + t_("vom DJ, ", "from the DJ, ") + t_(data.de, data.en))
+            compare(line(t, 0).subtitle, t_("vom DJ, ", "from the DJ, ") + t_(data.de, data.en) + " · Ada")
         }
 
         function test_a_guest_is_taken_out_as_any_song() {
@@ -161,6 +205,54 @@ Item {
             tryCompare(name, "activeFocus", true)
             keyClick(Qt.Key_Return)
             compare(said(t, "newPlaylist").pop()[1], JSON.stringify(["a", "b", "c"]))
+        }
+
+        function test_saving_says_that_guests_stay_out() {
+            var t = open()
+            var button = find(t.page, "saveQueue")
+            compare(button.text, t_("Als Playlist sichern, ohne die Gäste des DJ",
+                                    "Save as playlist, without the DJ's guests"))
+            t.app.queue = JSON.stringify({ playing: 1, waits: null, entries: [entry(1, "a"), entry(2, "b")] })
+            compare(button.text, t_("Als Playlist sichern", "Save as playlist"))
+        }
+
+        // Only guests left: the button is off and says why, under the pointer too.
+        function test_a_queue_of_guests_only_says_why_it_is_not_saved() {
+            var t = open({ queue: JSON.stringify({ playing: 1, waits: null,
+                                                   entries: [entry(1, "g", "often"), entry(2, "h", "often")] }) })
+            var button = find(t.page, "saveQueue")
+            var why = t_("Nur Gäste des DJ: nichts zu sichern", "Only the DJ's guests: nothing to save")
+            verify(!button.enabled)
+            compare(button.Accessible.description, why)
+            var hint = find(t.page, "saveHint")
+            verify(!hint.shown)
+            mouseMove(button, button.width / 2, button.height / 2)
+            tryCompare(hint, "shown", true)
+            compare(hint.why, why)
+        }
+
+        // By keys, "−" hands the focus to the row that takes its place, the last one's to the
+        // row before.
+        function test_taken_out_by_keys_the_next_row_has_the_keys_data() {
+            return [{ tag: "middle", at: 1, gone: 3, then: 1 }, { tag: "last", at: 3, gone: 5, then: 2 }]
+        }
+        function test_taken_out_by_keys_the_next_row_has_the_keys(data) {
+            var t = open()
+            var list = find(t.page, "coming")
+            list.forceLayout()
+            var button = find(list.itemAtIndex(data.at), "remove")
+            button.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Space)
+            compare(said(t, "queueRemove").pop(), [data.gone])
+
+            var left = JSON.parse(queue())
+            left.entries = left.entries.filter(function (e) { return e.key !== data.gone })
+            t.app.queue = JSON.stringify(left)
+            tryVerify(function () {
+                list.forceLayout()
+                var row = list.itemAtIndex(data.then)
+                return row !== null && findChild(row, "song").activeFocus
+            })
         }
 
         function test_the_palette_has_every_level() {

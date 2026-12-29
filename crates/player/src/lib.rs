@@ -128,6 +128,8 @@ pub struct Status {
     pub air_waits: Option<OnAir>,
     /// The songs played and to come. A change makes a new one (`Arc::ptr_eq`).
     pub queue: Arc<Queue>,
+    /// The queue is one the DJ brings guests to (repeating holds them off for a while).
+    pub takes_guests: bool,
     /// The queues laid aside, newest first; a change makes a new list too.
     pub begun: Arc<Vec<Begun>>,
     /// The queue the last put on replaced, while it can still come back.

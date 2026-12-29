@@ -666,3 +666,17 @@ fn a_round_does_not_begin_with_a_guest() {
     set.step(Input::Skip);
     assert_eq!(set.queue(), "c");
 }
+
+#[test]
+fn which_queue_takes_guests() {
+    let mut set = Set::new(Dj::Off);
+    set.put_on(own(&["a", "b"]), Guests::Never);
+    assert!(!set.run.core.takes_guests());
+
+    set.put_on(own(&["m", "n"]), Guests::Welcome);
+    assert!(set.run.core.takes_guests());
+    // Neither a stop nor repeating changes what the queue is.
+    set.step(Input::Edit(Edit::Repeat(Repeat::All)));
+    set.step(Input::Stop);
+    assert!(set.run.core.takes_guests());
+}

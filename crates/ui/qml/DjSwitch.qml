@@ -13,6 +13,8 @@ ColumnLayout {
 
     /** The KlangApp object. */
     property var app
+    /** The queue repeats: it takes no guests while it does. */
+    property bool repeating: false
 
     readonly property int level: Dj.at(app ? JSON.parse(app.settings) : ({}))
 
@@ -28,15 +30,20 @@ ColumnLayout {
         Layout.maximumWidth: implicitWidth
         model: Dj.LEVELS.map(function (level) { return Lang.t(level.de, level.en) })
         tooltips: Dj.LEVELS.map(function (level) {
-            return level.songs === 0 ? Lang.t("Keine Gäste", "No guests")
-                                     : Lang.t("Jeder %1. Song ist ein Gast", "A guest every %1 songs").arg(level.songs)
+            if (level.songs === 0) {
+                return Lang.t("Keine Gäste", "No guests")
+            }
+            return dj.repeating ? Lang.t("Beim Wiederholen kommen keine Gäste", "No guests while repeating")
+                : Lang.t("Jeder %1. Song ist ein Gast", "A guest every %1 songs").arg(level.songs)
         })
-        onActivated: function (index) { Dj.set(dj.app, Dj.LEVELS[index].id) }
-        // A tap sets the index itself: bound again here, so it follows the player.
-        Binding {
-            target: levels
-            property: "currentIndex"
+        // A tap sets the index itself. Back to what holds: the service may say no, or be gone.
+        onActivated: function (index) {
+            Dj.set(dj.app, Dj.LEVELS[index].id)
+            currentIndex = dj.level
+        }
+        Binding on currentIndex {
             value: dj.level
+            restoreMode: Binding.RestoreNone
         }
     }
 }

@@ -660,6 +660,7 @@ impl Runner {
             air_waits: self.core.air_waits(),
             next: self.core.next(),
             queue: self.core.queue(),
+            takes_guests: self.core.takes_guests(),
             begun: self.core.begun(),
             undo: self.core.undoable(Instant::now()),
             position_s,
