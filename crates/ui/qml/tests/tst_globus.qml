@@ -261,6 +261,124 @@ Item {
             compare(made.stage.calls[made.stage.calls.length - 1], "look -23.5 -46.6 1.2")
         }
 
+        function other(app, fields) {
+            app.status = JSON.stringify(fields)
+        }
+
+        function card(made) {
+            return findChild(made.page, "card")
+        }
+
+        // The place "n" with its first station alone.
+        function lone(made) {
+            made.stage.cross = "n"
+            made.page.playHere()
+            made.app.place = JSON.stringify({ id: "n", stations: [harbour.stations[0]] })
+            made.app.end("place", "ok")
+        }
+
+        function test_a_status_of_the_place_before_does_not_end_the_search() {
+            var made = globe()
+            on(made.app, "solo", "s")
+            made.app.end("places", "ok")
+            made.stage.cross = "n"
+            made.page.playHere()
+            made.app.place = JSON.stringify(harbour)
+            made.app.end("place", "ok")
+            compare(tuned(made.app), ["one"])
+            other(made.app, { onAir: { id: "live", name: "Solo", state: "playing", title: "late", station: "solo", placeId: "s" } })
+            on(made.app, "one", "n", "connecting")
+            on(made.app, "one", "n", "failed")
+            tryVerify(function () { return tuned(made.app).length === 2 })
+            compare(tuned(made.app), ["one", "two"])
+        }
+
+        function test_other_music_ends_the_search() {
+            var made = globe()
+            made.app.end("places", "ok")
+            arrive(made, "n")
+            other(made.app, { song: { id: "mine", title: "Mine" } })
+            wait(500)
+            compare(tuned(made.app), ["one"])
+        }
+
+        function test_a_yes_taken_back_is_asked_for_again_at_a_place() {
+            var made = globe()
+            made.app.end("places", "ok")
+            made.stage.cross = "n"
+            made.page.playHere()
+            made.app.end("place", "failed", "no-consent")
+            var consent = findChild(made.page, "consent")
+            verify(consent.visible)
+            mouseClick(findChild(consent, "radioConsentAgree"))
+            tryVerify(function () { return !consent.visible })
+        }
+
+        function test_a_yes_taken_back_is_asked_for_again_at_a_station() {
+            var made = globe()
+            made.app.end("places", "ok")
+            arrive(made, "n")
+            made.page.step(1)
+            made.app.end("tuneStation", "failed", "no-consent")
+            verify(findChild(made.page, "consent").visible)
+            verify(!card(made).visible)
+            wait(500)
+            compare(tuned(made.app), ["one", "two"])
+            compare(findChild(made.page, "aboutStation").text.indexOf(made.page.t("Kein Sender", "No station")), -1)
+        }
+
+        function test_the_card_lets_nothing_through() {
+            var made = globe()
+            made.app.end("places", "ok")
+            lone(made)
+            verify(card(made).visible)
+            made.stage.pointed = "s"
+            var before = made.stage.calls.length
+            mouseClick(card(made), 10, 10)
+            mouseClick(findChild(made.page, "nextStation"))
+            mouseWheel(card(made), 10, 10, 0, 120)
+            compare(made.stage.calls.slice(before), [])
+        }
+
+        function test_a_wheel_in_flight_drops_the_light_aimed_at() {
+            var made = globe()
+            made.app.end("places", "ok")
+            made.stage.pointed = "s"
+            made.stage.cross = "n"
+            mouseClick(made.page, 200, 200)
+            mouseWheel(made.page, 300, 200, 0, 120)
+            made.stage.moving = false
+            tryVerify(function () { return made.app.count("place") > 0 })
+            compare(made.app.calls[made.app.calls.length - 1].args[0], "n")
+        }
+
+        function test_a_failed_station_alone_is_tried_again() {
+            var made = globe()
+            made.app.end("places", "ok")
+            lone(made)
+            on(made.app, "one", "n", "failed")
+            made.page.playHere()
+            compare(made.app.count("place"), 2)
+
+            made.page.forceActiveFocus()
+            keyClick(Qt.Key_Space)
+            compare(made.app.count("resume"), 1)
+            compare(made.app.count("pause"), 0)
+
+            made.stage.pointed = "n"
+            made.app.place = JSON.stringify({ id: "n", stations: [harbour.stations[0]] })
+            made.app.end("place", "ok")
+            mouseClick(made.page, 200, 200)
+            made.stage.moving = false
+            tryVerify(function () { return made.app.count("place") === 3 })
+        }
+
+        function test_a_touchpad_zooms_too() {
+            var made = globe()
+            var wheel = findChild(made.page, "wheel")
+            compare(wheel.acceptedDevices, PointerDevice.Mouse | PointerDevice.TouchPad)
+        }
+
         function test_loading_and_failure_are_said() {
             var made = globe()
             compare(findChild(made.page, "load").phase, "loading")

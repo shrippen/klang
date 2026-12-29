@@ -51,7 +51,9 @@ ModePage {
         ? Globe.written(JSON.parse(app.places), t("%1, ohne genauen Ort", "%1, exact place unknown")) : []
     readonly property var named: places.reduce(function (all, p) { all[p.id] = p; return all }, ({}))
     readonly property string stagePlaces: JSON.stringify(places)
-    readonly property bool unasked: load.phase === "failed" && load.reason === "no-consent"
+    // The yes was taken back while the globe was open.
+    property bool revoked: false
+    readonly property bool unasked: revoked || (load.phase === "failed" && load.reason === "no-consent")
 
     // The station of the list that is on, and where.
     readonly property var listed: onAir && onAir.placeId ? onAir : null
@@ -78,15 +80,20 @@ ModePage {
 
     // Plays the place, unless it plays already.
     function play(id) {
-        if (id === "" || (listed && listed.placeId === id && !asked)) {
+        var on = listed && listed.placeId === id && listed.state !== "failed"
+        if (id === "" || (on && !asked)) {
             return
         }
         open(id, true)
     }
 
+    property int tuneRequest: 0
+
     function tune(i) {
+        passed(sounds())
+        passed(held.stations[i].id)
         index = i
-        app.tuneStation(held.stations[i].id)
+        tuneRequest = app.tuneStation(held.stations[i].id)
     }
 
     // To the next (1) or the one before (-1) of the place's stations.
@@ -105,6 +112,21 @@ ModePage {
     // The one tuned last was on air; none of the place's plays.
     property bool heard: false
     property bool silent: false
+    // What was on as we asked, and what we asked for: an old status may still name it.
+    property var past: ({})
+
+    // The station or song the status names, "" none. From `status` itself: what is bound to
+    // it may still be behind while it changes.
+    function sounds() {
+        var air = status.onAir
+        return air ? air.station || air.id : status.song ? status.song.id : ""
+    }
+
+    function passed(id) {
+        if (id !== "") {
+            past[id] = true
+        }
+    }
 
     // Tunes the station `by` places on and watches whether it plays.
     function seek(by) {
@@ -120,6 +142,13 @@ ModePage {
         patience.restart()
         failing.stop()
         tune(i)
+    }
+
+    // The service says nothing else of a yes taken back: the globe asks for it again.
+    function refused() {
+        giveUp()
+        asked = ""
+        revoked = true
     }
 
     function giveUp() {
@@ -144,27 +173,27 @@ ModePage {
         start((index + way + n) % n)
     }
 
-    // What the player says of the station tuned. Music or a station from elsewhere ends it.
+    // What the player says of the station tuned. Once it was on, anything else ends the search;
+    // before, only what is neither old nor ours.
     function watch() {
         if (!seeking || !station) {
             return
         }
-        if (!listed) {
-            if (heard) {
-                giveUp()
-            }
-            return
-        }
-        if (listed.station !== station.id) {
-            if (!held.stations.some(function (s) { return s.id === listed.station })) {
+        var now = sounds()
+        var air = status.onAir
+        if (!air || !air.placeId || now !== station.id) {
+            if (heard || (now !== "" && !past[now])) {
                 giveUp()
             }
             return
         }
         heard = true
-        if (listed.state === "playing") {
+        past = ({})
+        if (air.state === "playing") {
             giveUp()
-        } else if (listed.state === "failed" && !failing.running) {
+        } else if (air.state !== "failed") {
+            failing.stop()
+        } else if (!failing.running) {
             failing.start()
         }
     }
@@ -198,7 +227,7 @@ ModePage {
             open(listed.placeId, false)
         }
     }
-    onListedChanged: watch()
+    onStatusChanged: watch()
     readonly property string listedPlace: listed ? listed.placeId : ""
     onListedPlaceChanged: follow()
 
@@ -263,6 +292,7 @@ ModePage {
         if (!stage) {
             return
         }
+        aimed = ""
         stage.zoom(factor)
         steer()
     }
@@ -323,6 +353,10 @@ ModePage {
     Connections {
         target: page.app
         function onLoaded(id, kind, outcome, reason) {
+            if ((id === page.request || id === page.tuneRequest) && reason === "no-consent") {
+                page.refused()
+                return
+            }
             if (id !== page.request) {
                 return
             }
@@ -354,6 +388,19 @@ ModePage {
 
     // ---- the keys ------------------------------------------------------------------------
 
+    // Space, while a station of the list is on; a failed one is tried again.
+    function playPause() {
+        if (!listed) {
+            return false
+        }
+        if (status.paused || listed.state === "failed") {
+            app.resume()
+        } else {
+            app.pause()
+        }
+        return true
+    }
+
     function press(key) {
         switch (key) {
         case Qt.Key_Left: nudge(keyDrag, 0); return true
@@ -367,16 +414,7 @@ ModePage {
         case Qt.Key_Enter: playHere(); return true
         case Qt.Key_PageDown: step(1); return true
         case Qt.Key_PageUp: step(-1); return true
-        case Qt.Key_Space:
-            if (!listed) {
-                return false
-            }
-            if (status.paused) {
-                app.resume()
-            } else {
-                app.pause()
-            }
-            return true
+        case Qt.Key_Space: return playPause()
         }
         return false
     }
@@ -385,6 +423,13 @@ ModePage {
         if (!(event.modifiers & (Qt.ControlModifier | Qt.AltModifier))) {
             event.accepted = press(event.key)
         }
+    }
+
+    // A card over the globe: clicks and the wheel end here.
+    component Shield: MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.AllButtons
+        onWheel: function (event) { event.accepted = true }
     }
 
     // ---- the picture ---------------------------------------------------------------------
@@ -447,7 +492,9 @@ ModePage {
             property real last: 1
             onActiveChanged: {
                 last = 1
-                if (!active) {
+                if (active) {
+                    page.aimed = ""
+                } else {
                     page.steer()
                 }
             }
@@ -459,6 +506,8 @@ ModePage {
             }
         }
         WheelHandler {
+            objectName: "wheel"
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             // A notch is 120.
             onWheel: function (event) { page.nearer(Math.pow(page.keyNearer, event.angleDelta.y / 120)) }
         }
@@ -485,7 +534,7 @@ ModePage {
     KanteCard {
         objectName: "card"
         id: card
-        visible: page.vulkan && page.held.id !== "" && page.named[page.held.id] !== undefined
+        visible: page.vulkan && !page.unasked && page.held.id !== "" && page.named[page.held.id] !== undefined
         anchors.left: parent.left
         anchors.bottom: parent.bottom
         anchors.margins: page.margin
@@ -494,6 +543,8 @@ ModePage {
         color: KanteStyle.backgroundColor
         implicitHeight: lines.implicitHeight + 2 * KanteStyle.unit(16)
         height: implicitHeight
+
+        Shield {}
 
         ColumnLayout {
             id: lines
@@ -587,12 +638,18 @@ ModePage {
         anchors.centerIn: parent
         width: Math.min(parent.width - 2 * page.margin, KanteStyle.unit(480))
         height: asking.implicitHeight + 2 * KanteStyle.unit(16)
+        Shield {}
         RadioConsent {
             id: asking
             anchors.fill: parent
             anchors.margins: KanteStyle.unit(16)
             app: page.app
-            onAgreed: load.request = page.app.loadPlaces()
+            onAgreed: {
+                page.revoked = false
+                if (load.phase !== "ok") {
+                    load.request = page.app.loadPlaces()
+                }
+            }
         }
     }
 

@@ -14,11 +14,4 @@ GlobeView {
     nameFont: Qt.font({ family: KanteStyle.defaultFont.family, weight: Font.Medium })
 
     Component.onCompleted: view.begin(this)
-
-    // tools/modes-check.sh and the window's test wait for this line.
-    onReadyChanged: {
-        if (ready) {
-            console.info("globus: the globe is up")
-        }
-    }
 }
