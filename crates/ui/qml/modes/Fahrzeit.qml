@@ -58,6 +58,9 @@ ModePage {
     // How many points of the arc the player gets.
     readonly property int arcPoints: 21
     readonly property int tickMs: 500
+    // How far the arrival may drift, in seconds, before the page shows another one: the
+    // position comes late by a little, and by another little each time.
+    readonly property real settleSeconds: 1
     readonly property int keyStepMin: 1
     readonly property int keyJumpMin: 10
     readonly property string act: window ? window.arg("--act", "") : ""
@@ -102,31 +105,74 @@ ModePage {
     // Where the playing song is in the plan, in song seconds.
     readonly property real songAt: playingAt < 0 ? 0
         : plan[playingAt].at + Math.min(plan[playingAt].len, Number(status.position || 0))
-    // With no song of the plan to tell, the clock goes on from the last one.
-    readonly property real driven: !running ? 0
-        : heard ? songAt : reached + Math.max(0, clock - heardAt) * ratio
+    // Read together with the clock, at each look (`sample`): the song seconds driven, the
+    // real second the drive ends at, and the ratio that end was reckoned with.
+    property real driven: 0
+    property real held: 0
+    property real heldRatio: 1
+    // By plan index, the real second each song heard so far began at.
+    property var starts: []
     readonly property real passed: running ? Math.max(0, clock - startedAt) : 0
     // The song second at which the plan's last song ends.
     readonly property real songEnd: plan.length === 0 ? goal : plan[plan.length - 1].at + plan[plan.length - 1].len
     // Real seconds: how far into the journey, where the songs end, how long the chart is.
     readonly property real elapsed: passed
     readonly property real planEnd: realAt(songEnd)
-    readonly property real span: realAt(goal)
+    readonly property real span: running ? held : total
     readonly property date arrival: new Date(((running ? startedAt : clock) + planEnd) * 1000)
 
-    // The journey's second at which the song second `at` of the plan is heard: what was
-    // driven is spread over the time it took, the rest runs at the present tempo.
+    // The journey's second at which the song second `at` of the plan is heard. To come: back
+    // from the end. Driven: between the beginnings of the songs heard.
+    //
+    //   song:  0 ----- starts[n] ----- driven ----------- goal
+    //   real:  noted as it happened    passed             span
     function realAt(at) {
-        if (at < driven) {
-            return at / driven * passed
+        if (at >= driven) {
+            return span - (goal - at) / (running ? heldRatio : pace)
         }
-        return passed + (at - driven) / ratio
+        var from = [0, 0]
+        var to = [driven, passed]
+        for (var n = 0; n < plan.length; n++) {
+            if (starts[n] === undefined || plan[n].at >= driven) {
+                continue
+            }
+            if (plan[n].at > at) {
+                to = [plan[n].at, starts[n]]
+                break
+            }
+            from = [plan[n].at, starts[n]]
+        }
+        return from[1] + (at - from[0]) / (to[0] - from[0]) * (to[1] - from[1])
+    }
+
+    // One look at the drive: clock and position are of the same moment.
+    function sample() {
+        driven = heard ? songAt : reached + Math.max(0, clock - heardAt) * ratio
+        if (heard && starts[playingAt] === undefined) {
+            var noted = starts.slice()
+            noted[playingAt] = Math.max(0, passed - (songAt - plan[playingAt].at) / ratio)
+            starts = noted
+        }
+        var end = passed + (goal - driven) / ratio
+        if (ratio !== heldRatio || Math.abs(end - held) > settleSeconds) {
+            held = end
+            heldRatio = ratio
+        }
+    }
+
+    // Whether the song `id` is the drive's: its first one, or another than the one playing
+    // when it set off.
+    function begins(id) {
+        var at = plan.findIndex(function (p) { return p.song.id === id })
+        return at === 0 || (at > 0 && id !== songBefore)
     }
 
     // A drive keeps its plan. Before its first song plays it is made anew: a mode opened in
     // silence learns the tempo only once music plays.
     function repace() {
-        if (running && started) {
+        // Read from the status itself: the next look at the clock may not have seen the song.
+        var sounding = JSON.parse(app.status).song
+        if (running && (started || (sounding && begins(sounding.id)))) {
             return
         }
         pace = ratio
@@ -171,6 +217,10 @@ ModePage {
         furthest = -1
         reached = 0
         heardAt = clock
+        driven = 0
+        held = total
+        heldRatio = pace
+        starts = []
         running = true
         play()
     }
@@ -198,7 +248,7 @@ ModePage {
             return
         }
         // The drive begins when its first song plays, or the song changes to one of the plan.
-        if (!started && playingAt >= 0 && (playingAt === 0 || songId !== songBefore)) {
+        if (!started && begins(songId)) {
             started = true
         }
         if (heard) {
@@ -206,6 +256,7 @@ ModePage {
             reached = songAt
             heardAt = clock
         }
+        sample()
         // Only the drive's own cut last song is stopped; other music is not ours to end.
         if (ownSongDone()) {
             halt()
@@ -342,7 +393,7 @@ ModePage {
             KanteCanvas {
                 id: canvas
                 anchors.fill: parent
-                repaintOn: [page.plan, page.span, page.driven, page.playingAt, page.pointedAt, page.elapsed, page.running]
+                repaintOn: [page.plan, page.span, page.driven, page.starts, page.playingAt, page.pointedAt, page.elapsed, page.running]
 
                 // Grid and axes labels; `small` is the font's size in px.
                 function drawAxes(g, small) {

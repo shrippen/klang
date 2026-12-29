@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "data.js" as Data
+import "../time.js" as Time
 
 // Fahrzeit: where the drive ends. (issue #46)
 Item {
@@ -171,6 +172,84 @@ Item {
             m.page.heardAt -= 600
             m.page.watch()
             verify(!m.page.running)
+        }
+
+        // What the page writes of the drive's end: the counter, the chart's ticks, the arrival.
+        function ends(page) {
+            var minutes = page.span / 60
+            var step = page.span <= 30 * 60 ? 5 : page.span <= 60 * 60 ? 10 : 15
+            return [Time.clock(page.span), Math.floor(minutes / step), Qt.formatTime(page.arrival, "hh:mm")].join(" ")
+        }
+
+        // A minute of a drive as the player tells it: ten statuses a second, the first song
+        // 0.3 s after setting off, a look at the clock every half second.
+        function test_the_end_stands_still_while_nothing_changes_it_data() {
+            return [{ tag: "10 min", minutes: 10 }, { tag: "30 min", minutes: 30 }]
+        }
+        function test_the_end_stands_still_while_nothing_changes_it(row) {
+            var m = open("Fahrzeit")
+            m.page.minutes = row.minutes
+            m.app.catalog = Data.songs("f", 12, 200)
+            m.app.end("catalog", "ok", "")
+            m.page.go()
+            var span = Time.clock(m.page.span)
+            var last = ends(m.page)
+            var changes = 0
+            for (var i = 1; i <= 600; i++) {
+                var t = i / 10
+                if (t > 0.3) {
+                    m.app.status = JSON.stringify({ song: { id: "f0" }, position: t - 0.3 })
+                }
+                // The page's clock moves only with its own look at it, as in a real drive.
+                if (i % 5 === 0) {
+                    m.page.startedAt = Date.now() / 1000 - t
+                    m.page.watch()
+                }
+                var now = ends(m.page)
+                // The arrival's minute may turn with the clock of the test itself.
+                changes += now.split(" ").slice(0, 2).join() === last.split(" ").slice(0, 2).join() ? 0 : 1
+                last = now
+            }
+            compare(changes, 0)
+            compare(Time.clock(m.page.span), span)
+        }
+
+        // The second song began 200 s in; a change of tempo or a pause later does not move that.
+        function test_a_song_played_keeps_the_time_it_began_data() {
+            return [{ tag: "faster", tempo: 200, pause: 0 }, { tag: "paused", tempo: 100, pause: 600 }]
+        }
+        function test_a_song_played_keeps_the_time_it_began(row) {
+            var m = drive(3, 200)
+            paced(m, "f0", 0, 100)
+            pass(m, 200)
+            paced(m, "f1", 0, 100)
+            paced(m, "f1", 100, row.tempo)
+            pass(m, 100 + row.pause)
+            compare(Math.round(m.page.realAt(m.page.plan[1].at)), 200)
+            paced(m, "f2", 0, row.tempo)
+            pass(m, 50)
+            compare(Math.round(m.page.realAt(m.page.plan[0].at)), 0)
+            compare(Math.round(m.page.realAt(m.page.plan[1].at)), 200)
+        }
+
+        // Before the next look at the clock the first song already sounds: it plays on.
+        function test_a_tempo_changed_just_after_the_first_sound_keeps_the_song() {
+            var m = drive(3, 200)
+            compare(m.app.count("playList"), 1)
+            m.app.status = JSON.stringify({ song: { id: "f0" }, position: 0.1, tempo: 100 })
+            m.app.status = JSON.stringify({ song: { id: "f0" }, position: 0.2, tempo: 150 })
+            compare(m.app.count("playList"), 1)
+            compare(m.page.goal, 600)
+        }
+
+        // No song yet: the plan is made anew for the tempo now known, and played.
+        function test_a_tempo_learned_before_the_first_song_plans_anew() {
+            var m = drive(8, 200)
+            compare(m.page.plan.length, 3)
+            paced(m, "", 0, 200)
+            compare(m.app.count("playList"), 2)
+            compare(m.page.plan.length, 6)
+            compare(Math.round(m.page.planEnd), 600)
         }
     }
 }
