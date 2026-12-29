@@ -421,7 +421,7 @@ pub(crate) fn places(directory: &RadioDirectory, lang: Lang) -> Value {
     let one = |place: &RadioPlace| {
         let german = place.german.as_deref().filter(|_| lang == Lang::German);
         let kind = match place.kind {
-            RadioKind::Town | RadioKind::Near => "town",
+            RadioKind::Town => "town",
             RadioKind::Country | RadioKind::State | RadioKind::Region => "area",
         };
         json!({

@@ -35,9 +35,9 @@ pub struct Station {
 /// What is known of where a place's stations are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
+    /// A town: `name`, `lat` and `lon` are its own. It also holds the stations of the land
+    /// around that no town is closer to, up to 150 km.
     Town,
-    /// Not in a town klang knows: `name` is the nearest one.
-    Near,
     /// Only the country: "somewhere in …".
     Country,
     /// Only a state of the USA.

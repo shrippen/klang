@@ -24,7 +24,7 @@ plays on (`docs/SERVICE.md`).
 | `tune(id)` | The station plays without end: a song of it (not the one playing) is put on as by `radio` (it goes to `begun`, there as kind `radio`; taken up again, alike songs follow, not the station), then random songs of the station: none of the last half of the pool (at most 100), not the same artist twice in a row where another is there; a pool that is through is loaded anew. `status.station` names it until other music is chosen (`play`, `playList`, `playFrom`, `queueList`, `fadeTo`, `radio`, `takeUp`, `undo`; not by queue edits or `jump`); under a mode's scene it is null and comes back with the queue. It turns `repeat` off, as `radio` does. The station on already goes on with its song, also out of a pause. Not kept over a restart. Returns a load id (kind `tune`; `failed` for an unknown id, `empty` without songs; only the last choice plays: other music, a mode's scene or ambience, a radio or a stop asked for while it loads makes it `replaced`; the same holds for `radio`). |
 | `loadRadios()` | `radios`: the internet radios the server keeps, `[{id, name, cover, homePage}]`, never their addresses. Returns a load id (kind `radios`). |
 | `tuneLive(id)` | Plays the internet radio (below, "Internet radio"); the service asks the server for the list and takes the one with `id`. Returns a load id (kind `tune`; `failed` for an unknown id or without a server; a wish that failed is forgotten, it never starts later). The one on already goes on, also out of a pause. Only the last choice plays, as for `tune`. The stations tab and the command palette offer it. |
-| `loadPlaces()` | `places`: the places of the world's internet radios (below), `[{id, name, country, kind, lat, lon, stations}]`, the most stations first. `id` stays the same when the list is renewed; `name` is German for a German locale where the list knows it; `kind` `"town"` (a point; also "near" a town) or `"area"` (only a country, state or region: `lat`, `lon` its middle); `stations` their number. Kind `places`, only the last one asked fills it. Without the setting `radio-browser` it is `failed` with `no-consent` (no `trouble`), and nothing goes out. |
+| `loadPlaces()` | `places`: the places of the world's internet radios (below), `[{id, name, country, kind, lat, lon, stations}]`, the most stations first. `id` stays the same when the list is renewed; `name` is German for a German locale where the list knows it; `kind` `"town"` (a point: that town's) or `"area"` (only a country, state or region: `lat`, `lon` its middle); `stations` their number. Kind `places`, only the last one asked fills it. Without the setting `radio-browser` it is `failed` with `no-consent` (no `trouble`), and nothing goes out. |
 | `loadPlace(id)` | `place`: `{id, stations: [{id, name, tags, codec, bitrate, secure}]}`, never addresses; encrypted stations (`secure`) first, each half the busiest first. `failed` for an unknown id and as `loadPlaces` without consent. Kind `place`, only the last one asked fills it. |
 | `tuneStation(id)` | As `tuneLive`, for a station of `place`; `status.onAir` (and `airWaits`) then name it in `station` (its id) and its place in `placeId`, both null for a server's radio. Returns a load id (kind `tune`; `failed` for an unknown id, or `no-consent`). |
 | `leaveLive()` | Leaves the internet radio for the queue. Nothing without one, or under a mode's scene over it. |
@@ -321,8 +321,8 @@ stays in the player, never in a log, the status or on the socket.
 asked for, at most once a week, and kept as `radios.yaml` in the cache; an old one stands when
 asking fails or brings less than half as many, and asking waits a day then. Nothing is told back (no clicks, no votes), the User-Agent is `klang/<version>`.
 - `places`: `{kind, name, german, country, lat, lon, stations}`, the most stations first. `kind`:
-  `Town`; `Near` (no town there: `name` is the nearest, at most 150 km off; the place lies at
-  that town's coordinates, and all points near it are one place); `Country`, `State`
+  `Town` (name and coordinates are the town's; far from every town, up to 150 km, a station
+  counts for the nearest one); `Country`, `State`
   (a state of the USA) and `Region` (a German Land, a Spanish community …): no more is known,
   "somewhere in …".
 - `stations`: `{id, name, url, wire, codec, bitrate, tags, country, popularity, place}`; a place
@@ -339,8 +339,9 @@ asking fails or brings less than half as many, and asking waits a day then. Noth
   500 000); the region it says; else somewhere in their country. A rule that could mean
   something else says nothing: where name and state field say places over 50 km apart, neither
   names a town.
-- `id` (a place): kind, country and name, for a town and a place near one with that town's
-  coordinates, so a renewed list keeps it.
+- `id` (a place): kind, country and name, a town's also with its coordinates
+  (`town/DE/Siegen@50.88,8.02`). Which town a point belongs to comes from the shipped towns
+  alone, so a renewed list keeps the id. One town is one place; neighbouring towns stay apart.
 - `klangd` reads the list on the load's thread (up to 300 s the first time) and keeps the
   last one; `loadPlaces` reads it anew, so the weekly renewal happens. Cancelling ends only the
   window's wait. Taking the yes back drops the list, and what a load then brings does nothing
