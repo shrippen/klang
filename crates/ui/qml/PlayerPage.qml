@@ -69,6 +69,9 @@ Kirigami.Page {
         return !!station && (station.state === "paused" || station.state === "failed")
     }
 
+    // By this name for the tabs: an item's own `palette` hides the id there.
+    readonly property bool commandsOpen: palette.visible
+
     // Opening a mode removes this page: not from within its own handler.
     function leaveFor(mode) { Qt.callLater(window.openMode, mode) }
 
@@ -434,6 +437,7 @@ Kirigami.Page {
                     modes: page.others
                     staying: page.staying
                     stationStands: page.stationStands
+                    covered: page.commandsOpen
                     onPicked: function (id) { page.leaveFor(id) }
                 }
             }

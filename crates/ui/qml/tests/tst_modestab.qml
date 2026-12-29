@@ -233,6 +233,65 @@ Item {
             tryVerify(function () { return t.window.activeFocusItem === row(t.tab, "haiku") })
         }
 
+        // #224: the palette and the settings give the focus back to the row that had it, also
+        // when the station has changed meanwhile and the rows are new.
+        function test_the_focus_outlives_a_change_behind_data() {
+            return [{ tag: "palette, same station", over: "palette", then: "playing" },
+                    { tag: "palette, station paused", over: "palette", then: "paused" },
+                    { tag: "settings, same station", over: "settings", then: "playing" },
+                    { tag: "settings, station paused", over: "settings", then: "paused" }]
+        }
+        function test_the_focus_outlives_a_change_behind(data) {
+            var t = open(station("playing"))
+            var player = page(t)
+            row(t.tab, "haiku").forceActiveFocus(Qt.TabFocusReason)
+            var palette = findChild(player, "palette")
+            if (data.over === "palette") {
+                keyClick(Qt.Key_K, Qt.ControlModifier)
+                tryCompare(palette, "opened", true)
+            } else {
+                keyClick(Qt.Key_Comma, Qt.ControlModifier)
+                settings(t)
+            }
+            var over = t.window.activeFocusItem
+            t.app.status = station(data.then)
+            wait(100)
+            // The keys stay where they are now.
+            compare(t.window.activeFocusItem, over)
+            keyClick(Qt.Key_Escape)
+            if (data.over === "palette") {
+                tryCompare(palette, "visible", false)
+            } else {
+                tryVerify(function () { return page(t) === player })
+            }
+            tryVerify(function () { return t.window.activeFocusItem === row(t.tab, "haiku") })
+        }
+
+        // A command of the palette that leads elsewhere takes the keys there for good.
+        function test_a_change_after_the_palette_led_away_takes_no_focus_data() {
+            return [{ tag: "while it is open", early: true }, { tag: "later", early: false }]
+        }
+        function test_a_change_after_the_palette_led_away_takes_no_focus(data) {
+            var t = open(station("playing"))
+            var palette = findChild(page(t), "palette")
+            row(t.tab, "haiku").forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_K, Qt.ControlModifier)
+            tryCompare(palette, "opened", true)
+            if (data.early) {
+                t.app.status = station("paused")
+            }
+            palette.triggered("tab:search")
+            palette.close()
+            tryCompare(palette, "visible", false)
+            tryVerify(function () { return findChild(page(t), "words").activeFocus })
+            var there = t.window.activeFocusItem
+            if (!data.early) {
+                t.app.status = station("paused")
+            }
+            wait(100)
+            compare(t.window.activeFocusItem, there)
+        }
+
         // Keys that went elsewhere stay there.
         function test_a_change_takes_no_focus_from_elsewhere() {
             var t = open(station("playing"))
