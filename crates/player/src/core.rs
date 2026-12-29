@@ -256,6 +256,7 @@ pub(crate) enum Effect {
     Tune {
         take: u64,
         radio: InternetRadio,
+        origin: RadioOrigin,
         stream: Stream,
     },
     /// Receive nothing.

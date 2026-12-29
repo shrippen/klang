@@ -299,11 +299,13 @@ impl Core {
         air.why = String::new();
         air.tried_at = 0.0;
         let radio = air.radio.clone();
+        let origin = air.origin.clone();
 
         self.names.insert(id.clone(), piece);
         self.effects.push(Effect::Tune {
             take,
             radio,
+            origin,
             stream,
         });
         self.set_scene(vec![Source::new(&id, track)], glide_s);

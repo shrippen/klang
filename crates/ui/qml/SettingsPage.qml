@@ -247,10 +247,15 @@ Kirigami.ScrollablePage {
                 }
             }
             // The list of the world's radios: agreed to under its explanation, taken back here.
+            KanteSettingRow {
+                Layout.fillWidth: true
+                visible: consent.visible
+                title: page.t("Radiosender der Welt", "The world's radio stations")
+            }
             RadioConsent {
+                id: consent
                 objectName: "radioConsent"
                 Layout.fillWidth: true
-                Layout.topMargin: Kirigami.Units.largeSpacing
                 Layout.bottomMargin: Kirigami.Units.largeSpacing
                 visible: !page.get("radio-browser", false)
                 app: page.app
