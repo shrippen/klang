@@ -145,3 +145,13 @@ fn each_stretch_shows_its_world_of_twelve() {
     let alone = worlds.map(|only| green(&gpu, [only; STRETCHES], 0));
     assert_eq!(seen, alone);
 }
+
+/// The coast's morning has a place of its own, however many worlds take places before it.
+#[test]
+fn the_morning_lies_apart_from_the_mixes() {
+    for worlds in 1..=PLANNED {
+        let layout = Layout::of(worlds);
+        let taken = MIXES..=layout.tint;
+        assert!(!taken.contains(&layout.dawn), "{worlds} worlds: shared");
+    }
+}

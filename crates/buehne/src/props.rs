@@ -81,6 +81,12 @@ impl Thing {
         self.home = home;
         self
     }
+
+    /// What the scene's shader is told, for its tests.
+    #[cfg(test)]
+    pub(crate) fn told(&self) -> Vec4 {
+        self.home
+    }
 }
 
 /// How a group of things is drawn.

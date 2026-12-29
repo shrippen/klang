@@ -113,6 +113,7 @@ fn liquid(w: u32) -> Liquid {
     l.murk = vec3f(frame.own[1].y);
     return l;
 }
+fn water_shows(w: u32, at: vec3f) -> f32 { return 1.; }
 fn foam(w: u32, at: vec3f, deep: f32) -> f32 { return 0.; }
 ";
 

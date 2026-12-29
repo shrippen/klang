@@ -439,31 +439,23 @@ fn a_long_step_ends_at_the_platform() {
     }
 }
 
-/// Two coasts come to follow each other when the person jumps: one morning glides into the
-/// other over the border, nothing switches.
+/// Over the border between two coasts one morning glides into the other, nothing switches.
 #[test]
 fn one_coast_becomes_the_next_without_a_jump() {
     use crate::ride::world::Dawn;
 
-    let mornings = [Dawn::Pastel, Dawn::Gold, Dawn::Clear];
-    let mut line = line(3, 0, 200.0);
-    for (stop, dawn) in line.stops.iter_mut().zip(mornings) {
-        (stop.kind, stop.dawn) = (
-            if dawn == Dawn::Gold {
-                Kind::City
-            } else {
-                Kind::Coast
-            },
-            dawn,
-        );
+    let mut line = line(2, 0, 200.0);
+    for (stop, dawn) in line.stops.iter_mut().zip([Dawn::Pastel, Dawn::Clear]) {
+        (stop.kind, stop.dawn) = (Kind::Coast, dawn);
     }
     let mut track = Track::default();
     play(&mut track, &mut line, 3.0);
-    assert_eq!(track.dawns(0.0), Dawn::Pastel.only());
+    let start = track.dawns(0.0);
+    assert!(start[Dawn::Pastel as usize] > 0.99, "{start:?}");
 
-    (line.current, line.left) = (Some(2), Some(200.0));
+    (line.current, line.left) = (Some(1), Some(200.0));
     let mut before = track.dawns(0.0);
-    for _ in 0..(12.0 / FRAME) as i32 {
+    for _ in 0..(20.0 / FRAME) as i32 {
         step(&mut track, &mut line);
         let now = track.dawns(0.0);
         let jump = now

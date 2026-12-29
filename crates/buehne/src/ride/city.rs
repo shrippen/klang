@@ -15,6 +15,8 @@ pub struct City;
 const KIND: Kind = Kind::City;
 /// The street lies this far below the train.
 pub const STREET: f32 = -7.0;
+/// How far out the street goes.
+pub(super) const STREET_REACH: f32 = 170.0;
 pub(super) const LAMPS: f32 = 21.0;
 const LAMP_Z: f32 = -12.2;
 
@@ -202,8 +204,8 @@ fn street(props: &mut Props) {
         ground.face([
             vec3(x[0], 0.0, 4.0),
             vec3(x[1], 0.0, 4.0),
-            vec3(x[1], 0.0, -170.0),
-            vec3(x[0], 0.0, -170.0),
+            vec3(x[1], 0.0, -STREET_REACH),
+            vec3(x[0], 0.0, -STREET_REACH),
         ]);
     }
     weld_flat(&mut ground);

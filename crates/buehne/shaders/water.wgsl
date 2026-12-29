@@ -292,7 +292,7 @@ fn from_above(hit: Hit, way: vec3f, uv: vec2f, back: vec4f, turn: f32) -> vec3f 
     on_top *= 1. - froth;
     colour += max(fogged(on_top, p) - fogged(vec3f(0.), p), vec3f(0.));
     // Where it grows thin at a shore it fades into what it wets.
-    return mix(back.rgb, colour, saturate(smoothstep(0., .05, deep) + froth));
+    return mix(back.rgb, colour, saturate(smoothstep(0., .05, deep) + froth) * water_shows(hit.w, p));
 }
 
 // The surface seen from under it: the air through a window overhead, beyond it a mirror.
@@ -376,7 +376,11 @@ fn shafts(w: u32, l: Liquid, way: vec3f, long: f32) -> vec3f {
         // Behind a thing: the depth test would say so too, this saves the work.
         if back.a < hit.t - .05 { discard; }
         let p = frame.at + way * hit.t;
-        return Washed(vec4f(min(from_above(hit, way, uv, back, turn), vec3f(200.)), hit.t), depth_of(p));
+        let shown = water_shows(hit.w, p);
+        if shown <= 0. { discard; }
+        // Where it fades, so does its distance: the air over it must not jump.
+        let far = mix(back.a, hit.t, shown);
+        return Washed(vec4f(min(from_above(hit, way, uv, back, turn), vec3f(200.)), far), depth_of(p));
     }
 
     let l = told(within_);

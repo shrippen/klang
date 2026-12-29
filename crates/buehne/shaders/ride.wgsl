@@ -10,6 +10,7 @@
 //   own[SONG]      may things travel (1, 0 under reduced motion), how far a drop lights
 //                  the world
 //   own[TINT]      the colour the song's mood gives a world
+//   own[DAWN]      how much there is of each of the coast's mornings
 //
 // These places, `Weights` and the `worlds_*` calls are written by `ride/shader.rs`. So is
 // every name in capitals that no `.wgsl` file declares: measures and numbers from Rust,
@@ -78,9 +79,10 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
             if c.home.y >= 0. {
                 let w = weights(p.x);
                 let sea = of_world(w, COAST);
-                // Up to the sea the street stays whole and ends in the quay's wall.
+                // Up to the sea the street stays whole: `surface` cuts it at the quay's wall,
+                // by the pixel; its corners are metres apart.
                 let gone = saturate(1. - of_world(w, world) - sea);
-                p.y -= gone * gone * 60. + select(0., 60., sea > .5);
+                p.y -= gone * gone * 60.;
             }
             return p;
         }
@@ -191,6 +193,15 @@ fn surface(p: Point) -> Stuff {
     if p.home.y >= 0. {
         // A world that comes apart stays outside: nothing of it shows within the wall.
         if p.at.z > WALL { discard; }
+        // A world's ground ends where the sea outweighs it, and where it is not at all. The
+        // city's houses that sink lie flat under the street: theirs would stick out of the
+        // quay's wall.
+        let ground = u32(p.home.x) == 0u;
+        if ground || (u32(p.home.y) == CITY && p.at.y < STREET - .5) {
+            let w = weights(p.at.x);
+            let here = of_world(w, min(u32(p.home.y), WORLDS - 1u));
+            if of_world(w, COAST) > here || (ground && here <= 0.) { discard; }
+        }
         s.colour *= mix(vec3f(1.), tint(), .5);
         s.glow *= tint();
     } else {
@@ -324,8 +335,10 @@ fn stars(way: vec3f) -> vec3f {
     return mix(vec3f(.7, .82, 1.2), vec3f(1.2, .85, .6), hash3(i + 9.)) * bright * blink;
 }
 
+// Metres along the track of the worlds a look to the side shows of the sky.
+const SKY_SPREAD = 60.;
 fn sky(way: vec3f) -> vec3f {
-    return worlds_sky(way, weights(way.x * 60.)) * tint();
+    return worlds_sky(way, weights(way.x * SKY_SPREAD)) * tint();
 }
 
 fn glance(way: vec3f) -> vec3f {

@@ -31,6 +31,8 @@ struct Field {
 }
 
 const COUNT: usize = 2000;
+/// How much `a_sifted_group_follows_its_mesh` makes each block larger.
+const GROWN: f32 = 8.0;
 
 /// Where block `i` of the field stands.
 fn thing(i: usize) -> Thing {
@@ -437,9 +439,17 @@ fn a_sifted_group_follows_its_mesh() {
     let mut stage = staged(&gpu, &field);
     shot(&gpu, &mut stage, &mut field, &view);
 
-    field.props.reshape(0, mesh::boulder(2.0, 6));
+    // Much larger: blocks beside the view reach into it, which the old ball round them
+    // would not.
+    let grown = || {
+        let mut grown = Mesh::default();
+        let by = Affine3A::from_scale(Vec3::splat(GROWN));
+        grown.join(&mesh::block(0.05), by, Vec3::ONE);
+        grown
+    };
+    field.props.reshape(0, grown());
     let kept = shot(&gpu, &mut stage, &mut field, &view);
-    let all = shoot(&gpu, Field::of(mesh::boulder(2.0, 6), COUNT, false), &view);
+    let all = shoot(&gpu, Field::of(grown(), COUNT, false), &view);
     let off = off(&all[0], &kept[0]);
     assert!(off == 0, "{off} values differ");
 }
