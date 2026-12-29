@@ -275,7 +275,7 @@ Item {
 
         // What the card's inks miss on `fill`: 4.5 for text, the accent's fill 3, on a light
         // card as much as Kante's yellow on Leinen; never more than the untinted card gives.
-        // Where the desktop gives the colours ("System", "Kante Light") only text counts.
+        // The same wherever the colours come from.
         function misses(what, fill, found) {
             var base = over(KanteStyle.cardColor, KanteStyle.backgroundColor)
             var ground = over(fill, KanteStyle.backgroundColor)
@@ -287,9 +287,6 @@ Item {
                 .map(function (g) { return KanteStyle.contrastOf(leinen.accent, g) })) : 3
             var inks = [["text", KanteStyle.textColor, 4.5], ["muted", KanteStyle.mutedTextColor, 4.5],
                         ["accent text", KanteStyle.accentTextColor, 4.5], ["accent", KanteStyle.accentColor, floor]]
-            if (!KanteStyle.themed) {
-                inks = inks.slice(0, 2)
-            }
             for (const ink of inks) {
                 var least = Math.min(ink[2], KanteStyle.contrastOf(over(ink[1], base), base)) - 0.005
                 var ratio = KanteStyle.contrastOf(over(ink[1], ground), ground)
@@ -347,19 +344,24 @@ Item {
             KanteStyle.preferLight = false
         }
 
-        // The desktop's colours: an ordinary cover tints in full, also where the accent text is
-        // under 4.5:1 without any tint.
-        function test_the_desktops_styles_keep_their_tint_data() {
+        // The desktop's colours: a cover that only helps the text still tints in full.
+        function test_the_desktops_styles_still_tint_data() {
             return [{ tag: "Kante Light", kind: KanteStyle.Kind.KanteLight },
                     { tag: "System", kind: KanteStyle.Kind.System }]
         }
-        function test_the_desktops_styles_keep_their_tint(data) {
+        function test_the_desktops_styles_still_tint(data) {
             KanteStyle.kind = data.kind
-            var cover = Qt.color("#a78167")
-            var fill = String(Theme.cardFill(KanteStyle, KantePalette.light, cover, most))
-            var full = String(Qt.tint(KanteStyle.cardColor, Qt.alpha(cover, most)))
+            var light = KanteStyle.relLum(over(KanteStyle.cardColor, KanteStyle.backgroundColor)) > 0.18
+            var cover = Qt.color(light ? "#ffffff" : "#000000")
+            var base = over(KanteStyle.cardColor, KanteStyle.backgroundColor)
+            var fill = Theme.cardFill(KanteStyle, KantePalette.light, cover, most)
+            var seen = over(fill, KanteStyle.backgroundColor)
+            var full = String(over(Qt.alpha(cover, most), base))
+            // Towards the cover's colour: a white one brightens the card, a black one darkens it.
+            var towards = (KanteStyle.relLum(seen) - KanteStyle.relLum(base)) * (light ? 1 : -1)
             KanteStyle.kind = KanteStyle.Kind.Kante
-            compare(fill, full)
+            verify(towards > 0, towards)
+            compare(String(fill), full)
         }
 
         // The page puts the rule to work. The software renderer cannot read a cover's colour, so

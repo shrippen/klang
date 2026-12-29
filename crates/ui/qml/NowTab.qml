@@ -392,51 +392,20 @@ FocusScope {
                         // title moves nothing.
                         titleLines: page.air ? 2 : 1
                         holdTitleLines: page.air !== null
+                        inSight: list.contentY - list.originY < nameRow.y + nameRow.height
                     }
-                    KanteToolButton {
-                        objectName: "read"
-                        display: QQC2.AbstractButton.IconOnly
-                        // What comes next: the cover, the words or the display.
-                        icon.name: ["view-media-album-cover", "view-media-lyrics", "view-media-visualization"][page.nextFace]
-                        text: [page.t("Cover zeigen", "Show the cover"), page.t("Songtext zeigen", "Show the lyrics"),
-                               page.t("Visualizer zeigen", "Show the visualizer")][page.nextFace]
-                        QQC2.ToolTip.text: text
-                        QQC2.ToolTip.visible: hovered
-                        onClicked: page.turn()
-                    }
-                    KanteToolButton {
-                        objectName: "booklet"
-                        visible: page.wide && page.on
-                        enabled: !page.air
-                        display: QQC2.AbstractButton.IconOnly
-                        icon.name: "documentinfo"
-                        text: page.t("Beiheft", "Booklet")
-                        QQC2.ToolTip.text: text
-                        QQC2.ToolTip.visible: hovered
-                        onClicked: page.bookletWanted(page.song)
-                    }
-                    TempoButton {
-                        visible: page.on && tempo !== null
+                    HeadKeys {
+                        id: headKeys
                         app: page.app
-                        tempo: Tempo.of(page.status)
-                    }
-                    SleepButton {
-                        id: sleepButton
-                        visible: page.on
-                        app: page.app
+                        wide: page.wide
+                        on: page.on
+                        song: page.song
+                        air: page.air
+                        status: page.status
                         sleep: page.sleep
-                        live: page.air !== null
-                    }
-                    // The station's song, once the library has it.
-                    AddButton {
-                        visible: !!page.air && !!page.air.song
-                        app: page.app
-                        songs: page.air && page.air.song ? [page.air.song] : []
-                    }
-                    HeartButton {
-                        visible: !page.air || !!page.air.song
-                        app: page.app
-                        item: page.air ? page.air.song : page.song
+                        nextFace: page.nextFace
+                        onTurn: page.turn()
+                        onBookletWanted: page.bookletWanted(page.song)
                     }
                 }
                 StarPicker {
@@ -507,7 +476,7 @@ FocusScope {
                     objectName: "sleepText"
                     visible: page.on && page.sleep.kind !== "off"
                     Layout.alignment: Qt.AlignHCenter
-                    text: sleepButton.waitsFor
+                    text: headKeys.sleepWaits
                     font: KanteStyle.labelFont()
                     color: KanteStyle.mutedTextColor
                 }

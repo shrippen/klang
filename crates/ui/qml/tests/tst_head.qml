@@ -1,0 +1,149 @@
+import QtQuick
+import QtTest
+import Kante
+
+// The head beside the song's name: its buttons, one row or two, and nothing that jumps.
+Item {
+    id: root
+    width: 460
+    height: 900
+
+    QtObject {
+        id: fakeWindow
+        property var modes: [{ id: "jetzt", de: "Jetzt", en: "Now" }]
+        function openMode(id) {}
+    }
+
+    TestCase {
+        name: "Head"
+        when: windowShown
+
+        property Component fakeMaker: Qt.createComponent(Qt.resolvedUrl("FakeApp.qml"))
+        property Component maker: Qt.createComponent(Qt.resolvedUrl("../NowTab.qml"))
+
+        property Component pageMaker: Qt.createComponent(Qt.resolvedUrl("../PlayerPage.qml"))
+        readonly property var names: ["heart", "read", "booklet", "sleep", "tempo"]
+
+        function playing(tempo) {
+            var song = { id: "a", title: "A rather long title that wants all the room there is", artist: "Ada",
+                         duration: 100, cover: null, starred: false }
+            return JSON.stringify({ song: song, position: 10, length: 100, paused: false, tempo: tempo })
+        }
+        function open(tempo, wide, width, height) {
+            var entries = []
+            for (var i = 1; i <= 8; i++) {
+                entries.push({ key: i, broken: false, next: false, guest: null,
+                               song: { id: "q" + i, title: "Song " + i, artist: "Ada", duration: 100, cover: null } })
+            }
+            var app = createTemporaryObject(fakeMaker, root, { status: playing(tempo),
+                                                               queue: JSON.stringify({ playing: 1, waits: null, entries: entries }) })
+            verify(app, fakeMaker.errorString())
+            var page = createTemporaryObject(maker, root, { app: app, wide: wide === true,
+                                                            width: width || root.width, height: height || root.height })
+            verify(page, maker.errorString())
+            waitForRendering(page)
+            return { app: app, page: page }
+        }
+        // {name: its place in the page} of the buttons shown.
+        function places(page) {
+            var out = {}
+            names.forEach(function (name) {
+                var button = findChild(page, name)
+                if (button && button.visible) {
+                    var at = button.mapToItem(page, 0, 0)
+                    out[name] = { x: at.x, y: at.y, width: button.width, height: button.height }
+                }
+            })
+            return out
+        }
+        function rows(found) {
+            var ys = []
+            Object.keys(found).forEach(function (name) {
+                var y = Math.round(found[name].y + found[name].height / 2)
+                if (ys.indexOf(y) < 0) {
+                    ys.push(y)
+                }
+            })
+            return ys.length
+        }
+
+        function test_three_buttons_stand_in_one_row() {
+            var found = places(open(null).page)
+            compare(Object.keys(found), ["heart", "read", "sleep"])
+            compare(rows(found), 1)
+        }
+
+        function test_more_stand_in_two_rows_data() {
+            return [{ tag: "with tempo", tempo: 100, wide: false, shown: 4 },
+                    { tag: "wide", tempo: null, wide: true, shown: 4 },
+                    { tag: "wide with tempo", tempo: 100, wide: true, shown: 5 }]
+        }
+        function test_more_stand_in_two_rows(data) {
+            var t = open(data.tempo, data.wide)
+            var found = places(t.page)
+            compare(Object.keys(found).length, data.shown)
+            compare(rows(found), 2)
+            // What is used most stands first, above.
+            verify(found.heart.y <= found.sleep.y && found.heart.x < found.read.x, JSON.stringify(found))
+            verify(found.read.y < found.sleep.y, JSON.stringify(found))
+            // The name keeps the most room: the buttons take three columns at most.
+            var line = findChild(t.page, "nowLine")
+            var left = Math.min.apply(null, Object.keys(found).map(function (n) { return found[n].x }))
+            verify(line.width >= left - line.mapToItem(t.page, 0, 0).x - 20, line.width + " " + left)
+        }
+
+        function test_a_long_name_runs_until_it_is_scrolled_away() {
+            var t = open(null, false, 460, 300)
+            var title = findChild(t.page, "nowTitle")
+            tryVerify(function () { return title.running })
+            var list = findChild(t.page, "coming")
+            list.contentY = list.originY + list.contentHeight - list.height
+            var bottom = findChild(t.page, "nowLine").mapToItem(list, 0, 0).y + 60
+            verify(bottom < 0, "the page is too short to scroll the name away: " + bottom)
+            tryVerify(function () { return !title.running })
+        }
+
+        // Over several turns: the line that waits for its turn stands at its start.
+        function test_one_name_runs_at_a_time_in_the_page() {
+            var song = { id: "a", title: "Lieder eines fahrenden Gesellen für Kammerorchester",
+                         artist: "Symphonieorchester des Norddeutschen Rundfunks",
+                         album: "Die vollständigen Aufnahmen aus dem Funkhaus", cover: null, duration: 214 }
+            var app = createTemporaryObject(fakeMaker, root, { settings: "{}",
+                queue: JSON.stringify({ playing: 1, waits: null,
+                                        entries: [{ key: 1, broken: false, next: false, guest: null, song: song }] }),
+                status: JSON.stringify({ song: song, position: 61, length: 214, paused: false }) })
+            var page = createTemporaryObject(pageMaker, root, { app: app, window: fakeWindow,
+                                                                width: root.width, height: root.height })
+            verify(page, pageMaker.errorString())
+            var title = findChild(page, "nowTitle"), about = findChild(page, "nowAbout")
+            tryVerify(function () { return title.cut && about.cut })
+            // Started anew while it runs, as with another width or song.
+            tryVerify(function () { return title.running })
+            wait(500)
+            title.pauseMs = about.pauseMs = 300
+            title.pace = about.pace = 4
+            title.rewind()
+            about.rewind()
+            for (var i = 0; i < 320; i++) {
+                wait(25)
+                verify(title.allowed || title.offset === 0, "title runs out of turn")
+                verify(about.allowed || about.offset === 0, "artist runs out of turn")
+            }
+        }
+
+        function test_nothing_moves_with_the_tempo_data() {
+            return [{ tag: "narrow", wide: false }, { tag: "wide", wide: true }]
+        }
+        function test_nothing_moves_with_the_tempo(data) {
+            var t = open(100, data.wide)
+            var line = findChild(t.page, "nowLine")
+            var before = JSON.stringify([places(t.page), line.width, line.parent.height])
+            ;[110, 200, 50, 100].forEach(function (tempo) {
+                t.app.status = playing(tempo)
+                waitForRendering(t.page)
+                wait(30)
+                compare(JSON.stringify([places(t.page), line.width, line.parent.height]), before, tempo + " %")
+            })
+        }
+    }
+}

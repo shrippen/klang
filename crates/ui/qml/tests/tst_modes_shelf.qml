@@ -94,6 +94,28 @@ Item {
         name: "DieEine"
         host: root
 
+        // The run-out groove's line, below the fold of a low window.
+        function test_the_names_stand_while_scrolled_away() {
+            var m = open("DieEine", {}, { width: 500, height: 320 })
+            m.app.shelf = root.shelf(3)
+            m.app.end("shelf", "ok", "")
+            var long_ = "The quite long name of a song that will never fit this narrow place at all"
+            m.app.status = JSON.stringify({ position: 1, song: { id: "x", title: long_ + long_, artist: "Ada", album: "" } })
+            m.page.progress = m.page.songs.length
+            verify(m.page.runningOut)
+            var title = findChild(m.page, "nowTitle")
+            var line = findChild(m.page, "nowLine")
+            var area = findChild(m.page, "poster")
+            verify(title && line && area)
+            tryCompare(line, "visible", true)
+            tryVerify(function () { return area.scrollable })
+            area.contentY = 0
+            verify(line.mapToItem(area, 0, 0).y > area.height, "the line is not below the fold")
+            tryVerify(function () { return !title.running })
+            area.contentY = line.mapToItem(area, 0, 0).y - area.height / 2
+            tryVerify(function () { return title.running })
+        }
+
         function test_failed_load_does_not_read_old_shelf() {
             var m = open("DieEine", { shelf: root.shelf(3) })
             m.app.end("shelf", "failed", root.why)

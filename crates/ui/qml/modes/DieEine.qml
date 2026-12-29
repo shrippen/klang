@@ -191,6 +191,7 @@ ModePage {
 
     KanteScrollArea {
         id: scroller
+        objectName: "poster"
         wheelLines: Qt.styleHints.wheelScrollLines
         lineHeight: Scroll.LINE
         anchors { fill: parent; margins: page.margin; topMargin: page.headRoom }
@@ -544,7 +545,11 @@ ModePage {
                     wrapMode: Text.WordWrap
                 }
                 NowLine {
+                    objectName: "nowLine"
                     Layout.fillWidth: true
+                    // Where it stands in what scrolls: in the column, the column in the poster.
+                    readonly property real inPoster: parent.y + y
+                    inSight: inPoster < scroller.contentY + scroller.height && inPoster + height > scroller.contentY
                     visible: page.runningOut
                     status: page.status
                 }
