@@ -663,13 +663,25 @@ Item {
         }
 
         function test_the_tempo_keys() {
-            var t = open({ status: JSON.stringify({ song: null, tempo: 110 }) })
+            var t = open({ status: JSON.stringify({ song: { id: "a", title: "A", artist: "X" }, tempo: 110 }) })
             keyClick(Qt.Key_Plus, Qt.ControlModifier)
             compare(last(t.app), "setTempo 115")
+            keyClick(Qt.Key_Equal, Qt.ControlModifier)
+            compare(last(t.app), "setTempo 115")
+            compare(t.app.count("setTempo"), 2)
             keyClick(Qt.Key_Minus, Qt.ControlModifier)
             compare(last(t.app), "setTempo 105")
             keyClick(Qt.Key_0, Qt.ControlModifier)
             compare(last(t.app), "setTempo 100")
+        }
+
+        // Changed unseen, the next song would start at another tempo.
+        function test_without_a_song_the_tempo_keys_do_nothing() {
+            var t = open({ status: JSON.stringify({ song: null, tempo: 100 }) })
+            keyClick(Qt.Key_Plus, Qt.ControlModifier)
+            keyClick(Qt.Key_Equal, Qt.ControlModifier)
+            keyClick(Qt.Key_Minus, Qt.ControlModifier)
+            compare(t.app.count("setTempo"), 0)
         }
 
         function test_without_a_tempo_its_keys_do_nothing() {

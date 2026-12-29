@@ -404,6 +404,16 @@ Item {
             compare(JSON.parse(view.stops).map(function (s) { return s.key }).join(), "1,2,3,5,6")
         }
 
+        // 150 s of the song left: 75 at double speed.
+        function test_the_ride_counts_the_tempo() {
+            var m = ride()
+            var view = find(m, "ride")
+            var paced = JSON.parse(status())
+            paced.tempo = 200
+            m.app.status = JSON.stringify(paced)
+            compare(JSON.parse(view.line).left, 75)
+        }
+
         function test_the_ride_hears_repeat_one_and_pause() {
             var m = ride()
             var view = find(m, "ride")

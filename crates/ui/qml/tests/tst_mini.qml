@@ -279,6 +279,33 @@ Item {
             return JSON.stringify({ song: song("a"), next: null, position: 10, length: 100, paused: false, tempo: tempo })
         }
 
+        function test_the_time_left_stays_readable_beside_the_mark_data() {
+            var rows = []
+            for (var tempo of [110, 200]) {
+                rows.push({ tag: "minutes at " + tempo, tempo: tempo, sleep: { kind: "after", left: 750 } })
+                rows.push({ tag: "song end at " + tempo, tempo: tempo, sleep: { kind: "song", left: null } })
+            }
+            return rows
+        }
+        function test_the_time_left_stays_readable_beside_the_mark(row) {
+            var status = JSON.parse(paced(row.tempo))
+            status.sleep = row.sleep
+            var t = open({ status: JSON.stringify(status) })
+            var left = find(t.mini, "sleepText")
+            verify(find(t.mini, "tempo").visible)
+            verify(left.visible)
+            tryCompare(left, "truncated", false)
+            // And the mark covers no other button.
+            var mark = find(t.mini, "tempo")
+            var box = mark.mapToItem(t.mini, 0, 0, mark.width, mark.height)
+            for (var name of ["skip", "open", "sleep"]) {
+                var other = find(t.mini, name)
+                var its = other.mapToItem(t.mini, 0, 0, other.width, other.height)
+                verify(box.x >= its.x + its.width || box.x + box.width <= its.x
+                       || box.y >= its.y + its.height || box.y + box.height <= its.y, name)
+            }
+        }
+
         function test_the_mini_marks_another_tempo_and_a_tap_resets_it() {
             var t = open({ status: paced(100) })
             var mark = find(t.mini, "tempo")

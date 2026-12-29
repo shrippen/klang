@@ -106,11 +106,14 @@ song is heard as soon as at 100 %. `Ended` and `Started` come when they are hear
 `setTempo(percent)` (the wire's `Tempo {percent}`) and MPRIS `Rate`.
 Shown where `status.tempo` is not null: in `NowTab` a button beside the sleep timer
 (`TempoButton`: a symbol at 100 %, else "110 %"; it opens − / +, 50, 75, 100, 125, 150, 200 and
-"Normal"), in the miniplayer only the mark at another tempo (a tap resets). Keys Ctrl+Plus,
+"Normal"; it closes with its button), in the miniplayer only the mark at another tempo, at the end
+of the row with "Open the window" (a tap resets). Without a song, keys and palette change nothing. Keys Ctrl+Plus,
 Ctrl+Minus (5 % steps), Ctrl+0 (normal) and three palette entries. Clock times count it ("until
 21:14" of the queue, Linie, Fahrzeit, Block; the Clock display runs with it); "1:42 / 3:51"
-stays the song's. Fahrzeit fills the drive with more or fewer songs; a change on the way keeps
-what was driven. Tests: `tst_now.qml`, `tst_mini.qml`, `tst_player.qml`, `tst_palette.qml`,
+stays the song's. Fahrzeit fills the drive with more or fewer songs: the plan is fixed in song
+seconds on setting off (minutes times tempo), and the drive ends when they are played, so a change
+on the way moves the arrival (the rest at the present tempo plus the time gone by). Tests:
+`tst_mode_fahrzeit.qml`, `tst_now.qml`, `tst_mini.qml`, `tst_player.qml`, `tst_palette.qml`,
 `tst_settings.qml`, the modes' tests.
 
 The queue survives a restart (`queue.yaml` beside the listening log; not in the demo), and so do those in `begun` (`begun.yaml`). It comes back silent:

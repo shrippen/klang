@@ -39,6 +39,8 @@ KanteToolButton {
     QQC2.ToolTip.text: named
     QQC2.ToolTip.visible: hovered && !popup.visible
     onClicked: tap === TempoButton.Tap.Resets ? Tempo.reset(app) : popup.openAt(button)
+    // Nothing left to change: the control goes with its button.
+    onVisibleChanged: visible || popup.close()
 
     KantePopover {
         id: popup
@@ -59,11 +61,18 @@ KanteToolButton {
                     onClicked: Tempo.set(button.app, button.tempo - Tempo.STEP)
                 }
                 QQC2.Label {
+                    id: value
                     objectName: "tempoValue"
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
                     text: Tempo.label(button.tempo || Tempo.NORMAL)
                     font: KanteStyle.headingFont(Kirigami.Theme.defaultFont.pointSize * 1.4)
+                    // The focus stays on "−" or "+": a screen reader is told the value.
+                    onTextChanged: {
+                        if (popup.opened && Accessible.announce) {
+                            Accessible.announce(value.text)
+                        }
+                    }
                 }
                 KanteButton {
                     objectName: "tempoFaster"
@@ -79,6 +88,15 @@ KanteToolButton {
                 objectName: "tempoPresets"
                 model: Tempo.PRESETS.map(String)
                 onActivated: function (index) { Tempo.set(button.app, Tempo.PRESETS[index]) }
+                // At a tempo between the presets there is no index to step from: the arrows
+                // go to the nearest preset on their side.
+                function nextEnabled(dir) {
+                    var side = Tempo.PRESETS.filter(function (p) { return (p - button.tempo) * dir > 0 })
+                    if (side.length === 0) {
+                        return currentIndex
+                    }
+                    return Tempo.PRESETS.indexOf(dir > 0 ? side[0] : side[side.length - 1])
+                }
                 // A tap sets the index itself: bound again here, so it follows the player.
                 Binding {
                     target: presets

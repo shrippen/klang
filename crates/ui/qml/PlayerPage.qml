@@ -251,7 +251,7 @@ Kirigami.Page {
         objectName: "palette"
         commands: Commands.commands({ modes: page.others, stations: Stations.sorted(JSON.parse(page.app.stations)),
                                       radios: JSON.parse(page.app.radios), live: now.air !== null, muse: page.app.muse,
-                                      tempo: Tempo.of(JSON.parse(page.app.status)) !== null },
+                                      tempo: Tempo.changeable(page.app) !== null },
                                     Lang.t("de", "en"))
         // The stations are asked for when the list of them is first wanted.
         onOpenedChanged: {

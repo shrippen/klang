@@ -446,6 +446,37 @@ Item {
             verify(find(t.page, "tempoFaster").enabled)
         }
 
+        // 110 % is no preset: the arrows go to the next one on their side.
+        function test_the_arrows_find_the_next_preset_data() {
+            return [{ tag: "right", key: Qt.Key_Right, want: 125 }, { tag: "left", key: Qt.Key_Left, want: 100 }]
+        }
+        function test_the_arrows_find_the_next_preset(row) {
+            var t = open({ status: paced(110), queue: queueOf(["a", "b"], 1) })
+            mouseClick(find(t.page, "tempo"))
+            tryCompare(find(t.page, "tempoPopup"), "opened", true)
+            find(t.page, "tempoPresets").forceActiveFocus()
+            keyClick(row.key)
+            compare(last(t.app), "setTempo " + row.want)
+        }
+
+        function test_the_tempo_popup_closes_with_its_button_data() {
+            return [
+                { tag: "tempo fixed", status: { song: { id: "a" }, tempo: null } },
+                { tag: "nothing on", status: { song: null, tempo: 100 } }
+            ]
+        }
+        function test_the_tempo_popup_closes_with_its_button(row) {
+            var t = open({ status: paced(100), queue: queueOf(["a", "b"], 1) })
+            mouseClick(find(t.page, "tempo"))
+            var popup = find(t.page, "tempoPopup")
+            tryCompare(popup, "opened", true)
+            if (row.status.song === null) {
+                t.app.queue = JSON.stringify({ playing: null, waits: null, entries: [] })
+            }
+            t.app.status = JSON.stringify(row.status)
+            tryCompare(popup, "visible", false)
+        }
+
         // 50 s of the song and 100 to come: 75 s at double speed.
         function test_the_end_of_the_queue_counts_the_tempo() {
             var t = open({ status: paced(200), queue: queueOf(["a", "b"], 1) })
