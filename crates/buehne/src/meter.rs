@@ -10,7 +10,7 @@
 use crate::gpu::poll;
 
 /// Most passes a frame has: the swarms' steps, the clouds' light, five shadow maps and
-/// twenty-three passes for each of two eyes (four of them mirrored pictures).
+/// twenty-four passes for each of two eyes (four of them mirrored pictures).
 const MOST: u32 = 64;
 /// Bytes of a timestamp pair, or of a pass's two shader counts.
 const PAIR: u64 = 16;

@@ -158,8 +158,10 @@ impl Group {
         self.layer
     }
 
+    /// Whether an eye draws only those of the group it can see: asked for (`Props::sift`),
+    /// and neither a model nor glass.
     pub(crate) fn sifted(&self) -> bool {
-        self.sifted
+        self.sifted && self.figure.is_none() && self.layer != Layer::Sheet
     }
 
     pub(crate) fn part(&self) -> u32 {
@@ -238,8 +240,9 @@ impl Props {
     /// Has each eye draw only the things of `group` it can see: worth it for many small
     /// ones, of which most lie outside the view. Whether one is seen is asked for a ball
     /// round its mesh, where the scene's `bend` puts the mesh's middle: only for things
-    /// that `bend` moves as a whole, give or take a metre. Mirrored pictures and shadow maps
-    /// draw them all. Say it before the scene's stage is built; models are drawn as ever.
+    /// that `bend` moves as a whole, give or take a metre. `bend` is told the `hub` of the
+    /// mesh's first corner. Mirrored pictures and shadow maps draw them all. Say it before
+    /// the scene's stage is built; models and `Layer::Sheet` are drawn as ever.
     pub fn sift(&mut self, group: usize) {
         self.groups[group].sifted = true;
     }

@@ -4,6 +4,7 @@
 
 use glam::Vec3;
 
+use super::batches::Load;
 use super::store::EYES;
 use crate::mesh::Mesh;
 
@@ -15,10 +16,18 @@ const COUNT_AT: u64 = 4;
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct About {
+    ball: Ball,
+    count: u32,
+}
+
+/// The ball round a mesh, and the `hub` its corners share (of a mesh of several pieces the
+/// first one's).
+#[repr(C)]
+#[derive(Clone, Copy, Default, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct Ball {
     middle: [f32; 3],
     radius: f32,
-    count: u32,
-    pad: [u32; 3],
+    hub: [f32; 3],
 }
 
 /// The pipeline all sifted groups of a scene share.
@@ -38,21 +47,27 @@ struct Kept {
 pub struct Sieve {
     about: wgpu::Buffer,
     eyes: [Kept; EYES],
-    /// The ball round its mesh.
-    ball: (Vec3, f32),
+    ball: Ball,
 }
 
 /// The smallest ball round the middle of the mesh's box that holds it.
-pub fn ball(mesh: &Mesh) -> (Vec3, f32) {
+pub fn ball(mesh: &Mesh) -> Ball {
     let spots = || mesh.corners.iter().map(|c| c.at);
     let low = spots().fold(Vec3::INFINITY, Vec3::min);
     let high = spots().fold(Vec3::NEG_INFINITY, Vec3::max);
     let middle = (low + high) / 2.0;
     if !middle.is_finite() {
-        return (Vec3::ZERO, 0.0);
+        return Ball::default();
     }
-    let radius = spots().map(|at| at.distance(middle)).fold(0.0, f32::max);
-    (middle, radius)
+    Ball {
+        middle: middle.to_array(),
+        radius: spots().map(|at| at.distance(middle)).fold(0.0, f32::max),
+        hub: mesh
+            .corners
+            .first()
+            .map_or(Vec3::ZERO, |c| c.hub)
+            .to_array(),
+    }
 }
 
 impl Sifter {
@@ -108,7 +123,7 @@ impl Sifter {
         device: &wgpu::Device,
         all: &wgpu::Buffer,
         indices: u32,
-        ball: (Vec3, f32),
+        ball: Ball,
     ) -> Sieve {
         let buffer = |size, usage| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -163,22 +178,20 @@ impl Sifter {
 }
 
 impl Sieve {
-    /// Before eye `eye` sifts `count` things: none kept yet.
+    /// Before eye `eye` sifts `count` things: none kept yet. The sifting's numbers go by
+    /// `load`, as the things do: each frame's orders keep their own.
     pub fn begin(
         &self,
-        queue: &wgpu::Queue,
+        load: &mut Load,
         orders: &mut wgpu::CommandEncoder,
         eye: usize,
         count: u32,
     ) {
-        let (middle, radius) = self.ball;
         let about = About {
-            middle: middle.to_array(),
-            radius,
+            ball: self.ball,
             count,
-            pad: [0; 3],
         };
-        queue.write_buffer(&self.about, 0, bytemuck::bytes_of(&about));
+        load.push(&self.about, 0, bytemuck::bytes_of(&about));
         orders.clear_buffer(&self.eyes[eye].order, COUNT_AT, Some(4));
     }
 

@@ -8,10 +8,8 @@
 //! One write however many runs, and the copies lie in the frame's own orders: its shadow maps
 //! see them, and two draws before one submit do not overwrite each other's bytes.
 
-use glam::Vec3;
-
 use super::figures::Figure;
-use super::sift::{self, Sieve, Sifter};
+use super::sift::{self, Ball, Sieve, Sifter};
 use crate::mesh::Mesh;
 use crate::meter::{Rec, Tally};
 use crate::model::Sides;
@@ -29,7 +27,7 @@ struct Batch {
     figure: Option<Box<Figure>>,
     sifted: bool,
     /// The ball round the mesh, for a sifted group.
-    ball: (Vec3, f32),
+    ball: Ball,
     /// Built before the first sifting, and anew when `things` or the mesh changed.
     sieve: Option<Box<Sieve>>,
 }
@@ -148,14 +146,14 @@ impl Batch {
             group.mesh()
         };
         let figure = group.figure().map(|f| Box::new(Figure::new(device, f)));
-        let sifted = group.sifted() && group.figure().is_none();
+        let sifted = group.sifted();
         Self {
             figure,
             sifted,
             ball: if sifted {
                 sift::ball(mesh)
             } else {
-                (Vec3::ZERO, 0.0)
+                Ball::default()
             },
             sieve: None,
             corners: filled(device, bytemuck::cast_slice(&mesh.corners), USE_CORNERS),
@@ -323,11 +321,12 @@ impl Batches {
             let sieve = batch.sieve.get_or_insert_with(|| {
                 Box::new(sifter.sieve(device, &batch.things, batch.indices, batch.ball))
             });
-            sieve.begin(queue, rec.orders, eye, batch.count);
+            sieve.begin(&mut self.load, rec.orders, eye, batch.count);
         }
         if !self.list.iter_mut().any(|b| shown(&b)) {
             return;
         }
+        self.send(device, queue, rec.orders);
         rec.compute("sift", |pass, _| {
             pass.set_pipeline(sifter.pipeline());
             pass.set_bind_group(0, frame, &[]);
