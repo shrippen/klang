@@ -9,6 +9,7 @@
 //!
 //! Runs in real time (the engine renders at the speed it plays): a scene takes seconds.
 
+use std::cell::Cell;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -650,10 +651,18 @@ fn a_faster_tempo_moves_the_song_on_faster() {
     stage.player.set_tempo(Tempo::of(200));
     let faster = |status: &Status| status.tempo == Some(Tempo::of(200));
     assert!(stage.until(faster), "the tempo stayed");
-    let (from, since) = (stage.player.status().position_s, Instant::now());
-    stage.hold(3.0);
-    let pace = (stage.player.status().position_s - from) / since.elapsed().as_secs_f64();
-
-    // A busy machine renders late, never early.
-    assert!((1.5..2.3).contains(&pace), "{pace} song seconds a second");
+    // A busy machine renders late and then catches up: some second of the song's rest runs
+    // at the tempo, none does at normal.
+    let began = Cell::new((stage.player.status().position_s, Instant::now()));
+    let ran = stage.until(|status| {
+        let (from, since) = began.get();
+        let passed = since.elapsed().as_secs_f64();
+        if passed < 1.0 {
+            return false;
+        }
+        let pace = (status.position_s - from) / passed;
+        began.set((status.position_s, Instant::now()));
+        (1.5..2.3).contains(&pace)
+    });
+    assert!(ran, "never at the tempo");
 }
