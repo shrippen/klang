@@ -1,20 +1,103 @@
 //! The settings of the app: shown to the settings page, changed one value at a time, saved.
 
-use klang_player::Settings;
-use klang_wire::{PASSWORD, TOKEN};
+use std::path::Path;
+
+use klang_player::{KeyStore, Settings};
+use klang_wire::{Live, PASSWORD, TOKEN, Update};
 use serde_json::{Value, json};
 
-use super::{Core, Origin};
+use super::{Core, Origin, live};
 
 /// The keys of the own look begin so.
 const THEME: &str = "theme";
+
+/// Said when no key store answers; `troubles.js` words it in German.
+pub(super) const NO_KEY_STORE: &str = "The password needs a key store, such as KWallet or \
+    GNOME Keyring; none answers. Unlock it, quit klang (Ctrl+Q) and start it again. A typed \
+    password must then be entered again.";
+/// How the player begins a key store's reasons (`secrets.rs`).
+const KEY_STORE_SAYS: &str = "key store: ";
+
+/// `why` in the person's words if the key store said it; the log keeps its own.
+fn worded(why: String) -> String {
+    if !why.starts_with(KEY_STORE_SAYS) {
+        return why;
+    }
+    log::warn!("{why}");
+    NO_KEY_STORE.to_string()
+}
 
 /// Said when the settings file could not be read, with the reason.
 pub(super) fn settings_unread(why: &str) -> String {
     format!("Settings file not read: {why}")
 }
 
+/// How the settings file stands since the start.
+#[derive(Default, PartialEq)]
+pub(super) enum SettingsFile {
+    #[default]
+    Read,
+    /// It holds a secret and no key store takes it: its settings hold, nothing is written.
+    Held,
+    /// Not read, with why: the defaults stand, nothing is written.
+    Unread(String),
+}
+
+/// What `read_settings` found.
+#[derive(Default)]
+pub(super) struct Found {
+    pub(super) settings: Settings,
+    pub(super) file: SettingsFile,
+    /// No key store answered.
+    pub(super) keyless: bool,
+}
+
+pub(super) fn read_settings(file: &Path, key_store: KeyStore) -> Found {
+    match Settings::load_or_locked(file, key_store) {
+        Ok((settings, locked)) => {
+            let in_file =
+                !settings.navidrome.password.is_empty() || !settings.audiomuse.token.is_empty();
+            let keyless = locked.is_some();
+            if let Some(why) = locked {
+                log::warn!("{why}");
+            }
+            let file = match keyless && in_file {
+                true => SettingsFile::Held,
+                false => SettingsFile::Read,
+            };
+            Found {
+                settings,
+                file,
+                keyless,
+            }
+        }
+        Err(why) => Found {
+            settings: Settings::default(),
+            file: SettingsFile::Unread(why),
+            keyless: false,
+        },
+    }
+}
+
 impl Core {
+    /// `servers` (each one's answer) with how the settings file and the key store stand.
+    pub(super) fn connection(&self, mut servers: Value) -> Update {
+        servers["keyless"] = json!(self.keyless);
+        let path = self.settings_file.display().to_string();
+        match &self.file {
+            SettingsFile::Read => {}
+            SettingsFile::Held => servers["file"] = json!({"kind": "held", "path": path}),
+            SettingsFile::Unread(why) => {
+                servers["file"] = json!({"kind": "unread", "path": path, "why": why});
+                // The defaults have no address; that is not a first start.
+                if servers["navidrome"]["problem"] == "missing" {
+                    servers["navidrome"]["problem"] = json!("unread");
+                }
+            }
+        }
+        live(Live::Connection, servers.to_string())
+    }
+
     /// The settings for the settings page, secrets included: they never go to the file,
     /// so they are not in the settings' own JSON.
     pub(crate) fn settings_json(&self) -> String {
@@ -25,12 +108,29 @@ impl Core {
         tree.to_string()
     }
 
+    /// Sets one value; what the window is then told of trouble. A change not saved is told
+    /// with what stands (maybe nothing), and so is the next one saved: the failure is over.
+    /// Any other saved change takes no standing reason away.
+    pub(crate) fn change(&mut self, key: &str, value: &str) -> Option<Update> {
+        match self.set_setting(key, value) {
+            Err(why) => {
+                self.failed_save = true;
+                Some(Update::Trouble(why))
+            }
+            Ok(()) => {
+                let over = std::mem::take(&mut self.failed_save);
+                (over || self.standing.is_empty()).then(|| Update::Trouble(self.standing.clone()))
+            }
+        }
+    }
+
     /// Sets one value by its path ("output.volume"); `value` is JSON ("0.5", "\"smart\"").
     /// The player applies what changed at once; servers on the next start.
     /// Without a player the value is set in the cell alone.
     pub(crate) fn set_setting(&mut self, key: &str, value: &str) -> Result<(), String> {
         let settings = self.silenced(apply(&self.settings.get(), key, value)?);
         let consent = settings.radio_browser;
+        let secret = key == PASSWORD || key == TOKEN;
         match &self.player {
             Some(player) => player.set(settings),
             None => self.settings.set(settings),
@@ -40,11 +140,15 @@ impl Core {
             self.book.withdraw();
             self.atlas.forget();
         }
-        if let Some(why) = &self.unreadable {
-            return Err(format!("Settings not saved, file not read: {why}"));
+        if self.file != SettingsFile::Read {
+            return Err(self.standing.clone());
         }
         match self.origin {
-            Origin::Servers => self.settings.save(&self.settings_file, self.key_store),
+            Origin::Servers => match self.settings.save(&self.settings_file, self.key_store) {
+                // The file is written before the store is asked: said once, at the secret.
+                Err(why) if why.starts_with(KEY_STORE_SAYS) && self.keyless && !secret => Ok(()),
+                saved => saved.map_err(worded),
+            },
             #[cfg(feature = "demo")]
             Origin::Demo => Ok(()),
         }

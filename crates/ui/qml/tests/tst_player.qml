@@ -170,7 +170,8 @@ Item {
             compare(t.app.trouble, "one")
             verify(message.visible)
             message.visible = false
-            t.app.trouble = "one"
+            // `KlangApp` says so of the same words told again.
+            t.app.troubleChanged()
             verify(message.visible)
         }
 

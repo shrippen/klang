@@ -261,7 +261,8 @@ enum Drive {
 }
 
 impl Engine {
-    /// Opens the output and starts the render thread.
+    /// Opens the output and starts the render thread. Without a device that opens it runs
+    /// silent, tells [`Event::DeviceLost`], and [`Engine::set_output`] tries again.
     pub fn start(config: Config) -> Result<Engine, Error> {
         let (commands, command_rx) = crossbeam_channel::unbounded();
         let (event_tx, events) = crossbeam_channel::unbounded();

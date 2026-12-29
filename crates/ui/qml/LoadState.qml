@@ -2,6 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 import Kante
 import "lang.js" as Lang
+import "connection.js" as Connection
+import "troubles.js" as Troubles
 
 // What a mode shows while its load runs, when it brought nothing, and when it failed. The mode
 // gives the `request` (the id a load command returned) and the words for "empty"; it shows its
@@ -47,6 +49,9 @@ ColumnLayout {
     readonly property string shown: phase === "ok" && blank ? "empty" : phase
     readonly property bool museMissing: needsMuse && shown === "empty" && app && app.ready && !app.muse
 
+    // Nothing failed where there is no server to ask yet.
+    readonly property bool noServer: shown === "failed" && !!app && Connection.noServer(app.connection)
+
     // Above the mode's stage, wherever the mode declares it: a stage drawn later would hide it.
     z: 1
     anchors.centerIn: parent
@@ -83,11 +88,15 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: load.shown !== "ok"
         title: load.shown === "loading" ? load.loadingTitle
+            : load.noServer ? Lang.t("Noch kein Server", "No server yet")
             : load.shown === "failed" ? load.failedTitle
             : load.museMissing ? Lang.t("AudioMuse-AI fehlt", "AudioMuse-AI is missing")
             : load.emptyTitle
         text: load.shown === "loading" ? ""
-            : load.shown === "failed" ? (load.reason !== "" ? load.reason : (load.app ? load.app.trouble : ""))
+            : load.noServer ? Lang.t("klang braucht einen Navidrome-Server; trag ihn in den Einstellungen ein.",
+                                     "klang needs a Navidrome server; set it up in the settings.")
+            : load.shown === "failed" ? Troubles.told(load.reason !== "" ? load.reason : (load.app ? load.app.trouble : ""),
+                                                      load.app ? load.app.connection : "", Lang.de)
             : load.museMissing && load.museText !== "" ? load.museText
             : load.museMissing ? Lang.t("Ohne die Analyse von AudioMuse-AI hat dieser Modus nichts zu zeigen; richte sie in den Einstellungen ein.",
                                         "Without AudioMuse-AI's analysis this mode has nothing to show; set it up in the settings.")

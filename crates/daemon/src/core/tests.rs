@@ -11,6 +11,7 @@ mod ambience;
 #[cfg(feature = "demo")]
 mod dj;
 mod find;
+mod first_run;
 #[cfg(feature = "demo")]
 mod lyrics;
 #[cfg(feature = "demo")]
@@ -117,8 +118,9 @@ fn a_missing_settings_file_is_fine_and_gets_written() {
 
 /// Keys the pages pass to `setSetting`, read from their QML.
 fn page_keys() -> Vec<String> {
-    const PAGES: [&str; 2] = [
+    const PAGES: [&str; 3] = [
         include_str!("../../../ui/qml/SettingsPage.qml"),
+        include_str!("../../../ui/qml/NavidromeRows.qml"),
         include_str!("../../../ui/qml/ModePage.qml"),
     ];
     const CALLS: [&str; 3] = ["page.set(\"", "page.get(\"", "setSetting(\""];
@@ -310,23 +312,6 @@ fn a_navidrome_not_set_up_is_named_as_such() {
         })
         .collect();
     assert_eq!(said, [&NO_NAVIDROME_SET_UP.to_string()]);
-}
-
-/// A settings file that could not be read keeps its own message: it is why Navidrome is
-/// missing.
-#[test]
-fn an_unreadable_settings_file_keeps_its_message() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("settings.yaml");
-    std::fs::write(&file, "navidrome: [not, a, map").unwrap();
-    let mut core = Core::at(file, KeyStore::Memory);
-    let checks = Checks {
-        navidrome: Check::Off,
-        audiomuse: Check::Off,
-    };
-    let updates = core.checked(checks);
-
-    assert!(!updates.iter().any(|u| matches!(u, Update::Trouble(_))));
 }
 
 /// With Navidrome away the player opens (into the silent device), the settings page reads
@@ -573,26 +558,6 @@ fn a_failed_load_runs_when_a_player_opens_later() {
     let mut again: Vec<i32> = reports(&opened).iter().map(|r| r.ticket.id).collect();
     again.sort();
     assert_eq!(again, [early, late], "{:?}", reports(&opened));
-}
-
-#[test]
-fn an_unreadable_settings_file_is_the_reason_loads_fail() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("settings.yaml");
-    std::fs::write(&file, "navidrome: [not, a, map").unwrap();
-    let mut core = Core::at(file, KeyStore::Memory);
-    let id = core.load_catalog(1);
-    let checks = Checks {
-        navidrome: Check::Off,
-        audiomuse: Check::Off,
-    };
-    let updates = core.checked(checks);
-
-    let reported = reports(&updates);
-    assert_eq!(reported.len(), 1, "{reported:?}");
-    assert_eq!(reported[0].ticket.id, id);
-    let why = reported[0].outcome.reason();
-    assert!(why.starts_with("Settings file not read"), "{why}");
 }
 
 /// Another kind's load ending does not report this one; each reports itself once.

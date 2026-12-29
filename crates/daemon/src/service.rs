@@ -440,11 +440,10 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         Command::ConnectHaptik => return vec![haptik(core.connect_haptik())],
         Command::Presets(wish) => core.collection(wish),
         Command::SetSetting { key, value } => {
-            let result = core.set_setting(&key, &value);
-            return vec![
-                live(Live::Settings, core.settings_json()),
-                wire::Update::Trouble(result.err().unwrap_or_default()),
-            ];
+            let said = core.change(&key, &value);
+            let mut updates = vec![live(Live::Settings, core.settings_json())];
+            updates.extend(said);
+            return updates;
         }
         Command::SetWindow(window) => core.set_window(window),
         Command::Wave(feed) => core.send_wave(feed),

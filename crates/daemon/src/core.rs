@@ -8,13 +8,12 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use klang_player::{
-    Begun, Event, Haptics, KeyStore, Library, Muse, Part, Player, Queue, Settings, SettingsCell,
-    Song, Sound,
+    Begun, Event, Haptics, KeyStore, Library, Muse, Part, Player, Queue, SettingsCell, Song, Sound,
 };
 use klang_wire::{Feed, Json, Levels, Live, Update, Wave};
 use serde_json::{Value, json};
 
-use klang_player::connect::{self, Check, Checks};
+use klang_player::connect::{self, Check, Checks, Problem};
 
 use crate::icons;
 use crate::mpris::Mpris;
@@ -62,6 +61,8 @@ pub(crate) use herald::Window;
 use herald::{Heading, Herald};
 #[cfg(test)]
 use klang_player::AlbumOrder;
+#[cfg(test)]
+use klang_player::Settings;
 use loads::{Book, Kind, Outcome, Ticket};
 use marks::Marks;
 #[cfg(any(test, feature = "testing"))]
@@ -70,7 +71,9 @@ use opening::Whose;
 #[cfg(test)]
 pub(crate) use queue::After;
 use scene::part;
-use settings::settings_unread;
+#[cfg(feature = "demo")]
+use settings::Found;
+use settings::{NO_KEY_STORE, SettingsFile, read_settings, settings_unread};
 pub(crate) use tell::live;
 use window::Reach;
 
@@ -78,6 +81,8 @@ use window::Reach;
 const STATUS_EVERY: Duration = Duration::from_millis(100);
 /// Said on every page while Navidrome does not answer; the settings name the reason.
 const NO_NAVIDROME: &str = "Navidrome does not answer; see the settings";
+/// Said on every page when Navidrome answers and does not let the user in.
+const REFUSED: &str = "Navidrome refuses the user or password; see the settings";
 /// Said on every page, with the reason, when the player could not open.
 const NO_PLAYER: &str = "The player did not open";
 /// Said on every page while no Navidrome is set up.
@@ -112,9 +117,14 @@ pub(crate) struct Core {
     queue_file: Option<PathBuf>,
     /// Where the secrets are kept: the system's key store, in tests memory.
     key_store: KeyStore,
-    /// Why the settings file could not be read. Then it is kept as it is, for the owner
-    /// to repair, and not overwritten with the defaults.
-    unreadable: Option<String>,
+    /// Unless `Read`, the file is kept as it is, for the owner to repair.
+    file: SettingsFile,
+    /// No key store answered.
+    keyless: bool,
+    /// Why nothing loads, as the window was told; empty: no such reason.
+    standing: String,
+    /// The last change was not saved.
+    failed_save: bool,
     player: Option<Player>,
     songs: HashMap<String, Song>,
     sounds: Vec<Sound>,
@@ -173,26 +183,32 @@ impl Core {
     /// With the settings read from `settings_file`, the secrets kept in `key_store`.
     fn at(settings_file: PathBuf, key_store: KeyStore) -> Core {
         let origin = origin();
-        let mut pending = Vec::new();
-        let mut unreadable = None;
-        let settings = match origin {
-            Origin::Servers => Settings::load(&settings_file, key_store).unwrap_or_else(|why| {
-                pending.push(Update::Trouble(settings_unread(&why)));
-                unreadable = Some(why);
-                Settings::default()
-            }),
+        let found = match origin {
+            Origin::Servers => read_settings(&settings_file, key_store),
             #[cfg(feature = "demo")]
-            Origin::Demo => Settings::default(),
+            Origin::Demo => Found::default(),
         };
+        let standing = match &found.file {
+            SettingsFile::Unread(why) => settings_unread(why),
+            SettingsFile::Read if found.keyless => NO_KEY_STORE.to_string(),
+            _ => String::new(),
+        };
+        let mut pending = Vec::new();
+        if !standing.is_empty() {
+            pending.push(Update::Trouble(standing.clone()));
+        }
         let loads = channel();
         Core {
             origin,
             whose: Whose::Test,
-            settings: SettingsCell::new(settings),
+            settings: SettingsCell::new(found.settings),
             settings_file,
             queue_file: None,
             key_store,
-            unreadable,
+            file: found.file,
+            keyless: found.keyless,
+            standing,
+            failed_save: false,
             player: None,
             songs: HashMap::new(),
             sounds: Vec::new(),
@@ -237,10 +253,8 @@ impl Core {
                 self.run_waiting();
                 self.tune_in_again();
             }
-            self.pending.push(live(
-                Live::Connection,
-                views::demo_checks(opened.as_ref().err()).to_string(),
-            ));
+            let told = self.connection(views::demo_checks(opened.as_ref().err()));
+            self.pending.push(told);
             self.reach = match opened {
                 Ok(()) => Reach::Ready,
                 Err(_) => Reach::No,
@@ -252,8 +266,8 @@ impl Core {
             return;
         }
         self.reach = Reach::Checking;
-        self.pending
-            .push(live(Live::Connection, views::checking().to_string()));
+        let told = self.connection(views::checking());
+        self.pending.push(told);
         self.pending.push(Update::Ready {
             ready: false,
             muse: false,
@@ -274,10 +288,7 @@ impl Core {
             _ => Muse::Skip,
         };
         let opened = self.open(muse);
-        let mut updates = vec![live(
-            Live::Connection,
-            views::checks(&checks, opened.as_ref().err()).to_string(),
-        )];
+        let mut updates = vec![self.connection(views::checks(&checks, opened.as_ref().err()))];
         // Ready means the player is open and Navidrome answered, as it always has.
         let ready = opened.is_ok() && checks.navidrome == Check::Ok;
         self.reach = match ready {
@@ -292,18 +303,17 @@ impl Core {
             return updates;
         }
         if checks.navidrome != Check::Ok {
-            // An unreadable settings file has said why already.
-            let why = match &self.unreadable {
-                Some(file) => settings_unread(file),
-                None => {
-                    let why = match checks.navidrome {
-                        Check::Off => NO_NAVIDROME_SET_UP,
-                        _ => NO_NAVIDROME,
-                    };
-                    updates.push(Update::Trouble(why.to_string()));
-                    why.to_string()
-                }
+            let why = match &self.file {
+                SettingsFile::Unread(why) => settings_unread(why),
+                _ => self.navidrome_says(&checks.navidrome).to_string(),
             };
+            // A first start greets: what is said of the key store stays beside it.
+            let greets = why == NO_NAVIDROME_SET_UP && self.file == SettingsFile::Read;
+            self.standing = match greets && self.keyless {
+                true => NO_KEY_STORE.to_string(),
+                false => why.clone(),
+            };
+            updates.push(Update::Trouble(self.standing.clone()));
             if self.live_again.take().is_some() {
                 log::info!("the internet radio does not come back: {why}");
             }
@@ -311,9 +321,26 @@ impl Core {
             self.covers.give_up(&why);
             return updates;
         }
+        self.standing.clear();
         self.run_waiting();
         self.tune_in_again();
         updates
+    }
+
+    /// The sentence for a Navidrome whose check is not `Ok`.
+    fn navidrome_says(&self, check: &Check) -> &'static str {
+        match check {
+            // A first start: the window greets and shows no banner of it.
+            Check::Off | Check::Failed(Problem::Missing) => NO_NAVIDROME_SET_UP,
+            // The empty password is why.
+            Check::Failed(Problem::Rejected)
+                if self.keyless && self.settings.get().navidrome.password.is_empty() =>
+            {
+                NO_KEY_STORE
+            }
+            Check::Failed(Problem::Rejected) => REFUSED,
+            _ => NO_NAVIDROME,
+        }
     }
 
     /// Opens the player over the one settings value; the servers are not asked here.
@@ -331,11 +358,10 @@ impl Core {
             Err(why) => {
                 // Loads wait for the player: say why it is not there.
                 let why = why.to_string();
-                self.pending
-                    .push(Update::Trouble(format!("{NO_PLAYER}: {why}")));
-                let gave_up = self.book.give_up(&format!("{NO_PLAYER}: {why}"));
-                self.pending.extend(gave_up);
-                self.covers.give_up(&format!("{NO_PLAYER}: {why}"));
+                self.standing = format!("{NO_PLAYER}: {why}");
+                self.pending.push(Update::Trouble(self.standing.clone()));
+                self.pending.extend(self.book.give_up(&self.standing));
+                self.covers.give_up(&self.standing);
                 return Err(why);
             }
         };

@@ -5,7 +5,8 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use klang_wire::{ToWindow, Update, World, send};
+use cxx_qt_lib::{QByteArray, QGuiApplication, QQmlApplicationEngine, QUrl};
+use klang_wire::{Reply, ToWindow, Update, World, send};
 
 use super::{Reached, reach};
 
@@ -84,6 +85,71 @@ fn the_end_before_the_welcome_is_tried_again() {
     }
     drop(served);
     assert_eq!(told, [Update::Trouble("told".into())]);
+}
+
+/// Set for the process that shows nothing and hears `KlangApp`.
+const HEARING: &str = "KLANG_TROUBLE_HEARD";
+const HEARD_TEST: &str = "app::wired::tests::the_same_trouble_told_again_is_heard";
+/// Counts the changes of `trouble` and ends with their number.
+const LISTENER: &str = "
+import QtQuick
+import org.shrippen.klang
+QtObject {
+    id: root
+    property int heard: 0
+    property KlangApp app: KlangApp { onTroubleChanged: root.heard++ }
+    property Timer poll: Timer { interval: 10; repeat: true; running: true; onTriggered: root.app.poll() }
+    property Timer end: Timer { interval: 1000; running: true; onTriggered: Qt.exit(root.heard) }
+}";
+
+/// The same words told twice are two changes to QML: a closed banner comes back
+/// (`app/updates.rs`). Qt in a process of its own, offscreen.
+#[test]
+fn the_same_trouble_told_again_is_heard() {
+    if std::env::var_os(HEARING).is_none() {
+        let heard = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", HEARD_TEST, "--nocapture"])
+            .env(HEARING, "1")
+            .env("QT_QPA_PLATFORM", "offscreen")
+            .env("QT_FORCE_STDERR_LOGGING", "1")
+            .status()
+            .unwrap();
+        assert_eq!(heard.code(), Some(2), "changes of `trouble` heard");
+        return;
+    }
+
+    let folder = Folder::new();
+    let listener = UnixListener::bind(folder.socket()).unwrap();
+    let service = std::thread::spawn(move || {
+        let mut served = accept(&listener);
+        send(&mut served, &ToWindow::Welcome).unwrap();
+        // `KlangApp` asks for the settings as it is made: its first question.
+        let reply = Reply::Id(0);
+        send(&mut served, &ToWindow::Reply { id: 1, reply }).unwrap();
+        for _ in 0..2 {
+            let update = Update::Trouble("told".into());
+            send(&mut served, &ToWindow::Update(update)).unwrap();
+        }
+        served
+    });
+    let Ok(Reached::Link(link)) = folder.reach() else {
+        panic!("not served");
+    };
+    let _served = service.join().unwrap();
+    super::MET.set(Some(*link));
+    // A QML that does not load would wait for ever.
+    std::thread::spawn(|| {
+        std::thread::sleep(TIMEOUT);
+        std::process::exit(99);
+    });
+
+    let mut app = QGuiApplication::new();
+    let mut engine = QQmlApplicationEngine::new();
+    if let Some(engine) = engine.as_mut() {
+        engine.load_data(&QByteArray::from(LISTENER), &QUrl::from("qrc:/heard.qml"));
+    }
+    let code = app.as_mut().map_or(98, |app| app.exec());
+    std::process::exit(code);
 }
 
 #[test]

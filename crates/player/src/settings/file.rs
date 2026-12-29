@@ -24,6 +24,19 @@ impl Settings {
     /// key store. A secret still in the file moves to the key store, and the file is
     /// written anew without it.
     pub fn load(path: &Path, store: KeyStore) -> Result<Settings, String> {
+        match Settings::load_or_locked(path, store)? {
+            (settings, None) => Ok(settings),
+            (_, Some(why)) => Err(why),
+        }
+    }
+
+    /// As [`Settings::load`], but a key store that does not answer costs no settings: the
+    /// file's stand, with why. Secrets written in the file then stay there and come along;
+    /// the caller must not [`Settings::save`], which would drop them from it.
+    pub fn load_or_locked(
+        path: &Path,
+        store: KeyStore,
+    ) -> Result<(Settings, Option<String>), String> {
         let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::from("{}"),
@@ -38,12 +51,19 @@ impl Settings {
             (Secret::AudioMuseToken, &settings.audiomuse.token),
         ];
         let mut moved = false;
+        let mut refused = None;
         for (secret, value) in found {
             if value.is_empty() {
                 continue;
             }
-            secrets::keep(secret, value, store)?;
+            if let Err(why) = secrets::keep(secret, value, store) {
+                refused = Some(why);
+                break;
+            }
             moved = true;
+        }
+        if refused.is_some() {
+            return Ok((settings, refused));
         }
         if moved {
             settings.write(path).map_err(|why| {
@@ -55,13 +75,19 @@ impl Settings {
             })?;
         }
 
-        settings.navidrome.password = secrets::read(Secret::NavidromePassword, store)?;
-        settings.audiomuse.token = secrets::read(Secret::AudioMuseToken, store)?;
-        settings.kept = Kept {
-            password: settings.navidrome.password.clone(),
-            token: settings.audiomuse.token.clone(),
+        let read = secrets::read(Secret::NavidromePassword, store)
+            .and_then(|password| Ok((password, secrets::read(Secret::AudioMuseToken, store)?)));
+        let (password, token, locked) = match read {
+            Ok((password, token)) => (password, token, None),
+            Err(why) => (String::new(), String::new(), Some(why)),
         };
-        Ok(settings)
+        settings.kept = Kept {
+            password: password.clone(),
+            token: token.clone(),
+        };
+        settings.navidrome.password = password;
+        settings.audiomuse.token = token;
+        Ok((settings, locked))
     }
 
     /// Keeps the secrets in the key store and writes the rest to the file, readable by

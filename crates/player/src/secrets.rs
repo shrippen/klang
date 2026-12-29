@@ -15,6 +15,8 @@ pub enum KeyStore {
     System,
     /// A map in memory, per thread: for tests, never the person's key store.
     Memory,
+    /// None answers, as on a system without one: for tests.
+    Closed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -39,6 +41,7 @@ pub(crate) fn read(secret: Secret, store: KeyStore) -> Result<String, String> {
     let read = match store {
         KeyStore::System => system::read(secret.name()),
         KeyStore::Memory => memory::read(secret.name()),
+        KeyStore::Closed => Err(NONE_ANSWERS.into()),
     };
     read.map_err(|why| format!("key store: {why}"))
 }
@@ -53,9 +56,12 @@ pub(crate) fn keep(secret: Secret, value: &str, store: KeyStore) -> Result<(), S
         (KeyStore::System, false) => system::write(key, value),
         (KeyStore::Memory, true) => memory::remove(key),
         (KeyStore::Memory, false) => memory::write(key, value),
+        (KeyStore::Closed, _) => Err(NONE_ANSWERS.into()),
     };
     kept.map_err(|why| format!("key store: {why}"))
 }
+
+const NONE_ANSWERS: &str = "no key store";
 
 /// The system's key store.
 mod system {

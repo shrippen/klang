@@ -2,6 +2,7 @@ import QtQuick
 import org.kde.kirigami as Kirigami
 import "lang.js" as Lang
 import "radio.js" as Radio
+import "troubles.js" as Troubles
 
 // A problem the person can act on (no server, nothing analysed), over the top of the page.
 Kirigami.InlineMessage {
@@ -21,29 +22,57 @@ Kirigami.InlineMessage {
         + "without its highs, some in mono. Install the full libfdk-aac "
         + "(Fedora: package fdk-aac from RPM Fusion nonfree)."
 
-    // That, and what an internet radio's trouble names as its reason, in the person's language.
+    // That, and what an internet radio's trouble names as its reason, in the person's language;
+    // then what keeps the settings from being saved.
     function told(said, german) {
+        var connection = app ? app.connection : ""
+        var words = Radio.told(Troubles.reason(said, connection, german), german, air ? air.name : "")
         if (german && said === noSbr) {
-            return "HE-AAC: Dieses System kann das nicht vollständig dekodieren, solche Musik klingt ohne "
+            words = "HE-AAC: Dieses System kann das nicht vollständig dekodieren, solche Musik klingt ohne "
                 + "Höhen, manche in Mono. Abhilfe: die vollständige libfdk-aac "
                 + "(Fedora: Paket fdk-aac aus RPM Fusion nonfree)."
         }
-        return Radio.told(said, german, air ? air.name : "")
+        return Troubles.withFile(words, connection, german)
     }
 
-    text: told(trouble, Lang.de)
+    // "": nothing to show of it.
+    readonly property string words: told(trouble, Lang.de)
+    text: words
     showCloseButton: true
 
     // Set, not bound: the close button sets `visible` too, which would end a binding, and no
-    // later problem would show.
+    // later problem would show. Closing only hides: the trouble stands for who else reads it.
     visible: false
-    onTroubleChanged: visible = trouble !== ""
-    // Closed by the person (the page itself still shows): it is seen to, so the same words
-    // later are a new problem.
-    onVisibleChanged: {
-        if (!visible && trouble !== "" && parent && parent.visible) {
-            app.trouble = ""
+    // Not before all of it is made: half the words would pass for other words.
+    property bool made: false
+    function show() {
+        if (words !== "" && !Troubles.isClosed(words)) {
+            Troubles.forget()
+        }
+        visible = words !== "" && !Troubles.isClosed(words)
+    }
+    onWordsChanged: {
+        if (made) {
+            show()
         }
     }
-    Component.onCompleted: visible = trouble !== ""
+    // Told again, shown again (`KlangApp` says so also of the same words).
+    Connections {
+        target: message.app
+        ignoreUnknownSignals: true
+        function onTroubleChanged() {
+            Troubles.forget()
+            message.visible = message.told(message.app.trouble, Lang.de) !== ""
+        }
+    }
+    // Closed by the person: the page itself still shows.
+    onVisibleChanged: {
+        if (!visible && words !== "" && parent && parent.visible) {
+            Troubles.close(words)
+        }
+    }
+    Component.onCompleted: {
+        made = true
+        show()
+    }
 }

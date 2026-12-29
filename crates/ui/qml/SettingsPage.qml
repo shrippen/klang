@@ -5,6 +5,7 @@ import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
 import "theme.js" as Theme
+import "connection.js" as Connection
 import "volume.js" as Volume
 
 // The settings every mode shares: library, output, sound, mixing, haptics, look.
@@ -36,28 +37,6 @@ Kirigami.ScrollablePage {
     // Missing until the player is open, so no warning before it knows.
     readonly property bool binauralMissing: app ? JSON.parse(app.status).binaural === false : false
 
-    /** One server's answer as a sentence: what is wrong and what to do. */
-    function said(check) {
-        if (!check || !check.state) {
-            return ""
-        }
-        switch (check.state) {
-        case "ok": return t("Verbunden.", "Connected.")
-        case "off": return t("Aus: keine Adresse eingetragen.", "Off: no address set.")
-        case "checking": return t("Wird geprüft …", "Checking …")
-        case "asked": return t("Verbindung wird aufgebaut …", "Connecting …")
-        }
-        switch (check.problem) {
-        case "missing": return t("Keine Adresse eingetragen.", "No address set.")
-        case "bad-address": return t("Die Adresse muss mit http:// oder https:// beginnen.", "The address must start with http:// or https://.")
-                + (check.detail ? " (" + check.detail + ")" : "")
-        case "unreachable": return t("Keine Antwort unter dieser Adresse. Läuft der Server, stimmt der Port?", "No answer at this address. Is the server running, is the port right?")
-        case "timed-out": return t("Der Server hat zu lange gebraucht.", "The server took too long.")
-        case "rejected": return t("Zugang abgelehnt: Benutzer, Passwort oder Token stimmen nicht.", "Access refused: user, password or token are wrong.")
-        }
-        return t("Fehler: ", "Error: ") + (check.detail || "")
-    }
-    function failed(check) { return check && check.state === "failed" }
     function withState(hint, state) { return state === "" ? hint : hint + "\n" + state }
 
     /** Intiface's state, live from the haptics, or the problem of the last connect. */
@@ -66,7 +45,7 @@ Kirigami.ScrollablePage {
         if (!app || !app.ready) {
             return t("Erst die Bibliothek verbinden.", "Connect the library first.")
         }
-        if (failed(asked)) {
+        if (Connection.failed(asked)) {
             return t("Ungültige Adresse: ", "Bad address: ") + asked.detail
         }
         if (!haptikLive) {
@@ -170,33 +149,9 @@ Kirigami.ScrollablePage {
             id: library
             width: cards.column
             title: page.t("Bibliothek", "Library")
-            KanteSettingRow {
+            NavidromeRows {
                 Layout.fillWidth: true
-                title: "Navidrome"
-                hint: page.withState(page.t("Adresse, z. B. http://musik.lan:4533", "Address, e.g. http://music.lan:4533"),
-                                     page.said(page.connection.navidrome))
-                Address {
-                    check: page.connection.navidrome
-                    key: "navidrome.url"
-                }
-            }
-            KanteSettingRow {
-                Layout.fillWidth: true
-                title: page.t("Benutzer", "User")
-                KanteTextField {
-                    text: page.get("navidrome.user", "")
-                    onEditingFinished: page.set("navidrome.user", text)
-                }
-            }
-            KanteSettingRow {
-                Layout.fillWidth: true
-                title: page.t("Passwort", "Password")
-                hint: page.t("Liegt im Schlüsselspeicher des Systems, nie in einer Datei.", "Kept in the system's key store, never in a file.")
-                KanteTextField {
-                    echoMode: TextInput.Password
-                    text: page.get("navidrome.password", "")
-                    onEditingFinished: page.set("navidrome.password", text)
-                }
+                app: page.app
             }
             KanteSettingRow {
                 objectName: "plainLogin"
@@ -214,22 +169,29 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 title: "AudioMuse-AI"
                 hint: page.withState(page.t("Leer: kein Radio, keine Textsuche, keine Mix-Pläne vom Server.", "Empty: no radio, no text search, no mix plans from the server."),
-                                     page.said(page.connection.audiomuse)
-                                     + (page.failed(page.connection.audiomuse) && page.connection.navidrome && page.connection.navidrome.state === "ok"
+                                     Connection.said(page.connection.audiomuse)
+                                     + (Connection.failed(page.connection.audiomuse) && page.connection.navidrome && page.connection.navidrome.state === "ok"
                                         ? page.t(" klang läuft ohne AudioMuse-AI.", " klang runs without AudioMuse-AI.") : ""))
-                Address {
+                AddressField {
+                    field.objectName: "muse"
+                    name: "AudioMuse-AI"
                     check: page.connection.audiomuse
-                    key: "audiomuse.url"
+                    value: page.get("audiomuse.url", "")
+                    onEdited: function (text) { page.set("audiomuse.url", text) }
                 }
             }
             KanteSettingRow {
                 Layout.fillWidth: true
                 title: page.t("AudioMuse-Token", "AudioMuse token")
-                hint: page.t("Das API-Token aus AudioMuse-AI; leer, wenn es keins verlangt. Liegt im Schlüsselspeicher des Systems.", "The API token from AudioMuse-AI; empty if it asks for none. Kept in the system's key store.")
-                KanteTextField {
-                    echoMode: TextInput.Password
-                    text: page.get("audiomuse.token", "")
-                    onEditingFinished: page.set("audiomuse.token", text)
+                hint: page.t("Das API-Token aus AudioMuse-AI; leer, wenn es keins verlangt. ", "The API token from AudioMuse-AI; empty if it asks for none. ")
+                    + (page.connection.keyless === true
+                        ? page.t("Kein Schlüsselspeicher antwortete beim Start. Das Token gilt vielleicht nur, bis klang beendet wird.", "No key store answered at the start. The token may hold only until klang ends.")
+                        : page.t("Liegt im Schlüsselspeicher des Systems.", "Kept in the system's key store."))
+                SecretField {
+                    objectName: "token"
+                    Accessible.name: page.t("AudioMuse-Token", "AudioMuse token")
+                    value: page.get("audiomuse.token", "")
+                    onEdited: function (text) { page.set("audiomuse.token", text) }
                 }
             }
             KanteSettingRow {
@@ -273,17 +235,9 @@ Kirigami.ScrollablePage {
                 }
             }
             LastRow {
-                KanteSettingRow {
+                ConnectRow {
                     width: parent.width
-                    title: page.t("Verbindung", "Connection")
-                    hint: page.failed(page.connection.player)
-                        ? page.t("Wiedergabe konnte nicht starten: ", "Playback could not start: ") + page.connection.player.detail
-                        : (page.app && page.app.ready ? page.t("Bereit.", "Ready.") : page.t("Nicht verbunden.", "Not connected."))
-                    KanteButton {
-                        text: page.t("Verbinden", "Connect")
-                        busy: !!page.connection.navidrome && page.connection.navidrome.state === "checking"
-                        onClicked: page.app.reconnect()
-                    }
+                    app: page.app
                 }
             }
         }
@@ -718,22 +672,6 @@ Kirigami.ScrollablePage {
         Item {
             id: holder
             width: parent.width
-        }
-    }
-
-    // A server's address; its mark, once asked, before it so the fields stay in line.
-    component Address: RowLayout {
-        property var check
-        property string key
-        spacing: Kirigami.Units.smallSpacing
-        QQC2.Label {
-            visible: text !== ""
-            text: page.failed(parent.check) ? "✕" : parent.check && parent.check.state === "ok" ? "✓" : ""
-            color: page.failed(parent.check) ? KanteStyle.negativeTextColor : KanteStyle.positiveTextColor
-        }
-        KanteTextField {
-            text: page.get(parent.key, "")
-            onEditingFinished: page.set(parent.key, text)
         }
     }
 }
