@@ -49,6 +49,15 @@ impl<'de> Visitor<'de> for AnyShape {
         Ok(Loose::Other)
     }
 
+    // Beyond 64 bits.
+    fn visit_u128<E>(self, _: u128) -> Result<Loose, E> {
+        Ok(Loose::Other)
+    }
+
+    fn visit_i128<E>(self, _: i128) -> Result<Loose, E> {
+        Ok(Loose::Other)
+    }
+
     fn visit_f64<E>(self, _: f64) -> Result<Loose, E> {
         Ok(Loose::Other)
     }
@@ -88,7 +97,7 @@ impl<'de> Visitor<'de> for AnyShape {
 
 /// Says that a value was not taken; never which one, it may be private.
 pub fn left_aside() {
-    log::warn!("unknown value in a file: the default holds");
+    log::warn!("unknown value for a setting or a queue: left aside");
 }
 
 fn word<'de, T: Deserialize<'de>>(text: &str) -> Option<T> {

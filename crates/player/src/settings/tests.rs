@@ -547,11 +547,13 @@ const SHAPES: &[&str] = &[
     "!x { a: 1 }",
     "!x [1]",
     "!x { a: !y [!z 1] }",
+    "99999999999999999999",
+    "!x -99999999999999999999",
 ];
 
 /// Each choice of the file, `?` in its place, and the word its default is written as.
 const CHOICES: &[(&str, &str)] = &[
-    ("loudness: ?", "track"),
+    ("loudness: ?", "smart"),
     ("output: { layout: ? }", "stereo"),
     ("output: { sharing: ? }", "shared"),
     ("output: { rates: ? }", "follow"),
@@ -634,5 +636,8 @@ fn a_value_left_aside_is_logged_without_its_words() {
     serde_norway::from_str::<Settings>("loudness: hunter2\n").unwrap();
 
     let warned = crate::testlog::warnings();
-    assert_eq!(warned, ["unknown value in a file: the default holds"]);
+    assert_eq!(
+        warned,
+        ["unknown value for a setting or a queue: left aside"]
+    );
 }
