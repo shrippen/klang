@@ -178,16 +178,21 @@ fn audio_decoder(params: &AudioCodecParameters) -> Result<Codec, String> {
     }
 }
 
-/// HE-AAC. M4A: its header begins with SBR, or the container's rate is above the core's the
-/// header names (22 050 in a 44 100 file). ADTS says nothing: a core as slow as SBR's.
+/// HE-AAC. M4A: its header begins with SBR or appends it, or the container's rate is above
+/// the core's the header names (22 050 in a 44 100 file). A header of AAC-LC at the
+/// container's rate counts as that, though SBR may hide in the access units. ADTS says
+/// nothing: a core as slow as SBR's.
 fn may_want_sbr(params: &AudioCodecParameters) -> bool {
     let Some(header) = params.extra_data.as_deref() else {
         return params.sample_rate.is_some_and(|rate| rate <= SBR_CORE_MOST);
     };
-    let named = header.first();
-    let named = named.is_some_and(|first| SBR_OBJECTS.contains(&(first >> 3)));
-    let rates = fdk::core_rate(header).zip(params.sample_rate);
-    named || rates.is_some_and(|(core, full)| full > core)
+    let begins = header.first();
+    if begins.is_some_and(|first| SBR_OBJECTS.contains(&(first >> 3))) {
+        return true;
+    }
+    let full = params.sample_rate;
+    fdk::read_header(header)
+        .is_some_and(|read| read.appends_sbr || full.is_some_and(|full| full > read.core_rate))
 }
 
 /// Whether such a track plays its core only, without a word.

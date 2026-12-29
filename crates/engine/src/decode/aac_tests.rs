@@ -373,7 +373,7 @@ fn he_aac_without_the_library_is_missed() {
 /// The header (none: ADTS) and the container's rate, without any file.
 #[test]
 fn the_header_and_the_rate_tell_sbr() {
-    let cases: [(&str, Option<&[u8]>, u32, bool); 10] = [
+    let cases: &[(&str, Option<&[u8]>, u32, bool)] = &[
         ("ADTS, slow", None, 22_050, true),
         ("ADTS, fast", None, 44_100, false),
         ("LC at 22 050", Some(&[0x13, 0x90]), 22_050, false),
@@ -389,16 +389,48 @@ fn the_header_and_the_rate_tell_sbr() {
         ("5.1 implicit", Some(&[0x13, 0x30]), 48_000, true),
         ("LC at 44 100", Some(&[0x12, 0x10]), 44_100, false),
         ("LC at 48 000", Some(&[0x11, 0x90]), 48_000, false),
+        (
+            "appended",
+            Some(&[0x13, 0x90, 0x56, 0xe5, 0xa0]),
+            22_050,
+            true,
+        ),
+        (
+            "appended, but off",
+            Some(&[0x12, 0x20, 0x56, 0xe5, 0x00]),
+            44_100,
+            false,
+        ),
+        // Told from plain AAC-LC by the access units alone.
+        ("implicit, core's rate", Some(&[0x13, 0x88]), 22_050, false),
+        (
+            "rate spelled out",
+            Some(&[0x17, 0x80, 0x2b, 0x11, 0x10]),
+            44_100,
+            true,
+        ),
+        (
+            "spelled out, same",
+            Some(&[0x17, 0x80, 0x2b, 0x11, 0x10]),
+            22_050,
+            false,
+        ),
+        (
+            "escaped object type",
+            Some(&[0xf9, 0x40, 0x40]),
+            96_000,
+            false,
+        ),
     ];
     let wrong: Vec<&str> = cases
-        .into_iter()
-        .filter(|&(_, header, rate, wants)| {
+        .iter()
+        .filter(|&&(_, header, rate, wants)| {
             let mut params = AudioCodecParameters::new();
             params.sample_rate = Some(rate);
             params.extra_data = header.map(Into::into);
             may_want_sbr(&params) != wants
         })
-        .map(|(name, ..)| name)
+        .map(|&(name, ..)| name)
         .collect();
     assert!(wrong.is_empty(), "{wrong:?}");
 }

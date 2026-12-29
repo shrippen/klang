@@ -611,9 +611,11 @@ A library without SBR decoder (Fedora's `fdk-aac-free`; `aacDecoder_GetLibInfo` 
 `FDK_SBRDEC`) plays such music at half the rate, without highs, HE-AAC v2 in mono. The first
 such track then gives one `trouble` while `klangd` runs, also over reconnects, in the window
 in German or English; so does music that plays its core only for want of any library. Such a
-track is ADTS with a core of 24 kHz or less, or an M4A whose header names SBR or a lower rate
-than the file does. An M4A that names AAC-LC and one rate gives no notice; ADTS that slow
-does, plain AAC-LC or not.
+track is ADTS with a core of 24 kHz or less, or an M4A or MKA whose header names SBR (at its
+start or appended) or a lower rate than the file does. One that names AAC-LC and the file's
+own rate gives no notice, though SBR may be implicit: slow AAC-LC audiobooks are common,
+such HE-AAC is rare, and a false notice would use up the only one. ADTS that slow does give
+it, plain AAC-LC or not.
 
 A track may instead be a **stream** (`Track::stream`, `klang_engine::Stream`), a source
 without end that someone fills: `connect(content type)` per connection, `push(bytes)`,
