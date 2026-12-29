@@ -145,7 +145,7 @@ impl Agent {
             Reach::Outside => ureq::Agent::with_parts(
                 config.proxy(None).build(),
                 connector,
-                reach::Outside(resolver),
+                reach::Outside::new(resolver),
             ),
         };
 

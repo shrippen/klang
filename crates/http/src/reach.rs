@@ -59,9 +59,21 @@ const SITE_MASK: u16 = 0xffc0;
 const SITE_LOCAL: u16 = 0xfec0;
 
 /// Resolves names as `inner` does, and leaves out what lies in the person's own network: a
-/// name on the internet may point there.
+/// name on the internet may point there. `home` tells what stands beside this computer.
 #[derive(Debug)]
-pub(crate) struct Outside<R>(pub(crate) R);
+pub(crate) struct Outside<R> {
+    inner: R,
+    home: fn(SocketAddr) -> bool,
+}
+
+impl<R> Outside<R> {
+    pub(crate) fn new(inner: R) -> Outside<R> {
+        Outside {
+            inner,
+            home: at_home,
+        }
+    }
+}
 
 impl<R: Resolver> Resolver for Outside<R> {
     fn resolve(
@@ -71,8 +83,8 @@ impl<R: Resolver> Resolver for Outside<R> {
         timeout: NextTimeout,
     ) -> Result<ResolvedSocketAddrs, ureq::Error> {
         let mut open = self.empty();
-        for address in self.0.resolve(uri, config, timeout)?.iter() {
-            if public_ip(address.ip()) && !at_home(*address) {
+        for address in self.inner.resolve(uri, config, timeout)?.iter() {
+            if public_ip(address.ip()) && !(self.home)(*address) {
                 open.push(*address);
             }
         }
@@ -104,7 +116,8 @@ fn at_home(to: SocketAddr) -> bool {
 /// IPv4: the same address. IPv6: the same home's share.
 fn one_home(a: IpAddr, b: IpAddr) -> bool {
     let share = |ip: Ipv6Addr| ip.to_bits() >> (Ipv6Addr::BITS - HOME_BITS);
-    match (a, b) {
+    // `::ffff:a.b.c.d` is an IPv4 address.
+    match (a.to_canonical(), b.to_canonical()) {
         (IpAddr::V6(a), IpAddr::V6(b)) => share(a) == share(b),
         _ => a == b,
     }

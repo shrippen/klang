@@ -112,8 +112,15 @@ fn of_a_names_addresses_only_those_outside_are_kept() {
     };
     let url = "http://radio.example/".parse().unwrap();
 
-    let kept = Outside(Leads(vec![here(80), far])).resolve(&url, &Config::default(), limit);
+    let kept = Outside::new(Leads(vec![here(80), far])).resolve(&url, &Config::default(), limit);
     assert_eq!(kept.unwrap().iter().copied().collect::<Vec<_>>(), [far]);
+
+    // A public address that stands at home is left out as well.
+    let beside = Outside {
+        inner: Leads(vec![far]),
+        home: |_| true,
+    };
+    assert!(beside.resolve(&url, &Config::default(), limit).is_err());
 }
 
 /// Every address on the way is looked at, not only the first: a redirect is asked so.
@@ -147,6 +154,7 @@ fn a_public_address_of_the_same_home_is_known() {
     assert!(!one(own, "2003:c1:2:400::1"));
     assert!(one("93.184.216.34", "93.184.216.34"));
     assert!(!one("93.184.216.34", "93.184.216.35"));
+    assert!(!one("::ffff:192.168.1.5", "::ffff:93.184.216.34"));
 }
 
 /// The system sends from the loopback to itself.
