@@ -276,7 +276,6 @@ Item {
                         text: Lang.t("Reihenfolge", "Order")
                     }
                     KanteComboBox {
-                        wheelEnabled: false
                         id: sorting
                         objectName: "sort"
                         width: sizes.choice

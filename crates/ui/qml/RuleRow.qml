@@ -55,7 +55,6 @@ Flow {
     }
 
     KanteComboBox {
-        wheelEnabled: false
         objectName: "field"
         width: sizes.choice
         model: row.fields.map(Rules.label)
@@ -65,7 +64,6 @@ Flow {
         Accessible.name: Lang.t("Feld", "Field")
     }
     KanteComboBox {
-        wheelEnabled: false
         objectName: "comparison"
         width: sizes.choice
         visible: row.kind !== Rules.KIND.flag
@@ -99,7 +97,6 @@ Flow {
         Accessible.name: Lang.t("Wert", "Value")
     }
     KanteComboBox {
-        wheelEnabled: false
         objectName: "yesNo"
         width: sizes.choice
         visible: row.kind === Rules.KIND.flag

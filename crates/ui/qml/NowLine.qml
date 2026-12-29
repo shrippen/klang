@@ -31,8 +31,11 @@ Column {
         text: "M" + "\nM".repeat(line.titleLines - 1)
         font: title.font
     }
-    // Too long for its place, title and artist run to and fro (`RunningText`), one at a time.
+    // Too long for its place, title and artist run to and fro (`KanteRunningText`), one at a
+    // time. The next song's title does not wait for the turn.
     property bool titleTurn: true
+    readonly property string names: run.text + "\n" + about.text
+    onNamesChanged: titleTurn = true
 
     Item {
         id: heading
@@ -66,7 +69,7 @@ Column {
             maximumLineCount: line.titleLines
             elide: Text.ElideRight
         }
-        RunningText {
+        KanteRunningText {
             id: run
             objectName: "nowTitle"
             visible: line.titleLines === 1 || heading.rolled
@@ -82,7 +85,7 @@ Column {
             onRested: line.titleTurn = false
         }
     }
-    RunningText {
+    KanteRunningText {
         id: about
         objectName: "nowAbout"
         width: line.width

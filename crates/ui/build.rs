@@ -156,7 +156,6 @@ const SHELL: &[&str] = &[
     "qml/PageRowKeys.qml",
     "qml/NowTab.qml",
     "qml/HeadKeys.qml",
-    "qml/RunningText.qml",
     "qml/LyricsView.qml",
     "qml/Waveform.qml",
     "qml/Displays.qml",

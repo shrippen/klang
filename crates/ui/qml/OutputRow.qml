@@ -128,8 +128,6 @@ KanteSettingRow {
             width: parent.width
             spacing: KanteStyle.unit(8)
             KanteComboBox {
-                // The desktop's style turns a drop-down by the wheel, which belongs to the page.
-                wheelEnabled: false
                 objectName: "device"
                 Layout.fillWidth: true
                 Accessible.name: row.title

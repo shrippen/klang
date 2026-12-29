@@ -3,15 +3,30 @@ import QtQuick.Controls as QQC2
 import QtQuick.Effects
 import QtQuick.Window
 import org.kde.kirigami as Kirigami
-import Kante
+import "."
 
-// One line that runs to and fro where it does not fit its place, soft at the edge it goes
-// out by. For Kante, once a second app needs it.
-//
-//   |The name of a long so░|  waits ─▶ runs to its end ─▶ waits ─▶ runs back
-//
-// It stands where it fits, out of sight, under the pointer or a finger, and with reduced
-// motion (then cut with "…", the whole name in the tooltip). Standing, it draws nothing.
+/**
+ * One line that runs to and fro where it does not fit its place (from klang): a song, a file
+ * name, a path. It is soft at an edge the text goes past. Its beginning is shown first, also of
+ * a name written right to left; a line break counts as a space.
+ *
+ *   |The name of a long so░|  waits ─▶ runs to its end ─▶ waits ─▶ runs back
+ *
+ *   KanteRunningText { Layout.fillWidth: true; text: song.title; font: KanteStyle.headingFont(18) }
+ *
+ * It stands where the text fits, out of sight, under the pointer or a finger and in a hidden
+ * window. Without motion (`KanteStyle.motion`, or the platform's animations off) it is cut with
+ * "…" and the tooltip has it whole. Standing or waiting it draws nothing.
+ *   text, font, color   as a Text; shown as it is, never as HTML
+ *   inSight             false where a page has scrolled it away
+ *   allowed             false while another line runs: two at once are restless (see `rested`)
+ *   pauseMs             the wait at either end
+ *   pace                ms a pixel of the way takes on average, slow at both ends
+ *   rested()            back at its start after a way there and back
+ *   offset, overflow    how far it is gone, and how far it can go (read only)
+ *   cut, running        it does not fit; it is under way (read only)
+ * The software renderer draws no effects: there the edges stay hard.
+ */
 Item {
     id: line
 
@@ -23,9 +38,9 @@ Item {
     /** False while another line runs: two at once are restless. */
     property bool allowed: true
     /** How long it waits at either end. */
-    property int pauseMs: 2500
+    property int pauseMs: KanteStyle.runPause
     /** Milliseconds a pixel of the way takes, on average: eased, slow at both ends. */
-    property real pace: 32
+    property real pace: KanteStyle.runPace
     /** Back at its start after a way there and back. */
     signal rested()
 
@@ -38,6 +53,13 @@ Item {
     readonly property bool running: cut && moves && allowed && inSight && visible && shown
     readonly property bool touched: pointer.hovered || finger.active
     readonly property bool elided: cut && !moves
+    // A line break would make two lines of it.
+    readonly property string _line: text.replace(/\s*[\r\n\u2028\u2029]+\s*/g, " ")
+    // Written right to left (Hebrew, Arabic): it begins at the right, and the way goes there.
+    readonly property bool _rtl: label.effectiveHorizontalAlignment === Text.AlignRight
+    // How much of the text is hidden past either edge.
+    readonly property real _before: _rtl ? overflow - offset : offset
+    readonly property real _after: overflow - _before
     /** The whole text is told: it is cut and will not run. */
     readonly property bool hint: elided && pointer.hovered
 
@@ -45,7 +67,7 @@ Item {
     implicitHeight: label.implicitHeight
     Accessible.role: Accessible.StaticText
     Accessible.name: text
-    QQC2.ToolTip.text: text
+    QQC2.ToolTip.text: KanteStyle.tipText(text)
     QQC2.ToolTip.visible: hint
 
     function rewind() {
@@ -107,13 +129,15 @@ Item {
             maskSpreadAtMin: 1
         }
 
-        QQC2.Label {
+        KanteText {
             id: label
-            x: -line.offset
+            objectName: "runningLabel"
+            color: KanteStyle.textColor
+            font: KanteStyle.defaultFont
+            x: line._rtl ? line.width - width + line.offset : -line.offset
             width: line.elided ? line.width : implicitWidth
             height: line.height
-            text: line.text
-            textFormat: Text.PlainText
+            text: line._line
             elide: line.elided ? Text.ElideRight : Text.ElideNone
             Accessible.ignored: true
         }
@@ -131,13 +155,13 @@ Item {
             orientation: Gradient.Horizontal
             GradientStop {
                 position: 0
-                color: Qt.rgba(1, 1, 1, line.fade > 0 ? 1 - Math.min(1, line.offset / line.fade) : 1)
+                color: Qt.rgba(1, 1, 1, line.fade > 0 ? 1 - Math.min(1, line._before / line.fade) : 1)
             }
             GradientStop { position: edges.share; color: "white" }
             GradientStop { position: 1 - edges.share; color: "white" }
             GradientStop {
                 position: 1
-                color: Qt.rgba(1, 1, 1, line.fade > 0 ? 1 - Math.min(1, (line.overflow - line.offset) / line.fade) : 1)
+                color: Qt.rgba(1, 1, 1, line.fade > 0 ? 1 - Math.min(1, line._after / line.fade) : 1)
             }
         }
     }

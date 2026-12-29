@@ -130,6 +130,7 @@
   <file>Kante/KanteReveal.qml</file>
   <file>Kante/KanteRubyText.qml</file>
   <file>Kante/KanteRunner.qml</file>
+  <file>Kante/KanteRunningText.qml</file>
   <file>Kante/KanteScaleBar.qml</file>
   <file>Kante/KanteScatterChart.qml</file>
   <file>Kante/KanteScope.qml</file>

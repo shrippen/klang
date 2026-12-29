@@ -493,10 +493,12 @@ cover/lyrics/visualizer (`read`), booklet (wide window), "add" (a station's song
 tempo (where it can be changed). More than three stand in two rows, so the name keeps the room.
 Test: `tst_head.qml`.
 
-**Running names** (`RunningText.qml`, in `NowLine`: "Jetzt", the miniplayer and the modes that
+**Running names** (`KanteRunningText`, in `NowLine`: "Jetzt", the miniplayer and the modes that
 show `NowLine`). A title or "artist · album" too long for its place runs to its end and back,
 eased, waiting 2.5 s at either end, with a soft edge (hard with Qt's software renderer); title
-and artist take turns. A title of two lines runs, in one, only where the two would cut it. It
+and artist take turns, the title first with every song. Its beginning is shown first, also of a
+name written right to left; a line break counts as a space. A title of two lines runs, in one,
+only where the two would cut it. It
 stands under the pointer or a finger, scrolled out of sight and in a hidden window; with reduced
 motion it is cut with "…" as before and the tooltip has it whole. Standing or waiting it draws
 no frames. Test: `tst_running.qml`.
@@ -504,7 +506,7 @@ no frames. Test: `tst_running.qml`.
 Every view scrolls as KDE's programs do (`Wheel.qml`; test `tst_wheel.qml`): a wheel notch is
 the system's lines, a mouse drag does not scroll, touch does, Ctrl or Shift and the wheel scroll
 a page. Over a slider, drop-down or number field on a scrolling page the wheel scrolls the page
-and changes nothing (the desktop's style would turn them: `wheelEnabled: false`); on the
+and changes nothing (the desktop's style would turn them; Kante's `KanteComboBox` and `KanteSpinBox` say no); on the
 player's volume it sets the volume. Rows that go sideways (kept filters, woodpile, platform,
 Line's map) are turned sideways by the wheel (`SideWheel.qml`). Exceptions: the modes Satz,
 Die Eine, Bohrkern and Garten use Kante's scroll area (its own glide, no finger scrolling, no
