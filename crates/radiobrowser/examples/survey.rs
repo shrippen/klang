@@ -50,7 +50,13 @@ fn main() {
     )
     .expect("out");
     writeln!(out, "stations {}", directory.stations.len()).expect("out");
-    for kind in [Kind::Town, Kind::Near, Kind::Country, Kind::State] {
+    for kind in [
+        Kind::Town,
+        Kind::Near,
+        Kind::Country,
+        Kind::State,
+        Kind::Region,
+    ] {
         let places = directory.places.iter().filter(|p| p.kind == kind);
         let (n, held) = places.fold((0, 0), |(n, held), p| (n + 1, held + p.stations.len()));
         writeln!(out, "{kind:?}: {n} places, {held} stations").expect("out");

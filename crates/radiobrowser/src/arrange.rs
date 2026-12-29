@@ -1,16 +1,21 @@
 //! From the list to places.
 //!
 //! ```text
-//!  Record ─▶ playable? ─▶ where: a spot, or only a region ─▶ the same station once
-//!                           (no coordinates, or a point a      └▶ spots near each other: one town
-//!                            geocoder gives for a whole land)      └▶ Place + Station
+//!  Record ─▶ playable? ─▶ where: a spot, or only a region ─▶ the same station once (`merge.rs`)
+//!                           (no coordinates, or a point a      └▶ only a region? name, state (`locate.rs`)
+//!                            geocoder gives for a whole land)      └▶ spots near each other: one town
+//!                                                                     └▶ Place + Station
 //! ```
 
 use std::collections::HashMap;
 
-use crate::directory::{Directory, Kind, Place, Station, Wire, folded};
+use crate::address;
+use crate::directory::{Directory, Kind, Place, Station, Wire};
+use crate::fold::searched;
 use crate::gazetteer::{Gazetteer, Town, cells_near, distance};
-use crate::record::Record;
+use crate::locate;
+use crate::merge::{Merged, merged};
+use crate::record::{Record, on_globe};
 
 /// Stations on one spot, without a state said, that make it suspect of being a country's
 /// middle.
@@ -39,16 +44,19 @@ const NAME_KM: f32 = 15.0;
 const NAME_HALF_KM: f32 = 4.0;
 /// Two places of one name this close are one.
 const SAME_NAME_KM: f32 = 40.0;
-/// Bitrates above this are not better for a radio.
-const RICH_KBPS: u32 = 320;
-
+/// Coordinates farther than this from any town say nothing: only the country holds.
+const NEAR_KM: f32 = 150.0;
+/// What people also call a country.
+const COUNTRY_ALSO: [(&str, &str); 3] = [("US", "usa"), ("GB", "uk"), ("AE", "uae")];
 /// Where a record's station is: a point, or only a land or state.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-enum Spot {
+pub(crate) enum Spot {
     /// Latitude and longitude in thousandths of a degree.
     Point(i32, i32),
     Country,
     State(String),
+    /// The code of a region, e.g. `DE.02`.
+    Area(String),
 }
 
 fn thousandths(value: f32) -> i32 {
@@ -59,18 +67,20 @@ fn degrees(at: (i32, i32)) -> (f32, f32) {
     (at.0 as f32 / 1000.0, at.1 as f32 / 1000.0)
 }
 
-/// Whether klang can play it: a web address, no HLS, no video.
+/// Whether klang can play it: a public web address, no HLS, no video.
 fn playable(record: &Record) -> bool {
     let url = record.url.to_ascii_lowercase();
-    let web = url.starts_with("https://") || url.starts_with("http://");
     let path = url.split(['?', '#']).next().unwrap_or_default();
 
-    web && !record.hls && !path.ends_with(".m3u8") && !record.codec.contains(',')
+    address::public(&record.url)
+        && !record.hls
+        && !path.ends_with(".m3u8")
+        && !record.codec.contains(',')
 }
 
 /// On the globe, and not (0, 0): that is what forms fill in by themselves.
 fn real(&(lat, lon): &(f32, f32)) -> bool {
-    lat.abs() <= 90.0 && lon.abs() <= 180.0 && (lat.abs() > 0.01 || lon.abs() > 0.01)
+    on_globe(lat, lon) && (lat.abs() > 0.01 || lon.abs() > 0.01)
 }
 
 /// The spot a record names by itself.
@@ -160,135 +170,6 @@ fn spotted<'a>(records: &'a [Record], gazetteer: &Gazetteer) -> Vec<(&'a Record,
     spotted
 }
 
-/// Words that name a format, not the station.
-fn is_format(word: &str) -> bool {
-    const FORMATS: [&str; 14] = [
-        "mp3", "aac", "aac+", "aacp", "he-aac", "ogg", "opus", "flac", "hq", "lq", "kbps",
-        "kbit/s", "kbit", "kb/s",
-    ];
-    const RATES: [&str; 10] = [
-        "24", "32", "48", "64", "96", "128", "160", "192", "256", "320",
-    ];
-    let word = word.to_ascii_lowercase();
-    let number = word.trim_end_matches("kbps").trim_end_matches('k');
-
-    FORMATS.contains(&word.as_str())
-        || RATES.contains(&number)
-        || (number.len() < word.len() && number.parse::<u32>().is_ok())
-}
-
-/// The name without the format at its end: `Funk | AAC 192k` is `Funk`. A number stays
-/// unless a format word stands with it: `Radio 24` is a name.
-fn bare_name(name: &str) -> &str {
-    let apart = |c: char| c.is_whitespace() || "|()[],;-_".contains(c);
-    let mut end = name.len();
-    let mut format_seen = false;
-    loop {
-        let head = name[..end].trim_end_matches(apart);
-        let from = head.rfind(apart).map_or(0, |i| i + 1);
-        let word = &head[from..];
-        if from == 0 || !is_format(word) {
-            break;
-        }
-        format_seen |= word.parse::<u32>().is_err();
-        end = from;
-    }
-    if !format_seen {
-        return name;
-    }
-
-    name[..end].trim_end_matches(apart)
-}
-
-/// An address without what two spellings of it differ by.
-fn stream(url: &str) -> &str {
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-
-    rest.trim_end_matches(['/', ';'])
-}
-
-fn host(address: &str) -> &str {
-    let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
-    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-
-    host.trim_start_matches("www.")
-}
-
-/// The higher, the better its address is to play.
-fn worth(record: &Record) -> (u8, bool, u32, u32) {
-    let format = match record.codec.as_str() {
-        "MP3" | "AAC" => 3,
-        "OGG" | "OPUS" | "FLAC" => 2,
-        // HE-AAC needs libfdk-aac on this computer.
-        "AAC+" => 1,
-        _ => 0,
-    };
-    let secure = record.url.starts_with("https://");
-
-    (format, secure, record.bitrate.min(RICH_KBPS), record.clicks)
-}
-
-/// One station, however often and in however many formats it is listed.
-struct Merged<'a> {
-    best: &'a Record,
-    spot: Spot,
-    name: &'a str,
-    clicks: u32,
-    named_by: u32,
-}
-
-impl<'a> Merged<'a> {
-    fn add(&mut self, record: &'a Record, spot: Spot) {
-        self.clicks = self.clicks.saturating_add(record.clicks);
-        if worth(record) > worth(self.best) {
-            self.best = record;
-        }
-        if record.clicks > self.named_by {
-            (self.name, self.named_by) = (bare_name(&record.name), record.clicks);
-        }
-        // A point says more than a region.
-        if !matches!(self.spot, Spot::Point(..)) && matches!(spot, Spot::Point(..)) {
-            self.spot = spot;
-        }
-    }
-}
-
-/// The same address is the same station; so is the same name of the same country with the
-/// same home page, or without one on the same spot.
-fn merged(spotted: Vec<(&Record, Spot)>) -> Vec<Merged<'_>> {
-    let mut stations: Vec<Merged> = Vec::new();
-    let mut streams: HashMap<(&str, &str), usize> = HashMap::new();
-    let mut names: HashMap<(String, &str, String), usize> = HashMap::new();
-    for (record, spot) in spotted {
-        let address = (stream(&record.url), record.country.as_str());
-        let home = match host(&record.homepage) {
-            "" => format!("{spot:?}"),
-            home => home.to_ascii_lowercase(),
-        };
-        let name = (
-            folded(bare_name(&record.name)),
-            record.country.as_str(),
-            home,
-        );
-        let known = streams.get(&address).or_else(|| names.get(&name)).copied();
-        let at = known.unwrap_or(stations.len());
-        streams.insert(address, at);
-        names.insert(name, at);
-        match stations.get_mut(at) {
-            Some(station) => station.add(record, spot),
-            None => stations.push(Merged {
-                best: record,
-                spot,
-                name: bare_name(&record.name),
-                clicks: record.clicks,
-                named_by: record.clicks,
-            }),
-        }
-    }
-
-    stations
-}
-
 /// A place of one point or more, before its stations are known.
 fn town(gazetteer: &Gazetteer, at: (f32, f32), country: &str) -> Option<Place> {
     let weight = |(town, far): &(&Town, f32)| {
@@ -300,7 +181,7 @@ fn town(gazetteer: &Gazetteer, at: (f32, f32), country: &str) -> Option<Place> {
     let near = own.max_by(|a, b| weight(a).total_cmp(&weight(b)));
     let (town, kind) = match near {
         Some((town, _)) => (town, Kind::Town),
-        None => (gazetteer.nearest(at, country)?, Kind::Near),
+        None => (gazetteer.nearest(at, country, NEAR_KM)?, Kind::Near),
     };
 
     Some(Place {
@@ -319,6 +200,15 @@ fn town(gazetteer: &Gazetteer, at: (f32, f32), country: &str) -> Option<Place> {
 
 fn region(gazetteer: &Gazetteer, country: &str, spot: &Spot) -> Option<Place> {
     let (kind, name, german, at) = match spot {
+        Spot::Area(code) => {
+            let area = gazetteer.areas.get(code)?;
+            (
+                Kind::Region,
+                area.name.clone(),
+                area.german.clone(),
+                area.at,
+            )
+        }
         Spot::State(name) => {
             let state = gazetteer.states.get(name)?;
             (Kind::State, name.clone(), state.german.clone(), state.at)
@@ -410,8 +300,32 @@ fn towns(
     given
 }
 
+/// Where a station is that only has a land or state: its name, then its state field.
+fn told(gazetteer: &Gazetteer, station: &Merged) -> Option<Spot> {
+    if !matches!(station.spot, Spot::Country | Spot::State(_)) {
+        return None;
+    }
+    let (country, state) = (&station.best.country, &station.best.state);
+    let town = locate::by_name(gazetteer, station.name, country, state)
+        .or_else(|| locate::by_state(gazetteer, country, state));
+    if let Some(town) = town {
+        return Some(Spot::Point(thousandths(town.at.0), thousandths(town.at.1)));
+    }
+    if station.spot != Spot::Country {
+        return None;
+    }
+    let area = locate::area(gazetteer, country, state)?;
+
+    Some(Spot::Area(area.to_string()))
+}
+
 /// Stations into their places; the busiest places and, in each, the busiest stations first.
-fn placed(gazetteer: &Gazetteer, stations: Vec<Merged>) -> (Vec<Place>, Vec<Station>) {
+fn placed(gazetteer: &Gazetteer, mut stations: Vec<Merged>) -> (Vec<Place>, Vec<Station>) {
+    for station in &mut stations {
+        if let Some(spot) = told(gazetteer, station) {
+            station.spot = spot;
+        }
+    }
     let mut places = Vec::new();
     let points = towns(gazetteer, &stations, &mut places);
     let mut regions: HashMap<(&str, Spot), usize> = HashMap::new();
@@ -419,15 +333,26 @@ fn placed(gazetteer: &Gazetteer, stations: Vec<Merged>) -> (Vec<Place>, Vec<Stat
     let mut out: Vec<Station> = Vec::new();
     for station in stations {
         let country = station.best.country.as_str();
-        let place = match &station.spot {
+        let point = match &station.spot {
             Spot::Point(lat, lon) => points.get(&(*lat, *lon)).copied(),
-            spot => regions.get(&(country, spot.clone())).copied().or_else(|| {
-                let new = region(gazetteer, country, spot)?;
-                places.push(new);
-                regions.insert((country, spot.clone()), places.len() - 1);
-                Some(places.len() - 1)
-            }),
+            _ => None,
         };
+        // A point no town is near holds only the country.
+        let spot = match &station.spot {
+            Spot::Point(..) => Spot::Country,
+            spot => spot.clone(),
+        };
+        let place = point.or_else(|| {
+            if country.is_empty() {
+                return None;
+            }
+            regions.get(&(country, spot.clone())).copied().or_else(|| {
+                let new = region(gazetteer, country, &spot)?;
+                places.push(new);
+                regions.insert((country, spot), places.len() - 1);
+                Some(places.len() - 1)
+            })
+        });
         let Some(place) = place else {
             continue;
         };
@@ -483,6 +408,25 @@ impl Place {
     }
 }
 
+/// Every name of the country `code`.
+fn country_words(gazetteer: &Gazetteer, code: &str) -> String {
+    let names = gazetteer.countries.get(code);
+    let mut words = names.map_or(String::new(), |c| format!("{} {}", c.name, c.german));
+    for (_, also) in COUNTRY_ALSO.iter().filter(|(of, _)| *of == code) {
+        words.push(' ');
+        words.push_str(also);
+    }
+
+    words
+}
+
+fn place_words(gazetteer: &Gazetteer, place: &Place) -> String {
+    let german = place.german.as_deref().unwrap_or_default();
+    let country = country_words(gazetteer, &place.country);
+
+    searched(&format!("{} {german} {country}", place.name))
+}
+
 impl Directory {
     /// Puts the records into places. Takes a moment for a whole list: call it once.
     pub fn arrange(records: Vec<Record>) -> Directory {
@@ -490,18 +434,19 @@ impl Directory {
         let stations = merged(spotted(&records, &gazetteer));
         let (places, stations) = placed(&gazetteer, stations);
 
-        let words = |place: &Place| {
-            let country = gazetteer.countries.get(&place.country);
-            let names = country.map_or(String::new(), |c| format!("{} {}", c.name, c.german));
-            let german = place.german.as_deref().unwrap_or_default();
-            folded(&format!("{} {german} {names}", place.name))
-        };
-        let place_words: Vec<String> = places.iter().map(words).collect();
+        let place_words: Vec<String> = places.iter().map(|p| place_words(&gazetteer, p)).collect();
         let station_words = stations
             .iter()
             .map(|s| {
-                let own = folded(&format!("{} {} ", s.name, s.tags));
-                own + &place_words[s.place]
+                let mut own = searched(&format!("{} {} ", s.name, s.tags));
+                own.push(' ');
+                own += &place_words[s.place];
+                // Its own country too, where it stands across a border.
+                if s.country != places[s.place].country {
+                    own.push(' ');
+                    own += &searched(&country_words(&gazetteer, &s.country));
+                }
+                own
             })
             .collect();
 

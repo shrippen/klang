@@ -62,6 +62,8 @@ fn an_old_list_is_renewed_and_stands_when_that_fails() {
     assert_eq!(down.records().unwrap(), list("a"));
     assert_eq!(asked.load(Ordering::SeqCst), 1);
 
+    // A day later.
+    age(&file.with_extension("failed"));
     let (up, _) = radios(&file, Ok(list("b")));
     assert_eq!(up.records().unwrap(), list("b"));
 }
@@ -130,4 +132,52 @@ fn the_demo_has_radios_of_its_own() {
             .iter()
             .all(|s| s.url.starts_with("http://radio.invalid/"))
     );
+}
+
+#[test]
+fn a_failed_renewal_waits_a_day() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join(RADIOS_FILE);
+    radios(&file, Ok(list("a"))).0.records().unwrap();
+    age(&file);
+
+    let (down, asked) = radios(&file, Err(Fetched::Unreachable));
+    for _ in 0..5 {
+        assert_eq!(down.records().unwrap(), list("a"));
+    }
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+    // Nor after a restart.
+    let (again, asked) = radios(&file, Ok(list("b")));
+    assert_eq!(again.records().unwrap(), list("a"));
+    assert_eq!(asked.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn a_list_that_cannot_be_kept_is_not_asked_for_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let nowhere = dir
+        .path()
+        .join("no-such-folder")
+        .join("x")
+        .join(RADIOS_FILE);
+    std::fs::write(dir.path().join("no-such-folder"), "a file, not a folder").unwrap();
+    let (radios, asked) = radios(&nowhere, Ok(list("a")));
+
+    assert_eq!(radios.records().unwrap(), list("a"));
+    assert_eq!(radios.records().unwrap(), list("a"));
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_tiny_answer_does_not_replace_the_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join(RADIOS_FILE);
+    let full: Vec<Record> = ["a", "b", "c", "d"]
+        .iter()
+        .flat_map(|id| list(id))
+        .collect();
+    radios(&file, Ok(full.clone())).0.records().unwrap();
+    age(&file);
+
+    assert_eq!(radios(&file, Ok(list("z"))).0.records().unwrap(), full);
 }

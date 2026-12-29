@@ -57,3 +57,23 @@ fn the_busiest_come_first_and_the_limit_holds() {
     assert_eq!(found.stations.len(), 1);
     assert_eq!(directory.stations[found.stations[0]].id, "b");
 }
+
+#[test]
+fn a_search_finds_other_spellings() {
+    let mut hue = at(station("h", "Sóng"), 16.46, 107.59);
+    hue.country = "VN".into();
+    let mut cologne = at(station("k", "Welle"), 50.94, 6.96);
+    cologne.tags = "news".into();
+    let mut boston = at(station("u", "Harbor"), 42.36, -71.06);
+    boston.country = "US".into();
+    let mut kehl = at(station("g", "Grenzfunk"), 48.58, 7.75);
+    kehl.country = "DE".into();
+    let directory = Directory::arrange(vec![hue, cologne, boston, kehl]);
+
+    assert_eq!(stations(&directory, "hue"), ["Sóng"]);
+    assert_eq!(stations(&directory, "koeln"), ["Welle"]);
+    // Taken apart: o and the two dots.
+    assert_eq!(stations(&directory, "ko\u{308}ln"), ["Welle"]);
+    assert_eq!(stations(&directory, "usa"), ["Harbor"]);
+    assert!(stations(&directory, "deutschland").contains(&"Grenzfunk"));
+}

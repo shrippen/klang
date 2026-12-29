@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use klang_http::testing::{ok, redirect, server};
 
+use crate::client::Limits;
 use crate::{Client, Error};
 
 const LIST: &str = r#"[
@@ -92,4 +93,72 @@ fn only_radio_browsers_own_servers_are_asked() {
         crate::client::servers(list.as_bytes()),
         ["de1.api.radio-browser.info"]
     );
+}
+
+#[test]
+fn coordinates_off_the_globe_are_none_and_the_list_reads_back() {
+    let list = r#"[{"stationuuid":"a","name":"A","url":"https://radio.invalid/a",
+        "geo_lat":1e39,"geo_long":9.0},
+        {"stationuuid":"b","name":"B","url":"https://radio.invalid/b","geo_lat":100.5,"geo_long":9.0}]"#;
+    let (port, _seen) = server(Duration::ZERO, vec![ok(list)]);
+    let records = client(port).fetch().unwrap();
+
+    assert!(records.iter().all(|r| r.at.is_none()));
+    let kept = serde_json::to_string(&records).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Vec<crate::Record>>(&kept).unwrap(),
+        records
+    );
+}
+
+#[test]
+fn names_are_plain_text() {
+    let list = "[{\"stationuuid\":\"a\",\"url\":\"https://radio.invalid/a\",
+        \"name\":\"<b>Ra\u{202e}dio</b> <3 <img src=x>\"}]";
+    let (port, _seen) = server(Duration::ZERO, vec![ok(list)]);
+    assert_eq!(client(port).fetch().unwrap()[0].name, "Radio <3");
+}
+
+/// `count` stations as the server would send them.
+fn many(count: usize) -> &'static str {
+    let entries: Vec<String> = (0..count)
+        .map(|i| format!(r#"{{"stationuuid":"{i}","name":"N","url":"https://radio.invalid/{i}"}}"#))
+        .collect();
+
+    format!("[{}]", entries.join(",")).leak()
+}
+
+fn limited(body: &'static str, change: impl FnOnce(&mut Limits)) -> Result<usize, Error> {
+    let (port, _seen) = server(Duration::ZERO, vec![ok(body)]);
+    let mut client = client(port);
+    change(&mut client.limits);
+
+    client.fetch().map(|records| records.len())
+}
+
+#[test]
+fn a_list_longer_than_klang_takes_is_cut() {
+    assert_eq!(limited(many(10), |l| l.stations = 3), Ok(3));
+}
+
+#[test]
+fn more_bytes_than_klang_takes_are_refused() {
+    assert_eq!(limited(many(10), |l| l.bytes = 100), Err(Error::TooLarge));
+}
+
+#[test]
+fn a_list_that_takes_too_long_is_given_up() {
+    assert_eq!(
+        limited(many(10), |l| l.time = Duration::ZERO),
+        Err(Error::TimedOut)
+    );
+}
+
+#[test]
+fn one_huge_entry_is_refused() {
+    let deep = format!(
+        r#"[{{"stationuuid":"a","x":[{}]}}]"#,
+        "[],".repeat(100_000) + "[]"
+    );
+    assert_eq!(limited(deep.leak(), |_| {}), Err(Error::TooLarge));
 }

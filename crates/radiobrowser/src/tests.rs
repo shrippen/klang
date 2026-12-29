@@ -2,6 +2,7 @@
 
 mod arrange;
 mod client;
+mod placing;
 mod search;
 
 use crate::record::Record;

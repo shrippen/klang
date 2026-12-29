@@ -60,7 +60,7 @@ cargo run -p klang -- devices
 
 - Internet radios of the world: [Radio Browser](https://www.radio-browser.info), public domain,
   asked only with a yes in the settings.
-- Town names, their places and German names: [GeoNames](https://www.geonames.org), licensed
+- Town and region names, their places and German names: [GeoNames](https://www.geonames.org), licensed
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); cut down to what klang needs
   (`tools/radio-places.py`).
 - Countries and states of the USA: [Natural Earth](https://www.naturalearthdata.com), public

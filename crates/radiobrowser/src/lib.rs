@@ -9,11 +9,15 @@
 //! ```
 //! Blocking; the player calls it from background threads.
 
+mod address;
 mod arrange;
 mod client;
 mod directory;
 mod error;
+mod fold;
 mod gazetteer;
+mod locate;
+mod merge;
 mod record;
 
 #[cfg(test)]

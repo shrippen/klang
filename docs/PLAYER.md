@@ -287,17 +287,22 @@ stays in the player, never in a log, the status or on the socket.
 socket and nothing in QML yet). Answers only with `radio_browser: true` in the settings (off; else
 `RadioNotAllowed`): then the whole list of [Radio Browser](https://www.radio-browser.info) is
 asked for, at most once a week, and kept as `radios.yaml` in the cache; an old one stands when
-asking fails. Nothing is told back (no clicks, no votes), the User-Agent is `klang/<version>`.
+asking fails or brings less than half as many, and asking waits a day then. Nothing is told back (no clicks, no votes), the User-Agent is `klang/<version>`.
 - `places`: `{kind, name, german, country, lat, lon, stations}`, the most stations first. `kind`:
-  `Town`; `Near` (no town there: `name` is the nearest); `Country` and `State` (a state of the
-  USA): no more is known, "somewhere in …".
+  `Town`; `Near` (no town there: `name` is the nearest, at most 150 km off); `Country`, `State`
+  (a state of the USA) and `Region` (a German Land, a Spanish community …): no more is known,
+  "somewhere in …".
 - `stations`: `{id, name, url, wire, codec, bitrate, tags, country, popularity, place}`; a place
   lists its busiest first. One station in several formats is one entry with the address best to
   play. `wire` `Plain`: http, readable on the way. HLS and video are left out (klang plays
-  neither).
-- `search(words, most)`: places by town or country (both names, accents ignored), stations by
-  name, genre, town or country; every word must fit.
-- Most stations say no coordinates: they are somewhere in their country.
+  neither), and so are addresses into one's own network. Names are plain text.
+- `search(words, most)`: places by town, region or country (both names; accents ignored,
+  `koeln` finds Köln, `usa` the USA), stations by name, genre, town or country; every word
+  must fit.
+- Most stations say no coordinates. Then, in this order: a town their name says (one town of
+  their country, a whole word, from 50 000 people); a large town their state field says (from
+  500 000); the region it says; else somewhere in their country. A rule that could mean
+  something else says nothing.
 - The demo answers with seven invented stations.
 
 **Internet radio** (`Player::tune_live(radio)`, `tuneLive(id)`, #202): the station plays without end and the queue waits at its second. `status.on_air`

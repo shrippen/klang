@@ -28,10 +28,37 @@ pub struct Record {
     pub(crate) hls: bool,
 }
 
-/// One line of text: no control characters, single spaces, not too long.
+/// Characters that turn the writing direction or cannot be seen.
+fn hidden(c: char) -> bool {
+    matches!(c, '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
+}
+
+/// Without HTML tags: `<b>Radio</b>` is `Radio`, `I <3 Radio` stays.
+fn untagged(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut rest = raw;
+    while let Some(from) = rest.find('<') {
+        let (before, tag) = rest.split_at(from);
+        out.push_str(before);
+        let named = tag[1..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '/' || c == '!');
+        match tag.find('>').filter(|_| named) {
+            Some(end) => rest = &tag[end + 1..],
+            None => {
+                out.push('<');
+                rest = &tag[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+
+    out
+}
+
+/// One line of plain text: no tags or control characters, single spaces, not too long.
 fn text(entry: &Value, key: &str) -> String {
     let raw = entry.get(key).and_then(Value::as_str).unwrap_or_default();
-    let words: Vec<&str> = raw
+    let plain = untagged(raw).replace(hidden, "");
+    let words: Vec<&str> = plain
         .split(|c: char| c.is_whitespace() || c.is_control())
         .filter(|word| !word.is_empty())
         .collect();
@@ -52,11 +79,17 @@ fn number(entry: &Value, key: &str) -> u32 {
     u32::try_from(number).unwrap_or(u32::MAX)
 }
 
-/// Both or none.
+/// Whether latitude and longitude name a point on the globe.
+pub(crate) fn on_globe(lat: f32, lon: f32) -> bool {
+    lat.abs() <= 90.0 && lon.abs() <= 180.0
+}
+
+/// Both or none, and on the globe: what is not cannot be kept and read back.
 fn place(entry: &Value) -> Option<(f32, f32)> {
     let of = |key| entry.get(key).and_then(Value::as_f64).map(|v| v as f32);
+    let (lat, lon) = (of("geo_lat")?, of("geo_long")?);
 
-    Some((of("geo_lat")?, of("geo_long")?))
+    on_globe(lat, lon).then_some((lat, lon))
 }
 
 impl Record {

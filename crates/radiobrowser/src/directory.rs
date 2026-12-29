@@ -1,5 +1,7 @@
 //! The stations in their places, and the search over them.
 
+use crate::fold::folded;
+
 /// How a station's audio travels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wire {
@@ -40,6 +42,8 @@ pub enum Kind {
     Country,
     /// Only a state of the USA.
     State,
+    /// Only a region of another country: a German Land, a Spanish community.
+    Region,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -72,36 +76,6 @@ pub struct Directory {
     /// What each place and station is searched by, folded.
     pub(crate) place_words: Vec<String>,
     pub(crate) station_words: Vec<String>,
-}
-
-/// Small letters without accents, so "Zurich" finds "Zürich".
-pub(crate) fn folded(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars().flat_map(char::to_lowercase) {
-        match c {
-            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => out.push('a'),
-            'ç' | 'ć' | 'č' => out.push('c'),
-            'ď' | 'đ' => out.push('d'),
-            'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' => out.push('e'),
-            'ğ' => out.push('g'),
-            'ì' | 'í' | 'î' | 'ï' | 'ī' | 'į' | 'ı' => out.push('i'),
-            'ł' | 'ľ' => out.push('l'),
-            'ñ' | 'ń' | 'ň' => out.push('n'),
-            'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ő' => out.push('o'),
-            'ř' => out.push('r'),
-            'ś' | 'š' | 'ş' | 'ș' => out.push('s'),
-            'ť' | 'ţ' | 'ț' => out.push('t'),
-            'ù' | 'ú' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' => out.push('u'),
-            'ý' | 'ÿ' => out.push('y'),
-            'ź' | 'ż' | 'ž' => out.push('z'),
-            'ß' => out.push_str("ss"),
-            // The dot a Turkish capital İ leaves behind.
-            '\u{307}' => {}
-            other => out.push(other),
-        }
-    }
-
-    out
 }
 
 fn holds(text: &str, words: &[&str]) -> bool {

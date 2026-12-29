@@ -2,17 +2,18 @@
 //! a week, and the old one stands when that fails.
 //!
 //! ```text
-//!  records() ──▶ kept and young? ──▶ yes: the file
+//!  records() ──▶ kept, and young or lately failed? ──▶ yes: the kept list
 //!                      └─ no ──▶ fetch ──▶ kept anew
-//!                                  └─ fails ──▶ the old file, else the error
+//!                                  └─ fails, or half the list is gone ──▶ the kept list
+//!                                     (next try a day later), else the error
 //! ```
 //!
 //! The file is YAML in its JSON form: a whole list (70 000 stations) reads in well under a
 //! second so, and takes seconds as block YAML.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use klang_radiobrowser::{Client, Record};
 
@@ -21,14 +22,27 @@ use crate::settings::put;
 
 pub(super) const RADIOS_FILE: &str = "radios.yaml";
 const KEEP_FOR: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// After a failed renewal, so a slow or broken server is not waited for again and again.
+const PAUSE: Duration = Duration::from_secs(24 * 60 * 60);
+/// Written when a renewal failed, so the pause outlives a restart.
+const FAILED_ENDING: &str = "failed";
 
 type Fetch = Box<dyn Fn() -> Result<Vec<Record>, klang_radiobrowser::Error> + Send + Sync>;
+
+/// What is known without the file.
+#[derive(Default)]
+struct Flight {
+    /// Since when no renewal is to be tried.
+    paused: Option<SystemTime>,
+    /// A list that could not be written.
+    unsaved: Option<Vec<Record>>,
+}
 
 pub(super) struct Radios {
     fetch: Fetch,
     file: PathBuf,
     /// Two who ask at once fetch once.
-    flight: Mutex<()>,
+    flight: Mutex<Flight>,
 }
 
 impl Radios {
@@ -45,23 +59,43 @@ impl Radios {
     }
 
     pub(super) fn records(&self) -> Result<Vec<Record>, Error> {
-        let _one = self.flight.lock().unwrap_or_else(PoisonError::into_inner);
-        let kept = self.kept();
+        let mut flight = self.flight.lock().unwrap_or_else(PoisonError::into_inner);
+        let kept = self.kept().or_else(|| flight.unsaved.clone());
+        let failed = self.file.with_extension(FAILED_ENDING);
+        let paused = flight.paused.is_some_and(|since| within(since, PAUSE))
+            || written_within(&failed, PAUSE);
         if let Some(records) = &kept
-            && self.young()
+            && (paused || written_within(&self.file, KEEP_FOR))
         {
             return Ok(records.clone());
         }
 
-        match (self.fetch)() {
+        let fetched = (self.fetch)().map_err(|why| why.to_string());
+        let fetched = fetched.and_then(|records| match &kept {
+            Some(old) if records.len() < old.len() / 2 => Err(format!(
+                "only {} of {} stations came",
+                records.len(),
+                old.len()
+            )),
+            _ => Ok(records),
+        });
+        match fetched {
             Ok(records) => {
-                // Not kept is not fatal: it is asked for again next time.
+                *flight = Flight::default();
+                let _ = std::fs::remove_file(&failed);
                 if let Err(why) = self.keep(&records) {
                     log::warn!("internet radios not kept: {why}");
+                    flight.paused = Some(SystemTime::now());
+                    flight.unsaved = Some(records.clone());
                 }
                 Ok(records)
             }
-            Err(why) => kept.ok_or_else(|| Error::Radio(why.to_string())),
+            Err(why) => {
+                log::warn!("internet radios not renewed: {why}");
+                flight.paused = Some(SystemTime::now());
+                let _ = put(&failed, "");
+                kept.ok_or(Error::Radio(why))
+            }
         }
     }
 
@@ -74,18 +108,22 @@ impl Radios {
             .ok()
     }
 
-    /// Written less than `KEEP_FOR` ago. A time in the future counts as old.
-    fn young(&self) -> bool {
-        let written = std::fs::metadata(&self.file).and_then(|file| file.modified());
-
-        written.is_ok_and(|at| at.elapsed().is_ok_and(|age| age < KEEP_FOR))
-    }
-
     fn keep(&self, records: &[Record]) -> Result<(), String> {
         let text = serde_json::to_string(records).map_err(|why| why.to_string())?;
 
         put(&self.file, &text).map_err(|why| why.to_string())
     }
+}
+
+/// Less than `age` ago. A time in the future counts as longer ago.
+fn within(since: SystemTime, age: Duration) -> bool {
+    since.elapsed().is_ok_and(|passed| passed < age)
+}
+
+fn written_within(file: &Path, age: Duration) -> bool {
+    let written = std::fs::metadata(file).and_then(|file| file.modified());
+
+    written.is_ok_and(|at| within(at, age))
 }
 
 #[cfg(test)]
