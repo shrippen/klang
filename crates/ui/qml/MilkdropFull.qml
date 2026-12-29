@@ -196,6 +196,8 @@ FocusScope {
         width: keys.implicitWidth
         height: keys.implicitHeight
 
+        // A miss between the buttons does not reach the picture, where two of them leave.
+        MouseArea { anchors.fill: parent }
         // A click without a move: the buttons must not leave from under it.
         PointHandler {
             onActiveChanged: {

@@ -607,6 +607,20 @@ Item {
             tryCompare(keys, "visible", false)
         }
 
+        // Beside the buttons too: a miss is no wish to leave.
+        function test_a_double_click_on_the_bar_stays() {
+            var t = screen({ restMs: 60000 })
+            mouseMove(t.view, 20, 100)
+            mouseMove(t.view, 60, 110)
+            var keys = find(t.view, "fullKeys")
+            tryCompare(keys, "visible", true)
+            waitForRendering(t.view)
+            for (var x = 2; x < keys.width; x += 6) {
+                mouseDoubleClickSequence(keys, x, 2)
+            }
+            compare(t.spy.count, 0)
+        }
+
         function test_full_screen_has_the_transport_and_the_presets() {
             var t = screen({ restMs: 60000 })
             mouseMove(t.view, 20, 100)
