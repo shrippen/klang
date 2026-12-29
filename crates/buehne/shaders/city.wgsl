@@ -14,7 +14,9 @@ fn city_bend(at: vec3f, c: Corner, x: f32, w: f32) -> vec3f {
     // the water.
     let sea = of_world(there, COAST);
     let stands = up * (1. - smoothstep(.02, .3, sea));
-    p.y = STREET + (p.y - STREET) * stands - (1. - stands) * 3. - select(0., 90., sea > .45);
+    // Before the alps the valley lies far below: what is left of the city goes under it.
+    let under = 130. * smoothstep(.02, .45, of_world(there, ALPS));
+    p.y = STREET + (p.y - STREET) * stands - (1. - stands) * 3. - select(0., 90., sea > .45) - under;
     return p;
 }
 

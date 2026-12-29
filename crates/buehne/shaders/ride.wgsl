@@ -80,7 +80,7 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
                 let sea = of_world(w, COAST);
                 // Up to the sea the street stays whole and ends in the quay's wall.
                 let gone = saturate(1. - of_world(w, world) - sea);
-                p.y -= gone * gone * 60. + select(0., 60., sea > .5);
+                p.y -= gone * gone * 60. + select(0., 60., sea > .5) + 130. * smoothstep(.02, .45, of_world(w, ALPS));
             }
             return p;
         }
@@ -99,6 +99,7 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
             let x = near(c.hub.x + c.home.z * frame.own[0].w);
             p.x += x - c.hub.x;
             p.y -= (1. - smoothstep(.75, 1., of_world(weights(x), world))) * 40.;
+            p.y -= 130. * smoothstep(.02, .45, of_world(weights(x), ALPS)) * step(.5, abs(f32(world) - f32(ALPS)));
             return p;
         }
         default: {}
@@ -247,6 +248,10 @@ fn material(p: Point) -> Stuff {
         case LOOK_BLADE: { return blade(p, plain); }
         case LOOK_GULL: { return feathers(p, plain); }
         case LOOK_WINDOW: { return window(p, plain); }
+        case LOOK_PEAK: { return alps_peak(p, plain); }
+        case LOOK_SNOW: { return alps_snow(p, plain); }
+        case LOOK_FIR: { return alps_fir(p, plain); }
+        case LOOK_STONE: { return alps_stone(p, plain); }
         default: {}
     }
     return s;

@@ -93,6 +93,10 @@ looks! {
     Blade = 41,
     Gull = 42,
     Window = 43,
+    Peak = 50,
+    Snow = 51,
+    Fir = 52,
+    Stone = 53,
 }
 
 pub trait Looks {

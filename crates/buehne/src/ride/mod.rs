@@ -6,6 +6,7 @@
 //!  Sound ──────────────────► worlds, carriage, platform ───┴─► Setting ─► Stage
 //! ```
 
+mod alps;
 mod build;
 mod carriage;
 mod city;
@@ -92,6 +93,7 @@ fn world(kind: Kind) -> &'static dyn World {
         Kind::Mine => &mine::Mine,
         Kind::Hole => &hole::Hole,
         Kind::Coast => &coast::Coast,
+        Kind::Alps => &alps::Alps,
     }
 }
 
