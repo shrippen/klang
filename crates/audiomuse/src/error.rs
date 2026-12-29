@@ -13,6 +13,8 @@ pub enum Error {
     Malformed,
     /// 404 or 503: the instance does not offer the call (400 for text search).
     NotOffered,
+    /// No way between two songs: AudioMuse-AI has not analysed one of them.
+    NoPath,
     /// 400: the two songs leave no room for a transition.
     NoRoom,
     /// A song has no fade point: AudioMuse-AI does not know it.
@@ -38,6 +40,7 @@ impl fmt::Display for Error {
             }
             Error::Malformed => "AudioMuse-AI sent an answer this player cannot read",
             Error::NotOffered => "this AudioMuse-AI does not offer that",
+            Error::NoPath => "AudioMuse-AI found no way between these songs",
             Error::NoRoom => "AudioMuse-AI found no room for a transition",
             Error::Unknown => "AudioMuse-AI does not know both songs",
         };

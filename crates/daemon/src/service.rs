@@ -568,6 +568,7 @@ fn load(core: &mut Core, wanted: Load) -> i32 {
         Load::Find { text, count } => core.load_found(&text, count),
         Load::Genres => core.load_genres(),
         Load::Artist { id } => core.load_artist(&id),
+        Load::Way { from, to, count } => core.load_way(from, to, count),
         Load::Lyrics { id } => core.load_lyrics(&id),
         Load::AlbumNotes { id } => core.load_album_notes(&id),
         Load::Albums(wanted) => albums(core, wanted),

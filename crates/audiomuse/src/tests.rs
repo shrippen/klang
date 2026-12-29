@@ -17,6 +17,7 @@ const SCORE_FULL: &str = include_str!("../tests/fixtures/score-full.json");
 const SCORE_SPARSE: &str = include_str!("../tests/fixtures/score-sparse.json");
 const FADE: &str = include_str!("../tests/fixtures/smart-fade.json");
 const FADE_UNKNOWN: &str = include_str!("../tests/fixtures/smart-fade-unknown.json");
+const FOUND: &str = include_str!("../tests/fixtures/find-path.json");
 const TRANSITION: &str = include_str!("../tests/fixtures/transition.json");
 const TRANSITION_EQ: &str = include_str!("../tests/fixtures/transition-eq-blend.json");
 
@@ -24,6 +25,7 @@ const SIMILAR_PATH: &str = "/api/similar_tracks";
 const FADE_PATH: &str = "/api/recording_search/smart_fade";
 const TRANSITION_PATH: &str = "/api/recording_search/transition";
 const SCORE_PATH: &str = "/external/get_score";
+const FIND_PATH: &str = "/api/find_path";
 
 #[derive(Clone, Default)]
 struct Fake {
@@ -427,6 +429,50 @@ fn path_ends_early_when_no_neighbour_is_closer() {
         fake.client().path("from", "to", 5),
         Ok(vec!["to".to_string()])
     );
+}
+
+#[test]
+fn path_asks_the_server_for_the_way() {
+    let fake = Fake::default().route(FIND_PATH, 200, FOUND);
+
+    let path = fake.client().path("from", "to", 9).unwrap();
+    assert_eq!(path, ["a", "b", "to"]);
+
+    // The server counts both ends.
+    let sent = fake.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        sent[0].query,
+        [("start_song_id", "from"), ("end_song_id", "to"), ("max_steps", "10")]
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+    );
+}
+
+#[test]
+fn a_found_way_is_no_longer_than_asked_and_names_no_song_twice() {
+    let body = r#"{"path":[{"item_id":"a"},{"item_id":"a"},{"item_id":"b"},{"item_id":"from"},{"item_id":"c"}]}"#;
+    let fake = Fake::default().route(FIND_PATH, 200, body);
+
+    // The target ends it even where the server left it out.
+    assert_eq!(fake.client().path("from", "to", 9).unwrap(), ["a", "b", "c", "to"]);
+    assert_eq!(fake.client().path("from", "to", 3).unwrap(), ["a", "b", "to"]);
+}
+
+#[test]
+fn no_way_between_two_songs_is_told_apart_from_a_server_without_the_call() {
+    let none = Fake::default().route(FIND_PATH, 404, r#"{"error":"No path found"}"#);
+    assert_eq!(none.client().path("from", "to", 5), Err(Error::NoPath));
+
+    let empty = Fake::default().route(FIND_PATH, 200, r#"{"path":[],"total_distance":0.0}"#);
+    assert_eq!(empty.client().path("from", "to", 5), Err(Error::NoPath));
+
+    let broken = Fake::default().route(FIND_PATH, 500, "");
+    assert_eq!(broken.client().path("from", "to", 5), Err(Error::Status(500)));
+
+    // A song is where it is: nothing to ask.
+    let fake = Fake::default();
+    assert_eq!(fake.client().path("to", "to", 5), Ok(vec!["to".to_string()]));
+    assert!(fake.sent().is_empty());
 }
 
 #[test]

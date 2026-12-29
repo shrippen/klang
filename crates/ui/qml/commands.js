@@ -85,7 +85,8 @@ function tabEntries() {
 /**
  * All commands. `context.modes`: [{id, de, en}], the modes the page can open;
  * `context.stations`: the same of the stations there are;
- * `context.radios`: [{id, name}], the internet radios; `context.live`: one is on.
+ * `context.radios`: [{id, name}], the internet radios; `context.live`: one is on;
+ * `context.muse`: AudioMuse-AI is set up.
  */
 function entries(context) {
     var live = !!(context && context.live)
@@ -103,6 +104,9 @@ function entries(context) {
     }
     list = list.concat(sleepEntries(live), tabEntries())
     list.push(entry("lookback", "Rückblick", "Looking back"))
+    if (context && context.muse) {
+        list.push(entry("mix", "Mischung", "Mix"))
+    }
     list.push(entry("settings", "Einstellungen öffnen", "Open settings"))
     ;((context && context.stations) || []).forEach(function (station) {
         list.push(entry("station:" + station.id, "Sender: " + station.de, "Station: " + station.en))
@@ -155,6 +159,7 @@ var RUNNERS = {
     quit: function (page) { page.window.quit() },
     mode: function (page, parts) { page.leaveFor(parts[1]) },
     lookback: function (page) { page.openLookBack() },
+    mix: function (page) { page.openMix() },
     // A station's id has a colon of its own.
     station: function (page, parts) { page.tuneTo(parts.slice(1).join(":")) },
     live: function (page, parts) { page.tuneLiveTo(parts.slice(1).join(":")) }

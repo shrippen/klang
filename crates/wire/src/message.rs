@@ -197,6 +197,12 @@ pub enum Load {
     Artist {
         id: String,
     },
+    /// Up to `count` songs from one end to the other, both among them.
+    Way {
+        from: WayEnd,
+        to: WayEnd,
+        count: usize,
+    },
     Lyrics {
         id: String,
     },
@@ -227,6 +233,7 @@ impl Load {
             Load::Find { .. } => Kind::Find,
             Load::Genres => Kind::Genres,
             Load::Artist { .. } => Kind::Artist,
+            Load::Way { .. } => Kind::Way,
             Load::Lyrics { .. } => Kind::Lyrics,
             Load::AlbumNotes { .. } => Kind::AlbumNotes,
             Load::Albums(shelves) => shelves.kind(),
@@ -390,6 +397,13 @@ pub enum Shelves {
     Later,
 }
 
+/// Where a way begins or ends: a song, or the most played one of an album or artist.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WayEnd {
+    pub what: What,
+    pub id: String,
+}
+
 /// A write to a playlist; it ends as a load does.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Write {
@@ -506,6 +520,7 @@ pub enum Found {
     Albums,
     Genres,
     Artist,
+    Way,
 }
 
 /// What the loads of single pages bring.

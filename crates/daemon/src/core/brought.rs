@@ -10,6 +10,7 @@ use klang_wire::{Found, Page, Property};
 use serde_json::Value;
 
 use super::marks::Said;
+use super::way::Way;
 use super::{Outcome, Update, tell};
 use crate::views::{self, ArtistPage};
 
@@ -169,6 +170,23 @@ impl Brought {
             outcome: filled(page.shown()),
             songs: Vec::new(),
             said: artist.chain(albums).chain(top).chain(similar).collect(),
+            then: Then::Nothing,
+        }
+    }
+
+    /// The way from one song to another; no songs: there is none.
+    pub(super) fn way(way: Way) -> Brought {
+        let (songs, same) = match way {
+            Way::Songs(songs) => (songs, false),
+            Way::Same => (Vec::new(), true),
+        };
+        let listed: Vec<Value> = songs.iter().map(views::song).collect();
+        let json = serde_json::json!({ "songs": listed, "same": same });
+        Brought {
+            told: told(Property::Library(Found::Way), json),
+            outcome: filled(songs.len()),
+            said: songs.iter().map(Said::from).collect(),
+            songs,
             then: Then::Nothing,
         }
     }

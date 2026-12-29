@@ -109,7 +109,7 @@ klang am 11.12.2026.
 - Genres (vorhanden)
 - Filter merken und wieder abrufen (vorhanden)
 - Merkliste „später hören“ (vorhanden)
-- Klangpfad zwischen zwei Songs (vorhanden)
+- Klangpfad zwischen zwei Songs (vorhanden: Seite „Mischung“ und Modi)
 - Mix aus mehreren Songs oder Künstlern
 - DJ, der Passendes einstreut
 - Suche mit einem Satz (vorhanden)

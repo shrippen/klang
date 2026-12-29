@@ -334,7 +334,7 @@ impl Library {
         self.source()?.describe(text, count)
     }
 
-    /// Stepping stones from one song to another, ending on `to`.
+    /// Stepping stones from one song to another, ending on `to`; none: there is no way.
     pub fn path(&self, from: &str, to: &str, steps: usize) -> Result<Vec<Song>, Error> {
         self.source()?.path(from, to, steps)
     }

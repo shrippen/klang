@@ -19,6 +19,8 @@ mod radio;
 #[cfg(feature = "demo")]
 mod rules;
 mod told;
+#[cfg(feature = "demo")]
+mod way;
 
 use told::*;
 

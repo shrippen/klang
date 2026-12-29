@@ -3,7 +3,9 @@
 use std::pin::Pin;
 
 use cxx_qt_lib::QString;
-use klang_wire::{BySound, Command, Endless, Lists, Load, Past, Query, Shelves, WorkedOut, Write};
+use klang_wire::{
+    BySound, Command, Endless, Lists, Load, Past, Query, Shelves, WayEnd, What, WorkedOut, Write,
+};
 
 use super::{list, qobject, s};
 
@@ -95,6 +97,25 @@ impl qobject::KlangApp {
 
     pub(super) fn load_artist(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.id_of(Load::Artist { id: s(id) })
+    }
+
+    pub(super) fn load_way(
+        self: Pin<&mut Self>,
+        from_what: &QString,
+        from: &QString,
+        to_what: &QString,
+        to: &QString,
+        count: i32,
+    ) -> i32 {
+        let end = |what: &QString, id: &QString| WayEnd {
+            what: What::parse(&s(what)),
+            id: s(id),
+        };
+        self.id_of(Load::Way {
+            from: end(from_what, from),
+            to: end(to_what, to),
+            count: count.max(2) as usize,
+        })
     }
 
     pub(super) fn load_playlists(self: Pin<&mut Self>) -> i32 {
