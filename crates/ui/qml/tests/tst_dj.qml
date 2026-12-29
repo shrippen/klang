@@ -53,6 +53,10 @@ Item {
             list.forceLayout()
             return find(list.itemAtIndex(at), "song")
         }
+        // The DJ's sign before the row's title; "" on an own song.
+        function mark(t, at) {
+            return find(line(t, at), "djMark").text
+        }
         function said(t, kind) {
             return t.app.calls.filter(function (c) { return c.kind === kind }).map(function (c) { return c.args })
         }
@@ -96,19 +100,35 @@ Item {
             var t = open()
             compare(line(t, 0).text, "Title b")
             compare(line(t, 0).subtitle, "Ada")
-            verify(!line(t, 0).selected)
-            compare(line(t, 1).text, "✦ Title g")
+            compare(mark(t, 0), "")
+            compare(line(t, 1).text, "Title g")
+            compare(mark(t, 1), "✦")
             compare(line(t, 1).subtitle, "Ada · " + t_("vom DJ, nie gehört", "from the DJ, never heard"))
-            verify(line(t, 1).selected)
             compare(line(t, 3).subtitle, "Ada · " + t_("vom DJ, mit Herz", "from the DJ, with a heart"))
+        }
+
+        // A screen reader hears the song and why it is there, never that it is selected.
+        function test_a_guest_is_read_with_its_reason_and_not_as_selected() {
+            var t = open()
+            var row = line(t, 1)
+            compare(row.Accessible.name, "Title g")
+            compare(row.Accessible.description, "Ada · " + t_("vom DJ, nie gehört", "from the DJ, never heard"))
+            verify(!row.Accessible.selected)
+            verify(!row.selected)
+            verify(find(row, "djMark").Accessible.ignored)
+        }
+
+        function test_an_unknown_reason_says_only_the_dj() {
+            var t = open({ queue: JSON.stringify({ playing: 1, waits: null,
+                                                   entries: [entry(1, "a"), entry(2, "g", "alike")] }) })
+            compare(line(t, 0).subtitle, "Ada · " + t_("vom DJ", "from the DJ"))
         }
 
         function test_each_reason_has_its_words_data() {
             return [
                 { tag: "long-ago", starred: false, de: "lange nicht gehört", en: "not heard for long" },
                 { tag: "loved", starred: false, de: "gut bewertet", en: "highly rated" },
-                { tag: "often", starred: false, de: "oft gehört", en: "heard often" },
-                { tag: "alike", starred: false, de: "passt dazu", en: "goes well" }
+                { tag: "often", starred: false, de: "oft gehört", en: "heard often" }
             ]
         }
         function test_each_reason_has_its_words(data) {
@@ -130,7 +150,8 @@ Item {
             var sides = find(t.page, "sides")
             sides.select(1)
             waitForRendering(t.page)
-            compare(line(t, 0).text, "✦ Title g")
+            compare(line(t, 0).text, "Title g")
+            compare(mark(t, 0), "✦")
         }
 
         function test_the_playlist_is_saved_without_guests() {

@@ -16,8 +16,7 @@ var REASONS = {
     "never-heard": { de: "nie gehört", en: "never heard" },
     "long-ago": { de: "lange nicht gehört", en: "not heard for long" },
     "loved": { de: "gut bewertet", en: "highly rated" },
-    "often": { de: "oft gehört", en: "heard often" },
-    "alike": { de: "passt dazu", en: "goes well" }
+    "often": { de: "oft gehört", en: "heard often" }
 }
 // "loved" is a heart or a good rating: the heart is named where there is one.
 var HEART = { de: "mit Herz", en: "with a heart" }
@@ -32,8 +31,10 @@ function set(app, id) {
     app.setSetting("dj", JSON.stringify(id))
 }
 
-// "from the DJ, never heard" for a guest of the reason `why`.
+// "from the DJ, never heard" for a guest of the reason `why`; only "from the DJ" for one
+// this window does not know.
 function said(why, starred) {
-    var reason = why === "loved" && starred ? HEART : REASONS[why] || REASONS.alike
-    return Lang.t("vom DJ, ", "from the DJ, ") + Lang.t(reason.de, reason.en)
+    var from = Lang.t("vom DJ", "from the DJ")
+    var reason = why === "loved" && starred ? HEART : REASONS[why]
+    return reason ? from + ", " + Lang.t(reason.de, reason.en) : from
 }

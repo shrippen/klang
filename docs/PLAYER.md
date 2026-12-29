@@ -76,10 +76,12 @@ any other song is none. Each entry of `queue` says why in `guest`: null (own son
 again. Repeat on, or no own song left after it, takes the guest to come out (guests already
 played leave as repeat all starts over); off takes out the guests
 to come, also of queues laid aside or loaded; shuffle takes them out and places new ones.
-Without a fitting answer there is no guest and no message. In the window: the switch "DJ" (`DjSwitch.qml`: Off, Rare, Sometimes, Often) above the queue in
+Without a fitting answer there is no guest and no message.
+In the window: the switch "DJ" (`DjSwitch.qml`: Off, Rare, Sometimes, Often) above the queue in
 `NowTab`, shown with the queue's header and not on a station, and "DJ: …" in the palette. A
-guest's row is marked "✦", highlighted and says "from the DJ, <why>" (`dj.js`); its "−" takes it
-out. Test: `tst_dj.qml`.
+guest's row has an accent "✦" before its title and says "from the DJ, <why>" (`dj.js`; only
+"from the DJ" for a reason the window does not know); it is not shown or read as selected. Its
+"−" takes it out. Test: `tst_dj.qml`.
 
 **Before the song** (`NowTab`). With entries in the queue before the one that plays or waits,
 the heading of "what comes" is a switch, "Als Nächstes | Davor" ("Next | Earlier"). "Davor"

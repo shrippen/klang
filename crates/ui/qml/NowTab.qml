@@ -634,7 +634,9 @@ FocusScope {
         }
 
         // [handle][song: a tap jumps to it][take out], before the song only
-        // [song][play next]. A guest of the DJ's is marked "✦", stands out and says why. The drag handle needs what it drags as a child of the delegate.
+        // [song][play next]. A guest of the DJ's has "✦" before its title and says why; it is
+        // not `selected`, which a screen reader would say. The drag handle needs what it drags as
+        // a child of the delegate.
         delegate: Item {
             id: slot
             objectName: "row"
@@ -664,17 +666,25 @@ FocusScope {
                     }
                 }
                 KanteListRow {
+                    id: songRow
                     objectName: "song"
                     Layout.fillWidth: true
                     readonly property bool guest: model.guest !== ""
-                    text: (guest ? "✦ " : "") + model.title
+                    text: model.title
                     subtitle: model.broken ? page.t("Nicht abspielbar", "Cannot be played")
                         : guest ? model.artist + " · " + Dj.said(model.guest, model.starred) : model.artist
-                    selected: guest
                     meta: Time.clock(model.duration)
                     rule: false
                     opacity: model.broken ? KanteStyle.dimOpacity : 1
                     onClicked: page.app.jump(slot.key)
+
+                    // Empty on an own song: the row then leaves no room for it.
+                    KanteText {
+                        objectName: "djMark"
+                        text: songRow.guest ? "✦" : ""
+                        color: KanteStyle.accentTextColor
+                        Accessible.ignored: true
+                    }
                 }
                 KanteToolButton {
                     objectName: "remove"
