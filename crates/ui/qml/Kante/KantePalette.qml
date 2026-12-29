@@ -8,7 +8,7 @@ import QtQuick
  * translucent or blurred platform ground shows through.
  */
 QtObject {
-    readonly property string version: "1.15.0"
+    readonly property string version: "1.87.0"
 
     readonly property QtObject dark: QtObject {
         readonly property color text: "#ebdbb2"
@@ -31,26 +31,6 @@ QtObject {
         readonly property color labelCyan: "#5ccfc4"
         readonly property color labelBlue: "#83a598"
         readonly property color labelPurple: "#d3869b"
-        readonly property color revisionWhite: "#f2efe6"
-        readonly property color revisionBlue: "#6e9df0"
-        readonly property color revisionPink: "#f58fb5"
-        readonly property color revisionYellow: "#f2dc4a"
-        readonly property color revisionGreen: "#6fd072"
-        readonly property color revisionGoldenrod: "#e0a21a"
-        readonly property color revisionBuff: "#d4b483"
-        readonly property color revisionSalmon: "#f78670"
-        readonly property color revisionCherry: "#ee5a72"
-        readonly property color exposurePurple: "#7e2fa6"
-        readonly property color exposureBlue: "#2a5bd7"
-        readonly property color exposureTeal: "#1fa3a3"
-        readonly property color exposureGreen: "#3fbf3f"
-        readonly property color exposureDarkGrey: "#5a5a5a"
-        readonly property color exposureLightGrey: "#b4b4b4"
-        readonly property color exposurePink: "#f2a0c0"
-        readonly property color exposureStraw: "#e8d79a"
-        readonly property color exposureYellow: "#f5e22a"
-        readonly property color exposureOrange: "#f08a24"
-        readonly property color exposureRed: "#d81e1e"
         readonly property color warning: "#fe8019"
         readonly property color card: "#993c3836"
         readonly property color sunken: "#80141312"
@@ -73,6 +53,32 @@ QtObject {
         readonly property color string3: "#fbf1c7"
         readonly property color string4: "#bdae93"
         readonly property color string5: "#5ccfc4"
+        readonly property color revisionWhite: "#f2efe6"
+        readonly property color revisionBlue: "#6e9df0"
+        readonly property color revisionPink: "#f58fb5"
+        readonly property color revisionYellow: "#f2dc4a"
+        readonly property color revisionGreen: "#6fd072"
+        readonly property color revisionGoldenrod: "#e0a21a"
+        readonly property color revisionBuff: "#d4b483"
+        readonly property color revisionSalmon: "#f78670"
+        readonly property color revisionCherry: "#ee5a72"
+        readonly property color stripIntDay: "#d9d3c3"
+        readonly property color stripExtDay: "#d2b255"
+        readonly property color stripIntNight: "#8da9c9"
+        readonly property color stripExtNight: "#98b37c"
+        readonly property color stripInk: "#1d2021"
+        readonly property color stripInkDim: "#3c3836"
+        readonly property color exposurePurple: "#7e2fa6"
+        readonly property color exposureBlue: "#2a5bd7"
+        readonly property color exposureTeal: "#1fa3a3"
+        readonly property color exposureGreen: "#3fbf3f"
+        readonly property color exposureDarkGrey: "#5a5a5a"
+        readonly property color exposureLightGrey: "#b4b4b4"
+        readonly property color exposurePink: "#f2a0c0"
+        readonly property color exposureStraw: "#e8d79a"
+        readonly property color exposureYellow: "#f5e22a"
+        readonly property color exposureOrange: "#f08a24"
+        readonly property color exposureRed: "#d81e1e"
     }
 
     readonly property QtObject light: QtObject {
@@ -96,26 +102,6 @@ QtObject {
         readonly property color labelCyan: "#0f6b66"
         readonly property color labelBlue: "#076678"
         readonly property color labelPurple: "#8f3f71"
-        readonly property color revisionWhite: "#717171"
-        readonly property color revisionBlue: "#2b66c0"
-        readonly property color revisionPink: "#c03d7c"
-        readonly property color revisionYellow: "#8f7400"
-        readonly property color revisionGreen: "#2f7f35"
-        readonly property color revisionGoldenrod: "#9a6500"
-        readonly property color revisionBuff: "#8a6f3f"
-        readonly property color revisionSalmon: "#bf4c36"
-        readonly property color revisionCherry: "#a3122f"
-        readonly property color exposurePurple: "#7e2fa6"
-        readonly property color exposureBlue: "#2a5bd7"
-        readonly property color exposureTeal: "#1fa3a3"
-        readonly property color exposureGreen: "#3fbf3f"
-        readonly property color exposureDarkGrey: "#5a5a5a"
-        readonly property color exposureLightGrey: "#b4b4b4"
-        readonly property color exposurePink: "#f2a0c0"
-        readonly property color exposureStraw: "#e8d79a"
-        readonly property color exposureYellow: "#f5e22a"
-        readonly property color exposureOrange: "#f08a24"
-        readonly property color exposureRed: "#d81e1e"
         readonly property color warning: "#af3a03"
         readonly property color card: "#b2fbf8ee"
         readonly property color sunken: "#99e6dec6"
@@ -138,7 +124,42 @@ QtObject {
         readonly property color string3: "#282828"
         readonly property color string4: "#665c54"
         readonly property color string5: "#0f6b66"
+        readonly property color revisionWhite: "#717171"
+        readonly property color revisionBlue: "#2b66c0"
+        readonly property color revisionPink: "#c03d7c"
+        readonly property color revisionYellow: "#8f7400"
+        readonly property color revisionGreen: "#2f7f35"
+        readonly property color revisionGoldenrod: "#9a6500"
+        readonly property color revisionBuff: "#8a6f3f"
+        readonly property color revisionSalmon: "#bf4c36"
+        readonly property color revisionCherry: "#a3122f"
+        readonly property color stripIntDay: "#fbf8ee"
+        readonly property color stripExtDay: "#f3d877"
+        readonly property color stripIntNight: "#aac4e0"
+        readonly property color stripExtNight: "#b5cd98"
+        readonly property color stripInk: "#282828"
+        readonly property color stripInkDim: "#504945"
+        readonly property color exposurePurple: "#7e2fa6"
+        readonly property color exposureBlue: "#2a5bd7"
+        readonly property color exposureTeal: "#1fa3a3"
+        readonly property color exposureGreen: "#3fbf3f"
+        readonly property color exposureDarkGrey: "#5a5a5a"
+        readonly property color exposureLightGrey: "#b4b4b4"
+        readonly property color exposurePink: "#f2a0c0"
+        readonly property color exposureStraw: "#e8d79a"
+        readonly property color exposureYellow: "#f5e22a"
+        readonly property color exposureOrange: "#f08a24"
+        readonly property color exposureRed: "#d81e1e"
     }
+
+    // The names of the colour families, in their order; KanteStyle finds the roles by them.
+    readonly property var revisions: ["white", "blue", "pink", "yellow", "green", "goldenrod", "buff", "salmon", "cherry"]
+    readonly property var strips: ["int-day", "ext-day", "int-night", "ext-night"]
+    readonly property var exposures: ["purple", "blue", "teal", "green", "darkGrey", "lightGrey", "pink", "straw", "yellow", "orange", "red"]
+
+    // What an app's own palette offers (KanteOwnTheme), by name.
+    readonly property var ownAccents: ({"yellow": "#fabd2f", "orange": "#fe8019", "red": "#fb4934", "violet": "#a98ae0", "blue": "#6e9df0", "turquoise": "#5ccfc4", "green": "#b8bb26"})
+    readonly property var ownTones: ({"warm": {"dark": "#2e251f", "light": "#f4e6d9"}, "neutral": {"dark": "#262626", "light": "#e9e9e9"}, "cool": {"dark": "#1f2630", "light": "#dfe7f0"}, "green": {"dark": "#1f2b22", "light": "#e1ecdd"}})
 
     // Brand mark fill (icon, badges); not for controls.
     readonly property color brand: "#e8dcc4"
@@ -166,6 +187,12 @@ QtObject {
     readonly property real levelEdge: 0.4
     readonly property real levelDone: 0.6
     readonly property real levelDim: 0.5
+
+    // Motion: durations in ms, overshoot of Easing.OutBack.
+    readonly property int motionFast: 120
+    readonly property int motionBase: 200
+    readonly property int motionSlow: 450
+    readonly property real motionOvershoot: 1.5
 
     // Type
     readonly property string headingFamily: "Rajdhani"
