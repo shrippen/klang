@@ -1,15 +1,14 @@
 //! Fetches the list: which servers there are, then all working stations from one of them,
 //! with limits on size, time and number.
 
-use std::cell::Cell;
 use std::fmt;
 use std::io::{self, BufReader, Read};
-use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use klang_http::{Agent, Body, Call, Response};
 use serde::de::{Deserializer as _, IgnoredAny, SeqAccess, Visitor};
 use serde_json::Value;
+use serde_json::value::RawValue;
 
 use crate::error::Error;
 use crate::record::Record;
@@ -23,12 +22,13 @@ const SERVER_END: &str = ".api.radio-browser.info";
 const SERVERS_PATH: &str = "/json/servers";
 const STATIONS_PATH: &str = "/json/stations";
 const ASK_SERVERS: Duration = Duration::from_secs(10);
-/// The whole list may take this long; between two parts `klang-http`'s own limit holds.
-const FETCH_MOST: Duration = Duration::from_secs(300);
+/// The whole fetch may take this long over all servers. A wait for the next part, which
+/// `klang-http` gives up after 30 s, may run past it: together at most 300 s.
+const FETCH_MOST: Duration = Duration::from_secs(270);
 /// Twice and more what the list was in 2026 (83 MB, 70 000 stations).
 const LIST_BYTES: u64 = 256 * 1024 * 1024;
 const LIST_STATIONS: usize = 250_000;
-/// Many times the largest entry of 2026 (9 kB).
+/// Many times the largest entry of 2026 (9 kB). A larger one is left out.
 const ENTRY_BYTES: u64 = 64 * 1024;
 const SERVER_BYTES: u64 = 64 * 1024;
 const OK: u16 = 200;
@@ -76,18 +76,9 @@ impl Client {
     /// All stations that lately worked. Takes long and much: ask rarely.
     pub fn fetch(&self) -> Result<Vec<Record>, Error> {
         let agent = Agent::new();
-        let mut failed = Error::Unreachable;
-        for base in self.bases(&agent) {
-            match stations(&agent, &base, self.limits) {
-                Ok(records) => return Ok(records),
-                Err(why) => {
-                    log::warn!("radio list: {why}");
-                    failed = why;
-                }
-            }
-        }
+        let until = Instant::now() + self.limits.time;
 
-        Err(failed)
+        first_answer(&agent, &self.bases(&agent), self.limits, until)
     }
 
     /// The servers to try, in an order that differs from run to run so none bears all.
@@ -110,6 +101,30 @@ impl Client {
 
         names.iter().map(|name| format!("https://{name}")).collect()
     }
+}
+
+/// The list of the first of `bases` that gives one.
+pub(crate) fn first_answer(
+    agent: &Agent,
+    bases: &[String],
+    limits: Limits,
+    until: Instant,
+) -> Result<Vec<Record>, Error> {
+    let mut failed = Error::Unreachable;
+    for base in bases {
+        if Instant::now() >= until {
+            return Err(Error::TimedOut);
+        }
+        match stations(agent, base, limits, until) {
+            Ok(records) => return Ok(records),
+            Err(why) => {
+                log::warn!("radio list: {why}");
+                failed = why;
+            }
+        }
+    }
+
+    Err(failed)
 }
 
 /// The server names of the answer to `/json/servers`, each once; only Radio Browser's own.
@@ -166,7 +181,12 @@ fn read(reply: Response, most: u64) -> Result<Vec<u8>, Error> {
     Ok(bytes)
 }
 
-fn stations(agent: &Agent, base: &str, limits: Limits) -> Result<Vec<Record>, Error> {
+fn stations(
+    agent: &Agent,
+    base: &str,
+    limits: Limits,
+    until: Instant,
+) -> Result<Vec<Record>, Error> {
     let url = format!("{base}{STATIONS_PATH}");
     let query = [("hidebroken".to_string(), "true".to_string())];
     // No limit on the whole call: it would hold for a slow line too. `Limited` has one.
@@ -174,21 +194,17 @@ fn stations(agent: &Agent, base: &str, limits: Limits) -> Result<Vec<Record>, Er
     let body = Limited {
         from: reply.into_body().into_reader(),
         left: limits.bytes,
-        entry_left: Rc::new(Cell::new(limits.entry_bytes)),
-        until: Instant::now() + limits.time,
+        until,
         why: None,
     };
 
     parse(body, limits)
 }
 
-/// A reader that ends after so many bytes, in all or for one entry, or so long, and
-/// remembers why.
+/// A reader that ends after so many bytes or so long, and remembers why.
 struct Limited<R> {
     from: R,
     left: u64,
-    /// Refilled after each entry, so none is built beyond its size.
-    entry_left: Rc<Cell<u64>>,
     until: Instant,
     why: Option<Error>,
 }
@@ -197,7 +213,7 @@ impl<R: Read> Read for Limited<R> {
     fn read(&mut self, to: &mut [u8]) -> io::Result<usize> {
         if Instant::now() > self.until {
             self.why = Some(Error::TimedOut);
-        } else if self.left == 0 || self.entry_left.get() == 0 {
+        } else if self.left == 0 {
             self.why = Some(Error::TooLarge);
         }
         if self.why.is_some() {
@@ -207,8 +223,6 @@ impl<R: Read> Read for Limited<R> {
         let most = usize::try_from(self.left).map_or(to.len(), |left| left.min(to.len()));
         let count = self.from.read(&mut to[..most])?;
         self.left = self.left.saturating_sub(count as u64);
-        self.entry_left
-            .set(self.entry_left.get().saturating_sub(count as u64));
 
         Ok(count)
     }
@@ -216,13 +230,9 @@ impl<R: Read> Read for Limited<R> {
 
 /// Takes the array entry by entry, so the answer is never held whole.
 fn parse<R: Read>(mut body: Limited<R>, limits: Limits) -> Result<Vec<Record>, Error> {
-    let entries = Entries {
-        limits,
-        left: body.entry_left.clone(),
-    };
     let parsed = {
         let mut json = serde_json::Deserializer::from_reader(BufReader::new(&mut body));
-        json.deserialize_seq(entries)
+        json.deserialize_seq(Entries { limits })
     };
 
     match (parsed, body.why) {
@@ -235,7 +245,6 @@ fn parse<R: Read>(mut body: Limited<R>, limits: Limits) -> Result<Vec<Record>, E
 
 struct Entries {
     limits: Limits,
-    left: Rc<Cell<u64>>,
 }
 
 impl<'de> Visitor<'de> for Entries {
@@ -248,16 +257,19 @@ impl<'de> Visitor<'de> for Entries {
     fn visit_seq<A: SeqAccess<'de>>(self, mut entries: A) -> Result<Self::Value, A::Error> {
         let mut records = Vec::new();
         while records.len() < self.limits.stations {
-            let Some(entry) = entries.next_element::<Value>()? else {
+            // The text of one entry first, so a huge one is never built.
+            let Some(entry) = entries.next_element::<Box<RawValue>>()? else {
                 return Ok(records);
             };
-            self.left.set(self.limits.entry_bytes);
-            records.extend(Record::read(&entry));
+            let entry = entry.get();
+            if entry.len() as u64 > self.limits.entry_bytes {
+                continue;
+            }
+            let value = serde_json::from_str::<Value>(entry).ok();
+            records.extend(value.as_ref().and_then(Record::read));
         }
         // The rest is read past: a list left half read counts as broken.
-        while entries.next_element::<IgnoredAny>()?.is_some() {
-            self.left.set(self.limits.entry_bytes);
-        }
+        while entries.next_element::<IgnoredAny>()?.is_some() {}
 
         Ok(records)
     }

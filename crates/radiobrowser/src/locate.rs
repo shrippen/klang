@@ -19,6 +19,8 @@ const STATE_FROM: u32 = 500;
 /// A second town of one name is in the way from this share of the first one's people.
 const TWIN_SHARE: f32 = 0.1;
 const TWIN_APART_KM: f32 = 30.0;
+/// Name and state field contradict each other from this distance between their towns.
+const DISPUTE_KM: f32 = 50.0;
 /// Of a province named like a town, the share of people the town must hold to be meant.
 const NAME_SHARE: f32 = 0.5;
 const STATE_SHARE: f32 = 0.8;
@@ -82,13 +84,8 @@ fn meant<'a>(
     (!twin && !province).then_some(town)
 }
 
-/// The one town a station's name names, if the state field does not say elsewhere.
-pub(crate) fn by_name<'a>(
-    gazetteer: &'a Gazetteer,
-    name: &str,
-    country: &str,
-    state: &str,
-) -> Option<&'a Town> {
+/// The one town a station's name names. Whether the state field agrees: `disputed`.
+pub(crate) fn by_name<'a>(gazetteer: &'a Gazetteer, name: &str, country: &str) -> Option<&'a Town> {
     let words = words(name);
     let mut used = vec![false; words.len()];
     // Each town named: where its words begin, and how many they are.
@@ -116,15 +113,28 @@ pub(crate) fn by_name<'a>(
     if before.is_some_and(|w| BEFORE.contains(&w)) || after.is_some_and(|w| AFTER.contains(&w)) {
         return None;
     }
-    let town = meant(
+
+    meant(
         gazetteer,
         country,
         &words[from..from + count].join(" "),
         NAME_SHARE,
-    )?;
-    let elsewhere = area(gazetteer, country, state).is_some_and(|code| town.area != code);
+    )
+}
 
-    (!elsewhere).then_some(town)
+/// Whether the state field says elsewhere than `town`: another region, or a town that is
+/// far from it.
+pub(crate) fn disputed(gazetteer: &Gazetteer, town: &Town, country: &str, state: &str) -> bool {
+    if let Some(code) = area(gazetteer, country, state) {
+        return town.area != code;
+    }
+    let said: Vec<&Town> = readings(state)
+        .iter()
+        .flat_map(|reading| gazetteer.named(country, &words(reading).join(" ")))
+        .filter(|said| said.thousands >= NAMED_FROM)
+        .collect();
+
+    !said.is_empty() && said.iter().all(|s| distance(town.at, s.at) > DISPUTE_KM)
 }
 
 /// The large town the state field names.

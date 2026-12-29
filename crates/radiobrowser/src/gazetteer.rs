@@ -156,6 +156,28 @@ fn area_spelling(name: &str) -> String {
     words(bare.unwrap_or(&small)).join(" ")
 }
 
+/// The area of a country by each way to write it. Two of one name: the same one every
+/// time, one that is called so before one that is also called so, then by code.
+fn area_names(areas: &HashMap<String, Area>) -> HashMap<(String, String), String> {
+    let mut codes: Vec<&String> = areas.keys().collect();
+    codes.sort();
+    let own = codes
+        .iter()
+        .flat_map(|&code| [(code, &areas[code].name), (code, &areas[code].german)]);
+    let other = codes
+        .iter()
+        .flat_map(|&code| areas[code].also.iter().map(move |name| (code, name)));
+
+    let mut named = HashMap::new();
+    for (code, name) in own.chain(other) {
+        let country = code.split('.').next().unwrap_or_default();
+        let of = (country.to_string(), area_spelling(name));
+        named.entry(of).or_insert_with(|| code.clone());
+    }
+
+    named
+}
+
 impl Gazetteer {
     /// The shipped data is checked by the tests: it cannot fail to read.
     pub(crate) fn shipped() -> Gazetteer {
@@ -187,14 +209,7 @@ impl Gazetteer {
             area_towns.entry(town.area.clone()).or_default().push(i);
         }
 
-        let mut area_named = HashMap::new();
-        for (code, area) in &regions.areas {
-            let country = code.split('.').next().unwrap_or_default();
-            for name in area.also.iter().chain([&area.name, &area.german]) {
-                let of = (country.to_string(), area_spelling(name));
-                area_named.insert(of, code.clone());
-            }
-        }
+        let area_named = area_names(&regions.areas);
         let country_names = regions
             .countries
             .values()

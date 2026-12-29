@@ -30,34 +30,56 @@ pub struct Record {
 
 /// Characters that turn the writing direction or cannot be seen.
 fn hidden(c: char) -> bool {
-    matches!(c, '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
+    matches!(
+        c,
+        '\u{ad}'
+            | '\u{180e}'
+            | '\u{200b}'
+            | '\u{200e}'
+            | '\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{feff}'
+    )
 }
 
-/// Without HTML tags: `<b>Radio</b>` is `Radio`, `I <3 Radio` stays.
+/// Without HTML tags: `<b>Radio</b>` is `Radio`, `I <3 Radio` stays. Each `>` closes the
+/// nearest tag open before it, so `<<b>b>` leaves none behind.
 fn untagged(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
-    let mut rest = raw;
-    while let Some(from) = rest.find('<') {
-        let (before, tag) = rest.split_at(from);
-        out.push_str(before);
-        let named = tag[1..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '/' || c == '!');
-        match tag.find('>').filter(|_| named) {
-            Some(end) => rest = &tag[end + 1..],
-            None => {
-                out.push('<');
-                rest = &tag[1..];
-            }
+    // Where each `<` stands in `out`.
+    let mut open = Vec::new();
+    for c in raw.chars().filter(|&c| !hidden(c)) {
+        if c == '<' {
+            open.push(out.len());
+        }
+        let tag = (c == '>').then(|| closed(&out, &mut open)).flatten();
+        match tag {
+            Some(from) => out.truncate(from),
+            None => out.push(c),
         }
     }
-    out.push_str(rest);
 
     out
+}
+
+/// Where the tag begins that a `>` after `text` ends; a `<` that begins none is dropped.
+fn closed(text: &str, open: &mut Vec<usize>) -> Option<usize> {
+    while let Some(from) = open.pop() {
+        let named = |c: char| c.is_ascii_alphabetic() || c == '/' || c == '!';
+        if text[from + 1..].starts_with(named) {
+            return Some(from);
+        }
+    }
+
+    None
 }
 
 /// One line of plain text: no tags or control characters, single spaces, not too long.
 fn text(entry: &Value, key: &str) -> String {
     let raw = entry.get(key).and_then(Value::as_str).unwrap_or_default();
-    let plain = untagged(raw).replace(hidden, "");
+    let plain = untagged(raw);
     let words: Vec<&str> = plain
         .split(|c: char| c.is_whitespace() || c.is_control())
         .filter(|word| !word.is_empty())

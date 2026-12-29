@@ -300,14 +300,17 @@ fn towns(
     given
 }
 
-/// Where a station is that only has a land or state: its name, then its state field.
+/// Where a station is that only has a land or state: its name, then its state field. Where
+/// the two disagree, neither names a town.
 fn told(gazetteer: &Gazetteer, station: &Merged) -> Option<Spot> {
     if !matches!(station.spot, Spot::Country | Spot::State(_)) {
         return None;
     }
     let (country, state) = (&station.best.country, &station.best.state);
-    let town = locate::by_name(gazetteer, station.name, country, state)
-        .or_else(|| locate::by_state(gazetteer, country, state));
+    let town = match locate::by_name(gazetteer, station.name, country) {
+        Some(town) if locate::disputed(gazetteer, town, country, state) => None,
+        named => named.or_else(|| locate::by_state(gazetteer, country, state)),
+    };
     if let Some(town) = town {
         return Some(Spot::Point(thousandths(town.at.0), thousandths(town.at.1)));
     }

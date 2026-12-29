@@ -3,8 +3,25 @@
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-/// Endings of names that mean this computer or this network.
-const LOCAL_ENDINGS: [&str; 4] = ["localhost", "local", "internal", "lan"];
+/// Names, and endings of names, that mean this computer or this network.
+const LOCAL_NAMES: [&str; 9] = [
+    "localhost",
+    "local",
+    "internal",
+    "lan",
+    "home",
+    "intranet",
+    "home.arpa",
+    // Home routers.
+    "fritz.box",
+    "speedport.ip",
+];
+/// The first 96 bits of an IPv6 address that carries an IPv4 one at its end (RFC 6052).
+const TRANSLATED: [u16; 6] = [0x64, 0xff9b, 0, 0, 0, 0];
+/// The first 48 bits of the same for one network's own use (RFC 8215).
+const TRANSLATED_LOCAL: [u16; 3] = [0x64, 0xff9b, 1];
+/// An IPv6 address of the tunnel `6to4` begins with this, then the IPv4 one (RFC 3056).
+const SIX_TO_FOUR: u16 = 0x2002;
 /// The first two octets of the range behind a provider's router (RFC 6598).
 const SHARED_FIRST: u8 = 100;
 const SHARED_SECOND: std::ops::RangeInclusive<u8> = 64..=127;
@@ -45,8 +62,29 @@ fn public_name(host: &str) -> bool {
     };
 
     ending.starts_with(|c: char| c.is_alphabetic())
-        && !LOCAL_ENDINGS.contains(&ending)
+        && !LOCAL_NAMES.iter().any(|&local| is_under(host, local))
         && !host.contains('%')
+}
+
+/// Whether `host` is `name` or ends in `.name`.
+fn is_under(host: &str, name: &str) -> bool {
+    host.strip_suffix(name)
+        .is_some_and(|head| head.is_empty() || head.ends_with('.'))
+}
+
+/// The IPv4 address an IPv6 one stands for.
+fn carried(ip: Ipv6Addr) -> Option<Ipv4Addr> {
+    let s = ip.segments();
+    let pair = |high: u16, low: u16| Ipv4Addr::from((u32::from(high) << 16) | u32::from(low));
+    if s[0] == SIX_TO_FOUR {
+        return Some(pair(s[1], s[2]));
+    }
+    if s[..6] == TRANSLATED {
+        return Some(pair(s[6], s[7]));
+    }
+
+    // `::a.b.c.d` and `::ffff:a.b.c.d`.
+    ip.to_ipv4()
 }
 
 fn public_ip(ip: IpAddr) -> bool {
@@ -62,15 +100,14 @@ fn public_ip(ip: IpAddr) -> bool {
                 || first == 0
                 || shared)
         }
-        IpAddr::V6(ip) => match ip.to_ipv4_mapped() {
-            Some(v4) => public_ip(v4.into()),
-            None => {
-                !(ip.is_loopback()
-                    || ip.is_unspecified()
-                    || ip.is_multicast()
-                    || ip.is_unique_local()
-                    || ip.is_unicast_link_local())
-            }
-        },
+        IpAddr::V6(ip) => {
+            let own = ip.is_loopback()
+                || ip.is_unspecified()
+                || ip.is_multicast()
+                || ip.is_unique_local()
+                || ip.is_unicast_link_local()
+                || ip.segments()[..3] == TRANSLATED_LOCAL;
+            !own && carried(ip).is_none_or(|v4| public_ip(v4.into()))
+        }
     }
 }

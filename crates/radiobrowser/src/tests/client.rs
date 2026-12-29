@@ -1,10 +1,11 @@
 //! What goes out and what is taken of the answer.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use klang_http::Agent;
 use klang_http::testing::{ok, redirect, server};
 
-use crate::client::Limits;
+use crate::client::{Limits, first_answer};
 use crate::{Client, Error};
 
 const LIST: &str = r#"[
@@ -155,10 +156,34 @@ fn a_list_that_takes_too_long_is_given_up() {
 }
 
 #[test]
-fn one_huge_entry_is_refused() {
-    let deep = format!(
-        r#"[{{"stationuuid":"a","x":[{}]}}]"#,
+fn a_huge_entry_alone_is_left_out() {
+    let list = format!(
+        r#"[{{"stationuuid":"a","name":"A","url":"https://radio.invalid/a"}},
+        {{"stationuuid":"b","name":"B","url":"https://radio.invalid/b","favicon":"{}"}},
+        {{"stationuuid":"c","name":"C","url":"https://radio.invalid/c","x":[{}]}},
+        {{"stationuuid":"d","name":"D","url":"https://radio.invalid/d"}}]"#,
+        "x".repeat(100_000),
         "[],".repeat(100_000) + "[]"
     );
-    assert_eq!(limited(deep.leak(), |_| {}), Err(Error::TooLarge));
+    assert_eq!(limited(list.leak(), |_| {}), Ok(2));
+}
+
+#[test]
+fn a_list_far_larger_than_an_entry_may_be_comes_whole() {
+    assert_eq!(limited(many(10), |l| l.entry_bytes = 200), Ok(10));
+}
+
+#[test]
+fn the_time_is_for_all_servers_together() {
+    let (slow, _first) = server(Duration::from_millis(600), vec![ok(many(1))]);
+    let (quick, second) = server(Duration::ZERO, vec![ok(many(1))]);
+    let bases = [slow, quick].map(|port| format!("http://127.0.0.1:{port}"));
+    let limits = Limits {
+        time: Duration::from_millis(200),
+        ..Limits::default()
+    };
+
+    let answer = first_answer(&Agent::new(), &bases, limits, Instant::now() + limits.time);
+    assert_eq!(answer, Err(Error::TimedOut));
+    assert!(second.try_recv().is_err());
 }

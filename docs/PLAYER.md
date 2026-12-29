@@ -294,7 +294,7 @@ asking fails or brings less than half as many, and asking waits a day then. Noth
   "somewhere in …".
 - `stations`: `{id, name, url, wire, codec, bitrate, tags, country, popularity, place}`; a place
   lists its busiest first. One station in several formats is one entry with the address best to
-  play. `wire` `Plain`: http, readable on the way. HLS and video are left out (klang plays
+  play; entries are one only with the same name (in doubt it is listed twice). `wire` `Plain`: http, readable on the way. HLS and video are left out (klang plays
   neither), and so are addresses into one's own network. Names are plain text.
 - `search(words, most)`: places by town, region or country (both names; accents ignored,
   `koeln` finds Köln, `usa` the USA), stations by name, genre, town or country; every word
@@ -302,7 +302,8 @@ asking fails or brings less than half as many, and asking waits a day then. Noth
 - Most stations say no coordinates. Then, in this order: a town their name says (one town of
   their country, a whole word, from 50 000 people); a large town their state field says (from
   500 000); the region it says; else somewhere in their country. A rule that could mean
-  something else says nothing.
+  something else says nothing: where name and state field say places over 50 km apart, neither
+  names a town.
 - The demo answers with seven invented stations.
 
 **Internet radio** (`Player::tune_live(radio)`, `tuneLive(id)`, #202): the station plays without end and the queue waits at its second. `status.on_air`
