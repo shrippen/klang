@@ -118,6 +118,22 @@ Item {
             verify(Math.abs(o.view.at - o.host.position) < 0.15, o.view.at + " for " + o.host.position)
         }
 
+        // At double speed the song runs two seconds a second: the drawn time keeps up, evenly.
+        function test_at_another_tempo_it_runs_with_the_song() {
+            var o = lone({ live: true })
+            o.app.status = JSON.stringify({ tempo: 200 })
+            answer(o, "a")
+            tryCompare(o.view, "running", true)
+            o.host.position = 100
+            for (var i = 1; i <= 40; i++) {
+                var before = o.view.at
+                o.view.advance(0.1)
+                o.host.position = 100 + i * 0.2
+                verify(o.view.at - before < 0.4, "a jump from " + before + " to " + o.view.at)
+            }
+            verify(Math.abs(o.view.at - o.host.position) < 0.1, o.view.at + " for " + o.host.position)
+        }
+
         // A seek back is no lead to wait for.
         function test_after_a_seek_back_it_runs_at_full_pace() {
             var o = lone({ live: true })

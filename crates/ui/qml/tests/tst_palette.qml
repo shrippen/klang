@@ -277,5 +277,32 @@ Item {
             tryCompare(t.page, "tab", 1)
             compare(findChild(t.page, "words").text, "qqqzzz")
         }
+
+        function test_the_tempo_commands_show_only_where_the_tempo_can_change() {
+            function ids(context) {
+                return Commands.commands(context, "en").map(function (c) { return c.id })
+                    .filter(function (id) { return id.indexOf("tempo") === 0 })
+            }
+            compare(ids({}).length, 0)
+            compare(ids({ tempo: true }).join(" "), "tempo:faster tempo:slower tempo:normal")
+        }
+
+        function test_the_tempo_commands_do_what_they_say_data() {
+            return [
+                { tag: "faster", de: "Schneller", en: "Faster", want: "setTempo 115" },
+                { tag: "slower", de: "Langsamer", en: "Slower", want: "setTempo 105" },
+                { tag: "normal", de: "Normales Tempo", en: "Normal tempo", want: "setTempo 100" }
+            ]
+        }
+        function test_the_tempo_commands_do_what_they_say(row) {
+            var t = playing()
+            t.app.status = JSON.stringify({ song: { id: "a", title: "A", artist: "B" }, tempo: 110 })
+            openPalette(t)
+            field(t).text = t2(row.de, row.en)
+            keyClick(Qt.Key_Return)
+            tryVerify(function () { return t.app.count("setTempo") === 1 })
+            var call = t.app.calls[t.app.calls.length - 1]
+            compare(call.kind + " " + call.args.join(","), row.want)
+        }
     }
 }

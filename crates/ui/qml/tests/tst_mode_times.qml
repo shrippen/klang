@@ -101,7 +101,9 @@ Item {
             m.app.end("catalog", "ok", "")
             verify(m.page.plan.length > 0)
             m.page.go()
-            m.app.status = JSON.stringify({ song: { id: "f0" }, position: 59.6 })
+            m.app.status = JSON.stringify({ song: { id: "f0" }, position: 59.7 })
+            // The time counted is the clock's.
+            m.page.startedAt -= 59.7
             m.page.watch()
             fits(m.page, "0:59 / " + row.total)
         }

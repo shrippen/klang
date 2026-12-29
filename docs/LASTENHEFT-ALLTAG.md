@@ -102,7 +102,7 @@ klang am 11.12.2026.
 
 - Verlauf in der Warteschlange (vorhanden: „Davor“ in „Jetzt“)
 - Warteschlange als Playlist sichern (teilweise vorhanden: nur solange noch etwas kommt)
-- Tempo ändern (teilweise vorhanden)
+- Tempo ändern (vorhanden: 50 bis 200 % bei gleicher Tonhöhe, in den Einstellungen einzuschalten)
 - Kompressor für leises Hören (vorhanden)
 - Kopfhörer: Crossfeed und räumlich (vorhanden)
 - Hochmischen auf 2.1 bis 7.1 (vorhanden)

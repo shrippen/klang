@@ -417,5 +417,16 @@ Item {
             compare(call.args[0], "transcode")
             compare(JSON.parse(call.args[1]), { format: "opus", kbps: 192 })
         }
+
+        function test_the_tempo_button_is_off_until_switched_on() {
+            var t = make({})
+            var toggle = findChild(t.page, "tempoButton")
+            verify(toggle)
+            verify(!toggle.checked)
+            toggle.toggle()
+            toggle.toggled()
+            var call = t.app.calls[t.app.calls.length - 1]
+            compare(call.kind + " " + call.args.join(","), "setSetting tempo-button,true")
+        }
     }
 }

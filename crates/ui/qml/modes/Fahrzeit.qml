@@ -6,6 +6,7 @@ import Kante
 import ".."
 import "labels.js" as Labels
 import "../time.js" as Time
+import "../tempo.js" as Tempo
 
 // Fahrzeit: the person says how long the way is and what shape the energy should take; the
 // player lays songs along that arc so that their lengths add up to the time.
@@ -21,8 +22,9 @@ import "../time.js" as Time
 // after = "stop".
 // The end: a last song that fits plays to its own end and the player goes idle (status.song
 // empty after the last song of the plan); the drive ends then. A last song that is longer
-// than the rest is cut: the page calls `stop()` at the minute, a hard stop (the player has
-// no fade-out of a stop).
+// than the rest is cut: the page calls `stop()` once the planned song time is played, a hard
+// stop (the player has no fade-out of a stop). At another tempo on the way that comes sooner
+// or later than the minute, and the arrival shown moves with it.
 //
 // Screenshot hook (demo build only, window.arg): --act go  starts the journey (34 min, wave).
 ModePage {
@@ -34,8 +36,8 @@ ModePage {
         "Du sagst nicht, was du hören willst, sondern wie lange du unterwegs bist. Klang legt einen Bogen aus Liedern, der an der Haustür endet.",
         "You do not say what you want to hear, but how long you are on the way. Klang lays an arc of songs that ends at your front door.")
     needs: t(
-        "Länge, Energie und Stimmung je Lied aus AudioMuse-AI. Nach dem letzten Lied ist Stille. Passt es nicht mehr ganz, endet es zur Minute hart, ohne Ausblenden. Überblendungen zwischen den Liedern verkürzen die Fahrt etwas.",
-        "Length, energy and mood per song from AudioMuse-AI. After the last song there is silence. If it no longer fits, it is cut hard at the minute, without a fade. Transitions between songs shorten the drive a little.")
+        "Länge, Energie und Stimmung je Lied aus AudioMuse-AI. Nach dem letzten Lied ist Stille. Passt es nicht mehr ganz, endet es am Ziel hart, ohne Ausblenden. Überblendungen zwischen den Liedern verkürzen die Fahrt etwas.",
+        "Length, energy and mood per song from AudioMuse-AI. After the last song there is silence. If it no longer fits, it is cut hard on arrival, without a fade. Transitions between songs shorten the drive a little.")
 
     // The arcs: energy 0..1 over the journey 0..1.
     readonly property var arcs: [
@@ -56,6 +58,9 @@ ModePage {
     // How many points of the arc the player gets.
     readonly property int arcPoints: 21
     readonly property int tickMs: 500
+    // How far the arrival may drift, in seconds, before the page shows another one: the
+    // position comes late by a little, and by another little each time.
+    readonly property real settleSeconds: 1
     readonly property int keyStepMin: 1
     readonly property int keyJumpMin: 10
     readonly property string act: window ? window.arg("--act", "") : ""
@@ -82,13 +87,104 @@ ModePage {
     readonly property var arc: arcs[arcIndex]
     readonly property int playingAt: plan.findIndex(function (p) { return p.song.id === songId })
     readonly property bool cutLast: plan.length > 0 && plan[plan.length - 1].cut
-    // Seconds into the journey: the playing song's place plus its position, else the clock.
-    readonly property real elapsed: !running ? 0
-        : started && playingAt >= 0 ? plan[playingAt].at + Math.min(plan[playingAt].len, Number(status.position || 0))
-        : Math.max(0, clock - startedAt)
-    // Where the plan ends: the minute, unless the songs end sooner.
-    readonly property real planEnd: plan.length === 0 ? total : plan[plan.length - 1].at + plan[plan.length - 1].len
+    // The drive is measured in song time only: `goal` song seconds, fixed on setting off. What
+    // the page shows is that rest at the present tempo plus the time already gone by.
+    //
+    //   real:  |-- passed (clock) --|-- (goal - driven) / ratio --|
+    //   song:  0 ------------- driven ------------------------- goal
+    readonly property real ratio: Tempo.ratio(status)
+    // The ratio the plan was made with.
+    property real pace: 1
+    // Until then the ratio's first reading is no change.
+    property bool made: false
+    readonly property real goal: total * pace
+    // Song seconds of the plan played, and when a song of the plan was last heard.
+    property real reached: 0
+    property real heardAt: 0
+    readonly property bool heard: started && playingAt >= 0
+    // Where the playing song is in the plan, in song seconds.
+    readonly property real songAt: playingAt < 0 ? 0
+        : plan[playingAt].at + Math.min(plan[playingAt].len, Number(status.position || 0))
+    // Read together with the clock, at each look (`sample`): the song seconds driven, the
+    // real second the drive ends at, and the ratio that end was reckoned with.
+    property real driven: 0
+    property real held: 0
+    property real heldRatio: 1
+    // By plan index, the real second each song heard so far began at.
+    property var starts: []
+    readonly property real passed: running ? Math.max(0, clock - startedAt) : 0
+    // The song second at which the plan's last song ends.
+    readonly property real songEnd: plan.length === 0 ? goal : plan[plan.length - 1].at + plan[plan.length - 1].len
+    // Real seconds: how far into the journey, where the songs end, how long the chart is.
+    readonly property real elapsed: passed
+    readonly property real planEnd: realAt(songEnd)
+    readonly property real span: running ? held : total
     readonly property date arrival: new Date(((running ? startedAt : clock) + planEnd) * 1000)
+
+    // The journey's second at which the song second `at` of the plan is heard. To come: back
+    // from the end. Driven: between the beginnings of the songs heard.
+    //
+    //   song:  0 ----- starts[n] ----- driven ----------- goal
+    //   real:  noted as it happened    passed             span
+    function realAt(at) {
+        if (at >= driven) {
+            return span - (goal - at) / (running ? heldRatio : pace)
+        }
+        var from = [0, 0]
+        var to = [driven, passed]
+        for (var n = 0; n < plan.length; n++) {
+            if (starts[n] === undefined || plan[n].at >= driven) {
+                continue
+            }
+            if (plan[n].at > at) {
+                to = [plan[n].at, starts[n]]
+                break
+            }
+            from = [plan[n].at, starts[n]]
+        }
+        return from[1] + (at - from[0]) / (to[0] - from[0]) * (to[1] - from[1])
+    }
+
+    // One look at the drive: clock and position are of the same moment.
+    function sample() {
+        driven = heard ? songAt : reached + Math.max(0, clock - heardAt) * ratio
+        if (heard && starts[playingAt] === undefined) {
+            var noted = starts.slice()
+            noted[playingAt] = Math.max(0, passed - (songAt - plan[playingAt].at) / ratio)
+            starts = noted
+        }
+        var end = passed + (goal - driven) / ratio
+        if (ratio !== heldRatio || Math.abs(end - held) > settleSeconds) {
+            held = end
+            heldRatio = ratio
+        }
+    }
+
+    // Whether the song `id` is the drive's: its first one, or another than the one playing
+    // when it set off.
+    function begins(id) {
+        var at = plan.findIndex(function (p) { return p.song.id === id })
+        return at === 0 || (at > 0 && id !== songBefore)
+    }
+
+    // A drive keeps its plan. Before its first song plays it is made anew: a mode opened in
+    // silence learns the tempo only once music plays.
+    function repace() {
+        // Read from the status itself: the next look at the clock may not have seen the song.
+        var sounding = JSON.parse(app.status).song
+        if (running && (started || (sounding && begins(sounding.id)))) {
+            return
+        }
+        pace = ratio
+        build()
+        if (running) {
+            play()
+        }
+    }
+
+    function play() {
+        app.playList(JSON.stringify(plan.map(function (p) { return p.song.id })), fadeSeconds, "stop")
+    }
 
     // The plan: the player's songs along the arc, each used once, the last one cut to the time.
     function build() {
@@ -105,7 +201,7 @@ ModePage {
         }
         var byId = {}
         songs.forEach(function (s) { byId[s.id] = s })
-        plan = JSON.parse(app.fillPlan(total, JSON.stringify(points))).map(function (p) {
+        plan = JSON.parse(app.fillPlan(goal, JSON.stringify(points))).map(function (p) {
             return { song: byId[p.id], at: p.at, len: p.len, cut: p.cut }
         })
     }
@@ -119,8 +215,14 @@ ModePage {
         started = false
         songBefore = songId
         furthest = -1
+        reached = 0
+        heardAt = clock
+        driven = 0
+        held = total
+        heldRatio = pace
+        starts = []
         running = true
-        app.playList(JSON.stringify(plan.map(function (p) { return p.song.id })), fadeSeconds, "stop")
+        play()
     }
 
     function halt() {
@@ -132,10 +234,13 @@ ModePage {
     function release() {
         running = false
         started = false
+        if (pace !== ratio) {
+            repace()
+        }
     }
 
     // The drive ends when the player goes idle after the plan (its last song played out), when
-    // the minute is up (a cut last song), or when a song not in the plan sounds (something else
+    // its song time is up (a cut last song), or when a song not in the plan sounds (something else
     // started the music).
     function watch() {
         clock = Date.now() / 1000
@@ -143,16 +248,21 @@ ModePage {
             return
         }
         // The drive begins when its first song plays, or the song changes to one of the plan.
-        if (!started && playingAt >= 0 && (playingAt === 0 || songId !== songBefore)) {
+        if (!started && begins(songId)) {
             started = true
         }
-        furthest = Math.max(furthest, started ? playingAt : -1)
+        if (heard) {
+            furthest = Math.max(furthest, playingAt)
+            reached = songAt
+            heardAt = clock
+        }
+        sample()
         // Only the drive's own cut last song is stopped; other music is not ours to end.
         if (ownSongDone()) {
             halt()
             return
         }
-        if (elapsed >= total || driveOver()) {
+        if (driven >= goal || driveOver()) {
             release()
         }
     }
@@ -168,10 +278,10 @@ ModePage {
         return playingAt < 0
     }
 
-    // The minute is up while the cut last song still plays. A last song that fits plays to
+    // The cut last song has reached its planned end. A last song that fits plays to
     // its end by itself: stopping it at its length would cut up to a second off.
     function ownSongDone() {
-        return started && cutLast && elapsed >= total && !driveOver()
+        return started && cutLast && driven >= songEnd && !driveOver()
     }
 
     function nudge(by) {
@@ -185,6 +295,7 @@ ModePage {
         return Qt.formatTime(d, "hh:mm")
     }
 
+    onRatioChanged: made && repace()
     // A drive keeps the plan it set off with.
     onMinutesChanged: running || build()
     onArcIndexChanged: running || build()
@@ -198,6 +309,8 @@ ModePage {
         }
     }
     Component.onCompleted: {
+        pace = ratio
+        made = true
         clock = Date.now() / 1000
         load.request = app.loadCatalog(catalogCount)
         build()
@@ -269,18 +382,18 @@ ModePage {
             readonly property real plotW: width - padLeft - padRight
             readonly property real plotH: height - padBottom - padTop
 
-            function xOf(seconds) { return padLeft + seconds / page.total * plotW }
+            function xOf(seconds) { return padLeft + seconds / page.span * plotW }
             function yOf(energy) { return padTop + (1 - energy) * plotH }
-            function stepMin() { return page.minutes <= 30 ? 5 : page.minutes <= 60 ? 10 : 15 }
+            function stepMin() { return page.span <= 30 * 60 ? 5 : page.span <= 60 * 60 ? 10 : 15 }
             function songAtX(x) {
-                var s = (x - padLeft) / plotW * page.total
-                return page.plan.findIndex(function (p) { return s >= p.at && s < p.at + p.len })
+                var s = (x - padLeft) / plotW * page.span
+                return page.plan.findIndex(function (p) { return s >= page.realAt(p.at) && s < page.realAt(p.at + p.len) })
             }
 
             KanteCanvas {
                 id: canvas
                 anchors.fill: parent
-                repaintOn: [page.plan, page.playingAt, page.pointedAt, page.elapsed, page.running]
+                repaintOn: [page.plan, page.span, page.driven, page.starts, page.playingAt, page.pointedAt, page.elapsed, page.running]
 
                 // Grid and axes labels; `small` is the font's size in px.
                 function drawAxes(g, small) {
@@ -296,7 +409,7 @@ ModePage {
                         g.fillText((i / 4).toFixed(2), chart.padLeft - 6, y + small * 0.35)
                     }
                     g.textAlign = "center"
-                    for (var m = 0; m <= page.minutes; m += chart.stepMin()) {
+                    for (var m = 0; m * 60 <= page.span; m += chart.stepMin()) {
                         g.fillText(m, chart.xOf(m * 60), chart.padTop + chart.plotH + small * 1.3)
                     }
                     g.fillText(page.t("Minuten", "Minutes"), chart.padLeft + chart.plotW / 2, height - 4)
@@ -310,8 +423,8 @@ ModePage {
                 // One bar per song.
                 function drawBars(g, small) {
                     page.plan.forEach(function (p, n) {
-                        var x = chart.xOf(p.at)
-                        var w = Math.max(1, p.len / page.total * chart.plotW - 2)
+                        var x = chart.xOf(page.realAt(p.at))
+                        var w = Math.max(1, chart.xOf(page.realAt(p.at + p.len)) - x - 2)
                         var top = chart.yOf(p.song.energy)
                         var live = n === page.playingAt
                         g.fillStyle = live ? page.liveColor : page.songColor
@@ -346,7 +459,7 @@ ModePage {
                     g.beginPath()
                     for (var k = 0; k <= 60; k++) {
                         var f = k / 60
-                        var px = chart.xOf(f * page.total)
+                        var px = chart.xOf(page.realAt(f * page.goal))
                         var py = chart.yOf(page.arc.at(f))
                         k === 0 ? g.moveTo(px, py) : g.lineTo(px, py)
                     }
@@ -393,8 +506,9 @@ ModePage {
                 target: touch
                 text: page.pointedAt < 0 ? "" : page.plan[page.pointedAt].song.title + " · "
                     + page.plan[page.pointedAt].song.artist + "\n"
-                    + page.t("ab ", "from ") + Time.clock(page.plan[page.pointedAt].at) + ", "
-                    + Time.clock(page.plan[page.pointedAt].len) + " min, "
+                    + page.t("ab ", "from ") + Time.clock(page.realAt(page.plan[page.pointedAt].at)) + ", "
+                    + Time.clock(page.realAt(page.plan[page.pointedAt].at + page.plan[page.pointedAt].len)
+                                 - page.realAt(page.plan[page.pointedAt].at)) + " min, "
                     + page.t("Energie ", "energy ") + page.plan[page.pointedAt].song.energy.toFixed(2)
                     + (page.plan[page.pointedAt].cut ? page.t(" (gekappt)", " (cut)") : "")
             }
@@ -453,7 +567,7 @@ ModePage {
             QQC2.Label {
                 visible: page.running
                 color: KanteStyle.mutedTextColor
-                text: Time.clock(page.elapsed) + " / " + Time.clock(page.total)
+                text: Time.clock(page.elapsed) + " / " + Time.clock(page.span)
                 font: KanteStyle.monoFont(Kirigami.Theme.defaultFont.pointSize)
             }
             KanteButton {

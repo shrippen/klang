@@ -200,6 +200,7 @@ QtObject {
     function fadeTo(id, fade) { record("fadeTo", [id, fade]) }
     function seek(seconds) { record("seek", [seconds]) }
     function sleep(kind, minutes) { record("sleep", [kind, minutes]) }
+    function setTempo(percent) { record("setTempo", [percent]) }
     function shuffle() { record("shuffle", []) }
     function repeat(mode) { record("repeat", [mode]) }
     function undo() { record("undo", []) }

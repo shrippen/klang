@@ -6,6 +6,7 @@ import Kante
 import "lang.js" as Lang
 import "comingqueue.js" as Coming
 import "radio.js" as Radio
+import "tempo.js" as Tempo
 
 // The miniplayer's card, as high as what it holds. While a song is on it keeps that height:
 // room is held for two title lines, the sleep timer stands beside its button, and trouble
@@ -226,12 +227,26 @@ Item {
             font: KanteStyle.headingFont(Kirigami.Theme.defaultFont.pointSize * 1.4)
             wrapMode: Text.WordWrap
         }
-        KanteButton {
-            objectName: "open"
-            Layout.alignment: Qt.AlignHCenter
-            text: Lang.t("Fenster öffnen", "Open the window")
-            icon.name: "window-new"
-            onClicked: mini.openAsked()
+        // The tempo's mark stands at the end of this row, the only one with room for it: beside
+        // the sleep timer's button it left none for the time left.
+        Item {
+            Layout.fillWidth: true
+            implicitHeight: open.implicitHeight
+            KanteButton {
+                id: open
+                objectName: "open"
+                anchors.centerIn: parent
+                text: Lang.t("Fenster öffnen", "Open the window")
+                icon.name: "window-new"
+                onClicked: mini.openAsked()
+            }
+            TempoButton {
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                visible: mini.on && marked
+                app: mini.app
+                tempo: Tempo.of(mini.status)
+                tap: TempoButton.Tap.Resets
+            }
         }
     }
 }

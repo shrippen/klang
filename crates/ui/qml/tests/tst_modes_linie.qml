@@ -404,6 +404,16 @@ Item {
             compare(JSON.parse(view.stops).map(function (s) { return s.key }).join(), "1,2,3,5,6")
         }
 
+        // 150 s of the song left: 75 at double speed.
+        function test_the_ride_counts_the_tempo() {
+            var m = ride()
+            var view = find(m, "ride")
+            var paced = JSON.parse(status())
+            paced.tempo = 200
+            m.app.status = JSON.stringify(paced)
+            compare(JSON.parse(view.line).left, 75)
+        }
+
         function test_the_ride_hears_repeat_one_and_pause() {
             var m = ride()
             var view = find(m, "ride")
@@ -453,6 +463,14 @@ Item {
             keyClick(Qt.Key_Minus)
             compare(m.app.count("scene"), 0)
             compare(m.app.count("playList"), 0)
+        }
+
+        // 150 s of the song left: 75 at double speed.
+        function test_the_times_count_the_tempo() {
+            var m = ride()
+            m.app.status = JSON.stringify({ song: song(3), position: 50, length: 200, paused: false, tempo: 200 })
+            compare(find(m, "label4").text, "03:01 Title 4")
+            compare(find(m, "signIn").text, m.page.t("in 1:15", "in 1:15"))
         }
     }
 }

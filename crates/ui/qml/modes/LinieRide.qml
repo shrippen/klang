@@ -24,7 +24,7 @@ Item {
     readonly property string stops: JSON.stringify(Line.ride(host.entries, host.catalog))
     readonly property string line: JSON.stringify({
         current: host.current,
-        left: !host.onStation && host.songLength > 0 ? Math.max(0, host.songLength - host.position) : null,
+        left: !host.onStation && host.songLength > 0 ? Math.max(0, host.songLength - host.position) / host.pace : null,
         again: host.looping,
         bpm: song && song.bpm || 0
     })

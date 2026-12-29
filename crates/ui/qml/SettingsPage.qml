@@ -416,6 +416,18 @@ Kirigami.ScrollablePage {
                     onToggled: page.set("ambience", checked)
                 }
             }
+            KanteSettingRow {
+                id: tempoRow
+                Layout.fillWidth: true
+                title: page.t("Tempo ändern", "Change the tempo")
+                hint: page.t("Ein Knopf in „Jetzt“: 50 bis 200 %, bei gleicher Tonhöhe.", "A button in \"Now\": 50 to 200 %, at the same pitch.")
+                KanteSwitch {
+                    objectName: "tempoButton"
+                    Accessible.name: tempoRow.title
+                    checked: page.get("tempo-button", false)
+                    onToggled: page.set("tempo-button", checked)
+                }
+            }
             LastRow {
                 KanteSettingRow {
                     width: parent.width
