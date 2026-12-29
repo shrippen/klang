@@ -13,7 +13,6 @@ workspace = true
 [dependencies]
 klang-http.workspace = true
 log.workspace = true
-serde_norway.workspace = true
 sha2.workspace = true
 # GitHub hands out a commit as a zip; already in the tree through audionimbus.
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }

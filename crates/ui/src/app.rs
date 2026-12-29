@@ -117,7 +117,7 @@ pub mod qobject {
         #[qproperty(QString, connection)]
         /// The settings every mode shares, as the settings file holds them.
         #[qproperty(QString, settings)]
-        /// Fetching the Milkdrop presets: {state: loading|stopping|done|stopped|failed, got,
+        /// Fetching the Milkdrop presets: {state: loading|done|stopped|failed, got,
         /// of, folder, why}; {} before the first fetch.
         #[qproperty(QString, presets)]
         type KlangApp = super::KlangAppRust;

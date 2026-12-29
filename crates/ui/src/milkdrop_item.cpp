@@ -6,7 +6,7 @@
 namespace {
 // The same layouts as in stage.rs and stage/milk.rs.
 struct Utf8 { const char *data; size_t len; };
-struct Properties { Utf8 folder, song, grid, favorites, follow, title; double position; float energy; bool live, held, damped, onlyFavorites, mute; };
+struct Properties { Utf8 folder, song, grid, favorites, follow, title; double position; float energy; int32_t stocked; bool live, held, damped, onlyFavorites, mute; };
 struct Said { Utf8 preset, missing; int32_t status, presets; bool cut, dark; };
 enum Wish { Next, Previous };
 } // namespace
@@ -102,7 +102,7 @@ void MilkdropItem::tell()
                      favorites = m_favorites.toUtf8(), follow = m_follow.toUtf8(), title = m_title.toUtf8();
     const auto text = [](const QByteArray &bytes) { return Utf8{ bytes.constData(), size_t(bytes.size()) }; };
     const Properties told{ text(folder), text(song), text(grid), text(favorites), text(follow), text(title), m_position, float(m_energy),
-                           m_live, m_held, m_damped, m_onlyFavorites, m_mute };
+                           m_stocked, m_live, m_held, m_damped, m_onlyFavorites, m_mute };
     klang_dancer_tell(m_dancer, &told);
 }
 

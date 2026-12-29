@@ -116,7 +116,7 @@ fn good() -> Vec<(&'static str, Vec<u8>)> {
     ]
 }
 
-fn run(replies: Vec<(&'static str, Vec<u8>)>, into: &Path) -> Result<(), Failure> {
+fn run(replies: Vec<(&'static str, Vec<u8>)>, into: &Path) -> Result<Came, Failure> {
     let address = server(replies);
     let stop = AtomicBool::new(false);
     fetch(&packs(&address), into, LIMITS, &stop, &mut |_| {})
@@ -148,98 +148,239 @@ fn files(folder: &Path) -> Vec<String> {
 #[test]
 fn the_packs_land_in_their_folders() {
     let room = tempfile::tempdir().unwrap();
-    let into = room.path().join("milkdrop");
-    std::fs::create_dir_all(into.join("presets")).unwrap();
-    std::fs::write(into.join("presets/old.milk"), "old").unwrap();
+    let into = room.path().join("home/collection");
     let replies = good();
     let sizes: u64 = replies.iter().map(|r| r.1.len() as u64).sum();
     let address = server(replies);
     let mut got = 0;
 
     let stop = AtomicBool::new(false);
-    fetch(&packs(&address), &into, LIMITS, &stop, &mut |n| got = n).unwrap();
+    let came = fetch(&packs(&address), &into, LIMITS, &stop, &mut |n| got = n).unwrap();
 
-    // without a note of its own making, what lay there is not klang's to remove
+    assert_eq!(
+        came,
+        Came {
+            folder: into.clone(),
+            how: How::Fetched
+        }
+    );
     let expected = [
-        "klang-files.yaml",
         "presets/Dancer/a.milk",
         "presets/b.MILK",
-        "presets/old.milk",
         "textures/textures/t.jpg",
     ];
     assert_eq!(files(&into), expected);
     assert_eq!(got, sizes);
     // nothing beside it is left
-    assert_eq!(std::fs::read_dir(room.path()).unwrap().count(), 1);
+    assert_eq!(
+        std::fs::read_dir(room.path().join("home")).unwrap().count(),
+        1
+    );
+}
+
+/// Nobody answers there: whatever succeeds with it has not asked.
+const NOBODY: &str = "http://127.0.0.1:1";
+
+fn again(into: &Path) -> Result<Came, Failure> {
+    let stop = AtomicBool::new(false);
+    fetch(&packs(NOBODY), into, LIMITS, &stop, &mut |_| {})
 }
 
 #[test]
-fn a_bad_archive_changes_nothing() {
-    let cases: [(&str, Vec<u8>); 9] = [
+fn what_is_there_whole_is_not_fetched_again() {
+    let room = tempfile::tempdir().unwrap();
+    let into = room.path().join("collection");
+    run(good(), &into).unwrap();
+    std::fs::write(into.join("presets/mine.milk"), "mine").unwrap();
+    std::fs::remove_file(into.join("presets/b.MILK")).unwrap();
+    let before = files(room.path());
+
+    let came = again(&into).unwrap();
+
+    assert_eq!(
+        came,
+        Came {
+            folder: into,
+            how: How::There
+        }
+    );
+    assert_eq!(files(room.path()), before);
+}
+
+#[test]
+fn a_name_taken_by_something_else_is_left_alone() {
+    let room = tempfile::tempdir().unwrap();
+    let into = room.path().join("collection");
+    std::fs::create_dir_all(into.join("presets")).unwrap();
+    std::fs::write(into.join("presets/mine.milk"), "mine").unwrap();
+    std::fs::write(room.path().join("collection-2"), "a file").unwrap();
+
+    let came = run(good(), &into).unwrap();
+
+    assert_eq!(came.folder, room.path().join("collection-3"));
+    assert_eq!(came.how, How::Fetched);
+    assert_eq!(files(&into), ["presets/mine.milk"]);
+    // and that one counts from now on
+    assert_eq!(again(&into).unwrap().folder, came.folder);
+}
+
+#[test]
+fn a_home_that_is_a_link_stays_one() {
+    let room = tempfile::tempdir().unwrap();
+    let disk = room.path().join("disk");
+    std::fs::create_dir(&disk).unwrap();
+    let home = room.path().join("home");
+    std::os::unix::fs::symlink(&disk, &home).unwrap();
+
+    run(good(), &home.join("collection")).unwrap();
+
+    assert_eq!(std::fs::read_link(&home).unwrap(), disk);
+    assert!(disk.join("collection/presets/b.MILK").exists());
+}
+
+#[test]
+fn only_its_own_temporary_folder_goes() {
+    let cases = [(good(), true), (vec![("404 Not Found", Vec::new())], false)];
+    for (replies, comes) in cases {
+        let room = tempfile::tempdir().unwrap();
+        let others = [".download-1-1/x", "collection.old/x", "collection.part/x"];
+        for other in others {
+            let path = room.path().join(other);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "other").unwrap();
+        }
+
+        let came = run(replies, &room.path().join("collection"));
+
+        assert_eq!(came.is_ok(), comes);
+        let left = files(room.path());
+        let left: Vec<&str> = left
+            .iter()
+            .map(String::as_str)
+            .filter(|f| !f.starts_with("collection/"))
+            .collect();
+        assert_eq!(left, others);
+        let folders = std::fs::read_dir(room.path()).unwrap().count();
+        assert_eq!(folders, others.len() + usize::from(comes));
+    }
+}
+
+/// Another download, of the demo's service say, is done while this one still loads.
+#[test]
+fn a_collection_that_came_meanwhile_is_kept() {
+    let room = tempfile::tempdir().unwrap();
+    let into = room.path().join("collection");
+    let address = server(good());
+    let stop = AtomicBool::new(false);
+    let theirs = || {
+        std::fs::create_dir_all(into.join("presets")).unwrap();
+        std::fs::create_dir_all(into.join("textures")).unwrap();
+        std::fs::write(into.join("presets/theirs.milk"), "t").unwrap();
+        std::fs::write(into.join("textures/theirs.jpg"), "t").unwrap();
+    };
+
+    let came = fetch(&packs(&address), &into, LIMITS, &stop, &mut |_| theirs()).unwrap();
+
+    assert_eq!(came.how, How::There);
+    assert_eq!(files(room.path()).len(), 2);
+}
+
+/// One pack with `bytes`, whose content sum is that of `files`.
+fn lone(bytes: Vec<u8>, content: &[(&str, &str)], limits: Limits) -> Result<Came, Failure> {
+    let room = tempfile::tempdir().unwrap();
+    let into = room.path().join("collection");
+    let address = server(vec![("200 OK", bytes)]);
+    let [presets, _] = packs_of(&address, content, &[]);
+    let stop = AtomicBool::new(false);
+
+    let came = fetch(&[presets], &into, limits, &stop, &mut |_| {});
+
+    if came.is_err() {
+        assert_eq!(files(room.path()), Vec::<String>::new());
+    }
+    came
+}
+
+/// Paths and contents a sum is made of.
+type Content<'a> = Vec<(&'a str, &'a str)>;
+
+/// Each case brings the content sum that would fit without the rule it is for: only the rule
+/// refuses it.
+#[test]
+fn a_bad_archive_is_refused_though_its_content_fits() {
+    let large = "a".repeat(1001);
+    let third = "a".repeat(900);
+    let many: Vec<String> = (0..11).map(|n| format!("{n}.milk")).collect();
+    let cases: [(&str, Vec<u8>, Content); 9] = [
+        // no ".." between slashes: only `enclosed_name` sees where this leads
         (
-            "up past the top folder",
-            archive(&[file("top/../evil.milk", "e")]),
+            "out by backslashes",
+            archive(&[file("top\\..\\..\\evil.milk", "e")]),
+            vec![],
         ),
         (
             "out of the folder",
             archive(&[file("top/../../evil.milk", "e")]),
+            vec![],
         ),
-        ("absolute", archive(&[file("/tmp/evil.milk", "e")])),
+        (
+            "up past the top folder",
+            archive(&[file("top/../evil.milk", "e")]),
+            vec![],
+        ),
+        (
+            "absolute",
+            archive(&[file("/tmp/evil.milk", "e")]),
+            vec![("evil.milk", "e")],
+        ),
         (
             "a link",
             archive(&[Entry::Link("top/a.milk", "/etc/passwd")]),
+            vec![("a.milk", "/etc/passwd")],
         ),
         (
             "a file too large",
-            archive(&[Entry::File("top/a.milk", vec![b'a'; 1001])]),
+            archive(&[Entry::File("top/a.milk", large.clone().into())]),
+            vec![("a.milk", &large)],
         ),
         (
             "too much together",
             archive(&[
-                Entry::File("top/a.milk", vec![b'a'; 900]),
-                Entry::File("top/b.milk", vec![b'b'; 900]),
-                Entry::File("top/c.milk", vec![b'c'; 900]),
+                Entry::File("top/a.milk", third.clone().into()),
+                Entry::File("top/b.milk", third.clone().into()),
+                Entry::File("top/c.milk", third.clone().into()),
             ]),
+            vec![("a.milk", &third), ("b.milk", &third), ("c.milk", &third)],
         ),
         (
             "too many",
             archive(
-                &(0..11)
-                    .map(|_| Entry::File(NAMES.next(), vec![]))
+                &many
+                    .iter()
+                    .map(|n| Entry::File(format!("top/{n}").leak(), vec![]))
                     .collect::<Vec<_>>(),
             ),
+            many.iter().map(|n| (n.as_str(), "")).collect(),
         ),
-        (
-            "twice",
-            archive(&[file("top/a.milk", "a"), file("other/a.milk", "b")]),
-        ),
-        ("no zip", b"<html>".to_vec()),
+        ("no zip", b"<html>".to_vec(), vec![]),
     ];
-    for (what, bytes) in cases {
-        let room = tempfile::tempdir().unwrap();
-        let into = room.path().join("milkdrop");
-        std::fs::create_dir_all(&into).unwrap();
-        std::fs::write(into.join("old.milk"), "old").unwrap();
-
-        assert_eq!(
-            run(vec![("200 OK", bytes)], &into),
-            Err(Failure::Archive),
-            "{what}"
-        );
-
-        assert_eq!(files(room.path()), ["milkdrop/old.milk"], "{what}");
+    for (what, bytes, content) in cases {
+        let end = lone(bytes, &content, LIMITS);
+        assert_eq!(end, Err(Failure::Archive), "{what}");
     }
-}
 
-/// Names for a full archive.
-struct Names;
-const NAMES: Names = Names;
-impl Names {
-    fn next(&self) -> &'static str {
-        static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let n = COUNT.fetch_add(1, Ordering::Relaxed);
-        format!("top/{n}.milk").leak()
-    }
+    let twice = archive(&[file("top/a.milk", "a"), file("other/a.milk", "a")]);
+    assert_eq!(
+        lone(twice, &[("a.milk", "a")], LIMITS),
+        Err(Failure::Archive)
+    );
+
+    let small = Limits {
+        archive: 100,
+        ..LIMITS
+    };
+    let long = archive(&[file("top/a.milk", "a")]);
+    assert_eq!(lone(long, &[("a.milk", "a")], small), Err(Failure::Archive));
 }
 
 #[test]
@@ -248,6 +389,8 @@ fn a_refusal_and_no_server_are_told_apart() {
     let into = room.path().join("milkdrop");
     let refused = run(vec![("404 Not Found", Vec::new())], &into);
     assert_eq!(refused, Err(Failure::Refused));
+    // the folder the collections lie in stays
+    assert!(room.path().exists());
 
     let nobody = packs("http://127.0.0.1:1");
     let stop = AtomicBool::new(false);
@@ -288,79 +431,6 @@ fn a_full_disk_is_named() {
     assert_eq!(write_failure(&full), Failure::Full);
     let other = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
     assert_eq!(write_failure(&other), Failure::Write);
-}
-
-/// Another state of the collection: `a` is gone, `b` has changed, `c` is new.
-fn later(into: &Path) -> Result<(), Failure> {
-    let replies = vec![
-        (
-            "200 OK",
-            archive(&[file("top/b.MILK", "b2"), file("top/c.milk", "c")]),
-        ),
-        ("200 OK", archive(&[file("top/textures/t.jpg", "t")])),
-    ];
-    let address = server(replies);
-    let packs = packs_of(&address, &[("b.MILK", "b2"), ("c.milk", "c")], TEXTURES);
-    fetch(&packs, into, LIMITS, &AtomicBool::new(false), &mut |_| {})
-}
-
-fn read(path: &Path) -> String {
-    std::fs::read_to_string(path).unwrap()
-}
-
-#[test]
-fn a_new_fetch_replaces_only_what_it_made() {
-    let room = tempfile::tempdir().unwrap();
-    let into = room.path().join("milkdrop");
-    run(good(), &into).unwrap();
-    std::fs::write(into.join("notes.txt"), "mine").unwrap();
-    std::fs::create_dir_all(into.join("presets/Own")).unwrap();
-    std::fs::write(into.join("presets/Own/mine.milk"), "mine").unwrap();
-    // changed by hand, and one at a path the collection brings later
-    std::fs::write(into.join("presets/Dancer/a.milk"), "edited").unwrap();
-    std::fs::write(into.join("presets/c.milk"), "my c").unwrap();
-    std::os::unix::fs::symlink("/nowhere", into.join("presets/link.milk")).unwrap();
-
-    later(&into).unwrap();
-
-    assert_eq!(read(&into.join("notes.txt")), "mine");
-    assert_eq!(read(&into.join("presets/Own/mine.milk")), "mine");
-    assert_eq!(read(&into.join("presets/Dancer/a.milk")), "edited");
-    assert_eq!(read(&into.join("presets/c.milk")), "my c");
-    assert_eq!(read(&into.join("presets/b.MILK")), "b2");
-    let link = std::fs::read_link(into.join("presets/link.milk")).unwrap();
-    assert_eq!(link, Path::new("/nowhere"));
-}
-
-#[test]
-fn what_it_made_and_nobody_touched_goes() {
-    let room = tempfile::tempdir().unwrap();
-    let into = room.path().join("milkdrop");
-    run(good(), &into).unwrap();
-
-    later(&into).unwrap();
-
-    let expected = [
-        "klang-files.yaml",
-        "presets/b.MILK",
-        "presets/c.milk",
-        "textures/textures/t.jpg",
-    ];
-    assert_eq!(files(&into), expected);
-}
-
-#[test]
-fn a_folder_set_aside_by_a_crash_comes_back() {
-    let room = tempfile::tempdir().unwrap();
-    let aside = room.path().join("milkdrop.old");
-    std::fs::create_dir_all(&aside).unwrap();
-    std::fs::write(aside.join("mine.milk"), "mine").unwrap();
-    let into = room.path().join("milkdrop");
-
-    run(good(), &into).unwrap();
-
-    assert_eq!(read(&into.join("mine.milk")), "mine");
-    assert!(!aside.exists());
 }
 
 #[test]

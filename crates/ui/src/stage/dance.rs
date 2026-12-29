@@ -40,6 +40,8 @@ const QUIET: f64 = 328.0;
 pub(super) struct Told {
     /// Of the presets; "" none.
     pub(super) folder: String,
+    /// Grows when presets arrive: the same folder may hold others then.
+    pub(super) stocked: i32,
     /// The id of the song heard; "" none.
     pub(super) song: String,
     /// What the station on names as running; "" nothing.
@@ -178,7 +180,7 @@ impl Dance {
     }
 
     pub(super) fn tell(&mut self, told: &Told) {
-        if told.folder != self.told.folder {
+        if told.folder != self.told.folder || told.stocked != self.told.stocked {
             self.shelf = None;
             self.scan = None;
             self.current = None;

@@ -93,6 +93,11 @@ FocusScope {
     }
 
     focus: true
+    // Holds the keys while the buttons are gone: a clicked one would keep them.
+    Item {
+        id: idle
+        focus: true
+    }
     // What no button and no shortcut took.
     Keys.onPressed: function (event) {
         full.wake()
@@ -171,6 +176,11 @@ FocusScope {
     Veil {
         objectName: "fullKeys"
         shown: full.awake
+        onShownChanged: {
+            if (!shown) {
+                idle.forceActiveFocus()
+            }
+        }
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: KanteStyle.unit(24)

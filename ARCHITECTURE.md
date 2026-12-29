@@ -19,7 +19,7 @@ and one engine.
 | `crates/navidrome` | Subsonic client: songs, albums, files, scrobbles. `client/native.rs`: Navidrome's own API with its sign-in, only for the rules of smart playlists (`rules.rs`). |
 | `crates/audiomuse` | AudioMuse-AI client: similar songs, text search, paths, scores, server mix plans. |
 | `crates/http` | How a server is asked: address check, time limits, redirects (only to the same host and port; from http to https on that host the port may change). A public stream has a call of its own that follows anywhere over http or https and carries no token and no password on. Knows no server and no answer's meaning. |
-| `crates/presets` | Fetches the Milkdrop preset collection and unpacks it, whole or not at all; refuses an archive that wants out of its folder, holds links, brings too much or another content than the pinned one; keeps every file it did not make. Knows no player, service or Qt. |
+| `crates/presets` | Fetches the Milkdrop preset collection into a folder of its own, whole or not at all; refuses an archive that wants out of its folder, holds links, brings too much or another content than the pinned one; never replaces or removes anything but its own temporary folder. Knows no player, service or Qt. |
 | `crates/live` | Receives a radio station: `.m3u`/`.pls`, ICY titles, reconnects with growing waits; bytes, titles and state go to a `Sink`. Knows no player, engine or server. |
 | `crates/smartmix` | Plans a beat-matched transition from the analysed ends of two tracks, and finds the bars of a whole one. Pure. |
 | `crates/haptik` | Drives buttplug.io devices through Intiface Central, following the levels. |

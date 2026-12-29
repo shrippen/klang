@@ -32,10 +32,21 @@ KanteSettingGroup {
         value: card.milk ? card.milk.folder : ""
         when: card.counter !== null
     }
+    Connections {
+        target: card.milk || null
+        // the same path may hold other presets now
+        function onStockedChanged() {
+            if (!card.counter) {
+                return
+            }
+            card.counter.folder = ""
+            card.counter.folder = card.milk.folder
+        }
+    }
 
-    // `KlangApp.presets`: {state, got, of, folder, why}.
+    // `KlangApp.presets`: {state, got, of, folder, why, run}.
     readonly property var fetch: JSON.parse(app && app.presets || "{}")
-    readonly property bool fetching: fetch.state === "loading" || fetch.state === "stopping"
+    readonly property bool fetching: fetch.state === "loading"
     /** The person is being told what would be fetched. */
     property bool asking: false
 
@@ -109,9 +120,7 @@ KanteSettingGroup {
         KanteButton {
             objectName: "milkFetchStop"
             visible: card.fetching
-            enabled: card.fetch.state === "loading"
-            text: card.fetch.state === "stopping" ? Lang.t("Wird abgebrochen …", "Stopping …")
-                                                  : Lang.t("Abbrechen", "Cancel")
+            text: Lang.t("Abbrechen", "Cancel")
             onClicked: card.app.stopPresets()
         }
     }
@@ -131,6 +140,16 @@ KanteSettingGroup {
         color: KanteStyle.textColor
         text: card.reasons[card.fetch.why] || ""
     }
+    QQC2.Label {
+        objectName: "milkFetchThere"
+        Layout.fillWidth: true
+        visible: card.fetch.state === "done" && card.fetch.why === "there"
+        wrapMode: Text.WordWrap
+        textFormat: Text.PlainText
+        color: KanteStyle.textColor
+        text: Lang.t("Die Sammlung war schon da, es wurde nichts geladen.",
+                     "The collection was there already; nothing was downloaded.")
+    }
     // nothing goes out before the yes under this sentence
     ColumnLayout {
         Layout.fillWidth: true
@@ -143,8 +162,8 @@ KanteSettingGroup {
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
             color: KanteStyle.textColor
-            text: Lang.t("Lädt von GitHub (projectM) etwa 36 MB, entpackt etwa 180 MB, in deinen Datenordner. Die Lizenz der Presets ist unklar: ihre Urheber haben keine angegeben, projectM hält sie für gemeinfrei.",
-                         "Downloads about 36 MB from GitHub (projectM), about 180 MB unpacked, into your data folder. The presets' licence is unclear: their authors named none, projectM takes them to be in the public domain.")
+            text: Lang.t("Lädt von GitHub (projectM) etwa 36 MB, entpackt etwa 180 MB, in deinen Datenordner. Die Lizenz der Presets ist unklar: ihre Urheber haben keine angegeben, projectM hält sie für gemeinfrei. Ist die Sammlung schon da, wird sie nur ausgewählt.",
+                         "Downloads about 36 MB from GitHub (projectM), about 180 MB unpacked, into your data folder. The presets' licence is unclear: their authors named none, projectM takes them to be in the public domain. A collection that is already there is only chosen.")
         }
         RowLayout {
             spacing: KanteStyle.unit(8)

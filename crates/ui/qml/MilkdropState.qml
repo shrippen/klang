@@ -37,9 +37,14 @@ QtObject {
     property alias awaits: kept.milkAwaits
     /** `KlangApp.presets`, how fetching it stands. */
     property string fetched: ""
+    /** Collections that have arrived: a folder may hold other presets at the same path. */
+    property int stocked: 0
     onFetchedChanged: {
         var told = JSON.parse(fetched || "{}")
-        if (!awaits || !told.state || told.state === "loading" || told.state === "stopping") {
+        if (told.state === "done" && told.why !== "there") {
+            stocked++
+        }
+        if (!awaits || !told.state || told.state === "loading") {
             return
         }
         awaits = false

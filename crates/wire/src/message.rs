@@ -100,13 +100,13 @@ pub enum Command {
     Quit,
 }
 
-/// Music put on, and what follows it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Collection {
     Fetch,
     Stop,
 }
 
+/// Music put on, and what follows it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Play {
     List {

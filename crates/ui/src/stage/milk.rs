@@ -561,6 +561,7 @@ struct Properties {
     position: f64,
     /// Below 0: unknown.
     energy: f32,
+    stocked: i32,
     live: bool,
     held: bool,
     damped: bool,
@@ -599,6 +600,7 @@ unsafe extern "C" fn klang_dancer_tell(dancer: *mut Dancer, told: &Properties) {
     let text = |t: &Utf8| unsafe { t.text() }.to_owned();
     dancer.told = Told {
         folder: text(&told.folder),
+        stocked: told.stocked,
         song: text(&told.song),
         grid: text(&told.grid),
         favorites: text(&told.favorites),

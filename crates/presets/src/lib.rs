@@ -1,10 +1,10 @@
-//! Fetches collections of Milkdrop presets and unpacks them into a folder, whole or not at
-//! all. Knows no player, service or Qt; asks through `klang-http`.
+//! Fetches collections of Milkdrop presets, each into a folder of its own, whole or not at
+//! all. It never replaces or removes anything but the temporary folder of its own run.
+//! Knows no player, service or Qt; asks through `klang-http`.
 //!
 //! ```text
-//!  url ──▶ into.part/pack.zip ──▶ into.part/<to>/…      each pack in turn, content checked
-//!  all there: what is not ours in into ──▶ into.part,   note of ours into.part
-//!             into ──▶ into.old,  into.part ──▶ into,   into.old removed
+//!  url ──▶ .download-…/pack.zip ──▶ .download-…/<to>/…     each pack in turn, content checked
+//!  all there: .download-… ──▶ the first free of `into`, `into-2`, …
 //! ```
 
 use std::collections::BTreeMap;
@@ -12,21 +12,18 @@ use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use klang_http::Agent;
 use sha2::{Digest, Sha256};
 use zip::ZipArchive;
 use zip::read::ZipFile;
 
-mod own;
-
-use own::Note;
-
 /// What GitHub puts before the files is left out: one folder, named after the commit.
 const TOP_FOLDERS: usize = 1;
 const ARCHIVE: &str = "pack.zip";
-const STAGING: &str = "part";
-const REPLACED: &str = "old";
+/// Begins the name of a run's temporary folder.
+const TEMPORARY: &str = ".download";
 const CHUNK: usize = 64 * 1024;
 const OK: u16 = 200;
 
@@ -58,6 +55,20 @@ pub struct Limits {
     pub entries: usize,
 }
 
+/// Where the collection is now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Came {
+    pub folder: PathBuf,
+    pub how: How,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum How {
+    Fetched,
+    /// It was there before: nothing has been loaded.
+    There,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
     Unreachable,
@@ -87,43 +98,126 @@ struct Job<'a> {
     /// Bytes arrived, and bytes unpacked, of all packs.
     arrived: u64,
     unpacked: u64,
-    /// What has been unpacked.
-    note: Note,
 }
 
-/// The whole collection at `into`, replacing what was there; on a failure `into` stays as it
-/// was. `got` hears the bytes that have arrived, of all packs. `stop` ends it.
+/// The whole collection at `into`, or at the first of `into-2`, `into-3`, … where something
+/// else has the name. One that is there already is not fetched again. `got` hears the bytes
+/// that have arrived, of all packs. `stop` ends it.
 pub fn fetch(
     packs: &[Pack],
     into: &Path,
     limits: Limits,
     stop: &AtomicBool,
     got: &mut dyn FnMut(u64),
-) -> Result<(), Failure> {
-    let staging = into.with_extension(STAGING);
-    restore(into)?;
-    // left over from a program that ended in the middle
-    remove(&staging)?;
-    std::fs::create_dir_all(&staging).map_err(|e| write_failure(&e))?;
+) -> Result<Came, Failure> {
+    if let Spot::There(folder) = spot(into, packs) {
+        return Ok(Came {
+            folder,
+            how: How::There,
+        });
+    }
 
+    let temporary = Temporary::beside(into)?;
     let mut job = Job {
         limits,
         stop,
         got,
         arrived: 0,
         unpacked: 0,
-        note: Note::default(),
     };
-    let done = packs
-        .iter()
-        .try_for_each(|pack| job.take(pack, &staging))
-        .and_then(|()| own::carry(into, &staging))
-        .and_then(|()| job.note.write(&staging))
-        .and_then(|()| replace(into, &staging));
-    if done.is_err() {
-        let _ = std::fs::remove_dir_all(&staging);
+    for pack in packs {
+        job.take(pack, &temporary.0)?;
     }
-    done
+    if stop.load(Ordering::Relaxed) {
+        return Err(Failure::Stopped);
+    }
+    place_at(&temporary.0, into, packs)
+}
+
+/// What a name for the collection holds.
+enum Spot {
+    There(PathBuf),
+    Free(PathBuf),
+}
+
+/// The first name from `into` on that holds the collection, or nothing at all.
+fn spot(into: &Path, packs: &[Pack]) -> Spot {
+    let mut folder = into.to_path_buf();
+    let mut number = 1;
+    loop {
+        if folder.symlink_metadata().is_err() {
+            return Spot::Free(folder);
+        }
+        if whole(&folder, packs) {
+            return Spot::There(folder);
+        }
+
+        number += 1;
+        let mut name = into.file_name().unwrap_or_default().to_os_string();
+        name.push(format!("-{number}"));
+        folder = into.with_file_name(name);
+    }
+}
+
+/// Every pack's folder holds something. A run puts a collection there only as a whole.
+fn whole(folder: &Path, packs: &[Pack]) -> bool {
+    packs.iter().all(|pack| {
+        let inside = folder.join(pack.to).read_dir();
+        inside.is_ok_and(|mut entries| entries.next().is_some())
+    })
+}
+
+/// Renames `temporary` to a free name; another run may take one meanwhile.
+fn place_at(temporary: &Path, into: &Path, packs: &[Pack]) -> Result<Came, Failure> {
+    loop {
+        let folder = match spot(into, packs) {
+            Spot::There(folder) => {
+                return Ok(Came {
+                    folder,
+                    how: How::There,
+                });
+            }
+            Spot::Free(folder) => folder,
+        };
+        match std::fs::rename(temporary, &folder) {
+            Ok(()) => {
+                return Ok(Came {
+                    folder,
+                    how: How::Fetched,
+                });
+            }
+            // taken since it was looked at
+            Err(_) if folder.symlink_metadata().is_ok() => continue,
+            Err(error) => return Err(write_failure(&error)),
+        }
+    }
+}
+
+/// The folder of one run, made new; dropped, it goes, if it is still there.
+struct Temporary(PathBuf);
+
+impl Temporary {
+    fn beside(into: &Path) -> Result<Temporary, Failure> {
+        let home = into.parent().ok_or(Failure::Write)?;
+        std::fs::create_dir_all(home).map_err(|e| write_failure(&e))?;
+        let since = SystemTime::now().duration_since(UNIX_EPOCH);
+        let nanos = since.unwrap_or_default().as_nanos();
+        let folder = home.join(format!("{TEMPORARY}-{}-{nanos}", std::process::id()));
+        // fails on a folder that is there: then it is not this run's
+        std::fs::create_dir(&folder).map_err(|e| write_failure(&e))?;
+        Ok(Temporary(folder))
+    }
+}
+
+impl Drop for Temporary {
+    fn drop(&mut self) {
+        match std::fs::remove_dir_all(&self.0) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                log::warn!("presets: the temporary folder stays: {error}");
+            }
+            _ => {}
+        }
+    }
 }
 
 impl Job<'_> {
@@ -218,7 +312,6 @@ impl Job<'_> {
         if content(&sums) != pack.sha256 {
             return Err(Failure::Archive);
         }
-        self.note.add(pack.to, sums);
         Ok(())
     }
 }
@@ -288,42 +381,6 @@ fn content(sums: &BTreeMap<String, String>) -> String {
         all.update(format!("{sum}  {path}\n"));
     }
     format!("{:x}", all.finalize())
-}
-
-/// A folder set aside for a swap that never happened goes back.
-fn restore(into: &Path) -> Result<(), Failure> {
-    let old = into.with_extension(REPLACED);
-    if into.exists() || !old.exists() {
-        return Ok(());
-    }
-    std::fs::rename(old, into).map_err(|e| write_failure(&e))
-}
-
-/// `staging` in the place of `into`.
-fn replace(into: &Path, staging: &Path) -> Result<(), Failure> {
-    let old = into.with_extension(REPLACED);
-    remove(&old)?;
-    let had = into.exists();
-    if had {
-        std::fs::rename(into, &old).map_err(|e| write_failure(&e))?;
-    }
-    if let Err(error) = std::fs::rename(staging, into) {
-        if had {
-            let _ = std::fs::rename(&old, into);
-        }
-        return Err(write_failure(&error));
-    }
-    if let Err(why) = remove(&old) {
-        log::warn!("presets: the replaced folder stays: {why:?}");
-    }
-    Ok(())
-}
-
-fn remove(folder: &Path) -> Result<(), Failure> {
-    match std::fs::remove_dir_all(folder) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(write_failure(&error)),
-        _ => Ok(()),
-    }
 }
 
 fn write_failure(error: &io::Error) -> Failure {

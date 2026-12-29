@@ -10,6 +10,7 @@ Item {
     property bool failed: false
     property bool dark: false
     property bool exposed: true
+    readonly property int stocked: view.milk.stocked
     /** As MilkdropItem.missing: a preset to follow that is not there. */
     property string missing: ""
     readonly property string gone: "/p/gone.milk"

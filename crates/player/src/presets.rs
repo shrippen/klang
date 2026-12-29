@@ -1,13 +1,13 @@
 //! Fetching the Milkdrop preset collection, on a thread of its own: needs no open player and
 //! no library.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::thread;
 
 use klang_presets::Limits;
-pub use klang_presets::{Failure as PresetFailure, Pack};
+pub use klang_presets::{Came as PresetsCame, Failure as PresetFailure, How as PresetsHow, Pack};
 
 /// "Cream of the Crop" and the texture pack, each at one commit: what comes is what was looked
 /// at when it was chosen.
@@ -16,6 +16,8 @@ const TEXTURES: &str = "https://codeload.github.com/projectM-visualizer/presets-
 /// What the two commits hold (`Pack::sha256`).
 const CREAM_CONTENT: &str = "c4aa5af5b15c7e9b8ebf98cdc87b1462f5717658e988509fcf2e8945f3e16922";
 const TEXTURES_CONTENT: &str = "7970def99125618fa0d2fd9bd54c446747468dc11c03f7d768e3937903b9003e";
+/// The folder a download makes, named after both commits.
+pub const PRESET_NAME: &str = "cream-of-the-crop-0180df2-6368812";
 /// Where Milkdrop looks for textures: beside the preset folder (`stage/milk.rs`).
 const PRESETS_IN: &str = "presets";
 const TEXTURES_IN: &str = "textures";
@@ -47,33 +49,33 @@ pub fn preset_packs() -> Vec<Pack> {
     ]
 }
 
-/// Where the collection goes, in the person's data.
+/// Where collections go, in the person's data; each into a folder of its own.
 pub fn preset_home() -> PathBuf {
     crate::settings::data_dir().join("milkdrop")
 }
 
 /// The folder to choose in a collection at `home`.
-pub fn preset_folder(home: &std::path::Path) -> PathBuf {
-    home.join(PRESETS_IN)
+pub fn preset_folder(collection: &Path) -> PathBuf {
+    collection.join(PRESETS_IN)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PresetState {
     Running,
-    /// Asked to stop, not stopped yet.
-    Stopping,
-    Ended(Result<(), PresetFailure>),
+    Ended(Result<PresetsCame, PresetFailure>),
 }
+
+type End = Arc<OnceLock<Result<PresetsCame, PresetFailure>>>;
 
 /// One fetch under way. Dropped, it stops.
 pub struct PresetFetch {
     got: Arc<AtomicU64>,
     stop: Arc<AtomicBool>,
-    end: Arc<OnceLock<Result<(), PresetFailure>>>,
+    end: End,
 }
 
 impl PresetFetch {
-    /// Fetches `packs` into `home`, which is replaced only once all is there.
+    /// Fetches `packs` into a folder of `home`, unless they are there already.
     pub fn start(packs: Vec<Pack>, home: PathBuf) -> PresetFetch {
         let fetch = PresetFetch {
             got: Arc::default(),
@@ -83,13 +85,14 @@ impl PresetFetch {
         let (got, stop, end) = (fetch.got.clone(), fetch.stop.clone(), fetch.end.clone());
         thread::spawn(move || {
             let mut tell = |bytes| got.store(bytes, Ordering::Relaxed);
-            let done = klang_presets::fetch(&packs, &home, LIMITS, &stop, &mut tell);
+            let into = home.join(PRESET_NAME);
+            let done = klang_presets::fetch(&packs, &into, LIMITS, &stop, &mut tell);
             // a stop that broke a waiting connection is still a stop
             let done = done.map_err(|why| match stop.load(Ordering::Relaxed) {
                 true => PresetFailure::Stopped,
                 false => why,
             });
-            if let Err(why) = done {
+            if let Err(why) = &done {
                 log::warn!("the presets have not come: {why:?}");
             }
             let _ = end.set(done);
@@ -104,8 +107,11 @@ impl PresetFetch {
 
     pub fn state(&self) -> PresetState {
         match self.end.get() {
-            Some(end) => PresetState::Ended(*end),
-            None if self.stop.load(Ordering::Relaxed) => PresetState::Stopping,
+            Some(end) => PresetState::Ended(end.clone()),
+            // the thread may sit in a hanging read until its time limit; it clears up then
+            None if self.stop.load(Ordering::Relaxed) => {
+                PresetState::Ended(Err(PresetFailure::Stopped))
+            }
             None => PresetState::Running,
         }
     }
@@ -118,5 +124,22 @@ impl PresetFetch {
 impl Drop for PresetFetch {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A changed pin must not find the folder of the former one.
+    #[test]
+    fn the_folder_is_named_after_both_commits() {
+        for pack in preset_packs() {
+            let commit = pack.url.rsplit('/').next().unwrap_or_default();
+            assert!(
+                PRESET_NAME.contains(&commit[..7]),
+                "{PRESET_NAME}: {commit}"
+            );
+        }
     }
 }

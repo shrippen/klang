@@ -1919,7 +1919,6 @@ version = "0.1.0"
 dependencies = [
  "klang-http",
  "log",
- "serde_norway",
  "sha2",
  "tempfile",
  "zip",

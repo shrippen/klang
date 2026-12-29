@@ -414,8 +414,28 @@ fn a_stations_new_title_changes_the_preset() {
     assert!(next_load(&mut dance, TITLE_APART).is_none());
     for title in ["", "three"] {
         dance.tell(&station(&folder, title));
-        assert!(next_load(&mut dance, 1.0).is_none(), "nothing new: {title:?}");
+        assert!(
+            next_load(&mut dance, 1.0).is_none(),
+            "nothing new: {title:?}"
+        );
     }
     dance.tell(&station(&folder, "four"));
     next_load(&mut dance, 1.0).expect("the next title");
+}
+
+/// A collection deleted and fetched again lies at the same path.
+#[test]
+fn a_folder_that_comes_back_is_looked_through_again() {
+    let folder = folder(3);
+    let told = told(&folder, true);
+    fs::remove_dir_all(folder.path()).unwrap();
+    let mut dance = Dance::new(1);
+    dance.tell(&told);
+    assert!(next_load(&mut dance, 1.0).is_none());
+
+    fs::create_dir(folder.path()).unwrap();
+    fs::write(folder.path().join("back.milk"), "zoom=1\n").unwrap();
+    let told = Told { stocked: 1, ..told };
+    dance.tell(&told);
+    next_load(&mut dance, 1.0).expect("the preset that is there now");
 }

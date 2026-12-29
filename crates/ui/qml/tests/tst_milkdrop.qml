@@ -40,6 +40,8 @@ Item {
             verify(milk, stateMaker.errorString())
             // Without the app's name nothing is kept between tests; start from the defaults.
             milk.hintSeen = true
+            // set here, not only as it is made: what is kept would overwrite it
+            milk.visual = props && props.visual || "night"
             milk.damped = false
             milk.onlyFavorites = false
             milk.favorites = "[]"
@@ -542,6 +544,58 @@ Item {
             compare(t.spy.count, 1)
         }
 
+        // WCAG's relative luminance and contrast.
+        function luminance(c) {
+            function part(v) {
+                return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * part(c.r) + 0.7152 * part(c.g) + 0.0722 * part(c.b)
+        }
+        function contrast(a, b) {
+            var high = Math.max(luminance(a), luminance(b)), low = Math.min(luminance(a), luminance(b))
+            return (high + 0.05) / (low + 0.05)
+        }
+
+        function test_full_screen_says_readably_why_there_is_no_picture_data() {
+            return [{ tag: "loading", status: 3, failed: false }, { tag: "failed", status: 5, failed: true },
+                    { tag: "no Vulkan", status: 6, failed: true }]
+        }
+        function test_full_screen_says_readably_why_there_is_no_picture(data) {
+            var t = screen()
+            var display = find(t.view, "milkdropDisplay")
+            display.stage.ready = false
+            display.stage.status = data.status
+            display.stage.failed = data.failed
+            var words = find(display, "milkTrouble")
+            tryCompare(words, "visible", true)
+            var ground = find(display, "milkTroubleGround")
+            verify(ground.visible)
+            compare(ground.color.a, 1)
+            compare(words.color.a, 1)
+            // light on dark in every theme
+            verify(luminance(ground.color) < 0.05, ground.color)
+            verify(contrast(words.color, ground.color) >= 7, words.color + " on " + ground.color)
+        }
+
+        // 3: a button that was clicked must not keep the keys once it is gone
+        function test_space_pauses_after_the_buttons_are_gone() {
+            var t = screen({ restMs: 300 })
+            // shortcuts are heard by the active window only
+            t.view.Window.window.requestActivate()
+            tryCompare(t.view.Window, "active", true)
+            mouseMove(t.view, 20, 100)
+            mouseMove(t.view, 60, 110)
+            var keys = find(t.view, "fullKeys")
+            tryCompare(keys, "visible", true)
+            waitForRendering(t.view)
+            mouseClick(find(keys, "skip"))
+            compare(t.app.count("skip"), 1)
+            tryCompare(keys, "visible", false)
+            keyClick(Qt.Key_Space)
+            compare([t.app.count("skip"), t.app.count("pause")], [1, 1])
+            tryCompare(keys, "visible", true)
+        }
+
         function test_full_screen_has_the_transport_and_the_presets() {
             var t = screen({ restMs: 60000 })
             mouseMove(t.view, 20, 100)
@@ -604,9 +658,9 @@ Item {
             return { app: app, card: card, milk: milk }
         }
 
-        function told(state, got) {
+        function told(state, got, why) {
             return JSON.stringify({ state: state, got: got || 0, of: 1000, folder: "/data/milkdrop/presets",
-                                    why: state === "failed" ? "full" : "" })
+                                    why: why || (state === "failed" ? "full" : ""), run: 1 })
         }
 
         function test_nothing_is_fetched_without_a_yes() {
@@ -642,8 +696,6 @@ Item {
             waitForRendering(t.card)
             mouseClick(find(t.card, "milkFetchStop"))
             compare(t.app.count("stopPresets"), 1)
-            t.app.presets = told("stopping", 250)
-            verify(!find(t.card, "milkFetchStop").enabled)
             t.app.presets = told("stopped")
             tryCompare(bar, "visible", false)
             verify(find(t.card, "milkFetch").visible)
@@ -656,6 +708,36 @@ Item {
             tryCompare(note, "visible", true)
             verify(/Platz|space/.test(note.text), note.text)
             verify(find(t.card, "milkFetch").visible)
+        }
+
+        function test_a_collection_that_is_there_is_said_and_chosen() {
+            var t = card()
+            var words = find(t.card, "milkFetchWords")
+            verify(/schon da|already there/.test(words.text), words.text)
+            var note = find(t.card, "milkFetchThere")
+            verify(!note.visible)
+            t.app.presets = told("done", 0, "there")
+            tryCompare(note, "visible", true)
+            verify(/nichts geladen|nothing was downloaded/.test(note.text), note.text)
+
+            t.milk.awaits = true
+            t.milk.fetched = told("done", 0, "there")
+            compare(t.milk.folder, "/data/milkdrop/presets")
+        }
+
+        // Deleted and fetched anew, the folder has the same path: it is counted again.
+        function test_the_count_is_read_again_after_a_fetch() {
+            var t = card()
+            var looked = 0
+            t.card.counter.folderChanged.connect(function () { looked++ })
+            t.app.presets = told("loading")
+            compare(looked, 0)
+            t.app.presets = told("done")
+            // as App.qml binds it
+            t.milk.fetched = t.app.presets
+            verify(looked > 0)
+            compare(t.milk.stocked, 1)
+            compare(t.card.counter.folder, t.milk.folder)
         }
 
         function test_what_was_asked_for_is_chosen_when_it_is_there() {

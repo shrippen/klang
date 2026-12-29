@@ -238,7 +238,16 @@ Item {
         color: KanteStyle.mutedTextColor
     }
 
+    // Over black no theme's text is sure to be read.
+    Rectangle {
+        objectName: "milkTroubleGround"
+        anchors.fill: words
+        anchors.margins: -KanteStyle.unit(12)
+        visible: words.visible && square.role === MilkdropDisplay.Role.Full
+        color: KantePalette.dark.ground
+    }
     ColumnLayout {
+        id: words
         anchors.centerIn: parent
         width: parent.width - KanteStyle.unit(24)
         visible: !square.previews && (square.loading || square.trouble !== "")
@@ -255,7 +264,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
-            color: KanteStyle.textColor
+            color: square.role === MilkdropDisplay.Role.Full ? KantePalette.dark.strongText : KanteStyle.textColor
             font.pointSize: square.role === MilkdropDisplay.Role.Mini
                 ? KanteStyle.smallFont.pointSize : KanteStyle.defaultFont.pointSize
             text: square.trouble !== "" ? square.trouble : Lang.t("Milkdrop lädt …", "Loading Milkdrop …")
