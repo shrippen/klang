@@ -18,6 +18,8 @@ KanteSpinBox {
     readonly property bool typing: contentItem !== null && contentItem.activeFocus
 
     editable: true
+    // The wheel scrolls the page; the desktop's style would step the number.
+    wheelEnabled: false
     textFromValue: typing ? asTyped : format
     onValueModified: picked(value)
     onValueChanged: write()

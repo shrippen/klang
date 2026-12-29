@@ -41,8 +41,7 @@ function grey(colour) {
 // The player's card takes on its cover's colour only so far as what stands on it stays
 // readable. What is readable: text, muted and accent text 4.5:1, the accent's fill 3:1, on a
 // light card as much as Kante's yellow on Leinen. Where the untinted card already gives less,
-// the tint may not take more away. Where the desktop gives the colours ("System", "Kante
-// Light") only text and muted text count: its accent would else cost the tint for any cover.
+// the tint may not take more away. The same wherever the colours come from.
 var TEXT_RATIO = 4.5
 var MARK_RATIO = 3
 // Below Kante's own light fill by the rounding of a tinted ground.
@@ -70,13 +69,14 @@ function cardFill(style, leinen, cover, most) {
         return style.contrastOf(Qt.tint(on, ink), on)
     }
     var inks = [[style.textColor, TEXT_RATIO], [style.mutedTextColor, TEXT_RATIO]]
-    if (style.themed) {
-        inks.push([style.accentTextColor, TEXT_RATIO], [style.accentColor, fill])
-    }
+    inks.push([style.accentTextColor, TEXT_RATIO], [style.accentColor, fill])
     var wanted = inks.map(function (ink) { return [ink[0], Math.min(ink[1], stands(ink[0], base))] })
 
+    // The desktop's card is a sheer film of the text's colour: mixed into that, a black cover
+    // would brighten it. There the cover goes into what is seen.
+    var onto = style.themed ? card : base
     for (var step = STEPS; step > 0; step--) {
-        var tinted = Qt.tint(card, Qt.alpha(cover, most * step / STEPS))
+        var tinted = Qt.tint(onto, Qt.alpha(cover, most * step / STEPS))
         var under = Qt.tint(ground, tinted)
         if (wanted.every(function (ink) { return stands(ink[0], under) >= ink[1] })) {
             return tinted

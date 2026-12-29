@@ -327,6 +327,64 @@ Item {
             compare(t.app.count("setSetting"), 0)
         }
 
+        // The drop-downs and number fields under `item`, which the desktop's style would turn
+        // by the wheel.
+        function choosers(item, found) {
+            found = found || []
+            var combo = item.popup !== undefined && item.currentIndex !== undefined && item.textRole !== undefined
+            var spin = item.stepSize !== undefined && item.textFromValue !== undefined
+            if ((combo || spin) && item.visible && item.enabled) {
+                found.push(item)
+                return found
+            }
+            for (var i = 0; i < item.children.length; i++) {
+                choosers(item.children[i], found)
+            }
+            return found
+        }
+        function chosen(item) { return item.textRole !== undefined ? item.currentIndex : item.value }
+        // The wheel over each of them scrolls `f` and chooses nothing.
+        function scrollsOverChoosers(f, at_least) {
+            var found = []
+            tryVerify(function () {
+                found = choosers(f.contentItem)
+                return found.length >= at_least
+            }, 3000, "too few: " + found.length)
+            for (var i = 0; i < found.length; i++) {
+                var before = chosen(found[i])
+                scrollsOver(f, found[i])
+                compare(chosen(found[i]), before, found[i].objectName + " " + i)
+            }
+        }
+
+        // The narrow settings window: the output device and the equalizer's fields.
+        function test_settings_over_a_drop_down() {
+            var fake = app({ settings: JSON.stringify({ dsp: { eq: { enabled: true, bands: [
+                { kind: "peak", hz: 1000, gain_db: 0, q: 1 }] } } }) })
+            var page = make("SettingsPage", { app: fake, window: win, width: 360, height: 400 })
+            tryVerify(function () { return fake.pending.outputs !== undefined })
+            fake.outputs = JSON.stringify([{ id: "alsa:pipewire", name: "PipeWire", isDefault: false },
+                                           { id: "alsa:hdmi", name: "HDMI", isDefault: false }])
+            fake.end("outputs", "ok")
+            var f = scroller(page)
+            scrollsOverChoosers(f, 2)
+            compare(fake.count("setSetting"), 0)
+            compare(fake.count("reopenOutput"), 0)
+        }
+
+        function test_playlist_rules_over_a_drop_down() {
+            var fake = app()
+            var view = make("PlaylistRules", { app: fake, playlistId: "p1", width: 360, height: 300 })
+            fake.genres = JSON.stringify([{ name: "Jazz", albums: 2 }, { name: "Soul", albums: 1 }])
+            fake.end("genres", "ok")
+            fake.rules = JSON.stringify({ id: "p1", name: "Old", editable: true, bpm: false, rules: {
+                match: "any", sort: "year", order: "asc", limit: 50,
+                conditions: [{ field: "genre", op: "is", value: "Jazz" },
+                             { field: "year", op: "range", value: 1990, to: 1999 }] } })
+            fake.end("rules", "ok")
+            scrollsOverChoosers(scroller(view), 6)
+        }
+
         // The sort box above the albums is a drop-down: the wheel on it scrolls the albums.
         function test_albums_over_a_drop_down() {
             var fake = app()

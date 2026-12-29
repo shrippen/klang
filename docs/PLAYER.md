@@ -114,8 +114,8 @@ too, happen in them, so they are shorter at a faster tempo. At 100 % the sound i
 as without it. A change into or out of 100 % fades over 20 ms; after a start or a seek the
 song is heard as soon as at 100 %. `Ended` and `Started` come when they are heard. Changed by
 `setTempo(percent)` (the wire's `Tempo {percent}`) and MPRIS `Rate`.
-Shown where `status.tempo` is not null: in `NowTab` a button beside the sleep timer
-(`TempoButton`: a symbol at 100 %, else "110 %"; it opens − / +, 50, 75, 100, 125, 150, 200 and
+Shown where `status.tempo` is not null: in `NowTab` a button beside the song's name
+(`TempoButton`, as wide as its widest mark: a symbol at 100 %, else "110 %"; it opens − / +, 50, 75, 100, 125, 150, 200 and
 "Normal"; it closes with its button), in the miniplayer only the mark at another tempo, at the end
 of the row with "Open the window" (a tap resets). Without a song, keys and palette change nothing. Keys Ctrl+Plus,
 Ctrl+Minus (5 % steps), Ctrl+0 (normal) and three palette entries. Clock times count it ("until
@@ -488,9 +488,23 @@ then the buttons' names. Ctrl+Right/Left, Ctrl+Up/Down and Ctrl+, work in a mode
 The settings lie over the page one came from: their back button or Esc returns there. Last on
 them: "Quit klang".
 
+**The head in "Jetzt".** Beside the song's name (`HeadKeys.qml`), what is used most first: heart,
+cover/lyrics/visualizer (`read`), booklet (wide window), "add" (a station's song), sleep timer,
+tempo (where it can be changed). More than three stand in two rows, so the name keeps the room.
+Test: `tst_head.qml`.
+
+**Running names** (`RunningText.qml`, in `NowLine`: "Jetzt", the miniplayer and the modes that
+show `NowLine`). A title or "artist · album" too long for its place runs to its end and back,
+eased, waiting 2.5 s at either end, with a soft edge (hard with Qt's software renderer); title
+and artist take turns. A title of two lines runs, in one, only where the two would cut it. It
+stands under the pointer or a finger, scrolled out of sight and in a hidden window; with reduced
+motion it is cut with "…" as before and the tooltip has it whole. Standing or waiting it draws
+no frames. Test: `tst_running.qml`.
+
 Every view scrolls as KDE's programs do (`Wheel.qml`; test `tst_wheel.qml`): a wheel notch is
 the system's lines, a mouse drag does not scroll, touch does, Ctrl or Shift and the wheel scroll
-a page. Over a slider or drop-down on a scrolling page the wheel scrolls the page; on the
+a page. Over a slider, drop-down or number field on a scrolling page the wheel scrolls the page
+and changes nothing (the desktop's style would turn them: `wheelEnabled: false`); on the
 player's volume it sets the volume. Rows that go sideways (kept filters, woodpile, platform,
 Line's map) are turned sideways by the wheel (`SideWheel.qml`). Exceptions: the modes Satz,
 Die Eine, Bohrkern and Garten use Kante's scroll area (its own glide, no finger scrolling, no
@@ -549,8 +563,10 @@ Own. The window keeps the choice (`ui/style`: 0 to 3). Own is Kante in the perso
 | `theme.from` | `chosen`, `cover`: the accent is the cover's strong colour (of what the player's card shows), fading to the next; at once with reduced motion or no window to be seen. A grey, black, white or missing cover, and nothing on: `theme.accent`. Until the next cover is known the colour before stays, at most 4 s (`OwnTheme.qml`, `CoverAccent.qml`) |
 
 An unknown value or a `theme` that is no map reads as the default. The player's card takes on
-its cover's colour only as far as what stands on it stays readable: text and muted text in every
-style, the accent and accent text too in Kante and Own.
+its cover's colour only as far as what stands on it stays readable, by the same rule in every
+style: text, muted and accent text 4.5:1 and the accent's fill, or as much as the untinted card
+gives where that is less. In System and Kante Light the cover is mixed into the card as it is
+seen (the desktop's card is a sheer film of the text's colour).
 Kante moves an accent in lightness where it would not read. Modes with colours of their own and
 the visualizers keep them. Test: `tst_own_theme.qml`.
 

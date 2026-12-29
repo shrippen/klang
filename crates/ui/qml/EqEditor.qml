@@ -206,6 +206,7 @@ ColumnLayout {
         Field {
             label: editor.t("Art von Band ", "Kind of band ") + (editor.selected + 1)
             KanteComboBox {
+                wheelEnabled: false
                 objectName: "eqKind"
                 Accessible.name: parent.label
                 model: Eq.KINDS.map(function (k) { return editor.t(k.de, k.en) })
