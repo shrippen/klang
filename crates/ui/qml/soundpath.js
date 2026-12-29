@@ -94,6 +94,10 @@ function levelling(settings, loud) {
     if (!loud || !mode || mode === "off") {
         return ""
     }
+    // Which of the two plays is the player's, and it does not say.
+    if (mode === "smart") {
+        return known(loud.trackGain) || known(loud.albumGain) ? Lang.t("Smart-Pegel", "Smart level") : ""
+    }
     var own = mode === "album" ? "albumGain" : "trackGain"
     var other = mode === "album" ? "trackGain" : "albumGain"
     var from = known(loud[own]) ? own : other

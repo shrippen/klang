@@ -94,7 +94,11 @@ impl NextJob {
             // Asks the server, which may take long: only now that something is queued.
             let listed = |id: &str| library.album(id).ok().map(|(_, songs)| songs);
             let (transition, made) = match listed_on(&current, &song, listed) {
-                true => (Transition::Gapless, Made::Gapless),
+                true => {
+                    // Before the pick: the song is leveled as it is placed.
+                    let _ = facts.send(pair(&current, &song));
+                    (Transition::Gapless, Made::Gapless)
+                }
                 false => mixer.transition((&current, &current_path), (&song, &path), &mix),
             };
             let _ = facts.send(Input::Picked {
@@ -119,5 +123,13 @@ impl NextJob {
             history: &self.history,
         };
         chooser.next(&context)
+    }
+}
+
+/// The album's list put `then` after `first`.
+fn pair(first: &Song, then: &Song) -> Input {
+    Input::AlbumPair {
+        first: first.id.clone(),
+        then: then.id.clone(),
     }
 }

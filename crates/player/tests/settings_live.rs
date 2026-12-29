@@ -29,6 +29,7 @@ const CHANGES: &[Change] = &[
     ("loudness off", |s| s.loudness = Loudness::Off),
     ("loudness album", |s| s.loudness = Loudness::Album),
     ("loudness track", |s| s.loudness = Loudness::Track),
+    ("loudness smart", |s| s.loudness = Loudness::Smart),
     ("volume", |s| s.output.volume = 0.3),
     ("preamp", |s| s.dsp.preamp_db = -6.0),
     ("eq", |s| s.dsp.eq.enabled = true),

@@ -5,8 +5,8 @@ use std::time::Instant;
 use klang_engine::{Begin, Ramp, Side, Source};
 
 use super::{
-    Core, Edit, Effect, Entry, GAPLESS_FADE_S, Lead, Next, Onset, Owed, PICK_TRIES, PLAN_MARGIN_S,
-    Pick, Piece, Repeat, Want,
+    Core, Edit, Effect, Entry, GAPLESS_FADE_S, Input, Lead, Next, Onset, Owed, PICK_TRIES,
+    PLAN_MARGIN_S, Pick, Piece, Repeat, Want,
 };
 use crate::mixer::{Made, Transition};
 use crate::{Event, Song, Start};
@@ -71,7 +71,7 @@ impl Core {
     /// What follows could not be fetched: reported. An entry of the queue is passed over
     /// for the one after it; the chooser is asked anew only while nothing plays. Both a
     /// few times, then once more when the lead ends.
-    pub(super) fn pick_failed(&mut self, ask: u64, song: Song, why: String) {
+    fn pick_failed(&mut self, ask: u64, song: Song, why: String) {
         self.emit(Event::Failed { song, why });
         if !matches!(self.pick, Pick::Asking(asked) if asked == ask) {
             return;
@@ -128,7 +128,19 @@ impl Core {
         }
     }
 
-    pub(super) fn nothing_more(&mut self, ask: u64) {
+    /// What the job that picks tells besides its pick.
+    pub(super) fn pick_fact(&mut self, fact: Input) {
+        match fact {
+            Input::PickFailed { ask, song, why } => self.pick_failed(ask, song, why),
+            Input::NothingMore { ask } => self.nothing_more(ask),
+            Input::AlbumPair { first, then } => {
+                self.pairs.insert((first, then));
+            }
+            _ => {}
+        }
+    }
+
+    fn nothing_more(&mut self, ask: u64) {
         if !matches!(self.pick, Pick::Asking(asked) if asked == ask) {
             return;
         }

@@ -5,7 +5,7 @@
 //! navidrome: { url: http://music.lan:4533, user: me }
 //! audiomuse: { url: http://music.lan:8000 }
 //! output: { device: null, layout: surround51, volume: 0.8 }
-//! loudness: track
+//! loudness: smart
 //! mix: { mode: smart, crossfade-s: 6, audiomuse: ask }
 //! haptik: { url: ws://127.0.0.1:12345 }
 //! notify: true
@@ -210,9 +210,11 @@ impl Output {
 #[serde(rename_all = "kebab-case")]
 pub enum Loudness {
     Off,
-    #[default]
     Track,
     Album,
+    /// The album's while an album plays, else the track's.
+    #[default]
+    Smart,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 pub(crate) const RATE: u32 = 48_000;
 const TONE_LEVEL: f32 = 0.25;
+/// Bytes of a WAV header as written here.
+const HEADER_BYTES: usize = 44;
 
 /// `<dir>/<name>.wav`, a tone of `seconds` at `hz`: each track of a test its own pitch,
 /// so [`heard`] can tell them apart in the mix.
@@ -20,6 +22,36 @@ pub(crate) fn tone_from(dir: &Path, name: &str, seconds: u32, hz: f32, from: u32
         let turn = (t * f64::from(hz)).fract() as f32 * std::f32::consts::TAU;
         (turn.sin() * TONE_LEVEL * f32::from(i16::MAX)) as i16
     });
+    path
+}
+
+/// `<dir>/<name>.wav`: its own tone on each side, `left` and `right`, and `between`
+/// on both in opposite phase (ambience to an upmix), each as loud as [`tone_at`]'s.
+pub(crate) fn tone_apart(
+    dir: &Path,
+    name: &str,
+    seconds: u32,
+    left: f32,
+    right: f32,
+    between: f32,
+) -> PathBuf {
+    let path = dir.join(format!("{name}.wav"));
+    write(&path, seconds, |_| 0);
+    let mut bytes = std::fs::read(&path).unwrap();
+    let frames = bytes[HEADER_BYTES..].as_chunks_mut::<4>().0;
+    for (frame, pair) in frames.iter_mut().enumerate() {
+        let at = |hz: f32| {
+            let t = frame as f64 / f64::from(RATE);
+            let turn = (t * f64::from(hz)).fract() as f32 * std::f32::consts::TAU;
+            turn.sin() * TONE_LEVEL
+        };
+        let both = at(between);
+        let sides = [at(left) + both, at(right) - both];
+        for (sample, level) in pair.as_chunks_mut::<2>().0.iter_mut().zip(sides) {
+            *sample = ((level * f32::from(i16::MAX)) as i16).to_le_bytes();
+        }
+    }
+    std::fs::write(&path, bytes).unwrap();
     path
 }
 

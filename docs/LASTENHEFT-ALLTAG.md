@@ -41,7 +41,7 @@ klang am 11.12.2026.
 - Warteschlange beim Neustart behalten
 - Lückenlose Wiedergabe (vorhanden)
 - Alben nie überblenden
-- Lautheit angleichen (ReplayGain) (vorhanden)
+- Lautheit angleichen (ReplayGain) (vorhanden): Aus, Stück, Album oder Smart (Album, wenn ein Album läuft, sonst Stück)
 - Suche nach Songs, Alben, Künstlern (teilweise vorhanden)
 - Cover
 - Alben nach Neu, Oft, Zuletzt (teilweise vorhanden)
