@@ -6,9 +6,9 @@
 //!                                                                 resolves to, and only that
 //!                                                                 is connected to
 //! ```
-//! Asked again for each redirect and each entry of a list: see `Agent::outside`.
+//! Asked again for each redirect and each entry of a list: see `Agent::ask`.
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 
 use ureq::config::Config;
 use ureq::http::Uri;
@@ -43,6 +43,12 @@ const TRANSLATED_OLD: [u16; 6] = [0, 0, 0, 0, 0xffff, 0];
 const TRANSLATED_LOCAL: [u16; 3] = [0x64, 0xff9b, 1];
 /// An IPv6 address of the tunnel `6to4` begins with this, then the IPv4 one (RFC 3056).
 const SIX_TO_FOUR: u16 = 0x2002;
+/// The former tunnel Teredo (RFC 4380).
+const TEREDO: [u16; 2] = [0x2001, 0];
+/// The first three octets of the range between a device and its translator (RFC 7335).
+const TRANSLATOR: [u8; 3] = [192, 0, 0];
+/// How many leading bits of IPv6 a provider commonly hands one home (RFC 6177).
+const HOME_BITS: u32 = 56;
 /// The first two octets of the range behind a provider's router (RFC 6598).
 const SHARED_FIRST: u8 = 100;
 const SHARED_SECOND: std::ops::RangeInclusive<u8> = 64..=127;
@@ -66,16 +72,41 @@ impl<R: Resolver> Resolver for Outside<R> {
     ) -> Result<ResolvedSocketAddrs, ureq::Error> {
         let mut open = self.empty();
         for address in self.0.resolve(uri, config, timeout)?.iter() {
-            if public_ip(address.ip()) {
+            if public_ip(address.ip()) && !at_home(*address) {
                 open.push(*address);
             }
         }
 
         match open.is_empty() {
-            // As an address that is none: asking again would not help.
-            true => Err(ureq::Error::BadUri("not on the internet".into())),
+            // May pass: a hotel's network answers every name with its own until one signs in.
+            true => Err(ureq::Error::HostNotFound),
             false => Ok(open),
         }
+    }
+}
+
+/// Whether `to` is this computer or stands beside it: with IPv6, devices at home have public
+/// addresses. Told by the address the system would send from; nothing is sent.
+fn at_home(to: SocketAddr) -> bool {
+    let any: IpAddr = match to {
+        SocketAddr::V4(_) => Ipv4Addr::UNSPECIFIED.into(),
+        SocketAddr::V6(_) => Ipv6Addr::UNSPECIFIED.into(),
+    };
+    let from = UdpSocket::bind((any, 0)).and_then(|socket| {
+        socket.connect(to)?;
+        socket.local_addr()
+    });
+
+    // Without a way there, connecting fails too.
+    from.is_ok_and(|from| one_home(from.ip(), to.ip()))
+}
+
+/// IPv4: the same address. IPv6: the same home's share.
+fn one_home(a: IpAddr, b: IpAddr) -> bool {
+    let share = |ip: Ipv6Addr| ip.to_bits() >> (Ipv6Addr::BITS - HOME_BITS);
+    match (a, b) {
+        (IpAddr::V6(a), IpAddr::V6(b)) => share(a) == share(b),
+        _ => a == b,
     }
 }
 
@@ -148,7 +179,7 @@ fn public_ip(ip: IpAddr) -> bool {
 }
 
 fn public_v4(ip: Ipv4Addr) -> bool {
-    let [first, second, ..] = ip.octets();
+    let [first, second, third, _] = ip.octets();
     let shared = first == SHARED_FIRST && SHARED_SECOND.contains(&second);
 
     // The last holds the broadcast too.
@@ -157,6 +188,7 @@ fn public_v4(ip: Ipv4Addr) -> bool {
         || ip.is_link_local()
         || ip.is_multicast()
         || shared
+        || [first, second, third] == TRANSLATOR
         || first == 0
         || first >= RESERVED_FIRST)
 }
@@ -168,6 +200,7 @@ fn public_v6(ip: Ipv6Addr) -> bool {
         || ip.is_unique_local()
         || ip.is_unicast_link_local()
         || ip.segments()[0] & SITE_MASK == SITE_LOCAL
+        || ip.segments()[..2] == TEREDO
         || ip.segments()[..3] == TRANSLATED_LOCAL;
 
     !own && carried(ip).is_none_or(public_v4)

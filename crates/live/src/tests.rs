@@ -284,6 +284,20 @@ fn a_busy_or_lost_station_is_asked_again() {
     assert_eq!(audio(&all), b"onetwo");
 }
 
+/// A station anyone may have written does not lead home.
+#[test]
+fn a_station_from_outside_does_not_lead_in() {
+    let (address, requests) = station(vec![Box::new(|_| ())]);
+    let (tx, seen) = mpsc::channel();
+    let _tuner = tune_paced(&address, Reach::Outside, Record(tx), PACE);
+
+    let connecting = Seen::State(State::Connecting);
+    until(&seen, |s| *s == connecting);
+    let next = seen.recv_timeout(WAIT).unwrap();
+    assert_eq!(next, Seen::State(State::GaveUp(Refusal::BadAddress)));
+    assert!(requests.try_recv().is_err(), "asked");
+}
+
 #[test]
 fn the_waits_grow_to_a_limit() {
     let pace = Pace {

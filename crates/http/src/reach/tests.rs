@@ -28,6 +28,7 @@ fn an_address_into_the_own_network_is_none_of_the_internet() {
         "http://192.168.178.1:49000/",
         "http://169.254.169.254/",
         "http://100.64.0.1/",
+        "http://192.0.0.1/",
         "http://240.0.0.1/",
         "http://[::1]/",
         "http://[::]/",
@@ -38,6 +39,7 @@ fn an_address_into_the_own_network_is_none_of_the_internet() {
         "http://[::ffff:0:192.168.1.1]/",
         "http://[64:ff9b::192.168.1.1]/",
         "http://[2002:c0a8:0101::1]/",
+        "http://[2001:0:1::1]/",
         "http://radio.example@192.168.1.1/",
         "http://192.168.1.1\\@radio.example/",
         "file:///etc/passwd",
@@ -54,6 +56,7 @@ fn an_address_on_the_internet_is_one() {
         "http://user:word@radio.example/",
         "http://93.184.216.34/",
         "http://[2606:2800:220:1::1]/",
+        "http://[64:ff9b::93.184.216.34]/",
         "http://notlocalhost.example/",
     ] {
         assert!(is_public(address), "{address}");
@@ -91,7 +94,7 @@ fn a_public_name_that_leads_home_is_not_asked() {
 
     let agent = Agent::resolving(Reach::Outside, Leads(vec![here(port)]));
     let answer = agent.stream(&url, Ask::Titles);
-    assert_eq!(answer.err(), Some(Failure::BadUrl));
+    assert_eq!(answer.err(), Some(Failure::Unreachable));
     assert!(seen.try_recv().is_err(), "asked");
 
     // An address of the person's own may lead there.
@@ -130,4 +133,24 @@ fn no_later_address_leads_in_either() {
     let answer = Agent::reaching(Reach::Outside).ask(&home, &[], &call, None);
     assert_eq!(answer.err(), Some(Failure::BadUrl));
     assert!(seen.try_recv().is_err(), "asked");
+}
+
+/// `2003:c1:2:300::/56` is one home: the router, this computer, the guests' network.
+#[test]
+fn a_public_address_of_the_same_home_is_known() {
+    let one = |a: &str, b: &str| one_home(a.parse().unwrap(), b.parse().unwrap());
+    let own = "2003:c1:2:301:aa:bb:cc:dd";
+
+    assert!(one(own, own));
+    assert!(one(own, "2003:c1:2:301::1"));
+    assert!(one(own, "2003:c1:2:3ff::1"));
+    assert!(!one(own, "2003:c1:2:400::1"));
+    assert!(one("93.184.216.34", "93.184.216.34"));
+    assert!(!one("93.184.216.34", "93.184.216.35"));
+}
+
+/// The system sends from the loopback to itself.
+#[test]
+fn this_computer_is_at_home() {
+    assert!(at_home(here(80)));
 }
