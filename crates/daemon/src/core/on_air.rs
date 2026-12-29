@@ -1,7 +1,7 @@
 //! Internet radio: the list, tuning by id, leaving it, and coming back to it in the next
 //! klangd. Only ids go to and from the window; the address stays between player and server.
 
-use klang_player::{AirState, InternetRadio, Library, Status};
+use klang_player::{AirState, InternetRadio, Library, RadioAge, Status};
 
 use super::loads::Kind;
 use super::places::Refusal;
@@ -45,7 +45,7 @@ impl Core {
         }
         let (atlas, settings, id) = (self.atlas.clone(), self.settings.clone(), id.to_string());
         let load = self.spawn(Kind::Tune, move |library| {
-            let found = atlas.station(&library, &settings.get(), &id);
+            let found = atlas.station(&library, &settings, RadioAge::Current, &id);
             let tuned = found.map(|(station, place)| Brought::tuned_listed(station, place));
             tuned.or_else(Refusal::told)
         });
@@ -68,9 +68,9 @@ impl Core {
         let load = self.spawn(Kind::Tune, move |library| {
             // The server's own, else one of the list.
             let found = find(&library, &id).map(Brought::live_back).or_else(|why| {
-                let listed = atlas.station(&library, &settings.get(), &id);
+                let listed = atlas.station(&library, &settings, RadioAge::Any, &id);
                 let back = listed.map(|(station, place)| Brought::listed_back(station, place));
-                back.map_err(|_| why)
+                back.map_err(|list| list.after(&why))
             });
             Ok(found.unwrap_or_else(|why| {
                 log::info!("the internet radio does not come back: {why}");

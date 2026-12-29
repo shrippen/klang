@@ -8,9 +8,9 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use klang_player::{Library, LibraryError, RadioDirectory, RadioStation, Settings};
+use klang_player::{Library, LibraryError, RadioAge, RadioDirectory, RadioStation, SettingsCell};
 
-use super::brought::Loaded;
+use super::brought::{Loaded, Then};
 use super::loads::Kind;
 use super::{Brought, Core};
 use crate::lang::Lang;
@@ -28,6 +28,16 @@ impl Refusal {
             Refusal::NoConsent => Ok(Brought::refused()),
             Refusal::Why(why) => Err(why),
         }
+    }
+
+    /// Why a station of the klangd before stays away: neither the server, for `server`, nor
+    /// the list had it. For the log: no address in it.
+    pub(super) fn after(self, server: &str) -> String {
+        let list = match self {
+            Refusal::NoConsent => "Radio Browser is not allowed".into(),
+            Refusal::Why(why) => why,
+        };
+        format!("server: {server}; list: {list}")
     }
 }
 
@@ -49,6 +59,11 @@ impl Atlas {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    #[cfg(all(test, feature = "demo"))]
+    pub(super) fn holds(&self) -> bool {
+        self.kept().is_some()
+    }
+
     pub(super) fn forget(&self) {
         *self.kept() = None;
     }
@@ -57,19 +72,39 @@ impl Atlas {
     fn renew(
         &self,
         library: &Library,
-        settings: &Settings,
+        settings: &SettingsCell,
+        age: RadioAge,
     ) -> Result<Arc<RadioDirectory>, Refusal> {
-        let read = Arc::new(library.radio_directory(settings)?);
-        *self.kept() = Some(read.clone());
+        let read = library.radio_directory(settings, age)?;
+        self.keep(Arc::new(read), settings)
+    }
+
+    fn keep(
+        &self,
+        read: Arc<RadioDirectory>,
+        settings: &SettingsCell,
+    ) -> Result<Arc<RadioDirectory>, Refusal> {
+        let mut kept = self.kept();
+        // Asked under the lock `forget` takes, after the setting is set: a no that came
+        // meanwhile leaves nothing behind.
+        if !settings.get().radio_browser {
+            return Err(Refusal::NoConsent);
+        }
+        *kept = Some(read.clone());
         Ok(read)
     }
 
     /// The list at hand, else read now.
-    fn get(&self, library: &Library, settings: &Settings) -> Result<Arc<RadioDirectory>, Refusal> {
+    fn get(
+        &self,
+        library: &Library,
+        settings: &SettingsCell,
+        age: RadioAge,
+    ) -> Result<Arc<RadioDirectory>, Refusal> {
         let kept = self.kept().clone();
         match kept {
             Some(kept) => Ok(kept),
-            None => self.renew(library, settings),
+            None => self.renew(library, settings, age),
         }
     }
 
@@ -77,10 +112,11 @@ impl Atlas {
     pub(super) fn station(
         &self,
         library: &Library,
-        settings: &Settings,
+        settings: &SettingsCell,
+        age: RadioAge,
         id: &str,
     ) -> Result<(RadioStation, String), Refusal> {
-        let directory = self.get(library, settings)?;
+        let directory = self.get(library, settings, age)?;
         let found = directory.stations.iter().find(|station| station.id == id);
         let station = found.ok_or_else(|| Refusal::Why("no such station".into()))?;
         let place = directory.places[station.place].id.clone();
@@ -98,6 +134,17 @@ impl Core {
         self.spawn_now(kind, || Ok(Brought::refused()))
     }
 
+    /// What came of the list counts only while the yes stands: it may have been taken back
+    /// while the load ran.
+    pub(super) fn still_allowed(&self, kind: Kind, brought: Brought) -> Brought {
+        let of_list = matches!(kind, Kind::Places | Kind::Place)
+            || matches!(brought.then, Then::TuneListed(..) | Then::ListedBack(..));
+        if of_list && !self.consented() {
+            return Brought::refused();
+        }
+        brought
+    }
+
     /// The places into `places`.
     pub(crate) fn load_places(&mut self) -> i32 {
         if !self.consented() {
@@ -106,7 +153,7 @@ impl Core {
         let (atlas, settings) = (self.atlas.clone(), self.settings.clone());
         let lang = Lang::from_env();
         self.spawn(Kind::Places, move |library| {
-            let read = atlas.renew(&library, &settings.get());
+            let read = atlas.renew(&library, &settings, RadioAge::Current);
             let places = read.map(|directory| Brought::places(&directory, lang));
             places.or_else(Refusal::told)
         })
@@ -119,7 +166,7 @@ impl Core {
         }
         let (atlas, settings, id) = (self.atlas.clone(), self.settings.clone(), id.to_string());
         self.spawn(Kind::Place, move |library| {
-            let read = atlas.get(&library, &settings.get());
+            let read = atlas.get(&library, &settings, RadioAge::Current);
             let directory = match read {
                 Ok(directory) => directory,
                 Err(refusal) => return refusal.told(),
@@ -128,5 +175,34 @@ impl Core {
             let place = found.ok_or("no such place")?;
             Ok(Brought::place(&directory, place))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use klang_player::Settings;
+
+    use super::*;
+
+    #[test]
+    fn a_station_that_stays_away_says_both_reasons() {
+        let server = "no such internet radio";
+        let why = Refusal::Why("Radio Browser did not answer".into()).after(server);
+        assert!(
+            why.contains(server) && why.contains("did not answer"),
+            "{why}"
+        );
+        let why = Refusal::NoConsent.after(server);
+        assert!(why.contains(server) && why.contains("not allowed"), "{why}");
+    }
+
+    /// A read that ends after the yes was taken back leaves nothing behind.
+    #[test]
+    fn a_list_read_after_the_yes_is_gone_is_not_kept() {
+        let atlas = Atlas::default();
+        let kept = atlas.keep(Arc::default(), &SettingsCell::new(Settings::default()));
+
+        assert!(matches!(kept, Err(Refusal::NoConsent)));
+        assert!(atlas.kept().is_none());
     }
 }

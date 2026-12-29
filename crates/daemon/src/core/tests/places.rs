@@ -1,18 +1,24 @@
 //! The list of the world's radios in the service, on the demo library.
 
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
-use klang_player::{AirState, RadioOrigin, Status};
+use klang_player::{
+    AirState, RadioDirectory, RadioKind, RadioOrigin, RadioPlace, RadioStation, RadioWire, Status,
+};
 use klang_wire::{Kind, Page, Property, ToWindow};
 use serde_json::Value;
 
 use super::told::value_of;
-use crate::core::{Core, Outcome, Scratch, Update};
+use crate::core::brought::Brought;
+use crate::core::{Arrived, Core, Outcome, Scratch, Update};
+use crate::lang::Lang;
 
 const TIMEOUT: Duration = Duration::from_secs(60);
 /// A demo station, and what its addresses begin with.
 const STATION: &str = "tram-nine";
 const HOST: &str = "radio.invalid";
+/// Where the demo keeps the list.
+const LIST_FILE: &str = "demo/radios.yaml";
 
 fn core() -> (tempfile::TempDir, Core) {
     let dir = tempfile::tempdir().unwrap();
@@ -75,6 +81,8 @@ fn playing(core: &mut Core) -> Status {
     }
 }
 
+const OLD_LIST: &str = r#"[{"id":"old-ferry","name":"Old Ferry","url":"http://radio.invalid/old-ferry","homepage":"","country":"DE","state":"","at":[53.551,9.993],"tags":"","codec":"MP3","bitrate":128,"clicks":1,"hls":false}]"#;
+
 type Ask = fn(&mut Core) -> i32;
 
 fn no_consent() -> Outcome {
@@ -96,14 +104,17 @@ fn without_the_yes_every_ask_says_no_consent_and_no_trouble() {
         let troubled = updates.iter().any(|u| matches!(u, Update::Trouble(_)));
         assert!(!troubled, "{updates:?}");
     }
-    assert!(!dir.path().join("cache/radios.yaml").exists());
+    assert!(!dir.path().join(LIST_FILE).exists());
 }
 
 #[test]
 fn the_yes_taken_back_stops_the_list() {
-    let (_dir, mut core) = consenting();
+    let (dir, mut core) = consenting();
     places(&mut core);
+    assert!(dir.path().join(LIST_FILE).exists());
+    assert!(core.atlas.holds());
     core.set_setting("radio-browser", "false").unwrap();
+    assert!(!core.atlas.holds());
 
     let id = core.tune_station(STATION);
     assert_eq!(ended(&mut core, id).1, no_consent());
@@ -206,7 +217,82 @@ fn a_listed_station_comes_back_in_the_next_klangd() {
     core.stop();
     core.tune_in_again();
     let status = playing(&mut core);
-    assert_eq!(status.on_air.unwrap().id, STATION);
+    let air = status.on_air.unwrap();
+    assert_eq!(air.id, STATION);
+    // As a listed one, so it still reaches only outside.
+    assert!(matches!(air.origin, RadioOrigin::Listed { .. }), "{air:?}");
+}
+
+/// A week old, the list on disk still names the station: no wait for a new one.
+#[test]
+fn a_station_comes_back_from_an_old_list_on_disk() {
+    let (dir, mut core) = consenting();
+    let file = dir.path().join(LIST_FILE);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, OLD_LIST).unwrap();
+    let old = SystemTime::now() - Duration::from_secs(8 * 24 * 60 * 60);
+    let written = std::fs::File::options().write(true).open(&file).unwrap();
+    written.set_modified(old).unwrap();
+
+    core.live_again = Some("old-ferry".into());
+    core.tune_in_again();
+    let status = playing(&mut core);
+    assert_eq!(status.on_air.unwrap().id, "old-ferry");
+}
+
+/// The answer of a load asked before the yes was taken back.
+fn arrived(core: &mut Core, kind: Kind, brought: Brought) -> Vec<Update> {
+    let ticket = core.book.ticket(kind);
+    core.take(Arrived::Load(ticket, Ok(brought)))
+}
+
+#[test]
+fn what_arrives_after_the_yes_is_taken_back_does_nothing() {
+    let (_dir, mut core) = core();
+    let list = one_station();
+    let station = || list.stations[0].clone();
+    for (kind, brought) in [
+        (Kind::Tune, Brought::tuned_listed(station(), "p".into())),
+        (Kind::Tune, Brought::listed_back(station(), "p".into())),
+        (Kind::Places, Brought::places(&list, Lang::English)),
+        (Kind::Place, Brought::place(&list, &list.places[0])),
+    ] {
+        let updates = arrived(&mut core, kind, brought);
+        let [Update::Loaded { outcome, .. }] = &updates[..] else {
+            panic!("{kind:?}: {updates:?}");
+        };
+        assert_eq!(*outcome, no_consent(), "{kind:?}");
+    }
+    std::thread::sleep(Duration::from_millis(500));
+    core.poll();
+    assert_eq!(core.player.as_ref().unwrap().status().on_air, None);
+}
+
+fn one_station() -> RadioDirectory {
+    let mut directory = RadioDirectory::default();
+    directory.places.push(RadioPlace {
+        id: "p".into(),
+        kind: RadioKind::Town,
+        name: "P".into(),
+        german: None,
+        country: "DE".into(),
+        lat: 0.0,
+        lon: 0.0,
+        stations: vec![0],
+    });
+    directory.stations.push(RadioStation {
+        id: "u".into(),
+        name: "U".into(),
+        url: "http://radio.invalid/u".into(),
+        wire: RadioWire::Plain,
+        codec: "MP3".into(),
+        bitrate: 128,
+        tags: String::new(),
+        country: "DE".into(),
+        popularity: 1,
+        place: 0,
+    });
+    directory
 }
 
 #[test]

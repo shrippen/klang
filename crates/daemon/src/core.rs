@@ -478,6 +478,7 @@ impl Core {
             }
         };
 
+        let brought = self.still_allowed(ticket.kind, brought);
         self.marks.loaded(ticket.id, &brought.said);
         self.remember_all(brought.songs);
         match brought.then {

@@ -19,8 +19,8 @@ ColumnLayout {
         objectName: "radioConsentText"
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
-        text: Lang.t("klang lädt die Senderliste von Radio Browser, einem freien Verzeichnis. Jeder Sender, den du hörst, sieht deine IP-Adresse. An Radio Browser wird nicht gemeldet, was du hörst.",
-                     "klang loads the station list from Radio Browser, a free directory. Every station you listen to sees your IP address. Radio Browser is not told what you listen to.")
+        text: Lang.t("klang lädt die Senderliste von Radio Browser, einem freien Verzeichnis, und erneuert sie höchstens wöchentlich. Radio Browser und jeder Sender, den du hörst, sehen dabei deine IP-Adresse. An Radio Browser wird nicht gemeldet, was du hörst.",
+                     "klang loads the station list from Radio Browser, a free directory, and renews it at most weekly. Radio Browser and every station you listen to see your IP address. Radio Browser is not told what you listen to.")
     }
     KanteButton {
         objectName: "radioConsentAgree"

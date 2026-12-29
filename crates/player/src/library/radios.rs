@@ -12,6 +12,7 @@
 //! second so, and takes seconds as block YAML.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
@@ -27,6 +28,15 @@ const PAUSE: Duration = Duration::from_secs(24 * 60 * 60);
 /// Written when a renewal failed, so the pause outlives a restart.
 const FAILED_ENDING: &str = "failed";
 
+/// How old the kept list may be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RadioAge {
+    /// Renewed weekly.
+    Current,
+    /// Whatever is on disk, without a wait; asked for only if there is none.
+    Any,
+}
+
 type Fetch = Box<dyn Fn() -> Result<Vec<Record>, klang_radiobrowser::Error> + Send + Sync>;
 
 /// What is known without the file.
@@ -36,6 +46,8 @@ struct Flight {
     paused: Option<SystemTime>,
     /// A list that could not be written.
     unsaved: Option<Vec<Record>>,
+    /// Why the last request failed.
+    failed: Option<String>,
 }
 
 pub(super) struct Radios {
@@ -43,6 +55,8 @@ pub(super) struct Radios {
     file: PathBuf,
     /// Two who ask at once fetch once.
     flight: Mutex<Flight>,
+    /// Requests that failed so far: who waited while it grew asks no second time.
+    failures: AtomicU64,
 }
 
 impl Radios {
@@ -51,6 +65,7 @@ impl Radios {
             fetch,
             file,
             flight: Mutex::default(),
+            failures: AtomicU64::new(0),
         }
     }
 
@@ -58,16 +73,38 @@ impl Radios {
         Radios::new(Box::new(|| Client::new().fetch()), file)
     }
 
-    pub(super) fn records(&self) -> Result<Vec<Record>, Error> {
+    /// `allowed`: the person's yes as it stands now; asked again right before a request.
+    pub(super) fn records(
+        &self,
+        age: RadioAge,
+        allowed: &dyn Fn() -> bool,
+    ) -> Result<Vec<Record>, Error> {
+        // Not behind a renewal under way.
+        if age == RadioAge::Any
+            && let Some(records) = self.kept()
+        {
+            return Ok(records);
+        }
+
+        let failures = self.failures.load(Ordering::SeqCst);
         let mut flight = self.flight.lock().unwrap_or_else(PoisonError::into_inner);
         let kept = self.kept().or_else(|| flight.unsaved.clone());
         let failed = self.file.with_extension(FAILED_ENDING);
         let paused = flight.paused.is_some_and(|since| within(since, PAUSE))
             || written_within(&failed, PAUSE);
         if let Some(records) = &kept
-            && (paused || written_within(&self.file, KEEP_FOR))
+            && (age == RadioAge::Any || paused || written_within(&self.file, KEEP_FOR))
         {
             return Ok(records.clone());
+        }
+        // Waiting and reading take a while: the yes may be gone by now.
+        if !allowed() {
+            return Err(Error::RadioNotAllowed);
+        }
+        if self.failures.load(Ordering::SeqCst) != failures
+            && let Some(why) = &flight.failed
+        {
+            return Err(Error::Radio(why.clone()));
         }
 
         let fetched = (self.fetch)().map_err(|why| why.to_string());
@@ -94,6 +131,8 @@ impl Radios {
                 log::warn!("internet radios not renewed: {why}");
                 flight.paused = Some(SystemTime::now());
                 let _ = put(&failed, "");
+                flight.failed = Some(why.clone());
+                self.failures.fetch_add(1, Ordering::SeqCst);
                 kept.ok_or(Error::Radio(why))
             }
         }

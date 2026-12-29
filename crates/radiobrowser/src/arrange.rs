@@ -196,12 +196,8 @@ fn town(gazetteer: &Gazetteer, at: (f32, f32), country: &str) -> Option<Place> {
         None => (gazetteer.nearest(at, country, NEAR_KM)?, Kind::Near),
     };
 
-    // Fixed points, so the list's ups and downs change no id: the town's own, or for a spot
-    // away from any town the spot, roughly.
-    let fixed = match kind {
-        Kind::Town => format!("{:.2},{:.2}", town.at.0, town.at.1),
-        _ => format!("{:.1},{:.1}", at.0, at.1),
-    };
+    // Fixed to the town that names it, so the list's ups and downs change no id.
+    let fixed = format!("{:.2},{:.2}", town.at.0, town.at.1);
     let land = match country {
         "" => town.country.as_str(),
         country => country,
@@ -308,7 +304,9 @@ fn towns(
         let twins = names
             .entry((new.name.clone(), new.country.clone()))
             .or_default();
-        if let Some(&twin) = twins.iter().find(|i| close(SAME_NAME_KM, i)) {
+        // Far apart and near the same town is one place too: they would share an id.
+        let twin = |i: &&usize| places[**i].id == new.id || close(SAME_NAME_KM, i);
+        if let Some(&twin) = twins.iter().find(twin) {
             given.insert(point, twin);
             continue;
         }

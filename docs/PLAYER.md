@@ -315,7 +315,7 @@ The **library** (`Player::library()`): `song`, `search`, `random`, `albums`, `al
 `internet_radios` (the stations the server keeps, see below). A station's address can carry a password: it
 stays in the player, never in a log, the status or on the socket.
 
-**Internet radios of the world** (`Library::radio_directory(&settings)`, `loadPlaces`,
+**Internet radios of the world** (`Library::radio_directory(&settings, age)`, `loadPlaces`,
 `loadPlace`, `tuneStation`, #217; no page shows them yet). Answers only with `radio-browser: true` in the settings (off; else
 `RadioNotAllowed`): then the whole list of [Radio Browser](https://www.radio-browser.info) is
 asked for, at most once a week, and kept as `radios.yaml` in the cache; an old one stands when
@@ -338,11 +338,13 @@ asking fails or brings less than half as many, and asking waits a day then. Noth
   500 000); the region it says; else somewhere in their country. A rule that could mean
   something else says nothing: where name and state field say places over 50 km apart, neither
   names a town.
-- `id` (a place): kind, country and name, a town's also with its own coordinates, so a
-  renewed list keeps it.
+- `id` (a place): kind, country and name, for a town and a place near one with that town's
+  coordinates, so a renewed list keeps it.
 - `klangd` reads the list on the load's thread (up to 300 s the first time) and keeps the
   last one; `loadPlaces` reads it anew, so the weekly renewal happens. Cancelling ends only the
-  window's wait. Taking the yes back drops the list; a station on goes on.
+  window's wait. Taking the yes back drops the list, and what a load then brings does nothing
+  (`no-consent`); a station on goes on. A station of the list comes back after a new `klangd`
+  from the list on disk, however old.
 - `RadioConsent.qml` explains what goes out and sets `radio-browser` (signal `agreed()`); the
   settings show it until agreed, then a switch to take it back.
 - The demo answers with seven invented stations.

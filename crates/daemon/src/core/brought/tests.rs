@@ -566,6 +566,7 @@ fn core() -> (tempfile::TempDir, Core) {
         core.marks.playing(1, &song);
     }
     core.marks.take_update();
+    core.set_setting("radio-browser", "true").unwrap();
     core.pending.clear();
     (dir, core)
 }
