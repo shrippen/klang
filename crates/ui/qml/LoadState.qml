@@ -95,8 +95,8 @@ ColumnLayout {
         text: load.shown === "loading" ? ""
             : load.noServer ? Lang.t("klang braucht einen Navidrome-Server; trag ihn in den Einstellungen ein.",
                                      "klang needs a Navidrome server; set it up in the settings.")
-            : load.shown === "failed" ? Troubles.about(load.reason !== "" ? load.reason : (load.app ? load.app.trouble : ""),
-                                                       load.app && load.app.connection, Lang.de)
+            : load.shown === "failed" ? Troubles.ofLoad(load.reason !== "" ? load.reason : (load.app ? load.app.trouble : ""),
+                                                        load.app && load.app.connection, Lang.de)
             : load.museMissing && load.museText !== "" ? load.museText
             : load.museMissing ? Lang.t("Ohne die Analyse von AudioMuse-AI hat dieser Modus nichts zu zeigen; richte sie in den Einstellungen ein.",
                                         "Without AudioMuse-AI's analysis this mode has nothing to show; set it up in the settings.")

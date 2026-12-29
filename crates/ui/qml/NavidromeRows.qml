@@ -40,6 +40,7 @@ ColumnLayout {
         AddressField {
             id: address
             field.objectName: "address"
+            name: "Navidrome"
             fieldWidth: rows.fieldWidth
             check: rows.answer === "" ? undefined : rows.check
             value: rows.settings.url || ""
@@ -70,19 +71,14 @@ ColumnLayout {
         narrow: rows.narrow || width < KanteStyle.unit(360)
         title: Lang.t("Passwort", "Password")
         hint: rows.connection.keyless === true
-            ? Lang.t("Kein Schlüsselspeicher antwortet. Gilt nur, bis klang beendet wird.", "No key store answers. Holds only until klang ends.")
+            ? Lang.t("Kein Schlüsselspeicher antwortete beim Start. Das Passwort gilt vielleicht nur, bis klang beendet wird.", "No key store answered at the start. The password may hold only until klang ends.")
             : Lang.t("Liegt im Schlüsselspeicher des Systems, nie in einer Datei.", "Kept in the system's key store, never in a file.")
-        KanteTextField {
+        SecretField {
             objectName: "password"
             width: rows.fieldWidth > 0 ? rows.fieldWidth : implicitWidth
             Accessible.name: Lang.t("Passwort", "Password")
-            echoMode: TextInput.Password
-            text: rows.settings.password || ""
-            onEditingFinished: {
-                if (text !== (rows.settings.password || "")) {
-                    rows.setSetting("navidrome.password", text)
-                }
-            }
+            value: rows.settings.password || ""
+            onEdited: function (text) { rows.setSetting("navidrome.password", text) }
             onAccepted: Qt.callLater(rows.accepted)
         }
     }

@@ -81,6 +81,8 @@ use window::Reach;
 const STATUS_EVERY: Duration = Duration::from_millis(100);
 /// Said on every page while Navidrome does not answer; the settings name the reason.
 const NO_NAVIDROME: &str = "Navidrome does not answer; see the settings";
+/// Said on every page when Navidrome answers and does not let the user in.
+const REFUSED: &str = "Navidrome refuses the user or password; see the settings";
 /// Said on every page, with the reason, when the player could not open.
 const NO_PLAYER: &str = "The player did not open";
 /// Said on every page while no Navidrome is set up.
@@ -294,24 +296,16 @@ impl Core {
             return updates;
         }
         if checks.navidrome != Check::Ok {
-            // An unreadable settings file has said why already.
+            // An unread settings file has said why already. Without a key store a file holds
+            // all the same, and its server was asked.
             let why = match &self.unreadable {
-                Some(file) => settings_unread(file),
-                None => {
-                    let why = match checks.navidrome {
-                        // A first start: the window greets and shows no banner of it.
-                        Check::Off | Check::Failed(Problem::Missing) => NO_NAVIDROME_SET_UP,
-                        // The empty password is why.
-                        Check::Failed(Problem::Rejected)
-                            if self.keyless
-                                && self.settings.get().navidrome.password.is_empty() =>
-                        {
-                            NO_KEY_STORE
-                        }
-                        _ => NO_NAVIDROME,
-                    };
-                    // The window hides this one: it must not replace the key store's.
-                    if !(self.keyless && why == NO_NAVIDROME_SET_UP) {
+                Some(file) if !self.keyless => settings_unread(file),
+                _ => {
+                    let why = self.navidrome_says(&checks.navidrome);
+                    // The banner keeps the key store's sentence over that of a file that holds,
+                    // and over one the window hides.
+                    let hidden = why == NO_NAVIDROME_SET_UP;
+                    if !(self.keyless && (hidden || self.unreadable.is_some())) {
                         updates.push(Update::Trouble(why.to_string()));
                     }
                     why.to_string()
@@ -327,6 +321,22 @@ impl Core {
         self.run_waiting();
         self.tune_in_again();
         updates
+    }
+
+    /// The sentence for a Navidrome whose check is not `Ok`.
+    fn navidrome_says(&self, check: &Check) -> &'static str {
+        match check {
+            // A first start: the window greets and shows no banner of it.
+            Check::Off | Check::Failed(Problem::Missing) => NO_NAVIDROME_SET_UP,
+            // The empty password is why.
+            Check::Failed(Problem::Rejected)
+                if self.keyless && self.settings.get().navidrome.password.is_empty() =>
+            {
+                NO_KEY_STORE
+            }
+            Check::Failed(Problem::Rejected) => REFUSED,
+            _ => NO_NAVIDROME,
+        }
     }
 
     /// Opens the player over the one settings value; the servers are not asked here.

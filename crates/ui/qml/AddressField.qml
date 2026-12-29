@@ -14,6 +14,8 @@ RowLayout {
     /** The address set. */
     property string value
     property alias field: input
+    /** Whose address, for a screen reader. */
+    property string name
     /** The field's width; 0: its own. */
     property real fieldWidth: 0
 
@@ -31,7 +33,7 @@ RowLayout {
     KanteTextField {
         id: input
         Layout.preferredWidth: address.fieldWidth > 0 ? address.fieldWidth : implicitWidth
-        Accessible.name: "Navidrome"
+        Accessible.name: address.name
         text: address.value
         // Left as it was, it says nothing.
         onEditingFinished: {

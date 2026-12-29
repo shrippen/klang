@@ -151,8 +151,83 @@ Item {
             token.forceActiveFocus()
             keyClick(Qt.Key_Tab)
             compare(app.count("setSetting"), 0)
+            verify(/at the start|beim Start/.test(said_by(settings.contentItem, "hint")), said_by(settings.contentItem, "hint"))
             verify(/until klang ends|bis klang beendet/.test(said_by(settings.contentItem, "hint")),
                    said_by(settings.contentItem, "hint"))
+        }
+
+        property Component stateMaker: Qt.createComponent(Qt.resolvedUrl("../LoadState.qml"))
+
+        function held(why) {
+            return JSON.stringify({ keyless: true, file: { path: "/x/settings.yaml", why: why } })
+        }
+
+        // The file holds and its server was asked: a load says what the server did.
+        function test_a_load_names_the_server_beside_a_file_that_holds_data() {
+            return [
+                { tag: "away", said: "Navidrome does not answer; see the settings",
+                  shown: /does not answer|antwortet nicht/ },
+                { tag: "refused", said: "Navidrome refuses the user or password; see the settings",
+                  shown: /refuses|lehnt/ },
+                { tag: "token only", said: "The password needs a key store, such as KWallet or GNOME Keyring; none answers. "
+                  + "Unlock it, quit klang (Ctrl+Q) and start it again. A typed password must then be entered again.",
+                  shown: /The password needs|Das Passwort braucht/ }
+            ]
+        }
+        function test_a_load_names_the_server_beside_a_file_that_holds(data) {
+            var app = createTemporaryObject(fakeMaker, host, { connection: held("key store: none") })
+            var state = createTemporaryObject(stateMaker, host, { app: app })
+            state.request = 1
+            app.loaded(1, "catalog", "failed", data.said)
+            var said = said_by(state, "text")
+            verify(data.shown.test(said), said)
+            verify(!/settings\.yaml/.test(said), said)
+        }
+
+        // Typed and emptied before the first is reported back: both go.
+        function test_an_emptied_secret_is_sent_data() {
+            return [{ tag: "password", field: "password" }, { tag: "token", field: "token" }]
+        }
+        function test_an_emptied_secret_is_sent(data) {
+            var app = createTemporaryObject(fakeMaker, host)
+            var settings = createTemporaryObject(settingsMaker, host, { app: app, width: 600, height: 600 })
+            var field = findChild(settings, data.field)
+            verify(field, data.field)
+            field.forceActiveFocus()
+            keyClick(Qt.Key_X)
+            keyClick(Qt.Key_Tab)
+            field.forceActiveFocus()
+            field.selectAll()
+            keyClick(Qt.Key_Delete)
+            keyClick(Qt.Key_Tab)
+            var sets = app.calls.filter(function (c) { return c.kind === "setSetting" })
+            compare(sets.map(function (c) { return c.args[1] }).join(" "), '"x" ""')
+        }
+
+        function test_the_settings_fields_have_their_names() {
+            var app = createTemporaryObject(fakeMaker, host)
+            var settings = createTemporaryObject(settingsMaker, host, { app: app, width: 600, height: 600 })
+            compare(findChild(settings, "muse").Accessible.name, "AudioMuse-AI")
+            verify(findChild(settings, "token").Accessible.name !== "")
+        }
+
+        // The file's banner, closed, comes back for a change that is not saved, for nothing else.
+        function test_the_files_banner_stays_closed() {
+            var t = start("jetzt", {}, { ready: false, connection: held("key store: none") })
+            tryVerify(function () { return page(t) !== null })
+            var banner = part_of(t, "trouble")
+            tryCompare(banner, "visible", true)
+            banner.visible = false
+
+            t.app.trouble = "Song: gone"
+            tryCompare(banner, "visible", true)
+            banner.visible = false
+            wait(50)
+            compare(banner.visible, false)
+
+            t.app.trouble = "Settings not saved, file not read: key store: none"
+            tryCompare(banner, "visible", true)
+            verify(/credentials|Zugangsdaten/.test(banner.text), banner.text)
         }
 
         function test_greets_without_a_server_data() {
@@ -255,9 +330,13 @@ Item {
 
         function test_the_services_sentences() {
             var store = "The password needs a key store, such as KWallet or GNOME Keyring; none answers. "
-                + "Unlock it, quit klang (Ctrl+Q) and start it again."
+                + "Unlock it, quit klang (Ctrl+Q) and start it again. A typed password must then be entered again."
             compare(Troubles.told(store, false), store)
             verify(Troubles.told(store, true).indexOf("Entsperre ihn, beende klang (Strg+Q)") >= 0, Troubles.told(store, true))
+            verify(/noch einmal eingeben/.test(Troubles.told(store, true)), Troubles.told(store, true))
+
+            verify(/antwortet nicht/.test(Troubles.told("Navidrome does not answer; see the settings", true)))
+            verify(/lehnt/.test(Troubles.told("Navidrome refuses the user or password; see the settings", true)))
 
             var none = "audio device: no audio output device found"
             verify(/^No sound device/.test(Troubles.told(none, false)), Troubles.told(none, false))

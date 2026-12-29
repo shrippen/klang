@@ -155,6 +155,7 @@ const SHELL: &[&str] = &[
     "qml/PlayerPage.qml",
     "qml/Welcome.qml",
     "qml/NavidromeRows.qml",
+    "qml/SecretField.qml",
     "qml/AddressField.qml",
     "qml/ConnectRow.qml",
     "qml/connection.js",

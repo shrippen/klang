@@ -25,7 +25,8 @@ fn no_address_is_no_server_set_up() {
 #[test]
 fn without_a_key_store_the_file_still_holds() {
     const SAID: &str = "The password needs a key store, such as KWallet or GNOME Keyring; \
-        none answers. Unlock it, quit klang (Ctrl+Q) and start it again.";
+        none answers. Unlock it, quit klang (Ctrl+Q) and start it again. A typed password must \
+        then be entered again.";
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("settings.yaml");
     std::fs::write(
@@ -111,8 +112,31 @@ fn a_password_in_the_file_stays_there_without_a_key_store() {
     assert_eq!(settings.navidrome.password, "hunter2");
     assert!(core.set_setting("output.volume", "0.5").is_err());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), TEXT);
-    let told = connection(&checked(&mut core, connect::Problem::Unreachable));
+    let id = core.load_catalog(1);
+    let updates = checked(&mut core, connect::Problem::Unreachable);
+    let told = connection(&updates);
     assert_eq!(told["file"]["path"], file.display().to_string());
+
+    // The file holds, so the load fails for the server's reason; the banner keeps its own.
+    let failed = Outcome::Failed("Navidrome does not answer; see the settings".into());
+    assert_eq!(reports(&updates), [report(id, Kind::Catalog, failed)]);
+    assert!(!updates.iter().any(|u| matches!(u, Update::Trouble(_))));
+}
+
+/// A password the server refuses is not a server that does not answer.
+#[test]
+fn a_refused_password_is_told_as_one() {
+    const TEXT: &str = "navidrome: {url: \"http://127.0.0.1:9\", password: wrong}\n";
+    let (_dir, mut core) = started(TEXT, KeyStore::Closed);
+    let id = core.load_catalog(1);
+
+    let updates = checked(&mut core, connect::Problem::Rejected);
+
+    let said = "Navidrome refuses the user or password; see the settings";
+    assert_eq!(
+        reports(&updates),
+        [report(id, Kind::Catalog, Outcome::Failed(said.into()))]
+    );
 }
 
 /// Tabbing through the empty password field types no password.
@@ -138,11 +162,11 @@ fn a_change_beside_the_password_says_no_more_of_the_store() {
     assert_eq!(core.set_setting("output.volume", "0.5"), Ok(()));
 }
 
-/// The window knows two sentences of the service by their words.
+/// The window knows these sentences of the service by their words.
 #[test]
 fn the_window_knows_the_sentences_it_translates() {
     let window = include_str!("../../../../ui/qml/troubles.js");
-    for said in [NO_KEY_STORE, NO_NAVIDROME_SET_UP] {
+    for said in [NO_KEY_STORE, NO_NAVIDROME_SET_UP, NO_NAVIDROME, REFUSED] {
         assert!(window.contains(&format!("\"{said}\"")), "{said}");
     }
 }

@@ -13,7 +13,8 @@ const THEME: &str = "theme";
 
 /// Said when no key store answers; `troubles.js` words it in German.
 pub(super) const NO_KEY_STORE: &str = "The password needs a key store, such as KWallet or \
-    GNOME Keyring; none answers. Unlock it, quit klang (Ctrl+Q) and start it again.";
+    GNOME Keyring; none answers. Unlock it, quit klang (Ctrl+Q) and start it again. A typed \
+    password must then be entered again.";
 /// How the player begins a key store's reasons (`secrets.rs`).
 const KEY_STORE_SAYS: &str = "key store: ";
 

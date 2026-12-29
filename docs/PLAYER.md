@@ -482,15 +482,19 @@ also after the big window was closed beside it. With both open the big window co
   meanwhile. Test: `tst_firstrun.qml`.
 - **No key store** (no `org.freedesktop.secrets`, or it stays locked): the settings file
   holds, the secrets are missing, and the person reads that the password needs KWallet, GNOME
-  Keyring or the like; the password and token fields say a typed one holds only until klang
-  ends. It is kept in memory, never in a file; once the store opens, the next change stores it.
+  Keyring or the like; the password and token fields say a typed one may hold only until
+  klang ends. It is kept in memory, never in a file; once the store opens, the next change stores it.
   A password written in the file is used and stays there; then nothing is saved. File and key
-  store are read only when `klangd` starts: unlock, quit klang (Ctrl+Q) and start it again.
-  A field left unchanged sends nothing.
-- **Settings file not taken over** (a mistake in it, or a password in it and no key store):
-  no greeting; the banner and `LoadState` give the reason, the file's path and that nothing is
-  saved (`troubles.js`, `connection` with `file`, problem `unread`). Read again after Ctrl+Q
-  and a new start. A closed banner comes back at the next change that is not saved.
+  store are read only when `klangd` starts: unlock, quit klang (Ctrl+Q), start it again and
+  enter a typed password anew.
+  A field left unchanged sends nothing. Beside a file that holds, a load names the server's
+  reason ("does not answer", "refuses the user or password"); the banner keeps the key
+  store's.
+- **Settings file not written** (a mistake in it, or a secret in it and no key store): no
+  greeting; the banner and, for a file not read, `LoadState` give the reason, the file's path
+  and that nothing is saved (`troubles.js`, `connection` with `file`, problem `unread`). Read again after Ctrl+Q
+  and a new start. A closed banner comes back at the next change that is not saved, not when another message
+  is closed.
 - **No sound device** at the start: the player opens all the same, silent, and asks as after
   a loss (the chosen device, then the default). One that comes later is taken by "Open
   again" or by choosing it in the settings; it is not noticed by itself. Only where there is

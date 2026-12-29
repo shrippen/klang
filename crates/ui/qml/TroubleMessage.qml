@@ -40,7 +40,9 @@ Kirigami.InlineMessage {
     // Set, not bound: the close button sets `visible` too, which would end a binding, and no
     // later problem would show.
     visible: false
-    onWordsChanged: visible = words !== ""
+    // Closing another message lays bare the file's words again: those do not come back for that.
+    property bool closing: false
+    onWordsChanged: visible = words !== "" && !closing
     // Said again, shown again: the words of an unwritten file stay the same.
     onTroubleChanged: {
         if (trouble !== "") {
@@ -51,7 +53,9 @@ Kirigami.InlineMessage {
     // later are a new problem.
     onVisibleChanged: {
         if (!visible && words !== "" && parent && parent.visible) {
+            closing = true
             app.trouble = ""
+            closing = false
         }
     }
     Component.onCompleted: visible = words !== ""

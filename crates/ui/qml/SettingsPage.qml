@@ -173,6 +173,8 @@ Kirigami.ScrollablePage {
                                      + (Connection.failed(page.connection.audiomuse) && page.connection.navidrome && page.connection.navidrome.state === "ok"
                                         ? page.t(" klang läuft ohne AudioMuse-AI.", " klang runs without AudioMuse-AI.") : ""))
                 AddressField {
+                    field.objectName: "muse"
+                    name: "AudioMuse-AI"
                     check: page.connection.audiomuse
                     value: page.get("audiomuse.url", "")
                     onEdited: function (text) { page.set("audiomuse.url", text) }
@@ -183,17 +185,13 @@ Kirigami.ScrollablePage {
                 title: page.t("AudioMuse-Token", "AudioMuse token")
                 hint: page.t("Das API-Token aus AudioMuse-AI; leer, wenn es keins verlangt. ", "The API token from AudioMuse-AI; empty if it asks for none. ")
                     + (page.connection.keyless === true
-                        ? page.t("Kein Schlüsselspeicher antwortet. Gilt nur, bis klang beendet wird.", "No key store answers. Holds only until klang ends.")
+                        ? page.t("Kein Schlüsselspeicher antwortete beim Start. Das Token gilt vielleicht nur, bis klang beendet wird.", "No key store answered at the start. The token may hold only until klang ends.")
                         : page.t("Liegt im Schlüsselspeicher des Systems.", "Kept in the system's key store."))
-                KanteTextField {
+                SecretField {
                     objectName: "token"
-                    echoMode: TextInput.Password
-                    text: page.get("audiomuse.token", "")
-                    onEditingFinished: {
-                        if (text !== page.get("audiomuse.token", "")) {
-                            page.set("audiomuse.token", text)
-                        }
-                    }
+                    Accessible.name: page.t("AudioMuse-Token", "AudioMuse token")
+                    value: page.get("audiomuse.token", "")
+                    onEdited: function (text) { page.set("audiomuse.token", text) }
                 }
             }
             KanteSettingRow {
