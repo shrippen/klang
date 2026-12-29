@@ -24,6 +24,18 @@ impl Settings {
     /// key store. A secret still in the file moves to the key store, and the file is
     /// written anew without it.
     pub fn load(path: &Path, store: KeyStore) -> Result<Settings, String> {
+        match Settings::load_or_locked(path, store)? {
+            (settings, None) => Ok(settings),
+            (_, Some(why)) => Err(why),
+        }
+    }
+
+    /// As [`Settings::load`], but a key store that cannot be read costs only the secrets:
+    /// the file's settings stand, with why.
+    pub fn load_or_locked(
+        path: &Path,
+        store: KeyStore,
+    ) -> Result<(Settings, Option<String>), String> {
         let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::from("{}"),
@@ -55,13 +67,19 @@ impl Settings {
             })?;
         }
 
-        settings.navidrome.password = secrets::read(Secret::NavidromePassword, store)?;
-        settings.audiomuse.token = secrets::read(Secret::AudioMuseToken, store)?;
-        settings.kept = Kept {
-            password: settings.navidrome.password.clone(),
-            token: settings.audiomuse.token.clone(),
+        let read = secrets::read(Secret::NavidromePassword, store)
+            .and_then(|password| Ok((password, secrets::read(Secret::AudioMuseToken, store)?)));
+        let (password, token, locked) = match read {
+            Ok((password, token)) => (password, token, None),
+            Err(why) => (String::new(), String::new(), Some(why)),
         };
-        Ok(settings)
+        settings.kept = Kept {
+            password: password.clone(),
+            token: token.clone(),
+        };
+        settings.navidrome.password = password;
+        settings.audiomuse.token = token;
+        Ok((settings, locked))
     }
 
     /// Keeps the secrets in the key store and writes the rest to the file, readable by

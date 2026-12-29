@@ -473,6 +473,22 @@ also after the big window was closed beside it. With both open the big window co
 
 ## When things fail
 
+- **No server set up** (a first start): the player shows a greeting instead of its cards
+  (`Welcome.qml`: address, user, password, "Connect", a way to the settings; the rows are the
+  settings page's own). It stays while a server is tried out and goes once Navidrome answered;
+  a server that is only away is no first start. "Navidrome is not set up" shows on no
+  banner; loads fail with it, which `LoadState` shows as "No server yet", and no queue is
+  asked of a server. Tab shortcuts and the command palette are off
+  meanwhile. Test: `tst_firstrun.qml`.
+- **No key store** (no `org.freedesktop.secrets`, or it stays locked): the settings file
+  holds, the secrets are missing, and the person reads that the password needs KWallet, GNOME
+  Keyring or the like (`troubles.js` words it in German). A password typed is kept in memory
+  until `klangd` ends, never in a file. A password still written in the file is left there,
+  and nothing of the file is applied or saved.
+- **No sound device** at the start: the player opens all the same, silent, and asks as after
+  a loss (the chosen device, then the default). One that comes later is taken by "Open
+  again" or by choosing it in the settings; it is not noticed by itself. Test:
+  `crates/engine/tests/no_device.rs`.
 - A song that cannot be downloaded or played is reported in `trouble` (event `Failed`).
 - Each song is downloaded once however many ask (`crates/player/src/cache.rs`). A file
   being written has a marker `<file>.loading` beside it: trimming leaves it, one found at
@@ -757,6 +773,9 @@ was shared and was another wish: never a card alone that is asked for shared. El
 asked for alone is tried shared (as at the start), and last the default device (`held`
 `Fallback`). `Event::OutputFailed` says why the first try failed, in words and as `denied:
 Option<Denied>`; only with no default either is it `DeviceLost`.
+
+At the start, where nothing opens, the engine runs without an output and reports
+`DeviceLost`, so the same rules hold.
 
 A lost device is asked for again; lost once more in a row, the default one is, and after
 that none. In a row: no output opened since the last loss, or one that held less than 2 s

@@ -8,13 +8,12 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use klang_player::{
-    Begun, Event, Haptics, KeyStore, Library, Muse, Part, Player, Queue, Settings, SettingsCell,
-    Song, Sound,
+    Begun, Event, Haptics, KeyStore, Library, Muse, Part, Player, Queue, SettingsCell, Song, Sound,
 };
 use klang_wire::{Feed, Json, Levels, Live, Update, Wave};
 use serde_json::{Value, json};
 
-use klang_player::connect::{self, Check, Checks};
+use klang_player::connect::{self, Check, Checks, Problem};
 
 use crate::icons;
 use crate::mpris::Mpris;
@@ -62,6 +61,8 @@ pub(crate) use herald::Window;
 use herald::{Heading, Herald};
 #[cfg(test)]
 use klang_player::AlbumOrder;
+#[cfg(test)]
+use klang_player::Settings;
 use loads::{Book, Kind, Outcome, Ticket};
 use marks::Marks;
 #[cfg(any(test, feature = "testing"))]
@@ -70,7 +71,9 @@ use opening::Whose;
 #[cfg(test)]
 pub(crate) use queue::After;
 use scene::part;
-use settings::settings_unread;
+#[cfg(feature = "demo")]
+use settings::Found;
+use settings::{NO_KEY_STORE, read_settings, settings_unread};
 pub(crate) use tell::live;
 use window::Reach;
 
@@ -115,6 +118,8 @@ pub(crate) struct Core {
     /// Why the settings file could not be read. Then it is kept as it is, for the owner
     /// to repair, and not overwritten with the defaults.
     unreadable: Option<String>,
+    /// No key store answered at the start and no password was typed since.
+    keyless: bool,
     player: Option<Player>,
     songs: HashMap<String, Song>,
     sounds: Vec<Sound>,
@@ -173,26 +178,28 @@ impl Core {
     /// With the settings read from `settings_file`, the secrets kept in `key_store`.
     fn at(settings_file: PathBuf, key_store: KeyStore) -> Core {
         let origin = origin();
-        let mut pending = Vec::new();
-        let mut unreadable = None;
-        let settings = match origin {
-            Origin::Servers => Settings::load(&settings_file, key_store).unwrap_or_else(|why| {
-                pending.push(Update::Trouble(settings_unread(&why)));
-                unreadable = Some(why);
-                Settings::default()
-            }),
+        let found = match origin {
+            Origin::Servers => read_settings(&settings_file, key_store),
             #[cfg(feature = "demo")]
-            Origin::Demo => Settings::default(),
+            Origin::Demo => Found::default(),
         };
+        let mut pending = Vec::new();
+        if let Some(why) = &found.unreadable {
+            pending.push(Update::Trouble(settings_unread(why)));
+        }
+        if found.keyless {
+            pending.push(Update::Trouble(NO_KEY_STORE.to_string()));
+        }
         let loads = channel();
         Core {
             origin,
             whose: Whose::Test,
-            settings: SettingsCell::new(settings),
+            settings: SettingsCell::new(found.settings),
             settings_file,
             queue_file: None,
             key_store,
-            unreadable,
+            unreadable: found.unreadable,
+            keyless: found.keyless,
             player: None,
             songs: HashMap::new(),
             sounds: Vec::new(),
@@ -297,10 +304,16 @@ impl Core {
                 Some(file) => settings_unread(file),
                 None => {
                     let why = match checks.navidrome {
-                        Check::Off => NO_NAVIDROME_SET_UP,
+                        // A first start: the window greets and shows no banner of it.
+                        Check::Off | Check::Failed(Problem::Missing) => NO_NAVIDROME_SET_UP,
+                        // The empty password is why.
+                        Check::Failed(Problem::Rejected) if self.keyless => NO_KEY_STORE,
                         _ => NO_NAVIDROME,
                     };
-                    updates.push(Update::Trouble(why.to_string()));
+                    // The window hides this one: it must not replace the key store's.
+                    if !(self.keyless && why == NO_NAVIDROME_SET_UP) {
+                        updates.push(Update::Trouble(why.to_string()));
+                    }
                     why.to_string()
                 }
             };

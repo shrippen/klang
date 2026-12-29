@@ -40,6 +40,9 @@ pub struct OutputDevice {
     pub alone: bool,
 }
 
+/// Frames per second while no device is open.
+const CLOSED_RATE: u32 = 48_000;
+
 /// Channels assumed of a device that does not tell.
 const STEREO: u16 = 2;
 
@@ -164,6 +167,24 @@ pub(crate) struct Output {
 }
 
 impl Output {
+    /// No device: nothing is rendered until one is asked for and opens.
+    pub(crate) fn closed(layout: Layout) -> Output {
+        // No room in the ring, so nothing is rendered into it.
+        let (ring, _) = RingBuffer::new(0);
+        Output {
+            stream: None,
+            reserved: None,
+            ring,
+            rate: CLOSED_RATE,
+            offered: Offered::default(),
+            layout,
+            latency_us: Arc::default(),
+            period_us: Arc::default(),
+            opened: None,
+            lost: Arc::default(),
+        }
+    }
+
     /// The device that still plays.
     pub(crate) fn opened(&self) -> Option<&Opened> {
         let opened = self.opened.as_ref();

@@ -11,6 +11,7 @@ mod ambience;
 #[cfg(feature = "demo")]
 mod dj;
 mod find;
+mod first_run;
 #[cfg(feature = "demo")]
 mod lyrics;
 #[cfg(feature = "demo")]
@@ -117,8 +118,9 @@ fn a_missing_settings_file_is_fine_and_gets_written() {
 
 /// Keys the pages pass to `setSetting`, read from their QML.
 fn page_keys() -> Vec<String> {
-    const PAGES: [&str; 2] = [
+    const PAGES: [&str; 3] = [
         include_str!("../../../ui/qml/SettingsPage.qml"),
+        include_str!("../../../ui/qml/NavidromeRows.qml"),
         include_str!("../../../ui/qml/ModePage.qml"),
     ];
     const CALLS: [&str; 3] = ["page.set(\"", "page.get(\"", "setSetting(\""];

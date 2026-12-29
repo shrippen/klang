@@ -31,6 +31,18 @@ Kirigami.ApplicationWindow {
 
     function t(de, en) { return Lang.t(de, en) }
 
+    // No server was set up: the player greets until Navidrome has answered, also while one is
+    // tried out. A server that is only away is no first start.
+    property bool firstRun: false
+    readonly property var navidrome: JSON.parse(klang.connection || "{}").navidrome || null
+    onNavidromeChanged: {
+        if (navidrome && navidrome.problem === "missing") {
+            firstRun = true
+        } else if (navidrome && navidrome.state === "ok") {
+            firstRun = false
+        }
+    }
+
     // Ends klang with its service; closing the window alone lets the music play on.
     function quit() {
         klang.quit()

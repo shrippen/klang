@@ -2,6 +2,7 @@ import QtQuick
 import org.kde.kirigami as Kirigami
 import "lang.js" as Lang
 import "radio.js" as Radio
+import "troubles.js" as Troubles
 
 // A problem the person can act on (no server, nothing analysed), over the top of the page.
 Kirigami.InlineMessage {
@@ -28,22 +29,24 @@ Kirigami.InlineMessage {
                 + "Höhen, manche in Mono. Abhilfe: die vollständige libfdk-aac "
                 + "(Fedora: Paket fdk-aac aus RPM Fusion nonfree)."
         }
-        return Radio.told(said, german, air ? air.name : "")
+        return Radio.told(Troubles.told(said, german), german, air ? air.name : "")
     }
 
-    text: told(trouble, Lang.de)
+    // "": nothing to show of it.
+    readonly property string words: told(trouble, Lang.de)
+    text: words
     showCloseButton: true
 
     // Set, not bound: the close button sets `visible` too, which would end a binding, and no
     // later problem would show.
     visible: false
-    onTroubleChanged: visible = trouble !== ""
+    onWordsChanged: visible = words !== ""
     // Closed by the person (the page itself still shows): it is seen to, so the same words
     // later are a new problem.
     onVisibleChanged: {
-        if (!visible && trouble !== "" && parent && parent.visible) {
+        if (!visible && words !== "" && parent && parent.visible) {
             app.trouble = ""
         }
     }
-    Component.onCompleted: visible = trouble !== ""
+    Component.onCompleted: visible = words !== ""
 }

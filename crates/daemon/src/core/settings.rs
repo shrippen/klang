@@ -1,6 +1,8 @@
 //! The settings of the app: shown to the settings page, changed one value at a time, saved.
 
-use klang_player::Settings;
+use std::path::Path;
+
+use klang_player::{KeyStore, Settings};
 use klang_wire::{PASSWORD, TOKEN};
 use serde_json::{Value, json};
 
@@ -9,9 +11,52 @@ use super::{Core, Origin};
 /// The keys of the own look begin so.
 const THEME: &str = "theme";
 
+/// Said when no key store answers; `troubles.js` words it in German.
+pub(super) const NO_KEY_STORE: &str =
+    "The password needs a key store, such as KWallet or GNOME Keyring; none answers.";
+/// How the player begins a key store's reasons (`secrets.rs`).
+const KEY_STORE_SAYS: &str = "key store: ";
+
+/// `why` in the person's words if the key store said it; the log keeps its own.
+fn worded(why: String) -> String {
+    if !why.starts_with(KEY_STORE_SAYS) {
+        return why;
+    }
+    log::warn!("{why}");
+    NO_KEY_STORE.to_string()
+}
+
 /// Said when the settings file could not be read, with the reason.
 pub(super) fn settings_unread(why: &str) -> String {
+    if why.starts_with(KEY_STORE_SAYS) {
+        return worded(why.to_string());
+    }
     format!("Settings file not read: {why}")
+}
+
+/// What `read_settings` found.
+#[derive(Default)]
+pub(super) struct Found {
+    pub(super) settings: Settings,
+    /// Why the file could not be read; then the defaults stand.
+    pub(super) unreadable: Option<String>,
+    /// No key store answered: the secrets are missing, the file's settings hold.
+    pub(super) keyless: bool,
+}
+
+pub(super) fn read_settings(file: &Path, key_store: KeyStore) -> Found {
+    match Settings::load_or_locked(file, key_store) {
+        Ok((settings, locked)) => Found {
+            settings,
+            unreadable: None,
+            keyless: locked.map(worded).is_some(),
+        },
+        Err(why) => Found {
+            settings: Settings::default(),
+            unreadable: Some(why),
+            keyless: false,
+        },
+    }
 }
 
 impl Core {
@@ -31,6 +76,10 @@ impl Core {
     pub(crate) fn set_setting(&mut self, key: &str, value: &str) -> Result<(), String> {
         let settings = self.silenced(apply(&self.settings.get(), key, value)?);
         let consent = settings.radio_browser;
+        // A password typed is a password to be judged.
+        if key == PASSWORD {
+            self.keyless = false;
+        }
         match &self.player {
             Some(player) => player.set(settings),
             None => self.settings.set(settings),
@@ -44,7 +93,10 @@ impl Core {
             return Err(format!("Settings not saved, file not read: {why}"));
         }
         match self.origin {
-            Origin::Servers => self.settings.save(&self.settings_file, self.key_store),
+            Origin::Servers => self
+                .settings
+                .save(&self.settings_file, self.key_store)
+                .map_err(worded),
             #[cfg(feature = "demo")]
             Origin::Demo => Ok(()),
         }
