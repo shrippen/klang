@@ -89,7 +89,8 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
             let two = frame.own[PLATFORMS];
             let x = select(two.y, two.x, abs(two.x) < abs(two.y));
             p.x += x;
-            let seaside = of_world(weights(x), COAST) > .5;
+            // Open to the sea and to the plane.
+            let seaside = of_world(weights(x), COAST) + of_world(weights(x), NEON) > .5;
             if (c.home.z == 1. && seaside) || (c.home.z == 2. && !seaside) { p.y -= 60.; }
             if c.stuff.w > 0. { p.y += .02 * heard(c.stuff.w, 0.) * max(c.raw.y, 0.); }
             return p;
@@ -247,6 +248,12 @@ fn material(p: Point) -> Stuff {
         case LOOK_BLADE: { return blade(p, plain); }
         case LOOK_GULL: { return feathers(p, plain); }
         case LOOK_WINDOW: { return window(p, plain); }
+        case LOOK_PLANE: { return plane(p, plain); }
+        case LOOK_SUMMIT: { return summit(p, plain); }
+        case LOOK_COLUMN: { return column(p, plain); }
+        case LOOK_GEM: { return gem(p, plain); }
+        case LOOK_GATE: { return gate(p, plain); }
+        case LOOK_TUBE: { return tube_(p, plain); }
         default: {}
     }
     return s;

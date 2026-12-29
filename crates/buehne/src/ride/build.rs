@@ -93,6 +93,12 @@ looks! {
     Blade = 41,
     Gull = 42,
     Window = 43,
+    Plane = 50,
+    Summit = 51,
+    Column = 52,
+    Gem = 53,
+    Gate = 54,
+    Tube = 55,
 }
 
 pub trait Looks {

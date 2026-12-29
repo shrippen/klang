@@ -12,6 +12,7 @@ mod city;
 pub mod coast;
 mod hole;
 mod mine;
+mod neon;
 mod platform;
 mod shader;
 pub mod track;
@@ -92,6 +93,7 @@ fn world(kind: Kind) -> &'static dyn World {
         Kind::Mine => &mine::Mine,
         Kind::Hole => &hole::Hole,
         Kind::Coast => &coast::Coast,
+        Kind::Neon => &neon::Neon,
     }
 }
 
@@ -339,6 +341,7 @@ impl Scene for Ride {
 
         // Against the low sun: developed darker, spilling less.
         let coast = track.weights(0.0)[Kind::Coast as usize];
+        let neon = track.weights(0.0)[Kind::Neon as usize];
         Setting {
             sun: Sun {
                 way: mood.way.normalize_or(Vec3::Y),
@@ -361,7 +364,7 @@ impl Scene for Ride {
             sparks: SPARKS,
             close: self.close(),
             exposure: 1.0 - 0.16 * coast,
-            bloom: (0.075 + 0.015 * sound.low) * (1.0 - 0.55 * coast),
+            bloom: (0.075 + 0.015 * sound.low) * (1.0 - 0.55 * coast + 0.45 * neon),
         }
     }
 }
