@@ -48,6 +48,7 @@ pub(super) fn part(kind: Kind) -> Part {
         ),
         Kind::Hole => ("hole", include_str!("../../shaders/hole.wgsl")),
         Kind::Coast => ("coast", include_str!("../../shaders/coast.wgsl")),
+        Kind::Reef => ("reef", include_str!("../../shaders/reef.wgsl")),
     };
     Part { name, code }
 }

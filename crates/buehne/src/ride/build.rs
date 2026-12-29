@@ -93,6 +93,17 @@ looks! {
     Blade = 41,
     Gull = 42,
     Window = 43,
+    Seabed = 50,
+    Coral = 51,
+    Brain = 52,
+    Anemone = 53,
+    Frond = 54,
+    Fish = 55,
+    Jelly = 56,
+    Shaft = 57,
+    Glass = 58,
+    Rib = 59,
+    Beast = 60,
 }
 
 pub trait Looks {

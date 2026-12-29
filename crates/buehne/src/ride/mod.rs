@@ -13,6 +13,7 @@ pub mod coast;
 mod hole;
 mod mine;
 mod platform;
+mod reef;
 mod shader;
 pub mod track;
 pub mod world;
@@ -92,6 +93,7 @@ fn world(kind: Kind) -> &'static dyn World {
         Kind::Mine => &mine::Mine,
         Kind::Hole => &hole::Hole,
         Kind::Coast => &coast::Coast,
+        Kind::Reef => &reef::Reef,
     }
 }
 
