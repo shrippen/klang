@@ -7,6 +7,7 @@
 mod broadcast;
 mod cover;
 mod past;
+mod radios;
 mod smart;
 mod source;
 mod synth;
@@ -25,6 +26,7 @@ use klang_navidrome::{
 use crate::catalog::{self, Sound};
 use crate::history::{Listen, YearShare};
 pub(crate) use broadcast::{Broadcast, is_station};
+pub(crate) use radios::radios;
 use world::{Loaded, Track};
 
 const PLAYLIST_LEN: usize = 8;

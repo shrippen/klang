@@ -56,6 +56,16 @@ cargo run -p klang -- mix a.flac b.flac # smart mix of two local files, no serve
 cargo run -p klang -- devices
 ```
 
+## Data by others
+
+- Internet radios of the world: [Radio Browser](https://www.radio-browser.info), public domain,
+  asked only with a yes in the settings.
+- Town names, their places and German names: [GeoNames](https://www.geonames.org), licensed
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); cut down to what klang needs
+  (`tools/radio-places.py`).
+- Countries and states of the USA: [Natural Earth](https://www.naturalearthdata.com), public
+  domain.
+
 ## A new mode
 
 A mode is a QML page that talks only to `app` (`KlangApp`): what it can play, read and

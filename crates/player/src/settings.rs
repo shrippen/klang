@@ -54,6 +54,9 @@ pub struct Settings {
     pub dj: Dj,
     /// The player offers another tempo for the songs, at the same pitch.
     pub tempo_button: bool,
+    /// The yes to asking Radio Browser for the internet radios of the world; without it
+    /// nothing is asked.
+    pub radio_browser: bool,
     /// The secrets as the key store has them, so a save leaves an unchanged one alone.
     #[serde(skip)]
     kept: Kept,
@@ -76,6 +79,7 @@ impl Default for Settings {
             theme: Theme::default(),
             dj: Dj::default(),
             tempo_button: false,
+            radio_browser: false,
             kept: Kept::default(),
         }
     }

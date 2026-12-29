@@ -283,6 +283,23 @@ The **library** (`Player::library()`): `song`, `search`, `random`, `albums`, `al
 `internet_radios` (the stations the server keeps, see below). A station's address can carry a password: it
 stays in the player, never in a log, the status or on the socket.
 
+**Internet radios of the world** (`Library::radio_directory(&settings)`, #217; no request on the
+socket and nothing in QML yet). Answers only with `radio_browser: true` in the settings (off; else
+`RadioNotAllowed`): then the whole list of [Radio Browser](https://www.radio-browser.info) is
+asked for, at most once a week, and kept as `radios.yaml` in the cache; an old one stands when
+asking fails. Nothing is told back (no clicks, no votes), the User-Agent is `klang/<version>`.
+- `places`: `{kind, name, german, country, lat, lon, stations}`, the most stations first. `kind`:
+  `Town`; `Near` (no town there: `name` is the nearest); `Country` and `State` (a state of the
+  USA): no more is known, "somewhere in …".
+- `stations`: `{id, name, url, wire, codec, bitrate, tags, country, popularity, place}`; a place
+  lists its busiest first. One station in several formats is one entry with the address best to
+  play. `wire` `Plain`: http, readable on the way. HLS and video are left out (klang plays
+  neither).
+- `search(words, most)`: places by town or country (both names, accents ignored), stations by
+  name, genre, town or country; every word must fit.
+- Most stations say no coordinates: they are somewhere in their country.
+- The demo answers with seven invented stations.
+
 **Internet radio** (`Player::tune_live(radio)`, `tuneLive(id)`, #202): the station plays without end and the queue waits at its second. `status.on_air`
 (`onAir` in QML) is `{id, name, cover, home_page, state, title, song, why}`; `song`, `next`
 and `station` are empty (`airWaits`, shaped like `onAir`, is the station waiting under a mode), `position` counts the seconds heard of the connection, `length` is

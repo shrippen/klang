@@ -18,6 +18,7 @@ and one engine.
 | `crates/engine` | Plays one **scene**: a list of sources, each with its own id (not the track's), gain, speed, effects strip, place (flat or at a position), begin (now, at a time, after another source ends) and automation curves. `set(scene)` reconciles by source id. Opens the output through the sound server or, asked to, one card alone (`Sharing::Exclusive`). The only place in the engine that speaks D-Bus is `reserve.rs`, the only one that loads a system library at run time (libfdk-aac, for HE-AAC) is `fdk.rs`. A source is a file, a file still being written, or an endless stream someone fills (`Stream`). Knows nothing of songs, servers or modes. Another tempo at the same pitch is one stretcher behind the stage (`tempo.rs`): the stage goes on in the sources' own seconds. |
 | `crates/navidrome` | Subsonic client: songs, albums, files, scrobbles. `client/native.rs`: Navidrome's own API with its sign-in, only for the rules of smart playlists (`rules.rs`). |
 | `crates/audiomuse` | AudioMuse-AI client: similar songs, text search, paths, scores, server mix plans. |
+| `crates/radiobrowser` | The internet radios of the world (Radio Browser): fetches the whole list, puts it into places with the town names it ships (`data/`, made by `tools/radio-places.py`), searches it. Sends nothing about the person; keeps no file. |
 | `crates/http` | How a server is asked: address check, time limits, redirects (only to the same host and port; from http to https on that host the port may change). A public stream has a call of its own that follows anywhere over http or https and carries no token and no password on. Knows no server and no answer's meaning. |
 | `crates/presets` | Fetches the Milkdrop preset collection into a folder of its own, whole or not at all; refuses an archive that wants out of its folder, holds links, brings too much or another content than the pinned one; never replaces or removes anything but its own temporary folder. Knows no player, service or Qt. |
 | `crates/live` | Receives a radio station: `.m3u`/`.pls`, ICY titles, reconnects with growing waits; bytes, titles and state go to a `Sink`. Knows no player, engine or server. |
@@ -61,6 +62,7 @@ and one engine.
    Library:     cache and history over one Source trait (servers, demo)
         │            ├── klang-navidrome, klang-audiomuse   (only behind Library)
         │            │     └── klang-http   (both ask their server through it)
+        │            ├── klang-radiobrowser   (only behind Library; asks through klang-http)
         │            ├── klang-live ── klang-http
         │            ├── klang-presets ── klang-http
         │            ├── klang-smartmix
@@ -101,11 +103,13 @@ and one engine.
 - The service sees the library only as the player hands it out; it never builds one.
 - The player re-exports the value types a mode needs (song, album, levels, devices),
   never a whole crate.
-- Server clients, smartmix, haptik and live know neither each other, nor engine, nor player.
+- Server clients, radiobrowser, smartmix, haptik and live know neither each other, nor
+  engine, nor player.
 - Only the player uses `klang-live` (its `on_air.rs`); it asks through `klang-http`.
 - Only the player uses `klang-presets` (its `presets.rs`); it needs no open player.
-- Only the two server clients, `klang-live` and `klang-presets` use `klang-http`; only it names
-  `ureq`.
+- Only the two server clients, radiobrowser, `klang-live` and `klang-presets` use `klang-http`;
+  only it names `ureq`.
+- The player asks Radio Browser only with the yes in the settings.
 - Any crate may use `klang-dsp` types. That is the one allowed skip.
 - The mixer core never touches device, clock, file or lock, and does not allocate while
   rendering. Only the engine's shell knows the device; only the decode pool reads files.

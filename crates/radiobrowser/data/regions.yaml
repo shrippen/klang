@@ -1,0 +1,293 @@
+# Made by tools/radio-places.py from Natural Earth (public domain).
+# Where a country's light stands, how wide it is (km) and where its middle may be.
+countries:
+  "AD": {name: "Andorra", german: "Andorra", at: [42.548, 1.539], size: 21, middles: [[42.542, 1.561], [42.542, 1.561], [42.548, 1.539]]}
+  "AE": {name: "United Arab Emirates", german: "Vereinigte Arabische Emirate", at: [23.466, 54.547], size: 266, middles: [[23.904, 54.307], [23.906, 54.302], [23.466, 54.547]]}
+  "AF": {name: "Afghanistan", german: "Afghanistan", at: [34.164, 66.497], size: 802, middles: [[33.835, 66.005], [33.835, 66.005], [34.164, 66.497]]}
+  "AG": {name: "Antigua and Barbuda", german: "Antigua und Barbuda", at: [17.352, -61.791], size: 17, middles: [[17.078, -61.790], [17.277, -61.795], [17.352, -61.791]]}
+  "AI": {name: "Anguilla", german: "Anguilla", at: [18.243, -63.026], size: 9, middles: [[18.224, -63.065], [18.224, -63.065], [18.243, -63.026]]}
+  "AL": {name: "Albania", german: "Albanien", at: [40.655, 20.114], size: 168, middles: [[41.142, 20.050], [41.142, 20.050], [40.655, 20.114]]}
+  "AM": {name: "Armenia", german: "Armenien", at: [40.459, 44.801], size: 172, middles: [[40.290, 44.929], [40.290, 44.930], [40.459, 44.801]]}
+  "AO": {name: "Angola", german: "Angola", at: [-12.183, 17.984], size: 1116, middles: [[-12.332, 17.564], [-12.293, 17.537], [-12.183, 17.984]]}
+  "AQ": {name: "Antarctica", german: "Antarktika", at: [-79.843, 35.885], size: 3484, middles: [[-80.560, 20.804], [-80.459, 19.489], [-79.843, 35.885]]}
+  "AR": {name: "Argentina", german: "Argentinien", at: [-33.501, -64.173], size: 1669, middles: [[-35.180, -65.156], [-35.324, -65.173], [-33.501, -64.173]]}
+  "AS": {name: "American Samoa", german: "Amerikanisch-Samoa", at: [-14.327, -170.747], size: 11, middles: [[-14.304, -170.718], [-14.304, -170.718], [-14.327, -170.747]]}
+  "AT": {name: "Austria", german: "Österreich", at: [47.519, 14.131], size: 290, middles: [[47.585, 14.126], [47.585, 14.126], [47.519, 14.131]]}
+  "AU": {name: "Australia", german: "Australien", at: [-24.130, 134.050], size: 2767, middles: [[-25.573, 134.355], [-25.700, 134.468], [-24.130, 134.050]]}
+  "AW": {name: "Aruba", german: "Aruba", at: [12.517, -69.973], size: 12, middles: [[12.521, -69.983], [12.521, -69.983], [12.517, -69.973]]}
+  "AX": {name: "Åland", german: "Åland", at: [60.156, 19.870], size: 25, middles: [[60.231, 19.944], [60.215, 19.953], [60.156, 19.870]]}
+  "AZ": {name: "Azerbaijan", german: "Aserbaidschan", at: [40.402, 47.211], size: 286, middles: [[40.344, 47.664], [40.288, 47.543], [40.402, 47.211]]}
+  "BA": {name: "Bosnia and Herzegovina", german: "Bosnien und Herzegowina", at: [44.091, 18.068], size: 227, middles: [[44.175, 17.769], [44.175, 17.769], [44.091, 18.068]]}
+  "BB": {name: "Barbados", german: "Barbados", at: [13.164, -59.569], size: 20, middles: [[13.181, -59.560], [13.181, -59.560], [13.164, -59.569]]}
+  "BD": {name: "Bangladesh", german: "Bangladesch", at: [24.215, 89.685], size: 365, middles: [[23.898, 90.224], [23.867, 90.238], [24.215, 89.685]]}
+  "BE": {name: "Belgium", german: "Belgien", at: [50.785, 4.800], size: 175, middles: [[50.640, 4.639], [50.640, 4.639], [50.785, 4.800]]}
+  "BF": {name: "Burkina Faso", german: "Burkina Faso", at: [12.673, -1.364], size: 523, middles: [[12.270, -1.755], [12.270, -1.755], [12.673, -1.364]]}
+  "BG": {name: "Bulgaria", german: "Bulgarien", at: [42.509, 25.157], size: 335, middles: [[42.769, 25.216], [42.769, 25.216], [42.509, 25.157]]}
+  "BH": {name: "Bahrain", german: "Bahrain", at: [26.056, 50.555], size: 23, middles: [[26.042, 50.542], [26.042, 50.542], [26.056, 50.555]]}
+  "BI": {name: "Burundi", german: "Burundi", at: [-3.333, 29.917], size: 165, middles: [[-3.359, 29.875], [-3.359, 29.875], [-3.333, 29.917]]}
+  "BJ": {name: "Benin", german: "Benin", at: [10.325, 2.352], size: 342, middles: [[9.642, 2.328], [9.642, 2.328], [10.325, 2.352]]}
+  "BL": {name: "Saint Barthélemy", german: "Saint-Barthélemy", at: [17.902, -62.833], size: 5, middles: [[17.899, -62.841], [17.899, -62.841], [17.902, -62.833]]}
+  "BM": {name: "Bermuda", german: "Bermuda", at: [32.297, -64.764], size: 8, middles: [[32.314, -64.755], [32.314, -64.755], [32.297, -64.764]]}
+  "BN": {name: "Brunei", german: "Brunei", at: [4.448, 114.552], size: 66, middles: [[4.490, 114.592], [4.520, 114.722], [4.448, 114.552]]}
+  "BO": {name: "Bolivia", german: "Bolivien", at: [-16.666, -64.593], size: 1045, middles: [[-16.708, -64.685], [-16.708, -64.685], [-16.666, -64.593]]}
+  "BR": {name: "Brazil", german: "Brasilien", at: [-12.099, -49.559], size: 2921, middles: [[-10.840, -53.117], [-10.787, -53.098], [-12.099, -49.559]]}
+  "BS": {name: "The Bahamas", german: "Bahamas", at: [26.402, -77.147], size: 59, middles: [[24.701, -78.038], [24.269, -76.609], [26.402, -77.147]]}
+  "BT": {name: "Bhutan", german: "Bhutan", at: [27.537, 90.040], size: 200, middles: [[27.411, 90.402], [27.411, 90.402], [27.537, 90.040]]}
+  "BW": {name: "Botswana", german: "Botswana", at: [-22.103, 24.179], size: 762, middles: [[-22.184, 23.799], [-22.184, 23.799], [-22.103, 24.179]]}
+  "BY": {name: "Belarus", german: "Belarus", at: [53.822, 28.418], size: 455, middles: [[53.531, 28.032], [53.531, 28.032], [53.822, 28.418]]}
+  "BZ": {name: "Belize", german: "Belize", at: [17.202, -88.713], size: 150, middles: [[17.195, -88.718], [17.200, -88.710], [17.202, -88.713]]}
+  "CA": {name: "Canada", german: "Kanada", at: [60.324, -101.911], size: 2855, middles: [[57.935, -102.366], [59.516, -99.242], [60.324, -101.911]]}
+  "CD": {name: "Democratic Republic of the Congo", german: "Demokratische Republik Kongo", at: [-1.858, 23.459], size: 1530, middles: [[-2.877, 23.644], [-2.877, 23.644], [-1.858, 23.459]]}
+  "CF": {name: "Central African Republic", german: "Zentralafrikanische Republik", at: [6.990, 20.907], size: 788, middles: [[6.568, 20.468], [6.568, 20.468], [6.990, 20.907]]}
+  "CG": {name: "Republic of the Congo", german: "Republik Kongo", at: [0.142, 15.900], size: 589, middles: [[-0.838, 15.220], [-0.838, 15.220], [0.142, 15.900]]}
+  "CH": {name: "Switzerland", german: "Schweiz", at: [46.719, 7.464], size: 203, middles: [[46.798, 8.209], [46.798, 8.209], [46.719, 7.464]]}
+  "CI": {name: "Ivory Coast", german: "Elfenbeinküste", at: [7.491, -5.569], size: 568, middles: [[7.629, -5.570], [7.628, -5.569], [7.491, -5.569]]}
+  "CK": {name: "Cook Islands", german: "Cookinseln", at: [-21.216, -159.786], size: 8, middles: [[-21.219, -159.787], [-21.219, -159.787], [-21.216, -159.786]]}
+  "CL": {name: "Chile", german: "Chile", at: [-38.152, -72.319], size: 819, middles: [[-35.748, -71.311], [-37.287, -71.387], [-38.152, -72.319]]}
+  "CM": {name: "Cameroon", german: "Kamerun", at: [4.585, 12.473], size: 683, middles: [[5.691, 12.740], [5.691, 12.740], [4.585, 12.473]]}
+  "CN": {name: "People's Republic of China", german: "Volksrepublik China", at: [32.498, 106.337], size: 3067, middles: [[36.617, 103.797], [36.552, 103.823], [32.498, 106.337]]}
+  "CO": {name: "Colombia", german: "Kolumbien", at: [3.373, -73.174], size: 1068, middles: [[3.914, -73.081], [3.914, -73.081], [3.373, -73.174]]}
+  "CR": {name: "Costa Rica", german: "Costa Rica", at: [10.065, -84.078], size: 227, middles: [[9.976, -84.192], [9.976, -84.192], [10.065, -84.078]]}
+  "CU": {name: "Cuba", german: "Kuba", at: [21.334, -77.976], size: 326, middles: [[21.614, -78.943], [21.623, -79.016], [21.334, -77.976]]}
+  "CV": {name: "Cape Verde", german: "Kap Verde", at: [15.075, -23.639], size: 31, middles: [[15.082, -23.637], [15.952, -23.958], [15.075, -23.639]]}
+  "CW": {name: "Curaçao", german: "Curaçao", at: [12.145, -68.921], size: 21, middles: [[12.196, -68.971], [12.196, -68.971], [12.145, -68.921]]}
+  "CY": {name: "Cyprus", german: "Republik Zypern", at: [34.913, 33.084], size: 76, middles: [[34.917, 33.006], [34.917, 33.006], [34.913, 33.084]]}
+  "CZ": {name: "Czech Republic", german: "Tschechien", at: [49.882, 15.378], size: 280, middles: [[49.733, 15.312], [49.733, 15.312], [49.882, 15.378]]}
+  "DE": {name: "Germany", german: "Deutschland", at: [50.962, 9.678], size: 595, middles: [[51.088, 10.372], [51.106, 10.385], [50.962, 9.678]]}
+  "DJ": {name: "Djibouti", german: "Dschibuti", at: [11.976, 42.499], size: 147, middles: [[11.749, 42.561], [11.749, 42.561], [11.976, 42.499]]}
+  "DK": {name: "Denmark", german: "Dänemark", at: [55.967, 9.018], size: 171, middles: [[56.240, 9.356], [55.977, 10.038], [55.967, 9.018]]}
+  "DM": {name: "Dominica", german: "Dominica", at: [15.459, -61.345], size: 26, middles: [[15.439, -61.358], [15.439, -61.358], [15.459, -61.345]]}
+  "DO": {name: "Dominican Republic", german: "Dominikanische Republik", at: [19.104, -70.654], size: 220, middles: [[18.894, -70.506], [18.894, -70.506], [19.104, -70.654]]}
+  "DZ": {name: "Algeria", german: "Algerien", at: [27.397, 2.808], size: 1526, middles: [[28.159, 2.617], [28.159, 2.617], [27.397, 2.808]]}
+  "EC": {name: "Ecuador", german: "Ecuador", at: [-1.259, -78.188], size: 498, middles: [[-1.445, -78.390], [-1.424, -78.752], [-1.259, -78.188]]}
+  "EE": {name: "Estonia", german: "Estland", at: [58.725, 25.867], size: 204, middles: [[58.686, 25.832], [58.672, 25.541], [58.725, 25.867]]}
+  "EG": {name: "Egypt", german: "Ägypten", at: [26.186, 29.446], size: 1002, middles: [[26.496, 29.862], [26.496, 29.862], [26.186, 29.446]]}
+  "EH": {name: "Western Sahara", german: "Westsahara", at: [23.968, -12.630], size: 301, middles: [[24.230, -12.220], [24.230, -12.220], [23.968, -12.630]]}
+  "ER": {name: "Eritrea", german: "Eritrea", at: [15.787, 38.286], size: 351, middles: [[15.360, 38.838], [15.362, 38.846], [15.787, 38.286]]}
+  "ES": {name: "Spain", german: "Spanien", at: [40.091, -3.465], size: 703, middles: [[40.400, -3.563], [40.222, -3.670], [40.091, -3.465]]}
+  "ET": {name: "Ethiopia", german: "Äthiopien", at: [8.033, 39.089], size: 1064, middles: [[8.623, 39.601], [8.623, 39.601], [8.033, 39.089]]}
+  "FI": {name: "Finland", german: "Finnland", at: [63.252, 27.276], size: 574, middles: [[64.505, 26.284], [64.498, 26.274], [63.252, 27.276]]}
+  "FJ": {name: "Fiji", german: "Fidschi", at: [-17.826, 177.975], size: 104, middles: [[-17.823, 177.973], [-17.426, 165.444], [-17.826, 177.975]]}
+  "FK": {name: "Falkland Islands", german: "Falklandinseln", at: [-51.609, -58.739], size: 80, middles: [[-51.745, -58.761], [-51.745, -59.352], [-51.609, -58.739]]}
+  "FM": {name: "Federated States of Micronesia", german: "Föderierte Staaten von Mikronesien", at: [6.888, 158.234], size: 18, middles: [[6.886, 158.233], [7.449, 153.264], [6.888, 158.234]]}
+  "FO": {name: "Faroe Islands", german: "Färöer", at: [62.186, -7.058], size: 24, middles: [[62.170, -6.885], [62.052, -6.881], [62.186, -7.058]]}
+  "FR": {name: "France", german: "Frankreich", at: [46.696, 2.552], size: 733, middles: [[46.620, 2.453], [40.494, -4.821], [46.696, 2.552]]}
+  "GA": {name: "Gabon", german: "Gabun", at: [-0.438, 11.836], size: 511, middles: [[-0.587, 11.789], [-0.587, 11.789], [-0.438, 11.836]]}
+  "GB": {name: "United Kingdom", german: "Vereinigtes Königreich", at: [54.403, -2.116], size: 465, middles: [[53.938, -2.507], [54.107, -2.855], [54.403, -2.116]]}
+  "GD": {name: "Grenada", german: "Grenada", at: [12.113, -61.680], size: 17, middles: [[12.117, -61.682], [12.117, -61.682], [12.113, -61.680]]}
+  "GE": {name: "Georgia", german: "Georgien", at: [41.870, 43.736], size: 263, middles: [[42.169, 43.508], [42.169, 43.508], [41.870, 43.736]]}
+  "GG": {name: "Guernsey", german: "Guernsey", at: [49.464, -2.562], size: 7, middles: [[49.468, -2.572], [49.468, -2.572], [49.464, -2.562]]}
+  "GH": {name: "Ghana", german: "Ghana", at: [7.718, -1.037], size: 490, middles: [[7.953, -1.217], [7.953, -1.217], [7.718, -1.037]]}
+  "GL": {name: "Greenland", german: "Grönland", at: [74.319, -39.335], size: 1464, middles: [[74.718, -41.356], [74.695, -41.356], [74.319, -39.335]]}
+  "GM": {name: "The Gambia", german: "Gambia", at: [13.642, -14.998], size: 102, middles: [[13.450, -15.396], [13.450, -15.396], [13.642, -14.998]]}
+  "GN": {name: "Guinea", german: "Guinea", at: [10.619, -10.016], size: 495, middles: [[10.436, -10.941], [10.436, -10.941], [10.619, -10.016]]}
+  "GQ": {name: "Equatorial Guinea", german: "Äquatorialguinea", at: [2.333, 8.990], size: 157, middles: [[1.565, 10.470], [1.705, 10.342], [2.333, 8.990]]}
+  "GR": {name: "Greece", german: "Griechenland", at: [39.493, 21.726], size: 327, middles: [[39.479, 22.585], [39.057, 22.967], [39.493, 21.726]]}
+  "GS": {name: "South Georgia and the South Sandwich Islands", german: "Südgeorgien und die Südlichen Sandwichinseln", at: [-55.683, -31.063], size: 60, middles: [[-54.364, -36.689], [-54.455, -36.459], [-55.683, -31.063]]}
+  "GT": {name: "Guatemala", german: "Guatemala", at: [14.982, -90.497], size: 329, middles: [[15.694, -90.365], [15.694, -90.365], [14.982, -90.497]]}
+  "GU": {name: "Guam", german: "Guam", at: [13.354, 144.704], size: 22, middles: [[13.442, 144.768], [13.442, 144.768], [13.354, 144.704]]}
+  "GW": {name: "Guinea-Bissau", german: "Guinea-Bissau", at: [12.164, -14.524], size: 177, middles: [[12.064, -14.924], [12.047, -14.950], [12.164, -14.524]]}
+  "GY": {name: "Guyana", german: "Guyana", at: [5.124, -58.943], size: 460, middles: [[4.794, -58.982], [4.794, -58.982], [5.124, -58.943]]}
+  "HK": {name: "Hong Kong", german: "Hongkong", at: [22.449, 114.098], size: 28, middles: [[22.439, 114.139], [22.398, 114.114], [22.449, 114.098]]}
+  "HM": {name: "Heard Island and McDonald Islands", german: "Heard und McDonaldinseln", at: [-53.103, 73.505], size: 20, middles: [[-53.087, 73.521], [-53.087, 73.521], [-53.103, 73.505]]}
+  "HN": {name: "Honduras", german: "Honduras", at: [14.795, -86.888], size: 337, middles: [[14.824, -86.616], [14.827, -86.615], [14.795, -86.888]]}
+  "HR": {name: "Croatia", german: "Kroatien", at: [45.806, 16.372], size: 226, middles: [[45.159, 16.424], [45.078, 16.405], [45.806, 16.372]]}
+  "HT": {name: "Haiti", german: "Haiti", at: [19.264, -72.224], size: 161, middles: [[18.928, -72.676], [18.935, -72.685], [19.264, -72.224]]}
+  "HU": {name: "Hungary", german: "Ungarn", at: [47.087, 19.448], size: 305, middles: [[47.163, 19.396], [47.163, 19.396], [47.087, 19.448]]}
+  "ID": {name: "Indonesia", german: "Indonesien", at: [-0.954, 101.893], size: 729, middles: [[-0.191, 114.014], [-2.207, 117.230], [-0.954, 101.893]]}
+  "IE": {name: "Ireland", german: "Irland", at: [53.079, -7.799], size: 262, middles: [[53.174, -8.135], [53.175, -8.138], [53.079, -7.799]]}
+  "IL": {name: "Israel", german: "Israel", at: [30.911, 34.848], size: 149, middles: [[31.443, 34.995], [31.443, 34.995], [30.911, 34.848]]}
+  "IM": {name: "Isle of Man", german: "Isle of Man", at: [54.221, -4.530], size: 24, middles: [[54.224, -4.539], [54.224, -4.539], [54.221, -4.530]]}
+  "IN": {name: "India", german: "Indien", at: [22.687, 79.358], size: 1779, middles: [[22.909, 79.586], [22.884, 79.614], [22.687, 79.358]]}
+  "IO": {name: "British Indian Ocean Territory", german: "Britisches Territorium im Indischen Ozean", at: [-6.191, 71.348], size: 12, middles: [[-7.331, 72.445], [-7.331, 72.445], [-6.191, 71.348]]}
+  "IQ": {name: "Iraq", german: "Irak", at: [33.094, 43.262], size: 662, middles: [[33.040, 43.744], [33.040, 43.744], [33.094, 43.262]]}
+  "IR": {name: "Iran", german: "Iran", at: [32.166, 54.931], size: 1274, middles: [[32.580, 54.273], [32.575, 54.274], [32.166, 54.931]]}
+  "IS": {name: "Iceland", german: "Island", at: [64.779, -18.674], size: 318, middles: [[64.996, -18.574], [64.996, -18.574], [64.779, -18.674]]}
+  "IT": {name: "Italy", german: "Italien", at: [44.732, 11.077], size: 501, middles: [[43.529, 12.149], [42.748, 12.073], [44.732, 11.077]]}
+  "JE": {name: "Jersey", german: "Jersey", at: [49.221, -2.090], size: 11, middles: [[49.218, -2.127], [49.218, -2.127], [49.221, -2.090]]}
+  "JM": {name: "Jamaica", german: "Jamaika", at: [18.137, -77.319], size: 105, middles: [[18.157, -77.315], [18.157, -77.315], [18.137, -77.319]]}
+  "JO": {name: "Jordan", german: "Jordanien", at: [30.805, 36.376], size: 298, middles: [[31.246, 36.771], [31.246, 36.771], [30.805, 36.376]]}
+  "JP": {name: "Japan", german: "Japan", at: [36.143, 138.442], size: 477, middles: [[36.650, 137.985], [37.422, 137.877], [36.143, 138.442]]}
+  "KE": {name: "Kenya", german: "Kenia", at: [0.549, 37.908], size: 771, middles: [[0.600, 37.795], [0.600, 37.796], [0.549, 37.908]]}
+  "KG": {name: "Kyrgyzstan", german: "Kirgisistan", at: [41.669, 74.533], size: 446, middles: [[41.458, 74.532], [41.458, 74.532], [41.669, 74.533]]}
+  "KH": {name: "Cambodia", german: "Kambodscha", at: [12.648, 104.505], size: 426, middles: [[12.721, 104.908], [12.720, 104.907], [12.648, 104.505]]}
+  "KI": {name: "Kiribati", german: "Kiribati", at: [1.820, -157.385], size: 20, middles: [[1.854, -157.374], [0.865, -45.517], [1.820, -157.385]]}
+  "KM": {name: "Comoros", german: "Komoren", at: [-11.728, 43.318], size: 31, middles: [[-11.654, 43.339], [-11.878, 43.682], [-11.728, 43.318]]}
+  "KN": {name: "Saint Kitts and Nevis", german: "St. Kitts und Nevis", at: [17.337, -62.758], size: 12, middles: [[17.327, -62.748], [17.265, -62.688], [17.337, -62.758]]}
+  "KP": {name: "North Korea", german: "Nordkorea", at: [39.885, 126.445], size: 350, middles: [[40.154, 127.193], [40.154, 127.192], [39.885, 126.445]]}
+  "KR": {name: "South Korea", german: "Südkorea", at: [36.385, 128.130], size: 306, middles: [[36.461, 127.871], [36.383, 127.838], [36.385, 128.130]]}
+  "KW": {name: "Kuwait", german: "Kuwait", at: [29.414, 47.314], size: 129, middles: [[29.317, 47.562], [29.334, 47.587], [29.414, 47.314]]}
+  "KY": {name: "Cayman Islands", german: "Cayman Islands", at: [19.320, -81.241], size: 15, middles: [[19.321, -81.285], [19.429, -80.913], [19.320, -81.241]]}
+  "KZ": {name: "Kazakhstan", german: "Kasachstan", at: [49.054, 68.686], size: 1648, middles: [[48.157, 67.293], [48.157, 67.291], [49.054, 68.686]]}
+  "LA": {name: "Laos", german: "Laos", at: [19.432, 102.534], size: 479, middles: [[18.502, 103.738], [18.502, 103.738], [19.432, 102.534]]}
+  "LB": {name: "Lebanon", german: "Libanon", at: [34.133, 35.993], size: 100, middles: [[33.923, 35.880], [33.923, 35.880], [34.133, 35.993]]}
+  "LC": {name: "Saint Lucia", german: "St. Lucia", at: [13.892, -60.980], size: 23, middles: [[13.895, -60.970], [13.895, -60.970], [13.892, -60.980]]}
+  "LI": {name: "Liechtenstein", german: "Liechtenstein", at: [47.111, 9.559], size: 12, middles: [[47.137, 9.536], [47.137, 9.536], [47.111, 9.559]]}
+  "LK": {name: "Sri Lanka", german: "Sri Lanka", at: [7.581, 80.705], size: 257, middles: [[7.609, 80.703], [7.613, 80.701], [7.581, 80.705]]}
+  "LR": {name: "Liberia", german: "Liberia", at: [6.447, -9.460], size: 309, middles: [[6.453, -9.322], [6.453, -9.322], [6.447, -9.460]]}
+  "LS": {name: "Lesotho", german: "Lesotho", at: [-29.480, 28.247], size: 173, middles: [[-29.580, 28.227], [-29.580, 28.227], [-29.480, 28.247]]}
+  "LT": {name: "Lithuania", german: "Litauen", at: [55.104, 24.090], size: 254, middles: [[55.326, 23.892], [55.326, 23.887], [55.104, 24.090]]}
+  "LU": {name: "Luxembourg", german: "Luxemburg", at: [49.734, 6.078], size: 51, middles: [[49.767, 6.072], [49.767, 6.072], [49.734, 6.078]]}
+  "LV": {name: "Latvia", german: "Lettland", at: [57.067, 25.459], size: 254, middles: [[56.851, 24.912], [56.851, 24.912], [57.067, 25.459]]}
+  "LY": {name: "Libya", german: "Libyen", at: [26.639, 18.011], size: 1276, middles: [[27.031, 18.009], [27.031, 18.009], [26.639, 18.011]]}
+  "MA": {name: "Morocco", german: "Marokko", at: [31.651, -7.187], size: 764, middles: [[29.838, -8.456], [29.838, -8.456], [31.651, -7.187]]}
+  "MC": {name: "Monaco", german: "Monaco", at: [43.740, 7.398], size: 4, middles: [[43.753, 7.406], [43.753, 7.406], [43.740, 7.398]]}
+  "MD": {name: "Moldova", german: "Republik Moldau", at: [47.435, 28.488], size: 182, middles: [[47.195, 28.457], [47.195, 28.457], [47.435, 28.488]]}
+  "ME": {name: "Montenegro", german: "Montenegro", at: [42.803, 19.144], size: 117, middles: [[42.789, 19.239], [42.789, 19.239], [42.803, 19.144]]}
+  "MF": {name: "Saint Martin", german: "Saint-Martin", at: [18.081, -63.049], size: 7, middles: [[18.089, -63.060], [18.089, -63.060], [18.081, -63.049]]}
+  "MG": {name: "Madagascar", german: "Madagaskar", at: [-18.628, 46.704], size: 771, middles: [[-19.375, 46.703], [-19.372, 46.705], [-18.628, 46.704]]}
+  "MH": {name: "Marshall Islands", german: "Marshallinseln", at: [7.083, 171.194], size: 10, middles: [[7.106, 171.186], [7.001, 170.341], [7.083, 171.194]]}
+  "MK": {name: "North Macedonia", german: "Nordmazedonien", at: [41.558, 21.556], size: 159, middles: [[41.595, 21.682], [41.595, 21.682], [41.558, 21.556]]}
+  "ML": {name: "Mali", german: "Mali", at: [18.693, -2.038], size: 1123, middles: [[17.346, -3.543], [17.346, -3.543], [18.693, -2.038]]}
+  "MM": {name: "Myanmar", german: "Myanmar", at: [21.574, 95.804], size: 813, middles: [[21.221, 96.489], [21.184, 96.489], [21.574, 95.804]]}
+  "MN": {name: "Mongolia", german: "Mongolei", at: [45.997, 104.150], size: 1250, middles: [[46.827, 103.053], [46.827, 103.053], [45.997, 104.150]]}
+  "MO": {name: "Macau", german: "Macau", at: [22.130, 113.556], size: 5, middles: [[22.223, 113.509], [22.223, 113.509], [22.130, 113.556]]}
+  "MP": {name: "Northern Mariana Islands", german: "Nördliche Marianen", at: [15.188, 145.734], size: 11, middles: [[15.181, 145.744], [15.817, 145.619], [15.188, 145.734]]}
+  "MR": {name: "Mauritania", german: "Mauretanien", at: [19.587, -9.740], size: 1020, middles: [[20.257, -10.347], [20.257, -10.348], [19.587, -9.740]]}
+  "MS": {name: "Montserrat", german: "Montserrat", at: [16.737, -62.188], size: 9, middles: [[16.739, -62.185], [16.739, -62.185], [16.737, -62.188]]}
+  "MT": {name: "Malta", german: "Malta", at: [35.893, 14.433], size: 15, middles: [[35.890, 14.443], [35.921, 14.405], [35.893, 14.433]]}
+  "MU": {name: "Mauritius", german: "Mauritius", at: [-20.300, 57.566], size: 43, middles: [[-20.278, 57.571], [-20.278, 57.571], [-20.300, 57.566]]}
+  "MV": {name: "Maldives", german: "Malediven", at: [4.174, 73.508], size: 6, middles: [[3.261, 73.411], [3.728, 73.457], [4.174, 73.508]]}
+  "MW": {name: "Malawi", german: "Malawi", at: [-13.387, 33.608], size: 346, middles: [[-13.220, 34.289], [-13.218, 34.289], [-13.387, 33.608]]}
+  "MX": {name: "Mexico", german: "Mexiko", at: [23.920, -102.289], size: 1401, middles: [[23.941, -102.505], [23.947, -102.523], [23.920, -102.289]]}
+  "MY": {name: "Malaysia", german: "Malaysia", at: [2.529, 113.837], size: 442, middles: [[3.615, 114.724], [3.790, 109.699], [2.529, 113.837]]}
+  "MZ": {name: "Mozambique", german: "Mosambik", at: [-13.943, 37.838], size: 890, middles: [[-17.273, 35.533], [-17.273, 35.533], [-13.943, 37.838]]}
+  "NA": {name: "Namibia", german: "Namibia", at: [-20.575, 17.108], size: 909, middles: [[-22.130, 17.210], [-22.130, 17.210], [-20.575, 17.108]]}
+  "NC": {name: "New Caledonia", german: "Neukaledonien", at: [-21.065, 165.084], size: 128, middles: [[-21.325, 165.487], [-21.300, 165.685], [-21.065, 165.084]]}
+  "NE": {name: "Niger", german: "Niger", at: [17.446, 9.504], size: 1089, middles: [[17.419, 9.385], [17.419, 9.385], [17.446, 9.504]]}
+  "NF": {name: "Norfolk Island", german: "Norfolkinsel", at: [-29.033, 167.955], size: 6, middles: [[-29.051, 167.949], [-29.051, 167.949], [-29.033, 167.955]]}
+  "NG": {name: "Nigeria", german: "Nigeria", at: [9.440, 7.503], size: 955, middles: [[9.595, 8.090], [9.594, 8.089], [9.440, 7.503]]}
+  "NI": {name: "Nicaragua", german: "Nicaragua", at: [12.671, -85.069], size: 360, middles: [[12.847, -85.031], [12.847, -85.031], [12.671, -85.069]]}
+  "NL": {name: "Netherlands", german: "Niederlande", at: [52.422, 5.611], size: 189, middles: [[52.282, 5.642], [52.002, 5.098], [52.422, 5.611]]}
+  "NO": {name: "Norway", german: "Norwegen", at: [61.357, 9.680], size: 558, middles: [[64.238, 13.908], [66.717, 14.692], [61.357, 9.680]]}
+  "NP": {name: "Nepal", german: "Nepal", at: [28.298, 83.640], size: 384, middles: [[28.249, 83.916], [28.249, 83.916], [28.298, 83.640]]}
+  "NR": {name: "Nauru", german: "Nauru", at: [-0.520, 166.933], size: 5, middles: [[-0.519, 166.933], [-0.519, 166.933], [-0.520, 166.933]]}
+  "NU": {name: "Niue", german: "Niue", at: [-19.046, -169.863], size: 14, middles: [[-19.049, -169.870], [-19.049, -169.870], [-19.046, -169.863]]}
+  "NZ": {name: "New Zealand", german: "Neuseeland", at: [-39.759, 172.787], size: 386, middles: [[-43.973, 170.528], [-41.697, 171.629], [-39.759, 172.787]]}
+  "OM": {name: "Oman", german: "Oman", at: [22.120, 57.337], size: 557, middles: [[20.575, 56.085], [20.604, 56.092], [22.120, 57.337]]}
+  "PA": {name: "Panama", german: "Panama", at: [8.722, -80.352], size: 271, middles: [[8.524, -80.112], [8.517, -80.119], [8.722, -80.352]]}
+  "PE": {name: "Peru", german: "Peru", at: [-12.977, -72.900], size: 1140, middles: [[-9.153, -74.382], [-9.153, -74.382], [-12.977, -72.900]]}
+  "PF": {name: "French Polynesia", german: "Französisch-Polynesien", at: [-17.628, -149.462], size: 31, middles: [[-17.663, -149.420], [-14.658, -144.845], [-17.628, -149.462]]}
+  "PG": {name: "Papua New Guinea", german: "Papua-Neuguinea", at: [-5.695, 143.910], size: 634, middles: [[-6.606, 144.244], [-6.463, 145.209], [-5.695, 143.910]]}
+  "PH": {name: "Philippines", german: "Philippinen", at: [11.198, 122.465], size: 325, middles: [[15.957, 121.416], [11.728, 122.901], [11.198, 122.465]]}
+  "PK": {name: "Pakistan", german: "Pakistan", at: [29.328, 68.546], size: 936, middles: [[29.950, 69.340], [29.950, 69.340], [29.328, 68.546]]}
+  "PL": {name: "Poland", german: "Polen", at: [51.990, 19.490], size: 559, middles: [[52.128, 19.390], [52.128, 19.390], [51.990, 19.490]]}
+  "PM": {name: "Saint Pierre and Miquelon", german: "Saint-Pierre und Miquelon", at: [47.040, -56.332], size: 13, middles: [[46.946, -56.327], [46.919, -56.303], [47.040, -56.332]]}
+  "PN": {name: "Pitcairn Islands", german: "Pitcairninseln", at: [-24.365, -128.318], size: 6, middles: [[-24.365, -128.317], [-24.365, -128.317], [-24.365, -128.318]]}
+  "PR": {name: "Puerto Rico", german: "Puerto Rico", at: [18.235, -66.481], size: 94, middles: [[18.230, -66.482], [18.228, -66.473], [18.235, -66.481]]}
+  "PS": {name: "Palestine", german: "Palästina", at: [32.047, 35.291], size: 77, middles: [[31.948, 35.248], [31.916, 35.196], [32.047, 35.291]]}
+  "PT": {name: "Portugal", german: "Portugal", at: [39.607, -8.272], size: 296, middles: [[39.677, -7.978], [39.590, -8.515], [39.607, -8.272]]}
+  "PW": {name: "Palau", german: "Palau", at: [7.518, 134.580], size: 18, middles: [[7.513, 134.580], [7.286, 134.407], [7.518, 134.580]]}
+  "PY": {name: "Paraguay", german: "Paraguay", at: [-21.675, -60.146], size: 633, middles: [[-23.228, -58.400], [-23.228, -58.400], [-21.675, -60.146]]}
+  "QA": {name: "Qatar", german: "Katar", at: [25.237, 51.144], size: 105, middles: [[25.306, 51.185], [25.306, 51.185], [25.237, 51.144]]}
+  "RO": {name: "Romania", german: "Rumänien", at: [45.733, 24.973], size: 486, middles: [[45.852, 24.973], [45.852, 24.973], [45.733, 24.973]]}
+  "RS": {name: "Serbia", german: "Serbien", at: [44.190, 20.788], size: 278, middles: [[44.222, 20.790], [44.222, 20.790], [44.190, 20.788]]}
+  "RU": {name: "Russia", german: "Russland", at: [58.249, 44.686], size: 4069, middles: [[61.661, 99.062], [61.759, 97.136], [58.249, 44.686]]}
+  "RW": {name: "Rwanda", german: "Ruanda", at: [-1.897, 30.104], size: 159, middles: [[-1.990, 29.920], [-1.990, 29.920], [-1.897, 30.104]]}
+  "SA": {name: "Saudi Arabia", german: "Saudi-Arabien", at: [23.807, 44.700], size: 1389, middles: [[24.125, 44.539], [24.122, 44.537], [23.807, 44.700]]}
+  "SB": {name: "Solomon Islands", german: "Salomonen", at: [-8.030, 159.170], size: 73, middles: [[-9.624, 160.169], [-8.918, 159.628], [-8.030, 159.170]]}
+  "SC": {name: "Seychelles", german: "Seychellen", at: [-4.677, 55.480], size: 13, middles: [[-4.661, 55.476], [-4.661, 55.476], [-4.677, 55.480]]}
+  "SD": {name: "Sudan", german: "Sudan", at: [16.331, 29.261], size: 1366, middles: [[15.990, 29.940], [15.990, 29.940], [16.331, 29.261]]}
+  "SE": {name: "Sweden", german: "Schweden", at: [65.859, 19.017], size: 663, middles: [[62.825, 16.735], [62.771, 16.747], [65.859, 19.017]]}
+  "SG": {name: "Singapore", german: "Singapur", at: [1.367, 103.817], size: 22, middles: [[1.359, 103.817], [1.359, 103.817], [1.367, 103.817]]}
+  "SH": {name: "Saint Helena", german: "St. Helena", at: [-15.950, -5.713], size: 10, middles: [[-15.959, -5.716], [-12.345, -9.611], [-15.950, -5.713]]}
+  "SI": {name: "Slovenia", german: "Slowenien", at: [46.061, 14.915], size: 142, middles: [[46.116, 14.804], [46.116, 14.804], [46.061, 14.915]]}
+  "SK": {name: "Slovakia", german: "Slowakei", at: [48.734, 19.050], size: 220, middles: [[48.705, 19.479], [48.705, 19.479], [48.734, 19.050]]}
+  "SL": {name: "Sierra Leone", german: "Sierra Leone", at: [8.617, -11.764], size: 267, middles: [[8.572, -11.785], [8.563, -11.793], [8.617, -11.764]]}
+  "SM": {name: "San Marino", german: "San Marino", at: [43.934, 12.441], size: 8, middles: [[43.942, 12.459], [43.942, 12.459], [43.934, 12.441]]}
+  "SN": {name: "Senegal", german: "Senegal", at: [15.138, -14.779], size: 444, middles: [[14.366, -14.473], [14.366, -14.473], [15.138, -14.779]]}
+  "SO": {name: "Somalia", german: "Somalia", at: [3.569, 45.192], size: 689, middles: [[4.751, 45.707], [4.751, 45.707], [3.569, 45.192]]}
+  "SR": {name: "Suriname", german: "Suriname", at: [4.144, -55.911], size: 382, middles: [[4.131, -55.912], [4.131, -55.912], [4.144, -55.911]]}
+  "SS": {name: "South Sudan", german: "Südsudan", at: [7.230, 30.390], size: 790, middles: [[7.309, 30.248], [7.309, 30.248], [7.230, 30.390]]}
+  "ST": {name: "São Tomé and Príncipe", german: "São Tomé und Príncipe", at: [0.971, 7.021], size: 29, middles: [[0.238, 6.607], [0.444, 6.724], [0.971, 7.021]]}
+  "SV": {name: "El Salvador", german: "El Salvador", at: [13.685, -88.890], size: 143, middles: [[13.739, -88.872], [13.739, -88.872], [13.685, -88.890]]}
+  "SX": {name: "Sint Maarten", german: "Sint Maarten", at: [18.041, -63.070], size: 6, middles: [[18.051, -63.057], [18.051, -63.057], [18.041, -63.070]]}
+  "SY": {name: "Syria", german: "Syrien", at: [35.007, 38.278], size: 431, middles: [[35.023, 38.505], [35.023, 38.505], [35.007, 38.278]]}
+  "SZ": {name: "Eswatini", german: "Eswatini", at: [-26.534, 31.467], size: 130, middles: [[-26.558, 31.482], [-26.558, 31.482], [-26.534, 31.467]]}
+  "TC": {name: "Turks and Caicos Islands", german: "Turks- und Caicosinseln", at: [21.817, -71.753], size: 11, middles: [[21.812, -71.741], [21.830, -71.974], [21.817, -71.753]]}
+  "TD": {name: "Chad", german: "Tschad", at: [15.143, 18.645], size: 1129, middles: [[15.333, 18.645], [15.333, 18.645], [15.143, 18.645]]}
+  "TF": {name: "French Southern and Antarctic Lands", german: "Französische Süd- und Antarktisgebiete", at: [-49.304, 69.122], size: 81, middles: [[-49.304, 69.495], [-49.246, 69.212], [-49.304, 69.122]]}
+  "TG": {name: "Togo", german: "Togo", at: [8.807, 1.058], size: 239, middles: [[8.525, 0.962], [8.525, 0.962], [8.807, 1.058]]}
+  "TH": {name: "Thailand", german: "Thailand", at: [15.460, 101.073], size: 718, middles: [[15.134, 101.006], [15.118, 101.003], [15.460, 101.073]]}
+  "TJ": {name: "Tajikistan", german: "Tadschikistan", at: [38.200, 72.587], size: 377, middles: [[38.529, 71.014], [38.530, 71.014], [38.200, 72.587]]}
+  "TL": {name: "East Timor", german: "Osttimor", at: [-8.804, 125.855], size: 119, middles: [[-8.810, 125.923], [-8.829, 125.844], [-8.804, 125.855]]}
+  "TM": {name: "Turkmenistan", german: "Turkmenistan", at: [39.855, 58.677], size: 686, middles: [[39.116, 59.373], [39.116, 59.371], [39.855, 58.677]]}
+  "TN": {name: "Tunisia", german: "Tunesien", at: [33.687, 9.008], size: 395, middles: [[34.120, 9.548], [34.120, 9.553], [33.687, 9.008]]}
+  "TO": {name: "Tonga", german: "Tonga", at: [-21.210, -175.163], size: 16, middles: [[-21.167, -175.217], [-20.420, -174.806], [-21.210, -175.163]]}
+  "TR": {name: "Turkey", german: "Türkei", at: [39.345, 34.508], size: 870, middles: [[38.991, 35.422], [39.059, 35.177], [39.345, 34.508]]}
+  "TT": {name: "Trinidad and Tobago", german: "Trinidad und Tobago", at: [10.999, -60.918], size: 70, middles: [[10.421, -61.293], [10.457, -61.266], [10.999, -60.918]]}
+  "TV": {name: "Tuvalu", german: "Tuvalu", at: [-8.514, 179.210], size: 3, middles: [[-8.503, 179.206], [-8.503, 179.206], [-8.514, 179.210]]}
+  "TW": {name: "Taiwan", german: "Republik China", at: [23.652, 120.868], size: 189, middles: [[23.752, 120.962], [23.754, 120.954], [23.652, 120.868]]}
+  "TZ": {name: "Tanzania", german: "Tansania", at: [-6.052, 34.959], size: 972, middles: [[-6.276, 34.798], [-6.276, 34.813], [-6.052, 34.959]]}
+  "UA": {name: "Ukraine", german: "Ukraine", at: [49.725, 32.141], size: 755, middles: [[49.160, 31.253], [49.159, 31.253], [49.725, 32.141]]}
+  "UG": {name: "Uganda", german: "Uganda", at: [1.973, 32.949], size: 493, middles: [[1.275, 32.369], [1.275, 32.369], [1.973, 32.949]]}
+  "US": {name: "United States of America", german: "Vereinigte Staaten", at: [39.538, -97.483], size: 2821, middles: [[39.527, -99.144], [43.377, -107.568], [39.538, -97.483]]}
+  "UY": {name: "Uruguay", german: "Uruguay", at: [-32.961, -55.967], size: 421, middles: [[-32.800, -56.018], [-32.800, -56.018], [-32.961, -55.967]]}
+  "UZ": {name: "Uzbekistan", german: "Usbekistan", at: [41.694, 64.005], size: 669, middles: [[41.757, 63.133], [41.755, 63.141], [41.694, 64.005]]}
+  "VA": {name: "Vatican City", german: "Vatikanstadt", at: [41.903, 12.453], size: 1, middles: [[41.902, 12.434], [41.902, 12.434], [41.903, 12.453]]}
+  "VC": {name: "Saint Vincent and the Grenadines", german: "St. Vincent und die Grenadinen", at: [13.088, -61.336], size: 17, middles: [[13.254, -61.196], [13.225, -61.201], [13.088, -61.336]]}
+  "VE": {name: "Venezuela", german: "Venezuela", at: [7.182, -64.599], size: 956, middles: [[7.119, -66.187], [7.124, -66.182], [7.182, -64.599]]}
+  "VG": {name: "British Virgin Islands", german: "Britische Jungferninseln", at: [18.427, -64.637], size: 7, middles: [[18.423, -64.621], [18.526, -64.472], [18.427, -64.637]]}
+  "VI": {name: "United States Virgin Islands", german: "Amerikanische Jungferninseln", at: [17.747, -64.779], size: 14, middles: [[17.741, -64.772], [17.955, -64.803], [17.747, -64.779]]}
+  "VN": {name: "Vietnam", german: "Vietnam", at: [21.715, 105.387], size: 573, middles: [[16.652, 106.301], [16.646, 106.299], [21.715, 105.387]]}
+  "VU": {name: "Vanuatu", german: "Vanuatu", at: [-15.372, 166.909], size: 63, middles: [[-15.225, 166.850], [-16.216, 167.681], [-15.372, 166.909]]}
+  "WF": {name: "Wallis and Futuna", german: "Wallis und Futuna", at: [-14.286, -178.137], size: 9, middles: [[-14.286, -178.130], [-13.886, -177.346], [-14.286, -178.137]]}
+  "WS": {name: "Samoa", german: "Samoa", at: [-13.639, -172.438], size: 40, middles: [[-13.631, -172.437], [-13.753, -172.165], [-13.639, -172.438]]}
+  "XK": {name: "Kosovo", german: "Kosovo", at: [42.594, 20.861], size: 104, middles: [[42.571, 20.872], [42.571, 20.872], [42.594, 20.861]]}
+  "YE": {name: "Yemen", german: "Jemen", at: [15.328, 45.874], size: 671, middles: [[15.936, 47.541], [15.909, 47.587], [15.328, 45.874]]}
+  "ZA": {name: "South Africa", german: "Südafrika", at: [-29.709, 23.666], size: 1119, middles: [[-29.010, 25.157], [-29.013, 25.159], [-29.709, 23.666]]}
+  "ZM": {name: "Zambia", german: "Sambia", at: [-14.661, 26.395], size: 870, middles: [[-13.458, 27.775], [-13.458, 27.775], [-14.661, 26.395]]}
+  "ZW": {name: "Zimbabwe", german: "Simbabwe", at: [-18.912, 29.925], size: 625, middles: [[-19.004, 29.851], [-19.004, 29.851], [-18.912, 29.925]]}
+# The states of the USA, by the name Radio Browser gives them.
+states:
+  "Alaska": {german: "Alaska", at: [65.361, -151.604]}
+  "Alabama": {german: "Alabama", at: [32.855, -86.718]}
+  "Arkansas": {german: "Arkansas", at: [34.756, -92.143]}
+  "Arizona": {german: "Arizona", at: [34.305, -111.935]}
+  "California": {german: "Kalifornien", at: [36.750, -119.591]}
+  "Colorado": {german: "Colorado", at: [39.000, -105.543]}
+  "Connecticut": {german: "Connecticut", at: [41.649, -72.759]}
+  "District of Columbia": {german: "Washington", at: [38.892, -77.011]}
+  "Delaware": {german: "Delaware", at: [38.866, -75.411]}
+  "Florida": {german: "Florida", at: [28.157, -81.623]}
+  "Georgia": {german: "Georgia", at: [32.855, -83.408]}
+  "Hawaii": {german: "Hawaii", at: [21.492, -157.999]}
+  "Iowa": {german: "Iowa", at: [42.042, -93.389]}
+  "Idaho": {german: "Idaho", at: [43.782, -114.133]}
+  "Illinois": {german: "Illinois", at: [39.946, -89.199]}
+  "Indiana": {german: "Indiana", at: [39.887, -86.140]}
+  "Kansas": {german: "Kansas", at: [38.500, -98.331]}
+  "Kentucky": {german: "Kentucky", at: [37.399, -85.573]}
+  "Louisiana": {german: "Louisiana", at: [30.527, -91.999]}
+  "Massachusetts": {german: "Massachusetts", at: [42.374, -71.999]}
+  "Maryland": {german: "Maryland", at: [39.387, -77.045]}
+  "Maine": {german: "Maine", at: [45.148, -69.197]}
+  "Michigan": {german: "Michigan", at: [43.434, -84.948]}
+  "Minnesota": {german: "Minnesota", at: [46.059, -93.364]}
+  "Missouri": {german: "Missouri", at: [38.549, -92.446]}
+  "Mississippi": {german: "Mississippi", at: [32.866, -89.719]}
+  "Montana": {german: "Montana", at: [46.996, -110.044]}
+  "North Carolina": {german: "North Carolina", at: [35.615, -78.866]}
+  "North Dakota": {german: "North Dakota", at: [47.468, -100.302]}
+  "Nebraska": {german: "Nebraska", at: [41.500, -99.686]}
+  "New Hampshire": {german: "New Hampshire", at: [43.599, -71.630]}
+  "New Jersey": {german: "New Jersey", at: [40.045, -74.465]}
+  "New Mexico": {german: "New Mexico", at: [34.500, -106.024]}
+  "Nevada": {german: "Nevada", at: [39.430, -117.020]}
+  "New York": {german: "New York", at: [43.199, -75.324]}
+  "Ohio": {german: "Ohio", at: [40.092, -82.672]}
+  "Oklahoma": {german: "Oklahoma", at: [35.452, -97.131]}
+  "Oregon": {german: "Oregon", at: [43.833, -120.386]}
+  "Pennsylvania": {german: "Pennsylvania", at: [40.860, -77.609]}
+  "Rhode Island": {german: "Rhode Island", at: [41.624, -71.508]}
+  "South Carolina": {german: "South Carolina", at: [33.858, -80.647]}
+  "South Dakota": {german: "South Dakota", at: [44.471, -100.255]}
+  "Tennessee": {german: "Tennessee", at: [35.751, -86.341]}
+  "Texas": {german: "Texas", at: [31.131, -98.761]}
+  "Utah": {german: "Utah", at: [39.501, -111.544]}
+  "Virginia": {german: "Virginia", at: [37.740, -78.243]}
+  "Vermont": {german: "Vermont", at: [44.089, -72.732]}
+  "Washington": {german: "Washington", at: [47.486, -120.361]}
+  "Wisconsin": {german: "Wisconsin", at: [44.371, -89.583]}
+  "West Virginia": {german: "West Virginia", at: [38.642, -80.713]}
+  "Wyoming": {german: "Wyoming", at: [43.000, -107.552]}
