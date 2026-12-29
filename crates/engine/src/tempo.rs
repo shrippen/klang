@@ -9,6 +9,15 @@
 //! The stretcher takes `lag` song frames more than what is heard: the position is told that
 //! much earlier. At [`NORMAL`] the queue is passed by (or, right after another tempo, played
 //! out bit for bit). Nothing here allocates after `new`.
+//!
+//! Into the stretcher and out of it the two signals differ in phase. They join by a short
+//! fade, shifted to where they agree best. Both take much of the song at once: until the
+//! decks hold that much, a start waits in silence and a change waits with the old tempo.
+//!
+//! ```text
+//!  old   ━━━━━━╲                 (what would have played on)
+//!  new   ··d··· ╱━━━━━━━━━━━     (from its frame d, the best match)
+//! ```
 
 use signalsmith_stretch::Stretch;
 
@@ -16,10 +25,27 @@ pub const NORMAL: f64 = 1.0;
 pub const SLOWEST: f64 = 0.5;
 pub const FASTEST: f64 = 2.0;
 
+/// Seconds of the fade into and out of the stretcher.
+const FADE_S: f64 = 0.02;
+/// Seconds the new signal may be shifted to meet the old one: a period of 100 Hz.
+const SEARCH_S: f64 = 0.01;
+/// The longest a start or a change waits for the decks, in seconds: a song still loading
+/// plays with what there is.
+const PATIENCE_S: f64 = 0.3;
+
+/// What the next block does.
+#[derive(PartialEq)]
+pub(crate) enum Turn {
+    Plays,
+    /// Silence, and the song stands: the decks do not hold what priming takes.
+    Rests,
+}
+
 pub(crate) struct Tempo {
     stretch: Stretch,
-    /// Song seconds per second heard.
+    /// Song seconds per second heard, as it plays and as it was asked for.
     ratio: f64,
+    wanted: f64,
     /// Interleaved stereo song frames.
     queue: Vec<f32>,
     /// The first frame the stretcher has not taken.
@@ -30,7 +56,18 @@ pub(crate) struct Tempo {
     owed: f64,
     /// What priming renders and nobody hears.
     discard: Vec<f32>,
+    /// The two sides of a join.
+    old: Vec<f32>,
+    new: Vec<f32>,
+    /// The joined frames, heard before anything else; `tail_at`: the samples already out.
+    tail: Vec<f32>,
+    tail_at: usize,
     block: usize,
+    /// The change asked for waits for the decks.
+    held_back: bool,
+    /// Output frames waited so far, and the most.
+    waited: usize,
+    patience: usize,
 }
 
 impl Tempo {
@@ -39,56 +76,69 @@ impl Tempo {
         let stretch = Stretch::preset_default(2, rate);
         let discard = vec![0.0; stretch.output_latency() * 2];
         let lag = lag_at(&stretch, FASTEST);
-        // History to go back to, and what priming and a fastest block take.
-        let frames = 2 * lag + 4 * block;
+        let fade = (FADE_S * f64::from(rate)) as usize;
+        let joined = fade + (SEARCH_S * f64::from(rate)) as usize;
+        // History to go back to, and what priming, a join and a fastest block take.
+        let frames = 2 * lag + 2 * (2 * fade + joined) + 4 * block;
         Tempo {
             stretch,
             ratio: NORMAL,
+            wanted: NORMAL,
             queue: Vec::with_capacity(frames * 2),
             read: 0,
             primed: false,
             owed: 0.0,
             discard,
+            old: vec![0.0; fade * 2],
+            new: vec![0.0; joined * 2],
+            tail: Vec::with_capacity(joined * 2),
+            tail_at: 0,
             block,
+            held_back: false,
+            waited: 0,
+            patience: (PATIENCE_S * f64::from(rate)) as usize,
         }
     }
 
     /// The same tempo at another rate, with nothing held.
     pub(crate) fn anew(&self, rate: u32) -> Tempo {
         let mut tempo = Tempo::new(rate, self.block);
-        tempo.ratio = self.ratio;
+        tempo.ratio = self.wanted;
+        tempo.wanted = self.wanted;
         tempo
     }
 
+    /// Heard from the next block on.
     pub(crate) fn set(&mut self, ratio: f64) {
-        let ratio = match ratio.is_finite() {
+        self.wanted = match ratio.is_finite() {
             true => ratio.clamp(SLOWEST, FASTEST),
             false => NORMAL,
         };
-        // Back to normal: what the stretcher took and was not heard plays again, as it is.
-        if ratio == NORMAL && self.primed {
-            self.read -= self.lag().min(self.read);
-            self.primed = false;
-        }
-        self.ratio = ratio;
     }
 
     /// Drops what it holds: something else is heard next.
     pub(crate) fn clear(&mut self) {
         self.queue.clear();
+        self.tail.clear();
+        self.tail_at = 0;
         self.read = 0;
         self.primed = false;
         self.owed = 0.0;
+        self.ratio = self.wanted;
+        self.held_back = false;
+        self.waited = 0;
     }
 
     /// Normal and empty: the music goes past it.
     pub(crate) fn idle(&self) -> bool {
-        self.ratio == NORMAL && self.unread() == 0
+        let normal = self.ratio == NORMAL && self.wanted == NORMAL;
+        normal && self.unread() == 0 && self.joined() == 0
     }
 
     /// Song frames that went in and are not heard yet.
     pub(crate) fn held(&self) -> usize {
-        self.unread() + self.lag()
+        let joined = (self.joined() as f64 * self.ratio).round() as usize;
+        self.unread() + self.lag() + joined
     }
 
     /// `song` frames as heard at this tempo.
@@ -96,16 +146,74 @@ impl Tempo {
         (song as f64 / self.ratio).ceil() as usize
     }
 
+    /// Whether the block of `frames` can be played, asked before `wants`. `stocked` says
+    /// whether the decks hold that many song frames.
+    pub(crate) fn turn(&mut self, frames: usize, stocked: impl Fn(usize) -> bool) -> Turn {
+        self.held_back = false;
+        let starts = self.ratio != NORMAL && !self.primed;
+        let takes = match (starts, self.joins() && self.joined() == 0) {
+            (true, _) => lag_at(&self.stretch, self.wanted) + (frames as f64 * FASTEST) as usize,
+            (false, true) => self.join_takes(frames),
+            (false, false) => return Turn::Plays,
+        };
+        if stocked(takes) || self.waited >= self.patience {
+            self.waited = 0;
+            return Turn::Plays;
+        }
+        self.waited += frames;
+        if starts {
+            return Turn::Rests;
+        }
+        self.held_back = true;
+        Turn::Plays
+    }
+
+    /// The frames left of the stretched past, once they are less than a block of `frames`:
+    /// they go out, the rest of the block comes straight from the song, and the music passes
+    /// by again.
+    pub(crate) fn rest(&self, frames: usize) -> Option<usize> {
+        let normal = self.ratio == NORMAL && self.wanted == NORMAL;
+        let last = normal && self.joined() == 0 && self.unread() < frames;
+        last.then(|| self.unread())
+    }
+
+    /// Those frames, into the front of `out`.
+    pub(crate) fn drain(&mut self, out: &mut [f32]) {
+        let frames = self.unread();
+        out[..frames * 2].copy_from_slice(&self.queue[self.read * 2..]);
+        self.read += frames;
+    }
+
+    /// The tempo the next block goes to.
+    fn aim(&self) -> f64 {
+        match self.held_back {
+            true => self.ratio,
+            false => self.wanted,
+        }
+    }
+
+    /// Both sides of a join and the rest of the block, all at the fastest.
+    fn join_takes(&self, frames: usize) -> usize {
+        let outputs = (self.old.len() + self.new.len()) / 2 + frames;
+        lag_at(&self.stretch, FASTEST) + (outputs as f64 * FASTEST) as usize
+    }
+
     /// Whether `pull` of `frames` needs more than the queue holds.
     pub(crate) fn wants(&self, frames: usize) -> bool {
-        if self.ratio == NORMAL {
+        if self.joins() {
+            return self.unread() < self.join_takes(frames);
+        }
+        let frames = frames.saturating_sub(self.joined());
+        let aim = self.aim();
+        if aim == NORMAL {
             return self.unread() < frames;
         }
         let prime = match self.primed {
             true => 0,
-            false => lag_at(&self.stretch, self.ratio),
+            false => lag_at(&self.stretch, aim),
         };
-        self.unread() < prime + self.takes(frames)
+        let takes = (self.owed + frames as f64 * aim) as usize;
+        self.unread() < prime + takes
     }
 
     pub(crate) fn push(&mut self, song: &[f32]) {
@@ -121,6 +229,18 @@ impl Tempo {
 
     /// The next output frames; `wants` said no before.
     pub(crate) fn pull(&mut self, out: &mut [f32]) {
+        self.retune();
+        let from_tail = out.len().min(self.tail.len() - self.tail_at);
+        let (joined, rest) = out.split_at_mut(from_tail);
+        joined.copy_from_slice(&self.tail[self.tail_at..self.tail_at + from_tail]);
+        self.tail_at += from_tail;
+        if !rest.is_empty() {
+            self.play(rest);
+        }
+    }
+
+    /// The next frames at the tempo that plays.
+    fn play(&mut self, out: &mut [f32]) {
         let frames = out.len() / 2;
         if self.ratio == NORMAL {
             let from = self.read * 2;
@@ -137,6 +257,52 @@ impl Tempo {
         self.stretch
             .process(&self.queue[from..from + take * 2], out);
         self.read += take;
+    }
+
+    /// Whether the tempo asked for goes into the stretcher or out of it.
+    fn joins(&self) -> bool {
+        let aim = self.aim();
+        self.ratio != aim && (self.ratio == NORMAL || aim == NORMAL)
+    }
+
+    /// Takes the tempo asked for. Between two others the stretcher goes on by itself.
+    fn retune(&mut self) {
+        // Nothing of the stretcher was heard yet: there is nothing to join.
+        let unheard = self.ratio != NORMAL && !self.primed;
+        if !self.joins() || unheard {
+            self.ratio = self.aim();
+            return;
+        }
+        // One join after the other.
+        if self.joined() > 0 {
+            return;
+        }
+        let heard = self.read - self.lag().min(self.read);
+        let mut old = std::mem::take(&mut self.old);
+        self.play(&mut old);
+
+        self.read = heard;
+        self.primed = false;
+        self.ratio = self.aim();
+        let mut new = std::mem::take(&mut self.new);
+        self.play(&mut new);
+
+        let shift = best_match(&old, &new);
+        self.tail.clear();
+        self.tail.extend_from_slice(&new[shift * 2..]);
+        self.tail_at = 0;
+        let fade = old.len() / 2;
+        for (index, (joined, was)) in self.tail.iter_mut().zip(&old).enumerate() {
+            let share = (index / 2) as f32 / fade as f32;
+            *joined = was + (*joined - was) * share;
+        }
+        self.old = old;
+        self.new = new;
+    }
+
+    /// Output frames of the join still to be heard.
+    fn joined(&self) -> usize {
+        (self.tail.len() - self.tail_at) / 2
     }
 
     /// Fills the stretcher so that its next frame out is the queue's next frame: without
@@ -175,7 +341,51 @@ impl Tempo {
     }
 }
 
+/// The frame of `new` from where it is most like `old` (both interleaved stereo).
+fn best_match(old: &[f32], new: &[f32]) -> usize {
+    let likeness = |shift: usize| {
+        let there = &new[shift * 2..shift * 2 + old.len()];
+        let (mut both, mut energy) = (0.0, f32::EPSILON);
+        for (a, b) in old.iter().zip(there) {
+            both += a * b;
+            energy += b * b;
+        }
+        both / energy.sqrt()
+    };
+    (0..=(new.len() - old.len()) / 2)
+        .map(|shift| (shift, likeness(shift)))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .map_or(0, |(shift, _)| shift)
+}
+
 /// Song frames the stretcher takes beyond the one heard.
 fn lag_at(stretch: &Stretch, ratio: f64) -> usize {
     stretch.input_latency() + (stretch.output_latency() as f64 * ratio).round() as usize
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RATE: u32 = 48_000;
+    const BLOCK: usize = 512;
+
+    /// The queue is made whole at once: the render thread must not allocate.
+    #[test]
+    fn the_queue_never_grows() {
+        let mut tempo = Tempo::new(RATE, BLOCK);
+        let room = tempo.queue.capacity();
+        let song = vec![0.1; BLOCK * 2];
+        let mut out = vec![0.0; BLOCK * 2];
+        for ratio in [2.0, 0.5, 1.0, 2.0, 1.0, 1.05, 2.0] {
+            tempo.set(ratio);
+            for _ in 0..50 {
+                while tempo.wants(BLOCK) {
+                    tempo.push(&song);
+                }
+                tempo.pull(&mut out);
+            }
+        }
+        assert_eq!(tempo.queue.capacity(), room);
+    }
 }

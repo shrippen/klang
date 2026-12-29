@@ -10,15 +10,19 @@
 //! A segment ends where something changes (a source begins, a track ends), so a mix
 //! starts on the exact frame its plan names.
 
+use std::collections::VecDeque;
+
 use crossbeam_channel::Sender;
 use klang_dsp::{Analyzer, Chain, DspSettings, Layout, Levels};
 
 use crate::deck::Opener;
 use crate::rates::Offered;
 use crate::stage::Stage;
-use crate::tempo::Tempo;
+use crate::tempo::{Tempo, Turn};
 use crate::{Command, Config, Event, Status};
 
+/// Events that wait to be heard, at most: allocated once.
+const EVENTS: usize = 64;
 /// Frames rendered at once: about 11 ms at 48 kHz.
 pub(crate) const BLOCK: usize = 512;
 /// Seconds a pause or resume fades.
@@ -55,6 +59,8 @@ pub(crate) struct Mixer {
     quiet: usize,
     stage: Stage,
     tempo: Tempo,
+    /// The stage's events with the output frames until what they tell of is heard.
+    untold: VecDeque<(usize, Event)>,
     mix: Vec<f32>,
     /// What the ears hear of the points on headphones: it joins the chain after width
     /// and crossfeed.
@@ -77,6 +83,7 @@ impl Mixer {
             layout,
             stage: Stage::new(opener, config.dsp.hearing),
             tempo: Tempo::new(opener.rate, BLOCK),
+            untold: VecDeque::with_capacity(EVENTS),
             events,
             dsp: config.dsp.clone(),
             chain: Chain::new(opener.rate, layout, &config.dsp),
@@ -116,23 +123,29 @@ impl Mixer {
 
     pub(crate) fn handle(&mut self, command: Command) -> Flow {
         let flow = self.command(command);
-        self.send_events();
+        self.queue_events();
+        self.tell(0);
         flow
     }
 
     fn command(&mut self, command: Command) -> Flow {
         match command {
-            Command::Set(scene) => self.stage.set(scene),
+            Command::Set(scene) => {
+                // What is held is of what was cut: never heard.
+                if self.stage.set(scene) {
+                    self.drop_held();
+                }
+            }
             Command::Tempo(tempo) => self.tempo.set(tempo),
             Command::Pause => self.pause_target = 0.0,
             Command::Resume => self.pause_target = 1.0,
             Command::Seek(seconds) => {
                 self.analyzer.reset();
-                self.tempo.clear();
+                self.drop_held();
                 self.stage.seek(seconds);
             }
             Command::Stop => {
-                self.tempo.clear();
+                self.drop_held();
                 self.stage.cut();
                 self.emit(Event::Idle);
             }
@@ -162,6 +175,7 @@ impl Mixer {
             self.analyzer = Analyzer::new(rate);
             // What it held is of the old rate: lost like what the old output had not played.
             self.tempo = self.tempo.anew(rate);
+            self.tell(usize::MAX);
         }
         self.layout = layout;
         self.chain = Chain::new(rate, layout, &self.dsp);
@@ -215,10 +229,11 @@ impl Mixer {
     /// analyzer measured, in order.
     pub(crate) fn render(&mut self, levels: impl FnMut(Levels)) -> &[f32] {
         match self.tempo.idle() {
-            true => self.mix_song(),
+            true => self.mix_song(0),
             false => self.mix_stretched(),
         }
-        self.send_events();
+        self.queue_events();
+        self.tell(0);
         self.quiet = match self.stage.wish() {
             Some(_) => self.quiet.saturating_add(BLOCK),
             None => 0,
@@ -235,10 +250,12 @@ impl Mixer {
         &self.rendered
     }
 
-    /// The next block of the stage into `mix` and `ears`, in the sources' own time.
-    fn mix_song(&mut self) {
+    /// The next block of the stage into `mix` and `ears`, in the sources' own time, from
+    /// frame `from` of it on.
+    fn mix_song(&mut self, from: usize) {
         self.mix.fill(0.0);
-        let mut done = 0;
+        self.stage.skip(from);
+        let mut done = from;
         while done < BLOCK {
             self.stage.begin_due();
             let segment = self.stage.segment(BLOCK - done);
@@ -254,15 +271,29 @@ impl Mixer {
     /// The ears are stretched with the rest, so width and crossfeed reach them too: songs
     /// are flat, only a mode's points have ears, and a mode plays at normal tempo.
     fn mix_stretched(&mut self) {
+        let stage = &self.stage;
+        if self.tempo.turn(BLOCK, |frames| stage.stocked(frames)) == Turn::Rests {
+            self.mix.fill(0.0);
+            self.ears.fill(0.0);
+            return;
+        }
+        if let Some(left) = self.tempo.rest(BLOCK) {
+            self.mix_song(left);
+            self.tempo.drain(&mut self.mix);
+            self.tell(BLOCK);
+            return;
+        }
         while self.tempo.wants(BLOCK) {
-            self.mix_song();
+            self.mix_song(0);
             for (mix, ear) in self.mix.iter_mut().zip(&self.ears) {
                 *mix += ear;
             }
             self.tempo.push(&self.mix);
+            self.queue_events();
         }
         self.tempo.pull(&mut self.mix);
         self.ears.fill(0.0);
+        self.tell(BLOCK);
     }
 
     /// Volume and the pause ramp, per frame so neither clicks.
@@ -313,12 +344,30 @@ impl Mixer {
         let _ = self.events.send(event);
     }
 
-    /// The stage's events out.
-    fn send_events(&mut self) {
-        let events: Vec<Event> = self.stage.events().collect();
-        for event in events {
+    /// The stage's events, to be told once what they tell of is heard.
+    fn queue_events(&mut self) {
+        let wait = match self.tempo.idle() {
+            true => 0,
+            false => self.tempo.output_frames(self.tempo.held()),
+        };
+        let events = self.stage.events().map(|event| (wait, event));
+        self.untold.extend(events);
+    }
+
+    /// `frames` more are heard: tells what is due, in order.
+    fn tell(&mut self, frames: usize) {
+        for (wait, _) in &mut self.untold {
+            *wait = wait.saturating_sub(frames);
+        }
+        while let Some((_, event)) = self.untold.pop_front_if(|(wait, _)| *wait == 0) {
             self.emit(event);
         }
+    }
+
+    /// Drops what the stretcher holds; what it had to tell is told now.
+    fn drop_held(&mut self) {
+        self.tempo.clear();
+        self.tell(usize::MAX);
     }
 
     /// The voices, their levels and how loud they sound into `slot`; allocates only when

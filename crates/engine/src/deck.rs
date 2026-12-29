@@ -293,6 +293,13 @@ impl Deck {
         self
     }
 
+    /// Whether `read` of `frames` need not wait for the decoder.
+    pub(crate) fn stocked(&self, frames: usize) -> bool {
+        self.inline.is_some()
+            || self.shared.done.load(Ordering::Acquire)
+            || self.ring.slots() >= frames * 2
+    }
+
     /// Every real frame left the ring; the window may still hold some.
     pub(crate) fn drained(&self) -> bool {
         self.shared.done.load(Ordering::Acquire) && self.ring.is_empty()
