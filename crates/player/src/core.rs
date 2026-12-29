@@ -652,11 +652,11 @@ impl Core {
         let mut lead = self.source(&id, &Piece::Song(song.clone()), &path);
         if self.queue.waits().is_some() {
             lead.start_s = self.queue_mut().sound();
+            self.keep_level(&mut lead);
             if self.counted == self.queue.playing() {
                 self.recounted.insert(id.clone());
             }
         }
-        self.keep_level(&mut lead);
         let position_s = lead.start_s;
         self.begun.insert(id.clone(), position_s);
         let how = std::mem::replace(&mut self.how, Start::Cut);
