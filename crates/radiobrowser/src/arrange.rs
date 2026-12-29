@@ -9,7 +9,6 @@
 
 use std::collections::HashMap;
 
-use crate::address;
 use crate::directory::{Directory, Kind, Place, Station, Wire};
 use crate::fold::searched;
 use crate::gazetteer::{Gazetteer, Town, cells_near, distance};
@@ -72,7 +71,7 @@ fn playable(record: &Record) -> bool {
     let url = record.url.to_ascii_lowercase();
     let path = url.split(['?', '#']).next().unwrap_or_default();
 
-    address::public(&record.url)
+    klang_http::is_public(&record.url)
         && !record.hls
         && !path.ends_with(".m3u8")
         && !record.codec.contains(',')

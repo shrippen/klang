@@ -8,6 +8,8 @@
 //!                      └──── waits 1, 2, 4 … 30 s ◀─┘        a clear no ─▶ gives up
 //! ```
 
+pub use klang_http::Reach;
+
 mod icy;
 mod playlist;
 mod reception;
@@ -87,7 +89,7 @@ pub enum Refusal {
     Gone(u16),
     /// HLS, a list of lists, a web page: nothing klang plays.
     Unsupported,
-    /// Not an http or https address.
+    /// Not an http or https address, or one the station's origin may not lead to.
     BadAddress,
     /// The system gives no thread to receive with.
     NoThread,
@@ -142,19 +144,20 @@ impl Drop for Tuner {
     }
 }
 
-/// Receives the station at `address`, which may name a `.m3u` or `.pls` list.
-pub fn tune(address: &str, sink: impl Sink) -> Tuner {
-    tune_paced(address, sink, PACE)
+/// Receives the station at `address`, which may name a `.m3u` or `.pls` list. `reach` holds
+/// for every address on the way: a list's entry, a redirect.
+pub fn tune(address: &str, reach: Reach, sink: impl Sink) -> Tuner {
+    tune_paced(address, reach, sink, PACE)
 }
 
-fn tune_paced(address: &str, sink: impl Sink, pace: Pace) -> Tuner {
+fn tune_paced(address: &str, reach: Reach, sink: impl Sink, pace: Pace) -> Tuner {
     let sink: Shared = Arc::new(Mutex::new(Some(Box::new(sink))));
     let (wake, woken) = mpsc::channel();
     let address = address.trim().to_string();
     let theirs = sink.clone();
     let spawned = thread::Builder::new()
         .name("klang-live".into())
-        .spawn(move || reception::run(&address, &theirs, pace, &woken));
+        .spawn(move || reception::run(&address, reach, &theirs, pace, &woken));
     if spawned.is_err()
         && let Some(sink) = sink.lock().unwrap_or_else(PoisonError::into_inner).as_mut()
     {
