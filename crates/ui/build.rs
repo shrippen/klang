@@ -299,6 +299,8 @@ fn main() {
     .qrc("qml/icons.qrc")
     .qrc(shaders)
     .file("src/app.rs")
+    // Breeze where the desktop has no symbols of its own (`src/icons.rs`).
+    .file("src/icons.rs")
     // What QML may load (`src/offline.rs`).
     .qt_module("Network")
     .cpp_file("src/offline.cpp")

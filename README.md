@@ -15,7 +15,8 @@ How it is built: [ARCHITECTURE.md](ARCHITECTURE.md). What the player offers a mo
 
 Rust 1.95 or newer and Qt 6 with its shader tools (the build calls `/usr/lib/qt6/bin/qsb`,
 where Arch puts it; elsewhere name it in `QSB`, on Fedora `QSB=/usr/lib64/qt6/bin/qsb`). A Navidrome server; AudioMuse-AI for similar songs, descriptions and
-paths. The Vulkan headers (Arch: `vulkan-headers`). The Secret Service key store (KWallet serves it). Optional: Intiface Central for
+paths. The Vulkan headers (Arch: `vulkan-headers`). The Breeze
+icons (Arch: `breeze-icons`, Fedora: `breeze-icon-theme`), also outside Plasma. The Secret Service key store (KWallet serves it). Optional: Intiface Central for
 haptics.
 
 Optional at run time: `layer-shell-qt`, to anchor the miniplayer beside the panel on Wayland;

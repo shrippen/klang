@@ -182,6 +182,11 @@ Item {
             arrive(page, before + root.notch, "over the strip")
         }
 
+        // The pointer of the test before must not rest on a view made anew.
+        function init() {
+            mouseMove(root, root.width - 1, root.height - 1)
+        }
+
         function test_album() {
             var fake = app()
             var view = make("AlbumView", { app: fake, albumId: "al", width: 600, height: 400 })
