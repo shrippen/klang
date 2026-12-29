@@ -255,6 +255,46 @@ Item {
             })
         }
 
+        // Whoever walked on before the list came keeps the keys where they are.
+        function test_walked_on_the_keys_stay() {
+            var t = open()
+            var list = find(t.page, "coming")
+            list.forceLayout()
+            var button = find(list.itemAtIndex(1), "remove")
+            button.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Space)
+            var other = find(t.page, "saveQueue")
+            other.forceActiveFocus(Qt.TabFocusReason)
+
+            var left = JSON.parse(queue())
+            left.entries = left.entries.filter(function (e) { return e.key !== 3 })
+            t.app.queue = JSON.stringify(left)
+            tryCompare(list, "count", 3)
+            wait(50)
+            verify(other.activeFocus)
+        }
+
+        // The song playing ends in the same moment: the neighbour is one row higher.
+        function test_the_keys_go_to_the_neighbour_not_the_row() {
+            var t = open()
+            var list = find(t.page, "coming")
+            list.forceLayout()
+            var next = list.itemAtIndex(2).key
+            var button = find(list.itemAtIndex(1), "remove")
+            button.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Space)
+
+            var first = list.itemAtIndex(0).key
+            var left = JSON.parse(queue())
+            left.entries = left.entries.filter(function (e) { return e.key !== 3 && e.key !== first })
+            t.app.queue = JSON.stringify(left)
+            tryVerify(function () {
+                list.forceLayout()
+                var row = list.itemAtIndex(0)
+                return row !== null && row.key === next && findChild(row, "song").activeFocus
+            })
+        }
+
         function test_the_palette_has_every_level() {
             var words = function (lang) {
                 return Commands.commands({}, lang)

@@ -137,7 +137,7 @@ FocusScope {
         }
     }
 
-    // A row taken out by keys, {key, row}: once it is gone, the one in its place has them.
+    // A row taken out by keys, {key, then}: once it is gone, its neighbour `then` has them.
     property var refocus: null
     function keepKeys() {
         var gone = refocus
@@ -145,14 +145,18 @@ FocusScope {
             return
         }
         refocus = null
-        // Gone elsewhere since: they stay there.
-        if (!list.activeFocus) {
+        // The list, or its current row as a whole, has them once theirs is gone. Else the
+        // person went elsewhere since: they stay there.
+        var holder = list.Window.activeFocusItem
+        if (holder !== list && holder !== list.currentItem) {
             return
         }
         list.forceLayout()
-        var slot = list.itemAtIndex(Math.min(gone.row, rows.count - 1))
-        if (slot) {
-            slot.takeKeys()
+        for (var i = 0; i < rows.count; i++) {
+            if (rows.get(i).key === gone.then) {
+                list.itemAtIndex(i)?.takeKeys()
+                return
+            }
         }
     }
     onComingChanged: refresh()
@@ -741,7 +745,8 @@ FocusScope {
                     QQC2.ToolTip.text: text
                     QQC2.ToolTip.visible: hovered
                     onClicked: {
-                        page.refocus = visualFocus ? { key: slot.key, row: model.index } : null
+                        var then = rows.get(model.index + 1 < rows.count ? model.index + 1 : model.index - 1)
+                        page.refocus = visualFocus && then ? { key: slot.key, then: then.key } : null
                         page.app.queueRemove(slot.key)
                     }
                 }
