@@ -603,16 +603,19 @@ it.
 AAC-LC is decoded by symphonia. HE-AAC (v1, v2) and more than two channels need the
 system's `libfdk-aac.so.2` (`engine/src/fdk.rs`, loaded if there); AAC at a core rate of
 24 kHz or less goes to it too, as HE-AAC in ADTS or in an M4A whose header begins with
-AAC-LC (SBR implicit or appended) shows nowhere else. Without the library such music plays
+AAC-LC (SBR implicit or appended) may not show before. Without the library such music plays
 its core only (half the rate, HE-AAC v2 in mono), and a file whose header begins with SBR
 (M4A) fails with a reason that names the library. Tests that need it print `SKIPPED`
 without it.
 A library without SBR decoder (Fedora's `fdk-aac-free`; `aacDecoder_GetLibInfo` lists no
 `FDK_SBRDEC`) plays such music at half the rate, without highs, HE-AAC v2 in mono. The first
-AAC track that names SBR in its header or has a core of 24 kHz or less then gives one
-`trouble` while `klangd` runs, also over reconnects, in the window in German or English; so
-does music that plays its core only for want of any library. A plain AAC-LC file that slow is
-warned of too.
+such track then gives one `trouble` while `klangd` runs, also over reconnects, in the window
+in German or English; so does music that plays its core only for want of any library. Such a
+track is ADTS with a core of 24 kHz or less, or an M4A or MKA whose header names SBR (at its
+start or appended) or a lower rate than the file does. One that names AAC-LC and the file's
+own rate gives no notice, though SBR may be implicit: slow AAC-LC audiobooks are common,
+such HE-AAC is rare, and a false notice would use up the only one. ADTS that slow does give
+it, plain AAC-LC or not.
 
 A track may instead be a **stream** (`Track::stream`, `klang_engine::Stream`), a source
 without end that someone fills: `connect(content type)` per connection, `push(bytes)`,

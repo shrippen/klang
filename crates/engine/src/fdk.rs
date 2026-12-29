@@ -232,6 +232,53 @@ pub(crate) fn installed() -> bool {
     api().is_some()
 }
 
+/// What an AudioSpecificConfig says past its first object type.
+pub(crate) struct Header {
+    pub(crate) core_rate: u32,
+    /// Behind AAC-LC, SBR is appended and switched on: `13 90 56 e5 a0`.
+    pub(crate) appends_sbr: bool,
+}
+
+/// An object type that goes on in 6 more bits: none of them is AAC-LC or HE-AAC.
+const ESCAPED_OBJECT: u32 = 31;
+/// A rate index after which the rate itself follows, in 24 bits.
+const SPELLED_RATE: u32 = 15;
+/// Says that an extension follows, and SBR's object type within it.
+const EXTENSION: u32 = 0x2b7;
+const SBR_OBJECT: u32 = 5;
+
+/// None: cut short, an invalid rate or an escaped object type.
+pub(crate) fn read_header(config: &[u8]) -> Option<Header> {
+    let mut at = 0;
+    // The next `count` bits; none past the end.
+    let mut bits = |count: usize| {
+        (0..count).try_fold(0, |read: u32, _| {
+            let bit = config.get(at / 8)? >> (7 - at % 8) & 1;
+            at += 1;
+            Some(read << 1 | u32::from(bit))
+        })
+    };
+
+    if bits(5)? == ESCAPED_OBJECT {
+        return None;
+    }
+    let core_rate = match bits(4)? {
+        SPELLED_RATE => bits(24)?,
+        index => *RATES.get(index as usize)?,
+    };
+    // AAC-LC goes on with its channels and three flags, all off; then the extension.
+    let appends_sbr = bits(4).is_some()
+        && bits(3) == Some(0)
+        && bits(11) == Some(EXTENSION)
+        && bits(5) == Some(SBR_OBJECT)
+        && bits(1) == Some(1);
+
+    Some(Header {
+        core_rate,
+        appends_sbr,
+    })
+}
+
 /// The AudioSpecificConfig of AAC-LC, for ADTS whose access units come without one:
 /// 5 bits object type, 4 bits rate, 4 bits channel configuration.
 pub(crate) fn lc_config(rate: u32, channels: usize) -> Option<[u8; 2]> {
