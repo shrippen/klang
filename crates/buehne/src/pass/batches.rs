@@ -9,8 +9,9 @@
 //! see them, and two draws before one submit do not overwrite each other's bytes.
 
 use super::figures::Figure;
+use super::sift::{self, Ball, Sieve, Sifter};
 use crate::mesh::Mesh;
-use crate::meter::Tally;
+use crate::meter::{Rec, Tally};
 use crate::model::Sides;
 use crate::props::{Group, Layer, Props, Thing};
 
@@ -24,6 +25,28 @@ struct Batch {
     part: u32,
     /// A model: it has its own mesh and pipelines, `corners` and `order` stay empty.
     figure: Option<Box<Figure>>,
+    sifted: bool,
+    /// The ball round the mesh, for a sifted group.
+    ball: Ball,
+    /// Built before the first sifting, and anew when `things` or the mesh changed.
+    sieve: Option<Box<Sieve>>,
+}
+
+/// One eye's sifting: the pipeline, its group 0, and the parts left out.
+#[derive(Clone, Copy)]
+pub struct Sifting<'a> {
+    pub sifter: &'a Sifter,
+    pub frame: &'a wgpu::BindGroup,
+    pub eye: usize,
+    pub hidden: u32,
+}
+
+/// Which things of a sifted group a draw takes.
+#[derive(Clone, Copy)]
+pub enum Seen {
+    All,
+    /// Those kept for this eye (`Batches::sift`).
+    By(usize),
 }
 
 /// Bytes on their way into a buffer: `len` of them from `from` of `Load::bytes` to `at`.
@@ -52,6 +75,9 @@ pub struct Batches {
 }
 
 const USE_CORNERS: wgpu::BufferUsages = wgpu::BufferUsages::VERTEX;
+/// A sifted group's things are read by the sifting too.
+const USE_SIFTED: wgpu::BufferUsages =
+    wgpu::BufferUsages::VERTEX.union(wgpu::BufferUsages::STORAGE);
 const USE_ORDER: wgpu::BufferUsages = wgpu::BufferUsages::INDEX;
 const USE_STAGING: wgpu::BufferUsages = wgpu::BufferUsages::COPY_SRC;
 
@@ -120,11 +146,23 @@ impl Batch {
             group.mesh()
         };
         let figure = group.figure().map(|f| Box::new(Figure::new(device, f)));
+        let sifted = group.sifted();
         Self {
             figure,
+            sifted,
+            ball: if sifted {
+                sift::ball(mesh)
+            } else {
+                Ball::default()
+            },
+            sieve: None,
             corners: filled(device, bytemuck::cast_slice(&mesh.corners), USE_CORNERS),
             order: filled(device, bytemuck::cast_slice(&mesh.order), USE_ORDER),
-            things: filled(device, bytemuck::cast_slice(group.things()), USE_CORNERS),
+            things: filled(
+                device,
+                bytemuck::cast_slice(group.things()),
+                if sifted { USE_SIFTED } else { USE_CORNERS },
+            ),
             indices: mesh.order.len() as u32,
             count: group.things().len() as u32,
             layer: group.layer(),
@@ -148,12 +186,18 @@ impl Batch {
             load.push(&self.corners, 0, corners);
             load.push(&self.order, 0, order);
             self.indices = mesh.order.len() as u32;
+            if self.sifted {
+                self.ball = sift::ball(mesh);
+                self.sieve = None;
+            }
         }
 
         let things = group.things();
         self.count = things.len() as u32;
         let all: &[u8] = bytemuck::cast_slice(things);
-        if fit(device, &mut self.things, all.len(), USE_CORNERS) == Fit::New {
+        let usage = if self.sifted { USE_SIFTED } else { USE_CORNERS };
+        if fit(device, &mut self.things, all.len(), usage) == Fit::New {
+            self.sieve = None;
             load.push(&self.things, 0, all);
             return;
         }
@@ -261,12 +305,46 @@ impl Batches {
         }
     }
 
+    /// Keeps of every sifted group shown what eye `eye` sees; `frame` is that eye's group 0.
+    pub fn sift(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, rec: &mut Rec, by: Sifting) {
+        let Sifting {
+            sifter,
+            frame,
+            eye,
+            hidden,
+        } = by;
+        let shown = |b: &&mut Batch| {
+            let empty = b.count == 0 || b.indices == 0;
+            b.sifted && !empty && hidden >> b.part.min(31) & 1 == 0
+        };
+        for batch in self.list.iter_mut().filter(shown) {
+            let sieve = batch.sieve.get_or_insert_with(|| {
+                Box::new(sifter.sieve(device, &batch.things, batch.indices, batch.ball))
+            });
+            sieve.begin(&mut self.load, rec.orders, eye, batch.count);
+        }
+        if !self.list.iter_mut().any(|b| shown(&b)) {
+            return;
+        }
+        self.send(device, queue, rec.orders);
+        rec.compute("sift", |pass, _| {
+            pass.set_pipeline(sifter.pipeline());
+            pass.set_bind_group(0, frame, &[]);
+            for batch in self.list.iter_mut().filter(shown) {
+                if let Some(sieve) = &batch.sieve {
+                    sieve.sift(pass, eye, batch.count);
+                }
+            }
+        });
+    }
+
     /// Draws the groups of a `wanted` layer whose part is not hidden.
     pub fn draw(
         &self,
         pass: &mut wgpu::RenderPass,
         tally: &mut Tally,
         hidden: u32,
+        by: Seen,
         wanted: impl Fn(Layer) -> bool,
     ) {
         let seen = |b: &&Batch| {
@@ -277,7 +355,15 @@ impl Batches {
             pass.set_vertex_buffer(0, batch.corners.slice(..));
             pass.set_vertex_buffer(1, batch.things.slice(..));
             pass.set_index_buffer(batch.order.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..batch.indices, 0, 0..batch.count);
+            match (by, &batch.sieve) {
+                (Seen::By(eye), Some(sieve)) => {
+                    let (kept, order) = sieve.kept(eye);
+                    pass.set_vertex_buffer(1, kept.slice(..));
+                    pass.draw_indexed_indirect(order, 0);
+                }
+                _ => pass.draw_indexed(0..batch.indices, 0, 0..batch.count),
+            }
+            // As many as there are: how few an eye keeps only the card knows.
             tally.draw(u64::from(batch.indices / 3), u64::from(batch.count));
         }
     }
