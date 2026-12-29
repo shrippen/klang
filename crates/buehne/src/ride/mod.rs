@@ -9,6 +9,7 @@
 mod build;
 mod carriage;
 mod city;
+pub mod coast;
 mod hole;
 mod mine;
 mod platform;
@@ -24,7 +25,7 @@ use glam::{EulerRot, Quat, Vec2, Vec3, Vec4, vec3, vec4};
 
 use crate::light::{Fog, Sun, smoothstep};
 use crate::props::Props;
-use crate::scene::{OWN, Scene, Setting};
+use crate::scene::{OWN, Scene, Setting, Water};
 use crate::sound::{self, Sound};
 use crate::view::{Lens, View};
 use shader::LAYOUT;
@@ -45,6 +46,8 @@ pub const COVER: u32 = SIGNS as u32;
 const LAMPS_ON: [f32; 2] = [0.6, 0.95];
 /// Sparks near the window.
 const SPARKS: u32 = 2600;
+/// `DAWN` of `coast.wgsl`.
+const DAWN: usize = 16;
 /// A drop fades in the ear within a second; a world stays wide and bright for longer. It
 /// lights up softly (no flash) and goes out over seconds. Seconds to two thirds of the way.
 const GLORY_UP: f32 = 0.25;
@@ -88,6 +91,7 @@ fn world(kind: Kind) -> &'static dyn World {
         Kind::City => &city::City,
         Kind::Mine => &mine::Mine,
         Kind::Hole => &hole::Hole,
+        Kind::Coast => &coast::Coast,
     }
 }
 
@@ -216,6 +220,7 @@ impl Ride {
         };
         own[LAYOUT.song] = vec4(moves, self.glory, 0.0, 0.0);
         own[LAYOUT.tint] = tint.extend(0.0);
+        own[DAWN] = Vec3::from(track.dawns(0.0)).extend(0.0);
         own
     }
 
@@ -278,6 +283,11 @@ impl Scene for Ride {
         &BUILT
     }
 
+    fn waters(&self) -> &[Water] {
+        static SEA: LazyLock<[Water; 1]> = LazyLock::new(coast::sea);
+        &*SEA
+    }
+
     fn step(&mut self, seconds: f32, sound: &Sound) -> Setting {
         let seconds = sound::sane(seconds);
         self.track.go(&self.line, sound.swell, self.motion, seconds);
@@ -291,6 +301,7 @@ impl Scene for Ride {
             time: self.time,
             sound,
             glory: self.glory,
+            dawns: track.dawns(0.0),
         };
         let (mood, glow) = blend(&here, track.weights(0.0));
         let tint = tint(sound.mood);
@@ -326,6 +337,8 @@ impl Scene for Ride {
             lamp.colour *= tint;
         }
 
+        // Against the low sun: developed darker, spilling less.
+        let coast = track.weights(0.0)[Kind::Coast as usize];
         Setting {
             sun: Sun {
                 way: mood.way.normalize_or(Vec3::Y),
@@ -343,11 +356,12 @@ impl Scene for Ride {
             lamps,
             own: self.own(tint),
             hidden: self.hidden(),
-            dry: 0,
+            // The sea is the coast's alone: nowhere else is it looked for.
+            dry: self.hidden() >> Kind::Coast.part() & 1,
             sparks: SPARKS,
             close: self.close(),
-            exposure: 1.0,
-            bloom: 0.075 + 0.015 * sound.low,
+            exposure: 1.0 - 0.16 * coast,
+            bloom: (0.075 + 0.015 * sound.low) * (1.0 - 0.55 * coast),
         }
     }
 }
@@ -369,10 +383,15 @@ mod tests {
                 ..Default::default()
             };
             ride.line.stops = vec![
-                Stop { key: 0, kind },
+                Stop {
+                    key: 0,
+                    kind,
+                    dawn: Default::default(),
+                },
                 Stop {
                     key: 1,
                     kind: Kind::Hole,
+                    dawn: Default::default(),
                 },
             ];
             ride.line.current = Some(0);
@@ -399,6 +418,7 @@ mod tests {
         let stop = Stop {
             key: 0,
             kind: Kind::City,
+            dawn: Default::default(),
         };
         let line = Line {
             stops: vec![stop],
@@ -443,6 +463,7 @@ mod tests {
                     time: 0.0,
                     sound: &sound,
                     glory: 0.0,
+                    dawns: Default::default(),
                 };
                 let mut lamps = Vec::new();
                 world(kind).lamps(&here, &|_| 1.0, &mut lamps);

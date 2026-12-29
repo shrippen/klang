@@ -17,7 +17,7 @@ use klang_buehne::quality::Quality;
 use klang_buehne::ride::Ride;
 use klang_buehne::ride::track::Motion;
 use klang_buehne::ride::world::{Here, Kind};
-use klang_buehne::scene::{Scene, Setting};
+use klang_buehne::scene::{Scene, Setting, Water};
 use klang_buehne::sound::{BANDS, Ear, Heard, Sound};
 use klang_buehne::stage::{Now, Stage};
 use klang_buehne::still::still;
@@ -247,6 +247,7 @@ worlds! {
     city: City;
     mine: Mine;
     hole: Hole;
+    coast: Coast;
 }
 
 /// From one lantern of the city's street to the next, and the road's height.
@@ -263,6 +264,10 @@ impl Scene for Unlit {
 
     fn props(&self) -> &Props {
         self.0.props()
+    }
+
+    fn waters(&self) -> &[Water] {
+        self.0.waters()
     }
 
     fn step(&mut self, seconds: f32, sound: &Sound) -> Setting {
@@ -334,6 +339,7 @@ fn the_puddle_answers_with_its_lantern() {
             time: 0.0,
             sound: &sound,
             glory: 0.0,
+            dawns: Default::default(),
         };
 
         // The lantern nearest to the train and its neighbour towards the train's other side.

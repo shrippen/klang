@@ -66,7 +66,11 @@ fn flashes(quality: Quality) {
 fn ridden(gpu: &Gpu, kind: Kind, quality: Quality) -> Vec<u8> {
     let next = Kind::ALL[(kind as usize + 1) % Kind::ALL.len()];
     let mut ride = riding(kind, Motion::Full);
-    ride.line.stops.push(Stop { key: 1, kind: next });
+    ride.line.stops.push(Stop {
+        key: 1,
+        kind: next,
+        dawn: Default::default(),
+    });
     let mut stage = Stage::new(gpu, &ride, quality).unwrap_or_else(|why| panic!("{why}"));
     let mut ear = Ear::default();
     for frame in 0..SAME {

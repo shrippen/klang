@@ -6,8 +6,15 @@ const city_wet = 1.;
 fn city_bend(at: vec3f, c: Corner, x: f32, w: f32) -> vec3f {
     // Where the city ends its houses sink into the ground.
     var p = at;
-    let up = smoothstep(.12, .95, w);
-    p.y = STREET + (p.y - STREET) * up - (1. - up) * 3.;
+    // What stands on a roof goes by its house (`ON_TOP` of `city.rs`), or it stays behind.
+    let house = x + select(0., c.home.z, c.home.w < 0.);
+    let there = weights(house);
+    let up = smoothstep(.12, .95, select(w, of_world(there, CITY), c.home.w < 0.));
+    // Towards the sea they have sunk into the street before the quay, so none stands in
+    // the water.
+    let sea = of_world(there, COAST);
+    let stands = up * (1. - smoothstep(.02, .3, sea));
+    p.y = STREET + (p.y - STREET) * stands - (1. - stands) * 3. - select(0., 90., sea > .45);
     return p;
 }
 

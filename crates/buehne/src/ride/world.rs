@@ -22,7 +22,33 @@ macro_rules! kinds {
     };
 }
 
-kinds!(City, Mine, Hole);
+kinds!(City, Mine, Hole, Coast);
+
+/// The morning a coast shows: the song's, and the song's for as long as it plays.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Dawn {
+    /// The sun just over the sea.
+    #[default]
+    Gold,
+    /// Before sunrise, fog on the water.
+    Pastel,
+    /// A cool clear morning with high clouds.
+    Clear,
+}
+
+impl Dawn {
+    pub const COUNT: usize = 3;
+
+    /// The shares of a place where this is all there is, by the mornings' numbers.
+    pub fn only(self) -> Dawns {
+        let mut only = Dawns::default();
+        only[self as usize] = 1.0;
+        only
+    }
+}
+
+/// How much there is of each morning.
+pub type Dawns = [f32; Dawn::COUNT];
 
 /// How much there is of each world, by the kinds' numbers.
 pub type Weights = [f32; Kind::ALL.len()];
@@ -72,6 +98,8 @@ pub struct Here<'a> {
     pub sound: &'a Sound,
     /// How far a drop lights the world, 0..1.
     pub glory: f32,
+    /// The mornings of the coasts at the train (`Track::dawns`).
+    pub dawns: Dawns,
 }
 
 impl Here<'_> {

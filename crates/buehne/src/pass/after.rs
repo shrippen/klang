@@ -5,6 +5,8 @@ use super::{LIGHT, colour, shade, sheet, whole};
 use crate::meter::Rec;
 use crate::pass::shade::Shade;
 
+/// The distances the air was drawn for: `drawn`'s own numbers, so none is lost.
+const FARS: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
 /// Sizes of the glow, each half the one before: how far bright things spill over.
 const GLOWS: u32 = 6;
 
@@ -54,10 +56,41 @@ pub fn covering(
     })
 }
 
+/// The air's pipeline: `covering`, with the distances as a second picture.
+fn airing(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    shader: &wgpu::ShaderModule,
+) -> wgpu::RenderPipeline {
+    let to = |format: wgpu::TextureFormat| Some(format.into());
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("air"),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module: shader,
+            entry_point: Some("cover"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        fragment: Some(wgpu::FragmentState {
+            module: shader,
+            entry_point: Some("air"),
+            compilation_options: Default::default(),
+            targets: &[to(LIGHT), to(FARS)],
+        }),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
 /// The textures of one eye.
 pub struct Trail {
     drawn: wgpu::TextureView,
     air: wgpu::TextureView,
+    fars: wgpu::TextureView,
     glow: Vec<wgpu::TextureView>,
     on_drawn: wgpu::BindGroup,
     /// Read glow level i.
@@ -74,7 +107,7 @@ impl After {
         let two = wgpu::TextureViewDimension::D2;
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("after"),
-            entries: &[0, 1, 2].map(|i| store::texture(i, SMOOTH, two)),
+            entries: &[0, 1, 2, 3].map(|i| store::texture(i, SMOOTH, two)),
         });
         let parts = [
             include_str!("../../shaders/kernel.wgsl"),
@@ -101,7 +134,7 @@ impl After {
             alpha: plus,
         });
         Ok(Self {
-            air: make("air", LIGHT, None),
+            air: airing(device, &lined, &shader),
             first: make("first", LIGHT, None),
             down: make("down", LIGHT, None),
             up: make("up", LIGHT, added),
@@ -120,7 +153,9 @@ impl After {
         air: bool,
     ) -> Trail {
         let half = size.map(|n| n.div_ceil(2));
-        let air = whole(&sheet(device, if air { half } else { [1, 1] }, LIGHT, 1, 1));
+        let small = if air { half } else { [1, 1] };
+        let air = whole(&sheet(device, small, LIGHT, 1, 1));
+        let fars = whole(&sheet(device, small, FARS, 1, 1));
         let levels = GLOWS.min(half[0].min(half[1]).max(1).ilog2() + 1);
         let glows = sheet(device, half, LIGHT, 1, levels);
         let glow: Vec<_> = (0..levels)
@@ -132,19 +167,20 @@ impl After {
                 })
             })
             .collect();
-        let bind = |parts: [&wgpu::TextureView; 3]| {
+        let bind = |parts: [&wgpu::TextureView; 4]| {
             let parts = parts.map(wgpu::BindingResource::TextureView);
             store::group(device, &self.layout, parts)
         };
         Trail {
-            on_drawn: bind([drawn, &self.none, &self.none]),
+            on_drawn: bind([drawn, &self.none, &self.none, &self.none]),
             on_glow: glow
                 .iter()
-                .map(|level| bind([level, &self.none, &self.none]))
+                .map(|level| bind([level, &self.none, &self.none, &self.none]))
                 .collect(),
-            on_all: bind([drawn, &air, &glow[0]]),
+            on_all: bind([drawn, &air, &glow[0], &fars]),
             drawn: drawn.clone(),
             air,
+            fars,
             glow,
         }
     }
@@ -158,15 +194,18 @@ impl After {
         trail: &Trail,
         air: bool,
     ) {
+        if air {
+            let groups = [frame, &shade.group, &trail.on_drawn];
+            let fresh = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
+            let to = [&trail.air, &trail.fars].map(|to| colour(to, None, fresh));
+            cover(rec, "air", &self.air, groups, to);
+        }
         let mut step = |name: &'static str,
                         pipeline: &wgpu::RenderPipeline,
                         from: &wgpu::BindGroup,
                         to: &wgpu::TextureView| {
             full(rec, name, pipeline, [frame, &shade.group, from], to);
         };
-        if air {
-            step("air", &self.air, &trail.on_drawn, &trail.air);
-        }
         step("glow", &self.first, &trail.on_drawn, &trail.glow[0]);
         for i in 1..trail.glow.len() {
             step("glow", &self.down, &trail.on_glow[i - 1], &trail.glow[i]);
@@ -197,8 +236,8 @@ impl After {
 
 impl Trail {
     /// The lit picture, the air and the largest glow.
-    pub fn parts(&self) -> [&wgpu::TextureView; 3] {
-        [&self.drawn, &self.air, &self.glow[0]]
+    pub fn parts(&self) -> [&wgpu::TextureView; 4] {
+        [&self.drawn, &self.air, &self.glow[0], &self.fars]
     }
 }
 
@@ -211,7 +250,7 @@ pub fn full(
     to: &wgpu::TextureView,
 ) {
     let fresh = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
-    cover(rec, name, pipeline, groups, colour(to, None, fresh));
+    cover(rec, name, pipeline, groups, [colour(to, None, fresh)]);
 }
 
 fn add(
@@ -221,18 +260,19 @@ fn add(
     to: &wgpu::TextureView,
 ) {
     let kept = colour(to, None, wgpu::LoadOp::Load);
-    cover(rec, "glow", pipeline, groups, kept);
+    cover(rec, "glow", pipeline, groups, [kept]);
 }
 
-fn cover(
+fn cover<const N: usize>(
     rec: &mut Rec,
     name: &'static str,
     pipeline: &wgpu::RenderPipeline,
     groups: [&wgpu::BindGroup; 3],
-    to: wgpu::RenderPassColorAttachment,
+    to: [wgpu::RenderPassColorAttachment; N],
 ) {
+    let to = to.map(Some);
     let what = wgpu::RenderPassDescriptor {
-        color_attachments: &[Some(to)],
+        color_attachments: &to,
         ..Default::default()
     };
     rec.pass(name, what, |pass, tally| {

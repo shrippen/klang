@@ -43,7 +43,8 @@ Item {
     onRidingChanged: askCover()
 
     readonly property var worlds: [host.t("Stadt bei Nacht", "City by night"), host.t("Bergwerk", "Mine"),
-                                   host.t("Schwarzes Loch", "Black hole")]
+                                   host.t("Schwarzes Loch", "Black hole"),
+                                   host.t("Küste im Morgenlicht", "Coast in the morning")]
     Accessible.role: Accessible.Graphic
     Accessible.ignored: !riding || !song
     Accessible.name: riding && song ? song.title + ", " + song.artist + ". " + (worlds[stage.item.world] || "") : ""

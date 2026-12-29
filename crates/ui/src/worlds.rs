@@ -1,13 +1,14 @@
-//! Which world of the ride a song gets. Pure and without chance: the same song in the same
-//! place of the queue gets the same world every time.
+//! Which world of the ride a song gets, and which morning a coast would show it. Pure and
+//! without chance: the same song in the same place of the queue gets the same every time.
 //!
 //! ```text
 //!  genres ──► hits per world ─┐
 //!  bpm, energy, valence ──────┴─► worlds ranked (ties: by the song's id) ─► first choice,
 //!                                 the second where the song before has the first
+//!  energy, valence, bpm ────────► morning: calm pastel, bright and lively clear, else gold
 //! ```
 
-use klang_buehne::ride::world::Kind;
+use klang_buehne::ride::world::{Dawn, Kind};
 
 /// What a song says about itself; 0 `bpm` and missing values are unknown.
 #[derive(Clone, Debug, Default)]
@@ -54,7 +55,55 @@ const TASTES: [Taste; Kind::ALL.len()] = [
         energy: 0.2,
         valence: 0.4,
     },
+    Taste {
+        kind: Kind::Coast,
+        genres: &[
+            "folk",
+            "acoustic",
+            "singer",
+            "songwriter",
+            "indie",
+            "country",
+            "soul",
+        ],
+        bpm: 100.0,
+        energy: 0.4,
+        valence: 0.6,
+    },
 ];
+
+/// Up to this energy a song is calm, from this on it is lively.
+const CALM: f32 = 0.35;
+const LIVELY: f32 = 0.55;
+/// From this valence on a song is bright.
+const BRIGHT: f32 = 0.6;
+/// Beats a minute up to which a song is slow (calm where the energy is unknown), and from
+/// which on a calm one is not calm after all.
+const SLOW: f32 = 75.0;
+const QUICK: f32 = 100.0;
+
+/// The morning a coast shows for this song. Whatever is unknown (missing or 0) leaves gold.
+pub(crate) fn dawn(song: &Song) -> Dawn {
+    let known = |v: Option<f32>| v.filter(|v| *v > 0.0);
+    let bpm = known(Some(song.bpm));
+    let energy = known(song.energy);
+
+    let calm = match energy {
+        Some(energy) => energy <= CALM && bpm.is_none_or(|bpm| bpm < QUICK),
+        None => bpm.is_some_and(|bpm| bpm <= SLOW),
+    };
+    if calm {
+        return Dawn::Pastel;
+    }
+
+    let lively = energy.is_some_and(|e| e >= LIVELY) && bpm.is_none_or(|bpm| bpm >= QUICK);
+    let bright = known(song.valence).is_some_and(|v| v >= BRIGHT);
+    if lively && bright {
+        Dawn::Clear
+    } else {
+        Dawn::Gold
+    }
+}
 
 /// Beats a minute that count as far apart as the whole range of energy.
 const BPM_SPAN: f32 = 60.0;
@@ -129,6 +178,28 @@ mod tests {
         assert_eq!(kind("Synthpop"), Kind::City);
         assert_eq!(kind("Doom Metal"), Kind::Mine);
         assert_eq!(kind("Ambient"), Kind::Hole);
+        assert_eq!(kind("Indie Folk"), Kind::Coast);
+    }
+
+    #[test]
+    fn a_song_names_the_morning_of_its_coast() {
+        let of = |energy: f32, valence: f32, bpm: f32| {
+            dawn(&Song {
+                bpm,
+                energy: Some(energy),
+                valence: Some(valence),
+                ..song("a", "Folk")
+            })
+        };
+        assert_eq!(of(0.2, 0.5, 80.0), Dawn::Pastel);
+        assert_eq!(of(0.2, 0.5, 130.0), Dawn::Gold);
+        assert_eq!(of(0.7, 0.8, 120.0), Dawn::Clear);
+        assert_eq!(of(0.7, 0.3, 120.0), Dawn::Gold);
+        assert_eq!(of(0.7, 0.8, 80.0), Dawn::Gold);
+        // 0 and missing are unknown; a slow tempo alone still says calm.
+        assert_eq!(of(0.0, 0.0, 0.0), Dawn::Gold);
+        assert_eq!(of(0.0, 0.0, 70.0), Dawn::Pastel);
+        assert_eq!(dawn(&song("a", "Folk")), Dawn::Gold);
     }
 
     #[test]

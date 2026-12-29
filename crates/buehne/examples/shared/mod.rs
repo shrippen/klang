@@ -20,7 +20,7 @@ use klang_buehne::wgpu;
 pub const FRAME: f32 = 1.0 / 60.0;
 
 /// Name, second of the ride, and the song heard from then on; in the order ridden.
-pub const LOOKS: [(&str, f32, i32); 7] = [
+pub const LOOKS: [(&str, f32, i32); 8] = [
     ("stadt", 12.0, 0),
     ("grenze", 49.0, 0),
     ("bahnsteig", 60.4, 1),
@@ -28,6 +28,7 @@ pub const LOOKS: [(&str, f32, i32); 7] = [
     ("fahrt", 77.6, 2),
     ("loch", 92.0, 2),
     ("kaverne", 151.5, 1),
+    ("kueste", 190.0, 4),
 ];
 
 /// Frames of a look measured at most.
@@ -90,15 +91,16 @@ pub struct Trip {
 }
 
 impl Trip {
-    /// At the start: four songs queued, the first one's cover on the wall.
+    /// At the start: five songs queued, the first one's cover on the wall.
     pub fn new(stage: &mut Stage) -> Self {
-        let kinds = [Kind::City, Kind::Mine, Kind::Hole, Kind::City];
+        let kinds = [Kind::City, Kind::Mine, Kind::Hole, Kind::City, Kind::Coast];
         let mut ride = Ride::default();
         ride.line = Line {
-            stops: (0..4)
+            stops: (0..5)
                 .map(|key| Stop {
                     key,
                     kind: kinds[key as usize],
+                    dawn: Default::default(),
                 })
                 .collect(),
             current: Some(0),
