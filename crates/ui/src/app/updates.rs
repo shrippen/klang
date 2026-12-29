@@ -92,7 +92,9 @@ impl qobject::KlangApp {
             Page::Wave => self.set_wave(json),
             Page::Grid => self.set_grid(json),
             Page::AlbumNotes => self.set_album_notes(json),
-            Page::Stations | Page::Radios => self.put_dial(property, json),
+            Page::Stations | Page::Radios | Page::Places | Page::Place => {
+                self.put_dial(property, json);
+            }
             Page::Outputs => self.set_outputs(json),
         }
     }
@@ -102,6 +104,8 @@ impl qobject::KlangApp {
         match property {
             Page::Stations => self.set_stations(json),
             Page::Radios => self.set_radios(json),
+            Page::Places => self.set_places(json),
+            Page::Place => self.set_place(json),
             _ => {}
         }
     }

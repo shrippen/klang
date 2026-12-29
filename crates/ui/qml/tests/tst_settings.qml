@@ -59,6 +59,21 @@ Item {
             return null
         }
 
+        function test_the_radio_list_is_explained_until_agreed_and_can_be_taken_back() {
+            var t = make({ "radio-browser": false })
+            var consent = findChild(t.page, "radioConsent")
+            var row = findChild(t.page, "radioRow")
+            verify(consent.visible && !row.visible)
+
+            t.app.settings = JSON.stringify({ "radio-browser": true })
+            verify(!consent.visible && row.visible)
+            var toggle = findChild(row, "radioSwitch")
+            verify(toggle.checked)
+            toggle.toggle()
+            toggle.toggled()
+            compare(t.app.calls.filter(function (c) { return c.kind === "setSetting" }).pop().args, ["radio-browser", "false"])
+        }
+
         function test_connect_connects_anew() {
             var t = make({})
             var button = connectButton(t.page)

@@ -52,7 +52,7 @@ use klang_dsp::{Layout, Levels};
 
 pub use catalog::Sound;
 pub use chooser::{Chooser, Context, Path, Radio, Seeded, Shuffle, Silence, Tuned};
-pub use core::{AirState, OnAir};
+pub use core::{AirState, OnAir, RadioOrigin};
 pub use core::{
     Begun, Edit, Entry, Guest, Guests, Pause, Queue, Repeat, Rest, Sleep, Spot, Tempo, Undo, What,
 };
@@ -455,13 +455,25 @@ impl Player {
     /// its second, and `leave_live` brings it back. `Status::on_air` tells how it stands. A
     /// pause disconnects, and play connects anew.
     pub fn tune_live(&self, radio: InternetRadio) {
-        self.send(Command::Step(Input::Live(radio)));
+        self.send(Command::Step(Input::Live(radio, RadioOrigin::Server)));
+    }
+
+    /// As `tune_live`, for a station of the list of the world's radios, at its `place`.
+    pub fn tune_listed(&self, station: &RadioStation, place: String) {
+        let (radio, origin) = listed(station, place);
+        self.send(Command::Step(Input::Live(radio, origin)));
     }
 
     /// The station of the run before comes back: as `tune_live`, but a mode's ambience or
     /// scene that is on keeps its place, and the station waits under it for `to_queue`.
     pub fn tune_live_back(&self, radio: InternetRadio) {
-        self.send(Command::Step(Input::LiveBack(radio)));
+        self.send(Command::Step(Input::LiveBack(radio, RadioOrigin::Server)));
+    }
+
+    /// As `tune_live_back`, for a station of the list.
+    pub fn tune_listed_back(&self, station: &RadioStation, place: String) {
+        let (radio, origin) = listed(station, place);
+        self.send(Command::Step(Input::LiveBack(radio, origin)));
     }
 
     /// As `put_on` with the one song, after which `then` goes on without end. Repeating is
@@ -678,6 +690,18 @@ impl Drop for Player {
             let _ = worker.join();
         }
     }
+}
+
+/// A station of the list as the player receives it: no cover, no home page.
+fn listed(station: &RadioStation, place: String) -> (InternetRadio, RadioOrigin) {
+    let radio = InternetRadio {
+        id: station.id.clone(),
+        name: station.name.clone(),
+        stream_url: station.url.clone(),
+        ..InternetRadio::default()
+    };
+
+    (radio, RadioOrigin::Listed { place })
 }
 
 /// The output to play into: in a demo build a headless run stays silent, whatever is chosen

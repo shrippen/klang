@@ -19,6 +19,8 @@ const NO_NOTES: &str = r#"{"id":"","notes":""}"#;
 const NO_WAVE: &str = r#"{"id":"","points":[]}"#;
 /// No bar grid loaded yet.
 const NO_GRID: &str = r#"{"id":"","bpm":0,"bars":[],"loudness":[]}"#;
+/// No stations of a place loaded yet.
+const NO_PLACE: &str = r#"{"id":"","stations":[]}"#;
 /// The queue before the player is open.
 const NO_QUEUE: &str = r#"{"playing":null,"waits":null,"entries":[]}"#;
 
@@ -59,6 +61,8 @@ pub struct KlangAppRust {
     pub(super) album_notes: QString,
     pub(super) stations: QString,
     pub(super) radios: QString,
+    pub(super) places: QString,
+    pub(super) place: QString,
     pub(super) marks: QString,
     pub(super) trouble: QString,
     pub(super) ready: bool,
@@ -111,6 +115,8 @@ impl Default for KlangAppRust {
             album_notes: QString::from(NO_NOTES),
             stations: QString::from("[]"),
             radios: QString::from("[]"),
+            places: QString::from("[]"),
+            place: QString::from(NO_PLACE),
             marks: QString::from("{}"),
             trouble: QString::default(),
             ready: false,

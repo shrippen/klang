@@ -53,7 +53,7 @@ pub(crate) use dj::{Ask, Take, Wish};
 use engine::Losses;
 use lead::{Lead, Onset};
 use live::Air;
-pub use live::{AirState, OnAir};
+pub use live::{AirState, OnAir, RadioOrigin};
 pub(crate) use live::{Heard, News, find_song};
 use next::waiting;
 pub(crate) use outlet::{Outlet, heard_on};
@@ -153,9 +153,9 @@ pub(crate) enum Input {
     Forget(u32),
     Stop,
     /// The person tunes to an internet radio.
-    Live(InternetRadio),
+    Live(InternetRadio, RadioOrigin),
     /// The station of the run before: a mode's ambience or scene keeps its place.
-    LiveBack(InternetRadio),
+    LiveBack(InternetRadio, RadioOrigin),
     /// What the reception of connection `take` says.
     OnAir {
         take: u64,

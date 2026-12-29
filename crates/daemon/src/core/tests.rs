@@ -18,6 +18,8 @@ mod marks;
 #[cfg(feature = "demo")]
 mod parting;
 #[cfg(feature = "demo")]
+mod places;
+#[cfg(feature = "demo")]
 mod radio;
 #[cfg(feature = "demo")]
 mod rules;

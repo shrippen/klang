@@ -169,6 +169,19 @@ fn spotted<'a>(records: &'a [Record], gazetteer: &Gazetteer) -> Vec<(&'a Record,
     spotted
 }
 
+/// E.g. `state/US/Texas`.
+fn named_id(kind: Kind, country: &str, name: &str) -> String {
+    let kind = match kind {
+        Kind::Town => "town",
+        Kind::Near => "near",
+        Kind::Country => "country",
+        Kind::State => "state",
+        Kind::Region => "region",
+    };
+
+    format!("{kind}/{country}/{name}")
+}
+
 /// A place of one point or more, before its stations are known.
 fn town(gazetteer: &Gazetteer, at: (f32, f32), country: &str) -> Option<Place> {
     let weight = |(town, far): &(&Town, f32)| {
@@ -183,14 +196,23 @@ fn town(gazetteer: &Gazetteer, at: (f32, f32), country: &str) -> Option<Place> {
         None => (gazetteer.nearest(at, country, NEAR_KM)?, Kind::Near),
     };
 
+    // Fixed points, so the list's ups and downs change no id: the town's own, or for a spot
+    // away from any town the spot, roughly.
+    let fixed = match kind {
+        Kind::Town => format!("{:.2},{:.2}", town.at.0, town.at.1),
+        _ => format!("{:.1},{:.1}", at.0, at.1),
+    };
+    let land = match country {
+        "" => town.country.as_str(),
+        country => country,
+    };
+
     Some(Place {
+        id: format!("{}@{fixed}", named_id(kind, land, &town.name)),
         kind,
         name: town.name.clone(),
         german: town.german.clone(),
-        country: match country {
-            "" => town.country.clone(),
-            country => country.to_string(),
-        },
+        country: land.to_string(),
         lat: at.0,
         lon: at.1,
         stations: Vec::new(),
@@ -234,6 +256,7 @@ fn region(gazetteer: &Gazetteer, country: &str, spot: &Spot) -> Option<Place> {
     };
 
     Some(Place {
+        id: named_id(kind, country, &name),
         kind,
         name,
         german: Some(german),
@@ -399,6 +422,7 @@ fn placed(gazetteer: &Gazetteer, mut stations: Vec<Merged>) -> (Vec<Place>, Vec<
 impl Place {
     fn empty() -> Place {
         Place {
+            id: String::new(),
             kind: Kind::Town,
             name: String::new(),
             german: None,

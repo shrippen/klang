@@ -1,0 +1,229 @@
+//! The list of the world's radios in the service, on the demo library.
+
+use std::time::{Duration, Instant};
+
+use klang_player::{AirState, RadioOrigin, Status};
+use klang_wire::{Kind, Page, Property, ToWindow};
+use serde_json::Value;
+
+use super::told::value_of;
+use crate::core::{Core, Outcome, Scratch, Update};
+
+const TIMEOUT: Duration = Duration::from_secs(60);
+/// A demo station, and what its addresses begin with.
+const STATION: &str = "tram-nine";
+const HOST: &str = "radio.invalid";
+
+fn core() -> (tempfile::TempDir, Core) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::scratch(dir.path(), Scratch::Demo);
+    core.start();
+    (dir, core)
+}
+
+fn consenting() -> (tempfile::TempDir, Core) {
+    let (dir, mut core) = core();
+    core.set_setting("radio-browser", "true").unwrap();
+    (dir, core)
+}
+
+/// Polls until the load `id` reported: all that was told, and how it ended.
+fn ended(core: &mut Core, id: i32) -> (Vec<Update>, Outcome) {
+    let start = Instant::now();
+    let mut updates = Vec::new();
+    loop {
+        updates.extend(core.poll());
+        let outcome = updates.iter().find_map(|update| match update {
+            Update::Loaded {
+                id: of, outcome, ..
+            } if *of == id => Some(outcome.clone()),
+            _ => None,
+        });
+        if let Some(outcome) = outcome {
+            return (updates, outcome);
+        }
+        assert!(start.elapsed() < TIMEOUT, "load {id} never ended");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn told(updates: &[Update], page: Page) -> Value {
+    let property = Property::Page(page);
+    let json = updates.iter().find_map(|update| value_of(update, property));
+    serde_json::from_str(json.expect("told")).unwrap()
+}
+
+fn places(core: &mut Core) -> (Vec<Update>, Value) {
+    let id = core.load_places();
+    let (updates, outcome) = ended(core, id);
+    assert_eq!(outcome, Outcome::Ok);
+    let list = told(&updates, Page::Places);
+    (updates, list)
+}
+
+fn playing(core: &mut Core) -> Status {
+    let start = Instant::now();
+    loop {
+        core.poll();
+        let status = core.player.as_ref().unwrap().status();
+        let air = status.on_air.as_ref();
+        if air.is_some_and(|air| air.state == AirState::Playing) {
+            return status;
+        }
+        assert!(start.elapsed() < TIMEOUT, "never: {status:?}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+type Ask = fn(&mut Core) -> i32;
+
+fn no_consent() -> Outcome {
+    Outcome::Failed("no-consent".into())
+}
+
+#[test]
+fn without_the_yes_every_ask_says_no_consent_and_no_trouble() {
+    let (dir, mut core) = core();
+    let asks: [Ask; 3] = [
+        |core| core.load_places(),
+        |core| core.load_place("x"),
+        |core| core.tune_station(STATION),
+    ];
+    for ask in asks {
+        let id = ask(&mut core);
+        let (updates, outcome) = ended(&mut core, id);
+        assert_eq!(outcome, no_consent());
+        let troubled = updates.iter().any(|u| matches!(u, Update::Trouble(_)));
+        assert!(!troubled, "{updates:?}");
+    }
+    assert!(!dir.path().join("cache/radios.yaml").exists());
+}
+
+#[test]
+fn the_yes_taken_back_stops_the_list() {
+    let (_dir, mut core) = consenting();
+    places(&mut core);
+    core.set_setting("radio-browser", "false").unwrap();
+
+    let id = core.tune_station(STATION);
+    assert_eq!(ended(&mut core, id).1, no_consent());
+}
+
+#[test]
+fn the_places_come_with_stable_ids_the_busiest_first() {
+    let (_dir, mut core) = consenting();
+    let (_, list) = places(&mut core);
+    let list = list.as_array().unwrap();
+    assert!(!list.is_empty());
+
+    let counts: Vec<u64> = list
+        .iter()
+        .map(|p| p["stations"].as_u64().unwrap())
+        .collect();
+    assert!(counts.is_sorted_by(|a, b| a >= b), "{counts:?}");
+    assert!(list.iter().any(|p| p["kind"] == "town"));
+    assert!(list.iter().any(|p| p["kind"] == "area"));
+    for place in list {
+        for key in ["id", "name", "country"] {
+            assert!(!place[key].as_str().unwrap().is_empty(), "{place}");
+        }
+        assert!(place["lat"].is_number() && place["lon"].is_number());
+    }
+    assert_eq!(places(&mut core).1.as_array().unwrap(), list);
+}
+
+#[test]
+fn a_place_lists_its_stations_without_addresses() {
+    let (_dir, mut core) = consenting();
+    let (mut updates, list) = places(&mut core);
+    let id = list[0]["id"].as_str().unwrap().to_string();
+
+    let load = core.load_place(&id);
+    let (more, outcome) = ended(&mut core, load);
+    assert_eq!(outcome, Outcome::Ok);
+    let place = told(&more, Page::Place);
+    assert_eq!(place["id"], id.as_str());
+    let station = &place["stations"][0];
+    assert_eq!(station["secure"], false);
+    assert!(station["tags"].is_array() && station["bitrate"].is_number());
+    assert!(!station["codec"].as_str().unwrap().is_empty());
+
+    updates.extend(more);
+    for update in updates {
+        let line = serde_json::to_string(&ToWindow::Update(update)).unwrap();
+        assert!(!line.contains(HOST), "{line}");
+    }
+}
+
+/// A page asks for a place without having asked for the places.
+#[test]
+fn a_place_or_station_needs_no_loaded_list() {
+    let (_dir, mut core) = consenting();
+    let load = core.load_place("nowhere");
+    let outcome = ended(&mut core, load).1;
+    assert_eq!(outcome, Outcome::Failed("no such place".into()));
+
+    let load = core.tune_station("nowhere");
+    let outcome = ended(&mut core, load).1;
+    assert_eq!(outcome, Outcome::Failed("no such station".into()));
+}
+
+#[test]
+fn a_listed_station_plays_and_names_its_place() {
+    let (_dir, mut core) = consenting();
+    let (_, list) = places(&mut core);
+
+    let load = core.tune_station(STATION);
+    let (_, outcome) = ended(&mut core, load);
+    assert_eq!(outcome, Outcome::Ok);
+    let status = playing(&mut core);
+    let air = status.on_air.as_ref().unwrap();
+    let RadioOrigin::Listed { place } = &air.origin else {
+        panic!("{air:?}");
+    };
+    assert!(
+        list.as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["id"] == place.as_str())
+    );
+
+    let shown = crate::views::status(&status);
+    assert_eq!(shown["onAir"]["station"], STATION);
+    assert_eq!(shown["onAir"]["placeId"], place.as_str());
+    assert!(!shown.to_string().contains(HOST), "{shown}");
+}
+
+#[test]
+fn a_listed_station_comes_back_in_the_next_klangd() {
+    let (_dir, mut core) = consenting();
+    let load = core.tune_station(STATION);
+    ended(&mut core, load);
+    playing(&mut core);
+
+    core.live_again = Some(STATION.into());
+    core.leave_live();
+    core.stop();
+    core.tune_in_again();
+    let status = playing(&mut core);
+    assert_eq!(status.on_air.unwrap().id, STATION);
+}
+
+#[test]
+fn the_kinds_are_places_place_and_tune() {
+    let (_dir, mut core) = consenting();
+    let asks: [(Ask, Kind); 3] = [
+        (|core| core.load_places(), Kind::Places),
+        (|core| core.load_place("x"), Kind::Place),
+        (|core| core.tune_station(STATION), Kind::Tune),
+    ];
+    for (ask, kind) in asks {
+        let id = ask(&mut core);
+        let (updates, _) = ended(&mut core, id);
+        let of = updates.iter().find_map(|update| match update {
+            Update::Loaded { id: of, kind, .. } if *of == id => Some(*kind),
+            _ => None,
+        });
+        assert_eq!(of, Some(kind));
+    }
+}

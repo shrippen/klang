@@ -30,6 +30,9 @@ impl Core {
     /// Without a player the value is set in the cell alone.
     pub(crate) fn set_setting(&mut self, key: &str, value: &str) -> Result<(), String> {
         let settings = self.silenced(apply(&self.settings.get(), key, value)?);
+        if !settings.radio_browser {
+            self.atlas.forget();
+        }
         match &self.player {
             Some(player) => player.set(settings),
             None => self.settings.set(settings),

@@ -198,10 +198,12 @@ pub enum Kind {
     Radios,
     Outputs,
     Way,
+    Places,
+    Place,
 }
 
 /// Every kind with its name as QML sees it.
-const NAMES: [(Kind, &str); 28] = [
+const NAMES: [(Kind, &str); 30] = [
     (Kind::Catalog, "catalog"),
     (Kind::Shelf, "shelf"),
     (Kind::Album, "album"),
@@ -230,6 +232,8 @@ const NAMES: [(Kind, &str); 28] = [
     (Kind::Radios, "radios"),
     (Kind::Outputs, "outputs"),
     (Kind::Way, "way"),
+    (Kind::Places, "places"),
+    (Kind::Place, "place"),
 ];
 
 impl Kind {

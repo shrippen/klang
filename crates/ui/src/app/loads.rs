@@ -249,6 +249,18 @@ impl qobject::KlangApp {
         self.id_of(Load::Endless(Endless::Radios))
     }
 
+    pub(super) fn load_places(self: Pin<&mut Self>) -> i32 {
+        self.id_of(Load::Endless(Endless::Places))
+    }
+
+    pub(super) fn load_place(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.id_of(Load::Endless(Endless::Place { id: s(id) }))
+    }
+
+    pub(super) fn tune_station(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.id_of(Load::Endless(Endless::TuneStation { id: s(id) }))
+    }
+
     pub(super) fn tune(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.id_of(Load::Endless(Endless::Tune { id: s(id) }))
     }

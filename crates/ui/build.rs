@@ -141,6 +141,7 @@ const SHELL: &[&str] = &[
     "qml/LeaveLiveButton.qml",
     "qml/RadioList.qml",
     "qml/RadioNotice.qml",
+    "qml/RadioConsent.qml",
     "qml/MiniWindow.qml",
     "qml/MiniCorner.qml",
     "qml/Seek.qml",

@@ -11,7 +11,10 @@ use klang_player::{
     Person, Playlist, Queue, Reason, Release, Rest, RulesPage, Song, Sound, Station, Status, Undo,
     What, days_from_civil, today,
 };
+use klang_player::{RadioDirectory, RadioKind, RadioOrigin, RadioPlace, RadioStation, RadioWire};
 use serde_json::{Value, json};
+
+use crate::lang::Lang;
 
 mod lookback;
 mod song_pages;
@@ -412,7 +415,52 @@ pub(crate) fn radios(radios: &[InternetRadio]) -> Value {
     Value::from(radios.iter().map(one).collect::<Vec<_>>())
 }
 
-/// {id, name, cover, homePage, state, title, song, why}; `why` is "" while all is well.
+/// [{id, name, country, kind: "town"|"area", lat, lon, stations}], the most stations first.
+/// A "town" is a point on the globe, an "area" only a country, state or region.
+pub(crate) fn places(directory: &RadioDirectory, lang: Lang) -> Value {
+    let one = |place: &RadioPlace| {
+        let german = place.german.as_deref().filter(|_| lang == Lang::German);
+        let kind = match place.kind {
+            RadioKind::Town | RadioKind::Near => "town",
+            RadioKind::Country | RadioKind::State | RadioKind::Region => "area",
+        };
+        json!({
+            "id": place.id,
+            "name": german.unwrap_or(&place.name),
+            "country": place.country,
+            "kind": kind,
+            "lat": place.lat,
+            "lon": place.lon,
+            "stations": place.stations.len(),
+        })
+    };
+    Value::from(directory.places.iter().map(one).collect::<Vec<_>>())
+}
+
+/// {id, stations: [{id, name, tags, codec, bitrate, secure}]}: without the addresses; the
+/// encrypted ones first, each half as the list has them, the busiest first.
+pub(crate) fn place(directory: &RadioDirectory, place: &RadioPlace) -> Value {
+    let listed = place.stations.iter().map(|&i| &directory.stations[i]);
+    let mut stations: Vec<&RadioStation> = listed.collect();
+    stations.sort_by_key(|station| station.wire != RadioWire::Secure);
+
+    let one = |station: &&RadioStation| {
+        let tags: Vec<&str> = station.tags.split(',').map(str::trim).collect();
+        let tags: Vec<&str> = tags.into_iter().filter(|tag| !tag.is_empty()).collect();
+        json!({
+            "id": station.id,
+            "name": station.name,
+            "tags": tags,
+            "codec": station.codec,
+            "bitrate": station.bitrate,
+            "secure": station.wire == RadioWire::Secure,
+        })
+    };
+    let stations: Vec<Value> = stations.iter().map(one).collect();
+    json!({"id": place.id, "stations": stations})
+}
+
+/// {id, name, cover, homePage, state, title, song, why, station, placeId}; `why` is "" while all is well.
 fn on_air(air: &OnAir) -> Value {
     let state = match air.state {
         AirState::Connecting => "connecting",
@@ -421,6 +469,10 @@ fn on_air(air: &OnAir) -> Value {
         AirState::Retrying => "retrying",
         AirState::Paused => "paused",
         AirState::Failed => "failed",
+    };
+    let (station, place) = match &air.origin {
+        RadioOrigin::Server => (None, None),
+        RadioOrigin::Listed { place } => (Some(&air.id), Some(place)),
     };
     json!({
         "id": air.id,
@@ -431,6 +483,8 @@ fn on_air(air: &OnAir) -> Value {
         "title": air.title,
         "song": air.song.as_ref().map(song),
         "why": air.why,
+        "station": station,
+        "placeId": place,
     })
 }
 

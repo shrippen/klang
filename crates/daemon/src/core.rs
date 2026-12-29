@@ -34,6 +34,7 @@ mod marks;
 mod on_air;
 mod opening;
 mod outputs;
+mod places;
 mod playlists;
 mod presets;
 mod queue;
@@ -152,6 +153,8 @@ pub(crate) struct Core {
     /// The queues laid aside QML was last told.
     begun: Arc<Vec<Begun>>,
     presets: presets::Presets,
+    /// The list of the world's radios as last read.
+    atlas: places::Atlas,
 }
 
 impl Core {
@@ -214,6 +217,7 @@ impl Core {
             queue: Arc::default(),
             begun: Arc::default(),
             presets: presets::Presets::default(),
+            atlas: places::Atlas::default(),
         }
     }
 
@@ -487,6 +491,14 @@ impl Core {
             }
             Then::LiveBack(radio) => {
                 self.with_player(|player| player.tune_live_back(radio));
+                self.hold_back(ticket.id);
+            }
+            Then::TuneListed(station, place) => {
+                self.with_player(|player| player.tune_listed(&station, place));
+                self.hold_back(ticket.id);
+            }
+            Then::ListedBack(station, place) => {
+                self.with_player(|player| player.tune_listed_back(&station, place));
                 self.hold_back(ticket.id);
             }
         }

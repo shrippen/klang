@@ -48,6 +48,8 @@ pub enum Kind {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Place {
+    /// The same after every renewal of the list, and no two share one.
+    pub id: String,
     pub kind: Kind,
     /// Of the town, country or state.
     pub name: String,

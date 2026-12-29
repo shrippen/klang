@@ -99,7 +99,7 @@ fn the_radio_is_at_normal_tempo() {
         id: "r".into(),
         ..InternetRadio::default()
     };
-    let effects = run.step(Input::Live(radio));
+    let effects = run.step(Input::Live(radio, crate::RadioOrigin::Server));
     assert_eq!(told(&effects), [100]);
     assert_eq!(run.core.tempo(), None);
 }

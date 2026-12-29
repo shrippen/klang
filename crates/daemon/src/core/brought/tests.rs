@@ -5,7 +5,8 @@ use std::collections::BTreeSet;
 use klang_player::history::{Found, Heard, Missing, YearShare};
 use klang_player::{
     Album, Artist, ArtistInfo, Genre, HeardHour, HeardSong, Hits, InternetRadio, KeyStore, Line,
-    Listed, LookBack, Lyrics, OutputDevice, Playlist, Reason, RulesPage, Song, Sound, Station,
+    Listed, LookBack, Lyrics, OutputDevice, Playlist, RadioDirectory, RadioKind, RadioPlace,
+    RadioStation, RadioWire, Reason, RulesPage, Song, Sound, Station,
 };
 use klang_wire::{Live, Property};
 use serde_json::Value;
@@ -14,6 +15,7 @@ use super::super::loads::every_kind;
 use super::super::way::Way;
 use super::super::{Arrived, Core, Kind, Outcome, Update};
 use super::{Brought, Loaded};
+use crate::lang::Lang;
 use crate::views::{self, ArtistPage};
 
 const WHY: &str = "no such luck";
@@ -444,6 +446,83 @@ fn radios_case() -> Case {
     case(Kind::Radios, full, empty, told)
 }
 
+/// One town in Germany with one station.
+fn directory() -> RadioDirectory {
+    let mut directory = RadioDirectory::default();
+    directory.places.push(RadioPlace {
+        id: "town/DE/Hamburg".into(),
+        kind: RadioKind::Town,
+        name: "Hamburg".into(),
+        german: None,
+        country: "DE".into(),
+        lat: 53.5,
+        lon: 10.0,
+        stations: vec![0],
+    });
+    directory.stations.push(RadioStation {
+        id: "u1".into(),
+        name: "Harbour".into(),
+        url: "https://radio.invalid/u1".into(),
+        wire: RadioWire::Secure,
+        codec: "MP3".into(),
+        bitrate: 128,
+        tags: "pop, local".into(),
+        country: "DE".into(),
+        popularity: 1,
+        place: 0,
+    });
+    directory
+}
+
+fn places_case() -> Case {
+    let full_json = views::places(&directory(), Lang::English);
+    let empty_json = views::places(&RadioDirectory::default(), Lang::English);
+    let full = Ok(Brought::places(&directory(), Lang::English));
+    let empty = Ok(Brought::places(&RadioDirectory::default(), Lang::English));
+    let told = told("places", full_json, empty_json);
+    case(Kind::Places, full, empty, told)
+}
+
+fn place_case() -> Case {
+    let mut bare = directory();
+    bare.places[0].stations.clear();
+    let full_json = views::place(&directory(), &directory().places[0]);
+    let empty_json = views::place(&bare, &bare.places[0]);
+    let full = Ok(Brought::place(&directory(), &directory().places[0]));
+    let empty = Ok(Brought::place(&bare, &bare.places[0]));
+    let told = told("place", full_json, empty_json);
+    case(Kind::Place, full, empty, told)
+}
+
+#[test]
+fn a_place_shows_encrypted_stations_first_and_no_address() {
+    let mut list = directory();
+    let mut plain = list.stations[0].clone();
+    (plain.id, plain.wire, plain.url) = ("u0".into(), RadioWire::Plain, "http://x.invalid".into());
+    list.stations.push(plain);
+    list.places[0].stations = vec![1, 0];
+
+    let shown = views::place(&list, &list.places[0]);
+    assert_eq!(
+        shown,
+        serde_json::json!({"id": "town/DE/Hamburg", "stations": [
+            {"id": "u1", "name": "Harbour", "tags": ["pop", "local"], "codec": "MP3",
+             "bitrate": 128, "secure": true},
+            {"id": "u0", "name": "Harbour", "tags": ["pop", "local"], "codec": "MP3",
+             "bitrate": 128, "secure": false},
+        ]})
+    );
+}
+
+#[test]
+fn a_place_is_named_in_the_readers_language() {
+    let mut list = directory();
+    list.places[0].german = Some("Hansestadt".into());
+    let name = |lang| views::places(&list, lang)[0]["name"].clone();
+    assert_eq!(name(Lang::German), "Hansestadt");
+    assert_eq!(name(Lang::English), "Hamburg");
+}
+
 fn cases() -> Vec<Case> {
     let mut cases = vec![
         catalog_case(),
@@ -467,6 +546,8 @@ fn cases() -> Vec<Case> {
         stations_case(),
         tune_case(),
         radios_case(),
+        places_case(),
+        place_case(),
     ];
     cases.extend(albums_cases());
     cases.extend(playlists_cases());

@@ -133,6 +133,7 @@ fn a_song_fading_to_sleep_leaves_no_note() {
 fn waiting() -> OnAir {
     OnAir {
         id: "r".into(),
+        origin: Default::default(),
         name: "R".into(),
         cover: None,
         home_page: None,

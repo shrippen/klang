@@ -1,0 +1,132 @@
+//! The list of the world's internet radios (Radio Browser): its places, the stations of one,
+//! and a station by id. Only with the person's yes; only ids and names go to the window.
+//!
+//! ```text
+//!  load_places ──▶ read anew (renewed weekly by the player) ──▶ Atlas ◀── load_place, tune_station
+//! ```
+//! Every read runs on its load's own thread: it may take minutes the first time.
+
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use klang_player::{Library, LibraryError, RadioDirectory, RadioStation, Settings};
+
+use super::brought::Loaded;
+use super::loads::Kind;
+use super::{Brought, Core};
+use crate::lang::Lang;
+
+/// Why the list gives nothing.
+pub(super) enum Refusal {
+    NoConsent,
+    Why(String),
+}
+
+impl Refusal {
+    /// As a load ends with it: without the yes there is no trouble to tell.
+    pub(super) fn told(self) -> Loaded {
+        match self {
+            Refusal::NoConsent => Ok(Brought::refused()),
+            Refusal::Why(why) => Err(why),
+        }
+    }
+}
+
+impl From<LibraryError> for Refusal {
+    fn from(why: LibraryError) -> Refusal {
+        match why {
+            LibraryError::RadioNotAllowed => Refusal::NoConsent,
+            why => Refusal::Why(why.to_string()),
+        }
+    }
+}
+
+/// The list as last read, shared with the loads.
+#[derive(Clone, Default)]
+pub(super) struct Atlas(Arc<Mutex<Option<Arc<RadioDirectory>>>>);
+
+impl Atlas {
+    fn kept(&self) -> MutexGuard<'_, Option<Arc<RadioDirectory>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn forget(&self) {
+        *self.kept() = None;
+    }
+
+    /// Read anew. The lock is not held meanwhile: the list at hand stays usable.
+    fn renew(
+        &self,
+        library: &Library,
+        settings: &Settings,
+    ) -> Result<Arc<RadioDirectory>, Refusal> {
+        let read = Arc::new(library.radio_directory(settings)?);
+        *self.kept() = Some(read.clone());
+        Ok(read)
+    }
+
+    /// The list at hand, else read now.
+    fn get(&self, library: &Library, settings: &Settings) -> Result<Arc<RadioDirectory>, Refusal> {
+        let kept = self.kept().clone();
+        match kept {
+            Some(kept) => Ok(kept),
+            None => self.renew(library, settings),
+        }
+    }
+
+    /// The station `id`, and the id of its place.
+    pub(super) fn station(
+        &self,
+        library: &Library,
+        settings: &Settings,
+        id: &str,
+    ) -> Result<(RadioStation, String), Refusal> {
+        let directory = self.get(library, settings)?;
+        let found = directory.stations.iter().find(|station| station.id == id);
+        let station = found.ok_or_else(|| Refusal::Why("no such station".into()))?;
+        let place = directory.places[station.place].id.clone();
+        Ok((station.clone(), place))
+    }
+}
+
+impl Core {
+    pub(super) fn consented(&self) -> bool {
+        self.settings.get().radio_browser
+    }
+
+    /// A load of `kind` that ends at once for want of the yes, server or no server.
+    pub(super) fn refuse(&mut self, kind: Kind) -> i32 {
+        self.spawn_now(kind, || Ok(Brought::refused()))
+    }
+
+    /// The places into `places`.
+    pub(crate) fn load_places(&mut self) -> i32 {
+        if !self.consented() {
+            return self.refuse(Kind::Places);
+        }
+        let (atlas, settings) = (self.atlas.clone(), self.settings.clone());
+        let lang = Lang::from_env();
+        self.spawn(Kind::Places, move |library| {
+            let read = atlas.renew(&library, &settings.get());
+            let places = read.map(|directory| Brought::places(&directory, lang));
+            places.or_else(Refusal::told)
+        })
+    }
+
+    /// The stations of the place `id` into `place`.
+    pub(crate) fn load_place(&mut self, id: &str) -> i32 {
+        if !self.consented() {
+            return self.refuse(Kind::Place);
+        }
+        let (atlas, settings, id) = (self.atlas.clone(), self.settings.clone(), id.to_string());
+        self.spawn(Kind::Place, move |library| {
+            let read = atlas.get(&library, &settings.get());
+            let directory = match read {
+                Ok(directory) => directory,
+                Err(refusal) => return refusal.told(),
+            };
+            let found = directory.places.iter().find(|place| place.id == id);
+            let place = found.ok_or("no such place")?;
+            Ok(Brought::place(&directory, place))
+        })
+    }
+}
