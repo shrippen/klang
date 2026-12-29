@@ -197,6 +197,7 @@ mod tests {
             crossfade_s: 0.0,
             ambience: true,
             dj: settings::Dj::Off,
+            tempo_button: false,
         });
         let kept = Kept {
             at: Some(0),

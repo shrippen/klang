@@ -9,6 +9,7 @@
 //!
 //! Runs in real time (the engine renders at the speed it plays): a scene takes seconds.
 
+use std::cell::Cell;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -16,6 +17,7 @@ use klang_dsp::Layout;
 use klang_player::{
     Edit, Ending, Event, Format, Guests, Held, Library, Made, Opened, Part, Pause, Place, Player,
     Repeat, Settings, SettingsCell, Sharing, Silence, Song, Spot, Start, Station, Status, Strip,
+    Tempo,
 };
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
@@ -633,4 +635,34 @@ fn a_new_output_plays_the_song_on() {
     assert!(stage.until(on), "the song stopped");
     let at = stage.player.status().position_s;
     assert!(at < before + 10.0, "it jumped from {before} to {at}");
+}
+
+#[test]
+fn a_faster_tempo_moves_the_song_on_faster() {
+    let mut stage = Stage::new();
+    let mut settings = stage.player.settings();
+    settings.tempo_button = true;
+    stage.player.set(settings);
+    let songs = stage.songs(2);
+    stage.plays([&songs[0], &songs[1]]);
+    let moved = |status: &Status| playing(&songs[0].id)(status) && status.position_s > MOVED_S;
+    assert!(stage.until(moved), "it never began");
+
+    stage.player.set_tempo(Tempo::of(200));
+    let faster = |status: &Status| status.tempo == Some(Tempo::of(200));
+    assert!(stage.until(faster), "the tempo stayed");
+    // A busy machine renders late and then catches up: some second of the song's rest runs
+    // at the tempo, none does at normal.
+    let began = Cell::new((stage.player.status().position_s, Instant::now()));
+    let ran = stage.until(|status| {
+        let (from, since) = began.get();
+        let passed = since.elapsed().as_secs_f64();
+        if passed < 1.0 {
+            return false;
+        }
+        let pace = (status.position_s - from) / passed;
+        began.set((status.position_s, Instant::now()));
+        (1.5..2.3).contains(&pace)
+    });
+    assert!(ran, "never at the tempo");
 }

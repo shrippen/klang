@@ -52,6 +52,8 @@ pub struct Settings {
     pub theme: Theme,
     /// The DJ puts songs of its choosing between the person's own.
     pub dj: Dj,
+    /// The player offers another tempo for the songs, at the same pitch.
+    pub tempo_button: bool,
     /// The secrets as the key store has them, so a save leaves an unchanged one alone.
     #[serde(skip)]
     kept: Kept,
@@ -73,6 +75,7 @@ impl Default for Settings {
             ambience: true,
             theme: Theme::default(),
             dj: Dj::default(),
+            tempo_button: false,
             kept: Kept::default(),
         }
     }

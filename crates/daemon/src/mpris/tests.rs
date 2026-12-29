@@ -178,3 +178,90 @@ fn no_track_has_the_path_the_spec_names() {
     let path = ObjectPath::from_static_str_unchecked(NO_TRACK);
     assert_eq!(meta["mpris:trackid"], Variant::from(path));
 }
+
+#[test]
+fn another_tempo_is_told_set_and_counted() {
+    zbus::block_on(async {
+        let heard = Arc::new(Mutex::new(Heard::default()));
+        let (ask, wishes) = channel();
+        let (_server, client) = joined(&heard, &ask).await;
+        // Read anew each time: this test changes what is told without a signal.
+        let player: Proxy = zbus::proxy::Builder::new(&client)
+            .destination("org.klang.Test")
+            .path(PATH)
+            .interface("org.mpris.MediaPlayer2.Player")
+            .cache_properties(zbus::proxy::CacheProperties::No)
+            .build()
+            .await
+            .unwrap();
+        let rate = async |name: &str| player.get_property::<f64>(name).await.unwrap();
+
+        let now = playing("/org/shrippen/klang/entry/7", 12.0);
+        lock(&heard).replace(Now {
+            rate: Some(1.5),
+            ..now
+        });
+        let ends = (rate("MinimumRate").await, rate("MaximumRate").await);
+        assert_eq!((rate("Rate").await, ends), (1.5, (0.5, 2.0)));
+
+        // The position runs at the rate.
+        lock(&heard).at -= Duration::from_secs(10);
+        let position: i64 = player.get_property("Position").await.unwrap();
+        assert!((27_000_000..28_000_000).contains(&position), "{position}");
+
+        player.set_property("Rate", 0.75).await.unwrap();
+        player.set_property("Rate", 0.0).await.unwrap();
+        let asked: Vec<Wish> = wishes.try_iter().collect();
+        assert_eq!(asked, [Wish::Rate(0.75), Wish::Pause]);
+
+        lock(&heard).replace(playing("/org/shrippen/klang/entry/7", 0.0));
+        let ends = (rate("MinimumRate").await, rate("MaximumRate").await);
+        assert_eq!((rate("Rate").await, ends), (1.0, (1.0, 1.0)));
+    });
+}
+
+/// A panel keeps what it read until the signal says otherwise.
+#[test]
+fn another_tempo_is_signalled() {
+    zbus::block_on(async {
+        let heard = Arc::new(Mutex::new(Heard::default()));
+        let (ask, _wishes) = channel();
+        let (server, client) = joined(&heard, &ask).await;
+        let face = server
+            .object_server()
+            .interface::<_, PlayerFace>(PATH)
+            .await
+            .unwrap();
+        let mut told = zbus::MessageStream::from(&client);
+
+        let before = lock(&heard).replace(playing("/a", 0.0));
+        let now = Now {
+            rate: Some(1.5),
+            ..playing("/a", 0.0)
+        };
+        lock(&heard).replace(now.clone());
+        signal(&face, &before, &now).await.unwrap();
+        // The end of what is read: a signal of its own.
+        let to = face.signal_emitter();
+        PlayerFace::seeked(to, 0).await.unwrap();
+
+        let mut names = Vec::new();
+        while let Some(Ok(message)) = next(&mut told).await {
+            let header = message.header();
+            if header.member().is_some_and(|m| m.as_str() == "Seeked") {
+                break;
+            }
+            type Changed = (String, HashMap<String, OwnedVariant>, Vec<String>);
+            if let Ok((_, changed, _)) = message.body().deserialize::<Changed>() {
+                names.extend(changed.into_keys());
+            }
+        }
+        assert!(names.iter().any(|name| name == "Rate"), "{names:?}");
+    });
+}
+
+/// The next message of `stream`.
+async fn next(stream: &mut zbus::MessageStream) -> Option<zbus::Result<zbus::Message>> {
+    use zbus::export::futures_core::Stream;
+    std::future::poll_fn(|cx| std::pin::Pin::new(&mut *stream).poll_next(cx)).await
+}

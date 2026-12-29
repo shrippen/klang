@@ -23,6 +23,7 @@ fn tuned(loudness: Loudness, crossfade_s: f64) -> Tuning {
         crossfade_s,
         ambience: true,
         dj: Dj::Off,
+        tempo_button: false,
     }
 }
 
@@ -745,6 +746,7 @@ mod repeat;
 mod scene;
 mod server;
 mod sleep;
+mod tempo;
 
 fn gain_of(run: &Run, track: &str) -> f32 {
     let scene = run.scene.as_ref().expect("a scene was set");

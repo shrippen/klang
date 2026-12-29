@@ -23,7 +23,6 @@ use klang_navidrome::{InternetRadio, Scrobble, Song};
 
 use crate::fetches::Fetches;
 use crate::mixer::{Made, Transition};
-use crate::settings::{Dj, Loudness};
 use crate::{Event, Part, Start};
 
 mod ambience;
@@ -39,6 +38,8 @@ mod parts;
 mod piece;
 mod queue;
 mod sleep;
+mod tempo;
+mod tuning;
 mod undo;
 
 use ambience::Before;
@@ -60,6 +61,9 @@ pub(crate) use queue::Kept;
 pub use queue::{Edit, Entry, Guest, Guests, Queue, Repeat, Spot};
 use sleep::Timer;
 pub use sleep::{Rest, Sleep};
+pub use tempo::Tempo;
+pub use tuning::Pause;
+pub(crate) use tuning::Tuning;
 pub use undo::Undo;
 
 /// A plan must start at least this far ahead of the lead's position to be taken.
@@ -161,6 +165,8 @@ pub(crate) enum Input {
         song: Option<Song>,
     },
     Sleep(Sleep),
+    /// The tempo of the songs from now on.
+    Tempo(Tempo),
     /// Time passed; the sleep timer counts on it.
     Tick,
     Engine(EngineEvent),
@@ -227,6 +233,8 @@ pub(crate) enum Effect {
     Seek(f64),
     /// End the pause.
     Resume,
+    /// Play at this tempo from now on.
+    Tempo(Tempo),
     /// Play on through this output: the one before is gone.
     Output(Outlet),
     /// Pause the music (the sleep timer ran out).
@@ -253,15 +261,6 @@ pub(crate) enum Effect {
 
 /// A device lost again within this time did not come back.
 const LOST_AGAIN: Duration = Duration::from_secs(2);
-
-/// What a pause is worth when a song is asked for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Pause {
-    /// The song waits in it.
-    Keep,
-    /// The song ends it as it comes in.
-    End,
-}
 
 /// What should play.
 // One value per message; a box would only add a step for every reader.
@@ -301,17 +300,6 @@ struct Next {
     made: Made,
 }
 
-/// How the player sounds: values from the settings the decisions need.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Tuning {
-    pub(crate) loudness: Loudness,
-    pub(crate) crossfade_s: f64,
-    /// Modes bring an ambience of their own.
-    pub(crate) ambience: bool,
-    /// How often the DJ brings a guest.
-    pub(crate) dj: Dj,
-}
-
 pub(crate) struct Core {
     tuning: Tuning,
     want: Want,
@@ -342,6 +330,9 @@ pub(crate) struct Core {
     skip: bool,
     owed: Owed,
     sleep: Timer,
+    /// The tempo the person set, and the one the engine was told.
+    tempo: Tempo,
+    sent: Tempo,
     scene: Vec<Source>,
     glide_s: f32,
     /// The scene changed since it was last sent.
@@ -398,6 +389,8 @@ impl Core {
             skip: false,
             owed: Owed::Nothing,
             sleep: Timer::Off,
+            tempo: Tempo::NORMAL,
+            sent: Tempo::NORMAL,
             scene: Vec::new(),
             glide_s: 0.0,
             dirty: false,
@@ -428,6 +421,8 @@ impl Core {
         }
         self.settle_air();
         self.invite();
+        // Before the scene: its first sound is at its own tempo.
+        self.settle_tempo();
         if std::mem::take(&mut self.dirty) {
             let scene = Scene {
                 sources: self.scene.clone(),
@@ -457,7 +452,7 @@ impl Core {
             Input::Settings(tuning) => self.tune(tuning),
             Input::OutputAsked => self.losses = Losses::default(),
             Input::OutputOpened => self.losses.opened(now),
-            Input::Sleep(wish) => self.set_sleep(wish, now),
+            wish @ (Input::Sleep(_) | Input::Tempo(_)) => self.how_it_plays(wish, now),
             Input::Tick => self.tick(now),
             Input::Local {
                 piece,
@@ -712,6 +707,9 @@ impl Core {
         self.tuning = tuning;
         if booked {
             self.booth_changed();
+        }
+        if !tuning.tempo_button {
+            self.tempo = Tempo::NORMAL;
         }
         if !tuning.ambience
             && self.ambient().is_some()

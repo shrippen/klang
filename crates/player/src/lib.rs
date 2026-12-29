@@ -51,7 +51,7 @@ pub use catalog::Sound;
 pub use chooser::{Chooser, Context, Path, Radio, Seeded, Shuffle, Silence, Tuned};
 pub use core::{AirState, OnAir};
 pub use core::{
-    Begun, Edit, Entry, Guest, Guests, Pause, Queue, Repeat, Rest, Sleep, Spot, Undo, What,
+    Begun, Edit, Entry, Guest, Guests, Pause, Queue, Repeat, Rest, Sleep, Spot, Tempo, Undo, What,
 };
 pub use date::{days_from_civil, today};
 pub use keep::path as queue_path;
@@ -139,6 +139,9 @@ pub struct Status {
     pub paused: bool,
     /// The sleep timer.
     pub sleep: Rest,
+    /// The tempo of the songs; none where it cannot be changed (not offered by the
+    /// settings, a mode, the radio): there it is normal.
+    pub tempo: Option<Tempo>,
     /// 0 to 1 while a mix runs.
     pub mixing: Option<f32>,
     pub layout: Layout,
@@ -562,6 +565,12 @@ impl Player {
     /// of the song playing. It turns itself off once it has paused the music.
     pub fn sleep(&self, wish: Sleep) {
         self.send(Command::Step(Input::Sleep(wish)));
+    }
+
+    /// Plays the songs faster or slower at the same pitch, until set back. Ignored where
+    /// [`Status::tempo`] is none.
+    pub fn set_tempo(&self, tempo: Tempo) {
+        self.send(Command::Step(Input::Tempo(tempo)));
     }
 
     pub fn seek(&self, seconds: f64) {

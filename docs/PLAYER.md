@@ -94,6 +94,15 @@ and goes back to it with another list or when nothing is before the song (repeat
 again). A new song adds a row on top; while the pointer is over the rows they wait for it to
 leave. Only the queue: what another list replaced is under "Weiterhören". Tests: `tst_now_past.qml`.
 
+**Tempo.** The songs play at 50 to 200 % in steps of 5, at the same pitch (Signalsmith
+Stretch). Offered only with the setting `tempo-button` (default off; no control yet);
+switched off, the tempo is normal and stays so. It holds for the following songs until set
+back and is normal again after a restart; under a mode and on an internet radio it is normal.
+`status.tempo` is the percent where it can be changed, else null. `position`, `length`, seeks,
+lyrics, scrobbles and the listening log count in the song's seconds; transitions, smart mixes
+too, happen in them, so they are shorter at a faster tempo. At 100 % the sound is bit for bit
+as without it. Changed by the wire's `Tempo {percent}` and MPRIS `Rate`.
+
 The queue survives a restart (`queue.yaml` beside the listening log; not in the demo), and so do those in `begun` (`begun.yaml`). It comes back silent:
 `status.song` is null, `waits` says at which second its song goes on, and `resume()` lets it.
 `waits` stays until that song is there (it is named in `status.song`, at that second). `stop()`
@@ -130,7 +139,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 
 | Property | Content |
 |---|---|
-| `status` (JSON) | `{song, scene, ambience, rests, station, guests, next: {song, made}, position, length, paused, sleep, repeat, undo, mixing, layout, binaural, voices: [{id, level, heard}], haptik, onAir, devices}`. `onAir` null, or the internet radio on: `{id, name, cover, homePage, state, title, song, why}` (below, "Internet radio"). `guests` true while the queue is one the DJ brings guests to; `song` null when idle; `scene` true while a mode's scene or ambience is on; `ambience` the mode whose ambience sounds, else null; `rests` true under a mode whose end brings no music back (the queue was paused or silent before it, or there is none); `station` the id of the station tuned to, else null; `next` null until the next song is chosen; `haptik` null without Intiface; `length` null when unknown; `binaural` false where the device cannot hear points binaurally (above 48 kHz; headphones are then heard as speakers); a voice's `level` is the gain it glides to, `heard` how loud it sounds now (after strip, curve and place fall-off; a peak, about 0.25 for a full-scale tone at level 1, released over ~0.3 s; 0 while it is silent); `mixing` 0..1 during a mix, else null. `undo` is `{kind, count, named}` (as an entry of `begun`) for what `undo()` would bring back, else null. `{}` until the player is open (`ready`). `made.by`: gapless, crossfade (`why`), server (`style`: AudioMuse-AI's `beat_mix`, `beat_rise`, `percussion_mix`, `eq_blend`, `filter_rise`, `vocal_handoff`, `crossfade`, or `other` for a name not known; `tempoFrom`, `tempoTo`: beats per minute it measured, each null if it sent none), here. |
+| `status` (JSON) | `{song, scene, ambience, rests, station, guests, next: {song, made}, position, length, paused, sleep, tempo, repeat, undo, mixing, layout, binaural, voices: [{id, level, heard}], haptik, onAir, devices}`. `onAir` null, or the internet radio on: `{id, name, cover, homePage, state, title, song, why}` (below, "Internet radio"). `guests` true while the queue is one the DJ brings guests to; `song` null when idle; `scene` true while a mode's scene or ambience is on; `ambience` the mode whose ambience sounds, else null; `rests` true under a mode whose end brings no music back (the queue was paused or silent before it, or there is none); `station` the id of the station tuned to, else null; `next` null until the next song is chosen; `haptik` null without Intiface; `length` null when unknown; `binaural` false where the device cannot hear points binaurally (above 48 kHz; headphones are then heard as speakers); a voice's `level` is the gain it glides to, `heard` how loud it sounds now (after strip, curve and place fall-off; a peak, about 0.25 for a full-scale tone at level 1, released over ~0.3 s; 0 while it is silent); `mixing` 0..1 during a mix, else null. `undo` is `{kind, count, named}` (as an entry of `begun`) for what `undo()` would bring back, else null. `{}` until the player is open (`ready`). `made.by`: gapless, crossfade (`why`), server (`style`: AudioMuse-AI's `beat_mix`, `beat_rise`, `percussion_mix`, `eq_blend`, `filter_rise`, `vocal_handoff`, `crossfade`, or `other` for a name not known; `tempoFrom`, `tempoTo`: beats per minute it measured, each null if it sent none), here. |
 | `queue` (JSON) | `{playing: key or null, waits: seconds or null, entries: [{key, broken, next, guest, song}]}` in playing order; `next` is the mark above, `guest` see "The DJ"; before `playing` what was played. An entry keeps its `key` while the queue lives (a song may stand twice). `playing` moves at once on a jump, `status.song` when the song is heard. |
 | `level`, `low`, `mid`, `high` | Loudness 0..~1 as it reaches the ear (device latency compensated). |
 | `beats` | +1 on every beat heard. |
@@ -335,7 +344,8 @@ crossfeed, listen on speakers or headphones (binaural), upmix to 2.1–7.1, limi
 
 klang is an MPRIS player (`org.mpris.MediaPlayer2.klang`; a second one
 `….instance<pid>`): media keys, Plasma's media controls and `playerctl` play, pause, skip, go
-back, stop, seek and set the volume. It tells title, artist, album, length and cover of the
+back, stop, seek and set the volume. `Rate` is the tempo (0.5 to 2, writable, 0 pauses)
+where it can be changed, else 1 with the same ends. It tells title, artist, album, length and cover of the
 song heard, or of the one the silent queue waits at (then `Stopped`, and nothing to seek in). While a mode's scene
 sings, its loudest voice is named and only play, pause, stop and volume work. An internet
 radio is named by its title (without one by its name), the artist is its name, with its

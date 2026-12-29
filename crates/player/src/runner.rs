@@ -357,7 +357,9 @@ impl Runner {
 
     fn effect(&mut self, effect: Effect) {
         match effect {
-            Effect::Scene(scene) => self.parts.engine.set(scene),
+            sound @ (Effect::Scene(_) | Effect::Seek(_) | Effect::Tempo(_)) => {
+                self.engine_effect(sound)
+            }
             Effect::Fetch(piece) => self.fetch(piece, Fetch::Once),
             Effect::Refetch(piece) => self.fetch(piece, Fetch::Again),
             Effect::Ask {
@@ -367,7 +369,6 @@ impl Runner {
                 history,
             } => self.ask(ask, queued, current, history),
             Effect::Company { ask, wish } => self.look_for_company(ask, wish),
-            Effect::Seek(seconds) => self.parts.engine.seek(seconds),
             Effect::Output(outlet) => self.output(outlet),
             station @ (Effect::Tune { .. } | Effect::Untune | Effect::Search { .. }) => {
                 self.station_effect(station)
@@ -396,6 +397,16 @@ impl Runner {
                 let listen = Listen::of(&song, seconds, history::this_year(), clock_now());
                 history::append(self.parts.library.history_file(), listen);
             }
+        }
+    }
+
+    /// What the engine takes as it is.
+    fn engine_effect(&mut self, effect: Effect) {
+        match effect {
+            Effect::Scene(scene) => self.parts.engine.set(scene),
+            Effect::Seek(seconds) => self.parts.engine.seek(seconds),
+            Effect::Tempo(tempo) => self.parts.engine.set_tempo(tempo.ratio()),
+            _ => {}
         }
     }
 
@@ -667,6 +678,7 @@ impl Runner {
             length_s,
             paused: engine.paused,
             sleep: self.core.rest(Instant::now()),
+            tempo: self.core.tempo(),
             mixing: engine.mixing,
             layout: engine.layout,
             binaural: engine.binaural,
@@ -729,6 +741,7 @@ fn tuning(settings: &Settings) -> Tuning {
         crossfade_s: settings.mix.crossfade_s,
         ambience: settings.ambience,
         dj: settings.dj,
+        tempo_button: settings.tempo_button,
     }
 }
 
