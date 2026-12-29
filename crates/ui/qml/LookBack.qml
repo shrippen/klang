@@ -64,7 +64,7 @@ ColumnLayout {
         load.request = app.loadHeard(span.from, span.to, sizes.songs)
     }
     function play(index) {
-        app.playFrom(JSON.stringify(best.map(function (song) { return song.id })), index, "next")
+        app.playFrom(JSON.stringify(best.map(function (song) { return song.id })), index, "next", "welcome")
         played()
     }
     function times(n) { return n + "×" }

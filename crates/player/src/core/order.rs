@@ -7,6 +7,7 @@ use super::ambience::BACK_S;
 use super::begun::LOOKED_INTO_S;
 use super::piece::ScenePart;
 use super::{Before, Core, Edit, Effect, Home, Input, Kept, Lead, Owed, Pause, Pick, Queue, Want};
+use crate::settings::Dj;
 use crate::{Event, Song, Start};
 
 /// Going back later than this into a song starts it over instead.
@@ -261,7 +262,10 @@ impl Core {
         }
     }
 
-    pub(super) fn bring_back(&mut self, kept: Kept) {
+    pub(super) fn bring_back(&mut self, mut kept: Kept) {
+        if self.tuning.dj == Dj::Off {
+            kept.drop_guests();
+        }
         let counted = kept.counted;
         self.queue_mut().restore(kept);
         if counted {
@@ -413,6 +417,7 @@ impl Core {
     }
 
     fn edit(&mut self, edit: Edit) {
+        self.before_edit(&edit);
         self.queue_mut().edit(edit);
         self.recheck();
     }

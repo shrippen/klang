@@ -11,6 +11,7 @@ use klang_navidrome::{
 use super::Demo;
 use crate::history::{Listen, YearShare};
 use crate::library::Error;
+use crate::source::Search;
 use crate::source::Source;
 
 impl Source for Demo {
@@ -154,6 +155,14 @@ impl Source for Demo {
 
     fn describe(&self, text: &str, count: usize) -> Result<Vec<Song>, Error> {
         Ok(Demo::describe(self, text, count))
+    }
+
+    fn company(&self, search: &Search) -> Result<Vec<Song>, Error> {
+        let near = Demo::similar(self, search.like, search.most());
+        Ok(near
+            .iter()
+            .filter_map(|near| Source::song(self, &near.id).ok())
+            .collect())
     }
 
     fn path(&self, from: &str, to: &str, steps: usize) -> Result<Vec<Song>, Error> {

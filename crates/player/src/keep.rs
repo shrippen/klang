@@ -196,6 +196,7 @@ mod tests {
             loudness: crate::Loudness::Off,
             crossfade_s: 0.0,
             ambience: true,
+            dj: settings::Dj::Off,
         });
         let kept = Kept {
             at: Some(0),

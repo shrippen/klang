@@ -67,7 +67,7 @@ TabPages {
         case "artist": return openArtist(row.data.id)
         case "album": return openAlbum(row.data.id)
         }
-        app.playFrom(JSON.stringify([row.data.id]), 0, "next")
+        app.playFrom(JSON.stringify([row.data.id]), 0, "next", "welcome")
         played()
     }
 

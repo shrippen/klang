@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 
 use klang_dsp::Layout;
 use klang_player::{
-    Edit, Ending, Event, Format, Held, Library, Made, Opened, Part, Pause, Place, Player, Repeat,
-    Settings, SettingsCell, Sharing, Silence, Song, Spot, Start, Station, Status, Strip,
+    Edit, Ending, Event, Format, Guests, Held, Library, Made, Opened, Part, Pause, Place, Player,
+    Repeat, Settings, SettingsCell, Sharing, Silence, Song, Spot, Start, Station, Status, Strip,
 };
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
@@ -542,7 +542,7 @@ fn a_song_cut_off_by_closing_is_still_to_be_counted() {
     stage.player.keep_queue(stage.dir.path().join("queue.yaml"));
     stage
         .player
-        .put_on(songs[..1].to_vec(), 0, Box::new(Silence));
+        .put_on(songs[..1].to_vec(), 0, Box::new(Silence), Guests::Never);
     assert!(stage.until(playing(&songs[0].id)), "it never began");
     let most = f64::from(songs[0].duration_s) * MOST;
     stage.player.seek(most);
@@ -551,7 +551,7 @@ fn a_song_cut_off_by_closing_is_still_to_be_counted() {
 
     stage
         .player
-        .put_on(songs[1..].to_vec(), 0, Box::new(Silence));
+        .put_on(songs[1..].to_vec(), 0, Box::new(Silence), Guests::Never);
     stage.reopen();
     let kept = std::fs::read_to_string(stage.dir.path().join("begun.yaml")).unwrap();
     assert!(kept.contains("counted: false"), "{kept}");

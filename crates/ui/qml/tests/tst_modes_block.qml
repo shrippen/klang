@@ -151,7 +151,7 @@ Item {
             compare(calls(m, "playFrom").length, 0)
             answer(m, "c")
             compare(calls(m, "playFrom").length, 1)
-            compare(calls(m, "playFrom")[0].join(" "), '["c1","c2","c3"] 0 stop')
+            compare(calls(m, "playFrom")[0].join(" "), '["c1","c2","c3"] 0 stop never')
             compare(calls(m, "repeat")[0][0], "off")
         }
 
@@ -174,7 +174,7 @@ Item {
             answer(m, "c")
             compare(calls(m, "playFrom").length, 0)
             mouseClick(find(m, "song-2"))
-            compare(calls(m, "playFrom")[0].join(" "), '["c1","c2","c3"] 2 stop')
+            compare(calls(m, "playFrom")[0].join(" "), '["c1","c2","c3"] 2 stop never')
         }
 
         function test_a_paused_window_goes_on() {

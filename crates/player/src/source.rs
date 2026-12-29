@@ -7,6 +7,7 @@
 //! ```
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
@@ -15,6 +16,7 @@ use klang_navidrome::{
 };
 
 use crate::connect;
+use crate::core::Taste;
 use crate::history::{self, Listen, YearShare};
 use crate::library::Error;
 use crate::settings::Settings;
@@ -33,6 +35,42 @@ fn am(error: klang_audiomuse::Error) -> Error {
 /// The hours per year and album in klang's own history file.
 pub(crate) fn own_history(log: &Path) -> Result<Vec<YearShare>, String> {
     history::read(log).map(|log| history::shares(&log))
+}
+
+/// Songs the DJ chooses a guest from.
+const COMPANY: usize = 50;
+/// Songs AudioMuse-AI named that are asked of Navidrome, one by one.
+const LOOKUPS: usize = 10;
+
+/// The DJ's question to the servers.
+pub(crate) struct Search<'a> {
+    /// The song the guest is to go with.
+    pub(crate) like: &'a str,
+    /// In days since 1970.
+    pub(crate) day: i64,
+    pub(crate) taste: &'a Taste,
+    /// No request goes on after this.
+    pub(crate) until: Instant,
+    /// Whether the answer is still wanted.
+    pub(crate) wanted: &'a dyn Fn() -> bool,
+}
+
+impl Search<'_> {
+    /// The time left for the next request; none once unwanted or too late.
+    pub(crate) fn left(&self) -> Option<Duration> {
+        let left = self.until.saturating_duration_since(Instant::now());
+        (!left.is_zero() && (self.wanted)()).then_some(left)
+    }
+
+    /// Songs to ask for.
+    #[cfg(feature = "demo")]
+    pub(crate) fn most(&self) -> usize {
+        COMPANY
+    }
+
+    pub(crate) fn fits(&self, song: &Song) -> bool {
+        self.taste.why(song, self.day).is_some()
+    }
 }
 
 /// What `Library` asks of its songs' origin. Blocking.
@@ -114,6 +152,14 @@ pub(crate) trait Source: Send + Sync {
     fn similar(&self, id: &str, count: usize) -> Result<Vec<Neighbour>, Error>;
 
     fn describe(&self, text: &str, count: usize) -> Result<Vec<Song>, Error>;
+
+    /// Songs that go well with the one of `search`; none if no server knows any.
+    fn company(&self, search: &Search) -> Result<Vec<Song>, Error>;
+
+    /// The songs of the album `id` in their order, for `search`; none if they do not come.
+    fn listed(&self, id: &str, _search: &Search) -> Option<Vec<Song>> {
+        self.album(id).ok().map(|(_, songs)| songs)
+    }
 
     fn path(&self, from: &str, to: &str, steps: usize) -> Result<Vec<Song>, Error>;
 
@@ -336,6 +382,44 @@ impl Source for Servers {
         Ok(self.songs(&ids))
     }
 
+    /// Navidrome asks its plugins (what is heard together); AudioMuse-AI by sound where
+    /// that holds nothing fit. Both together within the search's time.
+    fn company(&self, search: &Search) -> Result<Vec<Song>, Error> {
+        let Some(left) = search.left() else {
+            return Ok(Vec::new());
+        };
+        let asked = self.navidrome.within(left);
+        let listed = asked.similar_songs(search.like, COMPANY).map_err(nd);
+        let fit = |songs: &Vec<Song>| songs.iter().any(|song| search.fits(song));
+        if listed.as_ref().is_ok_and(fit) {
+            return listed;
+        }
+        let (Some(muse), Some(left)) = (self.audiomuse.as_ref(), search.left()) else {
+            return listed;
+        };
+
+        let near = muse
+            .within(left)
+            .similar(search.like, COMPANY)
+            .map_err(am)?;
+        // Each song is a request of its own: none for those already known, and only a few.
+        let new = near.iter().filter(|near| !search.taste.knows(&near.id));
+        let mut found = Vec::new();
+        for near in new.take(LOOKUPS) {
+            let Some(left) = search.left() else {
+                break;
+            };
+            found.extend(self.navidrome.within(left).song(&near.id).ok());
+        }
+
+        Ok(found)
+    }
+
+    fn listed(&self, id: &str, search: &Search) -> Option<Vec<Song>> {
+        let album = self.navidrome.within(search.left()?).album(id);
+        album.ok().map(|(_, songs)| songs)
+    }
+
     fn path(&self, from: &str, to: &str, steps: usize) -> Result<Vec<Song>, Error> {
         let ids = match self.muse()?.path(from, to, steps) {
             // No way is an answer, not a failure.
@@ -377,6 +461,11 @@ impl Source for Servers {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::{Arc, Mutex};
+
     use super::*;
 
     /// Navidrome's "no such item" (code 70) stays a not-found, not a server error.
@@ -393,5 +482,165 @@ mod tests {
         settings.audiomuse.url = "  ".into();
         let servers = Servers::open(&settings).expect("opens");
         assert!(!servers.has_audiomuse());
+    }
+
+    /// Navidrome and AudioMuse-AI on this machine. Navidrome's similar songs are one rated
+    /// one star (`fit` false) or one never heard; AudioMuse-AI names "s0" to "s49". Every
+    /// answer waits `delay`. Gives the address and what was asked.
+    fn servers(fit: bool, delay: Duration) -> (String, Arc<Mutex<Vec<String>>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let asked = seen.clone();
+
+        std::thread::spawn(move || {
+            for socket in listener.incoming().flatten() {
+                let asked = asked.clone();
+                std::thread::spawn(move || answer(socket, fit, delay, &asked));
+            }
+        });
+
+        (address, seen)
+    }
+
+    fn answer(mut socket: TcpStream, fit: bool, delay: Duration, asked: &Mutex<Vec<String>>) {
+        let mut from = BufReader::new(&socket);
+        let mut line = String::new();
+        from.read_line(&mut line).unwrap();
+        let mut length = 0;
+        for header in from.by_ref().lines().map(Result::unwrap) {
+            if header.is_empty() {
+                break;
+            }
+            let header = header.to_ascii_lowercase();
+            if let Some(value) = header.strip_prefix("content-length:") {
+                length = value.trim().parse().unwrap();
+            }
+        }
+        let mut form = vec![0; length];
+        from.read_exact(&mut form).unwrap();
+        let form = String::from_utf8(form).unwrap();
+        let id = form.split('&').find_map(|part| part.strip_prefix("id="));
+
+        let path = line
+            .split([' ', '?'])
+            .nth(1)
+            .unwrap_or_default()
+            .to_string();
+        asked
+            .lock()
+            .unwrap()
+            .push(format!("{path} {}", id.unwrap_or("")));
+        let rating = if fit { 0 } else { 1 };
+        let body = match path.as_str() {
+            "/api/similar_tracks" => {
+                let near = (0..50).map(|n| format!(r#"{{"item_id":"s{n}","distance":0.1}}"#));
+                format!("[{}]", near.collect::<Vec<_>>().join(","))
+            }
+            "/rest/getSimilarSongs2" => format!(
+                r#"{{"subsonic-response":{{"status":"ok","similarSongs2":{{"song":[{{"id":"n","userRating":{rating}}}]}}}}}}"#
+            ),
+            _ => format!(
+                r#"{{"subsonic-response":{{"status":"ok","song":{{"id":"{}"}}}}}}"#,
+                id.unwrap_or("")
+            ),
+        };
+
+        std::thread::sleep(delay);
+        let reply = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
+             Connection: close\r\n\r\n{body}",
+            body.len()
+        );
+        // The asker may have given up.
+        let _ = socket.write_all(reply.as_bytes());
+    }
+
+    fn opened(address: &str) -> Servers {
+        let mut settings = Settings::default();
+        settings.navidrome.url = address.into();
+        settings.audiomuse.url = address.into();
+        Servers::open(&settings).unwrap()
+    }
+
+    /// The ids of the songs for the DJ, asked with `time` to spare.
+    fn company(
+        address: &str,
+        taste: &Taste,
+        time: Duration,
+        wanted: &dyn Fn() -> bool,
+    ) -> Vec<String> {
+        let search = Search {
+            like: "like",
+            day: 21_000,
+            taste,
+            until: Instant::now() + time,
+            wanted,
+        };
+        let songs = opened(address).company(&search).unwrap_or_default();
+        songs.into_iter().map(|song| song.id).collect()
+    }
+
+    const PLENTY: Duration = Duration::from_secs(10);
+
+    fn count(asked: &Mutex<Vec<String>>, path: &str) -> usize {
+        let asked = asked.lock().unwrap();
+        asked.iter().filter(|one| one.starts_with(path)).count()
+    }
+
+    #[test]
+    fn audiomuse_is_asked_where_navidrome_holds_nothing_fit() {
+        let (address, asked) = servers(true, Duration::ZERO);
+        let found = company(&address, &Taste::default(), PLENTY, &|| true);
+        assert_eq!(found, ["n"]);
+        assert_eq!(count(&asked, "/api/"), 0);
+
+        let (address, asked) = servers(false, Duration::ZERO);
+        let found = company(&address, &Taste::default(), PLENTY, &|| true);
+        assert_eq!(found.first().map(String::as_str), Some("s0"));
+        assert_eq!(count(&asked, "/api/"), 1);
+    }
+
+    #[test]
+    fn only_a_few_songs_are_looked_up_and_none_known() {
+        let (address, asked) = servers(false, Duration::ZERO);
+        let found = company(&address, &Taste::knowing(&["s0", "s1"]), PLENTY, &|| true);
+
+        assert_eq!(found.len(), 10);
+        assert_eq!(found[0], "s2");
+        assert_eq!(count(&asked, "/rest/getSong "), 10);
+    }
+
+    #[test]
+    fn the_time_limit_holds_for_both_servers_together() {
+        let (address, asked) = servers(false, Duration::from_secs(5));
+        let start = Instant::now();
+        company(
+            &address,
+            &Taste::default(),
+            Duration::from_millis(500),
+            &|| true,
+        );
+
+        assert!(
+            start.elapsed() < Duration::from_secs(3),
+            "{:?}",
+            start.elapsed()
+        );
+        assert_eq!(count(&asked, "/api/"), 0);
+    }
+
+    #[test]
+    fn a_question_no_longer_wanted_is_not_carried_on() {
+        let (address, asked) = servers(false, Duration::ZERO);
+        let calls = Cell::new(0);
+        // Wanted for the first request only.
+        let once = || {
+            calls.set(calls.get() + 1);
+            calls.get() == 1
+        };
+        company(&address, &Taste::default(), PLENTY, &once);
+
+        assert_eq!(asked.lock().unwrap().len(), 1, "{asked:?}");
     }
 }

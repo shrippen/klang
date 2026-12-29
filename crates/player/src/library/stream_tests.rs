@@ -21,11 +21,13 @@ use klang_navidrome::{
 };
 
 use super::Library;
+use crate::core::{Taste, Wish};
 use crate::demo::Demo;
 use crate::history::YearShare;
 use crate::library::Error;
+use crate::source::Search;
 use crate::source::Source;
-use crate::{Event, Player, Settings, SettingsCell, Silence, Start};
+use crate::{Dj, Event, Guests, Player, Settings, SettingsCell, Silence, Start};
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
 const SILENT: &str = "alsa:null";
@@ -43,6 +45,9 @@ struct Held {
     release: Receiver<()>,
     aborts: bool,
     downloads: Arc<AtomicUsize>,
+    /// How long the DJ's question takes, and how many were put.
+    company_takes: Duration,
+    asked: Arc<AtomicUsize>,
 }
 
 impl Source for Held {
@@ -215,6 +220,12 @@ impl Source for Held {
         Source::describe(&self.demo, text, count)
     }
 
+    fn company(&self, search: &Search) -> Result<Vec<Song>, Error> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        std::thread::sleep(self.company_takes);
+        Source::company(&self.demo, search)
+    }
+
     fn path(&self, from: &str, to: &str, steps: usize) -> Result<Vec<Song>, Error> {
         Source::path(&self.demo, from, to, steps)
     }
@@ -273,6 +284,8 @@ fn stage(aborts: bool) -> Stage {
         release,
         aborts,
         downloads: downloads.clone(),
+        company_takes: Duration::ZERO,
+        asked: Arc::default(),
     };
     let library = Library::with(
         Ok(Arc::new(held)),
@@ -391,4 +404,176 @@ fn a_song_plays_while_its_download_is_held_halfway() {
     assert!(on, "the song stopped when the download finished");
     assert!(!failed, "the song failed");
     assert!(!marker_left, "the marker stayed");
+}
+
+/// Every question for a guest takes long; skipping goes on all the same, and only one is
+/// put at a time.
+#[test]
+fn a_server_slow_about_guests_holds_nothing_up() {
+    const SKIPS: usize = 7;
+    const PROMPT: Duration = Duration::from_secs(5);
+
+    let dir = tempfile::tempdir().unwrap();
+    let (half, _half) = crossbeam_channel::unbounded();
+    // Nobody holds the other end: downloads are not held.
+    let (_, release) = crossbeam_channel::unbounded();
+    let demo = Demo::load(Path::new(WORLD)).unwrap();
+    let mut songs = Source::random(&demo, 40).unwrap();
+    // One per album: none that joins another.
+    let mut albums = std::collections::HashSet::new();
+    songs.retain(|song| albums.insert(song.album_id.clone()));
+    songs.truncate(SKIPS + 2);
+    let asked = Arc::new(AtomicUsize::new(0));
+    let slow = Held {
+        demo,
+        half,
+        release,
+        aborts: false,
+        downloads: Arc::default(),
+        company_takes: Duration::from_secs(60),
+        asked: asked.clone(),
+    };
+    let history = dir.path().join("history.yaml");
+    let library = Library::with(Ok(Arc::new(slow)), dir.path(), u64::MAX, history).unwrap();
+    for song in &songs {
+        library.fetch(song).unwrap();
+    }
+    let mut settings = Settings::default();
+    settings.output.device = Some(SILENT.to_string());
+    settings.dj = Dj::Often;
+    let cache = dir.path().to_path_buf();
+    let player = Player::with_library(SettingsCell::new(settings), library, cache).unwrap();
+
+    player.put_on(songs.clone(), 0, Box::new(Silence), Guests::Welcome);
+    let playing = |song: &Song| {
+        let id = song.id.clone();
+        move |status: &crate::Status| status.song.as_ref().is_some_and(|now| now.id == id)
+    };
+    assert!(until(&player, playing(&songs[0])));
+    for song in &songs[1..=SKIPS] {
+        let skipped = Instant::now();
+        player.skip();
+        assert!(until(&player, playing(song)));
+        assert!(skipped.elapsed() < PROMPT, "{:?}", skipped.elapsed());
+    }
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn no_question_for_a_guest_between_two_songs_of_an_album() {
+    let dir = tempfile::tempdir().unwrap();
+    let (half, _half) = crossbeam_channel::unbounded();
+    let (_, release) = crossbeam_channel::unbounded();
+    let asked = Arc::new(AtomicUsize::new(0));
+    let demo = Demo::load(Path::new(WORLD)).unwrap();
+    let album = Source::random(&demo, 1).unwrap().remove(0).album_id;
+    let mut songs = Source::album(&demo, &album).unwrap().1;
+    // As a library without track numbers gives them.
+    songs.iter_mut().for_each(|song| song.track = None);
+    let held = Held {
+        demo,
+        half,
+        release,
+        aborts: false,
+        downloads: Arc::default(),
+        company_takes: Duration::ZERO,
+        asked: asked.clone(),
+    };
+    let history = dir.path().join("history.yaml");
+    let library = Library::with(Ok(Arc::new(held)), dir.path(), u64::MAX, history).unwrap();
+    let ask = |after: &Song| {
+        let wish = Wish {
+            like: songs[0].clone(),
+            after: after.clone(),
+            taste: Taste::default(),
+        };
+        library
+            .company(&wish, 21_000, Instant::now() + PATIENCE, &|| true)
+            .unwrap()
+    };
+
+    assert!(ask(&songs[1]).is_empty());
+    assert_eq!(asked.load(Ordering::SeqCst), 0);
+    ask(&songs[2]);
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+}
+
+/// A player of 8 songs from as many albums, the DJ on often; each question takes `takes`.
+fn slow_dj(dir: &Path, takes: Duration) -> (Player, Vec<Song>, Arc<AtomicUsize>) {
+    let (half, _) = crossbeam_channel::unbounded();
+    // Nobody holds the other end: downloads are not held.
+    let (_, release) = crossbeam_channel::unbounded();
+    let demo = Demo::load(Path::new(WORLD)).unwrap();
+    let mut songs = Source::random(&demo, 40).unwrap();
+    let mut albums = std::collections::HashSet::new();
+    songs.retain(|song| albums.insert(song.album_id.clone()));
+    songs.truncate(8);
+    let asked = Arc::new(AtomicUsize::new(0));
+    let slow = Held {
+        demo,
+        half,
+        release,
+        aborts: false,
+        downloads: Arc::default(),
+        company_takes: takes,
+        asked: asked.clone(),
+    };
+    let history = dir.join("history.yaml");
+    let library = Library::with(Ok(Arc::new(slow)), dir, u64::MAX, history).unwrap();
+    for song in &songs {
+        library.fetch(song).unwrap();
+    }
+    let mut settings = Settings::default();
+    settings.output.device = Some(SILENT.to_string());
+    settings.dj = Dj::Often;
+    let cache = dir.to_path_buf();
+    let player = Player::with_library(SettingsCell::new(settings), library, cache).unwrap();
+    player.put_on(songs.clone(), 0, Box::new(Silence), Guests::Welcome);
+
+    (player, songs, asked)
+}
+
+/// Skips to each of `songs` in turn.
+fn skip_to(player: &Player, songs: &[Song]) {
+    for song in songs {
+        player.skip();
+        let id = song.id.clone();
+        assert!(until(player, |status| {
+            status.song.as_ref().is_some_and(|now| now.id == id)
+        }));
+    }
+}
+
+/// How long one question takes in the tests of which are dropped: longer than the skips.
+const A_QUESTION: Duration = Duration::from_secs(3);
+
+#[test]
+fn a_question_overtaken_while_it_waits_is_dropped() {
+    let dir = tempfile::tempdir().unwrap();
+    let (player, songs, asked) = slow_dj(dir.path(), A_QUESTION);
+    let id = songs[0].id.clone();
+    assert!(until(&player, |status| {
+        status.song.as_ref().is_some_and(|now| now.id == id)
+    }));
+    skip_to(&player, &songs[1..6]);
+
+    // The one under way and the latest one; each waiting one would add its own time.
+    std::thread::sleep(A_QUESTION * 3);
+    assert_eq!(asked.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn no_question_is_begun_once_the_player_is_gone() {
+    let dir = tempfile::tempdir().unwrap();
+    let (player, songs, asked) = slow_dj(dir.path(), A_QUESTION);
+    let id = songs[0].id.clone();
+    assert!(until(&player, |status| {
+        status.song.as_ref().is_some_and(|now| now.id == id)
+    }));
+    skip_to(&player, &songs[1..2]);
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+    drop(player);
+
+    std::thread::sleep(A_QUESTION * 2);
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
 }

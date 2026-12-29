@@ -22,7 +22,7 @@ use klang_navidrome::Song;
 
 use crate::ambience::{self, Kept};
 use crate::chooser::{Chooser, Radio, Shuffle};
-use crate::core::{Core, Effect, Heard, Input, Outlet, Piece, Tuning, find_song, heard_on};
+use crate::core::{Core, Effect, Heard, Input, Outlet, Piece, Tuning, Wish, find_song, heard_on};
 use crate::date::clock_now;
 use crate::history::{self, Listen};
 use crate::keep::Keeper;
@@ -51,6 +51,8 @@ use sync::Sync;
 const TICK: Duration = Duration::from_millis(100);
 /// Songs looked through for a station's title.
 const TITLE_HITS: usize = 20;
+/// The longest the DJ's question to the servers may take, all of it.
+const COMPANY_LIMIT: Duration = Duration::from_secs(10);
 
 pub(crate) struct Wires {
     pub(crate) commands: Receiver<Command>,
@@ -90,6 +92,10 @@ struct Runner {
     sync: Option<Sync>,
     pool: Pool,
     plans: Pool,
+    /// The DJ's questions, one at a time: a slow server holds up nothing else.
+    guests: Pool,
+    /// The DJ's latest ask: an older one is not carried on.
+    wished: Arc<AtomicU64>,
     mixer: Arc<Mixer>,
     chooser: Arc<Mutex<Box<dyn Chooser>>>,
     /// The chooser's station; kept apart, its lock is held while the chooser asks.
@@ -114,6 +120,16 @@ pub(crate) fn spawn(parts: Parts, wires: Wires) -> JoinHandle<()> {
         .expect("the player thread starts")
 }
 
+/// The DJ's ask that no question has: asks count from 1.
+const NO_ASK: u64 = 0;
+
+impl Drop for Runner {
+    /// The player ends: no question to the servers is wanted any more.
+    fn drop(&mut self) {
+        self.wished.store(NO_ASK, Ordering::Release);
+    }
+}
+
 impl Runner {
     fn new(parts: Parts, wires: Wires) -> Runner {
         let mixer = Arc::new(Mixer::new(parts.library.clone(), &parts.cache));
@@ -135,6 +151,8 @@ impl Runner {
             sync: None,
             pool: Pool::new(Lane::Downloads),
             plans: Pool::new(Lane::Plans),
+            guests: Pool::new(Lane::Guests),
+            wished: Arc::new(AtomicU64::new(0)),
             mixer,
             chooser: Arc::new(Mutex::new(shuffle)),
             station: None,
@@ -210,10 +228,15 @@ impl Runner {
                     pause,
                 });
             }
-            Command::PutOn { songs, at, then } => {
+            Command::PutOn {
+                songs,
+                at,
+                then,
+                guests,
+            } => {
                 self.set_chooser(then);
                 self.go();
-                self.step(Input::PutOn { songs, at });
+                self.step(Input::PutOn { songs, at, guests });
             }
             Command::Again(input, then) => {
                 self.set_chooser(then);
@@ -343,6 +366,7 @@ impl Runner {
                 current,
                 history,
             } => self.ask(ask, queued, current, history),
+            Effect::Company { ask, wish } => self.look_for_company(ask, wish),
             Effect::Seek(seconds) => self.parts.engine.seek(seconds),
             Effect::Output(outlet) => self.output(outlet),
             station @ (Effect::Tune { .. } | Effect::Untune | Effect::Search { .. }) => {
@@ -471,6 +495,24 @@ impl Runner {
         };
         self.latest.store(ask, Ordering::Release);
         self.pool.run(move || job.run());
+    }
+
+    /// The DJ's songs for `wish`; none if the servers give none.
+    fn look_for_company(&self, ask: u64, wish: Wish) {
+        let (library, facts) = (self.parts.library.clone(), self.facts.0.clone());
+        let latest = self.wished.clone();
+        latest.store(ask, Ordering::Release);
+        self.guests.run(move || {
+            let wanted = || latest.load(Ordering::Acquire) == ask;
+            let day = crate::today();
+            let until = Instant::now() + COMPANY_LIMIT;
+            let songs = library.company(&wish, day, until, &wanted);
+            let songs = songs.unwrap_or_else(|why| {
+                log::warn!("dj: {why}");
+                Vec::new()
+            });
+            let _ = facts.send(Input::Company { ask, songs, day });
+        });
     }
 
     /// The library's song of a station's title, if it has that very one.
@@ -685,6 +727,7 @@ fn tuning(settings: &Settings) -> Tuning {
         loudness: settings.loudness,
         crossfade_s: settings.mix.crossfade_s,
         ambience: settings.ambience,
+        dj: settings.dj,
     }
 }
 

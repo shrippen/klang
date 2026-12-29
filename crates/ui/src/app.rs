@@ -533,10 +533,17 @@ pub mod qobject {
     extern "RustQt" {
         /// The songs of `ids` (a JSON array) are the new queue, played from the one at index
         /// `at`, also out of a pause; `after` as in `playList`. For what the person puts on:
-        /// left before its end it goes to `begun`.
+        /// left before its end it goes to `begun`. `guests`: "welcome" lets the DJ (setting
+        /// `dj`) put songs between them, "never" for a mix or a mode that chose them itself.
         #[qinvokable]
         #[cxx_name = "playFrom"]
-        fn play_from(self: Pin<&mut KlangApp>, ids: &QString, at: i32, after: &QString);
+        fn play_from(
+            self: Pin<&mut KlangApp>,
+            ids: &QString,
+            at: i32,
+            after: &QString,
+            guests: &QString,
+        );
 
         /// The queue of `begun` with this id plays on from its place, also out of a pause.
         #[qinvokable]

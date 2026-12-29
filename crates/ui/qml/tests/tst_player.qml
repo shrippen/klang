@@ -245,13 +245,13 @@ Item {
         function test_an_album_is_played() {
             var t = openAlbum()
             mouseClick(find(t.songs.itemAtIndex(1), "song"), 60, 10)
-            compare(last(t.app), 'playFrom ["a","b","c"],1,next')
+            compare(last(t.app), 'playFrom ["a","b","c"],1,next,welcome')
             compare(t.page.tab, 0)
             compare(find(t.page, "tabBar").currentIndex, 0)
             t.page.tab = albumsTab
             wait(50)
             mouseClick(find(t.page, "playAlbum"))
-            compare(last(t.app), 'playFrom ["a","b","c"],0,next')
+            compare(last(t.app), 'playFrom ["a","b","c"],0,next,welcome')
         }
 
         function test_songs_are_added_to_the_queue() {
@@ -307,7 +307,7 @@ Item {
             mouseClick(find(t.hits.itemAtIndex(3), "add"))
             compare(last(t.app), 'queueAdd ["a"],end')
             mouseClick(find(t.hits.itemAtIndex(3), "hit"), 80, 10)
-            compare(last(t.app), 'playFrom ["a"],0,next')
+            compare(last(t.app), 'playFrom ["a"],0,next,welcome')
             compare(t.page.tab, 0)
             t.page.tab = searchTab
             wait(50)

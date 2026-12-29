@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use klang_navidrome::{Client, Config};
-use klang_player::{Muse, Player, Settings, SettingsCell, Silence, Song, Status};
+use klang_player::{Guests, Muse, Player, Settings, SettingsCell, Silence, Song, Status};
 
 const PART_VAR: &str = "KLANG_TEST_PART";
 const DIR_VAR: &str = "KLANG_TEST_DIR";
@@ -98,7 +98,7 @@ fn plays_and_pauses() {
     let client = client();
     let songs = songs(&client);
     let player = open(DEVICE_A);
-    player.put_on(songs.clone(), SONG, Box::new(Silence));
+    player.put_on(songs.clone(), SONG, Box::new(Silence), Guests::Never);
     status_where(&player, "the song plays", |status| status.position_s > 0.5);
     player.seek(PLACE_S);
     status_where(&player, "the jump", |status| status.position_s >= PLACE_S);

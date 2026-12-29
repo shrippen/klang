@@ -28,6 +28,7 @@ const ALBUM: &str = include_str!("../tests/fixtures/album.json");
 const ARTIST: &str = include_str!("../tests/fixtures/artist.json");
 const ARTIST_INFO: &str = include_str!("../tests/fixtures/artistinfo2.json");
 const TOP_SONGS: &str = include_str!("../tests/fixtures/topsongs.json");
+const SIMILAR_SONGS: &str = include_str!("../tests/fixtures/similarsongs2.json");
 const PLAYLISTS: &str = include_str!("../tests/fixtures/playlists.json");
 const PLAYLIST: &str = include_str!("../tests/fixtures/playlist.json");
 const FAILED_AUTH: &str = include_str!("../tests/fixtures/failed-auth.json");
@@ -352,6 +353,21 @@ fn top_songs_ask_by_name() {
     assert_eq!(fake.param("count").as_deref(), Some("10"));
     let ids: Vec<&str> = songs.iter().map(|song| song.id.as_str()).collect();
     assert_eq!(ids, ["s-1", "s-8"]);
+}
+
+#[test]
+fn similar_songs_ask_by_id_and_may_be_none() {
+    let fake = Fake::default().json("getSimilarSongs2", SIMILAR_SONGS);
+    let songs = fake.client().similar_songs("s-1", 50).unwrap();
+
+    assert_eq!(fake.param("id").as_deref(), Some("s-1"));
+    assert_eq!(fake.param("count").as_deref(), Some("50"));
+    let ids: Vec<&str> = songs.iter().map(|song| song.id.as_str()).collect();
+    assert_eq!(ids, ["s-2", "s-5"]);
+
+    let empty = r#"{"subsonic-response":{"status":"ok","similarSongs2":{}}}"#;
+    let fake = Fake::default().json("getSimilarSongs2", empty);
+    assert_eq!(fake.client().similar_songs("s-1", 50), Ok(Vec::new()));
 }
 
 #[test]

@@ -297,7 +297,7 @@ Item {
             keyClick(Qt.Key_2)
             m.app.shelf = JSON.stringify([{ id: "p2", name: "Tide Table", songs: [song("x"), song("y")] }])
             m.app.end("album", "ok", "")
-            compare(calls(m, "playFrom")[0].join(), '["x","y"],0,next')
+            compare(calls(m, "playFrom")[0].join(), '["x","y"],0,next,never')
             verify(line(m).indexOf("Tide Table") >= 0, line(m))
         }
 
@@ -366,7 +366,7 @@ Item {
             m.app.end("find", "ok", "")
             compare(acts(m), "hit back")
             keyClick(Qt.Key_Return)
-            compare(calls(m, "playFrom")[0].join(), '["f1"],0,next')
+            compare(calls(m, "playFrom")[0].join(), '["f1"],0,next,never')
             compare(field.text, "")
         }
 

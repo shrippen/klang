@@ -12,10 +12,11 @@ use std::time::Instant;
 
 use klang_navidrome::Song;
 
-use super::queue::By;
+use super::queue::{By, Guests};
 use super::undo::Undo;
 use super::{Core, Input, Kept, Owed, Pause, Want};
 use crate::Start;
+use crate::settings::Dj;
 
 /// More than this and the oldest is dropped.
 const MOST: usize = 5;
@@ -99,6 +100,16 @@ pub(super) struct Aside {
 }
 
 impl Aside {
+    /// Takes the guests to come out of every queue laid aside, also the one an undo holds.
+    pub(super) fn drop_guests(&mut self) {
+        for begun in Arc::make_mut(&mut self.list) {
+            begun.kept.drop_guests();
+        }
+        if let Some((undo, _)) = &mut self.undo {
+            Arc::make_mut(undo).kept.drop_guests();
+        }
+    }
+
     /// `kept` goes to the front, in place of the same songs laid aside before; those of
     /// this device and of another keep their own places.
     fn lay(&mut self, kept: Kept, source: Option<String>) {
@@ -172,7 +183,7 @@ impl Core {
     /// What the person does with queues of their own; any other input comes back.
     pub(super) fn own_queues(&mut self, input: Input, now: Instant) -> Option<Input> {
         match input {
-            Input::PutOn { songs, at } => self.put_on(songs, at, now),
+            Input::PutOn { songs, at, guests } => self.put_on(songs, at, guests, now),
             Input::Undo => self.undo(now),
             Input::TakeUp(id) => self.take_up(id),
             Input::Forget(id) => self.forget(id),
@@ -187,13 +198,16 @@ impl Core {
     fn lay_all(&mut self, kept: Vec<Kept>) {
         // A file changed by hand may name no song to wait at.
         let whole = |one: &Kept| one.at.is_some_and(|at| at < one.songs.len());
-        for one in kept.into_iter().rev().filter(whole) {
+        for mut one in kept.into_iter().rev().filter(whole) {
+            if self.tuning.dj == Dj::Off {
+                one.drop_guests();
+            }
             self.aside.lay(one, None);
         }
     }
 
     /// The person puts on `songs`, played from the one at `at`, also out of a pause.
-    fn put_on(&mut self, songs: Vec<Song>, at: usize, now: Instant) {
+    fn put_on(&mut self, songs: Vec<Song>, at: usize, guests: Guests, now: Instant) {
         if songs.is_empty() {
             return;
         }
@@ -201,7 +215,7 @@ impl Core {
         let source = self.own_lead().map(|lead| lead.id.clone());
         self.play_list(songs, at, Start::Cut, Pause::End);
         self.replaced_by_put_on(replaced, source, now);
-        self.queue_mut().own();
+        self.queue_mut().own(guests);
         let kept = self.kept();
         self.aside.drop_same(&kept);
     }

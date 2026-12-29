@@ -28,7 +28,7 @@ ColumnLayout {
     readonly property int bioLines: 4
 
     function playTop(index) {
-        app.playFrom(Albums.ids(artist.top), index, "next")
+        app.playFrom(Albums.ids(artist.top), index, "next", "welcome")
         played()
     }
 

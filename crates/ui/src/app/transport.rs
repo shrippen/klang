@@ -3,7 +3,7 @@
 use std::pin::Pin;
 
 use cxx_qt_lib::QString;
-use klang_wire::{After, Change, Command, Play, Repeat, SleepKind, Transport, What};
+use klang_wire::{After, Change, Command, Guests, Play, Repeat, SleepKind, Transport, What};
 
 use super::{list, qobject, s};
 
@@ -34,11 +34,18 @@ impl qobject::KlangApp {
         self.tell(Command::Play(Play::Follow { ids: list(ids) }));
     }
 
-    pub(super) fn play_from(self: Pin<&mut Self>, ids: &QString, at: i32, after: &QString) {
+    pub(super) fn play_from(
+        self: Pin<&mut Self>,
+        ids: &QString,
+        at: i32,
+        after: &QString,
+        guests: &QString,
+    ) {
         self.tell(Command::Play(Play::From {
             ids: list(ids),
             at: at.max(0) as usize,
             after: After::parse(&s(after)),
+            guests: Guests::parse(&s(guests)),
         }));
     }
 

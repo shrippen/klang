@@ -182,7 +182,7 @@ ModePage {
             app.repeat("off")
         }
         rung = { id: album.id, ids: ids, before: queueKeys(), keys: null, sounded: 0 }
-        app.playFrom(JSON.stringify(ids), at, "stop")
+        app.playFrom(JSON.stringify(ids), at, "stop", "never")
     }
 
     function intoTheDark() {

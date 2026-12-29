@@ -76,8 +76,20 @@ pub(crate) fn listed_on(
     b: &Song,
     listed: impl FnOnce(&str) -> Option<Vec<Song>>,
 ) -> bool {
-    let next_to = |pair: &[Song]| pair[0].id == a.id && pair[1].id == b.id;
-    same_album(a, b) && listed(&a.album_id).is_some_and(|songs| songs.windows(2).any(next_to))
+    same_album(a, b) && listed(&a.album_id).is_some_and(|songs| next_to(&songs, a, b))
+}
+
+/// Whether `b` may be the song that follows `a` on their album; in doubt (the album's list
+/// does not come) it may. Nothing is put between two such songs.
+pub(crate) fn may_join(a: &Song, b: &Song, listed: impl FnOnce(&str) -> Option<Vec<Song>>) -> bool {
+    let unlisted = || listed(&a.album_id).is_none_or(|songs| next_to(&songs, a, b));
+    album_goes_on(a, b) || (same_album(a, b) && unlisted())
+}
+
+fn next_to(songs: &[Song], a: &Song, b: &Song) -> bool {
+    songs
+        .windows(2)
+        .any(|pair| pair[0].id == a.id && pair[1].id == b.id)
 }
 
 fn same_album(a: &Song, b: &Song) -> bool {
@@ -500,5 +512,39 @@ mod tests {
                 why: "end of A: no beat".into()
             }
         );
+    }
+
+    /// Songs of one album with these track numbers (none: not numbered).
+    fn album(tracks: &[Option<u32>]) -> Vec<Song> {
+        let song = |(at, track): (usize, &Option<u32>)| Song {
+            id: format!("s{at}"),
+            album_id: "al".into(),
+            track: *track,
+            ..Song::default()
+        };
+        tracks.iter().enumerate().map(song).collect()
+    }
+
+    #[test]
+    fn nothing_goes_between_songs_that_may_join() {
+        for tracks in [&[None, None, None][..], &[Some(1), Some(2), Some(4)][..]] {
+            let songs = album(tracks);
+            let listed = |_: &str| Some(songs.clone());
+            assert!(may_join(&songs[1], &songs[2], listed), "{tracks:?}");
+            // In doubt they join: the list did not come.
+            assert!(may_join(&songs[1], &songs[2], |_| None), "{tracks:?}");
+        }
+
+        let songs = album(&[None, None, None]);
+        let listed = |_: &str| Some(songs.clone());
+        assert!(
+            !may_join(&songs[0], &songs[2], listed),
+            "not next to each other"
+        );
+        let other = Song {
+            album_id: "other".into(),
+            ..songs[1].clone()
+        };
+        assert!(!may_join(&songs[0], &other, |_| None), "another album");
     }
 }

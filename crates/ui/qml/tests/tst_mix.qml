@@ -92,7 +92,7 @@ Item {
 
             mouseClick(part(t, "playWay"))
             var call = asked(t.app, "playFrom").pop()
-            compare(call.args, [JSON.stringify(["a", "y", "z"]), 0, "next"])
+            compare(call.args, [JSON.stringify(["a", "y", "z"]), 0, "next", "never"])
         }
 
         // Taking out by keyboard keeps the place: the row that moves up, or the one above.

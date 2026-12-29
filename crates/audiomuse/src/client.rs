@@ -43,6 +43,8 @@ struct Inner {
 #[derive(Clone)]
 pub struct Client {
     inner: Arc<Inner>,
+    /// The longest any call may take, below its own timeout.
+    limit: Option<Duration>,
 }
 
 type Query = Vec<(String, String)>;
@@ -68,7 +70,16 @@ impl Client {
                 token: token.trim().to_string(),
                 transport,
             }),
+            limit: None,
         })
+    }
+
+    /// The same client, its calls given up after `limit` at the latest.
+    pub fn within(&self, limit: Duration) -> Client {
+        Client {
+            inner: self.inner.clone(),
+            limit: Some(limit),
+        }
     }
 
     pub fn health(&self) -> Result<(), Error> {
@@ -284,7 +295,7 @@ impl Client {
             query,
             body,
             bearer: self.inner.token.clone(),
-            timeout,
+            timeout: self.limit.map_or(timeout, |limit| limit.min(timeout)),
         };
         let Reply { status, body } = self.inner.transport.send(&request)?;
 

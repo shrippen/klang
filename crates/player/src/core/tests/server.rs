@@ -24,6 +24,7 @@ fn only_the_latest_of_another_device_is_listed_and_the_queue_stays() {
     run.step(Input::PutOn {
         songs: vec![song("a")],
         at: 0,
+        guests: Guests::Never,
     });
     let queue = run.core.queue();
 

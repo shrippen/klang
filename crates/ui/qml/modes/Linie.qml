@@ -108,7 +108,7 @@ ModePage {
             return
         }
         var ids = catalog.map(function (s) { return s.id })
-        app.playFrom(JSON.stringify(ids), Number(window.arg("--from", "0")), 0)
+        app.playFrom(JSON.stringify(ids), Number(window.arg("--from", "0")), 0, "never")
         if (act === "pause") {
             app.pause()
         }
