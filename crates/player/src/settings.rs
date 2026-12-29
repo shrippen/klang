@@ -9,6 +9,7 @@
 //! mix: { mode: smart, crossfade-s: 6, audiomuse: ask }
 //! haptik: { url: ws://127.0.0.1:12345 }
 //! notify: true
+//! theme: { brightness: light, accent: violet, tone: cool, from: cover }
 //! transcode: { format: opus, kbps: 128 }   # default: { format: original }
 //! ```
 //! The Navidrome password and the AudioMuse-AI token live in the system's key store
@@ -45,6 +46,8 @@ pub struct Settings {
     pub notify: bool,
     /// A mode begins with a sound of its own; the music waits meanwhile.
     pub ambience: bool,
+    /// The own look; the window draws it, nothing here does.
+    pub theme: Theme,
     /// The secrets as the key store has them, so a save leaves an unchanged one alone.
     #[serde(skip)]
     kept: Kept,
@@ -64,6 +67,7 @@ impl Default for Settings {
             transcode: Transcode::default(),
             notify: true,
             ambience: true,
+            theme: Theme::default(),
             kept: Kept::default(),
         }
     }
@@ -277,6 +281,48 @@ impl Transcode {
             max_kbps: self.kbps,
         }
     }
+}
+
+/// The colours of the style "own": which of them shows is the window's choice of style.
+/// Accent and tone are Kante's names; one it does not know shows as Kante's own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Theme {
+    pub brightness: Brightness,
+    /// Also what shows where the cover gives no colour.
+    pub accent: String,
+    pub tone: String,
+    pub from: AccentFrom,
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Theme {
+            brightness: Brightness::Dark,
+            accent: "yellow".into(),
+            tone: "warm".into(),
+            from: AccentFrom::Chosen,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Brightness {
+    #[default]
+    Dark,
+    Light,
+}
+
+/// Where the accent comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AccentFrom {
+    /// The one picked.
+    #[default]
+    Chosen,
+    /// The cover of what plays, changing with it.
+    Cover,
 }
 
 /// Where the settings live.

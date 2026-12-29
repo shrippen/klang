@@ -1,6 +1,7 @@
 import QtQuick
 import Kante
 import "mini.js" as Mini
+import "theme.js" as Theme
 
 // The windows of klang's window program, on one `KlangApp`: the big one, the miniplayer, or
 // both. The program ends (`done`) when a mini without a big window closes.
@@ -19,12 +20,15 @@ QtObject {
     property Component miniForm: Component { MiniWindow {} }
     property string platform: Qt.platform.pluginName
     property var screens: Qt.application.screens
-    /** The look of a mini alone; the big window sets its own. */
-    property int style: KanteStyle.Kind.Kante
+    /** The style choice for a mini alone (`theme.js`); the big window sets its own. */
+    property int style: Theme.KANTE
 
     /** The open ones, or null. */
     property var big: null
     property var mini: null
+
+    /** The style choice that shows: the big window's while there is one. */
+    readonly property int look: big && big.look !== undefined ? big.look : style
 
     /** Nothing is left open. */
     signal done()
@@ -35,6 +39,13 @@ QtObject {
     readonly property real sceneFadeS: 1.5
 
     property list<QtObject> parts: [
+        // The colours of the style "own", for both windows.
+        OwnTheme {
+            app: windows.klang
+            chosen: windows.look === Theme.OWN
+            seen: (!!windows.big && windows.big.visible && windows.big.visibility !== Window.Minimized)
+                || (!!windows.mini && windows.mini.visible)
+        },
         // A click on the panel may take the mini's focus and ask for it again on release:
         // the hidden mini stays for that long, so the click closes it.
         Timer {
@@ -111,7 +122,7 @@ QtObject {
     function openMini(at) {
         linger.stop()
         if (!big) {
-            KanteStyle.kind = style
+            KanteStyle.kind = Theme.kind(style)
         }
         var values = placement(at)
         values.klang = klang
@@ -158,6 +169,8 @@ QtObject {
         if (!mini || !mini.visible) {
             return
         }
+        // The mini keeps the look the big one had.
+        style = look
         big.destroy()
         big = null
         // What the service does when a window leaves; this one stays.

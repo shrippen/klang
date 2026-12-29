@@ -131,6 +131,9 @@ const QSB_VAR: &str = "QSB";
 const SHELL: &[&str] = &[
     "qml/App.qml",
     "qml/Windows.qml",
+    "qml/OwnTheme.qml",
+    "qml/CoverAccent.qml",
+    "qml/theme.js",
     "qml/Main.qml",
     "qml/ShellWindow.qml",
     "qml/MiniPlayer.qml",

@@ -383,6 +383,7 @@ Kirigami.Page {
     // The cards lie still behind what scrolls.
     KantePolygon {
         id: card
+        objectName: "card"
         x: page.wide ? sizes.edge : (parent.width - width) / 2
         y: sizes.edge
         height: parent.height - 2 * sizes.edge
