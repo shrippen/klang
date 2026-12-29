@@ -1,0 +1,10 @@
+<!-- klang: a k of level bars, one colour -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<g fill="currentColor">
+<rect x="28" y="24" width="12" height="80"/>
+<rect x="46" y="54" width="12" height="20"/>
+<rect x="64" y="42" width="12" height="44"/>
+<rect x="82" y="30" width="12" height="22"/>
+<rect x="82" y="76" width="12" height="26"/>
+</g>
+</svg>
