@@ -30,6 +30,7 @@ mod begun;
 mod dj;
 mod engine;
 mod lead;
+mod level;
 mod live;
 mod next;
 mod order;
@@ -54,7 +55,7 @@ pub use live::{AirState, OnAir};
 pub(crate) use live::{Heard, News, find_song};
 use next::waiting;
 pub(crate) use outlet::{Outlet, heard_on};
-use parts::{Home, Owed, gain_db};
+use parts::{Home, Owed};
 pub(crate) use piece::Piece;
 use piece::ScenePart;
 pub(crate) use queue::Kept;
@@ -197,6 +198,11 @@ pub(crate) enum Input {
     },
     NothingMore {
         ask: u64,
+    },
+    /// The album's list says `then` follows `first`, where their numbers do not.
+    AlbumPair {
+        first: String,
+        then: String,
     },
     /// The person seeked: a song not begun yet starts there.
     Sought(f64),
@@ -341,6 +347,8 @@ pub(crate) struct Core {
     names: HashMap<String, Piece>,
     fetches: Fetches,
     history: Vec<Song>,
+    /// Songs an album's list put one after the other: see `level`.
+    pairs: HashSet<(String, String)>,
     /// The furthest position heard per source.
     heard: HashMap<String, f64>,
     /// The second each lead placed began at: what lies before it was not heard.
@@ -397,6 +405,7 @@ impl Core {
             names: HashMap::new(),
             fetches: Fetches::default(),
             history: Vec::new(),
+            pairs: HashSet::new(),
             heard: HashMap::new(),
             begun: HashMap::new(),
             counted: None,
@@ -423,6 +432,7 @@ impl Core {
         self.invite();
         // Before the scene: its first sound is at its own tempo.
         self.settle_tempo();
+        self.relevel_waiting();
         if std::mem::take(&mut self.dirty) {
             let scene = Scene {
                 sources: self.scene.clone(),
@@ -479,8 +489,9 @@ impl Core {
                     now,
                 );
             }
-            Input::PickFailed { ask, song, why } => self.pick_failed(ask, song, why),
-            Input::NothingMore { ask } => self.nothing_more(ask),
+            pick @ (Input::PickFailed { .. }
+            | Input::NothingMore { .. }
+            | Input::AlbumPair { .. }) => self.pick_fact(pick),
             Input::Position { id, seconds } => self.position(id, seconds),
             station @ (Input::OnAir { .. } | Input::Found { .. }) => self.air_fact(station),
             Input::Sought(seconds) => self.sought(seconds),
@@ -645,6 +656,7 @@ impl Core {
                 self.recounted.insert(id.clone());
             }
         }
+        self.keep_level(&mut lead);
         let position_s = lead.start_s;
         self.begun.insert(id.clone(), position_s);
         let how = std::mem::replace(&mut self.how, Start::Cut);
@@ -717,19 +729,8 @@ impl Core {
         {
             self.give_way(fade_s);
         }
-        if !leveled {
-            return;
-        }
-        for source in &mut self.scene {
-            let Some(song) = self.names.get(&source.id).and_then(Piece::song) else {
-                continue;
-            };
-            let gain = gain_db(song, tuning.loudness);
-            if gain == source.track.gain_db {
-                continue;
-            }
-            source.track.gain_db = gain;
-            self.dirty = true;
+        if leveled {
+            self.relevel();
         }
     }
 

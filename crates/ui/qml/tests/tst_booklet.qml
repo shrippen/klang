@@ -234,6 +234,21 @@ Item {
             verify(stepText(none, "klang") === null)
         }
 
+        function test_smart_names_a_number_only_where_it_cannot_be_another_data() {
+            return [ { tag: "track only", track: -7.5, album: null, says: Lang.t("Titel-Pegel", "Track level"), number: "7" },
+                     { tag: "album only", track: null, album: -6.5, says: Lang.t("Album-Pegel", "Album level"), number: "6" },
+                     { tag: "both the same", track: -5.5, album: -5.5, says: Lang.t("Smart-Pegel", "Smart level"), number: "5" },
+                     { tag: "they differ", track: -7.5, album: -6.5, says: Lang.t("Smart-Pegel", "Smart level"), number: "" } ]
+        }
+        function test_smart_names_a_number_only_where_it_cannot_be_another(data) {
+            var song = { id: "s-1", title: "T", loudness: { trackGain: data.track, albumGain: data.album, trackPeak: null, albumPeak: null } }
+            var view = soundBooklet(song, { song: { id: "s-1" } }, { loudness: "smart" })
+            var text = stepText(view, "klang")
+            compare(text.indexOf(data.says), 0, text)
+            compare(/[0-9]/.test(text), data.number !== "", text)
+            verify(text.indexOf(data.number) >= 0, text)
+        }
+
         function test_the_steps_stay_when_the_status_changes_but_the_path_does_not() {
             var view = soundBooklet(heard, { song: { id: "s-1" }, position: 1 }, {})
             var before = child(view, "step file")

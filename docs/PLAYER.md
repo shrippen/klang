@@ -383,7 +383,15 @@ Tests: `tst_onair.qml`, `tst_ambience.qml`, `tst_modestab.qml`.
 
 **Settings page**: "Equalizer" is a card of its own (`EqEditor.qml`, `EqGraph.qml`, `eq.js`): switch, up to 10 bands as handles on the frequency response (drag: frequency and gain; Tab reaches each, arrows move it, Shift in larger steps, `+`/`-` change Q, Delete removes it), the chosen band's values as fields, presets (Neutral, More bass, More treble, Voice, Quiet listening; "Undo" brings back what they replaced until the next change), a hint if the curve plus preamp goes above 0 dB with the limiter off. Moving a band sets `dsp.eq.bands` at most every 100 ms. "Output device" (`OutputRow.qml`, `outputs.js`) offers the default device (`output.device` null) and `outputs`, never `alsa:null`; the song plays on there at once. Below it "Exclusive" (`ExclusiveRow.qml`, `output.sharing`): a switch, shown for a device with `exclusive` or while it is on; it says the rate and format once open alone, and why not otherwise, with "Open again" (`reopenOutput`). Test: `tst_exclusive.qml`. While klang plays elsewhere than chosen (`status.output`) the row says where; once the chosen one is listed again it offers "Back to <name>"; with no output open it says so and offers "Open again". "Applies after Connect" only without a player (`connection.player`), not merely without Navidrome. Test: `tst_eq.qml`, `tst_settings.qml`.
 
-**Sound** (all modes share it, settings page): ReplayGain, EQ, compressor, width,
+**Sound** (all modes share it, settings page): ReplayGain (`loudness`: `off`, `track`,
+`album` or `smart` (default); a missing value of one kind is stood in for by the other.
+`smart` takes the album's value for a song whose neighbour before or after it in the queue
+belongs to it as for gapless transitions, else the track's. It is decided as the song is
+placed; what waits to begin is decided again when the queue changes, what has begun keeps
+its value until the setting changes, also when an undo or a queue taken up again goes on
+with it. A mode's parts get the track's, but the queue's own song. Limit: the first song
+keeps the track's value where its neighbour is only seen later: track numbers missing, a
+track missing (1, 3, 4), or the neighbour added while it already plays), EQ, compressor, width,
 crossfeed, listen on speakers or headphones (binaural), upmix to 2.1–7.1, limiter. **Haptics**: buttplug.io via Intiface follows
 `level`/`beats`.
 

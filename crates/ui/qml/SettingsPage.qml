@@ -123,7 +123,7 @@ Kirigami.ScrollablePage {
     readonly property var crossfeeds: ["off", "light", "medium", "strong"]
     readonly property var hearings: ["speakers", "headphones"]
     readonly property var mixModes: ["gapless", "crossfade", "smart"]
-    readonly property var loudnesses: ["off", "track", "album"]
+    readonly property var loudnesses: ["off", "track", "album", "smart"]
     // How song files come from the server: the setting `transcode` and its label.
     readonly property var transfers: [
         { format: "original", kbps: 128, label: "Original" },
@@ -321,10 +321,10 @@ Kirigami.ScrollablePage {
                 KanteSettingRow {
                     width: parent.width
                     title: page.t("Lautheit angleichen", "Level loudness")
-                    hint: "ReplayGain"
+                    hint: page.t("ReplayGain. Smart: Album, wenn ein Album läuft, sonst Stück", "ReplayGain. Smart: album while an album plays, else track")
                     KanteSegmented {
-                        model: [page.t("Aus", "Off"), page.t("Stück", "Track"), page.t("Album", "Album")]
-                        currentIndex: Math.max(0, page.loudnesses.indexOf(page.get("loudness", "track")))
+                        model: [page.t("Aus", "Off"), page.t("Stück", "Track"), page.t("Album", "Album"), "Smart"]
+                        currentIndex: Math.max(0, page.loudnesses.indexOf(page.get("loudness", "smart")))
                         onActivated: function (index) { page.set("loudness", page.loudnesses[index]) }
                     }
                 }

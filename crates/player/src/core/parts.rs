@@ -64,9 +64,7 @@ impl Core {
         let track = Track {
             id: piece.id().to_string(),
             path: path.to_path_buf(),
-            gain_db: piece
-                .song()
-                .map_or(0.0, |song| gain_db(song, self.tuning.loudness)),
+            gain_db: self.level_of(id, piece),
             length_s: None,
             growing: self.fetches.growing(piece.id()),
             stream: None,
@@ -219,7 +217,8 @@ pub(super) fn gain_db(song: &Song, loudness: Loudness) -> f32 {
     };
     let chosen = match loudness {
         Loudness::Off => return 0.0,
-        Loudness::Track => gain.track_db.or(gain.album_db),
+        // `level` turns smart into one of the two.
+        Loudness::Track | Loudness::Smart => gain.track_db.or(gain.album_db),
         Loudness::Album => gain.album_db.or(gain.track_db),
     };
     chosen.unwrap_or(0.0)

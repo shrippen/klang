@@ -112,6 +112,18 @@ Item {
             return all(row, function (i) { return i.visible && (i.text === "✕" || i.text === "✓") }, [])
         }
 
+        function test_smart_loudness_is_the_fourth_choice() {
+            var t = make({ loudness: "smart" })
+            var row = rowOf(t.page, Lang.t("Lautheit angleichen", "Level loudness"))
+            verify(row.hint.indexOf("Smart") >= 0, "hint: " + row.hint)
+            var choice = all(row, function (i) { return i.model !== undefined && i.currentIndex !== undefined }, [])[0]
+            compare(choice.model.length, 4)
+            compare(choice.currentIndex, 3)
+            choice.activated(1)
+            var call = t.app.calls[t.app.calls.length - 1]
+            compare(call.kind + " " + call.args.join(","), "setSetting loudness,\"track\"")
+        }
+
         function test_a_server_state_sits_in_its_address_row_data() {
             return [ { tag: "navidrome", key: "navidrome", title: "Navidrome", old: Lang.t("Navidrome-Status", "Navidrome status") },
                      { tag: "audiomuse", key: "audiomuse", title: "AudioMuse-AI", old: Lang.t("AudioMuse-Status", "AudioMuse status") } ]
