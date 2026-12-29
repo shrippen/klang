@@ -40,7 +40,7 @@ ColumnLayout {
                 return Lang.t("Keine Gäste", "No guests")
             }
             return dj.repeating ? Lang.t("Beim Wiederholen kommen keine Gäste", "No guests while repeating")
-                : Lang.t("Jeder %1. Song ist ein Gast", "A guest every %1 songs").arg(level.songs)
+                : Dj.often(level, dj.mode)
         })
         // A tap sets the index itself. Back to what holds: the service may say no, or be gone.
         onActivated: function (index) {

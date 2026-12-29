@@ -131,12 +131,16 @@ fn the_list_goes_on_after_the_mood() {
     set.give(own(&["x", "y", "z"]));
     assert_eq!(set.queue(), "a b X Y Z c d e");
 
-    set.play("b");
-    set.play("x");
+    for id in ["b", "x", "y"] {
+        set.play(id);
+    }
     assert_eq!(set.asks.len(), 1);
 
-    set.play("c");
-    assert_eq!(set.like(), Some("d"));
+    // One own song between the visits: the next guests are like it.
+    set.play("z");
+    assert_eq!(set.like(), Some("c"));
+    set.give(own(&["p", "q", "r"]));
+    assert_eq!(set.queue(), "a b X Y Z c P Q R d e");
 }
 
 #[test]

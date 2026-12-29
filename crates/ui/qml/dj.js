@@ -32,7 +32,8 @@ var MODES = [
       saysEn: "Sounds between the song before and after. Without AudioMuse-AI, Navidrome needs a sound plugin for it." },
     { id: "mood", de: "Stimmung halten", en: "Keep the mood", needs: "sound",
       saysDe: "Drei Songs, die wie der davor klingen, dann geht die Liste weiter.",
-      saysEn: "Three songs that sound like the one before, then the list goes on." }
+      saysEn: "Three songs that sound like the one before, then the list goes on.",
+      atOnce: 3 }
 ]
 
 // Whether `mode` cannot work: `muse` says if AudioMuse-AI is there.
@@ -70,6 +71,20 @@ var REASONS = {
 }
 // "loved" is a heart or a good rating: the heart is named where there is one.
 var HEART = { de: "mit Herz", en: "with a heart" }
+
+// How often guests come at `level` (not off) with the DJ `mode`. A mode with `atOnce` brings
+// that many together, after one own song less than the level names.
+function often(level, mode) {
+    if (!mode.atOnce) {
+        return Lang.t("Jeder %1. Song ist ein Gast", "A guest every %1 songs").arg(level.songs)
+    }
+    var own = level.songs - 1
+    if (own === 1) {
+        return Lang.t("Nach jedem eigenen Song kommen %1 Gäste", "%1 guests after every song of yours").arg(mode.atOnce)
+    }
+    return Lang.t("Nach je %1 eigenen Songs kommen %2 Gäste", "%2 guests after every %1 songs of yours")
+        .arg(own).arg(mode.atOnce)
+}
 
 // The level's place in LEVELS, from the app's `settings`; off where it says nothing.
 function at(settings) {

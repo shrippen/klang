@@ -223,6 +223,22 @@ mod tests {
         assert_eq!(kept.queue, None);
     }
 
+    /// What a later klang writes and this one does not know: the queue is still there.
+    #[test]
+    fn a_queue_with_unknown_words_comes_back() {
+        let (_dir, file) = file();
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let text = "at: 0\ninvited: [{ at: 1, why: a-later-one }]\nguests: a-later-one\n\
+                    by: a-later-one\nrepeat: a-later-one\nsongs: [{ id: a }, { id: b }]\n";
+        std::fs::write(&file, text).unwrap();
+        let (left, _) = Keeper::open(file.clone(), Arc::default());
+        let kept = left.queue.expect("read");
+
+        assert_eq!(kept.songs.len(), 2);
+        let why: Vec<_> = kept.invited.iter().map(|one| one.why.name()).collect();
+        assert_eq!(why, ["other"]);
+    }
+
     #[test]
     fn only_news_is_due() {
         let queue = Arc::new(Queue::default());

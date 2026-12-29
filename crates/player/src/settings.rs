@@ -19,6 +19,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use klang_dsp::known;
 use klang_dsp::{DspSettings, Layout};
 use klang_navidrome::{Codec, Delivery};
 use serde::de::IgnoredAny;
@@ -37,6 +38,7 @@ pub struct Settings {
     pub navidrome: Navidrome,
     pub audiomuse: AudioMuse,
     pub output: Output,
+    #[serde(deserialize_with = "known")]
     pub loudness: Loudness,
     pub dsp: DspSettings,
     pub mix: Mix,
@@ -113,26 +115,6 @@ impl Dj {
     }
 }
 
-/// A value this klang does not know (a later one's, a typo) reads as the default, so it
-/// never keeps the file from being read.
-fn known<'de, D, T>(from: D) -> Result<T, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: Deserialize<'de> + Default,
-{
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Value<T> {
-        Known(T),
-        Other(IgnoredAny),
-    }
-
-    Ok(match Value::deserialize(from)? {
-        Value::Known(value) => value,
-        Value::Other(_) => T::default(),
-    })
-}
-
 /// Which DJ: what its guests are. Each has its entry in `core/dj/modes.rs`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -185,12 +167,15 @@ pub struct AudioMuse {
 pub struct Output {
     /// A device id from `klang devices`; none is the system default.
     pub device: Option<String>,
+    #[serde(deserialize_with = "known")]
     pub layout: Layout,
     pub volume: f32,
     /// The last volume above silence: what unmuting goes back to. 0 while unknown.
     pub heard: f32,
+    #[serde(deserialize_with = "known")]
     /// How the chosen device is opened.
     pub sharing: OutputSharing,
+    #[serde(deserialize_with = "known")]
     /// The sample rate of a card open alone.
     pub rates: OutputRates,
 }
@@ -282,8 +267,10 @@ pub enum AskServer {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Mix {
+    #[serde(deserialize_with = "known")]
     pub mode: MixMode,
     pub crossfade_s: f64,
+    #[serde(deserialize_with = "known")]
     pub audiomuse: AskServer,
     pub style: klang_smartmix::Style,
 }
@@ -335,6 +322,7 @@ pub enum TransferFormat {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Transcode {
+    #[serde(deserialize_with = "known")]
     pub format: TransferFormat,
     pub kbps: u32,
 }

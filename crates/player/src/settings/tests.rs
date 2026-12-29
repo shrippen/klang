@@ -443,4 +443,95 @@ fn the_dj_and_its_modes_are_written_by_these_names() {
         let written = serde_norway::to_string(&settings).unwrap();
         assert!(written.contains(&format!("dj-mode: {name}\n")), "{written}");
     }
+
+    let levels = [
+        (Dj::Off, "off"),
+        (Dj::Rare, "rare"),
+        (Dj::Sometimes, "sometimes"),
+        (Dj::Often, "often"),
+    ];
+    for (dj, name) in levels {
+        let settings = Settings {
+            dj,
+            ..Settings::default()
+        };
+        let written = serde_norway::to_string(&settings).unwrap();
+        // YAML quotes `off`.
+        let line = written.lines().find(|line| line.starts_with("dj: "));
+        assert_eq!(
+            line.map(|line| line[4..].trim_matches('\'')),
+            Some(name),
+            "{written}"
+        );
+    }
+}
+
+/// Every word in the file a later klang may know and this one does not: the file stays
+/// readable and only that value falls back.
+#[test]
+fn unknown_words_never_keep_the_settings_from_being_read() {
+    let yaml = "
+navidrome: { url: http://music.lan, user: ada }
+loudness: a-later-one
+output: { layout: a-later-one, sharing: a-later-one, rates: a-later-one, volume: 0.3 }
+dsp:
+  preamp_db: -3.0
+  crossfeed: a-later-one
+  hearing: a-later-one
+  upmix: { layout: a-later-one, method: a-later-one }
+  eq:
+    enabled: true
+    bands: [{ kind: a-later-one, hz: 100.0, gain_db: 2.0, q: 1.0 }]
+mix:
+  mode: a-later-one
+  audiomuse: a-later-one
+  style:
+    mid-dip: a-later-one
+    high-swap: a-later-one
+    phrases: a-later-one
+    bars: a-later-one
+    key-rule: a-later-one
+transcode: { format: a-later-one, kbps: 96 }
+haptik:
+  url: ws://toys.lan
+  prefs: { master: 0.2, follow: a-later-one, devices: { toy: { device-cap: 0.4, follow: a-later-one } } }
+";
+    let read: Settings = serde_norway::from_str(yaml).expect("readable");
+    let usual = Settings::default();
+
+    assert_eq!(read.navidrome.url, "http://music.lan");
+    assert_eq!(read.loudness, usual.loudness);
+    assert_eq!(
+        (read.output.layout, read.output.volume),
+        (usual.output.layout, 0.3)
+    );
+    assert_eq!(read.output.sharing, usual.output.sharing);
+    assert_eq!(read.dsp.preamp_db, -3.0);
+    assert_eq!(read.dsp.eq.bands.len(), 1);
+    assert_eq!(read.dsp.upmix, usual.dsp.upmix);
+    assert_eq!(read.mix.mode, usual.mix.mode);
+    assert_eq!(read.mix.style, usual.mix.style);
+    assert_eq!(
+        (read.transcode.format, read.transcode.kbps),
+        (usual.transcode.format, 96)
+    );
+    assert_eq!(read.haptik.prefs.master, 0.2);
+    assert_eq!(read.haptik.prefs.device("toy").device_cap, 0.4);
+}
+
+/// The one setting with a value of its own, written as a YAML tag, and one a later klang
+/// may write the same way.
+#[test]
+fn a_fixed_length_of_the_mix_is_read_back() {
+    let read = |bars: &str| {
+        let yaml = format!("mix: {{ style: {{ bars: {bars} }} }}\nnotify: false\n");
+        serde_norway::from_str::<Settings>(&yaml).expect("readable")
+    };
+
+    let fixed = read("!fixed 8");
+    let written = serde_norway::to_string(&fixed).unwrap();
+    assert!(written.contains("bars: !fixed 8"), "{written}");
+    let later = read("!beats 4");
+    assert_eq!(later.mix.style, Settings::default().mix.style);
+    assert!(!later.notify);
 }

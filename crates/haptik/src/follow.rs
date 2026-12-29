@@ -10,9 +10,10 @@ pub struct Sample {
     pub beat: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Follow {
+    #[default]
     Level,
     Low,
     Beat,

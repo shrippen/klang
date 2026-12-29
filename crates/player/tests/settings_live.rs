@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 use klang_dsp::settings::Crossfeed;
 use klang_dsp::{Hearing, Layout};
 use klang_player::{
-    AskServer, Dj, Event, Library, Loudness, MixMode, OutputRates, OutputSharing, Pause, Player,
-    ReplayGain, Settings, SettingsCell, Silence, Song, Start, Tempo, TransferFormat,
+    AskServer, Dj, DjMode, Event, Library, Loudness, MixMode, OutputRates, OutputSharing, Pause,
+    Player, ReplayGain, Settings, SettingsCell, Silence, Song, Start, Tempo, TransferFormat,
 };
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
@@ -51,6 +51,7 @@ const CHANGES: &[Change] = &[
     ("ambience", |s| s.ambience = false),
     ("theme", |s| s.theme.accent = "violet".into()),
     ("dj", |s| s.dj = Dj::Often),
+    ("dj mode", |s| s.dj_mode = DjMode::Similar),
     ("tempo button on", |s| s.tempo_button = true),
     ("tempo button off", |s| s.tempo_button = false),
     ("haptik", |s| s.haptik.prefs = Default::default()),

@@ -3,7 +3,7 @@
 //! ```text
 //!   Wish::ask ─┬─ Company ─▶ Navidrome's plugins, else AudioMuse-AI
 //!              ├─ Sound ───▶ AudioMuse-AI
-//!              ├─ Artist ──▶ Navidrome's search
+//!              ├─ Artist ──▶ Navidrome: the artist's albums, else its search
 //!              └─ Way ─────▶ AudioMuse-AI's path, else Navidrome's sonic path
 //! ```
 
@@ -21,6 +21,8 @@ const COMPANY: usize = 50;
 const LOOKUPS: usize = 10;
 /// The most of them where few fit, such as of one time.
 const LOOKUPS_MOST: usize = 30;
+/// Albums of an artist looked through for one song.
+const ARTIST_ALBUMS: usize = 10;
 /// Steps of the way whose middle a bridge takes.
 const BRIDGE_STEPS: usize = 6;
 
@@ -58,13 +60,12 @@ impl Search<'_> {
         self.wish.why(song, self.day).is_some()
     }
 
-    /// Whether the songs looked up so far will do.
-    fn enough(&self, found: &[Song]) -> bool {
+    /// Whether the songs `found` by `asked` requests will do.
+    fn enough(&self, found: &[Song], asked: usize) -> bool {
         if self.wish.pick() == Take::Turns {
-            return found.len() >= LOOKUPS;
+            return asked >= LOOKUPS;
         }
-        let fit = found.iter().filter(|song| self.fits(song)).count();
-        fit >= self.wish.block() || found.len() >= LOOKUPS_MOST
+        self.wish.filled(found, self.day) || asked >= LOOKUPS_MOST
     }
 }
 
@@ -112,8 +113,8 @@ impl Servers {
         // Each song is a request of its own: none for those already known, and only a few.
         let new = near.iter().filter(|near| !search.wish.knows(&near.id));
         let mut found = Vec::new();
-        for near in new {
-            let Some(left) = search.left().filter(|_| !search.enough(&found)) else {
+        for (asked, near) in new.enumerate() {
+            let Some(left) = search.left().filter(|_| !search.enough(&found, asked)) else {
                 break;
             };
             found.extend(self.navidrome.within(left).song(&near.id).ok());
@@ -122,7 +123,18 @@ impl Servers {
         Ok(found)
     }
 
+    /// By the artist's id where the song has one: a search for "Air" finds many others.
+    /// The search by name where their albums give nothing fit.
     fn by_artist(&self, search: &Search, name: &str) -> Result<Vec<Song>, Error> {
+        let artist = search.wish.like.artists.first();
+        if let Some(artist) = artist.filter(|artist| !artist.id.is_empty()) {
+            match self.on_albums(search, &artist.id) {
+                Ok(songs) if songs.iter().any(|song| search.fits(song)) => return Ok(songs),
+                Ok(_) => {}
+                Err(why) => log::warn!("DJ: the artist's albums: {why}"),
+            }
+        }
+
         let Some(left) = search.left().filter(|_| !name.is_empty()) else {
             return Ok(Vec::new());
         };
@@ -131,18 +143,39 @@ impl Servers {
         Ok(hits.map_err(nd)?.songs)
     }
 
+    /// The songs of the artist's albums, album by album until a visit is filled.
+    fn on_albums(&self, search: &Search, artist: &str) -> Result<Vec<Song>, Error> {
+        let Some(left) = search.left() else {
+            return Ok(Vec::new());
+        };
+        let (_, albums) = self.navidrome.within(left).artist(artist).map_err(nd)?;
+
+        let mut found = Vec::new();
+        for album in albums.iter().take(ARTIST_ALBUMS) {
+            let wanted = |_: &Duration| !search.wish.filled(&found, search.day);
+            let Some(left) = search.left().filter(wanted) else {
+                break;
+            };
+            let (_, songs) = self.navidrome.within(left).album(&album.id).map_err(nd)?;
+            found.extend(songs);
+        }
+
+        Ok(found)
+    }
+
     /// The songs on AudioMuse-AI's path to `to`; without it or a way of its, Navidrome's
     /// sonic path (which needs a plugin there).
     fn on_the_way(&self, search: &Search, to: &str) -> Result<Vec<Song>, Error> {
         let from = &search.wish.like.id;
-        if let (Some(muse), Some(left)) = (self.audiomuse.as_ref(), search.left()) {
-            let ids = muse.within(left).path(from, to, BRIDGE_STEPS);
+        if let Some(muse) = self.audiomuse.as_ref() {
+            // The time is for all of the way's requests together.
+            let ids = muse.path_while(from, to, BRIDGE_STEPS, &|| search.left());
+            let ids = ids.unwrap_or_else(|why| {
+                log::warn!("DJ: no way from AudioMuse-AI: {why}");
+                Vec::new()
+            });
             let mut found = Vec::new();
-            for id in ids
-                .unwrap_or_default()
-                .iter()
-                .filter(|id| id.as_str() != to)
-            {
+            for id in ids.iter().filter(|id| id.as_str() != to) {
                 let Some(left) = search.left() else {
                     break;
                 };

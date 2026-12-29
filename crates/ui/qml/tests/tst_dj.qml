@@ -101,6 +101,17 @@ Item {
             verify(levels.width >= levels.implicitWidth, "segments are cut off: " + levels.width + " < " + levels.implicitWidth)
         }
 
+        // "Keep the mood" brings three at once: not every second song is a guest.
+        function test_the_hint_of_a_level_fits_the_mode() {
+            var t = open()
+            var levels = find(t.page, "djLevels")
+            compare(levels.tooltips[3], t_("Jeder 2. Song ist ein Gast", "A guest every 2 songs"))
+
+            t.app.settings = JSON.stringify({ dj: "often", "dj-mode": "mood" })
+            compare(levels.tooltips[3], t_("Nach jedem eigenen Song kommen 3 Gäste", "3 guests after every song of yours"))
+            compare(levels.tooltips[1], t_("Nach je 5 eigenen Songs kommen 3 Gäste", "3 guests after every 5 songs of yours"))
+        }
+
         // Nothing was sent back (no service, or it said no): the switch shows what holds.
         function test_a_refused_level_leaves_the_switch_where_it_is() {
             var t = open()

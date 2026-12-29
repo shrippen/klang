@@ -79,6 +79,12 @@ impl Wish {
         modes::of(self.mode).block
     }
 
+    /// Whether `songs` already give a whole visit, by the rules the guests are chosen by.
+    pub(crate) fn filled(&self, songs: &[Song], day: i64) -> bool {
+        let fit = fitting(songs.to_vec(), day, self);
+        run_of(fit, self.block()).len() >= self.block()
+    }
+
     pub(crate) fn knows(&self, id: &str) -> bool {
         self.taste.known.contains(id)
     }
@@ -224,12 +230,17 @@ fn unheard(why: Guest) -> bool {
     matches!(why, Guest::NeverHeard | Guest::LongAgo)
 }
 
-/// The guests of the servers' songs, as the mode of `wish` picks them.
-fn choose(songs: Vec<Song>, day: i64, wish: &Wish, queue: &Queue) -> Vec<(Song, Guest)> {
-    let mut fit: Vec<(Song, Guest)> = songs
+/// Those of `songs` that may be guests, and why.
+fn fitting(songs: Vec<Song>, day: i64, wish: &Wish) -> Vec<(Song, Guest)> {
+    songs
         .into_iter()
         .filter_map(|song| wish.why(&song, day).map(|why| (song, why)))
-        .collect();
+        .collect()
+}
+
+/// The guests of the servers' songs, as the mode of `wish` picks them.
+fn choose(songs: Vec<Song>, day: i64, wish: &Wish, queue: &Queue) -> Vec<(Song, Guest)> {
+    let mut fit = fitting(songs, day, wish);
     if fit.is_empty() {
         return fit;
     }

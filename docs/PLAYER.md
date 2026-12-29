@@ -70,9 +70,9 @@ a time and at most 10 s; an outdated one is dropped.
 |---|---|---|---|
 | `discover` (default) | never or not for 180 days heard, and proven (heart, 4 stars, 5 plays) songs in turns; none played today or yesterday | `getSimilarSongs2` (so a plugin such as Musikgraph answers); AudioMuse-AI if that holds nothing fit, at most 10 of its songs looked up | `never-heard`, `long-ago`, `loved`, `often` |
 | `similar` | the nearest in sound, however often or lately heard | AudioMuse-AI | `alike` |
-| `same-artist` | a song of the same artist (the only one that may stand beside its artist) | Navidrome `search3` | `same-artist` |
+| `same-artist` | a song of the same artist (the only one that may stand beside its artist) | the albums of the artist's id (`getArtist`, up to 10 with `getAlbum`); `search3` by name where the song has no id or they give none | `same-artist` |
 | `same-time` | alike and at most 3 years apart; none where a year is missing | AudioMuse-AI, up to 30 songs looked up | `same-era` |
-| `bridge` | the middle of the way to the song after | AudioMuse-AI's path; else Navidrome `findSonicPath` (needs a plugin there) | `bridge` |
+| `bridge` | the middle of the way to the song after | AudioMuse-AI's path (its requests within the 10 s together); else Navidrome `findSonicPath` (needs a plugin there) | `bridge` |
 | `mood` | three songs that sound like it, no artist twice in a row; then the list goes on | AudioMuse-AI | `mood` |
 
 Common to all modes: none between two songs that may follow each other on their album (by number
@@ -82,9 +82,10 @@ not rated one star, and (but for `same-artist`) not by the artist of the song be
 it. Each entry of `queue` says why in `guest` (null: own song). A guest taken out does not come
 into that list again. Repeat on, or no own song left after it, takes the guest to come out
 (guests already played leave as repeat all starts over); off, or another mode, takes out the
-guests to come (off also of queues laid aside or loaded); shuffle takes them out and places new
+guests to come, also of queues laid aside or loaded; shuffle takes them out and places new
 ones. Without a fitting answer there is no guest and no message.
-A mode is an entry in `core/dj/modes.rs` and a row in `dj.js`. The names in the settings file
+A mode is an entry in `core/dj/modes.rs` and a row in `dj.js`. The levels' tooltips say for
+`mood` after how many own songs its three come. The names in the settings file
 stay as they are; a `dj` or `dj-mode` this klang does not know reads as `off` or `discover`.
 In the window (`DjSwitch.qml`, above the queue in `NowTab`, shown with the queue's header while
 `status.guests` is true: not on a station, radio, mix or mode queue): the switch "DJ" (Off,
@@ -135,6 +136,10 @@ seconds on setting off (minutes times tempo), and the drive ends when they are p
 on the way moves the arrival (the rest at the present tempo plus the time gone by). Tests:
 `tst_mode_fahrzeit.qml`, `tst_now.qml`, `tst_mini.qml`, `tst_player.qml`, `tst_palette.qml`,
 `tst_settings.qml`, the modes' tests.
+
+A word a later klang may write and this one does not know never costs the file: in the queue
+(`guests`, `by`, `repeat`, a guest's reason, shown as "from the DJ") and in `settings.yaml`
+(every value of a choice) it reads as the default (`klang_dsp::known`, `Bars`).
 
 The queue survives a restart (`queue.yaml` beside the listening log; not in the demo), and so do those in `begun` (`begun.yaml`). It comes back silent:
 `status.song` is null, `waits` says at which second its song goes on, and `resume()` lets it.

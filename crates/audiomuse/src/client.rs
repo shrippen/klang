@@ -130,6 +130,19 @@ impl Client {
     /// `from` is not in it. AudioMuse-AI's `find_path` names them; an instance
     /// without that call gets klang's own walk. `Error::NoPath`: there is none.
     pub fn path(&self, from: &str, to: &str, steps: usize) -> Result<Vec<String>, Error> {
+        let each = self.limit.unwrap_or(Duration::MAX);
+        self.path_while(from, to, steps, &|| Some(each))
+    }
+
+    /// `path` whose requests share one budget: before each, `left` gives the time it may
+    /// take; none ends the way with `Error::TimedOut`.
+    pub fn path_while(
+        &self,
+        from: &str,
+        to: &str,
+        steps: usize,
+        left: &dyn Fn() -> Option<Duration>,
+    ) -> Result<Vec<String>, Error> {
         if steps == 0 {
             return Ok(Vec::new());
         }
@@ -137,10 +150,15 @@ impl Client {
             return Ok(vec![to.to_string()]);
         }
 
-        match self.found_path(from, to, steps) {
-            Err(Error::NotOffered) => self.walked_path(from, to, steps),
+        match self.during(left)?.found_path(from, to, steps) {
+            Err(Error::NotOffered) => self.walked_path(from, to, steps, left),
             answer => answer,
         }
+    }
+
+    /// The client for the next request of a way.
+    fn during(&self, left: &dyn Fn() -> Option<Duration>) -> Result<Client, Error> {
+        Ok(self.within(left().ok_or(Error::TimedOut)?))
     }
 
     /// The server's way; it counts both ends, and may give fewer songs than asked.
@@ -179,8 +197,14 @@ impl Client {
     ///                            distance that is closer to `to` than we are
     /// ```
     /// It ends early, at `to`, when no neighbour is closer.
-    fn walked_path(&self, from: &str, to: &str, steps: usize) -> Result<Vec<String>, Error> {
-        let pool = self.similar(to, PATH_POOL)?;
+    fn walked_path(
+        &self,
+        from: &str,
+        to: &str,
+        steps: usize,
+        left: &dyn Fn() -> Option<Duration>,
+    ) -> Result<Vec<String>, Error> {
+        let pool = self.during(left)?.similar(to, PATH_POOL)?;
         if pool.is_empty() {
             return Err(Error::NoPath);
         }
@@ -198,7 +222,7 @@ impl Client {
         let mut here_distance = start_distance;
 
         for hop in 1..steps {
-            let near = self.similar(&here, PATH_NEIGHBOURS)?;
+            let near = self.during(left)?.similar(&here, PATH_NEIGHBOURS)?;
             // Only the start can be a song the server does not know.
             if hop == 1 && near.is_empty() {
                 return Err(Error::NoPath);

@@ -1,45 +1,101 @@
 //! How a mix sounds. A missing field takes the default.
 
-use serde::{Deserialize, Serialize};
+use std::fmt;
+
+use serde::de::{EnumAccess, IgnoredAny, MapAccess, VariantAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
 
 const LIGHT_SWEEP_HZ: f32 = 300.;
 const DEFAULT_MID_DIP_DB: f32 = -6.;
 
 /// Whose mids make room: B's until the swap, or A's while B comes in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum MidDip {
+    #[default]
     Incoming,
     Outgoing,
 }
 
 /// Whether A's highs fade out in the second half, leaving B's hats alone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum HighSwap {
+    #[default]
     On,
     Off,
 }
 
 /// Whether the mix starts where A's outro starts and lasts as long as B's intro.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Phrases {
+    #[default]
     Follow,
     Ignore,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Bars {
     /// Chosen from the two tracks' loudness.
+    #[default]
     Auto,
     Fixed(usize),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Read by hand, because `known` cannot read the YAML tag of `!fixed 8`: a later klang's
+/// word or tag reads as `Auto`. Also reads JSON's `{"fixed": 8}`.
+impl<'de> Deserialize<'de> for Bars {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Bars, D::Error> {
+        from.deserialize_any(BarsWord)
+    }
+}
+
+const FIXED: &str = "fixed";
+
+struct BarsWord;
+
+impl<'de> Visitor<'de> for BarsWord {
+    type Value = Bars;
+
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("a length of the mix")
+    }
+
+    /// `auto`, or a word this klang does not know.
+    fn visit_str<E>(self, _: &str) -> Result<Bars, E> {
+        Ok(Bars::Auto)
+    }
+
+    fn visit_enum<A: EnumAccess<'de>>(self, data: A) -> Result<Bars, A::Error> {
+        let (name, value) = data.variant::<String>()?;
+        if name == FIXED {
+            return value.newtype_variant().map(Bars::Fixed);
+        }
+
+        value.newtype_variant::<IgnoredAny>()?;
+        Ok(Bars::Auto)
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Bars, A::Error> {
+        let mut bars = Bars::Auto;
+        while let Some(name) = map.next_key::<String>()? {
+            if name == FIXED {
+                bars = Bars::Fixed(map.next_value()?);
+                continue;
+            }
+
+            map.next_value::<IgnoredAny>()?;
+        }
+        Ok(bars)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum KeyRule {
+    #[default]
     Ignore,
     /// Only mix keys next to each other on the Camelot wheel.
     Match,
@@ -52,10 +108,14 @@ pub struct Style {
     pub sweep_hz: Option<f32>,
     /// The mid cut; 0 for none.
     pub mid_dip_db: f32,
+    #[serde(deserialize_with = "klang_dsp::known")]
     pub mid_dip: MidDip,
+    #[serde(deserialize_with = "klang_dsp::known")]
     pub high_swap: HighSwap,
+    #[serde(deserialize_with = "klang_dsp::known")]
     pub phrases: Phrases,
     pub bars: Bars,
+    #[serde(deserialize_with = "klang_dsp::known")]
     pub key_rule: KeyRule,
 }
 

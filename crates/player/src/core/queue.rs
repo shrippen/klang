@@ -27,7 +27,7 @@ pub struct Entry {
 }
 
 /// Why the DJ chose a guest.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Guest {
     NeverHeard,
@@ -45,6 +45,9 @@ pub enum Guest {
     Bridge,
     /// It keeps the mood.
     Mood,
+    /// A later klang's reason, unknown here.
+    #[default]
+    Other,
 }
 
 impl Guest {
@@ -59,6 +62,7 @@ impl Guest {
             Guest::SameEra => "same-era",
             Guest::Bridge => "bridge",
             Guest::Mood => "mood",
+            Guest::Other => "other",
         }
     }
 }
@@ -77,6 +81,7 @@ pub enum Guests {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Invited {
     pub(crate) at: usize,
+    #[serde(deserialize_with = "klang_dsp::known")]
     pub(crate) why: Guest,
 }
 
@@ -153,12 +158,15 @@ pub(crate) struct Kept {
     pub(crate) alike: Vec<usize>,
     /// The DJ's guests.
     pub(crate) invited: Vec<Invited>,
+    #[serde(deserialize_with = "klang_dsp::known")]
     pub(crate) guests: Guests,
     /// Ids of the guests the person took out: not to come into this list again.
     pub(crate) refused: Vec<String>,
     /// Indices of the songs added as "next" that still wait.
     pub(crate) next: Vec<usize>,
+    #[serde(deserialize_with = "klang_dsp::known")]
     pub(crate) by: By,
+    #[serde(deserialize_with = "klang_dsp::known")]
     pub(crate) repeat: Repeat,
     /// Index of the song it was put on at.
     pub(crate) first: Option<usize>,

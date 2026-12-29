@@ -17,6 +17,7 @@ pub struct DevicePrefs {
     /// A cap from 0 to 1, on top of the master.
     pub device_cap: f32,
     /// `None` follows the overall choice.
+    #[serde(deserialize_with = "klang_dsp::known")]
     pub follow: Option<Follow>,
 }
 
@@ -45,6 +46,7 @@ pub struct Prefs {
     pub active: bool,
     /// From 0 to 1.
     pub master: f32,
+    #[serde(deserialize_with = "klang_dsp::known")]
     pub follow: Follow,
     /// By device key: its name, or `name#index` when two devices share a name.
     devices: BTreeMap<String, DevicePrefs>,
