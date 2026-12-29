@@ -21,7 +21,9 @@ haptics.
 
 Optional at run time: `layer-shell-qt`, to anchor the miniplayer beside the panel on Wayland;
 `libfdk-aac.so.2` (Arch: `libfdk-aac`), for HE-AAC and AAC with more than two channels. klang
-loads the system's library; it neither links nor ships it, and its licence is its own.
+loads the system's library; it neither links nor ships it, and its licence is its own. Fedora's
+`fdk-aac-free` has no SBR decoder (HE-AAC plays without highs, and klang says so): `fdk-aac` from
+RPM Fusion nonfree has it.
 
 The first build downloads Steam Audio (about 180 MB, for binaural hearing; needs `curl`
 or `wget` and Clang) and links its `libphonon.so`. `cargo run`, `cargo test` and

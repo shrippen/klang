@@ -20,7 +20,7 @@ use klang_audiomuse::{Neighbour, Score};
 use klang_engine::Growing;
 use klang_navidrome::{
     Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark,
-    Markable, Playlist, Scrobble, Song,
+    Markable, Playback, Playlist, Scrobble, Song,
 };
 use klang_radiobrowser::Directory as RadioDirectory;
 use klang_smartmix::SongBeats;
@@ -347,7 +347,21 @@ impl Library {
     }
 
     pub(crate) fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
-        self.source()?.scrobble(id, kind)
+        let source = self.source()?;
+        // The playback reports say what plays; this would add a second entry at 0:00.
+        if kind == Scrobble::NowPlaying && source.reports_playback().unwrap_or(false) {
+            return Ok(());
+        }
+        source.scrobble(id, kind)
+    }
+
+    /// Where a song of `device` is, if the server takes that.
+    pub(crate) fn report_playback(&self, playback: &Playback, device: &str) -> Result<(), Error> {
+        let source = self.source()?;
+        if !source.reports_playback()? {
+            return Ok(());
+        }
+        source.report_playback(playback, device)
     }
 
     /// A heart or stars on a song or an album, as the person set them.
@@ -632,3 +646,6 @@ mod stream_tests;
 
 #[cfg(test)]
 mod no_server_tests;
+
+#[cfg(test)]
+mod report_tests;

@@ -7,12 +7,13 @@
 //! ```
 
 use std::path::Path;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
     Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark,
-    Markable, PlayQueue, Playlist, Rules, Scrobble, SmartList, Song,
+    Markable, PlayQueue, Playback, Playlist, Rules, Scrobble, SmartList, Song,
 };
 
 use crate::connect;
@@ -145,6 +146,14 @@ pub(crate) trait Source: Send + Sync {
 
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error>;
 
+    /// Whether the server takes [`Source::report_playback`].
+    fn reports_playback(&self) -> Result<bool, Error> {
+        Ok(false)
+    }
+    /// Where a song of `device` is, for the server's "now playing" list.
+    fn report_playback(&self, _playback: &Playback, _device: &str) -> Result<(), Error> {
+        Ok(())
+    }
     fn mark(&self, what: Markable, id: &str, mark: Mark) -> Result<(), Error>;
 
     fn lyrics(&self, id: &str) -> Result<Lyrics, Error>;
@@ -206,6 +215,8 @@ pub(crate) trait Source: Send + Sync {
 pub(crate) struct Servers {
     navidrome: klang_navidrome::Client,
     audiomuse: Option<klang_audiomuse::Client>,
+    /// Whether Navidrome takes playback reports, once it said so or not.
+    reports: OnceLock<bool>,
 }
 
 impl Servers {
@@ -215,6 +226,7 @@ impl Servers {
         Ok(Servers {
             navidrome,
             audiomuse,
+            reports: OnceLock::new(),
         })
     }
 
@@ -363,6 +375,19 @@ impl Source for Servers {
         self.navidrome
             .save_play_queue(song_ids, current, position_s, device)
             .map_err(nd)
+    }
+
+    fn reports_playback(&self) -> Result<bool, Error> {
+        if let Some(&reports) = self.reports.get() {
+            return Ok(reports);
+        }
+        // No answer is asked again the next time.
+        let reports = self.navidrome.reports_playback().map_err(nd)?;
+        Ok(*self.reports.get_or_init(|| reports))
+    }
+
+    fn report_playback(&self, playback: &Playback, device: &str) -> Result<(), Error> {
+        self.navidrome.report_playback(playback, device).map_err(nd)
     }
 
     fn mark(&self, what: Markable, id: &str, mark: Mark) -> Result<(), Error> {

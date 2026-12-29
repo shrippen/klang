@@ -30,6 +30,38 @@ Item {
         // Milkdrop is offered with them; it is tested in tst_milkdrop.qml.
         readonly property var all: own.concat(["milkdrop", "wave", "spectrum", "spectrogram", "loudness", "vu", "oscilloscope", "stereo"])
 
+        function onAir() {
+            return JSON.stringify({ song: null, position: 5, length: null, paused: false,
+                onAir: { id: "r", name: "Funk", cover: null, homePage: null, state: "playing", title: "Ada - Eins",
+                         song: null, why: "" } })
+        }
+
+        // A station has sound and no song: what needs only the sound runs there.
+        function test_a_station_has_the_visualizers_of_the_sound_data() {
+            return [
+                { tag: "night", chosen: "night", shows: "night" },
+                { tag: "spectrum", chosen: "spectrum", shows: "spectrum" },
+                { tag: "stereo", chosen: "stereo", shows: "stereo" },
+                { tag: "the waveform needs a song", chosen: "wave", shows: "night" },
+                { tag: "the bar clock needs a song", chosen: "clock", shows: "night" }
+            ]
+        }
+        function test_a_station_has_the_visualizers_of_the_sound(data) {
+            var o = open({ visual: data.chosen })
+            o.app.status = onAir()
+            var turn = find(o.page, "read")
+            verify(turn.enabled)
+            mouseClick(turn)
+            var view = find(o.page, data.shows + "Display")
+            verify(view.live === undefined || view.live)
+            compare(o.app.count("grid"), 0)
+            mouseClick(find(o.page, "visualName"))
+            var choice = find(o.page, "visualChoice")
+            compare(choice.offered.indexOf("wave"), -1)
+            compare(choice.offered.indexOf("clock"), -1)
+            verify(choice.offered.indexOf("oscilloscope") >= 0)
+        }
+
         function cleanup() {
             KanteStyle.motion = true
         }

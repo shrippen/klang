@@ -16,8 +16,22 @@ Kirigami.InlineMessage {
     z: 10
     anchors { left: parent.left; right: parent.right; top: parent.top; margins: Kirigami.Units.largeSpacing }
     type: Kirigami.MessageType.Warning
-    // What an internet radio's trouble names as its reason is in the person's language.
-    text: Radio.told(trouble, Lang.de, air ? air.name : "")
+    // The player's words where HE-AAC plays without its SBR (`NO_SBR` in runner.rs).
+    readonly property string noSbr: "HE-AAC: this system cannot decode it fully, so such music plays "
+        + "without its highs, some in mono. Install the full libfdk-aac "
+        + "(Fedora: package fdk-aac from RPM Fusion nonfree)."
+
+    // That, and what an internet radio's trouble names as its reason, in the person's language.
+    function told(said, german) {
+        if (german && said === noSbr) {
+            return "HE-AAC: Dieses System kann das nicht vollständig dekodieren, solche Musik klingt ohne "
+                + "Höhen, manche in Mono. Abhilfe: die vollständige libfdk-aac "
+                + "(Fedora: Paket fdk-aac aus RPM Fusion nonfree)."
+        }
+        return Radio.told(said, german, air ? air.name : "")
+    }
+
+    text: told(trouble, Lang.de)
     showCloseButton: true
 
     // Set, not bound: the close button sets `visible` too, which would end a binding, and no

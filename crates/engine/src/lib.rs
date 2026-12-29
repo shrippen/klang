@@ -48,6 +48,7 @@ use klang_dsp::{DspSettings, Layout, Levels};
 
 pub use envelope::envelope;
 pub use excerpt::{Excerpt, excerpt, whole_mono};
+pub use fdk::take_missed_sbr;
 pub use growing::{Growing, State as GrowingState};
 pub use output::{Format, Held, Opened, OutputDevice, devices};
 pub use scene::{Begin, Ending, Ramp, Scene, Side, Source};

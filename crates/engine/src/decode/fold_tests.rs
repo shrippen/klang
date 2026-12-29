@@ -4,6 +4,7 @@ use symphonia::core::audio::{AsGenericAudioBufferRef, AudioBuffer, AudioMut, Aud
 use symphonia::core::audio::{Channels, Position};
 
 use super::fold::SIDE_SHARE;
+use super::wave::Speakers;
 use super::*;
 
 /// What `channel` of `layout` alone gives: left and right.
@@ -17,6 +18,7 @@ fn heard(layout: Position, channel: usize) -> (f32, f32) {
     let mut planes = [Vec::new(), Vec::new()];
     stereo_planes(
         &buf.as_generic_audio_buffer_ref(),
+        Speakers::Named,
         &mut Vec::new(),
         0,
         &mut planes,

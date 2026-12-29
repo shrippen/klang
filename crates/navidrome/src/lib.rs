@@ -24,7 +24,7 @@ pub use client::{Client, Config, SmartList};
 pub use error::Error;
 pub use model::{
     Album, AlbumOrder, Also, Artist, ArtistInfo, Codec, Contributor, Delivery, DiscTitle, Genre,
-    Hits, InternetRadio, Line, Lyrics, Mark, Markable, Movement, Person, PlayQueue, Playlist,
-    Release, ReplayGain, Scrobble, Song, Translation, Word,
+    Hits, InternetRadio, Line, Lyrics, Mark, Markable, Movement, Person, PlayQueue, PlayState,
+    Playback, Playlist, Release, ReplayGain, Scrobble, Song, Translation, Word,
 };
 pub use rules::{Condition, Field, Match, Op, Order, Rules, Sort, Value};

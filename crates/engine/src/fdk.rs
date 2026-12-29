@@ -11,6 +11,7 @@
 use std::ffi::{c_int, c_uint, c_void};
 use std::ptr::NonNull;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use libloading::Library;
 use symphonia::core::audio::{
@@ -56,6 +57,33 @@ const ACT_SIDE: c_int = 2;
 const ACT_BACK: c_int = 3;
 const ACT_LFE: c_int = 4;
 
+// `FDK_audio.h`: the library's modules.
+/// `FDK_MODULE_ID` of the SBR decoder.
+const FDK_SBRDEC: c_int = 5;
+/// `FDK_MODULE_LAST`: how many entries `aacDecoder_GetLibInfo` may fill.
+const FDK_MODULES: usize = 42;
+/// `CAPF_SBR_LP | CAPF_SBR_HQ`.
+const CAPF_SBR: c_uint = 0x3;
+
+/// `LIB_INFO`, one module.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct LibInfo {
+    title: *const u8,
+    build_date: *const u8,
+    build_time: *const u8,
+    module_id: c_int,
+    version: c_int,
+    flags: c_uint,
+    version_str: [u8; 32],
+}
+
+/// Whether a track that wants SBR went without: not yet, so, or so and handed out.
+static SBR: AtomicU8 = AtomicU8::new(SBR_UNMET);
+const SBR_UNMET: u8 = 0;
+const SBR_MISSED: u8 = 1;
+const SBR_HANDED_OUT: u8 = 2;
+
 /// The head of `CStreamInfo`, as far as klang reads it; the library owns the whole.
 #[repr(C)]
 struct StreamInfo {
@@ -89,6 +117,8 @@ struct Api {
     fill: unsafe extern "C" fn(Handle, *const *const u8, *const c_uint, *mut c_uint) -> c_int,
     decode_frame: unsafe extern "C" fn(Handle, *mut i16, c_int, c_uint) -> c_int,
     stream_info: unsafe extern "C" fn(Handle) -> *const StreamInfo,
+    /// Whether it decodes SBR; Fedora's `fdk-aac-free` is built without.
+    sbr: bool,
     _library: Library,
 }
 
@@ -99,7 +129,10 @@ impl Api {
         // longer than the library they are kept with.
         unsafe {
             let library = Library::new(name)?;
+            let lib_info: unsafe extern "C" fn(*mut LibInfo) -> c_int =
+                *library.get(b"aacDecoder_GetLibInfo\0")?;
             Ok(Api {
+                sbr: has_sbr(lib_info),
                 open: *library.get(b"aacDecoder_Open\0")?,
                 close: *library.get(b"aacDecoder_Close\0")?,
                 set_param: *library.get(b"aacDecoder_SetParam\0")?,
@@ -113,9 +146,63 @@ impl Api {
     }
 }
 
+/// Whether the library lists an SBR decoder among its modules.
+///
+/// # Safety
+/// `lib_info` is `aacDecoder_GetLibInfo` of a loaded library.
+unsafe fn has_sbr(lib_info: unsafe extern "C" fn(*mut LibInfo) -> c_int) -> bool {
+    let none = LibInfo {
+        title: std::ptr::null(),
+        build_date: std::ptr::null(),
+        build_time: std::ptr::null(),
+        module_id: 0,
+        version: 0,
+        flags: 0,
+        version_str: [0; 32],
+    };
+    let mut modules = [none; FDK_MODULES];
+    // SAFETY: as many zeroed entries (module `FDK_NONE`) as the header asks for.
+    let why = unsafe { lib_info(modules.as_mut_ptr()) };
+    let sbr = |one: &LibInfo| one.module_id == FDK_SBRDEC && one.flags & CAPF_SBR != 0;
+
+    // An error says nothing: no warning then.
+    why != 0 || modules.iter().any(sbr)
+}
+
+/// The library is there and decodes no SBR: HE-AAC plays at half the rate, without highs.
+pub(crate) fn lacks_sbr() -> bool {
+    #[cfg(test)]
+    if NO_SBR.get() {
+        return true;
+    }
+    api().is_some_and(|api| !api.sbr)
+}
+
+pub(crate) fn note_missed_sbr() {
+    let (from, to) = (SBR_UNMET, SBR_MISSED);
+    let _ = SBR.compare_exchange(from, to, Ordering::Relaxed, Ordering::Relaxed);
+}
+
+/// Whether a track went without SBR; true once while klang runs, however many players.
+pub fn take_missed_sbr() -> bool {
+    let (from, to) = (SBR_MISSED, SBR_HANDED_OUT);
+    SBR.compare_exchange(from, to, Ordering::Relaxed, Ordering::Relaxed)
+        .is_ok()
+}
+
 #[cfg(test)]
 thread_local! {
     static HIDDEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static NO_SBR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `run` as with a library without SBR.
+#[cfg(test)]
+pub(crate) fn without_sbr<T>(run: impl FnOnce() -> T) -> T {
+    NO_SBR.set(true);
+    let out = run();
+    NO_SBR.set(false);
+    out
 }
 
 /// Runs `run` as on a system without the library.
@@ -366,6 +453,16 @@ impl Aac {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// This machine's libfdk-aac is the full one.
+    #[test]
+    fn the_library_says_whether_it_has_sbr() {
+        if !installed() {
+            return;
+        }
+        assert!(!lacks_sbr());
+        assert!(without_sbr(lacks_sbr));
+    }
 
     #[test]
     fn a_library_that_is_not_there_does_not_load() {

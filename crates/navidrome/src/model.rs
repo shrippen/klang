@@ -63,6 +63,24 @@ pub enum Scrobble {
     Played,
 }
 
+/// How a song stands, as told to the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayState {
+    Playing,
+    Paused,
+    Stopped,
+}
+
+/// Where a song is, for the server's "now playing" list.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Playback {
+    pub id: String,
+    pub state: PlayState,
+    pub position_s: f64,
+    /// Speed: 1.0 is normal.
+    pub rate: f64,
+}
+
 /// What the person can mark on the server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Markable {

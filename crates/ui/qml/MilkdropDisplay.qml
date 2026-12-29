@@ -77,9 +77,8 @@ Item {
         if (!stage.failed) {
             return ""
         }
-        // on a station there is no other to choose
         return Lang.t("Milkdrop braucht Vulkan, und das geht hier nicht.", "Milkdrop needs Vulkan, which does not work here.")
-            + (air ? "" : " " + Lang.t("Wähl einen anderen Visualizer.", "Choose another visualizer."))
+            + " " + Lang.t("Wähl einen anderen Visualizer.", "Choose another visualizer.")
     }
     /** A double click on it asks for the full screen, or leaves it. */
     readonly property bool turns: role === MilkdropDisplay.Role.Full

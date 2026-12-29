@@ -9,6 +9,8 @@
 
 use symphonia::core::audio::{ChannelLabel, Channels, GenericAudioBufferRef, Position};
 
+use super::wave::Speakers;
+
 pub(super) const SIDE_SHARE: f32 = std::f32::consts::FRAC_1_SQRT_2;
 
 /// What a channel adds to (left, right).
@@ -17,6 +19,7 @@ type Gain = (f32, f32);
 /// Two planes of `buf`, dropping its first `skip` frames. Mono goes to both sides.
 pub(super) fn stereo_planes(
     buf: &GenericAudioBufferRef,
+    speakers: Speakers,
     scratch: &mut Vec<f32>,
     skip: usize,
     planes: &mut [Vec<f32>; 2],
@@ -34,10 +37,11 @@ pub(super) fn stereo_planes(
         return;
     }
 
-    let gains: Vec<Gain> = positions(buf.spec().channels())
-        .into_iter()
-        .map(gain)
-        .collect();
+    let places = match speakers {
+        Speakers::Named => positions(buf.spec().channels()),
+        Speakers::Usual => usual(channels).iter().collect(),
+    };
+    let gains: Vec<Gain> = places.into_iter().map(gain).collect();
     let norm = norm(&gains);
     for frame in frames {
         let (mut left, mut right) = (0.0, 0.0);

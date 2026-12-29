@@ -23,7 +23,7 @@ Item {
     property bool live: false
     property string songId: ""
     property var art: null
-    /** `status.onAir`; on a station there is nothing to choose: only Milkdrop runs there. */
+    /** `status.onAir`; on a station only what needs no song is offered. */
     property var air: null
     property real position: 0
     property real length: 0
@@ -38,7 +38,7 @@ Item {
     /** The person chose another one. */
     signal picked(string name)
 
-    readonly property string shown: Maths.knownCover(chosen)
+    readonly property string shown: Maths.shownCover(chosen, air !== null)
     /** A visualizer fills the square; a display with axes stands on a card, under the name. */
     readonly property bool picture: Maths.VISUALS.indexOf(shown) >= 0
 
@@ -112,7 +112,6 @@ Item {
     QQC2.AbstractButton {
         id: label
         objectName: "visualName"
-        visible: square.air === null
         x: sizes.inset
         y: sizes.inset
         padding: KanteStyle.unit(5)
@@ -140,7 +139,7 @@ Item {
         id: choice
         objectName: "visualChoice"
         app: square.app
-        offered: Maths.COVER
+        offered: Maths.offered(square.air !== null)
         chosen: square.shown
         columns: sizes.columns
         cellWidth: sizes.cell
