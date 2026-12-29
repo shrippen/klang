@@ -45,6 +45,7 @@ use ambience::Before;
 use begun::Aside;
 pub use begun::{Begun, What};
 use dj::Booth;
+pub(crate) use dj::{Taste, Wish};
 use engine::Losses;
 use lead::{Lead, Onset};
 use live::Air;
@@ -217,10 +218,10 @@ pub(crate) enum Effect {
         history: Vec<Song>,
     },
     Emit(Event),
-    /// Look for songs like `like`, for the DJ.
+    /// Look for a guest, for the DJ.
     Company {
         ask: u64,
-        like: Song,
+        wish: Wish,
     },
     /// Jump to this second of the lead.
     Seek(f64),

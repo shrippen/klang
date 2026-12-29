@@ -5,6 +5,7 @@ use klang_navidrome::Song;
 
 use super::{Run, song};
 use crate::core::{Edit, Effect, Guest, Guests, Input, Repeat};
+use crate::mixer::Transition;
 use crate::settings::Dj;
 
 /// The day the runner says it is.
@@ -65,8 +66,8 @@ impl Set {
 
     fn step(&mut self, input: Input) {
         for effect in self.run.step(input) {
-            if let Effect::Company { ask, like } = effect {
-                self.asked.push((ask, like.id));
+            if let Effect::Company { ask, wish } = effect {
+                self.asked.push((ask, wish.like.id));
             }
         }
     }
@@ -84,8 +85,8 @@ impl Set {
     /// The file of `id` comes and it begins.
     fn sound(&mut self, id: &str) {
         for effect in self.run.local(id) {
-            if let Effect::Company { ask, like } = effect {
-                self.asked.push((ask, like.id));
+            if let Effect::Company { ask, wish } = effect {
+                self.asked.push((ask, wish.like.id));
             }
         }
         let source = self.run.id_of(id);
@@ -198,23 +199,6 @@ fn a_mode_s_queue_takes_no_guests() {
     });
     set.sound("a");
     assert!(set.asked.is_empty());
-}
-
-#[test]
-fn an_album_in_order_stays_whole() {
-    let album: Vec<Song> = own(&["a", "b", "c"])
-        .into_iter()
-        .zip(1..)
-        .map(|(song, track)| Song {
-            album_id: "al".into(),
-            track: Some(track),
-            ..song
-        })
-        .collect();
-    let mut set = Set::new(Dj::Often);
-    set.put_on(album, Guests::Welcome);
-    set.play("b");
-    assert!(set.asked.is_empty(), "{:?}", set.asked);
 }
 
 #[test]
@@ -392,4 +376,228 @@ fn a_queue_the_person_adds_up_from_nothing_takes_guests() {
         spot: crate::Spot::End,
     }));
     assert_eq!(set.run.core.kept().guests, Guests::Welcome);
+}
+
+/// The queue laid aside last plays again.
+fn take_up(set: &mut Set) {
+    let id = set.run.core.begun()[0].id;
+    set.step(Input::TakeUp(id));
+}
+
+fn off(set: &mut Set) {
+    let mut tuning = set.run.core.tuning;
+    tuning.dj = Dj::Off;
+    set.step(Input::Settings(tuning));
+}
+
+fn on(set: &mut Set, level: Dj) {
+    let mut tuning = set.run.core.tuning;
+    tuning.dj = level;
+    set.step(Input::Settings(tuning));
+}
+
+/// "a b X c …" laid aside, another list in its place.
+fn laid_aside() -> Set {
+    let mut set = Set::new(Dj::Often);
+    set.put_on(own(&["a", "b", "c", "d"]), Guests::Welcome);
+    set.give(vec![fresh("x")]);
+    set.play("b");
+    set.put_on(own(&["m", "n"]), Guests::Never);
+    set
+}
+
+#[test]
+fn switching_off_takes_the_guests_out_of_queues_laid_aside() {
+    let mut set = laid_aside();
+    off(&mut set);
+    on(&mut set, Dj::Often);
+    take_up(&mut set);
+    assert_eq!(set.queue(), "a b c d");
+
+    let mut set = laid_aside();
+    off(&mut set);
+    on(&mut set, Dj::Often);
+    set.step(Input::Undo);
+    assert_eq!(set.queue(), "a b c d");
+}
+
+#[test]
+fn a_kept_guest_does_not_come_back_with_the_dj_off() {
+    let mut set = Set::new(Dj::Often);
+    set.put_on(own(&["a", "b", "c"]), Guests::Welcome);
+    set.give(vec![fresh("x")]);
+    let kept = set.run.core.kept();
+
+    let mut again = Set::new(Dj::Off);
+    again.step(Input::Restore(kept));
+    assert_eq!(again.queue(), "a b c");
+}
+
+#[test]
+fn a_guest_taken_out_does_not_come_back_into_that_list() {
+    let mut set = Set::new(Dj::Often);
+    set.put_on(own(&LIST), Guests::Welcome);
+    set.give(vec![fresh("x")]);
+    let key = set.run.core.queue().entries()[2].key;
+    set.step(Input::Edit(Edit::Remove { key }));
+
+    set.play("b");
+    set.give(vec![fresh("x")]);
+    assert_eq!(set.queue(), "a b c d e f g h");
+
+    // Also not after a restart with the queue.
+    let kept = set.run.core.kept();
+    let text = serde_norway::to_string(&kept).unwrap();
+    let mut again = Set::new(Dj::Often);
+    again.step(Input::Restore(serde_norway::from_str(&text).unwrap()));
+    again.play("b");
+    again.give(vec![fresh("x")]);
+    assert!(!again.queue().contains('X'), "{}", again.queue());
+
+    // Another list is another matter.
+    set.put_on(own(&["m", "n", "o"]), Guests::Welcome);
+    set.give(vec![fresh("x")]);
+    assert_eq!(set.queue(), "m n X o");
+}
+
+#[test]
+fn repeating_takes_the_guest_to_come_out() {
+    for repeat in [Repeat::One, Repeat::All] {
+        let mut set = Set::new(Dj::Often);
+        set.put_on(own(&["a", "b", "c"]), Guests::Welcome);
+        set.give(vec![fresh("x")]);
+        set.step(Input::Edit(Edit::Repeat(repeat)));
+        assert_eq!(set.queue(), "a b c", "{repeat:?}");
+    }
+}
+
+#[test]
+fn a_guest_left_last_goes() {
+    let mut set = Set::new(Dj::Often);
+    set.put_on(own(&["a", "b", "c"]), Guests::Welcome);
+    set.give(vec![fresh("x")]);
+    let key = set.run.core.queue().entries()[3].key;
+    set.step(Input::Edit(Edit::Remove { key }));
+    assert_eq!(set.queue(), "a b");
+}
+
+#[test]
+fn only_the_two_sorts_of_guests_come() {
+    let mut set = Set::new(Dj::Often);
+    set.put_on(own(&LIST), Guests::Welcome);
+    set.give(vec![known("plain", "plain")]);
+    assert_eq!(set.queue(), "a b c d e f g h");
+}
+
+/// The reason the one song `song` is brought with, if it is.
+fn brought(song: Song) -> Vec<Guest> {
+    let mut set = Set::new(Dj::Often);
+    set.put_on(own(&["a", "b", "c"]), Guests::Welcome);
+    set.give(vec![song]);
+    set.whys()
+}
+
+/// A song heard `plays` times, `days` ago.
+fn heard(plays: u32, days: i64) -> Song {
+    Song {
+        play_count: plays,
+        played: Some(iso(DAY - days)),
+        ..known("x", "x")
+    }
+}
+
+#[test]
+fn the_limits_of_the_two_sorts() {
+    let rated = |rating: u8| Song {
+        rating,
+        ..heard(3, 30)
+    };
+    assert_eq!(brought(heard(5, 30)), [Guest::Often]);
+    assert_eq!(brought(heard(4, 30)), []);
+    assert_eq!(brought(rated(4)), [Guest::Loved]);
+    assert_eq!(brought(rated(3)), []);
+    assert_eq!(brought(heard(3, 181)), [Guest::LongAgo]);
+    assert_eq!(brought(heard(3, 180)), []);
+    // Heard yesterday is too lately, the day before is not.
+    assert_eq!(brought(heard(9, 1)), []);
+    assert_eq!(brought(heard(9, 2)), [Guest::Often]);
+}
+
+#[test]
+fn a_song_heard_since_klang_started_is_no_guest() {
+    let mut set = Set::new(Dj::Often);
+    set.put_on(own(&["a", "b"]), Guests::Never);
+    set.play("b");
+    set.put_on(own(&["m", "n", "o"]), Guests::Welcome);
+    set.give(vec![fresh("a")]);
+    assert_eq!(set.queue(), "m n o");
+}
+
+#[test]
+fn own_songs_count_from_where_the_list_was_put_on() {
+    let mut set = Set::new(Dj::Sometimes);
+    set.step(Input::PutOn {
+        songs: own(&LIST),
+        at: 3,
+        guests: Guests::Welcome,
+    });
+    set.sound("d");
+    assert!(set.asked.is_empty(), "{:?}", set.asked);
+    set.play("e");
+    assert_eq!(set.like(), Some("f"));
+}
+
+#[test]
+fn a_queue_that_does_not_play_is_left_alone() {
+    let mut set = Set::new(Dj::Off);
+    set.put_on(own(&LIST), Guests::Welcome);
+    set.step(Input::Stop);
+    on(&mut set, Dj::Often);
+    assert!(set.asked.is_empty(), "{:?}", set.asked);
+}
+
+#[test]
+fn switching_off_also_takes_a_prepared_guest() {
+    let mut set = Set::new(Dj::Often);
+    set.put_on(own(&LIST), Guests::Welcome);
+    set.give(vec![fresh("x")]);
+    set.play("b");
+    set.run.picked("x", Transition::Gapless);
+    let sounds = |set: &Set| {
+        let scene = set.run.scene.as_ref().expect("a scene");
+        scene.sources.iter().any(|source| source.track.id == "x")
+    };
+    assert!(sounds(&set), "the guest is prepared");
+
+    off(&mut set);
+    assert!(!sounds(&set), "the guest still follows");
+}
+
+#[test]
+fn after_a_guest_was_taken_out_songs_are_counted_anew() {
+    let mut set = Set::new(Dj::Sometimes);
+    set.put_on(own(&LIST), Guests::Welcome);
+    set.play("b");
+    set.give(vec![fresh("x")]);
+    let key = set.run.core.queue().entries()[3].key;
+    set.step(Input::Edit(Edit::Remove { key }));
+    set.play("c");
+    set.play("d");
+    assert_eq!(set.asked.len(), 1, "{:?}", set.asked);
+}
+
+#[test]
+fn the_queues_of_the_last_run_load_without_guests_while_off() {
+    let kept = {
+        let mut set = laid_aside();
+        let id = set.run.core.begun()[0].id;
+        set.step(Input::TakeUp(id));
+        set.run.core.kept()
+    };
+
+    let mut again = Set::new(Dj::Off);
+    again.step(Input::LayAside(vec![kept]));
+    on(&mut again, Dj::Often);
+    take_up(&mut again);
+    assert_eq!(again.queue(), "a b c d");
 }

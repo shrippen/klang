@@ -11,6 +11,8 @@ pub(crate) enum Lane {
     Downloads,
     /// Transition plans: slow, and a late one only means a plainer mix.
     Plans,
+    /// The DJ's questions: nobody waits for them.
+    Guests,
 }
 
 impl Lane {
@@ -19,6 +21,7 @@ impl Lane {
         match self {
             Lane::Downloads => 4,
             Lane::Plans => 2,
+            Lane::Guests => 1,
         }
     }
 
@@ -26,6 +29,7 @@ impl Lane {
         match self {
             Lane::Downloads => "klang-job",
             Lane::Plans => "klang-plan",
+            Lane::Guests => "klang-dj",
         }
     }
 }

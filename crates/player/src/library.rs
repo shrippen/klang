@@ -13,6 +13,7 @@ mod smart;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_engine::Growing;
@@ -24,13 +25,16 @@ use klang_smartmix::SongBeats;
 
 use crate::cache::AudioCache;
 use crate::catalog::{self, Sound};
+use crate::core::Wish;
 use crate::grid;
 use crate::history::{self, Heard, YearShare};
 use crate::keep;
 use crate::later::{Later, Noted};
 use crate::lookback::{self, LookBack};
+use crate::mixer::may_join;
 use crate::names::safe;
 use crate::settings::Settings;
+use crate::source::Search;
 use crate::source::{Servers, Source, own_history};
 use crate::waveform;
 
@@ -39,8 +43,6 @@ pub use smart::RulesPage;
 const GB: f64 = 1024.0 * 1024.0 * 1024.0;
 const COVER_CACHE_BYTES: u64 = 200 * 1024 * 1024;
 const COVER_SUFFIX: &str = "cover";
-/// Songs the DJ chooses a guest from.
-const COMPANY: usize = 50;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Error {
@@ -334,9 +336,29 @@ impl Library {
         self.source()?.similar(id, count)
     }
 
-    /// Songs for the DJ to choose a guest from, to go with the song `id`.
-    pub(crate) fn company(&self, id: &str) -> Result<Vec<Song>, Error> {
-        self.source()?.company(id, COMPANY)
+    /// Songs for the DJ to choose a guest from; none where `wish` asks for one between two
+    /// songs of an album that belong together.
+    pub(crate) fn company(
+        &self,
+        wish: &Wish,
+        day: i64,
+        until: Instant,
+        wanted: &dyn Fn() -> bool,
+    ) -> Result<Vec<Song>, Error> {
+        let source = self.source()?;
+        let search = Search {
+            like: &wish.like.id,
+            day,
+            taste: &wish.taste,
+            until,
+            wanted,
+        };
+        let listed = |album: &str| source.listed(album, &search);
+        if search.left().is_none() || may_join(&wish.like, &wish.after, listed) {
+            return Ok(Vec::new());
+        }
+
+        source.company(&search)
     }
 
     /// Songs that match a description, e.g. "rain on a tin roof".

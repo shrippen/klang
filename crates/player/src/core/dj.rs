@@ -6,9 +6,11 @@
 //! ```
 //! One guest ahead at a time; which of the servers' songs it is, is decided here.
 
+use std::collections::HashSet;
+
 use klang_navidrome::Song;
 
-use super::{Core, Edit, Effect, Guest, Guests, Input, Queue, Repeat, Want};
+use super::{Core, Edit, Effect, Entry, Guest, Guests, Input, Queue, Repeat, Want};
 use crate::date::parse_day;
 use crate::settings::Dj;
 
@@ -31,32 +33,103 @@ pub(super) struct Booth {
     since: Option<u32>,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, PartialEq)]
 struct Asked {
     ask: u64,
-    /// The entry the guest is to follow; it is asked for once.
+    /// The entry the guest is to follow and the one it goes before; asked for once.
     host: u32,
+    after: u32,
+}
+
+/// What a guest must be, as the queue stood when it was asked for.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Taste {
+    /// Ids queued, heard since klang started, or taken out of this list.
+    known: HashSet<String>,
+    /// The artists it would stand between.
+    beside: Vec<String>,
+}
+
+impl Taste {
+    /// One that knows the songs `ids` and nothing else.
+    #[cfg(test)]
+    pub(crate) fn knowing(ids: &[&str]) -> Taste {
+        Taste {
+            known: ids.iter().map(|id| id.to_string()).collect(),
+            beside: Vec::new(),
+        }
+    }
+
+    pub(crate) fn knows(&self, id: &str) -> bool {
+        self.known.contains(id)
+    }
+
+    /// Why `song` may be a guest on `day` (days since 1970); none if it may not.
+    pub(crate) fn why(&self, song: &Song, day: i64) -> Option<Guest> {
+        let last = song.played.as_deref().and_then(parse_day);
+        let lately = last.is_some_and(|last| day - last < LATELY_DAYS);
+        let beside = !song.artist.is_empty() && self.beside.contains(&song.artist);
+        if song.rating == UNWANTED_STARS || self.knows(&song.id) || beside || lately {
+            return None;
+        }
+
+        if song.play_count == 0 {
+            return Some(Guest::NeverHeard);
+        }
+        if last.is_some_and(|last| day - last > LONG_AGO_DAYS) {
+            return Some(Guest::LongAgo);
+        }
+        if song.starred || song.rating >= LOVED_STARS {
+            return Some(Guest::Loved);
+        }
+        (song.play_count >= OFTEN_PLAYS).then_some(Guest::Often)
+    }
+}
+
+/// What the DJ asks the servers for: a song like `like`, to stand before `after`.
+#[derive(Debug, Clone)]
+pub(crate) struct Wish {
+    pub(crate) like: Song,
+    pub(crate) after: Song,
+    pub(crate) taste: Taste,
 }
 
 impl Core {
     /// Asks for songs like the next one if a guest belongs behind it.
     pub(super) fn invite(&mut self) {
-        let Some((host, like)) = self.host() else {
+        let Some((host, after)) = self.host() else {
             return;
         };
-        if self.booth.asked.is_some_and(|asked| asked.host == host) {
+        let asked = |last: &Asked| (last.host, last.after) == (host.key, after.key);
+        if self.booth.asked.as_ref().is_some_and(asked) {
             return;
         }
 
         self.asks += 1;
         self.booth.asked = Some(Asked {
             ask: self.asks,
-            host,
+            host: host.key,
+            after: after.key,
         });
+        let wish = Wish {
+            taste: self.taste(&host.song, &after.song),
+            like: host.song,
+            after: after.song,
+        };
         self.effects.push(Effect::Company {
             ask: self.asks,
-            like,
+            wish,
         });
+    }
+
+    fn taste(&self, host: &Song, after: &Song) -> Taste {
+        let queued = self.queue.entries().iter().map(|entry| &entry.song.id);
+        let heard = self.history.iter().map(|song| &song.id);
+        let known = queued.chain(heard).chain(self.queue.refused());
+        Taste {
+            known: known.cloned().collect(),
+            beside: vec![host.artist.clone(), after.artist.clone()],
+        }
     }
 
     /// What the servers bring the DJ; anything else is none of its business.
@@ -68,24 +141,28 @@ impl Core {
 
     /// What the servers gave for ask `ask`; `day` in days since 1970.
     fn company(&mut self, ask: u64, songs: Vec<Song>, day: i64) {
-        let Some(asked) = self.booth.asked.filter(|asked| asked.ask == ask) else {
+        let Some(asked) = self.booth.asked.clone().filter(|asked| asked.ask == ask) else {
             return;
         };
         // The queue may have gone on or changed: the place must still be the one asked for.
-        if self.host().is_none_or(|(host, _)| host != asked.host) {
+        let Some((host, after)) = self.host() else {
+            return;
+        };
+        if (host.key, after.key) != (asked.host, asked.after) {
             return;
         }
-        let Some((song, why)) = choose(songs, day, &self.queue, &self.history, asked.host) else {
+        let taste = self.taste(&host.song, &after.song);
+        let Some((song, why)) = choose(songs, day, &taste, &self.queue) else {
             return;
         };
 
-        self.queue_mut().invite(asked.host, song, why);
+        self.queue_mut().invite(host.key, song, why);
         self.recheck();
     }
 
-    /// The entry a guest belongs behind now, with its song. None while the DJ is off, the
-    /// queue takes no guests or repeats, or something else than the queue plays.
-    fn host(&self) -> Option<(u32, Song)> {
+    /// The entries a guest belongs between now. None while the DJ is off, the queue takes no
+    /// guests or repeats, or something else than the queue plays.
+    fn host(&self) -> Option<(Entry, Entry)> {
         let every = self.tuning.dj.every()?;
         let welcome = self.queue.guests() == Guests::Welcome && self.queue.repeat() == Repeat::Off;
         let plays = matches!(self.want, Want::Single(_)) && self.own_lead().is_some();
@@ -93,8 +170,8 @@ impl Core {
             return None;
         }
 
-        let host = self.queue.host(every, self.booth.since)?;
-        Some((host.key, host.song.clone()))
+        let (host, after) = self.queue.host(every, self.booth.since)?;
+        Some((host.clone(), after.clone()))
     }
 
     /// The level changed: ask anew, and with the DJ off the guests to come leave.
@@ -104,6 +181,7 @@ impl Core {
             return;
         }
         self.queue_mut().drop_guests();
+        self.aside.drop_guests();
         self.recheck();
     }
 
@@ -114,6 +192,7 @@ impl Core {
             Edit::Remove { key } => {
                 if let Some(host) = self.queue.before_guest(*key) {
                     self.booth.since = Some(host);
+                    self.queue_mut().refuse(*key);
                 }
             }
             Edit::Shuffle { .. } => self.booth = Booth::default(),
@@ -122,81 +201,24 @@ impl Core {
     }
 }
 
-/// How well a song is known.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Sort {
-    Unheard,
-    Proven,
-    Rest,
+/// Heard never or not for long, or one the person likes and knows.
+fn unheard(why: Guest) -> bool {
+    matches!(why, Guest::NeverHeard | Guest::LongAgo)
 }
 
-fn sort(why: Guest) -> Sort {
-    match why {
-        Guest::NeverHeard | Guest::LongAgo => Sort::Unheard,
-        Guest::Loved | Guest::Often => Sort::Proven,
-        Guest::Alike => Sort::Rest,
-    }
-}
-
-fn why(song: &Song, day: i64) -> Guest {
-    let last = song.played.as_deref().and_then(parse_day);
-    if song.play_count == 0 {
-        return Guest::NeverHeard;
-    }
-    if last.is_some_and(|last| day - last > LONG_AGO_DAYS) {
-        return Guest::LongAgo;
-    }
-    if song.starred || song.rating >= LOVED_STARS {
-        return Guest::Loved;
-    }
-    match song.play_count >= OFTEN_PLAYS {
-        true => Guest::Often,
-        false => Guest::Alike,
-    }
-}
-
-/// The guest behind `host`: none that is queued or played lately, nor by an artist next to
-/// it. Unheard and proven songs take turns; the first of the servers' order wins.
-fn choose(
-    songs: Vec<Song>,
-    day: i64,
-    queue: &Queue,
-    history: &[Song],
-    host: u32,
-) -> Option<(Song, Guest)> {
-    let entries = queue.entries();
-    let at = entries.iter().position(|entry| entry.key == host)?;
-    let neighbours = &entries[at..entries.len().min(at + 2)];
-    let beside = |song: &Song| {
-        let same = |other: &Song| !song.artist.is_empty() && other.artist == song.artist;
-        neighbours.iter().any(|entry| same(&entry.song))
-    };
-    let known = |song: &Song| {
-        let queued = entries.iter().any(|entry| entry.song.id == song.id);
-        queued || history.iter().any(|played| played.id == song.id)
-    };
-    let lately = |song: &Song| {
-        let last = song.played.as_deref().and_then(parse_day);
-        last.is_some_and(|last| day - last < LATELY_DAYS)
-    };
-
+/// The guest of the servers' songs: unheard and proven ones take turns, the first of the
+/// servers' order wins.
+fn choose(songs: Vec<Song>, day: i64, taste: &Taste, queue: &Queue) -> Option<(Song, Guest)> {
     let mut fit: Vec<(Song, Guest)> = songs
         .into_iter()
-        .filter(|song| song.rating != UNWANTED_STARS)
-        .filter(|song| !known(song) && !beside(song) && !lately(song))
-        .map(|song| {
-            let why = why(&song, day);
-            (song, why)
-        })
+        .filter_map(|song| taste.why(&song, day).map(|why| (song, why)))
         .collect();
-    let last = entries.iter().rev().find_map(|entry| entry.guest);
-    let turns = match last.map(sort) {
-        Some(Sort::Unheard) => [Sort::Proven, Sort::Unheard, Sort::Rest],
-        _ => [Sort::Unheard, Sort::Proven, Sort::Rest],
-    };
-    let best = turns
-        .iter()
-        .find_map(|turn| fit.iter().position(|(_, why)| sort(*why) == *turn))?;
+    let last = queue.entries().iter().rev().find_map(|entry| entry.guest);
+    let turn = !last.is_some_and(unheard);
+    let due = fit.iter().position(|(_, why)| unheard(*why) == turn);
+    if fit.is_empty() {
+        return None;
+    }
 
-    Some(fit.swap_remove(best))
+    Some(fit.swap_remove(due.unwrap_or(0)))
 }

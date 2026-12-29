@@ -16,6 +16,7 @@ use super::queue::{By, Guests};
 use super::undo::Undo;
 use super::{Core, Input, Kept, Owed, Pause, Want};
 use crate::Start;
+use crate::settings::Dj;
 
 /// More than this and the oldest is dropped.
 const MOST: usize = 5;
@@ -99,6 +100,16 @@ pub(super) struct Aside {
 }
 
 impl Aside {
+    /// Takes the guests to come out of every queue laid aside, also the one an undo holds.
+    pub(super) fn drop_guests(&mut self) {
+        for begun in Arc::make_mut(&mut self.list) {
+            begun.kept.drop_guests();
+        }
+        if let Some((undo, _)) = &mut self.undo {
+            Arc::make_mut(undo).kept.drop_guests();
+        }
+    }
+
     /// `kept` goes to the front, in place of the same songs laid aside before; those of
     /// this device and of another keep their own places.
     fn lay(&mut self, kept: Kept, source: Option<String>) {
@@ -187,7 +198,10 @@ impl Core {
     fn lay_all(&mut self, kept: Vec<Kept>) {
         // A file changed by hand may name no song to wait at.
         let whole = |one: &Kept| one.at.is_some_and(|at| at < one.songs.len());
-        for one in kept.into_iter().rev().filter(whole) {
+        for mut one in kept.into_iter().rev().filter(whole) {
+            if self.tuning.dj == Dj::Off {
+                one.drop_guests();
+            }
             self.aside.lay(one, None);
         }
     }

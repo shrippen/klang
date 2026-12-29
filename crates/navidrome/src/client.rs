@@ -62,6 +62,8 @@ struct Inner {
 #[derive(Clone)]
 pub struct Client {
     inner: Arc<Inner>,
+    /// The longest a JSON call may take, below `CALL_TIMEOUT`.
+    limit: Option<Duration>,
 }
 
 /// How a call ends: a JSON answer, or a file as the body.
@@ -89,7 +91,16 @@ impl Client {
                 token: Mutex::new(None),
                 plain_login: AtomicBool::new(false),
             }),
+            limit: None,
         })
+    }
+
+    /// The same client, its lookups given up after `limit` at the latest.
+    pub fn within(&self, limit: Duration) -> Client {
+        Client {
+            inner: self.inner.clone(),
+            limit: Some(limit),
+        }
     }
 
     pub fn ping(&self) -> Result<(), Error> {
@@ -485,7 +496,7 @@ impl Client {
                 .map(|(key, value)| (key.to_string(), value.clone())),
         );
         let timeout = match kind {
-            Kind::Json => Some(CALL_TIMEOUT),
+            Kind::Json => Some(CALL_TIMEOUT.min(self.limit.unwrap_or(CALL_TIMEOUT))),
             Kind::File => None,
         };
         let request = Request {

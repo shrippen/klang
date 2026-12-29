@@ -63,15 +63,19 @@ Its rows are moved by their handle (`NowTab`); moving them by keys needs Kirigam
 queue the person put on (`playFrom` with `"welcome"`) or added up from nothing (`queueAdd`); not
 into radio, station, mix, mode or `playList` queues, nor into a queue kept by an older klang. As
 a song starts and a guest is due, it asks for songs like the next one (Navidrome
-`getSimilarSongs2`, so a plugin such as Musikgraph answers; AudioMuse-AI if that gives nothing)
-and puts one behind that next song: one guest ahead at a time. None between songs that follow
-each other on their album, inside the "Als Nächstes" block, after the last own song, or with
-`repeat` on. A guest is not in the queue already, not played in the last two days or since klang
-started, not rated one star, and not by the artist of the song before or after it. Never or long
-(180 days) not heard songs take turns with proven ones (heart, 4 stars, 5 plays). Each entry of
-`queue` says why in `guest`: null (own song), `never-heard`, `long-ago`, `loved`, `often`,
-`alike`. A guest taken out is not replaced at once; off takes out the guests to come; shuffle
-takes them out and places new ones. Without a fitting answer there is no guest and no message.
+`getSimilarSongs2`, so a plugin such as Musikgraph answers; AudioMuse-AI if that holds nothing
+fit, at most 10 of its songs looked up) and puts one behind that next song: one guest ahead at a
+time. The question runs on a thread of its own, one at a time and at most 10 s; an outdated one
+is dropped. None between two songs that may follow each other on their album (by number or the
+album's list; in doubt they do), inside the "Als Nächstes" block, after the last own song, or
+with `repeat` on. A guest is not in the queue already, not played today, yesterday or since klang
+started, not rated one star, and not by the artist of the song before or after it. There are two
+sorts, which take turns: never or not for 180 days heard, and proven (heart, 4 stars, 5 plays);
+any other song is none. Each entry of `queue` says why in `guest`: null (own song),
+`never-heard`, `long-ago`, `loved`, `often`. A guest taken out does not come into that list
+again. Repeat on, or no own song left after it, takes the guest to come out; off takes out the
+guests to come, also of queues laid aside or loaded; shuffle takes them out and places new ones.
+Without a fitting answer there is no guest and no message.
 
 **Before the song** (`NowTab`). With entries in the queue before the one that plays or waits,
 the heading of "what comes" is a switch, "Als Nächstes | Davor" ("Next | Earlier"). "Davor"
