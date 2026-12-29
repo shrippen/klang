@@ -29,7 +29,10 @@ QtObject {
             category: "ui"
             property int style: KanteStyle.Kind.Kante
         },
-        MilkdropState { id: milkdrop },
+        MilkdropState {
+            id: milkdrop
+            fetched: app.presets
+        },
         Windows {
             id: windows
             klang: app

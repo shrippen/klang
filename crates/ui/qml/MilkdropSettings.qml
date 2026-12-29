@@ -10,6 +10,8 @@ import "lang.js" as Lang
 KanteSettingGroup {
     id: card
 
+    /** The KlangApp object. */
+    property var app
     /** MilkdropState. */
     property var milk
     title: "Milkdrop"
@@ -29,6 +31,37 @@ KanteSettingGroup {
         property: "folder"
         value: card.milk ? card.milk.folder : ""
         when: card.counter !== null
+    }
+    Connections {
+        target: card.milk || null
+        // the same path may hold other presets now
+        function onStockedChanged() {
+            if (!card.counter) {
+                return
+            }
+            card.counter.folder = ""
+            card.counter.folder = card.milk.folder
+        }
+    }
+
+    // `KlangApp.presets`: {state, got, of, folder, why, run}.
+    readonly property var fetch: JSON.parse(app && app.presets || "{}")
+    readonly property bool fetching: fetch.state === "loading"
+    /** The person is being told what would be fetched. */
+    property bool asking: false
+
+    readonly property var reasons: ({
+        unreachable: Lang.t("GitHub ist nicht zu erreichen.", "GitHub cannot be reached."),
+        refused: Lang.t("GitHub gibt die Presets nicht heraus.", "GitHub does not hand out the presets."),
+        full: Lang.t("Zu wenig Platz auf dem Datenträger.", "Not enough space on the disk."),
+        archive: Lang.t("Das Archiv ist beschädigt oder unerwartet.", "The archive is broken or not as expected."),
+        write: Lang.t("Die Presets ließen sich nicht speichern.", "The presets could not be saved.")
+    })
+
+    function confirmFetch() {
+        asking = false
+        milk.awaits = true
+        app.fetchPresets()
     }
 
     function found() {
@@ -65,6 +98,88 @@ KanteSettingGroup {
                 visible: !!card.milk && card.milk.chosenFolder !== ""
                 text: Lang.t("Vorgabe", "Default")
                 onClicked: card.milk.chosenFolder = ""
+            }
+        }
+    }
+    KanteSettingRow {
+        Layout.fillWidth: true
+        title: Lang.t("Presets herunterladen", "Download presets")
+        hint: card.fetching
+            ? Lang.t("%1 von etwa %2 MB", "%1 of about %2 MB")
+                .arg(Math.round((card.fetch.got || 0) / 1e6)).arg(Math.round((card.fetch.of || 0) / 1e6))
+            : Lang.t("„Cream of the Crop“, rund 10 000 Presets von projectM.",
+                     "“Cream of the Crop”, about 10,000 presets from projectM.")
+
+        KanteButton {
+            objectName: "milkFetch"
+            visible: !card.fetching
+            enabled: !card.asking
+            text: Lang.t("Herunterladen …", "Download …")
+            onClicked: card.asking = true
+        }
+        KanteButton {
+            objectName: "milkFetchStop"
+            visible: card.fetching
+            text: Lang.t("Abbrechen", "Cancel")
+            onClicked: card.app.stopPresets()
+        }
+    }
+    KanteProgressBar {
+        objectName: "milkFetchProgress"
+        Layout.fillWidth: true
+        visible: card.fetching
+        value: card.fetch.of ? Math.min(1, card.fetch.got / card.fetch.of) : 0
+        Accessible.name: Lang.t("Fortschritt des Downloads", "Download progress")
+    }
+    QQC2.Label {
+        objectName: "milkFetchTrouble"
+        Layout.fillWidth: true
+        visible: card.fetch.state === "failed"
+        wrapMode: Text.WordWrap
+        textFormat: Text.PlainText
+        color: KanteStyle.textColor
+        text: card.reasons[card.fetch.why] || ""
+    }
+    QQC2.Label {
+        objectName: "milkFetchThere"
+        Layout.fillWidth: true
+        visible: card.fetch.state === "done" && card.fetch.why === "there"
+        wrapMode: Text.WordWrap
+        textFormat: Text.PlainText
+        color: KanteStyle.textColor
+        // the folder told is the presets' in the collection
+        readonly property string collection: String(card.fetch.folder || "").replace(/\/presets$/, "")
+        text: Lang.t("Die Sammlung war schon da, es wurde nichts geladen. Zum Neuladen diesen Ordner löschen: %1",
+                     "The collection was there already; nothing was downloaded. To load it anew, delete this folder: %1")
+            .arg(collection)
+    }
+    // nothing goes out before the yes under this sentence
+    ColumnLayout {
+        Layout.fillWidth: true
+        visible: card.asking
+        spacing: KanteStyle.unit(8)
+
+        QQC2.Label {
+            objectName: "milkFetchWords"
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
+            color: KanteStyle.textColor
+            text: Lang.t("Lädt von GitHub (projectM) etwa 36 MB, entpackt etwa 180 MB, in deinen Datenordner. Die Lizenz der Presets ist unklar: ihre Urheber haben keine angegeben, projectM hält sie für gemeinfrei. Ist die Sammlung schon da, wird sie nur ausgewählt. Endet klang währenddessen, bleiben Reste in „klang/milkdrop/.download-…“, die du löschen kannst.",
+                         "Downloads about 36 MB from GitHub (projectM), about 180 MB unpacked, into your data folder. The presets' licence is unclear: their authors named none, projectM takes them to be in the public domain. A collection that is already there is only chosen. If klang ends meanwhile, leftovers stay in “klang/milkdrop/.download-…”; you can delete them.")
+        }
+        RowLayout {
+            spacing: KanteStyle.unit(8)
+            KanteButton {
+                objectName: "milkFetchYes"
+                emphasis: KanteButton.Emphasis.Primary
+                text: Lang.t("Herunterladen", "Download")
+                onClicked: card.confirmFetch()
+            }
+            KanteButton {
+                objectName: "milkFetchNo"
+                text: Lang.t("Abbrechen", "Cancel")
+                onClicked: card.asking = false
             }
         }
     }

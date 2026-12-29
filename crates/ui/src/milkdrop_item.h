@@ -27,6 +27,8 @@ class MilkdropItem : public VulkanItem
     Q_PROPERTY(bool held MEMBER m_held NOTIFY changed)
     // Flashes are slowed down.
     Q_PROPERTY(bool damped MEMBER m_damped NOTIFY changed)
+    // Grows when presets arrive: the folder is looked through anew.
+    Q_PROPERTY(int stocked MEMBER m_stocked NOTIFY changed)
     // A JSON list of preset paths.
     Q_PROPERTY(QString favorites MEMBER m_favorites NOTIFY changed)
     Q_PROPERTY(bool onlyFavorites MEMBER m_onlyFavorites NOTIFY changed)
@@ -93,7 +95,7 @@ private:
     qreal m_position = 0, m_energy = -1;
     bool m_live = false, m_held = false, m_damped = false, m_onlyFavorites = false, m_mute = false;
     bool m_dark = false, m_cut = false, m_drawing = false, m_presented = false;
-    int m_presets = 0;
+    int m_presets = 0, m_stocked = 0;
     Status m_status = Resting;
     QMetaObject::Connection m_swap;
 };

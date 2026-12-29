@@ -1,43 +1,28 @@
 import QtQuick
 import QtTest
 
-// Milkdrop in the cover's square, the miniplayer and the settings, against the fake app and
-// a stand-in for the picture.
+// Milkdrop in the cover's square, the miniplayer and full screen, against the fake app and
+// a stand-in for the picture. Its settings card: tst_milkdrop_settings.qml.
 Item {
     id: root
     width: 420
     height: 900
 
-    TestCase {
+    MilkCase {
         name: "Milkdrop"
-        when: windowShown
-
-        property Component fakeMaker: Qt.createComponent(Qt.resolvedUrl("FakeApp.qml"))
-        property Component stateMaker: Qt.createComponent(Qt.resolvedUrl("../MilkdropState.qml"))
         property Component maker: Qt.createComponent(Qt.resolvedUrl("../MilkdropDisplay.qml"))
         property Component coverMaker: Qt.createComponent(Qt.resolvedUrl("../CoverDisplay.qml"))
         property Component nowMaker: Qt.createComponent(Qt.resolvedUrl("../NowTab.qml"))
         property Component miniMaker: Qt.createComponent(Qt.resolvedUrl("../MiniPlayer.qml"))
-        property Component settingsMaker: Qt.createComponent(Qt.resolvedUrl("../MilkdropSettings.qml"))
 
         // As MilkdropDisplay.Role and .Status.
         readonly property int big: 0
         readonly property int mini: 1
         readonly property int preview: 2
+        readonly property int full: 3
 
-        function state(props) {
-            var milk = createTemporaryObject(stateMaker, root, Object.assign({
-                stageFile: Qt.resolvedUrl("FakeMilk.qml"), countFile: Qt.resolvedUrl("FakeCount.qml") }, props || {}))
-            verify(milk, stateMaker.errorString())
-            // Without the app's name nothing is kept between tests; start from the defaults.
-            milk.hintSeen = true
-            milk.damped = false
-            milk.onlyFavorites = false
-            milk.favorites = "[]"
-            // where FakeMilk's presets lie
-            milk.chosenFolder = "/p"
-            return milk
-        }
+        property Component fullMaker: Qt.createComponent(Qt.resolvedUrl("../MilkdropFull.qml"))
+        property Component asks: Component { SignalSpy { signalName: "fullAsked" } }
 
         function open(milk, props) {
             var app = createTemporaryObject(fakeMaker, root)
@@ -46,12 +31,6 @@ Item {
             verify(display, maker.errorString())
             waitForRendering(display)
             return { app: app, display: display, milk: milk }
-        }
-
-        function find(item, name) {
-            var found = findChild(item, name)
-            verify(found, name)
-            return found
         }
 
         function test_nothing_is_drawn_before_the_word_on_flashing() {
@@ -429,31 +408,242 @@ Item {
             compare(made, 0, "made anew for the song")
         }
 
-        function test_the_settings_say_what_the_folder_holds() {
+        function asked(milk) {
+            return createTemporaryObject(asks, root, { target: milk })
+        }
+
+        function test_the_big_picture_asks_for_full_screen() {
             var milk = state()
-            milk.chosenFolder = ""
-            var card = createTemporaryObject(settingsMaker, root, { milk: milk, width: 400 })
-            verify(card, settingsMaker.errorString())
-            waitForRendering(card)
-            var row = find(card, "milkFolderRow")
-            compare(card.counter.folder, milk.usualFolder)
-            verify(row.hint.indexOf(milk.usualFolder) >= 0)
-            verify(row.hint.indexOf("12 Preset") >= 0, row.hint)
-            card.counter.status = 1
-            verify(/nicht|not exist/.test(row.hint), row.hint)
-            card.counter.status = 2
-            verify(/Keine|No presets/.test(row.hint), row.hint)
+            var spy = asked(milk)
+            var o = open(milk)
+            mouseClick(find(o.display, "milkFull"))
+            compare(spy.count, 1)
+            mouseDoubleClickSequence(o.display, 150, 100)
+            compare(spy.count, 2)
+            // two quick clicks on a button are not one on the picture
+            mouseDoubleClickSequence(find(o.display, "milkNext"))
+            compare(spy.count, 2)
+        }
 
-            milk.chosenFolder = card.path("file:///tmp/my%20presets")
-            compare(milk.folder, "/tmp/my presets")
-            compare(card.counter.folder, "/tmp/my presets")
-            mouseClick(find(card, "milkFolderUsual"))
-            compare(milk.folder, milk.usualFolder)
+        function test_only_the_big_picture_asks_for_full_screen_data() {
+            return [{ tag: "mini", role: mini }, { tag: "preview", role: preview }]
+        }
+        function test_only_the_big_picture_asks_for_full_screen(data) {
+            var milk = state()
+            var spy = asked(milk)
+            var o = open(milk, { role: data.role })
+            verify(!find(o.display, "milkFull").visible)
+            mouseDoubleClickSequence(o.display, 150, 100)
+            compare(spy.count, 0)
+        }
 
-            mouseClick(find(card, "milkOnlyFavorites"))
-            compare(milk.onlyFavorites, true)
-            mouseClick(find(card, "milkDamped"))
-            compare(milk.damped, true)
+        function test_full_screen_leads_and_the_others_follow() {
+            var milk = state()
+            var a = open(milk)
+            var b = open(milk, { role: full })
+            compare(milk.leader, b.display)
+            tryCompare(b.display, "follow", "")
+            compare(b.display.stage.preset, a.display.stage.preset)
+            milk.ask("next")
+            compare(b.display.stage.asked, ["next"])
+            compare(a.display.stage.asked, [])
+            tryCompare(a.display.stage, "preset", "/p/next1.milk")
+            b.display.destroy()
+            tryCompare(a.display, "follow", "")
+            compare(milk.leader, a.display)
+        }
+
+        function screen(props) {
+            var milk = state()
+            var app = createTemporaryObject(fakeMaker, root, { status: onSong() })
+            var view = createTemporaryObject(fullMaker, root, Object.assign(
+                { app: app, milk: milk, width: 400, height: 300, restMs: 60, titleMs: 250 }, props || {}))
+            verify(view, fullMaker.errorString())
+            view.forceActiveFocus()
+            waitForRendering(view)
+            return { app: app, view: view, milk: milk, spy: asked(milk) }
+        }
+
+        function test_full_screen_shows_only_the_picture_at_rest() {
+            var t = screen()
+            var title = find(t.view, "fullTitle")
+            var keys = find(t.view, "fullKeys")
+            tryCompare(keys, "visible", false)
+            tryCompare(title, "visible", false)
+            compare(find(t.view, "fullPointer").cursorShape, Qt.BlankCursor)
+
+            mouseMove(t.view, 20, 100)
+            mouseMove(t.view, 60, 110)
+            tryCompare(keys, "visible", true)
+            tryCompare(title, "visible", true)
+            compare(find(t.view, "fullPointer").cursorShape, Qt.ArrowCursor)
+            tryCompare(keys, "visible", false)
+
+            keyClick(Qt.Key_Shift)
+            tryCompare(keys, "visible", true)
+        }
+
+        function test_full_screen_names_a_new_song_or_title() {
+            var t = screen()
+            var title = find(t.view, "fullTitle")
+            tryCompare(title, "visible", false)
+            t.app.status = JSON.stringify({ song: { id: "b", title: "Next", artist: "B", duration: 9 }, position: 0,
+                                            length: 9, paused: false })
+            tryCompare(title, "visible", true)
+            compare(find(t.view, "fullName").text, "Next")
+            // the title alone: no buttons over the picture
+            verify(!find(t.view, "fullKeys").visible)
+            tryCompare(title, "visible", false)
+            t.app.status = onAir("playing", "Ada - Eins")
+            tryCompare(title, "visible", true)
+            compare(find(t.view, "fullName").text, "Ada - Eins")
+        }
+
+        function test_full_screen_is_left_by_key_and_double_click_data() {
+            return [{ tag: "escape", key: Qt.Key_Escape }, { tag: "F11", key: Qt.Key_F11 }, { tag: "double", key: 0 }]
+        }
+        function test_full_screen_is_left_by_key_and_double_click(data) {
+            var t = screen()
+            if (data.key) {
+                keyClick(data.key)
+            } else {
+                mouseDoubleClickSequence(t.view, 200, 120)
+            }
+            compare(t.spy.count, 1)
+        }
+
+        // WCAG's relative luminance and contrast.
+        function luminance(c) {
+            function part(v) {
+                return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * part(c.r) + 0.7152 * part(c.g) + 0.0722 * part(c.b)
+        }
+        function contrast(a, b) {
+            var high = Math.max(luminance(a), luminance(b)), low = Math.min(luminance(a), luminance(b))
+            return (high + 0.05) / (low + 0.05)
+        }
+
+        function test_full_screen_says_readably_why_there_is_no_picture_data() {
+            return [{ tag: "loading", status: 3, failed: false }, { tag: "failed", status: 5, failed: true },
+                    { tag: "no Vulkan", status: 6, failed: true }]
+        }
+        function test_full_screen_says_readably_why_there_is_no_picture(data) {
+            var t = screen()
+            var display = find(t.view, "milkdropDisplay")
+            display.stage.ready = false
+            display.stage.status = data.status
+            display.stage.failed = data.failed
+            var words = find(display, "milkTrouble")
+            tryCompare(words, "visible", true)
+            var ground = find(display, "milkTroubleGround")
+            verify(ground.visible)
+            compare(ground.color.a, 1)
+            compare(words.color.a, 1)
+            // light on dark in every theme
+            verify(luminance(ground.color) < 0.05, ground.color)
+            verify(contrast(words.color, ground.color) >= 7, words.color + " on " + ground.color)
+        }
+
+        // 3: a button that was clicked must not keep the keys once it is gone
+        function test_space_pauses_after_the_buttons_are_gone() {
+            var t = screen({ restMs: 300 })
+            // shortcuts are heard by the active window only
+            t.view.Window.window.requestActivate()
+            tryCompare(t.view.Window, "active", true)
+            mouseMove(t.view, 20, 100)
+            mouseMove(t.view, 60, 110)
+            var keys = find(t.view, "fullKeys")
+            tryCompare(keys, "visible", true)
+            waitForRendering(t.view)
+            mouseClick(find(keys, "skip"))
+            compare(t.app.count("skip"), 1)
+            tryCompare(keys, "visible", false)
+            keyClick(Qt.Key_Space)
+            compare([t.app.count("skip"), t.app.count("pause")], [1, 1])
+            tryCompare(keys, "visible", true)
+        }
+
+        // Used without a move of the mouse, the buttons must not leave from under it.
+        function test_the_buttons_stay_while_they_are_used_data() {
+            return [{ tag: "clicks" }, { tag: "Space", key: Qt.Key_Space }, { tag: "Return", key: Qt.Key_Return },
+                    { tag: "Tab", key: Qt.Key_Tab }]
+        }
+        function test_the_buttons_stay_while_they_are_used(data) {
+            var t = screen({ restMs: 400 })
+            t.view.Window.window.requestActivate()
+            tryCompare(t.view.Window, "active", true)
+            mouseMove(t.view, 20, 100)
+            mouseMove(t.view, 60, 110)
+            var keys = find(t.view, "fullKeys")
+            tryCompare(keys, "visible", true)
+            waitForRendering(t.view)
+            var next = find(keys, "milkNext")
+            if (data.key) {
+                // as a keyboard comes to it
+                next.forceActiveFocus(Qt.TabFocusReason)
+                keyClick(Qt.Key_Shift)
+            } else {
+                mouseClick(next)
+            }
+            for (var i = 0; i < 6; i++) {
+                wait(150)
+                verify(keys.shown && keys.visible, "gone after " + i)
+                if (data.key) {
+                    keyClick(data.key)
+                } else {
+                    mouseClick(next)
+                }
+            }
+            compare(t.spy.count, 0)
+            compare(t.app.count("pause"), 0)
+            // every one of them arrived
+            var stage = find(t.view, "milkdropDisplay").stage
+            if (data.key !== Qt.Key_Tab) {
+                // Return lets go a moment after it pressed
+                tryVerify(function () { return stage.asked.length === (data.key ? 6 : 7) })
+            }
+            // and they still rest afterwards
+            tryCompare(keys, "visible", false)
+        }
+
+        // Beside the buttons too: a miss is no wish to leave.
+        function test_a_double_click_on_the_bar_stays() {
+            var t = screen({ restMs: 60000 })
+            mouseMove(t.view, 20, 100)
+            mouseMove(t.view, 60, 110)
+            var keys = find(t.view, "fullKeys")
+            tryCompare(keys, "visible", true)
+            waitForRendering(t.view)
+            for (var x = 2; x < keys.width; x += 6) {
+                mouseDoubleClickSequence(keys, x, 2)
+            }
+            compare(t.spy.count, 0)
+        }
+
+        function test_full_screen_has_the_transport_and_the_presets() {
+            var t = screen({ restMs: 60000 })
+            mouseMove(t.view, 20, 100)
+            mouseMove(t.view, 60, 110)
+            var keys = find(t.view, "fullKeys")
+            tryCompare(keys, "visible", true)
+            waitForRendering(t.view)
+            mouseClick(find(keys, "play"))
+            mouseClick(find(keys, "skip"))
+            mouseClick(find(keys, "back"))
+            compare([t.app.count("pause"), t.app.count("skip"), t.app.count("back")], [1, 1, 1])
+            keyClick(Qt.Key_Right, Qt.ControlModifier)
+            compare(t.app.count("skip"), 2)
+            var display = find(t.view, "milkdropDisplay")
+            mouseClick(find(keys, "milkNext"))
+            compare(display.stage.asked, ["next"])
+            find(keys, "milkPrevious")
+            find(keys, "milkHold")
+            find(keys, "milkFavorite")
+            mouseClick(find(keys, "milkFull"))
+            compare(t.spy.count, 1)
+            // one bar, not the picture's own too
+            verify(!find(display, "milkBar").visible)
         }
     }
 }

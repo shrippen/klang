@@ -438,6 +438,7 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         Command::Quit => return vec![wire::Update::Quit],
         Command::Reconnect => core.connect(),
         Command::ConnectHaptik => return vec![haptik(core.connect_haptik())],
+        Command::Presets(wish) => core.collection(wish),
         Command::SetSetting { key, value } => {
             let result = core.set_setting(&key, &value);
             return vec![
@@ -447,14 +448,7 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         }
         Command::SetWindow(window) => core.set_window(window),
         Command::Wave(feed) => core.send_wave(feed),
-        Command::Cover { id, size } => {
-            let url = core.cover(&id, size);
-            // Loaded before: no report will come from the core.
-            if !url.is_empty() {
-                let size = size.unsigned_abs();
-                return vec![wire::Update::Cover { id, size, url }];
-            }
-        }
+        Command::Cover { id, size } => return cover(core, id, size),
         Command::Mark { what, id, mark } => core.mark(what, &id, marked(mark)),
         // Told at once: an older list may still wait in the window.
         Command::NoteLater { id } => {
@@ -470,6 +464,16 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         Command::Queue(change) => queue(core, change),
     }
     Vec::new()
+}
+
+/// A picture loaded before is told at once: no report will come from the core.
+fn cover(core: &mut Core, id: String, size: i32) -> Vec<wire::Update> {
+    let url = core.cover(&id, size);
+    if url.is_empty() {
+        return Vec::new();
+    }
+    let size = size.unsigned_abs();
+    vec![wire::Update::Cover { id, size, url }]
 }
 
 fn play(core: &mut Core, wanted: Play) {

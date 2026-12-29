@@ -66,6 +66,7 @@ pub struct KlangAppRust {
     pub(super) demo_build: bool,
     pub(super) settings: QString,
     pub(super) connection: QString,
+    pub(super) presets: QString,
     pub(super) link: Link,
 }
 
@@ -117,6 +118,7 @@ impl Default for KlangAppRust {
             demo_build: cfg!(feature = "demo"),
             settings: QString::from(&settings),
             connection: QString::from("{}"),
+            presets: QString::from("{}"),
             link,
         }
     }

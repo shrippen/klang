@@ -21,6 +21,7 @@ klang-audiomuse = { path = "crates/audiomuse" }
 klang-smartmix = { path = "crates/smartmix" }
 klang-haptik = { path = "crates/haptik" }
 klang-live = { path = "crates/live" }
+klang-presets = { path = "crates/presets" }
 klang-player = { path = "crates/player" }
 klang-wire = { path = "crates/wire" }
 klang-milkdrop = { path = "crates/milkdrop" }
@@ -41,6 +42,7 @@ signalsmith-stretch = "0.1.3"
 symphonia = { version = "0.6", features = ["all"] }
 cpal = "0.18.1"
 md-5 = "0.10"
+sha2 = "0.10"
 # Loads the system's libfdk-aac if there is one; already in the tree through wgpu.
 libloading = "0.8"
 hex = "0.4"

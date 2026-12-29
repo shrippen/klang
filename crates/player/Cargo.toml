@@ -21,6 +21,7 @@ klang-audiomuse.workspace = true
 klang-smartmix.workspace = true
 klang-haptik.workspace = true
 klang-live.workspace = true
+klang-presets.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_norway.workspace = true

@@ -32,6 +32,7 @@ pub mod offline;
 mod on_air;
 mod picks;
 mod pool;
+mod presets;
 mod runner;
 mod secrets;
 mod serverqueue;
@@ -70,6 +71,10 @@ pub use library::{Error as LibraryError, Library, RulesPage};
 pub use lookback::{HeardAlbum, HeardArtist, HeardHour, HeardSong, LookBack};
 pub use mixer::Made;
 pub use picks::Reason;
+pub use presets::{
+    PRESET_BYTES, PRESET_NAME, Pack, PresetFailure, PresetFetch, PresetState, PresetsCame,
+    PresetsHow, preset_folder, preset_home, preset_packs,
+};
 pub use secrets::KeyStore;
 pub use settings::{
     AccentFrom, AskServer, Brightness, Dj, Loudness, Mix, MixMode, OutputRates, OutputSharing,

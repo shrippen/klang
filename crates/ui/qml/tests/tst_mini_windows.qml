@@ -26,6 +26,60 @@ Item {
             }
         }
 
+        property Component stateMaker: Qt.createComponent(Qt.resolvedUrl("../MilkdropState.qml"))
+        property Component fullForm: Component {
+            Window {
+                property var klang
+                property var milk
+                signal closeAsked()
+                title: "full"
+                width: 100
+                height: 100
+            }
+        }
+
+        function withMilk() {
+            var milk = createTemporaryObject(stateMaker, root)
+            var t = start({ milk: milk, fullForm: fullForm })
+            t.windows.openBig()
+            t.milk = milk
+            return t
+        }
+
+        function test_full_screen_opens_on_the_big_windows_screen_and_closes() {
+            var t = withMilk()
+            t.milk.askFull()
+            var full = t.windows.full
+            verify(full)
+            tryCompare(full, "visibility", Window.FullScreen)
+            compare(full.screen.name, t.windows.big.screen.name)
+            verify(full.milk === t.milk)
+            t.milk.askFull()
+            compare(t.windows.full, null)
+            verify(t.windows.big.visible)
+            compare(t.done.count, 0)
+
+            t.milk.askFull()
+            t.windows.full.closeAsked()
+            compare(t.windows.full, null)
+        }
+
+        function test_full_screen_goes_with_the_big_window() {
+            var t = withMilk()
+            t.windows.raised("mini", "")
+            t.milk.askFull()
+            t.windows.big.visible = false
+            compare(t.windows.full, null)
+        }
+
+        function test_without_the_big_window_there_is_no_full_screen() {
+            var milk = createTemporaryObject(stateMaker, root)
+            var t = start({ milk: milk, fullForm: fullForm })
+            t.windows.openMini("")
+            milk.askFull()
+            compare(t.windows.full, null)
+        }
+
         readonly property var screens: [{ virtualX: 0, virtualY: 960, width: 2560, height: 1440 },
                                         { virtualX: 2560, virtualY: 960, width: 2560, height: 1440 },
                                         { virtualX: 2987, virtualY: 0, width: 1536, height: 960 }]

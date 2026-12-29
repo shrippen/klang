@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import Kante
@@ -16,7 +17,7 @@ Item {
     id: square
 
     /** Who shows it: the big window and the miniplayer choose presets, a preview never. */
-    enum Role { Big, Mini, Preview }
+    enum Role { Big, Mini, Preview, Full }
 
     // As MilkdropItem.status (milkdrop_item.h).
     enum Status { Scanning, NoFolder, Empty, Loading, Shown, Failed, Starting }
@@ -80,6 +81,10 @@ Item {
         return Lang.t("Milkdrop braucht Vulkan, und das geht hier nicht.", "Milkdrop needs Vulkan, which does not work here.")
             + (air ? "" : " " + Lang.t("Wähl einen anderen Visualizer.", "Choose another visualizer."))
     }
+    /** A double click on it asks for the full screen, or leaves it. */
+    readonly property bool turns: role === MilkdropDisplay.Role.Full
+        || role === MilkdropDisplay.Role.Big && ready && trouble === ""
+
     readonly property bool loading: !!stage && !ready && trouble === ""
     readonly property bool covered: !previews && ready && trouble === "" && stage.dark
         // a station may have no picture: then its sign
@@ -136,6 +141,9 @@ Item {
     onStageChanged: askBars()
 
     function enter() {
+        if (milk && role === MilkdropDisplay.Role.Full) {
+            milk.full = square
+        }
         if (milk && role === MilkdropDisplay.Role.Big) {
             milk.big = square
         }
@@ -152,6 +160,9 @@ Item {
         watch(false)
         if (!milk) {
             return
+        }
+        if (milk.full === square) {
+            milk.full = null
         }
         if (milk.big === square) {
             milk.big = null
@@ -177,8 +188,9 @@ Item {
         // an old picture under the words on why would make them hard to read; still drawn,
         // or it would never hear of a better folder
         opacity: square.trouble === "" ? 1 : 0
-        readonly property real cut: Math.min(KanteStyle.chamfer * 2, width * 0.1)
-        layer.enabled: square.ready
+        readonly property real cut: square.role === MilkdropDisplay.Role.Full ? 0
+            : Math.min(KanteStyle.chamfer * 2, width * 0.1)
+        layer.enabled: square.ready && cut > 0
         layer.effect: ShaderEffect {
             property size size: Qt.size(picture.width, picture.height)
             property real cut: picture.cut
@@ -202,6 +214,12 @@ Item {
                 pixels: 600
             }
         }
+        // under the bar, whose buttons keep their clicks
+        MouseArea {
+            anchors.fill: parent
+            enabled: square.turns
+            onDoubleClicked: square.milk.askFull()
+        }
     }
 
     KantePolygon {
@@ -220,7 +238,16 @@ Item {
         color: KanteStyle.mutedTextColor
     }
 
+    // Over black no theme's text is sure to be read.
+    Rectangle {
+        objectName: "milkTroubleGround"
+        anchors.fill: words
+        anchors.margins: -KanteStyle.unit(12)
+        visible: words.visible && square.role === MilkdropDisplay.Role.Full
+        color: KantePalette.dark.ground
+    }
     ColumnLayout {
+        id: words
         anchors.centerIn: parent
         width: parent.width - KanteStyle.unit(24)
         visible: !square.previews && (square.loading || square.trouble !== "")
@@ -237,7 +264,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
-            color: KanteStyle.textColor
+            color: square.role === MilkdropDisplay.Role.Full ? KantePalette.dark.strongText : KanteStyle.textColor
             font.pointSize: square.role === MilkdropDisplay.Role.Mini
                 ? KanteStyle.smallFont.pointSize : KanteStyle.defaultFont.pointSize
             text: square.trouble !== "" ? square.trouble : Lang.t("Milkdrop lädt …", "Loading Milkdrop …")
@@ -256,7 +283,8 @@ Item {
         anchors.margins: KanteStyle.unit(square.role === MilkdropDisplay.Role.Mini ? 2 : 8)
         // clear of the cut corner
         anchors.leftMargin: Math.max(anchors.margins, picture.cut - anchors.margins)
-        visible: !square.previews && square.ready && square.trouble === ""
+        visible: !square.previews && square.role !== MilkdropDisplay.Role.Full && square.ready
+            && square.trouble === ""
         pointed: pointer.hovered
         compact: square.role === MilkdropDisplay.Role.Mini
         milk: square.milk

@@ -117,6 +117,9 @@ pub mod qobject {
         #[qproperty(QString, connection)]
         /// The settings every mode shares, as the settings file holds them.
         #[qproperty(QString, settings)]
+        /// Fetching the Milkdrop presets: {state: loading|done|stopped|failed, got,
+        /// of, folder, why, run}; {} before the first fetch.
+        #[qproperty(QString, presets)]
         type KlangApp = super::KlangAppRust;
 
         /// Asks each server, then opens the player (or the demo library with --demo); nothing
@@ -146,6 +149,15 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "connectHaptik"]
         fn connect_haptik(self: Pin<&mut KlangApp>);
+
+        /// Fetches the Milkdrop preset collection from GitHub; the person has said yes.
+        #[qinvokable]
+        #[cxx_name = "fetchPresets"]
+        fn fetch_presets(self: Pin<&mut KlangApp>);
+
+        #[qinvokable]
+        #[cxx_name = "stopPresets"]
+        fn stop_presets(self: Pin<&mut KlangApp>);
 
         /// A display wants `samples`; every call needs its `unwatchSamples`.
         #[qinvokable]
@@ -653,7 +665,7 @@ use std::pin::Pin;
 
 use cxx_qt::CxxQtType;
 use cxx_qt_lib::QString;
-use klang_wire::{Command, Query, Reply, Window};
+use klang_wire::{Collection, Command, Query, Reply, Window};
 
 use crate::link::Link;
 use state::KlangAppRust;
@@ -718,6 +730,14 @@ impl qobject::KlangApp {
 
     fn connect_haptik(self: Pin<&mut Self>) {
         self.tell(Command::ConnectHaptik);
+    }
+
+    fn fetch_presets(self: Pin<&mut Self>) {
+        self.tell(Command::Presets(Collection::Fetch));
+    }
+
+    fn stop_presets(self: Pin<&mut Self>) {
+        self.tell(Command::Presets(Collection::Stop));
     }
 
     fn cover(self: Pin<&mut Self>, id: &QString, size: i32) -> QString {

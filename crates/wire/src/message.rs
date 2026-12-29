@@ -67,6 +67,8 @@ pub enum Command {
     /// Connects anew, also what plays stops.
     Reconnect,
     ConnectHaptik,
+    /// Of the Milkdrop preset collection.
+    Presets(Collection),
     SetSetting {
         key: String,
         /// JSON text, as QML gave it; may be a password: never logged.
@@ -96,6 +98,12 @@ pub enum Command {
     Queue(Change),
     /// Ends klang: the window is told to close, the service ends.
     Quit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Collection {
+    Fetch,
+    Stop,
 }
 
 /// Music put on, and what follows it.
@@ -514,6 +522,8 @@ pub enum Live {
     Marks,
     Connection,
     Settings,
+    /// How fetching the Milkdrop presets stands.
+    Presets,
 }
 
 /// What the loads of songs, albums and artists bring.

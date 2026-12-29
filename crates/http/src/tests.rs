@@ -264,3 +264,34 @@ fn an_old_shoutcast_answer_is_no_answer() {
 
     assert_eq!(reply.err(), Some(Failure::Unreachable));
 }
+
+#[test]
+fn a_download_is_never_sent_on_to_http() {
+    let https = "https://a.example/x";
+    assert_eq!(secure_target(https, "http://a.example/x"), None);
+    assert_eq!(secure_target(https, "HTTP://b.example/y"), None);
+    assert_eq!(
+        secure_target("http://a.example/x", "http://b.example/y"),
+        None
+    );
+    let on = |to| secure_target(https, to);
+    assert_eq!(
+        on("https://b.example/y").as_deref(),
+        Some("https://b.example/y")
+    );
+    assert_eq!(on("/y").as_deref(), Some("https://a.example/y"));
+}
+
+#[test]
+fn a_download_does_not_follow_a_redirect_to_http() {
+    let (other, elsewhere) = server(Duration::ZERO, vec![ok("x")]);
+    let away = format!("http://127.0.0.1:{other}/y");
+    let (port, _asked) = server(Duration::ZERO, vec![redirect(302, &away)]);
+
+    let url = format!("http://127.0.0.1:{port}/x");
+    let (reply, end) = Agent::new().download(&url).unwrap();
+
+    assert_eq!(reply.status().as_u16(), 302);
+    assert_eq!(end, url);
+    assert!(elsewhere.try_recv().is_err());
+}

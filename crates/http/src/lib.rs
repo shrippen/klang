@@ -1,6 +1,6 @@
 //! How klang asks its servers: the address check, time limits, redirects. Knows no server
 //! and no answer's meaning; both clients (Navidrome, AudioMuse-AI) ask through it, and
-//! `klang-live` for stations (`Agent::stream`).
+//! `klang-live` for stations and `klang-presets` for its archives (`Agent::download`).
 //!
 //! ```text
 //!  Agent::send(Call) ──▶ POST http://navi.lan/rest/ping
@@ -141,6 +141,21 @@ impl Agent {
         };
 
         self.follow(&call, public_target)
+    }
+
+    /// A GET for a public file that must not be swapped on the way: as `stream`, but a
+    /// redirect is followed only to https.
+    pub fn download(&self, url: &str) -> Result<(Response, String), Failure> {
+        let call = Call {
+            url,
+            query: &[],
+            body: Body::None,
+            bearer: "",
+            header: None,
+            timeout: None,
+        };
+
+        self.follow(&call, secure_target)
     }
 
     /// Where a request to `url` ends up, asked without any secret: whoever is about to send
@@ -322,6 +337,13 @@ fn public_target(from: &str, location: &str) -> Option<String> {
     }
 
     Some(without_login(&location))
+}
+
+/// Where a download may be sent on: anywhere public, but only over https.
+fn secure_target(from: &str, location: &str) -> Option<String> {
+    let to = public_target(from, location)?;
+    let parsed: Uri = to.parse().ok()?;
+    (parsed.scheme() == Some(&Scheme::HTTPS)).then_some(to)
 }
 
 /// `http://user:password@host/path` as `http://host/path`.

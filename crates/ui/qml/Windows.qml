@@ -9,6 +9,7 @@ import "theme.js" as Theme
 //   click in the panel ──▶ mini opens or closes, the big window stays as it is
 //   "Open the window", `Show` window ──▶ big comes, mini goes
 //   big closed while the mini is open ──▶ mini stays
+//   Milkdrop asks (`milk.fullAsked`) ──▶ full screen comes over the big one, or goes
 QtObject {
     id: windows
 
@@ -18,6 +19,7 @@ QtObject {
     /** MilkdropState, for both windows; null: the big one makes its own. */
     property var milk: null
     property Component miniForm: Component { MiniWindow {} }
+    property Component fullForm: Component { MilkdropWindow {} }
     property string platform: Qt.platform.pluginName
     property var screens: Qt.application.screens
     /** The style choice for a mini alone (`theme.js`); the big window sets its own. */
@@ -26,6 +28,8 @@ QtObject {
     /** The open ones, or null. */
     property var big: null
     property var mini: null
+    /** Milkdrop's full screen. */
+    property var full: null
 
     /** The style choice that shows: the big window's while there is one. */
     readonly property int look: big && big.look !== undefined ? big.look : style
@@ -57,9 +61,14 @@ QtObject {
             target: windows.big
             function onVisibleChanged() {
                 if (!windows.big.visible) {
+                    windows.closeFull()
                     windows.bigClosed()
                 }
             }
+        },
+        Connections {
+            target: windows.milk
+            function onFullAsked() { windows.turnFull() }
         }
     ]
 
@@ -159,6 +168,37 @@ QtObject {
         if (mini) {
             var gone = mini
             mini = null
+            gone.visible = false
+            gone.destroy()
+        }
+    }
+
+    // The full screen belongs to the big window: over it, on its screen.
+    function turnFull() {
+        if (full) {
+            closeFull()
+            big.requestActivate()
+            return
+        }
+        if (!big || !big.visible) {
+            return
+        }
+        var made = fullForm.createObject(windows, { klang: klang, milk: milk })
+        if (!made) {
+            console.error("the full screen does not load:\n" + fullForm.errorString())
+            return
+        }
+        full = made
+        made.closeAsked.connect(closeFull)
+        made.screen = big.screen
+        made.showFullScreen()
+        made.requestActivate()
+    }
+
+    function closeFull() {
+        if (full) {
+            var gone = full
+            full = null
             gone.visible = false
             gone.destroy()
         }

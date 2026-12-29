@@ -8,6 +8,7 @@ MilkdropItem {
     readonly property var milk: view.milk
 
     folder: milk.folder
+    stocked: milk.stocked
     follow: view.follow
     mute: view.mute
     song: view.songId

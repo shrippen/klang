@@ -652,6 +652,7 @@ Kirigami.ScrollablePage {
         MilkdropSettings {
             id: milkdrop
             objectName: "milkSettings"
+            app: page.app
             width: cards.column
             y: cards.under(haptics)
             milk: cards.milk

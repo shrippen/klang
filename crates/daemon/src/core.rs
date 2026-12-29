@@ -35,6 +35,7 @@ mod on_air;
 mod opening;
 mod outputs;
 mod playlists;
+mod presets;
 mod queue;
 mod radio;
 mod remote;
@@ -150,6 +151,7 @@ pub(crate) struct Core {
     queue: Arc<Queue>,
     /// The queues laid aside QML was last told.
     begun: Arc<Vec<Begun>>,
+    presets: presets::Presets,
 }
 
 impl Core {
@@ -211,6 +213,7 @@ impl Core {
             wave: Feed::Off,
             queue: Arc::default(),
             begun: Arc::default(),
+            presets: presets::Presets::default(),
         }
     }
 
@@ -380,6 +383,7 @@ impl Core {
         }
         updates.extend(self.hear_bus());
         updates.extend(self.marks.take_update());
+        updates.extend(self.presets_news());
         let Some(player) = &self.player else {
             self.sounding = false;
             return updates;

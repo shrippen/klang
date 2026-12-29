@@ -1904,12 +1904,24 @@ dependencies = [
  "klang-haptik",
  "klang-live",
  "klang-navidrome",
+ "klang-presets",
  "klang-smartmix",
  "log",
  "serde",
  "serde_json",
  "serde_norway",
  "tempfile",
+]
+
+[[package]]
+name = "klang-presets"
+version = "0.1.0"
+dependencies = [
+ "klang-http",
+ "log",
+ "sha2",
+ "tempfile",
+ "zip",
 ]
 
 [[package]]

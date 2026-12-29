@@ -1,11 +1,12 @@
 import QtQuick
 import QtCore
 
-// What both windows hold of Milkdrop: the choices kept, and which of the two chooses the
+// What the windows hold of Milkdrop: the choices kept, and which of the two chooses the
 // preset. The other shows the same one.
 //
 //   big window's picture ──chooses──► preset ──followed by──► miniplayer's
 //   (unseen or gone: the miniplayer's chooses and goes on with the same)
+//   Full screen, while it is seen, chooses before both.
 QtObject {
     id: milk
 
@@ -19,6 +20,7 @@ QtObject {
         property bool milkOnlyFavorites: false
         property bool milkDamped: false
         property bool milkHintSeen: false
+        property bool milkAwaits: false
     }
     /** The cover's visualizer: the miniplayer shows Milkdrop where the big window does. */
     property alias visual: kept.visual
@@ -31,6 +33,26 @@ QtObject {
     /** The person was told that presets may flash. */
     property alias hintSeen: kept.milkHintSeen
 
+    /** The person asked for the collection and has not got it yet. */
+    property alias awaits: kept.milkAwaits
+    /** `KlangApp.presets`, how fetching it stands. */
+    property string fetched: ""
+    /** Collections that have arrived: a folder may hold other presets at the same path. */
+    property int stocked: 0
+    onFetchedChanged: {
+        var told = JSON.parse(fetched || "{}")
+        if (told.state === "done" && told.why !== "there") {
+            stocked++
+        }
+        if (!awaits || !told.state || told.state === "loading") {
+            return
+        }
+        awaits = false
+        if (told.state === "done") {
+            chosenFolder = told.folder
+        }
+    }
+
     /** Where distributions put projectM's collection. */
     readonly property string usualFolder: "/usr/share/projectM/presets"
     readonly property string folder: chosenFolder !== "" ? chosenFolder : usualFolder
@@ -41,10 +63,18 @@ QtObject {
     property url stageFile: Qt.resolvedUrl("MilkdropStage.qml")
     property url countFile: Qt.resolvedUrl("PresetCount.qml")
 
+    /** A picture asks for the full screen, or to leave it (`Windows.qml`). */
+    signal fullAsked()
+    function askFull() {
+        fullAsked()
+    }
+
     /** The pictures on screen (MilkdropDisplay), or null. */
+    property var full: null
     property var big: null
     property var mini: null
-    readonly property var leader: big && big.seen ? big : mini && mini.seen ? mini : big || mini
+    readonly property var leader: full && full.seen ? full : big && big.seen ? big : mini && mini.seen ? mini
+        : full || big || mini
     /** The leader that has taken the preset over, and chooses from there. */
     property var adopted: null
     /** The path of the preset shown; "" none yet. */
