@@ -55,6 +55,16 @@ Item {
             tryCompare(pages, "depth", 1)
         }
 
+        // #256: nor take a mode's Backspace.
+        function test_backspace_reaches_the_mode() {
+            var t = start("ouija")
+            arrive(t, "ouija")
+            var mode = page(t)
+            mode.word = "AB"
+            keyClick(Qt.Key_Backspace)
+            tryCompare(mode, "word", "A")
+        }
+
         function test_the_mode_last_open_shows_its_way_out_at_once() {
             var t = start("wetter")
             arrive(t, "wetter")
