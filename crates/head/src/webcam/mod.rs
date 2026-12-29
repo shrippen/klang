@@ -27,12 +27,10 @@ pub(crate) struct Webcam {
 
 impl Webcam {
     pub(crate) fn open(name: Option<&str>) -> Result<Webcam, Trouble> {
-        // The models first: the camera is on only while it is looked through.
-        let faces = Faces::new().map_err(Trouble::Failed)?;
         let looking = LOOKING.lock().unwrap_or_else(PoisonError::into_inner);
         Ok(Webcam {
             camera: Camera::open(name)?,
-            faces,
+            faces: Faces::new().map_err(Trouble::Failed)?,
             _looking: looking,
         })
     }

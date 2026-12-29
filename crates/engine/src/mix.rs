@@ -45,7 +45,7 @@ pub(crate) struct Mixer {
     opener: Opener,
     layout: Layout,
     events: Sender<Event>,
-    /// As the person set it; `chain` has it but for what a room replaces (`heard_so`).
+    /// As the person set it; `chain` has it but for what a room replaces (`set_chain`).
     dsp: DspSettings,
     chain: Chain,
     analyzer: Analyzer,
@@ -151,7 +151,7 @@ impl Mixer {
             Command::Dsp(settings) => {
                 self.stage.hear(settings.hearing);
                 self.dsp = *settings;
-                self.chain.update(&self.heard_so());
+                self.set_chain();
             }
             Command::Head(head) => self.follow_head(head),
             // The render thread opens the device and moves the mixer there itself.
@@ -165,18 +165,17 @@ impl Mixer {
         let followed = self.stage.head().is_some();
         self.stage.follow_head(head);
         if followed != head.is_some() {
-            self.chain.update(&self.heard_so());
+            self.set_chain();
         }
     }
 
-    /// The settings the chain takes: speakers in a room reach both ears by themselves, a
+    /// The chain takes the settings. Speakers in a room reach both ears by themselves: a
     /// crossfeed would do it twice.
-    fn heard_so(&self) -> DspSettings {
-        let mut dsp = self.dsp.clone();
+    fn set_chain(&mut self) {
+        self.chain.update(&self.dsp);
         if self.stage.head().is_some() {
-            dsp.crossfeed = Crossfeed::Off;
+            self.chain.cross(Crossfeed::Off);
         }
-        dsp
     }
 
     /// The head is followed: what is rendered should be heard soon.
@@ -223,7 +222,8 @@ impl Mixer {
             self.tempo = self.tempo.anew(rate);
         }
         self.layout = layout;
-        self.chain = Chain::new(rate, layout, &self.heard_so());
+        self.chain = Chain::new(rate, layout, &self.dsp);
+        self.set_chain();
         self.muted = self.chain.latency() + (FILTERS_S * rate as f32) as usize;
         self.rendered = vec![0.0; BLOCK * layout.channels()];
     }

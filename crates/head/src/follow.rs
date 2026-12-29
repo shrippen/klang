@@ -12,8 +12,10 @@ use klang_dsp::Head;
 
 use crate::turn::Turn;
 
-/// Seconds the head must be seen before where it looks is the front.
+/// Seconds the head must look one way before that is the front, and by how many radians it may
+/// move meanwhile (4°).
 const SETTLE_S: f64 = 0.7;
+const CALM: f32 = 0.07;
 /// Seconds a lost head is taken to look on where it looked: a hand before the face.
 const HOLD_S: f64 = 0.5;
 /// Seconds the way back to the front takes, and the way from there to a head found again.
@@ -34,8 +36,10 @@ const SPEED_HZ: f32 = 5.0;
 pub(crate) struct Follow {
     /// Where the front is, in the source's frame.
     middle: Option<Turn>,
-    /// Since when the head is seen without a break.
-    since: Option<f64>,
+    /// Since when the head looks this way, while there is no front yet.
+    calm: Option<(f64, Turn)>,
+    /// The person said that the front is where the head looks next.
+    told: bool,
     /// When it was last seen.
     seen: Option<f64>,
     /// When this was last asked.
@@ -63,8 +67,7 @@ impl Follow {
     /// Where the head looks next is the front.
     pub(crate) fn centre(&mut self) {
         self.middle = None;
-        // No need to wait: the person said so.
-        self.since = Some(f64::NEG_INFINITY);
+        self.told = true;
     }
 
     /// The head at `now` (seconds), after a look that found it turned so, or did not.
@@ -73,7 +76,8 @@ impl Follow {
         self.at = Some(now);
         match turn {
             Some(turn) => self.look(now, turn),
-            None => self.miss(now),
+            // A head that went and came back begins anew.
+            None => self.calm = None,
         }
 
         let held = self.seen.is_some_and(|seen| now - seen <= HOLD_S);
@@ -92,15 +96,16 @@ impl Follow {
     }
 
     fn look(&mut self, now: f64, turn: Turn) {
-        let since = *self.since.get_or_insert(now);
         // Gone for a while: where it was says nothing about how fast it moves.
         let fresh = self.seen.is_none_or(|seen| now - seen > HOLD_S);
         self.seen = Some(now);
 
         if self.middle.is_none() {
-            if now - since < SETTLE_S {
+            if !self.told && !self.calm(now, turn) {
                 return;
             }
+            self.told = false;
+            self.calm = None;
             self.middle = Some(turn);
             self.angles = Default::default();
         }
@@ -120,11 +125,15 @@ impl Follow {
         };
     }
 
-    fn miss(&mut self, now: f64) {
-        // Only a first look has to be a calm one.
-        if self.middle.is_none() && self.seen.is_some_and(|seen| now - seen > HOLD_S) {
-            self.since = None;
+    /// Whether the head has looked this way for long enough.
+    fn calm(&mut self, now: f64, turn: Turn) -> bool {
+        let (since, way) = *self.calm.get_or_insert((now, turn));
+        let moved = way.undone().after(turn).head();
+        if moved.yaw.abs().max(moved.pitch.abs()) > CALM {
+            self.calm = Some((now, turn));
+            return false;
         }
+        now - since >= SETTLE_S
     }
 }
 
@@ -202,6 +211,18 @@ mod tests {
     fn where_one_looks_first_is_the_front() {
         let heads = watch(&mut Follow::default(), 0.0, 2.0, |_| Some(front()));
         assert!(heads.iter().all(|head| near(*head, [0.0; 3], 0.1)));
+    }
+
+    #[test]
+    fn the_front_is_no_look_in_passing() {
+        // One sits down, still turning for a second and a half, and then looks ahead.
+        let mut follow = Follow::default();
+        let turn = |passed: f64| 60.0 * (1.0 - (passed / 1.5).min(1.0)) as f32;
+        watch(&mut follow, 0.0, 4.0, |passed| {
+            Some(front().after(turned(turn(passed), 0.0, 0.0)))
+        });
+        let head = degrees(follow.step(4.0, Some(front())));
+        assert!(near(head, [0.0; 3], 1.0), "{head:?}");
     }
 
     #[test]

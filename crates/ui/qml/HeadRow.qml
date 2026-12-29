@@ -62,9 +62,12 @@ KanteSettingRow {
             visible: row.on && (row.cameras.length > 1 || (chosen !== "" && row.cameras.indexOf(chosen) < 0))
             readonly property string chosen: row.asked.camera || ""
             Accessible.name: Lang.t("Kamera", "Camera")
-            model: [Lang.t("Erste Kamera", "First camera")].concat(row.cameras)
-            currentIndex: chosen === "" ? 0 : row.cameras.indexOf(chosen) + 1
-            onActivated: function (index) { row.picked("head.camera", index === 0 ? null : row.cameras[index - 1]) }
+            // One that is gone is named all the same.
+            readonly property var names: chosen === "" || row.cameras.indexOf(chosen) >= 0 ? row.cameras
+                                                                                           : row.cameras.concat([chosen])
+            model: [Lang.t("Erste Kamera", "First camera")].concat(names)
+            currentIndex: chosen === "" ? 0 : names.indexOf(chosen) + 1
+            onActivated: function (index) { row.picked("head.camera", index === 0 ? null : names[index - 1]) }
         }
     }
 }

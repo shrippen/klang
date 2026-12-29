@@ -16,6 +16,7 @@ function films(head) {
 function trouble(head) {
     switch (head.trouble) {
     case "no-camera": return Lang.t("Keine Kamera gefunden.", "No camera found.")
+    case "gone": return Lang.t("Die gewählte Kamera ist nicht angeschlossen.", "The chosen camera is not connected.")
     case "busy": return Lang.t("Ein anderes Programm benutzt die Kamera.", "Another program is using the camera.")
     case "denied": return Lang.t("klang darf nicht auf die Kamera zugreifen.", "klang has no access to the camera.")
     case "unfit": return Lang.t("Diese Kamera liefert kein Bild, das klang lesen kann.",

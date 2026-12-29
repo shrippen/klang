@@ -437,13 +437,13 @@ speakers at ±30° that stand still while the head turns, points keep their plac
 crossfeed is off. The camera is on only while music plays and 10 s after, never otherwise; its
 pictures stay in memory for the moment they are looked at.
 
-The front is where the head looks calmly for the first 0.7 s, or on `centreHead()` ("Front is
+The front is the first way the head looks calmly for 0.7 s, or on `centreHead()` ("Front is
 here": the row, the camera mark in `HeadKeys`, the palette). It holds until following is
 switched off or another camera is chosen. A head out of sight is held for 0.5 s, then the music
 goes to the front over 1.5 s.
 `status.head` is `{state, yaw, trouble, detail, cameras}`: `state` `off`, `unheard` (speakers,
 surround or the rate), `rests` (no music: camera off), `opens`, `seen` (`yaw` in degrees to the
-right), `lost`, `failed` (`trouble`: `no-camera`, `busy`, `denied`, `unfit`, `failed`; tried
+right), `lost`, `failed` (`trouble`: `no-camera`, `gone` (the chosen one; no other stands in), `busy`, `denied`, `unfit`, `failed`; tried
 again every 3 s). While the camera is on, the symbol in the panel says so too. Try it without
 klang: `cargo run --release -p klang-head --example head`. Tests: `tst_headtracking.qml`,
 `crates/engine/src/behaviour/head.rs`.

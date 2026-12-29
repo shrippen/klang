@@ -101,6 +101,12 @@ Item {
             compare(part(t, "headCamera").visible, false)
         }
 
+        function test_a_chosen_camera_that_is_gone_is_named() {
+            var t = make("headphones", { follow: true, camera: "B" }, { state: "failed", trouble: "gone", cameras: ["A"] })
+            compare(part(t, "headCamera").currentText, "B")
+            verify(part(t, "headRow").hint.indexOf(Lang.t("nicht angeschlossen", "not connected")) >= 0)
+        }
+
         function test_the_mark_shows_as_long_as_the_camera_is_on() {
             var app = createTemporaryObject(fakeMaker, root)
             var keys = createTemporaryObject(keysMaker, root, { app: app, on: true, status: { head: { state: "rests" } } })

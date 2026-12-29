@@ -519,7 +519,7 @@ fn haptik(status: &HaptikStatus) -> Value {
 }
 
 /// {state: "off" | "unheard" | "rests" | "opens" | "seen" | "lost" | "failed", trouble:
-/// "no-camera" | "busy" | "denied" | "unfit" | "failed" | null, detail, yaw: whole degrees to
+/// "no-camera" | "gone" | "busy" | "denied" | "unfit" | "failed" | null, detail, yaw: whole degrees to
 /// the right or null, cameras: names}.
 fn head(status: &HeadStatus) -> Value {
     let (state, yaw, trouble) = match &status.heed {
@@ -536,6 +536,7 @@ fn head(status: &HeadStatus) -> Value {
     };
     let named = trouble.map(|trouble| match trouble {
         HeadTrouble::NoCamera => "no-camera",
+        HeadTrouble::Gone => "gone",
         HeadTrouble::Busy => "busy",
         HeadTrouble::Denied => "denied",
         HeadTrouble::Unfit => "unfit",

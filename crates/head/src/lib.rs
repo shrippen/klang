@@ -56,6 +56,8 @@ pub(crate) enum Look {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Trouble {
     NoCamera,
+    /// The one chosen is not there.
+    Gone,
     /// Another program films with it.
     Busy,
     /// The system does not let klang near it.
@@ -69,6 +71,7 @@ impl std::fmt::Display for Trouble {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Trouble::NoCamera => write!(f, "no camera found"),
+            Trouble::Gone => write!(f, "the chosen camera is not connected"),
             Trouble::Busy => write!(f, "another program is using the camera"),
             Trouble::Denied => write!(f, "no access to the camera"),
             Trouble::Unfit => write!(f, "the camera sends no pictures in YUYV"),
@@ -191,14 +194,23 @@ struct Run<T: Fn(Head)> {
 
 impl<T: Fn(Head)> Run<T> {
     fn run(mut self, open: impl Fn() -> Result<Box<dyn Sensor>, Trouble>) {
+        let mut before = None;
         while !self.ended() {
             keep(&self.shared.cameras, webcam::names());
             let trouble = match open() {
-                Ok(sensor) => self.watch(sensor),
+                Ok(sensor) => {
+                    // From here on a camera is on.
+                    keep(&self.shared.state, State::Opening);
+                    self.watch(sensor)
+                }
                 Err(trouble) => Some(trouble),
             };
             if let Some(trouble) = trouble {
-                log::warn!("head: {trouble}");
+                // Once, not at every try.
+                if before.as_ref() != Some(&trouble) {
+                    log::warn!("head: {trouble}");
+                    before = Some(trouble.clone());
+                }
                 keep(&self.shared.state, State::Failed(trouble));
                 self.rest();
             }
@@ -317,6 +329,32 @@ mod tests {
         let count = told.lock().unwrap().len();
         std::thread::sleep(Duration::from_millis(50));
         assert_eq!(told.lock().unwrap().len(), count);
+    }
+
+    /// A camera that sends nothing is on all the same, each time it is tried.
+    #[test]
+    fn a_source_tried_again_is_said_to_be_on() {
+        struct Mute(bool);
+        impl Sensor for Mute {
+            fn look(&mut self) -> Result<Look, Trouble> {
+                let wait = if self.0 { 10 } else { 2000 };
+                std::thread::sleep(Duration::from_millis(wait));
+                Err(Trouble::Busy)
+            }
+        }
+        let tries = AtomicUsize::new(0);
+        let open = move || -> Result<Box<dyn Sensor>, Trouble> {
+            Ok(Box::new(Mute(tries.fetch_add(1, Ordering::Relaxed) == 0)))
+        };
+        let tracker = Tracker::with(open, None, |_| {});
+        wait("the trouble", || {
+            tracker.state() == State::Failed(Trouble::Busy)
+        });
+        let until = Instant::now() + RETRY + Duration::from_secs(1);
+        while tracker.state() != State::Opening {
+            assert!(Instant::now() < until, "on, and said to have failed");
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 
     #[test]

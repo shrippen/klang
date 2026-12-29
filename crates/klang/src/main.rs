@@ -84,7 +84,10 @@ fn write_settings() -> Result<(), String> {
 }
 
 fn open() -> Result<Player, String> {
-    Player::open(SettingsCell::new(settings()?), Muse::Ask).map_err(|e| e.to_string())
+    let mut settings = settings()?;
+    // Nothing here would say that the camera is on.
+    settings.head.follow = false;
+    Player::open(SettingsCell::new(settings), Muse::Ask).map_err(|e| e.to_string())
 }
 
 fn check() -> Result<(), String> {

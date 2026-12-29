@@ -17,7 +17,7 @@ use crate::db;
 use crate::eq::Eq;
 use crate::layout::Layout;
 use crate::limiter::Limiter;
-use crate::settings::DspSettings;
+use crate::settings::{self, DspSettings};
 use crate::upmix::{self, Upmix};
 use crate::util::{Glide, glide_frames};
 use crate::width::Width;
@@ -73,6 +73,11 @@ impl Chain {
             up.update(&settings.upmix);
         }
         self.limiter.update(&settings.limiter);
+    }
+
+    /// Another crossfeed than the settings have, until the next `update`.
+    pub fn cross(&mut self, crossfeed: settings::Crossfeed) {
+        self.crossfeed.set(crossfeed);
     }
 
     pub fn layout(&self) -> Layout {

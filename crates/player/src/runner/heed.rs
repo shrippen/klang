@@ -22,8 +22,8 @@ pub(super) struct Heeding {
     listener: Listener,
     /// The tracker at work, and what it was started for.
     tracker: Option<(HeadTracking, Tracker)>,
-    /// Where the front was, once the tracker has ended.
-    front: Option<Turn>,
+    /// Where the front was as the last tracker ended, and what that was started for.
+    front: Option<(HeadTracking, Turn)>,
     /// Whether the engine holds the music in the room.
     room: bool,
     /// When music was last heard.
@@ -74,7 +74,11 @@ impl Heeding {
     pub(super) fn tick(&mut self, settings: &Settings, engine: &EngineStatus, now: Instant) {
         let plays = match wanted(settings, engine) {
             Wanted::Room { plays } => plays,
-            Wanted::Off => return self.leave(Heed::Off),
+            Wanted::Off => {
+                self.leave(Heed::Off);
+                self.front = None;
+                return;
+            }
             Wanted::Unheard => return self.leave(Heed::Unheard),
         };
         if !self.room {
@@ -123,26 +127,27 @@ impl Heeding {
         if self.tracker.as_ref().is_some_and(|(of, _)| of == asked) {
             return;
         }
-        // Another camera stands elsewhere: its front is another.
-        if self.end() {
-            self.front = None;
-        }
+        self.end();
+        let front = self.front_for(asked);
         let listener = self.listener.clone();
-        let tracker = Tracker::start(
-            asked.source,
-            asked.camera.clone(),
-            self.front,
-            move |head| listener.turn(Some(head)),
-        );
+        let tracker = Tracker::start(asked.source, asked.camera.clone(), front, move |head| {
+            listener.turn(Some(head))
+        });
         self.tracker = Some((asked.clone(), tracker));
+    }
+
+    /// Where the front was the last time, seen by the same camera: another one stands elsewhere.
+    fn front_for(&self, asked: &HeadTracking) -> Option<Turn> {
+        let (of, front) = self.front.as_ref()?;
+        (of == asked).then_some(*front)
     }
 
     /// Whether there was a tracker to end.
     fn end(&mut self) -> bool {
-        let Some((_, tracker)) = self.tracker.take() else {
+        let Some((of, tracker)) = self.tracker.take() else {
             return false;
         };
-        self.front = tracker.front();
+        self.front = tracker.front().map(|front| (of, front));
         true
     }
 
@@ -150,7 +155,6 @@ impl Heeding {
     fn leave(&mut self, idle: Heed) {
         self.idle = idle;
         self.end();
-        self.front = None;
         self.heard = None;
         if self.room {
             self.room = false;
@@ -202,6 +206,41 @@ mod tests {
         };
         assert_eq!(wanted(&asked(), &high_rate), Wanted::Unheard);
         assert_eq!(wanted(&asked(), &surround), Wanted::Unheard);
+    }
+
+    /// Ends as a tracker for `asked` does, with the front there.
+    fn once_followed(asked: &HeadTracking) -> Heeding {
+        let engine = klang_engine::Engine::offline(Default::default(), 48_000);
+        let mut heeding = Heeding::new(engine.listener());
+        heeding.front = Some((asked.clone(), Turn::NONE));
+        heeding
+    }
+
+    #[test]
+    fn the_front_outlives_a_song_that_cannot_be_held() {
+        let settings = asked();
+        let mut heeding = once_followed(&settings.head);
+        let high_rate = EngineStatus {
+            binaural: false,
+            ..playing()
+        };
+        heeding.tick(&settings, &high_rate, Instant::now());
+        assert_eq!(heeding.front_for(&settings.head), Some(Turn::NONE));
+        // Switched off, it is forgotten.
+        heeding.tick(&Settings::default(), &playing(), Instant::now());
+        assert_eq!(heeding.front_for(&settings.head), None);
+    }
+
+    #[test]
+    fn another_camera_has_another_front() {
+        let first = asked().head;
+        let heeding = once_followed(&first);
+        let other = HeadTracking {
+            camera: Some("B".into()),
+            ..first.clone()
+        };
+        assert_eq!(heeding.front_for(&first), Some(Turn::NONE));
+        assert_eq!(heeding.front_for(&other), None);
     }
 
     /// No camera is asked for in silence, so this test opens none.

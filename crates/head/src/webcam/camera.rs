@@ -2,7 +2,7 @@
 //! driver's memory; nothing is copied, kept or sent.
 
 use std::io::{self, ErrorKind};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use v4l::buffer::Type;
@@ -39,11 +39,9 @@ pub(super) struct Camera {
 }
 
 impl Camera {
-    /// The camera called `name`, else the first there is.
+    /// The camera called `name`, or the first that works. It films from the first `next` on.
     pub(super) fn open(name: Option<&str>) -> Result<Camera, Trouble> {
-        let mut nodes = nodes();
-        // The chosen one first; the others in their order.
-        nodes.sort_by_key(|(_, called)| Some(called.as_str()) != name);
+        let nodes = asked(nodes(), name)?;
         let mut first = Trouble::NoCamera;
         for (path, _) in nodes {
             match Camera::start(&path) {
@@ -55,7 +53,7 @@ impl Camera {
         Err(first)
     }
 
-    fn start(path: &PathBuf) -> Result<Camera, Trouble> {
+    fn start(path: &Path) -> Result<Camera, Trouble> {
         let device = Device::with_path(path).map_err(trouble)?;
         let (width, height) = size(&device)?;
         let mut format = device.format().map_err(trouble)?;
@@ -118,10 +116,36 @@ fn nodes() -> Vec<(PathBuf, String)> {
 }
 
 /// A camera's further nodes carry only data about its pictures.
-fn films(path: &std::path::Path) -> bool {
-    Device::with_path(path)
-        .and_then(|device| device.query_caps())
-        .is_ok_and(|caps| caps.capabilities.contains(Flags::VIDEO_CAPTURE))
+fn films(path: &Path) -> bool {
+    let caps = Device::with_path(path).and_then(|device| device.query_caps());
+    may_film(&caps.map(|caps| caps.capabilities))
+}
+
+fn may_film(caps: &io::Result<Flags>) -> bool {
+    match caps {
+        Ok(caps) => caps.contains(Flags::VIDEO_CAPTURE),
+        // Not dropped: opening it says what is wrong.
+        Err(_) => true,
+    }
+}
+
+/// The nodes to try for the camera called `name`, or for any. No other stands in for a chosen
+/// one: nobody is filmed by a camera they did not choose.
+fn asked(
+    nodes: Vec<(PathBuf, String)>,
+    name: Option<&str>,
+) -> Result<Vec<(PathBuf, String)>, Trouble> {
+    let Some(name) = name else {
+        return Ok(nodes);
+    };
+    let nodes: Vec<_> = nodes
+        .into_iter()
+        .filter(|(_, called)| called == name)
+        .collect();
+    match nodes.is_empty() {
+        true => Err(Trouble::Gone),
+        false => Ok(nodes),
+    }
 }
 
 /// The smallest picture that is wide enough, else the widest.
@@ -174,6 +198,22 @@ mod tests {
         assert_eq!(pick(&sizes), Some((640, 480)));
         assert_eq!(pick(&[(160, 120), (320, 240)]), Some((320, 240)));
         assert_eq!(pick(&[]), None);
+    }
+
+    #[test]
+    fn a_camera_klang_may_not_open_is_still_one() {
+        assert!(may_film(&Err(ErrorKind::PermissionDenied.into())));
+        assert!(may_film(&Ok(Flags::VIDEO_CAPTURE)));
+        assert!(!may_film(&Ok(Flags::STREAMING)));
+    }
+
+    #[test]
+    fn a_chosen_camera_is_never_stood_in_for() {
+        let node = |path: &str, name: &str| (PathBuf::from(path), name.to_string());
+        let nodes = || vec![node("0", "A"), node("2", "B")];
+        assert_eq!(asked(nodes(), None), Ok(nodes()));
+        assert_eq!(asked(nodes(), Some("B")), Ok(vec![node("2", "B")]));
+        assert_eq!(asked(nodes(), Some("C")), Err(Trouble::Gone));
     }
 
     #[test]
