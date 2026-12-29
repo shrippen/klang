@@ -15,6 +15,7 @@ import "."
  *               "ground" (the app's background: a sign on a filled bar reads in every label
  *               colour); "" or an unknown name gives the text colour. shown false: the row is dimmed
  *   trackHeight height of a row, labelWidth width of the name column (KanteStyle units)
+ *   rowToggle   (Kante 1.88) false: no eye button, only the name, where there is nothing to hide
  *   hideText, showText   the app's words for the toggle: "<hideText>: <name>" while shown,
  *               "<showText>: <name>" while hidden (tooltip and name for screen readers)
  *   seek(seconds)               click or drag on the ruler or a row; Left / Right move one
@@ -30,7 +31,8 @@ import "."
  * there to show a snapped time. Nothing moves on its own: the app changes `tracks` on `done`.
  *
  *   draggable   false: nothing can be grabbed
- *   formatTime  function(seconds) -> text for the drag line; null: "m:ss.d"
+ *   formatTime  function(seconds) -> text for the drag line; null: "m:ss.d", in German "m:ss,d"
+ *   locale      decimal point of that text; default: the system's
  *   dragSeconds the time of the drag line; dragging says whether one is held
  *   markDragged(track, marker, seconds, done, shift)
  *   edgeDragged(track, segment, edge, seconds, done, shift)
@@ -49,6 +51,7 @@ import "."
  * Information never by colour alone: a segment carries its text, a selected one is framed
  * wider and in bold, a marker is a diamond with its text as a tooltip, a hidden row shows
  * the crossed eye.
+ * An icon theme without the eye: the button shows its words, in at most half the name column.
  *
  * Functions for the app and its tests: timeAt(x), xAt(seconds) (in the item's coordinates),
  * segmentAt(x, y) and markerAt(x, y), each {track, index} or null; grabAt(x, y), what a
@@ -62,10 +65,11 @@ FocusScope {
     property var tracks: []
     property real trackHeight: KanteStyle.unit(34)
     property real labelWidth: KanteStyle.unit(150)
-    property string hideText: "Hide"
-    property string showText: "Show"
+    property bool rowToggle: true
+    property string hideText: qsTr("Hide")
+    property string showText: qsTr("Show")
     /** Name for screen readers. */
-    property string accessibleName: "Timeline"
+    property string accessibleName: qsTr("Timeline")
 
     signal seek(real seconds)
     signal toggleShown(int track)
@@ -77,6 +81,7 @@ FocusScope {
 
     property bool draggable: false
     property var formatTime: null
+    property var locale: Qt.locale()
     property real dragSeconds: 0
     readonly property bool dragging: _grab !== null
     // The held thing while dragging: { track, index, edge ("" for a marker), seconds }.
@@ -87,8 +92,6 @@ FocusScope {
     readonly property real edgeReach: KanteStyle.unit(5)
     readonly property string edgeFrom: "from"
     readonly property string edgeTo: "to"
-    readonly property int tenthsPerSecond: KanteStyle.tenthsPerSecond
-    readonly property int tenthsPerMinute: 60 * tenthsPerSecond
 
     readonly property real rulerHeight: KanteStyle.unit(24)
     readonly property real laneWidth: Math.max(1, width - labelWidth)
@@ -281,19 +284,6 @@ FocusScope {
         edgeDragged(g.track, g.index, g.edge, dragSeconds, done, shift)
     }
 
-    // "m:ss.d", cut off like a timecode (59.96 -> 0:59.9).
-    function _stamp(s) {
-        const tenths = KanteStyle.wholeTenths(s)
-        const sec = (tenths % tenthsPerMinute) / tenthsPerSecond
-        return Math.floor(tenths / tenthsPerMinute) + ":" + (sec < 10 ? "0" : "") + sec.toFixed(1)
-    }
-
-    function _clock(s) {
-        const m = Math.floor(s / 60)
-        const r = s % 60
-        return m > 0 ? m + ":" + (r < 10 ? "0" : "") + r : String(r)
-    }
-
     Keys.onLeftPressed: function (event) { root._arrow(event, -1) }
     Keys.onRightPressed: function (event) { root._arrow(event, 1) }
     Keys.onPressed: function (event) {
@@ -332,10 +322,10 @@ FocusScope {
                     height: KanteStyle.unit(6)
                     color: KanteStyle.mutedTextColor
                 }
-                QQC2.Label {
+                KanteLabel {
                     x: KanteStyle.unit(3)
                     width: Math.max(0, root.tickStep * root.pixelsPerSecond - KanteStyle.unit(3))
-                    text: root._clock(parent.secs)
+                    text: KanteTimeMath.rulerTime(parent.secs)
                     font: KanteStyle.smallFont
                     color: KanteStyle.mutedTextColor
                     elide: Text.ElideRight
@@ -372,26 +362,37 @@ FocusScope {
             }
 
             Row {
+                id: names
+                readonly property real half: Math.max(0, (width - spacing) / 2)
+
                 x: KanteStyle.unit(4)
                 width: root.labelWidth - KanteStyle.unit(8)
                 height: parent.height
                 spacing: KanteStyle.unit(4)
 
-                KanteToolButton {
+                Loader {
                     id: toggle
-                    objectName: "toggle" + row.index
                     anchors.verticalCenter: parent.verticalCenter
-                    icon.name: row.shown ? "view-visible" : "view-hidden"
-                    display: KanteToolButton.IconOnly
-                    focusPolicy: Qt.TabFocus
-                    text: (row.shown ? root.hideText : root.showText) + ": " + row.modelData.name
-                    QQC2.ToolTip.visible: hovered
-                    QQC2.ToolTip.text: text
-                    Accessible.name: text
-                    onClicked: root.toggleShown(row.index)
+                    active: root.rowToggle
+                    visible: active
+                    sourceComponent: KanteToolButton {
+                        objectName: "toggle" + row.index
+                        // Words instead of the icon leave the name its half, else they ran over the lane.
+                        width: Math.min(implicitWidth, iconMissing ? names.half : implicitWidth)
+                        // Too narrow even for "…", the platform's text is drawn in full.
+                        clip: iconMissing
+                        icon.name: row.shown ? "view-visible" : "view-hidden"
+                        display: KanteToolButton.IconOnly
+                        focusPolicy: Qt.TabFocus
+                        text: (row.shown ? root.hideText : root.showText) + ": " + row.modelData.name
+                        QQC2.ToolTip.visible: hovered
+                        QQC2.ToolTip.text: KanteStyle.tipText(text)
+                        Accessible.name: text
+                        onClicked: root.toggleShown(row.index)
+                    }
                 }
-                QQC2.Label {
-                    width: parent.width - toggle.width - parent.spacing
+                KanteLabel {
+                    width: parent.width - (toggle.active ? toggle.width + parent.spacing : 0)
                     anchors.verticalCenter: parent.verticalCenter
                     text: row.modelData.name
                     font: KanteStyle.smallFont
@@ -425,7 +426,7 @@ FocusScope {
                         border.width: picked ? KanteStyle.unit(3) : 0
                         border.color: KanteStyle.focusColor
 
-                        QQC2.Label {
+                        KanteLabel {
                             anchors.fill: parent
                             anchors.leftMargin: KanteStyle.unit(5)
                             anchors.rightMargin: KanteStyle.unit(3)
@@ -567,7 +568,7 @@ FocusScope {
             text: {
                 const track = root.hovered ? root.tracks[root.hovered.track] : null
                 const mark = track && track.markers ? track.markers[root.hovered.index] : null
-                return mark && mark.text ? mark.text : ""
+                return mark && mark.text ? KanteStyle.tipText(mark.text) : ""
             }
         }
     }
@@ -594,11 +595,11 @@ FocusScope {
             border.width: KanteStyle.borderWidth
             border.color: KanteStyle.accentColor
 
-            QQC2.Label {
+            KanteLabel {
                 id: stamp
                 objectName: "dragText"
                 anchors.centerIn: parent
-                text: root.formatTime ? root.formatTime(root.dragSeconds) : root._stamp(root.dragSeconds)
+                text: root.formatTime ? root.formatTime(root.dragSeconds) : KanteTimeMath.shortTenths(root.dragSeconds, root.locale)
                 font: KanteStyle.smallFont
                 color: KanteStyle.textColor
             }
