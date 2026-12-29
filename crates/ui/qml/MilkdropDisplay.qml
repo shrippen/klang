@@ -73,8 +73,12 @@ Item {
             return Lang.t("Kein Preset lädt. Wähl einen anderen Ordner in den Einstellungen.",
                           "No preset loads. Choose another folder in the settings.")
         }
-        return stage.failed ? Lang.t("Milkdrop braucht Vulkan, und das geht hier nicht. Wähl einen anderen Visualizer.",
-                                     "Milkdrop needs Vulkan, which does not work here. Choose another visualizer.") : ""
+        if (!stage.failed) {
+            return ""
+        }
+        // on a station there is no other to choose
+        return Lang.t("Milkdrop braucht Vulkan, und das geht hier nicht.", "Milkdrop needs Vulkan, which does not work here.")
+            + (air ? "" : " " + Lang.t("Wähl einen anderen Visualizer.", "Choose another visualizer."))
     }
     readonly property bool loading: !!stage && !ready && trouble === ""
     readonly property bool covered: !previews && ready && trouble === "" && stage.dark
@@ -261,7 +265,9 @@ Item {
 
     Loader {
         anchors.centerIn: parent
-        width: parent.width - KanteStyle.unit(16)
+        // never narrower than its words; beside a station in a low window the square is
+        width: Math.max(parent.width - KanteStyle.unit(16), KanteStyle.unit(220))
+        scale: Math.min(1, parent.width / width, parent.height / Math.max(1, height))
         active: !!square.milk && !square.milk.hintSeen && square.role === MilkdropDisplay.Role.Big
         sourceComponent: KanteHintCard {
             objectName: "milkHint"

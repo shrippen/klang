@@ -283,9 +283,9 @@ Item {
 
         }
 
-        function onAir(state, title) {
+        function onAir(state, title, cover) {
             return JSON.stringify({ song: null, position: 5, length: null, paused: state === "paused",
-                onAir: { id: "r", name: "Funk", cover: null, homePage: null, state: state, title: title || "",
+                onAir: { id: "r", name: "Funk", cover: cover || null, homePage: null, state: state, title: title || "",
                          song: null, why: "" } })
         }
 
@@ -334,6 +334,14 @@ Item {
             app.status = onAir("playing", "Ada - Zwei")
             compare(shown.stage.title, "Ada - Zwei")
             verify(find(now, "airState").visible)
+            // at rest on a black picture: the station's own
+            app.status = onAir("playing", "Ada - Zwei", { id: "c" })
+            shown.stage.dark = true
+            compare(find(shown, "milkCover").item.art.id, "c")
+            // "choose another visualizer" would lead nowhere here
+            shown.stage.failed = true
+            compare(shown.trouble.indexOf("Vulkan") > 0, true)
+            verify(!/visualizer/i.test(shown.trouble), shown.trouble)
             turn.clicked()
             tryVerify(function () { return !findChild(now, "milkdropDisplay") })
             verify(find(now, "cover").visible)
@@ -341,6 +349,18 @@ Item {
             // and with another visualizer chosen the station's picture stays
             now.visual = "night"
             verify(!turn.enabled)
+        }
+
+        function test_the_word_on_flashing_fits_a_small_square() {
+            var milk = state()
+            milk.hintSeen = false
+            var o = open(milk, { width: 120, height: 120 })
+            var card = find(o.display, "milkHint")
+            waitForRendering(card)
+            var at = card.mapToItem(o.display, Qt.rect(0, 0, card.width, card.height))
+            verify(at.x >= 0 && at.y >= 0 && at.right <= 120 && at.bottom <= 120, "card at " + at)
+            var word = find(card, "milkHintDamp").parent
+            verify(word.implicitWidth <= word.width + 1, word.implicitWidth + " in " + word.width)
         }
 
         function test_the_cover_chooses_it_like_any_visualizer() {

@@ -405,14 +405,17 @@ fn a_stations_new_title_changes_the_preset() {
 
     dance.tell(&station(&folder, "one"));
     next_load(&mut dance, 1.0).expect("a change with the title");
-    // again, quickly after another, and the same after a gap: none of them changes
-    for title in ["one", "two", "three", "", "three"] {
+    // again, or quickly after another
+    for title in ["one", "two", "three"] {
         dance.tell(&station(&folder, title));
         assert!(next_load(&mut dance, 0.5).is_none(), "{title}");
     }
+    // late enough, but none, or the same as before the gap
     assert!(next_load(&mut dance, TITLE_APART).is_none());
-    dance.tell(&station(&folder, "three"));
-    assert!(next_load(&mut dance, 1.0).is_none(), "nothing new");
+    for title in ["", "three"] {
+        dance.tell(&station(&folder, title));
+        assert!(next_load(&mut dance, 1.0).is_none(), "nothing new: {title:?}");
+    }
     dance.tell(&station(&folder, "four"));
     next_load(&mut dance, 1.0).expect("the next title");
 }
