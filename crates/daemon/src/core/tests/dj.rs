@@ -66,3 +66,42 @@ fn a_list_that_ends_in_silence_takes_no_guests() {
     assert_eq!(taken(Guests::Welcome, After::Stop), Taken::Never);
     assert_eq!(taken(Guests::Never, After::Next), Taken::Never);
 }
+
+/// The first status with a song of which `held` is true.
+fn status_once(core: &mut Core, held: impl Fn(&serde_json::Value) -> bool) -> serde_json::Value {
+    let start = Instant::now();
+    while start.elapsed() < MUSIC_IN {
+        for update in core.poll() {
+            let Some(json) = value_of(&update, Property::Player(Live::Status)) else {
+                continue;
+            };
+            let status: serde_json::Value = serde_json::from_str(json).unwrap();
+            if !status["song"].is_null() && held(&status) {
+                return status;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    panic!("no such status");
+}
+
+#[test]
+fn the_status_says_whether_the_queue_takes_guests() {
+    let (_dir, mut core) = demo_core();
+    let ids = mixed(&core);
+    let takes = |welcome: bool| move |status: &serde_json::Value| status["guests"] == welcome;
+
+    core.play_from(&ids, 0, After::Next, Guests::Welcome);
+    status_once(&mut core, takes(true));
+
+    // A mode's own list.
+    core.play_list(&ids, 0.0, After::Next);
+    status_once(&mut core, takes(false));
+
+    core.play_from(&ids, 0, After::Next, Guests::Welcome);
+    status_once(&mut core, takes(true));
+    core.tune("decade:1980");
+    let status = status_once(&mut core, takes(false));
+    assert_eq!(status["station"], "decade:1980");
+    core.player = None;
+}

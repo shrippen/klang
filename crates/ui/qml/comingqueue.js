@@ -121,10 +121,11 @@ function syncPast(model, entries) {
     markBroken(model, entries, 0)
 }
 
-// The song ids of the whole queue in order, played, playing and to come; broken ones left out.
+// The song ids of the person's queue in order, played, playing and to come; broken ones and
+// the DJ's guests left out.
 function savable(queue) {
     return (queue.entries || [])
-        .filter(function (entry) { return !entry.broken })
+        .filter(function (entry) { return !entry.broken && !entry.guest })
         .map(function (entry) { return entry.song.id })
 }
 
@@ -170,5 +171,6 @@ function grouped(entries) {
 
 function row(entry, group) {
     return { key: entry.key, songId: entry.song.id, broken: entry.broken, group: group, title: entry.song.title,
-             artist: entry.song.artist, duration: entry.song.duration || 0 }
+             artist: entry.song.artist, duration: entry.song.duration || 0,
+             guest: entry.guest || "", starred: !!entry.song.starred }
 }

@@ -361,6 +361,7 @@ pub(crate) fn status(status: &Status) -> Value {
         "airWaits": status.air_waits.as_ref().map(on_air),
         "sleep": sleep(status.sleep),
         "repeat": status.queue.repeat().name(),
+        "guests": status.takes_guests,
         "undo": undo(status.undo.as_deref()),
         "mixing": status.mixing,
         "layout": serde_json::to_value(status.layout).unwrap_or(Value::Null),

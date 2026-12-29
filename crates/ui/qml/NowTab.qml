@@ -8,6 +8,7 @@ import "comingqueue.js" as Coming
 import "time.js" as Time
 import "commands.js" as Commands
 import "radio.js" as Radio
+import "dj.js" as Dj
 
 // "Jetzt": on top the cover and the controls, below them what comes next. It scrolls.
 //
@@ -65,6 +66,8 @@ FocusScope {
     readonly property real position: air ? heard.listened : heard.position
     readonly property real length: air ? 0 : heard.length
     readonly property var coming: Coming.coming(queue)
+    // The DJ brought some of the queue's songs.
+    readonly property bool guests: (queue.entries || []).some(function (e) { return !!e.guest })
     /** Some of what comes was added as "next": the list shows two groups. */
     readonly property bool hasNext: coming.some(function (e) { return e.next === true })
     readonly property real comingSeconds: coming.reduce(function (sum, e) { return sum + (e.song.duration || 0) }, 0)
@@ -130,6 +133,30 @@ FocusScope {
     function refresh() {
         if (!dragging && !rowsSettle.running) {
             Coming.sync(rows, coming)
+            Qt.callLater(keepKeys)
+        }
+    }
+
+    // A row taken out by keys, {key, then}: once it is gone, its neighbour `then` has them.
+    property var refocus: null
+    function keepKeys() {
+        var gone = refocus
+        if (!gone || coming.some(function (e) { return e.key === gone.key })) {
+            return
+        }
+        refocus = null
+        // The list, or its current row as a whole, has them once theirs is gone. Else the
+        // person went elsewhere since: they stay there.
+        var holder = list.Window.activeFocusItem
+        if (holder !== list && holder !== list.currentItem) {
+            return
+        }
+        list.forceLayout()
+        for (var i = 0; i < rows.count; i++) {
+            if (rows.get(i).key === gone.then) {
+                list.itemAtIndex(i)?.takeKeys()
+                return
+            }
         }
     }
     onComingChanged: refresh()
@@ -505,6 +532,14 @@ FocusScope {
                     text: page.t("Zu den Alben", "To the albums")
                     onClicked: page.albumsWanted()
                 }
+                // Only over a queue that takes guests: the service says which does.
+                DjSwitch {
+                    visible: head.visible && page.status.guests === true
+                    repeating: page.repeat !== "off"
+                    Layout.fillWidth: true
+                    Layout.topMargin: KanteStyle.unit(8)
+                    app: page.app
+                }
                 GridLayout {
                     visible: page.listed > 0 || page.past.length > 0
                     // Too narrow for switch, count and buttons: the switch gets a row of its own.
@@ -585,29 +620,48 @@ FocusScope {
                         font: KanteStyle.labelFont()
                         color: KanteStyle.mutedTextColor
                     }
-                    KanteToolButton {
-                        id: save
-                        objectName: "saveQueue"
+                    // A button that is off gets no pointer: the item around it says why.
+                    Item {
+                        id: saveHint
+                        objectName: "saveHint"
+                        readonly property string why: page.guests && !save.enabled
+                            ? page.t("Nur Gäste des DJ: nichts zu sichern", "Only the DJ's guests: nothing to save") : ""
+                        readonly property bool shown: overSave.hovered && why !== ""
                         visible: !page.showsPast && page.listed > 0
-                        display: QQC2.AbstractButton.IconOnly
-                        enabled: Coming.savable(page.queue).length > 0
-                        icon.name: saveTold.running ? "checkmark" : "document-save-as"
-                        text: saveTold.running ? page.t("Gesichert", "Saved") : page.t("Als Playlist sichern", "Save as playlist")
-                        QQC2.ToolTip.text: text
-                        QQC2.ToolTip.visible: hovered
-                        onClicked: saveNaming.ask(page.t("Warteschlange ", "Queue ") + Qt.formatDate(new Date(), "yyyy-MM-dd"))
-                        Timer { id: saveTold; interval: 1500 }
-                        Connections {
-                            target: page.app
-                            function onLoaded(id, kind, outcome, why) {
-                                if (id === page.saveRequest && outcome === "ok") {
-                                    saveTold.restart()
+                        implicitWidth: save.implicitWidth
+                        implicitHeight: save.implicitHeight
+                        QQC2.ToolTip.text: why
+                        QQC2.ToolTip.visible: shown
+                        HoverHandler { id: overSave }
+
+                        KanteToolButton {
+                            id: save
+                            objectName: "saveQueue"
+                            anchors.fill: parent
+                            display: QQC2.AbstractButton.IconOnly
+                            enabled: Coming.savable(page.queue).length > 0
+                            Accessible.description: saveHint.why
+                            icon.name: saveTold.running ? "checkmark" : "document-save-as"
+                            text: saveTold.running ? page.t("Gesichert", "Saved")
+                                : page.guests && enabled ? page.t("Als Playlist sichern, ohne die Gäste des DJ",
+                                                                  "Save as playlist, without the DJ's guests")
+                                : page.t("Als Playlist sichern", "Save as playlist")
+                            QQC2.ToolTip.text: text
+                            QQC2.ToolTip.visible: hovered
+                            onClicked: saveNaming.ask(page.t("Warteschlange ", "Queue ") + Qt.formatDate(new Date(), "yyyy-MM-dd"))
+                            Timer { id: saveTold; interval: 1500 }
+                            Connections {
+                                target: page.app
+                                function onLoaded(id, kind, outcome, why) {
+                                    if (id === page.saveRequest && outcome === "ok") {
+                                        saveTold.restart()
+                                    }
                                 }
                             }
-                        }
-                        PlaylistNaming {
-                            id: saveNaming
-                            onNamed: function (name) { page.saveRequest = page.app.newPlaylist(name, JSON.stringify(Coming.savable(page.queue))) }
+                            PlaylistNaming {
+                                id: saveNaming
+                                onNamed: function (name) { page.saveRequest = page.app.newPlaylist(name, JSON.stringify(Coming.savable(page.queue))) }
+                            }
                         }
                     }
                     KanteToolButton {
@@ -626,7 +680,9 @@ FocusScope {
         }
 
         // [handle][song: a tap jumps to it][take out], before the song only
-        // [song][play next]. The drag handle needs what it drags as a child of the delegate.
+        // [song][play next]. A guest of the DJ's has "✦" before its title and says why; it is
+        // not `selected`, which a screen reader would say. The drag handle needs what it drags as
+        // a child of the delegate.
         delegate: Item {
             id: slot
             objectName: "row"
@@ -634,6 +690,10 @@ FocusScope {
             height: row.implicitHeight
 
             readonly property int key: model.key
+
+            function takeKeys() {
+                songRow.forceActiveFocus(Qt.TabFocusReason)
+            }
 
             RowLayout {
                 id: row
@@ -656,14 +716,25 @@ FocusScope {
                     }
                 }
                 KanteListRow {
+                    id: songRow
                     objectName: "song"
                     Layout.fillWidth: true
+                    readonly property bool guest: model.guest !== ""
                     text: model.title
-                    subtitle: model.broken ? page.t("Nicht abspielbar", "Cannot be played") : model.artist
+                    subtitle: model.broken ? page.t("Nicht abspielbar", "Cannot be played")
+                        : guest ? Dj.said(model.guest, model.starred) + " · " + model.artist : model.artist
                     meta: Time.clock(model.duration)
                     rule: false
                     opacity: model.broken ? KanteStyle.dimOpacity : 1
                     onClicked: page.app.jump(slot.key)
+
+                    // Empty on an own song: the row then leaves no room for it.
+                    KanteText {
+                        objectName: "djMark"
+                        text: songRow.guest ? "✦" : ""
+                        color: KanteStyle.accentTextColor
+                        Accessible.ignored: true
+                    }
                 }
                 KanteToolButton {
                     objectName: "remove"
@@ -673,7 +744,11 @@ FocusScope {
                     text: page.t("Aus der Warteschlange nehmen", "Take out of the queue")
                     QQC2.ToolTip.text: text
                     QQC2.ToolTip.visible: hovered
-                    onClicked: page.app.queueRemove(slot.key)
+                    onClicked: {
+                        var then = rows.get(model.index + 1 < rows.count ? model.index + 1 : model.index - 1)
+                        page.refocus = visualFocus && then ? { key: slot.key, then: then.key } : null
+                        page.app.queueRemove(slot.key)
+                    }
                 }
                 // The list before the song does not change by it: a tick says it was done.
                 KanteToolButton {
