@@ -39,6 +39,8 @@ Item {
         }
 
         function open(props, width) {
+            // The pointer still rests where the last test left it: a hint there takes the tap.
+            mouseMove(root, 0, 0)
             var all = { queue: queue(), status: status({}),
                         settings: JSON.stringify({ dj: "rare" }) }
             for (var key in props || {}) {
