@@ -89,8 +89,9 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
             let two = frame.own[PLATFORMS];
             let x = select(two.y, two.x, abs(two.x) < abs(two.y));
             p.x += x;
-            // Open to the sea and to the plane.
-            let seaside = of_world(weights(x), COAST) + of_world(weights(x), NEON) > .5;
+            // Open to the sea, the plane and the woods.
+            let there = weights(x);
+            let seaside = of_world(there, COAST) + of_world(there, NEON) + of_world(there, GHOST) > .5;
             if (c.home.z == 1. && seaside) || (c.home.z == 2. && !seaside) { p.y -= 60.; }
             if c.stuff.w > 0. { p.y += .02 * heard(c.stuff.w, 0.) * max(c.raw.y, 0.); }
             return p;
@@ -254,6 +255,13 @@ fn material(p: Point) -> Stuff {
         case LOOK_GEM: { return gem(p, plain); }
         case LOOK_GATE: { return gate(p, plain); }
         case LOOK_TUBE: { return tube_(p, plain); }
+        case LOOK_BARK: { return bark(p, plain); }
+        case LOOK_SOIL: { return soil(p, plain); }
+        case LOOK_STONE: { return headstone(p, plain); }
+        case LOOK_MANOR: { return manor(p, plain); }
+        case LOOK_FLAME: { return flame(p, plain); }
+        case LOOK_EYE: { return eye_(p, plain); }
+        case LOOK_RAVEN: { return raven(p, plain); }
         default: {}
     }
     return s;
@@ -285,6 +293,8 @@ const LIT = .18;
 
 // The window pane: a faint mirror of the lamp, streaks, and drops when the city is wet.
 fn sheet(p: Point) -> vec4f {
+    // The pane, and the woods' shades (read after it: `shade_` takes no picture).
+    if u32(p.stuff.z + .5) == LOOK_SHADE { return shade_(p); }
     let u = p.raw.xy;
     let v = normalize(p.at - frame.at);
     // Where the look, thrown back by the pane, meets the lamp on the table.

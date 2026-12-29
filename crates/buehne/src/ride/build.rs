@@ -99,6 +99,14 @@ looks! {
     Gem = 53,
     Gate = 54,
     Tube = 55,
+    Bark = 60,
+    Soil = 61,
+    Stone = 62,
+    Manor = 63,
+    Flame = 64,
+    Eye = 65,
+    Raven = 66,
+    Shade = 67,
 }
 
 pub trait Looks {

@@ -77,6 +77,7 @@ fn kind(name: &str) -> Kind {
         "bergwerk" => Kind::Mine,
         "loch" => Kind::Hole,
         "neon" => Kind::Neon,
+        "geisterwald" => Kind::Ghost,
         _ => Kind::Coast,
     }
 }
@@ -198,6 +199,7 @@ fn time(gpu: &Gpu, stage: &mut Stage, way: &mut Way, from: f32, frames: u32) {
     stage.meter(gpu);
     way.to(stage, from);
     let mut all = Vec::new();
+    let mut triangles = 0;
     let mut passes = std::collections::BTreeMap::<String, f32>::new();
     for frame in 0..frames + 30 {
         let setting = way.frame(stage);
@@ -218,12 +220,14 @@ fn time(gpu: &Gpu, stage: &mut Stage, way: &mut Way, from: f32, frames: u32) {
         let spent = stage.spent(gpu);
         if frame >= 30 {
             all.push(spent.card_ms.expect("a card with a clock"));
+            triangles = triangles.max(spent.tally.triangles);
             for (name, ms) in &spent.passes {
                 *passes.entry(name.to_string()).or_default() += ms / frames as f32;
             }
         }
     }
     all.sort_by(f32::total_cmp);
+    println!("triangles drawn at most: {triangles}");
     println!(
         "card median {:.2} ms, p95 {:.2} ms, worst {:.2} ms; mean passes {passes:.2?}",
         all[all.len() / 2],
