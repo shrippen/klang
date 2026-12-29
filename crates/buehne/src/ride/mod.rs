@@ -10,6 +10,8 @@ mod alps;
 mod build;
 mod carriage;
 mod city;
+mod flora;
+mod jungle;
 pub mod coast;
 mod hole;
 mod mine;
@@ -94,6 +96,7 @@ fn world(kind: Kind) -> &'static dyn World {
         Kind::Hole => &hole::Hole,
         Kind::Coast => &coast::Coast,
         Kind::Alps => &alps::Alps,
+        Kind::Jungle => &jungle::Jungle,
     }
 }
 

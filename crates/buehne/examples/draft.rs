@@ -73,6 +73,7 @@ fn kind(name: &str) -> Kind {
         "bergwerk" => Kind::Mine,
         "loch" => Kind::Hole,
         "alpen" => Kind::Alps,
+        "regen" => Kind::Jungle,
         _ => Kind::Coast,
     }
 }

@@ -80,7 +80,7 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
                 let sea = of_world(w, COAST);
                 // Up to the sea the street stays whole and ends in the quay's wall.
                 let gone = saturate(1. - of_world(w, world) - sea);
-                p.y -= gone * gone * 60. + select(0., 60., sea > .5) + 130. * smoothstep(.02, .45, of_world(w, ALPS));
+                p.y -= gone * gone * 60. + select(0., 60., sea > .5) + 130. * smoothstep(.02, .45, of_world(w, ALPS) + of_world(w, JUNGLE) * step(.5, abs(f32(world) - f32(JUNGLE))));
             }
             return p;
         }
@@ -99,7 +99,8 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
             let x = near(c.hub.x + c.home.z * frame.own[0].w);
             p.x += x - c.hub.x;
             p.y -= (1. - smoothstep(.75, 1., of_world(weights(x), world))) * 40.;
-            p.y -= 130. * smoothstep(.02, .45, of_world(weights(x), ALPS)) * step(.5, abs(f32(world) - f32(ALPS)));
+            let green_ = of_world(weights(x), ALPS) + of_world(weights(x), JUNGLE);
+            p.y -= 130. * smoothstep(.02, .45, green_) * step(.5, abs(f32(world) - f32(ALPS))) * step(.5, abs(f32(world) - f32(JUNGLE)));
             return p;
         }
         default: {}
@@ -252,6 +253,15 @@ fn material(p: Point) -> Stuff {
         case LOOK_SNOW: { return alps_snow(p, plain); }
         case LOOK_FIR: { return alps_fir(p, plain); }
         case LOOK_STONE: { return alps_stone(p, plain); }
+        case LOOK_SOIL: { return jungle_soil(p, plain); }
+        case LOOK_LEAF: { return jungle_leaf(p, plain); }
+        case LOOK_BARK: { return jungle_bark(p, plain); }
+        case LOOK_BLOOM: { return jungle_bloom(p, plain); }
+        case LOOK_SHROOM: { return jungle_shroom(p, plain); }
+        case LOOK_IDOL: { return jungle_stone(p, plain); }
+        case LOOK_FALLS: { return jungle_falls(p, plain); }
+        case LOOK_RAIN: { return jungle_rain(p, plain); }
+        case LOOK_MACAW: { return jungle_macaw(p, plain); }
         default: {}
     }
     return s;

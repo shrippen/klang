@@ -97,6 +97,15 @@ looks! {
     Snow = 51,
     Fir = 52,
     Stone = 53,
+    Soil = 60,
+    Leaf = 61,
+    Bark = 62,
+    Bloom = 63,
+    Shroom = 64,
+    Idol = 65,
+    Falls = 66,
+    Rain = 67,
+    Macaw = 68,
 }
 
 pub trait Looks {
