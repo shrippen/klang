@@ -534,7 +534,11 @@ fn the_greeting_of_versions_is_spelled_for_good() {
     let mut wire = Vec::new();
     send(&mut wire, &ToWindow::Welcome { protocol: 1 }).unwrap();
     send(&mut wire, &ToService::MakeWay).unwrap();
-    assert_eq!(wire, b"{\"Welcome\":{\"protocol\":1}}\n\"MakeWay\"\n");
+    send(&mut wire, &ToWindow::Taken).unwrap();
+    assert_eq!(
+        wire,
+        b"{\"Welcome\":{\"protocol\":1}}\n\"MakeWay\"\n\"Taken\"\n"
+    );
 
     // A later one says more.
     let later = b"{\"Welcome\":{\"protocol\":7,\"build\":\"x\"}}\n";

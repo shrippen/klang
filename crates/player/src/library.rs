@@ -43,7 +43,7 @@ use crate::waveform;
 
 use crate::SettingsCell;
 pub use radios::RadioAge;
-use radios::{RADIOS_FILE, Radios, UNVERSIONED};
+use radios::Radios;
 pub use smart::RulesPage;
 
 const GB: f64 = 1024.0 * 1024.0 * 1024.0;
@@ -132,7 +132,7 @@ impl Library {
         )?;
         library.radios = Arc::new(Radios::new(
             Box::new(|_| Ok(crate::demo::radios())),
-            cache.join(RADIOS_FILE),
+            radios::file(cache),
         ));
 
         Ok(library)
@@ -150,10 +150,6 @@ impl Library {
         std::fs::create_dir_all(&cover_dir).map_err(|e| Error::Cache(e.to_string()))?;
         let wave_dir = kept::folder(cache, "waves", waveform::VERSION);
         let grid_dir = kept::folder(cache, "grids", grid::VERSION);
-        for old in UNVERSIONED {
-            // Mostly not there.
-            let _ = std::fs::remove_file(cache.join(old));
-        }
         Ok(Library {
             source,
             audio: AudioCache::new(audio_dir, cache_bytes),
@@ -162,7 +158,7 @@ impl Library {
             grids: Arc::new(grid_dir),
             later: Arc::new(Later::open(history.with_file_name(keep::LATER_FILE))),
             history: Arc::new(history),
-            radios: Arc::new(Radios::browser(cache.join(RADIOS_FILE))),
+            radios: Arc::new(Radios::browser(radios::file(cache))),
             delivery: Arc::default(),
             fetched: Arc::default(),
         })

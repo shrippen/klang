@@ -12,7 +12,7 @@
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
-use std::io;
+use std::io::{self, Read};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
@@ -35,9 +35,13 @@ const DEMO_SWITCH: &str = "--demo";
 const NEWER_SERVICE: &str = "klang's player is newer than this window. Close the window and \
     start the newly installed klang, or quit klang from its panel symbol and start it again.";
 const OLDER_SERVICE: &str = "klang's player is older than this window and cannot be replaced. \
-    Quit klang from its panel symbol, or install klang again.";
+    Quit klang from its panel symbol (or end the process klangd) and start it again; if that \
+    does not help, install klang again.";
 /// For klangd to take the connection.
 const CONNECT_WAIT: Duration = Duration::from_secs(20);
+/// The protocol of a greeting this window cannot read: klangd from before protocols sends a
+/// bare word.
+const UNVERSIONED: u32 = 0;
 const RETRY: Duration = Duration::from_millis(50);
 /// The greeting and the first answer may wait for the key store to be unlocked.
 const OPENING_WAIT: Duration = Duration::from_secs(300);
@@ -138,10 +142,13 @@ fn versioned(
 ) -> io::Result<Option<Reached>> {
     let reached = match protocol.cmp(&PROTOCOL) {
         Ordering::Equal => Reached::Link(Box::new(Link::welcomed(stream, lines)?)),
-        Ordering::Less if !asked_before => {
-            make_way(stream)?;
-            return Ok(None);
-        }
+        Ordering::Less if !asked_before => match make_way(stream, CONNECT_WAIT) {
+            Ok(()) => return Ok(None),
+            Err(why) => {
+                log::warn!("klang's service does not make way: {why}");
+                left_out(OLDER_SERVICE)
+            }
+        },
         Ordering::Less => left_out(OLDER_SERVICE),
         // A window left over from before does not end the newer player.
         Ordering::Greater => left_out(NEWER_SERVICE),
@@ -156,14 +163,25 @@ fn left_out(why: &str) -> Reached {
 
 /// Tells a service of an older protocol to end, and waits for the end of its stream: then
 /// its socket is gone, and the next klangd finds its note once it has ended.
-fn make_way(mut stream: UnixStream) -> io::Result<()> {
+fn make_way(mut stream: UnixStream, wait: Duration) -> io::Result<()> {
     log::info!("klang's service is older than this window: asking it to make way");
     klang_wire::send(&mut stream, &ToService::MakeWay).map_err(io::Error::other)?;
-    stream.set_read_timeout(Some(CONNECT_WAIT))?;
-    // What it still says is of no use.
-    match io::copy(&mut stream, &mut io::sink()) {
-        Err(why) if why.kind() != io::ErrorKind::ConnectionReset => Err(why),
-        _ => Ok(()),
+    // For the whole wait, not for each read: a service that talks on would hold the window.
+    let until = Instant::now() + wait;
+    let mut unread = [0; 4096];
+    loop {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        stream.set_read_timeout(Some(left))?;
+        match stream.read(&mut unread) {
+            Ok(0) => return Ok(()),
+            // What it still says is of no use.
+            Ok(_) => {}
+            Err(why) if why.kind() == io::ErrorKind::ConnectionReset => return Ok(()),
+            Err(why) => return Err(why),
+        }
     }
 }
 
@@ -225,6 +243,7 @@ fn greet(stream: &UnixStream) -> io::Result<Greeting> {
         }
         // Never quoted: it may be anything.
         Ok(Some(_)) => return Err(io::Error::other("the socket does not greet as klang does")),
+        Err(FrameError::Broken { .. }) => Greeting::Welcome(UNVERSIONED, lines),
         Err(why) => return Err(io::Error::other(why)),
     };
     stream.set_read_timeout(None)?;

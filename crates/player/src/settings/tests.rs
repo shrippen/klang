@@ -641,3 +641,13 @@ fn a_value_left_aside_is_logged_without_its_words() {
         ["unknown value for a setting or a queue: left aside"]
     );
 }
+
+/// An empty variable would make the folder relative, and klang removes old files there.
+#[test]
+fn an_empty_folder_variable_counts_as_unset() {
+    let cache = |set: Option<&str>| under(set.map(Into::into), "/home/ada".into(), ".cache");
+
+    assert_eq!(cache(Some("")), Path::new("/home/ada/.cache/klang"));
+    assert_eq!(cache(None), Path::new("/home/ada/.cache/klang"));
+    assert_eq!(cache(Some("/tmp/c")), Path::new("/tmp/c/klang"));
+}

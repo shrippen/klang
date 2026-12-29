@@ -56,7 +56,8 @@ pub enum ToWindow {
     Welcome {
         protocol: u32,
     },
-    /// Another window is open and has come to the front: this one ends.
+    /// Another window is open and has come to the front: this one ends. Also a window of
+    /// another version hears it, so its spelling never changes.
     Taken,
     Reply {
         id: u32,

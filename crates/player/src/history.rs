@@ -77,12 +77,7 @@ pub struct Heard {
 
 /// Where the log lives: `$XDG_DATA_HOME/klang/history.yaml`.
 pub fn path() -> PathBuf {
-    let base = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share")
-        });
-    base.join("klang").join("history.yaml")
+    crate::settings::data_dir().join("history.yaml")
 }
 
 /// The log; none yet is empty. An unreadable log is an error naming the file, so the

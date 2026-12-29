@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "../troubles.js" as Troubles
 import ".."
 import "../lang.js" as Lang
 import "../comingqueue.js" as Coming
@@ -305,6 +306,8 @@ Item {
                 var said = written.replace(/\\\n\s*/g, "")
                 verify(message.told(said, true) !== said, "not translated: " + said)
                 compare(message.told(said, false), said)
+                // What `LoadState`, Haut and Theke word it with.
+                compare(Troubles.told(said, "", true), message.told(said, true))
             }
         }
 

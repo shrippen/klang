@@ -9,11 +9,17 @@ use serde::de::DeserializeOwned;
 
 use crate::names;
 
+/// The names `name` had before `version`: without a number, and with each lower one. A
+/// higher one is a newer klang's and stays.
+fn earlier(name: &str, version: u32) -> impl Iterator<Item = String> {
+    let numbered = (1..version).map(move |old| format!("{name}-{old}"));
+    numbered.chain([name.to_string()])
+}
+
 /// The folder of one kind of result, named with the version of what makes them. What an
 /// earlier one left, also without a version, is of no use and is removed.
 pub(crate) fn folder(cache: &Path, name: &str, version: u32) -> PathBuf {
-    let earlier = (1..version).map(|old| format!("{name}-{old}"));
-    for old in earlier.chain([name.to_string()]) {
+    for old in earlier(name, version) {
         // Mostly not there.
         let _ = std::fs::remove_dir_all(cache.join(old));
     }
@@ -22,6 +28,17 @@ pub(crate) fn folder(cache: &Path, name: &str, version: u32) -> PathBuf {
     // Without the folder results are just not kept.
     let _ = std::fs::create_dir_all(&folder);
     folder
+}
+
+/// The file `<name>-<version>.<first ending>`, with `endings` for what lies beside it.
+pub(crate) fn file(cache: &Path, name: &str, version: u32, endings: [&str; 2]) -> PathBuf {
+    for old in earlier(name, version) {
+        for ending in endings {
+            // Mostly not there.
+            let _ = std::fs::remove_file(cache.join(format!("{old}.{ending}")));
+        }
+    }
+    cache.join(format!("{name}-{version}.{}", endings[0]))
 }
 
 /// The file of one result.
@@ -70,6 +87,30 @@ impl Slot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Lower numbers go with what has none; a higher one is a newer klang's.
+    #[test]
+    fn a_kept_file_of_an_earlier_version_is_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let names = [
+            "radios.yaml",
+            "radios.failed",
+            "radios-1.yaml",
+            "radios-2.failed",
+            "radios-4.yaml",
+        ];
+        for name in names {
+            std::fs::write(dir.path().join(name), "[]").unwrap();
+        }
+        let kept = file(dir.path(), "radios", 3, ["yaml", "failed"]);
+
+        assert_eq!(kept, dir.path().join("radios-3.yaml"));
+        let left: Vec<_> = names
+            .iter()
+            .filter(|name| dir.path().join(name).exists())
+            .collect();
+        assert_eq!(left, [&"radios-4.yaml"]);
+    }
 
     /// A server's id cannot leave the folder.
     #[test]

@@ -15,6 +15,7 @@
 //! The Navidrome password and the AudioMuse-AI token live in the system's key store
 //! (`secrets.rs`), never in the file. One typed into the file moves there on load.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -431,9 +432,17 @@ pub fn cache_dir() -> PathBuf {
 }
 
 fn xdg(var: &str, fallback: &str) -> PathBuf {
-    let base = std::env::var_os(var).map(PathBuf::from).unwrap_or_else(|| {
-        PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(fallback)
-    });
+    let home = std::env::var_os("HOME").unwrap_or_default();
+    under(std::env::var_os(var), home, fallback)
+}
+
+/// klang's folder below the XDG folder `set`, or below `fallback` in `home`.
+fn under(set: Option<OsString>, home: OsString, fallback: &str) -> PathBuf {
+    // Empty counts as unset: the folder would be relative.
+    let base = set
+        .filter(|set| !set.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(home).join(fallback));
     base.join("klang")
 }
 

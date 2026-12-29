@@ -1,5 +1,6 @@
 //! The service's end is played by the test; no real klangd starts.
 
+use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::process::Command;
@@ -291,4 +292,43 @@ fn a_service_that_stays_older_is_named() {
     let told = trouble(folder.reach());
     assert_eq!(service.join().unwrap(), []);
     assert_eq!(told, [Update::Trouble(OLDER_SERVICE.into())]);
+}
+
+/// A klangd from before protocols greets with a bare word, and does not know `MakeWay`.
+#[test]
+fn a_service_from_before_protocols_is_named_older() {
+    let folder = Folder::new();
+    let listener = UnixListener::bind(folder.socket()).unwrap();
+    let service = std::thread::spawn(move || {
+        for _ in 0..2 {
+            let mut served = accept(&listener);
+            served.write_all(b"\"Welcome\"\n").unwrap();
+            let mut said = String::new();
+            let _ = BufReader::new(served).read_line(&mut said);
+        }
+    });
+
+    let told = trouble(folder.reach());
+    service.join().unwrap();
+    assert_eq!(told, [Update::Trouble(OLDER_SERVICE.into())]);
+}
+
+/// The wait is for the end, not for the next word.
+#[test]
+fn a_service_that_talks_on_is_not_waited_for_for_ever() {
+    let (window, mut served) = UnixStream::pair().unwrap();
+    let service = std::thread::spawn(move || {
+        let until = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < until && served.write_all(b"\"Taken\"\n").is_ok() {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    });
+
+    let start = Instant::now();
+    let ended = super::make_way(window, Duration::from_millis(300));
+    let took = start.elapsed();
+    service.join().unwrap();
+
+    assert!(ended.is_err(), "taken for ended");
+    assert!(took < Duration::from_secs(2), "{took:?}");
 }

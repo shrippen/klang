@@ -15,9 +15,14 @@ var NO_DEVICE = "audio device: no audio output device found"
 var NOT_OPENED = ["audio device: the audio device failed: ", "audio device: no exclusive playback: "]
 // How `settings_unread` begins (core/settings.rs).
 var UNREAD = "Settings file not read: "
+// `NEWER_SERVICE` and `OLDER_SERVICE` in the window's app/wired.rs.
+var NEWER_PLAYER = "klang's player is newer than this window. Close the window and start the newly installed klang, or quit klang from its panel symbol and start it again."
+var OLDER_PLAYER = "klang's player is older than this window and cannot be replaced. Quit klang from its panel symbol (or end the process klangd) and start it again; if that does not help, install klang again."
 
 // What is worded here: [German, English].
 var WORDS = {}
+WORDS[NEWER_PLAYER] = ["Der Player von klang ist neuer als dieses Fenster. Fenster schließen und das neu installierte klang starten, oder klang über das Symbol in der Leiste beenden und neu starten.", NEWER_PLAYER]
+WORDS[OLDER_PLAYER] = ["Der Player von klang ist älter als dieses Fenster und lässt sich nicht ersetzen. klang über das Symbol in der Leiste beenden (oder den Prozess klangd) und neu starten; hilft das nicht, klang neu installieren.", OLDER_PLAYER]
 WORDS[NOT_SET_UP] = ["Noch kein Server eingerichtet; siehe Einstellungen.", NOT_SET_UP]
 WORDS[NO_KEY_STORE] = ["Das Passwort braucht einen Schlüsselspeicher, z. B. KWallet oder GNOME Keyring; keiner antwortet. Entsperre ihn, beende klang (Strg+Q) und starte es neu. Ein eingegebenes Passwort dann noch einmal eingeben.", NO_KEY_STORE]
 WORDS[NO_ANSWER] = ["Navidrome antwortet nicht; siehe Einstellungen.", NO_ANSWER]

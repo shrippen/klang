@@ -12,7 +12,8 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// An older note would start music long after anybody expects it.
 const FRESH: Duration = Duration::from_secs(30);
@@ -20,20 +21,46 @@ const FRESH: Duration = Duration::from_secs(30);
 #[cfg(test)]
 mod tests;
 
+/// It goes from one version to the next: these names stay, and a value this klang does not
+/// know costs that field alone.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct Note {
     /// A song was heard.
+    #[serde(deserialize_with = "lenient")]
     pub(crate) playing: bool,
+    #[serde(deserialize_with = "lenient")]
     pub(crate) sleep: Timer,
     /// The internet radio heard, by its id: never its address.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
     pub(crate) on_air: Option<String>,
 }
 
+impl Default for Note {
+    fn default() -> Self {
+        Note {
+            playing: false,
+            sleep: Timer::Off,
+            on_air: None,
+        }
+    }
+}
+
+/// The default for a value that does not read, also one with a YAML tag.
+fn lenient<'de, D, T>(from: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned + Default,
+{
+    let value = serde_norway::Value::deserialize(from)?;
+    Ok(serde_norway::from_value(value).unwrap_or_default())
+}
+
 /// The sleep timer as it stood.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Timer {
+    #[default]
     Off,
     /// Seconds until the fade begins.
     Left(f64),
