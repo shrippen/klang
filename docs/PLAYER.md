@@ -321,8 +321,9 @@ stays in the player, never in a log, the status or on the socket.
 asked for, at most once a week, and kept as `radios.yaml` in the cache; an old one stands when
 asking fails or brings less than half as many, and asking waits a day then. Nothing is told back (no clicks, no votes), the User-Agent is `klang/<version>`.
 - `places`: `{kind, name, german, country, lat, lon, stations}`, the most stations first. `kind`:
-  `Town` (name and coordinates are the town's; far from every town, up to 150 km, a station
-  counts for the nearest one); `Country`, `State`
+  `Town` (name and coordinates are the town's; up to 15 km a larger town wins over a nearer
+  small one; farther from every town, up to 150 km, a station counts for the nearest. The town
+  is one of the station's country); `Country`, `State`
   (a state of the USA) and `Region` (a German Land, a Spanish community …): no more is known,
   "somewhere in …".
 - `stations`: `{id, name, url, wire, codec, bitrate, tags, country, popularity, place}`; a place

@@ -3,7 +3,7 @@
 //! ```text
 //!  Record ─▶ playable? ─▶ where: a spot, or only a region ─▶ the same station once (`merge.rs`)
 //!                           (no coordinates, or a point a      └▶ only a region? name, state (`locate.rs`)
-//!                            geocoder gives for a whole land)      └▶ spots near each other: one town
+//!                            geocoder gives for a whole land)      └▶ a spot: the town that names it
 //!                                                                     └▶ Place + Station
 //! ```
 
@@ -429,17 +429,14 @@ impl Directory {
         let (places, stations) = placed(&gazetteer, stations);
 
         let place_words: Vec<String> = places.iter().map(|p| place_words(&gazetteer, p)).collect();
+        // A station with a country is only ever in a place of that country, so the place's
+        // words name it.
         let station_words = stations
             .iter()
             .map(|s| {
                 let mut own = searched(&format!("{} {} ", s.name, s.tags));
                 own.push(' ');
                 own += &place_words[s.place];
-                // Its own country too, where it stands across a border.
-                if s.country != places[s.place].country {
-                    own.push(' ');
-                    own += &searched(&country_words(&gazetteer, &s.country));
-                }
                 own
             })
             .collect();

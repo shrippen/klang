@@ -127,6 +127,38 @@ fn two_towns_of_one_name_stay_two_places() {
     );
 }
 
+/// A station of `country` at `at`.
+fn abroad(id: &str, country: &str, (lat, lon): (f32, f32)) -> Record {
+    Record {
+        country: country.into(),
+        ..at(station(id, id), lat, lon)
+    }
+}
+
+/// Each station's country and the place it is in.
+fn homes(records: Vec<Record>) -> Vec<(String, String)> {
+    let directory = crate::Directory::arrange(records);
+    let mut homes: Vec<_> = directory
+        .stations
+        .iter()
+        .map(|s| (s.country.clone(), directory.places[s.place].id.clone()))
+        .collect();
+    homes.sort();
+    homes
+}
+
+/// Each station of a point goes by its own country.
+#[test]
+fn two_countries_on_one_point_are_each_in_its_own_town() {
+    let basel = (47.558, 7.588);
+    let both = homes(vec![abroad("a", "CH", basel), abroad("b", "DE", basel)]);
+    let [(_, swiss), (_, german)] = &both[..] else {
+        panic!("{both:?}");
+    };
+    assert!(swiss.starts_with("town/CH/"), "{both:?}");
+    assert!(german.starts_with("town/DE/"), "{both:?}");
+}
+
 fn at(mut record: Record, lat: f32, lon: f32) -> Record {
     record.at = Some((lat, lon));
     record
