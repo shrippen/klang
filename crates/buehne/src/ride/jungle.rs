@@ -144,26 +144,39 @@ fn ground(props: &mut Props) {
     }
 }
 
-/// Curtains of water down the cliffs.
+/// The nearest the rock comes to the window at height `y`, searched from well before it.
+fn front(x: f32, y: f32, face: f32) -> f32 {
+    let mut z = face + 14.0;
+    while z > face - 8.0 && height(x, z) < y {
+        z -= 0.5;
+    }
+    z
+}
+
+/// Curtains of water down the cliffs: each row lies before all the rock behind it, so no
+/// stone cuts its outline. `jungle_falls` frays the sides.
 fn falls(props: &mut Props) {
     for [place, face, wide] in FALLS {
-        const ACROSS: u32 = 8;
-        const DOWN: u32 = 40;
-        let foot = height(place, face + 9.0) - 1.0;
+        const ACROSS: u32 = 16;
+        const DOWN: u32 = 60;
+        let foot = height(place, face + 11.0) - 1.0;
         let head = height(place, face - 7.0) + 0.5;
         let mut sheet = Mesh::default();
+        let mut out = face - 8.0;
         for row in 0..=DOWN {
             let t = row as f32 / DOWN as f32;
-            // Over the lip and out, wider towards the foot.
             let y = head + (foot - head) * t;
-            let z = face - 5.0 + 9.0 * t.sqrt() + 1.5 * t;
+            // Wider towards the foot, with room for the frayed sides.
+            let spread = wide * (0.95 + 1.15 * t * t);
+            let across = |i: u32| place + (i as f32 / ACROSS as f32 - 0.5) * 2.0 * spread;
+            // Water only goes outwards on its way down.
+            out = (0..=ACROSS)
+                .map(|i| front(across(i), y, face) + 0.8)
+                .fold(out, f32::max);
             for i in 0..=ACROSS {
                 let u = i as f32 / ACROSS as f32;
-                let spread = wide * (0.7 + 0.9 * t * t);
-                let x = place + (u - 0.5) * 2.0 * spread;
                 let bulge = (u * std::f32::consts::PI).sin() * 1.2;
-                let ground = height(x, z - 0.8) + 0.3;
-                sheet.corner(vec3(x, y.max(ground), z + bulge), Vec3::Z, vec2(u, t));
+                sheet.corner(vec3(across(i), y, out + bulge), Vec3::Z, vec2(u, t));
             }
         }
         mesh::grid(&mut sheet, 0, ACROSS + 1, DOWN + 1);

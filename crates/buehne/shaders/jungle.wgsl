@@ -222,13 +222,16 @@ fn jungle_falls(p: Point, plain: Stuff) -> Stuff {
     let u = p.uv.x;
     let v = p.uv.y;
     let run = rounds(.6) * 64.;
-    let streak = noise(vec3f(u * 26., v * 14. - run * .25, 1.)) * .6 + noise(vec3f(u * 61., v * 30. - run * .5, 2.)) * .4;
-    // Frayed sides.
-    let fray = (noise(vec3f(v * 17. - run * .25, u * 3., 7.)) - .5) * .34;
-    let edge = smoothstep(0., .3, u + fray) * smoothstep(1., .7, u + fray);
-    let body = smoothstep(.2, .78, streak + .25 * v + .12 * jungle_loud()) * edge;
-    // Thin places let the rock show: they are not there.
-    if body + edge * .55 < .2 + .18 * hash3(vec3f(floor(p.screen.xy), 1.)) { discard; }
+    let streak = noise(vec3f(u * 34., v * 14. - run * .25, 1.)) * .6 + noise(vec3f(u * 80., v * 30. - run * .5, 2.)) * .4;
+    // The sides fade out over a wide band that sways slowly and tears into threads.
+    let side = abs(u - .5) * 2.;
+    let sway = (noise(vec3f(v * 5. - run * .1, step(.5, u) * 7., 7.)) - .5) * .22;
+    let edge = 1. - smoothstep(.34, .96, side + sway + (streak - .5) * .5);
+    let ends = smoothstep(0., .07, v + (streak - .5) * .06) * (1. - .7 * smoothstep(.9, 1., v));
+    let body = smoothstep(.15, .8, streak + .25 * v + .12 * jungle_loud());
+    // A grain fixed to the screen stands for seeing through: no hard rim.
+    let grain = fract(52.9829189 * fract(dot(floor(p.screen.xy), vec2f(.06711056, .00583715))));
+    if edge * ends * (.55 + .45 * body) <= grain * .92 + .04 { discard; }
     s.colour = mix(vec3f(.06, .18, .2), vec3f(.55, .75, .76), body);
     s.glow = vec3f(.14, .27, .3) * (body + .15) * (.8 + .8 * jungle_loud()) + vec3f(.3, .4, .5) * jungle_flash() * body;
     s.rough = .35;
@@ -286,14 +289,11 @@ fn jungle_sky(way: vec3f) -> vec3f {
     c = mix(c, mix(vec3f(.1, .11, .13), vec3f(.012, .03, .055), jungle_loud()), cloud * .85);
     c += vec3f(.7, .8, 1.3) * jungle_flash() * cloud * smoothstep(.35, .7, noise(vec3f(r * 5., floor(frame.own[0].w * .11))));
     // Table mountains with falls, then two walls of treetops in the haze.
-    let mesa = smoothstep(.5, .58, noise(vec3f(r * 3.1, 9.))) * (.19 + .025 * noise(vec3f(r * 23., 2.)) + .01 * noise(vec3f(r * 90., 3.)));
+    let mesa = smoothstep(.46, .62, noise(vec3f(r * 3.1, 9.))) * (.175 + .02 * noise(vec3f(r * 11., 2.)));
     if way.y < mesa {
-        let flank = noise(vec3f(r * 75., way.y * 6.));
-        var rock = mix(vec3f(.025, .08, .1), vec3f(.08, .14, .11), smoothstep(.3, .7, flank));
-        rock *= .65 + .7 * noise(vec3f(r * 190., way.y * 9.));
-        let fall = smoothstep(.83, .9, noise(vec3f(r * 46., 5.))) * smoothstep(0., .03, mesa - way.y);
-        rock = mix(rock, vec3f(.4, .55, .55), fall * (.6 + .4 * noise(vec3f(r * 300., way.y * 80. + rounds(.5) * 20.))));
-        c = mix(rock, c, .55);
+        let rock = mix(vec3f(.025, .085, .105), vec3f(.04, .12, .13), noise(vec3f(r * 9., way.y * 12.)));
+        // Paler towards its foot, where the haze lies.
+        c = mix(rock, c, .3 + .25 * smoothstep(.12, 0., way.y));
     }
     for (var i = 0u; i < 2u; i++) {
         let k = f32(i);
