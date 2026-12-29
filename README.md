@@ -67,6 +67,8 @@ cargo run -p klang -- devices
   (`tools/radio-places.py`).
 - Countries and states of the USA: [Natural Earth](https://www.naturalearthdata.com), public
   domain.
+- The globe's coasts, borders, land and relief: Natural Earth, public domain
+  (`tools/globe-map.py`).
 
 ## A new mode
 

@@ -9,10 +9,11 @@
 //! ```
 //!
 //! It knows scenes, light, cameras and values from 0 to 1: no songs, no player, no Qt.
-//! `ride` is a scene like any other: the core never names it.
+//! `ride` and `globe` are scenes like any other: the core never names them.
 
 mod choice;
 pub mod glide;
+pub mod globe;
 pub mod gpu;
 pub mod hands;
 pub mod land;
