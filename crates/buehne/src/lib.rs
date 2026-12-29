@@ -13,6 +13,7 @@
 
 mod choice;
 pub mod glide;
+pub mod globe;
 pub mod gpu;
 pub mod hands;
 pub mod land;
