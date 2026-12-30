@@ -5,13 +5,14 @@ In this order (`X.Y.Z` the new version). A release is done only after step 10.
 1. Version: `crates/ui/Cargo.toml`, `crates/daemon/Cargo.toml` (then `cargo check`, for
    `Cargo.lock`), `pkgver` in `packaging/arch/PKGBUILD`, a new `<release>` at the top of
    `packaging/org.shrippen.klang.metainfo.xml`, `sha256sums=('SKIP')` in the PKGBUILD, the
-   install commands in `README.md` and `docs/index.html`. Check: `scripts/check-version.sh X.Y.Z`.
+   install commands in `README.md` and `docs/index.html`, the footer there. Check:
+   `scripts/check-version.sh X.Y.Z`.
 2. `CHANGELOG.md`: a section `## [X.Y.Z] — YYYY-MM-DD` at the top with `### English` and
    `### Deutsch`, each a lead, then `#### New`, `Improved`, `Fixed`, `Note` (`Neu`,
    `Verbessert`, `Behoben`, `Hinweis`). What changes for the person, not which code moved.
    Check: `scripts/release-notes.sh --check`.
-3. Landing page `docs/index.html`: the same text at the top of `#changes`, the version in the
-   footer, screenshots from the demo library of this version.
+3. Landing page `docs/index.html`: the same text at the top of `#changes`, screenshots from the
+   demo library of this version.
 4. Build the package once, as the workflow does: `scripts/arch-package.sh <folder>`, there
    `makepkg`, install it, `scripts/check-package.sh`, and play a song.
 5. PR on Gitea, review, the owner's yes in words, merge.

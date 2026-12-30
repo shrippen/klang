@@ -17,7 +17,7 @@ optdepends=('kwallet: keeps the password (or another Secret Service)'
 # makepkg's LTO flags turn the C parts of crates into bitcode that Rust's link cannot read.
 options=(!lto !debug)
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('5a1f00079241ee41c4f65627a72b018f4b85983a769ff7d5397639ba6c87f891')
 
 prepare() {
   cd "$pkgname-$pkgver"
