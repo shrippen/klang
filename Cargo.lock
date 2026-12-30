@@ -1760,14 +1760,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "klang"
-version = "0.1.0"
-dependencies = [
- "klang-player",
- "log",
-]
-
-[[package]]
 name = "klang-audiomuse"
 version = "0.1.0"
 dependencies = [
@@ -1792,6 +1784,14 @@ dependencies = [
  "serde_json",
  "serde_norway",
  "wgpu",
+]
+
+[[package]]
+name = "klang-cli"
+version = "0.1.0"
+dependencies = [
+ "klang-player",
+ "log",
 ]
 
 [[package]]

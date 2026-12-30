@@ -47,5 +47,8 @@ mod tests {
             .unwrap();
         let said = String::from_utf8_lossy(&out.stderr);
         assert!(out.status.success(), "{said}");
+        // Renamed, this test would run none in the child and still succeed.
+        let ran = String::from_utf8_lossy(&out.stdout);
+        assert!(ran.contains("1 passed"), "{ran}");
     }
 }
