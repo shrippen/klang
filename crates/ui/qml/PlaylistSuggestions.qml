@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import Kante
 import "lang.js" as Lang
-import "albums.js" as Albums
+import "songs.js" as Songs
 import "time.js" as Time
 
 // Under a playlist: songs of the library that fit those added to it last. Six are shown; "+"
@@ -183,7 +183,7 @@ ColumnLayout {
             subtitle: modelData.artist
             meta: Time.clock(modelData.duration)
             onClicked: {
-                view.app.playFrom(Albums.ids(view.shown), index, "next", "welcome")
+                Songs.tap(view.app, view.shown, index)
                 view.played()
             }
             trailing: Row {

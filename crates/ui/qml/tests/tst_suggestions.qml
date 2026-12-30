@@ -248,5 +248,14 @@ Item {
             row(t, 1).clicked()
             compare(last(t.app), 'playFrom ["1","2"] 1 next welcome')
         }
+
+        // The setting for songs of a list holds here too.
+        function test_a_tap_plays_only_that_song_if_set() {
+            var t = opened()
+            t.app.settings = '{"tap-plays-one":true}'
+            suggest(t, ["1", "2"])
+            row(t, 1).clicked()
+            compare(last(t.app), 'playFrom ["2"] 0 next welcome')
+        }
     }
 }
