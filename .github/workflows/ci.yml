@@ -48,7 +48,7 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:latest
     env:
-      LANG: C.UTF-8
+      LANG: en_US.UTF-8
       QT_QPA_PLATFORM: offscreen
       KLANG_DEVICE: "alsa:null"
       DBUS_SESSION_BUS_ADDRESS: "disabled:"
@@ -67,8 +67,16 @@ jobs:
         run: >
           pacman -Syu --noconfirm --needed git nodejs python python-pipx base-devel rust clang
           cmake curl dbus alsa-lib qt6-base qt6-declarative qt6-shadertools qt6-svg kirigami
-          qqc2-desktop-style breeze-icons vulkan-headers vulkan-icd-loader noto-fonts libfdk-aac
+          qqc2-desktop-style breeze-icons vulkan-headers vulkan-icd-loader noto-fonts plasma-integration libfdk-aac
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # Names sort by the locale; without klang's fonts the texts are wider.
+      - name: Locale and fonts
+        shell: bash
+        run: |
+          echo "en_US.UTF-8 UTF-8" >> /etc/locale.gen
+          locale-gen
+          install -Dm644 -t /usr/local/share/fonts crates/ui/qml/Kante/fonts/*.ttf
+          fc-cache
       - name: A user of its own
         shell: bash
         run: |

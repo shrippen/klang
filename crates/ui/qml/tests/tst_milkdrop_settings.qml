@@ -21,7 +21,7 @@ Item {
             var row = find(card, "milkFolderRow")
             compare(card.counter.folder, milk.usualFolder)
             verify(row.hint.indexOf(milk.usualFolder) >= 0)
-            verify(row.hint.indexOf("12 Preset") >= 0, row.hint)
+            verify(/12 Presets/i.test(row.hint), row.hint)
             card.counter.status = 1
             verify(/nicht|not exist/.test(row.hint), row.hint)
             card.counter.status = 2
