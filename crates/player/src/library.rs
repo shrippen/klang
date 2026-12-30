@@ -488,15 +488,17 @@ impl Library {
     }
 
     /// `songs` in an order where each leads well into the next: the first stays first, those
-    /// AudioMuse-AI does not know keep their order at the end. None if it knows none.
-    /// Blocking: one score request per song.
-    pub fn smoothed(&self, songs: Vec<Song>) -> Result<Option<Vec<Song>>, Error> {
-        let mut ids: Vec<String> = songs.iter().map(|song| song.id.clone()).collect();
-        ids.sort();
-        ids.dedup();
-
-        let scores = self.scores(&ids)?;
-        Ok((!scores.is_empty()).then(|| flow::order(songs, &scores)))
+    /// AudioMuse-AI does not know or fails to score keep their order at the end. None if it
+    /// knows none, or once `wanted` says no. Fails after a few scores in a row that fail, or
+    /// if every one asked did. Blocking: one score request per song.
+    pub fn smoothed(
+        &self,
+        songs: Vec<Song>,
+        wanted: &dyn Fn() -> bool,
+    ) -> Result<Option<Vec<Song>>, Error> {
+        let ask = |id: &str| self.scores(&[id.to_string()]);
+        let scores = flow::gather(&songs, wanted, ask)?;
+        Ok(scores.map(|scores| flow::order(songs, &scores)))
     }
 
     /// Hours heard per year and album, from klang's own log (and the demo's past).

@@ -516,7 +516,10 @@ impl Core {
             Then::KeepSounds(sounds) => self.sounds = sounds,
             Then::StartRadio(seeds) => self.start_radio(&seeds),
             // No guests: they would break the order just worked out.
-            Then::PlayOrder(ids) => self.play_from(&ids, 0, After::Next, Guests::Never),
+            Then::PlayOrder(ids) => {
+                self.play_from(&ids, 0, After::Next, Guests::Never);
+                self.hold_back(ticket.id);
+            }
             Then::Tune(station, pool) => self.with_player(|player| player.tune(station, pool)),
             Then::TuneLive(radio) => {
                 self.with_player(|player| player.tune_live(radio));

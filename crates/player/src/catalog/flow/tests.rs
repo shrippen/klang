@@ -106,7 +106,23 @@ fn unknown_songs_keep_their_order_at_the_end() {
 #[test]
 fn a_song_twice_stays_twice() {
     let scores = [plain("a", 0.1), plain("b", 0.9)];
-    assert_eq!(ordered(&["a", "b", "a"], &scores), ["a", "a", "b"]);
+    assert_eq!(ordered(&["a", "b", "a"], &scores), ["a", "b", "a"]);
+}
+
+#[test]
+fn a_song_never_follows_itself_where_another_fits_between() {
+    let scores = [plain("a", 0.1), plain("b", 0.5), plain("c", 0.9)];
+    let lists: [&[&str]; 3] = [
+        &["a", "a", "b"],
+        &["a", "b", "c", "c"],
+        &["a", "c", "c", "b", "b"],
+    ];
+    for list in lists {
+        let found = ordered(list, &scores);
+        assert!(found.windows(2).all(|pair| pair[0] != pair[1]), "{found:?}");
+        assert_eq!(found.len(), list.len());
+    }
+    assert_eq!(ordered(&["a", "a"], &scores), ["a", "a"]);
 }
 
 /// Energies, tempos and keys all over the place, the same every run.

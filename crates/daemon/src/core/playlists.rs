@@ -2,6 +2,8 @@
 //! into them and edits of them are writes in the background that end as a load, so QML learns by
 //! `loaded` (kind `toPlaylist`) that they went through or why not.
 
+use std::sync::atomic::Ordering;
+
 use klang_player::{Library, LibraryError, Rules, Song};
 
 use super::{Arrived, Brought, Core, Kind, Loaded, NO_PLAYER, Outcome, Update, tell};
@@ -117,8 +119,10 @@ impl Core {
     pub(crate) fn smooth_playlist(&mut self, id: &str) -> i32 {
         self.book.chosen();
         let id = id.to_string();
+        let waited = self.book.smoothing();
         self.spawn(Kind::Smooth, move |library| {
-            smoothed(&library, &id).map(Brought::smoothed)
+            let wanted = || waited.load(Ordering::Relaxed);
+            smoothed(&library, &id, &wanted).map(Brought::smoothed)
         })
     }
 
@@ -131,12 +135,14 @@ impl Core {
     }
 }
 
-fn smoothed(library: &Library, id: &str) -> Result<Vec<Song>, String> {
+fn smoothed(library: &Library, id: &str, wanted: &dyn Fn() -> bool) -> Result<Vec<Song>, String> {
     let (_, songs) = library.playlist(id).map_err(|why| why.to_string())?;
     if songs.is_empty() {
         return Ok(songs);
     }
-    let ordered = library.smoothed(songs).map_err(|why| why.to_string())?;
+    let ordered = library
+        .smoothed(songs, wanted)
+        .map_err(|why| why.to_string())?;
     ordered.ok_or_else(|| NOT_ANALYSED.to_string())
 }
 
@@ -186,4 +192,25 @@ fn by_turns(lists: Vec<Vec<String>>, has: &[&str]) -> Vec<String> {
 fn reported(done: Result<(), LibraryError>) -> Loaded {
     done.map(|()| Brought::added())
         .map_err(|why| why.to_string())
+}
+
+#[cfg(all(test, feature = "demo"))]
+mod tests {
+    use klang_player::KeyStore;
+
+    use super::*;
+    use crate::core::Origin;
+
+    /// The flag of an order reaches the asking for scores: lowered, there is no order.
+    #[test]
+    fn an_order_nobody_waits_for_is_not_worked_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
+        core.origin = Origin::Demo;
+        core.connect();
+        let library = core.library().unwrap();
+        core.player = None;
+
+        assert!(smoothed(&library, "late-night", &|| false).is_err());
+    }
 }

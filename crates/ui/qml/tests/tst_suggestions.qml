@@ -118,6 +118,8 @@ Item {
             compare(t.app.count("suggestions"), 1)
             suggest(t, ["1", "2", "3", "4", "5", "6", "7"])
             compare(titles(t).length, 6)
+            // As by a click or the keyboard: the button has the focus.
+            row(t, 0).addButton.forceActiveFocus()
             row(t, 0).addButton.clicked()
             compare(last(t.app), 'addToPlaylist p1 ["1"]')
             verify(!row(t, 1).addButton.enabled)
@@ -164,6 +166,65 @@ Item {
             })
             var add = row(t, 0).addButton
             verify(add.mapToItem(t.view, add.width, 0).x <= 360)
+        }
+
+        function test_a_song_whose_id_is_part_of_another_is_still_suggested() {
+            var t = opened()
+            t.app.playlist = playlist(["a", "12"])
+            t.view.reload()
+            t.app.end("playlist", "ok")
+            suggest(t, ["1", "2", "12"])
+            compare(titles(t), ["Song 1", "Song 2"])
+        }
+
+        function test_focus_taken_elsewhere_stays_there() {
+            var t = opened()
+            suggest(t, ["1", "2"])
+            row(t, 0).addButton.clicked()
+            var other = findChild(t.view, "playAll")
+            other.forceActiveFocus()
+            t.app.end("toPlaylist", "ok")
+            t.app.playlist = playlist(["a", "b", "1"])
+            t.app.end("playlist", "ok")
+            wait(50)
+            verify(other.activeFocus)
+        }
+
+        function test_a_hidden_page_takes_no_focus() {
+            var t = opened()
+            suggest(t, ["1", "2"])
+            row(t, 0).addButton.clicked()
+            t.app.end("toPlaylist", "ok")
+            t.view.visible = false
+            t.app.playlist = playlist(["a", "b", "1"])
+            t.app.end("playlist", "ok")
+            wait(50)
+            verify(!row(t, 0).addButton.activeFocus)
+        }
+
+        function test_after_a_failure_the_next_occasion_asks_again_data() {
+            return [
+                { tag: "shown again", act: function (t) { t.view.visible = false; t.view.visible = true } },
+                { tag: "reloaded", act: function (t) { t.view.reload(); t.app.end("playlist", "ok") } },
+                { tag: "audiomuse", act: function (t) { t.app.muse = false; t.app.muse = true } },
+                { tag: "connected", act: function (t) { t.app.ready = false; t.app.ready = true } }
+            ]
+        }
+        function test_after_a_failure_the_next_occasion_asks_again(data) {
+            var t = opened()
+            t.app.end("suggestions", "failed", "no answer")
+            wait(50)
+            compare(t.app.count("suggestions"), 1)
+            data.act(t)
+            wait(50)
+            compare(t.app.count("suggestions"), 2)
+        }
+
+        function test_an_answer_without_audiomuse_is_asked_again_once_it_is_there() {
+            var t = opened({ muse: false })
+            suggest(t, [])
+            t.app.muse = true
+            compare(t.app.count("suggestions"), 2)
         }
 
         function test_a_tap_on_a_suggestion_plays_them() {

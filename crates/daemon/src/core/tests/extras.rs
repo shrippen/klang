@@ -78,6 +78,44 @@ fn music_chosen_meanwhile_is_not_taken_over() {
     assert_eq!(played[0], chosen);
 }
 
+/// Puts the song `id` on and waits until it is heard.
+fn heard(core: &mut Core, id: &str) {
+    core.play_list(&[id.to_string()], 0.0, After::Stop);
+    let start = Instant::now();
+    while start.elapsed() < MUSIC_IN {
+        let status = core.player.as_ref().unwrap().status();
+        let playing = status.song.is_some_and(|song| song.id == id);
+        if playing && !status.paused && status.position_s > 0.0 {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    panic!("{id} is not heard");
+}
+
+/// As for a station: a pause asked while the order was on its way holds it.
+#[test]
+fn a_pause_asked_while_ordering_holds_the_music() {
+    let (_dir, mut core) = demo_core();
+    let songs = ids(&core, EDITABLE);
+    // The order begins with the list's first song: its file is there, so it starts at once.
+    heard(&mut core, &songs[0]);
+    let other = ids(&core, SMART).pop().unwrap();
+    heard(&mut core, &other);
+
+    core.smooth_playlist(EDITABLE);
+    core.pause();
+    let updates = poll_reports(&mut core, 1);
+    queued(&core, songs.len());
+    std::thread::sleep(Duration::from_secs(2));
+    let status = core.player.as_ref().unwrap().status();
+    core.player = None;
+
+    assert_eq!(reports(&updates)[0].outcome, Outcome::Ok);
+    assert_eq!(status.song.map(|song| song.id).as_ref(), Some(&songs[0]));
+    assert!(status.paused, "the music began by itself");
+}
+
 #[test]
 fn suggestions_are_new_to_the_playlist_and_each_once() {
     let (_dir, mut core) = demo_core();

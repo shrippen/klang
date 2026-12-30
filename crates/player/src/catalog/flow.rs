@@ -6,14 +6,24 @@
 //!            nearest next song, then stretches turned around while that shortens the way
 //! ```
 
+use std::collections::HashSet;
+
 use klang_audiomuse::Score;
 use klang_navidrome::Song;
 use klang_smartmix::{Key, Mode};
 
 use super::{Sound, Tempo, distance, valence};
+use crate::library::Error;
 
 /// What two keys that do not mix add to the gap of two songs, in units of valence.
 const KEY_WEIGHT: f32 = 0.3;
+/// What a song right behind itself adds: more than any way around it.
+const REPEAT_GAP: f32 = 100.0;
+/// Songs of a list asked about and ordered at most: each costs a request, and the gaps grow
+/// with the square of the count (2000 songs: 16 MB).
+const MOST: usize = 2000;
+/// Scores failing in a row mean that the server does not answer, not that a song is odd.
+const GIVE_UP: usize = 3;
 /// Rounds of improving: a bound for long lists, short ones settle before it.
 const ROUNDS: usize = 12;
 /// A change must shorten the way by this much, so that rounding cannot go in circles.
@@ -22,9 +32,47 @@ const GAIN: f32 = 1e-4;
 const NOTES: [u8; 7] = [9, 11, 0, 2, 4, 5, 7];
 const SEMITONES: u8 = 12;
 
+/// The scores of the first `MOST` songs, each asked once by `ask`. A song whose score fails
+/// counts as not analysed; `GIVE_UP` failures in a row, or no score besides them, are the
+/// error. None without any score, or once `wanted` says no.
+pub(crate) fn gather(
+    songs: &[Song],
+    wanted: &dyn Fn() -> bool,
+    mut ask: impl FnMut(&str) -> Result<Vec<Score>, Error>,
+) -> Result<Option<Vec<Score>>, Error> {
+    let mut asked = HashSet::new();
+    let mut scores = Vec::new();
+    let mut failed = None;
+    let mut in_a_row = 0;
+
+    let ids = songs.iter().take(MOST).map(|song| song.id.as_str());
+    for id in ids.filter(|id| asked.insert(*id)) {
+        if !wanted() {
+            return Ok(None);
+        }
+        match ask(id) {
+            Ok(found) => {
+                scores.extend(found);
+                in_a_row = 0;
+            }
+            Err(why) if in_a_row + 1 == GIVE_UP => return Err(why),
+            Err(why) => {
+                failed = Some(why);
+                in_a_row += 1;
+            }
+        }
+    }
+
+    match failed {
+        Some(why) if scores.is_empty() => Err(why),
+        _ => Ok((!scores.is_empty()).then_some(scores)),
+    }
+}
+
 /// The songs from the first analysed one on, each leading into the next; those without a
-/// score keep their order behind them.
-pub(crate) fn order(songs: Vec<Song>, scores: &[Score]) -> Vec<Song> {
+/// score keep their order behind them, as do those after the first `MOST`.
+pub(crate) fn order(mut songs: Vec<Song>, scores: &[Score]) -> Vec<Song> {
+    let beyond = songs.split_off(songs.len().min(MOST));
     let score_of = |song: &Song| scores.iter().find(|score| score.id == song.id);
     let (known, rest): (Vec<Song>, Vec<Song>) =
         songs.into_iter().partition(|song| score_of(song).is_some());
@@ -37,6 +85,7 @@ pub(crate) fn order(songs: Vec<Song>, scores: &[Score]) -> Vec<Song> {
 
     let mut ordered: Vec<Song> = path.iter().map(|&at| known[at].clone()).collect();
     ordered.extend(rest);
+    ordered.extend(beyond);
     ordered
 }
 
@@ -105,8 +154,12 @@ impl Gaps {
             for (b, to) in sounds.iter().enumerate().skip(a + 1) {
                 let near = Tempo::Near(from.bpm);
                 let clash = matches!((keys[a], keys[b]), (Some(x), Some(y)) if !x.mixes_with(y));
-                let gap = distance(to, from.valence, from.energy, near)
-                    + if clash { KEY_WEIGHT } else { 0.0 };
+                let gap = if from.song.id == to.song.id {
+                    REPEAT_GAP
+                } else {
+                    distance(to, from.valence, from.energy, near)
+                        + if clash { KEY_WEIGHT } else { 0.0 }
+                };
                 gaps[a * count + b] = gap;
                 gaps[b * count + a] = gap;
             }

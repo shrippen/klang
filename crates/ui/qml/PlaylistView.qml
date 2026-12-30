@@ -49,16 +49,32 @@ Item {
         load.request = app.loadPlaylist(playlistId)
     }
 
-    // A list shown anew (after an edit) stays where it was scrolled to.
+    // A list shown anew (after an edit) stays where it was scrolled to, and the focus where
+    // it was: the list would hand it to its first row. Under the list the items are new too,
+    // so the focus waits on the page until the suggestions take it back.
     function show(fresh) {
         var shown = view.loaded
         var at = list.contentY
+        var held = view.Window.activeFocusItem
+        var keeper = isUnder(held, list.footerItem) ? view : held
         view.playlist = fresh
         if (shown) {
             list.forceLayout()
             list.contentY = at
             list.returnToBounds()
         }
+        if (keeper) {
+            keeper.forceActiveFocus()
+        }
+    }
+
+    function isUnder(item, parent) {
+        for (var up = item; up; up = up.parent) {
+            if (up === parent) {
+                return true
+            }
+        }
+        return false
     }
 
     function playFrom(index) {
@@ -319,8 +335,8 @@ Item {
                 enabled: !!view.app && view.app.ready && view.app.muse && view.smoothRequest === 0
                 text: view.smoothRequest === 0 ? Lang.t("Reihenfolge glätten", "Smooth order")
                     : Lang.t("Ordnet …", "Ordering …")
-                Accessible.description: Lang.t("Spielt die Songs so, dass jeder in den nächsten führt; die Playlist bleibt, wie sie ist.",
-                                               "Plays the songs so that each leads into the next; the playlist stays as it is.")
+                Accessible.description: Lang.t("Spielt die Songs so, dass jeder in den nächsten führt; die Playlist bleibt, wie sie ist. Geordnet werden höchstens die ersten 2000.",
+                                               "Plays the songs so that each leads into the next; the playlist stays as it is. At most the first 2000 are ordered.")
                 QQC2.ToolTip.text: KanteStyle.tipText(Accessible.description)
                 QQC2.ToolTip.visible: hovered
                 onClicked: view.smoothRequest = view.app.smoothPlaylist(view.playlistId)

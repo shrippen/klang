@@ -1,6 +1,8 @@
 //! The bookkeeping of loads: each one gets an id and reports once, how it ended.
 
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use klang_player::Library;
 pub(crate) use klang_wire::{Kind, Outcome};
@@ -103,9 +105,11 @@ pub(super) struct Book {
     comeback: Option<i32>,
     /// The last internet radio wished for: it does not wait for a server that failed.
     wish: Option<i32>,
-    /// The station load a pause was asked over: it comes paused.
+    /// The station or order load a pause was asked over: it comes paused.
     held: Option<i32>,
     waiting: Vec<(Ticket, Waiting)>,
+    /// Stays up while the order asked for last is waited for.
+    smoothing: Arc<AtomicBool>,
     /// Why no player opens, once known: a load asked for now fails at once, and still waits
     /// in case one opens later (the server set up meanwhile).
     no_player: Option<String>,
@@ -162,6 +166,12 @@ impl Book {
         }
     }
 
+    /// The flag of a new order of a playlist: lowered once nobody waits for it.
+    pub(super) fn smoothing(&mut self) -> Arc<AtomicBool> {
+        self.smoothing = Arc::new(AtomicBool::new(true));
+        self.smoothing.clone()
+    }
+
     /// A newer load was asked for while this one ran, and only the last one counts.
     pub(super) fn overtaken(&self, ticket: Ticket) -> bool {
         last_counts(ticket.kind) && self.newest.get(&ticket.kind) != Some(&ticket.id)
@@ -171,7 +181,7 @@ impl Book {
     /// must not take over.
     pub(super) fn chosen(&mut self) {
         self.newest.remove(&Kind::Radio);
-        self.newest.remove(&Kind::Smooth);
+        self.drop_order();
         let dropped = self.newest.remove(&Kind::Tune);
         if dropped.is_some() && dropped == self.comeback.take() {
             log::info!("the internet radio does not come back: other music was chosen");
@@ -183,15 +193,23 @@ impl Book {
     pub(super) fn covered(&mut self) {
         if self.comeback.is_some() && self.newest.get(&Kind::Tune) == self.comeback.as_ref() {
             self.newest.remove(&Kind::Radio);
-            self.newest.remove(&Kind::Smooth);
+            self.drop_order();
             return;
         }
         self.chosen();
     }
 
-    /// The person paused: a station still loading must not start playing.
+    /// Nobody waits for the order of a playlist any more: it stops asking.
+    fn drop_order(&mut self) {
+        self.newest.remove(&Kind::Smooth);
+        self.smoothing.store(false, Ordering::Relaxed);
+    }
+
+    /// The person paused: a station or an order still loading must not start playing. Other
+    /// music chosen drops either, so only the one asked last can be on its way.
     pub(super) fn hold(&mut self) {
-        self.held = self.newest.get(&Kind::Tune).copied();
+        let tune = self.newest.get(&Kind::Tune);
+        self.held = tune.or_else(|| self.newest.get(&Kind::Smooth)).copied();
     }
 
     pub(super) fn release(&mut self) {
@@ -353,7 +371,24 @@ pub(super) fn every_kind() -> [Kind; 35] {
 mod tests {
     use std::collections::HashSet;
 
-    use super::every_kind;
+    use std::sync::atomic::Ordering;
+
+    use super::{Book, every_kind};
+
+    /// An order overtaken by other music, a newer order included, stops asking for scores.
+    #[test]
+    fn other_music_lowers_the_flag_of_an_order() {
+        let mut book = Book::default();
+        for covered in [false, true] {
+            let first = book.smoothing();
+            assert!(first.load(Ordering::Relaxed));
+            match covered {
+                true => book.covered(),
+                false => book.chosen(),
+            }
+            assert!(!first.load(Ordering::Relaxed));
+        }
+    }
 
     /// QML tells loads apart by name: every kind needs one of its own.
     #[test]
