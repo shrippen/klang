@@ -201,11 +201,11 @@ Item {
             var t = tab(both)
             verify(t.kept.visible)
             mouseClick(kept(t, 0), 20, kept(t, 0).height / 2)
-            compare(args(t.app, "tuneStation"), ["one"])
+            compare(args(t.app, "tuneStation"), ["one-before"])
             kept(t, 1).forceActiveFocus()
             keyClick(Qt.Key_Return)
             mouseClick(kept(t, 1), 20, kept(t, 1).height / 2)
-            compare(args(t.app, "tuneStation"), ["one"], "the gone one does not play")
+            compare(args(t.app, "tuneStation"), ["one-before"], "the gone one does not play")
             verify(kept(t, 1).subtitle.indexOf("Gibt es nicht mehr") >= 0
                    || kept(t, 1).subtitle.indexOf("No longer exists") >= 0, kept(t, 1).subtitle)
             compare(findChild(kept(t, 1), "listRowText").textFormat, Text.PlainText)
@@ -349,6 +349,22 @@ Item {
             made.app.kept = JSON.stringify(both.concat([Object.assign({}, both[1], { id: "new", kept: "new" })]))
             wait(30)
             verify(findChild(made.page, "words").activeFocus)
+        }
+
+        // The list may be an older one, and "one" by now another station's: the kept id is asked.
+        function test_a_row_is_tuned_by_the_id_it_is_kept_under() {
+            var t = tab(both)
+            mouseClick(kept(t, 0), 20, kept(t, 0).height / 2)
+            compare(args(t.app, "tuneStation"), ["one-before"])
+        }
+
+        // It runs under the kept id, which the list no longer has for it.
+        function test_the_one_on_is_known_by_the_kept_id() {
+            var t = tab([Object.assign({}, both[0], { ids: ["one"] })])
+            t.app.status = JSON.stringify({ onAir: { id: "one-before", station: "one-before" } })
+            verify(kept(t, 0).selected)
+            mouseClick(kept(t, 0), 20, kept(t, 0).height / 2)
+            compare(args(t.app, "tuneStation"), [])
         }
     }
 }

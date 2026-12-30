@@ -18,8 +18,9 @@
 //! `id` is the entry the person kept and stays it. Which station of a list an entry is, is
 //! said by `Directory::first_of(entry.ids())`: the one of `id`, played through that entry;
 //! only where the list no longer has `id`, the one of the first of `other-ids` it has. Entries
-//! are never joined here. Each write adds the ids seen to `other-ids` (at most
-//! `MOST_OTHER_IDS`) and brings names up to the list; what klang cannot read stays.
+//! are never joined here. Each write brings those whose `id` the list has up to it: names, and
+//! `other-ids` (at most `MOST_OTHER_IDS`) without what is another station's by now. An entry
+//! whose `id` is missing is not rewritten. What klang cannot read stays.
 
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
@@ -89,11 +90,11 @@ impl KeptStation {
     }
 }
 
-/// Brings the fields of an entry up to `station`. A field changes only where what klang
-/// reads of it does, so what it does not know there stays; ids are only added.
+/// Brings the fields of an entry up to `station`, the one of its own id. A field changes only
+/// where what klang reads of it does, so what it does not know there stays.
 fn follow(fields: &mut Mapping, station: &Station, list: &Directory) {
     let place = &list.places[station.place];
-    add_ids(fields, std::iter::once(&station.id).chain(&station.also));
+    follow_ids(fields, station, list);
     let german = place.german.as_deref();
     let texts = [
         (NAME, Some(station.name.as_str())),
@@ -116,23 +117,32 @@ fn follow(fields: &mut Mapping, station: &Station, list: &Directory) {
     }
 }
 
-/// Appends to `other-ids` those of `ids` the entry does not have yet.
-fn add_ids<'a>(fields: &mut Mapping, ids: impl Iterator<Item = &'a String>) {
+/// Takes out of `other-ids` what the list has at another station by now, and adds the other
+/// ids of `station`. Ids the list does not know, and what is no id, stay.
+fn follow_ids(fields: &mut Mapping, station: &Station, list: &Directory) {
     let own = fields.get(ID).and_then(Value::as_str);
-    let mut others = match fields.get(OTHER_IDS) {
+    let before = match fields.get(OTHER_IDS) {
         None => Vec::new(),
         Some(Value::Sequence(others)) => others.clone(),
         // Not a list klang knows: left alone.
         Some(_) => return,
     };
-    let before = others.len();
-    for id in ids {
+    let here = |id: &str| list.first_of([id]).is_none_or(|of| of.id == station.id);
+    let mut others = before.clone();
+    others.retain(|of| of.as_str().is_none_or(here));
+    for id in std::iter::once(&station.id).chain(&station.also) {
         let known = own == Some(id) || others.iter().any(|of| of.as_str() == Some(id));
         if !known && others.len() < MOST_OTHER_IDS {
             others.push(id.as_str().into());
         }
     }
-    if others.len() > before {
+
+    if others == before {
+        return;
+    }
+    if others.is_empty() {
+        fields.shift_remove(OTHER_IDS);
+    } else {
         fields.insert(OTHER_IDS.into(), Value::Sequence(others));
     }
 }
@@ -214,7 +224,8 @@ impl Document {
         self.follow(list);
     }
 
-    /// Drops the entry kept under `id` and every one that is the same station of `list`.
+    /// Drops the entry kept under `id`, and every one whose own id is of the same station of
+    /// `list`. One that only another id leads there stays.
     fn remove(&mut self, id: &str, list: Option<&Directory>) {
         let own = self.kept().into_iter().find(|kept| kept.id == id);
         let gone = list.and_then(|list| match &own {
@@ -222,8 +233,8 @@ impl Document {
             None => list.first_of([id]).map(|station| station.id),
         });
         let dropped = |kept: KeptStation| {
-            let same = || list.and_then(|list| station_of(list, &kept));
-            kept.id == id || (gone.is_some() && same() == gone)
+            let same = || list.and_then(|list| list.first_of([kept.id.as_str()]));
+            kept.id == id || (gone.is_some() && same().map(|station| station.id) == gone)
         };
         if let Some(entries) = self.entries() {
             entries.retain(|entry| !KeptStation::read(entry).is_some_and(dropped));
@@ -233,10 +244,11 @@ impl Document {
         }
     }
 
-    /// Brings every entry that is a station of `list` up to it.
+    /// Brings every entry whose own id `list` has up to it; the others are not rewritten.
     fn follow(&mut self, list: &Directory) {
         for entry in self.entries().into_iter().flatten() {
-            let station = KeptStation::read(entry).and_then(|kept| list.first_of(kept.ids()));
+            let own = |kept: KeptStation| list.first_of([kept.id.as_str()]);
+            let station = KeptStation::read(entry).and_then(own);
             if let (Some(station), Value::Mapping(fields)) = (station, entry) {
                 follow(fields, &station, list);
             }

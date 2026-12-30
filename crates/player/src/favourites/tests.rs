@@ -231,9 +231,18 @@ fn the_other_ids_are_kept_and_brought_up_at_the_next_write() {
     let text = std::fs::read_to_string(&file).unwrap();
     assert!(text.contains("other-ids:"), "{text}");
 
-    // Now "b" leads, "c" came, "a" is gone, and it has another name.
+    // Its own entry is listed, with "c" added and another name.
+    let mut own = station("a", &["b", "c"]);
+    own.name = "Renamed".into();
+    let added = station("y", &[]);
+    list.keep(&added, &listing(&[own, added.clone()])).unwrap();
+    assert_eq!(list.kept()[1].name, "Renamed");
+    assert_eq!(others(&list)[1], ["b", "c"]);
+    list.forget("y", None).unwrap();
+
+    // Then "a" is gone and "b" leads: nothing of the entry is rewritten.
     let mut now = station("b", &["c"]);
-    now.name = "Renamed".into();
+    now.name = "Another".into();
     let added = station("z", &[]);
     list.keep(&added, &listing(&[now, added.clone()])).unwrap();
     assert_eq!(ids(&list), ["z", "a"]);
@@ -313,4 +322,66 @@ fn what_cannot_be_read_at_all_is_set_aside() {
     );
     assert_eq!(ids(&Favourites::open(file.clone())), Vec::<String>::new());
     assert!(file.with_extension("yaml.unreadable").exists());
+}
+
+/// "twin" was one station with "real" and became another; then "real" is missing for a while.
+#[test]
+fn an_id_that_went_to_another_station_is_forgotten() {
+    let (_dir, file) = folder();
+    let list = Favourites::open(file.clone());
+    keep(&list, "real", &["twin", "unlisted"]).unwrap();
+
+    let apart = listing(&[
+        station("twin", &[]),
+        station("real", &["new"]),
+        station("z", &[]),
+    ]);
+    list.keep(&apart.stations[2], &apart).unwrap();
+    assert_eq!(others(&list)[1], ["unlisted", "new"]);
+
+    let without = listing(&[station("twin", &[]), station("z", &[])]);
+    list.forget("z", Some(&without)).unwrap();
+    assert_eq!(ids(&list), ["real"]);
+    assert_eq!(list.kept()[0].name, "Radio real");
+}
+
+/// Without its own entry in the list an entry is shown through the others, not rewritten.
+#[test]
+fn without_its_own_entry_nothing_is_rewritten() {
+    let (_dir, file) = folder();
+    let list = Favourites::open(file.clone());
+    keep(&list, "real", &["twin"]).unwrap();
+    let before = list.kept();
+
+    let without = listing(&[station("twin", &["more"]), station("z", &[])]);
+    list.keep(&without.stations[1], &without).unwrap();
+    assert_eq!(list.kept()[1], before[0]);
+}
+
+/// Only "real"'s other id leads to the station of "twin": dropping that one leaves it.
+#[test]
+fn a_drop_leaves_what_only_an_other_id_leads_there() {
+    let (_dir, file) = folder();
+    written(
+        &file,
+        "version: 1\nstations:\n\
+         - {id: real, other-ids: [twin], name: R, place-id: p, place: P}\n\
+         - {id: twin, name: T, place-id: p, place: P}\n",
+    );
+    let list = Favourites::open(file);
+    let without = listing(&[station("twin", &[])]);
+    list.forget("twin", Some(&without)).unwrap();
+    assert_eq!(ids(&list), ["real"]);
+}
+
+#[test]
+fn a_link_to_a_file_not_there_yet_creates_it() {
+    let (dir, file) = folder();
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::create_dir(dir.path().join("dotfiles")).unwrap();
+    std::os::unix::fs::symlink("../dotfiles/there.yaml", &file).unwrap();
+
+    keep(&Favourites::open(file.clone()), "a", &[]).unwrap();
+    assert!(file.symlink_metadata().unwrap().is_symlink());
+    assert!(dir.path().join("dotfiles/there.yaml").is_file());
 }

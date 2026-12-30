@@ -3,9 +3,10 @@
 // The stations kept, rows of `KlangApp.kept`: `id` is the station's now, `kept` what it is
 // kept under, `ids` every one it was known by.
 
-// Whether `row` is the station `id`: one that plays may go by an id from before.
+// Whether `row` is the station `id`: one that plays may go by the id it is kept under,
+// which the list may no longer have for it.
 function names(row, id) {
-    return row.id === id || (row.ids || []).indexOf(id) >= 0
+    return row.id === id || row.kept === id || (row.ids || []).indexOf(id) >= 0
 }
 
 function find(rows, id) {

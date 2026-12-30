@@ -165,10 +165,15 @@ impl Atlas {
         let found = directory.first_of([id]).or_else(by_kept);
         let found = found.ok_or_else(|| Refusal::Why("no such station".into()))?;
 
-        let own = kept
+        // An entry with its own id there goes before one that another id leads there.
+        let here = |station: &RadioStation| station.id == found.id;
+        let by_own = kept
             .iter()
-            .filter_map(|kept| directory.first_of(kept.ids()))
-            .find(|station| station.id == found.id);
+            .find_map(|kept| directory.first_of([kept.id.as_str()]).filter(here));
+        let own = by_own.or_else(|| {
+            kept.iter()
+                .find_map(|kept| directory.first_of(kept.ids()).filter(here))
+        });
         // Not kept: the station as it is, whichever of its ids was asked for.
         let station = own.or_else(|| directory.first_of([found.id.as_str()]));
         let station = station.unwrap_or(found);

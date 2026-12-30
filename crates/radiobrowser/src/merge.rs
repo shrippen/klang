@@ -11,6 +11,9 @@ use crate::record::Record;
 const TRUSTED_SHARE: u32 = 10;
 /// And with at least so many of its own: a tenth of a few is soon faked.
 const TRUSTED_CLICKS: u32 = 100;
+/// With at least one in so many of its plays an entry is as good as the most heard one,
+/// however few those are: a half.
+const NEARLY_AS_HEARD: u32 = 2;
 /// The one port an https address is taken for the http one on.
 const HTTPS_PORT: &str = "443";
 /// Bitrates above this are not better for a radio.
@@ -221,16 +224,18 @@ fn respelled(url: &str, heard: &str) -> bool {
 }
 
 /// The entry to play: the best address among those that can be taken for the station's,
-/// which are the most heard one, its own address in another spelling, and those with a fair
-/// share of its plays. The host proves nothing: at a streaming service anyone has one. Where
-/// nobody has played any, there is none to protect: all of them.
+/// which are the most heard one, its own address in another spelling, those with half its
+/// plays, and those with a fair share of them. The host proves nothing: at a streaming service
+/// anyone has one. Where nobody has played any, there is none to protect: all of them.
 fn playing<'a>(entries: &[&'a Record]) -> Option<&'a Record> {
     let heard = highest(entries.iter().copied(), |r| (r.clicks, worth(r)))?;
     let trusted = |r: &&Record| {
         let shared =
             r.clicks >= TRUSTED_CLICKS && r.clicks.saturating_mul(TRUSTED_SHARE) >= heard.clicks;
 
-        heard.clicks == 0 || shared || respelled(&r.url, &heard.url)
+        let near = r.clicks.saturating_mul(NEARLY_AS_HEARD) >= heard.clicks;
+
+        near || shared || respelled(&r.url, &heard.url)
     };
 
     highest(entries.iter().copied().filter(trusted), worth)

@@ -12,7 +12,23 @@ use crate::note::{Note, Timer};
 impl Core {
     /// The note to leave. None: no song is heard, or none would be in a moment.
     pub(crate) fn note(&self) -> Option<Note> {
-        note_of(&self.player.as_ref()?.status())
+        let mut note = note_of(&self.player.as_ref()?.status())?;
+        note.on_air = note.on_air.map(|id| self.kept_as(id));
+        Some(note)
+    }
+
+    /// The id the station `id` of the list is kept under, else `id`: by the next klangd's
+    /// list `id` may be another station's.
+    fn kept_as(&self, id: String) -> String {
+        let (Some(library), Some(list)) = (self.library(), self.listed_now()) else {
+            return id;
+        };
+        let kept = library.kept_stations().into_iter();
+        let mut own = kept.filter(|kept| {
+            let station = list.first_of([kept.id.as_str()]);
+            station.is_some_and(|station| station.id == id)
+        });
+        own.next().map_or(id, |kept| kept.id)
     }
 
     /// The note of the klangd before, before the player opens.

@@ -57,7 +57,8 @@ Column {
             Commands.playPause(app, Coming.running(status))
             return
         }
-        tuning.request = app.tuneStation(row.id)
+        // The list may be older than what is asked: the kept id still means this station.
+        tuning.request = app.tuneStation(row.kept)
     }
     // The row that has the focus, itself or on its star.
     function focused() {

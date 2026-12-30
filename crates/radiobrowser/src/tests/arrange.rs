@@ -252,6 +252,22 @@ fn a_few_plays_are_not_enough() {
     assert_eq!(playing(vec![real(500), foreign(100)]), "foreign");
 }
 
+/// Nearly as often played is no stranger, however few the plays.
+#[test]
+fn half_the_plays_are_enough() {
+    let mut old = entry("old", "x.invalid", 192, 60);
+    old.codec = "AAC+".into();
+    let mp3 = entry("mp3", "y.invalid", 192, 50);
+    assert_eq!(playing(vec![old, mp3]), "mp3");
+
+    let mut plain = entry("plain", "x.invalid", 192, 99);
+    plain.url = "http://x.invalid/plain".into();
+    let safe = entry("safe", "y.invalid", 192, 98);
+    assert_eq!(playing(vec![plain.clone(), safe]), "safe");
+    let few = entry("few", "y.invalid", 192, 49);
+    assert_eq!(playing(vec![plain, few]), "plain");
+}
+
 /// A port that speaks http need not speak https.
 #[test]
 fn the_same_address_over_https_only_on_its_usual_port() {
