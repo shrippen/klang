@@ -28,7 +28,7 @@ and one engine.
 | `crates/player` | Decides what is heard: settings, library, what comes next (the stations too, `station.rs`), the transition, scrobbles, haptics. The only crate that knows servers and engine together. Passwords and tokens only in the system's key store, through `secrets.rs`, and never in the log: a program that holds the player starts it with `logging.rs`. A file only its owner may read is written by `write_private` (`settings/file.rs`), by the service too. |
 | `crates/wire` | What window and service say to each other: requests, replies, updates, and their framing on a Unix socket, and the outbox of messages that wait to be read (both ends use it). No player, no Qt. |
 | `crates/daemon` | `klangd`, the service, a program of its own: holds the one player and serves one window at a time on its socket (`listen.rs`: one instance; `host.rs`: which window, when it ends; `program.rs`: whether a new build replaced it; `note.rs`: what it leaves the next one), keeps playing without it. Its `core` turns requests into player commands and what happens into updates. Design and steps: `docs/SERVICE.md`. |
-| `crates/ui/src` | `KlangApp`: the service as one object for QML (commands in, JSON properties out). Finds or starts `klangd` (`app/wired.rs`); keeps no player state of its own. |
+| `crates/ui/src` | The window, the program `klang`. `KlangApp`: the service as one object for QML (commands in, JSON properties out). Finds or starts `klangd` (`app/wired.rs`); keeps no player state of its own. |
 | `crates/daemon/src/mpris.rs` | klang on the session bus (MPRIS): media keys and Plasma's media controls read what plays and ask for the commands QML also has. Knows D-Bus, not the player; `core/remote.rs` joins the two. |
 | `crates/daemon/src/panel.rs` | The symbol in the panel with its menu (StatusNotifierItem, `ksni`): shows what plays and asks for what MPRIS asks for. Knows D-Bus, not the player; `core/remote.rs` joins the two. |
 | `crates/daemon/src/notify.rs` | A desktop notification (`org.freedesktop.Notifications`): a new song, or that klang plays on without a window. Knows D-Bus, not the player; `core/herald.rs` decides and joins the two. |
@@ -44,7 +44,7 @@ and one engine.
 | `crates/ui/qml` | The shell: `App.qml` (holds `KlangApp`; `Windows.qml` its windows: the big one, `Main.qml`, the miniplayer, `MiniPlayer.qml` in `MiniWindow.qml`, on Wayland `MiniCorner.qml`, or both), the way from page to page (`ShellWindow`), the everyday player (`PlayerPage`: one card with the tabs `NowTab`, `SearchTab`, `AlbumsTab`, `StationsTab` with its `StationDial`, `ModesTab`; drawn wide, `NowTab` beside the others, with the song's `Booklet` opening in the side card), `PlaylistView`, `LookBack` (the listening statistics), `OwnTheme` (the style "Own": the `theme` setting and `CoverAccent` into Kante), `ModePage` with its `ModeBar`, `LoadState`, `Cover`, settings page. Shared with the modes, by subject: `time.js` (how a time is written), `range.js`, `colors.js`, `songs.js`. Uses Kante as it is. |
 | `crates/ui/qml/modes`, `shaders` | One page per mode and its shaders; what several modes share lies beside them (`labels.js`: a free spot for each song title). A mode may leave Kante (`agent.md`). |
 | `crates/ui/qml/Kante` | Synced copy of Kante (`tools/sync-kante.sh`). Never edited here. |
-| `crates/klang` | Command line front end for trying player and engine. |
+| `crates/cli` | Command line front end for trying player and engine: the program `klang-cli`, in no package. |
 | `demo/`, `crates/player/src/demo` | The made-up library for screenshots and tests, only with the feature `demo`. |
 | `skizzen/`, `tools/` | Finished HTML sketches of the modes and trials that answer one question (`bild-aus-rust`), none of them built with klang; scripts for sync, checks, measuring and a local Navidrome. |
 
@@ -53,10 +53,10 @@ and one engine.
 ```text
  modes, shell (QML)        talk only to KlangApp
         │
- KlangApp (ui/src)         the window's process; ends with the window
+ KlangApp (ui/src)         the window's process `klang`; ends with it
         │  klang-wire: a Unix socket, one ordered stream each way
  klangd (daemon)           the service's process: core, MPRIS, notifications, symbol
-        │                  klang (CLI) stands beside it, under the same rule
+        │                  klang-cli stands beside it, under the same rule
  klang-player   API:   start / choose / scene, events, status, levels
    runner:      one thread, a bounded job pool, the clock; carries out effects
    core:        step(input) -> effects. Wanted + facts -> scene + job requests. Pure.
@@ -144,7 +144,7 @@ and one engine.
 | A new Kante component | The Kante repo, then `tools/sync-kante.sh`. What only one mode needs stays in `qml/modes`. |
 | A test of playback behaviour | What the player decides: a test of its core (inputs in, effects out). What is heard: an offline engine test (render frames, check samples). The whole path: `crates/player/tests/scenes.rs` on the demo library. |
 | A test of a shell piece or a mode (QML) | `crates/ui/qml/tests/tst_<piece>.qml`, or for a mode `tst_modes_<group>.qml` with `ModeCase` (loads the real mode file); both against the fake app `FakeApp.qml`. Run with `tools/qml-test.sh`. |
-| A new CLI command | `crates/klang/src/main.rs`, through `klang-player` only. |
+| A new CLI command | `crates/cli/src/main.rs`, through `klang-player` only. |
 
 ## Known deviations
 

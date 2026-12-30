@@ -199,7 +199,7 @@ pub struct AudioMuse {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Output {
-    /// A device id from `klang devices`; none is the system default.
+    /// A device id from `klang-cli devices`; none is the system default.
     pub device: Option<String>,
     #[serde(deserialize_with = "known")]
     pub layout: Layout,

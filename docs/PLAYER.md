@@ -170,7 +170,7 @@ saved and seen is kept in `serverqueue.yaml` beside `queue.yaml`. A server that 
 or keeps no queues changes nothing but a line in the log; a save that failed is tried again
 after 5 min, or with the next change. The server knows only the song's id, not its place: of a song
 twice in the queue the first counts. Nor does it know an end: a queue played through on
-another device is listed at its last song. The demo and `klang` (CLI) save none.
+another device is listed at its last song. The demo and `klang-cli` save none.
 
 A song played now (`play`, `playFrom`, `jump`, `skip`, ...) begins while it is still downloading,
 as soon as its first 256 KiB are there; it waits silently if playing catches up with the
@@ -507,7 +507,7 @@ also after the big window was closed beside it. With both open the big window co
 - **No sound device** at the start: the player opens all the same, silent, and asks as after
   a loss (the chosen device, then the default). One that comes later is taken by "Open
   again" or by choosing it in the settings; it is not noticed by itself. Only where there is
-  no device does the sentence say so; other failures keep their reason. `klang play` ends
+  no device does the sentence say so; other failures keep their reason. `klang-cli play` ends
   with the reason and code 1 instead. Test: `crates/engine/tests/no_device.rs`.
 - A song that cannot be downloaded or played is reported in `trouble` (event `Failed`).
 - Each song is downloaded once however many ask (`crates/player/src/cache.rs`). A file
@@ -607,7 +607,7 @@ next, previous, quit. Without a panel klang runs as ever.
 
 ### Miniplayer
 
-The window program as `klang-ui --mini` (`--at x,y`: the click): cover, title, artist, a plain
+The window program as `klang --mini` (`--at x,y`: the click): cover, title, artist, a plain
 seek line, back, play/pause, next, volume, heart, sleep timer, and "Open the window"; with
 nothing on only "Nothing on" ("No server yet" without a server) and that button. It is shown once whole: after the first status,
 with the cover (waited for 300 ms at most), after 1.5 s in any case, and fades in (reduced
@@ -670,7 +670,7 @@ the visualizers keep them. Test: `tst_own_theme.qml`.
   must come up) and fails, naming the ones that do not load
   (a QML error shows on the page, in the log, and ends `--shot`/`--perf` runs with exit 1).
 - **Service:** `crates/daemon/tests/process.rs` starts the real `klangd` (feature `demo`):
-  `cargo test -p klang-daemon --features demo --test process`. A `klangd` or `klang-ui`
+  `cargo test -p klang-daemon --features demo --test process`. A `klangd` or `klang`
   started by hand for a test takes `--demo`, a `KLANG_SOCKET` of its own and
   `KLANG_LINGER_S=0`, so it ends with its window. `tools/window-check.sh` closes and reopens
   the real window on Xvfb and watches the klangd behind it.

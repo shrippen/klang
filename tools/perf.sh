@@ -18,7 +18,7 @@ if [ ${#MODES[@]} -eq 0 ]; then
 fi
 
 TARGET="${CARGO_TARGET_DIR:-target}"
-APP="$TARGET/release/klang-ui"
+APP="$TARGET/release/klang"
 if [ ! -x "$TARGET/release/klangd" ]; then
     echo "no $TARGET/release/klangd: build the release demo of both first" >&2
     exit 1
