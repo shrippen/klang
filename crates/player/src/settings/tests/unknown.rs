@@ -4,16 +4,16 @@ use serde_norway::Value;
 
 use super::*;
 
-/// Unknown names on every level, unknown words and shapes where a choice is expected.
+/// Unknown names on every level, unknown words where a choice is expected.
 const FUTURE: &str = "
 later-top: { deep: [1, 2] }
 navidrome: { url: http://music.lan, user: ada, later-navi: 1 }
 audiomuse: { later-muse: yes }
 output: { layout: a-later-one, volume: 0.3, later-out: x }
-loudness: !later 3
+loudness: a-later-one
 dsp:
   later-dsp: 1
-  crossfeed: { strength: 2 }
+  crossfeed: a-later-one
   eq:
     enabled: true
     later-eq: 1
@@ -23,7 +23,7 @@ dsp:
   upmix: { method: a-later-one, later-upmix: 1 }
 mix:
   later-mix: 1
-  style: { bars: !beats 4, later-style: 1 }
+  style: { bars: a-later-one, later-style: 1 }
 haptics:
   prefs: { follow: a-later-one, later-prefs: 1, devices: { toy: { follow: a-later-one, later-toy: 1 } } }
 theme: { brightness: a-later-one, later-theme: 1, accent: violet }
@@ -121,23 +121,6 @@ fn a_value_the_person_changes_is_written() {
 }
 
 #[test]
-fn a_band_keeps_what_is_unknown_in_it() {
-    let (_dir, path, settings) = loaded(FUTURE);
-    let mut moved = changed(&settings, "/dsp/eq/bands/0/gain-db", 4.0.into());
-    moved.save(&path, KeyStore::Memory).unwrap();
-    let bands = "dsp: { eq: { bands: [
-        { kind: a-later-one, gain-db: 4.0, later-band: 1 }, { kind: notch, later-band: 2 }] } }";
-    assert_eq!(lost_of(bands, &path), Vec::<String>::new());
-
-    // The first one is taken out: the other one keeps its own.
-    let second = serde_json::to_value(&moved).unwrap()["dsp"]["eq"]["bands"][1].clone();
-    let mut fewer = changed(&moved, "/dsp/eq/bands", serde_json::json!([second]));
-    fewer.save(&path, KeyStore::Memory).unwrap();
-    let bands = "dsp: { eq: { bands: [{ kind: notch, later-band: 2 }] } }";
-    assert_eq!(lost_of(bands, &path), Vec::<String>::new());
-}
-
-#[test]
 fn a_secret_is_never_written_back() {
     let texts = [
         "navidrome: { password: hunter2, later: 1 }\naudiomuse: { token: t0ken }\n",
@@ -155,5 +138,137 @@ fn a_secret_is_never_written_back() {
             assert!(!written.contains("t0ken"), "{written}");
         }
         assert_eq!(settings.navidrome.password, "hunter2");
+    }
+}
+
+/// Files the first way of keeping got wrong: empty parts, texts that look like something
+/// else, secrets reached by a detour, tags on names.
+const TRICKY: &[&str] = &[
+    "haptics:\n",
+    "navidrome:\n",
+    "audiomuse:\n",
+    "dsp: { eq: }\n",
+    "",
+    "# nothing but a comment\n",
+    "navidrome: { password: hunter2 }\naudiomuse:\n",
+    "navidrome: { user: 1.10 }\n",
+    "navidrome: { user: 1e3 }\n",
+    "navidrome: { user: 0x10 }\n",
+    "navidrome: { user: 0o17 }\n",
+    "navidrome: { user: +49 }\n",
+    "navidrome: { user: .5 }\n",
+    "navidrome: { user: True }\n",
+    "navidrome: { user: ~ }\n",
+    "later: &a { password: hunter2 }\nnavidrome: *a\n",
+    "later: &a hunter2\nnavidrome: { password: *a }\n",
+    "!later navidrome: { password: hunter2 }\n",
+    "later: &a { password: hunter2 }\nnavidrome: { <<: *a }\n",
+    "navidrome: { <<: { password: hunter2 } }\n",
+    "navidrome: { Password: hunter2 }\n",
+    "navidrome: { password: hunter2 }\nlater: [{ deeper: hunter2 }]\n",
+    "audiomuse: { token: hunter2 }\nlater: { !k Token: x }\n",
+    "!later notify: false\n",
+    "later: { !k c: 1 }\n",
+    "later: 123456789012345678901\n",
+    "haptics: { prefs: { devices: { 123: { on: false } } } }\n",
+];
+
+/// What klang has of `settings`, without the secrets.
+fn held(settings: &Settings) -> serde_json::Value {
+    serde_json::to_value(settings).unwrap()
+}
+
+/// What is wrong after loading `text`, changing the volume, saving and loading again.
+fn harm(text: &str) -> Option<String> {
+    let (_dir, path) = file();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, text).unwrap();
+    let settings = match Settings::load(&path, KeyStore::Memory) {
+        Ok(settings) => settings,
+        Err(why) => return Some(format!("at loading: {why}")),
+    };
+    let mut louder = changed(&settings, "/output/volume", 0.5.into());
+    if let Err(why) = louder.save(&path, KeyStore::Memory) {
+        return Some(why);
+    }
+
+    let written = std::fs::read_to_string(&path).unwrap();
+    let seen = format!("{:?}", louder.seen);
+    if written.contains("hunter2") || seen.contains("hunter2") {
+        return Some(format!("the secret in {written:?} or {seen}"));
+    }
+    match Settings::load(&path, KeyStore::Memory) {
+        Ok(read) if held(&read) == held(&louder) => None,
+        Ok(_) => Some(format!("read differently: {written:?}")),
+        Err(why) => Some(why),
+    }
+}
+
+#[test]
+fn no_file_is_harmed_by_keeping() {
+    let wrong: Vec<_> = TRICKY
+        .iter()
+        .filter_map(|text| harm(text).map(|why| format!("{text:?}: {why}")))
+        .collect();
+
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The bands a save writes for `bands`, after two with something unknown were read.
+fn saved_bands(bands: serde_json::Value) -> String {
+    let (_dir, path, settings) = loaded(FUTURE);
+    let mut made = changed(&settings, "/dsp/eq/bands", bands);
+    made.save(&path, KeyStore::Memory).unwrap();
+    let written = tree(&std::fs::read_to_string(&path).unwrap());
+    serde_norway::to_string(&written["dsp"]["eq"]["bands"]).unwrap()
+}
+
+#[test]
+fn only_a_band_that_is_the_same_and_alone_keeps_the_unknown() {
+    let (_dir, _path, settings) = loaded(FUTURE);
+    let read = held(&settings)["dsp"]["eq"]["bands"].clone();
+    let (first, second) = (read[0].clone(), read[1].clone());
+    let mut other = first.clone();
+    other["hz"] = 200.0.into();
+    let mut changed_second = second.clone();
+    changed_second["hz"] = 300.0.into();
+
+    // Gone, changed or twice: nothing of the first one, neither its word nor its name.
+    for bands in [
+        serde_json::json!([other, second]),
+        serde_json::json!([first, first]),
+    ] {
+        let written = saved_bands(bands);
+        assert!(!written.contains("a-later-one"), "{written}");
+        assert!(!written.contains("later-band: 1"), "{written}");
+    }
+    // Moved and alone: it brings its own, the changed one has none.
+    let written = saved_bands(serde_json::json!([changed_second, first]));
+    assert!(written.contains("a-later-one"), "{written}");
+    assert!(written.contains("later-band: 1"), "{written}");
+    assert!(!written.contains("later-band: 2"), "{written}");
+}
+
+#[test]
+fn a_device_named_by_a_number_can_be_removed() {
+    let (_dir, path, settings) = loaded("haptics: { prefs: { devices: { 123: { on: false } } } }");
+    let mut gone = changed(&settings, "/haptics/prefs/devices", serde_json::json!({}));
+    gone.save(&path, KeyStore::Memory).unwrap();
+
+    let read = Settings::load(&path, KeyStore::Memory).unwrap();
+    assert_eq!(
+        held(&read)["haptics"]["prefs"]["devices"],
+        serde_json::json!({})
+    );
+}
+
+/// Nothing changed: an empty file must not come back as the word `null`.
+#[test]
+fn an_empty_file_saved_as_it_is_stays_readable() {
+    for text in ["", "# nothing but a comment\n", "haptics:\n"] {
+        let (_dir, path, mut settings) = loaded(text);
+        settings.save(&path, KeyStore::Memory).unwrap();
+
+        Settings::load(&path, KeyStore::Memory).expect(text);
     }
 }

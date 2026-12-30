@@ -113,8 +113,7 @@ impl Settings {
 
     /// The file without secrets; an error names the file it could not write.
     fn write(&mut self, path: &Path) -> Result<(), String> {
-        let (merged, seen) = self.seen.merged(self).map_err(|e| e.to_string())?;
-        let text = serde_norway::to_string(&merged).map_err(|e| e.to_string())?;
+        let (text, seen) = self.seen.written(self).map_err(|e| e.to_string())?;
         // A link (dotfiles) stays a link: what it points to is written.
         let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         put(&path, &text).map_err(|e| format!("{}: {e}", path.display()))?;

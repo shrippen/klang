@@ -149,10 +149,11 @@ klang does not know fails (`theme` takes it and shows the default). A value of t
 where a number or a text is meant still makes the file unreadable.
 
 Saving `settings.yaml` keeps what klang does not know there (`settings/merge.rs`): names on any
-level, and such a value until the person changes that very setting. A changed equalizer band
-keeps its unknown names where it can be told which one it was: unchanged ones anywhere in the
-list, changed ones by their place while none was added or removed. Passwords and tokens are
-never written; comments are lost; the queue's files keep nothing unknown.
+level, and an unknown word of a choice until the person changes that very setting. Another shape
+(a number, a list, a tag) is not kept. An unknown name in an equalizer band stays only while that
+band is unchanged and no other is its equal. Nothing that may hold a password or token is kept;
+neither are tags on names, names that are no text, or comments; a number beyond 64 bits or a name
+twice loses everything unknown. The queue's files keep nothing unknown.
 
 A file klang cannot read is set aside (`….yaml.unreadable`, a further one with its time in the
 name), never over one set aside before.
