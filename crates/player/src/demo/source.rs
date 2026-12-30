@@ -202,7 +202,7 @@ impl Source for Demo {
     }
 
     fn made_diary(&self) -> Option<Vec<Listen>> {
-        Some(Demo::diary(self, crate::date::clock_today()))
+        Some(Demo::diary(self, crate::date::clock_now()))
     }
 
     /// The demo's files are local: `_delivery` is ignored.

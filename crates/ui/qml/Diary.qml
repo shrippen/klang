@@ -78,10 +78,19 @@ ColumnLayout {
         Days.songRows(run, head.day, head.run).forEach(function (row, i) { rows.insert(at + 1 + i, row) })
     }
 
-    // The day from the song on, in the order it was heard.
-    function play(day, run, song) {
+    // A tap on a song: the day from there on, in the order heard, or only that song
+    // (`tap-plays-one`).
+    function tap(day, run, song) {
         var shown = view.diary.days[day]
         Songs.tap(app, Days.heard(shown), Days.place(shown, run, song))
+        played()
+    }
+
+    // The button of an album or radio: the day from its first song on.
+    function playFrom(day, run) {
+        var shown = view.diary.days[day]
+        var ids = Days.heard(shown).map(function (song) { return song.id })
+        app.playFrom(JSON.stringify(ids), Days.place(shown, run, 0), "next", "welcome")
         played()
     }
 
@@ -215,7 +224,7 @@ ColumnLayout {
                 meta: shown ? view.clockOf(shown.at) : ""
                 Accessible.description: [subtitle, meta, !head ? "" : opened ? Lang.t("aufgeklappt", "expanded") : Lang.t("zugeklappt", "collapsed")]
                     .filter(function (s) { return s !== "" }).join(", ")
-                onClicked: head ? view.toggle(index) : view.play(day, run, song)
+                onClicked: head ? view.toggle(index) : view.tap(day, run, song)
                 onActiveFocusChanged: {
                     if (activeFocus) {
                         list.currentIndex = index
@@ -249,7 +258,7 @@ ColumnLayout {
                         text: Lang.t("Ab hier abspielen", "Play from here")
                         QQC2.ToolTip.text: text
                         QQC2.ToolTip.visible: hovered
-                        onClicked: view.play(row.day, row.run, 0)
+                        onClicked: view.playFrom(row.day, row.run)
                     }
                     KanteIcon {
                         anchors.verticalCenter: parent.verticalCenter

@@ -1,5 +1,7 @@
 //! What was heard: the history, the look back at a span of time, and day by day.
 
+use std::sync::atomic::Ordering;
+
 use super::{Brought, Core, Kind};
 
 impl Core {
@@ -26,9 +28,11 @@ impl Core {
     /// What was heard on each of the days `spans`, newest first.
     pub(crate) fn load_diary(&mut self, spans: Vec<(i64, i64)>) -> i32 {
         let yes = self.settings.get().navidrome.plain_login;
+        let waited = self.book.diarying();
         self.spawn(Kind::Diary, move |library| {
             library.allow_plain_login(&yes);
-            library.diary(&spans).map(Brought::diary)
+            let wanted = || waited.load(Ordering::Relaxed);
+            library.diary(&spans, &wanted).map(Brought::diary)
         })
     }
 }

@@ -607,10 +607,10 @@ impl Demo {
         past::made(&self.history, &songs, today)
     }
 
-    /// The last 90 days up to `today`, for the history day by day.
-    pub(crate) fn diary(&self, today: i64) -> Vec<Listen> {
+    /// The last 90 days up to `now` (Unix seconds), for the history day by day.
+    pub(crate) fn diary(&self, now: i64) -> Vec<Listen> {
         let songs: Vec<&Song> = self.tracks.iter().map(|track| &track.song).collect();
-        past::diary(&songs, today)
+        past::diary(&songs, now)
     }
 
     /// Writes a WAV for `song` to `to`.

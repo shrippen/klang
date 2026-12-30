@@ -157,7 +157,8 @@ pub struct Navidrome {
     pub url: String,
     pub user: String,
     /// The address for which the person said yes to a sign-in over http, which others in the
-    /// network can read (rules of smart playlists); another address asks anew.
+    /// network can read (rules of smart playlists, the listening history); another address
+    /// asks anew.
     pub plain_login: String,
     /// From the key store; read from the file only to move it there.
     #[serde(skip_serializing)]

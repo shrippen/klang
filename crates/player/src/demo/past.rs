@@ -5,8 +5,11 @@
 //!  world: elbnebel, this year, 5.4 h ──▶ its songs one by one, each on a day of the year,
 //!                                        at the mean of two throws of the hour
 //! ```
+//!
+//! The history day by day is klang's own to make up: its numbers are in `diary.yaml`.
 
 use klang_navidrome::Song;
+use serde::Deserialize;
 
 use crate::date::{civil_from_days, days_from_civil};
 use crate::history::{Listen, YearShare};
@@ -55,22 +58,29 @@ fn listen(song: &Song, year: i32, at: i64) -> Listen {
     Listen::of(song, seconds, year, at + i64::from(song.duration_s))
 }
 
-/// The days told day by day, today included.
-const DIARY_DAYS: i64 = 90;
-/// Every so many days nothing was heard.
-const QUIET_EVERY: i64 = 5;
-/// When the sittings of a day begin (seconds after midnight UTC), and what they are.
-const SITTINGS: [(i64, Sitting); 3] = [
-    (7 * 3600, Sitting::Songs),
-    (12 * 3600, Sitting::Radio),
-    (17 * 3600, Sitting::Album),
-];
-/// Songs of one sitting: two apart from the album, which is told as one from three on.
-const FEW: usize = 2;
-const MANY: usize = 4;
+const DIARY: &str = include_str!("diary.yaml");
 
-#[derive(Clone, Copy)]
-enum Sitting {
+/// How the demo's days are spent (`diary.yaml`).
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+struct Habits {
+    /// The days told day by day, today included.
+    days: i64,
+    quiet_every: i64,
+    late_s: usize,
+    sittings: Vec<Sitting>,
+}
+
+#[derive(Deserialize)]
+struct Sitting {
+    hour: i64,
+    what: What,
+    songs: usize,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum What {
     /// Single songs from here and there.
     Songs,
     Radio,
@@ -78,42 +88,49 @@ enum Sitting {
     Album,
 }
 
-/// The last `DIARY_DAYS` up to `today` as someone would have spent them, oldest first: some
-/// songs, a stretch of radio, an album. The same day always reads the same.
-pub(super) fn diary(songs: &[&Song], today: i64) -> Vec<Listen> {
+/// The days up to `now` (Unix seconds) as someone would have spent them, oldest first: some
+/// songs, a stretch of radio, an album. The same day always reads the same; of today only
+/// what has ended.
+pub(super) fn diary(songs: &[&Song], now: i64) -> Vec<Listen> {
+    // Shipped with the program and read by a test: it cannot fail.
+    let habits: Habits = serde_norway::from_str(DIARY).expect("the demo's diary");
+    let today = now / DAY_S;
     let mut log = Vec::new();
-    for day in (0..DIARY_DAYS).rev() {
-        if day % QUIET_EVERY == QUIET_EVERY - 1 {
+    for day in (0..habits.days).rev() {
+        if day % habits.quiet_every == habits.quiet_every - 1 {
             continue;
         }
         let date = today - day;
         let mut dice = Dice(date as u64);
-        for (begins, sitting) in SITTINGS {
-            let mut at = date * DAY_S + begins + dice.below(HOUR_S as usize) as i64;
+        for sitting in &habits.sittings {
+            let late = dice.below(habits.late_s) as i64;
+            let mut at = date * DAY_S + sitting.hour * HOUR_S as i64 + late;
             for song in sat(songs, sitting, &mut dice) {
-                log.push(Listen {
-                    radio: matches!(sitting, Sitting::Radio),
+                let heard = Listen {
+                    radio: matches!(sitting.what, What::Radio),
                     ..listen(song, civil_from_days(date).0 as i32, at)
-                });
+                };
                 at += i64::from(song.duration_s);
+                if at <= now {
+                    log.push(heard);
+                }
             }
         }
     }
     log
 }
 
-fn sat<'a>(songs: &[&'a Song], sitting: Sitting, dice: &mut Dice) -> Vec<&'a Song> {
+fn sat<'a>(songs: &[&'a Song], sitting: &Sitting, dice: &mut Dice) -> Vec<&'a Song> {
     if songs.is_empty() {
         return Vec::new();
     }
     let mut any = || songs[dice.below(songs.len())];
-    match sitting {
-        Sitting::Songs => (0..FEW).map(|_| any()).collect(),
-        Sitting::Radio => (0..MANY).map(|_| any()).collect(),
-        Sitting::Album => {
+    match sitting.what {
+        What::Songs | What::Radio => (0..sitting.songs).map(|_| any()).collect(),
+        What::Album => {
             let album = &any().album_id;
             let of_it = songs.iter().filter(|song| &song.album_id == album);
-            of_it.take(MANY).copied().collect()
+            of_it.take(sitting.songs).copied().collect()
         }
     }
 }

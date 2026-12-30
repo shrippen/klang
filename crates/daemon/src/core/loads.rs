@@ -111,6 +111,8 @@ pub(super) struct Book {
     waiting: Vec<(Ticket, Waiting)>,
     /// Stays up while the order asked for last is waited for.
     smoothing: Arc<AtomicBool>,
+    /// The same for the history day by day asked for last.
+    diary: Arc<AtomicBool>,
     /// Why no player opens, once known: a load asked for now fails at once, and still waits
     /// in case one opens later (the server set up meanwhile).
     no_player: Option<String>,
@@ -127,6 +129,7 @@ impl Book {
     pub(super) fn disown(&mut self) {
         self.disowned = self.last;
         self.waiting.clear();
+        self.diary.store(false, Ordering::Relaxed);
     }
 
     pub(super) fn disowned(&self, ticket: Ticket) -> bool {
@@ -171,6 +174,13 @@ impl Book {
     pub(super) fn smoothing(&mut self) -> Arc<AtomicBool> {
         self.smoothing = Arc::new(AtomicBool::new(true));
         self.smoothing.clone()
+    }
+
+    /// The flag of a new history day by day: the one before stops asking.
+    pub(super) fn diarying(&mut self) -> Arc<AtomicBool> {
+        self.diary.store(false, Ordering::Relaxed);
+        self.diary = Arc::new(AtomicBool::new(true));
+        self.diary.clone()
     }
 
     /// A newer load was asked for while this one ran, and only the last one counts.
@@ -404,6 +414,19 @@ mod tests {
             }
             assert!(!first.load(Ordering::Relaxed));
         }
+    }
+
+    /// A history day by day asked anew, or for a window that is gone, stops asking.
+    #[test]
+    fn a_new_diary_or_a_gone_window_lowers_the_flag() {
+        let mut book = Book::default();
+        let first = book.diarying();
+        let second = book.diarying();
+        assert!(!first.load(Ordering::Relaxed), "asked anew");
+        assert!(second.load(Ordering::Relaxed));
+
+        book.disown();
+        assert!(!second.load(Ordering::Relaxed), "the window is gone");
     }
 
     /// QML tells loads apart by name: every kind needs one of its own.

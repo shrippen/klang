@@ -176,7 +176,7 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 visible: page.get("navidrome.plain-login", "") !== ""
                 title: page.t("Anmeldung über http", "Sign-in over http")
-                hint: page.t("Für Playlists nach Regeln erlaubt bei %1. Das Passwort ist dabei im Netz lesbar.", "Allowed for playlists by rules at %1. The password can be read in the network.").arg(page.get("navidrome.plain-login", ""))
+                hint: page.t("Für Playlists nach Regeln und den Hörverlauf erlaubt bei %1. Das Passwort ist dabei im Netz lesbar.", "Allowed for playlists by rules and the listening history at %1. The password can be read in the network.").arg(page.get("navidrome.plain-login", ""))
                 KanteButton {
                     objectName: "plainLoginOff"
                     text: page.t("Zurücknehmen", "Take back")

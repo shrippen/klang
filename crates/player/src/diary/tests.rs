@@ -29,23 +29,28 @@ fn play(song: &str, at: i64) -> Scrobbled {
     }
 }
 
-/// Song `a1` is of album `a`.
-fn songs(plays: &[Play]) -> HashMap<String, Song> {
-    let song = |id: &String| Song {
-        id: id.clone(),
+/// Song `a1` is of album `a`. Every song the tests name.
+fn songs() -> HashMap<String, Song> {
+    let song = |id: &str| Song {
+        id: id.to_string(),
         album_id: id[..1].to_string(),
         duration_s: LENGTH_S,
         ..Song::default()
     };
-    plays
-        .iter()
-        .map(|p| (p.song_id.clone(), song(&p.song_id)))
+    ["a1", "a2", "a3", "a4", "b1", "b2", "c1"]
+        .into_iter()
+        .map(|id| (id.to_string(), song(id)))
         .collect()
 }
 
+/// `merge` with those songs.
+fn merged(log: &[Listen], server: &[Scrobbled]) -> Vec<Play> {
+    merge(log, server, &songs())
+}
+
 fn told(log: &[Listen], server: &[Scrobbled]) -> Vec<(RunKind, Vec<String>)> {
-    let plays = merge(log, server);
-    let days = days(&plays, &songs(&plays), &[(DAY, DAY + DAY_S)]);
+    let plays = merged(log, server);
+    let days = days(&plays, &songs(), &[(DAY, DAY + DAY_S)]);
     let runs = days.into_iter().flat_map(|day| day.runs);
     runs.map(|run| (run.kind, run.songs.into_iter().map(|s| s.song.id).collect()))
         .collect()
@@ -59,12 +64,12 @@ fn ids(plays: &[Play]) -> Vec<(&str, i64)> {
 fn the_same_play_is_told_once_and_klang_wins() {
     let end = DAY + i64::from(LENGTH_S);
     for off in [-SAME_PLAY_S, 0, SAME_PLAY_S] {
-        let merged = merge(&[full("a1", DAY)], &[play("a1", end + off)]);
-        assert_eq!(ids(&merged), [("a1", DAY)], "off by {off}");
+        let same = merged(&[full("a1", DAY)], &[play("a1", end + off)]);
+        assert_eq!(ids(&same), [("a1", DAY)], "off by {off}");
     }
-    let apart = merge(&[full("a1", DAY)], &[play("a1", end + SAME_PLAY_S + 1)]);
+    let apart = merged(&[full("a1", DAY)], &[play("a1", end + SAME_PLAY_S + 1)]);
     assert_eq!(apart.len(), 2);
-    let other = merge(&[full("a1", DAY)], &[play("a2", end)]);
+    let other = merged(&[full("a1", DAY)], &[play("a2", end)]);
     assert_eq!(other.len(), 2);
 }
 
@@ -73,14 +78,14 @@ fn the_same_play_is_told_once_and_klang_wins() {
 #[test]
 fn plays_match_one_for_one() {
     let log = [full("a1", DAY), full("a1", DAY + 210)];
-    let merged = merge(&log, &[play("a1", DAY + 410), play("a1", DAY + 200)]);
-    assert_eq!(merged.len(), 2);
+    let told = merged(&log, &[play("a1", DAY + 410), play("a1", DAY + 200)]);
+    assert_eq!(told.len(), 2);
 
-    let merged = merge(
+    let told = merged(
         &[full("a1", DAY)],
         &[play("a1", DAY + 190), play("a1", DAY + 230)],
     );
-    assert_eq!(ids(&merged), [("a1", DAY), ("a1", DAY + 230)]);
+    assert_eq!(ids(&told), [("a1", DAY), ("a1", DAY + 230)]);
 }
 
 #[test]
@@ -89,7 +94,7 @@ fn entries_without_a_time_or_song_are_left_out() {
     old.at = None;
     let mut nameless = full("a1", DAY);
     nameless.song_id = None;
-    assert!(merge(&[old, nameless], &[]).is_empty());
+    assert!(merged(&[old, nameless], &[]).is_empty());
 }
 
 /// Skipped songs do not show, unless the server counted them (a song taken up again).
@@ -160,8 +165,8 @@ fn days_come_newest_first() {
         full("b1", DAY),
         full("c1", DAY + 300),
     ];
-    let plays = merge(&log, &[]);
-    let mut songs = songs(&plays);
+    let plays = merged(&log, &[]);
+    let mut songs = songs();
     songs.remove("c1");
     let spans = [
         (DAY, DAY + DAY_S),
@@ -176,4 +181,35 @@ fn days_come_newest_first() {
         [DAY, DAY - DAY_S]
     );
     assert_eq!(days[0].runs.len(), 1);
+}
+
+/// klang was quit in the song's second half and took it up again: two entries, one play the
+/// server counted at its end.
+#[test]
+fn a_song_taken_up_again_is_told_once() {
+    let log = [listen("a1", DAY, 120.0), listen("a1", DAY + 600, 80.0)];
+    assert_eq!(
+        told(&log, &[play("a1", DAY + 680)]),
+        [(RunKind::Song, vec!["a1".to_string()])]
+    );
+}
+
+/// Three rounds of a song with the server's clock off: in order, each finds its own.
+#[test]
+fn repeated_rounds_match_in_their_order() {
+    let log = [
+        full("a1", DAY),
+        full("a1", DAY + 200),
+        full("a1", DAY + 400),
+    ];
+    let server = [301, 501, 701].map(|end| play("a1", DAY + end));
+    assert_eq!(merged(&log, &server).len(), 3);
+}
+
+#[test]
+fn a_song_heard_whole_twice_stays_two() {
+    assert_eq!(
+        merged(&[full("a1", DAY), full("a1", DAY + 200)], &[]).len(),
+        2
+    );
 }

@@ -116,6 +116,14 @@ Item {
             compare(played(t.app), [["f"], 0])
         }
 
+        // The setting is about a tap on a song; a button to play takes the list.
+        function test_the_run_button_plays_on_also_with_tap_plays_one() {
+            var t = opened()
+            t.app.settings = JSON.stringify({ "tap-plays-one": true })
+            mouseClick(findChild(part(t, "run 0.2"), "playRun"))
+            compare(played(t.app), [["a", "b", "c", "d", "e", "f"], 0])
+        }
+
         function test_the_keys_walk_and_open() {
             var t = opened()
             var first = part(t, "song 0.0.0")

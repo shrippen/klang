@@ -45,7 +45,7 @@ mod sync;
 
 use next::NextJob;
 use openings::Openings;
-use origin::Origin;
+use origin::{Choice, Origin};
 use refusal::Refusal;
 use reopen::Change;
 use report::Reports;
@@ -401,17 +401,7 @@ impl Runner {
             Effect::Emit(event) => {
                 let _ = self.wires.events.send(event);
             }
-            Effect::Scrobble(song, kind) => {
-                if kind == Scrobble::NowPlaying {
-                    self.origin.started(&song.id);
-                }
-                let library = self.parts.library.clone();
-                self.pool.run(move || {
-                    if let Err(why) = library.scrobble(&song.id, kind) {
-                        log::warn!("scrobble: {why}");
-                    }
-                });
-            }
+            Effect::Scrobble(song, kind) => self.scrobble(song, kind),
             Effect::Listen(song, seconds) => {
                 self.parts.library.heard_later(&song.album_id, seconds);
                 let listen = Listen {
@@ -421,6 +411,23 @@ impl Runner {
                 history::append(self.parts.library.history_file(), listen);
             }
         }
+    }
+
+    /// Tells the server; a song that begins is also noted for the history.
+    fn scrobble(&mut self, song: Song, kind: Scrobble) {
+        if kind == Scrobble::NowPlaying {
+            let choice = match self.core.brought() {
+                true => Choice::Brought,
+                false => Choice::Person,
+            };
+            self.origin.started(&song.id, choice);
+        }
+        let library = self.parts.library.clone();
+        self.pool.run(move || {
+            if let Err(why) = library.scrobble(&song.id, kind) {
+                log::warn!("scrobble: {why}");
+            }
+        });
     }
 
     /// What the engine takes as it is.

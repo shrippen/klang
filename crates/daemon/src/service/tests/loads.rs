@@ -276,6 +276,13 @@ fn list_rows(world: &World) -> Vec<Row> {
 
     vec![
         (
+            json!({"Diary": {"spans": [[0, 4_000_000_000_i64]]}}),
+            "diary",
+            sets(page(Page::Diary), |value| {
+                value["days"][0]["runs"].is_array() && value["onlyKlang"].is_null()
+            }),
+        ),
+        (
             json!("Genres"),
             "genres",
             sets(found(Found::Genres), Value::is_array),

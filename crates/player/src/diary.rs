@@ -18,6 +18,9 @@ use crate::history::Listen;
 
 /// How far the server's time may lie from the end klang logged for the same play.
 pub(crate) const SAME_PLAY_S: i64 = 120;
+/// How much more than a song's length the parts of one play of it may add up to: the log's
+/// seconds are measured, the length is rounded.
+const TAKEN_UP_SLACK_S: f64 = 5.0;
 /// Songs of one album in a row from which on they are told as the album.
 const ALBUM_RUN: usize = 3;
 
@@ -81,38 +84,32 @@ pub struct Diary {
     pub only_klang: Option<OnlyKlang>,
 }
 
-/// klang's log and the server's plays, oldest first. A server play of the same song within
-/// `SAME_PLAY_S` of an entry's end is that entry again: one for one, the nearest, and klang's
-/// is kept. Entries without a time or a song id cannot be shown and are left out.
-pub(crate) fn merge(log: &[Listen], server: &[Scrobbled]) -> Vec<Play> {
-    let mut plays = Vec::new();
+/// klang's log and the server's plays, oldest first. A song klang was quit in and took up
+/// again is two entries in a row and one play. A server play of the same song within
+/// `SAME_PLAY_S` of an entry's end is that entry again: one for one, in the order of both, and
+/// klang's is kept. Entries without a time or a song id cannot be shown and are left out.
+pub(crate) fn merge(
+    log: &[Listen],
+    server: &[Scrobbled],
+    songs: &HashMap<String, Song>,
+) -> Vec<Play> {
+    let (mut plays, ends): (Vec<Play>, Vec<i64>) = own(log, songs).into_iter().unzip();
     // Per song: the ends of klang's entries not yet matched, with their place in `plays`.
-    let mut open: HashMap<&str, Vec<(i64, usize)>> = HashMap::new();
-    for listen in log {
-        let (Some(at), Some(id)) = (listen.at, &listen.song_id) else {
-            continue;
-        };
-        let end = at + listen.seconds.round() as i64;
-        open.entry(id).or_default().push((end, plays.len()));
-        plays.push(Play {
-            song_id: id.clone(),
-            album_id: Some(listen.album_id.clone()),
-            at,
-            heard_s: Some(listen.seconds),
-            radio: listen.radio,
-        });
+    let mut open: HashMap<String, Vec<(i64, usize)>> = HashMap::new();
+    for (i, (play, end)) in plays.iter().zip(ends).enumerate() {
+        open.entry(play.song_id.clone()).or_default().push((end, i));
     }
 
     let mut server: Vec<&Scrobbled> = server.iter().collect();
     server.sort_by_key(|one| one.at);
     for one in server {
-        let ends = open.entry(&one.song_id).or_default();
-        let nearest = (0..ends.len())
-            .min_by_key(|&i| (one.at - ends[i].0).abs())
-            .filter(|&i| (one.at - ends[i].0).abs() <= SAME_PLAY_S);
-        match nearest {
+        let ends = open.entry(one.song_id.clone()).or_default();
+        let first = ends
+            .iter()
+            .position(|end| (one.at - end.0).abs() <= SAME_PLAY_S);
+        match first {
             // The server counted it: shown however short klang's part was.
-            Some(i) => plays[ends.swap_remove(i).1].heard_s = None,
+            Some(i) => plays[ends.remove(i).1].heard_s = None,
             None => plays.push(Play {
                 song_id: one.song_id.clone(),
                 album_id: None,
@@ -124,6 +121,40 @@ pub(crate) fn merge(log: &[Listen], server: &[Scrobbled]) -> Vec<Play> {
     }
 
     plays.sort_by_key(|play| play.at);
+    plays
+}
+
+/// klang's own plays with the second each ended, oldest first. Entries of one song in a row
+/// that together are no longer than it are one: `a 120 s, a 80 s` of a song of 200 s.
+fn own(log: &[Listen], songs: &HashMap<String, Song>) -> Vec<(Play, i64)> {
+    let mut log: Vec<&Listen> = log.iter().collect();
+    log.sort_by_key(|listen| listen.at);
+
+    let mut plays: Vec<(Play, i64)> = Vec::new();
+    for listen in log {
+        let (Some(at), Some(id)) = (listen.at, &listen.song_id) else {
+            continue;
+        };
+        let end = at + listen.seconds.round() as i64;
+        let length_s = songs.get(id).map_or(0, |song| song.duration_s);
+        if let Some((play, ended)) = plays.last_mut() {
+            let heard = play.heard_s.unwrap_or(0.0) + listen.seconds;
+            let fits = length_s > 0 && heard <= f64::from(length_s) + TAKEN_UP_SLACK_S;
+            if play.song_id == *id && fits {
+                play.heard_s = Some(heard);
+                *ended = end;
+                continue;
+            }
+        }
+        let play = Play {
+            song_id: id.clone(),
+            album_id: Some(listen.album_id.clone()),
+            at,
+            heard_s: Some(listen.seconds),
+            radio: listen.radio,
+        };
+        plays.push((play, end));
+    }
     plays
 }
 
