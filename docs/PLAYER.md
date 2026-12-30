@@ -8,7 +8,7 @@ A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
 talks to `klang_player::Player`. Nothing else. What a call without a return value changes (also
 `start()`, `reconnect()`, `connectHaptik`: `ready`, `connection`, `trouble`) is in the properties after a next
 `poll()`, not when the call returns. Only `setSetting` has `settings` ready at once, except for
-the password and the token, which may wait for the key store.
+addresses, user, password and token, which may wait for the key store.
 
 `start()` (each window as it opens) asks the servers and opens the player, unless that is done
 or under way, or a song is heard. `reconnect()` (the settings page's button) always does, reads

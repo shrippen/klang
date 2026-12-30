@@ -193,23 +193,29 @@ impl Core {
 fn mark_others(settings: &mut Settings, before: &Settings) -> Vec<(&'static str, String)> {
     let mut taken_along = Vec::new();
     let (server, was) = (&mut settings.navidrome, before.navidrome.account());
-    if server.account() != was {
-        mark(&mut server.password_of, was);
+    let now = server.account();
+    if now != was {
+        mark(&mut server.password_of, was, &now, &server.password);
         taken_along.push((PASSWORD, server.password.clone()));
     }
     let (server, was) = (&mut settings.audiomuse, before.audiomuse.account());
-    if server.account() != was {
-        mark(&mut server.token_of, was);
+    let now = server.account();
+    if now != was {
+        mark(&mut server.token_of, was, &now, &server.token);
         taken_along.push((TOKEN, server.token.clone()));
     }
     taken_along.retain(|(_, secret)| !secret.is_empty());
     taken_along
 }
 
-/// The first account stays marked: only a stored secret changes whose it is.
-fn mark(of: &mut String, account: String) {
+/// The first account stays marked: only a stored secret changes whose it is. Back at it
+/// (`now`) with its secret known no mark is needed. An empty field may hide a stored one:
+/// there the mark keeps a save from removing it.
+fn mark(of: &mut String, was: String, now: &str, secret: &str) {
     if of.is_empty() {
-        *of = account;
+        *of = was;
+    } else if of == now && !secret.is_empty() {
+        of.clear();
     }
 }
 

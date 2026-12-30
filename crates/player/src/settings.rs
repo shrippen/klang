@@ -159,8 +159,8 @@ pub struct Navidrome {
     /// The address for which the person said yes to a sign-in over http, which others in the
     /// network can read (rules of smart playlists); another address asks anew.
     pub plain_login: String,
-    /// Whose password the key store holds, as [`Navidrome::account`] says it, while it is
-    /// not the one of `url` and `user`: they were changed with the store shut. Else empty.
+    /// Whose password the key store holds, as [`Navidrome::account`] says it, from a change
+    /// of `url` or `user` until one is stored for them. Else empty.
     pub password_of: String,
     /// From the key store; read from the file only to move it there.
     #[serde(skip_serializing)]

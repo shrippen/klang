@@ -291,6 +291,23 @@ Item {
             compare(sent(app), '"b"')
         }
 
+        // Two texts sent, both reported late, one after the other: typing goes on at the end.
+        function test_a_late_report_selects_nothing_data() { return fieldRows() }
+        function test_a_late_report_selects_nothing(data) {
+            var app = createTemporaryObject(fakeMaker, host)
+            var settings = createTemporaryObject(settingsMaker, host, { app: app, width: 600, height: 600 })
+            var field = findChild(settings, data.tag)
+            field.forceActiveFocus()
+            keyClick(Qt.Key_A)
+            keyClick(Qt.Key_Return)
+            keyClick(Qt.Key_B)
+            keyClick(Qt.Key_Return)
+            app.settings = reported(data, "a", 0)
+            app.settings = reported(data, "ab", 0)
+            keyClick(Qt.Key_C)
+            compare(field.text, "abc")
+        }
+
         // Typed, sent and dropped by the service: the field shows it, and the same text goes
         // again.
         function test_a_dropped_text_leaves_the_field_data() { return fieldRows() }

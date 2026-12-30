@@ -25,9 +25,10 @@ KanteTextField {
         if (typing || text === value) {
             return
         }
+        var wasEmpty = text === ""
         text = value
-        // Typed next, it takes the place of what came, not the end of it.
-        if (activeFocus) {
+        // The person saw an empty field: what is typed next takes the place of what came.
+        if (activeFocus && wasEmpty) {
             selectAll()
         }
     }

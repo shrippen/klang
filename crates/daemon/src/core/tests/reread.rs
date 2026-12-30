@@ -580,3 +580,37 @@ fn checking_is_told_before_the_answer() {
     let last: Value = serde_json::from_str(last.unwrap()).unwrap();
     assert_eq!(last["navidrome"]["state"], "failed");
 }
+
+/// Back at the first account its stored password is known: nothing is unsaved, and an
+/// emptied field takes it out of the store.
+#[test]
+fn back_at_the_old_address_nothing_is_unsaved() {
+    let (dir, mut core) = started(AT_9, KeyStore::Memory);
+    core.key_store = KeyStore::Closed;
+    core.change(URL, "\"http://127.0.0.1:10\"");
+    core.change(URL, "\"http://127.0.0.1:9\"");
+    assert_eq!(core.said(), "");
+    assert_eq!(core.settings.get().navidrome.password_of, "");
+
+    core.key_store = KeyStore::Memory;
+    core.change(PASSWORD, "\"\"");
+    assert_eq!(next_start(&dir)[2], "");
+}
+
+/// The file names another account by now, and the store shuts between reading and saving:
+/// the window's account does not get that one's password at the next start.
+#[test]
+fn an_account_kept_from_the_window_is_marked_until_stored() {
+    let (dir, mut core) = started(AT_9, KeyStore::Closed);
+    core.change(PASSWORD, "\"new\"");
+    write(
+        &dir,
+        "navidrome: {url: \"http://127.0.0.1:10\", user: juno}\n",
+    );
+    let found = settings::read_settings(&dir.path().join("settings.yaml"), KeyStore::Memory);
+
+    core.read_anew(found);
+
+    assert_eq!(signs_in(&core)[..3], ["http://127.0.0.1:9", "mira", "new"]);
+    assert_eq!(next_start(&dir)[..3], ["http://127.0.0.1:9", "mira", ""]);
+}
