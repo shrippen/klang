@@ -257,7 +257,7 @@ Item {
             mouseClick(findChild(view, "signInAnyway"))
             var set = fake.calls.filter(function (call) { return call.kind === "setSetting" })
             compare(set.length, 1)
-            compare(set[0].args, ["navidrome.plain_login", JSON.stringify("http://navi.lan")])
+            compare(set[0].args, ["navidrome.plain-login", JSON.stringify("http://navi.lan")])
             compare(fake.count("rules"), 2)
 
             loadedWith(fake, jazz)

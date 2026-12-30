@@ -475,13 +475,13 @@ navidrome: { url: http://music.lan, user: ada }
 loudness: a-later-one
 output: { layout: a-later-one, sharing: a-later-one, rates: a-later-one, volume: 0.3 }
 dsp:
-  preamp_db: -3.0
+  preamp-db: -3.0
   crossfeed: a-later-one
   hearing: a-later-one
   upmix: { layout: a-later-one, method: a-later-one }
   eq:
     enabled: true
-    bands: [{ kind: a-later-one, hz: 100.0, gain_db: 2.0, q: 1.0 }]
+    bands: [{ kind: a-later-one, hz: 100.0, gain-db: 2.0, q: 1.0 }]
 mix:
   mode: a-later-one
   audiomuse: a-later-one
@@ -492,7 +492,7 @@ mix:
     bars: a-later-one
     key-rule: a-later-one
 transcode: { format: a-later-one, kbps: 96 }
-haptik:
+haptics:
   url: ws://toys.lan
   prefs: { master: 0.2, follow: a-later-one, devices: { toy: { device-cap: 0.4, follow: a-later-one } } }
 ";
@@ -562,7 +562,7 @@ const CHOICES: &[(&str, &str)] = &[
     ("dsp: { upmix: { layout: ? } }", "stereo"),
     ("dsp: { upmix: { method: ? } }", "spectral"),
     (
-        "dsp: { eq: { bands: [{ kind: ?, hz: 100.0, gain_db: 2.0, q: 1.0 }] } }",
+        "dsp: { eq: { bands: [{ kind: ?, hz: 100.0, gain-db: 2.0, q: 1.0 }] } }",
         "peak",
     ),
     ("mix: { mode: ? }", "smart"),
@@ -573,9 +573,9 @@ const CHOICES: &[(&str, &str)] = &[
     ("mix: { style: { bars: ? } }", "auto"),
     ("mix: { style: { key-rule: ? } }", "ignore"),
     ("transcode: { format: ? }", "original"),
-    ("haptik: { prefs: { follow: ? } }", "level"),
+    ("haptics: { prefs: { follow: ? } }", "level"),
     (
-        "haptik: { prefs: { devices: { toy: { follow: ? } } } }",
+        "haptics: { prefs: { devices: { toy: { follow: ? } } } }",
         "~",
     ),
     ("dj: ?", "off"),

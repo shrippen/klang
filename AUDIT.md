@@ -35,6 +35,8 @@ Die README fordert dazu auf, `settings.yaml` von Hand zu bearbeiten. Die Namen d
 
 Zwei Prüfer haben das unabhängig gefunden, weitere Belege: `crates/player/src/settings.rs:34`, `:141-147`, `:266-270`; `crates/dsp/src/settings.rs:9-12`, `:59`, `:75-79`; `crates/ui/qml/SettingsPage.qml:180`, `:361`, `:487`; `crates/ui/qml/PlaylistRules.qml:121`
 
+Behoben: #NR
+
 ### 2. Was das Fenster sich merkt, liegt an drei Orten
 - Die Einstellungen stehen in `~/.config/klang/settings.yaml`.
 - Stil, letzter Modus, Albumfilter und Milkdrop-Favoriten stehen in `~/.config/shrippen/klang.conf`, ebenso die Merker von Feuer, Sternbild und Webstuhl.
@@ -243,6 +245,8 @@ Wolken, Land mit Pflanzen, Schwärme, Figuren, Szenenwechsel und das Greifen mit
 **Aufwand:** mittel, je Art ein PR. **Risiko:** gering, der Compiler findet Reste.
 
 **Beleg:** Einzige Szenen des Players: `crates/buehne/src/ride/mod.rs:277`, `crates/buehne/src/globe/mod.rs:252`; ungenutzt `src/land.rs`, `src/pass/land.rs`, `src/pass/cloud.rs`, `src/pass/flock.rs`, `src/model/`, `src/stage/change.rs`, `src/glide.rs`, `src/hands.rs`; Leitung `src/pass/painter.rs:34-52`
+
+Abgelehnt: 2026-12-30
 
 ### 17. Milkdrops Datei fürs Fenster tut drei Dinge
 Sie entscheidet, welches von mehreren Bildern führt, zeichnet und kopiert die Bilder und enthält die Schnittstelle zu C++. Wer führt, wird außerdem an zwei Orten entschieden: zwischen den Fenstern in der Oberfläche, innerhalb eines Fensters hier. Die Liste der Zustände steht dreimal, einmal mit anderem Namen für denselben Zustand (`Resting` und `Starting`).

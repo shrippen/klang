@@ -6,7 +6,7 @@ use crate::known;
 use crate::layout::Layout;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "kebab-case")]
 pub struct DspSettings {
     /// Gain before everything else, e.g. -3 to leave room for EQ boosts.
     pub preamp_db: f32,
@@ -51,6 +51,7 @@ pub enum FilterKind {
 
 /// One parametric EQ band.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub struct Band {
     #[serde(deserialize_with = "known")]
     pub kind: FilterKind,
@@ -69,7 +70,7 @@ pub struct EqSettings {
 
 /// A slow compressor for quiet listening ("night mode"), off by default.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "kebab-case")]
 pub struct CompressorSettings {
     pub enabled: bool,
     pub threshold_db: f32,
@@ -126,7 +127,7 @@ pub enum UpmixMethod {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "kebab-case")]
 pub struct UpmixSettings {
     #[serde(deserialize_with = "known")]
     /// The layout to fill. Stereo means no upmix.
@@ -160,7 +161,7 @@ impl Default for UpmixSettings {
 
 /// A look-ahead peak limiter at the end, so boosts and mixes never clip.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "kebab-case")]
 pub struct LimiterSettings {
     pub enabled: bool,
     pub ceiling_db: f32,

@@ -54,7 +54,7 @@ fn similar_takes_the_nearest_however_often_heard() {
     set.give(vec![today, fresh("far")]);
 
     assert_eq!(set.queue(), "a b NEAR c");
-    assert_eq!(set.whys(), [Guest::Alike]);
+    assert_eq!(set.whys(), [Guest::Similar]);
 }
 
 #[test]
@@ -88,7 +88,7 @@ fn the_same_time_is_three_years_at_most() {
     set.give(vec![in_year("old", 1986), unknown, in_year("near", 1993)]);
 
     assert_eq!(set.queue(), "a b NEAR c");
-    assert_eq!(set.whys(), [Guest::SameEra]);
+    assert_eq!(set.whys(), [Guest::SameTime]);
 }
 
 #[test]

@@ -1,7 +1,7 @@
 .pragma library
 .import "range.js" as Range
 // The equalizer's limits, presets and the maps between its values and words. A band is as
-// in the settings: {kind, hz, gain_db, q}.
+// in the settings: {kind, hz, "gain-db", q}.
 
 var MIN_HZ = 20
 var MAX_HZ = 20000
@@ -31,7 +31,7 @@ var KINDS = [
 ]
 
 function band(kind, hz, gain, q) {
-    return { kind: kind, hz: hz, gain_db: gain, q: q }
+    return { kind: kind, hz: hz, "gain-db": gain, q: q }
 }
 
 var PRESETS = [
@@ -62,7 +62,7 @@ function round(value, digits) {
 /** A band within the limits, its values rounded (the service keeps them as f32). */
 function tidy(b) {
     return band(b.kind, round(clamp(b.hz, MIN_HZ, MAX_HZ), 1),
-                round(clamp(b.gain_db, -MAX_DB, MAX_DB), 1), round(clamp(b.q, MIN_Q, MAX_Q), 2))
+                round(clamp(b["gain-db"], -MAX_DB, MAX_DB), 1), round(clamp(b.q, MIN_Q, MAX_Q), 2))
 }
 
 function copy(bands) {
@@ -121,7 +121,7 @@ function kindName(kind, de) {
 function said(b, de) {
     var parts = [kindName(b.kind, de), written(b.hz, de) + " Hz"]
     if (hasGain(b.kind)) {
-        parts.push((b.gain_db > 0 ? "+" : "") + written(b.gain_db, de) + " dB")
+        parts.push((b["gain-db"] > 0 ? "+" : "") + written(b["gain-db"], de) + " dB")
     }
     parts.push("Q " + written(b.q, de))
     return parts.join(", ")

@@ -79,7 +79,7 @@ const DISCOVER: Mode = Mode {
 
 const SIMILAR: Mode = Mode {
     ask: |_| Ask::Sound,
-    why: |_, _, _| Some(Guest::Alike),
+    why: |_, _, _| Some(Guest::Similar),
     beside: Beside::Differs,
     pick: Take::First,
     block: 1,
@@ -100,7 +100,7 @@ const SAME_TIME: Mode = Mode {
     },
     why: |wish, song, _| {
         let apart = wish.like.year?.abs_diff(song.year?);
-        (apart <= ERA_YEARS).then_some(Guest::SameEra)
+        (apart <= ERA_YEARS).then_some(Guest::SameTime)
     },
     beside: Beside::Differs,
     pick: Take::First,

@@ -35,7 +35,7 @@ mod tests {
 
     #[test]
     fn the_curve_of_the_settings_as_qml_writes_them() {
-        let eq = r#"{"enabled":true,"bands":[{"kind":"low-shelf","hz":100,"gain_db":6,"q":0.7}]}"#;
+        let eq = r#"{"enabled":true,"bands":[{"kind":"low-shelf","hz":100,"gain-db":6,"q":0.7}]}"#;
         let said: Vec<f32> = serde_json::from_str(&curve(eq, "[20, 10000]")).unwrap();
         assert!((said[0] - 6.0).abs() < 0.2, "{said:?}");
         assert!(said[1].abs() < 0.2, "{said:?}");

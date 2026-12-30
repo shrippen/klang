@@ -37,10 +37,10 @@ pub enum Guest {
     Loved,
     Often,
     /// It sounds like the song before.
-    Alike,
+    Similar,
     SameArtist,
     /// Out about the same year as the song before.
-    SameEra,
+    SameTime,
     /// On the way by sound to the song after.
     Bridge,
     /// It keeps the mood.
@@ -57,9 +57,9 @@ impl Guest {
             Guest::LongAgo => "long-ago",
             Guest::Loved => "loved",
             Guest::Often => "often",
-            Guest::Alike => "alike",
+            Guest::Similar => "similar",
             Guest::SameArtist => "same-artist",
-            Guest::SameEra => "same-era",
+            Guest::SameTime => "same-time",
             Guest::Bridge => "bridge",
             Guest::Mood => "mood",
             Guest::Other => "other",

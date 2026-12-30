@@ -63,9 +63,9 @@ var REASONS = {
     "long-ago": { de: "lange nicht gehört", en: "not heard for long" },
     "loved": { de: "gut bewertet", en: "highly rated" },
     "often": { de: "oft gehört", en: "heard often" },
-    "alike": { de: "klingt ähnlich", en: "sounds alike" },
+    "similar": { de: "klingt ähnlich", en: "sounds alike" },
     "same-artist": { de: "gleicher Künstler", en: "same artist" },
-    "same-era": { de: "gleiche Zeit", en: "same time" },
+    "same-time": { de: "gleiche Zeit", en: "same time" },
     "bridge": { de: "als Brücke", en: "as a bridge" },
     "mood": { de: "gleiche Stimmung", en: "same mood" }
 }

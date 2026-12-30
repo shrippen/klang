@@ -225,7 +225,7 @@ ColumnLayout {
         NumberField {
             objectName: "eqGain"
             label: editor.t("Verstärkung (dB)", "Gain (dB)")
-            key: "gain_db"
+            key: "gain-db"
             enabled: editor.chosen !== null && Eq.hasGain(editor.chosen.kind)
         }
         NumberField {

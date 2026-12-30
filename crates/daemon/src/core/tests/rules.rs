@@ -56,7 +56,7 @@ fn saved_rules_make_a_playlist_and_bad_ones_fail() {
 fn the_yes_to_a_plain_sign_in_is_kept() {
     let (_dir, mut core) = demo_core();
 
-    core.set_setting("navidrome.plain_login", "\"http://navi.lan\"")
+    core.set_setting("navidrome.plain-login", "\"http://navi.lan\"")
         .unwrap();
 
     assert_eq!(core.settings.get().navidrome.plain_login, "http://navi.lan");

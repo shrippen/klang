@@ -128,8 +128,8 @@ function smartLevelling(loud) {
 // The chain (dsp/src/chain.rs) in order: preamp, equalizer, width, crossfeed.
 function frontParts(dsp) {
     var parts = []
-    if (dsp.preamp_db) {
-        parts.push(Lang.t("Vorverstärkung ", "Preamp ") + db(dsp.preamp_db))
+    if (dsp["preamp-db"]) {
+        parts.push(Lang.t("Vorverstärkung ", "Preamp ") + db(dsp["preamp-db"]))
     }
     if (dsp.eq && dsp.eq.enabled) {
         parts.push(Lang.t("Equalizer", "Equalizer"))
