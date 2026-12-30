@@ -684,6 +684,13 @@ Own. The choice is `theme.style` (below; one unknown shows as Kante and stays as
 | `theme.tone` | `warm`, `neutral`, `cool`, `green`: tints the surfaces |
 | `theme.from` | `chosen`, `cover`: the accent is the cover's strong colour (of what the player's card shows), fading to the next; at once with reduced motion or no window to be seen. A grey, black, white or missing cover, and nothing on: `theme.accent`. Until the next cover is known the colour before stays, at most 4 s (`OwnTheme.qml`, `CoverAccent.qml`) |
 
+| `theme.scheme` | "" (none), `catppuccin-mocha`, `catppuccin-latte`, `nord`, `tokyo-night`, `dracula`, `solarized-dark`, `solarized-light` (`theme.js`, official palettes) |
+
+"Colour scheme" fills brightness and accent and sets `theme.scheme`, whose grounds and text
+colours klang lays over Kante's roles (moved in lightness only where they would not read);
+`theme.tone` rests meanwhile. Choosing a brightness or tone ends the scheme; the accent stays
+free. A scheme of the other brightness, or one unknown, is not worn.
+
 An unknown value or a `theme` that is no map reads as the default. The player's card takes on
 its cover's colour only as far as what stands on it stays readable, by the same rule in every
 style: text, muted and accent text 4.5:1 and the accent's fill, or as much as the untinted card

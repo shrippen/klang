@@ -79,6 +79,7 @@ theme:
   accent: violet
   tone: cool
   from: cover
+  scheme: nord
 dj: often
 dj-mode: same-time
 tempo-button: true

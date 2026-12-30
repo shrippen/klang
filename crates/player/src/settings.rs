@@ -408,6 +408,8 @@ pub struct Theme {
     pub accent: String,
     pub tone: String,
     pub from: AccentFrom,
+    /// A ready colour scheme's id (`theme.js`), "" for none.
+    pub scheme: String,
 }
 
 impl Default for Theme {
@@ -418,6 +420,7 @@ impl Default for Theme {
             accent: "yellow".into(),
             tone: "warm".into(),
             from: AccentFrom::Chosen,
+            scheme: String::new(),
         }
     }
 }
@@ -459,6 +462,7 @@ impl From<Loose> for Theme {
                 "style" => theme.style = text,
                 "accent" => theme.accent = text,
                 "tone" => theme.tone = text,
+                "scheme" => theme.scheme = text,
                 _ => {}
             }
         }

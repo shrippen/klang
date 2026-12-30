@@ -39,6 +39,24 @@ Kirigami.ScrollablePage {
 
     function withState(hint, state) { return state === "" ? hint : hint + "\n" + state }
 
+    /** Fills the fields of "own" from a ready scheme; null: back to Kante's grounds. */
+    function dress(scheme) {
+        if (!scheme) {
+            set("theme.scheme", "")
+            return
+        }
+        set("theme", Object.assign({}, settings.theme, {
+            scheme: scheme.id, brightness: scheme.light ? "light" : "dark", accent: scheme.accent
+        }))
+    }
+    // Another brightness or tone: the scheme's grounds give way.
+    function retint(key, value) {
+        if (get("theme.scheme", "") !== "") {
+            set("theme.scheme", "")
+        }
+        set("theme." + key, value)
+    }
+
     /** Intiface's state, live from the haptics, or the problem of the last connect. */
     function haptikSaid() {
         var asked = connection.haptik
@@ -573,6 +591,21 @@ Kirigami.ScrollablePage {
                     }
                 }
             }
+            // A ready scheme fills brightness and accent and brings its own grounds.
+            KanteSettingRow {
+                id: schemeRow
+                Layout.fillWidth: true
+                narrow: look.stacked
+                visible: look.own
+                title: page.t("Farbschema", "Colour scheme")
+                KanteComboBox {
+                    objectName: "themeScheme"
+                    Accessible.name: schemeRow.title
+                    model: [page.t("Keines", "None")].concat(Theme.SCHEMES.map(function (s) { return s.name }))
+                    currentIndex: 1 + Theme.SCHEMES.indexOf(Theme.scheme(page.get("theme.scheme", "")))
+                    onActivated: function (index) { page.dress(index > 0 ? Theme.SCHEMES[index - 1] : null) }
+                }
+            }
             KanteSettingRow {
                 Layout.fillWidth: true
                 narrow: look.stacked
@@ -582,7 +615,7 @@ Kirigami.ScrollablePage {
                     objectName: "themeBrightness"
                     model: [page.t("Dunkel", "Dark"), page.t("Hell", "Light")]
                     currentIndex: look.light ? 1 : 0
-                    onActivated: function (index) { page.set("theme.brightness", index === 1 ? "light" : "dark") }
+                    onActivated: function (index) { page.retint("brightness", index === 1 ? "light" : "dark") }
                 }
             }
             KanteSettingRow {
@@ -610,8 +643,10 @@ Kirigami.ScrollablePage {
                 KanteSegmented {
                     objectName: "themeTone"
                     model: KanteStyle.toneNames.map(function (name) { return Theme.toneName(name, page.t) })
-                    currentIndex: KanteStyle.toneNames.indexOf(page.get("theme.tone", "warm"))
-                    onActivated: function (index) { page.set("theme.tone", KanteStyle.toneNames[index]) }
+                    // A scheme has its own grounds: none is chosen then.
+                    currentIndex: page.get("theme.scheme", "") === ""
+                        ? KanteStyle.toneNames.indexOf(page.get("theme.tone", "warm")) : -1
+                    onActivated: function (index) { page.retint("tone", KanteStyle.toneNames[index]) }
                 }
             }
             LastRow {

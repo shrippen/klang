@@ -176,6 +176,7 @@ fn settings() -> Settings {
         accent: "violet".into(),
         tone: "cool".into(),
         from: AccentFrom::Cover,
+        scheme: "nord".into(),
     };
     settings.dj = Dj::Often;
     settings.dj_mode = DjMode::SameTime;
@@ -190,6 +191,7 @@ fn settings() -> Settings {
 fn settings_file_of_0_1() {
     let mut expected = settings();
     expected.time_left = false;
+    expected.theme.scheme.clear();
     let name = name_of(&crate::settings::path());
     reads("0.1", &name, &expected, read_settings);
 }

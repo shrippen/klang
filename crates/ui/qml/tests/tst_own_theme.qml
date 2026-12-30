@@ -328,6 +328,60 @@ Item {
             compare(found.slice(0, 12).join("\n"), "")
         }
 
+        // Every ready scheme reads: its own text on its ground, and what klang wears of it
+        // on every card.
+        function test_every_scheme_reads() {
+            var found = []
+            for (const scheme of Theme.SCHEMES) {
+                var raw = KanteStyle.contrastOf(Qt.color(scheme.text), Qt.color(scheme.ground))
+                if (raw < 4.5) {
+                    found.push(scheme.id + " raw text " + raw.toFixed(2))
+                }
+                var brightness = scheme.light ? KanteStyle.Brightness.Light : KanteStyle.Brightness.Dark
+                KanteStyle.ownPalette = Theme.dress(KanteStyle,
+                    KanteStyle.makePalette(brightness, scheme.accent, "warm"), scheme.id)
+                compare(String(KanteStyle.backgroundColor), scheme.ground, scheme.id)
+                readable(scheme.id, found)
+                for (const ink of [KanteStyle.textColor, KanteStyle.mutedTextColor, KanteStyle.accentTextColor]) {
+                    var ratio = KanteStyle.contrastOf(ink, KanteStyle.backgroundColor)
+                    if (ratio < 4.5) {
+                        found.push(scheme.id + " " + ink + " on the ground " + ratio.toFixed(2))
+                    }
+                }
+            }
+            compare(found.slice(0, 12).join("\n"), "")
+        }
+
+        function test_a_scheme_is_worn_only_in_its_brightness() {
+            var t = make({ scheme: "nord" })
+            compare(String(KanteStyle.backgroundColor), "#2e3440")
+            t.app.settings = settings({ scheme: "nord", brightness: "light" })
+            verify(String(KanteStyle.backgroundColor) !== "#2e3440")
+            t.app.settings = settings({ scheme: "a-later-one" })
+            verify(String(KanteStyle.backgroundColor) !== "#2e3440")
+        }
+
+        function test_the_settings_fill_in_a_scheme() {
+            var app = createTemporaryObject(fakeMaker, root, { settings: settings({ style: "own" }) })
+            var page = createTemporaryObject(pageMaker, root, { app: app, window: fakeWindow, width: 360, height: 2000 })
+            verify(page, pageMaker.errorString())
+            wait(50)
+            var choice = findChild(page, "themeScheme")
+            compare(choice.currentIndex, 0)
+            verify(choice.mapToItem(page, choice.width, 0).x <= 360, "narrow")
+            choice.activated(1 + Theme.SCHEMES.indexOf(Theme.scheme("catppuccin-latte")))
+            var call = app.calls.filter(function (c) { return c.kind === "setSetting" }).pop()
+            compare(call.args[0], "theme")
+            var theme = JSON.parse(call.args[1])
+            compare([theme.style, theme.scheme, theme.brightness, theme.accent].join(), "own,catppuccin-latte,light,#8839ef")
+
+            app.settings = settings(theme)
+            compare(choice.currentIndex, 2)
+            compare(findChild(page, "themeTone").currentIndex, -1)
+            findChild(page, "themeTone").activated(0)
+            compare(sets(app).slice(-2).join(" "), 'theme.scheme="" theme.tone="warm"')
+        }
+
         // An ordinary cover on Kante's own colours: the full share, as before.
         function test_an_ordinary_cover_tints_as_before() {
             KanteStyle.preferDark = true
