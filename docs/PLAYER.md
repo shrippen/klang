@@ -175,7 +175,7 @@ nowhere is not replaced but the write fails (`later.yaml` and the queue's files 
 A file klang cannot read is set aside (`….yaml.unreadable`, a further one with its time in the
 name), never over one set aside before.
 
-No file klang writes names its version; one without is of 0.1.
+Of the files klang writes only `stations.yaml` names its version; one without is of 0.1.
 
 The queue survives a restart (`queue.yaml` beside the listening log; not in the demo), and so do those in `begun` (`begun.yaml`). It comes back silent:
 `status.song` is null, `waits` says at which second its song goes on, and `resume()` lets it.

@@ -20,6 +20,8 @@ fi
 export QML_XHR_ALLOW_FILE_READ=1
 # tst_memory_kept copies the example window.conf.
 export QML_XHR_ALLOW_FILE_WRITE=1
+# Its folder; Qt does not make it before writing there.
+mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}/qmltestrunner"
 # On a busy disk, writing the compiled files takes longer than the tests.
 export QML_DISABLE_DISK_CACHE=1
 TESTS=crates/ui/qml/tests

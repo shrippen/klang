@@ -68,7 +68,8 @@ FIXED_BARS = pattern(AT_START + r"(?P<lead>bars:\s+)!fixed\s+(?=\d)")
 
 def timed(units, indent=""):
     """The keys of `units` that stand at `indent`, not deeper in a song."""
-    wanted = re.compile(rf"^(?P<lead>{indent})(?P<name>{"|".join(units)})(?=:(?:\s|$))")
+    names = "|".join(units)
+    wanted = re.compile(rf"^(?P<lead>{indent})(?P<name>{names})(?=:(?:\s|$))")
     return lambda line: wanted.sub(lambda f: f["lead"] + units[f["name"]], line)
 
 

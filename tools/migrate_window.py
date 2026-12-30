@@ -236,7 +236,11 @@ def due(old_dir, window_file):
     read: they move together, so that a later run still takes a repaired one."""
     left = unreadable(old_dir)
     for path in left:
-        print(f"{path}: not text; repair or remove it, until then nothing the window remembered moves", file=sys.stderr)
+        print(
+            f"{path}: not text; repair it in place (no .bak beside it) or delete it, until then "
+            "nothing the window remembered moves",
+            file=sys.stderr,
+        )
     if window_file.is_file() and not is_text(window_file):
         print(f"{window_file}: not text, left as it is", file=sys.stderr)
         return []
