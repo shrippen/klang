@@ -400,6 +400,7 @@ ModePage {
                             Behavior on glow { NumberAnimation { duration: 400 } }
 
                             QQC2.Label {
+                                textFormat: Text.PlainText
                                 anchors.centerIn: parent
                                 text: rock.index + 1
                                 color: rock.playing ? page.pathColor : page.inkColor
@@ -490,6 +491,7 @@ ModePage {
         }
 
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             text: page.stone >= 0 ? page.song.title + " · " + page.song.artist : ""
             visible: page.phase === 2 && page.stone >= 0
@@ -499,6 +501,7 @@ ModePage {
         }
 
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             color: page.inkColor
             wrapMode: Text.WordWrap
@@ -535,6 +538,7 @@ ModePage {
 
     // A small mono caption in ink.
     component Caption: QQC2.Label {
+        textFormat: Text.PlainText
         color: page.inkColor
         font.family: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize).family
         font.pointSize: Kirigami.Theme.smallFont.pointSize
@@ -560,6 +564,7 @@ ModePage {
             border.color: parent.ringColor
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             text: parent.label
             color: page.inkColor
             font: Kirigami.Theme.smallFont

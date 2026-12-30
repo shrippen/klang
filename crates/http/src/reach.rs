@@ -49,6 +49,9 @@ const TEREDO: [u16; 2] = [0x2001, 0];
 const TRANSLATOR: [u8; 3] = [192, 0, 0];
 /// How many leading bits of IPv6 a provider commonly hands one home (RFC 6177).
 const HOME_BITS: u32 = 56;
+/// The first two octets of the range for measuring devices, in use inside networks (RFC 2544).
+const MEASURING_FIRST: u8 = 198;
+const MEASURING_SECOND: std::ops::RangeInclusive<u8> = 18..=19;
 /// The first two octets of the range behind a provider's router (RFC 6598).
 const SHARED_FIRST: u8 = 100;
 const SHARED_SECOND: std::ops::RangeInclusive<u8> = 64..=127;
@@ -113,7 +116,8 @@ fn at_home(to: SocketAddr) -> bool {
     from.is_ok_and(|from| one_home(from.ip(), to.ip()))
 }
 
-/// IPv4: the same address. IPv6: the same home's share.
+/// IPv4: the same address. IPv6: the same home's share. The home router's public IPv4 address
+/// is not known here: a station may lead one unread GET there, if the router answers from inside.
 fn one_home(a: IpAddr, b: IpAddr) -> bool {
     let share = |ip: Ipv6Addr| ip.to_bits() >> (Ipv6Addr::BITS - HOME_BITS);
     // `::ffff:a.b.c.d` is an IPv4 address.
@@ -194,6 +198,7 @@ fn public_ip(ip: IpAddr) -> bool {
 fn public_v4(ip: Ipv4Addr) -> bool {
     let [first, second, third, _] = ip.octets();
     let shared = first == SHARED_FIRST && SHARED_SECOND.contains(&second);
+    let measuring = first == MEASURING_FIRST && MEASURING_SECOND.contains(&second);
 
     // The last holds the broadcast too.
     !(ip.is_private()
@@ -201,6 +206,7 @@ fn public_v4(ip: Ipv4Addr) -> bool {
         || ip.is_link_local()
         || ip.is_multicast()
         || shared
+        || measuring
         || [first, second, third] == TRANSLATOR
         || first == 0
         || first >= RESERVED_FIRST)

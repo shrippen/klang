@@ -175,6 +175,7 @@ Item {
                                              : Lang.t("Regeln", "Rules")
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: "foreign"
                 Layout.fillWidth: true
                 visible: page.info !== null && !page.editable && page.plain === ""
@@ -203,6 +204,7 @@ Item {
                     onClicked: page.signInAnyway()
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     text: Lang.t("klang merkt sich das für diesen Server.", "klang remembers this for this server.")
@@ -226,6 +228,7 @@ Item {
                     Layout.fillWidth: true
                     spacing: KanteStyle.unit(8)
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         height: KanteStyle.heightMedium
                         verticalAlignment: Text.AlignVCenter
                         text: Lang.t("Songs, für die gilt:", "Songs for which holds:")
@@ -271,6 +274,7 @@ Item {
                     Layout.fillWidth: true
                     spacing: KanteStyle.unit(8)
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         height: KanteStyle.heightMedium
                         verticalAlignment: Text.AlignVCenter
                         text: Lang.t("Reihenfolge", "Order")
@@ -293,6 +297,7 @@ Item {
                     Layout.fillWidth: true
                     spacing: KanteStyle.unit(8)
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         height: KanteStyle.heightMedium
                         verticalAlignment: Text.AlignVCenter
                         text: Lang.t("Höchstens", "At most")
@@ -319,6 +324,7 @@ Item {
                     }
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "sentence"
                     Layout.fillWidth: true
                     visible: text !== ""
@@ -327,6 +333,7 @@ Item {
                     color: KanteStyle.mutedTextColor
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "saveError"
                     Layout.fillWidth: true
                     visible: text !== ""
@@ -374,6 +381,7 @@ Item {
             go()
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             width: parent ? parent.width : implicitWidth
             wrapMode: Text.Wrap
             text: Lang.t("Die Regeln sind noch nicht gespeichert.", "The rules are not saved yet.")

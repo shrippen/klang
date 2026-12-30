@@ -27,6 +27,7 @@ Column {
     // Not shown: how high all the title's lines are.
     QQC2.Label {
         id: held
+        textFormat: Text.PlainText
         visible: false
         text: "M" + "\nM".repeat(line.titleLines - 1)
         font: title.font
@@ -49,12 +50,13 @@ Column {
         // Cut and still: the whole title is told.
         readonly property bool hint: line.titleLines > 1 && title.truncated && !run.moves && pointer.hovered
 
-        QQC2.ToolTip.text: line.song && line.song.title || ""
+        QQC2.ToolTip.text: KanteStyle.tipText(line.song && line.song.title || "")
         QQC2.ToolTip.visible: hint
         HoverHandler { id: pointer }
 
         QQC2.Label {
             id: title
+            textFormat: Text.PlainText
             visible: line.titleLines > 1
             // Still measured while the running line stands in for it.
             opacity: heading.rolled ? 0 : 1

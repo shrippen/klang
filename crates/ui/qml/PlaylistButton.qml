@@ -70,7 +70,7 @@ KanteToolButton {
             delegate: KanteMenuItem {
                 required property var modelData
                 objectName: "playlistItem"
-                text: modelData.name
+                text: KanteStyle.platformText(modelData.name)
                 onTriggered: button.addTo(modelData.id)
             }
             onObjectAdded: function (index, object) { menu.insertItem(index, object) }

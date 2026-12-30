@@ -508,6 +508,7 @@ ModePage {
                     opacity: 0.35
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     x: Math.min(sonar.cx + parent.r + KanteStyle.unit(4), sonar.width - width)
                     y: sonar.cy - height
                     text: (index + 1) * page.gridM + " m"
@@ -592,6 +593,7 @@ ModePage {
                 }
                 // Text, not Label: Plasma's takes the pointer from other songs' dots below.
                 Text {
+                    textFormat: Text.PlainText
                     x: mark.dot.x - width / 2
                     y: mark.dot.y - page.dotPx - height
                     width: Math.min(implicitWidth, KanteStyle.unit(160))
@@ -655,6 +657,7 @@ ModePage {
         spacing: KanteStyle.unit(4)
 
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             text: page.picked ? page.describeSong(page.picked)
@@ -664,6 +667,7 @@ ModePage {
             elide: Text.ElideRight
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             text: page.t(page.answered + " von " + page.songs.length + " Liedern sichtbar. Antwort antippen oder H: festhalten. Zeit: Achse, Mausrad, Pfeiltasten (Bild auf/ab: 5 Jahre).",
@@ -685,6 +689,7 @@ ModePage {
             model: page.legendModel
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             visible: page.span === 0
@@ -694,6 +699,7 @@ ModePage {
             font: KanteStyle.smallFont
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             visible: page.notes.length > 0

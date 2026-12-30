@@ -525,6 +525,7 @@ ModePage {
 
                         Text {
                             id: statusLine
+                            textFormat: Text.PlainText
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                             color: page.accent
@@ -537,6 +538,7 @@ ModePage {
                         }
                         Text {
                             id: sparkText
+                            textFormat: Text.PlainText
                             color: page.accent
                             font: KanteStyle.monoFont(Kirigami.Theme.defaultFont.pointSize, false)
                             text: page.sparkline()
@@ -564,6 +566,7 @@ ModePage {
                     Accessible.name: page.t("Ausgabe", "Output")
 
                     delegate: Text {
+                        textFormat: Text.PlainText
                         width: view.width
                         wrapMode: Text.WrapAnywhere
                         text: model.text
@@ -603,6 +606,7 @@ ModePage {
 
                             Text {
                                 id: chipText
+                                textFormat: Text.PlainText
                                 anchors.centerIn: parent
                                 text: parent.modelData
                                 color: page.accent
@@ -634,6 +638,7 @@ ModePage {
                         spacing: KanteStyle.unit(8)
 
                         Text {
+                            textFormat: Text.PlainText
                             text: "klang>"
                             color: page.accent
                             font: KanteStyle.monoFont(Kirigami.Theme.defaultFont.pointSize, true)

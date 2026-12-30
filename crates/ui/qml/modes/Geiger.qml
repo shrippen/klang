@@ -428,6 +428,7 @@ ModePage {
                     opacity: 0.15 + 0.85 * page.flash
                 }
                 Text {
+                    textFormat: Text.PlainText
                     text: KanteStyle.caps(page.t("Rate", "Rate"), font) + " " + Math.round(page.rate * 60) + " / min"
                     color: field.ink
                     font: KanteStyle.monoFont(Kirigami.Theme.defaultFont.pointSize * 1.4, true)
@@ -450,6 +451,7 @@ ModePage {
                     }
                 }
                 Text {
+                    textFormat: Text.PlainText
                     text: page.t("Funde ", "Finds ") + page.finds.length + " / " + page.lonely.length
                     color: field.dim
                     font: KanteStyle.labelFont()
@@ -488,6 +490,7 @@ ModePage {
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.notice !== "" ? page.notice
                     : page.finds.length === 0 ? page.t("Fahre über das Feld; knackt es schnell, tippe.", "Move over the field; when it clicks fast, tap.")
@@ -497,6 +500,7 @@ ModePage {
                 wrapMode: Text.WordWrap
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.t("Das Knacken siehst du: Lampe, Nadel und Rate. Zu hören ist nur das nächste ungehörte Lied, sehr leise und dumpf. Läuft ein Fund, schweigt es.",
                              "You see the clicks: lamp, needle and rate. You hear only the nearest unheard song, very quiet and dull. While a find plays, it is silent.")

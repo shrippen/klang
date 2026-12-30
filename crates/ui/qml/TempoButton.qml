@@ -36,7 +36,7 @@ KanteToolButton {
     // `checked` only shows the mark: a tap does not toggle it.
     checkable: false
     Accessible.name: named
-    QQC2.ToolTip.text: named
+    QQC2.ToolTip.text: KanteStyle.tipText(named)
     QQC2.ToolTip.visible: hovered && !popup.visible
     onClicked: tap === TempoButton.Tap.Resets ? Tempo.reset(app) : popup.openAt(button)
     // Nothing left to change: the control goes with its button.
@@ -62,6 +62,7 @@ KanteToolButton {
                 }
                 QQC2.Label {
                     id: value
+                    textFormat: Text.PlainText
                     objectName: "tempoValue"
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter

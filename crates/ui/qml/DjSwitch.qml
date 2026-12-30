@@ -78,6 +78,7 @@ ColumnLayout {
         }
     }
     QQC2.Label {
+        textFormat: Text.PlainText
         objectName: "djSays"
         visible: dj.level > 0
         Layout.fillWidth: true
@@ -86,6 +87,7 @@ ColumnLayout {
         text: Lang.t(dj.mode.saysDe, dj.mode.saysEn)
     }
     QQC2.Label {
+        textFormat: Text.PlainText
         objectName: "djLocked"
         visible: dj.level > 0 && !dj.muse
         Layout.fillWidth: true

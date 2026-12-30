@@ -36,6 +36,10 @@ const HTTP_NOT_FOUND: u16 = 404;
 const MAX_ANSWER: u64 = 16 * 1024 * 1024;
 /// Bytes read from a download before they are written and reported.
 const CHUNK_BYTES: usize = 64 * 1024;
+/// Largest song and cover: a server that never ends must not fill the disk. Half a day of
+/// lossless music is about 4 GB.
+const MAX_SONG: u64 = 4 * 1024 * 1024 * 1024;
+const MAX_COVER: u64 = 32 * 1024 * 1024;
 const REDACTED: &str = "***";
 /// The parameter a server takes the program's name from.
 const CLIENT_PARAM: &str = "c";
@@ -385,20 +389,7 @@ impl Client {
         progress: &mut dyn FnMut(u64),
     ) -> Result<(), Error> {
         let mut body = self.fetch(id, delivery)?;
-        let mut file = File::create(to)?;
-        let mut chunk = vec![0u8; CHUNK_BYTES];
-        let mut total = 0u64;
-
-        loop {
-            let read = body.read(&mut chunk)?;
-            if read == 0 {
-                return Ok(());
-            }
-            file.write_all(&chunk[..read])?;
-            file.flush()?;
-            total += read as u64;
-            progress(total);
-        }
+        fill(&mut body, to, MAX_SONG, progress)
     }
 
     /// The cover picture scaled to `size_px`, saved through a part file.
@@ -412,7 +403,7 @@ impl Client {
     /// Saves a body at `to` through a part file and an atomic rename.
     fn store(&self, body: Result<Box<dyn Read + Send>, Error>, to: &Path) -> Result<(), Error> {
         let part = part_path(to)?;
-        let result = body.and_then(|mut body| save(&mut body, &part));
+        let result = body.and_then(|mut body| fill(&mut body, &part, MAX_COVER, &mut |_| {}));
         if let Err(error) = result {
             let _ = fs::remove_file(&part);
             return Err(error);
@@ -589,12 +580,31 @@ fn part_path(to: &Path) -> Result<std::path::PathBuf, Error> {
     Ok(to.with_file_name(part))
 }
 
-fn save(body: &mut dyn Read, part: &Path) -> Result<(), Error> {
-    let mut file = File::create(part)?;
-    std::io::copy(body, &mut file)?;
-    file.flush()?;
+/// `body` into the file `to`, chunk by chunk, told to `progress`. Longer than `most` bytes is
+/// an error.
+fn fill(
+    body: &mut dyn Read,
+    to: &Path,
+    most: u64,
+    progress: &mut dyn FnMut(u64),
+) -> Result<(), Error> {
+    let mut file = File::create(to)?;
+    let mut chunk = vec![0u8; CHUNK_BYTES];
+    let mut total = 0u64;
 
-    Ok(())
+    loop {
+        let read = body.read(&mut chunk)?;
+        if read == 0 {
+            return Ok(());
+        }
+        total += read as u64;
+        if total > most {
+            return Err(Error::Malformed);
+        }
+        file.write_all(&chunk[..read])?;
+        file.flush()?;
+        progress(total);
+    }
 }
 
 #[cfg(test)]
@@ -612,5 +622,19 @@ mod part_tests {
             to.parent(),
             "the rename must stay on one file system"
         );
+    }
+
+    #[test]
+    fn a_body_that_never_ends_is_cut_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("a.flac");
+        let most = 3 * CHUNK_BYTES as u64;
+
+        // The bound itself still fits.
+        let whole = fill(&mut std::io::repeat(1).take(most), &to, most, &mut |_| {});
+        assert_eq!(whole, Ok(()));
+        let endless = fill(&mut std::io::repeat(1), &to, most, &mut |_| {});
+        assert_eq!(endless, Err(Error::Malformed));
+        assert!(fs::metadata(&to).unwrap().len() <= most);
     }
 }

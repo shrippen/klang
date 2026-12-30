@@ -249,6 +249,7 @@ ModePage {
             color: meter.info.color
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.preferredWidth: KanteStyle.unit(130)
             text: meter.info.zone + " · " + meter.info.band
             color: KanteStyle.strongTextColor
@@ -265,6 +266,7 @@ ModePage {
             }
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.preferredWidth: KanteStyle.unit(44)
             horizontalAlignment: Text.AlignRight
             text: Math.round(meter.value * 100) + " %"
@@ -342,6 +344,7 @@ ModePage {
                     { slot: 1, u: 0.9, v: 0.56, beside: false }
                 ]
                 delegate: QQC2.Label {
+                    textFormat: Text.PlainText
                     required property var modelData
                     readonly property var info: page.bands[modelData.slot]
                     x: modelData.beside ? body.px(modelData.u) + KanteStyle.unit(36) : body.px(modelData.u) - width / 2
@@ -366,6 +369,7 @@ ModePage {
             spacing: KanteStyle.unit(12)
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.preview
                     ? page.t("Vorschau: kein Gerät verbunden. Du siehst die Musik, spürst sie nicht.",
@@ -388,6 +392,7 @@ ModePage {
                 Accessible.name: page.t("Dem folgt das Gerät: ", "What the device follows: ") + page.followText()
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.t("Eingestellt: ", "Set: ") + page.followText()
                     + page.t(". Hier nur Anzeige.", ". Shown here only.")
@@ -412,6 +417,7 @@ ModePage {
                 }
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 visible: text !== ""
                 text: page.startText()
@@ -420,6 +426,7 @@ ModePage {
                 wrapMode: Text.WordWrap
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.haptikText()
                 color: KanteStyle.mutedTextColor

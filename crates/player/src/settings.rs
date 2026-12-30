@@ -16,6 +16,7 @@
 //! (`secrets.rs`), never in the file. One typed into the file moves there on load.
 
 use std::ffi::OsString;
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -27,8 +28,8 @@ use crate::secrets::KeyStore;
 
 mod file;
 
-pub(crate) use file::put;
 pub use file::write_private;
+pub(crate) use file::{OWNER_ONLY, put};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
@@ -131,13 +132,13 @@ pub enum DjMode {
     Mood,
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Clone, PartialEq, Default)]
 struct Kept {
     password: String,
     token: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Navidrome {
     pub url: String,
@@ -150,8 +151,42 @@ pub struct Navidrome {
     pub password: String,
 }
 
+/// How `{:?}` shows a secret: whether there is one.
+fn hidden(secret: &str) -> &'static str {
+    if secret.is_empty() { "" } else { "***" }
+}
+
+impl fmt::Debug for Kept {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Kept")
+            .field("password", &hidden(&self.password))
+            .field("token", &hidden(&self.token))
+            .finish()
+    }
+}
+
+impl fmt::Debug for Navidrome {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Navidrome")
+            .field("url", &self.url)
+            .field("user", &self.user)
+            .field("plain_login", &self.plain_login)
+            .field("password", &hidden(&self.password))
+            .finish()
+    }
+}
+
+impl fmt::Debug for AudioMuse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AudioMuse")
+            .field("url", &self.url)
+            .field("token", &hidden(&self.token))
+            .finish()
+    }
+}
+
 /// An empty address means no AudioMuse-AI: no radio, no paths, no server mix plans.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AudioMuse {
     pub url: String,

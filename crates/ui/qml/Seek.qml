@@ -86,6 +86,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         QQC2.Label {
+            textFormat: Text.PlainText
             objectName: "position"
             text: Time.clock(slider.pressed ? slider.value : seek.position)
             font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize, false)
@@ -93,6 +94,7 @@ ColumnLayout {
         }
         Item { Layout.fillWidth: true }
         QQC2.Label {
+            textFormat: Text.PlainText
             objectName: "length"
             text: seek.live ? "Live" : Time.clock(seek.length)
             font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize, false)
