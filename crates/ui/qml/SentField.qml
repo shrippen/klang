@@ -22,8 +22,13 @@ KanteTextField {
     function show() {
         var typing = activeFocus && text !== sent
         sent = value
-        if (!typing) {
-            text = value
+        if (typing || text === value) {
+            return
+        }
+        text = value
+        // Typed next, it takes the place of what came, not the end of it.
+        if (activeFocus) {
+            selectAll()
         }
     }
 

@@ -479,3 +479,104 @@ fn a_known_server_away_is_said_beside_a_broken_file() {
     let away = Check::Failed(connect::Problem::Unreachable);
     assert_eq!(banner(&mut core, away), NO_NAVIDROME);
 }
+
+/// The store shuts while klang runs, which it learns only by a save. A new address then
+/// never gets the stored password: not at the next start, not at "Connect".
+#[test]
+fn a_store_shut_unnoticed_gives_no_password_away() {
+    let moved = || {
+        let (dir, mut core) = started(AT_9, KeyStore::Memory);
+        core.key_store = KeyStore::Closed;
+        core.change(URL, "\"http://127.0.0.1:10\"");
+        core.change(PASSWORD, "\"new\"");
+        (dir, core)
+    };
+    let empty = ["http://127.0.0.1:10", "mira", ""];
+
+    let (dir, mut core) = moved();
+    assert_eq!(next_start(&dir)[..3], empty);
+    core.reconnect();
+    assert_eq!(next_start(&dir)[..3], empty);
+
+    let (dir, mut core) = moved();
+    core.change(PASSWORD, "\"\"");
+    core.key_store = KeyStore::Memory;
+    core.reconnect();
+    assert_eq!(signs_in(&core)[..3], empty);
+    assert_eq!(next_start(&dir)[..3], empty);
+}
+
+/// The store shuts between the reading and the save after it.
+#[test]
+fn a_store_shut_before_the_save_gives_no_password_away() {
+    let (dir, mut core) = started("notify: maybe\n", KeyStore::Memory);
+    let _ = core.set_setting(URL, "\"http://127.0.0.1:10\"");
+    let _ = core.set_setting(PASSWORD, "\"new\"");
+    write(&dir, AT_9);
+    let found = settings::read_settings(&dir.path().join("settings.yaml"), KeyStore::Memory);
+    core.key_store = KeyStore::Closed;
+
+    core.read_anew(found);
+
+    assert_eq!(signs_in(&core)[2], "new");
+    assert_eq!(next_start(&dir)[..3], ["http://127.0.0.1:10", "", ""]);
+}
+
+/// Another account set while file and store are read.
+#[test]
+fn a_new_address_set_while_it_reads_gets_no_password() {
+    let (dir, mut core) = started(AT_9, KeyStore::Closed);
+    core.reading = true;
+    core.change(URL, "\"http://127.0.0.1:10\"");
+    let found = settings::read_settings(&dir.path().join("settings.yaml"), KeyStore::Memory);
+    core.key_store = KeyStore::Memory;
+
+    core.read_anew(found);
+
+    assert_eq!(signs_in(&core)[2], "");
+    assert_eq!(next_start(&dir)[2], "");
+}
+
+/// The password shown now signs in at the new address and is not stored for it: said.
+#[test]
+fn a_password_taken_along_and_not_stored_is_said() {
+    let (_dir, mut core) = started(AT_9, KeyStore::Memory);
+    core.key_store = KeyStore::Closed;
+    let said = core.change(URL, "\"http://127.0.0.1:10\"");
+    assert_eq!(said, Some(Update::Trouble(NO_KEY_STORE.into())));
+    core.change(VOLUME, "0.5");
+    assert_eq!(core.said(), NO_KEY_STORE);
+}
+
+/// The store takes the password for the new address: no mark is left.
+#[test]
+fn an_address_changed_with_an_open_store_is_not_marked() {
+    let (dir, mut core) = started(AT_9, KeyStore::Memory);
+    core.change(URL, "\"http://127.0.0.1:10\"");
+    assert_eq!(core.settings.get().navidrome.password_of, "");
+    let moved = ["http://127.0.0.1:10", "mira", "kept"];
+    assert_eq!(next_start(&dir)[..3], moved);
+}
+
+/// "checking" is told before the answer, also where that is there at once.
+#[test]
+fn checking_is_told_before_the_answer() {
+    let (dir, mut core) = started(AT_9, KeyStore::Memory);
+    let found = settings::read_settings(&dir.path().join("settings.yaml"), KeyStore::Memory);
+    core.reading = true;
+    core.loads.0.send(Arrived::Read(Box::new(found))).unwrap();
+    let away = Checks {
+        navidrome: Check::Failed(connect::Problem::Unreachable),
+        audiomuse: Check::Off,
+    };
+    let check = Arrived::Checked(core.checks, away);
+    core.loads.0.send(check).unwrap();
+
+    let mut updates = core.poll();
+    updates.extend(core.poll());
+
+    let wanted = klang_wire::Property::Player(Live::Connection);
+    let last = updates.iter().rev().find_map(|u| value_of(u, wanted));
+    let last: Value = serde_json::from_str(last.unwrap()).unwrap();
+    assert_eq!(last["navidrome"]["state"], "failed");
+}

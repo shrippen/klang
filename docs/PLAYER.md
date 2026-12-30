@@ -530,10 +530,10 @@ also after the big window was closed beside it. With both open the big window co
   is as the window showed it, an empty password too; one typed where no address was shown (file
   not read) is dropped. A typed field emptied again counts as not typed and deletes nothing.
   With the store shut the secret known for the same account holds. An address or user changed
-  while the store is shut leaves the stored secret with the earlier account: the file says
+  leaves the stored secret with the earlier account until one is stored for the new: the file says
   whose it is (`password-of`, `token-of`), and it is neither shown nor sent until that account
   is set again or a new one is typed. The store may ask the person first: `connection` says
-  `checking` meanwhile, and what is set is saved once it answers. `settings.read` counts the
+  `checking` meanwhile, and what is set is saved once it answers (`klangd` ended before that: lost). `settings.read` counts the
   readings; the fields then show what was read, except one being typed in (`SentField.qml`). A file that is not readable now changes no
   setting. Test: `core/tests/reread.rs`.
 - **The settings file** is `read`, `held` (a secret in it and no key store: its settings hold,

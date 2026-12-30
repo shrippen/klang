@@ -135,9 +135,7 @@ impl Core {
     pub(crate) fn set_setting(&mut self, key: &str, value: &str) -> Result<(), String> {
         let before = self.settings.get();
         let mut settings = self.silenced(apply(&before, key, value)?);
-        if self.keyless || self.reading {
-            mark_others(&mut settings, &before);
-        }
+        let taken_along = mark_others(&mut settings, &before);
         let secret = key == PASSWORD || key == TOKEN;
         match &self.player {
             Some(player) => player.set(settings),
@@ -146,6 +144,9 @@ impl Core {
         self.heed_consent();
         if self.origin == Origin::Servers {
             self.edits.note(key, value);
+            for (key, secret) in &taken_along {
+                self.edits.note(key, &json!(secret).to_string());
+            }
         }
         if self.reading {
             // Saved with what is read, see `read_anew`.
@@ -154,10 +155,11 @@ impl Core {
         if self.file != SettingsFile::Read {
             return Err(self.standing.clone());
         }
+        let quiet = self.keyless && !secret && taken_along.is_empty();
         match self.origin {
             Origin::Servers => match self.save() {
                 // The file is written before the store is asked: said once, at the secret.
-                Err(why) if why == NO_KEY_STORE && self.keyless && !secret => Ok(()),
+                Err(why) if why == NO_KEY_STORE && quiet => Ok(()),
                 saved => saved,
             },
             #[cfg(feature = "demo")]
@@ -185,16 +187,29 @@ impl Core {
     }
 }
 
-/// Where `settings` name another account than `before`: the secret in the key store, not
-/// known now, stays the earlier one's.
-fn mark_others(settings: &mut Settings, before: &Settings) {
+/// Where `settings` name another account than `before`, the stored secret is marked as the
+/// earlier one's; a save that stores a secret takes the mark off. Whether the key store
+/// answers shows only then. Returned: the secrets to store for the new account, by key.
+fn mark_others(settings: &mut Settings, before: &Settings) -> Vec<(&'static str, String)> {
+    let mut taken_along = Vec::new();
     let (server, was) = (&mut settings.navidrome, before.navidrome.account());
-    if server.password_of.is_empty() && server.account() != was {
-        server.password_of = was;
+    if server.account() != was {
+        mark(&mut server.password_of, was);
+        taken_along.push((PASSWORD, server.password.clone()));
     }
     let (server, was) = (&mut settings.audiomuse, before.audiomuse.account());
-    if server.token_of.is_empty() && server.account() != was {
-        server.token_of = was;
+    if server.account() != was {
+        mark(&mut server.token_of, was);
+        taken_along.push((TOKEN, server.token.clone()));
+    }
+    taken_along.retain(|(_, secret)| !secret.is_empty());
+    taken_along
+}
+
+/// The first account stays marked: only a stored secret changes whose it is.
+fn mark(of: &mut String, account: String) {
+    if of.is_empty() {
+        *of = account;
     }
 }
 

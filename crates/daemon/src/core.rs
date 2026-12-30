@@ -572,7 +572,8 @@ impl Core {
         match arrived {
             Arrived::Read(found) => {
                 self.read_anew(*found);
-                Vec::new()
+                // Now, not at the next poll: the answer may be here already.
+                std::mem::take(&mut self.pending)
             }
             // An earlier start asked; its answer may be about another address.
             Arrived::Checked(check, _) if check != self.checks => Vec::new(),

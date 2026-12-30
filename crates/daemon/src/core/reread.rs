@@ -154,14 +154,11 @@ impl Edits {
             return fresh;
         }
 
-        // What is stored belongs to the file's account, unless the store is open and klang
-        // stores the window's.
-        if keyless || window.secret.is_empty() {
-            window.secret_of = match fresh.secret_of.is_empty() {
-                true => fresh.account,
-                false => fresh.secret_of,
-            };
-        }
+        // Until the window's secret is stored, the store holds the file's account's.
+        window.secret_of = match fresh.secret_of.is_empty() {
+            true => fresh.account,
+            false => fresh.secret_of,
+        };
         window
     }
 }

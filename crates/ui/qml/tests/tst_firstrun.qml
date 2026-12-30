@@ -277,6 +277,20 @@ Item {
             compare(sent(app), '"ab"')
         }
 
+        // Read into a field with the focus: what is typed next takes its place.
+        function test_typing_replaces_what_was_read_data() { return fieldRows() }
+        function test_typing_replaces_what_was_read(data) {
+            var app = createTemporaryObject(fakeMaker, host)
+            var settings = createTemporaryObject(settingsMaker, host, { app: app, width: 600, height: 600 })
+            var field = findChild(settings, data.tag)
+            field.forceActiveFocus()
+            app.settings = reported(data, "kept", 1)
+            compare(field.text, "kept")
+            keyClick(Qt.Key_B)
+            keyClick(Qt.Key_Tab)
+            compare(sent(app), '"b"')
+        }
+
         // Typed, sent and dropped by the service: the field shows it, and the same text goes
         // again.
         function test_a_dropped_text_leaves_the_field_data() { return fieldRows() }

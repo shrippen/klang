@@ -29,6 +29,21 @@ fn whose(of: &str, moved: &str, account: String) -> String {
     }
 }
 
+/// What a save did to the mark whose the stored secret is.
+#[derive(PartialEq)]
+enum Mark {
+    AsWas,
+    Off,
+}
+
+/// The secret is stored for the account set: `of` names no other any more.
+fn taken_off(of: &mut String) -> Mark {
+    match std::mem::take(of).is_empty() {
+        true => Mark::AsWas,
+        false => Mark::Off,
+    }
+}
+
 /// Whether `secret` goes to the key store, which holds `kept`, or another account's (`of`):
 /// that one is replaced by a secret, never removed by none.
 fn must_keep(secret: &str, kept: &str, of: &str) -> bool {
@@ -139,22 +154,32 @@ impl Settings {
     /// does not stop a change of the volume, it is only reported.
     pub fn save(&mut self, path: &Path, store: KeyStore) -> Result<(), String> {
         self.write(path)?;
-        let (password, token) = (&self.navidrome.password, &self.audiomuse.token);
-        let mut replaced = false;
-        if must_keep(password, &self.kept.password, &self.navidrome.password_of) {
-            secrets::keep(Secret::NavidromePassword, password, store)?;
-            self.kept.password.clone_from(password);
-            replaced |= !std::mem::take(&mut self.navidrome.password_of).is_empty();
+        let kept = [self.keep_password(store), self.keep_token(store)];
+        // A mark taken off, also where the other secret failed.
+        if kept.contains(&Ok(Mark::Off)) {
+            self.write(path)?;
         }
-        if must_keep(token, &self.kept.token, &self.audiomuse.token_of) {
-            secrets::keep(Secret::AudioMuseToken, token, store)?;
-            self.kept.token.clone_from(token);
-            replaced |= !std::mem::take(&mut self.audiomuse.token_of).is_empty();
+        kept.into_iter().find_map(Result::err).map_or(Ok(()), Err)
+    }
+
+    fn keep_password(&mut self, store: KeyStore) -> Result<Mark, String> {
+        let (server, kept) = (&mut self.navidrome, &mut self.kept.password);
+        if !must_keep(&server.password, kept, &server.password_of) {
+            return Ok(Mark::AsWas);
         }
-        match replaced {
-            true => self.write(path),
-            false => Ok(()),
+        secrets::keep(Secret::NavidromePassword, &server.password, store)?;
+        kept.clone_from(&server.password);
+        Ok(taken_off(&mut server.password_of))
+    }
+
+    fn keep_token(&mut self, store: KeyStore) -> Result<Mark, String> {
+        let (server, kept) = (&mut self.audiomuse, &mut self.kept.token);
+        if !must_keep(&server.token, kept, &server.token_of) {
+            return Ok(Mark::AsWas);
         }
+        secrets::keep(Secret::AudioMuseToken, &server.token, store)?;
+        kept.clone_from(&server.token);
+        Ok(taken_off(&mut server.token_of))
     }
 
     /// The file without secrets; an error names the file it could not write.
