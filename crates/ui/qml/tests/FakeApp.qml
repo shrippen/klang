@@ -38,6 +38,7 @@ QtObject {
     property string laterIds: "[]"
     property string unheard: "[]"
     property string heard: '{"first":null,"before":null,"songCount":0,"songs":[],"artists":[],"hours":[]}'
+    property string onDay: "[]"
     property string lyrics: '{"id":"","lines":[]}'
     property string wave: '{"id":"","points":[]}'
     property string grid: '{"id":"","bpm":0,"bars":[],"loudness":[]}'
@@ -121,6 +122,7 @@ QtObject {
     function loadAlbumNotes(id) { return begin("albumNotes", [id]) }
     function loadHistory() { return begin("history", []) }
     function loadHeard(from, to, named) { return begin("heard", [from, to, named]) }
+    function loadOnDay(spans, named) { return begin("onDay", [spans, named]) }
     function describe(text, n) { return begin("describe", [text, n]) }
 
     function find(text, n) { return begin("find", [text, n]) }

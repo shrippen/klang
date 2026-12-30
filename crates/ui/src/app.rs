@@ -89,6 +89,8 @@ pub mod qobject {
         /// seconds}], hours: [{at, seconds}]}; times are Unix seconds, `hours` the hours that
         /// had music.
         #[qproperty(QString, heard)]
+        /// What the last `loadOnDay` brought: one entry as `heard` per span with an album.
+        #[qproperty(QString, on_day, cxx_name = "onDay")]
         /// The words of the last `loadLyrics`: {id, lines: [{at, text}]}; `id` is the song's,
         /// `at` the second a line is sung at, null in a text without times.
         #[qproperty(QString, lyrics)]
@@ -215,6 +217,12 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "loadHeard"]
         fn load_heard(self: Pin<&mut KlangApp>, from: f64, to: f64, named: i32) -> i32;
+
+        /// As `loadHeard` for each span of `spans` ([[from, to]]), into `onDay`; `empty`
+        /// without any listening in them.
+        #[qinvokable]
+        #[cxx_name = "loadOnDay"]
+        fn load_on_day(self: Pin<&mut KlangApp>, spans: &QString, named: i32) -> i32;
 
         /// Songs for a description, into `described`.
         #[qinvokable]
@@ -373,7 +381,7 @@ pub mod qobject {
         #[cxx_name = "loadGrid"]
         fn load_grid(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
-        /// A load ended, once per load. `kind`: catalog, shelf, album, history, heard, describe, find,
+        /// A load ended, once per load. `kind`: catalog, shelf, album, history, heard, onDay, describe, find,
         /// albums, genres, artist, playlists, playlist, rules, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio, stations, tune, radios, outputs, way.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load

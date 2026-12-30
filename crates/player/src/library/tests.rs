@@ -265,3 +265,20 @@ fn a_station_list_without_a_version_is_removed() {
         assert!(!dir.path().join(old).exists(), "{old}");
     }
 }
+
+/// "On this day": one entry per span with something heard, the others left out.
+#[cfg(feature = "demo")]
+#[test]
+fn on_days_leaves_out_the_silent_ones() {
+    let dir = tempfile::tempdir().unwrap();
+    let world = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../demo/world.json");
+    let library = Library::demo(&world, dir.path()).unwrap();
+    let past = library.listens().unwrap();
+    let at = past.iter().find_map(|listen| listen.at).unwrap();
+
+    let silent = (at - 1_000_000_000, at - 999_999_000);
+    let days = library.on_days(&[silent, (at, at + 1)], 3).unwrap();
+
+    assert_eq!(days.len(), 1);
+    assert_eq!((days[0].from, days[0].albums.len()), (at, 1));
+}

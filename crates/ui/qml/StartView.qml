@@ -31,6 +31,8 @@ Flickable {
     property var lately: ({ heard: [], added: [] })
     property var later: []
     property var unheard: []
+    /** What was heard on this day of earlier years, as `onDay`. */
+    property var onDay: []
     /** One sentence on the last 30 days; "": nothing heard. */
     property string lookBack: ""
 
@@ -110,15 +112,32 @@ Flickable {
             backLoad.request = app.loadHeard(span.from, span.to, 0)
         }
     }
+    function recall() {
+        if (visible && !dayLoad.running) {
+            dayLoad.request = app.loadOnDay(JSON.stringify(Back.sameDay(new Date())), sizes.strip)
+        }
+    }
     onVisibleChanged: {
         refresh()
         lookAgain()
+        recall()
     }
     Component.onCompleted: {
         today.request = app.loadPicks()
         old.request = app.loadUnheard(sizes.strip)
         refresh()
         lookAgain()
+        recall()
+    }
+
+    LoadState {
+        id: dayLoad
+        app: start.app
+        // A part of its own: it says nothing when there is nothing.
+        display: false
+        onFinished: function (kind, outcome) {
+            start.onDay = outcome === "ok" ? JSON.parse(start.app.onDay) : []
+        }
     }
 
     LoadState {
@@ -218,6 +237,21 @@ Flickable {
                         start.picks = outcome === "ok" ? JSON.parse(start.app.picks) : []
                     }
                 }
+            }
+        }
+        // A row of albums per year, newest first; no rows, no room.
+        Repeater {
+            model: start.onDay
+            delegate: AlbumStrip {
+                required property var modelData
+                required property int index
+                objectName: "onDay" + index
+                Layout.columnSpan: blocks.columns
+                Layout.fillWidth: true
+                app: start.app
+                title: Lang.t("An diesem Tag %1", "On this day %1").arg(new Date(modelData.from * 1000).getFullYear())
+                albums: modelData.albums
+                onPicked: function (id) { start.albumPicked(id) }
             }
         }
         AlbumStrip {

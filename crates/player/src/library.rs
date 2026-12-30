@@ -30,7 +30,7 @@ use crate::catalog::{self, Sound};
 use crate::core::Wish;
 use crate::favourites::{self, Favourites, KeptStation};
 use crate::grid;
-use crate::history::{self, Heard, YearShare};
+use crate::history::{self, Heard, Listen, YearShare};
 use crate::keep;
 use crate::kept;
 use crate::later::{Later, Noted};
@@ -485,13 +485,33 @@ impl Library {
     /// What was heard from `from` up to `to` (Unix seconds), with the `named` best
     /// songs, artists and albums. Blocking: one request per album of those; 0 asks none.
     pub fn look_back(&self, from: i64, to: i64, named: usize) -> Result<LookBack, String> {
-        // klang's own log is read without a server too; its titles are not.
-        let made = self.source().ok().and_then(|source| source.made_past());
-        let log = match made {
-            Some(log) => log,
-            None => history::read(&self.history)?,
-        };
-        let tally = lookback::tally(&log, from, to);
+        self.looked(&self.listens()?, from, to, named)
+    }
+
+    /// `look_back` for each of `spans` (`from`, `to`), for "On this day": the log is read
+    /// once, and a span without an album to name is left out.
+    pub fn on_days(&self, spans: &[(i64, i64)], named: usize) -> Result<Vec<LookBack>, String> {
+        let log = self.listens()?;
+        let mut days = Vec::new();
+        for &(from, to) in spans {
+            let back = self.looked(&log, from, to, named)?;
+            if !back.albums.is_empty() {
+                days.push(back);
+            }
+        }
+        Ok(days)
+    }
+
+    /// klang's own log, read without a server too (its titles are not).
+    fn listens(&self) -> Result<Vec<Listen>, String> {
+        match self.source().ok().and_then(|source| source.made_past()) {
+            Some(log) => Ok(log),
+            None => history::read(&self.history),
+        }
+    }
+
+    fn looked(&self, log: &[Listen], from: i64, to: i64, named: usize) -> Result<LookBack, String> {
+        let tally = lookback::tally(log, from, to);
         lookback::resolve(tally, named, |id| self.album(id)).map_err(|why| why.to_string())
     }
 

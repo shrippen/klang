@@ -304,6 +304,11 @@ pub enum Past {
         to: i64,
         named: usize,
     },
+    /// The same for each of `spans` (from, to): one day of earlier years.
+    OnDay {
+        spans: Vec<(i64, i64)>,
+        named: usize,
+    },
 }
 
 impl Past {
@@ -311,6 +316,7 @@ impl Past {
         match self {
             Past::History => Kind::History,
             Past::Heard { .. } => Kind::Heard,
+            Past::OnDay { .. } => Kind::OnDay,
         }
     }
 }
@@ -586,6 +592,7 @@ pub enum Page {
     LaterIds,
     Unheard,
     Heard,
+    OnDay,
     Lyrics,
     Wave,
     Grid,
