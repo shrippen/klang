@@ -2,7 +2,7 @@
 # The pictures no switch of klang takes: a song plays, or a station is chosen first. Clicks and
 # types on the invisible screen of `tools/headless.sh`, in a window of 1440x900.
 #
-#   demo/shoot.sh now|mini|globe OUT.png      with DEMO_LANG de or en (needs a demo build)
+#   demo/shoot.sh start|now|mini|globe OUT.png      with DEMO_LANG de or en (needs a demo build)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -17,6 +17,7 @@ fi
 name=$2 out=$3
 start_s=10    # until the first page stands with its covers, drawn without a card
 page_s=3
+mini_s=3      # before its long line of artist and album begins to move
 
 window() { xdotool search --sync --onlyvisible --name klang | tail -1; }
 click() { xdotool mousemove "$1" "$2" sleep 0.2 click 1; }
@@ -50,6 +51,13 @@ play() {
 }
 
 case $name in
+    start)
+        open --mode jetzt
+        # Away from the covers: the one under the pointer fades.
+        xdotool mousemove 1430 890
+        sleep $page_s
+        import -window root "$out"
+        ;;
     now)
         open --mode jetzt
         play
@@ -61,7 +69,7 @@ case $name in
         kill "$app"
         "$KLANG_APP" --demo --mini &
         app=$!
-        sleep $start_s
+        sleep $mini_s
         import -window "$(window)" "$out"
         # The cut corner has nothing behind it here.
         # Nor its edge; so the outermost pixels go.

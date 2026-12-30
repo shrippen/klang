@@ -10,7 +10,7 @@ after your system's language.
 
 ## Status
 
-**0.1.0 is an early preview.** Expect rough edges, above all in the modes: they are experiments.
+**klang is an early preview.** Expect rough edges, above all in the modes: they are experiments.
 
 - Packaged for Arch Linux (x86_64) only.
 - Tested on NVIDIA graphics only. AMD and Intel are untested.
