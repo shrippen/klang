@@ -110,21 +110,21 @@ class Migration(unittest.TestCase):
         self.assertEqual(settings.read_text(), NEW_SETTINGS)
         self.assertEqual(queue.read_text(), NEW_QUEUE)
         self.assertEqual(begun.read_text(), "- invited: [{at: 0, why: similar}]\n")
-        kept = self.root / "config/settings.yaml.before-0.1"
-        self.assertEqual(kept.read_text(), OLD_SETTINGS)
+        kept = self.root / "data/queue.yaml.before-0.1"
+        self.assertEqual(kept.read_text(), OLD_QUEUE)
         self.assertEqual(stat.S_IMODE(kept.stat().st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(settings.stat().st_mode), 0o600)
 
     def test_a_second_run_changes_nothing(self):
-        settings = self.write("config/settings.yaml", OLD_SETTINGS)
+        queue = self.write("data/queue.yaml", OLD_QUEUE)
         self.run_script()
-        before = sorted(os.listdir(self.root / "config")), settings.stat().st_mtime_ns
+        before = sorted(os.listdir(self.root / "data")), queue.stat().st_mtime_ns
 
         ran = self.run_script()
 
         self.assertEqual((ran.returncode, ran.stdout), (0, ""))
-        self.assertEqual((sorted(os.listdir(self.root / "config")), settings.stat().st_mtime_ns), before)
-        self.assertEqual((self.root / "config/settings.yaml.before-0.1").read_text(), OLD_SETTINGS)
+        self.assertEqual((sorted(os.listdir(self.root / "data")), queue.stat().st_mtime_ns), before)
+        self.assertEqual((self.root / "data/queue.yaml.before-0.1").read_text(), OLD_QUEUE)
 
     def test_nothing_is_done_while_klangd_runs(self):
         settings = self.write("config/settings.yaml", OLD_SETTINGS)
@@ -149,33 +149,21 @@ class Migration(unittest.TestCase):
         self.assertEqual((ran.returncode, ran.stdout, ran.stderr), (0, "", ""))
         self.assertEqual(os.listdir(self.root / "config"), [])
 
-    def test_a_file_with_a_secret_is_not_copied(self):
-        for secret in (
-            "  password: hun,ter}2#x",
-            "  password :  hunter2",
-            "  password:\n    hunter2",
-            "  password: |-\n    hunter2",
-            '  "password":"hunter2"',
-            "  {'token': hunter2}",
-        ):
-            with self.subTest(secret):
-                old = f"navidrome:\n{secret}\nhaptik: {{url: x}}\n"
-                settings = self.write("config/settings.yaml", old)
-
-                ran = self.run_script()
-
-                self.assertEqual(settings.read_text(), old.replace("haptik", "haptics"))
-                self.assertEqual(os.listdir(self.root / "config"), ["settings.yaml"])
-                self.assertIn("no copy", ran.stdout)
-
-    def test_json_without_spaces_is_renamed(self):
-        settings = self.write("config/settings.yaml", '{"haptik":{"url":"ws://x"},"dsp":{"preamp_db":-3}}\n')
-        queue = self.write("data/queue.yaml", '- "why": alike\n- {"why":"same-era"}\n')
+    def test_the_settings_are_never_copied(self):
+        old = 'navidrome:\n  #password: hunter2\n  "pass\\u0077ord": hunter2\nhaptik: {url: x}\n'
+        settings = self.write("config/settings.yaml", old)
 
         self.run_script()
 
-        self.assertEqual(settings.read_text(), '{"haptics":{"url":"ws://x"},"dsp":{"preamp-db":-3}}\n')
-        self.assertEqual(queue.read_text(), '- "why": similar\n- {"why":"same-time"}\n')
+        self.assertEqual(settings.read_text(), old.replace("haptik", "haptics"))
+        self.assertEqual(os.listdir(self.root / "config"), ["settings.yaml"])
+
+    def test_two_sections_may_be_mixed(self):
+        old = "dsp:\n  compressor: {release_ms: 80}\n  limiter: {release-ms: 50}\n"
+        settings = self.write("config/settings.yaml", old)
+
+        self.assertEqual(self.run_script().returncode, 0)
+        self.assertEqual(settings.read_text(), old.replace("release_ms", "release-ms"))
 
     def test_a_file_with_both_names_is_left(self):
         old = "haptik: {url: a}\nhaptics: {url: b}\n"

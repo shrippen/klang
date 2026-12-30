@@ -16,8 +16,7 @@ if [ "${1:-}" = "demo" ]; then
     features=(--features demo)
     args=(--demo)
 else
-    # Names in klang's files that changed before 0.1; stops while an old klangd runs. Whoever
-    # starts klang another way calls it once before.
+    # Names in klang's files that changed before 0.1; stops while an old klangd runs.
     python3 tools/migrate-0.1.py
 fi
 cargo build --release -p klang-ui -p klang-daemon "${features[@]}"

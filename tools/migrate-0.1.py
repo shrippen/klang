@@ -4,8 +4,9 @@ the new names, so `start.sh` runs this before it starts klang.
 
     migrate-0.1.py [--config FOLDER] [--data FOLDER] [--proc FOLDER]
 
-Line by line, so comments and order stay. A file that changes is copied to
-`<file>.before-0.1` first, unless it holds a password: that is to lie nowhere twice. A second run changes nothing. While a klangd runs, nothing is
+Line by line, so comments and order stay. A queue that changes is copied to
+`<file>.before-0.1` first; settings.yaml is not, as a password may be in it. Only files as
+klang writes them, not JSON. A second run changes nothing. While a klangd runs, nothing is
 changed: it would write the old names over the new ones.
 """
 
@@ -20,6 +21,7 @@ TEMP_ENDING = ".tmp"
 OWNER_ONLY = 0o600
 SERVICE = "klangd"
 EXIT_LEFT = 1
+SETTINGS = "settings.yaml"
 
 # Settings names that had an underscore, and the one in German.
 KEYS = {
@@ -29,13 +31,11 @@ KEYS = {
         "surround_db surround_delay_ms lfe_hz lfe_db ceiling_db"
     ).split()
 }
-KEYS["haptik"] = "haptics"
+GERMAN, ENGLISH = "haptik", "haptics"
+KEYS[GERMAN] = ENGLISH
 
 # Why the DJ brought a song: now the word its mode has in the settings.
 REASONS = {"alike": "similar", "same-era": "same-time"}
-
-# What klang moves from the file to the key store; a file with one gets no copy.
-SECRET = re.compile(r"""(?:^|[\s{,])["']?(?:password|token)["']?\s*:""", re.MULTILINE)
 
 # Where a key or a quoted text may begin.
 AT_START = r"(?:^|(?<=[\s{\[,]))"
@@ -48,15 +48,10 @@ def pattern(wanted):
     return re.compile(f"{COMMENT}|{wanted}|(?P<text>{TEXT})")
 
 
-def key_pattern(names):
-    either = "|".join(map(re.escape, names))
-    return pattern(AT_START + rf"""(?P<quote>["']?)(?P<name>{either})(?P=quote)(?=\s*:(?:\s|$)|(?<=["'])\s*:)""")
-
-
-KEY = key_pattern(KEYS)
+KEY = pattern(AT_START + rf"""(?P<quote>["']?)(?P<name>{"|".join(KEYS)})(?P=quote)(?=\s*:(?:\s|$))""")
 REASON = pattern(
     AT_START
-    + rf"""(?P<lead>(?:why:\s+|["']why["']\s*:\s*)(?P<quote>["']?))(?P<name>{"|".join(REASONS)})(?P=quote)(?=\s*(?:[,}}#]|$))"""
+    + rf"""(?P<lead>why:\s+(?P<quote>["']?))(?P<name>{"|".join(REASONS)})(?P=quote)(?=\s*(?:[,}}#]|$))"""
 )
 
 
@@ -80,7 +75,7 @@ def renamed_reasons(line):
 
 # Which file in which folder, and what becomes of each of its lines.
 STEPS = (
-    ("config", "settings.yaml", renamed_keys),
+    ("config", SETTINGS, renamed_keys),
     ("data", "queue.yaml", renamed_reasons),
     ("data", "begun.yaml", renamed_reasons),
 )
@@ -90,16 +85,9 @@ def each_line(text, change):
     return "".join(change(line) for line in text.splitlines(keepends=True))
 
 
-def names_in(text):
-    """The keys of `text` that have, or had, another name."""
-    known = key_pattern([*KEYS, *KEYS.values()])
-    return {f["name"] for f in known.finditer(text) if f["name"]}
-
-
-def twice(text):
-    """The old names in `text` that stand beside their new one: which counts is not ours to say."""
-    names = names_in(text)
-    return [old for old, new in KEYS.items() if old in names and new in names]
+def has_both(text):
+    """Whether the section has its old and its new name: klang could not read it renamed."""
+    return all(re.search(rf"^{name}:", text, re.MULTILINE) for name in (GERMAN, ENGLISH))
 
 
 def put(path, text):
@@ -131,15 +119,14 @@ def due(folders):
 
 
 def migrate(path, old, new):
+    copied = path.name != SETTINGS
     backup = path.with_name(path.name + BACKUP_ENDING)
-    secret = SECRET.search(old)
     # The first copy is the one from before; a later run does not replace it.
-    if not secret and not backup.exists():
+    if copied and not backup.exists():
         put(backup, old)
     # A link (dotfiles) stays a link: what it points to is written.
     put(path.resolve(), new)
-    copy = "no copy, it holds a password" if secret else f"as before in {backup.name}"
-    print(f"{path}: renamed, {copy}")
+    print(f"{path}: renamed" + (f", as before in {backup.name}" if copied else ""))
 
 
 def runs(proc):
@@ -179,11 +166,10 @@ def main():
             file=sys.stderr,
         )
         return EXIT_LEFT
-    both = [(path, old) for path, text, _ in found for old in twice(text)]
-    if both:
-        for path, old in both:
-            print(f"{path}: has {old} and {KEYS[old]}; remove one of them.", file=sys.stderr)
-        return EXIT_LEFT
+    for path, old, _ in found:
+        if path.name == SETTINGS and has_both(old):
+            print(f"{path}: has {GERMAN} and {ENGLISH}; remove one of them.", file=sys.stderr)
+            return EXIT_LEFT
     for path, old, new in found:
         migrate(path, old, new)
     return 0
