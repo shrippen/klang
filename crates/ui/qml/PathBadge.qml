@@ -29,11 +29,31 @@ KanteToolButton {
     property var path: null
     property var stations: []
 
-    function refresh() {
+    // After a jump or a skip the path is null until the new one is decoded: the last one
+    // stays while a song or a station is named, but not for a song that never gets one.
+    readonly property int holdMs: 3000
+    property Timer held: Timer {
+        interval: badge.holdMs
+        onTriggered: badge.path = null
+    }
+
+    function keep() {
         var next = status.path || null
+        var named = song !== null || !!status.onAir
+        if (next === null && named) {
+            if (path !== null && !held.running) {
+                held.start()
+            }
+            return
+        }
+        held.stop()
         if (JSON.stringify(next) !== JSON.stringify(path)) {
             path = next
         }
+    }
+
+    function refresh() {
+        keep()
         var made = path && card.visible
             ? Path.stations(path, song, app ? JSON.parse(app.settings) : {}, status) : []
         if (JSON.stringify(made) !== JSON.stringify(stations)) {

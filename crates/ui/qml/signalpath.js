@@ -9,6 +9,8 @@
 //   station: {key, label, lines: [text], changes: [text]}
 var SEP = " · "
 var PERCENT = 100
+var NEARLY_FULL = 99.9
+var JUST_OVER = 100.1
 var STEREO = 2
 var DEFAULT_ID = "alsa:default"
 var LAYOUT_NAMES = { stereo: "Stereo", stereo21: "2.1", quad: "4.0", surround51: "5.1", surround71: "7.1" }
@@ -42,7 +44,15 @@ function spoken(path) {
     return Lang.t("Signalweg: ", "Signal path: ") + verdictText(path) + (reasons > 0 ? ", " + count : "")
 }
 
-function percent(share) { return Math.round(share * PERCENT) + " %" }
+// "80 %". Just short of full, or over it, says so: 0.997 is "99,7 %", never "100 %".
+function percent(share) {
+    var whole = Math.round(share * PERCENT)
+    if (whole !== PERCENT || share === 1) {
+        return whole + " %"
+    }
+    var near = share < 1 ? Math.min(share * PERCENT, NEARLY_FULL) : Math.max(share * PERCENT, JUST_OVER)
+    return Sound.num(near, 1) + " %"
+}
 
 function channelsText(count) {
     return count + (count === 1 ? Lang.t(" Kanal", " channel") : Lang.t(" Kanäle", " channels"))

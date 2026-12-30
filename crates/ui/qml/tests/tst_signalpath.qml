@@ -92,6 +92,58 @@ Item {
             names.forEach(function (name) { verify(said.indexOf(name) < 0, name) })
         }
 
+        // After a jump or a skip the path is gone for a moment: badge and card stay.
+        function test_the_last_path_is_held_until_the_next_one() {
+            var made = badge(way(["volume"]))
+            made.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Return)
+            var card = findChild(made, "pathCard")
+            tryVerify(function () { return card.opened })
+
+            made.status = status(null)
+            verify(made.visible, "badge gone")
+            verify(card.visible, "card closed")
+            compare(made.text, Lang.t("Verändert", "Changed"))
+
+            made.status = status(way([]))
+            compare(made.text, Lang.t("Unverändert", "Unchanged"))
+
+            made.status = status(null)
+            made.song = null
+            verify(!made.visible, "held without a song")
+        }
+
+        // A song that never gets a path, e.g. one that fails: the old one does not stay.
+        function test_a_held_path_goes_after_a_while() {
+            var made = badge(way([]))
+            made.status = status(null)
+            verify(made.visible)
+            tryVerify(function () { return !made.visible }, 8000)
+        }
+
+        // A station is named by the status, not by a song.
+        function test_a_station_holds_its_path_too() {
+            var made = badge(way([], "lossy", "radio"))
+            made.song = null
+            made.status = { onAir: { id: "r" }, path: null, output: open, layout: "stereo" }
+            verify(made.visible)
+            made.status = ({})
+            verify(!made.visible)
+        }
+
+        // Nearly full is not "100 %".
+        function test_a_volume_just_short_of_full_says_so() {
+            function said(volume) {
+                var path = way(["volume"])
+                path.volume = volume
+                return Path.stations(path, song, {}, status(null))[2].changes[0]
+            }
+            var comma = Lang.de ? "," : "."
+            verify(said(0.997).indexOf("99" + comma + "7 %") >= 0, said(0.997))
+            verify(said(0.99999).indexOf("99" + comma + "9 %") >= 0, said(0.99999))
+            verify(said(0.8).indexOf("80 %") >= 0, said(0.8))
+        }
+
         function test_keys_open_and_close_the_card() {
             var made = badge(way(["volume"]))
             made.forceActiveFocus(Qt.TabFocusReason)

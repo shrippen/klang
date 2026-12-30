@@ -953,6 +953,8 @@ its icon among the keys beside the name) says
 "Unchanged", "Unchanged from decoder", "Changed" or, under a mode, "Mixed"; a tap, Enter or
 Space opens a card with file, transfer, klang and output, a "≠" line per change. Test:
 `tst_signalpath.qml`.
+While `path` is null for a moment (a jump, a skip) the badge keeps the last one as long as a
+song or station is named, at most 3 s.
 
 Under a mode's voices the badge shows only where "Jetzt" shows the waiting song, and says
 "Mixed"; without a song there is none.
