@@ -65,6 +65,11 @@ pub(crate) trait Source: Send + Sync {
         Ok(Hits::default())
     }
 
+    /// Everything with a heart, if the source keeps hearts beyond its records.
+    fn stars(&self) -> Result<Option<Hits>, Error> {
+        Ok(None)
+    }
+
     /// How many songs there are, if the server can say it now.
     fn song_count(&self) -> Result<Option<u64>, Error> {
         Ok(None)
@@ -256,6 +261,10 @@ impl Source for Servers {
 
     fn listing(&self, size: usize, from: [usize; 3]) -> Result<Hits, Error> {
         self.navidrome.listing(size, from).map_err(nd)
+    }
+
+    fn stars(&self) -> Result<Option<Hits>, Error> {
+        self.navidrome.stars().map(Some).map_err(nd)
     }
 
     fn song_count(&self) -> Result<Option<u64>, Error> {

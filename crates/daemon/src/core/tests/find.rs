@@ -91,7 +91,7 @@ fn a_typo_is_forgiven() {
 #[test]
 fn a_search_is_answered_while_the_server_is_away() {
     let (_dir, mut core) = demo_core();
-    core.book.give_up("away");
+    core.book.give_up("away", None);
     let id = core.load_found("nebelhorn", 5);
     let updates = poll_reports(&mut core, 1);
 
@@ -104,7 +104,7 @@ fn a_search_is_answered_while_the_server_is_away() {
 fn a_search_without_names_and_server_fails_with_the_reason() {
     let dir = tempfile::tempdir().unwrap();
     let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
-    core.book.give_up("away");
+    core.book.give_up("away", None);
     let id = core.load_found("nebelhorn", 5);
     let updates = poll_reports(&mut core, 1);
 
@@ -134,6 +134,62 @@ fn a_search_waiting_for_a_check_that_fails_is_answered() {
         .filter(|report| report.ticket.id == id)
         .collect();
     assert_eq!(found, [report(id, Kind::Find, Outcome::Ok)]);
+}
+
+/// As every load that failed for want of a server, a search runs once one is there; a
+/// newer one takes its place.
+#[cfg(feature = "demo")]
+#[test]
+fn a_failed_search_runs_when_the_server_is_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
+    let early = core.load_found("nebel", 5);
+    let checks = Checks {
+        navidrome: Check::Failed(Problem::Unreachable),
+        audiomuse: Check::Off,
+    };
+    let mut updates = core.checked(checks);
+    updates.extend(poll_reports(&mut core, 1));
+    let late = core.load_found("nebelhorn", 5);
+    updates.extend(poll_reports(&mut core, 2));
+    core.origin = Origin::Demo;
+    core.connect();
+    let opened = poll_reports(&mut core, 1);
+
+    let failed = |id| {
+        let why = Outcome::Failed("Navidrome does not answer; see the settings".into());
+        report(id, Kind::Find, why)
+    };
+    let replaced = report(early, Kind::Find, Outcome::Replaced);
+    assert_eq!(reports(&updates), [failed(early), replaced, failed(late)]);
+    assert_eq!(reports(&opened), [report(late, Kind::Find, Outcome::Ok)]);
+}
+
+/// A server known to be away is not asked: one that never answers holds nothing up.
+#[cfg(feature = "demo")]
+#[test]
+fn a_server_known_to_be_away_is_not_asked() {
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
+    let mut settings = core.settings.get();
+    settings.navidrome.url = format!("http://{}", silent.local_addr().unwrap());
+    core.settings.set(settings);
+    core.checked(Checks {
+        navidrome: Check::Failed(Problem::Unreachable),
+        audiomuse: Check::Off,
+    });
+
+    let asked = std::time::Instant::now();
+    core.load_found("nebelhorn", 5);
+    let updates = poll_reports(&mut core, 1);
+
+    assert_eq!(reports(&updates).len(), 1);
+    assert!(
+        asked.elapsed().as_secs() < 5,
+        "waited {:?}",
+        asked.elapsed()
+    );
 }
 
 /// The playlists come as a list; one opens with its songs in order.

@@ -37,6 +37,24 @@ fn the_server_is_newer_and_what_fits_no_name_stands_last() {
     );
 }
 
+/// A typo of the own list is a guess: what the server found by other means stands before.
+#[test]
+fn a_guess_of_the_own_list_stands_behind_the_server() {
+    let own = hits(vec![song("a", "Rosen", 0), song("b", "Hosen", 0)]);
+    let server = hits(vec![song("x", "Something else", 0)]);
+
+    let merged = merge("rosen", own, server, 2);
+
+    let ids: Vec<&str> = merged.songs.iter().map(|song| song.id.as_str()).collect();
+    assert_eq!(ids, ["a", "x"]);
+}
+
+#[test]
+fn after_a_failed_fetch_the_next_look_comes_soon() {
+    assert_eq!(Renewed::Failed.pause(), Duration::from_secs(5 * 60));
+    assert_eq!(Renewed::Done.pause(), Duration::from_secs(60 * 60));
+}
+
 /// A record says as little as it can, and reads back the same.
 #[test]
 fn a_row_reads_back_as_the_record() {

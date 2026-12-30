@@ -48,6 +48,13 @@ pub(crate) struct Score {
     length: u16,
 }
 
+impl Score {
+    /// Only a typo away in at least one word.
+    pub(crate) fn guessed(self) -> bool {
+        self.worst == TYPO
+    }
+}
+
 /// What was typed, ready to compare.
 pub(crate) struct Query(Vec<Typed>);
 

@@ -261,6 +261,12 @@ impl Library {
         }
     }
 
+    /// What klang finds in the names it keeps, without asking any server: nothing without
+    /// them. Blocking while the kept file is read.
+    pub fn search_own(&self, query: &str, limit: usize) -> Hits {
+        self.names.find(query, limit).unwrap_or_default()
+    }
+
     pub fn random(&self, count: usize) -> Result<Vec<Song>, Error> {
         let songs = self.source()?.random(count)?;
         self.names.saw_songs(&songs);

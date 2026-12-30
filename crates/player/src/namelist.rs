@@ -7,7 +7,8 @@
 //!                                          │ ◀───── next start
 //!  typed ──▶ find ──▶ own hits ──┐         │
 //!  server ──search──▶ its hits ──┴▶ merge ──▶ Hits
-//!  what the library hears later (hearts, stars, plays) lies over the list
+//!  server ──every heart, once an hour──┐
+//!  what the library hears later ───────┴▶ lies over the list (hearts, stars, plays)
 //! ```
 //! The file is YAML in its JSON form, as the radios' list is: it reads many times faster so.
 
@@ -21,7 +22,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use klang_navidrome::{Album, Artist, Hits, Mark, Markable, Song};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use serde_json::value::RawValue;
 
 use crate::find::{FIELDS, Index, Query};
@@ -29,16 +29,20 @@ use crate::kept;
 use crate::settings::put;
 use crate::source::Source;
 
+mod fetch;
+
+use fetch::fetch;
+#[cfg(test)]
+use fetch::{Gathered, row};
+
 /// Of the kept list. It goes up when a record means something else.
 const VERSION: u32 = 1;
 /// A list this old is fetched anew, also where the server tells of no scan.
 const KEEP_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 /// How often it is looked whether the list is due.
 const CHECK_EVERY: Duration = Duration::from_secs(60 * 60);
-/// Songs, albums and artists asked for in one request.
-const PAGE: usize = 500;
-/// Of each kind no more are kept: a server that never ends must not fill the memory.
-const MOST: usize = 500_000;
+/// After a fetch that failed: a server restarting is back by then.
+const RETRY_SOON: Duration = Duration::from_secs(5 * 60);
 /// A larger file is not read: 200 000 songs are about a third of it.
 const MOST_BYTES: u64 = 256 * 1024 * 1024;
 
@@ -151,6 +155,7 @@ struct List {
 
 /// The list as the file holds it.
 #[derive(Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 struct File<R> {
     /// Whose names these are, not told in clear.
     owner: u64,
@@ -177,6 +182,26 @@ struct Since {
     /// Counts the fetches of the list.
     era: u32,
     heard: HashMap<(Markable, String), Heard>,
+    /// Everything with a heart, as the server last listed it.
+    stars: Option<HashSet<(Markable, String)>>,
+}
+
+/// How a look for news ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Renewed {
+    Done,
+    /// The list was due and did not come.
+    Failed,
+}
+
+impl Renewed {
+    /// How long until the next look.
+    fn pause(self) -> Duration {
+        match self {
+            Renewed::Done => CHECK_EVERY,
+            Renewed::Failed => RETRY_SOON,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -242,9 +267,9 @@ impl Names {
             artists: list.artists.find(&query, most),
         };
         let since = self.since();
-        lay_over(&since.heard, &mut hits.songs);
-        lay_over(&since.heard, &mut hits.albums);
-        lay_over(&since.heard, &mut hits.artists);
+        lay_over(&since, &mut hits.songs);
+        lay_over(&since, &mut hits.albums);
+        lay_over(&since, &mut hits.artists);
 
         Some(hits)
     }
@@ -318,11 +343,20 @@ impl Names {
         }
     }
 
-    /// Fetches the list anew if it is due; given up once `wanted` says no.
-    pub(crate) fn renew(&self, source: &dyn Source, wanted: &dyn Fn() -> bool) {
+    /// Fetches the list anew if it is due, and the hearts; given up once `wanted` says no.
+    pub(crate) fn renew(&self, source: &dyn Source, wanted: &dyn Fn() -> bool) -> Renewed {
         let Some(owner) = self.owner else {
-            return;
+            return Renewed::Done;
         };
+        let renewed = self.renew_list(owner, source, wanted);
+        if wanted() && self.state().list.is_some() {
+            self.renew_stars(source);
+        }
+
+        renewed
+    }
+
+    fn renew_list(&self, owner: u64, source: &dyn Source, wanted: &dyn Fn() -> bool) -> Renewed {
         // No number: the age alone counts. A list fetched while the server scanned has
         // none, so it is fetched once more after the scan.
         let song_count = source.song_count().unwrap_or_default();
@@ -331,22 +365,55 @@ impl Names {
             age >= KEEP_FOR.as_secs() || (song_count.is_some() && song_count != list.song_count)
         });
         if !due {
-            return;
+            return Renewed::Done;
         }
 
         // What is heard from here on is newer than what comes.
-        let era = {
-            let mut since = self.since();
-            since.era += 1;
-            since.era
-        };
+        let era = self.new_era();
         match fetch(source, song_count, wanted) {
             Ok(file) => {
                 self.adopt(file, owner);
-                self.since().heard.retain(|_, heard| heard.era >= era);
+                let mut since = self.since();
+                since.heard.retain(|_, heard| heard.era >= era);
+                since.stars = None;
+                Renewed::Done
             }
-            Err(why) => log::warn!("names not renewed: {why}"),
+            Err(why) if wanted() => {
+                log::warn!("names not renewed: {why}");
+                Renewed::Failed
+            }
+            Err(_) => Renewed::Done,
         }
+    }
+
+    /// One request: hearts given or taken elsewhere, without fetching the list.
+    fn renew_stars(&self, source: &dyn Source) {
+        let era = self.new_era();
+        let hits = match source.stars() {
+            Ok(Some(hits)) => hits,
+            Ok(None) => return,
+            Err(why) => {
+                log::debug!("hearts not renewed: {why}");
+                return;
+            }
+        };
+        let mut stars = HashSet::new();
+        stars.extend(keys(&hits.songs));
+        stars.extend(keys(&hits.albums));
+        stars.extend(keys(&hits.artists));
+
+        let mut since = self.since();
+        // Hearts heard before the request are older than its answer, those since newer.
+        for heard in since.heard.values_mut().filter(|heard| heard.era < era) {
+            heard.starred = None;
+        }
+        since.stars = Some(stars);
+    }
+
+    fn new_era(&self) -> u32 {
+        let mut since = self.since();
+        since.era += 1;
+        since.era
     }
 
     /// The fetched list counts from now on, and is written.
@@ -367,79 +434,6 @@ impl Names {
         };
         self.state().list = Some(Arc::new(list));
     }
-}
-
-/// Every page, one after the other.
-fn fetch(
-    source: &dyn Source,
-    song_count: Option<u64>,
-    wanted: &dyn Fn() -> bool,
-) -> Result<File<Vec<Box<RawValue>>>, String> {
-    let mut songs = Gathered::default();
-    let mut albums = Gathered::default();
-    let mut artists = Gathered::default();
-    loop {
-        if !wanted() {
-            return Err("no longer wanted".into());
-        }
-        let at = [songs.asked, albums.asked, artists.asked];
-        let page = source.listing(PAGE, at).map_err(|why| why.to_string())?;
-        let new = songs.take(page.songs) + albums.take(page.albums) + artists.take(page.artists);
-        // Nothing new: the end, or a server that knows no offset.
-        if new == 0 {
-            break;
-        }
-    }
-
-    Ok(File {
-        owner: 0,
-        fetched_s: now_s(),
-        song_count,
-        songs: songs.rows,
-        albums: albums.rows,
-        artists: artists.rows,
-    })
-}
-
-/// The records of one kind as they come in, each once.
-#[derive(Default)]
-struct Gathered {
-    rows: Vec<Box<RawValue>>,
-    ids: HashSet<String>,
-    /// Records the server sent so far: the next page begins there.
-    asked: usize,
-}
-
-impl Gathered {
-    /// How many of them were new.
-    fn take<T: Listed>(&mut self, records: Vec<T>) -> usize {
-        self.asked += records.len();
-        let before = self.rows.len();
-        for record in records {
-            if self.rows.len() >= MOST || !self.ids.insert(record.id().to_string()) {
-                continue;
-            }
-            self.rows.extend(row(&record));
-        }
-
-        self.rows.len() - before
-    }
-}
-
-/// A record as it is kept: without what says nothing, to save room.
-fn row<T: Serialize>(record: &T) -> Option<Box<RawValue>> {
-    let mut value = serde_json::to_value(record).ok()?;
-    if let Value::Object(fields) = &mut value {
-        fields.retain(|_, field| match field {
-            Value::Null => false,
-            Value::Bool(set) => *set,
-            Value::String(text) => !text.is_empty(),
-            Value::Array(entries) => !entries.is_empty(),
-            _ => true,
-        });
-    }
-
-    serde_json::value::to_raw_value(&value).ok()
 }
 
 fn list(file: File<Vec<Box<RawValue>>>) -> Option<List> {
@@ -487,18 +481,28 @@ fn renewing(names: &Weak<Names>, source: &dyn Source, ended: &Receiver<()>, wait
             return;
         };
         // Only this thread still holds the list: its library is gone, the fetch is over.
-        names.renew(source, &|| Arc::strong_count(&names) > 1);
-        pause = CHECK_EVERY;
+        pause = names
+            .renew(source, &|| Arc::strong_count(&names) > 1)
+            .pause();
     }
 }
 
-fn lay_over<T: Listed>(heard: &HashMap<(Markable, String), Heard>, records: &mut [T]) {
+fn keys<T: Listed>(records: &[T]) -> impl Iterator<Item = (Markable, String)> + '_ {
+    records
+        .iter()
+        .map(|record| (T::KIND, record.id().to_string()))
+}
+
+fn lay_over<T: Listed>(since: &Since, records: &mut [T]) {
+    if since.stars.is_none() && since.heard.is_empty() {
+        return;
+    }
     for record in records {
-        let Some(heard) = heard.get(&(T::KIND, record.id().to_string())).copied() else {
-            continue;
-        };
+        let key = (T::KIND, record.id().to_string());
+        let heard = since.heard.get(&key).copied().unwrap_or_default();
+        let listed = since.stars.as_ref().map(|stars| stars.contains(&key));
         let (starred, rating, plays) = record.state();
-        *starred = heard.starred.unwrap_or(*starred);
+        *starred = heard.starred.or(listed).unwrap_or(*starred);
         *rating = heard.rating.unwrap_or(*rating);
         if let Some(plays) = plays {
             *plays = heard.plays.unwrap_or(*plays);
@@ -519,6 +523,7 @@ pub(crate) fn merge(text: &str, own: Hits, server: Hits, most: usize) -> Hits {
 }
 
 fn merged<T: Listed>(query: Option<&Query>, own: Vec<T>, server: Vec<T>, most: usize) -> Vec<T> {
+    let server_count = server.len();
     let mut all = server;
     let known: HashSet<String> = all.iter().map(|one| one.id().to_string()).collect();
     all.extend(own.into_iter().filter(|one| !known.contains(one.id())));
@@ -527,30 +532,86 @@ fn merged<T: Listed>(query: Option<&Query>, own: Vec<T>, server: Vec<T>, most: u
         return all;
     };
 
+    // Names that fit as typed; then what else the server found, by lyrics say, in its
+    // order; the own guesses at a typo last.
     let index = Index::new(all.iter().map(Listed::fields));
     let ranked = index.search(query, all.len());
-    let mut order: Vec<usize> = ranked.into_iter().map(|(_, place)| place).collect();
-    // What the server found by something else than a name stands last, in its order.
-    let fitting: HashSet<usize> = order.iter().copied().collect();
-    order.extend((0..all.len()).filter(|place| !fitting.contains(place)));
+    let (guessed, fitting): (Vec<_>, Vec<_>) =
+        ranked.into_iter().partition(|(score, _)| score.guessed());
+    let mut order: Vec<usize> = fitting.into_iter().map(|(_, place)| place).collect();
+    let fitted: HashSet<usize> = order.iter().copied().collect();
+    order.extend((0..server_count).filter(|place| !fitted.contains(place)));
+    order.extend(
+        guessed
+            .into_iter()
+            .map(|(_, place)| place)
+            .filter(|place| *place >= server_count),
+    );
 
     let mut all: Vec<Option<T>> = all.into_iter().map(Some).collect();
     let best = order.into_iter().take(most);
     best.filter_map(|place| all[place].take()).collect()
 }
 
-/// Stable enough: another one after an update of Rust only costs one fetch.
+/// FNV-1a: the same in every version of klang and Rust, as the file must read on.
 fn hash(owner: &str) -> u64 {
-    use std::hash::{DefaultHasher, Hash, Hasher};
+    const BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+    const PRIME: u64 = 0x0000_0100_0000_01b3;
 
-    let mut hasher = DefaultHasher::new();
-    owner.hash(&mut hasher);
-    hasher.finish()
+    owner.bytes().fold(BASIS, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(PRIME)
+    })
 }
 
 fn now_s() -> u64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
     since.map(|since| since.as_secs()).unwrap_or_default()
+}
+
+/// What the kept file holds, for the test of its format.
+#[cfg(test)]
+#[derive(Debug, PartialEq)]
+pub(crate) struct Kept {
+    pub(crate) fetched_s: u64,
+    pub(crate) song_count: Option<u64>,
+    pub(crate) songs: Vec<Song>,
+    pub(crate) albums: Vec<Album>,
+    pub(crate) artists: Vec<Artist>,
+}
+
+#[cfg(test)]
+impl Names {
+    /// Writes `kept` as a fetch would.
+    pub(crate) fn write(&self, kept: &Kept) {
+        let rows = File {
+            owner: 0,
+            fetched_s: kept.fetched_s,
+            song_count: kept.song_count,
+            songs: kept.songs.iter().filter_map(row).collect(),
+            albums: kept.albums.iter().filter_map(row).collect(),
+            artists: kept.artists.iter().filter_map(row).collect(),
+        };
+        self.adopt(rows, self.owner.expect("an owner"));
+    }
+
+    /// What the file says, as it is read at a start.
+    pub(crate) fn read_back(&self) -> Option<Kept> {
+        let list = self.state().list.clone()?;
+        let records = |part: &Part| {
+            part.rows
+                .iter()
+                .map(|row| row.get())
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        Some(Kept {
+            fetched_s: list.fetched_s,
+            song_count: list.song_count,
+            songs: serde_json::from_str(&format!("[{}]", records(&list.songs))).ok()?,
+            albums: serde_json::from_str(&format!("[{}]", records(&list.albums))).ok()?,
+            artists: serde_json::from_str(&format!("[{}]", records(&list.artists))).ok()?,
+        })
+    }
 }
 
 #[cfg(test)]

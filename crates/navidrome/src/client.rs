@@ -157,15 +157,8 @@ impl Client {
         let offsets = offsets.into_iter().filter(|(_, at)| *at > 0);
         params.extend(offsets.map(|(key, at)| (key, at.to_string())));
         let answer = self.call("search3", &params)?;
-        let found: Value = wire::field(&answer, "searchResult3")?;
-        let albums: Vec<RawAlbum> = wire::field(&found, "album")?;
-        let artists: Vec<RawArtist> = wire::field(&found, "artist")?;
 
-        Ok(Hits {
-            songs: songs_in(&answer, "searchResult3")?,
-            albums: albums.into_iter().map(Album::from).collect(),
-            artists: artists.into_iter().map(Artist::from).collect(),
-        })
+        hits_in(&answer, "searchResult3")
     }
 
     /// An artist with their albums.
@@ -390,9 +383,14 @@ impl Client {
     }
 
     pub fn starred(&self) -> Result<Vec<Song>, Error> {
+        Ok(self.stars()?.songs)
+    }
+
+    /// The songs, albums and artists with a heart.
+    pub fn stars(&self) -> Result<Hits, Error> {
         let answer = self.call("getStarred2", &[])?;
 
-        songs_in(&answer, "starred2")
+        hits_in(&answer, "starred2")
     }
 
     /// The words of a song: of several texts the first that is timed, with its words'
@@ -586,6 +584,19 @@ fn songs_in(answer: &Value, key: &str) -> Result<Vec<Song>, Error> {
     let raw: Vec<RawSong> = wire::field(&result, "song")?;
 
     Ok(raw.into_iter().map(Song::from).collect())
+}
+
+/// Songs, albums and artists under `result`, as search3 and getStarred2 put them.
+fn hits_in(answer: &Value, key: &str) -> Result<Hits, Error> {
+    let found: Value = wire::field(answer, key)?;
+    let albums: Vec<RawAlbum> = wire::field(&found, "album")?;
+    let artists: Vec<RawArtist> = wire::field(&found, "artist")?;
+
+    Ok(Hits {
+        songs: songs_in(answer, key)?,
+        albums: albums.into_iter().map(Album::from).collect(),
+        artists: artists.into_iter().map(Artist::from).collect(),
+    })
 }
 
 fn is_document(content_type: &str) -> bool {

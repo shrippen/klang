@@ -336,19 +336,27 @@ two; a swap is one). Umlauts and accents count as typed or not (`fuer`, `fur`, `
 apostrophes do not count. A whole name typed stands first. At most 8 words.
 
 - The server's search is asked too; what it finds beyond the list (new songs) comes along,
-  ranked the same way, none twice. One answer holds both: with own hits it waits for the
-  server 1.5 s at most. Server away, or its check failed: the own hits alone; none of them:
-  `failed`, as before. Without a list the server's search alone.
+  ranked the same way, none twice. What it found by other means than a name stands behind the
+  fitting names and before klang's guesses at a typo. One answer holds both: with own hits it
+  waits for the server 1.5 s at most. Without a list the server's search alone.
+- Server known to be away (its check failed): it is not asked, the own hits come at once.
+  Without any the search fails with the reason `trouble` gave, waits, and reports a second time
+  once a server is there, as every load does; a newer search takes its place.
 - The list is fetched from the server in the background (`search3` for nothing, 500 at a
   time, one after the other), 10 s after the player opened at the earliest, and anew when it is
   a day old or the server holds another number of songs (`count` of `getScanStatus`, not while
-  it scans), looked at every hour. It is
-  kept as `names-1.yaml` in the cache (at most 256 MB; a damaged or larger file is dropped) and
-  used at once at the next start. It belongs to server and user; another one never sees it.
-- Hearts, stars and plays the library hears later lie over the list. A song deleted at the
-  server stays findable until the list is fetched again.
+  it scans), looked at every hour. A page that fails is asked three more times (after 2, 10 and
+  30 s); then the next look is 5 minutes away. It is kept as `names-1.yaml` in the cache (at
+  most 256 MB; a damaged or larger file is dropped) and used at once at the next start. It
+  belongs to server and user; another one never sees it.
+- Hearts are asked for at every look (`getStarred2`) and lie over the list, so those given or
+  taken elsewhere count. Stars and play counts heard since the list was fetched lie over it only
+  while `klangd` runs: after a restart they are the list's until it is fetched again. A song
+  deleted at the server stays findable until then too.
+- `Library::search_own` searches the list alone.
 - 200 000 songs: about 110 MB on disk and 125 MB in `klangd`; a letter typed takes about 10 ms.
-  Test: `find/tests.rs`, `library/find_tests.rs`; measuring: `namelist/tests.rs` (`--ignored`).
+  Test: `find/tests.rs`, `library/find_tests.rs`, `keep/formats.rs` (the file); measuring:
+  `namelist/tests.rs` (`--ignored`).
 
 ## In Rust (`klang-player`)
 

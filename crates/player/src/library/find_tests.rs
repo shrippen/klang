@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 
 use super::*;
+use crate::namelist::Renewed;
 
 /// What the fake Navidrome has and does.
 #[derive(Default)]
@@ -19,6 +20,14 @@ struct Server {
     down: bool,
     /// Every page begins at the start, whatever is asked.
     no_offsets: bool,
+    /// So many of the next pages of the whole list fail.
+    fail_pages: usize,
+    /// Every page of the whole list takes this long.
+    page_delay: Duration,
+    /// The ids of the songs with a heart.
+    hearts: Vec<String>,
+    stars_delay: Duration,
+    stars_asked: usize,
     /// The query of every `search3`.
     searched: Vec<String>,
 }
@@ -64,7 +73,21 @@ fn answer(mut socket: TcpStream, server: &Shared) {
     from.read_exact(&mut form).unwrap();
     let form = String::from_utf8(form).unwrap();
 
-    let (status, body) = replied(&line, &form, &mut server.lock().unwrap());
+    let (status, body, delay) = {
+        let mut server = server.lock().unwrap();
+        let listing = line.contains("search3") && form.contains("query=&");
+        let delay = if listing {
+            server.page_delay
+        } else if line.contains("getStarred2") {
+            server.stars_asked += 1;
+            server.stars_delay
+        } else {
+            Duration::ZERO
+        };
+        let (status, body) = replied(&line, &form, &mut server);
+        (status, body, delay)
+    };
+    std::thread::sleep(delay);
     let reply = format!(
         "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
          Connection: close\r\n\r\n{body}",
@@ -98,6 +121,10 @@ fn replied(line: &str, form: &str, server: &mut Server) -> (u16, String) {
         // Only one word without spaces or umlauts is typed here.
         let query = param("query").unwrap_or_default().to_lowercase();
         server.searched.push(query.clone());
+        if query.is_empty() && server.fail_pages > 0 {
+            server.fail_pages -= 1;
+            return (500, String::new());
+        }
         let from = number("songOffset").filter(|_| !server.no_offsets);
         let songs = server.songs.iter();
         let songs: Vec<Value> = songs
@@ -107,6 +134,9 @@ fn replied(line: &str, form: &str, server: &mut Server) -> (u16, String) {
             .map(|(id, title)| json!({"id": id, "title": title}))
             .collect();
         json!({"searchResult3": {"song": songs}})
+    } else if line.contains("getStarred2") {
+        let songs: Vec<Value> = server.hearts.iter().map(|id| json!({"id": id})).collect();
+        json!({"starred2": {"song": songs}})
     } else {
         json!({})
     };
@@ -279,7 +309,7 @@ fn the_list_is_fetched_anew_after_new_songs_or_a_day() {
     let file = dir.path().join("names-1.yaml");
     let text = std::fs::read_to_string(&file).unwrap();
     let mut kept: Value = serde_json::from_str(&text).unwrap();
-    kept["fetched_s"] = json!(1);
+    kept["fetched-s"] = json!(1);
     std::fs::write(&file, kept.to_string()).unwrap();
     renew(&opened(dir.path(), &address, "ada"));
     assert!(listings(&server) > second, "a day old");
@@ -354,6 +384,38 @@ fn a_fetch_nobody_waits_for_is_given_up() {
     assert!(library.names.find("hafen", 12).is_none());
 }
 
+/// Hearts given or taken in another program count after the next look, without the list
+/// being fetched again.
+#[test]
+fn the_hearts_of_the_server_lie_over_the_list_after_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let (address, server) = serve(&SONGS);
+    renew(&opened(dir.path(), &address, "ada"));
+    server.lock().unwrap().hearts = vec!["b".into()];
+    let library = opened(dir.path(), &address, "ada");
+    let hearted = |library: &Library| library.names.find("hafen", 12).unwrap().songs[0].starred;
+
+    renew(&library);
+    assert!(hearted(&library), "a heart given elsewhere");
+
+    server.lock().unwrap().hearts.clear();
+    renew(&library);
+    assert!(!hearted(&library), "a heart taken elsewhere");
+    assert_eq!(listings(&server), 2);
+}
+
+#[test]
+fn a_page_that_fails_is_asked_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let (address, server) = serve(&SONGS);
+    server.lock().unwrap().fail_pages = 2;
+    let library = opened(dir.path(), &address, "ada");
+
+    renew(&library);
+
+    assert!(library.names.find("hafen", 12).is_some());
+}
+
 #[test]
 fn the_thread_that_keeps_the_names_ends_with_the_library() {
     let dir = tempfile::tempdir().unwrap();
@@ -375,4 +437,75 @@ fn the_thread_that_keeps_the_names_ends_with_the_library() {
         std::thread::sleep(Duration::from_millis(10));
     }
     assert!(listings(&server) > 0);
+}
+
+/// The library goes while the list is on its way: no further page is asked, nothing written.
+#[test]
+fn a_fetch_under_way_stops_when_the_library_goes() {
+    let dir = tempfile::tempdir().unwrap();
+    let (address, server) = serve(&[]);
+    let many = (0..3000).map(|n| (format!("s{n}"), format!("Song {n}")));
+    let mut fake = server.lock().unwrap();
+    fake.songs = many.collect();
+    fake.page_delay = Duration::from_millis(100);
+    drop(fake);
+    let library = opened(dir.path(), &address, "ada");
+    let source = library.source.clone().unwrap();
+
+    Names::keep(&library.names, source, Duration::ZERO);
+    let until = Instant::now() + Duration::from_secs(10);
+    while listings(&server) == 0 {
+        assert!(Instant::now() < until, "never asked");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let names = Arc::downgrade(&library.names);
+    drop(library);
+    while names.strong_count() > 0 {
+        assert!(Instant::now() < until, "the thread holds on");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    // Seven pages hold them all.
+    assert!(listings(&server) < 3, "{} pages", listings(&server));
+    assert!(!dir.path().join("names-1.yaml").exists());
+}
+
+/// A fetch that does not come is tried again soon, not in an hour.
+#[test]
+fn a_fetch_that_failed_is_tried_again_soon() {
+    let dir = tempfile::tempdir().unwrap();
+    let (address, server) = serve(&SONGS);
+    server.lock().unwrap().fail_pages = usize::MAX;
+    let library = opened(dir.path(), &address, "ada");
+
+    let failed = library.names.renew(library.source().unwrap(), &|| true);
+    // The first try and three more.
+    assert_eq!(listings(&server), 4);
+    server.lock().unwrap().fail_pages = 0;
+    let done = library.names.renew(library.source().unwrap(), &|| true);
+
+    assert_eq!((failed, done), (Renewed::Failed, Renewed::Done));
+}
+
+/// A heart given here while the server lists its hearts is newer than that list.
+#[test]
+fn a_heart_given_while_the_hearts_come_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let (address, server) = serve(&SONGS);
+    let library = opened(dir.path(), &address, "ada");
+    renew(&library);
+    server.lock().unwrap().stars_delay = Duration::from_millis(300);
+    let asked = |server: &Shared| server.lock().unwrap().stars_asked;
+    let before = asked(&server);
+
+    std::thread::scope(|scope| {
+        scope.spawn(|| renew(&library));
+        while asked(&server) == before {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        library.names.marked(Markable::Song, "b", Mark::Starred);
+    });
+
+    let hits = library.names.find("hafen", 12).unwrap();
+    assert!(hits.songs[0].starred);
 }
