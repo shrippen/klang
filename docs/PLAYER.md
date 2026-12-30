@@ -8,11 +8,11 @@ A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
 talks to `klang_player::Player`. Nothing else. What a call without a return value changes (also
 `start()`, `reconnect()`, `connectHaptik`: `ready`, `connection`, `trouble`) is in the properties after a next
 `poll()`, not when the call returns. Only `setSetting` has `settings` ready at once, except for
-the password and the token, which may wait for the key store.
+addresses, user, password and token, which may wait for the key store.
 
 `start()` (each window as it opens) asks the servers and opens the player, unless that is done
-or under way, or a song is heard. `reconnect()` (the settings page's button) always does, and
-what plays stops. When a window goes, its mode's scene blends back to the queue and the queue
+or under way, or a song is heard. `reconnect()` (the settings page's button) always does, reads
+file and key store anew before, and what plays stops. When a window goes, its mode's scene blends back to the queue and the queue
 plays on (`docs/SERVICE.md`).
 
 ## Play
@@ -521,17 +521,29 @@ also after the big window was closed beside it. With both open the big window co
 - **No key store** (no `org.freedesktop.secrets`, or it stays locked): the settings file
   holds, the secrets are missing, and the person reads that the password needs KWallet, GNOME
   Keyring or the like; the password and token fields say a typed one may hold only until
-  klang ends. It is kept in memory, never in a file; once the store opens, the next change
-  stores it. File and key store are read only when `klangd` starts: unlock, quit klang
-  (Ctrl+Q), start it again and enter a typed password anew. A field left unchanged sends
-  nothing.
+  klang ends. It is kept in memory, never in a file; once the store opens, the next change or
+  "Connect" stores it, and until then `trouble` says so. A field left unchanged sends nothing.
+- **"Connect" (`reconnect()`) reads the settings file and the key store anew** and tells
+  `settings`. What was changed in the window and is not saved wins and is saved then; all else
+  is as the file and the store have it. Address, user and password (AudioMuse-AI: address and
+  token) go together, as an account: where the window's is another than the file's, all of it
+  is as the window showed it, an empty password too; one typed where no address was shown (file
+  not read) is dropped. A typed field emptied again counts as not typed and deletes nothing.
+  With the store shut the secret known for the same account holds. An address or user changed
+  leaves the stored secret with the earlier account until one is stored for the new: the file says
+  whose it is (`password-of`, `token-of`), and it is neither shown nor sent until that account
+  is set again or a new one is typed. The store may ask the person first: `connection` says
+  `checking` meanwhile, and what is set is saved once it answers (`klangd` ended before that: lost). `settings.read` counts the
+  readings; the fields then show what was read, except one being typed in (`SentField.qml`). A file that is not readable now changes no
+  setting. Test: `core/tests/reread.rs`.
 - **The settings file** is `read`, `held` (a secret in it and no key store: its settings hold,
-  nothing is written) or `unread` (a mistake in it: the defaults stand, nothing is written);
+  nothing is written) or `unread` (a mistake in it: the defaults stand, after a "Connect" the
+  settings of before; nothing is written);
   `connection.file` carries the last two with their path. Only `unread` turns a missing
   address into the problem `unread`; else it is a first start, greeted.
 - **Why nothing loads** is in `trouble`: the server's reason or the key store's, or that the
   file is not read; told after every check, and a saved change leaves it there. A save that
-  failed is taken back by the next that works. A later message takes its place until then,
+  failed is said before the server's reason and taken back by the next that works. A later message takes its place until then,
   also the engine's, such as "no sound device" at a start without one. `troubles.js` words it
   for the banner, `LoadState`, Theke and Haut.
 - **The banner** shows `trouble`, and beside it always the file's sentence while the file is

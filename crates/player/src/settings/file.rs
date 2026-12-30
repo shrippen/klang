@@ -20,6 +20,39 @@ fn reason(error: &serde_norway::Error) -> String {
     }
 }
 
+/// Whose the stored secret is, if not `account`'s: `of`, unless the file had the secret
+/// itself (`moved`), which is `account`'s.
+fn whose(of: &str, moved: &str, account: String) -> String {
+    match moved.is_empty() && of != account {
+        true => of.to_string(),
+        false => String::new(),
+    }
+}
+
+/// What a save did to the mark whose the stored secret is.
+#[derive(PartialEq)]
+enum Mark {
+    AsWas,
+    Off,
+}
+
+/// The secret is stored for the account set: `of` names no other any more.
+fn taken_off(of: &mut String) -> Mark {
+    match std::mem::take(of).is_empty() {
+        true => Mark::AsWas,
+        false => Mark::Off,
+    }
+}
+
+/// Whether `secret` goes to the key store, which holds `kept`, or another account's (`of`):
+/// that one is replaced by a secret, never removed by none.
+fn must_keep(secret: &str, kept: &str, of: &str) -> bool {
+    match of.is_empty() {
+        true => secret != kept,
+        false => !secret.is_empty(),
+    }
+}
+
 impl Settings {
     /// The settings file, or the defaults when there is none, with the secrets from the
     /// key store. A secret still in the file moves to the key store, and the file is
@@ -67,6 +100,20 @@ impl Settings {
         if refused.is_some() {
             return Ok((settings, refused));
         }
+        let (password_of, token_of) = (
+            whose(
+                &settings.navidrome.password_of,
+                &settings.navidrome.password,
+                settings.navidrome.account(),
+            ),
+            whose(
+                &settings.audiomuse.token_of,
+                &settings.audiomuse.token,
+                settings.audiomuse.account(),
+            ),
+        );
+        settings.navidrome.password_of = password_of;
+        settings.audiomuse.token_of = token_of;
         if moved {
             settings.write(path).map_err(|why| {
                 format!(
@@ -79,10 +126,17 @@ impl Settings {
 
         let read = secrets::read(Secret::NavidromePassword, store)
             .and_then(|password| Ok((password, secrets::read(Secret::AudioMuseToken, store)?)));
-        let (password, token, locked) = match read {
+        let (mut password, mut token, locked) = match read {
             Ok((password, token)) => (password, token, None),
             Err(why) => (String::new(), String::new(), Some(why)),
         };
+        // Another server's is not shown, not sent and not touched.
+        if !settings.navidrome.password_of.is_empty() {
+            password.clear();
+        }
+        if !settings.audiomuse.token_of.is_empty() {
+            token.clear();
+        }
         settings.kept = Kept {
             password: password.clone(),
             token: token.clone(),
@@ -100,15 +154,32 @@ impl Settings {
     /// does not stop a change of the volume, it is only reported.
     pub fn save(&mut self, path: &Path, store: KeyStore) -> Result<(), String> {
         self.write(path)?;
-        if self.navidrome.password != self.kept.password {
-            secrets::keep(Secret::NavidromePassword, &self.navidrome.password, store)?;
-            self.kept.password = self.navidrome.password.clone();
+        let kept = [self.keep_password(store), self.keep_token(store)];
+        // A mark taken off, also where the other secret failed.
+        if kept.contains(&Ok(Mark::Off)) {
+            self.write(path)?;
         }
-        if self.audiomuse.token != self.kept.token {
-            secrets::keep(Secret::AudioMuseToken, &self.audiomuse.token, store)?;
-            self.kept.token = self.audiomuse.token.clone();
+        kept.into_iter().find_map(Result::err).map_or(Ok(()), Err)
+    }
+
+    fn keep_password(&mut self, store: KeyStore) -> Result<Mark, String> {
+        let (server, kept) = (&mut self.navidrome, &mut self.kept.password);
+        if !must_keep(&server.password, kept, &server.password_of) {
+            return Ok(Mark::AsWas);
         }
-        Ok(())
+        secrets::keep(Secret::NavidromePassword, &server.password, store)?;
+        kept.clone_from(&server.password);
+        Ok(taken_off(&mut server.password_of))
+    }
+
+    fn keep_token(&mut self, store: KeyStore) -> Result<Mark, String> {
+        let (server, kept) = (&mut self.audiomuse, &mut self.kept.token);
+        if !must_keep(&server.token, kept, &server.token_of) {
+            return Ok(Mark::AsWas);
+        }
+        secrets::keep(Secret::AudioMuseToken, &server.token, store)?;
+        kept.clone_from(&server.token);
+        Ok(taken_off(&mut server.token_of))
     }
 
     /// The file without secrets; an error names the file it could not write.

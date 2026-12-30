@@ -130,10 +130,12 @@ fn settings() -> Settings {
         url: "http://music.example:4533".into(),
         user: "mira".into(),
         plain_login: "http://music.example:4533".into(),
+        password_of: "mira@http://old.example:4533".into(),
         password: String::new(),
     };
     settings.audiomuse = AudioMuse {
         url: "http://muse.example:8000".into(),
+        token_of: "@http://old.example:8000".into(),
         token: String::new(),
     };
     settings.output = Output {
@@ -195,6 +197,8 @@ fn settings_file_of_0_1() {
     expected.time_left = false;
     expected.tap_plays_one = false;
     expected.theme.scheme.clear();
+    expected.navidrome.password_of.clear();
+    expected.audiomuse.token_of.clear();
     let name = name_of(&crate::settings::path());
     reads("0.1", &name, &expected, read_settings);
 }

@@ -439,7 +439,7 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         Command::Start => core.start(),
         // As "Quit" on the session bus.
         Command::Quit => return vec![wire::Update::Quit],
-        Command::Reconnect => core.connect(),
+        Command::Reconnect => core.reconnect(),
         Command::ConnectHaptik => return vec![haptik(core.connect_haptik())],
         Command::Presets(wish) => core.collection(wish),
         Command::SetSetting { key, value } => {

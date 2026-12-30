@@ -159,9 +159,30 @@ pub struct Navidrome {
     /// The address for which the person said yes to a sign-in over http, which others in the
     /// network can read (rules of smart playlists); another address asks anew.
     pub plain_login: String,
+    /// Whose password the key store holds, as [`Navidrome::account`] says it, from a change
+    /// of `url` or `user` until one is stored for them. Else empty.
+    pub password_of: String,
     /// From the key store; read from the file only to move it there.
     #[serde(skip_serializing)]
     pub password: String,
+}
+
+/// Who signs in where: a secret is for one account.
+fn account(user: &str, url: &str) -> String {
+    format!("{user}@{url}")
+}
+
+impl Navidrome {
+    pub fn account(&self) -> String {
+        account(&self.user, &self.url)
+    }
+}
+
+impl AudioMuse {
+    /// It has no users.
+    pub fn account(&self) -> String {
+        account("", &self.url)
+    }
 }
 
 /// How `{:?}` shows a secret: whether there is one.
@@ -184,6 +205,7 @@ impl fmt::Debug for Navidrome {
             .field("url", &self.url)
             .field("user", &self.user)
             .field("plain_login", &self.plain_login)
+            .field("password_of", &self.password_of)
             .field("password", &hidden(&self.password))
             .finish()
     }
@@ -193,6 +215,7 @@ impl fmt::Debug for AudioMuse {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("AudioMuse")
             .field("url", &self.url)
+            .field("token_of", &self.token_of)
             .field("token", &hidden(&self.token))
             .finish()
     }
@@ -203,6 +226,9 @@ impl fmt::Debug for AudioMuse {
 #[serde(default)]
 pub struct AudioMuse {
     pub url: String,
+    /// As [`Navidrome::password_of`], for the token.
+    #[serde(rename = "token-of")]
+    pub token_of: String,
     /// From the key store; read from the file only to move it there.
     #[serde(skip_serializing)]
     pub token: String,

@@ -2,8 +2,10 @@ navidrome:
   url: http://music.example:4533
   user: mira
   plain-login: http://music.example:4533
+  password-of: mira@http://old.example:4533
 audiomuse:
   url: http://muse.example:8000
+  token-of: '@http://old.example:8000'
 output:
   device: alsa:hw:CARD=Studio
   layout: surround51

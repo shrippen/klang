@@ -195,6 +195,7 @@ Kirigami.ScrollablePage {
                     name: "AudioMuse-AI"
                     check: page.connection.audiomuse
                     value: page.get("audiomuse.url", "")
+                    read: page.settings.read || 0
                     onEdited: function (text) { page.set("audiomuse.url", text) }
                 }
             }
@@ -203,12 +204,13 @@ Kirigami.ScrollablePage {
                 title: page.t("AudioMuse-Token", "AudioMuse token")
                 hint: page.t("Das API-Token aus AudioMuse-AI; leer, wenn es keins verlangt. ", "The API token from AudioMuse-AI; empty if it asks for none. ")
                     + (page.connection.keyless === true
-                        ? page.t("Kein Schlüsselspeicher antwortete beim Start. Das Token gilt vielleicht nur, bis klang beendet wird.", "No key store answered at the start. The token may hold only until klang ends.")
+                        ? page.t("Kein Schlüsselspeicher antwortet. Das Token gilt vielleicht nur, bis klang beendet wird.", "No key store answers. The token may hold only until klang ends.")
                         : page.t("Liegt im Schlüsselspeicher des Systems.", "Kept in the system's key store."))
                 SecretField {
                     objectName: "token"
                     Accessible.name: page.t("AudioMuse-Token", "AudioMuse token")
                     value: page.get("audiomuse.token", "")
+                    read: page.settings.read || 0
                     onEdited: function (text) { page.set("audiomuse.token", text) }
                 }
             }
