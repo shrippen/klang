@@ -26,6 +26,7 @@ plays on (`docs/SERVICE.md`).
 | `tuneLive(id)` | Plays the internet radio (below, "Internet radio"); the service asks the server for the list and takes the one with `id`. Returns a load id (kind `tune`; `failed` for an unknown id or without a server; a wish that failed is forgotten, it never starts later). The one on already goes on, also out of a pause. Only the last choice plays, as for `tune`. The stations tab and the command palette offer it. |
 | `loadPlaces()` | `places`: the places of the world's internet radios (below), `[{id, name, country, kind, lat, lon, stations}]`, the most stations first. `id` stays the same when the list is renewed; `name` is German for a German locale where the list knows it; `kind` `"town"` (a point: that town's) or `"area"` (only a country, state or region: `lat`, `lon` its middle); `stations` their number. Kind `places`, only the last one asked fills it. Without the setting `radio-browser` it is `failed` with `no-consent` (no `trouble`), and nothing goes out. |
 | `loadPlace(id)` | `place`: `{id, stations: [{id, name, tags, codec, bitrate, secure}]}`, never addresses; encrypted stations (`secure`) first, each half the busiest first. `failed` for an unknown id and as `loadPlaces` without consent. Kind `place`, only the last one asked fills it. |
+| `findPlaces(text)` | `placeHits`: `{text, places: [id], stations: [{id, name, tags, codec, bitrate, secure, placeId}]}`, the places (by town or country) and stations (by name, genre, town or country) that hold every word of `text`, at most 50 of each, the busiest first. `empty` where nothing does; as `loadPlaces` without consent. Kind `findPlaces`, only the last one asked fills it. |
 | `tuneStation(id)` | As `tuneLive`, for a station of `place`; `status.onAir` (and `airWaits`) then name it in `station` (its id) and its place in `placeId`, both null for a server's radio. Returns a load id (kind `tune`; `failed` for an unknown id, or `no-consent`). |
 | `leaveLive()` | Leaves the internet radio for the queue. Nothing without one, or under a mode's scene over it. |
 | `play(id)` | That song now, cut. Then songs that sound alike. |
@@ -177,7 +178,7 @@ saved and seen is kept in `serverqueue.yaml` beside `queue.yaml`. A server that 
 or keeps no queues changes nothing but a line in the log; a save that failed is tried again
 after 5 min, or with the next change. The server knows only the song's id, not its place: of a song
 twice in the queue the first counts. Nor does it know an end: a queue played through on
-another device is listed at its last song. The demo and `klang` (CLI) save none.
+another device is listed at its last song. The demo and `klang-cli` save none.
 
 A song played now (`play`, `playFrom`, `jump`, `skip`, ...) begins while it is still downloading,
 as soon as its first 256 KiB are there; it waits silently if playing catches up with the
@@ -287,9 +288,9 @@ asking and waiting. A loaded picture fades in (over the placeholder, or over the
 
 Every `load…` call, `find` and `describe` return an integer id. When that load ends, the signal
 `loaded(id, kind, outcome, reason)` fires once, after the property is set. `kind` is `catalog`,
-`shelf`, `album`, `history`, `heard`, `describe`, `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `rules`, `toPlaylist`, `picks`, `lately`, `later`, `unheard`, `lyrics`, `albumNotes`, `wave`, `grid`, `radio`, `stations`, `tune`, `radios`, `outputs`, `way`, `places` or `place`. `outcome` is `ok`, `empty` (ok, nothing came),
+`shelf`, `album`, `history`, `heard`, `describe`, `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `rules`, `toPlaylist`, `picks`, `lately`, `later`, `unheard`, `lyrics`, `albumNotes`, `wave`, `grid`, `radio`, `stations`, `tune`, `radios`, `outputs`, `way`, `places`, `place` or `findPlaces`. `outcome` is `ok`, `empty` (ok, nothing came),
 `failed` (`reason` is the error text) or `replaced` (a newer load of the same kind took its
-place while it still waited for the player; for `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `rules`, `picks`, `lately`, `later`, `unheard`, `heard`, `lyrics`, `albumNotes`, `wave`, `grid`, `radio`, `stations`, `tune`, `radios`, `outputs`, `way`, `places` and `place` also while it ran). `outputs` never waits. Every other load asked for before `ready` waits for the
+place while it still waited for the player; for `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `rules`, `picks`, `lately`, `later`, `unheard`, `heard`, `lyrics`, `albumNotes`, `wave`, `grid`, `radio`, `stations`, `tune`, `radios`, `outputs`, `way`, `places`, `place` and `findPlaces` also while it ran). `outputs` never waits. Every other load asked for before `ready` waits for the
 server check and runs once the player is open and Navidrome answered. The player opens after
 the check whatever its outcome, but `ready` is true only when it is open and Navidrome answered
 (`muse` likewise): if Navidrome did not
@@ -514,7 +515,7 @@ also after the big window was closed beside it. With both open the big window co
 - **No sound device** at the start: the player opens all the same, silent, and asks as after
   a loss (the chosen device, then the default). One that comes later is taken by "Open
   again" or by choosing it in the settings; it is not noticed by itself. Only where there is
-  no device does the sentence say so; other failures keep their reason. `klang play` ends
+  no device does the sentence say so; other failures keep their reason. `klang-cli play` ends
   with the reason and code 1 instead. Test: `crates/engine/tests/no_device.rs`.
 - A song that cannot be downloaded or played is reported in `trouble` (event `Failed`).
 - Each song is downloaded once however many ask (`crates/player/src/cache.rs`). A file
@@ -614,7 +615,7 @@ next, previous, quit. Without a panel klang runs as ever.
 
 ### Miniplayer
 
-The window program as `klang-ui --mini` (`--at x,y`: the click): cover, title, artist, a plain
+The window program as `klang --mini` (`--at x,y`: the click): cover, title, artist, a plain
 seek line, back, play/pause, next, volume, heart, sleep timer, and "Open the window"; with
 nothing on only "Nothing on" ("No server yet" without a server) and that button. It is shown once whole: after the first status,
 with the cover (waited for 300 ms at most), after 1.5 s in any case, and fades in (reduced
@@ -677,7 +678,7 @@ the visualizers keep them. Test: `tst_own_theme.qml`.
   must come up) and fails, naming the ones that do not load
   (a QML error shows on the page, in the log, and ends `--shot`/`--perf` runs with exit 1).
 - **Service:** `crates/daemon/tests/process.rs` starts the real `klangd` (feature `demo`):
-  `cargo test -p klang-daemon --features demo --test process`. A `klangd` or `klang-ui`
+  `cargo test -p klang-daemon --features demo --test process`. A `klangd` or `klang`
   started by hand for a test takes `--demo`, a `KLANG_SOCKET` of its own and
   `KLANG_LINGER_S=0`, so it ends with its window. `tools/window-check.sh` closes and reopens
   the real window on Xvfb and watches the klangd behind it.
@@ -836,25 +837,38 @@ then does not turn the dial), by finger and to what gets the focus.
 
 ## Globe
 
-The mode "Globe" (`qml/modes/Globus.qml`, `GlobusStage.qml`, the item `globe_item.cpp` with
-`atlas.rs`) shows the places of `loadPlaces` as lights on the night earth (`klang-buehne`'s
+The mode "Globe" (`qml/modes/Globus.qml`, `GlobusRadio.qml` (what was wished against what
+plays), `GlobusStage.qml`, the item `globe_item.cpp` with `atlas.rs`) shows the places of `loadPlaces` as lights on the night earth (`klang-buehne`'s
 globe). Drag turns it (it glides on), wheel and two fingers zoom, a click or tap on a light
 flies there. Where the person has moved it and it rests 0.8 s, the place under the crosshair
 plays its first station (`loadPlace`, `tuneStation`); nothing plays before. The card says place
 and station and goes to the next or previous station of the place. A station that does not
 play (failed, or silent for 8 s) gives way to the next, once round the place; then the card says
-so. A place whose station failed is tried again by a click, Enter or Space. Where the yes is
-taken back meanwhile, the next ask shows `RadioConsent` again. A place known only as a country or region reads "…, exact place unknown". Where such an
+so. A place given up, or whose station failed, is tried again by a click, Enter or Space. The place
+wished for last counts, whatever older status still comes, also over a place still loading. Where the yes is taken back meanwhile,
+the next ask shows `RadioConsent` again; a yes given in the settings takes the question away. A place known only as a country or region reads "…, exact place unknown". Where such an
 area lies exactly on a town, the town comes first; a click there again, or Enter, changes over.
 Keys: arrows turn, + and - zoom, Enter plays at once, Page Down and Page Up change the station,
-Space pauses. The first view is the middle of the computer's time zone; in the south the town
+Space pauses.
+
+The side card (`GlobusPanel.qml`) is the way through the globe without seeing or pointing at it.
+"Search", `/` or Ctrl+F opens it, Esc closes: with nothing typed every place, the busiest first,
+else the places and stations `findPlaces` finds (commas count as spaces, 100 characters at most;
+Enter before the answer takes its first row). Choosing one flies there and plays it; a paused
+one goes on. One Tab
+stop in the list; arrows, Page Up/Down, Home and End walk it, Enter or Space takes a row. "All
+stations" on the card lists the place's stations with format and bit rate, the one on marked.
+"Random place" or `Z` goes to another place, a town before an area. From 840 units wide the card
+stands beside the globe, which moves over; below that it lies over it and goes once something is
+chosen. Without Vulkan the side card is the whole page: one line above the list says how the
+station is, and Esc in the search brings the mode's bar.
+
+The first view is the middle of the computer's time zone; in the south the town
 the zone is named after, if the list has it under that name (else 45° north of the zone's
 longitude). Later it is the last view (`globus.conf`). The mode shows no notice that an internet
-radio has no song. Without the yes to Radio Browser it asks first (`RadioConsent`); without
-Vulkan it only says that it needs it. Silent, it sounds the hiss of a receiver. The
-reduced-motion setting of the desktop stops glide, flight and breathing rings. Not yet: a list
-of places for screen readers, search, random place, keeping stations. Tests: `tst_globus.qml`,
-`atlas/tests.rs`, `globe_test.rs` (a real window).
+radio has no song. Without the yes to Radio Browser it asks first (`RadioConsent`). Silent, it sounds the hiss of a receiver. The
+reduced-motion setting of the desktop stops glide, flight and breathing rings. Not yet: keeping stations. Tests: `tst_globus.qml`,
+`tst_globus_list.qml`, `tst_globus_wish.qml`, `atlas/tests.rs`, `globe_test.rs` (a real window).
 
 ## Booklet
 

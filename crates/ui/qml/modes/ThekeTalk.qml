@@ -118,6 +118,7 @@ Item {
                 elide: Text.ElideRight
             }
             Text {
+                textFormat: Text.PlainText
                 text: "RUNA"
                 color: talk.neon
                 font: KanteStyle.monoFont(KanteStyle.defaultFont.pointSize, true)
@@ -204,6 +205,7 @@ Item {
         }
         // The template draws no placeholder of its own.
         Text {
+            textFormat: Text.PlainText
             anchors { fill: parent; leftMargin: field.leftPadding; rightMargin: field.rightPadding }
             visible: field.text === ""
             verticalAlignment: Text.AlignVCenter

@@ -55,6 +55,7 @@ Rectangle {
         spacing: KanteStyle.unit(8)
 
         Text {
+            textFormat: Text.PlainText
             visible: !board.shut
             Layout.fillWidth: true
             text: board.host.t("KLINGELBRETT", "BELL BOARD")
@@ -119,6 +120,7 @@ Rectangle {
 
         // When the silence comes; after the album, only that.
         Text {
+            textFormat: Text.PlainText
             objectName: "boardStatus"
             visible: text !== ""
             Layout.fillWidth: true
@@ -195,6 +197,7 @@ Rectangle {
                         font: KanteStyle.defaultFont
                     }
                     Text {
+                        textFormat: Text.PlainText
                         text: Time.clock(row.modelData.duration)
                         color: board.faded
                         font: KanteStyle.smallFont

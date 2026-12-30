@@ -97,6 +97,7 @@ Item {
     Repeater {
         model: [0, 6, 12, 18]
         QQC2.Label {
+            textFormat: Text.PlainText
             required property int modelData
             readonly property real angle: (modelData * 15 - 90) * Math.PI / 180
             x: ring.width / 2 + Math.cos(angle) * (ring.radius + sizes.labelRoom / 2) - width / 2
@@ -108,6 +109,7 @@ Item {
         }
     }
     QQC2.Label {
+        textFormat: Text.PlainText
         anchors.centerIn: parent
         width: ring.radius * sizes.hole * 1.8
         visible: ring.named >= 0
@@ -132,5 +134,5 @@ Item {
         }
     }
     QQC2.ToolTip.visible: (hover.hovered || activeFocus) && picked >= 0
-    QQC2.ToolTip.text: picked >= 0 ? said(picked) : ""
+    QQC2.ToolTip.text: KanteStyle.tipText(picked >= 0 ? said(picked) : "")
 }

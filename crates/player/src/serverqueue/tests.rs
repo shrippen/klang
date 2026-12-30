@@ -52,7 +52,7 @@ fn offered(news: News) -> Kept {
 #[test]
 fn a_newer_queue_of_another_device_is_offered_with_its_place() {
     let found = server(&["c", "d"], "d", 63.5, "klang (handy)");
-    let kept = offered(news(&state(Some(T0), None), found, &here(), "geralt"));
+    let kept = offered(news(&state(Some(T0), None), found, &here(), "desk"));
 
     assert_eq!((kept.at, kept.position_s), (Some(1), 63.5));
     assert_eq!(kept.from.as_deref(), Some("handy"));
@@ -62,7 +62,7 @@ fn a_newer_queue_of_another_device_is_offered_with_its_place() {
 #[test]
 fn another_program_is_named_as_it_calls_itself() {
     let found = server(&["c"], "c", 0.0, "Symfonium");
-    let kept = offered(news(&State::default(), found, &here(), "geralt"));
+    let kept = offered(news(&State::default(), found, &here(), "desk"));
 
     assert_eq!(kept.from.as_deref(), Some("Symfonium"));
 }
@@ -70,7 +70,7 @@ fn another_program_is_named_as_it_calls_itself() {
 #[test]
 fn the_own_old_and_seen_are_no_news() {
     let other = || server(&["c"], "c", 0.0, "klang (handy)");
-    let own = server(&["c"], "c", 0.0, "klang (geralt)");
+    let own = server(&["c"], "c", 0.0, "klang (desk)");
     let cases = [
         (state(None, None), own),
         (state(Some(T0 + 2 * HOUR), None), other()),
@@ -78,7 +78,7 @@ fn the_own_old_and_seen_are_no_news() {
         (state(None, None), None),
     ];
     for (state, found) in cases {
-        let news = news(&state, found, &here(), "geralt");
+        let news = news(&state, found, &here(), "desk");
         assert_eq!(news, News::Nothing, "{state:?}");
     }
 }
@@ -87,7 +87,7 @@ fn the_own_old_and_seen_are_no_news() {
 #[test]
 fn an_old_queue_is_offered_before_the_first_save() {
     let found = server(&["c"], "c", 0.0, "Symfonium");
-    offered(news(&State::default(), found, &here(), "geralt"));
+    offered(news(&State::default(), found, &here(), "desk"));
 }
 
 #[test]
@@ -95,14 +95,14 @@ fn an_empty_or_equal_queue_is_not_listed() {
     let empty = server(&[], "", 0.0, "klang (handy)");
     let near = server(&["a", "b"], "a", 14.0, "klang (handy)");
     for found in [empty, near] {
-        let news = news(&State::default(), found, &here(), "geralt");
+        let news = news(&State::default(), found, &here(), "desk");
         assert_eq!(news, News::Skip(T0 + HOUR));
     }
 
     let further = server(&["a", "b"], "a", 16.0, "klang (handy)");
-    offered(news(&State::default(), further, &here(), "geralt"));
+    offered(news(&State::default(), further, &here(), "desk"));
     let other_song = server(&["a", "b"], "b", 10.0, "klang (handy)");
-    offered(news(&State::default(), other_song, &here(), "geralt"));
+    offered(news(&State::default(), other_song, &here(), "desk"));
 }
 
 #[test]

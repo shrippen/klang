@@ -16,7 +16,7 @@ QQC2.AbstractButton {
     objectName: "album"
     text: album.name || ""
     Accessible.name: text + ", " + caption
-    QQC2.ToolTip.text: Accessible.name
+    QQC2.ToolTip.text: KanteStyle.tipText(Accessible.name)
     QQC2.ToolTip.visible: hovered
 
     contentItem: ColumnLayout {
@@ -32,12 +32,14 @@ QQC2.AbstractButton {
             opacity: tile.hovered || tile.down ? KanteStyle.dimOpacity : 1
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             text: tile.text
             elide: Text.ElideRight
             color: KanteStyle.textColor
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             text: tile.caption
             elide: Text.ElideRight

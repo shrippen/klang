@@ -194,6 +194,7 @@ ColumnLayout {
                 }
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: "mixStatus"
                 Layout.fillWidth: true
                 visible: text !== ""
@@ -226,6 +227,7 @@ ColumnLayout {
     }
 
     QQC2.Label {
+        textFormat: Text.PlainText
         objectName: "mixCount"
         visible: view.found
         Layout.leftMargin: sizes.margin
@@ -272,6 +274,7 @@ ColumnLayout {
         }
     }
     QQC2.Label {
+        textFormat: Text.PlainText
         objectName: "mixSaved"
         visible: view.found && view.saved !== ""
         Layout.leftMargin: sizes.margin

@@ -302,6 +302,7 @@ ModePage {
                         border.width: KanteStyle.lineWidth * 2
                         border.color: page.sealColor
                         Text {
+                            textFormat: Text.PlainText
                             anchors.centerIn: parent
                             text: seal.index + 1
                             color: seal.now ? page.paperColor : page.sealColor
@@ -406,6 +407,7 @@ ModePage {
                     Accessible.name: (index + 1) + ". " + modelData.song.title + (now ? page.t(", läuft", ", playing") : "")
                     QQC2.Label {
                         id: label
+                        textFormat: Text.PlainText
                         anchors.centerIn: parent
                         width: Math.min(implicitWidth, chip.width - Kirigami.Units.largeSpacing * 2)
                         elide: Text.ElideRight
@@ -418,6 +420,7 @@ ModePage {
         }
 
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             visible: text !== ""
             color: page.inkColor
@@ -460,6 +463,7 @@ ModePage {
 
     // A small mono caption in ink.
     component Caption: QQC2.Label {
+        textFormat: Text.PlainText
         color: page.inkColor
         font.family: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize).family
         font.pointSize: Kirigami.Theme.smallFont.pointSize
@@ -482,6 +486,7 @@ ModePage {
             color: page.inkColor
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             text: key.label
             color: page.inkColor
             font: Kirigami.Theme.smallFont

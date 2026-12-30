@@ -116,6 +116,7 @@ TabPages {
                 model: page.rows
                 // Modes are found without the server: how the rest stands is said below them.
                 footer: QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "searchNote"
                     visible: page.rows.length > 0 && (search.phase === "loading" || search.phase === "failed")
                     width: list.width - list.leftMargin - list.rightMargin

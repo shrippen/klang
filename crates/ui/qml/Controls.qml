@@ -47,7 +47,7 @@ RowLayout {
         icon.height: Kirigami.Units.iconSizes.medium
         implicitWidth: KanteStyle.heightLarge
         implicitHeight: KanteStyle.heightLarge
-        QQC2.ToolTip.text: key ? text + " (" + key + ")" : text
+        QQC2.ToolTip.text: KanteStyle.tipText(key ? text + " (" + key + ")" : text)
         QQC2.ToolTip.visible: hovered
     }
 

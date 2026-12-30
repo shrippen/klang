@@ -20,8 +20,8 @@ const USER_VAR: &str = "KLANG_TEST_NAVIDROME_USER";
 const PASSWORD_VAR: &str = "KLANG_TEST_NAVIDROME_PASSWORD";
 
 /// The machine names the script gives the two devices.
-const DEVICE_A: &str = "geralt-a";
-const DEVICE_B: &str = "geralt-b";
+const DEVICE_A: &str = "desk-a";
+const DEVICE_B: &str = "desk-b";
 
 const ALBUM: &str = "Slow Orchard";
 /// Which song of it device a plays, and from which second on it pauses.

@@ -16,7 +16,7 @@ RIDE_WAIT_MS=8000
 RIDE_UP="linie: the ride is up"
 
 TARGET="${CARGO_TARGET_DIR:-target}"
-APP="$TARGET/release/klang-ui"
+APP="$TARGET/release/klang"
 if [ ! -x "$TARGET/release/klangd" ]; then
     echo "no $TARGET/release/klangd: build the release demo of both first" >&2
     exit 1

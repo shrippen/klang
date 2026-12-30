@@ -258,6 +258,7 @@ ColumnLayout {
         property string label
         spacing: KanteStyle.unit(4)
         QQC2.Label {
+            textFormat: Text.PlainText
             text: parent.label
             color: KanteStyle.mutedTextColor
             font: KanteStyle.smallFont

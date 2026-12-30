@@ -11,7 +11,9 @@ use klang_player::{
     Person, Playlist, Queue, Reason, Release, Rest, RulesPage, Song, Sound, Station, Status, Undo,
     What, days_from_civil, today,
 };
-use klang_player::{RadioDirectory, RadioKind, RadioOrigin, RadioPlace, RadioStation, RadioWire};
+use klang_player::{
+    RadioDirectory, RadioFound, RadioKind, RadioOrigin, RadioPlace, RadioStation, RadioWire,
+};
 use serde_json::{Value, json};
 
 use crate::lang::Lang;
@@ -444,20 +446,35 @@ pub(crate) fn place(directory: &RadioDirectory, place: &RadioPlace) -> Value {
     let mut stations: Vec<&RadioStation> = listed.collect();
     stations.sort_by_key(|station| station.wire != RadioWire::Secure);
 
-    let one = |station: &&RadioStation| {
-        let tags: Vec<&str> = station.tags.split(',').map(str::trim).collect();
-        let tags: Vec<&str> = tags.into_iter().filter(|tag| !tag.is_empty()).collect();
-        json!({
-            "id": station.id,
-            "name": station.name,
-            "tags": tags,
-            "codec": station.codec,
-            "bitrate": station.bitrate,
-            "secure": station.wire == RadioWire::Secure,
-        })
-    };
-    let stations: Vec<Value> = stations.iter().map(one).collect();
+    let stations: Vec<Value> = stations.into_iter().map(station_row).collect();
     json!({"id": place.id, "stations": stations})
+}
+
+fn station_row(station: &RadioStation) -> Value {
+    let tags: Vec<&str> = station.tags.split(',').map(str::trim).collect();
+    let tags: Vec<&str> = tags.into_iter().filter(|tag| !tag.is_empty()).collect();
+    json!({
+        "id": station.id,
+        "name": station.name,
+        "tags": tags,
+        "codec": station.codec,
+        "bitrate": station.bitrate,
+        "secure": station.wire == RadioWire::Secure,
+    })
+}
+
+/// {text, places: [id], stations: [{.., placeId}]}: what a search for `text` found, the
+/// stations as in `place`.
+pub(crate) fn place_hits(directory: &RadioDirectory, text: &str, found: &RadioFound) -> Value {
+    let places = found.places.iter().map(|&i| &directory.places[i].id);
+    let station = |&i: &usize| {
+        let station = &directory.stations[i];
+        let mut json = station_row(station);
+        json["placeId"] = json!(directory.places[station.place].id);
+        json
+    };
+    let stations: Vec<Value> = found.stations.iter().map(station).collect();
+    json!({"text": text, "places": places.collect::<Vec<_>>(), "stations": stations})
 }
 
 /// {id, name, cover, homePage, state, title, song, why, station, placeId}; `why` is "" while all is well.

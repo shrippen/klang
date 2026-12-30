@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use klang_player::history::{Found, Heard, Missing, YearShare};
 use klang_player::{
     Album, Artist, ArtistInfo, Genre, HeardHour, HeardSong, Hits, InternetRadio, KeyStore, Line,
-    Listed, LookBack, Lyrics, OutputDevice, Playlist, RadioDirectory, RadioKind, RadioPlace,
-    RadioStation, RadioWire, Reason, RulesPage, Song, Sound, Station,
+    Listed, LookBack, Lyrics, OutputDevice, Playlist, RadioDirectory, RadioFound, RadioKind,
+    RadioPlace, RadioStation, RadioWire, Reason, RulesPage, Song, Sound, Station,
 };
 use klang_wire::{Live, Property};
 use serde_json::Value;
@@ -494,6 +494,22 @@ fn place_case() -> Case {
     case(Kind::Place, full, empty, told)
 }
 
+fn hits_case() -> Case {
+    let (full, empty) = (directory(), RadioDirectory::default());
+    // A list made by hand has no words to search by.
+    let hit = RadioFound {
+        places: vec![0],
+        stations: vec![0],
+    };
+    let none = RadioFound::default();
+    let full_json = views::place_hits(&full, "u", &hit);
+    let empty_json = views::place_hits(&empty, "u", &none);
+    let told = told("placehits", full_json, empty_json);
+    let full = Ok(Brought::place_hits(&full, "u", &hit));
+    let empty = Ok(Brought::place_hits(&empty, "u", &none));
+    case(Kind::FindPlaces, full, empty, told)
+}
+
 #[test]
 fn a_place_shows_encrypted_stations_first_and_no_address() {
     let mut list = directory();
@@ -548,6 +564,7 @@ fn cases() -> Vec<Case> {
         radios_case(),
         places_case(),
         place_case(),
+        hits_case(),
     ];
     cases.extend(albums_cases());
     cases.extend(playlists_cases());

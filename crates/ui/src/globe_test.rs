@@ -54,9 +54,12 @@ Window {
         KanteStyle.preferDark = !LIGHT
         app = Qt.createComponent("file://QML/tests/FakeApp.qml").createObject(win, { places: JSON.stringify(places) })
         var maker = Qt.createComponent("file://QML/modes/Globus.qml")
-        page = maker.createObject(contentItem, { app: app, window: win,
+        // As `pageStack.push` does: made without a window, then put into one.
+        page = maker.createObject(null, { app: app, window: win,
             width: Qt.binding(function () { return win.width }), height: Qt.binding(function () { return win.height }) })
-        if (!page) {
+        if (page) {
+            page.parent = contentItem
+        } else {
             console.warn("globe: " + maker.errorString())
             Qt.exit(1)
         }
@@ -102,7 +105,8 @@ Window {
                 win.app.end("places", "ok")
                 win.next(true)
             } else if (win.at === 1) {
-                win.next(stage !== null && stage.ready)
+                // With Vulkan the search opens only when asked for.
+                win.next(stage !== null && stage.ready && win.page.panel === "")
             } else if (win.at === 2) {
                 // A click's way: fly to Auenfurt and rest there.
                 stage.look(48, 8, 0.6)
@@ -130,6 +134,13 @@ Window {
             } else if (win.at === 8 && ++win.mark > 20) {
                 win.shoot("NAME_kugel")
             } else if (win.at === 9 && (win.shots === 2 || "SHOTS" === "")) {
+                stage.look(50, 10, 0.6)
+                win.page.find()
+                win.mark = 0
+                win.at++
+            } else if (win.at === 10 && ++win.mark > 20) {
+                win.shoot("NAME_liste")
+            } else if (win.at === 11 && (win.shots === 3 || "SHOTS" === "")) {
                 Qt.exit(0)
             }
         }

@@ -80,8 +80,12 @@ impl AudioCache {
         (path.exists() && !marker_of(&path).exists()).then_some(path)
     }
 
-    /// Deletes what a crash left: files with a marker, and the markers.
+    /// Deletes what a crash left: files with a marker, and the markers. Not in a relative
+    /// folder (no `HOME`): what lies there is not known to be klang's.
     fn sweep(dir: &Path) {
+        if !dir.is_absolute() {
+            return;
+        }
         let Ok(entries) = std::fs::read_dir(dir) else {
             return;
         };
@@ -150,6 +154,9 @@ impl AudioCache {
     /// `forget` while holding the song's flight.
     fn forget_in_flight(&self, flight: &Mutex<()>, key: &str) {
         let _waits = flight.lock().unwrap_or_else(PoisonError::into_inner);
+        if !self.dir.is_absolute() {
+            return;
+        }
         let Ok(entries) = std::fs::read_dir(&self.dir) else {
             return;
         };
@@ -164,6 +171,9 @@ impl AudioCache {
     /// Drops the oldest files until the cache fits its size again; `keep` stays, and so does
     /// every file still being written (with its marker).
     fn trim(&self, keep: &Path) {
+        if !self.dir.is_absolute() {
+            return;
+        }
         let Ok(entries) = std::fs::read_dir(&self.dir) else {
             return;
         };
@@ -229,6 +239,21 @@ mod tests {
             std::thread::sleep(Duration::from_millis(100));
             std::fs::write(path, vec![1u8; bytes]).map_err(|e| e.to_string())
         }
+    }
+
+    /// Without `HOME` the folder is relative: what lies there may be anyone's.
+    #[test]
+    fn nothing_is_removed_in_a_relative_folder() {
+        let dir = tempfile::tempdir_in(".").unwrap();
+        let near = PathBuf::from(dir.path().file_name().unwrap());
+        for name in ["old.flac", "half.flac", "half.flac.loading"] {
+            std::fs::write(near.join(name), "bytes").unwrap();
+        }
+
+        let cache = AudioCache::new(near.clone(), 1);
+        cache.trim(&near.join("new.flac"));
+        cache.forget("old");
+        assert_eq!(std::fs::read_dir(&near).unwrap().count(), 3);
     }
 
     #[test]

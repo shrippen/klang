@@ -27,4 +27,4 @@ release="${CARGO_TARGET_DIR:-target}/release"
 lib=$(find "$release/build" -path '*audionimbus-sys*/out/lib/libphonon.so' -printf '%T@ %p\n' |
     sort -n | tail -1 | cut -d' ' -f2-)
 export LD_LIBRARY_PATH="$(dirname "$lib")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-exec "$release/klang-ui" "${args[@]}" "$@"
+exec "$release/klang" "${args[@]}" "$@"

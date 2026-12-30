@@ -15,6 +15,9 @@ use super::loads::{Kind, Ticket};
 use super::{Brought, Core};
 use crate::lang::Lang;
 
+/// Places and stations a search of the list brings at most, each.
+const MOST_HITS: usize = 50;
+
 /// Why the list gives nothing.
 pub(super) enum Refusal {
     NoConsent,
@@ -160,6 +163,22 @@ impl Core {
             let read = atlas.renew(&library, &settings, RadioAge::Current);
             let places = read.map(|directory| Brought::places(&directory, lang));
             places.or_else(Refusal::told)
+        })
+    }
+
+    /// Places and stations that hold every word of `text` into `placeHits`.
+    pub(crate) fn find_places(&mut self, text: &str) -> i32 {
+        if !self.consented() {
+            return self.refuse(Kind::FindPlaces);
+        }
+        let (atlas, settings, text) = (self.atlas.clone(), self.settings.clone(), text.to_string());
+        self.spawn(Kind::FindPlaces, move |library| {
+            let read = atlas.get(&library, &settings, RadioAge::Current);
+            let hits = read.map(|directory| {
+                let found = directory.search(&text, MOST_HITS);
+                Brought::place_hits(&directory, &text, &found)
+            });
+            hits.or_else(Refusal::told)
         })
     }
 

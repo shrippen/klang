@@ -90,7 +90,9 @@ impl Directory {
     /// word of `text` must be there. At most `most` of each.
     pub fn search(&self, text: &str, most: usize) -> Found {
         let text = folded(text);
-        let words: Vec<&str> = text.split_whitespace().collect();
+        // "köln, deutschland": a comma parts words as a space does.
+        let parts = text.split(|c: char| c.is_whitespace() || c == ',');
+        let words: Vec<&str> = parts.filter(|word| !word.is_empty()).collect();
         if words.is_empty() {
             return Found::default();
         }

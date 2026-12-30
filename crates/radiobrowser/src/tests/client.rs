@@ -217,3 +217,18 @@ fn without_the_yes_the_client_connects_to_nobody() {
     assert_eq!(client(port).fetch(&|| false), Err(Error::NotAllowed));
     assert!(seen.try_recv().is_err());
 }
+
+/// RUSTSEC-2026-0650: under a key of serde_json's own, text is read as JSON with the bound
+/// on depth begun anew, so a short answer ran over the stack.
+#[test]
+fn a_deep_answer_is_an_error_not_a_crash() {
+    let mut deep = "1".to_string();
+    for _ in 0..13 {
+        let text = serde_json::to_string(&deep).unwrap();
+        let (open, close) = ("[".repeat(120), "]".repeat(120));
+        deep = format!(r#"{open}{{"$serde_json::private::RawValue":{text}}}{close}"#);
+    }
+    assert!(deep.len() < 128 * 1024, "{}", deep.len());
+
+    assert!(crate::client::servers(format!("[{deep}]").as_bytes()).is_empty());
+}

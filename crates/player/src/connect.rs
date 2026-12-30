@@ -68,7 +68,7 @@ pub(crate) fn audiomuse_client(
 }
 
 /// Asks both servers of `settings`. Blocking: up to the clients' timeouts.
-/// The one check; the app and `klang check` both call it.
+/// The one check; the app and `klang-cli check` both call it.
 pub fn check(settings: &Settings) -> Checks {
     Checks {
         navidrome: ask_navidrome(settings),

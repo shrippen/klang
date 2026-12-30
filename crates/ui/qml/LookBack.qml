@@ -160,6 +160,7 @@ ColumnLayout {
                 Block {
                     title: Lang.t("Tageszeit", "Time of day")
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "favouriteHour"
                         Layout.fillWidth: true
                         visible: clock.favourite >= 0
@@ -282,6 +283,7 @@ ColumnLayout {
 
     // Why a block is empty though music was heard.
     component Lost: QQC2.Label {
+        textFormat: Text.PlainText
         Layout.fillWidth: true
         wrapMode: Text.Wrap
     }

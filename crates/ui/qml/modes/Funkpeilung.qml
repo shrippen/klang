@@ -245,11 +245,13 @@ ModePage {
                 spacing: KanteStyle.unit(16)
 
                 Text {
+                    textFormat: Text.PlainText
                     text: page.fmt(page.freq)
                     color: stage.ink
                     font: KanteStyle.monoFont(Kirigami.Theme.defaultFont.pointSize * 2, true)
                 }
                 Text {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignRight
                     text: KanteStyle.caps(page.nameShown(), font)
@@ -333,6 +335,7 @@ ModePage {
                 spacing: KanteStyle.unit(4)
 
                 Text {
+                    textFormat: Text.PlainText
                     text: KanteStyle.caps(page.t("Abstimmanzeige", "Tuning eye"), font) + " · " + Math.round(page.quality * 100) + " %"
                     color: stage.dim
                     font: KanteStyle.labelFont()
@@ -357,6 +360,7 @@ ModePage {
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.t("Zwischen den Sendern hörst du die zwei Nachbarsender, leise und dumpf.",
                              "Between stations you hear the two neighbouring stations, quiet and dull.")

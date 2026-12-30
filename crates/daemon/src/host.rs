@@ -5,7 +5,7 @@
 //!   reader ─┼─ Raised  Quit  Left                (Seated, the window's reader)
 //!   accept ─┼─ Arrived                 ─▶ host ─▶ the end
 //!   signals ┘  Signal                      │
-//!                                          └─▶ starts klang-ui (Raise without a window)
+//!                                          └─▶ starts klang (Raise without a window)
 //! ```
 //!
 //! It ends on "Quit", or once no window is open and no song was heard for the linger. It
@@ -38,7 +38,7 @@ const FIRST_WINDOW_WAIT: Duration = Duration::from_secs(30);
 /// For the open window to answer: that it has come to the front, or by leaving after "Quit".
 const ANSWER_WAIT: Duration = Duration::from_secs(5);
 /// The window's program, beside this one.
-const WINDOW_PROGRAM: &str = "klang-ui";
+const WINDOW_PROGRAM: &str = "klang";
 const DEMO_SWITCH: &str = "--demo";
 /// The window program as the miniplayer, and where the click that asks for it was.
 const MINI_SWITCH: &str = "--mini";

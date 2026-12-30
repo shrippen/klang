@@ -12,7 +12,7 @@ struct Build; // atlas.rs
 namespace {
 // The same layouts as in stage.rs and stage/globe.rs.
 struct Utf8 { const char *data; size_t len; };
-struct Told { Utf8 chosen; float level; bool playing, motion; };
+struct Told { Utf8 chosen; float level; bool playing, motion; float beside; };
 struct Eye { float lat, lon, height; };
 
 // A name's picture: its height, the size of its letters and the room to each side.
@@ -89,7 +89,7 @@ Drawn GlobeItem::draw(const Device &device, const QSize &size, float refresh)
 void GlobeItem::tell()
 {
     const QByteArray chosen = m_chosen.toUtf8();
-    const Told told{ utf8(chosen), float(m_level), m_playing, m_motion };
+    const Told told{ utf8(chosen), float(m_level), m_playing, m_motion, float(m_beside) };
     klang_atlas_tell(m_atlas, &told);
 }
 

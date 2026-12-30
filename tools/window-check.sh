@@ -17,10 +17,10 @@ INSIDE=--inside
 
 if [ "${1:-}" != "$INSIDE" ]; then
     TARGET="${CARGO_TARGET_DIR:-target}"
-    APP="$TARGET/release/klang-ui"
-    [ -x "$TARGET/release/klangd" ] || APP="$TARGET/debug/klang-ui"
+    APP="$TARGET/release/klang"
+    [ -x "$TARGET/release/klangd" ] || APP="$TARGET/debug/klang"
     if [ ! -x "$APP" ] || [ ! -x "$(dirname "$APP")/klangd" ]; then
-        echo "no klang-ui and klangd in $TARGET: build the demo of both first" >&2
+        echo "no klang and klangd in $TARGET: build the demo of both first" >&2
         exit 1
     fi
     KLANG_APP="$APP" KLANG_LINGER_S=$LINGER_S exec tools/headless.sh tools/window-check.sh "$INSIDE"
@@ -72,7 +72,7 @@ count() { grep -c . <<<"$1"; }
 one_window() { [ "$(count "$(windows)")" -eq 1 ]; }
 no_window() { [ -z "$(windows)" ]; }
 gone() { ! kill -0 "$1" 2>/dev/null; }
-no_program() { [ -z "$(ours klang-ui)" ]; }
+no_program() { [ -z "$(ours klang)" ]; }
 no_service() { [ -z "$(ours klangd)" ]; }
 
 # Waits up to $1 seconds until the command after it succeeds.
@@ -207,11 +207,11 @@ for child in root[2]:
 grows() {
     click && until_true $WAIT_S one_mini || return 1
     local program
-    program=$(ours klang-ui)
+    program=$(ours klang)
     open_entry || return 1
     until_true $WAIT_S no_mini && until_true $WAIT_S one_window || return 1
     sleep 1
-    one_window && no_mini && [ "$(ours klang-ui)" = "$program" ]
+    one_window && no_mini && [ "$(ours klang)" = "$program" ]
 }
 
 quits() {
@@ -222,7 +222,7 @@ quits() {
 # What a failed step left running: only this run's.
 tidy() {
     local left
-    left="$(ours klang-ui) $(ours klangd)"
+    left="$(ours klang) $(ours klangd)"
     [ -z "${left// /}" ] || kill $left 2>/dev/null
     [ -z "$bus" ] || kill "$bus" 2>/dev/null
 }

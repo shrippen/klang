@@ -387,14 +387,16 @@ Item {
             verify(says(made.page, "kaputt"))
         }
 
-        function test_without_vulkan_a_notice_and_no_request() {
+        function test_without_vulkan_a_notice_and_no_stage() {
             var app = createTemporaryObject(fakeMaker, root, {})
             var maker = Qt.createComponent(Qt.resolvedUrl("../modes/Globus.qml"))
             var page = createTemporaryObject(maker, root, { app: app, window: null, width: 800, height: 600, vulkan: false })
             verify(page, maker.errorString())
             wait(100)
-            compare(app.count("places"), 0)
+            compare(app.count("places"), 1)
+            app.end("places", "ok")
             verify(findChild(page, "noVulkan").visible)
+            compare(findChild(page, "stage").item, null)
         }
 
         function test_the_first_view_is_the_time_zones_then_the_last_one() {

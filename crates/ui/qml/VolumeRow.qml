@@ -75,7 +75,7 @@ Item {
             stepSize: Volume.STEP
             Accessible.name: Lang.t("Lautstärke ", "Volume ") + row.percent
             QQC2.ToolTip.visible: hovered || pressed
-            QQC2.ToolTip.text: row.percent
+            QQC2.ToolTip.text: KanteStyle.tipText(row.percent)
             onMoved: row.write(value)
             KanteSliderSkin { control: slider }
         }

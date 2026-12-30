@@ -2,7 +2,7 @@
 # Runs a command on its own invisible X server (Xvfb) with Mesa's software OpenGL, so
 # shaders render as on a desktop while no window shows on the owner's screen.
 #
-#   tools/headless.sh target/release/klang-ui --demo --mode wetter --shot out.png
+#   tools/headless.sh target/release/klang --demo --mode wetter --shot out.png
 #
 # KLANG_RHI=vulkan draws with Mesa's software Vulkan instead: the 3D ride of Linie.
 set -euo pipefail

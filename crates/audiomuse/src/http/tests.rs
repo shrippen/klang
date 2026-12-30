@@ -60,3 +60,20 @@ fn a_redirect_to_another_host_says_what_to_do() {
     let text = why.to_string();
     assert!(text.contains("address in the settings"), "{text}");
 }
+
+#[test]
+fn debug_shows_no_token() {
+    let request = crate::http::Request {
+        method: crate::http::Method::Get,
+        url: "http://muse.example".into(),
+        query: Vec::new(),
+        body: None,
+        bearer: "s3cret".into(),
+        timeout: Duration::ZERO,
+    };
+    let shown = format!("{request:?}");
+    assert!(
+        shown.contains("***") && !shown.contains("s3cret"),
+        "{shown}"
+    );
+}

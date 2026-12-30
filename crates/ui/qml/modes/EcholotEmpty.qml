@@ -32,6 +32,7 @@ ColumnLayout {
                          "The library is empty or not analysed yet, and " + host.logWords(false) + ".")
     }
     QQC2.Label {
+        textFormat: Text.PlainText
         Layout.fillWidth: true
         visible: !loading && host.notes.length > 0
         text: host.notes.join(" ")

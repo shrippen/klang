@@ -47,7 +47,7 @@ GridView {
     rightMargin: margin - gap
     cellWidth: Math.floor((width - leftMargin - rightMargin) / columns)
     cellHeight: cellWidth + measure.implicitHeight * 2 + KanteStyle.unit(12)
-    QQC2.Label { id: measure; visible: false; text: "X" }
+    QQC2.Label { id: measure; textFormat: Text.PlainText; visible: false; text: "X" }
     QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
     Wheel {
         id: pager

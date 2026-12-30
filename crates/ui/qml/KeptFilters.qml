@@ -41,7 +41,7 @@ Flickable {
             delegate: KanteChip {
                 required property var modelData
                 objectName: "kept:" + modelData.name
-                text: modelData.name
+                text: KanteStyle.platformText(modelData.name)
                 checkable: true
                 choice: true
                 checked: Filter.isSet(modelData, kept.picks, kept.order)

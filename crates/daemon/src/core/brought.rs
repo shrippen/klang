@@ -4,7 +4,8 @@
 use klang_player::history::Heard;
 use klang_player::{
     Album, Genre, Hits, InternetRadio, Listed, LookBack, Lyrics, OutputDevice, Playlist,
-    RadioDirectory, RadioPlace, RadioStation, Reason, RulesPage, Song, SongBeats, Sound, Station,
+    RadioDirectory, RadioFound, RadioPlace, RadioStation, Reason, RulesPage, Song, SongBeats,
+    Sound, Station,
 };
 use klang_wire::{Found, Page, Property};
 use serde_json::Value;
@@ -350,6 +351,20 @@ impl Brought {
         Brought {
             told: told(Property::Page(Page::Place), json),
             outcome: filled(place.stations.len()),
+            ..Brought::added()
+        }
+    }
+
+    /// What of the list holds every word of `text`.
+    pub(super) fn place_hits(
+        directory: &RadioDirectory,
+        text: &str,
+        found: &RadioFound,
+    ) -> Brought {
+        let json = views::place_hits(directory, text, found);
+        Brought {
+            told: told(Property::Page(Page::PlaceHits), json),
+            outcome: filled(found.places.len() + found.stations.len()),
             ..Brought::added()
         }
     }
