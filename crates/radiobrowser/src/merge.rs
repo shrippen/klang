@@ -9,6 +9,10 @@ use crate::record::Record;
 /// Another entry of a station than the most heard one is preferred only with at
 /// least this share of its plays, one in so many: anyone may enter a station.
 const TRUSTED_SHARE: u32 = 10;
+/// And with at least so many of its own: a tenth of a few is soon faked.
+const TRUSTED_CLICKS: u32 = 100;
+/// The one port an https address is taken for the http one on.
+const HTTPS_PORT: &str = "443";
 /// Bitrates above this are not better for a radio.
 const RICH_KBPS: u32 = 320;
 /// A broadcaster's short sign after the name, `Funk Kultur | DLF`: letters of it.
@@ -195,14 +199,38 @@ fn highest<'a, K: PartialOrd>(
     entries.reduce(|best, next| if key(next) > key(best) { next } else { best })
 }
 
-/// The entry to play: the best address among those that can be taken for the station's, which
-/// are the most heard one, its own address in another spelling, and those with a fair share of its
-/// plays. The host proves nothing: at a streaming service anyone has one. Where nobody has played any, there is none to protect: all of them.
+/// The port written in an address.
+fn port(url: &str) -> Option<&str> {
+    let authority = stream(url)
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    // The colons of `[::1]` are the address's.
+    let after = host.rsplit(']').next().unwrap_or_default();
+
+    after.split_once(':').map(|(_, port)| port)
+}
+
+/// Whether `url` is `heard` in another spelling. https in place of http only where that can
+/// be expected to answer.
+fn respelled(url: &str, heard: &str) -> bool {
+    let upgraded = url.starts_with("https://") && !heard.starts_with("https://");
+
+    stream(url) == stream(heard) && (!upgraded || port(url).is_none_or(|port| port == HTTPS_PORT))
+}
+
+/// The entry to play: the best address among those that can be taken for the station's,
+/// which are the most heard one, its own address in another spelling, and those with a fair
+/// share of its plays. The host proves nothing: at a streaming service anyone has one. Where
+/// nobody has played any, there is none to protect: all of them.
 fn playing<'a>(entries: &[&'a Record]) -> Option<&'a Record> {
     let heard = highest(entries.iter().copied(), |r| (r.clicks, worth(r)))?;
     let trusted = |r: &&Record| {
-        r.clicks.saturating_mul(TRUSTED_SHARE) >= heard.clicks
-            || stream(&r.url) == stream(&heard.url)
+        let shared =
+            r.clicks >= TRUSTED_CLICKS && r.clicks.saturating_mul(TRUSTED_SHARE) >= heard.clicks;
+
+        heard.clicks == 0 || shared || respelled(&r.url, &heard.url)
     };
 
     highest(entries.iter().copied().filter(trusted), worth)

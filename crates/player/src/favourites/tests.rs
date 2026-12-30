@@ -256,27 +256,51 @@ fn the_other_ids_have_a_bound() {
     assert_eq!(others(&list)[0].len(), MOST_OTHER_IDS);
 }
 
-/// Kept apart, one station in the list since: dropped together, or one entry at a write.
+/// Kept apart, one station in the list since: the file keeps both, a drop takes both.
 #[test]
-fn two_entries_of_one_station_are_one() {
+fn two_entries_of_one_station_stay_two_in_the_file() {
     let (_dir, file) = folder();
     let list = Favourites::open(file);
     keep(&list, "a", &[]).unwrap();
     keep(&list, "b", &[]).unwrap();
     let one = listing(&[station("b", &["a"]), station("c", &[])]);
 
-    list.forget("b", Some(&one)).unwrap();
-    assert_eq!(ids(&list), Vec::<String>::new());
-
-    keep(&list, "a", &[]).unwrap();
-    keep(&list, "b", &[]).unwrap();
     list.keep(&one.stations[1], &one).unwrap();
-    assert_eq!(ids(&list), ["c", "b"]);
-    assert_eq!(
-        others(&list)[1],
-        ["a"],
-        "the newer of the two entries leads"
+    assert_eq!(ids(&list), ["c", "b", "a"]);
+    list.keep(&one.stations[0], &one).unwrap();
+    assert_eq!(ids(&list), ["c", "b", "a"], "it is kept already");
+
+    list.forget("a", Some(&one)).unwrap();
+    assert_eq!(ids(&list), ["c"]);
+}
+
+/// Only the value klang reads is compared: the rest of a field stays as it is.
+#[test]
+fn what_is_unknown_in_a_known_field_stays() {
+    let (_dir, file) = folder();
+    written(
+        &file,
+        "version: 1\nstations:\n- id: a\n  other-ids: [d, {id: e, seen: 5}]\n  \
+         name: !x Radio a\n  place-id: town/DE/x\n  place: x\n  place-german: {later: 1}\n  \
+         country: !y DE\n",
     );
+    let list = Favourites::open(file.clone());
+    keep(&list, "a", &["f"]).unwrap();
+
+    let text = std::fs::read_to_string(&file).unwrap();
+    for stays in ["seen: 5", "!x Radio a", "later: 1", "!y DE", "- f"] {
+        assert!(text.contains(stays), "{stays} lost: {text}");
+    }
+}
+
+#[test]
+fn a_link_that_leads_nowhere_is_not_replaced() {
+    let (dir, file) = folder();
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(dir.path().join("away/there.yaml"), &file).unwrap();
+
+    assert!(keep(&Favourites::open(file.clone()), "a", &[]).is_err());
+    assert!(file.symlink_metadata().unwrap().is_symlink());
 }
 
 /// The limit the documentation names.

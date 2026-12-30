@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls as QQC2
 import Kante
 import "lang.js" as Lang
+import "kept.js" as Kept
 
 // A star on a station: filled once it is kept.
 KanteToolButton {
@@ -15,7 +16,6 @@ KanteToolButton {
     text: kept ? Lang.t("Nicht mehr merken", "Stop keeping") : Lang.t("Sender merken", "Keep the station")
     QQC2.ToolTip.text: text
     QQC2.ToolTip.visible: hovered
-    // Space held down clicks over and over otherwise.
-    Keys.onPressed: function (event) { event.accepted = event.isAutoRepeat }
-    Keys.onReleased: function (event) { event.accepted = event.isAutoRepeat }
+    Keys.onPressed: function (event) { event.accepted = Kept.clicksAgain(event) }
+    Keys.onReleased: function (event) { event.accepted = Kept.clicksAgain(event) }
 }

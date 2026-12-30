@@ -180,7 +180,7 @@ fn two_entries_of_one_station_are_one_row() {
 
     let (_, rows) = loaded(&mut core);
     assert_eq!(rows.len(), 1, "{rows:?}");
-    assert_eq!(rows[0]["ids"], serde_json::json!(["a-old", "b-new"]));
+    assert_eq!(rows[0]["ids"], serde_json::json!(["b-new", "a-old"]));
     core.drop_station("a-old").unwrap();
     assert_eq!(shown(&core), Vec::<Value>::new());
 
@@ -261,4 +261,83 @@ fn a_search_text_has_a_longest_length() {
     let long = format!("tram{}nowhere", " ".repeat(MOST_TYPED));
     assert!(hits(&mut core, "tram") > 0);
     assert!(hits(&mut core, &long) > 0, "read beyond the longest");
+}
+
+/// An entry of the list: its name, the host of its address, its page and its plays.
+fn said(id: &str, name: &str, host: &str, page: &str, clicks: u32) -> String {
+    format!(
+        r#"{{"id":"{id}","name":"{name}","url":"https://{host}.invalid/s","homepage":"https://{page}.invalid","country":"DE","state":"","at":[53.551,9.993],"tags":"","codec":"MP3","bitrate":128,"clicks":{clicks},"hls":false}}"#
+    )
+}
+
+/// The list renewed to `entries`, as the window finds it next.
+fn renewed(dir: &std::path::Path, core: &mut Core, entries: &[String]) {
+    put_list(dir, &format!("[{}]", entries.join(",")));
+    core.atlas.forget();
+    places(core);
+}
+
+fn kept_ids(core: &Core) -> Vec<String> {
+    let library = core.library().unwrap();
+    let kept = library.kept_stations().into_iter();
+    kept.map(|kept| kept.id).collect()
+}
+
+/// "twin" was one station with "real" once. Now it is another, and comes first.
+#[test]
+fn an_entry_that_left_does_not_take_the_kept_station_along() {
+    let (dir, mut core) = consenting();
+    let real = said("real", "Hafenfunk", "real", "hafen", 50_000);
+    let twin = said("twin", "Hafenfunk", "twin", "hafen", 0);
+    renewed(dir.path(), &mut core, &[real.clone(), twin]);
+    core.keep_station("real").unwrap();
+
+    let away = said("twin", "Andere Welle", "twin", "andere", 0);
+    renewed(dir.path(), &mut core, &[away, real]);
+    let rows = shown(&core);
+    assert_eq!(
+        (&rows[0]["id"], &rows[0]["name"]),
+        (&"real".into(), &"Hafenfunk".into())
+    );
+    assert_eq!(
+        rows[0]["ids"],
+        serde_json::json!(["real"]),
+        "no star on twin"
+    );
+    assert_eq!(address(&core, "real"), "https://real.invalid/s");
+    assert_eq!(address(&core, "twin"), "https://twin.invalid/s");
+
+    core.keep_station("twin").unwrap();
+    assert_eq!(kept_ids(&core), ["twin", "real"]);
+    assert_eq!(shown(&core).len(), 2);
+    core.drop_station("twin").unwrap();
+    assert_eq!(kept_ids(&core), ["real"]);
+}
+
+/// "bridge" has the address of "one" and the page of "two": for a while they are one.
+#[test]
+fn a_station_merged_for_a_while_loses_no_entry() {
+    let (dir, mut core) = consenting();
+    let one = said("one", "Radio Eins", "one", "eins", 500);
+    let two = said("two", "Radio Eins", "two", "zwei", 400);
+    let z = said("z", "Zett", "z", "zett", 1);
+    let bridge = said("bridge", "Radio Eins", "one", "zwei", 0);
+    let apart = [one.clone(), two.clone(), z.clone()];
+    renewed(dir.path(), &mut core, &apart);
+    core.keep_station("one").unwrap();
+    core.keep_station("two").unwrap();
+
+    renewed(dir.path(), &mut core, &[one, two, z, bridge]);
+    core.keep_station("z").unwrap();
+    assert_eq!(kept_ids(&core), ["z", "two", "one"]);
+    assert_eq!(shown(&core).len(), 2, "one row for the merged one");
+
+    renewed(dir.path(), &mut core, &apart);
+    let rows = shown(&core);
+    let ids: Vec<&Value> = rows.iter().map(|row| &row["id"]).collect();
+    assert_eq!(ids, ["z", "two", "one"]);
+    assert_eq!(address(&core, "two"), "https://two.invalid/s");
+
+    core.drop_station("one").unwrap();
+    assert_eq!(kept_ids(&core), ["z", "two"]);
 }

@@ -147,8 +147,8 @@ impl Atlas {
     }
 
     /// The station `id`, which may be one of its other ids, and the id of its place. A kept
-    /// station plays the entry it is kept under while the list has that one; where the list
-    /// no longer has `id`, the other ids it was kept with find it.
+    /// one plays the entry `Directory::first_of` says for its ids; where the list no longer
+    /// has `id`, those ids find it too.
     pub(super) fn station(
         &self,
         library: &Library,
@@ -158,23 +158,22 @@ impl Atlas {
     ) -> Result<(RadioStation, String), Refusal> {
         let directory = self.get(library, settings, age)?;
         let kept = library.kept_stations();
-        let has = |station: &RadioStation, id: &str| {
-            station.id == id || station.also.iter().any(|a| a == id)
+        let by_kept = || {
+            let mine = kept.iter().find(|kept| kept.ids().any(|of| of == id))?;
+            directory.first_of(mine.ids())
         };
+        let found = directory.first_of([id]).or_else(by_kept);
+        let found = found.ok_or_else(|| Refusal::Why("no such station".into()))?;
 
-        let mine = kept.iter().find(|kept| kept.ids().any(|of| of == id));
-        let mut wanted = std::iter::once(id).chain(mine.into_iter().flat_map(|kept| kept.ids()));
-        let found = wanted.find_map(|id| directory.stations.iter().find(|s| has(s, id)));
-        let station = found.ok_or_else(|| Refusal::Why("no such station".into()))?;
-        let place = directory.places[station.place].id.clone();
-
-        match kept
+        let own = kept
             .iter()
-            .find(|kept| kept.ids().any(|id| has(station, id)))
-        {
-            Some(own) => Ok((directory.through(station, &own.id), place)),
-            None => Ok((station.clone(), place)),
-        }
+            .filter_map(|kept| directory.first_of(kept.ids()))
+            .find(|station| station.id == found.id);
+        // Not kept: the station as it is, whichever of its ids was asked for.
+        let station = own.or_else(|| directory.first_of([found.id.as_str()]));
+        let station = station.unwrap_or(found);
+        let place = directory.places[station.place].id.clone();
+        Ok((station, place))
     }
 }
 

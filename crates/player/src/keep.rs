@@ -133,13 +133,22 @@ pub(crate) fn write_state(file: &Path, state: &State) {
     let _ = write(file, state);
 }
 
+/// What is written for `file`: a link (dotfiles) stays a link, so what it points to. One
+/// that leads nowhere (not mounted, say) is not replaced.
+fn target(file: &Path) -> Result<PathBuf, String> {
+    let link = file.symlink_metadata().is_ok_and(|at| at.is_symlink());
+    match std::fs::canonicalize(file) {
+        Ok(target) => Ok(target),
+        Err(why) if link => Err(format!("the link leads nowhere: {why}")),
+        Err(_) => Ok(file.to_path_buf()),
+    }
+}
+
 /// The error names the file, for the person too.
 fn write(file: &Path, value: &impl Serialize) -> Result<(), String> {
-    // A link (dotfiles) stays a link: what it points to is written.
-    let target = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
     let written = serde_norway::to_string(value)
         .map_err(|why| why.to_string())
-        .and_then(|text| settings::put(&target, &text).map_err(|why| why.to_string()));
+        .and_then(|text| settings::put(&target(file)?, &text).map_err(|why| why.to_string()));
     written.map_err(|why| {
         let why = format!("{}: {why}", file.display());
         log::warn!("not written: {why}");

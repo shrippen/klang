@@ -2,7 +2,7 @@
 //! window is told them as they stand against the list at hand: with the yes only, so without
 //! it none is found gone and nothing goes out.
 
-use klang_player::{RadioAge, RadioStation};
+use klang_player::RadioAge;
 use klang_wire::{Page, Property};
 
 use super::{Brought, Core, Kind, Update, tell};
@@ -29,9 +29,8 @@ impl Core {
         let (Some(library), Some(list)) = (self.library(), self.listed_now()) else {
             return Ok(());
         };
-        let is = |s: &&RadioStation| s.id == id || s.also.iter().any(|a| a == id);
-        match list.stations.iter().find(is) {
-            Some(station) => library.keep_station(station, &list),
+        match list.first_of([id]) {
+            Some(station) => library.keep_station(&station, &list),
             None => Ok(()),
         }
     }

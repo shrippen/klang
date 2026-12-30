@@ -318,5 +318,37 @@ Item {
             wait(30)
             compare(top(), before)
         }
+
+        function test_a_held_key_on_a_star_is_only_swallowed_where_it_clicks() {
+            var held = function (key) { return KeptJs.clicksAgain({ key: key, isAutoRepeat: true }) }
+            verify(held(Qt.Key_Space) && held(Qt.Key_Return) && held(Qt.Key_Enter))
+            verify(!held(Qt.Key_Tab) && !held(Qt.Key_Down))
+            verify(!KeptJs.clicksAgain({ key: Qt.Key_Space, isAutoRepeat: false }))
+        }
+
+        // The write failed: nothing was dropped, so the keys stay where they went.
+        function test_the_tab_after_a_drop_that_failed_the_focus_does_not_jump() {
+            var t = tab(both)
+            var dial = findChild(t.page, "dial")
+            t.app.stations = JSON.stringify([{ id: "mixed", kind: "mix", songs: 20 }])
+            wait(30)
+            kept(t, 0).forceActiveFocus()
+            keyClick(Qt.Key_S)
+            dial.forceActiveFocus()
+            t.app.kept = JSON.stringify(both.concat([Object.assign({}, both[1], { id: "new", kept: "new" })]))
+            wait(30)
+            verify(dial.activeFocus)
+        }
+
+        function test_in_the_list_a_drop_that_failed_leaves_no_jump_behind() {
+            var made = globe(both)
+            find(made)
+            keyClick(Qt.Key_Down)
+            keyClick(Qt.Key_S)
+            findChild(made.page, "words").forceActiveFocus()
+            made.app.kept = JSON.stringify(both.concat([Object.assign({}, both[1], { id: "new", kept: "new" })]))
+            wait(30)
+            verify(findChild(made.page, "words").activeFocus)
+        }
     }
 }

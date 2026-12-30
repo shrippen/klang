@@ -455,12 +455,17 @@ impl Directory {
             })
             .collect();
 
-        Directory {
+        let directory = Directory {
             places,
             stations,
             place_words,
             station_words,
             others,
-        }
+            ..Directory::default()
+        };
+        // Now, on the loading thread, not at the first look-up.
+        directory.index();
+
+        directory
     }
 }

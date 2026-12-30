@@ -29,6 +29,8 @@ Column {
     // The row that gets the focus once the one dropped is gone; -1 while the keys are
     // elsewhere and stay there.
     property int refocus: -1
+    // What was dropped from there: while it is still listed, nothing was.
+    property string dropped: ""
 
     /** The last row went, and the keys were in the list. */
     signal emptied()
@@ -69,7 +71,8 @@ Column {
     function drop(i) {
         var at = focused()
         refocus = at > i ? at - 1 : at
-        app.dropStation(rows[i].kept)
+        dropped = rows[i].kept
+        app.dropStation(dropped)
     }
     function about(row) {
         return [row.place, row.gone ? Lang.t("Gibt es nicht mehr", "No longer exists") : ""].filter(Boolean).join(" · ")
@@ -85,9 +88,15 @@ Column {
     }
 
     onRowsChanged: {
-        if (refocus >= 0) {
-            Qt.callLater(focusRow)
+        if (refocus < 0) {
+            return
         }
+        // A drop that failed: the keys are not moved by a later change.
+        if (Kept.holds(rows, dropped)) {
+            refocus = -1
+            return
+        }
+        Qt.callLater(focusRow)
     }
     // Not while the page is made: it asks once, when it is there.
     property bool made: false

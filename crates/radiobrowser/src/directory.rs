@@ -1,6 +1,7 @@
 //! The stations in their places, and the search over them.
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use crate::fold::folded;
 use crate::record::Record;
@@ -115,6 +116,8 @@ pub struct Directory {
     pub(crate) station_words: Vec<String>,
     /// The entries of `Station::also`.
     pub(crate) others: HashMap<String, Stream>,
+    /// Id to place in `stations`.
+    pub(crate) index: OnceLock<HashMap<String, usize>>,
 }
 
 fn holds(text: &str, words: &[&str]) -> bool {
@@ -122,17 +125,31 @@ fn holds(text: &str, words: &[&str]) -> bool {
 }
 
 impl Directory {
-    /// `station` as its entry `id` plays it; as it is where `id` is none of its `also`.
-    pub fn through(&self, station: &Station, id: &str) -> Station {
-        let mut through = station.clone();
-        let own = station.also.iter().any(|a| a == id);
-        if let Some(stream) = self.others.get(id).filter(|_| own) {
-            through.url = stream.url.clone();
-            through.wire = Wire::of(&stream.url);
-            through.codec = stream.codec.clone();
-            through.bitrate = stream.bitrate;
+    /// The station of the first of `ids` the list has, playing that entry: `url`, `wire`,
+    /// `codec` and `bitrate` are the entry's, `id` stays the station's. With the ids a
+    /// person knows a station by, their own first, this says which one it is now.
+    pub fn first_of<'a>(&self, ids: impl IntoIterator<Item = &'a str>) -> Option<Station> {
+        let index = self.index();
+        let (id, at) = ids.into_iter().find_map(|id| Some((id, *index.get(id)?)))?;
+        let mut station = self.stations[at].clone();
+        if let Some(stream) = self.others.get(id).filter(|_| id != station.id) {
+            station.url = stream.url.clone();
+            station.wire = Wire::of(&stream.url);
+            station.codec = stream.codec.clone();
+            station.bitrate = stream.bitrate;
         }
-        through
+        Some(station)
+    }
+
+    /// Where each id's station is, built once: a list has some 50 000.
+    pub(crate) fn index(&self) -> &HashMap<String, usize> {
+        self.index.get_or_init(|| {
+            let ids = |(at, station): (usize, &Station)| {
+                let all = std::iter::once(&station.id).chain(&station.also);
+                all.map(|id| (id.clone(), at)).collect::<Vec<_>>()
+            };
+            self.stations.iter().enumerate().flat_map(ids).collect()
+        })
     }
 
     /// Places by their town or country, stations by name, genre, town or country: every

@@ -30,6 +30,8 @@ KanteCard {
         : words === "" ? page.kept.concat(page.places) : found
     // The row that gets the focus once the one dropped is gone.
     property int refocus: -1
+    // What was dropped from there: while it is still listed, nothing was.
+    property string dropped: ""
     // The places shown under the kept stations, and how many of those are above them.
     property var seen: null
     property int above: 0
@@ -129,6 +131,7 @@ KanteCard {
         var at = list.currentIndex
         var leaves = finding && words === "" && list.activeFocus
         refocus = leaves ? (at > i ? at - 1 : at) : -1
+        dropped = rows[i].kept || ""
         page.keep(rows[i].id)
     }
 
@@ -326,10 +329,11 @@ KanteCard {
             Layout.fillHeight: true
             Wheel { target: list }
             onModelChanged: {
-                if (panel.refocus >= 0) {
+                // A drop that failed: the keys are not moved by a later change.
+                if (panel.refocus >= 0 && !Kept.holds(panel.page.kept, panel.dropped)) {
                     Qt.callLater(panel.focusRow, panel.refocus)
-                    panel.refocus = -1
                 }
+                panel.refocus = -1
             }
             Accessible.role: Accessible.List
             Accessible.name: panel.finding ? panel.page.t("Orte und Sender", "Places and stations")

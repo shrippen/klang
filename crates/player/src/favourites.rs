@@ -15,10 +15,11 @@
 //!   country: DE
 //! ```
 //!
-//! `id` is the entry the person kept and stays it; it is the one played while the list has it.
-//! A station is found by any of its ids. Each write brings the entries up to the list at
-//! hand: its names and every id seen (at most `MOST_OTHER_IDS` beside `id`), so it is still
-//! found when Radio Browser drops that entry.
+//! `id` is the entry the person kept and stays it. Which station of a list an entry is, is
+//! said by `Directory::first_of(entry.ids())`: the one of `id`, played through that entry;
+//! only where the list no longer has `id`, the one of the first of `other-ids` it has. Entries
+//! are never joined here. Each write adds the ids seen to `other-ids` (at most
+//! `MOST_OTHER_IDS`) and brings names up to the list; what klang cannot read stays.
 
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
@@ -86,62 +87,59 @@ impl KeptStation {
             other_ids: others.map(str::to_string).collect(),
         })
     }
+}
 
-    /// Into the fields of its entry; those klang does not know stay.
-    fn write(&self, fields: &mut Mapping) {
-        let mut put = |key: &str, value: Option<Value>| match value {
-            Some(value) => {
-                fields.insert(key.into(), value);
+/// Brings the fields of an entry up to `station`. A field changes only where what klang
+/// reads of it does, so what it does not know there stays; ids are only added.
+fn follow(fields: &mut Mapping, station: &Station, list: &Directory) {
+    let place = &list.places[station.place];
+    add_ids(fields, std::iter::once(&station.id).chain(&station.also));
+    let german = place.german.as_deref();
+    let texts = [
+        (NAME, Some(station.name.as_str())),
+        (PLACE_ID, Some(place.id.as_str())),
+        (PLACE, Some(place.name.as_str())),
+        (PLACE_GERMAN, german),
+        (COUNTRY, Some(place.country.as_str())),
+    ];
+    for (key, now) in texts {
+        let before = fields.get(key).and_then(Value::as_str);
+        match now {
+            Some(now) if before != Some(now) => {
+                fields.insert(key.into(), now.into());
             }
-            None => {
+            None if before.is_some() => {
                 fields.shift_remove(key);
             }
-        };
-        let others = self.other_ids.iter().map(|id| Value::from(id.as_str()));
-        let others = (!self.other_ids.is_empty()).then(|| Value::Sequence(others.collect()));
-        put(ID, Some(self.id.as_str().into()));
-        put(OTHER_IDS, others);
-        put(NAME, Some(self.name.as_str().into()));
-        put(PLACE_ID, Some(self.place_id.as_str().into()));
-        put(PLACE, Some(self.place.as_str().into()));
-        put(PLACE_GERMAN, self.place_german.as_deref().map(Value::from));
-        put(COUNTRY, Some(self.country.as_str().into()));
-    }
-
-    fn holds(&self, ids: &[String]) -> bool {
-        self.ids().any(|id| ids.iter().any(|of| of == id))
-    }
-
-    /// As the list has `station` now. `id` stays the entry the person kept, which is the one
-    /// played; the station's other ids are added to those seen.
-    fn renew(&mut self, station: &Station, list: &Directory) {
-        let place = &list.places[station.place];
-        self.add(std::iter::once(&station.id).chain(&station.also));
-        self.name = station.name.clone();
-        self.place_id = place.id.clone();
-        self.place = place.name.clone();
-        self.place_german = place.german.clone();
-        self.country = place.country.clone();
-    }
-
-    fn add<'a>(&mut self, ids: impl Iterator<Item = &'a String>) {
-        for id in ids {
-            let known = self.ids().any(|of| of == id);
-            if !known && self.other_ids.len() < MOST_OTHER_IDS {
-                self.other_ids.push(id.clone());
-            }
+            _ => {}
         }
     }
 }
 
-/// The station of `list` that has one of `ids`, the first of them that any has.
-fn listed<'a>(list: &'a Directory, ids: &[String]) -> Option<&'a Station> {
-    let has = |id: &String| {
-        list.stations
-            .iter()
-            .find(|station| station.id == *id || station.also.contains(id))
+/// Appends to `other-ids` those of `ids` the entry does not have yet.
+fn add_ids<'a>(fields: &mut Mapping, ids: impl Iterator<Item = &'a String>) {
+    let own = fields.get(ID).and_then(Value::as_str);
+    let mut others = match fields.get(OTHER_IDS) {
+        None => Vec::new(),
+        Some(Value::Sequence(others)) => others.clone(),
+        // Not a list klang knows: left alone.
+        Some(_) => return,
     };
-    ids.iter().find_map(has)
+    let before = others.len();
+    for id in ids {
+        let known = own == Some(id) || others.iter().any(|of| of.as_str() == Some(id));
+        if !known && others.len() < MOST_OTHER_IDS {
+            others.push(id.as_str().into());
+        }
+    }
+    if others.len() > before {
+        fields.insert(OTHER_IDS.into(), Value::Sequence(others));
+    }
+}
+
+/// The id of the station of `list` that `kept` is.
+fn station_of(list: &Directory, kept: &KeptStation) -> Option<String> {
+    list.first_of(kept.ids()).map(|station| station.id)
 }
 
 /// The file as a whole, as it is.
@@ -200,87 +198,49 @@ impl Document {
         entries.filter_map(KeptStation::read).collect()
     }
 
-    /// Keeps `station` first, or renews it where it is kept already.
+    /// Keeps `station` first, unless an entry is it already.
     fn keep(&mut self, station: &Station, list: &Directory) {
-        let mut ids = vec![station.id.clone()];
-        ids.extend(station.also.iter().cloned());
-        let kept = self.kept().iter().any(|kept| kept.holds(&ids));
+        let is = |kept: &KeptStation| station_of(list, kept).as_deref() == Some(&station.id);
+        let kept = self.kept().iter().any(is);
         let Some(entries) = self.entries() else {
             return;
         };
         if !kept {
-            let mut new = KeptStation {
-                id: station.id.clone(),
-                name: String::new(),
-                place_id: String::new(),
-                place: String::new(),
-                place_german: None,
-                country: String::new(),
-                other_ids: Vec::new(),
-            };
-            new.renew(station, list);
             let mut fields = Mapping::new();
-            new.write(&mut fields);
+            fields.insert(ID.into(), station.id.as_str().into());
+            follow(&mut fields, station, list);
             entries.insert(0, Value::Mapping(fields));
         }
-        self.renew(list);
+        self.follow(list);
     }
 
-    /// Drops every entry that is the station `id`.
+    /// Drops the entry kept under `id` and every one that is the same station of `list`.
     fn remove(&mut self, id: &str, list: Option<&Directory>) {
-        let mut ids = vec![id.to_string()];
-        for kept in self.kept() {
-            if kept.ids().any(|of| of == id) {
-                ids.extend(kept.ids().map(str::to_string));
-            }
-        }
-        if let Some(station) = list.and_then(|list| listed(list, &ids)) {
-            ids.push(station.id.clone());
-            ids.extend(station.also.iter().cloned());
-        }
+        let own = self.kept().into_iter().find(|kept| kept.id == id);
+        let gone = list.and_then(|list| match &own {
+            Some(own) => station_of(list, own),
+            None => list.first_of([id]).map(|station| station.id),
+        });
+        let dropped = |kept: KeptStation| {
+            let same = || list.and_then(|list| station_of(list, &kept));
+            kept.id == id || (gone.is_some() && same() == gone)
+        };
         if let Some(entries) = self.entries() {
-            entries.retain(|entry| !KeptStation::read(entry).is_some_and(|kept| kept.holds(&ids)));
+            entries.retain(|entry| !KeptStation::read(entry).is_some_and(dropped));
         }
         if let Some(list) = list {
-            self.renew(list);
+            self.follow(list);
         }
     }
 
-    /// Brings the entries up to `list`; two that are one station there become the first.
-    fn renew(&mut self, list: &Directory) {
-        let Some(entries) = self.entries() else {
-            return;
-        };
-        let mut seen: Vec<(String, usize)> = Vec::new();
-        let mut renewed: Vec<Value> = Vec::new();
-        for mut entry in std::mem::take(entries) {
-            let Some(mut kept) = KeptStation::read(&entry) else {
-                renewed.push(entry);
-                continue;
-            };
-            let ids: Vec<String> = kept.ids().map(str::to_string).collect();
-            let Some(station) = listed(list, &ids) else {
-                renewed.push(entry);
-                continue;
-            };
-            kept.renew(station, list);
-            let first = seen.iter().find(|(id, _)| *id == station.id);
-            if let Some(&(_, at)) = first {
-                if let (Some(mut first), Value::Mapping(fields)) =
-                    (KeptStation::read(&renewed[at]), &mut renewed[at])
-                {
-                    first.add(ids.iter());
-                    first.write(fields);
-                }
-                continue;
+    /// Brings every entry that is a station of `list` up to it.
+    fn follow(&mut self, list: &Directory) {
+        for entry in self.entries().into_iter().flatten() {
+            let station = KeptStation::read(entry).and_then(|kept| list.first_of(kept.ids()));
+            if let (Some(station), Value::Mapping(fields)) = (station, entry) {
+                follow(fields, &station, list);
             }
-            if let Value::Mapping(fields) = &mut entry {
-                kept.write(fields);
-            }
-            seen.push((station.id.clone(), renewed.len()));
-            renewed.push(entry);
         }
-        *entries = renewed;
     }
 }
 
