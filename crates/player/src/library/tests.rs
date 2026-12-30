@@ -183,7 +183,9 @@ fn a_waveform_is_kept_after_the_first_ask() {
     let first = library.waveform(&song).unwrap();
     library.forget(&song.id);
     let again = library.waveform(&song).unwrap();
-    let files = std::fs::read_dir(dir.path().join("waves")).unwrap().count();
+    let files = std::fs::read_dir(dir.path().join("waves-1"))
+        .unwrap()
+        .count();
 
     assert_eq!(first.len(), waveform::POINTS);
     assert!(first.iter().all(|p| (0.0..=1.0).contains(p)));
@@ -206,7 +208,9 @@ fn a_grid_is_kept_after_the_first_ask() {
     let first = library.grid(&song).unwrap().expect("a grid");
     library.forget(&song.id);
     let again = library.grid(&song).unwrap();
-    let files = std::fs::read_dir(dir.path().join("grids")).unwrap().count();
+    let files = std::fs::read_dir(dir.path().join("grids-1"))
+        .unwrap()
+        .count();
 
     let bar = 240. / f64::from(song.bpm.unwrap());
     let bars = f64::from(song.duration_s) / bar;
@@ -221,4 +225,43 @@ fn a_grid_is_kept_after_the_first_ask() {
         "from the kept file, the audio being gone"
     );
     assert_eq!(files, 1);
+}
+
+/// What an analysis without a version left is of no use to this one.
+#[cfg(feature = "demo")]
+#[test]
+fn analyses_without_a_version_are_removed() {
+    let world = Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../demo/world.json"
+    ));
+    let dir = tempfile::tempdir().unwrap();
+    for old in ["waves", "grids"] {
+        std::fs::create_dir(dir.path().join(old)).unwrap();
+        std::fs::write(dir.path().join(old).join("s.yaml"), "- 0.1\n").unwrap();
+    }
+    let _library = Library::demo(world, dir.path()).unwrap();
+
+    for old in ["waves", "grids"] {
+        assert!(!dir.path().join(old).exists(), "{old}");
+    }
+}
+
+/// The kept station list carries its version in its name, as the analyses do.
+#[cfg(feature = "demo")]
+#[test]
+fn a_station_list_without_a_version_is_removed() {
+    let world = Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../demo/world.json"
+    ));
+    let dir = tempfile::tempdir().unwrap();
+    for old in ["radios.yaml", "radios.failed"] {
+        std::fs::write(dir.path().join(old), "[]").unwrap();
+    }
+    let _library = Library::demo(world, dir.path()).unwrap();
+
+    for old in ["radios.yaml", "radios.failed"] {
+        assert!(!dir.path().join(old).exists(), "{old}");
+    }
 }

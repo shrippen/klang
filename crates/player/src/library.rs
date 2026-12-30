@@ -31,6 +31,7 @@ use crate::core::Wish;
 use crate::grid;
 use crate::history::{self, Heard, YearShare};
 use crate::keep;
+use crate::kept;
 use crate::later::{Later, Noted};
 use crate::lookback::{self, LookBack};
 use crate::mixer::may_join;
@@ -42,7 +43,7 @@ use crate::waveform;
 
 use crate::SettingsCell;
 pub use radios::RadioAge;
-use radios::{RADIOS_FILE, Radios};
+use radios::Radios;
 pub use smart::RulesPage;
 
 const GB: f64 = 1024.0 * 1024.0 * 1024.0;
@@ -131,7 +132,7 @@ impl Library {
         )?;
         library.radios = Arc::new(Radios::new(
             Box::new(|_| Ok(crate::demo::radios())),
-            cache.join(RADIOS_FILE),
+            radios::file(cache),
         ));
 
         Ok(library)
@@ -147,12 +148,8 @@ impl Library {
         std::fs::create_dir_all(&audio_dir).map_err(|e| Error::Cache(e.to_string()))?;
         let cover_dir = cache.join("covers");
         std::fs::create_dir_all(&cover_dir).map_err(|e| Error::Cache(e.to_string()))?;
-        let wave_dir = cache.join("waves");
-        // Without the folder waveforms are just not kept.
-        let _ = std::fs::create_dir_all(&wave_dir);
-        let grid_dir = cache.join("grids");
-        // Without the folder grids are just not kept.
-        let _ = std::fs::create_dir_all(&grid_dir);
+        let wave_dir = kept::folder(cache, "waves", waveform::VERSION);
+        let grid_dir = kept::folder(cache, "grids", grid::VERSION);
         Ok(Library {
             source,
             audio: AudioCache::new(audio_dir, cache_bytes),
@@ -161,7 +158,7 @@ impl Library {
             grids: Arc::new(grid_dir),
             later: Arc::new(Later::open(history.with_file_name(keep::LATER_FILE))),
             history: Arc::new(history),
-            radios: Arc::new(Radios::browser(cache.join(RADIOS_FILE))),
+            radios: Arc::new(Radios::browser(radios::file(cache))),
             delivery: Arc::default(),
             fetched: Arc::default(),
         })

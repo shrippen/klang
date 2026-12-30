@@ -9,6 +9,40 @@ use serde::de::DeserializeOwned;
 
 use crate::names;
 
+/// The names `name` had before `version`: without a number, and with each lower one. A
+/// higher one is a newer klang's and stays. None in a relative `cache` (no `HOME`): what
+/// lies there is not known to be klang's.
+fn earlier(cache: &Path, name: &str, version: u32) -> impl Iterator<Item = String> {
+    let numbered = (1..version).map(move |old| format!("{name}-{old}"));
+    let names = numbered.chain([name.to_string()]);
+    names.filter(|_| cache.is_absolute())
+}
+
+/// The folder of one kind of result, named with the version of what makes them. What an
+/// earlier one left, also without a version, is of no use and is removed.
+pub(crate) fn folder(cache: &Path, name: &str, version: u32) -> PathBuf {
+    for old in earlier(cache, name, version) {
+        // Mostly not there.
+        let _ = std::fs::remove_dir_all(cache.join(old));
+    }
+
+    let folder = cache.join(format!("{name}-{version}"));
+    // Without the folder results are just not kept.
+    let _ = std::fs::create_dir_all(&folder);
+    folder
+}
+
+/// The file `<name>-<version>.<first ending>`, with `endings` for what lies beside it.
+pub(crate) fn file(cache: &Path, name: &str, version: u32, endings: [&str; 2]) -> PathBuf {
+    for old in earlier(cache, name, version) {
+        for ending in endings {
+            // Mostly not there.
+            let _ = std::fs::remove_file(cache.join(format!("{old}.{ending}")));
+        }
+    }
+    cache.join(format!("{name}-{version}.{}", endings[0]))
+}
+
 /// The file of one result.
 pub(crate) struct Slot(PathBuf);
 
@@ -56,6 +90,30 @@ impl Slot {
 mod tests {
     use super::*;
 
+    /// Lower numbers go with what has none; a higher one is a newer klang's.
+    #[test]
+    fn a_kept_file_of_an_earlier_version_is_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let names = [
+            "radios.yaml",
+            "radios.failed",
+            "radios-1.yaml",
+            "radios-2.failed",
+            "radios-4.yaml",
+        ];
+        for name in names {
+            std::fs::write(dir.path().join(name), "[]").unwrap();
+        }
+        let kept = file(dir.path(), "radios", 3, ["yaml", "failed"]);
+
+        assert_eq!(kept, dir.path().join("radios-3.yaml"));
+        let left: Vec<_> = names
+            .iter()
+            .filter(|name| dir.path().join(name).exists())
+            .collect();
+        assert_eq!(left, [&"radios-4.yaml"]);
+    }
+
     /// A server's id cannot leave the folder.
     #[test]
     fn a_slot_stays_in_its_folder() {
@@ -97,5 +155,20 @@ mod tests {
         assert_eq!(slot.read::<String>().as_deref(), Some("second"));
         let files = std::fs::read_dir(dir.path()).unwrap().count();
         assert_eq!(files, 2, "no temp file stays");
+    }
+
+    /// Without `HOME` the cache is relative: whatever lies there is not klang's to remove.
+    #[test]
+    fn nothing_is_removed_below_a_relative_folder() {
+        let dir = tempfile::tempdir_in(".").unwrap();
+        let cache = Path::new(dir.path().file_name().unwrap());
+        std::fs::create_dir(cache.join("waves")).unwrap();
+        std::fs::write(cache.join("radios.yaml"), "[]").unwrap();
+
+        folder(cache, "waves", 1);
+        file(cache, "radios", 1, ["yaml", "failed"]);
+
+        assert!(cache.join("waves").exists());
+        assert!(cache.join("radios.yaml").exists());
     }
 }

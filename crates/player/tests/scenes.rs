@@ -495,7 +495,7 @@ fn an_ambience_gives_the_queue_back() {
     let status = stage.player.status();
     assert_eq!(status.ambience.as_deref(), Some("feuer"));
     assert_eq!(status.song, None);
-    assert!(stage.dir.path().join("ambience/feuer.wav").is_file());
+    assert!(stage.dir.path().join("ambience-1/feuer.wav").is_file());
 
     stage.player.to_queue(0.2);
     let back = |status: &Status| playing(&songs[0].id)(status) && status.position_s > SOMEWHERE_S;

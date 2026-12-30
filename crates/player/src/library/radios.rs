@@ -19,9 +19,13 @@ use std::time::{Duration, SystemTime};
 use klang_radiobrowser::{Client, Record};
 
 use super::Error;
+use crate::kept;
 use crate::settings::put;
 
-pub(super) const RADIOS_FILE: &str = "radios.yaml";
+/// Of the kept list. It goes up when a `Record` means something else.
+const VERSION: u32 = 1;
+#[cfg(test)]
+pub(super) const RADIOS_FILE: &str = "radios-1.yaml";
 const KEEP_FOR: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// After a failed renewal, so a slow or broken server is not waited for again and again.
 const PAUSE: Duration = Duration::from_secs(24 * 60 * 60);
@@ -50,6 +54,11 @@ struct Flight {
     unsaved: Option<Vec<Record>>,
     /// Why the last request failed.
     failed: Option<String>,
+}
+
+/// Where the list is kept in `cache`; lists of earlier versions are removed.
+pub(super) fn file(cache: &Path) -> PathBuf {
+    kept::file(cache, "radios", VERSION, ["yaml", FAILED_ENDING])
 }
 
 pub(super) struct Radios {

@@ -23,8 +23,8 @@ use std::time::Duration;
 use klang_player::{Edit, Mark, Tempo};
 use klang_wire as wire;
 use klang_wire::{
-    BySound, Change, Command, Endless, Json, Lines, Lists, Live, Load, Outbox, Past, Play, Query,
-    Reply, Shelves, Show, ToService, ToWindow, Transport, WorkedOut, Write,
+    BySound, Change, Command, Endless, Json, Lines, Lists, Live, Load, Outbox, PROTOCOL, Past,
+    Play, Query, Reply, Shelves, Show, ToService, ToWindow, Transport, WorkedOut, Write,
 };
 use serde_json::json;
 
@@ -111,6 +111,8 @@ pub(crate) enum Seated {
     Quit,
     /// Its stream has ended.
     Left,
+    /// It speaks a newer protocol: the service is to end for the one beside it.
+    MakeWay,
 }
 
 /// What the service's thread tells whoever hosts it.
@@ -287,7 +289,7 @@ fn attend(core: &mut Core, ledger: &mut Ledger, window: &Attached, teller: &mut 
                 window.outgoing.push(ToWindow::Reply { id, reply });
             }
             // Heard already, by whoever seated the window.
-            Ok(ToService::Raised) | Err(RecvTimeoutError::Timeout) => {}
+            Ok(ToService::Raised | ToService::MakeWay) | Err(RecvTimeoutError::Timeout) => {}
             // All that was sent is carried out: the window is gone.
             Err(RecvTimeoutError::Disconnected) => break,
         }
@@ -325,6 +327,7 @@ fn forward(stream: UnixStream, requests: Sender<ToService>, tell: &impl Fn(Seate
         // Told from here: at once, and before the end of the stream.
         match request {
             ToService::Raised => tell(Seated::Raised),
+            ToService::MakeWay => tell(Seated::MakeWay),
             ToService::Do(Command::Quit) => tell(Seated::Quit),
             _ => {}
         }
@@ -365,7 +368,7 @@ impl Shared {
     fn welcome(&self) {
         let mut held = self.lock();
         held.welcomed = true;
-        held.outbox.push(ToWindow::Welcome);
+        held.outbox.push(ToWindow::Welcome { protocol: PROTOCOL });
         if std::mem::take(&mut held.raise_due) {
             held.outbox.push(ToWindow::Update(RAISE));
         }

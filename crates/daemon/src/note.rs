@@ -12,7 +12,9 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::time::Duration;
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_norway::Value;
 
 /// An older note would start music long after anybody expects it.
 const FRESH: Duration = Duration::from_secs(30);
@@ -20,14 +22,46 @@ const FRESH: Duration = Duration::from_secs(30);
 #[cfg(test)]
 mod tests;
 
+/// It goes from one version to the next: these names stay.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(from = "Written")]
 pub(crate) struct Note {
     /// A song was heard.
     pub(crate) playing: bool,
     pub(crate) sleep: Timer,
     /// The internet radio heard, by its id: never its address.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) on_air: Option<String>,
+}
+
+/// A note as found, its values not yet read: another version may have written it.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Written {
+    playing: Value,
+    sleep: Option<Value>,
+    on_air: Option<Value>,
+}
+
+impl From<Written> for Note {
+    fn from(written: Written) -> Note {
+        // None: not there. Some(None): there, but this klang cannot read it.
+        let sleep = written.sleep.map(read_as::<Timer>);
+        let on_air = written.on_air.map(read_as::<String>);
+
+        // Other music than before, or music without its end, does not start by itself.
+        let doubtful = matches!(sleep, Some(None)) || matches!(on_air, Some(None));
+        Note {
+            playing: !doubtful && read_as(written.playing).unwrap_or(false),
+            sleep: sleep.flatten().unwrap_or(Timer::Off),
+            on_air: on_air.flatten().filter(|_| !doubtful),
+        }
+    }
+}
+
+/// `value` as a `T`, also one with a YAML tag.
+fn read_as<T: DeserializeOwned>(value: Value) -> Option<T> {
+    serde_norway::from_value(value).ok()
 }
 
 /// The sleep timer as it stood.

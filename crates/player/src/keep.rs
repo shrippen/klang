@@ -18,7 +18,7 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -136,9 +136,20 @@ fn write(file: &Path, value: &impl Serialize) {
 fn read<T: DeserializeOwned>(file: &Path) -> Option<T> {
     parse(file).unwrap_or_else(|why| {
         log::warn!("queue {} not readable: {why}", file.display());
-        let _ = std::fs::rename(file, file.with_extension(ASIDE));
+        let _ = std::fs::rename(file, aside(file));
         None
     })
+}
+
+/// Where an unreadable `file` goes: never over one set aside before.
+fn aside(file: &Path) -> PathBuf {
+    let first = file.with_extension(ASIDE);
+    if !first.exists() {
+        return first;
+    }
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now = now.map_or(0, |since| since.as_millis());
+    file.with_extension(format!("{ASIDE}-{now}"))
 }
 
 fn parse<T: DeserializeOwned>(file: &Path) -> Result<Option<T>, String> {
@@ -301,5 +312,27 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// The first one may still be wanted back.
+    #[test]
+    fn a_second_unreadable_file_does_not_replace_the_first() {
+        let (_dir, file) = file();
+        let folder = file.parent().unwrap();
+        std::fs::create_dir_all(folder).unwrap();
+        for broken in [[0xff, 0xfe], [0xfe, 0xff]] {
+            std::fs::write(&file, broken).unwrap();
+            let _ = Keeper::open(file.clone(), Arc::default());
+        }
+
+        assert_eq!(
+            std::fs::read(file.with_extension(ASIDE)).unwrap(),
+            [0xff, 0xfe]
+        );
+        let files = std::fs::read_dir(folder).unwrap();
+        let kept: Vec<_> = files
+            .map(|one| std::fs::read(one.unwrap().path()).unwrap())
+            .collect();
+        assert!(kept.contains(&vec![0xfe, 0xff]), "{kept:?}");
     }
 }

@@ -1,11 +1,14 @@
 //! A mode's ambience as a file the engine plays: rendered once into the cache folder
-//! `ambience/<mode>.wav`.
+//! `ambience-1/<mode>.wav`.
 
 use std::path::{Path, PathBuf};
 
 use klang_dsp::ambience::Loop;
 
 const FOLDER: &str = "ambience";
+/// Of the kept sounds. It goes up when a recipe of `klang_dsp::ambience` or `wav` changes,
+/// so an old sound is not played for one of now.
+const VERSION: u32 = 1;
 /// The WAV header's bytes, and what a sample takes.
 const HEADER: u32 = 44;
 const BITS: u16 = 16;
@@ -25,7 +28,7 @@ pub(crate) enum Kept {
 
 /// The file of the mode's sound below `cache`, rendered now if it is not there.
 pub(crate) fn file(cache: &Path, mode: &str, kept: Kept) -> Result<PathBuf, String> {
-    let dir = cache.join(FOLDER);
+    let dir = crate::kept::folder(cache, FOLDER, VERSION);
     let path = dir.join(format!("{mode}.wav"));
     if kept == Kept::Use && path.is_file() {
         return Ok(path);
@@ -65,4 +68,23 @@ fn wav(sound: &Loop) -> Vec<u8> {
         out.extend((level as i16).to_le_bytes());
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A sound of an earlier recipe must not be played for one of now.
+    #[test]
+    fn a_sound_is_kept_under_its_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = dir.path().join("ambience");
+        std::fs::create_dir(&old).unwrap();
+        std::fs::write(old.join("flur.wav"), "old").unwrap();
+        let mode = "flur";
+        let made = file(dir.path(), mode, Kept::Use).unwrap();
+
+        assert_eq!(made, dir.path().join("ambience-1").join("flur.wav"));
+        assert!(!old.exists());
+    }
 }

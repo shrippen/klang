@@ -10,7 +10,8 @@
 //!
 //! It ends on "Quit", or once no window is open and no song was heard for the linger. It
 //! also ends for a new build: a window that comes while none is open, after klangd's program
-//! file changed, is not welcomed; its stream ends and it starts the new one.
+//! file changed, is not welcomed; its stream ends and it starts the new one. A welcomed
+//! window of a newer protocol asks it to make way, and it ends the same way.
 
 use std::collections::VecDeque;
 use std::io;
@@ -275,6 +276,11 @@ impl<'a> Host<'a> {
                 waiting.for_each(|(stream, _)| turn_away(stream));
             }
             Seated::Raised => {}
+            Seated::MakeWay if self.quitting.is_none() => {
+                log::info!("a window of a newer protocol: the service ends for the new one");
+                return Next::End(End::Replaced);
+            }
+            Seated::MakeWay => {}
             Seated::Quit => return self.quit(),
             Seated::Left => return self.left(),
         }

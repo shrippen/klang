@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "../troubles.js" as Troubles
 import ".."
 import "../lang.js" as Lang
 import "../comingqueue.js" as Coming
@@ -292,6 +293,24 @@ Item {
             var german = message.told(said, true)
             verify(german !== said && german.indexOf("HE-AAC") === 0, "not translated: " + said)
             compare(message.told(said, false), said)
+        }
+
+        // Window and player of two versions: the window says which way out.
+        function test_the_version_sentences_are_translated() {
+            var source = text("ui/src/app/wired.rs")
+            var message = createTemporaryObject(troubleMaker, root, { app: null })
+            verify(message, troubleMaker.errorString())
+            var names = ["NEWER_SERVICE", "OLDER_SERVICE"]
+            for (var i = 0; i < names.length; i++) {
+                var written = new RegExp("const " + names[i] + ': &str = "((?:[^"\\\\]|\\\\[\\s\\S])+)"').exec(source)[1]
+                var said = written.replace(/\\\n\s*/g, "")
+                verify(message.told(said, true) !== said, "not translated: " + said)
+                compare(message.told(said, false), said)
+                // Without the panel symbol, the process is the way out.
+                verify(said.indexOf("the process klangd") >= 0, said)
+                // What `LoadState`, Haut and Theke word it with.
+                compare(Troubles.told(said, "", true), message.told(said, true))
+            }
         }
 
         // As large as on main, where the dial has the whole tab's height.

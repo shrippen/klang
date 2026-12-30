@@ -10,8 +10,8 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use klang_wire::{
-    After, BySound, Command as Ask, Found, Lines, Live, Load, Play, Property, Query, Show,
-    ToService, ToWindow, Transport, Update, send,
+    After, BySound, Command as Ask, Found, Lines, Live, Load, PROTOCOL, Play, Property, Query,
+    Show, ToService, ToWindow, Transport, Update, send,
 };
 use serde_json::Value;
 
@@ -147,7 +147,8 @@ impl Window {
     }
 
     fn welcomed(&mut self) {
-        assert_eq!(self.read(), Some(ToWindow::Welcome));
+        let welcome = ToWindow::Welcome { protocol: PROTOCOL };
+        assert_eq!(self.read(), Some(welcome));
     }
 
     /// Reads on until asked to come to the front.
