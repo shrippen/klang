@@ -25,11 +25,13 @@ use klang_dsp::settings::{
 };
 use klang_dsp::{DspSettings, Hearing, Layout};
 use klang_navidrome::{Contributor, Movement, Person, ReplayGain, Song};
+use klang_radiobrowser::{Directory, Kind, Place, Station, Wire};
 use serde_json::json;
 use serde_norway::Value;
 
 use super::*;
 use crate::core::{Guests, Repeat};
+use crate::favourites::{Favourites, KeptStation};
 use crate::history::Listen;
 use crate::secrets::KeyStore;
 use crate::serverqueue::STATE_FILE;
@@ -349,7 +351,7 @@ fn queue_file() {
         queue(),
         &plain_queue(),
         |path| read::<Kept>(path).unwrap(),
-        |queue, path| write(path, queue),
+        |queue, path| write(path, queue).unwrap(),
     );
 }
 
@@ -360,7 +362,7 @@ fn begun_file() {
         vec![queue()],
         &[plain_queue()],
         |path| read::<Vec<Kept>>(path).unwrap(),
-        |begun, path| write(path, begun),
+        |begun, path| write(path, begun).unwrap(),
     );
 }
 
@@ -375,7 +377,7 @@ fn later_file() {
         vec![noted("al-1", 20800), noted("al-2", 20790)],
         &[noted("", 0)],
         read_list,
-        |list, path| write_list(path, list),
+        |list, path| write_list(path, list).unwrap(),
     );
 }
 
@@ -432,6 +434,65 @@ fn serverqueue_file() {
     });
 }
 
+/// The one file held as the YAML it is: written by keeping a station, read by listing them.
+#[test]
+fn stations_file() {
+    let name = crate::favourites::FILE;
+    let read = |path: &Path| {
+        let kept = Favourites::open(path.into()).kept();
+        let values = |kept: KeptStation| {
+            let ids: Vec<String> = kept.ids().map(str::to_string).collect();
+            let place = (kept.place_id, kept.place, kept.place_german);
+            (ids, kept.name, place, kept.country)
+        };
+        kept.into_iter().map(values).collect::<Vec<_>>()
+    };
+    let expected = vec![(
+        vec!["st-1".into(), "st-2".into()],
+        "Hafenfunk".to_string(),
+        (
+            "town/DE/Nordhafen@53.55,9.99".to_string(),
+            "Northport".to_string(),
+            Some("Nordhafen".to_string()),
+        ),
+        "DE".to_string(),
+    )];
+    reads(WRITTEN, name, &expected, read);
+
+    let station = Station {
+        id: "st-1".into(),
+        also: vec!["st-2".into()],
+        name: "Hafenfunk".into(),
+        url: "https://radio.invalid/s".into(),
+        wire: Wire::Secure,
+        codec: "MP3".into(),
+        bitrate: 128,
+        tags: String::new(),
+        country: "DE".into(),
+        popularity: 1,
+        place: 0,
+    };
+    let place = Place {
+        id: "town/DE/Nordhafen@53.55,9.99".into(),
+        kind: Kind::Town,
+        name: "Northport".into(),
+        german: Some("Nordhafen".into()),
+        country: "DE".into(),
+        lat: 53.55,
+        lon: 9.99,
+        stations: vec![0],
+    };
+    let mut list = Directory::default();
+    list.places.push(place);
+    list.stations.push(station.clone());
+
+    let dir = tempfile::tempdir().unwrap();
+    let written = dir.path().join(name);
+    let kept = Favourites::open(written.clone());
+    kept.keep(&station, &list).unwrap();
+    assert_eq!(text(&written), text(&fixture(WRITTEN, name)));
+}
+
 /// Where klang keeps them: renamed, it starts without them and says nothing.
 #[test]
 fn the_files_stay_where_0_1_puts_them() {
@@ -449,6 +510,7 @@ fn the_files_stay_where_0_1_puts_them() {
     assert_eq!(path(), data.join("klang/queue.yaml"));
     let beside = [BEGUN_FILE, LATER_FILE, STATE_FILE];
     assert_eq!(beside, ["begun.yaml", "later.yaml", "serverqueue.yaml"]);
+    assert_eq!(crate::favourites::FILE, "stations.yaml");
 
     // window.conf names the folder of a downloaded preset collection.
     assert_eq!(crate::presets::preset_home(), data.join("klang/milkdrop"));

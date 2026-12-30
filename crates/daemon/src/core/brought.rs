@@ -44,6 +44,8 @@ pub(super) enum Then {
     /// A station of the list, at the place with this id.
     TuneListed(Box<RadioStation>, String),
     ListedBack(Box<RadioStation>, String),
+    /// The kept stations are told as they stand now, not as when the load ran.
+    TellKept,
 }
 
 impl Brought {
@@ -365,6 +367,15 @@ impl Brought {
         Brought {
             told: told(Property::Page(Page::PlaceHits), json),
             outcome: filled(found.places.len() + found.stations.len()),
+            ..Brought::added()
+        }
+    }
+
+    /// The stations kept, `count` of them.
+    pub(super) fn kept(count: usize) -> Brought {
+        Brought {
+            outcome: filled(count),
+            then: Then::TellKept,
             ..Brought::added()
         }
     }

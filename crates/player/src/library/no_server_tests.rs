@@ -125,7 +125,7 @@ fn what_is_kept_on_disk_needs_no_server() {
     let dir = tempfile::tempdir().unwrap();
     let library = open(dir.path());
     let none = library.later_albums();
-    library.note_later("a", 1);
+    library.note_later("a", 1).unwrap();
     let noted = library.noted_later().len();
     let asked = why(library.later_albums());
     let points = vec![0.5; waveform::POINTS];

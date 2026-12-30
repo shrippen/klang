@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Kante
 import ".."
+import "../kept.js" as Kept
 
 // The globe's side card, the way through it for keyboard and screen reader:
 //
@@ -9,8 +10,8 @@ import ".."
 //           Nordhafen  9 stations             Hafenfunk   MP3 · 128 kbit/s  ◄ on
 //           Südland    …                      Deichwelle  AAC
 //
-// With nothing typed every place, the busiest first; else what the service finds, places
-// before stations. One tab stop in the list, the arrows walk it.
+// With nothing typed the stations kept and then every place, the busiest first; else what the
+// service finds, places before stations. One tab stop in the list, the arrows walk it.
 KanteCard {
     id: panel
 
@@ -25,7 +26,15 @@ KanteCard {
         .map(function (id) { return page.named[id] })
         .filter(function (p) { return p !== undefined })
         .concat(hits.stations)
-    readonly property var rows: !finding ? page.held.stations : words === "" ? page.places : found
+    readonly property var rows: !finding ? page.held.stations
+        : words === "" ? page.kept.concat(page.places) : found
+    // The row that gets the focus once the one dropped is gone.
+    property int refocus: -1
+    // What was dropped from there: while it is still listed, nothing was.
+    property string dropped: ""
+    // The places shown under the kept stations, and how many of those are above them.
+    property var seen: null
+    property int above: 0
 
     // Long enough that a word is typed before it is asked for.
     readonly property int typingMs: 200
@@ -91,7 +100,46 @@ KanteCard {
         return parts.filter(Boolean).join(" · ")
     }
 
+    // Sets what the list shows. A new model starts at the top; where only the kept stations
+    // above the places changed, the list stays at what it showed.
+    function show() {
+        var browsing = finding && words === ""
+        var scrolled = browsing && seen === page.places && list.contentY > list.originY
+        var top = scrolled ? list.indexAt(1, list.contentY + 1) : -1
+        var into = top >= 0 ? list.contentY - list.itemAtIndex(top).y : 0
+        var grown = browsing ? page.kept.length - above : 0
+        list.model = rows
+        if (top >= 0) {
+            list.positionViewAtIndex(top >= above ? top + grown : top, ListView.Beginning)
+            list.contentY += into
+        }
+        seen = browsing ? page.places : null
+        above = browsing ? page.kept.length : 0
+    }
+    onRowsChanged: show()
+    Component.onCompleted: show()
+
+    // A station, not a place: it has a star.
+    function starred(row) {
+        return !finding || row.placeId !== undefined
+    }
+    function isKept(row) {
+        return Kept.find(page.kept, row.id) !== null
+    }
+    function keep(i) {
+        // Only there does the row leave with its star; keys elsewhere stay there.
+        var at = list.currentIndex
+        var leaves = finding && words === "" && list.activeFocus
+        refocus = leaves ? (at > i ? at - 1 : at) : -1
+        dropped = rows[i].kept || ""
+        page.keep(rows[i].id)
+    }
+
     function about(row) {
+        if (row.kept !== undefined) {
+            var gone = row.gone ? page.t("Gibt es nicht mehr", "No longer exists") : ""
+            return [page.t("Gemerkt", "Kept"), row.place, gone].filter(Boolean).join(" · ")
+        }
         if (!finding) {
             return quality(row)
         }
@@ -111,6 +159,8 @@ KanteCard {
             if (page.sheet && !page.flat) {
                 page.back()
             }
+        } else if (row.gone) {
+            return
         } else if (row.placeId === undefined) {
             page.choose(row.id, "")
         } else {
@@ -277,13 +327,20 @@ KanteCard {
             objectName: "rows"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            model: panel.rows
             Wheel { target: list }
+            onModelChanged: {
+                // A drop that failed: the keys are not moved by a later change.
+                if (panel.refocus >= 0 && !Kept.holds(panel.page.kept, panel.dropped)) {
+                    Qt.callLater(panel.focusRow, panel.refocus)
+                }
+                panel.refocus = -1
+            }
             Accessible.role: Accessible.List
             Accessible.name: panel.finding ? panel.page.t("Orte und Sender", "Places and stations")
                                            : panel.page.t("Sender des Orts", "Stations of the place")
 
             delegate: KanteListRow {
+                id: entry
                 required property var modelData
                 required property int index
 
@@ -292,7 +349,7 @@ KanteCard {
                 text: modelData.name
                 subtitle: panel.about(modelData)
                 density: KanteListRow.Density.Comfortable
-                selected: !panel.finding && !!panel.page.listed && panel.page.listed.station === modelData.id
+                selected: !!panel.page.listed && Kept.names(modelData, panel.page.listed.station)
                 activeFocusOnTab: index === ListView.view.currentIndex
                 onActiveFocusChanged: {
                     if (activeFocus) {
@@ -304,7 +361,28 @@ KanteCard {
                 Accessible.onPressAction: panel.take(index)
                 onClicked: panel.take(index)
                 Keys.onEnterPressed: panel.take(index)
-                Keys.onPressed: function (event) { event.accepted = panel.walk(event.key) }
+                Keys.onPressed: function (event) {
+                    var s = Kept.sKey(event)
+                    if (s !== "") {
+                        // Not the station on the card, also on a place.
+                        if (s === "act" && panel.starred(modelData)) {
+                            panel.keep(index)
+                        }
+                        event.accepted = true
+                        return
+                    }
+                    event.accepted = panel.walk(event.key)
+                }
+                trailing: KeepButton {
+                    // Not `visible` itself for the width: the row hides what has none.
+                    readonly property bool wanted: panel.starred(entry.modelData)
+                    visible: wanted
+                    width: wanted ? implicitWidth : 0
+                    kept: panel.isKept(entry.modelData)
+                    // One Tab stop in the list: the star of the row the keys are on.
+                    focusPolicy: entry.activeFocusOnTab ? Qt.TabFocus : Qt.NoFocus
+                    onClicked: panel.keep(entry.index)
+                }
             }
         }
     }

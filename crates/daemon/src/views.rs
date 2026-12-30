@@ -12,7 +12,8 @@ use klang_player::{
     What, days_from_civil, today,
 };
 use klang_player::{
-    RadioDirectory, RadioFound, RadioKind, RadioOrigin, RadioPlace, RadioStation, RadioWire,
+    KeptStation, RadioDirectory, RadioFound, RadioKind, RadioOrigin, RadioPlace, RadioStation,
+    RadioWire,
 };
 use serde_json::{Value, json};
 
@@ -475,6 +476,47 @@ pub(crate) fn place_hits(directory: &RadioDirectory, text: &str, found: &RadioFo
     };
     let stations: Vec<Value> = found.stations.iter().map(station).collect();
     json!({"text": text, "places": places.collect::<Vec<_>>(), "stations": stations})
+}
+
+/// [{id, kept, ids, name, placeId, place, country, gone}] as `kept` has them. Against `list`
+/// an entry is the station `Directory::first_of` says: it takes its names and ids, `kept`
+/// stays the id it is dropped by, and two entries of one station are one row. One the list
+/// no longer has is `gone`. Without a list the file's names stand. `ids`: what the window may
+/// meet the station by, those the list has for it now.
+pub(crate) fn kept(kept: &[KeptStation], list: Option<&RadioDirectory>, lang: Lang) -> Value {
+    let german = lang == Lang::German;
+    let mut rows: Vec<Value> = Vec::new();
+    for kept in kept {
+        let place = kept.place_german.as_ref().filter(|_| german);
+        let mut row = json!({
+            "id": kept.id,
+            "kept": kept.id,
+            "ids": [kept.id],
+            "name": kept.name,
+            "placeId": kept.place_id,
+            "place": place.unwrap_or(&kept.place),
+            "country": kept.country,
+            "gone": list.is_some(),
+        });
+        let found = list.and_then(|list| list.first_of(kept.ids()).map(|s| (list, s)));
+        if let Some((list, station)) = found {
+            if rows.iter().any(|row| row["id"] == station.id.as_str()) {
+                continue;
+            }
+            let place = &list.places[station.place];
+            let name = place.german.as_ref().filter(|_| german);
+            let ids: Vec<&String> = std::iter::once(&station.id).chain(&station.also).collect();
+            row["id"] = json!(station.id);
+            row["ids"] = json!(ids);
+            row["name"] = json!(station.name);
+            row["placeId"] = json!(place.id);
+            row["place"] = json!(name.unwrap_or(&place.name));
+            row["country"] = json!(place.country);
+            row["gone"] = json!(false);
+        }
+        rows.push(row);
+    }
+    Value::from(rows)
 }
 
 /// {id, name, cover, homePage, state, title, song, why, station, placeId}; `why` is "" while all is well.

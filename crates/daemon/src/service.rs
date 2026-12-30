@@ -452,20 +452,30 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         Command::Wave(feed) => core.send_wave(feed),
         Command::Cover { id, size } => return cover(core, id, size),
         Command::Mark { what, id, mark } => core.mark(what, &id, marked(mark)),
-        // Told at once: an older list may still wait in the window.
-        Command::NoteLater { id } => {
-            core.note_later(&id);
-            return vec![core.told_later_ids()];
-        }
-        Command::UnnoteLater { id } => {
-            core.unnote_later(&id);
-            return vec![core.told_later_ids()];
-        }
+        Command::NoteLater { .. }
+        | Command::UnnoteLater { .. }
+        | Command::KeepStation { .. }
+        | Command::DropStation { .. } => return noted(core, command),
         Command::Play(wanted) => play(core, wanted),
         Command::Transport(button) => transport(core, button),
         Command::Queue(change) => queue(core, change),
     }
     Vec::new()
+}
+
+/// What the person put aside or kept. Told at once: an older list may still wait in the window.
+/// What could not be written is said, and the list told as the file has it.
+fn noted(core: &mut Core, command: Command) -> Vec<wire::Update> {
+    let (done, told) = match command {
+        Command::NoteLater { id } => (core.note_later(&id), core.told_later_ids()),
+        Command::UnnoteLater { id } => (core.unnote_later(&id), core.told_later_ids()),
+        Command::KeepStation { id } => (core.keep_station(&id), core.told_kept()),
+        Command::DropStation { id } => (core.drop_station(&id), core.told_kept()),
+        _ => return Vec::new(),
+    };
+    let mut updates = vec![told];
+    updates.extend(done.err().map(wire::Update::Trouble));
+    updates
 }
 
 /// A picture loaded before is told at once: no report will come from the core.
@@ -629,6 +639,7 @@ fn endless(core: &mut Core, wanted: Endless) -> i32 {
         Endless::Place { id } => core.load_place(&id),
         Endless::TuneStation { id } => core.tune_station(&id),
         Endless::FindPlaces { text } => core.find_places(&text),
+        Endless::KeptStations => core.load_kept(),
     }
 }
 

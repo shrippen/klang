@@ -24,6 +24,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::core::{Begun, Kept, Queue};
+use crate::favourites::Document;
 use crate::later::Noted;
 use crate::serverqueue::State;
 use crate::{history, settings};
@@ -91,7 +92,7 @@ impl Keeper {
         self.queue = queue;
         self.position_s = kept.position_s;
         self.last = Instant::now();
-        write(&self.file, kept);
+        let _ = write(&self.file, kept);
     }
 
     /// The queues laid aside, if they are others than last written.
@@ -100,7 +101,7 @@ impl Keeper {
             return;
         }
         let kept: Vec<&Kept> = begun.iter().map(Begun::kept).collect();
-        write(&self.file.with_file_name(BEGUN_FILE), &kept);
+        let _ = write(&self.file.with_file_name(BEGUN_FILE), &kept);
         self.begun = begun;
     }
 }
@@ -110,8 +111,17 @@ pub(crate) fn read_list(file: &Path) -> Vec<Noted> {
     read(file).unwrap_or_default()
 }
 
-pub(crate) fn write_list(file: &Path, list: &[Noted]) {
-    write(file, &list);
+pub(crate) fn write_list(file: &Path, list: &[Noted]) -> Result<(), String> {
+    write(file, &list)
+}
+
+/// `stations.yaml`; none kept yet is empty.
+pub(crate) fn read_favourites(file: &Path) -> Document {
+    read(file).unwrap_or_default()
+}
+
+pub(crate) fn write_favourites(file: &Path, list: &Document) -> Result<(), String> {
+    write(file, list)
 }
 
 /// What was kept of the server's queue; none yet is the default.
@@ -120,16 +130,30 @@ pub(crate) fn read_state(file: &Path) -> State {
 }
 
 pub(crate) fn write_state(file: &Path, state: &State) {
-    write(file, state);
+    let _ = write(file, state);
 }
 
-fn write(file: &Path, value: &impl Serialize) {
+/// What is written for `file`: a link (dotfiles) stays a link, so what it points to. One
+/// that leads nowhere (not mounted, say) is not replaced.
+fn target(file: &Path) -> Result<PathBuf, String> {
+    let link = file.symlink_metadata().is_ok_and(|at| at.is_symlink());
+    match std::fs::canonicalize(file) {
+        Ok(target) => Ok(target),
+        Err(why) if link => Err(format!("the link leads nowhere: {why}")),
+        Err(_) => Ok(file.to_path_buf()),
+    }
+}
+
+/// The error names the file, for the person too.
+fn write(file: &Path, value: &impl Serialize) -> Result<(), String> {
     let written = serde_norway::to_string(value)
         .map_err(|why| why.to_string())
-        .and_then(|text| settings::put(file, &text).map_err(|why| why.to_string()));
-    if let Err(why) = written {
-        log::warn!("queue {}: {why}", file.display());
-    }
+        .and_then(|text| settings::put(&target(file)?, &text).map_err(|why| why.to_string()));
+    written.map_err(|why| {
+        let why = format!("{}: {why}", file.display());
+        log::warn!("not written: {why}");
+        why
+    })
 }
 
 /// None: nothing was kept yet, or it cannot be read and is set aside.

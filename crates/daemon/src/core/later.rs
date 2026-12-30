@@ -15,15 +15,18 @@ impl Core {
         })
     }
 
-    pub(crate) fn note_later(&self, album_id: &str) {
-        if let Some(library) = self.library() {
-            library.note_later(album_id, today());
+    /// An error: not written.
+    pub(crate) fn note_later(&self, album_id: &str) -> Result<(), String> {
+        match self.library() {
+            Some(library) => library.note_later(album_id, today()),
+            None => Ok(()),
         }
     }
 
-    pub(crate) fn unnote_later(&self, album_id: &str) {
-        if let Some(library) = self.library() {
-            library.unnote_later(album_id);
+    pub(crate) fn unnote_later(&self, album_id: &str) -> Result<(), String> {
+        match self.library() {
+            Some(library) => library.unnote_later(album_id),
+            None => Ok(()),
         }
     }
 

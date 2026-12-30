@@ -25,8 +25,9 @@ plays on (`docs/SERVICE.md`).
 | `loadRadios()` | `radios`: the internet radios the server keeps, `[{id, name, cover, homePage}]`, never their addresses. Returns a load id (kind `radios`). |
 | `tuneLive(id)` | Plays the internet radio (below, "Internet radio"); the service asks the server for the list and takes the one with `id`. Returns a load id (kind `tune`; `failed` for an unknown id or without a server; a wish that failed is forgotten, it never starts later). The one on already goes on, also out of a pause. Only the last choice plays, as for `tune`. The stations tab and the command palette offer it. |
 | `loadPlaces()` | `places`: the places of the world's internet radios (below), `[{id, name, country, kind, lat, lon, stations}]`, the most stations first. `id` stays the same when the list is renewed; `name` is German for a German locale where the list knows it; `kind` `"town"` (a point: that town's) or `"area"` (only a country, state or region: `lat`, `lon` its middle); `stations` their number. Kind `places`, only the last one asked fills it. Without the setting `radio-browser` it is `failed` with `no-consent` (no `trouble`), and nothing goes out. |
+| `loadKept()`, `keepStation(id)`, `dropStation(id)` | `kept`: the stations of the world's radios the person keeps, newest first, `[{id, kept, ids, name, placeId, place, country, gone}]`, never an address. `ids`: the ids the list has the station under now (without a list, or `gone`: `kept`); one that plays is found by any of them. Two entries that are one station in the list are one row; dropping it drops both. `keepStation` takes a station of the list at hand by any of its ids (nothing without a list); `dropStation` takes `kept`, the id it is kept under, which after a renewal of the list may differ from `id`, the one it plays by now. `gone`: the list at hand has it no more. Without the setting `radio-browser` they are told as the file has them, none `gone`, and nothing goes out. `loadKept` reads the list on disk for them and asks nobody (without one, none is `gone`) and returns a load id (kind `kept`); the other two tell `kept` at once. What cannot be written does not change and is said (`trouble`). |
 | `loadPlace(id)` | `place`: `{id, stations: [{id, name, tags, codec, bitrate, secure}]}`, never addresses; encrypted stations (`secure`) first, each half the busiest first. `failed` for an unknown id and as `loadPlaces` without consent. Kind `place`, only the last one asked fills it. |
-| `findPlaces(text)` | `placeHits`: `{text, places: [id], stations: [{id, name, tags, codec, bitrate, secure, placeId}]}`, the places (by town or country) and stations (by name, genre, town or country) that hold every word of `text`, at most 50 of each, the busiest first. `empty` where nothing does; as `loadPlaces` without consent. Kind `findPlaces`, only the last one asked fills it. |
+| `findPlaces(text)` | `placeHits`: `{text, places: [id], stations: [{id, name, tags, codec, bitrate, secure, placeId}]}`, the places (by town or country) and stations (by name, genre, town or country) that hold every word of `text`, at most 50 of each, the busiest first; 100 characters of `text` are read. `empty` where nothing does; as `loadPlaces` without consent. Kind `findPlaces`, only the last one asked fills it. |
 | `tuneStation(id)` | As `tuneLive`, for a station of `place`; `status.onAir` (and `airWaits`) then name it in `station` (its id) and its place in `placeId`, both null for a server's radio. Returns a load id (kind `tune`; `failed` for an unknown id, or `no-consent`). |
 | `leaveLive()` | Leaves the internet radio for the queue. Nothing without one, or under a mode's scene over it. |
 | `play(id)` | That song now, cut. Then songs that sound alike. |
@@ -157,6 +158,20 @@ neither are tags on names, names that are no text, or comments, nor what stands 
 with them. An unknown number is written as YAML reads it (`1.10` becomes `1.1`); a number beyond 64 bits or a name
 twice loses everything unknown. The queue's files keep nothing unknown.
 
+The stations kept are in `stations.yaml` in klang's data folder (beside the listening log),
+readable by the owner only: `version: 1` and `stations`, newest first, each `{id, other-ids,
+name, place-id, place, place-german, country}`, no address. `id` is the entry of the list the
+person kept and stays it; `other-ids` (left out when empty) are further ids seen for that
+station, at most 16, only ever added. An entry is the station of the list that has `id`; only
+where none has, the first of `other-ids` that one has (`Directory::first_of`). A station is
+kept where an entry is it by that rule, and the file never joins two entries. Each write brings
+names up to the list at hand; a field changes only where the value klang reads does. The file is
+read before every use, so a change from outside stays. What klang does not know there (any
+`version`, fields, YAML tags, entries it cannot read) stays when it writes; comments are lost
+and an unknown number is written as YAML reads it (`1.10` becomes `1.1`). A number beyond 64
+bits or a name twice makes the file unreadable. A link stays a link, and one that leads
+nowhere is not replaced but the write fails (`later.yaml` and the queue's files too).
+
 A file klang cannot read is set aside (`….yaml.unreadable`, a further one with its time in the
 name), never over one set aside before.
 
@@ -268,7 +283,7 @@ asking and waiting. A loaded picture fades in (over the placeholder, or over the
 | `addToPlaylist(id, idsJson)`, `newPlaylist(name, idsJson)` | Append the songs to the playlist `id` (Navidrome `updatePlaylist`), or make a playlist `name` of them (`createPlaylist`). Both return a load id and end in `loaded` with kind `toPlaylist` (`ok` or `failed`; a failure is also `trouble`); several may be on their way. A write never waits for the player: before `ready` (or after a failed check) it ends `failed` at once, with `trouble`, and is not kept. No property is set: ask `loadPlaylists` / `loadPlaylist` again. In QML `PlaylistButton` (beside every `AddButton`: album header, playlist header, song rows of album, playlist, artist and search): a menu of the playlists that are not `readonly` and, if the settings name a user, are that user's, plus "New playlist…", which asks a name in a dialog; a tick shows when it went through. Test: `tst_toplaylist.qml`. `NowTab`'s queue header has "Save as playlist" (`saveQueue`, beside "clear"): it asks a name (prefilled "Queue <date>", selected; the dialog is `PlaylistNaming`, shared with `PlaylistButton`) and calls `newPlaylist` with the ids of the whole queue (played, playing, to come) in order, broken entries and the DJ's guests left out (the tooltip says so while there are some); off for an empty queue or one of guests only (the tooltip says why), a tick on `ok`; it sits in the queue's header like `clear`, so it shows only while something is still to come (with the last song playing it is hidden, even if songs have played). Test: `tst_now.qml`. The demo keeps the additions in memory for the run; its smart list refuses them. |
 | `loadPicks()` | `picks`: up to three albums to put on today, as in `albums`, each with a `reason`: `often` (played), `longAgo` (often once, not for 90 days), `barely` (hardly played, from a random sample). The first two stay for the day while nothing else is played. |
 | `loadLater()` | `later`: the albums put aside to hear later, newest first, as in `albums`; one the server no longer has is left out. Also sets `laterIds`. |
-| `noteLater(id)`, `unnoteLater(id)` | Put an album aside or take it off; `laterIds` (`[id]`, newest first, all noted albums) follows at once. Kept over a restart in `later.yaml` beside the listening log (in the demo: in its cache folder). An album also leaves when a song of it was played to 30 s or further (the furthest point reached: a seek past counts). `laterIds` is not pushed then: it is read anew by `loadLater` and when the player opens. `AlbumView` has the toggle `LaterButton`; the start has the strip "Später hören" above "Zuletzt gehört". |
+| `noteLater(id)`, `unnoteLater(id)` | Put an album aside or take it off; `laterIds` (`[id]`, newest first, all noted albums) follows at once; what cannot be written does not change and is said (`trouble`). Kept over a restart in `later.yaml` beside the listening log (in the demo: in its cache folder). An album also leaves when a song of it was played to 30 s or further (the furthest point reached: a seek past counts). `laterIds` is not pushed then: it is read anew by `loadLater` and when the player opens. `AlbumView` has the toggle `LaterButton`; the start has the strip "Später hören" above "Zuletzt gehört". |
 | `loadLately(n)` | `lately`: `{heard, added}`, up to `n` albums each, heard last and added last, as in `albums`. |
 | `loadUnheard(n)` | `unheard`: up to `n` albums as in `albums`, taken from the 200 most played, last played 180 days ago or more (no last play: left out), most played first. The start shows them as "Lange nicht gehört", each with how long ago it was heard (`lastDays`). |
 | `loadLyrics(id)` | `lyrics`: the words of a song, `{id, lines: [{at, text, words, also}]}`. `at` is the second a line is sung at, null in all lines of a text without times; an empty `text` is a gap between verses, or nobody singing. `words` `[{text, at, end}]` are the line's words or syllables, joined they are `text` (untimed text goes with the word before), `end` may be null; empty where the server times only lines (no OpenSubsonic songLyrics version 2, or its offsets are broken). `also` is `{translations: [{lang, text}], pronunciation}` (ISO 639 `lang`, `und`/`xxx` not known; transcription or null). Of several voices only the main one is there. Of several texts the first timed one; `empty` if the server has none. Match `id`: the song may have changed. In QML `LyricsView` (`app`, `songId`, `position`, `playable`) does all this: the words of the line sung light up as they are sung, transcription and translation (the system language's first) stand under their line, each switched off by its chip (kept as `uiPronunciation`, `uiTranslation` by the window). |
@@ -341,8 +356,13 @@ asking fails or brings less than half as many, and asking waits a day then. Noth
   (a state of the USA) and `Region` (a German Land, a Spanish community …): no more is known,
   "somewhere in …".
 - `stations`: `{id, name, url, wire, codec, bitrate, tags, country, popularity, place}`; a place
-  lists its busiest first. One station in several formats is one entry with the address best to
-  play; entries are one only with the same name (in doubt it is listed twice). `wire` `Plain`: http, readable on the way. HLS and video are left out (klang plays
+  lists its busiest first. One station in several formats is one entry (`also`: the ids of the
+  others, `first_of(ids)` gives the station of the first id the list has, playing that entry);
+  entries are one only with the same name (in
+  doubt it is listed twice). It plays the address best to play among the most played entry,
+  its address over https (only without a port or on 443) and those with at least a tenth of its
+  plays and 100 of their own; where none was played, the best of all. A kept station plays the
+  entry it is kept under while the list has that one. `wire` `Plain`: http, readable on the way. HLS and video are left out (klang plays
   neither), and so are addresses into one's own network; `klang_live::tune` with `Reach::Outside` asks
   that again of every address on the way (list entry, redirect, what DNS says; also a
   public IPv6 address of the same home) and goes past a proxy, which would resolve names itself. Names are plain text.
@@ -358,7 +378,8 @@ asking fails or brings less than half as many, and asking waits a day then. Noth
   (`town/DE/Siegen@50.88,8.02`). Which town a point belongs to comes from the shipped towns
   alone, so a renewed list keeps the id. One town is one place; neighbouring towns stay apart.
 - `klangd` reads the list on the load's thread (up to 300 s the first time) and keeps the
-  last one; `loadPlaces` reads it anew, so the weekly renewal happens. Cancelling ends only the
+  last one; `loadPlaces` reads it anew, so the weekly renewal happens, and whoever wants a
+  current list finds one read from disk only (`loadKept`), or read over a day ago, renewed. Cancelling ends only the
   window's wait. Taking the yes back drops the list, and what a load then brings does nothing
   (`no-consent`, a failed one too), also if the yes is given again meanwhile; no further server
   is asked. A station on goes on. A station of the list comes back after a new `klangd`
@@ -840,7 +861,10 @@ file with each step.
 
 The player's tab "Stations" (`StationsTab.qml`, `StationDial.qml`, names and places in `stations.js`): a knob with a pointer in a ring of detents, open below, grouped mixes, decades, moods; straight down is off. Drag round, wheel (a notch a detent, where the tab does not scroll), arrows, Home, End, or tap a detent or its name; it tunes 0.4 s after it rests. Enter and Space play or pause the station that runs, else tune at once. Other music turns it off. Names that would cover each other are left out (the chosen and the pointed one come first; its full name stands in the knob; decades are short, "90"). Tests: `tst_stations.qml`.
 
-Under the dial (from 700 units wide: beside it) stand the internet radios (`RadioList.qml`):
+Under the dial (from 700 units wide: beside it) stand the stations kept from the globe
+(`KeptList.qml`, only where there are any; a tap or Enter tunes in, on the one on it pauses or
+goes on; the star or `S` drops; without the yes to Radio Browser a note, and none plays; tests
+`tst_kept.qml`) and the internet radios (`RadioList.qml`):
 cover, name, the one on marked with its title and state. A tap or Enter tunes in; on the one
 on it pauses or goes on. They are asked for when the tab opens. The command palette lists them
 as "Internet radio: <name>". Above the list: "Tuning …", or why a station did not start, until another one gets going or
@@ -875,12 +899,17 @@ stands beside the globe, which moves over; below that it lies over it and goes o
 chosen. Without Vulkan the side card is the whole page: one line above the list says how the
 station is, and Esc in the search brings the mode's bar.
 
+A star keeps a station (`KeepButton.qml`): on the card, on every station row of the side card,
+and `S` (the station on the card, or the row the keys are on; Tab goes from a row to its star).
+The kept ones lead the side card's list while nothing is typed; one that is gone says so, does
+not play and leaves by its star. They also stand in the tab "Stations".
+
 The first view is the middle of the computer's time zone; in the south the town
 the zone is named after, if the list has it under that name (else 45° north of the zone's
 longitude). Later it is the last view (kept by the window). The mode shows no notice that an internet
 radio has no song. Without the yes to Radio Browser it asks first (`RadioConsent`). Silent, it sounds the hiss of a receiver. The
-reduced-motion setting of the desktop stops glide, flight and breathing rings. Not yet: keeping stations. Tests: `tst_globus.qml`,
-`tst_globus_list.qml`, `tst_globus_wish.qml`, `atlas/tests.rs`, `globe_test.rs` (a real window).
+reduced-motion setting of the desktop stops glide, flight and breathing rings. Tests: `tst_globus.qml`,
+`tst_globus_list.qml`, `tst_globus_wish.qml`, `tst_kept.qml`, `atlas/tests.rs`, `globe_test.rs` (a real window).
 
 ## Booklet
 

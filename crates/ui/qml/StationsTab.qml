@@ -7,8 +7,8 @@ import "lang.js" as Lang
 import "stations.js" as Stations
 
 // "Sender": the dial over the library's fixed cuts. Turned to one, it plays on without end;
-// other music turns the dial off. Under it, or beside it where there is room, the internet
-// radios (`RadioList`). The dial keeps its size on a low window: the tab scrolls.
+// other music turns the dial off. Under it, or beside it where there is room, the stations
+// kept from the globe (`KeptList`) and the internet radios (`RadioList`). The dial keeps its size on a low window: the tab scrolls.
 //
 //   narrow                      wide
 //        ( dial )                    ( dial )         | INTERNET RADIO
@@ -35,7 +35,8 @@ Item {
     // The share of the dial's height that stays empty below it.
     readonly property real openShare: 0.12
     /** Room for the radios beside the dial. */
-    readonly property bool beside: radioList.stations.length > 0 && width >= KanteStyle.unit(700)
+    readonly property bool listed: radioList.stations.length > 0 || keptList.rows.length > 0
+    readonly property bool beside: listed && width >= KanteStyle.unit(700)
     // The dial's part: of the width beside the radios, of the height above them.
     readonly property real dialShare: beside ? 0.55 : 0.6
 
@@ -72,6 +73,10 @@ Item {
         if (visible && Date.now() - askedAt > staleMs) {
             ask()
         }
+        // No server is asked: the file, and the list on disk.
+        if (visible) {
+            keptList.ask()
+        }
     }
     // By the index: it is current once the list and the status both are.
     onCurrentIndexChanged: {
@@ -90,7 +95,8 @@ Item {
         objectName: "tabScroll"
         anchors.fill: parent
         contentWidth: width
-        contentHeight: tab.beside ? height : pane.height + radioList.height
+        contentHeight: !tab.beside ? pane.height + keptList.height + radioList.height
+            : keptList.height > 0 ? Math.max(height, keptList.height + radioList.height) : height
         clip: true
         QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
         // A finger scrolls, the mouse does not; what gets the focus comes into sight.
@@ -100,7 +106,7 @@ Item {
             id: pane
             width: tab.beside ? Math.round(tab.width * tab.dialShare) : tab.width
             // Without internet radios the dial has all the tab but their hint.
-            height: tab.beside ? tab.height : Math.max(tab.dialNeeds, radioList.stations.length > 0
+            height: tab.beside ? tab.height : Math.max(tab.dialNeeds, tab.listed
                 ? Math.round(tab.height * tab.dialShare) : tab.height - radioList.natural)
 
             LoadState {
@@ -194,12 +200,26 @@ Item {
                 }
             }
         }
+        KeptList {
+            id: keptList
+            objectName: "keptList"
+            x: radioList.x
+            y: tab.beside ? 0 : pane.height
+            width: radioList.width
+            app: tab.app
+            onEmptied: {
+                if (!radioList.enter()) {
+                    dial.forceActiveFocus()
+                }
+            }
+        }
         RadioList {
             id: radioList
             x: tab.beside ? pane.width : 0
-            y: tab.beside ? 0 : pane.height
+            y: keptList.y + keptList.height
             width: tab.beside ? tab.width - pane.width : tab.width
-            height: tab.beside ? tab.height : Math.max(natural, tab.height - pane.height)
+            // Beside the dial and alone there, the radios scroll in themselves.
+            height: tab.beside && keptList.height === 0 ? tab.height : Math.max(natural, tab.height - y)
             app: tab.app
             asked: tab.liveAsked
         }
