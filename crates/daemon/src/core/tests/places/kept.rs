@@ -123,6 +123,35 @@ fn kept_under_another_of_its_ids_it_is_found_and_plays() {
     assert_eq!(playing(&mut core).on_air.unwrap().id, "b-new");
 }
 
+/// Two entries kept of one station are one row, which names both: sorting moves both.
+#[test]
+fn a_row_names_the_other_entries_kept_of_its_station() {
+    let (dir, mut core) = consenting();
+    let file = dir.path().join(LIST_FILE);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, TWICE).unwrap();
+    std::fs::write(
+        file.with_file_name("stations.yaml"),
+        "stations: [{id: a-old, name: Hafenfunk, place-id: gone, place: N}, \
+         {id: b-new, name: Hafenfunk, place-id: gone, place: N}]",
+    )
+    .unwrap();
+
+    let (_, rows) = loaded(&mut core);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let row = &rows[0];
+    let mut all = vec![row["kept"].as_str().unwrap()];
+    all.extend(
+        row["also"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str),
+    );
+    all.sort_unstable();
+    assert_eq!(all, ["a-old", "b-new"]);
+}
+
 /// The list on disk, `days` old.
 fn aged(file: &std::path::Path, days: u64) {
     let then = SystemTime::now() - Duration::from_secs(days * 24 * 60 * 60);

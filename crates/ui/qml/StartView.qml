@@ -31,6 +31,8 @@ Flickable {
     property var lately: ({ heard: [], added: [] })
     property var later: []
     property var unheard: []
+    /** What was heard on this day of earlier years, as `onDay`. */
+    property var onDay: []
     /** One sentence on the last 30 days; "": nothing heard. */
     property string lookBack: ""
 
@@ -110,15 +112,64 @@ Flickable {
             backLoad.request = app.loadHeard(span.from, span.to, 0)
         }
     }
+    // Earlier years do not change: asked once a calendar day and connection. A connection
+    // begins with "checking" (a new one, another server).
+    property string dayAsked: ""
+    // `app.connection` as it was at the request.
+    property string askedAt: ""
+    // A new connection began while the request ran: its answer is the old one's.
+    property bool stale: false
+    function recall() {
+        if (!visible || dayLoad.running) {
+            return
+        }
+        var day = Back.isoDay(new Date())
+        if (Back.recalled.app === app && Back.recalled.key === day) {
+            onDay = JSON.parse(app.onDay)
+            return
+        }
+        dayAsked = day
+        askedAt = app.connection
+        stale = false
+        dayLoad.request = app.loadOnDay(JSON.stringify(Back.sameDay(new Date())), sizes.strip)
+    }
+    Connections {
+        target: start.app
+        function onConnectionChanged() {
+            if ((JSON.parse(start.app.connection).navidrome || {}).state === "checking") {
+                Back.recalled.key = ""
+                start.stale = dayLoad.running
+            }
+            start.recall()
+        }
+    }
     onVisibleChanged: {
         refresh()
         lookAgain()
+        recall()
     }
     Component.onCompleted: {
         today.request = app.loadPicks()
         old.request = app.loadUnheard(sizes.strip)
         refresh()
         lookAgain()
+        recall()
+    }
+
+    LoadState {
+        id: dayLoad
+        app: start.app
+        // A part of its own: it says nothing when there is nothing.
+        display: false
+        onFinished: function (kind, outcome) {
+            start.onDay = outcome === "ok" ? JSON.parse(start.app.onDay) : []
+            // A failed one is asked again, at once if the connection changed meanwhile.
+            if (start.stale || (outcome === "failed" && start.app.connection !== start.askedAt)) {
+                start.recall()
+            } else if (outcome === "ok" || outcome === "empty") {
+                Back.recalled = { app: start.app, key: start.dayAsked }
+            }
+        }
     }
 
     LoadState {
@@ -218,6 +269,21 @@ Flickable {
                         start.picks = outcome === "ok" ? JSON.parse(start.app.picks) : []
                     }
                 }
+            }
+        }
+        // A row of albums per year, newest first; no rows, no room.
+        Repeater {
+            model: start.onDay
+            delegate: AlbumStrip {
+                required property var modelData
+                required property int index
+                objectName: "onDay" + index
+                Layout.columnSpan: blocks.columns
+                Layout.fillWidth: true
+                app: start.app
+                title: Lang.t("An diesem Tag %1", "On this day %1").arg(new Date(modelData.from * 1000).getFullYear())
+                albums: modelData.albums
+                onPicked: function (id) { start.albumPicked(id) }
             }
         }
         AlbumStrip {

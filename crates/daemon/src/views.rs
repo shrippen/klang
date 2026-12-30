@@ -490,6 +490,8 @@ pub(crate) fn kept(kept: &[KeptStation], list: Option<&RadioDirectory>, lang: La
     let own = |kept: &KeptStation| list?.first_of([kept.id.as_str()]).map(|s| s.id);
     let owned: Vec<String> = kept.iter().filter_map(own).collect();
     let mut rows: Vec<Value> = Vec::new();
+    // (station, entry) of the entries without a row of their own.
+    let mut folded: Vec<(String, &str)> = Vec::new();
     for kept in kept {
         let place = kept.place_german.as_ref().filter(|_| german);
         let mut row = json!({
@@ -506,6 +508,7 @@ pub(crate) fn kept(kept: &[KeptStation], list: Option<&RadioDirectory>, lang: La
         if let Some((list, station)) = found {
             let taken = own(kept).is_none() && owned.contains(&station.id);
             if taken || rows.iter().any(|row| row["id"] == station.id.as_str()) {
+                folded.push((station.id.clone(), &kept.id));
                 continue;
             }
             let place = &list.places[station.place];
@@ -521,7 +524,21 @@ pub(crate) fn kept(kept: &[KeptStation], list: Option<&RadioDirectory>, lang: La
         }
         rows.push(row);
     }
+    also(&mut rows, folded);
     Value::from(rows)
+}
+
+/// Names at each row, as `also`, the other entries kept of its station: they move with it.
+fn also(rows: &mut [Value], folded: Vec<(String, &str)>) {
+    for (station, id) in folded {
+        let Some(row) = rows.iter_mut().find(|row| row["id"] == station.as_str()) else {
+            continue;
+        };
+        match row["also"].as_array_mut() {
+            Some(also) => also.push(id.into()),
+            None => row["also"] = json!([id]),
+        }
+    }
 }
 
 /// {id, name, cover, homePage, state, title, song, why, station, placeId}; `why` is "" while all is well.

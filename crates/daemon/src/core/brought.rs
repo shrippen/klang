@@ -102,6 +102,19 @@ impl Brought {
         }
     }
 
+    /// One entry per earlier year with an album heard on this day; empty without one.
+    pub(super) fn on_day(days: Vec<LookBack>) -> Brought {
+        let json = Value::from(days.iter().map(views::look_back).collect::<Vec<_>>());
+        Brought {
+            told: told(Property::Page(Page::OnDay), json),
+            outcome: filled(days.len()),
+            // Albums only: no song to remember or to show a heart for.
+            said: Vec::new(),
+            songs: Vec::new(),
+            then: Then::Nothing,
+        }
+    }
+
     pub(super) fn described(songs: Vec<Song>) -> Brought {
         let json = Value::from(songs.iter().map(views::song).collect::<Vec<_>>());
         Brought {

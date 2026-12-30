@@ -22,6 +22,32 @@ function span(name, now) {
     }
 }
 
+/** The day (of the current connection) whose "On this day" `app.onDay` holds, for a page made anew. */
+var recalled = { app: null, key: "" }
+
+/** How far "On this day" looks back. */
+var YEARS = 20
+
+/** The calendar day of `now` in each earlier year, newest first: [[from, to]]. A year
+ *  without 29 February has none on that day; its leap days join the 28th of a year without
+ *  one, so that they come round every year. */
+function sameDay(now) {
+    var month = now.getMonth()
+    var day = now.getDate()
+    var leapJoins = month === 1 && day === 28 && new Date(now.getFullYear(), 1, 29).getMonth() !== 1
+    var spans = []
+    for (var year = now.getFullYear() - 1; year >= now.getFullYear() - YEARS; year--) {
+        var from = new Date(year, month, day)
+        if (from.getMonth() !== month) {
+            continue
+        }
+        var leapDay = leapJoins && new Date(year, 1, 29).getMonth() === 1
+        var to = new Date(year, month, day + (leapDay ? 2 : 1))
+        spans.push([seconds(from), seconds(to)])
+    }
+    return spans
+}
+
 function isoDay(date) {
     var two = function (n) { return (n < 10 ? "0" : "") + n }
     return date.getFullYear() + "-" + two(date.getMonth() + 1) + "-" + two(date.getDate())

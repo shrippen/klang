@@ -58,6 +58,14 @@ impl qobject::KlangApp {
         }))
     }
 
+    pub(super) fn load_on_day(self: Pin<&mut Self>, spans: &QString, named: i32) -> i32 {
+        let spans = serde_json::from_str(&s(spans)).unwrap_or_default();
+        self.id_of(Load::Past(Past::OnDay {
+            spans,
+            named: named.max(0) as usize,
+        }))
+    }
+
     pub(super) fn describe(self: Pin<&mut Self>, text: &QString, count: i32) -> i32 {
         let count = count.max(1) as usize;
         self.id_of(Load::Describe {
@@ -271,6 +279,16 @@ impl qobject::KlangApp {
 
     pub(super) fn drop_station(self: Pin<&mut Self>, id: &QString) {
         self.tell(Command::DropStation { id: s(id) });
+    }
+
+    pub(super) fn order_radios(self: Pin<&mut Self>, ids: &QString) {
+        let ids = serde_json::from_str(&s(ids)).unwrap_or_default();
+        self.tell(Command::OrderRadios { ids });
+    }
+
+    pub(super) fn order_kept(self: Pin<&mut Self>, ids: &QString) {
+        let ids = serde_json::from_str(&s(ids)).unwrap_or_default();
+        self.tell(Command::OrderKept { ids });
     }
 
     pub(super) fn tune_station(self: Pin<&mut Self>, id: &QString) -> i32 {

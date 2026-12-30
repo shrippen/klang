@@ -26,7 +26,7 @@ pub use word::{
 
 /// The version of what window and service say to each other; `Welcome` carries it. It goes
 /// up when a message changes so that a side of the version before would misread or reject it.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 
 /// The setting path of the Navidrome password.
 pub const PASSWORD: &str = "navidrome.password";

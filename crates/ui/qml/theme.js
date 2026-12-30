@@ -51,6 +51,8 @@ function grey(colour) {
 // the tint may not take more away. The same wherever the colours come from.
 var TEXT_RATIO = 4.5
 var MARK_RATIO = 3
+// What a ratio loses at most as the colour is rounded to 8 bit.
+var ROUNDED = 0.05
 // Below Kante's own light fill by the rounding of a tinted ground.
 var ROUNDING = 0.99
 // Above this luminance a card counts as light.
@@ -90,4 +92,81 @@ function cardFill(style, leinen, cover, most) {
         }
     }
     return card
+}
+
+// Ready colour schemes for "own" (`theme.scheme`), from the official palettes (all MIT):
+// ground and surfaces, the row chosen, text and muted text, and the accent the choice fills in.
+//
+//   Kante's tone only tints Kante's surfaces; a scheme brings its own grounds.
+var SCHEMES = [
+    { id: "catppuccin-mocha", name: "Catppuccin Mocha", light: false, accent: "#cba6f7",
+      ground: "#1e1e2e", card: "#313244", sunken: "#11111b", dialog: "#181825", selection: "#313244",
+      text: "#cdd6f4", muted: "#a6adc8" },
+    { id: "catppuccin-latte", name: "Catppuccin Latte", light: true, accent: "#8839ef",
+      ground: "#eff1f5", card: "#e6e9ef", sunken: "#dce0e8", dialog: "#e6e9ef", selection: "#ccd0da",
+      text: "#4c4f69", muted: "#5c5f77" },
+    { id: "nord", name: "Nord", light: false, accent: "#88c0d0",
+      ground: "#2e3440", card: "#3b4252", sunken: "#3b4252", dialog: "#3b4252", selection: "#434c5e",
+      text: "#eceff4", muted: "#d8dee9" },
+    { id: "tokyo-night", name: "Tokyo Night", light: false, accent: "#7aa2f7",
+      ground: "#1a1b26", card: "#292e42", sunken: "#16161e", dialog: "#16161e", selection: "#292e42",
+      text: "#c0caf5", muted: "#a9b1d6" },
+    { id: "dracula", name: "Dracula", light: false, accent: "#bd93f9",
+      ground: "#282a36", card: "#44475a", sunken: "#21222c", dialog: "#21222c", selection: "#44475a",
+      text: "#f8f8f2", muted: "#6272a4" },
+    { id: "solarized-dark", name: "Solarized Dark", light: false, accent: "#2aa198",
+      ground: "#002b36", card: "#073642", sunken: "#002b36", dialog: "#073642", selection: "#073642",
+      text: "#93a1a1", muted: "#839496" },
+    { id: "solarized-light", name: "Solarized Light", light: true, accent: "#268bd2",
+      ground: "#fdf6e3", card: "#eee8d5", sunken: "#eee8d5", dialog: "#eee8d5", selection: "#eee8d5",
+      text: "#073642", muted: "#586e75" }
+]
+
+function scheme(id) {
+    return SCHEMES.filter(function (s) { return s.id === id })[0] || null
+}
+
+// `palette` (of `KanteStyle.makePalette`) on the grounds of the scheme `id`. Text and accent
+// keep their hue and move in lightness only where they would not read there. An unknown
+// scheme, or one of the other brightness, leaves the palette.
+function dress(style, palette, id) {
+    var s = scheme(id)
+    if (!s || s.light !== palette.light) {
+        return palette
+    }
+    var out = Object.assign({}, palette)
+    var sheer = function (colour, as) { return Qt.alpha(Qt.color(colour), as.a) }
+    out.ground = Qt.color(s.ground)
+    out.card = sheer(s.card, palette.card)
+    out.sunken = sheer(s.sunken, palette.sunken)
+    out.dialog = sheer(s.dialog, palette.dialog)
+    out.glass = sheer(s.dialog, palette.glass)
+    out.glassDense = sheer(s.dialog, palette.glassDense)
+    out.selection = Qt.color(s.selection)
+
+    var dialog = Qt.tint(out.ground, out.dialog)
+    var grounds = [out.ground, Qt.tint(out.ground, out.card), Qt.tint(out.ground, out.sunken),
+                   dialog, Qt.tint(dialog, out.card), Qt.tint(out.ground, out.glass), out.selection]
+    var reads = function (colour, ratio, on) {
+        return on.reduce(function (c, ground) { return style.readable(c, ground, ratio) }, Qt.color(colour))
+    }
+    // Above 4.5 by what rounding to 8 bit may take away.
+    var ratio = TEXT_RATIO + ROUNDED
+    out.text = reads(s.text, ratio, grounds)
+    out.strongText = out.text
+    out.mutedText = reads(s.muted, ratio, grounds)
+    out.disabledText = out.mutedText
+    out.accentText = reads(palette.accentText, ratio, grounds)
+    out.focus = out.accentText
+    // The signal colours are words too.
+    var signals = ["positive", "neutral", "negative", "info", "warning", "tag"]
+    signals.forEach(function (role) { out[role] = reads(palette[role], ratio, grounds) })
+    out.frame = sheer(s.text, palette.frame)
+    out.rule = sheer(s.text, palette.rule)
+    // On a light ground the fill, like Kante's yellow, carries its label and needs no more.
+    if (!s.light) {
+        var fill = reads(palette.accent, MARK_RATIO + ROUNDED, grounds.slice(0, 5))
+        out.accent = style.readable(fill, palette.accentForeground, ratio)
+    }
+    return out
 }

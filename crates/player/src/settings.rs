@@ -61,6 +61,11 @@ pub struct Settings {
     pub dj_mode: DjMode,
     /// The player offers another tempo for the songs, at the same pitch.
     pub tempo_button: bool,
+    /// Beside the seek line stands the time left, not the length; the window's, nothing
+    /// here reads it.
+    pub time_left: bool,
+    /// A song tapped in a list is played alone, not the list from there; the window's too.
+    pub tap_plays_one: bool,
     /// The yes to asking Radio Browser for the internet radios of the world; without it
     /// nothing is asked.
     pub radio_browser: bool,
@@ -90,6 +95,8 @@ impl Default for Settings {
             dj: Dj::default(),
             dj_mode: DjMode::default(),
             tempo_button: false,
+            time_left: false,
+            tap_plays_one: false,
             radio_browser: false,
             kept: Kept::default(),
             seen: merge::Seen::default(),
@@ -404,6 +411,8 @@ pub struct Theme {
     pub accent: String,
     pub tone: String,
     pub from: AccentFrom,
+    /// A ready colour scheme's id (`theme.js`), "" for none.
+    pub scheme: String,
 }
 
 impl Default for Theme {
@@ -414,6 +423,7 @@ impl Default for Theme {
             accent: "yellow".into(),
             tone: "warm".into(),
             from: AccentFrom::Chosen,
+            scheme: String::new(),
         }
     }
 }
@@ -455,6 +465,7 @@ impl From<Loose> for Theme {
                 "style" => theme.style = text,
                 "accent" => theme.accent = text,
                 "tone" => theme.tone = text,
+                "scheme" => theme.scheme = text,
                 _ => {}
             }
         }

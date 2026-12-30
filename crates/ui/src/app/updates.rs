@@ -95,7 +95,7 @@ impl qobject::KlangApp {
             Page::Later => self.set_later(json),
             Page::LaterIds => self.set_later_ids(json),
             Page::Unheard => self.set_unheard(json),
-            Page::Heard => self.set_heard(json),
+            Page::Heard | Page::OnDay => self.put_heard(property, json),
             Page::Lyrics => self.set_lyrics(json),
             Page::Wave => self.set_wave(json),
             Page::Grid => self.set_grid(json),
@@ -109,6 +109,14 @@ impl qobject::KlangApp {
                 self.put_dial(property, json);
             }
             Page::Outputs => self.set_outputs(json),
+        }
+    }
+
+    /// What the listening log says.
+    fn put_heard(self: Pin<&mut Self>, property: Page, json: QString) {
+        match property {
+            Page::OnDay => self.set_on_day(json),
+            _ => self.set_heard(json),
         }
     }
 

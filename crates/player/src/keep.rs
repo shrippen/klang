@@ -22,6 +22,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde_norway::Mapping;
 
 use crate::core::{Begun, Kept, Queue};
 use crate::favourites::Document;
@@ -127,6 +128,25 @@ pub(crate) fn write_favourites(file: &Path, list: &Document) -> Result<(), Strin
     write(file, list)
 }
 
+/// `radio-order.yaml`, as the YAML it is; none yet is empty. With one of `lists` that is no
+/// list it counts as not readable.
+pub(crate) fn read_order(file: &Path, lists: &[&str]) -> Mapping {
+    let order: Mapping = read(file).unwrap_or_default();
+    let odd = |list: &&str| {
+        let value = order.get(*list);
+        value.is_some_and(|value| !value.is_sequence() && !value.is_null())
+    };
+    if !lists.iter().any(odd) {
+        return order;
+    }
+    set_aside(file, "no list where one belongs");
+    Mapping::new()
+}
+
+pub(crate) fn write_order(file: &Path, order: &Mapping) -> Result<(), String> {
+    write(file, order)
+}
+
 /// What was kept of the server's queue; none yet is the default.
 pub(crate) fn read_state(file: &Path) -> State {
     read(file).unwrap_or_default()
@@ -178,10 +198,14 @@ fn write(file: &Path, value: &impl Serialize) -> Result<(), String> {
 /// None: nothing was kept yet, or it cannot be read and is set aside.
 fn read<T: DeserializeOwned>(file: &Path) -> Option<T> {
     parse(file).unwrap_or_else(|why| {
-        log::warn!("queue {} not readable: {why}", file.display());
-        let _ = std::fs::rename(file, aside(file));
+        set_aside(file, &why);
         None
     })
+}
+
+fn set_aside(file: &Path, why: &str) {
+    log::warn!("queue {} not readable: {why}", file.display());
+    let _ = std::fs::rename(file, aside(file));
 }
 
 /// Where an unreadable `file` goes: never over one set aside before.

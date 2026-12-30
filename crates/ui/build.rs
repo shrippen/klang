@@ -142,6 +142,7 @@ const SHELL: &[&str] = &[
     "qml/RadioList.qml",
     "qml/KeptList.qml",
     "qml/KeepButton.qml",
+    "qml/SortGrip.qml",
     "qml/kept.js",
     "qml/RadioNotice.qml",
     "qml/RadioConsent.qml",

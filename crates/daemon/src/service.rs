@@ -455,7 +455,13 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         Command::NoteLater { .. }
         | Command::UnnoteLater { .. }
         | Command::KeepStation { .. }
-        | Command::DropStation { .. } => return noted(core, command),
+        | Command::DropStation { .. }
+        | Command::OrderKept { .. } => return noted(core, command),
+        // The window asks for the radios anew: they are not told from here.
+        Command::OrderRadios { ids } => {
+            let failed = core.order_radios(&ids).err();
+            return failed.map(wire::Update::Trouble).into_iter().collect();
+        }
         Command::Play(wanted) => play(core, wanted),
         Command::Transport(button) => transport(core, button),
         Command::Queue(change) => queue(core, change),
@@ -471,6 +477,7 @@ fn noted(core: &mut Core, command: Command) -> Vec<wire::Update> {
         Command::UnnoteLater { id } => (core.unnote_later(&id), core.told_later_ids()),
         Command::KeepStation { id } => (core.keep_station(&id), core.told_kept()),
         Command::DropStation { id } => (core.drop_station(&id), core.told_kept()),
+        Command::OrderKept { ids } => (core.order_kept(&ids), core.told_kept()),
         _ => return Vec::new(),
     };
     let mut updates = vec![told];
@@ -618,6 +625,7 @@ fn from_log(core: &mut Core, wanted: Past) -> i32 {
     match wanted {
         Past::History => core.load_history(),
         Past::Heard { from, to, named } => core.load_heard(from, to, named),
+        Past::OnDay { spans, named } => core.load_on_day(spans, named),
     }
 }
 

@@ -7,6 +7,7 @@ import "lang.js" as Lang
 import "albums.js" as Albums
 import "time.js" as Time
 import "booklet.js" as Credits
+import "songs.js" as Songs
 
 // An album: cover, names, and its songs by disc. A tap on a song plays the album from there.
 Item {
@@ -103,7 +104,10 @@ Item {
                 text: row.modelData.title
                 subtitle: row.modelData.artist !== view.album.artist ? row.modelData.artist : ""
                 meta: Time.clock(row.modelData.duration)
-                onClicked: view.playFrom(row.index)
+                onClicked: {
+                    Songs.tap(view.app, view.album.songs, row.index)
+                    view.played()
+                }
                 trailing: Row {
                     StarPicker {
                         visible: view.roomy
