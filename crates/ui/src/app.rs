@@ -69,6 +69,8 @@ pub mod qobject {
         #[qproperty(QString, playlists)]
         /// The playlist of the last `loadPlaylist`: as above, plus `songs` as in `catalog`.
         #[qproperty(QString, playlist)]
+        /// What would fit a playlist, of the last `loadSuggestions`: {id, songs}.
+        #[qproperty(QString, suggestions)]
         /// What the last `loadRules` brought: {id, name, editable, bpm, plain, rules}.
         #[qproperty(QString, rules)]
         /// The albums of the last `loadPicks`, as in `albums`, each with its `reason`: often,
@@ -278,6 +280,17 @@ pub mod qobject {
         #[cxx_name = "loadPlaylist"]
         fn load_playlist(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
+        /// Plays the playlist `id` with each song leading into the next; only the last
+        /// choice of music plays. Kind `smooth`.
+        #[qinvokable]
+        #[cxx_name = "smoothPlaylist"]
+        fn smooth_playlist(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+
+        /// Songs that would fit the playlist `id`, into `suggestions`.
+        #[qinvokable]
+        #[cxx_name = "loadSuggestions"]
+        fn load_suggestions(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+
         /// The rules of the smart playlist `id` ("": of one to be made), into `rules`.
         #[qinvokable]
         #[cxx_name = "loadRules"]
@@ -382,7 +395,7 @@ pub mod qobject {
         fn load_grid(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, heard, onDay, describe, find,
-        /// albums, genres, artist, playlists, playlist, rules, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio, stations, tune, radios, outputs, way.
+        /// albums, genres, artist, playlists, playlist, rules, smooth, suggestions, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio, stations, tune, radios, outputs, way.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.

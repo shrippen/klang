@@ -340,6 +340,14 @@ pub enum Lists {
     Rules {
         id: Option<String>,
     },
+    /// Plays the songs of a playlist in an order where each leads into the next.
+    Smooth {
+        id: String,
+    },
+    /// Songs that would fit the playlist, by those added to it last.
+    Suggest {
+        id: String,
+    },
 }
 
 impl Lists {
@@ -348,6 +356,8 @@ impl Lists {
             Lists::Playlists => Kind::Playlists,
             Lists::Playlist { .. } => Kind::Playlist,
             Lists::Rules { .. } => Kind::Rules,
+            Lists::Smooth { .. } => Kind::Smooth,
+            Lists::Suggest { .. } => Kind::Suggestions,
         }
     }
 }
@@ -614,6 +624,8 @@ pub enum Page {
     PlaceHits,
     /// The stations kept.
     Kept,
+    /// Songs that would fit a playlist.
+    Suggestions,
 }
 
 /// How the music sounds now.

@@ -87,8 +87,9 @@ impl qobject::KlangApp {
 
     fn put_page(self: Pin<&mut Self>, property: Page, json: QString) {
         match property {
-            Page::Playlists => self.set_playlists(json),
-            Page::Playlist => self.set_playlist(json),
+            Page::Playlists | Page::Playlist | Page::Suggestions => {
+                self.put_lists(property, json);
+            }
             Page::Rules => self.set_rules(json),
             Page::Picks => self.set_picks(json),
             Page::Lately => self.set_lately(json),
@@ -117,6 +118,15 @@ impl qobject::KlangApp {
         match property {
             Page::OnDay => self.set_on_day(json),
             _ => self.set_heard(json),
+        }
+    }
+
+    fn put_lists(self: Pin<&mut Self>, property: Page, json: QString) {
+        match property {
+            Page::Playlists => self.set_playlists(json),
+            Page::Playlist => self.set_playlist(json),
+            Page::Suggestions => self.set_suggestions(json),
+            _ => {}
         }
     }
 

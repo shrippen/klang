@@ -165,6 +165,8 @@ fn loads() -> Vec<Load> {
         Load::Lists(Lists::Playlists),
         Load::Lists(Lists::Playlist { id: id() }),
         Load::Lists(Lists::Rules { id: None }),
+        Load::Lists(Lists::Smooth { id: id() }),
+        Load::Lists(Lists::Suggest { id: id() }),
         Load::Way {
             from: WayEnd {
                 what: What::Song,
