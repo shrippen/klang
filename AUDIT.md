@@ -68,6 +68,8 @@ Ein Favorit wird als vollständiger Dateipfad gespeichert. Der Ordner der herunt
 
 **Beleg:** `crates/ui/qml/MilkdropState.qml:19`, `:52`, `:90-95`; `crates/ui/src/stage/dance.rs:441-450`; `crates/ui/qml/MilkdropSettings.qml:191`; `crates/player/src/presets.rs:20`; Fingerabdruck `crates/milkdrop/src/hash.rs:7`
 
+Behoben: #NR
+
 ### 4. Das Programm „klang“ ist nicht der Player
 Wer `klang` startet, bekommt das Testwerkzeug für die Kommandozeile. Das Fenster heißt `klang-ui`, der Dienst `klangd`. Die Meldungen sagen dem Nutzer aber „start klang again“. Eine Kennung für den Desktop (Name der Starter-Datei) setzt der Code nirgends.
 

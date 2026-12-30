@@ -161,10 +161,43 @@ Item {
             keyClick(Qt.Key_Tab)
             keyClick(Qt.Key_Return)
             tryCompare(o.milk, "favorite", true)
-            compare(o.milk.favoritePaths, [o.display.stage.preset])
+            compare(o.milk.favoriteList, [o.display.stage.fingerprint])
             keyClick(Qt.Key_Return)
             tryCompare(o.milk, "favorite", false)
             compare(find(bar, "milkName").text, o.display.stage.presetName)
+        }
+
+        // Kept by content: the same preset in another folder is the favorite it was.
+        function test_a_favorite_is_the_content_not_the_path() {
+            var o = open(state())
+            o.milk.toggleFavorite()
+            compare(o.milk.favoriteList, ["print of first.milk"])
+            o.milk.chosenFolder = "/q"
+            o.display.stage.preset = "/q/other/first.milk"
+            tryCompare(o.milk, "favorite", true)
+        }
+
+        function test_a_list_that_cannot_be_read_is_not_written_over_data() {
+            return [{ tag: "cut", text: "[\"a" }, { tag: "no list", text: "{}" }, { tag: "word", text: "x" }]
+        }
+        function test_a_list_that_cannot_be_read_is_not_written_over(data) {
+            var milk = state()
+            milk.favorites = data.text
+            var o = open(milk)
+            compare(o.milk.favorite, false)
+            o.milk.toggleFavorite()
+            compare(o.milk.favorites, data.text)
+        }
+
+        function test_only_favorites_without_one_here_says_so() {
+            var o = open(state())
+            var word = findChild(o.display, "milkNoFavorite")
+            verify(word, "the word")
+            compare(word.visible, false)
+            o.display.stage.noFavorite = true
+            compare(word.visible, true)
+            verify(/Favorit|favourite/.test(word.text), word.text)
+            compare(word.textFormat, Text.PlainText)
         }
 
         function test_both_windows_show_one_preset() {

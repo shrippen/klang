@@ -20,6 +20,9 @@ Item {
     readonly property bool mute: view.mute
     readonly property bool drawing: live && visible
     property string preset: "/p/first.milk"
+    // as MilkdropItem: of the content, the same wherever the file lies
+    readonly property string fingerprint: "print of " + preset.replace(/.*\//, "")
+    property bool noFavorite: false
     readonly property string presetName: preset.replace(/.*\//, "").replace(/\.milk$/, "")
     /** The wishes it got. */
     property var asked: []

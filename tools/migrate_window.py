@@ -4,13 +4,17 @@
 Called by migrate-0.1.py, which also sees to it that klang is closed.
 
 OLD_DIR/klang.conf and OLD_DIR/klang/{bonsai,dieeine,globus}.conf become WINDOW_FILE; the
-style, a number there, becomes a word at `theme.style` of SETTINGS_FILE. The old files stay as
+style, a number there, becomes a word at `theme.style` of SETTINGS_FILE. A Milkdrop favorite, a
+preset's path there, becomes the fingerprint of its content while the file is there; else it
+stays. The old files stay as
 *.bak; SETTINGS_FILE is not copied, as a password may be in it. A second run finds nothing to do.
 """
 
+import json
 import os
 import re
 import shutil
+import sys
 
 OLD_FILES = ["klang.conf", "klang/bonsai.conf", "klang/dieeine.conf", "klang/globus.conf"]
 # The number the window stored: its place here.
@@ -19,6 +23,12 @@ STYLE_SECTION = "ui"
 STYLE_KEY = "style"
 # What a new klang writes unasked.
 DEFAULT = re.compile(rf"(\b{STYLE_KEY}\s*:\s*)kante(?=\s*(?:[,}}#]|$))")
+FAVORITES_KEY = "milkFavorites"
+# As `Preset::fingerprint` in crates/milkdrop: FNV-1a 64 of a preset's text, CRLF as LF.
+FNV_OFFSET = 0xCBF29CE484222325
+FNV_PRIME = 0x100000001B3
+# A larger file is no preset to klang.
+MAX_PRESET_BYTES = 256 * 1024
 BACKUP = ".bak"
 OWNER_ONLY = 0o600
 INDENT = "  "
@@ -128,8 +138,69 @@ def move_style(number, settings_file):
         replace(settings_file, after)
 
 
-def due(old_dir):
-    """The files that are still where they were before 0.1."""
+def fingerprint(path):
+    """Of the preset at `path`; None where klang would not read one there."""
+    try:
+        if not os.path.isfile(path) or not 0 < os.path.getsize(path) <= MAX_PRESET_BYTES:
+            return None
+        with open(path, "rb") as file:
+            text = file.read().replace(b"\r\n", b"\n")
+    except OSError:
+        return None
+    value = FNV_OFFSET
+    for byte in text:
+        value = ((value ^ byte) * FNV_PRIME) % 2**64
+    return f"{value:016x}"
+
+
+def unquoted(value):
+    """The text of a value as Qt writes it into an INI file."""
+    if len(value) < 2 or not (value.startswith('"') and value.endswith('"')):
+        return value
+    return re.sub(
+        r"\\(x[0-9a-fA-F]+|.)",
+        lambda found: chr(int(found[1][1:], 16)) if len(found[1]) > 1 else found[1],
+        value[1:-1],
+    )
+
+
+def quoted(text):
+    escaped = text.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
+def with_fingerprints(line):
+    """The favorites' `line` with each path that leads to a preset as its fingerprint."""
+    try:
+        kept = json.loads(unquoted(line.split("=", 1)[1]))
+    except ValueError:
+        return line
+    if not isinstance(kept, list):
+        return line
+
+    new = []
+    for entry in kept:
+        if isinstance(entry, str) and entry.startswith("/"):
+            entry = fingerprint(entry) or entry
+        if entry not in new:
+            new.append(entry)
+    if new == kept:
+        return line
+    listed = json.dumps(new, ensure_ascii=False, separators=(",", ":"))
+    return f"{FAVORITES_KEY}={quoted(listed)}"
+
+
+def move_favorites(sections):
+    """Whether a favorite in `sections` could be named by its content."""
+    ui = sections.get(STYLE_SECTION, {})
+    if FAVORITES_KEY not in ui:
+        return False
+    before = ui[FAVORITES_KEY]
+    ui[FAVORITES_KEY] = with_fingerprints(before)
+    return ui[FAVORITES_KEY] != before
+
+
+def old_files(old_dir):
     return [old_dir / name for name in OLD_FILES if (old_dir / name).is_file()]
 
 
@@ -139,16 +210,30 @@ def put_aside(old):
         path.unlink()
 
 
+def due(old_dir, window_file):
+    """The files that hold what was remembered as before 0.1."""
+    old = old_files(old_dir)
+    if old or not window_file.is_file():
+        return old
+
+    kept = {}
+    try:
+        read_ini(window_file, kept)
+    except UnicodeDecodeError:
+        print(f"{window_file}: not text, left as it is", file=sys.stderr)
+        return []
+    return [window_file] if move_favorites(kept) else []
+
+
 def migrate(old_dir, window_file, settings_file):
-    old = due(old_dir)
-    if not old:
-        return
     # Moved before: an older build has written its defaults since.
-    if any(path.with_name(path.name + BACKUP).exists() for path in (old_dir / name for name in OLD_FILES)):
-        put_aside(old)
+    if any((old_dir / (name + BACKUP)).exists() for name in OLD_FILES):
+        put_aside(old_files(old_dir))
+    if not due(old_dir, window_file):
         return
 
     # What was there before wins over a new klang's defaults: the person made it.
+    old = old_files(old_dir)
     kept = {}
     if window_file.exists():
         read_ini(window_file, kept)
@@ -158,6 +243,7 @@ def migrate(old_dir, window_file, settings_file):
     style = kept.get(STYLE_SECTION, {}).pop(STYLE_KEY, None)
     if style is not None:
         move_style(style.split("=", 1)[1], settings_file)
+    move_favorites(kept)
 
     if window_file.exists():
         backup(window_file)

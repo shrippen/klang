@@ -50,6 +50,7 @@ Item {
     readonly property string follow: !milk ? ""
         : milk.leader === square && milk.adopted === square ? "" : milk.preset
     readonly property string shownPreset: stage ? stage.preset : ""
+    readonly property string shownPrint: stage ? stage.fingerprint : ""
     /** Another picture of this window chooses: this one tells the show nothing. */
     readonly property bool mute: !!milk && !!milk.leader && milk.leader !== square
         && milk.leader.Window.window === square.Window.window
@@ -100,10 +101,13 @@ Item {
         }
         // a picture may still show what another folder held
         if (milk.adopted === square && milk.holds(shownPreset)) {
+            milk.fingerprint = stage.fingerprint
             milk.preset = shownPreset
         }
     }
     onShownPresetChanged: settle()
+    // the same path may hold another text after a new collection
+    onShownPrintChanged: settle()
     Connections {
         target: square.stage
         function onMissingChanged() { square.settle() }
@@ -269,6 +273,29 @@ Item {
                 ? KanteStyle.smallFont.pointSize : KanteStyle.defaultFont.pointSize
             text: square.trouble !== "" ? square.trouble : Lang.t("Milkdrop lädt …", "Loading Milkdrop …")
         }
+    }
+
+    // Over the picture, which may be any colour.
+    Rectangle {
+        anchors.fill: unkept
+        visible: unkept.visible
+        color: KantePalette.dark.ground
+    }
+    QQC2.Label {
+        id: unkept
+        objectName: "milkNoFavorite"
+        anchors.top: parent.top
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.topMargin: KanteStyle.unit(8)
+        width: parent.width - KanteStyle.unit(24)
+        visible: !square.previews && square.ready && square.trouble === "" && square.stage.noFavorite
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        textFormat: Text.PlainText
+        color: KantePalette.dark.strongText
+        font: KanteStyle.smallFont
+        text: Lang.t("Nur Favoriten: hier liegt keiner, darum laufen alle.",
+                     "Favourites only: there is none here, so all of them play.")
     }
 
     HoverHandler { id: pointer }

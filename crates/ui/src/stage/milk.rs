@@ -54,6 +54,9 @@ struct Report {
     cut: bool,
     /// Of the preset shown.
     preset: String,
+    fingerprint: String,
+    /// Only favorites are wanted and the folder holds none.
+    no_favorite: bool,
     /// At rest and black.
     dark: bool,
     /// The preset to follow that cannot be shown.
@@ -507,6 +510,8 @@ impl Milk {
             presets: self.dance.presets(),
             cut: self.dance.cut(),
             preset,
+            fingerprint: self.dance.fingerprint().unwrap_or_default(),
+            no_favorite: self.dance.no_favorite(),
             dark: self.dance.blank(),
             missing: self.dance.missing().to_owned(),
         };
@@ -573,10 +578,12 @@ struct Properties {
 struct Said {
     preset: Utf8,
     missing: Utf8,
+    fingerprint: Utf8,
     status: i32,
     presets: i32,
     cut: bool,
     dark: bool,
+    no_favorite: bool,
 }
 
 #[unsafe(no_mangle)]
@@ -657,10 +664,12 @@ unsafe extern "C" fn klang_dancer_said(dancer: *const Dancer, said: &mut Said) {
     *said = Said {
         preset: Utf8::of(&report.preset),
         missing: Utf8::of(&report.missing),
+        fingerprint: Utf8::of(&report.fingerprint),
         status: report.status as i32,
         presets: i32::try_from(report.presets).unwrap_or(i32::MAX),
         cut: report.cut,
         dark: report.dark,
+        no_favorite: report.no_favorite,
     };
 }
 

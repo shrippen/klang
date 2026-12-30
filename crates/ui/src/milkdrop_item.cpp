@@ -7,7 +7,7 @@ namespace {
 // The same layouts as in stage.rs and stage/milk.rs.
 struct Utf8 { const char *data; size_t len; };
 struct Properties { Utf8 folder, song, grid, favorites, follow, title; double position; float energy; int32_t stocked; bool live, held, damped, onlyFavorites, mute; };
-struct Said { Utf8 preset, missing; int32_t status, presets; bool cut, dark; };
+struct Said { Utf8 preset, missing, fingerprint; int32_t status, presets; bool cut, dark, noFavorite; };
 enum Wish { Next, Previous };
 } // namespace
 
@@ -125,8 +125,12 @@ void MilkdropItem::take()
     const auto status = Status(said.status);
     const QString preset = QString::fromUtf8(said.preset.data, qsizetype(said.preset.len));
     const QString missing = QString::fromUtf8(said.missing.data, qsizetype(said.missing.len));
+    const QString fingerprint = QString::fromUtf8(said.fingerprint.data, qsizetype(said.fingerprint.len));
     if (status != m_status || said.presets != m_presets || said.cut != m_cut || said.dark != m_dark
-        || preset != m_preset || missing != m_missing) {
+        || preset != m_preset || missing != m_missing || fingerprint != m_fingerprint
+        || said.noFavorite != m_noFavorite) {
+        m_fingerprint = fingerprint;
+        m_noFavorite = said.noFavorite;
         m_missing = missing;
         m_dark = said.dark;
         m_status = status;

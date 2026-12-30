@@ -188,7 +188,7 @@ KanteSettingGroup {
         Layout.fillWidth: true
         title: Lang.t("Nur Favoriten", "Favourites only")
         hint: {
-            var count = card.milk ? card.milk.favoritePaths.length : 0
+            var count = card.milk ? card.milk.favoriteList.length : 0
             return count === 0 ? Lang.t("Noch keine: der Stern in der Leiste über dem Bild merkt ein Preset.",
                                         "None yet: the star in the bar over the picture keeps a preset.")
                 : count === 1 ? Lang.t("1 gemerkt", "1 kept") : Lang.t("%1 gemerkt", "%1 kept").arg(count)

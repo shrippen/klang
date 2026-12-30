@@ -8,7 +8,8 @@ Line by line, so comments and order stay. A queue that changes is copied to
 `<file>.before-0.1` first; settings.yaml is not, as a password may be in it. Only files as
 klang writes them, not JSON. A second run changes nothing. While a klangd runs, nothing is
 changed: it would write the old names over the new ones. What the window remembered moves to
-one file (`migrate_window.py`).
+one file, its Milkdrop favorites named by content
+(`migrate_window.py`).
 """
 
 import argparse
@@ -164,7 +165,8 @@ def main():
 
     found = due({"config": given.config, "data": given.data})
     old_window = given.config.parent / OLD_WINDOW
-    moving = migrate_window.due(old_window)
+    window = given.config / WINDOW
+    moving = migrate_window.due(old_window, window)
     if not found and not moving:
         return 0
     if runs(given.proc):
@@ -182,9 +184,8 @@ def main():
     for path, old, new in found:
         migrate(path, old, new)
     if moving:
-        window = given.config / WINDOW
         migrate_window.migrate(old_window, window, given.config / SETTINGS)
-        print(f"{window}: what the window remembered, as before in {old_window}/*.bak")
+        print(f"{window}: what the window remembered moved, as before in *.bak")
     return 0
 
 
