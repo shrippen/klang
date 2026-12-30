@@ -437,6 +437,15 @@ impl Live {
     fn level(&mut self, gain: f32, correct: f32, stereo: &mut [f32]) {
         let target = self.target();
         let correction = db(self.source.track.gain_db);
+        // Both arrived, the common case: one factor for the block.
+        if self.now == target && self.correction == correction {
+            let level = target * correction * gain;
+            for sample in stereo.iter_mut() {
+                *sample *= level;
+            }
+            return;
+        }
+
         for frame in stereo.as_chunks_mut::<2>().0 {
             self.now = toward(self.now, target, self.glide);
             self.correction = toward(self.correction, correction, correct);

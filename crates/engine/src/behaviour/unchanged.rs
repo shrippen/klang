@@ -355,3 +355,24 @@ fn a_limiter_switched_off_is_not_told() {
     engine.render(FRAMES).unwrap();
     assert!(!engine.status().signal.unwrap().limited);
 }
+
+/// In a pause nothing is rendered, so the fade out of the limiter never runs: switching it
+/// off takes the reason away at once.
+#[test]
+fn a_limiter_switched_off_in_a_pause_is_not_told() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("loud.wav");
+    wav(&path, 44_100, 16, &values(16).repeat(8));
+    let engine = neutral(44_100);
+    solo(&engine, track(&path, "loud"));
+    engine.render(FRAMES).unwrap();
+    engine.pause();
+    engine.render(FRAMES).unwrap();
+    assert!(engine.status().signal.unwrap().limited, "paused");
+
+    let mut off = DspSettings::default();
+    off.limiter.enabled = false;
+    engine.set_dsp(&off);
+    engine.render(FRAMES).unwrap();
+    assert!(!engine.status().signal.unwrap().limited, "off");
+}

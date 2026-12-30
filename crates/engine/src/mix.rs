@@ -155,6 +155,10 @@ impl Mixer {
             Command::Dsp(settings) => {
                 self.stage.hear(settings.hearing);
                 self.chain.update(&settings);
+                // Paused, its fade out is not rendered: the reason goes at once.
+                if self.silent() && !settings.limiter.enabled {
+                    self.limited.forget();
+                }
                 self.dsp = *settings;
             }
             // The render thread opens the device and moves the mixer there itself.

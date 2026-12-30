@@ -24,6 +24,11 @@ impl Limited {
         self.hit
     }
 
+    /// The limiter is off and nothing is heard of it any more.
+    pub(super) fn forget(&mut self) {
+        self.hit = false;
+    }
+
     /// Another song or second goes into the chain: the next `stale` frames out of it are
     /// still of what went in before.
     pub(super) fn anew(&mut self, stale: usize) {
