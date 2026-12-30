@@ -272,3 +272,38 @@ fn days_name_their_albums_past_a_failing_one() {
     let none = resolve_albums(tallies(), 3, |_| Err(Error::Navidrome("down".into())));
     assert!(none.is_err());
 }
+
+/// A server that is gone is not waited for once per album: three failures in a row end it, as
+/// a failure. One that answers "not there" answers.
+#[test]
+fn days_stop_asking_a_server_that_fails() {
+    let ids = ["a", "b", "c", "d", "e", "f"];
+    let log: Vec<Listen> = ids
+        .iter()
+        .zip(1..)
+        .map(|(id, n)| listen(id, id, id, NOW, f64::from(100 - n)))
+        .collect();
+    type Answer = fn(&str) -> Result<(Album, Vec<Song>), Error>;
+    let asked = |answer: Answer| {
+        let asked = RefCell::new(Vec::new());
+        let fetch = |id: &str| {
+            asked.borrow_mut().push(id.to_string());
+            answer(id)
+        };
+        let days = resolve_albums(vec![tally(&log, NOW, NOW + HOUR_S)], 6, fetch);
+        (asked.take(), days.is_ok())
+    };
+    // One came before the server went.
+    let (tried, ok) = asked(|id| match id {
+        "a" => albums(id),
+        _ => Err(Error::Navidrome("down".into())),
+    });
+    assert_eq!((tried.len(), ok), (4, false), "{tried:?}");
+
+    let (tried, ok) = asked(|id| match id {
+        "c" => Err(Error::NotFound),
+        "f" => albums(id),
+        _ => Err(Error::Navidrome("down".into())),
+    });
+    assert_eq!((tried.len(), ok), (6, true), "{tried:?}");
+}

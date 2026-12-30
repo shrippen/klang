@@ -112,24 +112,34 @@ Flickable {
             backLoad.request = app.loadHeard(span.from, span.to, 0)
         }
     }
-    // Earlier years do not change: asked once a calendar day and connection.
+    // Earlier years do not change: asked once a calendar day and connection. A connection
+    // begins with "checking" (a new one, another server).
     property string dayAsked: ""
+    // `app.connection` as it was at the request.
+    property string askedAt: ""
+    // A new connection began while the request ran: its answer is the old one's.
+    property bool stale: false
     function recall() {
         if (!visible || dayLoad.running) {
             return
         }
-        var key = Back.isoDay(new Date()) + " " + app.connection
-        if (Back.recalled.app === app && Back.recalled.key === key) {
+        var day = Back.isoDay(new Date())
+        if (Back.recalled.app === app && Back.recalled.key === day) {
             onDay = JSON.parse(app.onDay)
             return
         }
-        dayAsked = key
+        dayAsked = day
+        askedAt = app.connection
+        stale = false
         dayLoad.request = app.loadOnDay(JSON.stringify(Back.sameDay(new Date())), sizes.strip)
     }
     Connections {
         target: start.app
         function onConnectionChanged() {
-            Back.recalled.key = ""
+            if ((JSON.parse(start.app.connection).navidrome || {}).state === "checking") {
+                Back.recalled.key = ""
+                start.stale = dayLoad.running
+            }
             start.recall()
         }
     }
@@ -153,8 +163,10 @@ Flickable {
         display: false
         onFinished: function (kind, outcome) {
             start.onDay = outcome === "ok" ? JSON.parse(start.app.onDay) : []
-            // A failed one is asked again.
-            if (outcome === "ok" || outcome === "empty") {
+            // A failed one is asked again, at once if the connection changed meanwhile.
+            if (start.stale || (outcome === "failed" && start.app.connection !== start.askedAt)) {
+                start.recall()
+            } else if (outcome === "ok" || outcome === "empty") {
                 Back.recalled = { app: start.app, key: start.dayAsked }
             }
         }

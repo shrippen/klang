@@ -20,6 +20,9 @@ const MOST_NAMED: usize = 100;
 /// How many are tried for each one named: those the server no longer has are passed over,
 /// but a library built anew must not cost a request per album ever heard.
 const TRIES: usize = 3;
+/// Albums failing in a row after which the server counts as gone: each may take until the
+/// time limit.
+const MOST_FAILED: usize = 3;
 const HOUR_S: i64 = 3600;
 
 /// What was heard from `from` up to `to`.
@@ -220,7 +223,7 @@ pub(crate) fn resolve(
 
 /// `resolve` for each of `tallies`, with the `named` longest heard albums only: what "On
 /// this day" shows. Each album is asked once; one that cannot be had is passed over. An error
-/// only where one failed and nothing at all came.
+/// only where one failed and nothing at all came, or `MOST_FAILED` failed in a row.
 pub(crate) fn resolve_albums(
     tallies: Vec<Tally>,
     named: usize,
@@ -229,13 +232,22 @@ pub(crate) fn resolve_albums(
     let named = named.min(MOST_NAMED);
     let mut asked: HashMap<String, Option<Album>> = HashMap::new();
     let mut failed = None;
-    let mut ask = |id: &str| match fetch(id) {
-        Ok((album, _)) => Some(album),
-        Err(Error::NotFound) => None,
-        Err(why) => {
-            failed = Some(why);
-            None
-        }
+    let mut in_row = 0;
+    let mut ask = |id: &str| {
+        let found = match fetch(id) {
+            Ok((album, _)) => Some(album),
+            Err(Error::NotFound) => None,
+            Err(why) => {
+                in_row += 1;
+                if in_row == MOST_FAILED {
+                    return Err(why);
+                }
+                failed = Some(why);
+                return Ok(None);
+            }
+        };
+        in_row = 0;
+        Ok(found)
     };
 
     let mut days = Vec::new();
@@ -245,9 +257,11 @@ pub(crate) fn resolve_albums(
             if albums.len() == named {
                 break;
             }
-            let found = asked.entry(one.key.clone());
-            let found = found.or_insert_with(|| ask(&one.key));
-            albums.extend(found.clone().map(|album| HeardAlbum {
+            let found = match asked.entry(one.key.clone()) {
+                Entry::Occupied(known) => known.get().clone(),
+                Entry::Vacant(new) => new.insert(ask(&one.key)?).clone(),
+            };
+            albums.extend(found.map(|album| HeardAlbum {
                 album,
                 plays: one.plays,
                 seconds: one.seconds,

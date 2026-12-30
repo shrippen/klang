@@ -362,6 +362,20 @@ Item {
             compare(found.slice(0, 12).join("\n"), "")
         }
 
+        // The scheme's accent is a hex one, not one of Kante's names.
+        function test_a_scheme_keeps_its_accent_without_a_covers() {
+            var t = make({ from: "cover", scheme: "nord", accent: "#88c0d0" })
+            var nords = String(Theme.dress(KanteStyle,
+                KanteStyle.makePalette(KanteStyle.Brightness.Dark, "#88c0d0", "cool"), "nord").accent)
+            compare(worn(), nords, "nothing known yet")
+            told(t, "a", "grey")
+            wait(100)
+            compare(worn(), nords, "grey cover")
+            t.app.status = playing("")
+            wait(800)
+            compare(worn(), nords, "silence")
+        }
+
         function test_a_scheme_is_worn_only_in_its_brightness() {
             var t = make({ scheme: "nord" })
             compare(String(KanteStyle.backgroundColor), "#2e3440")

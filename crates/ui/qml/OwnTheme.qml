@@ -33,6 +33,8 @@ QtObject {
 
     // What the cover's accent fades to: its colour, else the chosen one's.
     readonly property color wanted: cover.colour.a > 0 ? cover.colour
+        // A scheme's accent is a hex one, the others are Kante's names.
+        : String(theme.accent).startsWith("#") ? theme.accent
         : KantePalette.ownAccents[theme.accent] || KantePalette.dark.accent
     property color faded: wanted
     Behavior on faded {

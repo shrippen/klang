@@ -42,20 +42,56 @@ Item {
             compare(days(Back.sameDay(data.now)).slice(0, wanted.length).join(), data.first)
         }
 
-        function test_asked_once_a_day_and_connection() {
+        function say(app, state) {
+            app.connection = JSON.stringify({ navidrome: { state: state } })
+        }
+        function seeAgain(start) {
+            start.visible = false
+            start.visible = true
+        }
+        function page() {
             var app = createTemporaryObject(fakeMaker, root)
             var start = createTemporaryObject(maker, root, { app: app, width: 360, height: 700 })
             verify(start, maker.errorString())
-            app.end("onDay", "empty")
-            start.visible = false
-            start.visible = true
-            compare(app.count("onDay"), 1, "seen again")
-            app.connection = '{"navidrome":{"state":"ok"}}'
-            compare(app.count("onDay"), 2, "connected anew")
-            app.end("onDay", "failed")
-            start.visible = false
-            start.visible = true
-            compare(app.count("onDay"), 3, "a failed one is asked again")
+            return { app: app, start: start }
+        }
+
+        function test_asked_once_a_day_and_connection() {
+            var t = page()
+            t.app.end("onDay", "empty")
+            seeAgain(t.start)
+            compare(t.app.count("onDay"), 1, "seen again")
+            say(t.app, "checking")
+            compare(t.app.count("onDay"), 2, "connected anew")
+            say(t.app, "ok")
+            compare(t.app.count("onDay"), 2, "still running")
+            t.app.end("onDay", "failed")
+            seeAgain(t.start)
+            compare(t.app.count("onDay"), 3, "a failed one is asked again")
+        }
+
+        function test_an_answer_after_ok_counts() {
+            var t = page()
+            say(t.app, "ok")
+            t.app.end("onDay", "empty")
+            seeAgain(t.start)
+            compare(t.app.count("onDay"), 1)
+        }
+
+        function test_failed_while_the_connection_changed_is_asked_again() {
+            var t = page()
+            say(t.app, "ok")
+            t.app.end("onDay", "failed")
+            compare(t.app.count("onDay"), 2)
+            t.app.end("onDay", "failed")
+            compare(t.app.count("onDay"), 2, "not over and over")
+        }
+
+        function test_another_server_while_one_is_asked() {
+            var t = page()
+            say(t.app, "checking")
+            t.app.end("onDay", "ok")
+            compare(t.app.count("onDay"), 2)
         }
 
         function test_the_start_page_names_the_years_and_hides_without() {

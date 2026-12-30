@@ -101,6 +101,21 @@ Item {
             tryVerify(function () { return findChild(view, "kept0").text === "Hafenfunk" })
         }
 
+        // Two kept entries of one station are one row: both ids move with it.
+        function test_a_row_takes_all_its_kept_ids_along() {
+            var rows = [
+                { id: "one", ids: ["one"], kept: "a1", also: ["a2"], name: "Hafenfunk", place: "N", gone: false },
+                { id: "two", ids: ["two"], kept: "b", name: "Deichwelle", place: "N", gone: false }
+            ]
+            var app = createTemporaryObject(fakeMaker, root, { kept: JSON.stringify(rows), settings: '{"radio-browser":true}' })
+            var view = createTemporaryObject(keptMaker, root, { app: app, width: 360 })
+            verify(view, keptMaker.errorString())
+            wait(50)
+            findChild(view, "kept0").grip.go(1)
+            tryVerify(function () { return sent(app, "orderKept").length === 1 })
+            compare(sent(app, "orderKept")[0], '["b","a1","a2"]')
+        }
+
         function test_the_kept_ones_move_by_their_kept_id() {
             var rows = [
                 { id: "one", ids: ["one"], kept: "one-before", name: "Hafenfunk", place: "N", gone: false },

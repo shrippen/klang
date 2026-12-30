@@ -86,7 +86,9 @@ Column {
     function move(from, to) {
         var next = Radio.moved(rows, from, to)
         take(next)
-        app.orderKept(JSON.stringify(next.map(function (row) { return row.kept })))
+        app.orderKept(JSON.stringify([].concat.apply([], next.map(function (row) {
+            return [row.kept].concat(row.also || [])
+        }))))
         sorted.request = app.loadKept()
         var row = repeater.itemAt(Math.max(0, Math.min(next.length - 1, to)))
         if (row) {
