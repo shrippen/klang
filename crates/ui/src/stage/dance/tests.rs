@@ -219,6 +219,23 @@ fn only_favorites_while_some_are_there() {
     assert!(!dance.no_favorite());
 }
 
+/// While the next one loads the old one shows, and the star is about what shows.
+#[test]
+fn the_fingerprint_is_of_the_preset_that_shows() {
+    let folder = folder(5);
+    let mut dance = Dance::new(1);
+    dance.tell(&told(&folder, true));
+    let first = next_load(&mut dance, 1.0).unwrap().1;
+    let print = dance.fingerprint(&first).unwrap();
+    dance.wish(Command::Next);
+    let second = next_load(&mut dance, 40.0).unwrap().1;
+
+    assert_ne!(first, second);
+    assert_eq!(dance.fingerprint(&first), Some(print.clone()));
+    assert_ne!(dance.fingerprint(&second), Some(print));
+    assert_eq!(dance.fingerprint(std::path::Path::new("/gone.milk")), None);
+}
+
 /// Another folder, or a newer collection: other paths and names, the same text.
 #[test]
 fn a_favorite_is_known_wherever_it_lies() {

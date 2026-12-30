@@ -11,7 +11,7 @@
 //! ```
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use klang_buehne::gpu::Gpu;
@@ -495,6 +495,13 @@ impl Milk {
         picture.drawn = true;
     }
 
+    /// Of the preset shown at `path`. One of another folder keeps what was said of it.
+    fn fingerprint(&self, path: &Path, preset: &str) -> String {
+        let known = self.dance.fingerprint(path);
+        let before = || (self.said.preset == preset).then(|| self.said.fingerprint.clone());
+        known.or_else(before).unwrap_or_default()
+    }
+
     /// The same to every item; true when the others have to be drawn to hear it.
     fn tell(&mut self, dancer: &mut Dancer) -> bool {
         let none = State::Empty;
@@ -505,12 +512,16 @@ impl Milk {
             Some(painter) => painter.asked.to_string_lossy().into(),
             None => self.said.preset.clone(),
         };
+        let fingerprint = match shown {
+            Some(painter) => self.fingerprint(&painter.asked, &preset),
+            None => self.said.fingerprint.clone(),
+        };
         let report = Report {
             status: self.dance.status(state),
             presets: self.dance.presets(),
             cut: self.dance.cut(),
             preset,
-            fingerprint: self.dance.fingerprint().unwrap_or_default(),
+            fingerprint,
             no_favorite: self.dance.no_favorite(),
             dark: self.dance.blank(),
             missing: self.dance.missing().to_owned(),

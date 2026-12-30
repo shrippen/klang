@@ -521,10 +521,13 @@ impl Dance {
         self.told.only_favorites && self.presets() > 0 && self.kept.is_empty()
     }
 
-    /// Of the preset chosen.
-    pub(super) fn fingerprint(&self) -> Option<String> {
+    /// Of the preset at `path`. The one chosen may still be loading while another shows.
+    pub(super) fn fingerprint(&self, path: &Path) -> Option<String> {
         let shelf = self.shelf.as_ref()?;
-        Some(shelf.presets().get(self.current?)?.fingerprint())
+        // Asked at every picture: the search through all is for the time of loading only.
+        let current = self.current.filter(|_| self.path() == Some(path));
+        let index = current.or_else(|| shelf.find(path))?;
+        Some(shelf.presets().get(index)?.fingerprint())
     }
 
     /// Presets found; 0 while looking.
