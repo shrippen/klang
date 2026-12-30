@@ -30,6 +30,9 @@ KanteCard {
         : words === "" ? page.kept.concat(page.places) : found
     // The row that gets the focus once the one dropped is gone.
     property int refocus: -1
+    // The places shown under the kept stations, and how many of those are above them.
+    property var seen: null
+    property int above: 0
 
     // Long enough that a word is typed before it is asked for.
     readonly property int typingMs: 200
@@ -95,6 +98,25 @@ KanteCard {
         return parts.filter(Boolean).join(" · ")
     }
 
+    // Sets what the list shows. A new model starts at the top; where only the kept stations
+    // above the places changed, the list stays at what it showed.
+    function show() {
+        var browsing = finding && words === ""
+        var scrolled = browsing && seen === page.places && list.contentY > list.originY
+        var top = scrolled ? list.indexAt(1, list.contentY + 1) : -1
+        var into = top >= 0 ? list.contentY - list.itemAtIndex(top).y : 0
+        var grown = browsing ? page.kept.length - above : 0
+        list.model = rows
+        if (top >= 0) {
+            list.positionViewAtIndex(top >= above ? top + grown : top, ListView.Beginning)
+            list.contentY += into
+        }
+        seen = browsing ? page.places : null
+        above = browsing ? page.kept.length : 0
+    }
+    onRowsChanged: show()
+    Component.onCompleted: show()
+
     // A station, not a place: it has a star.
     function starred(row) {
         return !finding || row.placeId !== undefined
@@ -103,8 +125,10 @@ KanteCard {
         return Kept.find(page.kept, row.id) !== null
     }
     function keep(i) {
-        // Only there does the row leave with its star.
-        refocus = finding && words === "" ? i : -1
+        // Only there does the row leave with its star; keys elsewhere stay there.
+        var at = list.currentIndex
+        var leaves = finding && words === "" && list.activeFocus
+        refocus = leaves ? (at > i ? at - 1 : at) : -1
         page.keep(rows[i].id)
     }
 
@@ -300,7 +324,6 @@ KanteCard {
             objectName: "rows"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            model: panel.rows
             Wheel { target: list }
             onModelChanged: {
                 if (panel.refocus >= 0) {
@@ -322,7 +345,7 @@ KanteCard {
                 text: modelData.name
                 subtitle: panel.about(modelData)
                 density: KanteListRow.Density.Comfortable
-                selected: !!panel.page.listed && panel.page.listed.station === modelData.id
+                selected: !!panel.page.listed && Kept.names(modelData, panel.page.listed.station)
                 activeFocusOnTab: index === ListView.view.currentIndex
                 onActiveFocusChanged: {
                     if (activeFocus) {
@@ -335,9 +358,10 @@ KanteCard {
                 onClicked: panel.take(index)
                 Keys.onEnterPressed: panel.take(index)
                 Keys.onPressed: function (event) {
-                    if (event.key === Qt.Key_S && !event.modifiers) {
+                    var s = Kept.sKey(event)
+                    if (s !== "") {
                         // Not the station on the card, also on a place.
-                        if (panel.starred(modelData)) {
+                        if (s === "act" && panel.starred(modelData)) {
                             panel.keep(index)
                         }
                         event.accepted = true

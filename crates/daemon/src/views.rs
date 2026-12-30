@@ -478,12 +478,15 @@ pub(crate) fn place_hits(directory: &RadioDirectory, text: &str, found: &RadioFo
     json!({"text": text, "places": places.collect::<Vec<_>>(), "stations": stations})
 }
 
-/// [{id, kept, name, placeId, place, country, gone}] as `kept` has them. Against `list` a
-/// station takes the names and ids of now, `kept` stays the id it is dropped by; one the
-/// list no longer has is `gone`. Without a list the file's names stand.
+/// [{id, kept, ids, name, placeId, place, country, gone}] as `kept` has them. Against `list`
+/// a station takes the names and ids of now, `kept` stays the id it is dropped by, and two
+/// entries of one station are one row; one the list no longer has is `gone`. Without a list
+/// the file's names stand. `ids`: every one it is or was known under.
 pub(crate) fn kept(kept: &[KeptStation], list: Option<&RadioDirectory>, lang: Lang) -> Value {
     let german = lang == Lang::German;
-    let row = |kept: &KeptStation| {
+    let mut rows: Vec<Value> = Vec::new();
+    for kept in kept {
+        let mut ids: Vec<&str> = kept.ids().collect();
         let place = kept.place_german.as_ref().filter(|_| german);
         let mut row = json!({
             "id": kept.id,
@@ -494,7 +497,9 @@ pub(crate) fn kept(kept: &[KeptStation], list: Option<&RadioDirectory>, lang: La
             "country": kept.country,
             "gone": list.is_some(),
         });
-        let is = |s: &&RadioStation| s.id == kept.id || s.also.contains(&kept.id);
+        let is = |s: &&RadioStation| {
+            ids.contains(&s.id.as_str()) || s.also.iter().any(|a| ids.contains(&a.as_str()))
+        };
         let found = list.and_then(|list| list.stations.iter().find(is).map(|s| (list, s)));
         if let Some((list, station)) = found {
             let place = &list.places[station.place];
@@ -505,10 +510,20 @@ pub(crate) fn kept(kept: &[KeptStation], list: Option<&RadioDirectory>, lang: La
             row["place"] = json!(name.unwrap_or(&place.name));
             row["country"] = json!(place.country);
             row["gone"] = json!(false);
+            let now = std::iter::once(&station.id).chain(&station.also);
+            let new: Vec<&str> = now
+                .map(String::as_str)
+                .filter(|id| !ids.contains(id))
+                .collect();
+            ids.extend(new);
+            if rows.iter().any(|row| row["id"] == station.id.as_str()) {
+                continue;
+            }
         }
-        row
-    };
-    Value::from(kept.iter().map(row).collect::<Vec<_>>())
+        row["ids"] = json!(ids);
+        rows.push(row);
+    }
+    Value::from(rows)
 }
 
 /// {id, name, cover, homePage, state, title, song, why, station, placeId}; `why` is "" while all is well.

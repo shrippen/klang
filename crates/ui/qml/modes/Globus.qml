@@ -382,7 +382,8 @@ ModePage {
             return
         }
         if (!(event.modifiers & (Qt.ControlModifier | Qt.AltModifier))) {
-            event.accepted = press(event.key)
+            // A held S keeps once.
+            event.accepted = Kept.sKey(event) === "held" || press(event.key)
         }
     }
 

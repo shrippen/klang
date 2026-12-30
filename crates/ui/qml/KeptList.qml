@@ -5,6 +5,7 @@ import "lang.js" as Lang
 import "commands.js" as Commands
 import "comingqueue.js" as Coming
 import "radio.js" as Radio
+import "kept.js" as Kept
 
 // The stations kept from the globe, in the tab "Sender". A tap or Enter tunes in, on the one
 // that is on it pauses or goes on; the star or S drops it. Without the yes to Radio Browser
@@ -25,8 +26,12 @@ Column {
     readonly property var status: app ? JSON.parse(app.status) : ({})
     readonly property var air: status.onAir || null
     readonly property bool agreed: !!app && JSON.parse(app.settings)["radio-browser"] === true
-    // The row that gets the focus once the one before it is gone.
+    // The row that gets the focus once the one dropped is gone; -1 while the keys are
+    // elsewhere and stay there.
     property int refocus: -1
+
+    /** The last row went, and the keys were in the list. */
+    signal emptied()
 
     visible: rows.length > 0
     height: visible ? implicitHeight : 0
@@ -45,15 +50,25 @@ Column {
         if (!agreed || row.gone) {
             return
         }
-        if (air && air.station === row.id) {
+        if (air && Kept.names(row, air.station)) {
             tuning.request = 0
             Commands.playPause(app, Coming.running(status))
             return
         }
         tuning.request = app.tuneStation(row.id)
     }
+    // The row that has the focus, itself or on its star.
+    function focused() {
+        for (var i = 0; i < repeater.count; i++) {
+            if (repeater.itemAt(i).activeFocus) {
+                return i
+            }
+        }
+        return -1
+    }
     function drop(i) {
-        refocus = i
+        var at = focused()
+        refocus = at > i ? at - 1 : at
         app.dropStation(rows[i].kept)
     }
     function about(row) {
@@ -64,6 +79,8 @@ Column {
         refocus = -1
         if (row) {
             row.forceActiveFocus()
+        } else {
+            list.emptied()
         }
     }
 
@@ -139,15 +156,16 @@ Column {
             width: list.width - 2 * x
             text: modelData.name
             subtitle: list.about(modelData)
-            selected: !!list.air && list.air.station === modelData.id
+            selected: !!list.air && Kept.names(modelData, list.air.station)
             density: KanteListRow.Density.Comfortable
             onClicked: list.press(modelData)
             Keys.onEnterPressed: list.press(modelData)
             Keys.onPressed: function (event) {
-                if (event.key === Qt.Key_S && !event.modifiers) {
+                var s = Kept.sKey(event)
+                if (s === "act") {
                     list.drop(index)
-                    event.accepted = true
                 }
+                event.accepted = s !== ""
             }
             Accessible.onPressAction: list.press(modelData)
 

@@ -22,9 +22,7 @@ use klang_navidrome::{
     Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark,
     Markable, Playback, Playlist, Scrobble, Song,
 };
-use klang_radiobrowser::{
-    Directory as RadioDirectory, Place as RadioPlace, Station as RadioStation,
-};
+use klang_radiobrowser::{Directory as RadioDirectory, Station as RadioStation};
 use klang_smartmix::SongBeats;
 
 use crate::cache::AudioCache;
@@ -278,13 +276,19 @@ impl Library {
         self.favourites.kept()
     }
 
-    /// Keeps a station of the list, at its place.
-    pub fn keep_station(&self, station: &RadioStation, place: &RadioPlace) {
-        self.favourites.keep(station, place);
+    /// Keeps a station of `list`, at its place there; those kept before are brought up to it.
+    /// An error: the file was not written.
+    pub fn keep_station(
+        &self,
+        station: &RadioStation,
+        list: &RadioDirectory,
+    ) -> Result<(), String> {
+        self.favourites.keep(station, list)
     }
 
-    pub fn drop_station(&self, id: &str) {
-        self.favourites.forget(id);
+    /// Drops the station kept under `id`; `list`, where there is one, says what else it is.
+    pub fn drop_station(&self, id: &str, list: Option<&RadioDirectory>) -> Result<(), String> {
+        self.favourites.forget(id, list)
     }
 
     /// The internet radio stations of the server.
@@ -492,12 +496,12 @@ impl Library {
     }
 
     /// Puts an album aside to hear later, on `day`; newest first.
-    pub fn note_later(&self, album_id: &str, day: i64) {
-        self.later.note(album_id, day);
+    pub fn note_later(&self, album_id: &str, day: i64) -> Result<(), String> {
+        self.later.note(album_id, day)
     }
 
-    pub fn unnote_later(&self, album_id: &str) {
-        self.later.unnote(album_id);
+    pub fn unnote_later(&self, album_id: &str) -> Result<(), String> {
+        self.later.unnote(album_id)
     }
 
     /// The albums put aside, newest first.

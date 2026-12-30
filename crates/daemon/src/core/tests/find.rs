@@ -239,14 +239,14 @@ fn noted_albums_come_newest_first_and_the_gone_are_dropped() {
         .unwrap()
         .albums(AlbumOrder::Recent, 2, 0)
         .unwrap();
-    core.note_later(&albums[0].id);
-    core.note_later("gone-album");
-    core.note_later(&albums[1].id);
+    core.note_later(&albums[0].id).unwrap();
+    core.note_later("gone-album").unwrap();
+    core.note_later(&albums[1].id).unwrap();
 
     let id = core.load_later();
     let updates = poll_reports(&mut core, 1);
     let ids: Vec<String> = serde_json::from_str(&core.later_ids()).unwrap();
-    core.unnote_later(&albums[1].id);
+    core.unnote_later(&albums[1].id).unwrap();
     let after: Vec<String> = serde_json::from_str(&core.later_ids()).unwrap();
 
     assert_eq!(reports(&updates), [report(id, Kind::Later, Outcome::Ok)]);

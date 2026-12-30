@@ -1,6 +1,9 @@
 //! The stations in their places, and the search over them.
 
+use std::collections::HashMap;
+
 use crate::fold::folded;
+use crate::record::Record;
 
 /// How a station's audio travels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -9,6 +12,34 @@ pub enum Wire {
     Secure,
     /// http: others on the way can read and change it.
     Plain,
+}
+
+impl Wire {
+    pub(crate) fn of(url: &str) -> Wire {
+        if url.starts_with("https://") {
+            Wire::Secure
+        } else {
+            Wire::Plain
+        }
+    }
+}
+
+/// How an entry plays that is not its station's `id`.
+#[derive(Debug, Clone)]
+pub(crate) struct Stream {
+    url: String,
+    codec: String,
+    bitrate: u32,
+}
+
+impl Stream {
+    pub(crate) fn of(record: &Record) -> Stream {
+        Stream {
+            url: record.url.clone(),
+            codec: record.codec.clone(),
+            bitrate: record.bitrate,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -82,6 +113,8 @@ pub struct Directory {
     /// What each place and station is searched by, folded.
     pub(crate) place_words: Vec<String>,
     pub(crate) station_words: Vec<String>,
+    /// The entries of `Station::also`.
+    pub(crate) others: HashMap<String, Stream>,
 }
 
 fn holds(text: &str, words: &[&str]) -> bool {
@@ -89,6 +122,19 @@ fn holds(text: &str, words: &[&str]) -> bool {
 }
 
 impl Directory {
+    /// `station` as its entry `id` plays it; as it is where `id` is none of its `also`.
+    pub fn through(&self, station: &Station, id: &str) -> Station {
+        let mut through = station.clone();
+        let own = station.also.iter().any(|a| a == id);
+        if let Some(stream) = self.others.get(id).filter(|_| own) {
+            through.url = stream.url.clone();
+            through.wire = Wire::of(&stream.url);
+            through.codec = stream.codec.clone();
+            through.bitrate = stream.bitrate;
+        }
+        through
+    }
+
     /// Places by their town or country, stations by name, genre, town or country: every
     /// word of `text` must be there. At most `most` of each.
     pub fn search(&self, text: &str, most: usize) -> Found {

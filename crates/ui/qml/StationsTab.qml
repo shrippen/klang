@@ -207,6 +207,11 @@ Item {
             y: tab.beside ? 0 : pane.height
             width: radioList.width
             app: tab.app
+            onEmptied: {
+                if (!radioList.enter()) {
+                    dial.forceActiveFocus()
+                }
+            }
         }
         RadioList {
             id: radioList

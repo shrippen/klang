@@ -6,6 +6,9 @@ use crate::arrange::Spot;
 use crate::fold::{folded, words};
 use crate::record::Record;
 
+/// Another entry of a station than the most heard one is preferred only with at
+/// least this share of its plays, one in so many: anyone may enter a station.
+const TRUSTED_SHARE: u32 = 10;
 /// Bitrates above this are not better for a radio.
 const RICH_KBPS: u32 = 320;
 /// A broadcaster's short sign after the name, `Funk Kultur | DLF`: letters of it.
@@ -184,24 +187,43 @@ fn worth(record: &Record) -> (u8, bool, u32, u32) {
     (format, secure, record.bitrate.min(RICH_KBPS), record.clicks)
 }
 
+/// The first of the highest by `key`.
+fn highest<'a, K: PartialOrd>(
+    entries: impl Iterator<Item = &'a Record>,
+    key: impl Fn(&Record) -> K,
+) -> Option<&'a Record> {
+    entries.reduce(|best, next| if key(next) > key(best) { next } else { best })
+}
+
+/// The entry to play: the best address among those that can be taken for the station's, which
+/// are the most heard one, its own address in another spelling, and those with a fair share of its
+/// plays. The host proves nothing: at a streaming service anyone has one. Where nobody has played any, there is none to protect: all of them.
+fn playing<'a>(entries: &[&'a Record]) -> Option<&'a Record> {
+    let heard = highest(entries.iter().copied(), |r| (r.clicks, worth(r)))?;
+    let trusted = |r: &&Record| {
+        r.clicks.saturating_mul(TRUSTED_SHARE) >= heard.clicks
+            || stream(&r.url) == stream(&heard.url)
+    };
+
+    highest(entries.iter().copied().filter(trusted), worth)
+}
+
 /// One station, however often and in however many formats it is listed.
 pub(crate) struct Merged<'a> {
+    /// The entry to play, set once all are in.
     pub best: &'a Record,
     pub spot: Spot,
     pub name: &'a str,
     pub clicks: u32,
-    /// Of every entry, `best` among them.
-    pub ids: Vec<&'a str>,
+    /// Every one of them, `best` among them.
+    pub entries: Vec<&'a Record>,
     named_by: u32,
 }
 
 impl<'a> Merged<'a> {
     fn add(&mut self, record: &'a Record, spot: Spot) {
         self.clicks = self.clicks.saturating_add(record.clicks);
-        self.ids.push(&record.id);
-        if worth(record) > worth(self.best) {
-            self.best = record;
-        }
+        self.entries.push(record);
         if record.clicks > self.named_by {
             (self.name, self.named_by) = (bare_name(&record.name), record.clicks);
         }
@@ -273,10 +295,14 @@ pub(crate) fn merged(spotted: Vec<(&Record, Spot)>) -> Vec<Merged<'_>> {
                 spot,
                 name: bare_name(&record.name),
                 clicks: record.clicks,
-                ids: vec![&record.id],
+                entries: vec![record],
                 named_by: record.clicks,
             }),
         }
+    }
+
+    for station in &mut stations {
+        station.best = playing(&station.entries).unwrap_or(station.best);
     }
 
     stations

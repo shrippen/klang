@@ -741,7 +741,7 @@ mod demo_device_tests {
         silent.output.device = Some("alsa:null".to_string());
         let settings = super::SettingsCell::new(silent);
         let player = super::Player::demo_in(&settings, dir.path()).unwrap();
-        player.library().note_later("a", 1);
+        player.library().note_later("a", 1).unwrap();
         let kept = dir.path().join("later.yaml").exists();
         assert!(kept);
     }

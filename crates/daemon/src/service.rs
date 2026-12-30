@@ -464,21 +464,18 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
 }
 
 /// What the person put aside or kept. Told at once: an older list may still wait in the window.
+/// What could not be written is said, and the list told as the file has it.
 fn noted(core: &mut Core, command: Command) -> Vec<wire::Update> {
-    match command {
-        Command::NoteLater { id } => core.note_later(&id),
-        Command::UnnoteLater { id } => core.unnote_later(&id),
-        Command::KeepStation { id } => {
-            core.keep_station(&id);
-            return vec![core.told_kept()];
-        }
-        Command::DropStation { id } => {
-            core.drop_station(&id);
-            return vec![core.told_kept()];
-        }
+    let (done, told) = match command {
+        Command::NoteLater { id } => (core.note_later(&id), core.told_later_ids()),
+        Command::UnnoteLater { id } => (core.unnote_later(&id), core.told_later_ids()),
+        Command::KeepStation { id } => (core.keep_station(&id), core.told_kept()),
+        Command::DropStation { id } => (core.drop_station(&id), core.told_kept()),
         _ => return Vec::new(),
-    }
-    vec![core.told_later_ids()]
+    };
+    let mut updates = vec![told];
+    updates.extend(done.err().map(wire::Update::Trouble));
+    updates
 }
 
 /// A picture loaded before is told at once: no report will come from the core.

@@ -39,6 +39,8 @@ pub enum RadioAge {
     Current,
     /// Whatever is on disk, without a wait; asked for only if there is none.
     Any,
+    /// Whatever is on disk; never asked for.
+    Disk,
 }
 
 /// Takes the check for the yes, to ask it before every connection.
@@ -90,6 +92,9 @@ impl Radios {
         age: RadioAge,
         allowed: &dyn Fn() -> bool,
     ) -> Result<Vec<Record>, Error> {
+        if age == RadioAge::Disk {
+            return self.kept().ok_or(Error::Radio("no list kept".into()));
+        }
         // Not behind a renewal under way.
         if age == RadioAge::Any
             && let Some(records) = self.kept()

@@ -1,6 +1,7 @@
 import QtQuick
 import QtCore
 import QtTest
+import "../kept.js" as KeptJs
 
 // The stations kept: the star on a station, their rows on top of the globe's side card and
 // in the tab "Sender".
@@ -22,8 +23,8 @@ Item {
         ] })
         // "one" is kept under an id it had before.
         readonly property var both: [
-            { id: "one", kept: "one-before", name: "Hafenfunk", placeId: "n", place: "Nordhafen", country: "DE", gone: false },
-            { id: "lost", kept: "lost", name: "<b>Leuchtturm</b>", placeId: "w", place: "Westdorf", country: "DE", gone: true }
+            { id: "one", ids: ["one", "one-before"], kept: "one-before", name: "Hafenfunk", placeId: "n", place: "Nordhafen", country: "DE", gone: false },
+            { id: "lost", ids: ["lost"], kept: "lost", name: "<b>Leuchtturm</b>", placeId: "w", place: "Westdorf", country: "DE", gone: true }
         ]
         property int files: 0
         property Component tabMaker: Qt.createComponent(Qt.resolvedUrl("../StationsTab.qml"))
@@ -238,6 +239,84 @@ Item {
             verify(at.x >= 0 && at.x + star.width <= t.page.width, String(at.x))
             var radios = findChild(t.page, "radios")
             verify(t.kept.mapToItem(t.page, 0, t.kept.height).y <= radios.mapToItem(t.page, 0, 0).y + 0.5)
+        }
+
+        // ---- one station under several ids, held keys, where the keys are ----------------
+
+        // It runs under the id it had when it was tuned.
+        function test_the_one_on_is_known_under_any_of_its_ids() {
+            var on = JSON.stringify({ onAir: { id: "one-before", station: "one-before", placeId: "n", state: "playing" } })
+            var t = tab(both)
+            t.app.status = on
+            verify(kept(t, 0).selected)
+            mouseClick(kept(t, 0), 20, kept(t, 0).height / 2)
+            compare(args(t.app, "tuneStation"), [], "pauses or goes on")
+
+            var made = globe(both, {})
+            made.app.status = on
+            find(made)
+            verify(row(made, 0).selected)
+            verify(KeptJs.find(both, "one-before") === both[0])
+        }
+
+        function test_a_held_s_does_nothing_more() {
+            var s = { key: Qt.Key_S, modifiers: Qt.NoModifier, isAutoRepeat: false }
+            compare(KeptJs.sKey(s), "act")
+            compare(KeptJs.sKey(Object.assign({}, s, { isAutoRepeat: true })), "held")
+            compare(KeptJs.sKey(Object.assign({}, s, { modifiers: Qt.ControlModifier })), "")
+        }
+
+        function test_the_tab_a_click_on_a_star_takes_no_focus() {
+            var t = tab(both)
+            var dial = findChild(t.page, "dial")
+            t.app.stations = JSON.stringify([{ id: "mixed", kind: "mix", songs: 20 }])
+            wait(30)
+            dial.forceActiveFocus()
+            mouseClick(findChild(kept(t, 0), "keep"))
+            compare(args(t.app, "dropStation"), ["one-before"])
+            t.app.kept = JSON.stringify([both[1]])
+            wait(30)
+            verify(dial.activeFocus)
+        }
+
+        function test_the_tab_after_the_last_one_the_radios_have_the_focus() {
+            var t = tab([both[0]])
+            t.app.radios = JSON.stringify([{ id: "r1", name: "Welle Eins", cover: "" }])
+            wait(30)
+            kept(t, 0).forceActiveFocus()
+            keyClick(Qt.Key_S)
+            t.app.kept = "[]"
+            tryVerify(function () { var radio = findChild(t.page, "radio"); return radio !== null && radio.activeFocus })
+        }
+
+        function test_in_the_search_a_click_on_a_star_leaves_the_field_its_focus() {
+            var made = globe(both)
+            find(made)
+            mouseClick(findChild(row(made, 0), "keep"))
+            made.app.kept = JSON.stringify([both[1]])
+            wait(30)
+            verify(findChild(made.page, "words").activeFocus)
+        }
+
+        function test_the_list_keeps_its_place_when_only_the_kept_ones_change() {
+            var many = []
+            for (var i = 0; i < 80; i++) {
+                many.push({ id: "p" + i, name: "Ort " + i, country: "DE", kind: "town", lat: 50, lon: 8, stations: 100 - i })
+            }
+            var made = globe(both)
+            made.app.places = JSON.stringify(many)
+            find(made)
+            var view = list(made)
+            view.positionViewAtIndex(50, ListView.Beginning)
+            wait(30)
+            function top() { return view.itemAt(20, view.contentY + 2).text }
+            var before = top()
+            made.app.kept = JSON.stringify([both[0]])
+            wait(30)
+            compare(top(), before)
+            made.app.kept = JSON.stringify(both)
+            wait(30)
+            compare(top(), before)
         }
     }
 }

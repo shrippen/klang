@@ -1,8 +1,13 @@
 //! The stations kept, in the service, on the demo library.
 
+use std::time::{Duration, SystemTime};
+
 use serde_json::Value;
 
+use klang_player::RadioAge;
+
 use super::{LIST_FILE, STATION, consenting, ended, places, playing, told};
+use crate::core::places::MOST_TYPED;
 use crate::core::{Core, Outcome, Update};
 use klang_wire::Page;
 
@@ -31,7 +36,7 @@ fn a_kept_station_is_told_with_its_place_and_without_an_address() {
     let (_dir, mut core) = consenting();
     let (_, list) = places(&mut core);
 
-    core.keep_station(STATION);
+    core.keep_station(STATION).unwrap();
     let rows = shown(&core);
     assert_eq!(rows.len(), 1, "{rows:?}");
     let row = &rows[0];
@@ -45,7 +50,7 @@ fn a_kept_station_is_told_with_its_place_and_without_an_address() {
     assert!(list.as_array().unwrap().iter().any(at), "{row}");
     assert!(!row.to_string().contains("radio.invalid"), "{row}");
 
-    core.drop_station(STATION);
+    core.drop_station(STATION).unwrap();
     assert_eq!(shown(&core), Vec::<Value>::new());
 }
 
@@ -53,7 +58,7 @@ fn a_kept_station_is_told_with_its_place_and_without_an_address() {
 fn without_the_yes_they_show_and_no_list_is_read() {
     let (dir, mut core) = consenting();
     places(&mut core);
-    core.keep_station(STATION);
+    core.keep_station(STATION).unwrap();
     core.set_setting("radio-browser", "false").unwrap();
     std::fs::remove_file(dir.path().join(LIST_FILE)).unwrap();
 
@@ -67,7 +72,7 @@ fn without_the_yes_they_show_and_no_list_is_read() {
     );
     assert!(!core.atlas.holds());
 
-    core.drop_station(STATION);
+    core.drop_station(STATION).unwrap();
     assert_eq!(shown(&core), Vec::<Value>::new());
 }
 
@@ -83,7 +88,7 @@ fn nothing_kept_reads_no_list() {
 fn a_station_the_list_no_longer_has_is_gone() {
     let (dir, mut core) = consenting();
     places(&mut core);
-    core.keep_station(STATION);
+    core.keep_station(STATION).unwrap();
     std::fs::write(dir.path().join(LIST_FILE), TWICE).unwrap();
     core.atlas.forget();
 
@@ -116,4 +121,144 @@ fn kept_under_another_of_its_ids_it_is_found_and_plays() {
     let load = core.tune_station("a-old");
     assert_eq!(ended(&mut core, load).1, Outcome::Ok);
     assert_eq!(playing(&mut core).on_air.unwrap().id, "b-new");
+}
+
+/// The list on disk, `days` old.
+fn aged(file: &std::path::Path, days: u64) {
+    let then = SystemTime::now() - Duration::from_secs(days * 24 * 60 * 60);
+    let list = std::fs::File::options().append(true).open(file).unwrap();
+    list.set_modified(then).unwrap();
+}
+
+/// Told the kept ones from the old list, a search still wants a current one.
+#[test]
+fn the_look_up_does_not_hide_that_the_list_is_old() {
+    let (dir, mut core) = consenting();
+    let file = dir.path().join(LIST_FILE);
+    places(&mut core);
+    core.keep_station(STATION).unwrap();
+    core.atlas.forget();
+    aged(&file, 60);
+
+    loaded(&mut core);
+    let load = core.find_places("tram");
+    ended(&mut core, load);
+
+    let at = std::fs::metadata(&file).unwrap().modified().unwrap();
+    assert!(
+        at.elapsed().unwrap() < Duration::from_secs(60),
+        "not renewed"
+    );
+}
+
+#[test]
+fn without_a_list_on_disk_none_is_asked_for() {
+    let (dir, mut core) = consenting();
+    places(&mut core);
+    core.keep_station(STATION).unwrap();
+    core.atlas.forget();
+    std::fs::remove_file(dir.path().join(LIST_FILE)).unwrap();
+
+    let (_, rows) = loaded(&mut core);
+    assert_eq!(rows[0]["gone"], false);
+    assert!(!dir.path().join(LIST_FILE).exists(), "asked for");
+}
+
+/// Kept apart, one station in the list: one row, gone with one drop; kept by any id.
+#[test]
+fn two_entries_of_one_station_are_one_row() {
+    let (dir, mut core) = consenting();
+    let file = dir.path().join(LIST_FILE);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, TWICE).unwrap();
+    let entry = |id| format!("{{id: {id}, name: H, place-id: p, place: P}}");
+    std::fs::write(
+        file.with_file_name("stations.yaml"),
+        format!("stations: [{}, {}]", entry("a-old"), entry("b-new")),
+    )
+    .unwrap();
+
+    let (_, rows) = loaded(&mut core);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0]["ids"], serde_json::json!(["a-old", "b-new"]));
+    core.drop_station("a-old").unwrap();
+    assert_eq!(shown(&core), Vec::<Value>::new());
+
+    core.keep_station("a-old").unwrap();
+    assert_eq!(shown(&core)[0]["id"], "b-new");
+}
+
+/// Entries of one station: name, land and page alike, `clicks` and `bitrate` as given.
+fn list(entries: &[(&str, u32, u32)]) -> String {
+    let entry = |&(id, clicks, bitrate): &(&str, u32, u32)| {
+        format!(
+            r#"{{"id":"{id}","name":"Hafenfunk","url":"https://{id}.invalid/s","homepage":"https://hafen.invalid","country":"DE","state":"","at":[53.551,9.993],"tags":"","codec":"MP3","bitrate":{bitrate},"clicks":{clicks},"hls":false}}"#
+        )
+    };
+    let entries: Vec<String> = entries.iter().map(entry).collect();
+    format!("[{}]", entries.join(","))
+}
+
+/// What a tune to `id` plays.
+fn address(core: &Core, id: &str) -> String {
+    let library = core.library().unwrap();
+    let found = core
+        .atlas
+        .station(&library, &core.settings, RadioAge::Current, id);
+    found.ok().expect("listed").0.url
+}
+
+fn put_list(dir: &std::path::Path, text: &str) {
+    let file = dir.join(LIST_FILE);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, text).unwrap();
+}
+
+#[test]
+fn a_foreign_entry_plays_neither_for_a_kept_station_nor_for_another() {
+    let (dir, mut core) = consenting();
+    put_list(
+        dir.path(),
+        &list(&[("real", 50_000, 192), ("foreign", 0, 320)]),
+    );
+    places(&mut core);
+    assert_eq!(address(&core, "real"), "https://real.invalid/s");
+    core.keep_station("real").unwrap();
+    assert_eq!(address(&core, "real"), "https://real.invalid/s");
+}
+
+/// However often another entry is played: the kept one plays its own while the list has it.
+#[test]
+fn a_kept_station_plays_its_own_entry() {
+    let (dir, mut core) = consenting();
+    put_list(dir.path(), &list(&[("real", 50, 192)]));
+    places(&mut core);
+    core.keep_station("real").unwrap();
+
+    put_list(dir.path(), &list(&[("real", 50, 192), ("other", 900, 320)]));
+    core.atlas.forget();
+    places(&mut core);
+    assert_eq!(address(&core, "other"), "https://real.invalid/s");
+    core.keep_station("other").unwrap();
+    assert_eq!(shown(&core)[0]["kept"], "real", "its own id stays first");
+
+    put_list(dir.path(), &list(&[("other", 900, 320)]));
+    core.atlas.forget();
+    places(&mut core);
+    assert_eq!(address(&core, "real"), "https://other.invalid/s");
+}
+
+/// The window takes 100 characters; the service no more.
+#[test]
+fn a_search_text_has_a_longest_length() {
+    let (_dir, mut core) = consenting();
+    let hits = |core: &mut Core, text: &str| {
+        let load = core.find_places(text);
+        let (updates, _) = ended(core, load);
+        let hits = told(&updates, Page::PlaceHits);
+        hits["stations"].as_array().unwrap().len()
+    };
+    let long = format!("tram{}nowhere", " ".repeat(MOST_TYPED));
+    assert!(hits(&mut core, "tram") > 0);
+    assert!(hits(&mut core, &long) > 0, "read beyond the longest");
 }

@@ -15,4 +15,7 @@ KanteToolButton {
     text: kept ? Lang.t("Nicht mehr merken", "Stop keeping") : Lang.t("Sender merken", "Keep the station")
     QQC2.ToolTip.text: text
     QQC2.ToolTip.visible: hovered
+    // Space held down clicks over and over otherwise.
+    Keys.onPressed: function (event) { event.accepted = event.isAutoRepeat }
+    Keys.onReleased: function (event) { event.accepted = event.isAutoRepeat }
 }

@@ -39,6 +39,14 @@ Item {
         askedAt = Date.now()
         load.request = app.loadRadios()
     }
+    // Onto the first row; false while there is none.
+    function enter() {
+        var first = list.itemAtIndex(0)
+        if (first) {
+            first.forceActiveFocus()
+        }
+        return first !== null
+    }
     function press(id) {
         if (air && air.id === id) {
             // Also a new wish: what failed before is over.
